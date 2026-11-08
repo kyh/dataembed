@@ -22,8 +22,7 @@ export const layoutContract = {
         callers: "agents",
         idempotent: true,
         kind: "read",
-        role: "member",
-        scope: "schema:read",
+        scope: "read",
       }),
     )
     .input(layoutTargetInput)
@@ -40,8 +39,7 @@ export const layoutContract = {
         callers: "agents",
         idempotent: true,
         kind: "read",
-        role: "member",
-        scope: "schema:read",
+        scope: "read",
       }),
     )
     .input(layoutHistoryInput)
@@ -58,8 +56,7 @@ export const layoutContract = {
         callers: "agents",
         idempotent: true,
         kind: "write",
-        role: "member",
-        scope: "schema:write",
+        scope: "write",
       }),
     )
     .input(restoreLayoutInput)
@@ -76,8 +73,7 @@ export const layoutContract = {
         callers: "agents",
         idempotent: true,
         kind: "write",
-        role: "member",
-        scope: "schema:write",
+        scope: "write",
       }),
     )
     .input(updateLayoutInput)

@@ -5,11 +5,11 @@ import { Button } from "@repo/ui/components/button";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { Scope } from "@repo/contract/access";
-import { canGrantScope, isAdminScope, roleReaches } from "@repo/contract/access";
+import { roleCeiling, SCOPE_INFOS, scopeReaches, scopesUpTo } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import type { AppIdentity as ConnectingApp } from "@repo/contract/oauth/connected-apps-schema";
 import { authClient } from "@/auth/auth-client";
-import { ADMIN_SCOPES, ScopeChoices, STANDARD_SCOPES } from "@/components/scopes/scope-choices";
+import { ScopePicker } from "@/components/scopes/scope-picker";
 import { ROLE_LABELS } from "@/components/team/team-labels";
 
 import { AppIdentity } from "./app-identity";
@@ -20,18 +20,19 @@ interface ConsentFormProps {
   /** Whether the app asked to stay connected (refresh tokens). */
   offlineAccess: boolean;
   redirectTo: string;
-  /** The workspace scopes the app asked for. */
+  /** The workspace scopes the app asked for, lowest first. */
   requested: readonly Scope[];
   /** The workspace the grant is for, and the person's role there. */
   workspace: { id: string; name: string; role: MemberRole };
 }
 
 /**
- * What the app may do in the workspace. The standard scopes it asked for start ticked; the admin
- * permissions start unticked, each with what it allows, and only those the person's role there may
- * grant are offered (a member sees none). Allow sends exactly the ticked scopes with the page's
- * signed query, which names the workspace: the server refuses a scope above the person's role
- * there, or a consent for a workspace they aren't a member of.
+ * What the app may do in the workspace: one of the scopes it asked for, within the person's role
+ * there (a member never sees admin). The highest it asked for below admin is picked to start;
+ * admin is opt-in. Allow sends the picked scope with the ones it includes that the app asked for
+ * (the provider grants only what was asked), with the page's signed query, which names the
+ * workspace: the server refuses a scope above the person's role there, or a consent for a
+ * workspace they aren't a member of.
  */
 export const ConsentForm = ({
   app,
@@ -40,20 +41,23 @@ export const ConsentForm = ({
   requested,
   workspace,
 }: ConsentFormProps) => {
-  const standard = STANDARD_SCOPES.filter((scope) => requested.includes(scope.id));
-  const admin = ADMIN_SCOPES.filter(
-    (scope) => requested.includes(scope.id) && canGrantScope(workspace.role, scope.id),
+  const ceiling = roleCeiling(workspace.role);
+  const offered = SCOPE_INFOS.filter(
+    (info) => requested.includes(info.id) && scopeReaches(ceiling, info.id),
   );
-  const asksForAdmin = requested.some((scope) => isAdminScope(scope));
-  const [scopes, setScopes] = useState<Scope[]>(standard.map((scope) => scope.id));
+  const asksAboveRole = requested.some((scope) => !scopeReaches(ceiling, scope));
+  const [scope, setScope] = useState<Scope | null>(
+    offered.findLast((info) => info.id !== "admin")?.id ?? offered[0]?.id ?? null,
+  );
   // Stays busy once answered: the browser is on its way back to the app.
   const [answering, setAnswering] = useState(false);
 
-  const allow = async () => {
+  const allow = async (allowed: Scope) => {
     setAnswering(true);
+    const granted = scopesUpTo(allowed).filter((level) => requested.includes(level));
     const { error } = await authClient.oauth2.consent({
       accept: true,
-      scope: [...scopes, ...(offlineAccess ? ["offline_access"] : [])].join(" "),
+      scope: [...granted, ...(offlineAccess ? ["offline_access"] : [])].join(" "),
     });
     if (error) {
       setAnswering(false);
@@ -83,27 +87,16 @@ export const ConsentForm = ({
         </p>
       </div>
       <div className="flex flex-col gap-5 text-left">
-        {standard.length > 0 ? (
-          <ScopeChoices
+        {scope === null ? null : (
+          <ScopePicker
             legend="What it can do"
-            offered={standard}
-            scopes={scopes}
-            onChange={setScopes}
+            offered={offered}
+            scope={scope}
+            onChange={setScope}
           />
-        ) : null}
-        {admin.length > 0 ? (
-          <ScopeChoices
-            legend="Admin permissions"
-            description="Off unless you turn them on: they let the app change the workspace the way you can as an owner or admin."
-            offered={admin}
-            scopes={scopes}
-            onChange={setScopes}
-          />
-        ) : null}
-        {asksForAdmin && !roleReaches(workspace.role, "admin") ? (
-          <p className="text-xs text-muted-foreground">
-            Only owners and admins can allow admin permissions.
-          </p>
+        )}
+        {asksAboveRole ? (
+          <p className="text-xs text-muted-foreground">Only owners and admins can allow Admin.</p>
         ) : null}
         {offlineAccess ? (
           <p className="text-xs text-muted-foreground">
@@ -112,7 +105,15 @@ export const ConsentForm = ({
         ) : null}
       </div>
       <div className="flex flex-col gap-2">
-        <Button loading={answering} disabled={scopes.length === 0} onClick={allow}>
+        <Button
+          loading={answering}
+          disabled={scope === null}
+          onClick={async () => {
+            if (scope !== null) {
+              await allow(scope);
+            }
+          }}
+        >
           Allow
         </Button>
         <Button variant="ghost" disabled={answering} onClick={deny}>

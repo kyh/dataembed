@@ -16,7 +16,6 @@ import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture, customerEndpoint } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
-import { readBackOf } from "../testing/records";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { deleteAttribute } from "./attributes";
 import { testDataSource, updateConnection } from "./data-sources";
@@ -240,7 +239,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
         ],
       });
       assert.deepEqual(
-        records.map((record) => [record.id, readBackOf(record).values[amount]]),
+        records.map((record) => [record.id, record.values[amount]]),
         [
           ["1", 5],
           ["2", 6],
@@ -256,7 +255,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
         values: { [note.id]: "Call Monday" },
       });
       assert.equal(record.id, "1");
-      assert.equal(readBackOf(record).values[note.id], "Call Monday");
+      assert.equal(record.values[note.id], "Call Monday");
       const stored = await getRecord(workspace(), { object: "deals", recordId: "1" });
       assert.equal(stored.record.values[note.id], "Call Monday");
       const events = await db.query.activity.findMany({

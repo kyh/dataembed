@@ -15,7 +15,7 @@ import { createApiKey, listApiKeys, revokeApiKey } from "./api-keys";
 
 /**
  * Creating, listing and revoking keys, what a created token authenticates as, and that no key is
- * more than what made it (the person's role, the issuing key's scopes, expiry and lifetime).
+ * more than what made it (the person's role, the issuing key's scope, expiry and lifetime).
  */
 const DAY_MS = 86_400_000;
 
@@ -26,8 +26,8 @@ const keyContext = async (token: string): Promise<WorkspaceContext> => {
   return apiKeyWorkspace(auth.key);
 };
 
-const makeKey = (by: WorkspaceContext, name: string, scopes: Scope[], days?: number) =>
-  createApiKey(by, { expiresInDays: days, name, scopes });
+const makeKey = (by: WorkspaceContext, name: string, scope: Scope, days?: number) =>
+  createApiKey(by, { expiresInDays: days, name, scope });
 
 const revokedAt = async (id: string) => {
   const row = await db.query.apiKey.findFirst({ columns: { revokedAt: true }, where: { id } });
@@ -50,15 +50,15 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
   const asRole = (role: "admin" | "member") =>
     createWorkspaceContext({ ...fixture.workspace, role });
 
-  test("creates a key whose token is shown once and authenticates with its scopes", async () => {
+  test("creates a key whose token is shown once and authenticates with its scope", async () => {
     const { apiKey, token } = await createApiKey(fixture.workspace, {
       expiresInDays: 30,
       name: "Claude Code",
-      scopes: ["records:write", "records:read", "records:read"],
+      scope: "write",
     });
     assert.match(token, /^de_[\w-]{40,}$/u);
     assert.equal(apiKey.prefix, `${token.slice(0, 7)}…`);
-    assert.deepEqual(apiKey.scopes, ["records:read", "records:write"]);
+    assert.equal(apiKey.scope, "write");
     assert.equal(apiKey.createdByName, "Key Maker");
     assert.equal(apiKey.issuedByName, null);
     assert.ok(apiKey.expiresAt && Date.parse(apiKey.expiresAt) > Date.now() + 29 * DAY_MS);
@@ -76,7 +76,7 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
         id: apiKey.id,
         name: "Claude Code",
         organizationId: fixture.organizationId,
-        scopes: ["records:read", "records:write"],
+        scope: "write",
       },
       ok: true,
     });
@@ -85,7 +85,7 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
   test("lists keys newest first, and a revoked key stops authenticating", async () => {
     const { apiKey, token } = await createApiKey(fixture.workspace, {
       name: "Cursor",
-      scopes: ["plugins:run"],
+      scope: "read",
     });
     const listed = await listApiKeys(fixture.workspace);
     assert.deepEqual(
@@ -108,11 +108,11 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
   test("a key is named by its name when only one key has it, else by its id", async () => {
     const first = await createApiKey(fixture.workspace, {
       name: "Zapier",
-      scopes: ["records:read"],
+      scope: "read",
     });
     const second = await createApiKey(fixture.workspace, {
       name: "zapier",
-      scopes: ["records:read"],
+      scope: "read",
     });
     await assert.rejects(revokeApiKey(fixture.workspace, "ZAPIER"), { code: "BAD_REQUEST" });
     await assert.rejects(revokeApiKey(fixture.workspace, "Make.com"), { code: "NOT_FOUND" });
@@ -124,47 +124,31 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
     assert.ok(byName.revokedAt);
   });
 
-  test("a scope reaches a key only from a person whose role reaches its grant role", async () => {
-    await assert.rejects(
-      makeKey(asRole("member"), "Member's", ["records:read", "settings:manage"]),
-      {
-        code: "FORBIDDEN",
-        message: "Only owners and admins can grant Admin: manage settings (settings:manage).",
-      },
-    );
-    await assert.rejects(makeKey(asRole("admin"), "Admin's", ["workspace:delete"]), {
+  test("a scope reaches a key only from a person whose role's ceiling reaches it", async () => {
+    await assert.rejects(makeKey(asRole("member"), "Member's", "admin"), {
       code: "FORBIDDEN",
-      message: "Only an owner can grant Owner: delete workspace (workspace:delete).",
+      message: "Only owners and admins can grant Admin (admin).",
     });
-    const admins = await makeKey(asRole("admin"), "Admin's", ["settings:manage", "team:manage"]);
-    assert.deepEqual(admins.apiKey.scopes, ["settings:manage", "team:manage"]);
-    const owners = await makeKey(fixture.workspace, "Owner's", ["workspace:delete"]);
-    assert.deepEqual(owners.apiKey.scopes, ["workspace:delete"]);
+    const members = await makeKey(asRole("member"), "Member's", "write");
+    assert.equal(members.apiKey.scope, "write");
+    const admins = await makeKey(asRole("admin"), "Admin's", "admin");
+    assert.equal(admins.apiKey.scope, "admin");
   });
 
-  test("a key makes only keys within itself: its scopes, its expiry, its name as issuer", async () => {
-    const parent = await makeKey(
-      fixture.workspace,
-      "Agent",
-      ["records:read", "records:write", "credentials:manage"],
-      10,
-    );
+  test("a key makes only keys within itself: its scope, its expiry, its name as issuer", async () => {
+    const parent = await makeKey(fixture.workspace, "Agent", "write", 10);
     const agent = await keyContext(parent.token);
-    await assert.rejects(
-      makeKey(agent, "Wider", ["records:read", "schema:write", "settings:manage"]),
-      {
-        code: "FORBIDDEN",
-        message:
-          "This key doesn't have Change schema (schema:write), Admin: manage settings (settings:manage), so a key it makes can't have them either.",
-      },
-    );
+    await assert.rejects(makeKey(agent, "Wider", "admin"), {
+      code: "FORBIDDEN",
+      message: "This key doesn't have Admin (admin), so a key it makes can't have it either.",
+    });
 
     const parentExpiry = Date.parse(parent.apiKey.expiresAt ?? "");
-    const longer = await makeKey(agent, "Longer", ["records:read"], 365);
+    const longer = await makeKey(agent, "Longer", "read", 365);
     assert.equal(Date.parse(longer.apiKey.expiresAt ?? ""), parentExpiry, "capped at the parent's");
-    const forever = await makeKey(agent, "Forever", ["records:read"]);
+    const forever = await makeKey(agent, "Forever", "read");
     assert.equal(Date.parse(forever.apiKey.expiresAt ?? ""), parentExpiry);
-    const shorter = await makeKey(agent, "Shorter", ["records:write"], 1);
+    const shorter = await makeKey(agent, "Shorter", "write", 1);
     assert.ok(Date.parse(shorter.apiKey.expiresAt ?? "") < parentExpiry, "a shorter one stays");
     assert.equal(longer.apiKey.issuedByName, "Agent");
     assert.equal(longer.apiKey.createdByName, "Key Maker", "made for the key's creator");
@@ -173,15 +157,12 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
   });
 
   test("revoking a key revokes every key issued through it, through every generation", async () => {
-    const parent = await makeKey(fixture.workspace, "Parent", [
-      "records:read",
-      "credentials:manage",
-    ]);
+    const parent = await makeKey(fixture.workspace, "Parent", "admin");
     const parentContext = await keyContext(parent.token);
-    const child = await makeKey(parentContext, "Child", ["records:read", "credentials:manage"]);
-    const grandchild = await makeKey(await keyContext(child.token), "Grandchild", ["records:read"]);
-    const unrelated = await makeKey(fixture.workspace, "Unrelated", ["records:read"]);
-    const otherChild = await makeKey(parentContext, "Other child", ["records:read"]);
+    const child = await makeKey(parentContext, "Child", "admin");
+    const grandchild = await makeKey(await keyContext(child.token), "Grandchild", "read");
+    const unrelated = await makeKey(fixture.workspace, "Unrelated", "read");
+    const otherChild = await makeKey(parentContext, "Other child", "read");
 
     await revokeApiKey(fixture.workspace, child.apiKey.id);
     assert.ok(await revokedAt(child.apiKey.id));
@@ -208,7 +189,7 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
     try {
       const { apiKey } = await createApiKey(other.workspace, {
         name: "Theirs",
-        scopes: ["records:read"],
+        scope: "read",
       });
       const mine = await listApiKeys(fixture.workspace);
       assert.ok(!mine.some((key) => key.id === apiKey.id));

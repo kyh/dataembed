@@ -49,8 +49,8 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
       new Headers({ [WORKSPACE_HEADER]: fixture.owner.slug }),
     );
 
-  /** The API as a key of the fixture's owner, with that creator role now and these scopes. */
-  const keyOf = (creatorRole: MemberRole, scopes: Scope[]) =>
+  /** The API as a key of the fixture's owner, with that creator role now and this scope. */
+  const keyOf = (creatorRole: MemberRole, scope: Scope) =>
     routerClientFor({
       key: {
         creatorId: fixture.owner.userId,
@@ -59,7 +59,7 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
         id: randomUUID(),
         name: "Script",
         organizationId: fixture.owner.organizationId,
-        scopes,
+        scope,
       },
       kind: "api_key",
     });
@@ -122,19 +122,15 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
     assert.equal(byName.dataSource.id, fixture.dataSourceId);
   });
 
-  test("an admin's key gets them only with credentials:manage", async () => {
+  test("an admin's key gets them only with the admin scope", async () => {
     const input = { dataSource: fixture.dataSourceId };
-    const reader = await keyOf("admin", ["schema:read"]).dataSources.get(input);
-    assert.equal(reader.dataSource.connection, null);
-    const manager = await keyOf("admin", ["schema:read", "credentials:manage"]).dataSources.get(
-      input,
-    );
+    const writer = await keyOf("admin", "write").dataSources.get(input);
+    assert.equal(writer.dataSource.connection, null);
+    const manager = await keyOf("admin", "admin").dataSources.get(input);
     assert.equal(postgresOf(manager.dataSource)?.sslMode, "disable");
     assert.equal("password" in (manager.dataSource.connection ?? {}), false);
     // A member's key never does, whatever it holds.
-    const member_ = await keyOf("member", ["schema:read", "credentials:manage"]).dataSources.get(
-      input,
-    );
+    const member_ = await keyOf("member", "admin").dataSources.get(input);
     assert.equal(member_.dataSource.connection, null);
   });
 
@@ -221,30 +217,27 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
     );
     const unchanged = await owner.dataSources.get({ dataSource: fixture.dataSourceId });
     assert.equal(unchanged.dataSource.name, stored.dataSource.name);
-    // The settings need what `update` needs: a key that may change only credentials can move the
-    // source, but not rename it.
-    const credentialsOnly = keyOf("admin", ["credentials:manage"]);
-    await assert.rejects(
-      credentialsOnly.dataSources.updateConnection({ ...input, name: renamed }),
-      {
-        code: "FORBIDDEN",
-        message: /settings:manage/u,
-      },
-    );
-    await credentialsOnly.dataSources.updateConnection(input);
-    // Both in one save.
+    // `update` doesn't take the access mode: raising it is a credential change.
+    await owner.dataSources.update({
+      // @ts-expect-error -- not an `update` field: dropped, as any unknown field is.
+      accessMode: "read_write",
+      dataSource: fixture.dataSourceId,
+    });
+    const kept = await owner.dataSources.get({ dataSource: fixture.dataSourceId });
+    assert.equal(kept.dataSource.accessMode, stored.dataSource.accessMode);
+    // All of it in one save.
     const { dataSource } = await owner.dataSources.updateConnection({
       ...input,
-      accessMode: "read_write",
+      accessMode: "read_only",
       name: renamed,
     });
     assert.deepEqual(
       [dataSource.name, dataSource.accessMode, dataSource.status],
-      [renamed, "read_write", "ok"],
+      [renamed, "read_only", "ok"],
     );
-    await owner.dataSources.update({
+    await owner.dataSources.updateConnection({
+      ...input,
       accessMode: stored.dataSource.accessMode,
-      dataSource: fixture.dataSourceId,
       name: stored.dataSource.name,
     });
   });

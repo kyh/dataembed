@@ -252,8 +252,8 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
     );
     assert.deepEqual([byId.get(stale)?.expired, byId.get(stale)?.role], [true, "admin"]);
 
-    // Through the API: an owner or admin holding team:manage; members never.
-    const keyOf = (creator: { userId: string }, creatorRole: MemberRole, scopes: Scope[]) =>
+    // Through the API: an owner or admin holding admin; members never.
+    const keyOf = (creator: { userId: string }, creatorRole: MemberRole, scope: Scope) =>
       routerClientFor({
         key: {
           creatorId: creator.userId,
@@ -262,17 +262,17 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
           id: randomUUID(),
           name: "Script",
           organizationId: owner.organizationId,
-          scopes,
+          scope,
         },
         kind: "api_key",
       });
     await assert.rejects(
-      keyOf(plain, "member", ["team:manage"]).workspace.invitations({}),
+      keyOf(plain, "member", "admin").workspace.invitations({}),
       hasCode("FORBIDDEN"),
     );
-    const reader = keyOf(owner, "owner", ["records:read", "schema:read"]);
+    const reader = keyOf(owner, "owner", "write");
     await assert.rejects(reader.workspace.invitations({}), hasCode("FORBIDDEN"));
-    const viaKey = await keyOf(owner, "owner", ["team:manage"]).workspace.invitations({});
+    const viaKey = await keyOf(owner, "owner", "admin").workspace.invitations({});
     assert.deepEqual(viaKey.invitations.map((row) => row.id).toSorted(), [live, stale].toSorted());
     // Members are what every member sees; the viewer is the key's creator.
     const team = await reader.workspace.members({});

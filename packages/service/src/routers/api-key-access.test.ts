@@ -20,7 +20,7 @@ import {
 } from "../testing/workspace-fixture";
 
 /**
- * Principals through the real router and context: workspace API keys (hash lookup, scopes,
+ * Principals through the real router and context: workspace API keys (hash lookup, scope,
  * revocation, expiry, attribution) and sessions (membership, session-only procedures).
  */
 const bearer = (token: string) => new Headers({ authorization: `Bearer ${token}` });
@@ -31,8 +31,8 @@ const clientFor = async (options: Parameters<typeof createORPCContext>[0]) =>
 describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
 
-  const insertKey = (scopes: Scope[], overrides: { expiresAt?: Date; revokedAt?: Date } = {}) =>
-    insertTestKey(fixture, scopes, { name: "Claude Code", ...overrides });
+  const insertKey = (scope: Scope, overrides: { expiresAt?: Date; revokedAt?: Date } = {}) =>
+    insertTestKey(fixture, scope, { name: "Claude Code", ...overrides });
 
   before(async () => {
     fixture = await createTestWorkspace();
@@ -44,8 +44,8 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
     await closeTestPools();
   });
 
-  test("a read-only key lists records but can't write", async () => {
-    const key = await insertKey(["records:read"]);
+  test("a read key lists records and objects but can't write", async () => {
+    const key = await insertKey("read");
     const client = await clientFor({ headers: bearer(key.token) });
     const page = await client.records.list({ object: "companies" });
     assert.equal(page.rows.length, 3);
@@ -53,13 +53,14 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
       client.records.create({ object: "companies", records: [{ values: {} }] }),
       { code: "FORBIDDEN" },
     );
-    await assert.rejects(client.objects.list({}), { code: "FORBIDDEN" });
+    const { objects } = await client.objects.list({});
+    assert.ok(objects.length > 0);
     const stored = await db.query.apiKey.findFirst({ where: { id: key.id } });
     assert.ok(stored?.lastUsedAt);
   });
 
   test("a write key's changes are attributed to the key", async () => {
-    const key = await insertKey(["records:read", "records:write", "schema:read"]);
+    const key = await insertKey("write");
     const client = await clientFor({ headers: bearer(key.token) });
     const { attributes } = await client.objects.get({ object: "companies" });
     const name = attributes.find((candidate) => candidate.slug === "name");
@@ -76,8 +77,8 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
   });
 
   test("revoked, expired and unknown keys are refused", async () => {
-    const revoked = await insertKey(["records:read"], { revokedAt: new Date() });
-    const expired = await insertKey(["records:read"], { expiresAt: new Date(Date.now() - 1000) });
+    const revoked = await insertKey("read", { revokedAt: new Date() });
+    const expired = await insertKey("read", { expiresAt: new Date(Date.now() - 1000) });
     for (const token of [revoked.token, expired.token, "de_not-a-real-key"]) {
       const client = await clientFor({ headers: bearer(token) });
       await assert.rejects(client.records.list({ object: "companies" }), { code: "UNAUTHORIZED" });
@@ -95,14 +96,8 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
     }
   });
 
-  test("admin work needs an admin scope, and data source DTOs carry no secrets", async () => {
-    const key = await insertKey([
-      "records:read",
-      "records:write",
-      "schema:read",
-      "schema:write",
-      "plugins:run",
-    ]);
+  test("admin work needs the admin scope, and data source DTOs carry no secrets", async () => {
+    const key = await insertKey("write");
     const keyed = await clientFor({ headers: bearer(key.token) });
     await assert.rejects(keyed.apiKeys.list({}), { code: "FORBIDDEN" });
     await assert.rejects(keyed.dataSources.test({ dataSource: "Workspace" }), {

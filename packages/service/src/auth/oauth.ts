@@ -14,7 +14,7 @@
  * - A grant is for one workspace, picked per authorization and named in the authorization request
  *   itself (`oauth/workspace-pick.ts`), never the person's last-used one. The consent page offers
  *   scopes only up to the person's role there, and `consentGuard` refuses a consent that grants
- *   more or names no scopes (`oauth/consent-guard.ts`).
+ *   more or names no scope (`oauth/consent-guard.ts`).
  * - The provider's own consent and client management endpoints are disabled: connected apps are
  *   listed and revoked through `connectedApps.*`, and nothing widens a grant past the consent page.
  *   A consent that narrows a grant revokes the keys made through it that hold more.
@@ -115,8 +115,8 @@ const consentBodySchema = z.object({
 
 /**
  * Guards the consent step (`consentRefusal`), for the workspace its signed query names; after it,
- * revokes the keys made through the person's grants that hold a scope their grant no longer has
- * (a consent may narrow one).
+ * revokes the keys made through the person's grants whose scope is above their grant's now (a
+ * consent may narrow one).
  */
 const consentGuard = {
   hooks: {

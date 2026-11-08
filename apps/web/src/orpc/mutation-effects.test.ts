@@ -511,7 +511,7 @@ describe("a mutation's effects", () => {
       queryClient,
       orpc.records.update.mutationOptions({
         meta: { updated: ["lead", "won", null].map(boardColumn) },
-        mutationFn: answer({ record: { id: "7", readBack: false as const } }),
+        mutationFn: answer({ record: { id: "7", values: { stage: "won" } } }),
       }),
       { object: "deals", recordId: "7", values: { stage: "won" } },
     );
@@ -721,7 +721,7 @@ describe("a mutation's effects", () => {
           mutationFn: () =>
             // oxlint-disable-next-line promise/avoid-new -- a save the test answers when it chooses
             new Promise((resolve) => {
-              answers.push(() => resolve({ record: { id: "7", readBack: false } }));
+              answers.push(() => resolve({ record: { id: "7", values: { name: "Acme" } } }));
             }),
         }),
         { ...recordInput, values: { name: "Acme" } },

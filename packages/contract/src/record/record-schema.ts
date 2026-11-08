@@ -186,24 +186,6 @@ export const withTotal = (page: RecordPage, delta: number): RecordPage => ({
     page.total === null ? null : { ...page.total, count: Math.max(0, page.total.count + delta) },
 });
 
-/**
- * A record a write saved: as stored (`readBack: true`, as `records.get` returns it), or only its
- * canonical id (`readBack: false`) when the write read nothing back: the caller can't read records
- * (no `records:read`), or reading it failed or took too long (deleted meanwhile, our database
- * slow or down). Either way it was saved: read it with `records.get`, never write it again.
- */
-export type WrittenRecord = (RecordRow & { readBack: true }) | { id: string; readBack: false };
-
-/**
- * The row a written record shows as: the record as stored, or null when the write returned its id
- * alone (`readBack: false`: it couldn't read the record back, the read failing or taking too
- * long, our database slow or down after the change was saved). Such a record replaces nothing on
- * screen (it would blank every field); the caller keeps what it shows and lets a refetch bring
- * the stored values.
- */
-export const readBackRow = (record: WrittenRecord): RecordRow | null =>
-  record.readBack ? { id: record.id, values: record.values } : null;
-
 /** One entry of a record's timeline (`records.events`): a write or a note on the record. */
 export interface RecordEvent {
   actor: Actor;

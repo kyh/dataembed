@@ -102,7 +102,7 @@ export interface PendingInvitation {
   /** ISO timestamp. */
   expiresAt: string;
   /**
-   * What accepts it: its link is `/invite/<id>`. Only owners and admins holding `team:manage`
+   * What accepts it: its link is `/invite/<id>`. Only owners and admins, with the admin scope,
    * read it.
    */
   id: string;

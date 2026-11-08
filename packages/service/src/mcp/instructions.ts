@@ -1,13 +1,13 @@
 /**
  * What the MCP server tells a client as it connects (`initialize`, or `server/discover` on the
  * 2026-07-28 revision), generated for the credential: how to work with the tools, what agents
- * can't do and where a person does it, the scopes this credential lacks and how to get them, the
- * tools its person's role holds back, and the notes this workspace's people wrote for agents,
- * framed as context rather than policy.
+ * can't do and where a person does it, the scopes above this credential's and how to get them, the
+ * tools only an owner holds, and the notes this workspace's people wrote for agents, framed as
+ * context rather than policy.
  */
 import { excludedOperations } from "@repo/contract/agent-catalog";
 import type { ScopeInfo } from "@repo/contract/access";
-import { roleReaches, SCOPES } from "@repo/contract/access";
+import { SCOPE_INFOS, scopeInfo } from "@repo/contract/access";
 import { RELATIVE_DATE_HELP } from "@repo/contract/crm/filter-schema";
 
 import { AGENT_TOOLS } from "../agent-tools/registry";
@@ -23,6 +23,7 @@ export const MCP_INSTRUCTIONS = [
   "Lists, activity and write results shorten long values and name each in truncated with its full length. Never write a shortened value back: read the record whole with records_get first, or the rest is lost.",
   "In records_events, an edit's change marked setAgain set a value the field already held.",
   `Dates are calendar days. ${RELATIVE_DATE_HELP}`,
+  "Scopes are read, write and admin, each including the one before; every tool's description ends with the scope it needs.",
   "Writes are recorded under this credential's name in each record's activity. Deletes can't be undone: confirm with the user first. A write that fails saying the change may have been saved: read the records before writing again.",
   "The sidebar and side panel (surface shell), the home page and each object's record page are layouts of sections: layouts_get reads one, layouts_update hides, shows, moves, configures or resets sections for everyone or only your person (audience), and layouts_history / layouts_restore undo a change.",
   "Records come with an absolute url: link them for the user.",
@@ -42,48 +43,40 @@ const credentialOf = ({ actor }: WorkspaceContext) =>
     ? { credential: "connection", person: "the person who connected it" }
     : { credential: "API key", person: "its creator" };
 
-/** The scopes the credential lacks, and how to get each (`missingScopeHint`). */
+/** The scopes above the credential's, and how to get each (`missingScopeHint`). */
 const lackedSection = (workspace: WorkspaceContext) => {
-  const { scopes } = workspace;
-  if (scopes === "all") {
+  const above = SCOPE_INFOS.filter((scope) => !hasScope(workspace, scope.id));
+  if (above.length === 0) {
     return null;
   }
-  const lacked = SCOPES.filter((scope) => !scopes.includes(scope.id));
-  if (lacked.length === 0) {
-    return null;
-  }
+  const held = scopeInfo(workspace.scope);
   return [
-    `This ${credentialOf(workspace).credential} lacks these scopes, so their tools aren't listed:`,
-    ...lacked.map((scope) => `- ${described(scope)} ${missingScopeHint(workspace, scope)}`),
+    `This ${credentialOf(workspace).credential} acts with the ${held.label} scope (${held.id}), so the tools that need more aren't listed:`,
+    ...above.map((scope) => `- ${described(scope)} ${missingScopeHint(workspace, scope.id)}`),
   ].join("\n");
 };
 
 const ROLE_NAME = { admin: "an admin", member: "a member", owner: "an owner" } as const;
 
 /**
- * The tools the credential's scopes cover but its person's role doesn't reach: the role, not the
- * credential, holds them back, so a new credential wouldn't list them either.
+ * The tools for owners only, which the credential's scope covers but its person's role doesn't:
+ * the role, not the credential, holds them back, so a new credential wouldn't list them either.
  */
-const roleLimitedSection = (workspace: WorkspaceContext) => {
+const ownerOnlySection = (workspace: WorkspaceContext) => {
   const { role } = workspace;
-  if (role === null) {
+  if (role === null || role === "owner") {
     return null;
   }
   const held = AGENT_TOOLS.filter(
-    ({ access }) =>
-      !roleReaches(role, access.role) &&
-      (access.scope === null || hasScope(workspace, access.scope)),
+    ({ access }) => access.ownerOnly === true && hasScope(workspace, access.scope),
   );
   if (held.length === 0) {
     return null;
   }
   const { credential, person } = credentialOf(workspace);
   return [
-    `This ${credential}'s scopes cover these tools, but they need a higher role than ${person} has (${ROLE_NAME[role]} of this workspace), so they aren't listed. A new ${credential} won't add them; only a change of that person's role would:`,
-    ...held.map(
-      ({ access, name }) =>
-        `- ${name}: ${access.role === "owner" ? "owners" : "owners and admins"}`,
-    ),
+    `This ${credential}'s scope covers these tools, but they are for owners only and ${person} is ${ROLE_NAME[role]} of this workspace, so they aren't listed. A new ${credential} won't add them; only a change of that person's role would:`,
+    ...held.map(({ name }) => `- ${name}`),
   ].join("\n");
 };
 
@@ -97,7 +90,7 @@ export const mcpInstructions = async (workspace: WorkspaceContext) => {
     MCP_INSTRUCTIONS,
     excludedSection(),
     lackedSection(workspace),
-    roleLimitedSection(workspace),
+    ownerOnlySection(workspace),
     notes,
   ]
     .filter((section) => section !== null)

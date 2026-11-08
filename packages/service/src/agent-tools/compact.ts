@@ -9,7 +9,7 @@ import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import { isJsonObject, isText } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { ReferenceLabels, WrittenRecord } from "@repo/contract/record/record-schema";
+import type { ReferenceLabels } from "@repo/contract/record/record-schema";
 import { recordHref } from "@repo/contract/record/record-schema";
 import { truncate } from "@repo/contract/text";
 
@@ -171,30 +171,10 @@ export const compactRecord = (
   return compact;
 };
 
-/** Said of a record a write saved but couldn't read back, so a model doesn't write it again. */
-export const NOT_READ_BACK_NOTE =
-  "Saved, but it couldn't be read back just now. Don't repeat this write: read the record with records_get.";
-
-/**
- * The record a write returned, for a model. A caller without `records:read` gets only its id (the
- * write reads nothing for it). One the write saved but couldn't read back (`readBack: false`: the
- * read failed or took too long) is its id and link with a note, never what looks like an empty
- * record a model might create again.
- */
+/** The record a write returned (as stored, from its `RETURNING`), for a model. */
 export const compactWritten = (
   index: ObjectIndex,
-  record: WrittenRecord,
-  { canRead, links }: { canRead: boolean; links: RecordLinks },
-): JsonObject => {
-  if (!canRead) {
-    return { id: record.id };
-  }
-  if (!record.readBack) {
-    return {
-      id: record.id,
-      note: NOT_READ_BACK_NOTE,
-      url: recordUrl(links, index.object, record.id),
-    };
-  }
-  return compactRecord(index, record, { links, referenceLabels: {}, textLimit: LIST_TEXT_LIMIT });
-};
+  record: RecordRow,
+  links: RecordLinks,
+): JsonObject =>
+  compactRecord(index, record, { links, referenceLabels: {}, textLimit: LIST_TEXT_LIMIT });

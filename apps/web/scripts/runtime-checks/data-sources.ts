@@ -47,7 +47,9 @@ const editConnection = async (page: Page) => {
   await again.getByRole("button", { exact: true, name: "Test connection" }).click();
   await shown(again.getByText("Enter the password to test the changed details."));
   await again.getByRole("button", { exact: true, name: "Save" }).click();
-  await shown(again.getByText("Enter the password to save the changed connection details."));
+  await shown(
+    again.getByText("Enter the password to save the changed connection details or access."),
+  );
   await page.keyboard.press("Escape");
   await gone(again);
 };

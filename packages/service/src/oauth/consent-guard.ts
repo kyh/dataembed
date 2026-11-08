@@ -1,16 +1,16 @@
 /**
  * The checks an OAuth consent must pass before the provider stores it (`auth/oauth.ts` runs them
- * before `/oauth2/consent`): scopes reach a grant only downward, and only for the workspace the
+ * before `/oauth2/consent`): a scope reaches a grant only downward, and only for the workspace the
  * authorization names.
  *
- * - The consent names its scopes. The provider would grant everything the app asked for when a
+ * - The consent names its scope. The provider would grant everything the app asked for when a
  *   consent names none, and the app asks for every scope the MCP server's challenge lists.
  * - The workspace is the one the consent's signed query names (`grantWorkspace`): the query the
  *   consent page showed, which nothing can change without breaking its signature.
- * - Every scope is one the person's role there may grant (`ScopeInfo.grantRole`): a member never
- *   grants an admin scope, an admin never `workspace:delete`.
+ * - The highest scope it allows is within the person's role's ceiling there (`roleCeiling`): a
+ *   member never grants admin.
  */
-import { isScope } from "@repo/contract/access";
+import { highestScope } from "@repo/contract/access";
 
 import { grantRefusal } from "../workspace/procedure-access";
 import { grantWorkspace } from "./workspace-pick";
@@ -20,7 +20,7 @@ interface ConsentAttempt {
   personId: string;
   /** The workspace the consent's signed query names (its slug), if any. */
   requestedWorkspace: string | null;
-  /** The space-separated scopes the person allowed, as posted. */
+  /** The space-separated scopes the person allowed, as posted: every level up to theirs. */
   scope: string | undefined;
 }
 
@@ -30,13 +30,13 @@ export const consentRefusal = async ({
   requestedWorkspace,
   scope,
 }: ConsentAttempt): Promise<string | null> => {
-  if (scope === undefined) {
-    return "The consent must name the scopes the person allowed.";
+  const allowed = highestScope(scope?.split(" ") ?? []);
+  if (allowed === null) {
+    return "The consent must name the scope the person allowed.";
   }
   const workspace = await grantWorkspace(personId, requestedWorkspace);
   if (workspace === null) {
     return "Pick the workspace to connect the app to first. Start again from the app.";
   }
-  const allowed = scope.split(" ").filter(isScope);
   return grantRefusal(workspace.role, allowed, "allow");
 };

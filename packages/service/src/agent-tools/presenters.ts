@@ -18,7 +18,7 @@ import {
   presentAttributeRefs,
 } from "@repo/contract/crm/attribute-ref";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonObject, JsonValue, Provenance } from "@repo/contract/crm/value-schema";
+import type { JsonObject, JsonValue, Provenance, RecordRow } from "@repo/contract/crm/value-schema";
 import type { View, ViewConfig } from "@repo/contract/crm/view-schema";
 import { createViewInput, updateViewInput } from "@repo/contract/crm/view-schema";
 import { createApiKeyInput } from "@repo/contract/ai/ai-schema";
@@ -47,11 +47,7 @@ import {
   updateRecordsInput,
 } from "@repo/contract/record/record-schema";
 import type { ActivityKind, RecordChange } from "@repo/contract/activity/activity-schema";
-import type {
-  ListRecordsInput,
-  RecordEvent,
-  WrittenRecord,
-} from "@repo/contract/record/record-schema";
+import type { ListRecordsInput, RecordEvent } from "@repo/contract/record/record-schema";
 import { invitationLink, inviteInput } from "@repo/contract/workspace/workspace-schema";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { call, getRouter, ORPCError, Procedure } from "@orpc/server";
@@ -69,7 +65,6 @@ import {
   compactWritten,
   LIST_TEXT_LIMIT,
   MAX_READ_RESULT_CHARS,
-  NOT_READ_BACK_NOTE,
   recordLabel,
   recordUrl,
   shortenedValue,
@@ -77,14 +72,9 @@ import {
 import type { ObjectIndex } from "./object-index";
 import { objectSlugs, openObjectIndex } from "./object-index";
 
-/**
- * Who the result is for: links point at the app's `origin`, in its `workspace` (`RecordLinks`);
- * ids-only writes for callers that can't read.
- */
+/** Who the result is for: links point at the app's `origin`, in its `workspace` (`RecordLinks`). */
 export interface PresentView extends RecordLinks {
   organizationId: string;
-  /** The caller holds `records:read`: a write's records come back with their values. */
-  readsRecords: boolean;
 }
 
 interface PresenterCall {
@@ -211,33 +201,23 @@ const presentProvenance = ({ actor, evidence, model, reasoning, sources }: Prove
  */
 const writtenRecords = (
   index: ObjectIndex,
-  records: readonly WrittenRecord[],
+  records: readonly RecordRow[],
   view: PresentView,
 ): JsonObject => {
   const [only] = records;
   if (only && records.length === 1) {
-    return {
-      object: index.object.slug,
-      record: compactWritten(index, only, { canRead: view.readsRecords, links: view }),
-    };
+    return { object: index.object.slug, record: compactWritten(index, only, view) };
   }
   const listed = records.slice(0, MAX_WRITE_ENTRIES);
   const presented: JsonObject = {
     count: records.length,
     object: index.object.slug,
-    records: listed.map((record): JsonObject =>
-      view.readsRecords
-        ? {
-            id: record.id,
-            label: record.readBack ? recordLabel(index.labelAttribute?.id ?? null, record) : null,
-            url: recordUrl(view, index.object, record.id),
-          }
-        : { id: record.id },
-    ),
+    records: listed.map((record): JsonObject => ({
+      id: record.id,
+      label: recordLabel(index.labelAttribute?.id ?? null, record),
+      url: recordUrl(view, index.object, record.id),
+    })),
   };
-  if (view.readsRecords && records.some((record) => !record.readBack)) {
-    presented.note = NOT_READ_BACK_NOTE;
-  }
   if (records.length > listed.length) {
     presented.more = `${records.length - listed.length} more records were saved too.`;
   }
@@ -602,7 +582,7 @@ const writeRecords = async <TResult>(
 const presentWrite = async (
   object: string,
   { context, view }: PresenterCall,
-  write: (context: ORPCContext) => Promise<{ records: readonly WrittenRecord[] }>,
+  write: (context: ORPCContext) => Promise<{ records: readonly RecordRow[] }>,
 ) => {
   const {
     index,

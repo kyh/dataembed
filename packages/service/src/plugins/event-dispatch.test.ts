@@ -33,9 +33,9 @@ import { createPluginKv } from "./plugin-kv";
 import { createPluginRegistry } from "./registry";
 
 /**
- * Event handlers act with every scope of the workspace: enabling a plugin authorizes its
- * automations, so a record created by a records-only API key or a connected app still gets its
- * handlers' work done (reading schema), as the plugin.
+ * Event handlers act with a member's scope (write), not that of whatever made the change: enabling
+ * a plugin authorizes its automations, so a record a connected app created still gets its
+ * handlers' work done, as the plugin.
  */
 const manifest = definePluginManifest({
   category: "data",
@@ -77,8 +77,8 @@ describe("plugin event dispatch", { skip: dbSuiteSkip }, () => {
     await closeTestPools();
   });
 
-  test("handlers of a records-only key's write act with every scope", async () => {
-    const key = apiKeyWorkspace(fixture.organizationId, ["records:read", "records:write"]);
+  test("handlers of a key's write act with a member's scope", async () => {
+    const key = apiKeyWorkspace(fixture.organizationId, "write");
     const name = companies.attributes.find((attribute) => attribute.slug === "name");
     assert.ok(name);
     const { record } = await createRecord(key, {
@@ -91,13 +91,13 @@ describe("plugin event dispatch", { skip: dbSuiteSkip }, () => {
     assert.equal(seen.attributes, companies.attributes.length);
   });
 
-  test("handlers of a connected app's write act with every scope", async () => {
+  test("handlers of a connected app's write act with a member's scope", async () => {
     await resetOAuthRateLimits();
     const owner = await signUp("Oona");
     try {
       const tokens = await connectApp(owner, {
         organizationId: owner.organizationId,
-        scope: "records:read records:write",
+        scope: "read write",
       });
       const authed = await authenticateOAuthToken(tokens.access_token);
       assert.ok(authed.ok);
@@ -112,7 +112,7 @@ describe("plugin event dispatch", { skip: dbSuiteSkip }, () => {
       const kv = createPluginKv(owner.organizationId, "event-probe");
       const seen = seenSchema.parse(await waitFor(() => kv.get(`seen:${record.id}`)));
       assert.equal(seen.actor, "plugin");
-      assert.ok(seen.attributes > 0, "the handler read the schema the app can't");
+      assert.ok(seen.attributes > 0, "the handler read the schema");
     } finally {
       await db.delete(organization).where(eq(organization.id, owner.organizationId));
       await db.delete(user).where(eq(user.id, owner.id));

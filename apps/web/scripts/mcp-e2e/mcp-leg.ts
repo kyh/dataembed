@@ -1,14 +1,13 @@
 /**
- * The MCP leg: API keys drive every tool against the dev server. The owner's key (every scope)
- * walks through credentials and data sources, the schema, page layouts, records, plugins, the team,
- * keys and the workspace's name, then deletes what it made; the admin's key, a key holding only
- * `credentials:manage` and a key with the default scopes cover what only they can show.
+ * The MCP leg: API keys drive every tool against the dev server. The owner's admin key walks
+ * through credentials and data sources, the schema, page layouts, records, plugins, the team, keys
+ * and the workspace's name, then deletes what it made; the admin's key, an admin key that issues
+ * keys, a key with the default scope (write) and a read key cover what only they can show.
  * Expected tool lists come from the registry, so a change of access shows up here as a failure.
  */
 import assert from "node:assert/strict";
 
 import type { Scope } from "@repo/contract/access";
-import { isAdminScope, SCOPE_IDS } from "@repo/contract/access";
 import { excludedOperations, toolNameOf } from "@repo/contract/agent-catalog";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
@@ -27,23 +26,25 @@ export interface KeyAgent {
   agent: Agent;
   id: string;
   role: MemberRole;
-  scopes: readonly Scope[];
+  scope: Scope;
   token: string;
 }
 
 export interface McpLeg {
   admin: Person;
-  /** K_admin: every scope an admin may grant. */
+  /** K_admin: the admin's, with admin. */
   adminKey: KeyAgent;
-  /** K_cred: `records:read` and `credentials:manage`. */
-  credKey: KeyAgent;
-  /** K_default: the scopes a new key starts with. */
+  /** K_default: the scope a new key starts with. */
   defaultKey: KeyAgent;
+  /** K_issuer: the owner's, with admin; it issues a key and is revoked with it. */
+  issuerKey: KeyAgent;
   member: Person;
   origin: string;
   owner: Person;
-  /** K_owner: every scope. */
+  /** K_owner: the owner's, with admin. */
   ownerKey: KeyAgent;
+  /** K_read: the owner's, with read. */
+  readKey: KeyAgent;
   /** Removed by the owner's key in the team step. */
   spare: Person;
   workspace: { id: string; name: string; slug: string };
@@ -52,9 +53,9 @@ export interface McpLeg {
 /** An API key, as the tool lists the registry builds for one see it. */
 const KEY_ACTOR = { id: "key", name: "Key", type: "api_key" } as const;
 
-/** The tools the registry lists for a key with these scopes whose creator has this role. */
-const expectedTools = (role: MemberRole, scopes: readonly Scope[]) =>
-  agentToolsFor({ actor: KEY_ACTOR, role, scopes })
+/** The tools the registry lists for a key with this scope whose creator has this role. */
+const expectedTools = (role: MemberRole, scope: Scope) =>
+  agentToolsFor({ actor: KEY_ACTOR, role, scope })
     .map((tool) => tool.name)
     .toSorted();
 
@@ -135,11 +136,11 @@ const keysOf = z.object({
   ),
 });
 
-/** Every key lists exactly the tools the registry gives its scopes and its creator's role. */
+/** Every key lists exactly the tools the registry gives its scope and its creator's role. */
 export const checkToolLists = async (keys: readonly KeyAgent[]) => {
   for (const key of keys) {
     const names = await key.agent.toolNames();
-    assert.deepEqual(names, expectedTools(key.role, key.scopes), `${key.agent.label}'s tools`);
+    assert.deepEqual(names, expectedTools(key.role, key.scope), `${key.agent.label}'s tools`);
     console.log(`  ${key.agent.label}: ${names.length} tools`);
   }
 };
@@ -200,15 +201,18 @@ const connectDataSource = async (owner: Agent, defaults: Agent) => {
   );
   assert.equal(imported.length, 2, "both tables are imported");
   await callOk(owner, "data_sources_sync", { dataSource: SOURCE });
-  await callOk(owner, "data_sources_update", {
+  await callOk(owner, "data_sources_update", { dataSource: SOURCE, name: SOURCE_RENAMED });
+  // The access mode changes with the connection: it takes the password.
+  await callOk(owner, "data_sources_update_connection", {
     accessMode: "read_write",
-    dataSource: SOURCE,
-    name: SOURCE_RENAMED,
-  });
-  await callOk(owner, "data_sources_update", {
-    accessMode: "read_only",
+    connection,
     dataSource: SOURCE_RENAMED,
     name: SOURCE,
+  });
+  await callOk(owner, "data_sources_update_connection", {
+    accessMode: "read_only",
+    connection,
+    dataSource: SOURCE,
   });
   await callOk(owner, "data_sources_list");
   const read = dataSourceOf.parse(await callOk(owner, "data_sources_get", { dataSource: SOURCE }));
@@ -225,7 +229,7 @@ const connectDataSource = async (owner: Agent, defaults: Agent) => {
   const masked = dataSourceOf.parse(
     await callOk(defaults, "data_sources_get", { dataSource: SOURCE }),
   );
-  assert.equal(masked.dataSource.connection, null, "a key without credentials:manage doesn't");
+  assert.equal(masked.dataSource.connection, null, "a key without admin doesn't");
 };
 
 interface MadeSchema {
@@ -658,31 +662,28 @@ const manageTeam = async (owner: Agent, leg: McpLeg, invitee: string) => {
   assert.ok(!members.some((member) => member.email === leg.spare.email), "the spare is gone");
 };
 
-/** 2.8: keys a key makes never outgrow it, and go with it. */
+/** 2.8: a key a key issues acts with its own scope, and goes with its issuer. */
 const manageKeys = async (leg: McpLeg) => {
-  const { credKey, ownerKey } = leg;
+  const { issuerKey, ownerKey } = leg;
   const child = keyTokenOf.parse(
-    await callOk(credKey.agent, "api_keys_create", {
-      name: "Minted by K_cred",
-      scopes: ["records:read"],
-    }),
+    await callOk(issuerKey.agent, "api_keys_create", { name: "Minted by K_issuer", scope: "read" }),
   );
-  const childAgent = await connectAgent(leg.origin, "key minted by K_cred", {
+  const childAgent = await connectAgent(leg.origin, "key minted by K_issuer", {
     bearer: child.token,
   });
   await callOk(childAgent, "records_list", { limit: 1, object: "companies" });
-  await childAgent.close();
   await callFails(
-    credKey.agent,
-    "api_keys_create",
-    { name: "Wider than K_cred", scopes: ["schema:write"] },
-    /schema:write/u,
+    childAgent,
+    "records_create",
+    { object: "companies", records: [{ values: { name: "Nope" } }] },
+    /\(write\)/u,
   );
+  await childAgent.close();
   const { apiKeys } = keysOf.parse(await callOk(ownerKey.agent, "api_keys_list"));
   const listed = apiKeys.find((key) => key.id === child.apiKey.id);
-  assert.equal(listed?.issuedByName, "K_cred", "the list says which key issued it");
-  await callOk(ownerKey.agent, "api_keys_revoke", { key: "K_cred" });
-  assert.equal(await mcpStatus(leg.origin, credKey.token), 401, "K_cred is revoked");
+  assert.equal(listed?.issuedByName, "K_issuer", "the list says which key issued it");
+  await callOk(ownerKey.agent, "api_keys_revoke", { key: "K_issuer" });
+  assert.equal(await mcpStatus(leg.origin, issuerKey.token), 401, "K_issuer is revoked");
   assert.equal(await mcpStatus(leg.origin, child.token), 401, "and so is the key it issued");
 };
 
@@ -722,25 +723,43 @@ export const runScenario = async (leg: McpLeg, invitee: string) => {
   await deleteWhatWasMade(owner, made, records);
 };
 
+/** The tools that need more than `scope`. */
+const toolsAbove = (scope: Scope) => {
+  const within = new Set(expectedTools("owner", scope));
+  return new Set(expectedTools("owner", "admin").filter((name) => !within.has(name)));
+};
+
 /**
- * The negatives: the default key sees no admin tool and `/api/v1` names the scope it lacks; the
- * operations only people do are on no list and refused with their reason; demoting the admin
- * takes K_admin's admin tools away at once, and promoting them back restores them.
+ * The negatives: the default key sees no admin tool, the read key no write one, and `/api/v1`
+ * names the scope each lacks; the operations only people do are on no list and refused with their
+ * reason; demoting the admin takes K_admin's admin tools away at once, and promoting them back
+ * restores them.
  */
 export const runNegatives = async (leg: McpLeg, everyAgent: readonly Agent[]) => {
   const defaults = leg.defaultKey.agent;
+  const adminTools = toolsAbove("write");
+  assert.ok(adminTools.has("workspace_rename"));
   const defaultTools = await defaults.toolNames();
-  const adminTools = new Set(
-    agentToolsFor({ actor: KEY_ACTOR, role: "owner", scopes: SCOPE_IDS })
-      .filter((tool) => tool.access.scope !== null && isAdminScope(tool.access.scope))
-      .map((tool) => tool.name),
-  );
   assert.ok(!defaultTools.some((name) => adminTools.has(name)), "K_default lists no admin tool");
   const refused = await defaults.call("workspace_rename", { name: "Nope" });
   assert.ok(refused.isError, "an unlisted tool is a tool error");
   const viaV1 = await v1(leg.origin, leg.defaultKey.token, "workspace/rename", { name: "Nope" });
   assert.equal(viaV1.status, 403);
-  assert.match(viaV1.error?.message ?? "", /This key doesn't have .*settings:manage/u);
+  assert.match(viaV1.error?.message ?? "", /^This key doesn't have the Admin scope \(admin\)\./u);
+
+  const writeTools = toolsAbove("read");
+  assert.ok(writeTools.has("records_create"));
+  const readTools = await leg.readKey.agent.toolNames();
+  assert.ok(!readTools.some((name) => writeTools.has(name)), "K_read lists no write tool");
+  const readWrites = await v1(leg.origin, leg.readKey.token, "records/create", {
+    object: "companies",
+    records: [{ values: { name: "Nope" } }],
+  });
+  assert.equal(readWrites.status, 403);
+  assert.match(
+    readWrites.error?.message ?? "",
+    /^This key doesn't have the Write scope \(write\)\./u,
+  );
 
   const listed = new Set<string>();
   for (const agent of everyAgent) {
@@ -763,8 +782,8 @@ export const runNegatives = async (leg: McpLeg, everyAgent: readonly Agent[]) =>
     leg.workspace.slug,
   );
   const demoted = await leg.adminKey.agent.toolNames();
-  assert.deepEqual(demoted, expectedTools("member", leg.adminKey.scopes), "demoted: member tools");
-  assert.equal(demoted.length, 43);
+  assert.deepEqual(demoted, expectedTools("member", leg.adminKey.scope), "demoted: member tools");
+  assert.equal(demoted.length, 39);
   await rpcOk(
     leg.owner,
     "workspace/updateMemberRole",
@@ -774,7 +793,7 @@ export const runNegatives = async (leg: McpLeg, everyAgent: readonly Agent[]) =>
   );
   assert.deepEqual(
     await leg.adminKey.agent.toolNames(),
-    expectedTools("admin", leg.adminKey.scopes),
+    expectedTools("admin", leg.adminKey.scope),
     "promoted back: what was granted",
   );
 };

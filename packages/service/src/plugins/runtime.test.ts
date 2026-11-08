@@ -206,7 +206,10 @@ const typesOptions = {
 const pluginLacks = (scope: Scope) =>
   hasCode(
     "FORBIDDEN",
-    new RegExp(`^This plugin acts with the scopes of .* doesn't have .* \\(${scope}\\)\\.$`, "u"),
+    new RegExp(
+      `^This plugin acts with the scope of .* doesn't have the .* scope \\(${scope}\\)\\.$`,
+      "u",
+    ),
   );
 
 /** Each action a workspace description tells, with the objects (slugs) it is offered on. */
@@ -575,7 +578,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     );
   });
 
-  test("writes through the plugin with the caller's scopes", async () => {
+  test("writes through the plugin with the caller's scope", async () => {
     const recordId = await firstCompanyId();
     const input = {
       actionId: "rename",
@@ -584,15 +587,11 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       target: { object: "companies" },
     };
     await assert.rejects(
-      runPluginAction(
-        apiKeyWorkspace(fixture.organizationId, ["plugins:run", "records:read"]),
-        input,
-        options,
-      ),
-      /doesn't have Change records \(records:write\)/u,
+      runPluginAction(apiKeyWorkspace(fixture.organizationId, "read"), input, options),
+      /doesn't have the Write scope \(write\)/u,
     );
     const result = await runPluginAction(
-      apiKeyWorkspace(fixture.organizationId, ["plugins:run", "records:write"]),
+      apiKeyWorkspace(fixture.organizationId, "write"),
       input,
       options,
     );
@@ -602,28 +601,6 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       where: { kind: "record_updated", organizationId: fixture.organizationId, recordId },
     });
     assert.deepEqual(event?.actor, { id: "test-kit", name: "Test kit", type: "plugin" });
-  });
-
-  test("naming records needs records:read, whether or not they exist", async () => {
-    const runner = apiKeyWorkspace(fixture.organizationId, ["plugins:run"]);
-    for (const recordId of [await firstCompanyId(), crypto.randomUUID()]) {
-      await assert.rejects(
-        runPluginAction(
-          runner,
-          {
-            actionId: "score",
-            input: {},
-            pluginId: "test-kit",
-            target: { attributeId: scoreAttributeId, object: "companies", recordIds: [recordId] },
-          },
-          options,
-        ),
-        (error: Error) =>
-          hasCode("FORBIDDEN")(error) &&
-          error.message ===
-            "This key doesn't have Read records (records:read). An owner or admin can create a key with it.",
-      );
-    }
   });
 
   test("an action on records writes each target once, as the plugin", async () => {
@@ -674,7 +651,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     };
     assert.deepEqual(await ids(), ["echo", "explode"]);
     // Anyone but a person signed in sees only the actions offered to agents.
-    const key = apiKeyWorkspace(fixture.organizationId, ["plugins:run"]);
+    const key = apiKeyWorkspace(fixture.organizationId, "write");
     assert.deepEqual(await ids(undefined, key), ["echo"]);
     assert.deepEqual(await ids("companies"), ["rename", "score", "column-tool"]);
     assert.deepEqual(await ids("people"), ["rename"]);
@@ -782,8 +759,8 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     );
   });
 
-  test("an action kept from agents is refused to them, whatever their scopes", async () => {
-    const key = apiKeyWorkspace(fixture.organizationId, ["plugins:run"]);
+  test("an action kept from agents is refused to them, whatever their scope", async () => {
+    const key = apiKeyWorkspace(fixture.organizationId, "admin");
     await assert.rejects(
       runPluginAction(
         key,
@@ -830,30 +807,28 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
         values: { [nameId() ?? ""]: "Unlogged Co" },
       }),
     );
-    assert.ok(record.readBack);
     assert.equal(record.values[nameId() ?? ""], "Unlogged Co");
   });
 
-  test("a plugin context holds its code to the procedures' access, with its starter's scopes", async () => {
+  test("a plugin context holds its code to the procedures' access, with its starter's scope", async () => {
     const plugin = registry.plugins.get("test-kit");
     assert.ok(plugin);
-    const contextFor = async (scopes: Scope[]) =>
+    const contextFor = async (scope: Scope) =>
       createPluginContext({
-        initiator: apiKeyWorkspace(fixture.organizationId, scopes),
+        initiator: apiKeyWorkspace(fixture.organizationId, scope),
         installation: await loadInstallation(fixture.organizationId, plugin.manifest.id),
         plugin,
         signal: AbortSignal.timeout(30_000),
       });
-    const reader = await contextFor(["records:read"]);
+    const reader = await contextFor("read");
     const page = await reader.records.list({ limit: 1, object: "companies" });
     assert.ok(page.rows.length > 0);
-    await assert.rejects(reader.objects.list(), pluginLacks("schema:read"));
+    const objects = await reader.objects.list();
+    assert.ok(objects.length > 0);
     await assert.rejects(
       reader.records.update({ object: "companies", recordId: "1", values: {} }),
-      pluginLacks("records:write"),
+      pluginLacks("write"),
     );
-    const runner = await contextFor(["plugins:run"]);
-    await assert.rejects(runner.records.list({ object: "companies" }), pluginLacks("records:read"));
   });
 
   test("kv stores JSON per plugin and workspace", async () => {

@@ -18,7 +18,7 @@ import { routerClientFor } from "../testing/router-client";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { getObject } from "./objects";
 import { getRecords, updateRecord, updateRecords } from "./records";
-import { createRecord, readBackOf } from "../testing/records";
+import { createRecord } from "../testing/records";
 
 /**
  * Writes to a connected Postgres, logged in our database's activity: a unique violation keeps its
@@ -96,7 +96,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
         id: randomUUID(),
         name: "Script",
         organizationId: fixture.owner.organizationId,
-        scopes: ["records:read", "records:write"],
+        scope: "write",
       },
       kind: "api_key",
     });
@@ -244,7 +244,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
             ],
           });
           assert.deepEqual(
-            records.map((record) => [record.id, readBackOf(record).values[nameId]]),
+            records.map((record) => [record.id, record.values[nameId]]),
             [
               ["1", "Annie"],
               ["2", "Bobby"],

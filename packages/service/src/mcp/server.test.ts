@@ -12,7 +12,7 @@ import {
   UnauthorizedError,
 } from "@modelcontextprotocol/client";
 import { Server } from "@modelcontextprotocol/server";
-import { DEFAULT_KEY_SCOPES, SCOPE_IDS } from "@repo/contract/access";
+import { DEFAULT_KEY_SCOPE } from "@repo/contract/access";
 import type { Scope } from "@repo/contract/access";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
@@ -42,7 +42,7 @@ import { handleMcpRequest, MCP_SERVER_NAME } from "./server";
  * The MCP server through the SDK's own client, over Streamable HTTP served by the route handler
  * in-process (a fetch that calls `handleMcpRequest`), in both protocol eras: the 2026-07-28
  * revision, which a client negotiates with `server/discover`, and the 2025 `initialize`
- * handshake. Instructions generated for the key, tools/list filtered by the key's scopes and its
+ * handshake. Instructions generated for the key, tools/list filtered by the key's scope and its
  * creator's role now, tools/call through the app router, and the failures a client sees.
  */
 const ENDPOINT = "http://localhost:3000/api/mcp";
@@ -149,15 +149,15 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       userId,
     });
 
-  const keyWith = (name: string, scopes: readonly Scope[], by = fixture.workspace) =>
-    createApiKey(by, { name, scopes: [...scopes] });
+  const keyWith = (name: string, scope: Scope, by = fixture.workspace) =>
+    createApiKey(by, { name, scope });
 
   const clientWith = async (
     name: string,
-    scopes: readonly Scope[],
+    scope: Scope,
     { by = fixture.workspace, era = "modern" }: { by?: typeof fixture.workspace; era?: Era } = {},
   ) => {
-    const { token } = await keyWith(name, scopes, by);
+    const { token } = await keyWith(name, scope, by);
     const client = await connect(token, era);
     clients.push(client);
     return client;
@@ -176,14 +176,14 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     await closeTestPools();
   });
 
-  test("connects in either era with instructions for the key: the tools, what agents can't do, its missing scopes, the workspace's notes", async () => {
+  test("connects in either era with instructions for the key: the tools, what agents can't do, the scope above its own, the workspace's notes", async () => {
     await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "copilot-instructions" });
     await updatePluginSettings(fixture.workspace, {
       pluginId: "copilot-instructions",
       settings: { instructions: "Deals are in EUR." },
     });
     for (const era of ERAS) {
-      const client = await clientWith(`Claude Code (${era})`, DEFAULT_KEY_SCOPES, { era });
+      const client = await clientWith(`Claude Code (${era})`, DEFAULT_KEY_SCOPE, { era });
       assert.equal(client.getServerVersion()?.name, MCP_SERVER_NAME, era);
       const instructions = client.getInstructions() ?? "";
       assert.match(instructions, /Start with workspace_describe/u);
@@ -197,9 +197,9 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
         /- Create a workspace: It creates another workspace, which a credential bound to this one could never act in\./u,
       );
       assert.match(instructions, /- List my workspaces: It lists the person's other workspaces/u);
-      assert.match(instructions, /- Admin: manage team \(team:manage\): /u);
-      assert.match(instructions, /- Change schema \(schema:write\): /u);
-      assert.doesNotMatch(instructions, /\(records:read\):/u);
+      assert.match(instructions, /Scopes are read, write and admin/u);
+      assert.match(instructions, /^- Admin \(admin\): .* Create a key with it\.$/mu);
+      assert.doesNotMatch(instructions, /^- (?:Read|Write) \(/mu);
       // Every tool they name (plugins' notes included) is one the server has.
       const named = instructions.match(
         /\b(?:records|objects|attributes|views|layouts|data_sources|plugins|workspace|api_keys)_[a-z_]+\b/gu,
@@ -216,7 +216,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
   });
 
   test("an initialize that carries mcp-protocol-version, as some clients send on every request, gets its instructions too", async () => {
-    const { token } = await keyWith("Spring agent", DEFAULT_KEY_SCOPES);
+    const { token } = await keyWith("Spring agent", DEFAULT_KEY_SCOPE);
     const response = await handleMcpRequest(
       new Request(ENDPOINT, {
         body: JSON.stringify({
@@ -249,7 +249,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
   });
 
   test("a body the server can't take is refused before any server reads it: not JSON, not sent as JSON, or over 4 MiB", async () => {
-    const { token } = await keyWith("Body agent", DEFAULT_KEY_SCOPES);
+    const { token } = await keyWith("Body agent", DEFAULT_KEY_SCOPE);
     const post = (body: string, contentType = "application/json") =>
       handleMcpRequest(
         new Request(ENDPOINT, {
@@ -286,12 +286,12 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     assert.equal(code, -32_000);
   });
 
-  test("lists exactly the tools the key's scopes and its creator's role allow, as the registry builds them, in either era", async () => {
-    const expected = agentToolsFor({ actor: KEY, role: "owner", scopes: DEFAULT_KEY_SCOPES });
+  test("lists exactly the tools the key's scope and its creator's role allow, as the registry builds them, in either era", async () => {
+    const expected = agentToolsFor({ actor: KEY, role: "owner", scope: DEFAULT_KEY_SCOPE });
     for (const era of ERAS) {
-      const defaults = await clientWith(`Cursor (${era})`, DEFAULT_KEY_SCOPES, { era });
+      const defaults = await clientWith(`Cursor (${era})`, DEFAULT_KEY_SCOPE, { era });
       const { tools } = await defaults.listTools();
-      assert.equal(tools.length, 23, era);
+      assert.equal(tools.length, 39, era);
       assert.deepEqual(
         tools.map((tool) => tool.name),
         expected.map((tool) => tool.name),
@@ -316,16 +316,16 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       assert.equal(byName.get("records_delete")?.annotations?.destructiveHint, true);
     }
 
-    const everything = await clientWith("Owner's agent", SCOPE_IDS);
+    const everything = await clientWith("Owner's agent", "admin");
     const listed = await everything.listTools();
     assert.equal(
       listed.tools.length,
-      agentToolsFor({ actor: KEY, role: "owner", scopes: "all" }).length,
+      agentToolsFor({ actor: KEY, role: "owner", scope: "admin" }).length,
     );
   });
 
   test("calls go through the router as the key: recorded under its name, refused for what it lacks", async () => {
-    const client = await clientWith("Codex", ["records:read", "records:write"]);
+    const client = await clientWith("Codex", "write");
     const created = z
       .object({ record: z.object({ id: z.string(), label: z.string(), url: z.string() }) })
       .parse(
@@ -350,18 +350,15 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     );
     // A tool the key isn't listed still reaches the router, which says what it lacks.
     assert.equal(
-      await callError(client, "objects_create", {
-        labelPlural: "Planets",
-        labelSingular: "Planet",
-      }),
-      "This key doesn't have Change schema (schema:write). An owner or admin can create a key with it.",
+      await callError(client, "workspace_rename", { name: "Taken over" }),
+      "This key doesn't have the Admin scope (admin). Create a key with it.",
     );
     assert.equal(await callError(client, "nope", {}), "There is no tool named nope.");
   });
 
   test("invalid input and service refusals are tool errors with the service's words, in either era", async () => {
     for (const era of ERAS) {
-      const client = await clientWith(`Scripts (${era})`, ["records:read"], { era });
+      const client = await clientWith(`Scripts (${era})`, "read", { era });
       assert.match(
         await callError(client, "records_list", {
           filter: { conditions: [{ attributeId: "shoe_size", operator: "eq", value: "9" }] },
@@ -376,22 +373,22 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     }
   });
 
-  test("a key acts with its creator's role now: demoted, its admin tools go, and its instructions say why; promoted, only what it holds comes back", async () => {
-    const { token } = await keyWith(
-      "Admin's agent",
-      ["records:read", "settings:manage"],
-      actingAs(adminId, "admin"),
-    );
+  test("a key acts with its creator's role now: demoted, its admin tools go, and its instructions say why; promoted, they come back", async () => {
+    const { token } = await keyWith("Admin's agent", "admin", actingAs(adminId, "admin"));
     const client = await connect(token);
     clients.push(client);
-    const roleLimited = /^This API key's scopes cover these tools, but they need a higher role/mu;
-    assert.doesNotMatch(client.getInstructions() ?? "", roleLimited);
+    // An admin's key covers the owner-only tools, but the role holds them back.
+    assert.match(
+      client.getInstructions() ?? "",
+      /^This API key's scope covers these tools, but they are for owners only and its creator is an admin of this workspace, so they aren't listed\. A new API key won't add them; only a change of that person's role would:\n- workspace_delete$/mu,
+    );
     const listed = async () => {
       const { tools } = await client.listTools();
       return new Set(tools.map((tool) => tool.name));
     };
     const asAdmin = await listed();
     assert.ok(asAdmin.has("workspace_rename"));
+    assert.equal(asAdmin.has("workspace_delete"), false);
     await setMemberRole(fixture.organizationId, adminId, "member");
     try {
       const asMember = await listed();
@@ -401,22 +398,21 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
         await callError(client, "workspace_rename", { name: "Taken over" }),
         "Only workspace owners and admins can do this. Ask an owner or admin.",
       );
-      // Connecting again, the agent is told the role holds them back, not the key.
+      // Connecting again, the agent is told the role holds it back, not the key.
       const reconnected = await connect(token);
       clients.push(reconnected);
       const instructions = reconnected.getInstructions() ?? "";
       assert.match(
         instructions,
-        /^This API key's scopes cover these tools, but they need a higher role than its creator has \(a member of this workspace\), so they aren't listed\. A new API key won't add them; only a change of that person's role would:$/mu,
+        /^This API key acts with the Write scope \(write\), so the tools that need more aren't listed:$/mu,
       );
-      assert.match(instructions, /^- workspace_rename: owners and admins$/mu);
-      assert.doesNotMatch(instructions, /^- records_list:/mu);
+      assert.match(instructions, /^- Admin \(admin\): .* Only owners and admins hold it\.$/mu);
+      assert.doesNotMatch(instructions, /for owners only/u);
     } finally {
       await setMemberRole(fixture.organizationId, adminId, "admin");
     }
     const promoted = await listed();
-    assert.ok(promoted.has("workspace_rename"));
-    assert.equal(promoted.has("workspace_invite"), false);
+    assert.ok(promoted.has("workspace_rename") && promoted.has("workspace_invite"));
   });
 
   test("refuses missing, unknown and revoked keys with a Bearer challenge", async () => {
@@ -431,7 +427,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     assert.equal(unknown.status, 401);
     assert.match(unknown.headers.get("www-authenticate") ?? "", /error="invalid_token"/u);
 
-    const { apiKey, token } = await keyWith("Old script", ["records:read"]);
+    const { apiKey, token } = await keyWith("Old script", "read");
     await revokeApiKey(fixture.workspace, apiKey.id);
     const revoked = await ping({ authorization: `Bearer ${token}` });
     assert.equal(revoked.status, 401);
@@ -443,7 +439,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
   });
 
   test("is stateless: GET and DELETE are 405 for an authenticated caller", async () => {
-    const { token } = await keyWith("Probe", ["records:read"]);
+    const { token } = await keyWith("Probe", "read");
     for (const method of ["GET", "DELETE"] as const) {
       const response = await bodyless(method, { authorization: `Bearer ${token}` });
       assert.equal(response.status, 405, method);
@@ -455,7 +451,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     "holds no stream open: a 2026-07-28 subscriptions/listen is acknowledged with nothing to listen to and ends at once",
     { timeout: 10_000 },
     async () => {
-      const client = await clientWith("Listener", DEFAULT_KEY_SCOPES);
+      const client = await clientWith("Listener", DEFAULT_KEY_SCOPE);
       const subscription = await client.listen({ toolsListChanged: true });
       assert.deepEqual(subscription.honoredFilter, {});
       assert.equal(await subscription.closed, "graceful");
@@ -463,8 +459,8 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
   );
 
   test("logs a 2026-07-28 request the SDK fails to serve (500) with what broke, and none it refuses as the client's mistake", async (t) => {
-    const client = await clientWith("Unlucky agent", DEFAULT_KEY_SCOPES);
-    const { token } = await keyWith("Confused agent", DEFAULT_KEY_SCOPES);
+    const client = await clientWith("Unlucky agent", DEFAULT_KEY_SCOPE);
+    const { token } = await keyWith("Confused agent", DEFAULT_KEY_SCOPE);
     const logged = t.mock.method(console, "error", () => null);
     // The header names the 2026-07-28 revision, but the body lacks the envelope it requires.
     const refused = await ping({
@@ -486,7 +482,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
   });
 
   test("a key past its request limit gets 429 until the minute is over", async () => {
-    const { apiKey, token } = await keyWith("Busy script", ["records:read"]);
+    const { apiKey, token } = await keyWith("Busy script", "read");
     const key = credentialLimitKey(apiKey.id);
     await db.insert(rateLimit).values({
       count: RATE_LIMITS.credential.max,

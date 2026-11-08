@@ -4,15 +4,15 @@ import { connection } from "next/server";
 import { buttonVariants } from "@repo/ui/components/button";
 
 import { agentCatalog } from "@repo/contract/agent-catalog";
-import { isAdminScope } from "@repo/contract/access";
+import { roleCeiling, scopeReaches } from "@repo/contract/access";
 import { APP_URL } from "@repo/service/auth/app-url";
 
 import { MarketingSection } from "./marketing-section";
 import { Text } from "./text";
 
-/** The tools every member's agent can get: the ones behind the standard scopes. */
+/** The tools every member's agent can get: the ones a member's scope reaches. */
 const TOOLS = agentCatalog()
-  .filter(({ access }) => access.scope === null || !isAdminScope(access.scope))
+  .filter(({ access }) => scopeReaches(roleCeiling("member"), access.scope))
   .map((tool) => tool.name);
 
 const mcpCommand = (origin: string) => `claude mcp add --transport http dataembed \\

@@ -9,11 +9,11 @@ import { accessAt, contract } from "@repo/contract";
 import { excludedOperations, toolNameOf } from "@repo/contract/agent-catalog";
 import type { Access, Scope } from "@repo/contract/access";
 import {
-  DEFAULT_KEY_SCOPES,
+  DEFAULT_KEY_SCOPE,
   getAccess,
-  roleReaches,
-  SCOPE_IDS,
+  roleCeiling,
   scopeInfo,
+  scopeReaches,
 } from "@repo/contract/access";
 import type { Actor } from "@repo/contract/crm/value-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
@@ -47,13 +47,13 @@ import {
   setMemberRole,
 } from "../testing/workspace-fixture";
 import { NOT_A_MEMBER_MESSAGE } from "./resolve-workspace";
-import { assertScope, createWorkspaceContext } from "./workspace-context";
+import { createWorkspaceContext, scopeRefusal } from "./workspace-context";
 
 /**
  * The one middleware against each procedure's declared access: every kind of principal (people
  * signed in, the copilot, API keys and connected apps, by the role of the person they act for and
- * the scopes they hold) crossed
- * with one procedure of every policy class (each scope with its role, any-scope, excluded). A
+ * the scope they hold) crossed with one procedure of every policy class (each scope, owner-only,
+ * excluded). A
  * refused call is FORBIDDEN with the message for that principal, before its input is validated;
  * an allowed one reaches validation (the inputs here are invalid on purpose, so nothing runs;
  * where a procedure takes none, the person is put back as it was).
@@ -113,14 +113,11 @@ const CASES: { call: (client: Client) => Promise<object>; path: [string, string]
   },
 ];
 
-/** What decides a procedure's answer to a principal: its callers, role, scope and workspace. */
+/** What decides a procedure's answer to a principal: its callers, scope, owners and workspace. */
 const policyClass = (access: Access) =>
-  [
-    access.callers,
-    access.role,
-    access.scope ?? "any",
-    access.callers === "people" && access.workspace === false ? "no workspace" : "workspace",
-  ].join(" / ");
+  access.callers === "people"
+    ? ["people", access.workspace === false ? "no workspace" : "workspace"].join(" / ")
+    : ["agents", access.scope, access.ownerOnly === true ? "owners" : "anyone"].join(" / ");
 
 const declared = (path: readonly string[]) => {
   const access = accessAt(path);
@@ -131,8 +128,8 @@ const declared = (path: readonly string[]) => {
 interface Principal {
   /** What a credential is called in a refusal: an API key, or a connected app's connection. */
   credential: "connection" | "key" | null;
-  /** For credentials: what they hold. People signed in and the copilot hold every scope. */
-  keyScopes: readonly Scope[] | null;
+  /** For credentials: what they hold. People signed in and the copilot hold their role's ceiling. */
+  keyScope: Scope | null;
   label: string;
   /** Someone signed in, rather than an agent (a key, the copilot) acting for them. */
   person: boolean;
@@ -142,32 +139,21 @@ interface Principal {
 
 /** The FORBIDDEN message `principal` gets from a procedure with `access`, or null when allowed. */
 const refusal = (principal: Principal, access: Access): string | null => {
-  if (access.callers === "people" && !principal.person) {
-    return access.reason;
+  if (access.callers === "people") {
+    return principal.person ? null : access.reason;
   }
-  if (!roleReaches(principal.role, access.role)) {
-    return access.role === "owner"
-      ? "Only a workspace owner can do this."
-      : "Only workspace owners and admins can do this. Ask an owner or admin.";
+  if (access.ownerOnly === true && principal.role !== "owner") {
+    return "Only a workspace owner can do this.";
   }
-  if (
-    access.scope !== null &&
-    principal.keyScopes !== null &&
-    !principal.keyScopes.includes(access.scope)
-  ) {
-    const { grantRole, label } = scopeInfo(access.scope);
-    const ownerOnly = grantRole === "owner";
-    if (principal.credential === "connection") {
-      // A connection's person allows a scope only as far as their role may grant it.
-      const hint = roleReaches(principal.role, grantRole)
+  if (!scopeReaches(roleCeiling(principal.role), access.scope)) {
+    return "Only workspace owners and admins can do this. Ask an owner or admin.";
+  }
+  if (principal.keyScope !== null && !scopeReaches(principal.keyScope, access.scope)) {
+    const hint =
+      principal.credential === "connection"
         ? "Reconnect the app and allow it."
-        : `Only ${ownerOnly ? "an owner" : "an owner or admin"} can allow it, on an app they connect themselves, so this connection can't get it.`;
-      return `This connection doesn't have ${label} (${access.scope}). ${hint}`;
-    }
-    const hint = ownerOnly
-      ? "Only an owner can create a key with it."
-      : "An owner or admin can create a key with it.";
-    return `This key doesn't have ${label} (${access.scope}). ${hint}`;
+        : "Create a key with it.";
+    return `This ${principal.credential ?? "call"} doesn't have the ${scopeInfo(access.scope).label} scope (${access.scope}). ${hint}`;
   }
   return null;
 };
@@ -214,10 +200,10 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     }
   };
 
-  const keyOf = (role: MemberRole, scopes: readonly Scope[]): Principal => ({
+  const keyOf = (role: MemberRole, scope: Scope): Principal => ({
     credential: "key",
-    keyScopes: scopes,
-    label: `${role}'s key with ${scopes.join(", ") || "no scope"}`,
+    keyScope: scope,
+    label: `${role}'s key with ${scope}`,
     person: false,
     principal: {
       key: {
@@ -227,18 +213,18 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
         id: randomUUID(),
         name: "Script",
         organizationId: fixture.organizationId,
-        scopes: [...scopes],
+        scope,
       },
       kind: "api_key",
     },
     role,
   });
 
-  /** An app connected over OAuth for the person with `role`, holding `scopes` now. */
-  const connectionOf = (role: MemberRole, scopes: readonly Scope[]): Principal => ({
+  /** An app connected over OAuth for the person with `role`, holding `scope` now. */
+  const connectionOf = (role: MemberRole, scope: Scope): Principal => ({
     credential: "connection",
-    keyScopes: scopes,
-    label: `${role}'s connected app with ${scopes.join(", ") || "no scope"}`,
+    keyScope: scope,
+    label: `${role}'s connected app with ${scope}`,
     person: false,
     principal: {
       grant: {
@@ -246,7 +232,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
         name: "Claude via Someone",
         organizationId: fixture.organizationId,
         role,
-        scopes: [...scopes],
+        scope,
         userId: people[role],
       },
       kind: "oauth",
@@ -256,7 +242,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
 
   const signedIn = (role: MemberRole): Principal => ({
     credential: null,
-    keyScopes: null,
+    keyScope: null,
     label: `${role} signed in`,
     person: true,
     principal: {
@@ -268,7 +254,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
 
   const copilotOf = (role: MemberRole): Principal => ({
     credential: null,
-    keyScopes: null,
+    keyScope: null,
     label: `${role}'s copilot`,
     person: false,
     principal: { kind: "copilot", organizationId: fixture.organizationId, userId: people[role] },
@@ -323,18 +309,12 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     const principals = roles.flatMap((role) => [
       signedIn(role),
       copilotOf(role),
-      keyOf(role, DEFAULT_KEY_SCOPES),
-      keyOf(role, ["records:read"]),
-      keyOf(
-        role,
-        SCOPE_IDS.filter((scope) => roleReaches(role, scopeInfo(scope).grantRole)),
-      ),
-      keyOf(role, ["settings:manage", "team:manage", "credentials:manage"]),
-      connectionOf(role, ["records:read", "records:write", "schema:read", "plugins:run"]),
-      connectionOf(
-        role,
-        SCOPE_IDS.filter((scope) => roleReaches(role, scopeInfo(scope).grantRole)),
-      ),
+      keyOf(role, "read"),
+      keyOf(role, DEFAULT_KEY_SCOPE),
+      keyOf(role, "admin"),
+      connectionOf(role, "read"),
+      connectionOf(role, roleCeiling(role)),
+      connectionOf(role, "admin"),
     ]);
     for (const principal of principals) {
       const client = inWorkspace(principal.principal);
@@ -376,7 +356,11 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     const other = await createTestWorkspace("Elsewhere");
     extraWorkspaces.push(other.organizationId);
     extraUsers.push(other.userId);
-    for (const principal of [keyOf("owner", []), connectionOf("owner", []), copilotOf("owner")]) {
+    for (const principal of [
+      keyOf("owner", "read"),
+      connectionOf("owner", "read"),
+      copilotOf("owner"),
+    ]) {
       for (const named of [other.slug, "nowhere-abcdef"]) {
         const client = routerClientFor(
           principal.principal,
@@ -388,8 +372,8 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     }
   });
 
-  test("role goes before scope: a member's key holding an admin scope hears to ask an admin", async () => {
-    const client = routerClientFor(keyOf("member", ["team:manage"]).principal);
+  test("role goes before scope: a member's key holding admin hears to ask an admin", async () => {
+    const client = routerClientFor(keyOf("member", "admin").principal);
     await assert.rejects(client.workspace.invitations({}), {
       code: "FORBIDDEN",
       message: "Only workspace owners and admins can do this. Ask an owner or admin.",
@@ -453,7 +437,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
   });
 
   test("an excluded operation refuses every agent with its reason, before reading input", async () => {
-    const agents = [copilotOf("owner"), keyOf("owner", SCOPE_IDS)];
+    const agents = [copilotOf("owner"), keyOf("owner", "admin")];
     const excluded = excludedOperations();
     assert.ok(excluded.length > 0);
     for (const operation of excluded) {
@@ -472,29 +456,27 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     }
   });
 
-  test("the workspace's activity needs records:read; its summary any scope", async () => {
+  test("a read key reads the workspace's activity and its summary", async () => {
     await createRecord(fixture.workspace, { object: "companies", values: { name: "Busy Co" } });
-    const without = routerClientFor(keyOf("owner", ["schema:read"]).principal);
-    await assert.rejects(without.records.activity({}), { code: "FORBIDDEN" });
-    const summary = await without.workspace.get({});
+    const reader = routerClientFor(keyOf("owner", "read").principal);
+    const summary = await reader.workspace.get({});
     assert.equal(summary.workspace.role, "owner");
-    const reader = routerClientFor(keyOf("owner", ["records:read"]).principal);
     const { activity } = await reader.records.activity({});
     assert.ok(activity.length > 0);
   });
 });
 
-/** A member's call, by `actor`, holding `plugins:run` only. */
+/** A member's call, by `actor`, holding read only. */
 const lacking = (actor: Actor) =>
   createWorkspaceContext({
     actor,
     organizationId: randomUUID(),
     role: "member",
-    scopes: ["plugins:run"],
+    scope: "read",
     userId: randomUUID(),
   });
 
-describe("callers without a credential, and the services' own scope checks", () => {
+describe("callers without a credential, and scope refusals", () => {
   test("an anonymous caller is told to sign in, before its input is validated", async () => {
     const anonymous = routerClientFor({ kind: "anonymous" });
     await assert.rejects(anonymous.records.list({ limit: 0, object: "" }), {
@@ -523,26 +505,28 @@ describe("callers without a credential, and the services' own scope checks", () 
     }
   });
 
-  test("a service's own scope check words the refusal for the credential the call acts with", () => {
+  test("a scope refusal is worded for the credential the call acts with", () => {
     const cases: [Actor, string][] = [
       [
         { id: randomUUID(), name: "Script", type: "api_key" },
-        "This key doesn't have Read records (records:read). An owner or admin can create a key with it.",
+        "This key doesn't have the Write scope (write). Create a key with it.",
       ],
       [
         { id: randomUUID(), name: "Claude via Max", type: "oauth" },
-        "This connection doesn't have Read records (records:read). Reconnect the app and allow it.",
+        "This connection doesn't have the Write scope (write). Reconnect the app and allow it.",
       ],
       [
         { id: "enrich", name: "Enrich", type: "plugin" },
-        "This plugin acts with the scopes of the key or connected app that started it, which doesn't have Read records (records:read).",
+        "This plugin acts with the scope of the key or connected app that started it, which doesn't have the Write scope (write).",
       ],
     ];
     for (const [actor, message] of cases) {
-      assert.throws(() => assertScope(lacking(actor), "records:read"), {
-        code: "FORBIDDEN",
-        message,
-      });
+      assert.equal(scopeRefusal(lacking(actor), "write"), message);
     }
+    // Above the role's ceiling, no credential of theirs can get it.
+    assert.equal(
+      scopeRefusal(lacking({ id: randomUUID(), name: "Script", type: "api_key" }), "admin"),
+      "This key doesn't have the Admin scope (admin). Only owners and admins hold it.",
+    );
   });
 });

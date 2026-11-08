@@ -487,7 +487,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
       hasCode("NOT_FOUND"),
     );
     // A key the owner made acts for them, and sees their views.
-    const key = apiKeyWorkspace(fixture.organizationId, ["schema:read", "records:read"]);
+    const key = apiKeyWorkspace(fixture.organizationId, "read");
     const asKey = await getObject({ ...key, userId: fixture.userId }, "deals");
     assert.equal(
       asKey.views.some((candidate) => candidate.id === view.id),

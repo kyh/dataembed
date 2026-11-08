@@ -3,8 +3,8 @@
  * handlers of plugins enabled in the event's workspace, each with its own context, concurrently;
  * the delivery settles once every handler did (each has `HANDLER_TIMEOUT_MS`), which is when an
  * at-least-once record event counts as delivered (`crm/announcements.ts`). Enabling a plugin authorizes its
- * automations: a handler acts with every scope of the workspace, whatever
- * the scopes of the API key or agent whose write caused the event. A plugin doesn't hear events
+ * automations: a handler acts with a member's scope (write), whatever
+ * the scope of the API key or agent whose write caused the event. A plugin doesn't hear events
  * its own writes caused, so a handler can't loop. Handler failures are logged and never reach
  * the writer.
  */
@@ -56,10 +56,9 @@ const installationsFor = async <TName extends PluginEventName>({
 
 /**
  * Runs the enabled plugins' handlers for one event. The initiator keeps the causer as actor but
- * carries every scope: enabling a plugin authorizes its automations, so a record created by a
- * records-only API key or over MCP still reaches them. Writes are the plugin's own
- * (`pluginWorkspace`). Actions a caller invokes directly (`runPluginAction`) keep that caller's
- * scopes.
+ * carries a member's scope: enabling a plugin authorizes its automations, so a record created by
+ * any API key or over MCP still reaches them. Writes are the plugin's own (`pluginWorkspace`).
+ * Actions a caller invokes directly (`runPluginAction`) keep that caller's scope.
  */
 const deliver = async <TName extends PluginEventName>(
   registry: PluginRegistry,
@@ -69,7 +68,6 @@ const deliver = async <TName extends PluginEventName>(
   const initiator = createWorkspaceContext({
     actor,
     organizationId,
-    scopes: "all",
     userId: event.workspace.userId,
   });
   const listening = registry.eventHandlers[event.name].filter(

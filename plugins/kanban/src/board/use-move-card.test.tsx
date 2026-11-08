@@ -6,7 +6,7 @@ import { InfiniteQueryObserver, QueryClient, QueryClientProvider } from "@tansta
 import type { MutationOptions } from "@tanstack/react-query";
 
 import type { RecordRow } from "@repo/contract/crm/value-schema";
-import type { RecordPage, WrittenRecord } from "@repo/contract/record/record-schema";
+import type { RecordPage } from "@repo/contract/record/record-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
 
@@ -95,7 +95,7 @@ const openBoard = async (
 
   const saves: Save[] = [];
   const save = (input: Save["input"]) => {
-    const answer = Promise.withResolvers<{ record: WrittenRecord }>();
+    const answer = Promise.withResolvers<{ record: RecordRow }>();
     saves.push({
       fail: () => answer.reject(new Error("503")),
       input,
@@ -105,7 +105,7 @@ const openBoard = async (
           stored[value] =
             value === stage ? [...ids, input.recordId] : ids.filter((id) => id !== input.recordId);
         }
-        answer.resolve({ record: { ...cardIn(input.recordId, stage), readBack: true } });
+        answer.resolve({ record: cardIn(input.recordId, stage) });
       },
     });
     return answer.promise;

@@ -224,12 +224,12 @@ export const undoCardMove = (
   };
 };
 
-/** The column's pages with the card a write read back in place of the one shown. */
-export const withReadBack = (
+/** The column's pages with the card as a write stored it in place of the one shown. */
+export const withStoredCard = (
   data: ColumnPages | undefined,
-  row: RecordRow | null,
+  row: RecordRow,
 ): ColumnPages | undefined =>
-  data && row
+  data
     ? {
         ...data,
         pages: data.pages.map((page) => ({

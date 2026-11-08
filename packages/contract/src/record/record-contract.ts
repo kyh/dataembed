@@ -12,7 +12,6 @@ import type {
   RecordSearchResult,
   ReferenceLabels,
   RelatedRecords,
-  WrittenRecord,
 } from "./record-schema";
 import {
   commentInput,
@@ -29,22 +28,15 @@ import {
   updateRecordsInput,
 } from "./record-schema";
 
-const reads: AgentAccess = {
-  callers: "agents",
-  idempotent: true,
-  kind: "read",
-  role: "member",
-  scope: "records:read",
-};
+const reads: AgentAccess = { callers: "agents", idempotent: true, kind: "read", scope: "read" };
 
-/** Updates and deletes: they overwrite or remove what is stored, and repeat harmlessly. */
+/** Updates: they overwrite what is stored, and repeat harmlessly; the activity log undoes them. */
 const changes: AgentAccess = {
   callers: "agents",
   destructive: true,
   idempotent: true,
   kind: "write",
-  role: "member",
-  scope: "records:write",
+  scope: "write",
 };
 
 export const recordContract = {
@@ -66,7 +58,7 @@ export const recordContract = {
         description: "Adds a note to a record's timeline, as the person this credential acts for.",
         summary: "Add a note to a record's timeline",
       }),
-      access({ callers: "agents", kind: "write", role: "member", scope: "records:write" }),
+      access({ callers: "agents", kind: "write", scope: "write" }),
     )
     .input(commentInput)
     .output(type<{ event: RecordEvent }>()),
@@ -74,13 +66,13 @@ export const recordContract = {
   create: oc
     .meta(
       openapi({
-        description: `Creates 1–${MAX_CREATE_RECORDS} records of one object, all or none. Values are keyed by attribute slug (or id, or label); a select takes an option value, a reference the target record's id (records_search finds it), null leaves a value empty. Check workspace_describe for required attributes, and look for an existing record before creating a likely duplicate. A result with only ids and a note was saved, but couldn't be read back: don't create it again. When the connection broke while saving, the error says so: read the records before trying again.`,
+        description: `Creates 1–${MAX_CREATE_RECORDS} records of one object, all or none. Values are keyed by attribute slug (or id, or label); a select takes an option value, a reference the target record's id (records_search finds it), null leaves a value empty. Check workspace_describe for required attributes, and look for an existing record before creating a likely duplicate. When the connection broke while saving, the error says so: read the records before trying again.`,
         summary: "Create records",
       }),
-      access({ callers: "agents", kind: "write", role: "member", scope: "records:write" }),
+      access({ callers: "agents", kind: "write", scope: "write" }),
     )
     .input(createRecordsInput)
-    .output(type<{ records: WrittenRecord[] }>()),
+    .output(type<{ records: RecordRow[] }>()),
 
   delete: oc
     .meta(
@@ -88,7 +80,14 @@ export const recordContract = {
         description: `Deletes 1–${MAX_RECORDS_PER_WRITE} records of one object, all or none: from its table, a connected database's included. It can't be undone: confirm with the user first.`,
         summary: "Delete records",
       }),
-      access(changes),
+      access({
+        callers: "agents",
+        destructive: true,
+        idempotent: true,
+        irreversible: true,
+        kind: "write",
+        scope: "write",
+      }),
     )
     .input(deleteRecordsInput)
     .output(type<{ deleted: number }>()),
@@ -157,22 +156,22 @@ export const recordContract = {
     .meta(
       openapi({
         description:
-          "Changes the values given on one record and keeps the rest; null clears a value. provenance keeps the evidence for a value with the change (its sources, reasoning). Never write back a value records_list or a write result shortened (it names those in truncated): read it whole with records_get first, or the rest of the text is lost. A result with only an id reads as for records_create: don't repeat a write that was saved.",
+          "Changes the values given on one record and keeps the rest; null clears a value. provenance keeps the evidence for a value with the change (its sources, reasoning). Never write back a value records_list or a write result shortened (it names those in truncated): read it whole with records_get first, or the rest of the text is lost.",
         summary: "Update a record",
       }),
       access(changes),
     )
     .input(updateRecordInput)
-    .output(type<{ record: WrittenRecord }>()),
+    .output(type<{ record: RecordRow }>()),
 
   updateMany: oc
     .meta(
       openapi({
-        description: `Applies 1–${MAX_RECORDS_PER_WRITE} record updates of one object in one call, all or none (bulk edits, fixes across records): each changes the values it gives and keeps the rest. As with records_update, never write back a shortened value. Results with only ids read as for records_create.`,
+        description: `Applies 1–${MAX_RECORDS_PER_WRITE} record updates of one object in one call, all or none (bulk edits, fixes across records): each changes the values it gives and keeps the rest. As with records_update, never write back a shortened value.`,
         summary: "Update records",
       }),
       access(changes),
     )
     .input(updateRecordsInput)
-    .output(type<{ records: WrittenRecord[] }>()),
+    .output(type<{ records: RecordRow[] }>()),
 };

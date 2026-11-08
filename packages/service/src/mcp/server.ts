@@ -6,7 +6,7 @@
  * Each POST authenticates its credential — an app connected over OAuth (`Bearer deo_…`, or
  * `DPoP deo_…` with a proof of the key a token is bound to, RFC 9449) or a workspace API key
  * (`Bearer de_…`) — counts against the credential's request limit, and gets a fresh server
- * listing the tools the credential may call: its person's role now and its scopes. A request
+ * listing the tools the credential may call: its person's role now and its scope. A request
  * without a valid credential gets 401 with a Bearer challenge naming the protected resource
  * metadata, which is how an MCP client finds where to sign in (a DPoP challenge when the request
  * or its token is DPoP's). Tool definitions are built once at module load; a call goes through
@@ -78,7 +78,7 @@ type McpPrincipal = Extract<AgentPrincipal, { kind: "api_key" | "oauth" }>;
 
 /**
  * The workspace a credential acts in, as the router resolves it: its person's role now, its
- * scopes, and the credential itself as the actor (whose id its request limit counts).
+ * scope, and the credential itself as the actor (whose id its request limit counts).
  */
 const workspaceOf = (principal: McpPrincipal): WorkspaceContext =>
   principal.kind === "api_key" ? apiKeyWorkspace(principal.key) : oauthWorkspace(principal.grant);
@@ -188,8 +188,8 @@ interface Refusal {
 /**
  * 401 with a challenge. Bearer's (RFC 6750) names the protected resource metadata (RFC 9728) and
  * every scope an app may ask for: an MCP client signs in from there. Consent narrows what it
- * gets; the admin scopes stay unticked unless the person allows them. DPoP's (RFC 9449) names the
- * proof algorithms the server verifies.
+ * gets: the consent page starts at write, and admin only when the person picks it. DPoP's (RFC
+ * 9449) names the proof algorithms the server verifies.
  */
 const unauthorized = (message: string, refusal: Refusal | null) => {
   const error = refusal

@@ -13,11 +13,7 @@ import { toast } from "@repo/ui/components/sonner";
 import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
 import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import { recordValuesInput } from "@repo/contract/crm/value-schema";
-import type {
-  RecordPage,
-  ReferenceLabels,
-  WrittenRecord,
-} from "@repo/contract/record/record-schema";
+import type { RecordPage, ReferenceLabels } from "@repo/contract/record/record-schema";
 import { withTotal } from "@repo/contract/record/record-schema";
 import { pluralize } from "@repo/contract/text";
 import { orpc } from "@/orpc/client";
@@ -25,7 +21,7 @@ import { orpc } from "@/orpc/client";
 import type { OptimisticWrite } from "./optimistic-writes";
 import { withoutWrite, withWrite, writesOver } from "./optimistic-writes";
 import type { NewRowsAt } from "./written-records";
-import { createdRow, withCreatedRows, withWrittenRecords } from "./written-records";
+import { withCreatedRows, withWrittenRecords } from "./written-records";
 
 const PAGE_SIZE = 100;
 
@@ -60,7 +56,7 @@ const mapRows = (data: ListData | undefined, mapRow: (row: RecordRow) => RecordR
   mapPages(data, (page) => ({ ...page, rows: page.rows.map(mapRow) }));
 
 /** The written records in place of their rows (those not read back leave their row as is). */
-const replaceRows = (data: ListData | undefined, written: WrittenRecord[]) =>
+const replaceRows = (data: ListData | undefined, written: RecordRow[]) =>
   mapPages(data, (page) => ({ ...page, rows: withWrittenRecords(page.rows, written) }));
 
 const mergeLabels = (pages: RecordPage[]): ReferenceLabels => {
@@ -144,11 +140,7 @@ export const useRecordList = (params: RecordListParams) => {
   const insertAt = (at: NewRowsAt) =>
     orpc.records.create.mutationOptions({
       meta,
-      onSuccess: (answer, { records }) => {
-        const added = answer.records.map((record, index) => {
-          const written = recordValuesInput.safeParse(records[index]?.values);
-          return createdRow(record, written.success ? written.data : {});
-        });
+      onSuccess: ({ records: added }) => {
         setList((data) => {
           const placed = withCreatedRows(data?.pages.map((page) => page.rows) ?? [], added, at);
           return mapPages(data, (page, index) => {

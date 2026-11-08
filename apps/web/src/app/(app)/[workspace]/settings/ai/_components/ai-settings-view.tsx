@@ -27,7 +27,7 @@ export const AiSettingsView = ({ serverOrigin }: { serverOrigin: string }) => {
     >
       <SettingsPanel
         title="Bring your own agent"
-        description="Claude, ChatGPT, Claude Code, Cursor or your own scripts can work on the CRM over MCP: connect an app by signing in, or give a script a workspace API key. Each acts with the scopes it was given and shows up by name in record activity."
+        description="Claude, ChatGPT, Claude Code, Cursor or your own scripts can work on the CRM over MCP: connect an app by signing in, or give a script a workspace API key. Each acts with the scope it was given and shows up by name in record activity."
       >
         <Suspense fallback={<Skeleton className="h-24" />}>
           <ConnectedAppsPanel />

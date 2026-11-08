@@ -15,13 +15,7 @@ import {
 } from "./plugin-schema";
 
 /** What every member sees of plugins: no record data and no credentials. */
-const browse: AgentAccess = {
-  callers: "agents",
-  idempotent: true,
-  kind: "read",
-  role: "member",
-  scope: null,
-};
+const browse: AgentAccess = { callers: "agents", idempotent: true, kind: "read", scope: "read" };
 
 export const pluginContract = {
   get: oc
@@ -72,8 +66,7 @@ export const pluginContract = {
         destructive: true,
         kind: "write",
         openWorld: true,
-        role: "member",
-        scope: "plugins:run",
+        scope: "write",
       }),
     )
     .input(runActionInput)
@@ -91,8 +84,7 @@ export const pluginContract = {
         destructive: true,
         idempotent: true,
         kind: "write",
-        role: "admin",
-        scope: "settings:manage",
+        scope: "admin",
       }),
     )
     .input(setPluginEnabledInput)
@@ -109,9 +101,9 @@ export const pluginContract = {
         callers: "agents",
         destructive: true,
         idempotent: true,
+        irreversible: true,
         kind: "write",
-        role: "admin",
-        scope: "credentials:manage",
+        scope: "admin",
       }),
     )
     .input(setPluginSecretsInput)
@@ -128,8 +120,7 @@ export const pluginContract = {
         callers: "agents",
         idempotent: true,
         kind: "write",
-        role: "admin",
-        scope: "settings:manage",
+        scope: "admin",
       }),
     )
     .input(updatePluginSettingsInput)

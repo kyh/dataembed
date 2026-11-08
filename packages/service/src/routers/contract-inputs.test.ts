@@ -5,14 +5,12 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
-import { SCOPE_IDS } from "@repo/contract/access";
 import { LIST_CHANGED_REASON } from "@repo/contract/error-data";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
 import { MAX_CREATE_RECORDS } from "@repo/contract/record/record-schema";
 import { ORPCError } from "@orpc/server";
 
 import { dbSuiteSkip } from "../testing/db-suite";
-import { readBackOf } from "../testing/records";
 import { routerClientFor } from "../testing/router-client";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
@@ -74,7 +72,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
         id: randomUUID(),
         name: "Agent",
         organizationId: fixture.organizationId,
-        scopes: [...SCOPE_IDS],
+        scope: "admin",
       },
       kind: "api_key",
     });
@@ -157,7 +155,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
       records: [{ values: { name: "First" } }, { values: { name: "Second" } }],
     });
     assert.deepEqual(
-      records.map((record) => nameOf(readBackOf(record), ids)),
+      records.map((record) => nameOf(record, ids)),
       ["First", "Second"],
     );
     assert.deepEqual(await companyNames(), [...existing, "First", "Second"].toSorted());

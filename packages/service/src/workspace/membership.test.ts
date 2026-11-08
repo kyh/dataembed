@@ -89,10 +89,7 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
     const page = await bobsTab().records.list({ object: "companies" });
     assert.ok(page.rows.length > 0);
     const refusals: [string, () => Promise<object>][] = [
-      [
-        "create an API key",
-        () => bobsTab().apiKeys.create({ name: "Mine", scopes: ["records:read"] }),
-      ],
+      ["create an API key", () => bobsTab().apiKeys.create({ name: "Mine", scope: "read" })],
       ["delete an object", () => bobsTab().objects.delete({ object: "deals" })],
       [
         "delete a field",
@@ -117,7 +114,7 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
     try {
       const { apiKey: created } = await bobsTab().apiKeys.create({
         name: "Admin's",
-        scopes: ["records:read"],
+        scope: "read",
       });
       assert.equal(created.name, "Admin's");
       assert.deepEqual(await bobsTab().objects.delete({ object: "deals" }), { deleted: true });

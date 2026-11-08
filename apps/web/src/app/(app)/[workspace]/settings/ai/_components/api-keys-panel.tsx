@@ -12,6 +12,7 @@ import { cn } from "cn";
 
 import type { ApiKey } from "@repo/contract/ai/ai-schema";
 import { TimeAgo } from "@/components/app/time-ago";
+import { ScopeBadge } from "@/components/scopes/scope-badge";
 import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";
 import { orpc } from "@/orpc/client";
 
@@ -54,13 +55,7 @@ const KeyRow = ({
         </div>
       </td>
       <td className="py-3 pr-3 align-top">
-        <div className="flex flex-wrap gap-1">
-          {apiKey.scopes.map((scope) => (
-            <Badge key={scope} variant="outline" className="font-mono font-normal">
-              {scope}
-            </Badge>
-          ))}
-        </div>
+        <ScopeBadge scope={apiKey.scope} />
       </td>
       <td className="py-3 pr-3 align-top whitespace-nowrap">
         {apiKey.lastUsedAt ? <TimeAgo value={apiKey.lastUsedAt} /> : "Never"}
@@ -89,7 +84,7 @@ const KeyRow = ({
 
 const KEY_COLUMNS = [
   { label: "Key" },
-  { label: "Scopes" },
+  { label: "Scope" },
   { label: "Last used" },
   { label: "Created" },
   { label: "Actions", srOnly: true },

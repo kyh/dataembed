@@ -75,7 +75,7 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
     });
     return await createApiKey(bobAdmin, {
       name,
-      scopes: ["records:read", "schema:read", "schema:write"],
+      scope: "write",
     });
   };
 
@@ -160,7 +160,7 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
     });
     const { apiKey: created, token } = await createApiKey(owners, {
       name: "Owner's reader",
-      scopes: ["records:read"],
+      scope: "read",
     });
     const suspended = "This API key's creator is suspended.";
 

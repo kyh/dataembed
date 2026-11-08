@@ -1,7 +1,7 @@
 /**
  * The notes a workspace's people write for agents (the copilot instructions plugin's text, and
  * what other enabled plugins contribute), as both the copilot and MCP clients receive them:
- * framed as context about the workspace, never as policy. An admin with `settings:manage` writes
+ * framed as context about the workspace, never as policy. An admin with the admin scope writes
  * them; they can't widen what any agent may do.
  */
 import { collectPluginInstructions } from "../plugins/runtime";

@@ -4,7 +4,7 @@ import type { Scope } from "../access";
 
 /**
  * An app connected to the workspace over OAuth (an MCP client such as Claude, ChatGPT or Cursor):
- * one person's grant, which the app acts through with that person's role and the scopes they
+ * one person's grant, which the app acts through with that person's role and the scope they
  * allowed.
  */
 /** An app as people see it: its name, and the domain that vouches for it when one does. */
@@ -27,7 +27,8 @@ export interface ConnectedApp {
   /** The person the app acts for. */
   personEmail: string;
   personName: string;
-  scopes: Scope[];
+  /** Null for a grant from before the read/write/admin scopes, which can't act. */
+  scope: Scope | null;
   /**
    * The domain whose client id metadata document identified the app; null for an app that
    * registered itself, whose name is only its own claim ("Unverified app").

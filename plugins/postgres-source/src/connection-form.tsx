@@ -279,9 +279,9 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
       onSuccess: ({ dataSource }) => onSaved({ created: true, dataSource }),
     }),
   );
-  // An edited source saves in one call, all of it or nothing: with a changed endpoint or password
-  // through `updateConnection` (it tests them first, and the saved password never goes to another
-  // host), which saves the name, schemas and access mode with them; else through `update`.
+  // An edited source saves in one call, all of it or nothing: with a changed endpoint, password or
+  // access mode through `updateConnection` (it tests them first, and the saved password never goes
+  // to another host), which saves the name and schemas with them; else through `update`.
   const update = useMutation(
     orpc.dataSources.update.mutationOptions({ ...inForm, onSuccess: saved }),
   );
@@ -326,14 +326,17 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
     }
     const { accessMode, connection, name, schemas } = checked.connection;
     if (source) {
-      const moved = draft.password !== "" || !sameEndpoint(connection, source);
+      const moved =
+        draft.password !== "" ||
+        !sameEndpoint(connection, source) ||
+        accessMode !== source.accessMode;
       if (moved && draft.password === "") {
-        setProblem("Enter the password to save the changed connection details.");
+        setProblem("Enter the password to save the changed connection details or access.");
         return;
       }
-      const changes = { accessMode, dataSource: source.id, name, schemas };
+      const changes = { dataSource: source.id, name, schemas };
       if (moved) {
-        updateConnection.mutate({ ...changes, connection });
+        updateConnection.mutate({ ...changes, accessMode, connection });
       } else {
         update.mutate(changes);
       }

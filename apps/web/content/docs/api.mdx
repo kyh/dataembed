@@ -16,7 +16,7 @@ Everything the app does goes through one typed API, and the same API is open to 
 {
   "code": "FORBIDDEN",
   "defined": false,
-  "message": "This key doesn't have Change schema (schema:write). An owner or admin can create a key with it."
+  "message": "This key doesn't have the Write scope (write). Create a key with it."
 }
 ```
 
@@ -51,19 +51,19 @@ Send a workspace API key as a bearer token:
 
 Create keys in **Settings → AI & agents** ([how](./agents.mdx#2-or-create-an-api-key)). The access tokens of apps connected by signing in (`deo_…`) are for the MCP server only: this API refuses them. A key acts in its own workspace for the person who created it — with that person's role **now** and the scopes it was given — and its changes are recorded under its name. Browser requests from another origin are refused.
 
-Each operation in [`/openapi.json`](/openapi.json) says what it needs in `x-dataembed-access`: `scope` (the scope a key must hold; `null` for none), `role` (the least role of the person the key acts for) and `callers` (`agents` when keys may call it, `people` when only someone signed in may). The [scopes](./agents.mdx#scopes) are the same for keys and connected apps; `settings:manage`, `team:manage`, `credentials:manage` and `workspace:delete` are **admin permissions**, off unless an owner or admin ticks them (`workspace:delete` only an owner), and a key's admin work stops when its creator stops being an owner or admin.
+Each operation in [`/openapi.json`](/openapi.json) says what it needs in `x-dataembed-access`: `scope` (the scope a key must hold: `read`, `write` or `admin`, each including the one before), `ownerOnly` (for an owner's key only), `irreversible` (a write nothing undoes) and `callers` (`agents` when keys may call it, `people` when only someone signed in may). The [scopes](./agents.mdx#scopes) are the same for keys and connected apps; `admin` is off unless an owner or admin picks it, and a key's admin work stops when its creator stops being an owner or admin.
 
 Every operation a key may call, with the scope and role it needs:
 
 <AgentTools naming="operations" />
 
-Secrets — a database password, an AI provider key, plugin secrets — are write-only (`writeOnly` in the spec): they are never returned. A key made with a key (`apiKeys.create`) gets only scopes the making key holds, expires no later than it, and is revoked with it.
+Secrets — a database password, an AI provider key, plugin secrets — are write-only (`writeOnly` in the spec): they are never returned. A key made with a key (`apiKeys.create`) gets no higher scope than the making key holds, expires no later than it, and is revoked with it.
 
 These operations are for people signed in; a key gets `FORBIDDEN` with the reason:
 
 <ExcludedOperations />
 
-A key without `records:read` gets back only the ids of the records it creates or updates; a missing id still answers not found.
+Writes answer the records as stored; a missing id answers not found.
 
 ### Writes
 

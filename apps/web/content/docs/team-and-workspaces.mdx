@@ -66,7 +66,7 @@ Leaving or deleting a workspace takes you to another of yours. If it was your la
 Everything on the members page, and renaming or deleting the workspace, is an operation of the [API](./api.mdx) (`workspace.invite`, `workspace.updateMemberRole`, `workspace.removeMember`, …) and a [tool](./agents.mdx#tools) agents can call, as far as the person they act for may:
 
 - **The copilot** can invite people, change roles and remove members when your role allows it, and asks you to approve each change first; the card names the person.
-- **Your own agents** see the members with any key or connection; for the rest they need an admin permission, which is off until an owner or admin ticks it on the key or the connected app: `team:manage` to see, send and revoke invitations, change roles, remove members and leave; `settings:manage` to rename the workspace; `workspace:delete` to delete it, which only an owner can grant, works only while that person is an owner, and takes the workspace's exact name, as in Settings.
+- **Your own agents** see the members with any key or connection; leaving takes `write`; the rest takes `admin`, which only an owner or admin can pick for the key or the connected app: to see, send and revoke invitations, change roles, remove members and rename the workspace. Deleting it works only for an owner's key or app, while that person is an owner, and takes the workspace's exact name, as in Settings.
 
 The same rules hold for agents: nobody, person or agent, changes their own role or removes themselves, and only an owner makes, changes or removes owners.
 

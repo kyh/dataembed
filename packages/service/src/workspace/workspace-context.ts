@@ -5,11 +5,17 @@
  * the router), and the plugin runtime and background work build it with `createWorkspaceContext`.
  * The router checks each procedure's access before a service runs, and the plugin APIs hold plugin
  * code to the same access (`procedure-access.ts`); services check only what depends on the input
- * (`assertScope`, `assertAdmin`). Every refusal names what fixes it for the credential the call
- * acts with (`scopeRefusal`).
+ * (`assertAdmin`). Every refusal names what fixes it for the credential the call acts with
+ * (`scopeRefusal`).
  */
-import type { Scope, ScopeInfo } from "@repo/contract/access";
-import { canGrantScope, roleReaches, scopeInfo } from "@repo/contract/access";
+import type { Scope } from "@repo/contract/access";
+import {
+  lowerScope,
+  roleCeiling,
+  roleReaches,
+  scopeInfo,
+  scopeReaches,
+} from "@repo/contract/access";
 import type { Actor } from "@repo/contract/crm/value-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { memberRoleSchema } from "@repo/contract/workspace/workspace-schema";
@@ -25,8 +31,11 @@ export interface WorkspaceContext {
    * which no role governs.
    */
   role: MemberRole | null;
-  /** `"all"` for people signed in, the copilot, and core or plugin work on their behalf. */
-  scopes: readonly Scope[] | "all";
+  /**
+   * What the call may do: the credential's scope capped by `role`'s ceiling (`roleCeiling`), so a
+   * demoted admin's key loses admin at once. People signed in and the copilot hold the ceiling.
+   */
+  scope: Scope;
   /**
    * The person the call acts for: the one signed in, the copilot's person, an API key's creator,
    * or the person who connected the app. Null only for plugins and system work.
@@ -39,21 +48,28 @@ interface CreateWorkspaceContextOptions {
   organizationId: string;
   /** The acted-for person's role (see `WorkspaceContext.role`); defaults to null. */
   role?: MemberRole | null;
-  /** Defaults to `"all"`. Pass an API key's scopes to act with exactly its rights. */
-  scopes?: readonly Scope[] | "all";
+  /**
+   * The credential's scope, capped by the role's ceiling; defaults to the ceiling. Pass an API
+   * key's scope to act with exactly its rights.
+   */
+  scope?: Scope;
   userId?: string | null;
 }
 
 /** Builds a workspace context outside oRPC (plugin runtime, copilot tools, MCP, tests). */
 export const createWorkspaceContext = (
   options: CreateWorkspaceContextOptions,
-): WorkspaceContext => ({
-  actor: options.actor,
-  organizationId: options.organizationId,
-  role: options.role ?? null,
-  scopes: options.scopes ?? "all",
-  userId: options.userId ?? null,
-});
+): WorkspaceContext => {
+  const role = options.role ?? null;
+  const ceiling = roleCeiling(role);
+  return {
+    actor: options.actor,
+    organizationId: options.organizationId,
+    role,
+    scope: options.scope === undefined ? ceiling : lowerScope(options.scope, ceiling),
+    userId: options.userId ?? null,
+  };
+};
 
 /**
  * A better-auth role value (possibly a comma-separated list, or unknown) as its strongest role:
@@ -81,9 +97,9 @@ export const actingPersonId = (workspace: WorkspaceContext): string => {
   return workspace.userId;
 };
 
-/** Whether a context (or anything holding scopes the same way) carries `scope`. */
-export const hasScope = (holder: Pick<WorkspaceContext, "scopes">, scope: Scope) =>
-  holder.scopes === "all" || holder.scopes.includes(scope);
+/** Whether a context (or anything holding a scope the same way) reaches `needed`. */
+export const hasScope = (holder: Pick<WorkspaceContext, "scope">, needed: Scope) =>
+  scopeReaches(holder.scope, needed);
 
 /** Whether the acted-for person is an owner or an admin of the workspace now. */
 export const isWorkspaceAdmin = (workspace: WorkspaceContext) =>
@@ -100,25 +116,23 @@ export const assertAdmin = (workspace: WorkspaceContext, action: string) => {
 };
 
 /**
- * How a credential gets a scope it lacks. A key: a new one, which only someone whose role reaches
- * the scope's grant role can create. A connected app: its person reconnects it and allows the
- * scope, when their role may grant it; otherwise no connection of theirs can have it.
+ * How a credential gets a scope it lacks. When the acted-for person's role doesn't reach it, no
+ * credential of theirs can hold it. Otherwise a key: a new one; a connected app: its person
+ * reconnects it and allows it.
  */
 export const missingScopeHint = (
   workspace: Pick<WorkspaceContext, "actor" | "role">,
-  scope: ScopeInfo,
+  scope: Scope,
 ) => {
-  const ownerOnly = scope.grantRole === "owner";
+  if (!scopeReaches(roleCeiling(workspace.role), scope)) {
+    return "Only owners and admins hold it.";
+  }
   switch (workspace.actor.type) {
     case "api_key": {
-      return ownerOnly
-        ? "Only an owner can create a key with it."
-        : "An owner or admin can create a key with it.";
+      return "Create a key with it.";
     }
     case "oauth": {
-      return workspace.role !== null && canGrantScope(workspace.role, scope.id)
-        ? "Reconnect the app and allow it."
-        : `Only ${ownerOnly ? "an owner" : "an owner or admin"} can allow it, on an app they connect themselves, so this connection can't get it.`;
+      return "Reconnect the app and allow it.";
     }
     case "agent":
     case "plugin":
@@ -134,13 +148,12 @@ export const missingScopeHint = (
 
 /**
  * Why `workspace` may not do what needs `scope`, worded for the credential it acts with. A plugin
- * acts with the scopes of whoever started it, and only a key or a connected app holds fewer than
- * all of them.
+ * acts with the scope of whoever started it, and only a key or a connected app holds less than its
+ * person's role allows.
  */
 export const scopeRefusal = (workspace: Pick<WorkspaceContext, "actor" | "role">, scope: Scope) => {
-  const info = scopeInfo(scope);
-  const lacks = `doesn't have ${info.label} (${scope}).`;
-  const hint = missingScopeHint(workspace, info);
+  const lacks = `doesn't have the ${scopeInfo(scope).label} scope (${scope}).`;
+  const hint = missingScopeHint(workspace, scope);
   switch (workspace.actor.type) {
     case "api_key": {
       return `This key ${lacks} ${hint}`;
@@ -149,7 +162,7 @@ export const scopeRefusal = (workspace: Pick<WorkspaceContext, "actor" | "role">
       return `This connection ${lacks} ${hint}`;
     }
     case "plugin": {
-      return `This plugin acts with the scopes of the key or connected app that started it, which ${lacks}`;
+      return `This plugin acts with the scope of the key or connected app that started it, which ${lacks}`;
     }
     case "agent":
     case "system":
@@ -159,12 +172,5 @@ export const scopeRefusal = (workspace: Pick<WorkspaceContext, "actor" | "role">
     default: {
       throw workspace.actor.type satisfies never;
     }
-  }
-};
-
-/** Throws FORBIDDEN unless the context carries `scope`. */
-export const assertScope = (workspace: WorkspaceContext, scope: Scope) => {
-  if (!hasScope(workspace, scope)) {
-    throw forbidden(scopeRefusal(workspace, scope));
   }
 };

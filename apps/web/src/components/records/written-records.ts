@@ -1,29 +1,10 @@
-import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
-import type { WrittenRecord } from "@repo/contract/record/record-schema";
-import { readBackRow } from "@repo/contract/record/record-schema";
+import type { RecordRow } from "@repo/contract/crm/value-schema";
 
-/** `rows` with each record a write read back put in place of its row; the others as they are. */
-export const withWrittenRecords = (
-  rows: readonly RecordRow[],
-  written: readonly WrittenRecord[],
-) => {
-  const byId = new Map(
-    written.flatMap((record) => {
-      const row = readBackRow(record);
-      return row ? [[row.id, row] as const] : [];
-    }),
-  );
+/** `rows` with each record a write stored put in place of its row; the others as they are. */
+export const withWrittenRecords = (rows: readonly RecordRow[], written: readonly RecordRow[]) => {
+  const byId = new Map(written.map((record) => [record.id, record] as const));
   return rows.map((row) => byId.get(row.id) ?? row);
 };
-
-/**
- * The row a create shows: the record as stored, or (not read back) its id with the values the
- * create wrote, until a refetch brings the rest.
- */
-export const createdRow = (
-  record: WrittenRecord,
-  values: Readonly<Record<string, JsonValue>>,
-): RecordRow => readBackRow(record) ?? { id: record.id, values: { ...values } };
 
 /**
  * Where a create's new rows show: on top of the loaded rows (a row added by hand, where the

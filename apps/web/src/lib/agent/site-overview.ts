@@ -1,4 +1,4 @@
-import { SCOPE_IDS } from "@repo/contract/access";
+import { SCOPES } from "@repo/contract/access";
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 
 import { siteConfig } from "@/lib/site-config";
@@ -50,7 +50,7 @@ export const whenToUse = (origin: string): ProseListItem[] => [
 export const agentEndpoints: ProseListItem[] = [
   {
     label: "/api/mcp",
-    text: "MCP server (Streamable HTTP, stateless) with a tool for each operation of the app an agent can do (`workspace_describe`, `records_list`, `records_update`, …), the same tools the copilot uses, limited to the credential's scopes and its person's role — authenticated by signing in (OAuth 2.1, discovered from `/.well-known/oauth-protected-resource/api/mcp`) or with an API key (`Authorization: Bearer de_…`)",
+    text: "MCP server (Streamable HTTP, stateless) with a tool for each operation of the app an agent can do (`workspace_describe`, `records_list`, `records_update`, …), the same tools the copilot uses, limited to the credential's scope and its person's role — authenticated by signing in (OAuth 2.1, discovered from `/.well-known/oauth-protected-resource/api/mcp`) or with an API key (`Authorization: Bearer de_…`)",
   },
   {
     href: "/openapi.json",
@@ -59,7 +59,7 @@ export const agentEndpoints: ProseListItem[] = [
   },
   {
     label: "/api/v1/<namespace>/<operation>",
-    text: `the JSON API itself; every operation is a POST with a JSON body, errors are JSON with \`code\` and \`message\`, and API keys are scoped (${SCOPE_IDS.map((scope) => `\`${scope}\``).join(", ")})`,
+    text: `the JSON API itself; every operation is a POST with a JSON body, errors are JSON with \`code\` and \`message\`, and API keys have one scope, each including the one before (${SCOPES.map((scope) => `\`${scope}\``).join(", ")})`,
   },
   {
     href: "/docs/agents",

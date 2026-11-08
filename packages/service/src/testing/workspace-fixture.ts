@@ -86,12 +86,12 @@ export const bootstrapTestWorkspace = async (organizationId: string) => {
   await seedWorkspace(await db.transaction((tx) => bootstrapWorkspace(tx, organizationId)));
 };
 
-/** A workspace context acting as an API key with exactly these scopes. */
-export const apiKeyWorkspace = (organizationId: string, scopes: Scope[]) =>
+/** A workspace context acting as an API key with this scope (and no role: at most write). */
+export const apiKeyWorkspace = (organizationId: string, scope: Scope) =>
   createWorkspaceContext({
     actor: { id: "00000000-0000-4000-8000-00000000a11c", name: "Test key", type: "api_key" },
     organizationId,
-    scopes,
+    scope,
   });
 
 /** Adds a new person (named `name`) to a workspace with `role`; returns their user id. */
@@ -126,7 +126,7 @@ export const membershipOf = async (organizationId: string, userId: string) => {
  */
 export const insertTestKey = async (
   creator: Pick<TestWorkspace, "memberId" | "organizationId" | "userId">,
-  scopes: Scope[],
+  scope: Scope,
   overrides: { expiresAt?: Date; name?: string; revokedAt?: Date } = {},
 ) => {
   const generated = generateApiKey();
@@ -139,7 +139,7 @@ export const insertTestKey = async (
       name: "Script",
       organizationId: creator.organizationId,
       prefix: generated.prefix,
-      scopes,
+      scopes: [scope],
       ...overrides,
     })
     .returning({ id: apiKey.id });

@@ -30,7 +30,7 @@ import { listRecords } from "./records";
 
 /**
  * Who may see a connected database's tables (introspection lists every table, so admins holding
- * `settings:manage` only), only the tables asked for, and disconnecting a source while a read of
+ * `admin` only), only the tables asked for, and disconnecting a source while a read of
  * it is still running.
  */
 const FIXTURE = (S: string) => `
@@ -57,8 +57,8 @@ describe("data source introspection", { skip: dbSuiteSkip }, () => {
     await closeTestPools();
   });
 
-  test("is refused to members and to keys without settings:manage, allowed to admins", async () => {
-    const keyOf = (creatorRole: MemberRole, scopes: Scope[]) =>
+  test("is refused to members and to keys without admin, allowed to admins", async () => {
+    const keyOf = (creatorRole: MemberRole, scope: Scope) =>
       routerClientFor({
         key: {
           creatorId: fixture.owner.userId,
@@ -67,34 +67,28 @@ describe("data source introspection", { skip: dbSuiteSkip }, () => {
           id: "00000000-0000-4000-8000-0000000000d5",
           name: "Script",
           organizationId: fixture.owner.organizationId,
-          scopes,
+          scope,
         },
         kind: "api_key",
       });
     const input = { dataSource: fixture.dataSourceId };
     await assert.rejects(
-      keyOf("member", ["settings:manage"]).dataSources.introspect(input),
+      keyOf("member", "admin").dataSources.introspect(input),
       hasCode("FORBIDDEN", "Only workspace owners and admins can do this. Ask an owner or admin."),
     );
     await assert.rejects(
-      keyOf("admin", ["schema:read"]).dataSources.introspect(input),
-      hasCode(
-        "FORBIDDEN",
-        "This key doesn't have Admin: manage settings (settings:manage). An owner or admin can create a key with it.",
-      ),
+      keyOf("admin", "write").dataSources.introspect(input),
+      hasCode("FORBIDDEN", "This key doesn't have the Admin scope (admin). Create a key with it."),
     );
-    const admin = keyOf("admin", ["settings:manage"]);
+    const admin = keyOf("admin", "admin");
     const { tables } = await admin.dataSources.introspect(input);
     assert.deepEqual(tables.map((table) => table.name).toSorted(), ["customers", "payroll"]);
     const customers = tables.find((table) => table.name === "customers");
     assert.ok(customers?.importedObjectId, "an imported table names its object");
     assert.ok(customers.columns.length > 0);
 
-    await assert.rejects(
-      admin.dataSources.get(input),
-      hasCode("FORBIDDEN"),
-      "it needs schema:read",
-    );
+    // Admin reaches what read does.
+    await admin.dataSources.get(input);
     // Only the tables asked for, the source named by its name as well as its id.
     const only = await admin.dataSources.introspect({
       dataSource: `Fixture ${fixture.schema}`,

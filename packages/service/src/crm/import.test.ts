@@ -24,13 +24,13 @@ import {
   deleteDataSource,
   introspectDataSource,
   listDataSources,
-  updateDataSource,
+  updateConnection,
 } from "./data-sources";
 import { importTables, syncDataSource } from "./import";
 import { getObject, listObjects, updateObject } from "./objects";
 import { listRecordEvents } from "./activity";
 import { getRecord, listRecords, updateRecord } from "./records";
-import { createRecord, readBackOf } from "../testing/records";
+import { createRecord } from "../testing/records";
 
 /**
  * A connected ("bring your own") Postgres end to end: connect, introspect, import, read and
@@ -292,16 +292,12 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
   });
 
   test("a read-only source refuses writes", async () => {
-    const previous = await db.query.dataSource.findFirst({ where: { id: dataSourceId } });
-    await updateDataSource(fixture.workspace, {
+    // The access mode changes with the connection: its credentials are given again.
+    await updateConnection(fixture.workspace, {
       accessMode: "read_only",
+      connection: connection.connection,
       dataSource: dataSourceId,
     });
-    const current = await db.query.dataSource.findFirst({ where: { id: dataSourceId } });
-    // Each call opens the source with its access mode: the connection and its pool stay as they
-    // were.
-    assert.equal(current?.secretVersion, previous?.secretVersion);
-    assert.equal(current?.secrets, previous?.secrets);
 
     const readOnly = await getObject(fixture.workspace, "contacts");
     assert.equal(readOnly.object.canUpdate, false);
@@ -366,8 +362,9 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     assert.equal(status.config.options, undefined);
     const tier = attributeOf(await getObject(fixture.workspace, "accounts"), "tier");
     assert.equal(tier.type, "select", "an enum keeps its options");
-    await updateDataSource(fixture.workspace, {
+    await updateConnection(fixture.workspace, {
       accessMode: "read_write",
+      connection: connection.connection,
       dataSource: dataSourceId,
     });
     const page = await listRecords(fixture.workspace, { object: "contacts" });
@@ -378,7 +375,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
       recordId: first.id,
       values: { [status.id]: "waiting" },
     });
-    assert.equal(readBackOf(record).values[status.id], "waiting");
+    assert.equal(record.values[status.id], "waiting");
   });
 
   test("sync adds new columns and flags vanished ones", async () => {

@@ -16,15 +16,14 @@ export const connectedAppsContract = {
     .meta(
       openapi({
         description:
-          "The apps connected to this workspace over OAuth (MCP clients such as Claude, ChatGPT or Cursor): each app, whether its identity was verified, the person it acts for, the scopes they allowed, when it was connected and when it last got a token. Members see their own; owners and admins see everyone's.",
+          "The apps connected to this workspace over OAuth (MCP clients such as Claude, ChatGPT or Cursor): each app, whether its identity was verified, the person it acts for, the scope they allowed, when it was connected and when it last got a token. Members see their own; owners and admins see everyone's.",
         summary: "List connected apps",
       }),
       access({
         callers: "agents",
         idempotent: true,
         kind: "read",
-        role: "member",
-        scope: "credentials:manage",
+        scope: "write",
       }),
     )
     .input(z.object({}))
@@ -41,9 +40,9 @@ export const connectedAppsContract = {
         callers: "agents",
         destructive: true,
         idempotent: true,
+        irreversible: true,
         kind: "write",
-        role: "member",
-        scope: "credentials:manage",
+        scope: "write",
       }),
     )
     .input(connectedAppRefInput)

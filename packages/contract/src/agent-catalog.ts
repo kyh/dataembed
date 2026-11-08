@@ -15,7 +15,7 @@ import { getOpenAPIMeta } from "@orpc/openapi";
 import { z } from "zod";
 
 import type { AgentAccess, PeopleAccess } from "./access";
-import { getAccess, isAdminScope } from "./access";
+import { getAccess } from "./access";
 import type { JsonObject, JsonValue } from "./crm/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "./crm/value-schema";
 import { contract } from "./index";
@@ -189,21 +189,14 @@ export const procedureAt = (path: ProcedurePath): AnyProcedureContract => {
   return procedure;
 };
 
-const ROLE_NOTE = {
-  admin: "Owners and admins only.",
-  member: "",
-  owner: "Owners only.",
-} as const;
+/** Who holds each scope: a member's role reaches write. */
+const HOLDERS_NOTE = { admin: "Owners and admins only.", read: "", write: "" } as const;
 
-/**
- * The line every tool description ends with: the scope a credential needs (admin permissions
- * named as such) and who may call it.
- */
-const accessNote = ({ role, scope }: AgentAccess) => {
-  const needs =
-    scope === null ? "" : `Scope: ${scope}${isAdminScope(scope) ? " (admin permission)" : ""}.`;
-  return [needs, ROLE_NOTE[role]].filter(Boolean).join(" ");
-};
+/** The line every tool description ends with: the scope a credential needs and who may call it. */
+const accessNote = ({ ownerOnly, scope }: AgentAccess) =>
+  [`Scope: ${scope}.`, ownerOnly === true ? "Owners only." : HOLDERS_NOTE[scope]]
+    .filter(Boolean)
+    .join(" ");
 
 /** What an agent reads as the tool's description: the agent description and the access line. */
 export const toolDescription = (tool: AgentToolInfo) =>

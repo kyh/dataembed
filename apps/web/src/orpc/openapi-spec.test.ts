@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { z } from "zod";
 
-import { SCOPE_IDS, scopeSchema } from "@repo/contract/access";
+import { SCOPES, scopeSchema } from "@repo/contract/access";
 
 import { siteConfig } from "@/lib/site-config";
 
@@ -13,11 +13,15 @@ const operationSchema = z.object({
   operationId: z.string().min(1),
   security: z.array(z.record(z.string(), z.array(z.string()))).optional(),
   summary: z.string().min(1),
-  "x-dataembed-access": z.object({
-    callers: z.enum(["agents", "people"]),
-    role: z.enum(["owner", "admin", "member"]),
-    scope: scopeSchema.nullable(),
-  }),
+  "x-dataembed-access": z.discriminatedUnion("callers", [
+    z.strictObject({
+      callers: z.literal("agents"),
+      irreversible: z.boolean(),
+      ownerOnly: z.boolean(),
+      scope: scopeSchema,
+    }),
+    z.strictObject({ callers: z.literal("people"), irreversible: z.boolean() }),
+  ]),
 });
 
 const specSchema = z.object({
@@ -96,28 +100,31 @@ describe("OpenAPI spec", async () => {
     assert.deepEqual(spec.security, [{ apiKey: [] }, { sessionCookie: [] }]);
     assert.match(spec.info.description, /Authorization: Bearer de_/u);
     assert.match(spec.info.description, /x-dataembed-access/u);
-    assert.match(spec.components.securitySchemes.apiKey?.description ?? "", /records:write/u);
+    assert.match(spec.components.securitySchemes.apiKey?.description ?? "", /`write` \(Write\)/u);
     assert.doesNotMatch(spec.info.description, /there are no API keys/u);
   });
 
   test("says what each operation needs, and the scopes a key can hold", () => {
     assert.deepEqual(accessOf("/records/list"), {
       callers: "agents",
-      role: "member",
-      scope: "records:read",
+      irreversible: false,
+      ownerOnly: false,
+      scope: "read",
     });
     assert.deepEqual(accessOf("/dataSources/updateConnection"), {
       callers: "agents",
-      role: "admin",
-      scope: "credentials:manage",
+      irreversible: true,
+      ownerOnly: false,
+      scope: "admin",
     });
-    assert.deepEqual(accessOf("/workspace/get"), {
+    assert.deepEqual(accessOf("/workspace/delete"), {
       callers: "agents",
-      role: "member",
-      scope: null,
+      irreversible: true,
+      ownerOnly: true,
+      scope: "admin",
     });
     const bearer = spec.components.securitySchemes.apiKey?.description ?? "";
-    for (const scope of SCOPE_IDS) {
+    for (const scope of SCOPES) {
       assert.ok(bearer.includes(`\`${scope}\``), scope);
     }
   });

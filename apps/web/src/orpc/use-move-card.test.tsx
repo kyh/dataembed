@@ -10,7 +10,7 @@ import { z } from "zod";
 
 import type { CallContext, ContractClient } from "@repo/contract";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
-import type { RecordPage, WrittenRecord } from "@repo/contract/record/record-schema";
+import type { RecordPage } from "@repo/contract/record/record-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
 
@@ -50,7 +50,7 @@ const createServer = (stored: Record<string, string[]>) => {
   };
 
   const write = ({ recordId, values }: z.infer<typeof updateInput>) => {
-    const answer = Promise.withResolvers<{ record: WrittenRecord }>();
+    const answer = Promise.withResolvers<{ record: RecordRow }>();
     answers.set(recordId, {
       fail: () => answer.reject(new ORPCError("SERVICE_UNAVAILABLE")),
       saved: () => {
@@ -58,7 +58,7 @@ const createServer = (stored: Record<string, string[]>) => {
           stored[value] =
             value === values.stage ? [...ids, recordId] : ids.filter((id) => id !== recordId);
         }
-        answer.resolve({ record: { ...cardIn(recordId, values.stage), readBack: true } });
+        answer.resolve({ record: cardIn(recordId, values.stage) });
       },
     });
     return answer.promise;

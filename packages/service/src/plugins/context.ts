@@ -2,15 +2,15 @@
  * The `PluginContext` every plugin entry point receives (action `execute`, event handlers, status
  * checks, instructions), built per call and scoped to one workspace.
  *
- * - Writes act as the plugin (`actor: { type: "plugin" }`) with the scopes of whoever started
- *   the work, so an API key without `records:write` can't write through a plugin's action either.
- *   Event handlers are the exception: they start from an initiator with every scope (see
- *   `event-dispatch.ts`), since enabling a plugin authorizes its automations.
+ * - Writes act as the plugin (`actor: { type: "plugin" }`) with the scope of whoever started
+ *   the work, so a read-only API key can't write through a plugin either. Event handlers are the
+ *   exception: they start from an initiator with a member's scope (see `event-dispatch.ts`),
+ *   since enabling a plugin authorizes its automations.
  * - `settings` are the workspace's, parsed with the manifest's schema (a stored value that no
  *   longer fits reads as its default); `secrets.get` decrypts the workspace's value, else reads
  *   the manifest's env fallback.
  * - `records` / `objects` are the record and metadata services, the same code path as the API,
- *   each call held to the access of the procedure doing the same work, with the plugin's scopes:
+ *   each call held to the access of the procedure doing the same work, with the plugin's scope:
  *   this is where plugin code's access is checked. An object's rows are loaded once per context
  *   (see `crm/plugin-apis.ts`).
  * - `kv` and `log` reach plugin storage and the console.
@@ -30,8 +30,8 @@ type LogLevel = "info" | "warn" | "error";
 
 export interface PluginContextOptions {
   /**
-   * Who started the work: the workspace and the scopes the plugin acts with. For actions it is
-   * the caller, scopes included; for event handlers it is the event's causer with every scope
+   * Who started the work: the workspace and the scope the plugin acts with. For actions it is
+   * the caller, scope included; for event handlers it is the event's causer with a member's scope
    * (enabling a plugin authorizes its automations).
    */
   initiator: WorkspaceContext;
@@ -42,12 +42,15 @@ export interface PluginContextOptions {
   signal: AbortSignal;
 }
 
-/** The workspace context plugin writes run with: the plugin as actor, the initiator's scopes. */
+/**
+ * The workspace context plugin writes run with: the plugin as actor, the initiator's scope (no
+ * higher than a member's: plugin code acts for nobody).
+ */
 const pluginWorkspace = (initiator: WorkspaceContext, plugin: LoadedPlugin) =>
   createWorkspaceContext({
     actor: { id: plugin.manifest.id, name: plugin.manifest.name, type: "plugin" },
     organizationId: initiator.organizationId,
-    scopes: initiator.scopes,
+    scope: initiator.scope,
   });
 
 /** Values a context resolves on first use, at most once. */

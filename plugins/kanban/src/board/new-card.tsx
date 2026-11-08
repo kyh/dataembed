@@ -5,9 +5,6 @@ import type { KeyboardEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Input } from "@repo/ui/components/input";
 
-import { recordValuesInput } from "@repo/contract/crm/value-schema";
-import { readBackRow } from "@repo/contract/record/record-schema";
-
 import { useHost } from "@repo/plugin-sdk/app";
 
 import type { BoardColumn } from "./columns";
@@ -27,18 +24,11 @@ export const useAddCard = ({ columns, groupBy, object }: BoardWriteTargets) => {
     orpc.records.create.mutationOptions({
       meta: { updated: columns.map((loaded) => loaded.key) },
       onSuccess: ({ records: [record] }, { records: [written] }) => {
-        const values = written?.values ?? {};
-        const target = columnWith(columns, values, groupBy.id);
+        const target = columnWith(columns, written?.values ?? {}, groupBy.id);
         if (!record || !target) {
           return;
         }
-        // Not read back: the values it wrote, until the column is read again.
-        const wrote = recordValuesInput.safeParse(values);
-        const row = readBackRow(record) ?? {
-          id: record.id,
-          values: wrote.success ? wrote.data : {},
-        };
-        queryClient.setQueryData<ColumnPages>(target.key, (data) => withCard(data, row, null));
+        queryClient.setQueryData<ColumnPages>(target.key, (data) => withCard(data, record, null));
       },
     }),
   );

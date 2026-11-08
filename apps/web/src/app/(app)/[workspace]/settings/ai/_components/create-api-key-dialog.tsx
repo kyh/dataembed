@@ -23,8 +23,8 @@ import {
 } from "@repo/ui/components/select";
 
 import type { Scope } from "@repo/contract/access";
-import { canGrantScope, DEFAULT_KEY_SCOPES } from "@repo/contract/access";
-import { ADMIN_SCOPES, ScopeChoices, STANDARD_SCOPES } from "@/components/scopes/scope-choices";
+import { DEFAULT_KEY_SCOPE, roleCeiling, SCOPE_INFOS, scopeReaches } from "@repo/contract/access";
+import { ScopePicker } from "@/components/scopes/scope-picker";
 import { orpc } from "@/orpc/client";
 
 import { CodeSnippet } from "@/components/app/code-snippet";
@@ -64,18 +64,17 @@ interface CreateApiKeyDialogProps {
   origin: string;
 }
 
-/** Name a key, pick its scopes and expiry; then show its token once. */
+/** Name a key, pick its scope and expiry; then show its token once. */
 export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyDialogProps) => {
   const nameId = useId();
   const expiryId = useId();
   const [name, setName] = useState("");
-  const [scopes, setScopes] = useState<Scope[]>([...DEFAULT_KEY_SCOPES]);
-  // Only owners and admins open this dialog; the owner-only scope is offered to owners alone.
+  const [scope, setScope] = useState<Scope>(DEFAULT_KEY_SCOPE);
   const role = useSuspenseQuery({
     ...orpc.workspace.get.queryOptions({ input: {} }),
     select: (summary) => summary.workspace.role,
   }).data;
-  const adminScopes = ADMIN_SCOPES.filter((scope) => canGrantScope(role, scope.id));
+  const offered = SCOPE_INFOS.filter((info) => scopeReaches(roleCeiling(role), info.id));
   const [expiry, setExpiry] = useState<ExpiryLabel>("Never");
   // The dialog shows a failure next to its button.
   const create = useMutation(orpc.apiKeys.create.mutationOptions({ meta: { errorToast: false } }));
@@ -84,7 +83,7 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
     onOpenChange(next);
     if (!next) {
       setName("");
-      setScopes([...DEFAULT_KEY_SCOPES]);
+      setScope(DEFAULT_KEY_SCOPE);
       setExpiry("Never");
       create.reset();
     }
@@ -95,7 +94,7 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
 
   return (
     <Dialog open={open} onOpenChange={close}>
-      {/* Capped to the viewport: the scopes scroll, the title and buttons stay in view. */}
+      {/* Capped to the viewport: the fields scroll, the title and buttons stay in view. */}
       <DialogContent className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)] sm:max-w-lg">
         {token ? (
           <div className="flex min-h-0 min-w-0 flex-col gap-6">
@@ -117,7 +116,7 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
             className="flex min-h-0 min-w-0 flex-col gap-6"
             onSubmit={(event) => {
               event.preventDefault();
-              create.mutate({ expiresInDays: days ?? undefined, name: name.trim(), scopes });
+              create.mutate({ expiresInDays: days ?? undefined, name: name.trim(), scope });
             }}
           >
             <DialogHeader>
@@ -139,18 +138,11 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
                     onChange={(event) => setName(event.target.value)}
                   />
                 </Field>
-                <ScopeChoices
+                <ScopePicker
                   legend="What it can do"
-                  offered={STANDARD_SCOPES}
-                  scopes={scopes}
-                  onChange={setScopes}
-                />
-                <ScopeChoices
-                  legend="Admin permissions"
-                  description="Off unless you turn them on: they let the key change the workspace the way an owner or admin can."
-                  offered={adminScopes}
-                  scopes={scopes}
-                  onChange={setScopes}
+                  offered={offered}
+                  scope={scope}
+                  onChange={setScope}
                 />
                 <Field>
                   <FieldLabel htmlFor={expiryId}>Expires</FieldLabel>
@@ -182,11 +174,7 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
               <Button type="button" variant="ghost" onClick={() => close(false)}>
                 Cancel
               </Button>
-              <Button
-                type="submit"
-                disabled={name.trim().length === 0 || scopes.length === 0}
-                loading={create.isPending}
-              >
+              <Button type="submit" disabled={name.trim().length === 0} loading={create.isPending}>
                 Create key
               </Button>
             </DialogFooter>

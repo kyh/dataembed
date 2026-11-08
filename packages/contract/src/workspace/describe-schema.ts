@@ -145,7 +145,7 @@ export interface DescribedAction {
 }
 
 export interface WorkspaceDescription {
-  /** The plugin actions the caller may run; only for callers that run plugins (`plugins:run`). */
+  /** The plugin actions the caller may run; only for callers with the write scope. */
   actions?: DescribedAction[];
   dataSources: DescribedDataSource[];
   /** What `isRelativeToToday` matches, and how to filter a range. */

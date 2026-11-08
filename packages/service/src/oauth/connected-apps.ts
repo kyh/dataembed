@@ -10,7 +10,7 @@
  *   tokens with it (their `reference_id` cascades).
  * Every query names the caller's workspace: a grant of another one is NOT_FOUND.
  */
-import { isScope } from "@repo/contract/access";
+import { highestScope } from "@repo/contract/access";
 import type { ConnectedApp, ConnectedApps } from "@repo/contract/oauth/connected-apps-schema";
 import type { SQL } from "@repo/db";
 import { and, desc, eq, inArray, sql } from "@repo/db";
@@ -73,7 +73,7 @@ const listGrants = async (workspace: WorkspaceContext, where: SQL | undefined) =
       lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
       personEmail: row.personEmail,
       personName: row.personName,
-      scopes: row.scopes.filter(isScope),
+      scope: highestScope(row.scopes),
       verifiedDomain: app.verifiedDomain,
     };
   });

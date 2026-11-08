@@ -21,8 +21,7 @@ import { authorizeWithWorkspace, WORKSPACE_PARAM } from "../oauth/workspace-pick
 const REDIRECT_URI = "http://127.0.0.1:53682/callback";
 
 /** Every scope the MCP server's challenge lists: what an MCP client asks for. */
-const EVERY_SCOPE =
-  "records:read records:write schema:read schema:write plugins:run settings:manage team:manage credentials:manage workspace:delete offline_access";
+const EVERY_SCOPE = "read write admin offline_access";
 
 /**
  * Clears the OAuth endpoints' rate-limit counters of requests without a client IP (in-process
@@ -286,16 +285,25 @@ const slugOf = async (organizationId: string) => {
 };
 
 /**
- * Connects an app for the person in `organizationId` with the scopes they tick: the whole flow,
- * picking the workspace when the person has several. Returns the app's tokens, bound to `dpop`
- * when the app holds a DPoP key.
+ * Connects an app for the person in `organizationId` with the scopes the consent posts: the whole
+ * flow, picking the workspace when the person has several. Returns the app's tokens, bound to
+ * `dpop` when the app holds a DPoP key. `prompt: "consent"` asks again when a consent already
+ * covers what the app asks for.
  */
 export const connectApp = async (
   person: { headers: Headers },
-  { dpop, organizationId, scope }: { dpop?: DpopKey; organizationId: string; scope: string },
+  {
+    dpop,
+    organizationId,
+    prompt,
+    scope,
+  }: { dpop?: DpopKey; organizationId: string; prompt?: "consent"; scope: string },
   clientId?: string,
 ) => {
-  const authorization = await authorize(person, { clientId: clientId ?? (await newClientId()) });
+  const authorization = await authorize(person, {
+    clientId: clientId ?? (await newClientId()),
+    prompt,
+  });
   let { url } = authorization;
   if (url.startsWith("/oauth/workspace")) {
     url = await pickWorkspace(person, url, await slugOf(organizationId));

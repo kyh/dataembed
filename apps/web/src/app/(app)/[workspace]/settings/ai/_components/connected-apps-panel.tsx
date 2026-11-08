@@ -9,6 +9,7 @@ import { toast } from "@repo/ui/components/sonner";
 
 import type { ConnectedApp } from "@repo/contract/oauth/connected-apps-schema";
 import { TimeAgo } from "@/components/app/time-ago";
+import { ScopeBadge } from "@/components/scopes/scope-badge";
 import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";
 import { orpc } from "@/orpc/client";
 
@@ -42,13 +43,7 @@ const AppRow = ({ app, onRevoke }: { app: ConnectedApp; onRevoke: () => void }) 
       </div>
     </td>
     <td className="py-3 pr-3 align-top">
-      <div className="flex flex-wrap gap-1">
-        {app.scopes.map((scope) => (
-          <Badge key={scope} variant="outline" className="font-mono font-normal">
-            {scope}
-          </Badge>
-        ))}
-      </div>
+      <ScopeBadge scope={app.scope} />
     </td>
     <td className="py-3 pr-3 align-top whitespace-nowrap">
       {app.lastUsedAt ? <TimeAgo value={app.lastUsedAt} /> : "Never"}
@@ -67,7 +62,7 @@ const AppRow = ({ app, onRevoke }: { app: ConnectedApp; onRevoke: () => void }) 
 const APP_COLUMNS = [
   { label: "App" },
   { label: "Acts for" },
-  { label: "Scopes" },
+  { label: "Scope" },
   { label: "Last used" },
   { label: "Connected" },
   { label: "Actions", srOnly: true },

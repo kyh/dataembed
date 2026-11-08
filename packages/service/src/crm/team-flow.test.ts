@@ -62,7 +62,7 @@ const keyOf = async (
   person: SignedUpPerson,
   organizationId: string,
   role: "admin" | "member" | "owner",
-  scopes: Scope[],
+  scope: Scope,
 ) =>
   await createApiKey(
     createWorkspaceContext({
@@ -71,7 +71,7 @@ const keyOf = async (
       role,
       userId: person.id,
     }),
-    { name: `${role}'s key`, scopes },
+    { name: `${role}'s key`, scope },
   );
 
 /** A pending invitation inserted directly (as a lost race could leave one). */
@@ -292,7 +292,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       );
     }
     // Nor does an agent acting for them: a key can't raise or remove its own person.
-    const { token } = await keyOf(admin, owner.organizationId, "admin", ["team:manage"]);
+    const { token } = await keyOf(admin, owner.organizationId, "admin", "admin");
     await assert.rejects(
       asKey(token).workspace.updateMemberRole({ email: admin.email, role: "admin" }),
       refused("FORBIDDEN", /their own role/u),
@@ -370,15 +370,12 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
   test("a removed member's keys and pending invitations go, issued keys included", async () => {
     const leaver = await newPerson("Lee Leaver");
     await join(owner, leaver, "admin");
-    const parent = await keyOf(leaver, owner.organizationId, "admin", [
-      "records:read",
-      "credentials:manage",
-    ]);
+    const parent = await keyOf(leaver, owner.organizationId, "admin", "admin");
     const { apiKey: child } = await asKey(parent.token).apiKeys.create({
       name: "Issued",
-      scopes: ["records:read"],
+      scope: "read",
     });
-    const ownersKey = await keyOf(owner, owner.organizationId, "owner", ["records:read"]);
+    const ownersKey = await keyOf(owner, owner.organizationId, "owner", "read");
     const leftover = await insertInvitation(
       owner.organizationId,
       owner.id,
@@ -398,23 +395,20 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
   test("leaving through a key revokes that key too: it gets its answer, then it is refused", async () => {
     const leaver = await newPerson("Kay Keyleaver");
     await join(owner, leaver, "admin");
-    const { token, apiKey: created } = await keyOf(leaver, owner.organizationId, "admin", [
-      "records:read",
-      "team:manage",
-    ]);
+    const { token, apiKey: created } = await keyOf(leaver, owner.organizationId, "admin", "write");
     const leftover = await insertInvitation(owner.organizationId, owner.id, leaver.email);
     assert.deepEqual(await asKey(token).workspace.leave({}), { left: true });
     assert.equal(await isMemberOf(owner.organizationId, leaver.id), false);
     assert.equal(await isRevoked(created.id), true);
     assert.equal(await statusOf(leftover), "canceled");
     await assert.rejects(asKey(token).workspace.get({}), refused("UNAUTHORIZED"));
-    // A key without team:manage can't leave for its person.
+    // A read key can't leave for its person.
     const stayer = await newPerson("Stu Stayer");
     await join(owner, stayer, "member");
-    const reader = await keyOf(stayer, owner.organizationId, "member", ["records:read"]);
+    const reader = await keyOf(stayer, owner.organizationId, "member", "read");
     await assert.rejects(
       asKey(reader.token).workspace.leave({}),
-      refused("FORBIDDEN", /team:manage/u),
+      refused("FORBIDDEN", /\(write\)/u),
     );
     assert.equal(await isMemberOf(owner.organizationId, stayer.id), true);
   });
@@ -507,7 +501,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       asPerson(helper, doomed.slug).workspace.delete({ confirmName: name }),
       refused("FORBIDDEN", /^Only a workspace owner can do this\.$/u),
     );
-    const { token } = await keyOf(doomed, doomed.organizationId, "owner", ["workspace:delete"]);
+    const { token } = await keyOf(doomed, doomed.organizationId, "owner", "admin");
     const asOwnersKey = asKey(token);
     for (const wrong of ["Dora Doomed", "dora doomed's workspace", " "]) {
       await assert.rejects(
@@ -573,7 +567,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     assert.equal(await landingWorkspace(await sessionOf(goner)), goner.slug);
   });
 
-  test("invitation ids go only to owners and admins holding team:manage", async () => {
+  test("invitation ids go only to owners and admins holding admin", async () => {
     const pendingId = await insertInvitation(
       owner.organizationId,
       owner.id,
@@ -585,15 +579,12 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       asPerson(plain, owner.slug).workspace.invitations({}),
       refused("FORBIDDEN", /Ask an owner or admin/u),
     );
-    const reader = await keyOf(owner, owner.organizationId, "owner", [
-      "records:read",
-      "schema:read",
-    ]);
+    const reader = await keyOf(owner, owner.organizationId, "owner", "write");
     await assert.rejects(
       asKey(reader.token).workspace.invitations({}),
-      refused("FORBIDDEN", /team:manage/u),
+      refused("FORBIDDEN", /\(admin\)/u),
     );
-    const manager = await keyOf(owner, owner.organizationId, "owner", ["team:manage"]);
+    const manager = await keyOf(owner, owner.organizationId, "owner", "admin");
     const viaKey = await asKey(manager.token).workspace.invitations({});
     assert.ok(viaKey.invitations.some((row) => row.id === pendingId));
     // No other read a member can make carries one.
@@ -612,7 +603,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     await join(plain, zed, "member");
     const theirs = `theirs-${randomUUID()}@example.com`;
     const pending = await insertInvitation(plain.organizationId, plain.id, theirs);
-    const { token } = await keyOf(owner, owner.organizationId, "owner", ["team:manage"]);
+    const { token } = await keyOf(owner, owner.organizationId, "owner", "admin");
     const asOwnersKey = asKey(token);
     await assert.rejects(
       asOwnersKey.workspace.removeMember({ email: zed.email }),
@@ -660,7 +651,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     );
     await fill(RATE_LIMITS.apiKeyCreate);
     await assert.rejects(
-      asPerson(busy, busy.slug).apiKeys.create({ name: "Script", scopes: ["records:read"] }),
+      asPerson(busy, busy.slug).apiKeys.create({ name: "Script", scope: "read" }),
       tooMany,
     );
     await fill(RATE_LIMITS.connection);

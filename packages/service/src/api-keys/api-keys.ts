@@ -1,20 +1,21 @@
 /**
  * Managing workspace API keys (the credential side lives in `api-key-auth.ts`). Owners and admins
  * create, list and revoke keys (the procedures' access); people signed in, the copilot, and keys
- * and connected apps holding `credentials:manage` alike. A key's token is returned once, at
+ * and connected apps holding the admin scope alike. A key's token is returned once, at
  * creation; only its sha256 and a display prefix are stored, and the DTO never carries the hash.
  *
  * No key is more than what made it:
- * - a scope reaches a key only from a person whose role reaches the scope's grant role;
- * - a key made by an agent — with a key, or through a connected app's grant — gets only scopes
- *   that credential holds, and is revoked with it (`issued_by_key_id` / `issued_by_consent_id`,
- *   revoked in the same statement, through every generation); a key made with a key also expires
- *   no later than it (a grant has no expiry: its revocation covers the keys);
- * - narrowing a grant on the consent page revokes the keys made through it that hold a scope it
- *   no longer has (`revokeKeysBeyondGrants`).
+ * - a key's scope is within its creator's role's ceiling (`roleCeiling`);
+ * - a key made by an agent — with a key, or through a connected app's grant — gets a scope no
+ *   higher than that credential's, and is revoked with it (`issued_by_key_id` /
+ *   `issued_by_consent_id`, revoked in the same statement, through every generation); a key made
+ *   with a key also expires no later than it (a grant has no expiry: its revocation covers the
+ *   keys);
+ * - narrowing a grant on the consent page revokes the keys made through it whose scope is above
+ *   it now (`revokeKeysBeyondGrants`).
  */
 import type { Scope } from "@repo/contract/access";
-import { isScope, SCOPE_IDS } from "@repo/contract/access";
+import { highestScope, scopeReaches } from "@repo/contract/access";
 import { isUuid } from "@repo/contract/crm/ref-schema";
 import type { ApiKey, CreateApiKeyInput } from "@repo/contract/ai/ai-schema";
 import type { SQL } from "@repo/db";
@@ -26,7 +27,7 @@ import { oauthConsent, user } from "@repo/db/drizzle-schema-auth";
 import type { DbExecutor } from "../crm/db-executor";
 import { badRequest, forbidden, notFound } from "../crm/errors";
 import { membershipIdOf } from "../workspace/membership";
-import { grantRefusal, scopeList } from "../workspace/procedure-access";
+import { grantRefusal, scopeName } from "../workspace/procedure-access";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { hasScope } from "../workspace/workspace-context";
 import { generateApiKey } from "./api-key-auth";
@@ -47,7 +48,7 @@ const toApiKey = (row: ApiKeyRow, createdByName: string | null): ApiKey => ({
   name: row.name,
   prefix: row.prefix,
   revokedAt: row.revokedAt?.toISOString() ?? null,
-  scopes: row.scopes.filter(isScope),
+  scope: highestScope(row.scopes),
 });
 
 /** Keys matching `where`, with their creator's name. */
@@ -59,19 +60,18 @@ const keysWithCreator = (where: SQL | undefined) =>
     .where(where);
 
 /**
- * FORBIDDEN unless the acted-for person may grant every scope asked for (their role reaches each
- * scope's grant role), and a credential making the key holds them all itself.
+ * FORBIDDEN unless the acted-for person may grant the scope asked for (it is within their role's
+ * ceiling), and a credential making the key holds it itself.
  */
-const assertGrantable = (workspace: WorkspaceContext, scopes: readonly Scope[]) => {
-  const refusal = grantRefusal(workspace.role, scopes, "grant");
+const assertGrantable = (workspace: WorkspaceContext, scope: Scope) => {
+  const refusal = grantRefusal(workspace.role, scope, "grant");
   if (refusal !== null) {
     throw forbidden(refusal);
   }
-  const missing = scopes.filter((scope) => !hasScope(workspace, scope));
-  if (missing.length > 0) {
+  if (!hasScope(workspace, scope)) {
     const credential = workspace.actor.type === "oauth" ? "connection" : "key";
     throw forbidden(
-      `This ${credential} doesn't have ${scopeList(missing)}, so a key it makes can't have them either.`,
+      `This ${credential} doesn't have ${scopeName(scope)}, so a key it makes can't have it either.`,
     );
   }
 };
@@ -104,7 +104,7 @@ const earliest = (a: Date | null, b: Date | null) => {
 const lineageOf = async (
   executor: DbExecutor,
   workspace: WorkspaceContext,
-  scopes: readonly Scope[],
+  scope: Scope,
 ): Promise<Lineage> => {
   const { actor, organizationId } = workspace;
   switch (actor.type) {
@@ -132,10 +132,10 @@ const lineageOf = async (
       if (!grant) {
         throw forbidden("This connection can't make keys: it was revoked.");
       }
-      const missing = scopes.filter((scope) => !grant.scopes.includes(scope));
-      if (missing.length > 0) {
+      const granted = highestScope(grant.scopes);
+      if (granted === null || !scopeReaches(granted, scope)) {
         throw forbidden(
-          `This connection doesn't have ${scopeList(missing)} any more, so a key it makes can't have them either.`,
+          `This connection doesn't have ${scopeName(scope)} any more, so a key it makes can't have it either.`,
         );
       }
       return {
@@ -165,7 +165,7 @@ const lineageOf = async (
 };
 
 /**
- * Creates a key for the acted-for person with the given scopes (see the module comment for what
+ * Creates a key for the acted-for person with the given scope (see the module comment for what
  * it may get); the token is in the response and nowhere else.
  */
 export const createApiKey = async (
@@ -173,9 +173,8 @@ export const createApiKey = async (
   input: CreateApiKeyInput,
 ): Promise<{ apiKey: ApiKey; token: string }> => {
   const { organizationId } = workspace;
-  // In the contract's order, once each.
-  const scopes = SCOPE_IDS.filter((scope) => input.scopes.includes(scope));
-  assertGrantable(workspace, scopes);
+  const { scope } = input;
+  assertGrantable(workspace, scope);
   const [[active], creatorMemberId] = await Promise.all([
     db
       .select({ total: count() })
@@ -194,7 +193,7 @@ export const createApiKey = async (
     : null;
   const generated = generateApiKey();
   const row = await db.transaction(async (tx) => {
-    const lineage = await lineageOf(tx, workspace, scopes);
+    const lineage = await lineageOf(tx, workspace, scope);
     const [inserted] = await tx
       .insert(apiKey)
       .values({
@@ -209,7 +208,7 @@ export const createApiKey = async (
         name: input.name,
         organizationId,
         prefix: generated.prefix,
-        scopes,
+        scopes: [scope],
       })
       .returning();
     return inserted;
@@ -286,20 +285,24 @@ export const revokeKeysIssuedThroughGrants = async (
 };
 
 /**
- * Revokes the keys issued through `userId`'s grants that hold a scope their grant no longer has
- * (the person narrowed it on the consent page), with every key issued through those: no key
- * keeps more than the grant it came through.
+ * Revokes the keys issued through `userId`'s grants whose scope is above their grant's now (the
+ * person narrowed it on the consent page), with every key issued through those: no key keeps more
+ * than the grant it came through.
  */
 export const revokeKeysBeyondGrants = async (executor: DbExecutor, userId: string) => {
-  await revokeLineage(
-    executor,
-    sql`${apiKey.revokedAt} IS NULL AND EXISTS (
-      SELECT 1 FROM ${oauthConsent}
-      WHERE ${oauthConsent.id} = ${apiKey.issuedByConsentId}
-        AND ${oauthConsent.userId} = ${userId}
-        AND NOT (${apiKey.scopes} <@ ${oauthConsent.scopes})
-    )`,
-  );
+  const issued = await executor
+    .select({ granted: oauthConsent.scopes, id: apiKey.id, scopes: apiKey.scopes })
+    .from(apiKey)
+    .innerJoin(oauthConsent, eq(oauthConsent.id, apiKey.issuedByConsentId))
+    .where(and(isNull(apiKey.revokedAt), eq(oauthConsent.userId, userId)));
+  const beyond = issued.flatMap(({ granted, id, scopes }) => {
+    const grant = highestScope(granted);
+    const key = highestScope(scopes);
+    return grant !== null && key !== null && scopeReaches(grant, key) ? [] : [id];
+  });
+  if (beyond.length > 0) {
+    await revokeLineage(executor, inArray(apiKey.id, beyond));
+  }
 };
 
 /**

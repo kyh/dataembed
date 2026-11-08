@@ -12,7 +12,7 @@ Open it with the side-panel button at the top right of any page (a panel icon wh
 
 - **It sees your page.** Each message carries what you're looking at — the page, its sections, the object, the view, the selected rows or the open record — so "enrich these" or "who owns this deal?" mean what you'd expect. The chip in the composer shows what it will see.
 - **It asks before it writes.** Reading and searching in the workspace run straight away. Every change — records, fields, views, page layouts, settings, the team — and every call that reaches outside the workspace (any plugin action, **Search the web** included, testing a database connection or a model, an invitation email) waits for you to **Approve** or **Deny**, with what it will do shown in the card. Passwords and keys show as dots there.
-- **It can do what you can.** It has the same [tools](#tools) as connected agents, with every scope, as far as your role allows now: anyone's copilot can find and update records, add fields, save views and arrange pages; an admin's can also invite people and change their roles, connect a database, turn a plugin on or change the model; an owner's can delete the workspace, given its name. It can't manage its own conversations, or create or join workspaces ([why](#what-agents-cant-do)).
+- **It can do what you can.** It has the same [tools](#tools) as connected agents, with the scope your role holds now (`write`, or `admin` for owners and admins): anyone's copilot can find and update records, add fields, save views and arrange pages; an admin's can also invite people and change their roles, connect a database, turn a plugin on or change the model; an owner's can delete the workspace, given its name. It can't manage its own conversations, or create or join workspaces ([why](#what-agents-cant-do)).
 - **Passwords and keys.** A password or key you type into the chat passes through the model provider and stays in the conversation: the copilot says so and points you to the Settings page that takes it, and goes ahead only if you still want it to.
 - **It shows its work.** Each tool call appears as a step you can expand to see its input and result; replies link records to their pages.
 - **Conversations are kept.** The history button lists your conversations, most recently active first; rename or delete them there. **+** starts a new one. **Stop** ends the current turn.
@@ -39,8 +39,8 @@ Your own key is write-only: it is stored encrypted, used for this workspace's mo
 Claude, ChatGPT, Claude Code, Cursor and VS Code connect to `https://<your-dataembed>/api/mcp` and sign in with OAuth: add the URL as a custom connector or MCP server (Claude Code: `claude mcp add --transport http dataembed https://<your-dataembed>/api/mcp`), and the app sends you here to sign in.
 
 - With several workspaces, you **pick the one** the app connects to (the one you used last comes preselected). The pick is part of that sign-in only: the pages you have open stay as they are.
-- The **consent page** shows the app — with the domain that vouches for it, or **Unverified app** and where access goes when it registered itself — the workspace and your role there, and what it may do: the standard scopes it asked for are ticked, the admin permissions start unticked, and you're offered only those your role may grant (a member none).
-- The app acts **as you**, with your role now and the scopes you ticked: any member can connect an app, and a member's app never has admin effect. Its changes show as "Claude via Ada" in record activity ("Claude (unverified) via Ada" for an unverified app).
+- The **consent page** shows the app — with the domain that vouches for it, or **Unverified app** and where access goes when it registered itself — the workspace and your role there, and what it may do: one of the scopes it asked for, starting at the highest below `admin`; you're offered only those your role may grant (a member never `admin`).
+- The app acts **as you**, with your role now and the scope you picked: any member can connect an app, and a member's app never has admin effect. Its changes show as "Claude via Ada" in record activity ("Claude (unverified) via Ada" for an unverified app).
 - An app that proves a key when it signs in ([DPoP](https://www.rfc-editor.org/rfc/rfc9449)) gets tokens bound to that key: the MCP server takes them only with a fresh proof of the key, so a copied token is useless on its own. Apps that don't use DPoP send their token as a plain bearer token.
 
 **Settings → AI & agents → Connected apps** lists the apps you connected (owners and admins see everyone's): what each may do, when it was connected and last used. **Disconnect** stops it at once, with any API keys it made. Leaving the workspace or being removed disconnects your apps there; resetting your password disconnects all of them. To give an app more, connect it again and tick more.
@@ -51,7 +51,7 @@ For clients that only send a header, and for scripts.
 
 In **Settings → AI & agents**, choose **Create API key**, name it after the agent ("Claude Code"), pick its [scopes](#scopes) and, optionally, an expiry. The key — `de_…` — is shown **once**; copy it then. Create one key per agent, so you can revoke them one at a time. Only owners and admins create keys.
 
-A key acts in its own workspace only, for the person who created it, with that person's current role: members can add and edit fields and create views, but deleting fields or objects, changing an object's record key and everything under the admin permissions work through a key only while its creator is an owner or admin. A key without `records:read` gets back only the ids of the records it creates or updates; a missing id still answers not found.
+A key acts in its own workspace only, for the person who created it, with that person's current role: members can add and edit fields and create views, but deleting fields or objects, changing an object's record key and everything that needs `admin` work through a key only while its creator is an owner or admin.
 
 The key table shows when each key was last used, and which key or app **issued** a key an agent made; **Revoke** stops a key at once, with every key issued through it. When its creator is removed from the workspace or leaves, a key stops for good — it doesn't come back if they rejoin. A ban stops the person's copilot and fails runs they or their keys started; their keys work again once the ban is lifted. Runs a key started stop once the key loses access.
 
@@ -87,19 +87,15 @@ Scripts and agents that don't speak MCP can use the JSON API with an API key —
 
 ## Scopes
 
-A key or a connected app can do only what its scopes allow, and only as far as its person's role allows **now**. The **standard scopes** cover records, the schema (with views and page layouts) and plugin actions. A new API key starts with the ones marked _On_; an app that asks for them gets them ticked on the consent page.
+A key or a connected app has one scope, and can do only what it allows, and only as far as its person's role allows **now**. Each scope includes the one before it: **read** reads, **write** also changes records and the schema, **admin** also changes the workspace for everyone. A new API key starts with write; on the consent page an app starts with the highest scope it asked for below admin. **Admin is opt-in**, and only owners and admins can grant it; a member is never offered it.
 
-<Scopes group="standard" />
+<Scopes />
 
-The **admin permissions** cover what changes the workspace for everyone. They are **off by default** — unticked in the key dialog and on the consent page — and only the roles named below can grant them; a member is never offered one.
-
-<Scopes group="admin" />
-
-An admin who grants them gives an agent everything the admin can do in Settings. Turning on a plugin lets its automations act with every scope, making a data source writable lets agents and plugins change that database, and the copilot instructions reach every agent. Passwords and keys you or an agent type into an agent pass through its conversation and its model provider: grant `credentials:manage` only to agents you trust with them, or enter secrets in Settings yourself. Secrets are never returned — not to you, not to an agent.
+An admin who grants admin gives an agent everything the admin can do in Settings. Turning on a plugin lets its automations act with `write`, making a data source writable lets agents and plugins change that database, and the copilot instructions reach every agent. Passwords and keys you or an agent type into an agent pass through its conversation and its model provider: grant `admin` only to agents you trust with them, or enter secrets in Settings yourself. Secrets are never returned — not to you, not to an agent.
 
 ## Tools
 
-The MCP server lists the tools the key or the connected app may call: one per operation of the app, named after it (`records_update_many` is the API's `records.updateMany`). A tool appears only when the credential holds its scope and its person's role allows it now — 63 for an owner's key with every scope, 23 for a key with the default scopes, 38 for an app an admin connected with the standard scopes. The copilot has the same tools, as far as your role allows.
+The MCP server lists the tools the key or the connected app may call: one per operation of the app, named after it (`records_update_many` is the API's `records.updateMany`). A tool appears only when the credential's scope reaches it and its person's role allows it now — 63 for an owner's key with admin, 39 for a key with write, 18 for one with read. The copilot has the same tools, as far as your role allows.
 
 Tools name objects and fields by **slug** (or id, or a field's label), and views, data sources, API keys and connected apps by **name**, so the copilot's approval cards say what a change acts on. They return each record with its label and a link to its page, and say in their descriptions when to use which. Lists, activity and write results shorten long values and name each one they shortened (`truncated`); `records_get` reads a record whole.
 
@@ -124,7 +120,7 @@ The layout tools arrange what people [customize](./customize.mdx): `surface` is 
 }
 ```
 
-`layouts_history` lists a layer's versions and `layouts_restore` saves an old one as a new one. Reading needs `schema:read` and writing `schema:write`, for any member. The copilot's approval card shows who the change is for, each change, and each slot before and after. The `me` layer and personal views belong to a person, so they need a person or an agent acting for one.
+`layouts_history` lists a layer's versions and `layouts_restore` saves an old one as a new one. Reading needs `read` and writing `write`, for any member. The copilot's approval card shows who the change is for, each change, and each slot before and after. The `me` layer and personal views belong to a person, so they need a person or an agent acting for one.
 
 ## What agents can't do
 
@@ -134,7 +130,7 @@ A few operations are for the person, in the app: an agent's credential is bound 
 
 ## No escalation
 
-- **An agent never grants more than it holds.** A key made by an agent (with `credentials:manage`) gets only scopes the agent's key or connection holds, and no scope above what its person's role may grant. The consent page offers only scopes your role may grant.
+- **An agent never grants more than it holds.** A key made by an agent (with `admin`) gets no higher scope than the agent's key or connection holds, and none above what its person's role may grant. The consent page offers only scopes your role may grant.
 - **Keys an agent makes never outgrow or outlive it.** They are listed with what issued them, expire no later than the key that made them, and are revoked with it — or with the app's connection. Connecting an app again with fewer scopes revokes the keys it made that hold more, and stops its plugin runs that do.
 - **Nobody changes their own role or access.** No one, person or agent, changes their own role or removes themselves (that is leaving); only an owner makes, changes or removes owners; an invitation grants admin or member, never owner, and never to someone already in the workspace. No tool changes a key's or a connection's scopes or workspace: to give an app more, connect it again and tick more.
 - **The current role always applies.** When a key's creator or an app's person is demoted, their admin tools stop at once, whatever the key holds; promoting them back restores only what was granted.

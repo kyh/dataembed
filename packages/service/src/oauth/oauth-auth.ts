@@ -6,15 +6,15 @@
  * (`hashOAuthToken`, which the provider stores with too).
  *
  * A token acts for the person who granted it, in the workspace the grant is for (the consent's
- * `reference_id`), with that person's role now and the scopes of the token that the grant still
- * holds: narrowing or revoking a grant reaches live tokens at once. It stops working when the
+ * `reference_id`), with that person's role now and the highest scope of the token that the grant
+ * still holds: narrowing or revoking a grant reaches live tokens at once. It stops working when the
  * grant is revoked (`connected-apps.ts`), when the person leaves or is removed (their grants are
  * revoked with their membership), while they are banned, and when the app is disabled.
  */
 import { createHash } from "node:crypto";
 
 import type { Scope } from "@repo/contract/access";
-import { isScope, SCOPE_IDS } from "@repo/contract/access";
+import { highestScope, scopeReaches, SCOPES } from "@repo/contract/access";
 import type { AppIdentity } from "@repo/contract/oauth/connected-apps-schema";
 import { displayName, hasVisibleText } from "@repo/contract/workspace/display-name";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
@@ -43,8 +43,11 @@ export const MCP_RESOURCE = `${APP_URL}/api/mcp`;
 /** Where the MCP server's protected resource metadata is served (RFC 9728). */
 export const MCP_RESOURCE_METADATA_URL = `${APP_URL}/.well-known/oauth-protected-resource/api/mcp`;
 
-/** What an app may ask for: the workspace scopes, and refresh tokens (`offline_access`). */
-export const OAUTH_SCOPES: readonly string[] = [...SCOPE_IDS, "offline_access"];
+/**
+ * What an app may ask for: the workspace scopes, and refresh tokens (`offline_access`). A grant
+ * lists every level up to the one allowed that the app asked for; it acts with the highest.
+ */
+export const OAUTH_SCOPES: readonly string[] = [...SCOPES, "offline_access"];
 
 /** Where the provider is served, and the issuer it names in its metadata. */
 export const OAUTH_ISSUER = `${APP_URL}/api/auth`;
@@ -99,8 +102,8 @@ export interface OAuthPrincipal {
   organizationId: string;
   /** The grantor's role in the workspace as it is now. */
   role: MemberRole;
-  /** The token's scopes that the grant still holds. */
-  scopes: Scope[];
+  /** The highest of the token's scopes that the grant still holds. */
+  scope: Scope;
   /** The person who granted it: the app acts for them. */
   userId: string;
 }
@@ -259,7 +262,13 @@ export const authenticateOAuthToken = async (token: string): Promise<OAuthAuthRe
   if (!grant.ok) {
     return grant;
   }
-  const held = new Set(grant.scopes);
+  const scope = highestScope(presented.scopes.filter((granted) => grant.scopes.includes(granted)));
+  if (scope === null) {
+    return {
+      message: "This app's connection has no scope it can act with. Connect it again.",
+      ok: false,
+    };
+  }
   return {
     dpopKey: getConfirmationJkt(presented.confirmation) ?? null,
     grant: {
@@ -267,7 +276,7 @@ export const authenticateOAuthToken = async (token: string): Promise<OAuthAuthRe
       name: grant.name,
       organizationId: grant.organizationId,
       role: grant.role,
-      scopes: presented.scopes.filter(isScope).filter((scope) => held.has(scope)),
+      scope,
       userId: grant.userId,
     },
     ok: true,
@@ -275,14 +284,14 @@ export const authenticateOAuthToken = async (token: string): Promise<OAuthAuthRe
 };
 
 /**
- * Whether the grant `consentId` may still act in `organizationId` with `scopes`, by the rules a
- * presented token is held to (for work an app started earlier, such as a run): the grant stands
- * and still holds every one of them (a consent may have narrowed it since).
+ * Whether the grant `consentId` may still act in `organizationId` with `scope`, by the rules a
+ * presented token is held to (for work an app started earlier): the grant stands and still
+ * reaches it (a consent may have narrowed it since).
  */
 export const oauthGrantStillValid = async (
   consentId: string,
   organizationId: string,
-  scopes: readonly Scope[],
+  scope: Scope,
 ) => {
   const standing = standingOf(
     await findGrant(
@@ -290,5 +299,9 @@ export const oauthGrantStillValid = async (
     ),
     new Date(),
   );
-  return standing.ok && scopes.every((scope) => standing.scopes.includes(scope));
+  if (!standing.ok) {
+    return false;
+  }
+  const granted = highestScope(standing.scopes);
+  return granted !== null && scopeReaches(granted, scope);
 };

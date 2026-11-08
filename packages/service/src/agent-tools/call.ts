@@ -27,23 +27,17 @@ type AgentCallOutcome =
   | { ok: true; text: string; value: JsonValue }
   | { message: string; ok: false };
 
-/** The principal's workspace, and whether it may read records. */
-const standingOf = (principal: AgentPrincipal) => {
+/** The principal's workspace. */
+const organizationOf = (principal: AgentPrincipal) => {
   switch (principal.kind) {
     case "api_key": {
-      return {
-        organizationId: principal.key.organizationId,
-        readsRecords: principal.key.scopes.includes("records:read"),
-      };
+      return principal.key.organizationId;
     }
     case "copilot": {
-      return { organizationId: principal.organizationId, readsRecords: true };
+      return principal.organizationId;
     }
     case "oauth": {
-      return {
-        organizationId: principal.grant.organizationId,
-        readsRecords: principal.grant.scopes.includes("records:read"),
-      };
+      return principal.grant.organizationId;
     }
     default: {
       throw principal satisfies never;
@@ -75,12 +69,12 @@ const workspaceRowOf = async (organizationId: string) => {
  * (`/<slug>/objects/…`). NOT_FOUND once the workspace is gone.
  */
 const viewOf = async (principal: AgentPrincipal, origin: string): Promise<PresentView> => {
-  const standing = standingOf(principal);
-  const workspace = await workspaceRowOf(standing.organizationId);
+  const organizationId = organizationOf(principal);
+  const workspace = await workspaceRowOf(organizationId);
   if (!workspace) {
     throw notFound("This workspace no longer exists.");
   }
-  return { ...standing, origin, workspace: workspace.slug };
+  return { organizationId, origin, workspace: workspace.slug };
 };
 
 /** The optional inputs that make a read smaller, and how a refusal names them. */

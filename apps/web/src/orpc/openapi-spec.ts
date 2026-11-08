@@ -1,5 +1,5 @@
 import { accessAt } from "@repo/contract";
-import { SCOPES } from "@repo/contract/access";
+import { isIrreversible, SCOPE_INFOS } from "@repo/contract/access";
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import { appRouter } from "@repo/service";
@@ -18,16 +18,16 @@ const generator = new OpenAPIGenerator({
 const DESCRIPTION = [
   `The ${siteConfig.name} API: the CRM's whole surface — objects and their attributes, records, saved views, data sources, plugins, settings, API keys and the team — the same operations the app and its copilot use.`,
   "Every operation is a POST with a JSON body; errors are JSON with `code` and `message`.",
-  `Authenticate scripts and agents with a workspace API key (\`Authorization: Bearer de_…\`, created in ${AI_SETTINGS_LOCATION}). A key acts in its own workspace for the person who made it, with their role now and the scopes it was given (listed under the \`apiKey\` scheme); changes are recorded under the key's name.`,
-  "Each operation's `x-dataembed-access` says who may call it: `callers` (`agents`: API keys too; `people`: only someone signed in), the least `role` of the person it acts for, and the `scope` a key needs (null: none).",
+  `Authenticate scripts and agents with a workspace API key (\`Authorization: Bearer de_…\`, created in ${AI_SETTINGS_LOCATION}). A key acts in its own workspace for the person who made it, with the scope it was given (listed under the \`apiKey\` scheme), capped by their role now; changes are recorded under the key's name.`,
+  "Each operation's `x-dataembed-access` says who may call it: `callers` (`agents`: API keys too; `people`: only someone signed in), the `scope` a key needs, `ownerOnly` when only an owner's key may call it, and `irreversible` when nothing undoes it.",
   "The few `people` operations — a person's copilot threads, their workspaces, an invitation sent to them — need the session cookie (the `sessionCookie` scheme) and refuse API keys.",
   "Agents that speak MCP can use the same API key at /api/mcp instead, or connect there by signing in (OAuth); the access tokens of apps connected that way work only at /api/mcp.",
 ].join("\n\n");
 
 const API_KEY_DESCRIPTION = [
-  "A workspace API key, sent as `Authorization: Bearer de_…`. Its scopes decide what it may do:",
-  SCOPES.map((scope) => `- \`${scope.id}\` (${scope.label}): ${scope.description}`).join("\n"),
-  "The `Admin:` scopes are off unless an owner or admin grants them, and only an owner grants `workspace:delete`.",
+  "A workspace API key, sent as `Authorization: Bearer de_…`. Its scope decides what it may do, each including the one before:",
+  SCOPE_INFOS.map((scope) => `- \`${scope.id}\` (${scope.label}): ${scope.description}`).join("\n"),
+  "A key's scope is never above what its creator's role holds now: members reach `write`, owners and admins `admin`.",
 ].join("\n\n");
 
 /** What the operation at `path` (`/records/list`) declares, for its `x-dataembed-access`. */
@@ -86,10 +86,14 @@ export const generateOpenAPISpec = async () => {
   for (const [path, item] of Object.entries(spec.paths ?? {})) {
     const operation = item?.post;
     if (operation) {
-      const { callers, role, scope } = accessOf(path);
-      operation["x-dataembed-access"] = { callers, role, scope };
-      if (callers === "people") {
+      const declared = accessOf(path);
+      const irreversible = isIrreversible(declared);
+      if (declared.callers === "people") {
+        operation["x-dataembed-access"] = { callers: "people", irreversible };
         operation.security = [{ sessionCookie: [] }];
+      } else {
+        const { ownerOnly = false, scope } = declared;
+        operation["x-dataembed-access"] = { callers: "agents", irreversible, ownerOnly, scope };
       }
     }
   }

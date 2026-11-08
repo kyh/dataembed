@@ -6,12 +6,11 @@ import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import { readBackRow } from "@repo/contract/record/record-schema";
 import { useHost } from "@repo/plugin-sdk/app";
 
 import type { BoardColumn } from "./columns";
 import type { CardMoved, ColumnPages, WrittenValues } from "./move";
-import { groupValueOf, hasCard, moveCardInPages, undoCardMove, withReadBack } from "./move";
+import { groupValueOf, hasCard, moveCardInPages, undoCardMove, withStoredCard } from "./move";
 
 /** A column the board shows, with the key its records are cached under. */
 export interface LoadedColumn {
@@ -175,9 +174,7 @@ export const useMoveCard = ({
       onSuccess: ({ record }, { values }) => {
         const target = columnWith(columns, values, groupBy.id);
         if (target) {
-          queryClient.setQueryData<ColumnPages>(target.key, (data) =>
-            withReadBack(data, readBackRow(record)),
-          );
+          queryClient.setQueryData<ColumnPages>(target.key, (data) => withStoredCard(data, record));
         }
       },
     }),

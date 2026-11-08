@@ -329,7 +329,7 @@ describe("approvalGroups", () => {
     assert.deepEqual(
       rowsOf({
         config: { filter: { join: "and" }, sorts: [{ attribute: "stage", direction: "asc" }] },
-        scopes: ["records:read", "schema:read"],
+        scopes: ["read", "write"],
       }),
       [
         {
@@ -368,7 +368,7 @@ describe("approvalGroups", () => {
         {
           key: "scopes",
           label: "Scopes",
-          value: { items: [shownAs("records:read"), shownAs("schema:read")], kind: "list" },
+          value: { items: [shownAs("read"), shownAs("write")], kind: "list" },
         },
       ],
     );

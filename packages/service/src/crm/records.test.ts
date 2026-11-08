@@ -30,7 +30,7 @@ import {
   updateRecord,
   updateRecords,
 } from "./records";
-import { createRecord, readBackOf } from "../testing/records";
+import { createRecord } from "../testing/records";
 
 /**
  * The record service end to end on a workspace's managed source (real tables in a `ws_…`
@@ -47,7 +47,7 @@ const attributeId = (schema: ObjectWithSchema, slug: string) => {
 const pluginLacks = (scope: string, label: string) =>
   hasCode(
     "FORBIDDEN",
-    `This plugin acts with the scopes of the key or connected app that started it, which doesn't have ${label} (${scope}).`,
+    `This plugin acts with the scope of the key or connected app that started it, which doesn't have the ${label} scope (${scope}).`,
   );
 
 describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
@@ -84,7 +84,7 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
       }),
     });
     zetaId = record.id;
-    const { values } = readBackOf(record);
+    const { values } = record;
     assert.equal(values[company("name")], "Zeta Labs");
     assert.equal(values[company("employees")], 42);
     assert.equal(values[company("annual_revenue")], 1000.5);
@@ -195,7 +195,7 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
       recordId: zetaId,
       values: companyValues({ employees: 50, name: "Zeta Labs" }),
     });
-    assert.equal(readBackOf(record).values[company("employees")], 50);
+    assert.equal(record.values[company("employees")], 50);
     await updateRecord(fixture.workspace, {
       object: "companies",
       recordId: zetaId,
@@ -465,7 +465,7 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
       object: "projects",
       values: { [attributeId(projects, "name")]: "Rollout", [budget.id]: 1200 },
     });
-    assert.equal(readBackOf(record).values[budget.id], 1200);
+    assert.equal(record.values[budget.id], 1200);
 
     const columnsOf = async () => {
       const rows = await getManagedPool().unsafe(
@@ -481,11 +481,11 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(await columnsOf(), []);
   });
 
-  test("plugin code is held to the access of the procedure each call matches, with its scopes", async () => {
+  test("plugin code is held to the access of the procedure each call matches, with its scope", async () => {
     const reader = createWorkspaceContext({
       actor: { id: "enrich", name: "Enrich", type: "plugin" },
       organizationId: fixture.organizationId,
-      scopes: ["records:read"],
+      scope: "read",
     });
     const { objects, records } = createPluginApis(reader);
     const page = await records.list({ limit: 1, object: "companies" });
@@ -498,17 +498,14 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
       () => records.update({ object: "companies", recordId: first.id, values: {} }),
     ];
     for (const write of writes) {
-      await assert.rejects(write, pluginLacks("records:write", "Change records"));
+      await assert.rejects(write, pluginLacks("write", "Write"));
     }
-    await assert.rejects(objects.list(), pluginLacks("schema:read", "Read schema"));
-    await assert.rejects(objects.get("companies"), pluginLacks("schema:read", "Read schema"));
+    const schema = await objects.get("companies");
+    assert.equal(schema?.object.slug, "companies");
     await assert.rejects(
       objects.createAttribute({ config: {}, label: "Score", object: "companies", type: "number" }),
-      pluginLacks("schema:write", "Change schema"),
+      pluginLacks("write", "Write"),
     );
-    const schemaReader = createPluginApis({ ...reader, scopes: ["schema:read"] });
-    const schema = await schemaReader.objects.get("companies");
-    assert.equal(schema?.object.slug, "companies");
   });
 
   test("related records include an object's references to itself", async () => {

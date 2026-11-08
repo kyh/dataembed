@@ -18,7 +18,7 @@ export const viewContract = {
           "Saves a view of an object's records: its type (table, the default, or a plugin's such as kanban/board, a board grouped by a select field: options { groupBy: \"stage\" }), columns, filter, sorts and row height, naming attributes by slug; personal: true keeps it to you. One call makes a board of Deals by stage. workspace_describe lists the view types and their options. records_list takes its id as viewId.",
         summary: "Create a view",
       }),
-      access({ callers: "agents", kind: "write", role: "member", scope: "schema:write" }),
+      access({ callers: "agents", kind: "write", scope: "write" }),
     )
     .input(createViewInput)
     .output(type<{ view: View }>()),
@@ -35,8 +35,7 @@ export const viewContract = {
         destructive: true,
         idempotent: true,
         kind: "write",
-        role: "member",
-        scope: "schema:write",
+        scope: "write",
       }),
     )
     .input(viewRefInput)
@@ -53,8 +52,7 @@ export const viewContract = {
         callers: "agents",
         idempotent: true,
         kind: "write",
-        role: "member",
-        scope: "schema:write",
+        scope: "write",
       }),
     )
     .input(reorderViewsInput)
@@ -71,8 +69,7 @@ export const viewContract = {
         callers: "agents",
         idempotent: true,
         kind: "write",
-        role: "member",
-        scope: "schema:write",
+        scope: "write",
       }),
     )
     .input(updateViewInput)

@@ -12,7 +12,7 @@
 import { createHash, randomBytes } from "node:crypto";
 
 import type { Scope } from "@repo/contract/access";
-import { isScope } from "@repo/contract/access";
+import { highestScope } from "@repo/contract/access";
 import { isUuid } from "@repo/contract/crm/ref-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import type { SQL } from "@repo/db";
@@ -42,7 +42,8 @@ export interface ApiKeyPrincipal {
   id: string;
   name: string;
   organizationId: string;
-  scopes: Scope[];
+  /** What it may do, capped by `creatorRole` where it acts. */
+  scope: Scope;
 }
 
 type ApiKeyAuthResult = { key: ApiKeyPrincipal; ok: true } | { message: string; ok: false };
@@ -159,6 +160,10 @@ export const authenticateApiKey = async (token: string): Promise<ApiKeyAuthResul
     return standing;
   }
   const row = found.key;
+  const scope = highestScope(row.scopes);
+  if (scope === null) {
+    return { message: "This key has no scope it can act with. Create a new one.", ok: false };
+  }
   if (!row.lastUsedAt || now.getTime() - row.lastUsedAt.getTime() >= LAST_USED_RESOLUTION_MS) {
     await touchLastUsed(row.id, now);
   }
@@ -170,7 +175,7 @@ export const authenticateApiKey = async (token: string): Promise<ApiKeyAuthResul
       id: row.id,
       name: row.name,
       organizationId: row.organizationId,
-      scopes: row.scopes.filter(isScope),
+      scope,
     },
     ok: true,
   };

@@ -1,6 +1,6 @@
 import defaultMdxComponents from "fumadocs-ui/mdx";
 
-import type { DocCell, DocTable, Naming, ScopeGroup } from "@/lib/docs/catalog-tables";
+import type { DocCell, DocTable, Naming } from "@/lib/docs/catalog-tables";
 import { agentToolTable, excludedTable, scopeTable, slotsTable } from "@/lib/docs/catalog-tables";
 
 const Table = defaultMdxComponents.table;
@@ -34,10 +34,8 @@ const CatalogTable = ({ table }: { table: DocTable }) => (
   </Table>
 );
 
-/** `<Scopes group="standard" />` or `group="admin"`: one group of scopes, from `SCOPES`. */
-export const Scopes = ({ group = "standard" }: { group?: ScopeGroup }) => (
-  <CatalogTable table={scopeTable(group)} />
-);
+/** `<Scopes />`: every scope, from `SCOPE_INFOS`. */
+export const Scopes = () => <CatalogTable table={scopeTable()} />;
 
 /** `<AgentTools />`: every agent tool with its scope and role; `naming="operations"` for the API. */
 export const AgentTools = ({ naming = "tools" }: { naming?: Naming }) => (

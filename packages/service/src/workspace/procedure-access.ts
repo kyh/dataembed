@@ -1,7 +1,7 @@
 /**
  * Whether a principal may call a procedure, by the procedure's declared `access`
- * (`@repo/contract/access`): its callers admit the principal, the acted-for person's role now
- * reaches its role, and the principal holds its scope. Role goes before scope, so a member hears
+ * (`@repo/contract/access`): its callers admit the principal, an owner-only one acts for an owner,
+ * and the principal's scope reaches the procedure's. Role goes before scope, so a member hears
  * the real blocker ("ask an owner or admin"), not a scope they could never grant. Each refusal
  * says what fixes it for that kind of principal.
  *
@@ -12,56 +12,46 @@
  */
 import { accessAt } from "@repo/contract";
 import type { Access, Scope } from "@repo/contract/access";
-import { canGrantScope, roleReaches, scopeInfo } from "@repo/contract/access";
+import { roleCeiling, scopeInfo, scopeReaches } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { ORPCError } from "@orpc/server";
 
 import type { WorkspaceContext } from "./workspace-context";
 import { hasScope, scopeRefusal } from "./workspace-context";
 
-/** Scopes as people read them: "Read records (records:read), Run plugins (plugins:run)". */
-export const scopeList = (scopes: readonly Scope[]) =>
-  scopes.map((scope) => `${scopeInfo(scope).label} (${scope})`).join(", ");
+/** A scope as people read it: "Admin (admin)". */
+export const scopeName = (scope: Scope) => `${scopeInfo(scope).label} (${scope})`;
 
 /**
- * Why a person with `role` may not hand out `scopes` (to a key they create, or an app they
- * connect: `verb`), or null when they may: their role must reach each scope's grant role.
+ * Why a person with `role` may not hand out `scope` (to a key they create, or an app they
+ * connect: `verb`), or null when they may: it must be within their role's ceiling.
  */
-export const grantRefusal = (
-  role: MemberRole | null,
-  scopes: readonly Scope[],
-  verb: "allow" | "grant",
-) => {
-  const above = scopes.filter((scope) => role === null || !canGrantScope(role, scope));
-  if (above.length === 0) {
-    return null;
-  }
-  const ownerOnly = above.every((scope) => scopeInfo(scope).grantRole === "owner");
-  return `${ownerOnly ? "Only an owner" : "Only owners and admins"} can ${verb} ${scopeList(above)}.`;
-};
+export const grantRefusal = (role: MemberRole | null, scope: Scope, verb: "allow" | "grant") =>
+  role !== null && scopeReaches(roleCeiling(role), scope)
+    ? null
+    : `Only owners and admins can ${verb} ${scopeName(scope)}.`;
 
-const roleRefusal = (access: Access) =>
-  access.role === "owner"
-    ? "Only a workspace owner can do this."
-    : "Only workspace owners and admins can do this. Ask an owner or admin.";
+const OWNERS_ONLY = "Only a workspace owner can do this.";
+const ADMINS_ONLY = "Only workspace owners and admins can do this. Ask an owner or admin.";
 
-/** Who calls: the principal acting (`actor`), the acted-for person's role now, its scopes. */
-export type ProcedureCaller = Pick<WorkspaceContext, "actor" | "role" | "scopes">;
+/** Who calls: the principal acting (`actor`), the acted-for person's role now, its scope. */
+export type ProcedureCaller = Pick<WorkspaceContext, "actor" | "role" | "scope">;
 
 /**
  * Why `caller` may not call a procedure with `access`, or null when it may. Plugin code acts for
- * nobody (no role): it may do what any member may, with the scopes it acts with.
+ * nobody (no role): it may do what any member may, with the scope it acts with.
  */
 export const accessRefusal = (caller: ProcedureCaller, access: Access): string | null => {
-  if (access.callers === "people" && caller.actor.type !== "user") {
-    return access.reason;
+  if (access.callers === "people") {
+    return caller.actor.type === "user" ? null : access.reason;
   }
-  const roleAllows =
-    caller.role === null ? access.role === "member" : roleReaches(caller.role, access.role);
-  if (!roleAllows) {
-    return roleRefusal(access);
+  if (access.ownerOnly === true && caller.role !== "owner") {
+    return OWNERS_ONLY;
   }
-  if (access.scope !== null && !hasScope(caller, access.scope)) {
+  if (!scopeReaches(roleCeiling(caller.role), access.scope)) {
+    return ADMINS_ONLY;
+  }
+  if (!hasScope(caller, access.scope)) {
     return scopeRefusal(caller, access.scope);
   }
   return null;

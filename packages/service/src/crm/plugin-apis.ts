@@ -2,7 +2,7 @@
  * The record and object services in the shapes the plugin SDK declares (`ctx.records`,
  * `ctx.objects`). The plugin runtime builds them once per context, so plugins write through
  * exactly the code path the API uses, and each call is held to the access of the procedure that
- * does the same work (`procedure-access.ts`), with the scopes of whoever started the plugin: the
+ * does the same work (`procedure-access.ts`), with the scope of whoever started the plugin: the
  * services don't check it again.
  *
  * A context lives for one call or one job step (seconds), and a step can make many record calls

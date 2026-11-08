@@ -6,7 +6,6 @@ import type { Scope } from "@repo/contract/access";
 import { getObject } from "../crm/objects";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { asKey } from "../testing/people";
-import { readBackOf } from "../testing/records";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
   bootstrapTestWorkspace,
@@ -16,15 +15,15 @@ import {
 } from "../testing/workspace-fixture";
 
 /**
- * Record contents need `records:read`: a key that may only write gets back the ids of the records
- * it creates or updates, never their values, so a write (even an empty one) can't read a record.
+ * Writes answer their records as stored (the write's `RETURNING`), so the write scope reads too;
+ * the read scope can't write.
  */
 describe("record writes through the router, by scope", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let nameId = "";
 
-  const clientWithScopes = async (scopes: Scope[]) => {
-    const { token } = await insertTestKey(fixture, scopes, { name: "Importer" });
+  const clientWithScope = async (scope: Scope) => {
+    const { token } = await insertTestKey(fixture, scope, { name: "Importer" });
     return asKey(token);
   };
 
@@ -40,38 +39,49 @@ describe("record writes through the router, by scope", { skip: dbSuiteSkip }, ()
     await closeTestPools();
   });
 
-  test("a write-only key gets back ids, not values, and still can't read", async () => {
-    const client = await clientWithScopes(["records:write"]);
+  test("a read key can read but not write", async () => {
+    const client = await clientWithScope("read");
+    await client.records.list({ object: "companies" });
+    await assert.rejects(
+      client.records.create({
+        object: "companies",
+        records: [{ values: { [nameId]: "Read-only Co" } }],
+      }),
+      { code: "FORBIDDEN" },
+    );
+  });
+
+  test("a write key gets the records back as stored", async () => {
+    const client = await clientWithScope("write");
     const {
       records: [created],
     } = await client.records.create({
       object: "companies",
-      records: [{ values: { [nameId]: "Write-only Co" } }],
+      records: [{ values: { [nameId]: "Readable Co" } }],
     });
     assert.ok(created);
-    assert.deepEqual(created, { id: created.id, readBack: false });
-
+    assert.equal(created.values[nameId], "Readable Co");
     const { record } = await client.records.update({
       object: "companies",
       recordId: created.id,
       values: {},
     });
-    assert.deepEqual(record, { id: created.id, readBack: false });
+    assert.deepEqual(record, created);
     const { records } = await client.records.updateMany({
       object: "companies",
       updates: [
-        { recordId: created.id, values: {} },
+        { recordId: created.id, values: { [nameId]: "Read Co" } },
         { recordId: created.id, values: { [nameId]: "Renamed Co" } },
       ],
     });
-    assert.deepEqual(records, [
-      { id: created.id, readBack: false },
-      { id: created.id, readBack: false },
-    ]);
-    await assert.rejects(client.records.list({ object: "companies" }), { code: "FORBIDDEN" });
-    await assert.rejects(client.records.get({ object: "companies", recordId: created.id }), {
-      code: "FORBIDDEN",
-    });
+    // A record updated twice answers as it ends up, for each of its updates.
+    assert.deepEqual(
+      records.map((written) => [written.id, written.values[nameId]]),
+      [
+        [created.id, "Renamed Co"],
+        [created.id, "Renamed Co"],
+      ],
+    );
     // A write still says whether its target exists.
     await assert.rejects(
       client.records.update({
@@ -81,28 +91,5 @@ describe("record writes through the router, by scope", { skip: dbSuiteSkip }, ()
       }),
       { code: "NOT_FOUND" },
     );
-  });
-
-  test("a key that can also read gets the records back", async () => {
-    const client = await clientWithScopes(["records:read", "records:write"]);
-    const {
-      records: [created],
-    } = await client.records.create({
-      object: "companies",
-      records: [{ values: { [nameId]: "Readable Co" } }],
-    });
-    assert.ok(created);
-    assert.equal(readBackOf(created).values[nameId], "Readable Co");
-    const { record } = await client.records.update({
-      object: "companies",
-      recordId: created.id,
-      values: {},
-    });
-    assert.equal(readBackOf(record).values[nameId], "Readable Co");
-    const { records } = await client.records.updateMany({
-      object: "companies",
-      updates: [{ recordId: created.id, values: { [nameId]: "Read Co" } }],
-    });
-    assert.equal(readBackOf(records[0]).values[nameId], "Read Co");
   });
 });

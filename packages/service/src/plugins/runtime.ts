@@ -2,12 +2,11 @@
  * The plugin runtime: what the plugins API and MCP call to browse, configure and run plugins in a
  * workspace.
  *
- * - Browsing (`listPlugins`, `getPluginInfo`, `listPluginActions`) needs any principal.
- * - Running (`runPluginAction`) needs `plugins:run` (the procedure's access, checked by the
- *   router), and naming records `records:read`; the plugin must be enabled and ready, the
- *   input valid for the action's schema, the action offered to the caller (agents only run the
- *   actions their plugin offers to agents), and plugin code then acts with the caller's scopes
- *   (see `context.ts`).
+ * - Browsing (`listPlugins`, `getPluginInfo`, `listPluginActions`) needs the read scope.
+ * - Running (`runPluginAction`) needs write (the procedure's access, checked by the router); the
+ *   plugin must be enabled and ready, the input valid for the action's schema, the action offered
+ *   to the caller (agents only run the actions their plugin offers to agents), and plugin code
+ *   then acts with the caller's scope (see `context.ts`).
  * - Configuring (`setPluginEnabled`, `updatePluginSettings`, `setPluginSecrets`) is for owners and
  *   admins (the procedures' access).
  *

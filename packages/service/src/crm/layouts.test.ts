@@ -437,7 +437,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     );
   });
 
-  test("a plugin can't change a layer of its own; a records-only key can't change layouts", async () => {
+  test("a plugin can't change a layer of its own; a read-only key can't change layouts", async () => {
     const plugin = createWorkspaceContext({
       actor: { id: "test-extras", name: "Test extras", type: "plugin" },
       organizationId: fixture.organizationId,
@@ -452,15 +452,15 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
         creatorRole: "owner",
         expiresAt: null,
         id: randomUUID(),
-        name: "Records only",
+        name: "Read only",
         organizationId: fixture.organizationId,
-        scopes: ["records:read", "records:write"],
+        scope: "read",
       },
       kind: "api_key",
     });
     await assert.rejects(
       key.layouts.update({ audience: "me", ops: [{ op: "reset" }], revision: 0, surface: "home" }),
-      hasCode("FORBIDDEN", /schema:write/u),
+      hasCode("FORBIDDEN", /\(write\)/u),
     );
   });
 

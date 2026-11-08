@@ -27,7 +27,7 @@ import { ORPCError } from "@orpc/server";
 
 import type { IntrospectedTableDetail } from "../datasource/source";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { assertScope, hasScope, isWorkspaceAdmin } from "../workspace/workspace-context";
+import { hasScope } from "../workspace/workspace-context";
 import type { DataSourceRow } from "./dto";
 import { toDataSource } from "./dto";
 import { badRequest, conflict } from "./errors";
@@ -59,12 +59,11 @@ const countsOf = async (organizationId: string, only?: string) => {
 };
 
 /**
- * Whether the caller may see where data sources connect: whoever may replace a connection, an
- * owner or admin whose call may manage credentials (people signed in and the copilot hold every
- * scope, so an admin's app is unchanged).
+ * Whether the caller may see where data sources connect: whoever may replace a connection, a call
+ * with the admin scope (only owners and admins reach it).
  */
 const seesConnection = (workspace: WorkspaceContext) => ({
-  connection: isWorkspaceAdmin(workspace) && hasScope(workspace, "credentials:manage"),
+  connection: hasScope(workspace, "admin"),
 });
 
 const dto = async (row: DataSourceRow, workspace: WorkspaceContext): Promise<DataSource> => {
@@ -168,7 +167,10 @@ export const createDataSource = async (
  * The name, schemas and access mode an update leaves a source with: each one `input` gives, else
  * the stored one. A new name another source has is CONFLICT (`assertNameFree`).
  */
-const settingsAfter = async (row: DataSourceRow, input: UpdateDataSourceInput) => {
+const settingsAfter = async (
+  row: DataSourceRow,
+  input: UpdateDataSourceInput & Pick<UpdateConnectionInput, "accessMode">,
+) => {
   const name = input.name ?? row.name;
   if (name !== row.name) {
     await assertNameFree(row.organizationId, name, row.id);
@@ -211,8 +213,8 @@ const saveSource = async (
 };
 
 /**
- * Renames a connected source or changes its schemas or access mode (each call opens the source
- * from the row). The connection itself changes with `updateConnection`.
+ * Renames a connected source or changes its schemas (each call opens the source from the row).
+ * The connection and its access mode change with `updateConnection`.
  */
 export const updateDataSource = async (
   workspace: WorkspaceContext,
@@ -224,20 +226,17 @@ export const updateDataSource = async (
 };
 
 /**
- * Points a connected source at a new connection (its settings, its credentials), with any of
- * `updateDataSource`'s settings (which need `settings:manage` too, as there) in the same save: all
- * of it or nothing. The credentials always come with it — stored ones are never sent to another
- * host — and the new connection is tested, with the access it will have, before anything is
- * saved; then the credentials are sealed, the secret version bumped and the old pool evicted.
+ * Points a connected source at a new connection (its settings, its credentials) or access mode,
+ * with any of `updateDataSource`'s settings in the same save: all of it or nothing. The
+ * credentials always come with it — stored ones are never sent to another host — and the new
+ * connection is tested, with the access it will have, before anything is saved; then the
+ * credentials are sealed, the secret version bumped and the old pool evicted.
  */
 export const updateConnection = async (
   workspace: WorkspaceContext,
   input: UpdateConnectionInput,
 ) => {
   const row = await requireConnected(workspace, input.dataSource);
-  if (input.accessMode !== undefined || input.name !== undefined || input.schemas !== undefined) {
-    assertScope(workspace, "settings:manage");
-  }
   if (input.connection.kind !== row.kind) {
     throw badRequest("A data source's connection keeps its kind: connect a new source instead.");
   }

@@ -13,7 +13,7 @@ import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
 import type { Actor, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import type { CreateAttributeInput, CrmObject } from "@repo/contract/object/object-schema";
 import type { ActionTargetKind, ObjectCapability } from "@repo/contract/plugin/plugin-schema";
-import type { RecordPage, WrittenRecord } from "@repo/contract/record/record-schema";
+import type { RecordPage } from "@repo/contract/record/record-schema";
 
 import type { FieldTypeServerBinding } from "./contributions/field-types";
 import type { TemplateServerBinding } from "./contributions/templates";
@@ -36,14 +36,10 @@ interface ListRecordsOptions {
 
 /**
  * The record service, scoped to the caller's workspace and actor. Same code path as the API. A
- * create or update returns its record as stored, or its id alone when it couldn't read it back
- * (`WrittenRecord.readBack`); either way it was saved.
+ * create or update returns its record as stored.
  */
 export interface RecordsApi {
-  create: (options: {
-    object: string;
-    values: Record<string, JsonValue>;
-  }) => Promise<WrittenRecord>;
+  create: (options: { object: string; values: Record<string, JsonValue> }) => Promise<RecordRow>;
   get: (options: { object: string; recordId: string }) => Promise<RecordRow | null>;
   getMany: (options: { object: string; recordIds: string[] }) => Promise<RecordRow[]>;
   list: (options: ListRecordsOptions) => Promise<RecordPage>;
@@ -51,7 +47,7 @@ export interface RecordsApi {
     object: string;
     recordId: string;
     values: Record<string, JsonValue>;
-  }) => Promise<WrittenRecord>;
+  }) => Promise<RecordRow>;
 }
 
 export interface ObjectSchema {

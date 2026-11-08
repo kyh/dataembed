@@ -47,7 +47,7 @@ describe("workspace summary and activity", { skip: dbSuiteSkip }, () => {
       actor: { id: "00000000-0000-4000-8000-00000000a11c", name: "Test key", type: "api_key" },
       organizationId: fixture.organizationId,
       role: "owner",
-      scopes: ["plugins:run"],
+      scope: "write",
       userId: fixture.userId,
     });
     const summary = await getWorkspaceSummary(key);

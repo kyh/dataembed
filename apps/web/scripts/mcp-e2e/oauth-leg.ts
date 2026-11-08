@@ -1,13 +1,12 @@
 /**
  * The OAuth leg: an MCP client signs in the way Claude or Cursor does. It registers itself, sends
  * the owner's browser to authorize, the owner picks the workspace on `/oauth/workspace` (which
- * starts the authorization again naming it) and ticks scopes on `/oauth/consent` (the admin
- * permissions start unticked), and the client exchanges the code (PKCE) for a token that lists
- * only what was allowed: a Bearer token, used as a 2025-era client. A second sign-in, as a
- * 2026-07-28 client holding a DPoP key (RFC 9449), adds two admin permissions and gets a token
- * bound to that key, taken only with a fresh proof of it; the grant then mints a key. A member
- * can't grant an admin permission, the provider's own consent endpoints are gone, and revoking the
- * grant from Settings' tools (a key's
+ * starts the authorization again naming it) and a scope on `/oauth/consent` (write to start, admin
+ * opt-in), and the client exchanges the code (PKCE) for a token that lists only what was allowed:
+ * a Bearer token, used as a 2025-era client. A second sign-in, as a 2026-07-28 client holding a
+ * DPoP key (RFC 9449), picks admin and gets a token bound to that key, taken only with a fresh
+ * proof of it; the grant then mints a key. A member can't grant admin, the provider's own consent
+ * endpoints are gone, and revoking the grant from Settings' tools (a key's
  * `connected_apps_revoke`) ends both the token and the key it minted.
  */
 import assert from "node:assert/strict";
@@ -21,7 +20,7 @@ import type {
 } from "@modelcontextprotocol/client";
 import { auth, DpopSession, UnauthorizedError } from "@modelcontextprotocol/client";
 import type { Scope } from "@repo/contract/access";
-import { isAdminScope, SCOPES } from "@repo/contract/access";
+import { SCOPES, scopeInfo } from "@repo/contract/access";
 import { agentToolsFor } from "@repo/service/agent-tools/registry";
 import { WORKSPACE_PARAM } from "@repo/service/oauth/workspace-pick";
 import type { Browser } from "playwright";
@@ -38,7 +37,6 @@ import { keyTokenOf, workspaceOf } from "./shapes";
 /** Where the app's callback would be: the browser's visit there is caught, never served. */
 const REDIRECT_URI = "http://127.0.0.1:53682/callback";
 const APP_NAME = "Dataembed e2e app";
-const STANDARD_SCOPES = SCOPES.filter((scope) => !isAdminScope(scope.id)).map(({ id }) => id);
 
 /** What an MCP client keeps of its sign-in (Claude Code keeps it in the keychain). */
 interface OAuthClientState {
@@ -125,15 +123,14 @@ type MemoryOAuthClient = ReturnType<typeof memoryOAuthClient>;
 
 /**
  * The owner's browser through the sign-in: the picker (pick `workspaceName`), then the consent
- * page, which must show the standard scopes ticked and the admin permissions unticked; `tick`
- * adds admin permissions before Allow. Returns what the app's callback receives: the code, and the
+ * page, which must start at write; `pick` is the scope chosen before Allow. Returns what the app's callback receives: the code, and the
  * issuer when the authorization server names it (RFC 9207).
  */
 const authorizeInBrowser = async (
   browser: Browser,
   owner: Person,
   url: URL,
-  { tick, workspaceName }: { tick: readonly Scope[]; workspaceName: string },
+  { pick, workspaceName }: { pick: Scope; workspaceName: string },
 ) => {
   const context = await browserFor(browser, owner);
   try {
@@ -147,16 +144,17 @@ const authorizeInBrowser = async (
     await page.getByRole("button", { name: "Continue" }).click();
     await page.waitForURL(/\/oauth\/consent/u);
     await page.getByRole("button", { name: "Allow" }).waitFor();
+    const radioOf = (scope: Scope) =>
+      page.getByRole("radio", { exact: true, name: `${scopeInfo(scope).label} ${scope}` });
     for (const scope of SCOPES) {
-      const box = page.getByRole("checkbox", { name: scope.id });
       assert.equal(
-        await box.isChecked(),
-        !isAdminScope(scope.id),
-        `${scope.id} starts ${isAdminScope(scope.id) ? "unticked" : "ticked"} on the consent page`,
+        await radioOf(scope).isChecked(),
+        scope === "write",
+        `${scope} ${scope === "write" ? "is" : "isn't"} picked to start on the consent page`,
       );
     }
-    for (const scope of tick) {
-      await page.getByRole("checkbox", { name: scope }).click();
+    if (pick !== "write") {
+      await radioOf(pick).click();
     }
     const [callback] = await Promise.all([
       page.waitForRequest(`${REDIRECT_URI}**`),
@@ -199,19 +197,19 @@ const signIn = async (
   return connectAgent(origin, "OAuth app", { provider }, era);
 };
 
-const toolSet = (scopes: readonly Scope[]) =>
-  agentToolsFor({ actor: { id: "app", name: "OAuth app", type: "oauth" }, role: "owner", scopes })
+const toolSet = (scope: Scope) =>
+  agentToolsFor({ actor: { id: "app", name: "OAuth app", type: "oauth" }, role: "owner", scope })
     .map((tool) => tool.name)
     .toSorted();
 
 const appsOf = z.object({
-  apps: z.array(z.object({ appName: z.string(), id: z.string(), scopes: z.array(z.string()) })),
+  apps: z.array(z.object({ appName: z.string(), id: z.string(), scope: z.string().nullable() })),
 });
 const redirectOf = z.object({ url: z.string() });
 
 /**
- * A member's consent that names an admin permission, posted as a hand-made browser request (the
- * page never offers it), for the workspace the authorization names (`workspace`, its slug): the
+ * A member's consent that allows admin, posted as a hand-made browser request (the page never
+ * offers it), for the workspace the authorization names (`workspace`, its slug): the
  * guard on `/oauth2/consent` refuses it.
  */
 const memberConsentIsRefused = async (member: Person, clientId: string, workspace: string) => {
@@ -223,7 +221,7 @@ const memberConsentIsRefused = async (member: Person, clientId: string, workspac
     redirect_uri: REDIRECT_URI,
     resource: `${member.origin}/api/mcp`,
     response_type: "code",
-    scope: "records:read settings:manage",
+    scope: "read write admin",
     state: "e2e",
   });
   params.set(WORKSPACE_PARAM, workspace);
@@ -238,7 +236,7 @@ const memberConsentIsRefused = async (member: Person, clientId: string, workspac
     body: JSON.stringify({
       accept: true,
       oauth_query: url.slice(url.indexOf("?") + 1),
-      scope: "records:read settings:manage",
+      scope: "read write admin",
     }),
     headers: json,
     method: "POST",
@@ -246,7 +244,7 @@ const memberConsentIsRefused = async (member: Person, clientId: string, workspac
   const answer = await consent.text();
   assert.ok(
     consent.status >= 400 && consent.status < 500,
-    `a member's consent with settings:manage is refused: ${consent.status} ${answer}`,
+    `a member's consent with admin is refused: ${consent.status} ${answer}`,
   );
 };
 
@@ -275,26 +273,23 @@ export const runOAuthLeg = async ({
   await rpcOk(owner, "workspace/get", {}, workspaceOf, second.slug);
 
   const client = memoryOAuthClient();
-  const sign = (tick: readonly Scope[]) => (url: URL) =>
-    authorizeInBrowser(browser, owner, url, { tick, workspaceName: workspace.name });
+  const sign = (pick: Scope) => (url: URL) =>
+    authorizeInBrowser(browser, owner, url, { pick, workspaceName: workspace.name });
 
-  console.log("  sign in as a 2025-era client, allowing the standard scopes: a Bearer token");
-  let app = await signIn(origin, client, sign([]), "legacy");
+  console.log("  sign in as a 2025-era client, allowing write: a Bearer token");
+  let app = await signIn(origin, client, sign("write"), "legacy");
   assert.ok(client.accessToken().startsWith("deo_"), "OAuth access tokens start with deo_");
   assert.match(client.tokenType() ?? "", /^bearer$/iu, "a token bound to no key");
-  assert.deepEqual(await app.toolNames(), toolSet(STANDARD_SCOPES), "the standard tools");
+  assert.deepEqual(await app.toolNames(), toolSet("write"), "the write tools");
   const summary = workspaceOf.parse(await callOk(app, "workspace_get"));
   assert.equal(summary.workspace.id, workspace.id, "the grant is for the picked workspace");
   await callOk(app, "records_list", { limit: 5, object: "companies" });
   await app.close();
 
-  console.log(
-    "  sign in again as a 2026-07-28 client holding a DPoP key, adding team:manage and credentials:manage",
-  );
+  console.log("  sign in again as a 2026-07-28 client holding a DPoP key, allowing admin");
   client.forgetTokens();
   await client.holdDpopKey();
-  const widened: Scope[] = ["team:manage", "credentials:manage"];
-  app = await signIn(origin, client, sign(widened), "modern");
+  app = await signIn(origin, client, sign("admin"), "modern");
   const appToken = client.accessToken();
   const dpop = client.dpopKey();
   assert.equal(client.tokenType(), "DPoP", "the token is bound to the app's key");
@@ -304,26 +299,19 @@ export const runOAuthLeg = async ({
     200,
     "with a fresh proof of its key, it works",
   );
-  assert.deepEqual(
-    await app.toolNames(),
-    toolSet([...STANDARD_SCOPES, ...widened]),
-    "the standard tools, the team's and the credentials'",
-  );
+  assert.deepEqual(await app.toolNames(), toolSet("admin"), "every tool an owner's admin reaches");
   const minted = keyTokenOf.parse(
-    await callOk(app, "api_keys_create", {
-      name: "Minted by the e2e app",
-      scopes: ["records:read"],
-    }),
+    await callOk(app, "api_keys_create", { name: "Minted by the e2e app", scope: "read" }),
   );
   const child = await connectAgent(origin, "key minted by the app", { bearer: minted.token });
   await callOk(child, "records_list", { limit: 1, object: "companies" });
   await child.close();
   await app.close();
 
-  console.log("  a member can't allow an admin permission; the provider's consent API is gone");
+  console.log("  a member can't allow admin; the provider's consent API is gone");
   await memberConsentIsRefused(member, client.clientId(), workspace.slug);
   const updateConsent = await browserFetch(owner, "/api/auth/oauth2/update-consent", {
-    body: JSON.stringify({ id: "any", update: { scopes: ["workspace:delete"] } }),
+    body: JSON.stringify({ id: "any", update: { scopes: ["admin"] } }),
     headers: { "content-type": "application/json" },
     method: "POST",
   });
@@ -333,7 +321,7 @@ export const runOAuthLeg = async ({
   const { apps } = appsOf.parse(await callOk(ownerKey, "connected_apps_list"));
   const grant = apps.find((candidate) => candidate.appName === APP_NAME);
   assert.ok(grant, "connected_apps_list shows the app");
-  assert.deepEqual(grant.scopes.toSorted(), [...STANDARD_SCOPES, ...widened].toSorted());
+  assert.equal(grant.scope, "admin");
   await callOk(ownerKey, "connected_apps_revoke", { app: APP_NAME });
   assert.equal(await mcpStatus(origin, appToken, dpop), 401, "the app's token stops at once");
   assert.equal(await mcpStatus(origin, minted.token), 401, "and so does the key it minted");

@@ -5,9 +5,8 @@
  * to) and the
  * record ids — canonical ("01" → "1"), de-duplicated, NOT_FOUND for one with no record. An
  * object without a capability the action requires (`requires`) is refused first. Metadata
- * is read directly: running an action needs `plugins:run`, not `schema:read`. Naming records
- * needs `records:read` as well, since whether an id exists is record data (the plugin's own
- * record reads need it too).
+ * is read directly. Running an action needs the write scope, which reads too: whether an id
+ * exists is record data.
  */
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
@@ -20,7 +19,6 @@ import { badRequest } from "../crm/errors";
 import { loadObjectSchema, resolveAttribute } from "../crm/metadata";
 import { canonicalRecordIds } from "../crm/records";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { assertScope } from "../workspace/workspace-context";
 import type { RegisteredAction } from "./registry";
 
 /** For actions declaring attribute types: whether `attribute` is one of them. */
@@ -84,9 +82,6 @@ export const resolveActionTarget = async (
     throw badRequest(`"${action.title}" runs on an attribute: pass target.attributeId.`);
   }
   const named = target.recordIds ?? [];
-  if (named.length > 0) {
-    assertScope(workspace, "records:read");
-  }
   return {
     attribute,
     attributes,

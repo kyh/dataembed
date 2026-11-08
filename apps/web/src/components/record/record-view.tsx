@@ -16,7 +16,6 @@ import { recordValuesInput } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { parseContributionId } from "@repo/contract/plugin/type-id";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
-import { readBackRow } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import type { RecordSlotContext } from "@repo/plugin-sdk/contributions/panels";
@@ -143,14 +142,11 @@ const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => 
       // Only the last save to settle shows its answer (one settling while another runs would put
       // back the other's old value); its effects refresh the record once that last one settles.
       onSuccess: ({ record: saved }) => {
-        // A record returned with its id alone (not read back) would blank every field: the
-        // edit stays as shown, and the refresh brings the stored values.
-        const stored = readBackRow(saved);
-        if (savesInFlight() > 1 || !stored) {
+        if (savesInFlight() > 1) {
           return;
         }
         queryClient.setQueryData(recordOptions.queryKey, (previous) =>
-          previous ? { ...previous, record: stored } : previous,
+          previous ? { ...previous, record: saved } : previous,
         );
       },
     }),

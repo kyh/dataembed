@@ -271,14 +271,11 @@ bookkeeping is booked in ours.
   bookings lock that row too (`FOR KEY SHARE`) and check the key their write's record ids are in
   (`PlanBase.key`), so a write either landed before the check (and is seen by it) or finds the
   key changed and saves nothing (CONFLICT).
-- **The result is read back, within 5 s.** A write returns its records as stored, or only their
-  ids (`readBack: false`, `WrittenRecord`) when it can't: the key lacks `records:read`, or the
-  read failed or ran out of time (as when our database stopped answering). So a committed write
-  always answers, within about 39 s at worst: its COMMIT's resolution (7 s), the 15 s budget
-  (whose last attempt may run its 5 s deadline and a 7 s resolution) and the read-back. The oRPC,
-  `/api/v1` and `/api/mcp` routes declare `maxDuration = 90`, room for the write and the sweep
-  after it. The web never puts an ids-only record on screen (it would blank every field): it
-  keeps what it shows and refetches.
+- **A write answers with its rows.** create, update and updateMany return the records as stored,
+  from the write's own `RETURNING`: nothing reads them again after it. So a committed write
+  always answers, within about 34 s at worst: its COMMIT's resolution (7 s) and the 15 s budget
+  (whose last attempt may run its 5 s deadline and a 7 s resolution). The oRPC, `/api/v1` and
+  `/api/mcp` routes declare `maxDuration = 90`, room for the write and the sweep after it.
 - **Nothing of ours is open while a source runs** but the intent (one INSERT, 2 s at most), so a
   slow or hostile source can't hold our connections or locks. A source failure (COMMIT included)
   books nothing.
@@ -871,7 +868,7 @@ section, its occupant.
   revision of its layer, with what it did and who did it, and the last 50 are kept. A reset is an
   op, so a new revision too. A restore writes an old document as a new revision; one no longer kept
   is NOT_FOUND.
-- **Access.** Reads need `schema:read`, writes `schema:write`, so a records-only key can't customize.
+- **Access.** Reads need `read`, writes `write`, so a read key can't customize.
   Any member may write either layer. `me` is the acted-for person's: FORBIDDEN for a credential
   acting for none. A record layout needs an object with a key (else BAD_REQUEST).
 - **Tables.** `layout` is one row per layer, unique on `(organization_id, surface, object_id,
@@ -1066,27 +1063,33 @@ the CRM:
 - Every write records its actor (`api_key:<name>`, `oauth:<app> via <person>`) on
   `record_event`.
 
-**Access** — declared once per procedure, on the contract: `.meta(access({ callers, kind, role,
-scope, …hints }))` (`packages/contract/src/access.ts`). One middleware enforces it
-(`requireWorkspace`, or `requireSession` for the few procedures that act outside a workspace, in
-`packages/service/src/orpc.ts` → `workspace/procedure-access.ts`), before input validation: the
-procedure's `callers` must admit the principal (`people`: only someone signed in, with the
-`reason` an agent is told), the acted-for person's role **now** must reach `role`, and the
-principal must hold `scope` (people signed in and the copilot hold every scope). A procedure
-without `access` is refused. The OpenAPI document (cookie-only security on `people` operations,
+**Access** — declared once per procedure, on the contract: `.meta(access({ callers, kind, scope,
+ownerOnly?, irreversible?, …hints }))` (`packages/contract/src/access.ts`). One middleware
+enforces it (`requireWorkspace`, or `requireSession` for the few procedures that act outside a
+workspace, in `packages/service/src/orpc.ts` → `workspace/procedure-access.ts`), before input
+validation: the procedure's `callers` must admit the principal (`people`: only someone signed
+in, with the `reason` an agent is told), an `ownerOnly` one must act for an owner, and the
+principal's scope must reach `scope`. A principal's scope is its credential's, capped by the
+acted-for person's role **now** (`roleCeiling`: members `write`, owners and admins `admin`);
+people signed in and the copilot hold the ceiling, plugins `write`. A procedure without `access`
+is refused. The OpenAPI document (cookie-only security on `people` operations,
 `x-dataembed-access`) and the web's role-aware controls (`mayCall`) read the same meta;
-`workspace/access-table.json` pins the whole table, so a change to who may call what shows up in
-review.
+`packages/contract/src/access.test.ts` pins the rules every declaration keeps, so a change to who
+may call what shows up in review.
 
-- **Scopes** (`SCOPES`): `records:read`, `records:write`, `schema:read`, `schema:write`,
-  `plugins:run`, and the admin scopes `settings:manage`, `team:manage`, `credentials:manage`
-  (owners and admins grant them) and `workspace:delete` (owners). New keys get `records:read`,
-  `records:write` and `schema:read`; admin scopes are always opt-in.
-- **No escalation.** A key or a grant gets only scopes its person's role may grant; a key made
-  by an agent gets only scopes the credential it was made with holds, and is revoked with it
+- **Scopes** (`SCOPES`): `read`, `write` and `admin`, each including the one before. A key stores
+  one; an OAuth grant lists every level up to the one allowed (the provider grants only scopes
+  the app asked for) and acts with the highest. New keys get `write`; `admin` is always opt-in.
+  A credential stored before the levels holds none and is refused.
+- **Irreversible** (`irreversible: true`, on writes): deletes (not a view's: the activity log
+  undoes it), schema changes, credentials, the team and the workspace; record edits and view,
+  layout and plugin changes are not. `destructive` stays an MCP hint. Nothing enforces approvals
+  by it yet.
+- **No escalation.** A key or a grant gets no scope above its person's role's ceiling; a key made
+  by an agent gets no higher scope than the credential it was made with, and is revoked with it
   (a key made with a key also expires no later than it; through every generation, in one
-  statement). Secrets are `writeOnly` inputs that only
-  `credentials:manage` procedures take, and no output returns them.
+  statement). Secrets are `writeOnly` inputs that only `admin` procedures take, and no output
+  returns them.
 - **Inputs agents can write.** Objects by id or slug, attributes by id, slug or label (as names
   compare, `nameKey`: unique per object; `crm/metadata.ts` `resolveAttribute`; stored by id); data
   sources by id or name (as names compare); views, API keys and connected apps by name (or id,
@@ -1095,7 +1098,7 @@ review.
   updates merged into what is stored (`crm/config-patch.ts`), batch `records.create` (up to 100,
   all or nothing), `runs.get` with `waitSeconds`.
 - **Docs and the end-to-end run read the same catalog.** The docs' scope, tool and exclusion
-  tables are rendered from `SCOPES` and `agentCatalog()` (`apps/web/src/lib/docs/catalog-tables.ts`,
+  tables are rendered from `SCOPE_INFOS` and `agentCatalog()` (`apps/web/src/lib/docs/catalog-tables.ts`,
   in the HTML page and in its Markdown), and `apps/web/scripts/mcp-e2e.ts` calls every tool over
   MCP, OAuth and the copilot against a dev server, failing when one goes uncalled (AGENTS.md).
 
@@ -1147,8 +1150,8 @@ views and the copilot.
   visit to set it up.
 
 - **Reads and changes go through oRPC** (`workspace.*`, `packages/service/src/crm/team.ts`), for
-  people, the copilot and API keys alike, by each procedure's access (an agent needs
-  `team:manage` for the team, `settings:manage` to rename, `workspace:delete` to delete). Members
+  people, the copilot and API keys alike, by each procedure's access (an agent needs `admin` for
+  the team and to rename, `write` to leave, and an owner's `admin` to delete). Members
   and invitations are named by email. Each change runs in a transaction that locks the
   workspace's row and reads the acting person's role again, so concurrent changes can't leave a
   workspace without an owner. The rules: an invitation grants admin or member, never owner, and
@@ -1167,7 +1170,7 @@ views and the copilot.
   name the inviter, with their address only once they verified it (anyone can sign up with
   someone else's address), and the page shows it only to the invitation's recipient, while it is
   pending. Its id accepts it, so pending invitations, ids included, are read only by owners and
-  admins holding `team:manage` (`workspace.invitations`); anyone else sees an invitation only
+  admins holding `admin` (`workspace.invitations`); anyone else sees an invitation only
   through its link (`workspace.invitation`, which masks the invited address).
 - **A person has one membership per workspace** (a unique index on `member`): accepting an
   invitation to a workspace they already belong to is refused, and accepting one cancels the

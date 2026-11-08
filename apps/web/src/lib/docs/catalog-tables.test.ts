@@ -2,13 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
-import {
-  DEFAULT_KEY_SCOPES,
-  isAdminScope,
-  SCOPE_IDS,
-  SCOPES,
-  scopeSchema,
-} from "@repo/contract/access";
+import { SCOPE_INFOS, SCOPES, scopeSchema } from "@repo/contract/access";
 import { agentCatalog, excludedOperations } from "@repo/contract/agent-catalog";
 import { SLOT_IDS, SLOTS } from "@repo/contract/plugin/slots";
 
@@ -52,49 +46,31 @@ const usages = docsPages.flatMap(({ file, source }) =>
 );
 
 describe("docs tables from the contract", () => {
-  test("the two scope groups list every scope once, with the key defaults and who grants each", () => {
-    const standard = scopeTable("standard");
-    const admin = scopeTable("admin");
-    assert.deepEqual(
-      [...texts(standard.rows, 0), ...texts(admin.rows, 0)].toSorted(),
-      [...SCOPE_IDS].toSorted(),
-    );
-    for (const scope of SCOPES) {
-      const row = [...standard.rows, ...admin.rows].find((cells) => cells[0]?.text === scope.id);
+  test("the scope table lists every scope once, lowest first, with who grants each", () => {
+    const { rows } = scopeTable();
+    assert.deepEqual(texts(rows, 0), [...SCOPES]);
+    for (const scope of SCOPE_INFOS) {
+      const row = rows.find((cells) => cells[0]?.text === scope.id);
       assert.equal(row?.[1]?.text, scope.label);
       assert.equal(row?.[2]?.text, scope.description);
     }
-    for (const row of standard.rows) {
-      const scope = SCOPE_IDS.find((id) => id === row[0]?.text);
-      assert.ok(scope && !isAdminScope(scope));
-      assert.equal(row[3]?.text, DEFAULT_KEY_SCOPES.includes(scope) ? "On" : "Off");
-    }
-    assert.deepEqual(texts(admin.rows, 3), [
-      "Owners and admins",
-      "Owners and admins",
-      "Owners and admins",
-      "Owners",
-    ]);
+    assert.deepEqual(texts(rows, 3), ["Any member", "Any member", "Owners and admins"]);
   });
 
   test("the tool table has every agent tool once, by scope, with the role it needs", () => {
     const table = agentToolTable("tools");
     const tools = agentCatalog();
     assert.deepEqual(texts(table.rows, 0).toSorted(), tools.map((tool) => tool.name).toSorted());
-    const scopes = texts(table.rows, 2);
-    assert.equal(scopes[0], "none", "tools that need no scope come first");
-    const order = scopes.map((scope) =>
-      scope === "none" ? -1 : SCOPE_IDS.indexOf(scopeSchema.parse(scope)),
-    );
+    const order = texts(table.rows, 2).map((scope) => SCOPES.indexOf(scopeSchema.parse(scope)));
     assert.deepEqual(
       order,
       order.toSorted((a, b) => a - b),
-      "then by scope",
+      "by scope",
     );
     for (const tool of tools) {
       const row = table.rows.find((cells) => cells[0]?.text === tool.name);
       assert.equal(row?.[1]?.text, tool.summary);
-      assert.equal(row?.[2]?.text, tool.access.scope ?? "none");
+      assert.equal(row?.[2]?.text, tool.access.scope);
     }
     const who = (name: string) => table.rows.find((cells) => cells[0]?.text === name)?.[3]?.text;
     assert.equal(who("records_list"), "Any member");
@@ -148,7 +124,7 @@ describe("docs tables from the contract", () => {
     const markdown = await renderCatalogPlaceholders(
       [
         "Intro.",
-        placeholder("Scopes", { group: "admin" }),
+        placeholder("Scopes"),
         placeholder("AgentTools", { naming: "operations" }),
         placeholder("ExcludedOperations"),
         placeholder("Slots"),
@@ -157,7 +133,7 @@ describe("docs tables from the contract", () => {
     );
     assert.ok(!markdown.includes("\0"), "no placeholder is left");
     assert.ok(markdown.startsWith("Intro.\n\n| Scope | Shown as | Allows | Granted by |"));
-    assert.match(markdown, /\| `workspace:delete` \| Owner: delete workspace \|/u);
+    assert.match(markdown, /\| `admin` \| Admin \| .* \| Owners and admins \|$/mu);
     assert.match(markdown, /\| `records\.updateMany` \| /u);
     assert.match(markdown, /\| `workspace\.create` \| /u);
     assert.match(markdown, /\| `shell\.aside` \| `shell` \| /u);
@@ -166,7 +142,7 @@ describe("docs tables from the contract", () => {
 
   test("a placeholder with an attribute its component doesn't take stays, for the docs test to catch", async () => {
     for (const unknown of [
-      placeholder("Scopes", { group: "owners" }),
+      placeholder("Scopes", { group: "admin" }),
       placeholder("AgentTools", { nameing: "tools" }),
       placeholder("ExcludedOperations", { naming: "tools" }),
       placeholder("Slots", { group: "shell" }),
@@ -188,12 +164,11 @@ describe("docs tables from the contract", () => {
     assert.deepEqual(
       agents.map((usage) => [usage.name, usage.attributes]),
       [
-        ["Scopes", { group: "standard" }],
-        ["Scopes", { group: "admin" }],
+        ["Scopes", {}],
         ["AgentTools", {}],
         ["ExcludedOperations", {}],
       ],
-      "the agents guide shows both scope groups, every tool and what agents can't do",
+      "the agents guide shows the scopes, every tool and what agents can't do",
     );
   });
 });

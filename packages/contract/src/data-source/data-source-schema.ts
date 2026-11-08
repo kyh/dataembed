@@ -40,14 +40,11 @@ export const createDataSourceInput = testConnectionInput.extend({
 export type CreateDataSourceInput = z.infer<typeof createDataSourceInput>;
 
 /**
- * What a connected source is called and what of it the workspace may use. Omitted fields keep
- * their stored value. The connection itself changes with `updateConnection`, which takes these
- * too.
+ * What a connected source is called and which of its schemas the workspace browses. Omitted
+ * fields keep their stored value. The connection and its access mode change with
+ * `updateConnection`, which takes these too.
  */
 export const updateDataSourceInput = z.object({
-  accessMode: accessModeSchema
-    .optional()
-    .describe("read_write lets the CRM create, edit and delete rows in this database"),
   dataSource: dataSourceRefSchema,
   name: z.string().trim().min(1).max(80).optional(),
   schemas: schemasSchema.optional(),
@@ -56,11 +53,18 @@ export type UpdateDataSourceInput = z.infer<typeof updateDataSourceInput>;
 
 /**
  * A connected source's new connection, with its credentials (always required: the stored ones
- * are never sent to a host other than the one they were entered for), and any of
- * `updateDataSourceInput`'s settings, saved with it in one go. The new connection is tested, with
- * those settings, before anything is saved.
+ * are never sent to a host other than the one they were entered for), its access mode, and any of
+ * `updateDataSourceInput`'s settings, saved with it in one go. The access mode lives here rather
+ * than in `updateDataSourceInput`: raising it widens what dataembed may do to the database, so it
+ * changes only as the credentials do. The new connection is tested, with those settings, before
+ * anything is saved.
  */
-export const updateConnectionInput = updateDataSourceInput.extend({ connection: connectionInput });
+export const updateConnectionInput = updateDataSourceInput.extend({
+  accessMode: accessModeSchema
+    .optional()
+    .describe("read_write lets the CRM create, edit and delete rows in this database"),
+  connection: connectionInput,
+});
 export type UpdateConnectionInput = z.infer<typeof updateConnectionInput>;
 
 export const dataSourceRefInput = z.object({ dataSource: dataSourceRefSchema });

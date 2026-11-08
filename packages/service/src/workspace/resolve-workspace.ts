@@ -1,7 +1,7 @@
 /**
  * Turns a request's principal (a better-auth session, a workspace API key, a connected app or the
  * copilot) into the `WorkspaceContext` services run with: the workspace, the person the call acts
- * for and their role now, and the scopes it holds. What each procedure requires is checked by the
+ * for and their role now, and the scope it holds. What each procedure requires is checked by the
  * router (`procedure-access.ts`).
  *
  * A signed-in person acts in the workspace the request names by its slug — a page's URL
@@ -28,12 +28,16 @@ import { standingRole } from "./membership";
 import type { WorkspaceContext } from "./workspace-context";
 import { createWorkspaceContext, strongestRole } from "./workspace-context";
 
-/** A key acts in its own workspace for its creator, with the creator's role now and its scopes. */
+/**
+ * A key acts in its own workspace for its creator, with the creator's role now and its scope
+ * capped by that role.
+ */
 export const apiKeyWorkspace = (key: ApiKeyPrincipal): WorkspaceContext & { role: MemberRole } => ({
   ...createWorkspaceContext({
     actor: { id: key.id, name: key.name, type: "api_key" },
     organizationId: key.organizationId,
-    scopes: key.scopes,
+    role: key.creatorRole,
+    scope: key.scope,
     userId: key.creatorId,
   }),
   role: key.creatorRole,
@@ -41,13 +45,15 @@ export const apiKeyWorkspace = (key: ApiKeyPrincipal): WorkspaceContext & { role
 
 /**
  * A connected app acts in its grant's workspace for the person who granted it, with their role now
- * and the token's scopes the grant still holds, recorded as "<app> via <person>".
+ * and the token's scope the grant still holds, capped by that role, recorded as
+ * "<app> via <person>".
  */
 export const oauthWorkspace = (grant: OAuthPrincipal): WorkspaceContext & { role: MemberRole } => ({
   ...createWorkspaceContext({
     actor: { id: grant.consentId, name: grant.name, type: "oauth" },
     organizationId: grant.organizationId,
-    scopes: grant.scopes,
+    role: grant.role,
+    scope: grant.scope,
     userId: grant.userId,
   }),
   role: grant.role,
@@ -65,8 +71,8 @@ const COPILOT_OFF_MESSAGE = "The copilot is turned off in this workspace.";
 export const NO_LONGER_A_MEMBER_MESSAGE = "You no longer have access to this workspace.";
 
 /**
- * The copilot acting for its person, with their role now and every scope, recorded as the
- * copilot. The person must still be a member and not banned, and the copilot on in the workspace
+ * The copilot acting for its person, with their role now and its ceiling's scope, recorded as
+ * the copilot. The person must still be a member and not banned, and the copilot on in the workspace
  * (both read on every call: an open conversation's next model step and tool call are refused
  * once its person is removed or the copilot is turned off); otherwise FORBIDDEN.
  */
@@ -89,6 +95,7 @@ export const copilotWorkspace = async ({
     ...createWorkspaceContext({
       actor: { id: userId, name: COPILOT_ACTOR_NAME, type: "agent" },
       organizationId,
+      role,
       userId,
     }),
     role,
@@ -190,11 +197,11 @@ export const unauthenticated = (
 
 /**
  * The caller's workspace. An API key acts in its own workspace for its creator, with their role
- * now and its scopes; a connected app in its grant's workspace for its grantor, likewise; the
- * copilot for its person, with their role now and every scope — all three whatever workspace the
- * request names. A signed-in person acts in the workspace the request names (`requested`, the
- * page's slug), as a member, with every scope and their role there (`fromSession`). Anonymous
- * and rejected credentials are UNAUTHORIZED.
+ * now and its scope capped by it; a connected app in its grant's workspace for its grantor,
+ * likewise; the copilot for its person, with their role now and its ceiling — all three whatever
+ * workspace the request names. A signed-in person acts in the workspace the request names
+ * (`requested`, the page's slug), as a member, with their role there and its ceiling
+ * (`fromSession`). Anonymous and rejected credentials are UNAUTHORIZED.
  */
 export const resolveWorkspace = async (
   principal: RequestPrincipal,

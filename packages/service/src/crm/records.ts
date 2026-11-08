@@ -21,13 +21,11 @@ import type {
   RecordSearchResult,
   ReferenceLabels,
   RelatedRecords,
-  WrittenRecord,
 } from "@repo/contract/record/record-schema";
 import { and, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute } from "@repo/db/drizzle-schema";
 
-import { withDeadline } from "../deadline";
 import { DataSourceError } from "../datasource/errors";
 import type { SourceHandle } from "../datasource/handle";
 import { isDatabaseUnavailable } from "../datasource/postgres/driver-error";
@@ -46,7 +44,6 @@ import type { WorkspaceEvent } from "../plugins/events";
 import { announceAllAfterResponse } from "../plugins/events";
 import { registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { hasScope } from "../workspace/workspace-context";
 import type { NewActivity } from "./activity";
 import { insertComment, recordActivity } from "./activity";
 import type { WriteMode } from "./capabilities";
@@ -561,50 +558,6 @@ const fetchRecords = async (
   });
 };
 
-/** A written record not read back: its id alone (`WrittenRecord`). */
-const idOnly = (recordId: string): WrittenRecord => ({ id: recordId, readBack: false });
-
-/** How long a write waits to read its records back before returning their ids only. */
-const READ_BACK_DEADLINE_MS = 5000;
-
-/**
- * The records a write returns, in order: as stored, or — for a caller without `records:read` —
- * only their canonical ids (nothing is read), so a write-only key can't read records through
- * writes. The write committed before this runs, so it never fails or holds up the write: a
- * record it can't read back (deleted meanwhile, the read failed, or it took longer than
- * `READ_BACK_DEADLINE_MS`, as when our database stopped answering) comes back as its id alone.
- * Each says which it is (`WrittenRecord.readBack`).
- */
-const writtenRecords = async (
-  scope: RecordScope,
-  recordIds: readonly string[],
-): Promise<WrittenRecord[]> => {
-  if (!hasScope(scope.workspace, "records:read")) {
-    return recordIds.map(idOnly);
-  }
-  try {
-    const records = await withDeadline(fetchRecords(scope, recordIds), READ_BACK_DEADLINE_MS, {
-      message: `Reading the written records back took longer than ${READ_BACK_DEADLINE_MS} ms.`,
-    });
-    const byId = new Map(records.map((record) => [record.id, record]));
-    return recordIds.map((recordId) => {
-      const record = byId.get(recordId);
-      return record ? { ...record, readBack: true } : idOnly(recordId);
-    });
-  } catch (error) {
-    console.warn(
-      `[records] ${objectLogName(scope.object)}: couldn't read written records back`,
-      error,
-    );
-    return recordIds.map(idOnly);
-  }
-};
-
-const writtenRecord = async (scope: RecordScope, recordId: string) => {
-  const [record = idOnly(recordId)] = await writtenRecords(scope, [recordId]);
-  return record;
-};
-
 /** One record: its values (only `attributeIds`' and the label, when given). */
 export const getRecord = async (
   workspace: WorkspaceContext,
@@ -815,8 +768,7 @@ const logAndAnnounce = async (scope: RecordScope, entries: readonly NewActivity[
  * existing record, or that two of them name, is CONFLICT, nothing inserted). Each new record's
  * `record_created` entry (the values it was created with) is then logged and announced
  * (`logAndAnnounce`): from the COMMIT on the call never fails, since a retry would create the
- * records twice. The records are returned in order (only their ids without `records:read`, or
- * when they can't be read back in time: see `writtenRecords`).
+ * records twice. The records are returned in order, as the insert's `RETURNING` stored them.
  */
 export const createRecords = (
   workspace: WorkspaceContext,
@@ -864,19 +816,14 @@ export const createRecords = (
         recordId: id,
       })),
     );
-    return {
-      records: await writtenRecords(
-        scope,
-        created.map((record) => record.id),
-      ),
-    };
+    return { records: toRecordRows(scope, inserted, scope.attributes) };
   });
 
 /**
  * Canonical ids for records of an object, in the order given and without duplicates; NOT_FOUND
  * for an id with no record. For ids that arrive from outside the record service (action
- * targets). It checks no scope itself: whether an id exists is record data, so callers require
- * `records:read` first (`resolveActionTarget` does).
+ * targets). It checks no scope itself: whether an id exists is record data, so callers hold the
+ * read scope first (`resolveActionTarget`'s callers do: running an action needs write).
  */
 export const canonicalRecordIds = async (
   workspace: WorkspaceContext,
@@ -961,13 +908,14 @@ const updatedEntries = (
 };
 
 /**
- * Validates and applies updates of one object; returns the canonical id of each updated record,
- * in order. Every value is checked and every record looked up before anything is written, so a
- * bad value or NOT_FOUND changes nothing. The source's `updateMany` then updates every record in
- * one transaction (each update must match one row, so all apply or none), reading the rows
- * before under a row lock, so each change's before is the value it replaced. What changed is
- * logged and announced after the COMMIT (`updatedEntries`, `logAndAnnounce`). Updates that set
- * no value only check their records are there, and write nothing.
+ * Validates and applies updates of one object; returns each updated record as stored, in order
+ * (a record updated twice as it ends up). Every value is checked and every record looked up
+ * before anything is written, so a bad value or NOT_FOUND changes nothing. The source's
+ * `updateMany` then updates every record in one transaction (each update must match one row, so
+ * all apply or none), reading the rows before under a row lock, so each change's before is the
+ * value it replaced, and returning them after. What changed is logged and announced after the
+ * COMMIT (`updatedEntries`, `logAndAnnounce`). Updates that set no value only read their
+ * records, and write nothing.
  */
 const updateAll = async (scope: RecordScope, updates: readonly RecordUpdate[]) => {
   const planned = updates.map((update) => {
@@ -986,35 +934,51 @@ const updateAll = async (scope: RecordScope, updates: readonly RecordUpdate[]) =
   const rows = await lookUpRows(
     scope,
     planned.map((update) => update.recordId),
-    [],
+    writing ? [] : selectColumns(scope, scope.attributes),
   );
-  const canonical = planned.map((update): CanonicalUpdate => {
+  const located = planned.map((update) => {
     const row = rows.get(update.recordId);
     if (!row) {
       throw missingRecord(scope, update.recordId);
     }
-    return { ...update, recordId: row.id };
+    return { row, update: { ...update, recordId: row.id } satisfies CanonicalUpdate };
   });
-  if (writing) {
-    const written = await run(scope, () =>
-      scope.handle.writer.updateMany(
-        scope.binding,
-        canonical.map((update) => ({
-          recordId: update.recordId,
-          values: columnValues(update.writes),
-        })),
-      ),
+  const canonical = located.map(({ update }) => update);
+  if (!writing) {
+    return toRecordRows(
+      scope,
+      located.map(({ row }) => row),
+      scope.attributes,
     );
-    await logAndAnnounce(scope, updatedEntries(canonical, written));
   }
-  return canonical.map((update) => update.recordId);
+  const written = await run(scope, () =>
+    scope.handle.writer.updateMany(
+      scope.binding,
+      canonical.map((update) => ({
+        recordId: update.recordId,
+        values: columnValues(update.writes),
+      })),
+    ),
+  );
+  await logAndAnnounce(scope, updatedEntries(canonical, written));
+  const last = new Map<string, SourceRow>();
+  for (const [index, update] of canonical.entries()) {
+    const row = written.rows[index];
+    if (row) {
+      last.set(update.recordId, row);
+    }
+  }
+  return toRecordRows(
+    scope,
+    canonical.flatMap((update) => {
+      const row = last.get(update.recordId);
+      return row ? [row] : [];
+    }),
+    scope.attributes,
+  );
 };
 
-/**
- * Updates one record (by any id that matches it); returns it under its canonical id (only the id
- * without `records:read` or when it can't be read back in time, see `writtenRecords`). See
- * `updateAll`.
- */
+/** Updates one record (by any id that matches it); returns it as stored. See `updateAll`. */
 export const updateRecord = (
   workspace: WorkspaceContext,
   input: RecordUpdate & { object: string },
@@ -1022,16 +986,18 @@ export const updateRecord = (
 ) =>
   loggedWrite("update", input.object, async (write) => {
     const scope = await openWrite(workspace, write, load);
-    const [recordId = input.recordId] = await updateAll(scope, [input]);
-    return { record: await writtenRecord(scope, recordId) };
+    const [record] = await updateAll(scope, [input]);
+    if (!record) {
+      throw missingRecord(scope, input.recordId);
+    }
+    return { record };
   });
 
 /**
  * Several updates of one object (grid paste, bulk edit). Every value is validated and every
  * record looked up first; the source's rows then change in one transaction, so a constraint
  * failure on any row (deferred ones included) changes none (see `updateAll`). Returns the records
- * in the order of the updates (only their ids without `records:read` or when they can't be read
- * back in time, see `writtenRecords`).
+ * as stored, in the order of the updates.
  */
 export const updateRecords = (
   workspace: WorkspaceContext,
@@ -1039,8 +1005,7 @@ export const updateRecords = (
 ) =>
   loggedWrite("update", input.object, async (write) => {
     const scope = await openWrite(workspace, write);
-    const recordIds = await updateAll(scope, input.updates);
-    return { records: await writtenRecords(scope, recordIds) };
+    return { records: await updateAll(scope, input.updates) };
   });
 
 /**

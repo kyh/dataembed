@@ -26,8 +26,7 @@ import {
 } from "../testing/workspace-fixture";
 import type { AgentPrincipal } from "./call";
 import { callAgentTool } from "./call";
-import { compactWritten, MAX_READ_RESULT_CHARS, NOT_READ_BACK_NOTE } from "./compact";
-import { openObjectIndex } from "./object-index";
+import { MAX_READ_RESULT_CHARS } from "./compact";
 import { findAgentTool } from "./registry";
 import { agentToolErrorMessage } from "./tool-errors";
 
@@ -89,8 +88,8 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let copilot: AgentPrincipal;
 
-  /** An API key of the fixture's owner holding `scopes`. */
-  const keyWith = (name: string, scopes: readonly Scope[]): AgentPrincipal => ({
+  /** An API key of the fixture's owner with `scope`. */
+  const keyWith = (name: string, scope: Scope): AgentPrincipal => ({
     key: {
       creatorId: fixture.userId,
       creatorRole: "owner",
@@ -98,7 +97,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
       id: randomUUID(),
       name,
       organizationId: fixture.organizationId,
-      scopes: [...scopes],
+      scope,
     },
     kind: "api_key",
   });
@@ -193,10 +192,10 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     assert.match(described.dateFilters, /use isBetween with explicit dates/u);
     // Neither AI nor a search provider is configured: no plugin action is ready yet.
     assert.deepEqual(described.actions, []);
-    // A key that doesn't run plugins isn't told about actions at all.
+    // A key that can't run plugins isn't told about actions at all.
     const schemaReader = z
       .object({ actions: z.unknown().optional() })
-      .parse(await ok(keyWith("Reader", ["schema:read"]), "workspace_describe"));
+      .parse(await ok(keyWith("Reader", "read"), "workspace_describe"));
     assert.equal(schemaReader.actions, undefined);
   });
 
@@ -358,21 +357,21 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
       /no attribute "nickname"/u,
     );
     assert.match(
-      await refused(keyWith("Reader", ["records:read"]), "records_create", {
+      await refused(keyWith("Reader", "read"), "records_create", {
         object: "deals",
         records: [{ values: { name: "Nope" } }],
       }),
-      /^This key doesn't have Change records \(records:write\)\./u,
+      /^This key doesn't have the Write scope \(write\)\./u,
     );
-    // Customizing a page, even only for oneself, changes the schema.
+    // Customizing a page, even only for oneself, is a write.
     assert.match(
-      await refused(keyWith("Reader", ["records:read"]), "layouts_update", {
+      await refused(keyWith("Reader", "read"), "layouts_update", {
         audience: "me",
         ops: [{ op: "reset" }],
         revision: 0,
         surface: "shell",
       }),
-      /^This key doesn't have .* \(schema:write\)\./u,
+      /^This key doesn't have the Write scope \(write\)\./u,
     );
   });
 
@@ -465,7 +464,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
         records: z.array(z.object({ id: z.string(), label: z.string(), url: z.string() })),
       })
       .parse(
-        await ok(keyWith("Importer", ["records:read", "records:write"]), "records_create", {
+        await ok(keyWith("Importer", "write"), "records_create", {
           object: "deals",
           records: [{ values: { name: "One" } }, { values: { name: "Two" } }],
         }),
@@ -497,20 +496,6 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     );
   });
 
-  test("a key that writes but can't read gets back only ids", async () => {
-    const writer = keyWith("Importer", ["records:write"]);
-    const created = await ok(writer, "records_create", {
-      object: "deals",
-      records: [{ values: { name: "Imported deal" } }],
-    });
-    const { id } = z.object({ record: z.object({ id: z.string() }) }).parse(created).record;
-    assert.deepEqual(created, { object: "deals", record: { id } });
-    assert.deepEqual(
-      await ok(writer, "records_update", { object: "deals", recordId: id, values: {} }),
-      { object: "deals", record: { id } },
-    );
-  });
-
   test("a write whose activity can't be logged is saved all the same", async () => {
     const created = await withAppTrigger("activity", fixture.organizationId, REFUSE_FOR_GOOD, () =>
       ok(copilot, "records_create", {
@@ -520,20 +505,6 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     );
     const { record } = z.strictObject({ object: z.string(), record: recordSchema }).parse(created);
     assert.equal(record.values.name, "Unlogged");
-  });
-
-  test("a write saved but not read back is an id with a note, never an empty record", async () => {
-    const index = await openObjectIndex(fixture.organizationId, "deals");
-    const notReadBack = { id: "deal-1", readBack: false } as const;
-    const links = { origin: ORIGIN, workspace: fixture.slug };
-    assert.deepEqual(compactWritten(index, notReadBack, { canRead: true, links }), {
-      id: "deal-1",
-      note: NOT_READ_BACK_NOTE,
-      url: `${ORIGIN}/${fixture.slug}/objects/deals/deal-1`,
-    });
-    assert.deepEqual(compactWritten(index, notReadBack, { canRead: false, links }), {
-      id: "deal-1",
-    });
   });
 
   test("a service error is a tool error with its own message", () => {
@@ -703,13 +674,11 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
 
     const minted = z
       .object({
-        apiKey: z.object({ id: z.string(), scopes: z.array(z.string()) }),
+        apiKey: z.object({ id: z.string(), scope: z.literal("read") }),
         note: z.string(),
         token: z.string().startsWith("de_"),
       })
-      .parse(
-        await ok(copilot, "api_keys_create", { name: "Agent's key", scopes: ["records:read"] }),
-      );
+      .parse(await ok(copilot, "api_keys_create", { name: "Agent's key", scope: "read" }));
     assert.match(minted.note, /shown once/u);
     await ok(copilot, "api_keys_revoke", { key: "Agent's key" });
   });

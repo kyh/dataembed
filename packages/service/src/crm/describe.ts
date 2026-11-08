@@ -277,7 +277,7 @@ const runnableActions = async (
   schemas: readonly ObjectWithSchema[],
   options: RegistryOptions,
 ) => {
-  if (!hasScope(workspace, "plugins:run")) {
+  if (!hasScope(workspace, "write")) {
     return null;
   }
   const targets = [null, ...schemas];

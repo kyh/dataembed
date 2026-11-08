@@ -126,17 +126,16 @@ workspace you aren't a member of FORBIDDEN):
    membership.
 
 Who may call each procedure is declared on the contract (`access` meta,
-`packages/contract/src/access.ts`) and pinned in
-`packages/service/src/workspace/access-table.json`: a procedure's change of access updates that
-file in the same diff (its test prints the new table). A procedure agents may call
+`packages/contract/src/access.ts`), and its rules are pinned by
+`packages/contract/src/access.test.ts` (which writes are `irreversible`, which take secrets). A
+procedure agents may call
 (`callers: "agents"`) is an MCP and copilot tool by that alone
 (`packages/contract/src/agent-catalog.ts`); one only people may call is excluded, with its
-`reason`. To exercise admin work with a key, create one at `/<slug>/settings/ai` as an owner or
-admin and tick the admin scopes (`settings:manage`, `team:manage`, `credentials:manage`;
-`workspace:delete` for owners) — they are off by default — or, with the cookie and the workspace
-header, `apiKeys/create` with
-`{"json":{"name":"Local agent","scopes":["records:read","schema:read","settings:manage"]}}`: the
-answer's `json.token` (`de_…`) is shown only there.
+`reason`. Scopes are `read`, `write` and `admin`, each including the one before. To exercise
+admin work with a key, create one at `/<slug>/settings/ai` as an owner or admin and pick `admin`
+(new keys start at `write`), or, with the cookie and the workspace header, `apiKeys/create` with
+`{"json":{"name":"Local agent","scope":"admin"}}`: the answer's `json.token` (`de_…`) is shown
+only there.
 
 ## Environment
 
@@ -304,7 +303,8 @@ is for is a parameter of the authorization request, `workspace=<slug>`; a person
 workspaces whose request names none lands on `/oauth/workspace?<signed query>`, whose choices
 authorize again with the same parameters and `workspace=<slug>` (add it yourself to skip the
 picker). Then `/oauth/consent?<signed query>`: `POST /api/auth/oauth2/consent` with
-`{"accept":true,"scope":"records:read …","oauth_query":"<signed query>"}` (the signed query names
+`{"accept":true,"scope":"read write","oauth_query":"<signed query>"}` (every level up to the one
+allowed) (the signed query names
 the workspace; no header). The answer is the app's callback with the code; exchange it at
 `/api/auth/oauth2/token`. `packages/service/src/testing/oauth.ts` does exactly this in-process.
 Access tokens start with `deo_` and work on `/api/mcp` only, as `Authorization: Bearer deo_…` —

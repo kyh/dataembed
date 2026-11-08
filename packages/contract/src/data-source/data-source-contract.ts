@@ -20,8 +20,7 @@ const schemaReads: AgentAccess = {
   callers: "agents",
   idempotent: true,
   kind: "read",
-  role: "member",
-  scope: "schema:read",
+  scope: "read",
 };
 
 export const dataSourceContract = {
@@ -34,10 +33,10 @@ export const dataSourceContract = {
       }),
       access({
         callers: "agents",
+        irreversible: true,
         kind: "write",
         openWorld: true,
-        role: "admin",
-        scope: "credentials:manage",
+        scope: "admin",
       }),
     )
     .input(createDataSourceInput)
@@ -54,9 +53,9 @@ export const dataSourceContract = {
         callers: "agents",
         destructive: true,
         idempotent: true,
+        irreversible: true,
         kind: "write",
-        role: "admin",
-        scope: "settings:manage",
+        scope: "admin",
       }),
     )
     .input(dataSourceRefInput)
@@ -84,8 +83,7 @@ export const dataSourceContract = {
         callers: "agents",
         kind: "write",
         openWorld: true,
-        role: "admin",
-        scope: "settings:manage",
+        scope: "admin",
       }),
     )
     .input(importTablesInput)
@@ -102,8 +100,7 @@ export const dataSourceContract = {
         callers: "agents",
         kind: "read",
         openWorld: true,
-        role: "admin",
-        scope: "settings:manage",
+        scope: "admin",
       }),
     )
     .input(introspectInput)
@@ -113,7 +110,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          "The workspace's data sources (its managed database and every connected Postgres) with status, last error, access mode, schemas and object count. Connection details only for owners and admins with credentials:manage.",
+          "The workspace's data sources (its managed database and every connected Postgres) with status, last error, access mode, schemas and object count. Connection details only for owners and admins, with the admin scope.",
         summary: "List data sources",
       }),
       access(schemaReads),
@@ -132,8 +129,7 @@ export const dataSourceContract = {
         callers: "agents",
         kind: "write",
         openWorld: true,
-        role: "admin",
-        scope: "settings:manage",
+        scope: "admin",
       }),
     )
     .input(dataSourceRefInput)
@@ -150,8 +146,7 @@ export const dataSourceContract = {
         callers: "agents",
         kind: "write",
         openWorld: true,
-        role: "admin",
-        scope: "settings:manage",
+        scope: "admin",
       }),
     )
     .input(dataSourceRefInput)
@@ -168,8 +163,7 @@ export const dataSourceContract = {
         callers: "agents",
         kind: "read",
         openWorld: true,
-        role: "admin",
-        scope: "credentials:manage",
+        scope: "admin",
       }),
     )
     .input(testConnectionInput)
@@ -179,16 +173,10 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          "Renames a connected data source, changes the schemas its tables come from, or its access mode: read_write lets dataembed change rows in that database, read_only stops it.",
+          "Renames a connected data source or changes the schemas its tables come from. Its access mode changes with data_sources_update_connection.",
         summary: "Update a data source",
       }),
-      access({
-        callers: "agents",
-        idempotent: true,
-        kind: "write",
-        role: "admin",
-        scope: "settings:manage",
-      }),
+      access({ callers: "agents", idempotent: true, kind: "write", scope: "admin" }),
     )
     .input(updateDataSourceInput)
     .output(type<{ dataSource: DataSource }>()),
@@ -197,17 +185,17 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          'Points a connected data source at another host, database or user, or changes its TLS, as connection: { kind: "postgres", host, port, database, username, password, sslMode, ca }, and renames it or changes its schemas or access mode in the same save when given those too (they also need settings:manage). The password is always required, and the new connection is tested before anything is saved.',
+          'Points a connected data source at another host, database or user, or changes its TLS or its access mode (read_write lets dataembed change rows in that database, read_only stops it), as connection: { kind: "postgres", host, port, database, username, password, sslMode, ca } with accessMode, and renames it or changes its schemas in the same save when given those too. The password is always required, even to change only the access mode, and the new connection is tested with it before anything is saved.',
         summary: "Change a data source's connection",
       }),
       access({
         callers: "agents",
         destructive: true,
         idempotent: true,
+        irreversible: true,
         kind: "write",
         openWorld: true,
-        role: "admin",
-        scope: "credentials:manage",
+        scope: "admin",
       }),
     )
     .input(updateConnectionInput)

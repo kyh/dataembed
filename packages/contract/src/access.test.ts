@@ -1,0 +1,129 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+
+import type { Access } from "./access";
+import { highestScope, isIrreversible, roleCeiling, scopeReaches, scopesUpTo } from "./access";
+import { agentCatalog, excludedOperations } from "./agent-catalog";
+
+/**
+ * The access meta on each procedure is the source of truth for who may call it; these are the
+ * rules every declaration keeps.
+ */
+
+interface Declared {
+  access: Access;
+  /** `records.delete`. */
+  path: string;
+  /** Whether an input field carries a secret (`writeOnly`). */
+  takesSecret: boolean;
+}
+
+const declared: Declared[] = [
+  ...agentCatalog().map((tool) => ({
+    access: tool.access,
+    path: tool.path.join("."),
+    takesSecret: tool.writeOnly.length > 0,
+  })),
+  ...excludedOperations().map((operation) => ({
+    access: operation.access,
+    path: operation.path.join("."),
+    takesSecret: false,
+  })),
+];
+
+/** Every write in these is irreversible: credentials, the team and the workspace. */
+const IRREVERSIBLE_NAMESPACES = new Set(["apiKeys", "connectedApps", "workspace"]);
+
+/** Deletes the activity log undoes: a view is config, so deleting one is destructive yet undone. */
+const UNDONE_DELETES = new Set(["views.delete"]);
+
+/** Schema changes: a new table or column in the database. */
+const SCHEMA_CHANGES = new Set(["attributes.create", "objects.create"]);
+
+/**
+ * README "Undo first, approve what can't be undone": deletes, schema changes, credentials, team
+ * and workspace are irreversible; record edits and view, layout and plugin changes are not.
+ */
+const irreversibleByRule = ({ access, path, takesSecret }: Declared) => {
+  const [namespace = "", name = ""] = path.split(".");
+  return (
+    access.kind === "write" &&
+    (IRREVERSIBLE_NAMESPACES.has(namespace) ||
+      (name === "delete" && !UNDONE_DELETES.has(path)) ||
+      SCHEMA_CHANGES.has(path) ||
+      takesSecret)
+  );
+};
+
+describe("access", () => {
+  test("write ⊇ read and admin ⊇ write; members reach write, owners and admins admin", () => {
+    assert.equal(scopeReaches("admin", "read"), true);
+    assert.equal(scopeReaches("write", "read"), true);
+    assert.equal(scopeReaches("read", "write"), false);
+    assert.equal(scopeReaches("write", "admin"), false);
+    assert.equal(roleCeiling("member"), "write");
+    assert.equal(roleCeiling("admin"), "admin");
+    assert.equal(roleCeiling("owner"), "admin");
+    assert.equal(roleCeiling(null), "write");
+    assert.deepEqual(scopesUpTo("write"), ["read", "write"]);
+    assert.equal(highestScope(["offline_access", "read", "write"]), "write");
+    // Grants from before the levels parse to nothing.
+    assert.equal(highestScope(["records:read", "schema:write"]), null);
+  });
+
+  test("an exclusion says why", () => {
+    for (const { access, path } of declared) {
+      if (access.callers === "people") {
+        assert.ok(access.reason.trim().length > 20, `${path} gives no reason`);
+      }
+    }
+  });
+
+  test("a read-scope credential never writes, and only admin-scope procedures are owner-only", () => {
+    for (const { access, path } of declared) {
+      if (access.callers === "agents") {
+        if (access.kind === "write") {
+          assert.notEqual(access.scope, "read", path);
+        }
+        if (access.ownerOnly === true) {
+          assert.equal(access.scope, "admin", path);
+        }
+      }
+    }
+  });
+
+  test("only the admin scope takes secrets", () => {
+    const secretTakers = declared.filter((entry) => entry.takesSecret);
+    for (const { access, path } of secretTakers) {
+      assert.ok(access.callers === "agents" && access.scope === "admin", path);
+    }
+    assert.deepEqual(secretTakers.map(({ path }) => path).toSorted(), [
+      "dataSources.create",
+      "dataSources.testConnection",
+      "dataSources.updateConnection",
+      "plugins.setSecrets",
+    ]);
+  });
+
+  test("irreversible marks deletes, schema changes, credentials, team and workspace", () => {
+    const paths = new Set(declared.map(({ path }) => path));
+    for (const path of [...UNDONE_DELETES, ...SCHEMA_CHANGES]) {
+      assert.ok(paths.has(path), `${path} is gone: update the rule`);
+    }
+    for (const entry of declared) {
+      assert.equal(isIrreversible(entry.access), irreversibleByRule(entry), entry.path);
+    }
+    // Raising a data source's access is an escalation: it changes with its credentials.
+    assert.ok(
+      declared.some(
+        ({ access, path }) => path === "dataSources.updateConnection" && isIrreversible(access),
+      ),
+    );
+  });
+
+  test("destructive is a hint, not irreversible: a view delete is undone", () => {
+    const viewDelete = declared.find(({ path }) => path === "views.delete");
+    assert.ok(viewDelete?.access.destructive);
+    assert.equal(isIrreversible(viewDelete.access), false);
+  });
+});

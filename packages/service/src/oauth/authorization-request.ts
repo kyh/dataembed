@@ -9,7 +9,7 @@
  */
 import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import type { Scope } from "@repo/contract/access";
-import { SCOPE_IDS } from "@repo/contract/access";
+import { SCOPES } from "@repo/contract/access";
 import type { AppIdentity } from "@repo/contract/oauth/connected-apps-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { db } from "@repo/db/drizzle-client";
@@ -28,7 +28,7 @@ interface AuthorizationRequest {
    * native app's scheme (and host).
    */
   redirectTo: string;
-  /** The workspace scopes the app asked for, in the contract's order. */
+  /** The workspace scopes the app asked for, lowest first. */
   scopes: Scope[];
 }
 
@@ -70,7 +70,7 @@ export const readAuthorizationRequest = async (
     app: appIdentity(client),
     offlineAccess: requested.has("offline_access"),
     redirectTo: redirectTarget(redirectUri),
-    scopes: SCOPE_IDS.filter((scope) => requested.has(scope)),
+    scopes: SCOPES.filter((scope) => requested.has(scope)),
   };
 };
 

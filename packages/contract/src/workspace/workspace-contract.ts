@@ -44,11 +44,10 @@ export const workspaceContract = {
       }),
       access({
         callers: "people",
+        irreversible: true,
         kind: "write",
         reason:
           "It joins another workspace, which widens the person's own access: only they decide that, from the invitation's link.",
-        role: "member",
-        scope: null,
         workspace: false,
       }),
     )
@@ -64,10 +63,9 @@ export const workspaceContract = {
       }),
       access({
         callers: "people",
+        irreversible: true,
         kind: "write",
         reason: `It creates another workspace, which a credential bound to this one could never act in. ${SIDEBAR_MENU}`,
-        role: "member",
-        scope: null,
         workspace: false,
       }),
     )
@@ -83,11 +81,10 @@ export const workspaceContract = {
       }),
       access({
         callers: "people",
+        irreversible: true,
         kind: "write",
         reason:
           "It answers the person's own invitation to another workspace, outside the workspace a credential is bound to. People answer it from the invitation's link.",
-        role: "member",
-        scope: null,
         workspace: false,
       }),
     )
@@ -104,9 +101,10 @@ export const workspaceContract = {
       access({
         callers: "agents",
         destructive: true,
+        irreversible: true,
         kind: "write",
-        role: "owner",
-        scope: "workspace:delete",
+        ownerOnly: true,
+        scope: "admin",
       }),
     )
     .input(deleteWorkspaceInput)
@@ -123,8 +121,7 @@ export const workspaceContract = {
         callers: "agents",
         idempotent: true,
         kind: "read",
-        role: "member",
-        scope: "schema:read",
+        scope: "read",
       }),
     )
     .input(describeWorkspaceInput)
@@ -137,7 +134,7 @@ export const workspaceContract = {
           "Returns the workspace: its name, your role and how many objects and data sources it has (not the schema: workspace_describe; not its activity: records_activity).",
         summary: "Get the workspace",
       }),
-      access({ callers: "agents", idempotent: true, kind: "read", role: "member", scope: null }),
+      access({ callers: "agents", idempotent: true, kind: "read", scope: "read" }),
     )
     .input(z.object({}))
     .output(type<WorkspaceSummary>()),
@@ -154,8 +151,6 @@ export const workspaceContract = {
         kind: "read",
         reason:
           "It is what an invite link shows its recipient, usually about another workspace than the one a credential is bound to. This workspace's invitations are listed by workspace_invitations.",
-        role: "member",
-        scope: null,
         workspace: false,
       }),
     )
@@ -173,8 +168,7 @@ export const workspaceContract = {
         callers: "agents",
         idempotent: true,
         kind: "read",
-        role: "admin",
-        scope: "team:manage",
+        scope: "admin",
       }),
     )
     .input(z.object({}))
@@ -189,10 +183,10 @@ export const workspaceContract = {
       }),
       access({
         callers: "agents",
+        irreversible: true,
         kind: "write",
         openWorld: true,
-        role: "admin",
-        scope: "team:manage",
+        scope: "admin",
       }),
     )
     .input(inviteInput)
@@ -208,9 +202,9 @@ export const workspaceContract = {
       access({
         callers: "agents",
         destructive: true,
+        irreversible: true,
         kind: "write",
-        role: "member",
-        scope: "team:manage",
+        scope: "write",
       }),
     )
     .input(z.object({}))
@@ -226,8 +220,6 @@ export const workspaceContract = {
         callers: "people",
         kind: "read",
         reason: `It lists the person's other workspaces, which a credential bound to this one can't act in. ${SIDEBAR_MENU}`,
-        role: "member",
-        scope: null,
         workspace: false,
       }),
     )
@@ -241,7 +233,7 @@ export const workspaceContract = {
           "The workspace's members, with what the person the call acts for may do to each (change role, remove) and to themselves (leave).",
         summary: "List members",
       }),
-      access({ callers: "agents", idempotent: true, kind: "read", role: "member", scope: null }),
+      access({ callers: "agents", idempotent: true, kind: "read", scope: "read" }),
     )
     .input(z.object({}))
     .output(type<WorkspaceMembers>()),
@@ -257,9 +249,9 @@ export const workspaceContract = {
         callers: "agents",
         destructive: true,
         idempotent: true,
+        irreversible: true,
         kind: "write",
-        role: "admin",
-        scope: "team:manage",
+        scope: "admin",
       }),
     )
     .input(memberEmailInput)
@@ -274,9 +266,9 @@ export const workspaceContract = {
       access({
         callers: "agents",
         idempotent: true,
+        irreversible: true,
         kind: "write",
-        role: "admin",
-        scope: "settings:manage",
+        scope: "admin",
       }),
     )
     .input(workspaceNameInput)
@@ -292,9 +284,9 @@ export const workspaceContract = {
         callers: "agents",
         destructive: true,
         idempotent: true,
+        irreversible: true,
         kind: "write",
-        role: "admin",
-        scope: "team:manage",
+        scope: "admin",
       }),
     )
     .input(memberEmailInput)
@@ -311,9 +303,9 @@ export const workspaceContract = {
         callers: "agents",
         destructive: true,
         idempotent: true,
+        irreversible: true,
         kind: "write",
-        role: "admin",
-        scope: "team:manage",
+        scope: "admin",
       }),
     )
     .input(updateMemberRoleInput)

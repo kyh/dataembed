@@ -16,7 +16,7 @@ import {
 } from "@repo/contract/agent-catalog";
 import type { Scope } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
-import { DEFAULT_KEY_SCOPES, getAccess, isAdminScope, SCOPE_IDS } from "@repo/contract/access";
+import { DEFAULT_KEY_SCOPE, getAccess, SCOPES } from "@repo/contract/access";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { walkProcedureContractsSync } from "@orpc/server";
@@ -116,15 +116,15 @@ const limitOf = (name: string) => {
   return z.object({ default: z.number(), maximum: z.number() }).parse(limit);
 };
 
-/** A key holding `scopes` whose creator has `role` now ("all": every scope, as the copilot's). */
-const caller = (role: MemberRole, scopes: readonly Scope[] | "all") => ({
+/** A key with `scope` whose creator has `role` now. */
+const caller = (role: MemberRole, scope: Scope) => ({
   actor: { id: "caller", name: "Caller", type: "api_key" as const },
   role,
-  scopes,
+  scope,
 });
 
-const toolNames = (role: MemberRole, scopes: readonly Scope[] | "all") =>
-  new Set(agentToolsFor(caller(role, scopes)).map((tool) => tool.name));
+const toolNames = (role: MemberRole, scope: Scope) =>
+  new Set(agentToolsFor(caller(role, scope)).map((tool) => tool.name));
 
 describe("the agent surface", () => {
   test("every procedure is a tool or an exclusion with a reason, never both", () => {
@@ -146,13 +146,9 @@ describe("the agent surface", () => {
     assert.equal(tools.size + excluded.size, procedures.length);
   });
 
-  test("MCP and the copilot serve the same tools: one registry, every scope for every role", () => {
+  test("MCP and the copilot serve the same tools: one registry, an owner's admin scope reaches all", () => {
     assert.deepEqual(
-      agentToolsFor(caller("owner", "all")).map((tool) => tool.name),
-      AGENT_TOOLS.map((tool) => tool.name),
-    );
-    assert.deepEqual(
-      agentToolsFor(caller("owner", SCOPE_IDS)).map((tool) => tool.name),
+      agentToolsFor(caller("owner", "admin")).map((tool) => tool.name),
       AGENT_TOOLS.map((tool) => tool.name),
     );
   });
@@ -171,7 +167,7 @@ describe("the agent surface", () => {
     assert.equal(excluded.size, 5);
     assert.equal(AGENT_TOOLS.length, 63);
     for (const operation of excludedOperations()) {
-      assert.equal(operation.access.scope, null, operation.path.join("."));
+      assert.equal(operation.access.callers, "people", operation.path.join("."));
     }
   });
 
@@ -213,14 +209,14 @@ describe("the agent surface", () => {
     }
   });
 
-  test("secrets: the catalog knows every writeOnly field, only credentials:manage takes one, and subjects never show one", () => {
+  test("secrets: the catalog knows every writeOnly field, only the admin scope takes one, and subjects never show one", () => {
     let secrets = 0;
     for (const tool of AGENT_TOOLS) {
       const declared = writeOnlyPaths(schemaJson(tool));
       assert.deepEqual([...tool.writeOnly].toSorted(), declared.toSorted(), tool.name);
       for (const path of tool.writeOnly) {
         secrets += 1;
-        assert.equal(tool.access.scope, "credentials:manage", `${tool.name}: ${path}`);
+        assert.equal(tool.access.scope, "admin", `${tool.name}: ${path}`);
         assert.equal(
           SUBJECT_FIELDS.some((field) => field === path),
           false,
@@ -256,25 +252,14 @@ describe("the agent surface", () => {
     assert.doesNotMatch(callSubject(shown), /hunter2|••/u);
   });
 
-  test("scopes: each is used, admin scopes are never a default, only admins reach them", () => {
-    const used = new Set(
-      AGENT_TOOLS.flatMap((tool) => (tool.access.scope ? [tool.access.scope] : [])),
-    );
-    assert.deepEqual([...used].toSorted(), [...SCOPE_IDS].toSorted());
-    for (const scope of DEFAULT_KEY_SCOPES) {
-      assert.equal(isAdminScope(scope), false, scope);
-    }
+  test("scopes: each is used, a new key's default isn't admin, a member reaches what acts on them", () => {
+    const used = new Set(AGENT_TOOLS.map((tool) => tool.access.scope));
+    assert.deepEqual([...used].toSorted(), [...SCOPES].toSorted());
+    assert.notEqual(DEFAULT_KEY_SCOPE, "admin");
     // Each acts only on the caller's own membership or grants: the scope is the guard.
-    const actsOnOneself = new Set([
-      "workspace_leave",
-      "connected_apps_list",
-      "connected_apps_revoke",
-    ]);
-    for (const tool of AGENT_TOOLS) {
-      const { role, scope } = tool.access;
-      if (scope !== null && isAdminScope(scope) && !actsOnOneself.has(tool.name)) {
-        assert.notEqual(role, "member", tool.name);
-      }
+    const member = toolNames("member", "write");
+    for (const name of ["workspace_leave", "connected_apps_list", "connected_apps_revoke"]) {
+      assert.ok(member.has(name), name);
     }
   });
 
@@ -359,17 +344,17 @@ describe("the agent surface", () => {
   });
 
   test("tool lists stay within their token budgets", () => {
-    const everything = agentToolsFor(caller("owner", "all"));
+    const everything = agentToolsFor(caller("owner", "admin"));
     assert.ok(tokensOf(everything) <= 23_000, `every tool: ${tokensOf(everything)} tokens`);
-    const defaults = agentToolsFor(caller("owner", DEFAULT_KEY_SCOPES));
-    assert.equal(defaults.length, 23);
-    assert.ok(tokensOf(defaults) <= 7000, `default key: ${tokensOf(defaults)} tokens`);
+    const defaults = agentToolsFor(caller("owner", DEFAULT_KEY_SCOPE));
+    assert.equal(defaults.length, 39);
+    assert.ok(tokensOf(defaults) <= 15_500, `default key: ${tokensOf(defaults)} tokens`);
   });
 
-  test("a caller gets the tools its role and scopes reach, and the role first", () => {
-    const member = toolNames("member", "all");
-    const admin = toolNames("admin", "all");
-    const owner = toolNames("owner", "all");
+  test("a caller gets the tools its role and scope reach, and the role first", () => {
+    const member = toolNames("member", "admin");
+    const admin = toolNames("admin", "admin");
+    const owner = toolNames("owner", "admin");
     assert.ok(member.has("records_update") && member.has("workspace_leave"));
     assert.equal(member.has("workspace_rename"), false);
     assert.equal(member.has("objects_delete"), false);
@@ -380,10 +365,9 @@ describe("the agent surface", () => {
     assert.equal(admin.size, AGENT_TOOLS.length - 1);
     assert.equal(member.size, 39);
     assert.ok(member.has("connected_apps_list") && member.has("connected_apps_revoke"));
-    // A member's key holding admin scopes still lists no admin tool.
-    const memberKey = toolNames("member", ["records:read", "team:manage", "settings:manage"]);
-    assert.ok(memberKey.has("workspace_leave"));
-    assert.equal(memberKey.has("workspace_invite"), false);
-    assert.equal(memberKey.has("workspace_rename"), false);
+    // A member's key holding admin lists no more than their ceiling, write, reaches.
+    assert.deepEqual(member, toolNames("member", "write"));
+    const read = toolNames("owner", "read");
+    assert.ok(read.has("records_list") && !read.has("records_update"));
   });
 });
