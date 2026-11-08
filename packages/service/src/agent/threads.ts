@@ -18,7 +18,7 @@ import { copilotSubject } from "../agent-tools/copilot-auth";
 import { getAiSettings } from "../ai/ai-settings";
 import { withProtectionBypass } from "../auth/app-url";
 import { forbidden, notFound } from "../crm/errors";
-import { scheduleBackground } from "../runs/background";
+import { scheduleBackground } from "../background";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { mintAgentToken } from "./agent-token";
 

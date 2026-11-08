@@ -37,7 +37,7 @@ import {
   createTestWorkspace,
 } from "../testing/workspace-fixture";
 import { createWorkspaceContext } from "../workspace/workspace-context";
-import { scheduleBackground, startBackground } from "./background";
+import { scheduleBackground, startBackground } from "../background";
 import { continueRunHandler } from "./continue-handler";
 import { continuationToken } from "./continuation";
 import type { EngineOptions } from "./engine";

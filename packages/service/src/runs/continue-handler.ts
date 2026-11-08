@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 
-import { scheduleBackground } from "./background";
+import { scheduleBackground } from "../background";
 import { isContinuationAuthorized } from "./continuation";
 import { driveRun } from "./engine";
 

@@ -58,7 +58,7 @@ import type { LoadedPlugin, PluginRegistry, RegisteredJob } from "../plugins/reg
 import { registryOf } from "../plugins/registry";
 import { personHasStanding } from "../workspace/membership";
 import { createWorkspaceContext } from "../workspace/workspace-context";
-import { scheduleBackground, startBackground } from "./background";
+import { scheduleBackground, startBackground } from "../background";
 import { requestContinuation } from "./continuation";
 import type { RunRow } from "./run-dto";
 import { toRun } from "./run-dto";

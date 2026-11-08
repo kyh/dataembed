@@ -25,7 +25,7 @@ import { recordEvent } from "@repo/db/drizzle-schema";
 
 import type { WorkspaceEvent } from "../plugins/events";
 import { emitWorkspaceEvent } from "../plugins/events";
-import { scheduleBackground } from "../runs/background";
+import { scheduleBackground } from "../background";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import { ANNOUNCE_LEASE_MS, fromNow, inWorkspaceAttempt } from "./bookkeeping";
 import { isShownChange } from "./bookkeeping-plan";

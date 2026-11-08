@@ -14,7 +14,7 @@
  */
 import type { PluginEventMap, PluginEventName } from "@repo/plugin-sdk/server";
 
-import { scheduleBackground } from "../runs/background";
+import { scheduleBackground } from "../background";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 
 /**

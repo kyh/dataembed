@@ -15,7 +15,7 @@ import { openSecret, SecretBoxError, sealSecret } from "../crypto/secret-box";
 import type { SourceHandle } from "../datasource/handle";
 import { kindServerOf } from "../datasource/kinds";
 import type { SourceTypeMap } from "../datasource/source";
-import { scheduleBackground } from "../runs/background";
+import { scheduleBackground } from "../background";
 import type { DataSourceRow } from "./dto";
 import { toClientError } from "./errors";
 

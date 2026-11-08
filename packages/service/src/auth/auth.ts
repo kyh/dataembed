@@ -16,7 +16,7 @@ import { admin, oAuthProxy, organization } from "better-auth/plugins";
 import { createPersonalWorkspace } from "../crm/team";
 import { env } from "../env";
 import { revokePersonGrants } from "../oauth/connected-apps";
-import { startBackground } from "../runs/background";
+import { startBackground } from "../background";
 import { APP_URL, VERCEL_PRODUCTION_URL } from "./app-url";
 import { clientIpConfig, SPOOFABLE_CLIENT_IP_WARNING } from "./client-ip";
 import { DISABLED_OAUTH_PATHS, oauthPlugins } from "./oauth";

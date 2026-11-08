@@ -16,7 +16,7 @@ import { z } from "zod";
 import { badRequest, notFound } from "../crm/errors";
 import { requireObjectRow } from "../crm/metadata";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { scheduleBackground } from "./background";
+import { scheduleBackground } from "../background";
 import type { EngineOptions } from "./engine";
 import { cleanUpCancelledRun, recoverStaleRuns } from "./engine";
 import type { RunRow } from "./run-dto";
