@@ -3,6 +3,8 @@ import { describe, test } from "node:test";
 import { z } from "zod";
 
 import { SCOPES, scopeSchema } from "@repo/contract/access";
+import { procedureAt } from "@repo/contract/agent-catalog";
+import { actsInWorkspace } from "@repo/contract/base";
 
 import { siteConfig } from "@/lib/site-config";
 
@@ -81,15 +83,19 @@ describe("OpenAPI spec", async () => {
     }
   });
 
-  test("a body names the workspace it acts in, but for the operations of a person's own", () => {
+  test("a body names the workspace exactly when its procedure acts in one", () => {
     for (const { operation, path } of operations) {
       const body = operation.requestBody?.content["application/json"].schema;
       const required = [
         ...(body?.required ?? []),
         ...(body?.allOf ?? []).flatMap((part) => part.required ?? []),
       ];
-      const own = operation["x-dataembed-access"].callers === "people";
-      assert.equal(required.includes("workspace"), !own, path);
+      const [, namespace = "", procedure = ""] = path.split("/");
+      assert.equal(
+        required.includes("workspace"),
+        actsInWorkspace(procedureAt([namespace, procedure])),
+        path,
+      );
     }
   });
 

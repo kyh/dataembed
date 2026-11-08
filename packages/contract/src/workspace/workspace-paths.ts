@@ -30,7 +30,7 @@ export const workspaceSlugSchema = z
   .string()
   .regex(WORKSPACE_SLUG_PATTERN)
   .describe(
-    "The workspace the call acts in, by its slug (acme-k3x9q0): the first segment of its pages' URLs. An API key or a connected app names its own.",
+    "The workspace the call acts in, by its slug (acme-k3x9q0): the first segment of its pages' URLs. An API key names its own.",
   );
 
 /** Where a signed-in person enters the app: it opens the workspace they used last. */

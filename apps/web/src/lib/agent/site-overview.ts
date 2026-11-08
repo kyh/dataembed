@@ -59,7 +59,7 @@ export const agentEndpoints: ProseListItem[] = [
   },
   {
     label: "/api/v1/<namespace>/<operation>",
-    text: `the JSON API itself; every operation is a POST with a JSON body, errors are JSON with \`code\` and \`message\`, and API keys have one scope, each including the one before (${SCOPES.map((scope) => `\`${scope}\``).join(", ")})`,
+    text: `the JSON API itself; every operation is a POST with a JSON body, and one in a workspace names it by slug (\`workspace\`; an API key names its own); errors are JSON with \`code\` and \`message\`, and API keys have one scope, each including the one before (${SCOPES.map((scope) => `\`${scope}\``).join(", ")})`,
   },
   {
     href: "/docs/agents",
