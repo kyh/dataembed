@@ -8,7 +8,7 @@
  * gets it: what a panel may read and call is refused up front, with where and why.
  */
 import { accessAt } from "@repo/contract";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { iconNameSchema } from "@repo/contract/icon";
 import type { Audience, Layers, LayerTarget } from "@repo/contract/layer/layer-schema";
@@ -21,6 +21,7 @@ import type {
   WorkspacePluginManifest,
 } from "@repo/contract/plugin/workspace-plugin-schema";
 import {
+  parseWorkspacePluginManifest,
   storedPanelSchema,
   workspacePluginDiagnostics,
 } from "@repo/contract/plugin/workspace-plugin-schema";
@@ -241,12 +242,19 @@ export const createWorkspacePlugin = async (
 
 /**
  * Replaces a workspace plugin's manifest in the acted-for person's own version: over everyone's,
- * theirs shows instead (one equal to everyone's follows it again). NOT_FOUND for one they don't see.
+ * theirs shows instead (one equal to everyone's follows it again). The manifest comes as plain
+ * JSON, parsed here: BAD_REQUEST listing what doesn't parse. NOT_FOUND for one they don't see.
  */
 export const updateWorkspacePlugin = async (
   workspace: WorkspaceContext,
-  { manifest }: { manifest: WorkspacePluginManifest },
+  input: { manifest: JsonObject },
 ): Promise<{ activityIds: string[]; plugin: WorkspacePluginInfo }> => {
+  const parsed = parseWorkspacePluginManifest(input.manifest);
+  if (!parsed.ok) {
+    const name = z.string().safeParse(input.manifest.name).data ?? "The plugin";
+    throw unworkable(name, parsed.diagnostics);
+  }
+  const { manifest } = parsed;
   const value = workableJson(manifest);
   const { activityIds } = await writeLayers(workspace, targetOf(manifest.id), ["me"], (layers) => {
     if (shown(layers) === undefined) {

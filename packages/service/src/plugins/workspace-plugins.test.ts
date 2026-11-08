@@ -40,6 +40,12 @@ const manifestOf = (title: string, id = "ws-pipeline"): Manifest => ({
   ],
 });
 
+/** How the activity log lists `manifestOf(title)`. */
+const summaryOf = (title: string) => ({
+  name: "Pipeline",
+  panels: [{ id: "board", kind: "spec", slot: "home.main", title }],
+});
+
 const clientOf = (userId: string) =>
   routerClientFor({ kind: "session", session: fakeSession({ name: "Someone", userId }) });
 
@@ -152,6 +158,11 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
       owner().plugins.update({ ...ws(), manifest }),
       hasCode("NOT_FOUND", /No plugin ws-frame/u),
     );
+    const misplaced = { ...manifestOf("Board"), panels: [{ ...frame.panels[0], slot: "side" }] };
+    await assert.rejects(
+      owner().plugins.update({ ...ws(), manifest: misplaced }),
+      hasCode("BAD_REQUEST", /Pipeline can't work as written:\n- panels\[0\]\.slot: /u),
+    );
     assert.deepEqual(await workspaceIdsFor(owner()), ["ws-pipeline"]);
   });
 
@@ -162,6 +173,16 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
     });
     assert.equal(activityIds.length, 1);
     assert.equal(await titleFor(owner()), "Renamed");
+    const { entries } = await owner().activity.list({
+      ...ws(),
+      kinds: ["layer_updated"],
+      limit: 1,
+    });
+    assert.deepEqual(
+      entries.map((entry) => (entry.kind === "layer_updated" ? entry.after : null)),
+      [{ manifest: { base: summaryOf("Board"), value: summaryOf("Renamed") } }],
+      "the log lists a manifest's panels, not their bodies",
+    );
     await owner().activity.undo({ ...ws(), activityIds });
     assert.equal(await titleFor(owner()), "Board");
   });

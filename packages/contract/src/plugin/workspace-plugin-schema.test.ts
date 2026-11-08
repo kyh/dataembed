@@ -2,11 +2,14 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import type { JsonObject } from "../crm/value-schema";
+import { jsonValueSchema } from "../crm/value-schema";
 import { accessAt } from "../index";
 import { UI_SPEC_FIXTURE } from "./ui-spec.fixture";
 import {
   isWorkspacePluginId,
+  manifestSummaryOf,
   MAX_WORKSPACE_PLUGIN_PANELS,
+  parseWorkspacePluginManifest,
   workspacePluginDiagnostics,
   workspacePluginManifestSchema,
 } from "./workspace-plugin-schema";
@@ -72,6 +75,49 @@ describe("a workspace plugin's manifest", () => {
       issuesOf(manifestOf([{ ...FRAME_PANEL, body: { html: "<p></p>", kind: "script" } }])),
       [],
     );
+  });
+
+  test("parsed from plain JSON, names each problem where it is", () => {
+    const parsed = parseWorkspacePluginManifest(
+      jsonValueSchema.parse(manifestOf([SPEC_PANEL, FRAME_PANEL])),
+    );
+    assert.equal(parsed.ok, true);
+    assert.deepEqual(
+      parseWorkspacePluginManifest(
+        jsonValueSchema.parse(
+          manifestOf([FRAME_PANEL, { ...FRAME_PANEL, id: "other", slot: "side" }], { name: 7 }),
+        ),
+      ),
+      {
+        diagnostics: [
+          { message: "Invalid input: expected string, received number", path: "name" },
+          {
+            message:
+              'Invalid option: expected one of "home.main"|"shell.sidebar"|"record.aside"|"record.tabs"',
+            path: "panels[1].slot",
+          },
+        ],
+        ok: false,
+      },
+    );
+    assert.deepEqual(parseWorkspacePluginManifest([]), {
+      diagnostics: [
+        { message: "Invalid input: expected object, received array", path: "manifest" },
+      ],
+      ok: false,
+    });
+  });
+
+  test("is summed up for the activity log without its panels' bodies", () => {
+    const manifest = jsonValueSchema.parse(manifestOf([SPEC_PANEL, FRAME_PANEL]));
+    assert.deepEqual(manifestSummaryOf(manifest), {
+      name: "Pipeline",
+      panels: [
+        { id: "deals", kind: "spec", slot: "record.aside", title: "Open deals" },
+        { id: "board", kind: "frame", slot: "home.main", title: "Board" },
+      ],
+    });
+    assert.equal(manifestSummaryOf({ name: "Pipeline" }), null);
   });
 
   test("tells a workspace plugin's id from a bundled one's", () => {

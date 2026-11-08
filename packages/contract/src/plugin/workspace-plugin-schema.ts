@@ -9,7 +9,7 @@ import { z } from "zod";
 
 import type { ProcedurePath } from "../agent-catalog";
 import type { JsonValue } from "../crm/value-schema";
-import { jsonValueSchema } from "../crm/value-schema";
+import { jsonObjectSchema, jsonValueSchema } from "../crm/value-schema";
 import { iconNameSchema } from "../icon";
 import { audienceSchema } from "../layer/layer-schema";
 import type { FrameCallAccess } from "./frame-bridge";
@@ -121,6 +121,27 @@ const panelInfoSchema = z.object({
   ]),
 });
 
+const manifestSummarySchema = z.object({
+  name: z.string(),
+  panels: z.array(
+    z
+      .object({
+        body: z.object({ kind: z.string() }),
+        id: z.string(),
+        slot: z.string(),
+        title: z.string(),
+      })
+      .transform(({ body, ...panel }) => ({ ...panel, kind: body.kind })),
+  ),
+});
+
+/**
+ * A stored manifest as the activity log shows it: its name and its panels without their bodies,
+ * whose frames' HTML can run to hundreds of KB. Null for one that doesn't parse.
+ */
+export const manifestSummaryOf = (manifest: JsonValue): JsonValue =>
+  manifestSummarySchema.safeParse(manifest).data ?? null;
+
 const diagnosticSchema = z.object({
   message: z.string(),
   path: z.string().describe("Where in the manifest: panels[0].body.spec.data.deals.procedure"),
@@ -158,7 +179,15 @@ const manifestField = workspacePluginManifestSchema.describe(
 export const createWorkspacePluginInput = z.object({ manifest: manifestField });
 export type CreateWorkspacePluginInput = z.infer<typeof createWorkspacePluginInput>;
 
-export const updateWorkspacePluginInput = z.object({ manifest: manifestField });
+/**
+ * A change takes the same manifest, parsed by the server (`parseWorkspacePluginManifest`): its
+ * schema, the spec catalog's, is an agent's to read once, in plugins_create's.
+ */
+export const updateWorkspacePluginInput = z.object({
+  manifest: jsonObjectSchema.describe(
+    "The whole plugin, as plugins_create takes it (plugins_get gives it): identity, and panels with their bodies",
+  ),
+});
 export type UpdateWorkspacePluginInput = z.infer<typeof updateWorkspacePluginInput>;
 
 export const workspacePluginRefInput = z.object({ pluginId: workspacePluginIdSchema });
@@ -178,6 +207,36 @@ const frameDiagnostics = (calls: readonly string[], at: string, accessAt: Access
     return problem === null ? [] : [{ message: problem, path: `${at}.calls[${index}]` }];
   });
 
+/** A place in a manifest as diagnostics name it: `panels[0].body.spec.root`. */
+const pathText = (at: string, path: readonly PropertyKey[]) => {
+  const steps = path.map((key) => (Number.isInteger(key) ? `[${String(key)}]` : `.${String(key)}`));
+  return `${at}${steps.join("")}`.replace(/^\./u, "");
+};
+
+/** A failed parse's issues, each where it is under `at`. */
+const issueDiagnostics = (error: z.ZodError, at: string): WorkspacePluginDiagnostic[] =>
+  error.issues.map((issue) => ({ message: issue.message, path: pathText(at, issue.path) }));
+
+/**
+ * A manifest an agent sent as plain JSON (plugins_update's), parsed: its shape's problems as
+ * diagnostics otherwise, each where it is.
+ */
+export const parseWorkspacePluginManifest = (
+  value: JsonValue,
+):
+  | { diagnostics: WorkspacePluginDiagnostic[]; ok: false }
+  | { manifest: WorkspacePluginManifest; ok: true } => {
+  const parsed = workspacePluginManifestSchema.safeParse(value);
+  if (parsed.success) {
+    return { manifest: parsed.data, ok: true };
+  }
+  const diagnostics = issueDiagnostics(parsed.error, "").map(({ message, path }) => ({
+    message,
+    path: path === "" ? "manifest" : path,
+  }));
+  return { diagnostics, ok: false };
+};
+
 /** What a spec gets wrong: where it doesn't parse (stored by another version), else `validateUiSpec`'s. */
 const specDiagnostics = (
   spec: JsonValue,
@@ -187,10 +246,7 @@ const specDiagnostics = (
 ): WorkspacePluginDiagnostic[] => {
   const parsed = uiSpecSchema.safeParse(spec);
   if (!parsed.success) {
-    return parsed.error.issues.map((issue) => ({
-      message: issue.message,
-      path: [at, ...issue.path.map(String)].join("."),
-    }));
+    return issueDiagnostics(parsed.error, at);
   }
   return validateUiSpec(parsed.data, accessAt, slot).map(({ message, path }) => ({
     message,

@@ -123,7 +123,10 @@ remove or tighten a node or prop, since stored specs carry no version and must k
 A workspace plugin (`ws-` id) is a layer of target `plugin` whose one path is its manifest
 (`plugins/workspace-plugins.ts`), Just me until an admin saves it for everyone; it only adds
 sections, and its panels never call admin, open-world or plugin-changing procedures
-(`frameCallProblem`).
+(`frameCallProblem`), `activity.undo` included. A frame writes or moves the viewer only while
+they use it (`navigator.userActivation` with the iframe focused; focus alone a frame can fake).
+A big schema an agent needs (the spec catalog) rides in one tool's input: `plugins_update` takes
+the manifest as plain JSON the server parses, so the tool list carries it once.
 
 ### Tables and drift
 

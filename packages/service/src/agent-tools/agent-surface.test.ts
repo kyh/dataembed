@@ -364,13 +364,13 @@ describe("the agent surface", () => {
   });
 
   test("tool lists stay within their token budgets", () => {
-    // plugins_create and plugins_update each carry the spec catalog (about 3,900 tokens apiece):
-    // its JSON Schema is what lets a client check a panel before the server diagnoses it.
+    // plugins_create carries the spec catalog (about 3,700 tokens), the one tool that does:
+    // plugins_update takes the same manifest as plain JSON, which the server parses.
     const everything = agentToolsFor(caller("owner", "admin"));
-    assert.ok(tokensOf(everything) <= 34_000, `every tool: ${tokensOf(everything)} tokens`);
+    assert.ok(tokensOf(everything) <= 30_500, `every tool: ${tokensOf(everything)} tokens`);
     const defaults = agentToolsFor(caller("owner", DEFAULT_KEY_SCOPE));
     assert.equal(defaults.length, 42);
-    assert.ok(tokensOf(defaults) <= 22_500, `default key: ${tokensOf(defaults)} tokens`);
+    assert.ok(tokensOf(defaults) <= 19_000, `default key: ${tokensOf(defaults)} tokens`);
   });
 
   test("a caller gets the tools its role and scope reach, and the role first", () => {

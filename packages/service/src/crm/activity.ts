@@ -26,7 +26,9 @@ import {
   ACTIVITY_VALUES_KEPT_DAYS,
   activityBodySchema,
 } from "@repo/contract/activity/activity-schema";
+import type { LayerFields } from "@repo/contract/layer/layer-schema";
 import { canonicalJson } from "@repo/contract/layer/layers";
+import { manifestSummaryOf } from "@repo/contract/plugin/workspace-plugin-schema";
 import { and, desc, eq, inArray, lt, not, or, sql } from "@repo/db";
 import type { SQL } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -275,19 +277,46 @@ const refusalOf = (
 const undoStateOf = (refusal: Refusal | null): UndoState =>
   refusal === null ? { undoable: true } : { reason: refusal.reason, undoable: false };
 
+/** Each path's entry with its manifests summed up (`manifestSummaryOf`). */
+const summarizedManifests = (fields: LayerFields): LayerFields =>
+  Object.fromEntries(
+    Object.entries(fields).map(([path, { base, value }]) => [
+      path,
+      base === undefined
+        ? { value: manifestSummaryOf(value) }
+        : { base: manifestSummaryOf(base), value: manifestSummaryOf(value) },
+    ]),
+  );
+
 /**
- * An entry's body as `workspace` reads it: a deleted view's layers are everyone's and the reader's
- * own, never another person's Just-me settings (its undo reads the stored body).
+ * An entry's body as `workspace` reads it (its undo reads the stored body): a deleted view's
+ * layers are everyone's and the reader's own, never another person's Just-me settings; a workspace
+ * plugin's manifests are summed up, without their panels' bodies.
  */
-const bodyFor = (workspace: WorkspaceContext, body: ActivityBody): ActivityBody =>
-  body.kind === "view_deleted"
-    ? {
+const bodyFor = (workspace: WorkspaceContext, body: ActivityBody): ActivityBody => {
+  switch (body.kind) {
+    case "view_deleted": {
+      return {
         ...body,
         layers: body.layers.filter(
           (layer) => layer.userId === null || layer.userId === workspace.userId,
         ),
-      }
-    : body;
+      };
+    }
+    case "layer_updated": {
+      return body.target.kind === "plugin"
+        ? {
+            ...body,
+            after: summarizedManifests(body.after),
+            before: summarizedManifests(body.before),
+          }
+        : body;
+    }
+    default: {
+      return body;
+    }
+  }
+};
 
 /** Entries as `workspace` reads them, in the order given: who undid each, its view, its undo. */
 const toEntries = async (
