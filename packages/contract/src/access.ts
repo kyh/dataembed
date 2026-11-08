@@ -100,15 +100,22 @@ interface AccessHints {
 
 /** The contract's namespaces: `contract` in `./index` has exactly these. */
 export type Namespace =
+  | "activity"
+  | "agent"
   | "apiKeys"
+  | "approvals"
   | "attributes"
   | "connectedApps"
   | "dataSources"
+  | "jobs"
   | "layouts"
   | "objects"
   | "plugins"
   | "records"
+  | "schema"
+  | "sql"
   | "views"
+  | "waitlist"
   | "workspace";
 
 /**
