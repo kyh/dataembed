@@ -125,4 +125,31 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
       "customers is flagged missing",
     );
   });
+
+  test("a background sync that fails is recorded on the source; one that works clears it", async () => {
+    const sourceRow = async () => {
+      const row = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });
+      assert.ok(row);
+      return row;
+    };
+    const { secrets } = await sourceRow();
+    await db
+      .update(dataSource)
+      .set({ secrets: "no longer opens" })
+      .where(eq(dataSource.id, fixture.dataSourceId));
+    await readAgo(STALE_SYNC_MS + 60_000);
+    await listObjects(fixture.owner.workspace);
+    await until(async () => {
+      const row = await sourceRow();
+      return row.status === "error";
+    }, "the failure is recorded");
+    const failed = await sourceRow();
+    assert.match(failed.lastError ?? "", /stored password/u);
+
+    await db.update(dataSource).set({ secrets }).where(eq(dataSource.id, fixture.dataSourceId));
+    await syncDataSourceRef(fixture.owner.workspace, fixture.dataSourceId);
+    const recovered = await sourceRow();
+    assert.equal(recovered.status, "ok");
+    assert.equal(recovered.lastError, null);
+  });
 });

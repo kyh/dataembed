@@ -40,7 +40,7 @@ import { dataSourceNameTaken, freeName, NAME_INDEXES, violatesIndex } from "./na
 import { applySamplePresets } from "./sample-presets";
 import { canOpenSecrets } from "./source-handles";
 import { evictSource, openSource, sealSecrets, testConnection } from "./sources";
-import { syncDataSource } from "./table-sync";
+import { syncRecorded } from "./table-sync";
 
 /** One sample per workspace: the partial unique index on `data_source.sample_reset_at`. */
 const SAMPLE_INDEX = "data_source_org_sample_idx";
@@ -174,29 +174,19 @@ const insertSource = async (organizationId: string, source: NewSource) => {
 };
 
 /**
- * Reads a source's tables, each one an object (`syncDataSource`). A sync that fails leaves the
- * source connected, with what went wrong as its last error, so the person can sync it again.
+ * Reads a source's tables, each one an object (`syncRecorded`), and answers its row after. A sync
+ * that fails leaves the source connected, with what went wrong as its last error, so the person
+ * can sync it again.
  */
 const browse = async (row: DataSourceRow): Promise<DataSourceRow> => {
   try {
-    await syncDataSource(row);
-    return row;
+    await syncRecorded(row);
   } catch (error) {
-    const failure = toClientError(error);
-    if (!(failure instanceof ORPCError)) {
+    if (!(toClientError(error) instanceof ORPCError)) {
       console.error("[data-sources] reading the tables of a new source", error);
     }
-    const message =
-      failure instanceof ORPCError
-        ? failure.message
-        : "Its tables couldn't be read. Sync it to try again.";
-    const [failed] = await db
-      .update(dataSource)
-      .set({ lastError: message, status: "error" })
-      .where(eq(dataSource.id, row.id))
-      .returning();
-    return failed ?? row;
   }
+  return (await db.query.dataSource.findFirst({ where: { id: row.id } })) ?? row;
 };
 
 /** Connects a database: test, store its settings with its credentials sealed, read its tables. */
@@ -427,9 +417,9 @@ export const testDataSource = async (
   return result;
 };
 
-/** Reads a source's tables again (by id or name): see `syncDataSource`. */
+/** Reads a source's tables again (by id or name), recording how it went: see `syncRecorded`. */
 export const syncDataSourceRef = async (
   workspace: WorkspaceContext,
   ref: string,
 ): Promise<DataSourceSync> =>
-  await syncDataSource(await requireDataSourceRef(db, workspace.organizationId, ref));
+  await syncRecorded(await requireDataSourceRef(db, workspace.organizationId, ref));
