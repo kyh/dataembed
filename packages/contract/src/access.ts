@@ -20,9 +20,6 @@ export const SCOPES = ["read", "write", "admin"] as const;
 export const scopeSchema = z.enum(SCOPES);
 export type Scope = z.infer<typeof scopeSchema>;
 
-/** Whether a string (a stored scope, or one a request names) is a scope. */
-export const isScope = (value: string): value is Scope => scopeSchema.safeParse(value).success;
-
 const SCOPE_RANK: Record<Scope, number> = { admin: 2, read: 0, write: 1 };
 
 /** Whether holding `held` allows what needs `needed`: admin ⊇ write ⊇ read. */
@@ -33,8 +30,8 @@ export const lowerScope = (a: Scope, b: Scope): Scope => (scopeReaches(a, b) ? b
 
 /**
  * The highest of the scopes a credential was granted, or null when none of them is one: stored
- * grants list every level up to theirs (an app asks for each by name), and strings from before
- * the levels parse to nothing.
+ * grants list every level up to theirs (an app asks for each by name), and other strings parse to
+ * nothing.
  */
 export const highestScope = (granted: readonly string[]): Scope | null =>
   SCOPES.findLast((scope) => granted.includes(scope)) ?? null;
@@ -68,7 +65,7 @@ export interface ScopeInfo {
 const SCOPE_INFO: Record<Scope, Omit<ScopeInfo, "id">> = {
   admin: {
     description:
-      "Everything Write allows, plus what owners and admins do: connect and disconnect databases and change their connections and access, delete objects and fields, manage plugins and their secrets, API keys, connected apps and the team, and rename the workspace (an owner's key or app may also delete it). Owners and admins only.",
+      "Everything Write allows, plus what owners and admins do: connect and disconnect databases and change their connections and access, delete objects and fields and change an object's record key, manage plugins and their secrets, API keys, everyone's connected apps and the team, and rename the workspace (an owner's key or app may also delete it). Owners and admins only.",
     label: "Admin",
   },
   read: {
@@ -78,7 +75,7 @@ const SCOPE_INFO: Record<Scope, Omit<ScopeInfo, "id">> = {
   },
   write: {
     description:
-      "Everything Read allows, plus create, change and delete records and comment on them; change objects, fields, views and page layouts; run plugin actions; see and disconnect your own connected apps; leave the workspace.",
+      "Everything Read allows, plus create, change and delete records and comment on them; create and change objects and fields (new tables and columns in the database), views and page layouts; run plugin actions; see and disconnect your own connected apps; leave the workspace.",
     label: "Write",
   },
 };

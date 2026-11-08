@@ -27,7 +27,7 @@ export interface ConnectedApp {
   /** The person the app acts for. */
   personEmail: string;
   personName: string;
-  /** Null for a grant from before the read/write/admin scopes, which can't act. */
+  /** Null when its stored scopes name no level (it can't act). */
   scope: Scope | null;
   /**
    * The domain whose client id metadata document identified the app; null for an app that
@@ -37,7 +37,7 @@ export interface ConnectedApp {
 }
 
 export interface ConnectedApps {
-  /** Newest first: the acting person's own grants, or (owners and admins) everyone's. */
+  /** Newest first: the acting person's own grants, or (with the admin scope) everyone's. */
   apps: ConnectedApp[];
 }
 

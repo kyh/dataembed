@@ -2,7 +2,8 @@
  * The apps connected to a workspace over OAuth: each is one person's grant (`oauth_consent`, whose
  * `reference_id` is the workspace), which the app's tokens act through. Listing and revoking them
  * is the one path (the provider's own consent and client endpoints are disabled):
- * - members see and revoke their own grants; owners and admins everyone's;
+ * - a call sees and revokes its person's own grants; one with the admin scope (so for an owner or
+ *   admin), everyone's;
  * - revoking a grant deletes it with its tokens, and revokes the API keys an agent made through
  *   it (and the keys made with those), in one transaction;
  * - a membership that ends (removal, leaving) revokes the person's grants in that workspace, and a
@@ -25,9 +26,9 @@ import {
 
 import { revokeKeysIssuedThroughGrants } from "../api-keys/api-keys";
 import type { DbExecutor } from "../crm/db-executor";
-import { badRequest, forbidden, notFound } from "../crm/errors";
+import { badRequest, notFound } from "../crm/errors";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { actingPersonId, isWorkspaceAdmin } from "../workspace/workspace-context";
+import { actingPersonId, assertAdmin, hasScope } from "../workspace/workspace-context";
 import { appIdentity } from "./oauth-auth";
 
 /** When the grant's app last got an access token. */
@@ -79,11 +80,11 @@ const listGrants = async (workspace: WorkspaceContext, where: SQL | undefined) =
   });
 };
 
-/** The acting person's connected apps; for an owner or admin, everyone's. */
+/** The acting person's connected apps; with the admin scope, everyone's. */
 export const listConnectedApps = async (workspace: WorkspaceContext): Promise<ConnectedApps> => ({
   apps: await listGrants(
     workspace,
-    isWorkspaceAdmin(workspace) ? undefined : eq(oauthConsent.userId, actingPersonId(workspace)),
+    hasScope(workspace, "admin") ? undefined : eq(oauthConsent.userId, actingPersonId(workspace)),
   ),
 });
 
@@ -142,8 +143,8 @@ const grantIdOf = async (workspace: WorkspaceContext, ref: string) => {
 
 /**
  * Disconnects an app — named by its grant's id, or by its name (`grantIdOf`) — with its tokens
- * and the keys made through it. The acting person's own grant, or anyone's for an owner or
- * admin. Revoking the grant the call comes through ends it too: this call still gets its answer.
+ * and the keys made through it. The acting person's own grant, or anyone's with the admin scope.
+ * Revoking the grant the call comes through ends it too: this call still gets its answer.
  */
 export const revokeConnectedApp = async (
   workspace: WorkspaceContext,
@@ -159,8 +160,8 @@ export const revokeConnectedApp = async (
     if (!grant) {
       throw notFound("No such connected app in this workspace.");
     }
-    if (grant.userId !== actingPersonId(workspace) && !isWorkspaceAdmin(workspace)) {
-      throw forbidden("Only owners and admins disconnect another person's app. Ask one.");
+    if (grant.userId !== actingPersonId(workspace)) {
+      assertAdmin(workspace, "disconnect another person's app");
     }
     await revokeGrants(tx, [grant.id]);
   });

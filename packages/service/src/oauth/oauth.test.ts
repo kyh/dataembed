@@ -60,7 +60,6 @@ import {
   MCP_RESOURCE,
   MCP_RESOURCE_METADATA_URL,
   OAUTH_ISSUER,
-  oauthGrantStillValid,
 } from "./oauth-auth";
 
 /**
@@ -485,7 +484,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       message:
         /^This connection doesn't have the Admin scope \(admin\)\. Reconnect the app and allow it\.$/u,
     });
-    // A grant from before the levels holds nothing the token can act with.
+    // A grant naming no level holds nothing the token can act with.
     await db
       .update(oauthConsent)
       .set({ scopes: ["records:read", "team:manage", "offline_access"] })
@@ -637,9 +636,30 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       asPerson(memberPerson, owner.slug).connectedApps.revoke({ app: mine.id }),
       {
         code: "FORBIDDEN",
-        message: /Only owners and admins/u,
+        message: /Only workspace owners and admins can disconnect another person's app/u,
       },
     );
+    // Seeing and disconnecting everyone's apps is admin work: an owner's write key does only its
+    // own person's.
+    const ownerWrite = await createApiKey(
+      createWorkspaceContext({
+        actor: { id: owner.id, name: "Rosa", type: "user" },
+        organizationId: owner.organizationId,
+        role: "owner",
+        userId: owner.id,
+      }),
+      { name: "Writer", scope: "write" },
+    );
+    const writeKey = asKey(ownerWrite.token);
+    const writeView = await writeKey.connectedApps.list({});
+    assert.deepEqual(
+      writeView.apps.map((app) => app.id),
+      [mine.id],
+    );
+    await assert.rejects(writeKey.connectedApps.revoke({ app: theirs.id }), {
+      code: "FORBIDDEN",
+      message: "This key doesn't have the Admin scope (admin). Create a key with it.",
+    });
     // Both apps registered as "Test MCP client": by name, the owner must say which (its id).
     await assert.rejects(ownerApp.connectedApps.revoke({ app: "test mcp client" }), {
       code: "BAD_REQUEST",
@@ -670,7 +690,6 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       method: "POST",
     });
     assert.equal(refreshed.status, 400);
-    assert.equal(await oauthGrantStillValid(mine.id, owner.organizationId, "read"), false);
   });
 
   test("a grant of another workspace is NOT_FOUND, and stays", async () => {
@@ -684,11 +703,9 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     });
     const bGrants = await grantsOf(b.id);
     assert.equal(bGrants.length, 1);
-    assert.equal(await oauthGrantStillValid(bGrant.id, a.organizationId, "read"), false);
-    assert.equal(await oauthGrantStillValid(bGrant.id, b.organizationId, "read"), true);
   });
 
-  test("narrowing a grant revokes the keys made through it that hold more, and ends its runs that do", async () => {
+  test("narrowing a grant revokes the keys made through it that hold more", async () => {
     const owner = await person("Nia");
     const wide = await connectApp(owner, {
       organizationId: owner.organizationId,
@@ -701,9 +718,6 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       scope: "admin",
     });
     const reader = await app.apiKeys.create({ name: "Reader child", scope: "read" });
-    const [grant] = await grantsOf(owner.id);
-    assert.ok(grant);
-    assert.equal(await oauthGrantStillValid(grant.id, owner.organizationId, "admin"), true);
 
     // A call authenticated before the narrowing, making a key after it.
     const authenticatedBefore = routerClientFor({
@@ -721,9 +735,8 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     assert.equal(await isRevoked(admin.apiKey.id), true);
     assert.equal(await isRevoked(adminGrandchild.apiKey.id), true);
     assert.equal(await isRevoked(reader.apiKey.id), false);
-    // Work started with a scope the grant no longer holds stops; within it, it goes on.
-    assert.equal(await oauthGrantStillValid(grant.id, owner.organizationId, "admin"), false);
-    assert.equal(await oauthGrantStillValid(grant.id, owner.organizationId, "write"), true);
+    const narrowed = await grantOf(wide.access_token);
+    assert.equal(narrowed.scope, "write");
     // A key is checked against the grant as it is when stored, not when the call came in.
     await assert.rejects(authenticatedBefore.apiKeys.create({ name: "Late", scope: "admin" }), {
       code: "FORBIDDEN",

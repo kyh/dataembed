@@ -101,20 +101,6 @@ export const actingPersonId = (workspace: WorkspaceContext): string => {
 export const hasScope = (holder: Pick<WorkspaceContext, "scope">, needed: Scope) =>
   scopeReaches(holder.scope, needed);
 
-/** Whether the acted-for person is an owner or an admin of the workspace now. */
-export const isWorkspaceAdmin = (workspace: WorkspaceContext) =>
-  workspace.role !== null && roleReaches(workspace.role, "admin");
-
-/**
- * Throws FORBIDDEN unless the acted-for person is an owner or admin now: for the checks that
- * depend on the input (an object's key), on top of what each procedure's access requires.
- */
-export const assertAdmin = (workspace: WorkspaceContext, action: string) => {
-  if (!isWorkspaceAdmin(workspace)) {
-    throw forbidden(`Only workspace owners and admins can ${action}. Ask an owner or admin.`);
-  }
-};
-
 /**
  * How a credential gets a scope it lacks. When the acted-for person's role doesn't reach it, no
  * credential of theirs can hold it. Otherwise a key: a new one; a connected app: its person
@@ -172,5 +158,20 @@ export const scopeRefusal = (workspace: Pick<WorkspaceContext, "actor" | "role">
     default: {
       throw workspace.actor.type satisfies never;
     }
+  }
+};
+
+/**
+ * Throws FORBIDDEN unless the call holds the admin scope (so acts for an owner or admin now): for
+ * the checks that depend on the input (an object's key, another person's app), on top of what
+ * each procedure's access requires. Role goes before scope, as in `accessRefusal`, so a member
+ * hears the real blocker.
+ */
+export const assertAdmin = (workspace: WorkspaceContext, action: string) => {
+  if (!scopeReaches(roleCeiling(workspace.role), "admin")) {
+    throw forbidden(`Only workspace owners and admins can ${action}. Ask an owner or admin.`);
+  }
+  if (!hasScope(workspace, "admin")) {
+    throw forbidden(scopeRefusal(workspace, "admin"));
   }
 };

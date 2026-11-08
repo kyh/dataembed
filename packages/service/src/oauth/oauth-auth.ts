@@ -14,11 +14,10 @@
 import { createHash } from "node:crypto";
 
 import type { Scope } from "@repo/contract/access";
-import { highestScope, scopeReaches, SCOPES } from "@repo/contract/access";
+import { highestScope, SCOPES } from "@repo/contract/access";
 import type { AppIdentity } from "@repo/contract/oauth/connected-apps-schema";
 import { displayName, hasVisibleText } from "@repo/contract/workspace/display-name";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
-import type { SQL } from "@repo/db";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import {
@@ -177,19 +176,6 @@ const findToken = async (stored: string) => {
   return row;
 };
 
-/** The grant matching `where`. */
-const findGrant = async (where: SQL | undefined) => {
-  const [row] = await db
-    .select(grantColumns)
-    .from(oauthConsent)
-    .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
-    .leftJoin(member, grantorMembership)
-    .leftJoin(user, eq(user.id, oauthConsent.userId))
-    .where(where)
-    .limit(1);
-  return row;
-};
-
 type GrantRow = Omit<NonNullable<Awaited<ReturnType<typeof findToken>>>, "token">;
 
 type GrantStanding =
@@ -281,27 +267,4 @@ export const authenticateOAuthToken = async (token: string): Promise<OAuthAuthRe
     },
     ok: true,
   };
-};
-
-/**
- * Whether the grant `consentId` may still act in `organizationId` with `scope`, by the rules a
- * presented token is held to (for work an app started earlier): the grant stands and still
- * reaches it (a consent may have narrowed it since).
- */
-export const oauthGrantStillValid = async (
-  consentId: string,
-  organizationId: string,
-  scope: Scope,
-) => {
-  const standing = standingOf(
-    await findGrant(
-      and(eq(oauthConsent.id, consentId), eq(oauthConsent.referenceId, organizationId)),
-    ),
-    new Date(),
-  );
-  if (!standing.ok) {
-    return false;
-  }
-  const granted = highestScope(standing.scopes);
-  return granted !== null && scopeReaches(granted, scope);
 };

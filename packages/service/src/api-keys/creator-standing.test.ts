@@ -3,6 +3,7 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
+import type { Scope } from "@repo/contract/access";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { apiKey } from "@repo/db/drizzle-schema";
@@ -66,17 +67,14 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
   };
 
   /** A key Bob creates while an admin. */
-  const bobsKey = async (name: string) => {
+  const bobsKey = async (name: string, scope: Scope = "admin") => {
     const bobAdmin = createWorkspaceContext({
       actor: { id: bob.id, name: "Bob", type: "user" },
       organizationId,
       role: "admin",
       userId: bob.id,
     });
-    return await createApiKey(bobAdmin, {
-      name,
-      scope: "write",
-    });
+    return await createApiKey(bobAdmin, { name, scope });
   };
 
   before(async () => {
@@ -96,6 +94,13 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
     const { apiKey: created, token } = await bobsKey("Bob's schema key");
     const asAdmin = await resolved(token);
     assert.equal(asAdmin.role, "admin");
+    // An admin's write key does no admin work, the input-dependent kind included.
+    const writeKey = await bobsKey("Bob's write key", "write");
+    const writer = await clientOf(writeKey.token);
+    await assert.rejects(writer.objects.update({ object: "companies", primaryKey: ["name"] }), {
+      code: "FORBIDDEN",
+      message: "This key doesn't have the Admin scope (admin). Create a key with it.",
+    });
 
     await asPerson(owner, owner.slug).workspace.updateMemberRole({
       email: bob.email,

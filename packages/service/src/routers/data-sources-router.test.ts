@@ -217,14 +217,15 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
     );
     const unchanged = await owner.dataSources.get({ dataSource: fixture.dataSourceId });
     assert.equal(unchanged.dataSource.name, stored.dataSource.name);
-    // `update` doesn't take the access mode: raising it is a credential change.
+    // `update` doesn't take the access mode: changing it is a credential change.
+    assert.equal(stored.dataSource.accessMode, "read_write");
     await owner.dataSources.update({
       // @ts-expect-error -- not an `update` field: dropped, as any unknown field is.
-      accessMode: "read_write",
+      accessMode: "read_only",
       dataSource: fixture.dataSourceId,
     });
     const kept = await owner.dataSources.get({ dataSource: fixture.dataSourceId });
-    assert.equal(kept.dataSource.accessMode, stored.dataSource.accessMode);
+    assert.equal(kept.dataSource.accessMode, "read_write");
     // All of it in one save.
     const { dataSource } = await owner.dataSources.updateConnection({
       ...input,

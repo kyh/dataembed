@@ -16,7 +16,7 @@ export const connectedAppsContract = {
     .meta(
       openapi({
         description:
-          "The apps connected to this workspace over OAuth (MCP clients such as Claude, ChatGPT or Cursor): each app, whether its identity was verified, the person it acts for, the scope they allowed, when it was connected and when it last got a token. Members see their own; owners and admins see everyone's.",
+          "The apps connected to this workspace over OAuth (MCP clients such as Claude, ChatGPT or Cursor): each app, whether its identity was verified, the person it acts for, the scope they allowed, when it was connected and when it last got a token. With the admin scope (owners and admins), everyone's; otherwise only your own.",
         summary: "List connected apps",
       }),
       access({
@@ -33,7 +33,7 @@ export const connectedAppsContract = {
     .meta(
       openapi({
         description:
-          "Disconnects an app, named by its name as connected_apps_list shows it: its tokens and the API keys it made stop working at once. Your own, or anyone's for an owner or admin. Disconnecting the app this call comes through ends it too.",
+          "Disconnects an app, named by its name as connected_apps_list shows it: its tokens and the API keys it made stop working at once. Your own, or anyone's with the admin scope. Disconnecting the app this call comes through ends it too.",
         summary: "Disconnect an app",
       }),
       access({
