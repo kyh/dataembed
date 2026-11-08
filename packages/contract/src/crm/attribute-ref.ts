@@ -114,7 +114,10 @@ export type RefResolution<T extends RefAttribute> =
     };
 
 /** The attribute a reference names: by id, then slug, then label (case-insensitive). */
-const findRef = <T extends RefAttribute>(attributes: readonly T[], ref: string): T | null => {
+export const findRef = <T extends RefAttribute>(
+  attributes: readonly T[],
+  ref: string,
+): T | null => {
   const name = ref.trim();
   const key = nameKey(name);
   return (

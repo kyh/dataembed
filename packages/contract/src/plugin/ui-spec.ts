@@ -188,12 +188,7 @@ export const uiNodeSchema = z.discriminatedUnion("type", [
       get children() {
         return z.array(uiNodeSchema).min(1).max(UI_SPEC_LIMITS.children);
       },
-      columns: z
-        .number()
-        .int()
-        .min(1)
-        .max(4)
-        .describe("On a wide panel; one column on a narrow one"),
+      columns: z.literal([1, 2, 3, 4]).describe("On a wide panel; one on a narrow one"),
       type: z.literal("grid"),
     })
     .describe("Its children in equal columns"),
