@@ -92,7 +92,8 @@ const SLOT_OF = { home: "home.main", shell: "shell.sidebar" } as const;
 /**
  * A server holding every write until the test answers it, the way `layouts.update` answers: with
  * the home layout as `answer(layout)` says. A read of a layout (each write invalidates them)
- * answers at once, with the last layout a write answered for its surface.
+ * answers at once, with the last layout a write answered for its surface; a read of the activity
+ * (the toolbar's Undo) with none.
  */
 const holdCalls = async (t: TestContext) => {
   const waiting: { ops: unknown[]; response: ServerResponse }[] = [];
@@ -108,6 +109,11 @@ const holdCalls = async (t: TestContext) => {
         const layout = stored.get(surface) ?? layoutOf(surface, SLOT_OF[surface]);
         response.writeHead(200, { "content-type": "application/json" });
         response.end(JSON.stringify({ json: { layout }, meta: [] }));
+        return;
+      }
+      if (request.url?.endsWith("/activity/list") === true) {
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify({ json: { entries: [], nextCursor: null }, meta: [] }));
         return;
       }
       waiting.push({ ops: callSchema.parse(JSON.parse(body)).json.ops, response });

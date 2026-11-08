@@ -11,8 +11,8 @@ import {
   useState,
 } from "react";
 import type { ReactNode } from "react";
-import { ChevronDownIcon, UsersIcon } from "lucide-react";
-import { useMutation, useMutationState, useSuspenseQuery } from "@tanstack/react-query";
+import { ChevronDownIcon, Undo2Icon, UsersIcon } from "lucide-react";
+import { useMutation, useMutationState, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 import {
@@ -22,12 +22,14 @@ import {
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
 
+import type { ActivityEntry } from "@repo/contract/activity/activity-schema";
 import type { Audience } from "@repo/contract/layer/layer-schema";
 import type { Layout, LayoutOp, LayoutTarget } from "@repo/contract/layout/layout-schema";
 import { updateLayoutInput } from "@repo/contract/layout/layout-schema";
 import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
 import { SLOTS } from "@repo/contract/plugin/slots";
 import { useMayCall } from "@repo/plugin-sdk/app";
+import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
@@ -64,10 +66,16 @@ export interface LayoutEditor {
   moveFocus: MoveFocus;
   /** Why the changes on their way can't be shown (they no longer apply to the stored layout). */
   previewError: string | null;
-  /** Resets a whole layer at once (the toolbar's Reset menu, the Customized chip). */
-  reset: (audience: Audience) => void;
-  /** Makes the viewer's own changes to the page everyone's (owners and admins). */
-  saveForEveryone: () => void;
+  /**
+   * Resets a whole layer (the toolbar's Reset menu, the Customized chip), or one section of
+   * everyone's (its frame's menu). Its toast offers the undo.
+   */
+  reset: (audience: Audience, sectionId?: string) => void;
+  /**
+   * Makes the viewer's own changes to the page, or to one section, everyone's (owners and admins).
+   * Its toast offers the undo.
+   */
+  saveForEveryone: (sectionId?: string) => void;
   /** A change for everyone is on its way. */
   sharing: boolean;
   stored: Layout;
@@ -177,6 +185,7 @@ export const useLayoutEditor = (
 ): LayoutEditor => {
   const stored = useSurfaceLayout(target);
   const workspace = useWorkspaceSlug();
+  const offerUndo = useUndo();
   const scope = { id: `layout:${target.surface}:${target.object ?? ""}` };
   const change = useMutation(orpc.layouts.update.mutationOptions({ scope }));
   const forEveryone = useMutation(orpc.layouts.saveForEveryone.mutationOptions({ scope }));
@@ -238,15 +247,26 @@ export const useLayoutEditor = (
     leave: () => dispatch({ type: "stop" }),
     moveFocus,
     previewError: preview.ok ? null : preview.error,
-    reset: (audience) => {
-      const ops: LayoutOp[] = [{ op: "reset" }];
+    reset: (audience, sectionId) => {
+      const ops: LayoutOp[] = [
+        sectionId === undefined ? { op: "reset" } : { id: sectionId, op: "reset" },
+      ];
+      const offer = ({ activityIds }: { activityIds: string[] }) =>
+        offerUndo(
+          sectionId === undefined ? "Layout reset" : `${titleIn(layout)(sectionId)} reset`,
+          activityIds,
+        );
       if (audience === "me") {
-        change.mutate({ ...target, ops, workspace });
+        change.mutate({ ...target, ops, workspace }, { onSuccess: offer });
       } else {
-        forEveryone.mutate({ ...target, ops, workspace });
+        forEveryone.mutate({ ...target, ops, workspace }, { onSuccess: offer });
       }
     },
-    saveForEveryone: () => forEveryone.mutate({ ...target, promote: true, workspace }),
+    saveForEveryone: (sectionId) =>
+      forEveryone.mutate(
+        { ...target, promote: sectionId === undefined ? true : [sectionId], workspace },
+        { onSuccess: ({ activityIds }) => offerUndo("Saved for everyone", activityIds) },
+      ),
     sharing: forEveryone.isPending,
     stored,
     target,
@@ -344,6 +364,47 @@ const ResetMenu = () => {
   );
 };
 
+/** Whether an entry is a change of the viewer's own to this page's layout, theirs to undo now. */
+const isMyUndoableChange = (entry: ActivityEntry, layout: Layout) =>
+  entry.kind === "layer_updated" &&
+  entry.audience === "me" &&
+  entry.target.kind === layout.surface &&
+  (entry.target.kind !== "record" || entry.target.objectId === layout.object?.id) &&
+  entry.revertsId === null &&
+  entry.undo.undoable;
+
+/**
+ * Undoes the viewer's latest change to the page (`activity.undo`). An undo's own entry is passed
+ * over, so pressing it again goes further back.
+ */
+const UndoButton = () => {
+  const { layout } = useLayoutEditorContext();
+  const workspace = useWorkspaceSlug();
+  const { data } = useQuery(
+    orpc.activity.list.queryOptions({
+      input: { kinds: ["layer_updated"], limit: 50, object: layout.object?.id, workspace },
+    }),
+  );
+  const latest = data?.entries.find((entry) => isMyUndoableChange(entry, layout));
+  const undo = useMutation(orpc.activity.undo.mutationOptions());
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      disabled={!latest}
+      loading={undo.isPending}
+      onClick={() => {
+        if (latest) {
+          undo.mutate({ activityIds: [latest.id], workspace });
+        }
+      }}
+    >
+      <Undo2Icon />
+      Undo
+    </Button>
+  );
+};
+
 const SaveForEveryoneButton = () => {
   const { layout, saveForEveryone, sharing } = useLayoutEditorContext();
   const mayShare = useMayCall(["layouts", "saveForEveryone"]);
@@ -356,7 +417,7 @@ const SaveForEveryoneButton = () => {
       size="sm"
       disabled={!layout.layers.me.customized}
       loading={sharing}
-      onClick={saveForEveryone}
+      onClick={() => saveForEveryone()}
     >
       <UsersIcon />
       Save for everyone
@@ -386,6 +447,7 @@ export const LayoutEditorToolbar = () => {
     >
       {editable ? (
         <>
+          <UndoButton />
           <ResetMenu />
           {previewError ? (
             <output className="block text-sm text-destructive">{previewError}</output>
