@@ -170,7 +170,7 @@ describe("the agent surface", () => {
       assert.ok(excluded.has(path), path);
     }
     assert.equal(excluded.size, 5);
-    assert.equal(AGENT_TOOLS.length, 59);
+    assert.equal(AGENT_TOOLS.length, 60);
     for (const operation of excludedOperations()) {
       assert.equal(operation.access.callers, "people", operation.path.join("."));
     }
@@ -327,6 +327,8 @@ describe("the agent surface", () => {
     assert.deepEqual(limitOf("records_list"), { default: 20, maximum: 50 });
     // The app's timeline reads 100 at once; so may an agent.
     assert.deepEqual(limitOf("records_events"), { default: 20, maximum: 100 });
+    // A query's rows are cut to fit as they're presented, so its limit is the API's own.
+    assert.deepEqual(limitOf("sql_query"), { default: 50, maximum: 1000 });
   });
 
   test("every tool name the instructions and docs mention exists", () => {
@@ -351,7 +353,7 @@ describe("the agent surface", () => {
     const everything = agentToolsFor(caller("owner", "admin"));
     assert.ok(tokensOf(everything) <= 23_000, `every tool: ${tokensOf(everything)} tokens`);
     const defaults = agentToolsFor(caller("owner", DEFAULT_KEY_SCOPE));
-    assert.equal(defaults.length, 32);
+    assert.equal(defaults.length, 33);
     assert.ok(tokensOf(defaults) <= 15_500, `default key: ${tokensOf(defaults)} tokens`);
   });
 
@@ -367,7 +369,7 @@ describe("the agent surface", () => {
     assert.ok(owner.has("workspace_delete"));
     assert.equal(owner.size, AGENT_TOOLS.length);
     assert.equal(admin.size, AGENT_TOOLS.length - 1);
-    assert.equal(member.size, 32);
+    assert.equal(member.size, 33);
     assert.ok(member.has("connected_apps_list") && member.has("connected_apps_revoke"));
     // A member's key holding admin lists no more than their ceiling, write, reaches.
     assert.deepEqual(member, toolNames("member", "write"));

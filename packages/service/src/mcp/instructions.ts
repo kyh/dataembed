@@ -22,6 +22,7 @@ export const MCP_INSTRUCTIONS = [
   "Name objects and attributes by the slugs it lists (ids and attribute labels work too). Find a record by its label with records_search; list with a precise records_list filter rather than paging through everything.",
   "Lists, activity and write results shorten long values and name each in truncated with its full length. Never write a shortened value back: read the record whole with records_get first, or the rest is lost.",
   "In records_events, an edit's change marked setAgain set a value the field already held.",
+  "For counts, sums, joins and anything a filter can't say, sql_query runs one read-only statement (SELECT, WITH…) against a data source: each object is a table of its data source, its columns the attributes' columns.",
   `Dates are calendar days. ${RELATIVE_DATE_HELP}`,
   "Scopes are read, write and admin, each including the one before; every tool's description ends with the scope it needs.",
   "Writes are recorded under this credential's name in each record's activity. Deletes can't be undone: confirm with the user first. A write that fails saying the change may have been saved: read the records before writing again.",
