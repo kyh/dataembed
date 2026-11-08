@@ -4,7 +4,11 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createRoot } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { SIGN_UP_NOT_APPROVED } from "@repo/contract/waitlist/waitlist-schema";
 
+import { authErrorCodeOf } from "./auth-error";
 import { AuthForm } from "./auth-form";
 
 const formHtml = (type: "login" | "register") =>
@@ -20,6 +24,11 @@ const inputsOf = (type: "login" | "register") => {
     input.required,
   ]);
 };
+
+/** The waitlist form inside a notice joins through oRPC, so it needs the app's query client. */
+const withQueries = (ui: ReactNode) => (
+  <QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>
+);
 
 /** Types `value` as a person would: React reads it through the input's own value setter. */
 const typeInto = (input: HTMLInputElement, value: string) => {
@@ -85,5 +94,41 @@ describe("AuthForm", () => {
     });
     assert.match(describing(password) ?? "", /Password must be at least/u);
     assert.doesNotMatch(container.textContent, /At least \d+ characters\./u);
+  });
+
+  test("a sign-up the gate refused, sent back with ?error=, offers the waitlist", () => {
+    const html = renderToStaticMarkup(
+      withQueries(
+        <AuthForm
+          type="register"
+          githubEnabled
+          nextPath="/workspaces"
+          errorCode={SIGN_UP_NOT_APPROVED}
+        />,
+      ),
+    );
+    assert.match(html, /role="alert"/u);
+    assert.match(html, /invite-only for now, and that address isn&#x27;t let in yet/u);
+    assert.match(html, />Join the waitlist</u);
+  });
+
+  test("any other code says the sign-in didn't finish, and offers no waitlist", () => {
+    const html = renderToStaticMarkup(
+      <AuthForm type="register" githubEnabled nextPath="/workspaces" errorCode="state_mismatch" />,
+    );
+    assert.match(html, /That sign-in didn&#x27;t finish \(state_mismatch\)/u);
+    assert.doesNotMatch(html, /Join the waitlist/u);
+    assert.doesNotMatch(formHtml("register"), /role="alert"/u);
+  });
+});
+
+describe("authErrorCodeOf", () => {
+  test("passes a code's shape, the first of several, and nothing else", () => {
+    assert.equal(authErrorCodeOf(SIGN_UP_NOT_APPROVED), SIGN_UP_NOT_APPROVED);
+    assert.equal(authErrorCodeOf(["state_mismatch", "other"]), "state_mismatch");
+    assert.equal(authErrorCodeOf([]), null);
+    assert.equal(authErrorCodeOf(""), null);
+    assert.equal(authErrorCodeOf("<b>you've been hacked</b>"), null);
+    assert.equal(authErrorCodeOf("x".repeat(65)), null);
   });
 });

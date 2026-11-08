@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { SIGN_UP_GATE } from "@repo/service/auth/sign-up-gate";
 import { buttonVariants } from "@repo/ui/components/button";
 
 import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
+import { WaitlistForm } from "@/components/waitlist/waitlist-form";
 
 import { Cross } from "./cross";
 import { ProductPreview } from "./product-preview";
@@ -45,16 +47,32 @@ export const Hero = () => (
           columns show their sources, the copilot asks before it writes — or bring your own agent
           over MCP. Features ship as plugins on the same API.
         </Text>
-        <div className="mt-8 flex w-full flex-wrap items-center justify-center gap-2">
-          <SessionCta
-            variant="alternative"
-            signedIn={{ href: APP_ENTRY_PATH, label: "Open your workspace" }}
-            signedOut={{ href: "/auth/register", label: "Get started" }}
-          />
-          <Link href="/docs" className={buttonVariants({ variant: "muted" })}>
-            Read the docs
-          </Link>
-        </div>
+        {SIGN_UP_GATE.kind === "invite-only" ? (
+          <div className="mx-auto mt-8 flex max-w-md flex-col items-center gap-3">
+            <WaitlistForm variant="alternative" className="w-full text-left" />
+            <Text tag="p" variant="textSM" className="text-base-500">
+              Invite-only for now. Invited, or let in?{" "}
+              <Link href="/auth/register" className="text-base-300 underline">
+                Create your account
+              </Link>
+              {" · "}
+              <Link href="/docs" className="text-base-300 underline">
+                Read the docs
+              </Link>
+            </Text>
+          </div>
+        ) : (
+          <div className="mt-8 flex w-full flex-wrap items-center justify-center gap-2">
+            <SessionCta
+              variant="alternative"
+              signedIn={{ href: APP_ENTRY_PATH, label: "Open your workspace" }}
+              signedOut={{ href: "/auth/register", label: "Get started" }}
+            />
+            <Link href="/docs" className={buttonVariants({ variant: "muted" })}>
+              Read the docs
+            </Link>
+          </div>
+        )}
       </div>
       <div className="relative mt-14">
         <ProductPreview />

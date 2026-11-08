@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { githubSignInEnabled } from "@repo/service/auth/auth";
 
+import { authErrorCodeOf } from "./auth-error";
 import { AuthForm } from "./auth-form";
 import type { PageSearchParams } from "./next-path";
 import { authPageHref, oauthQueryOf, safeNextPath } from "./next-path";
@@ -13,15 +14,22 @@ interface AuthPageProps {
 type AuthFormType = "login" | "register";
 
 const Form = async ({ searchParams, type }: AuthPageProps & { type: AuthFormType }) => {
-  const { next } = await searchParams;
-  return <AuthForm type={type} githubEnabled={githubSignInEnabled} nextPath={safeNextPath(next)} />;
+  const { error, next } = await searchParams;
+  return (
+    <AuthForm
+      type={type}
+      githubEnabled={githubSignInEnabled}
+      nextPath={safeNextPath(next)}
+      errorCode={authErrorCodeOf(error)}
+    />
+  );
 };
 
 /**
- * The login or register form. `?next=` is read on the server rather than with useSearchParams in
- * the form, so the whole form, "Continue with GitHub" included, arrives in one piece. It is URL
- * data, so the form streams in behind Suspense while the heading and links stay in the
- * prerendered shell.
+ * The login or register form. `?next=` (and `?error=`, a sign-in better-auth sent back) is read on
+ * the server rather than with useSearchParams in the form, so the whole form, "Continue with
+ * GitHub" included, arrives in one piece. It is URL data, so the form streams in behind Suspense
+ * while the heading and links stay in the prerendered shell.
  */
 export const AuthFormSlot = ({ searchParams, type }: AuthPageProps & { type: AuthFormType }) => (
   <Suspense fallback={<div className="min-h-64" />}>
