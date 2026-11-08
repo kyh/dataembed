@@ -142,7 +142,8 @@ email without it; development logs the link). Optional: `ANTHROPIC_API_KEY` /
 `ANTHROPIC_AGENT_ID` / `ANTHROPIC_ENVIRONMENT_ID` (the Managed Agents agent; without them AI is
 off), `ANTHROPIC_WEBHOOK_SIGNING_KEY` and `AGENT_MCP_ORIGIN` (agent session webhooks, and where
 sessions reach `/api/mcp`), `CRON_SECRET` (the bearer the cron routes require), `OPERATOR_EMAILS`
-(who lets people in from the waitlist; sign-up is invite-only while any is set),
+(who lets people in from the waitlist; sign-up is invite-only while any is set, and on Vercel
+while none is, so only invitations get in; open locally when unset),
 `SAMPLE_DATABASE_URL` / `SAMPLE_DATABASE_CA` (the sample database server; local only for now),
 `DATA_SOURCE_ALLOW_PRIVATE_HOSTS` (dev only; data sources only, never page fetches), `GITHUB_*` for
 GitHub sign-in. Crons are declared in `apps/web/vercel.json` (the Vercel project's root directory

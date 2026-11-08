@@ -136,7 +136,8 @@ const envSchema = z.object({
   GITHUB_CLIENT_SECRET: z.string().default(""),
 
   // The operators: who may let people in from the waitlist (once their email is verified),
-  // comma-separated. Sign-up is invite-only while any is set.
+  // comma-separated. Sign-up is invite-only while any is set, and on Vercel while none is (no one
+  // can approve, so only invitations get in); unset elsewhere (local), sign-up is open.
   OPERATOR_EMAILS: emailSet,
 
   RESEND_API_KEY: z.string().optional(),
