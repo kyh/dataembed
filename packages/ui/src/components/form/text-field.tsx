@@ -47,8 +47,10 @@ export const TextField = ({
   // Not the field's name: two forms on one page may share one.
   const id = useId();
   const descriptionId = `${id}-description`;
+  const errorId = `${id}-error`;
   const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
   const showsDescription = description !== undefined && !isInvalid;
+  const hintId = showsDescription ? descriptionId : undefined;
 
   return (
     <Field data-invalid={isInvalid} className={cn("gap-1", className)}>
@@ -62,13 +64,13 @@ export const TextField = ({
           value={field.state.value}
           onBlur={field.handleBlur}
           onChange={(event) => field.handleChange(event.target.value)}
-          aria-describedby={showsDescription ? descriptionId : undefined}
+          aria-describedby={isInvalid ? errorId : hintId}
           aria-invalid={isInvalid}
           {...inputProps}
         />
       </FieldContent>
       {showsDescription && <FieldDescription id={descriptionId}>{description}</FieldDescription>}
-      {isInvalid && <FieldError errors={toFieldErrors(field.state.meta.errors)} />}
+      {isInvalid && <FieldError id={errorId} errors={toFieldErrors(field.state.meta.errors)} />}
     </Field>
   );
 };

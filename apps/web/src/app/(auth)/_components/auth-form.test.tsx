@@ -62,23 +62,28 @@ describe("AuthForm", () => {
     const email = container.querySelector('input[name="email"]');
     const password = container.querySelector('input[name="password"]');
     assert.ok(email instanceof HTMLInputElement && password instanceof HTMLInputElement);
-    const hint = password.getAttribute("aria-describedby");
-    assert.ok(hint);
-    assert.match(container.querySelector(`[id="${hint}"]`)?.textContent ?? "", /At least/u);
+    /** The text of what `input` is described by: what a screen reader reads on focusing it. */
+    const describing = (input: HTMLInputElement) => {
+      const describedBy = input.getAttribute("aria-describedby");
+      return describedBy === null
+        ? null
+        : (container.querySelector(`[id="${describedBy}"]`)?.textContent ?? null);
+    };
+    assert.match(describing(password) ?? "", /At least/u);
+    assert.equal(describing(email), null);
 
     await settled(() => {
       typeInto(email, "not an email");
       email.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
     });
     assert.equal(email.getAttribute("aria-invalid"), "true");
-    assert.match(container.textContent, /Invalid email address/u);
+    assert.match(describing(email) ?? "", /Invalid email address/u);
 
     await settled(() => {
       typeInto(password, "short");
       password.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
     });
-    assert.match(container.textContent, /Password must be at least/u);
+    assert.match(describing(password) ?? "", /Password must be at least/u);
     assert.doesNotMatch(container.textContent, /At least \d+ characters\./u);
-    assert.equal(password.getAttribute("aria-describedby"), null);
   });
 });
