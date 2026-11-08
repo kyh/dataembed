@@ -4,17 +4,21 @@
  * tombstoned first (`deleted_at`), so its token is refused and it leaves every list at once, then
  * its platform half (the session, with its history and sandbox, and its vault) is deleted after
  * the response, and then its row. A purge that fails keeps the tombstone, and the agent cron
- * retries it. A job that ended is released instead: its platform half goes, its row stays with its
- * outcome and progress.
+ * retries it. A deleted workspace's sessions are retired the same way, but purged while its delete
+ * waits, which is refused while any is left: their rows go with the workspace. A job that ended is
+ * released instead: its platform half goes, its row stays with its outcome and progress.
  */
 import { setTimeout as sleep } from "node:timers/promises";
 
 import type { SQL } from "@repo/db";
-import { and, eq, isNull } from "@repo/db";
+import { and, eq, isNotNull, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSession } from "@repo/db/drizzle-schema";
+import { mapWithConcurrency } from "@repo/plugin-sdk/util";
+import { ORPCError } from "@orpc/server";
 
 import type { DbExecutor } from "../crm/db-executor";
+import { DeadlineError, withDeadline } from "../deadline";
 import type { AgentPlatform } from "./platform";
 import type { AgentRuntime } from "./runtime";
 
@@ -48,7 +52,7 @@ const deleteOnceStopped = async (platform: AgentPlatform, sessionId: string) => 
 };
 
 /** A session's platform half: what deleting it on the platform takes. */
-export interface PlatformHalf {
+interface PlatformHalf {
   anthropicSessionId: string | null;
   vaultId: string | null;
 }
@@ -153,38 +157,79 @@ export const retireSession = async (runtime: AgentRuntime | null, agentSessionId
   return retired;
 };
 
+/** Retired sessions purged at once while a workspace delete waits on them. */
+const WORKSPACE_PURGE_CONCURRENCY = 8;
+/** How long a workspace delete waits on its sessions' purge before it is refused. */
+const WORKSPACE_PURGE_MS = 30_000;
+
 /**
- * The platform halves of a workspace's sessions, read before the workspace is deleted: its rows
- * go with it, so no tombstone is left to retry from.
+ * Purges a workspace's retired sessions while its delete waits (at most `WORKSPACE_PURGE_MS`), a
+ * few at a time: its rows would go with the workspace, leaving nothing to retry a purge from. A
+ * purge that fails, or is still at work then, is logged and left to the agent cron. With AI off
+ * here, none can run.
  */
-export const platformHalvesOf = async (executor: DbExecutor, organizationId: string) => {
-  const rows = await executor
-    .select({ anthropicSessionId: agentSession.anthropicSessionId, vaultId: agentSession.vaultId })
+export const purgeWorkspaceSessions = async (
+  runtime: AgentRuntime | null,
+  organizationId: string,
+) => {
+  if (runtime === null) {
+    return;
+  }
+  const rows = await db
+    .select({ id: agentSession.id })
     .from(agentSession)
-    .where(eq(agentSession.organizationId, organizationId));
-  return rows.filter((half) => half.anthropicSessionId !== null || half.vaultId !== null);
+    .where(and(eq(agentSession.organizationId, organizationId), isNotNull(agentSession.deletedAt)));
+  const purges = mapWithConcurrency(rows, WORKSPACE_PURGE_CONCURRENCY, async ({ id }) => {
+    try {
+      await purgeAgentSession(runtime.platform, id);
+    } catch (error) {
+      console.error(
+        `[agent] couldn't delete agent session ${id}; the agent cron retries it`,
+        error,
+      );
+    }
+  });
+  try {
+    await withDeadline(purges, WORKSPACE_PURGE_MS);
+  } catch (error) {
+    if (!(error instanceof DeadlineError)) {
+      throw error;
+    }
+    console.warn(
+      `[agent] deleting the agent sessions of workspace ${organizationId} took too long`,
+    );
+  }
 };
 
 /**
- * Deletes the platform halves of sessions whose rows are gone, after the response. Best effort: a
- * failure is logged, and nothing is left to retry it from.
+ * Refuses deleting a workspace while any of its sessions is left (a purge failed, or one started
+ * since they were retired): the delete would take its row, and with it the only way to retry its
+ * platform half's delete. With AI off here nothing can delete them, so they are logged and the
+ * delete goes on.
  */
-export const purgePlatformHalves = (
+export const assertWorkspaceSessionsGone = async (
+  executor: DbExecutor,
   runtime: AgentRuntime | null,
-  halves: readonly PlatformHalf[],
+  organizationId: string,
 ) => {
-  if (runtime === null) {
-    if (halves.length > 0) {
-      console.error(
-        `[agent] ${halves.length} sessions of a deleted workspace stay on the platform: AI is off here`,
-      );
-    }
+  const left = await executor
+    .select({ anthropicSessionId: agentSession.anthropicSessionId, vaultId: agentSession.vaultId })
+    .from(agentSession)
+    .where(eq(agentSession.organizationId, organizationId));
+  if (left.length === 0) {
     return;
   }
-  for (const half of halves) {
-    runtime.background(
-      () => deletePlatformHalf(runtime.platform, half),
-      `delete the agent session ${half.anthropicSessionId ?? half.vaultId ?? ""} of a deleted workspace`,
+  if (runtime !== null) {
+    throw new ORPCError("SERVICE_UNAVAILABLE", {
+      message: `${left.length} of the workspace's copilot threads and jobs couldn't be deleted at Anthropic yet, so the workspace wasn't deleted. Try again in a few minutes.`,
+    });
+  }
+  const onPlatform = left.filter(
+    (half) => half.anthropicSessionId !== null || half.vaultId !== null,
+  );
+  if (onPlatform.length > 0) {
+    console.error(
+      `[agent] ${onPlatform.length} sessions of a deleted workspace stay on the platform: AI is off here`,
     );
   }
 };

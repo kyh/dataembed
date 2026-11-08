@@ -130,8 +130,8 @@ plugin action starts a job with `ctx.agent.startJob` and answers `{ kind: "job" 
 its budget (`agent/budgets.ts`), it acts as the person who ran the action with that call's scope,
 and no automation starts one. Its progress is the records its session's activity entries name.
 The webhook and the agent cron trust no payload: they read the session from the platform and sync
-the row (`agent/session-state.ts`). A finished job's session is deleted; a removed member's, a
-leaver's and a deleted workspace's are retired.
+the row (`agent/session-state.ts`). A finished job's session is deleted; a removed member's and a
+leaver's are retired; a deleted workspace's are deleted before it is, or the delete is refused.
 
 ## Commands
 
