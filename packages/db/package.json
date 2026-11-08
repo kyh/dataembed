@@ -10,11 +10,16 @@
   "scripts": {
     "clean": "git clean -xdf .cache .turbo node_modules",
     "typecheck": "tsc --noEmit",
+    "supabase": "pnpm with-env supabase",
+    "start": "supabase start --runtime native && supabase status --env --output-format text --override-name DB_URL=POSTGRES_URL > ../../.env.local",
+    "stop": "supabase stop",
+    "reset": "pnpm start && supabase db reset && pnpm push",
+    "status": "supabase status",
     "push": "pnpm with-env drizzle-kit push",
     "push:check": "pnpm with-env node scripts/check-push.ts",
     "push:remote": "dotenv -e ../../.env.production.local -- drizzle-kit push",
     "studio": "pnpm with-env drizzle-kit studio",
-    "with-env": "dotenv -e ../../.env --"
+    "with-env": "dotenv -e ../../.env.local -e ../../.env --"
   },
   "dependencies": {
     "@repo/contract": "workspace:^",
@@ -26,6 +31,7 @@
     "@types/node": "catalog:",
     "dotenv-cli": "catalog:",
     "drizzle-kit": "catalog:",
+    "supabase": "catalog:",
     "typescript": "catalog:",
     "zod": "catalog:"
   }

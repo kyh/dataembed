@@ -10,17 +10,19 @@ the tool-agnostic guide for coding agents — meant to be run, not just read. Cl
 
 ## Quickstart (headless)
 
-There is no bootstrap script: you bring your own Postgres.
-
 ```sh
 pnpm install
-cp .env.example .env
-# then edit .env:
-#   POSTGRES_URL       → a Postgres (15+) you are already running
-#   BETTER_AUTH_SECRET → openssl rand -base64 32
-pnpm db:push          # push the Drizzle schema into that database
-pnpm dev:web          # → http://localhost:3000
+pnpm bootstrap        # .env, a local Postgres (no Docker), the schema, the seeded dev user
+pnpm dev:web          # → http://localhost:3000, log in as dev@dataembed.local / password123
 ```
+
+`pnpm bootstrap` is safe to re-run. It writes `.env` (a fresh `BETTER_AUTH_SECRET`) when there is
+none, then `pnpm db:start` runs local Supabase as a native process: Postgres alone
+(`packages/db/supabase/config.toml`, port 54522), its URL written into the gitignored `.env.local`,
+which wins over `.env`. Then `pnpm db:push` and `pnpm db:seed`. `pnpm db:stop` stops it, keeping
+its data; `pnpm db:reset` rebuilds it empty, pushes and seeds again. The native runtime needs
+macOS 14+ on Apple silicon or Linux with glibc 2.35+. Elsewhere, set `POSTGRES_URL` in `.env` to a
+Postgres (15+) of your own (see `.env.example`) and run `pnpm db:push && pnpm db:seed`.
 
 Liveness (no database needed — the auth pages don't touch it):
 
@@ -29,9 +31,9 @@ curl -s -o /dev/null -w '%{http_code}\n' http://localhost:3000/auth/login   # 20
 ```
 
 Requires Node 24, pnpm 12 and PostgreSQL 15+ for our own database (the `layout` table's unique key
-is `NULLS NOT DISTINCT`). There is no `db:seed`: every workspace is set up as it is made (a managed
-schema `ws_…` with People, Companies and Deals, a few sample rows and a Pipeline board of deals by
-stage).
+is `NULLS NOT DISTINCT`). `pnpm db:seed` (`packages/service/src/seed.ts`) only signs up the dev
+user: their workspace is set up as every workspace is when it is made (a managed schema `ws_…`
+with People, Companies and Deals, a few sample rows and a Pipeline board of deals by stage).
 
 ## Fresh clone & remote sessions
 

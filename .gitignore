@@ -38,6 +38,10 @@ npm-debug.log*
 # turbo
 .turbo
 
+# supabase CLI state
+packages/db/supabase/.temp
+packages/db/supabase/.branches
+
 # claude
 .claude/scheduled_tasks.lock
 .claude/settings.local.json
