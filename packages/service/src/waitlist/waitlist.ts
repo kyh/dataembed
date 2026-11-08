@@ -98,6 +98,8 @@ const entries = async (where?: SQL) => {
       asc(waitlist.status),
       asc(sql`case when ${waitlist.status} = 'pending' then ${waitlist.createdAt} end`),
       desc(waitlist.approvedAt),
+      // approvedAt is the app's clock, in milliseconds: two approvals can share one.
+      desc(waitlist.createdAt),
     );
   return rows.map(toEntry);
 };

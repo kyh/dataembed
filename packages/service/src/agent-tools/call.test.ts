@@ -541,7 +541,9 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
     const deleted = z
       .strictObject({ activityIds: z.array(z.string()), deleted: z.number() })
-      .parse(await approvedAnswer(copilot, "records_delete", { object: "people", recordIds: [samId] }));
+      .parse(
+        await approvedAnswer(copilot, "records_delete", { object: "people", recordIds: [samId] }),
+      );
     assert.equal(deleted.deleted, 1);
     assert.equal(deleted.activityIds.length, 1, "the delete logged its entry");
     assert.match(
