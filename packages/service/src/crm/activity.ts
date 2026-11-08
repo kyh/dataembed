@@ -39,6 +39,7 @@ const rowOf = (
   const { kind, ...payload } = body;
   return {
     actor: workspace.actor,
+    agentSessionId: workspace.agentSession?.id ?? null,
     // Made here, not by the database: a multi-row INSERT's RETURNING order isn't promised.
     id: randomUUID(),
     kind,

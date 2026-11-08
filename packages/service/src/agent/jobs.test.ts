@@ -12,12 +12,14 @@ import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { definePluginServer } from "@repo/plugin-sdk/server";
 import { z } from "zod";
 
+import { getObject } from "../crm/objects";
 import { createPluginRegistry } from "../plugins/registry";
 import { runPluginAction } from "../plugins/runtime";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { createFakeAgentPlatform } from "../testing/fake-agent-platform";
 import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
+import { routerClientFor } from "../testing/router-client";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
   addMember,
@@ -315,6 +317,35 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     assert.ok(listed.some((listedJob) => listedJob.id === job.id && listedJob.progress.done === 3));
     const people = await listJobs(runtime, fixture.workspace, { object: "people" });
     assert.ok(!people.some((listedJob) => listedJob.id === job.id));
+  });
+
+  test("what its session writes through the router counts as its progress", async () => {
+    const job = await started();
+    const asJob = routerClientFor({
+      agentSessionId: job.id,
+      kind: "copilot",
+      organizationId: fixture.organizationId,
+      role: "owner",
+      sessionKind: "fill",
+      userId: fixture.userId,
+    });
+    const { attributes } = await getObject(fixture.workspace, "companies");
+    const nameId = attributes.find((attribute) => attribute.slug === "name")?.id ?? "";
+    const { records } = await asJob.records.create({
+      object: "companies",
+      records: [{ values: { [nameId]: "Filled Co" } }, { values: { [nameId]: "Found Co" } }],
+      workspace: fixture.slug,
+    });
+    const [filled] = records;
+    assert.ok(filled);
+    await asJob.records.update({
+      object: "companies",
+      recordId: filled.id,
+      values: { [nameId]: "Filled Co, Inc." },
+      workspace: fixture.slug,
+    });
+    const read = await getJob(runtime, fixture.workspace, { job: job.id, waitSeconds: 0 });
+    assert.deepEqual(read.progress, { done: 2, total: 40 });
   });
 
   test("at the end of its turn it is done, unless a workflow run it started is open; then it is released", async () => {
