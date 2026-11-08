@@ -25,10 +25,10 @@ const mountPanel = async (t: TestContext, context: SpecContext | null) => {
   const navigated: string[] = [];
   const queryClient = new QueryClient();
   const host = fakeHost({ navigate: (href) => navigated.push(href), slug: WORKSPACE });
-  const panel = (next: SpecContext | null): ReactNode => (
+  const panel = (next: SpecContext | null, body: FrameBody = BODY): ReactNode => (
     <QueryClientProvider client={queryClient}>
       <PluginHostContext value={host}>
-        <FramePanel body={BODY} context={next} title="Pipeline" />
+        <FramePanel body={body} context={next} title="Pipeline" />
       </PluginHostContext>
     </QueryClientProvider>
   );
@@ -37,9 +37,17 @@ const mountPanel = async (t: TestContext, context: SpecContext | null) => {
     await page.unmount();
     queryClient.clear();
   });
-  const iframe = page.container.querySelector("iframe");
-  assert.ok(iframe);
-  return { iframe, navigated, rerender: (next: SpecContext | null) => page.render(panel(next)) };
+  const iframeNow = () => {
+    const iframe = page.container.querySelector("iframe");
+    assert.ok(iframe);
+    return iframe;
+  };
+  return {
+    iframe: iframeNow(),
+    iframeNow,
+    navigated,
+    rerender: (next: SpecContext | null, body?: FrameBody) => page.render(panel(next, body)),
+  };
 };
 
 /** What the panel tells the frame of `context`, with the theme as the page has it now. */
@@ -72,6 +80,7 @@ describe("a frame panel", () => {
   test("sandboxes the author's document to scripts alone, the policy first", async (t) => {
     const { iframe } = await mountPanel(t, COMPANY);
     assert.equal(iframe.getAttribute("sandbox"), "allow-scripts");
+    assert.equal(iframe.getAttribute("allow"), "");
     assert.equal(iframe.getAttribute("srcdoc"), frameDocument(BODY.html));
     assert.equal(iframe.getAttribute("referrerpolicy"), "no-referrer");
     assert.equal(iframe.getAttribute("title"), "Pipeline");
@@ -97,6 +106,38 @@ describe("a frame panel", () => {
     await rerender(PERSON);
     await settledUntil(() => inbox.length > 0);
     assert.deepEqual(inbox.splice(0), [contextMessage(PERSON)]);
+
+    await rerender({ ...PERSON });
+    await rerender(COMPANY);
+    await settledUntil(() => inbox.length > 0);
+    assert.deepEqual(inbox.splice(0), [contextMessage(COMPANY)], "an equal context isn't news");
+  });
+
+  test("keeps the bridge across a render of equal calls, and loads new calls afresh", async (t) => {
+    const { iframe, iframeNow, rerender } = await mountPanel(t, COMPANY);
+    const { inbox, port } = await connect(iframe);
+    t.after(() => port.close());
+    await settledUntil(() => inbox.length > 0);
+    inbox.splice(0);
+
+    await rerender(COMPANY, { ...BODY, calls: [...BODY.calls] });
+    port.postMessage({ id: 1, path: "records.list", type: "call" });
+    await settledUntil(() => inbox.length > 0);
+    assert.deepEqual(inbox.splice(0), [
+      {
+        error: {
+          code: "FORBIDDEN",
+          message: "records.list isn't among the calls this panel declares",
+        },
+        id: 1,
+        ok: false,
+        type: "result",
+      },
+    ]);
+    assert.equal(iframeNow(), iframe);
+
+    await rerender(COMPANY, { ...BODY, calls: ["records.list"] });
+    assert.notEqual(iframeNow(), iframe, "a document is loaded with the calls it may make");
   });
 
   test("tells the frame when the viewer's theme switches", async (t) => {
