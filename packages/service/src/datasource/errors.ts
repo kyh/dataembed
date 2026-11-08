@@ -26,6 +26,11 @@ export type DataSourceErrorCode =
   | "read_only"
   /** A table, column or type our metadata names no longer exists: the object needs a sync. */
   | "schema_mismatch"
+  /**
+   * A guarded update found a value other than the one it expected (`RowUpdate.expect`): the row
+   * changed since (`column` names the culprit).
+   */
+  | "stale"
   /** The statement, lock wait or client-side deadline ran out. */
   | "timeout"
   /** A value, filter, cursor or record id is not acceptable (`column` names the culprit). */
@@ -87,6 +92,9 @@ export const validationError = (message: string, column: string | null = null, c
 
 export const notFoundError = (message = "Record not found.") =>
   new DataSourceError("not_found", message);
+
+export const staleError = (message: string, column: string) =>
+  new DataSourceError("stale", message, { column });
 
 export const conflictError = (conflict: IdConflict) =>
   new DataSourceError(

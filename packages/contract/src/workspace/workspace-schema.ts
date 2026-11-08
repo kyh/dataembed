@@ -32,7 +32,7 @@ export const workspaceSchema = z.object({
 });
 export type Workspace = z.infer<typeof workspaceSchema>;
 
-/** The workspace a call acts in, and how much it holds (its activity is `records.activity`). */
+/** The workspace a call acts in, and how much it holds (its activity is `activity.list`). */
 export const workspaceSummarySchema = z.object({
   dataSourceCount: z.number(),
   objectCount: z.number(),

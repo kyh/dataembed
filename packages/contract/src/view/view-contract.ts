@@ -2,6 +2,7 @@ import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
 import { access } from "../access";
+import { activityIdsSchema } from "../activity/activity-schema";
 import { workspaceBase } from "../base";
 import {
   createViewInput,
@@ -12,7 +13,10 @@ import {
   viewSchema,
 } from "../crm/view-schema";
 
-/** Every view write invalidates `objects.get`: views are read with their object. */
+/**
+ * Every view write invalidates `objects.get` (views are read with their object) and the activity
+ * log it adds to; `activity.undo` undoes it by the `activityIds` it returns.
+ */
 export const viewContract = {
   create: workspaceBase
     .meta(
@@ -23,13 +27,13 @@ export const viewContract = {
       }),
       access({
         callers: "agents",
-        invalidates: ["objects.get"],
+        invalidates: ["objects.get", "activity"],
         kind: "write",
         scope: "admin",
       }),
     )
     .input(createViewInput)
-    .output(z.object({ view: viewSchema })),
+    .output(z.object({ activityIds: activityIdsSchema, view: viewSchema })),
 
   delete: workspaceBase
     .meta(
@@ -42,13 +46,13 @@ export const viewContract = {
         callers: "agents",
         destructive: true,
         idempotent: true,
-        invalidates: ["objects.get"],
+        invalidates: ["objects.get", "activity"],
         kind: "write",
         scope: "admin",
       }),
     )
     .input(viewRefInput)
-    .output(z.object({ deleted: z.boolean() })),
+    .output(z.object({ activityIds: activityIdsSchema, deleted: z.boolean() })),
 
   reorder: workspaceBase
     .meta(
@@ -60,13 +64,13 @@ export const viewContract = {
       access({
         callers: "agents",
         idempotent: true,
-        invalidates: ["objects.get"],
+        invalidates: ["objects.get", "activity"],
         kind: "write",
         scope: "admin",
       }),
     )
     .input(reorderViewsInput)
-    .output(z.object({ ok: z.boolean() })),
+    .output(z.object({ activityIds: activityIdsSchema, ok: z.boolean() })),
 
   saveForEveryone: workspaceBase
     .meta(
@@ -78,13 +82,13 @@ export const viewContract = {
       access({
         callers: "agents",
         idempotent: true,
-        invalidates: ["objects.get"],
+        invalidates: ["objects.get", "activity"],
         kind: "write",
         scope: "admin",
       }),
     )
     .input(saveViewForEveryoneInput)
-    .output(z.object({ view: viewSchema })),
+    .output(z.object({ activityIds: activityIdsSchema, view: viewSchema })),
 
   update: workspaceBase
     .meta(
@@ -96,11 +100,11 @@ export const viewContract = {
       access({
         callers: "agents",
         idempotent: true,
-        invalidates: ["objects.get"],
+        invalidates: ["objects.get", "activity"],
         kind: "write",
         scope: "write",
       }),
     )
     .input(updateViewInput)
-    .output(z.object({ view: viewSchema })),
+    .output(z.object({ activityIds: activityIdsSchema, view: viewSchema })),
 };

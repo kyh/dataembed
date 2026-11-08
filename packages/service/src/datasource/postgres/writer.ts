@@ -8,6 +8,7 @@
  */
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { canWriteRows } from "@repo/contract/data-source/data-source-schema";
+import { canonicalJson } from "@repo/contract/layer/layers";
 
 import {
   conflictError,
@@ -15,6 +16,7 @@ import {
   notFoundError,
   queryError,
   readOnlyError,
+  staleError,
   validationError,
 } from "../errors";
 import { assertWritableRecordId } from "../record-id";
@@ -38,6 +40,12 @@ import type { TransactionScope } from "./transaction";
 
 /** One row's changes in `updateMany`. */
 export interface RowUpdate {
+  /**
+   * What the row must hold, by column, for the update to apply (an undo's guard: the values the
+   * change it undoes wrote). Compared as normalized JSON with the row read under its lock; any
+   * other value fails the whole call `stale`, naming the column, and nothing is written.
+   */
+  expect?: Readonly<Record<string, JsonValue>>;
   recordId: string;
   values: Record<string, JsonValue>;
 }
@@ -85,7 +93,9 @@ export interface PostgresWriter {
    * or nothing changes (an update with no values only checks its row is there). The rows are
    * locked first, in key order, so overlapping bulk updates can't deadlock. Returns the rows after
    * the updates, in the order given, and the updated rows as they were before them (every one of
-   * them: a row created again under its id while the lock was awaited is read again).
+   * them: a row created again under its id while the lock was awaited is read again). An update's
+   * `expect` is checked against the row as read under its lock, before anything is written; a
+   * relation that can't lock rows is checked as read, so a write meanwhile can slip past it.
    */
   updateMany: (object: ObjectBinding, updates: RowUpdate[]) => Promise<UpdatedRows>;
 }
@@ -131,6 +141,26 @@ const keyNotUnique = (action: "Deleting" | "Updating") =>
     `${action} would change more rows than requested: this object's key isn't unique.`,
   );
 
+/** How a value a guard found shows in its refusal: as JSON, cut to a line. */
+const STALE_VALUE_CHARS = 80;
+
+/** `stale` for the first column of `updates` whose row holds other than it expects. */
+const assertExpected = (updates: readonly RowUpdate[], before: ReadonlyMap<string, SourceRow>) => {
+  for (const { expect = {}, recordId } of updates) {
+    const row = before.get(recordId);
+    for (const [column, expected] of Object.entries(expect)) {
+      const found = row?.values[column] ?? null;
+      if (canonicalJson(found) !== canonicalJson(expected)) {
+        const shown = JSON.stringify(found);
+        throw staleError(
+          `changed since: it holds ${shown.length > STALE_VALUE_CHARS ? `${shown.slice(0, STALE_VALUE_CHARS)}…` : shown} now.`,
+          column,
+        );
+      }
+    }
+  }
+};
+
 export const createPostgresWriter = (operations: Operations): PostgresWriter => {
   const { options, run } = operations;
   const readWrite = canWriteRows(options.accessMode);
@@ -152,7 +182,14 @@ export const createPostgresWriter = (operations: Operations): PostgresWriter => 
         : compileUpdate(object, update.recordId, update.values),
     );
     const ids = [...new Set(updates.map((update) => update.recordId))];
-    const written = [...new Set(updates.flatMap((update) => Object.keys(update.values)))];
+    const written = [
+      ...new Set(
+        updates.flatMap((update) => [
+          ...Object.keys(update.values),
+          ...Object.keys(update.expect ?? {}),
+        ]),
+      ),
+    ];
     const readOf = (lock: boolean, recordIds: readonly string[]) =>
       lock
         ? compileLockRows(object, recordIds, written, "FOR NO KEY UPDATE")
@@ -211,6 +248,7 @@ export const createPostgresWriter = (operations: Operations): PostgresWriter => 
             outcome.lockUnsupported = lock && error instanceof Error && isLockUnsupported(error);
             throw error;
           }
+          assertExpected(updates, before);
           const rows: SourceRow[] = [];
           for (const index of lock ? inOrder : byRecord) {
             const compiled = statements[index];

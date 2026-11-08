@@ -142,6 +142,7 @@ describe("describeToolCall", () => {
   test("every write can name its subject: its input has a field the title tells", () => {
     const told = new Set<string>([
       ...SUBJECT_FIELDS,
+      "activityIds",
       "objects",
       "ops",
       "records",

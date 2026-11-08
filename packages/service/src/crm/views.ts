@@ -17,6 +17,7 @@
  * `typeState` saying so, and the app shows it as a table) and can still be renamed, but views of
  * it can't be made or switched to.
  */
+import type { ConfigActivityBody, ViewFields } from "@repo/contract/activity/activity-schema";
 import { resolveAttributeRefs } from "@repo/contract/crm/attribute-ref";
 import { isVisibleAttribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
@@ -65,23 +66,34 @@ import {
 import { and, asc, eq, inArray, max, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { crmObject, view } from "@repo/db/drizzle-schema";
-import { organization } from "@repo/db/drizzle-schema-auth";
+import { organization, user } from "@repo/db/drizzle-schema-auth";
 
 import { enabledPluginIds } from "../plugins/installation-store";
 import { getPluginRegistry, registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { actingPersonId } from "../workspace/workspace-context";
+import type { NewActivity } from "./activity-log";
+import { logConfigActivity } from "./activity-log";
 import { attributeRefRefusal, fieldKind, slugList } from "./attribute-refs";
 import { isSortable } from "./capabilities";
 import { mergeConfigPatch } from "./config-patch";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, ObjectRow, ViewRow } from "./dto";
 import { toView } from "./dto";
-import { badRequest, firstIssueText, listChanged, notFound, parseOrBadRequest } from "./errors";
+import {
+  badRequest,
+  conflict,
+  firstIssueText,
+  listChanged,
+  notFound,
+  parseOrBadRequest,
+} from "./errors";
 import {
   insertEveryoneLayer,
   readLayers,
   readViewLayers,
+  restoreViewLayers,
+  viewLayersOf,
   writeLayers,
   writeLayersIn,
 } from "./layers";
@@ -494,12 +506,21 @@ const lockObjectViews = async (tx: DbExecutor, organizationId: string, objectId:
 const toViewOf = async (organizationId: string, row: ViewRow, resolved: ResolvedView) =>
   toView(row, resolved, await viewTypeStates(organizationId)(resolved.type));
 
+/** Logs a view's entry inside `tx` (`logConfigActivity`); its ids. */
+const logViewActivity = (
+  tx: DbExecutor,
+  workspace: WorkspaceContext,
+  objectId: string,
+  body: NewActivity<ConfigActivityBody>["body"],
+  revertsId?: string,
+) => logConfigActivity(tx, workspace, [{ body, objectId, recordId: null, revertsId }]);
+
 export const createView = async (workspace: WorkspaceContext, input: CreateViewInput) => {
   const object = await requireObjectRow(db, workspace.organizationId, input.object);
   await assertViewTypeOn(db, workspace.organizationId, requireViewType(input.type));
   const attributes = await loadAttributeRows(db, workspace.organizationId, object.id);
-  const { config, row, type } = await db.transaction((tx) =>
-    insertViewFromInput(
+  const { activityIds, config, row, type } = await db.transaction(async (tx) => {
+    const inserted = await insertViewFromInput(
       tx,
       {
         attributes,
@@ -508,9 +529,15 @@ export const createView = async (workspace: WorkspaceContext, input: CreateViewI
         organizationId: workspace.organizationId,
       },
       input,
-    ),
-  );
-  return { view: toView(row, { config, mine: [], type }, "available") };
+    );
+    const logged = await logViewActivity(tx, workspace, object.id, {
+      kind: "view_created",
+      name: inserted.row.name,
+      viewId: inserted.row.id,
+    });
+    return { ...inserted, activityIds: logged };
+  });
+  return { activityIds, view: toView(row, { config, mine: [], type }, "available") };
 };
 
 /**
@@ -723,7 +750,7 @@ export const updateView = async (workspace: WorkspaceContext, input: UpdateViewI
   const target = viewTarget(row.id);
   const before = resolvedView(await readLayers(db, workspace, target), attributes);
   await assertSwitchable(workspace.organizationId, before.type, input.type);
-  const { after } = await writeLayers(workspace, target, ["me"], (layers) => {
+  const { activityIds, after } = await writeLayers(workspace, target, ["me"], (layers) => {
     const reset =
       input.reset === undefined ? [] : pathsOf(input.reset, liveMine(layers), object, attributes);
     const cleared = { ...layers, me: withMine(layers, { reset }) };
@@ -735,14 +762,17 @@ export const updateView = async (workspace: WorkspaceContext, input: UpdateViewI
     const change = viewChange(object, attributes, write, input);
     return { ...cleared, me: withoutGoneColumns(withMine(cleared, change), attributes) };
   });
-  return { view: await toViewOf(workspace.organizationId, row, resolvedView(after, attributes)) };
+  return {
+    activityIds,
+    view: await toViewOf(workspace.organizationId, row, resolvedView(after, attributes)),
+  };
 };
 
 /**
  * Changes a view for everyone: `promote` makes the acted-for person's own parts everyone's (all,
  * or those named), `reset` puts parts of everyone's view back to the defaults, then the config,
  * options and type change everyone's view as `updateView` changes one person's, and `name`
- * renames it, in one transaction.
+ * renames it, in one transaction, which logs each layer changed and the rename.
  */
 export const saveViewForEveryone = async (
   workspace: WorkspaceContext,
@@ -759,7 +789,7 @@ export const saveViewForEveryone = async (
   );
   const writes: Audience[] =
     input.promote !== undefined && workspace.userId !== null ? ["everyone", "me"] : ["everyone"];
-  const { after, renamed } = await db.transaction(async (tx) => {
+  const { activityIds, after, renamed } = await db.transaction(async (tx) => {
     const written = await writeLayersIn(tx, workspace, target, writes, (layers) => {
       const promoted =
         input.promote === undefined
@@ -792,7 +822,7 @@ export const saveViewForEveryone = async (
       everyonesView(written.after.everyone, attributes).type,
     );
     if (input.name === undefined || input.name === row.name) {
-      return { after: written.after, renamed: row };
+      return { activityIds: written.activityIds, after: written.after, renamed: row };
     }
     const [updated] = await tx
       .update(view)
@@ -802,18 +832,34 @@ export const saveViewForEveryone = async (
     if (!updated) {
       throw notFound("No such view in this workspace.");
     }
-    return { after: written.after, renamed: updated };
+    const logged = await logViewActivity(tx, workspace, row.objectId, {
+      after: { name: updated.name },
+      before: { name: row.name },
+      kind: "view_updated",
+      viewId: row.id,
+    });
+    return {
+      activityIds: [...written.activityIds, ...logged],
+      after: written.after,
+      renamed: updated,
+    };
   });
   return {
+    activityIds,
     view: await toViewOf(workspace.organizationId, renamed, resolvedView(after, attributes)),
   };
 };
 
+/**
+ * Deletes a view for everyone, keeping it and every layer of it (everyone's and each person's) in
+ * its `view_deleted` entry, whose undo brings them back.
+ */
 export const deleteView = async (workspace: WorkspaceContext, ref: ViewRefInput) => {
   const { object, row } = await resolveViewRow(workspace, ref);
-  await db.transaction(async (tx) => {
+  const activityIds = await db.transaction(async (tx) => {
     const rows = await lockObjectViews(tx, workspace.organizationId, row.objectId);
-    if (!rows.some(({ id }) => id === row.id)) {
+    const locked = rows.find(({ id }) => id === row.id);
+    if (!locked) {
       throw notFound("No such view in this workspace.");
     }
     if (rows.length <= 1) {
@@ -821,20 +867,31 @@ export const deleteView = async (workspace: WorkspaceContext, ref: ViewRefInput)
         `${object.labelPlural}' last view can't be deleted: an object always has a view.`,
       );
     }
+    const layers = await viewLayersOf(tx, workspace.organizationId, row.id);
     await tx.delete(view).where(eq(view.id, row.id));
+    return await logViewActivity(tx, workspace, row.objectId, {
+      kind: "view_deleted",
+      layers,
+      view: {
+        createdBy: locked.createdBy,
+        id: locked.id,
+        name: locked.name,
+        position: locked.position,
+      },
+    });
   });
-  return { deleted: true };
+  return { activityIds, deleted: true };
 };
 
 /**
  * Sets the order of an object's views: the `i`-th view named gets position `i`. Every one of them
  * must be named, each once; a name twice is BAD_REQUEST (the list's own mistake). A name the
  * object has no view for, or a list missing one (a view was made or deleted since the caller read
- * them), is BAD_REQUEST `listChanged`.
+ * them), is BAD_REQUEST `listChanged`. Each view that moved is logged with its place before.
  */
 export const reorderViews = async (workspace: WorkspaceContext, input: ReorderViewsInput) => {
   const object = await requireObjectRow(db, workspace.organizationId, input.object);
-  await db.transaction(async (tx) => {
+  const activityIds = await db.transaction(async (tx) => {
     const rows = await lockObjectViews(tx, workspace.organizationId, object.id);
     const ordered = input.views.map((ref) => {
       const row = findViewRow(object, rows, ref);
@@ -857,9 +914,143 @@ export const reorderViews = async (workspace: WorkspaceContext, input: ReorderVi
       .update(view)
       .set({ position: sql`(CASE ${view.id} ${sql.join(positions, sql` `)} END)::integer` })
       .where(and(eq(view.organizationId, workspace.organizationId), inArray(view.id, [...ids])));
+    return await logConfigActivity(
+      tx,
+      workspace,
+      ordered.flatMap((row, position) =>
+        row.position === position
+          ? []
+          : [
+              {
+                body: {
+                  after: { position },
+                  before: { position: row.position },
+                  kind: "view_updated",
+                  viewId: row.id,
+                },
+                objectId: object.id,
+                recordId: null,
+              },
+            ],
+      ),
+    );
   });
-  return { ok: true };
+  return { activityIds, ok: true };
 };
+
+/** A view's own fields as they stand on its row. */
+const viewFieldsOfRow = (row: ViewRow): Required<ViewFields> => ({
+  name: row.name,
+  position: row.position,
+});
+
+/**
+ * Undoes a `view_updated` entry inside `tx`: each field it changed (the name, the place) goes back
+ * to what it was, unless it changed again since. CONFLICT when every one did, or the view is gone
+ * (NOT_FOUND). Logs the undo as an entry reverting `entryId`; its ids.
+ */
+const undoViewUpdate = async (
+  tx: DbExecutor,
+  workspace: WorkspaceContext,
+  entryId: string,
+  objectId: string,
+  { after, before, viewId }: Extract<ConfigActivityBody, { kind: "view_updated" }>,
+) => {
+  const rows = await lockObjectViews(tx, workspace.organizationId, objectId);
+  const row = rows.find(({ id }) => id === viewId);
+  if (!row) {
+    throw notFound("That view was deleted since.");
+  }
+  const now = viewFieldsOfRow(row);
+  const restored: ViewFields = {};
+  if (after.name !== undefined && before.name !== undefined && now.name === after.name) {
+    restored.name = before.name;
+  }
+  if (
+    after.position !== undefined &&
+    before.position !== undefined &&
+    now.position === after.position
+  ) {
+    restored.position = before.position;
+  }
+  if (Object.keys(restored).length === 0) {
+    throw conflict("The view changed again since, so there is nothing left to undo.");
+  }
+  await tx
+    .update(view)
+    .set(restored)
+    .where(and(eq(view.organizationId, workspace.organizationId), eq(view.id, viewId)));
+  return await logViewActivity(
+    tx,
+    workspace,
+    objectId,
+    {
+      after: restored,
+      before: {
+        ...(restored.name !== undefined && { name: now.name }),
+        ...(restored.position !== undefined && { position: now.position }),
+      },
+      kind: "view_updated",
+      viewId,
+    },
+    entryId,
+  );
+};
+
+/**
+ * Undoes a `view_deleted` entry inside `tx`: the view comes back with its id, name and place, and
+ * its layers (those of people still in the workspace). CONFLICT when it is back already; NOT_FOUND
+ * once its object is gone. Logs the undo as the view's creation, reverting `entryId`; its ids.
+ */
+const undoViewDelete = async (
+  tx: DbExecutor,
+  workspace: WorkspaceContext,
+  entryId: string,
+  objectId: string,
+  { layers, view: deleted }: Extract<ConfigActivityBody, { kind: "view_deleted" }>,
+) => {
+  const rows = await lockObjectViews(tx, workspace.organizationId, objectId);
+  if (rows.some(({ id }) => id === deleted.id)) {
+    throw conflict("That view is back already.");
+  }
+  const [creator] =
+    deleted.createdBy === null
+      ? []
+      : await tx.select({ id: user.id }).from(user).where(eq(user.id, deleted.createdBy));
+  await tx.insert(view).values({
+    createdBy: creator?.id ?? null,
+    id: deleted.id,
+    name: deleted.name,
+    objectId,
+    organizationId: workspace.organizationId,
+    position: deleted.position,
+  });
+  await restoreViewLayers(tx, workspace.organizationId, deleted.id, layers);
+  return await logViewActivity(
+    tx,
+    workspace,
+    objectId,
+    { kind: "view_created", name: deleted.name, viewId: deleted.id },
+    entryId,
+  );
+};
+
+/** A view entry to undo (`undoViewChange`): which, of which object, and what it recorded. */
+export interface ViewChangeEntry {
+  body: Extract<ConfigActivityBody, { kind: "view_deleted" | "view_updated" }>;
+  id: string;
+  objectId: string;
+}
+
+/** Undoes a view's rename, move or delete inside `tx` (see `undoViewUpdate`, `undoViewDelete`). */
+export const undoViewChange = (
+  tx: DbExecutor,
+  workspace: WorkspaceContext,
+  { body, id, objectId }: ViewChangeEntry,
+) =>
+  body.kind === "view_updated"
+    ? undoViewUpdate(tx, workspace, id, objectId, body)
+    : undoViewDelete(tx, workspace, id, objectId, body);
 
 /**
  * The config of a view a list of `objectId`'s records names (`records.list`), as it resolves for

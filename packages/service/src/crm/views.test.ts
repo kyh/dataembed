@@ -29,6 +29,7 @@ import {
   createTestWorkspace,
 } from "../testing/workspace-fixture";
 import { createWorkspaceContext } from "../workspace/workspace-context";
+import { undoActivity } from "./activity";
 import { deleteAttribute } from "./attributes";
 import type { DbExecutor } from "./db-executor";
 import { describeWorkspace } from "./describe";
@@ -802,6 +803,50 @@ describe("views", { skip: dbSuiteSkip }, () => {
     });
     const { error } = await reordering;
     assert.ok(error && listChanged(error), `refused, not: ${error?.message}`);
+  });
+
+  test("a view's rename, move and delete are undone, its layers back with it", async () => {
+    const { view } = await make({ name: "Undo me" });
+    const renamed = await saveViewForEveryone(fixture.workspace, {
+      name: "Renamed",
+      object: "deals",
+      view: view.id,
+    });
+    await assert.rejects(
+      undoActivity(member(), { activityIds: renamed.activityIds }),
+      hasCode("FORBIDDEN"),
+    );
+    await undoActivity(fixture.workspace, { activityIds: renamed.activityIds });
+    assert.ok(viewNamed(await getObject(fixture.workspace, "deals"), "Undo me"));
+
+    const { views: listed } = await getObject(fixture.workspace, "deals");
+    const order = listed.map(({ id }) => id);
+    const reordered = await reorderViews(fixture.workspace, {
+      object: "deals",
+      views: order.toReversed(),
+    });
+    await undoActivity(fixture.workspace, { activityIds: reordered.activityIds });
+    const { views: back } = await getObject(fixture.workspace, "deals");
+    assert.deepEqual(
+      back.map(({ id }) => id),
+      order,
+    );
+
+    await updateView(member(), { config: { rowHeight: "tall" }, object: "deals", view: view.id });
+    const deleted = await deleteView(fixture.workspace, { object: "deals", view: view.id });
+    const undone = await undoActivity(fixture.workspace, { activityIds: deleted.activityIds });
+    const restored = viewNamed(await getObject(member(), "deals"), "Undo me");
+    assert.equal(restored.id, view.id);
+    assert.equal(restored.config.rowHeight, "tall", "the member's own change came back too");
+    await assert.rejects(
+      undoActivity(fixture.workspace, { activityIds: deleted.activityIds }),
+      hasCode("CONFLICT"),
+    );
+    await assert.rejects(
+      undoActivity(fixture.workspace, { activityIds: undone.activityIds }),
+      hasCode("BAD_REQUEST"),
+    );
+    await deleteView(fixture.workspace, { object: "deals", view: view.id });
   });
 
   test("removing a member removes their own changes to views", async () => {

@@ -19,6 +19,7 @@ import type { ReferenceLabels } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import type { RecordSlotContext } from "@repo/plugin-sdk/contributions/panels";
+import { useUndo } from "@/components/activity/use-undo";
 import { ErrorState } from "@/components/app/error-state";
 import { routeErrorKind } from "@/components/app/route-error-kind";
 import { PageHeader } from "@/components/app/page-header";
@@ -102,6 +103,7 @@ const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => 
     sections: shownSectionIds(editor.layout),
   });
 
+  const offerUndo = useUndo();
   const updateKey = orpc.records.update.mutationKey();
   /** Saves still running, this one included (a mutation counts until its callbacks finish). */
   const savesInFlight = () => queryClient.isMutating({ mutationKey: updateKey });
@@ -141,7 +143,8 @@ const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => 
       },
       // Only the last save to settle shows its answer (one settling while another runs would put
       // back the other's old value); the record is read again once the last one has answered.
-      onSuccess: ({ record: saved }) => {
+      onSuccess: ({ activityIds, record: saved }) => {
+        offerUndo(`${object.labelSingular} updated`, activityIds);
         if (savesInFlight() > 1) {
           return;
         }

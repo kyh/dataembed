@@ -437,7 +437,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
     const events = z
       .object({
-        events: z.array(
+        entries: z.array(
           z.object({
             actor: z.string(),
             changes: z
@@ -447,15 +447,15 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
           }),
         ),
       })
-      .parse(await ok(copilot, "records_events", { object: "people", recordId: samId }));
+      .parse(await ok(copilot, "activity_list", { object: "people", recordId: samId }));
     assert.deepEqual(
-      events.events.map((event) => [event.kind, event.actor]),
+      events.entries.map((event) => [event.kind, event.actor]),
       [
         ["record_updated", "Copilot (agent)"],
         ["record_created", "Copilot (agent)"],
       ],
     );
-    assert.deepEqual(events.events[0]?.changes?.job_title, { after: "CEO", before: "CFO" });
+    assert.deepEqual(events.entries[0]?.changes?.job_title, { after: "CEO", before: "CFO" });
 
     const related = z
       .object({
@@ -496,14 +496,14 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       ["One", "Two"],
     );
     assert.equal(batch.count, 2);
-    const keyEvents = z.object({ events: z.array(z.object({ actor: z.string() })) }).parse(
-      await ok(copilot, "records_events", {
+    const keyEvents = z.object({ entries: z.array(z.object({ actor: z.string() })) }).parse(
+      await ok(copilot, "activity_list", {
         object: "deals",
         recordId: batch.records[0]?.id ?? "",
       }),
     );
     assert.deepEqual(
-      keyEvents.events.map((event) => event.actor),
+      keyEvents.entries.map((event) => event.actor),
       ["Importer (api_key)"],
     );
 
@@ -511,7 +511,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       object: "people",
       recordIds: [samId],
     });
-    assert.deepEqual(deleted, { deleted: 1 });
+    assert.equal(z.object({ deleted: z.number() }).parse(deleted).deleted, 1);
     assert.match(
       await refused(copilot, "records_get", { object: "people", recordId: samId }),
       /^No person with id /u,
@@ -525,7 +525,10 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         records: [{ values: { name: "Unlogged" } }],
       }),
     );
-    const { record } = z.strictObject({ object: z.string(), record: recordSchema }).parse(created);
+    const { activityIds, record } = z
+      .strictObject({ activityIds: z.array(z.string()), object: z.string(), record: recordSchema })
+      .parse(created);
+    assert.deepEqual(activityIds, [], "nothing was logged, so nothing can be undone");
     assert.equal(record.values.name, "Unlogged");
   });
 
@@ -861,7 +864,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       });
       const events = z
         .object({
-          events: z.array(
+          entries: z.array(
             z.object({
               changes: z
                 .record(
@@ -872,8 +875,8 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
             }),
           ),
         })
-        .parse(await ok(copilot, "records_events", { object: "companies", recordId: id }));
-      assert.deepEqual(events.events[0]?.changes?.notes?.truncated, {
+        .parse(await ok(copilot, "activity_list", { object: "companies", recordId: id }));
+      assert.deepEqual(events.entries[0]?.changes?.notes?.truncated, {
         after: long.length + 8,
         before: long.length,
       });
@@ -1094,7 +1097,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     }
   });
 
-  test("records_events tells what a value written is based on: model, sources, evidence and reasoning", async () => {
+  test("activity_list tells what a value written is based on: model, sources, evidence and reasoning", async () => {
     await addSalesColumn(fixture.organizationId, "companies", "segment text");
     try {
       const acme = await idOf("companies", "Acme Corp");
@@ -1110,10 +1113,10 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         recordId: acme,
         values: { segment: "Developer tools" },
       });
-      const { events } = z
-        .object({ events: z.array(z.object({ changes: z.record(z.string(), z.json()) }).loose()) })
+      const { entries: events } = z
+        .object({ entries: z.array(z.object({ changes: z.record(z.string(), z.json()) }).loose()) })
         .parse(
-          await ok(copilot, "records_events", { limit: 1, object: "companies", recordId: acme }),
+          await ok(copilot, "activity_list", { limit: 1, object: "companies", recordId: acme }),
         );
       assert.deepEqual(events[0]?.changes.segment, {
         after: "Developer tools",
@@ -1125,7 +1128,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     }
   });
 
-  test("records_events tells a value set again apart from a change, and a record's first values from both", async () => {
+  test("activity_list tells a value set again apart from a change, and a record's first values from both", async () => {
     await addSalesColumn(fixture.organizationId, "people", "summary text");
     try {
       const created = z.object({ record: recordSchema }).parse(
@@ -1145,16 +1148,16 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       });
       const events = z
         .object({
-          events: z.array(
+          entries: z.array(
             z.object({
               changes: z.record(z.string(), z.json()).optional(),
               kind: z.string(),
             }),
           ),
         })
-        .parse(await ok(copilot, "records_events", { object: "people", recordId }));
+        .parse(await ok(copilot, "activity_list", { object: "people", recordId }));
       assert.deepEqual(
-        events.events.map((event) => [event.kind, event.changes ?? null]),
+        events.entries.map((event) => [event.kind, event.changes ?? null]),
         [
           [
             "record_updated",
@@ -1175,12 +1178,12 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     }
   });
 
-  test("records_events pages up to 100 events, as the app's timeline shows", async () => {
+  test("activity_list pages up to 100 events, as the app's timeline shows", async () => {
     const acme = await idOf("companies", "Acme Corp");
-    await ok(copilot, "records_events", { limit: 100, object: "companies", recordId: acme });
+    await ok(copilot, "activity_list", { limit: 100, object: "companies", recordId: acme });
     assert.match(
-      await refused(copilot, "records_events", { limit: 101, object: "companies", recordId: acme }),
-      /^Invalid input for records_events: limit: /u,
+      await refused(copilot, "activity_list", { limit: 101, object: "companies", recordId: acme }),
+      /^Invalid input for activity_list: limit: /u,
     );
   });
 });

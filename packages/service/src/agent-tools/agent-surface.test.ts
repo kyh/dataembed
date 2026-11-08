@@ -326,7 +326,7 @@ describe("the agent surface", () => {
   test("agent page sizes are narrower than the API's", () => {
     assert.deepEqual(limitOf("records_list"), { default: 20, maximum: 50 });
     // The app's timeline reads 100 at once; so may an agent.
-    assert.deepEqual(limitOf("records_events"), { default: 20, maximum: 100 });
+    assert.deepEqual(limitOf("activity_list"), { default: 20, maximum: 100 });
   });
 
   test("every tool name the instructions and docs mention exists", () => {

@@ -2,8 +2,7 @@ import { z } from "zod";
 
 import { filterGroupSchema, sortListSchema } from "../crm/filter-schema";
 import { attributeRefSchema, objectRefSchema, recordIdSchema } from "../crm/ref-schema";
-import type { RecordActivityKind, RecordChange } from "../activity/activity-schema";
-import type { Actor, RecordRow } from "../crm/value-schema";
+import type { RecordRow } from "../crm/value-schema";
 import { provenanceSchema, recordValuesInput } from "../crm/value-schema";
 import type { Attribute } from "../crm/attribute-schema";
 import type { CrmObject } from "../object/object-schema";
@@ -156,14 +155,6 @@ export const searchRecordsInput = z.object({
   query: z.string().max(200).default(""),
 });
 
-export const recordEventsInput = recordRefInput.extend({
-  limit: z.number().int().min(1).max(200).default(50),
-});
-
-export const commentInput = recordRefInput.extend({
-  message: z.string().trim().min(1).max(10_000),
-});
-
 /** Labels of referenced records: target object id → record id → label. */
 export type ReferenceLabels = Record<string, Record<string, string>>;
 
@@ -185,31 +176,6 @@ export const withTotal = (page: RecordPage, delta: number): RecordPage => ({
   total:
     page.total === null ? null : { ...page.total, count: Math.max(0, page.total.count + delta) },
 });
-
-/** One entry of a record's timeline (`records.events`): a write or a note on the record. */
-export interface RecordEvent {
-  actor: Actor;
-  /** What a create set (each `before` null) or an update changed; empty for other kinds. */
-  changes: RecordChange[];
-  createdAt: string;
-  id: string;
-  kind: RecordActivityKind;
-  message: string | null;
-  objectId: string;
-  recordId: string;
-}
-
-/** One entry of the workspace's activity feed (`records.activity`): a write or a note on a record. */
-export interface ActivityEntry {
-  actorName: string;
-  createdAt: string;
-  /** The activity event's id. */
-  id: string;
-  kind: RecordActivityKind;
-  objectId: string;
-  objectLabel: string;
-  recordId: string;
-}
 
 /** Records on other objects that reference this one (the inverse side of a reference). */
 export interface RelatedRecords {

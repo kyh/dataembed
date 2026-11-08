@@ -1,15 +1,13 @@
 /** The records tools' presenters: values by attribute slug, links, writes kept small. */
-import type { ActivityKind, RecordChange } from "@repo/contract/activity/activity-schema";
 import type { WorkspaceInput } from "@repo/contract/base";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonObject, JsonValue, Provenance, RecordRow } from "@repo/contract/crm/value-schema";
+import type { JsonObject, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import { attributeErrorData } from "@repo/contract/error-data";
-import type { ListRecordsInput, RecordEvent } from "@repo/contract/record/record-schema";
+import type { ListRecordsInput } from "@repo/contract/record/record-schema";
 import {
   createRecordsInput,
   getRecordInput,
   listRecordsInput,
-  recordEventsInput,
   recordRefInput,
   updateRecordInput,
   updateRecordsInput,
@@ -19,14 +17,7 @@ import { call, ORPCError } from "@orpc/server";
 import { resolveAttributes } from "../../crm/metadata";
 import type { ORPCContext } from "../../orpc-context";
 import { appRouter } from "../../root-router";
-import {
-  compactRecord,
-  compactWritten,
-  LIST_TEXT_LIMIT,
-  recordLabel,
-  recordUrl,
-  shortenedValue,
-} from "../compact";
+import { compactRecord, compactWritten, LIST_TEXT_LIMIT, recordLabel, recordUrl } from "../compact";
 import type { ObjectIndex } from "../object-index";
 import { objectSlugs, openObjectIndex } from "../object-index";
 import type { CheckedInput, PresenterCall, Presenters, PresentView } from "./presenter";
@@ -34,33 +25,6 @@ import { agentLimit, answerWithIndex, presenter } from "./presenter";
 
 /** A multi-record write lists at most this many records. */
 const MAX_WRITE_ENTRIES = 100;
-
-/** What a value written is based on, as a model reads it. */
-const presentProvenance = ({ actor, evidence, model, reasoning, sources }: Provenance) => {
-  const told: JsonObject = {};
-  if (actor) {
-    told.by = `${actor.name} (${actor.type})`;
-  }
-  if (model) {
-    told.model = model;
-  }
-  if (sources && sources.length > 0) {
-    told.sources = sources.map((source): JsonObject => {
-      const ref: JsonObject = { url: source.url };
-      if (source.title) {
-        ref.title = source.title;
-      }
-      return ref;
-    });
-  }
-  if (evidence) {
-    told.evidence = evidence;
-  }
-  if (reasoning) {
-    told.reasoning = reasoning;
-  }
-  return told;
-};
 
 /**
  * Records a write saved, for a model. One record comes back whole (`compactWritten`); several as
@@ -87,61 +51,6 @@ const writtenRecords = (
   };
   if (records.length > listed.length) {
     presented.more = `${records.length - listed.length} more records were saved too.`;
-  }
-  return presented;
-};
-
-/**
- * A change as a model reads it, each value cut to a list's length and named in `truncated` if
- * cut. A record's first values (a created entry's) are their `after` alone. An update's: before →
- * after, or a value the field already held (logged for its provenance) as its `after` alone,
- * marked `setAgain`; with what the value is based on (`provenance`), when the writer gave it.
- */
-const presentChange = (kind: ActivityKind, change: RecordChange): JsonObject => {
-  const after = shortenedValue(change.after, LIST_TEXT_LIMIT);
-  const presented: JsonObject = { after: after.value };
-  const truncated: JsonObject = {};
-  if (after.cutFrom !== null) {
-    truncated.after = after.cutFrom;
-  }
-  if (kind === "record_updated") {
-    if (JSON.stringify(change.before) === JSON.stringify(change.after)) {
-      presented.setAgain = true;
-    } else {
-      const before = shortenedValue(change.before, LIST_TEXT_LIMIT);
-      presented.before = before.value;
-      if (before.cutFrom !== null) {
-        truncated.before = before.cutFrom;
-      }
-    }
-  }
-  const provenance = change.provenance ? presentProvenance(change.provenance) : {};
-  if (Object.keys(provenance).length > 0) {
-    presented.provenance = provenance;
-  }
-  if (Object.keys(truncated).length > 0) {
-    presented.truncated = truncated;
-  }
-  return presented;
-};
-
-/** One activity entry: its note whole, its changes by attribute slug (`presentChange`). */
-const presentEvent = (slugs: ReadonlyMap<string, string>, event: RecordEvent): JsonObject => {
-  const presented: JsonObject = {
-    actor: `${event.actor.name} (${event.actor.type})`,
-    at: event.createdAt,
-    kind: event.kind,
-  };
-  if (event.message) {
-    presented.message = event.message;
-  }
-  if (event.changes.length > 0) {
-    presented.changes = Object.fromEntries(
-      event.changes.map((change) => [
-        slugs.get(change.attributeId) ?? change.attributeId,
-        presentChange(event.kind, change),
-      ]),
-    );
   }
   return presented;
 };
@@ -214,17 +123,6 @@ const presentRelated = async (
   };
 };
 
-const presentEvents = async (
-  input: CheckedInput<typeof recordEventsInput>,
-  { context, view }: PresenterCall,
-): Promise<JsonValue> => {
-  const {
-    index: { slugs },
-    result: { events },
-  } = await answerWithIndex(call(appRouter.records.events, input, { context }), view, input.object);
-  return { events: events.map((event) => presentEvent(slugs, event)) };
-};
-
 /**
  * A record write, whose refusal of a reference's value (a name where a record id belongs, the
  * usual slip) also says how to find the id.
@@ -262,21 +160,26 @@ const writeRecords = async <TResult>(
   }
 };
 
-/** A record write of `object` (`writeRecords`), presented with the records it saved. */
+/**
+ * A record write of `object` (`writeRecords`), presented with the records it saved and the entries
+ * it logged (`activityIds`, what activity_undo takes).
+ */
 const presentWrite = async (
   object: string,
   { context, view }: PresenterCall,
-  write: (context: ORPCContext) => Promise<{ records: readonly RecordRow[] }>,
+  write: (
+    context: ORPCContext,
+  ) => Promise<{ activityIds: readonly string[]; records: readonly RecordRow[] }>,
 ) => {
   const {
     index,
-    result: { records },
+    result: { activityIds, records },
   } = await answerWithIndex(
     writeRecords({ object, organizationId: view.organizationId }, () => write(context)),
     view,
     object,
   );
-  return writtenRecords(index, records, view);
+  return { ...writtenRecords(index, records, view), activityIds: [...activityIds] };
 };
 
 const presentCreated = async (
@@ -292,8 +195,8 @@ const presentUpdated = async (
   presenterCall: PresenterCall,
 ): Promise<JsonValue> =>
   await presentWrite(input.object, presenterCall, async (context) => {
-    const { record } = await call(appRouter.records.update, input, { context });
-    return { records: [record] };
+    const { activityIds, record } = await call(appRouter.records.update, input, { context });
+    return { activityIds, records: [record] };
   });
 
 const presentUpdatedMany = async (
@@ -306,10 +209,6 @@ const presentUpdatedMany = async (
 
 export const recordPresenters = {
   "records.create": presenter(createRecordsInput, presentCreated),
-  "records.events": presenter(
-    recordEventsInput.extend({ limit: agentLimit(20, 100) }),
-    presentEvents,
-  ),
   "records.get": presenter(getRecordInput, presentRecord),
   "records.list": presenter(
     listRecordsInput.extend({ limit: agentLimit(20, 50) }),

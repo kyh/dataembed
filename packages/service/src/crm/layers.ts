@@ -5,6 +5,7 @@
  * No revisions: the last write to a path wins, and each write answers what it changed for the
  * activity log to undo.
  */
+import type { ConfigActivityBody } from "@repo/contract/activity/activity-schema";
 import type {
   Audience,
   LayerDelta,
@@ -14,17 +15,19 @@ import type {
   LayerValues,
 } from "@repo/contract/layer/layer-schema";
 import { layerFieldsSchema } from "@repo/contract/layer/layer-schema";
-import { layerDelta, withEveryone } from "@repo/contract/layer/layers";
+import { layerDelta, undoPatch, withEveryone } from "@repo/contract/layer/layers";
 import { and, eq, inArray, isNull, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { crmObject, layer, view } from "@repo/db/drizzle-schema";
-import { organization } from "@repo/db/drizzle-schema-auth";
+import { member, organization } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { actingPersonId } from "../workspace/workspace-context";
+import type { NewActivity } from "./activity-log";
+import { logConfigActivity } from "./activity-log";
 import type { DbExecutor } from "./db-executor";
-import { badRequest, firstIssueText, notFound } from "./errors";
+import { badRequest, conflict, firstIssueText, notFound } from "./errors";
 
 type LayerRow = typeof layer.$inferSelect;
 
@@ -134,9 +137,14 @@ export const insertEveryoneLayer = async (
  * Locks the rows a target's layers hang off, before any layer: deleting the workspace, the view or
  * the object takes its row before its cascade reaches the layers, so it and a write holding a
  * layer wait for each other in one order. `FOR KEY SHARE`: only a delete conflicts. NOT_FOUND once
- * the view or object is gone.
+ * the view or object is gone. Returns the object the target is of (a view's, a record page's),
+ * which its activity names.
  */
-const lockParents = async (tx: DbExecutor, organizationId: string, target: LayerTarget) => {
+const lockParents = async (
+  tx: DbExecutor,
+  organizationId: string,
+  target: LayerTarget,
+): Promise<string | null> => {
   await tx
     .select({ id: organization.id })
     .from(organization)
@@ -144,14 +152,16 @@ const lockParents = async (tx: DbExecutor, organizationId: string, target: Layer
     .for("key share");
   if (target.kind === "view") {
     const [row] = await tx
-      .select({ id: view.id })
+      .select({ objectId: view.objectId })
       .from(view)
       .where(and(eq(view.organizationId, organizationId), eq(view.id, target.viewId)))
       .for("key share");
     if (!row) {
       throw notFound("No such view in this workspace.");
     }
-  } else if (target.kind === "record") {
+    return row.objectId;
+  }
+  if (target.kind === "record") {
     const [row] = await tx
       .select({ id: crmObject.id })
       .from(crmObject)
@@ -160,7 +170,9 @@ const lockParents = async (tx: DbExecutor, organizationId: string, target: Layer
     if (!row) {
       throw notFound("No such object in this workspace.");
     }
+    return row.id;
   }
+  return null;
 };
 
 /** The row of one layer, made empty when there is none yet, locked inside `tx`. */
@@ -205,8 +217,10 @@ const storeLayer = async (
     );
 };
 
-/** What a write did: both layers after it, and each changed layer's delta. */
+/** What a write did: both layers after it, each changed layer's delta, and their entries. */
 export interface LayersWritten {
+  /** The `layer_updated` entries logged, one per layer changed: what `activity.undo` takes. */
+  activityIds: string[];
   after: Layers;
   deltas: Partial<Record<Audience, LayerDelta>>;
 }
@@ -215,7 +229,9 @@ export interface LayersWritten {
  * Writes a target's layers inside `tx`: locks what they hang off, then the ones `writes` names
  * (everyone's first, then the acted-for person's), and stores what `edit` makes of both. `edit`
  * may throw a BAD_REQUEST to refuse; a layer that would no longer parse (past `MAX_LAYER_PATHS`)
- * is refused too, as it would read as empty; a layer `edit` leaves as it was isn't written.
+ * is refused too, as it would read as empty; a layer `edit` leaves as it was isn't written. Each
+ * layer changed is logged in `tx` as a `layer_updated` entry with its delta (a Just-me one shown
+ * only to its owner), every click included; `revertsId` names the entry the write undoes.
  */
 export const writeLayersIn = async (
   tx: DbExecutor,
@@ -223,10 +239,11 @@ export const writeLayersIn = async (
   target: LayerTarget,
   writes: readonly Audience[],
   edit: (layers: Layers) => Layers,
+  revertsId?: string,
 ): Promise<LayersWritten> => {
   const { organizationId } = workspace;
   const userId = writes.includes("me") ? actingPersonId(workspace) : workspace.userId;
-  await lockParents(tx, organizationId, target);
+  const objectId = await lockParents(tx, organizationId, target);
   const locked: Partial<Layers> = {};
   if (writes.includes("everyone")) {
     locked.everyone = await lockLayer(tx, organizationId, target, null);
@@ -242,6 +259,7 @@ export const writeLayersIn = async (
     me: writes.includes("me") ? edited.me : before.me,
   };
   const deltas: LayersWritten["deltas"] = {};
+  const entries: NewActivity<ConfigActivityBody>[] = [];
   for (const audience of writes) {
     const parsed = layerFieldsSchema.safeParse(after[audience]);
     if (!parsed.success) {
@@ -250,6 +268,12 @@ export const writeLayersIn = async (
     const delta = layerDelta(before[audience], after[audience]);
     if (Object.keys(delta.before).length > 0 || Object.keys(delta.after).length > 0) {
       deltas[audience] = delta;
+      entries.push({
+        body: { ...delta, audience, kind: "layer_updated", target },
+        objectId,
+        recordId: null,
+        revertsId,
+      });
       await storeLayer(
         tx,
         organizationId,
@@ -259,7 +283,7 @@ export const writeLayersIn = async (
       );
     }
   }
-  return { after, deltas };
+  return { activityIds: await logConfigActivity(tx, workspace, entries), after, deltas };
 };
 
 /** `writeLayersIn`, in a transaction of its own. */
@@ -269,3 +293,82 @@ export const writeLayers = (
   writes: readonly Audience[],
   edit: (layers: Layers) => Layers,
 ) => db.transaction((tx) => writeLayersIn(tx, workspace, target, writes, edit));
+
+type LayerChangeEntry = Extract<ConfigActivityBody, { kind: "layer_updated" }>;
+
+/**
+ * Undoes a `layer_updated` entry inside `tx`: each path it changed goes back to its entry before,
+ * unless the path changed again since (`undoPatch`). A Just-me entry is undone in the acted-for
+ * person's own layer (whose owner the caller checked them to be). CONFLICT when every path
+ * changed since: there is nothing left to undo. Logs the undo as an entry reverting `entryId`;
+ * its ids.
+ */
+export const undoLayerChange = async (
+  tx: DbExecutor,
+  workspace: WorkspaceContext,
+  entryId: string,
+  { after, audience, before, target }: LayerChangeEntry,
+) => {
+  const written = await writeLayersIn(
+    tx,
+    workspace,
+    target,
+    [audience],
+    (layers) => ({ ...layers, [audience]: undoPatch({ after, before }, layers[audience]).fields }),
+    entryId,
+  );
+  if (written.activityIds.length === 0) {
+    throw conflict("It changed again since, so there is nothing left to undo.");
+  }
+  return written.activityIds;
+};
+
+/** A view's layers, everyone's and every person's, as a delete keeps them for its undo. */
+export const viewLayersOf = async (tx: DbExecutor, organizationId: string, viewId: string) => {
+  const rows = await tx
+    .select({ fields: layer.fields, userId: layer.userId })
+    .from(layer)
+    .where(
+      and(
+        eq(layer.organizationId, organizationId),
+        eq(layer.target, "view"),
+        eq(layer.viewId, viewId),
+      ),
+    );
+  return rows.flatMap((row) => {
+    const fields = layerFieldsSchema.safeParse(row.fields);
+    return fields.success ? [{ fields: fields.data, userId: row.userId }] : [];
+  });
+};
+
+/**
+ * Stores a deleted view's layers again (`viewLayersOf`), inside `tx`, once its row is back. A
+ * person who left the workspace since has no layer to come back to.
+ */
+export const restoreViewLayers = async (
+  tx: DbExecutor,
+  organizationId: string,
+  viewId: string,
+  layers: readonly { fields: LayerFields; userId: string | null }[],
+) => {
+  const people = layers.flatMap(({ userId }) => (userId === null ? [] : [userId]));
+  const members =
+    people.length === 0
+      ? []
+      : await tx
+          .select({ userId: member.userId })
+          .from(member)
+          .where(and(eq(member.organizationId, organizationId), inArray(member.userId, people)));
+  const present = new Set(members.map((row) => row.userId));
+  const kept = layers.filter(({ userId }) => userId === null || present.has(userId));
+  if (kept.length > 0) {
+    await tx.insert(layer).values(
+      kept.map(({ fields, userId }) => ({
+        ...keyOf({ kind: "view", viewId }),
+        fields,
+        organizationId,
+        userId,
+      })),
+    );
+  }
+};

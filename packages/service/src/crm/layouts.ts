@@ -292,17 +292,18 @@ export const updateLayout = async (
   workspace: WorkspaceContext,
   input: UpdateLayoutInput,
   options: LayoutOptions = {},
-): Promise<{ layout: Layout }> => {
+): Promise<{ activityIds: string[]; layout: Layout }> => {
   actingPersonId(workspace);
   const opened = await openTarget(workspace, input, options);
   const ops = withAttributeIds(input.ops, opened.target, opened.registry);
-  const { after } = await writeLayers(
+  const { activityIds, after } = await writeLayers(
     workspace,
     layerTargetOf(opened.target),
     ["me"],
     (layers) => ({ ...layers, me: withMine(layers, opsChange(opened, layers, "me", ops)) }),
   );
   return {
+    activityIds,
     layout: toLayout(opened.target, opened.contributions, after, opened.parseOptions),
   };
 };
@@ -319,24 +320,32 @@ export const saveLayoutForEveryone = async (
   workspace: WorkspaceContext,
   input: SaveLayoutForEveryoneInput,
   options: LayoutOptions = {},
-): Promise<{ layout: Layout }> => {
+): Promise<{ activityIds: string[]; layout: Layout }> => {
   const opened = await openTarget(workspace, input, options);
   const ops = withAttributeIds(input.ops ?? [], opened.target, opened.registry);
   const writes: Audience[] =
     input.promote === undefined || workspace.userId === null ? ["everyone"] : ["everyone", "me"];
-  const { after } = await writeLayers(workspace, layerTargetOf(opened.target), writes, (layers) => {
-    const promoted =
-      input.promote === undefined ? layers : promote(layers, promotedPaths(layers, input.promote));
-    if (ops.length === 0) {
-      return promoted;
-    }
-    const everyone: LayerFields = withEveryone(
-      promoted.everyone,
-      opsChange(opened, promoted, "everyone", ops),
-    );
-    return { everyone, me: promoted.me };
-  });
+  const { activityIds, after } = await writeLayers(
+    workspace,
+    layerTargetOf(opened.target),
+    writes,
+    (layers) => {
+      const promoted =
+        input.promote === undefined
+          ? layers
+          : promote(layers, promotedPaths(layers, input.promote));
+      if (ops.length === 0) {
+        return promoted;
+      }
+      const everyone: LayerFields = withEveryone(
+        promoted.everyone,
+        opsChange(opened, promoted, "everyone", ops),
+      );
+      return { everyone, me: promoted.me };
+    },
+  );
   return {
+    activityIds,
     layout: toLayout(opened.target, opened.contributions, after, opened.parseOptions),
   };
 };

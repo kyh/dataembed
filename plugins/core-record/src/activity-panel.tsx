@@ -2,7 +2,14 @@
 
 import { useState } from "react";
 import type { LucideIcon } from "lucide-react";
-import { ArrowRightIcon, MessageSquareIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import {
+  ArrowRightIcon,
+  MessageSquareIcon,
+  PencilIcon,
+  PlusIcon,
+  Trash2Icon,
+  Undo2Icon,
+} from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useIsHydrated } from "@base-ui/utils/hydration";
 import { Button } from "@repo/ui/components/button";
@@ -10,11 +17,16 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { Textarea } from "@repo/ui/components/textarea";
 import { getIsSameJsonValue } from "@repo/datagrid/lib/data-grid-values";
 
-import type { RecordActivityKind, RecordChange } from "@repo/contract/activity/activity-schema";
+import type {
+  ActivityEntry,
+  ActivityKind,
+  RecordActivityKind,
+  RecordChange,
+} from "@repo/contract/activity/activity-schema";
+import { RECORD_ACTIVITY_KINDS } from "@repo/contract/activity/activity-schema";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import { valueText } from "@repo/contract/crm/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { RecordEvent } from "@repo/contract/record/record-schema";
 import { TimeAgo, useHost } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
 
@@ -24,6 +36,9 @@ const KIND_ICONS: Record<RecordActivityKind, LucideIcon> = {
   record_deleted: Trash2Icon,
   record_updated: PencilIcon,
 };
+
+const isRecordKind = (kind: ActivityKind): kind is RecordActivityKind =>
+  RECORD_ACTIVITY_KINDS.some((recordKind) => recordKind === kind);
 
 /**
  * A changed value as the record's fields show it (dates in the viewer's zone once hydrated); a
@@ -80,9 +95,10 @@ const ChangeLine = ({
   );
 };
 
-const summaryOf = (event: RecordEvent, object: CrmObject, fieldCount: number): string => {
+/** What an entry did, after its actor's name. A record's timeline lists record entries only. */
+const summaryOf = (entry: ActivityEntry, object: CrmObject): string => {
   const noun = object.labelSingular.toLowerCase();
-  switch (event.kind) {
+  switch (entry.kind) {
     case "record_created": {
       return `created this ${noun}`;
     }
@@ -93,46 +109,82 @@ const summaryOf = (event: RecordEvent, object: CrmObject, fieldCount: number): s
       return "left a note";
     }
     case "record_updated": {
-      return fieldCount === 1 ? "updated a field" : `updated ${fieldCount} fields`;
+      if (entry.revertsId !== null) {
+        return "undid an edit";
+      }
+      return entry.changes.length === 1
+        ? "updated a field"
+        : `updated ${entry.changes.length} fields`;
+    }
+    case "layer_updated":
+    case "schema_changed":
+    case "view_created":
+    case "view_deleted":
+    case "view_updated": {
+      return `changed this ${noun}`;
     }
     default: {
-      const unknownKind: never = event.kind;
-      return unknownKind;
+      return entry satisfies never;
     }
   }
 };
 
-const EventItem = ({
+/** Undo while the viewer may undo the entry; who undid it, once someone did. */
+const EntryUndo = ({ entry }: { entry: ActivityEntry }) => {
+  const { orpc, slug } = useHost();
+  const undo = useMutation(orpc.activity.undo.mutationOptions());
+  if (entry.revertedBy) {
+    return (
+      <span className="text-xs text-muted-foreground">Undone by {entry.revertedBy.actorName}</span>
+    );
+  }
+  if (!entry.undo.undoable) {
+    return null;
+  }
+  return (
+    <Button
+      variant="ghost"
+      size="xs"
+      className="h-auto px-1 text-muted-foreground"
+      loading={undo.isPending}
+      onClick={() => undo.mutate({ activityIds: [entry.id], workspace: slug })}
+    >
+      <Undo2Icon />
+      Undo
+    </Button>
+  );
+};
+
+const EntryItem = ({
   attributesById,
-  event,
+  entry,
   object,
 }: {
   attributesById: ReadonlyMap<string, Attribute>;
-  event: RecordEvent;
+  entry: ActivityEntry;
   object: CrmObject;
 }) => {
-  const KindIcon = KIND_ICONS[event.kind];
+  const KindIcon = isRecordKind(entry.kind) ? KIND_ICONS[entry.kind] : PencilIcon;
   return (
     <li className="relative flex gap-3 pb-5 last:pb-0">
       <span className="relative z-10 flex size-6 shrink-0 items-center justify-center rounded-full border bg-background text-muted-foreground [&_svg]:size-3">
         <KindIcon />
       </span>
       <div className="min-w-0 flex-1 pt-0.5">
-        <p className="text-sm">
-          <span className="font-medium">{event.actor.name}</span>{" "}
-          <span className="text-muted-foreground">
-            {summaryOf(event, object, event.changes.length)}
-          </span>{" "}
-          <TimeAgo value={event.createdAt} className="text-xs text-muted-foreground" />
+        <p className="flex flex-wrap items-center gap-x-1 text-sm">
+          <span className="font-medium">{entry.actor.name}</span>
+          <span className="text-muted-foreground">{summaryOf(entry, object)}</span>
+          <TimeAgo value={entry.createdAt} className="text-xs text-muted-foreground" />
+          <EntryUndo entry={entry} />
         </p>
-        {event.message ? (
+        {entry.kind === "comment" ? (
           <p className="mt-1.5 rounded-md border bg-muted/40 px-3 py-2 text-sm whitespace-pre-wrap">
-            {event.message}
+            {entry.message}
           </p>
         ) : null}
-        {event.kind === "record_updated" ? (
+        {entry.kind === "record_updated" ? (
           <ul className="mt-1.5 flex flex-col gap-1">
-            {event.changes.map((change) => (
+            {entry.changes.map((change) => (
               <ChangeLine
                 key={change.attributeId}
                 change={change}
@@ -150,7 +202,7 @@ const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string 
   const { orpc, slug } = useHost();
   const [message, setMessage] = useState("");
   const comment = useMutation(
-    orpc.records.comment.mutationOptions({
+    orpc.activity.comment.mutationOptions({
       onSuccess: () => {
         setMessage("");
       },
@@ -199,12 +251,15 @@ const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string 
   );
 };
 
-/** A record's timeline — creation, edits with before → after, notes — and a note box. */
+/**
+ * A record's timeline (`activity.list` of the record) — creation, edits with before → after, notes,
+ * each edit with its Undo or who undid it — and a note box.
+ */
 export const ActivityPanel = ({ context }: PanelProps<"record.aside" | "record.tabs">) => {
   const { attributes, object, recordId } = context;
   const { orpc, slug } = useHost();
   const events = useQuery(
-    orpc.records.events.queryOptions({
+    orpc.activity.list.queryOptions({
       input: { limit: 100, object: object.id, recordId, workspace: slug },
     }),
   );
@@ -222,17 +277,17 @@ export const ActivityPanel = ({ context }: PanelProps<"record.aside" | "record.t
       {events.isError ? <p className="text-sm text-destructive">{events.error.message}</p> : null}
       {events.data ? (
         <ol className="relative before:absolute before:top-3 before:bottom-3 before:left-3 before:w-px before:bg-border">
-          {events.data.events.map((event) => (
-            <EventItem
-              key={event.id}
-              event={event}
+          {events.data.entries.map((entry) => (
+            <EntryItem
+              key={entry.id}
+              entry={entry}
               object={object}
               attributesById={attributesById}
             />
           ))}
         </ol>
       ) : null}
-      {events.data?.events.length === 0 ? (
+      {events.data?.entries.length === 0 ? (
         <p className="text-sm text-muted-foreground">No activity yet.</p>
       ) : null}
     </div>
