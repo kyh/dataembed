@@ -1,10 +1,11 @@
 /**
  * A workspace plugin's panel as data: a tree of nodes from a closed catalog that the host renders
- * with its own components. A spec reads through named bindings to agent-callable reads that stay
- * in the workspace and acts through agent-callable writes that can be undone, so it does nothing
- * an agent can't. It holds no code and no expressions: its only refs are a binding's answer
- * (`{ "$data": key }`) where a node shows a value, and the panel's record (`{ "$context": key }`)
- * in a call's input; its only URL is a literal https link. Client-safe and pure.
+ * with its own components. A spec reads through named bindings and acts through buttons, each
+ * calling only what a frame may (`frameCallProblem`: agent tools that stay in the workspace, need
+ * no owner or admin, can be undone and change no plugin), so it does nothing an agent can't. It
+ * holds no code and no expressions: its only refs are a binding's answer (`{ "$data": key }`)
+ * where a node shows a value, and the panel's record (`{ "$context": key }`) in a call's input;
+ * its only URL is a literal https link. Client-safe and pure.
  */
 import { z } from "zod";
 
@@ -16,7 +17,7 @@ import { slugSchema } from "../object/object-schema";
 import { MAX_AGGREGATE_MEASURES } from "../record/aggregate-schema";
 import { chartKindSchema } from "../record/aggregate-series";
 import type { FrameCallAccess } from "./frame-bridge";
-import { changesPlugins, procedureNameSchema, procedurePathOf } from "./frame-bridge";
+import { frameCallProblem, procedureNameSchema, procedurePathOf } from "./frame-bridge";
 import type { SlotId } from "./slots";
 
 export const UI_SPEC_LIMITS = {
@@ -296,7 +297,10 @@ export type UiSpec = z.infer<typeof uiSpecSchema>;
 export type SpecAccess = FrameCallAccess;
 type AccessAt = (path: ProcedurePath) => SpecAccess | undefined;
 
-/** Why a spec may not read through `name`, or null when it may. */
+/**
+ * Why a spec may not read through `name`, or null when it may: a panel reads what a frame may
+ * call (`frameCallProblem`), and a binding only reads.
+ */
 export const bindingProblem = (name: string, accessAt: AccessAt): string | null => {
   const access = accessAt(procedurePathOf(name));
   if (access === undefined) {
@@ -305,16 +309,13 @@ export const bindingProblem = (name: string, accessAt: AccessAt): string | null 
   if (access.kind !== "read") {
     return `${name} writes: a binding only reads (records.list, objects.get)`;
   }
-  if (access.callers !== "agents") {
-    return `${name} is for people only, in the app`;
-  }
-  // A binding reads on render, unasked: one reaching out would go wherever its input points.
-  return access.openWorld
-    ? `${name} reaches outside the workspace: a panel may not read it on render`
-    : null;
+  return frameCallProblem(name, accessAt);
 };
 
-/** Why a spec's button may not call `name`, or null when it may. */
+/**
+ * Why a spec's button may not call `name`, or null when it may: a panel calls what a frame may
+ * (`frameCallProblem`), and a button only writes.
+ */
 export const actionProblem = (name: string, accessAt: AccessAt): string | null => {
   const access = accessAt(procedurePathOf(name));
   if (access === undefined) {
@@ -323,13 +324,7 @@ export const actionProblem = (name: string, accessAt: AccessAt): string | null =
   if (access.kind !== "write") {
     return `${name} only reads: a button makes a write`;
   }
-  if (access.callers !== "agents") {
-    return `${name} is for people only, in the app`;
-  }
-  if (access.irreversible) {
-    return `${name} can't be undone, so a panel may not call it`;
-  }
-  return changesPlugins(access) ? `${name} changes plugins, so a panel may not call it` : null;
+  return frameCallProblem(name, accessAt);
 };
 
 const isContextKey = (value: JsonValue | undefined): value is SpecContextKey =>

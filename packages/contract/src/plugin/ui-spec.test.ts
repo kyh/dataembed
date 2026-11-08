@@ -6,6 +6,7 @@ import type { JsonObject } from "../crm/value-schema";
 import { accessAt } from "../index";
 import type { SpecAccess, UiNode, UiNodeType, UiSpec } from "./ui-spec";
 import {
+  actionProblem,
   bindingProblem,
   resolveInput,
   UI_SPEC_LIMITS,
@@ -26,6 +27,9 @@ const ACCESS = new Map<string, SpecAccess>([
   ["records.delete", { callers: "agents", irreversible: true, kind: "write" }],
   ["apiKeys.create", { callers: "people", kind: "write" }],
   ["plugins.reset", { callers: "agents", invalidates: ["plugins", "layouts"], kind: "write" }],
+  ["plugins.runAction", { callers: "agents", kind: "write", openWorld: true, scope: "write" }],
+  ["views.create", { callers: "agents", kind: "write", scope: "admin" }],
+  ["workspace.invitations", { callers: "agents", kind: "read", scope: "admin" }],
 ]);
 const fakeAccessAt = (path: readonly string[]) => ACCESS.get(path.join("."));
 
@@ -177,7 +181,13 @@ describe("validateUiSpec", () => {
     assert.deepEqual(bound("dataSources.testConnection"), [
       {
         message:
-          "dataSources.testConnection reaches outside the workspace: a panel may not read it on render",
+          "dataSources.testConnection reaches outside the workspace, so a panel may not call it",
+        path: "data.d.procedure",
+      },
+    ]);
+    assert.deepEqual(bound("workspace.invitations"), [
+      {
+        message: "workspace.invitations is for owners and admins, so a panel may not call it",
         path: "data.d.procedure",
       },
     ]);
@@ -210,6 +220,24 @@ describe("validateUiSpec", () => {
         path: "root.children[0].action.call",
       },
     ]);
+  });
+
+  test("a button calls only what a frame may: nothing for admins, nothing outside", () => {
+    assert.deepEqual(pressed("views.create"), [
+      {
+        message: "views.create is for owners and admins, so a panel may not call it",
+        path: "root.children[0].action.call",
+      },
+    ]);
+    assert.deepEqual(pressed("plugins.runAction"), [
+      {
+        message: "plugins.runAction reaches outside the workspace, so a panel may not call it",
+        path: "root.children[0].action.call",
+      },
+    ]);
+    for (const name of ["views.saveForEveryone", "plugins.runAction", "activity.undo"]) {
+      assert.notEqual(actionProblem(name, accessAt), null, name);
+    }
   });
 
   test("every $data ref names a binding, and every binding is shown", () => {

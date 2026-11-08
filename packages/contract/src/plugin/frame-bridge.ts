@@ -271,7 +271,7 @@ type FrameAccessAt = (path: ProcedurePath) => FrameCallAccess | undefined;
  * Whether a write changes plugins. A panel never does: a frame shared with everyone could
  * otherwise give each viewer a plugin of its own, with calls no admin saw it declare.
  */
-export const changesPlugins = (access: FrameCallAccess) =>
+const changesPlugins = (access: FrameCallAccess) =>
   access.invalidates?.includes("plugins") === true;
 
 /**
