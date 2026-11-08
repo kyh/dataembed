@@ -119,6 +119,9 @@ const presentBody = (slugs: ReadonlyMap<string, string>, entry: ActivityEntry): 
     case "schema_changed": {
       return { summary: entry.summary };
     }
+    case "records_imported": {
+      return { inserted: entry.inserted, skipped: entry.skipped, updated: entry.updated };
+    }
     default: {
       const unknownKind: never = entry;
       return unknownKind;

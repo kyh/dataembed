@@ -4,6 +4,7 @@ import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import { attributeErrorData } from "@repo/contract/error-data";
 import { aggregateRecordsInput } from "@repo/contract/record/aggregate-schema";
+import { importRecordsInput } from "@repo/contract/record/import-schema";
 import type { ListRecordsInput } from "@repo/contract/record/record-schema";
 import {
   createRecordsInput,
@@ -267,10 +268,40 @@ const presentUpdatedMany = async (
     call(appRouter.records.updateMany, input, { context }),
   );
 
+/**
+ * An import's counts, and the rows that fail, numbered from 1 as their messages count rows, with
+ * their fields by slug. A refused batch says how to find a reference's record id (`writeRecords`).
+ */
+const presentImport = async (
+  input: CheckedInput<typeof importRecordsInput>,
+  { context, view }: PresenterCall,
+): Promise<JsonValue> => {
+  const { index, result } = await answerWithIndex(
+    writeRecords({ object: input.object, organizationId: view.organizationId }, () =>
+      call(appRouter.records.import, input, { context }),
+    ),
+    view,
+    input.object,
+  );
+  const slugs = new Map(index.attributes.map((attribute) => [attribute.id, attribute.slug]));
+  const { failures, ...counts } = result;
+  return {
+    ...counts,
+    activityIds: [...counts.activityIds],
+    failures: failures.map(({ attributeId, index: at, message }): JsonObject =>
+      attributeId === null
+        ? { message, row: at + 1 }
+        : { attribute: slugs.get(attributeId) ?? attributeId, message, row: at + 1 },
+    ),
+    object: index.object.slug,
+  };
+};
+
 export const recordPresenters = {
   "records.aggregate": presenter(aggregateRecordsInput, presentAggregate),
   "records.create": presenter(createRecordsInput, presentCreated),
   "records.get": presenter(getRecordInput, presentRecord),
+  "records.import": presenter(importRecordsInput, presentImport),
   "records.list": presenter(
     listRecordsInput.extend({ limit: agentLimit(20, 50) }),
     presentRecordList,

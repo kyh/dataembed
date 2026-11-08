@@ -184,7 +184,7 @@ describe("the agent surface", () => {
       assert.ok(excluded.has(path), path);
     }
     assert.equal(excluded.size, 16);
-    assert.equal(AGENT_TOOLS.length, 68);
+    assert.equal(AGENT_TOOLS.length, 69);
     for (const operation of excludedOperations()) {
       assert.equal(operation.access.callers, "people", operation.path.join("."));
     }
@@ -365,10 +365,10 @@ describe("the agent surface", () => {
 
   test("tool lists stay within their token budgets", () => {
     const everything = agentToolsFor(caller("owner", "admin"));
-    assert.ok(tokensOf(everything) <= 26_500, `every tool: ${tokensOf(everything)} tokens`);
+    assert.ok(tokensOf(everything) <= 27_000, `every tool: ${tokensOf(everything)} tokens`);
     const defaults = agentToolsFor(caller("owner", DEFAULT_KEY_SCOPE));
-    assert.equal(defaults.length, 40);
-    assert.ok(tokensOf(defaults) <= 15_500, `default key: ${tokensOf(defaults)} tokens`);
+    assert.equal(defaults.length, 41);
+    assert.ok(tokensOf(defaults) <= 16_000, `default key: ${tokensOf(defaults)} tokens`);
   });
 
   test("a caller gets the tools its role and scope reach, and the role first", () => {
@@ -383,7 +383,7 @@ describe("the agent surface", () => {
     assert.ok(owner.has("workspace_delete"));
     assert.equal(owner.size, AGENT_TOOLS.length);
     assert.equal(admin.size, AGENT_TOOLS.length - 1);
-    assert.equal(member.size, 40);
+    assert.equal(member.size, 41);
     assert.ok(member.has("connected_apps_list") && member.has("connected_apps_revoke"));
     // A member's key holding admin lists no more than their ceiling, write, reaches.
     assert.deepEqual(member, toolNames("member", "write"));

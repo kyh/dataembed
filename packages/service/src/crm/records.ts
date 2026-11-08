@@ -93,7 +93,7 @@ const DEFAULT_TIME_ZONE = "UTC";
 const SEARCHABLE_VARIANTS: ReadonlySet<FilterVariant> = new Set(["select", "text"]);
 
 /** An object opened for record work: metadata, binding and its source, opened. */
-interface RecordScope {
+export interface RecordScope {
   attributeOf: ColumnAttribute;
   attributes: AttributeRow[];
   binding: ObjectBinding;
@@ -134,7 +134,7 @@ export const openScope = async (
   };
 };
 
-const keyOf = (scope: RecordScope) => {
+export const keyOf = (scope: RecordScope) => {
   const key = scope.binding.primaryKey;
   if (!key || key.length === 0) {
     throw badRequest(
@@ -527,7 +527,7 @@ const addMatches = (rows: Map<string, StoredRow>, matches: readonly MatchedId[])
  * `matchIds` call settles the rest, each id next to the row it names (a non-canonical id may name
  * the same row as a canonical one, "1" and "01", or no row at all).
  */
-const lookUpRows = async (
+export const lookUpRows = async (
   scope: RecordScope,
   recordIds: readonly string[],
   select: readonly string[],
@@ -612,20 +612,20 @@ export const getRecords = async (
 // ─── writing ────────────────────────────────────────────────────────────────
 
 /** A validated value a write sets: on which attribute (one with a live column), and what to. */
-interface ValueWrite {
+export interface ValueWrite {
   target: AttributeRow;
   value: JsonValue;
 }
 
 /** A write's values by column name, as the source writer takes them. */
-const columnValues = (writes: readonly ValueWrite[]) =>
+export const columnValues = (writes: readonly ValueWrite[]) =>
   Object.fromEntries(writes.map(({ target, value }) => [target.columnName, value]));
 
 /**
  * Validates written values (keyed by attribute id, slug or label; one attribute named twice is
  * BAD_REQUEST), refusing an attribute a write of `mode` can't set (`valueWriteRefusal`).
  */
-const parseValues = (
+export const parseValues = (
   scope: RecordScope,
   values: Readonly<Record<string, JsonValue>>,
   mode: WriteMode,
@@ -675,7 +675,7 @@ const provenanceOf = (
   );
 };
 
-const assertCan = (scope: RecordScope, allowed: boolean, action: string) => {
+export const assertCan = (scope: RecordScope, allowed: boolean, action: string) => {
   if (!allowed) {
     let reason = "the database doesn't allow it";
     if (scope.source.accessMode === "read_only") {
@@ -711,7 +711,7 @@ const writeFailureOf = (write: WriteLogEntry, cause: unknown) => {
  * the write id the log line names. Logged here, so the routes and the agent tools don't log it
  * again (with its message, which may quote a query and its values).
  */
-const loggedWrite = async <T>(
+export const loggedWrite = async <T>(
   kind: WriteLogEntry["kind"],
   object: string,
   work: (write: WriteLogEntry) => Promise<T>,
@@ -727,7 +727,7 @@ const loggedWrite = async <T>(
 };
 
 /** Opens a write's object (`openScope`), naming it in the write's log line from then on. */
-const openWrite = async (
+export const openWrite = async (
   workspace: WorkspaceContext,
   write: WriteLogEntry,
   load?: LoadObjectRows,
@@ -773,22 +773,51 @@ const announcementOf = (
 };
 
 /**
- * Logs a committed write's activity (`recordActivity`: best effort, it never rejects), then tells
- * plugins after the response, record by record as one batch, at most once: each event names its
- * record's entry (`eventId`), or a fresh id when the entry couldn't be logged. An update is
- * announced only with a field it changed (`record.updated` `attributeIds`). Returns the entries'
- * ids (none when they couldn't be logged), which the write returns as its `activityIds`.
+ * Tells plugins about a committed write after the response, record by record as one batch, at
+ * most once: each event names its record's entry (`eventIds`, by position), or a fresh id when
+ * there is none. An update is announced only with a field it changed (`record.updated`
+ * `attributeIds`).
  */
-const logAndAnnounce = async (scope: RecordScope, entries: readonly NewRecordActivity[]) => {
-  const ids = await recordActivity(scope.workspace, scope.object, entries);
+export const announceWrites = (
+  scope: RecordScope,
+  entries: readonly NewRecordActivity[],
+  eventIds: readonly string[],
+) => {
   const batch = {};
   announceAllAfterResponse(
     entries.flatMap((entry, index) => {
-      const event = announcementOf(scope, entry, ids[index] ?? randomUUID());
+      const event = announcementOf(scope, entry, eventIds[index] ?? randomUUID());
       return event ? [{ ...event, batch }] : [];
     }),
   );
+};
+
+/**
+ * Logs a committed write's activity (`recordActivity`: best effort, it never rejects), then
+ * announces it (`announceWrites`), each event naming its entry. Returns the entries' ids (none
+ * when they couldn't be logged), which the write returns as its `activityIds`.
+ */
+const logAndAnnounce = async (scope: RecordScope, entries: readonly NewRecordActivity[]) => {
+  const ids = await recordActivity(scope.workspace, scope.object, entries);
+  announceWrites(scope, entries, ids);
   return ids;
+};
+
+/**
+ * A create's refusal of an explicit id (one a record has, or two rows name) as the CONFLICT its
+ * caller sees; any other failure as it is.
+ */
+export const createConflictOf = (scope: RecordScope, cause: unknown) => {
+  if (cause instanceof DataSourceError && cause.conflict) {
+    const { id, repeated } = cause.conflict;
+    return new ORPCError("CONFLICT", {
+      cause,
+      message: repeated
+        ? `Two of the ${scope.object.labelPlural.toLowerCase()} name id ${id}.`
+        : `A ${scope.object.labelSingular.toLowerCase()} with id ${id} already exists.`,
+    });
+  }
+  return cause;
 };
 
 /**
@@ -816,16 +845,7 @@ export const createRecords = (
       try {
         return await scope.handle.writer.insert(scope.binding, writes.map(columnValues));
       } catch (error) {
-        if (error instanceof DataSourceError && error.conflict) {
-          const { id, repeated } = error.conflict;
-          throw new ORPCError("CONFLICT", {
-            cause: error,
-            message: repeated
-              ? `Two of the ${scope.object.labelPlural.toLowerCase()} name id ${id}.`
-              : `A ${scope.object.labelSingular.toLowerCase()} with id ${id} already exists.`,
-          });
-        }
-        throw error;
+        throw createConflictOf(scope, error);
       }
     });
     // The writer rolls back an insert into a keyed object that returns a row without its id.
@@ -885,7 +905,7 @@ interface RecordUpdate {
 }
 
 /** One record's validated update, addressed by its canonical id. */
-interface CanonicalUpdate {
+export interface CanonicalUpdate {
   provenance: ReadonlyMap<string, Provenance>;
   recordId: string;
   writes: ValueWrite[];
@@ -898,7 +918,7 @@ interface CanonicalUpdate {
  * last update's provenance. A field set to the value it held is logged only with provenance, which
  * says why it holds it.
  */
-const updatedEntries = (
+export const updatedEntries = (
   updates: readonly CanonicalUpdate[],
   written: UpdatedRows,
 ): NewRecordActivity[] => {

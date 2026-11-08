@@ -13,6 +13,7 @@ import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { validationError } from "../errors";
 import { encodeRecordId } from "../record-id";
 import type { CountQuery, ListQuery, ObjectBinding, SourceRow } from "../source";
+import { MATCHES_PER_VALUE } from "../source";
 import type { Comparable, PgColumn } from "./binding";
 import {
   columnOf,
@@ -340,6 +341,41 @@ export const compileMatchIds = (
     params: params.values,
     plan,
     text: `SELECT ${matchColumn("requested")} AS ${quoteIdent(REQUESTED_ALIAS)}, ${list} FROM unnest(${[requested, ...lists].join(", ")}) AS ${MATCH_ALIAS}(${names.join(", ")}) JOIN ${tableOf(object)} ON ${on}`,
+  };
+};
+
+/** The alias `compileMatchValues` returns each requested value's place in its list under. */
+export const MATCHED_AT_ALIAS = "at";
+
+/**
+ * Each requested value's place in the list (from 0) next to at most `MATCHES_PER_VALUE` rows whose
+ * `column` holds it, compared the way the database compares the column (each value cast to its
+ * type, as `compileMatchIds` compares a key). Each value looks its rows up on its own (`LATERAL`),
+ * so a value thousands of rows hold reads two of them. A list-valued column matches nothing.
+ */
+export const compileMatchValues = (
+  object: ObjectBinding,
+  column: string,
+  values: readonly JsonValue[],
+  select: readonly string[],
+): PlannedQuery => {
+  const target = columnOf(object, column);
+  if (target.isArray) {
+    throw validationError(`"${column}" holds lists, so rows can't be matched by it.`, column);
+  }
+  const params = createParamList();
+  const texts = params.bindList(
+    values.map((value) => valueToParam(target, value)),
+    "text",
+  );
+  const { cast, expression } = comparableOf(target);
+  const text = matchColumn("requested");
+  const limit = params.bind(String(MATCHES_PER_VALUE), "int8");
+  const { list, plan } = selectPlan(object, select);
+  return {
+    params: params.values,
+    plan,
+    text: `SELECT (${matchColumn("at")} - 1)::text AS ${quoteIdent(MATCHED_AT_ALIAS)}, ${list} FROM unnest(${texts}) WITH ORDINALITY AS ${MATCH_ALIAS}(${quoteIdent("~requested")}, ${quoteIdent("~at")}) CROSS JOIN LATERAL (SELECT * FROM ${tableOf(object)} WHERE ${expression} = ${cast === "text" ? text : `${text}::${cast}`} LIMIT ${limit}) AS ${quoteIdent("~row")}`,
   };
 };
 

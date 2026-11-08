@@ -98,6 +98,23 @@ export interface PostgresWriter {
    * relation that can't lock rows is checked as read, so a write meanwhile can slip past it.
    */
   updateMany: (object: ObjectBinding, updates: RowUpdate[]) => Promise<UpdatedRows>;
+  /**
+   * An import batch in one transaction, all or none: the updates as `updateMany` makes them (rows
+   * locked first), then the inserts as `insert` makes them.
+   */
+  importRows: (object: ObjectBinding, batch: ImportBatch) => Promise<ImportedRows>;
+}
+
+/** What `importRows` writes: rows to insert, and updates of rows already there. */
+export interface ImportBatch {
+  inserts: readonly Record<string, JsonValue>[];
+  updates: readonly RowUpdate[];
+}
+
+/** What `importRows` wrote: the inserted rows in order, and what `updateMany` answers. */
+export interface ImportedRows {
+  inserted: SourceRow[];
+  updated: UpdatedRows;
 }
 
 /**
@@ -136,6 +153,11 @@ const onceMoreAfterDeadlock = async <T>(work: () => Promise<T>) => {
   }
 };
 
+/** Whether a write's lock read failed because the relation can't lock rows (`planUpdates`). */
+interface LockOutcome {
+  lockUnsupported: boolean;
+}
+
 const keyNotUnique = (action: "Deleting" | "Updating") =>
   validationError(
     `${action} would change more rows than requested: this object's key isn't unique.`,
@@ -161,6 +183,153 @@ const assertExpected = (updates: readonly RowUpdate[], before: ReadonlyMap<strin
   }
 };
 
+/**
+ * Updates of rows by id, compiled up front (a bad value fails before anything is written), to
+ * apply in a transaction with the rows locked first (`lock`). A lock the relation can't take
+ * sets `outcome.lockUnsupported` and rethrows, for `lockedWrite` to try again without.
+ */
+const planUpdates = (object: ObjectBinding, updates: readonly RowUpdate[]) => {
+  const everyColumn = object.columns.map((column) => column.column);
+  const statements = updates.map((update) =>
+    Object.keys(update.values).length === 0
+      ? compileGetMany(object, [update.recordId], everyColumn)
+      : compileUpdate(object, update.recordId, update.values),
+  );
+  const ids = [...new Set(updates.map((update) => update.recordId))];
+  const written = [
+    ...new Set(
+      updates.flatMap((update) => [
+        ...Object.keys(update.values),
+        ...Object.keys(update.expect ?? {}),
+      ]),
+    ),
+  ];
+  const readOf = (lock: boolean, recordIds: readonly string[]) =>
+    lock
+      ? compileLockRows(object, recordIds, written, "FOR NO KEY UPDATE")
+      : compileGetMany(object, recordIds, written);
+  /**
+   * The order the statements run in. With the rows locked up front (in key order), as given;
+   * without, sorted by record id (and as given within a record), so two such writes meet the
+   * rows in the same order.
+   */
+  const inOrder = updates.map((_, index) => index);
+  const byRecord = inOrder.toSorted((a, b) => {
+    const left = updates[a]?.recordId ?? "";
+    const right = updates[b]?.recordId ?? "";
+    if (left === right) {
+      return a - b;
+    }
+    return left < right ? -1 : 1;
+  });
+  /**
+   * The updated rows as they are now, keyed by canonical id (locked unless `lock` is off). A
+   * row deleted while the read waited for its lock is skipped, and one created again under its
+   * id since isn't in the read's snapshot, though the UPDATE (a statement of its own) would
+   * change it: missing ids are read once more, in a new snapshot. Still missing, NOT_FOUND. Two
+   * rows under one id (a key the source doesn't enforce) refuse the update.
+   */
+  const readBefore = async (scope: TransactionScope, lock: boolean) => {
+    const before = new Map<string, SourceRow>();
+    const readInto = async (recordIds: readonly string[]) => {
+      const read = readOf(lock, recordIds);
+      for (const text of await scope.query(read)) {
+        const row = readRow(read.plan, text);
+        if (row.id && before.has(row.id)) {
+          throw keyNotUnique("Updating");
+        }
+        if (row.id) {
+          before.set(row.id, row);
+        }
+      }
+      return recordIds.filter((id) => !before.has(id));
+    };
+    const missing = ids.length > 0 ? await readInto(ids) : [];
+    const [gone] = missing.length > 0 ? await readInto(missing) : [];
+    if (gone !== undefined) {
+      throw notFoundError(`Record ${gone} not found.`);
+    }
+    return before;
+  };
+  return async (
+    scope: TransactionScope,
+    lock: boolean,
+    outcome: LockOutcome,
+  ): Promise<UpdatedRows> => {
+    let before = new Map<string, SourceRow>();
+    try {
+      before = await readBefore(scope, lock);
+    } catch (error) {
+      outcome.lockUnsupported = lock && error instanceof Error && isLockUnsupported(error);
+      throw error;
+    }
+    assertExpected(updates, before);
+    const rows: SourceRow[] = [];
+    for (const index of lock ? inOrder : byRecord) {
+      const compiled = statements[index];
+      const result = compiled ? await scope.query(compiled) : [];
+      const [row] = result;
+      // Throwing inside the transaction rolls every update back: all apply, or none.
+      if (result.length > 1) {
+        throw keyNotUnique("Updating");
+      }
+      if (!compiled || !row) {
+        throw notFoundError(`Record ${updates[index]?.recordId ?? ""} not found.`);
+      }
+      rows[index] = readRow(compiled.plan, row);
+    }
+    return { before, rows };
+  };
+};
+
+/**
+ * Inserts of `rows`, compiled up front, to apply in a transaction: explicit ids are checked
+ * first (one two rows name, or one that has a row, is a conflict).
+ */
+const planInsert = (object: ObjectBinding, rows: readonly Record<string, JsonValue>[]) => {
+  const compiled = rows.map((values) => compileInsert(object, values));
+  const keyed = keyColumnsOf(object) !== null;
+  const named = rows.flatMap((values) => {
+    const id = keyed ? explicitIdOf(object, values) : null;
+    return id === null ? [] : [id];
+  });
+  const repeated = named.find((id, index) => named.indexOf(id) !== index);
+  if (repeated !== undefined) {
+    throw conflictError({ id: repeated, repeated: true });
+  }
+  const existing = named.length > 0 ? compileGetMany(object, named, []) : null;
+  return async (scope: TransactionScope) => {
+    // An id that exists is a live record, which a create must not upsert (a view's trigger
+    // might) or duplicate (a key the source doesn't enforce would let it).
+    const [taken] = existing ? await scope.query(existing) : [];
+    if (existing && taken) {
+      const id = readRow(existing.plan, taken).id ?? named.join(", ");
+      throw conflictError({ id, repeated: false });
+    }
+    const inserted: SourceRow[] = [];
+    for (const statement of compiled) {
+      const row = await firstRow(scope, statement);
+      if (!row) {
+        throw notFoundError("The database did not return the inserted record.");
+      }
+      const writtenRow = readRow(statement.plan, row);
+      // Throwing inside the transaction rolls every insert back: a record nothing can address
+      // (a view whose trigger returns a NULL key), or one whose id is too long to write to,
+      // isn't created, and neither are the others.
+      if (keyed && writtenRow.id === null) {
+        throw queryError(
+          "The database returned the new record without its key, so it wasn't saved.",
+        );
+      }
+      if (writtenRow.id !== null) {
+        assertWritableRecordId(writtenRow.id);
+      }
+      inserted.push(writtenRow);
+    }
+    return inserted;
+  };
+};
+
 export const createPostgresWriter = (operations: Operations): PostgresWriter => {
   const { options, run } = operations;
   const readWrite = canWriteRows(options.accessMode);
@@ -173,100 +342,19 @@ export const createPostgresWriter = (operations: Operations): PostgresWriter => 
     return await run({}, work);
   };
 
-  const updateMany: PostgresWriter["updateMany"] = async (object, updates) => {
-    const everyColumn = object.columns.map((column) => column.column);
-    // Compiled up front: a bad value fails before anything is written.
-    const statements = updates.map((update) =>
-      Object.keys(update.values).length === 0
-        ? compileGetMany(object, [update.recordId], everyColumn)
-        : compileUpdate(object, update.recordId, update.values),
-    );
-    const ids = [...new Set(updates.map((update) => update.recordId))];
-    const written = [
-      ...new Set(
-        updates.flatMap((update) => [
-          ...Object.keys(update.values),
-          ...Object.keys(update.expect ?? {}),
-        ]),
-      ),
-    ];
-    const readOf = (lock: boolean, recordIds: readonly string[]) =>
-      lock
-        ? compileLockRows(object, recordIds, written, "FOR NO KEY UPDATE")
-        : compileGetMany(object, recordIds, written);
-    /**
-     * The order the statements run in. With the rows locked up front (in key order), as given;
-     * without, sorted by record id (and as given within a record), so two such writes meet the
-     * rows in the same order.
-     */
-    const inOrder = updates.map((_, index) => index);
-    const byRecord = inOrder.toSorted((a, b) => {
-      const left = updates[a]?.recordId ?? "";
-      const right = updates[b]?.recordId ?? "";
-      if (left === right) {
-        return a - b;
-      }
-      return left < right ? -1 : 1;
-    });
-    /**
-     * The updated rows as they are now, keyed by canonical id (locked unless `lock` is off). A
-     * row deleted while the read waited for its lock is skipped, and one created again under its
-     * id since isn't in the read's snapshot, though the UPDATE (a statement of its own) would
-     * change it: missing ids are read once more, in a new snapshot. Still missing, NOT_FOUND. Two
-     * rows under one id (a key the source doesn't enforce) refuse the update.
-     */
-    const readBefore = async (scope: TransactionScope, lock: boolean) => {
-      const before = new Map<string, SourceRow>();
-      const readInto = async (recordIds: readonly string[]) => {
-        const read = readOf(lock, recordIds);
-        for (const text of await scope.query(read)) {
-          const row = readRow(read.plan, text);
-          if (row.id && before.has(row.id)) {
-            throw keyNotUnique("Updating");
-          }
-          if (row.id) {
-            before.set(row.id, row);
-          }
-        }
-        return recordIds.filter((id) => !before.has(id));
-      };
-      const missing = ids.length > 0 ? await readInto(ids) : [];
-      const [gone] = missing.length > 0 ? await readInto(missing) : [];
-      if (gone !== undefined) {
-        throw notFoundError(`Record ${gone} not found.`);
-      }
-      return before;
-    };
-    const attempt = async (lock: boolean): Promise<UpdatedRows> => {
-      const outcome = { lockUnsupported: false };
+  /**
+   * `work` in one write transaction, its rows locked first; for a relation that can't lock rows
+   * (see `planUpdates`), again without the lock, in a new transaction. Run once more after a
+   * deadlock.
+   */
+  const lockedWrite = async <T>(
+    work: (scope: TransactionScope, lock: boolean, outcome: LockOutcome) => Promise<T>,
+  ): Promise<T> => {
+    const attempt = async (lock: boolean): Promise<T> => {
+      const outcome: LockOutcome = { lockUnsupported: false };
       try {
-        return await write(async (scope) => {
-          let before = new Map<string, SourceRow>();
-          try {
-            before = await readBefore(scope, lock);
-          } catch (error) {
-            outcome.lockUnsupported = lock && error instanceof Error && isLockUnsupported(error);
-            throw error;
-          }
-          assertExpected(updates, before);
-          const rows: SourceRow[] = [];
-          for (const index of lock ? inOrder : byRecord) {
-            const compiled = statements[index];
-            const result = compiled ? await scope.query(compiled) : [];
-            const [row] = result;
-            // Throwing inside the transaction rolls every update back: all apply, or none.
-            if (result.length > 1) {
-              throw keyNotUnique("Updating");
-            }
-            if (!compiled || !row) {
-              throw notFoundError(`Record ${updates[index]?.recordId ?? ""} not found.`);
-            }
-            rows[index] = readRow(compiled.plan, row);
-          }
-          return { before, rows };
-        });
+        return await write((scope) => work(scope, lock, outcome));
       } catch (error) {
-        // A relation that can't lock rows is read without the lock, in a new transaction.
         if (outcome.lockUnsupported) {
           return await attempt(false);
         }
@@ -275,6 +363,9 @@ export const createPostgresWriter = (operations: Operations): PostgresWriter => 
     };
     return await onceMoreAfterDeadlock(async () => await attempt(true));
   };
+
+  const updateMany: PostgresWriter["updateMany"] = async (object, updates) =>
+    await lockedWrite(planUpdates(object, updates));
 
   /**
    * Deletes the rows and returns their keys, the first way the relation accepts, each in a
@@ -359,49 +450,17 @@ export const createPostgresWriter = (operations: Operations): PostgresWriter => 
     return await onceMoreAfterDeadlock(async () => (await rowsFirst()) ?? (await unlocked()));
   };
 
-  const insert: PostgresWriter["insert"] = async (object, rows) => {
-    const compiled = rows.map((values) => compileInsert(object, values));
-    const keyed = keyColumnsOf(object) !== null;
-    const named = rows.flatMap((values) => {
-      const id = keyed ? explicitIdOf(object, values) : null;
-      return id === null ? [] : [id];
-    });
-    const repeated = named.find((id, index) => named.indexOf(id) !== index);
-    if (repeated !== undefined) {
-      throw conflictError({ id: repeated, repeated: true });
-    }
-    const existing = named.length > 0 ? compileGetMany(object, named, []) : null;
-    return await write(async (scope) => {
-      // An id that exists is a live record, which a create must not upsert (a view's trigger
-      // might) or duplicate (a key the source doesn't enforce would let it).
-      const [taken] = existing ? await scope.query(existing) : [];
-      if (existing && taken) {
-        const id = readRow(existing.plan, taken).id ?? named.join(", ");
-        throw conflictError({ id, repeated: false });
-      }
-      const inserted: SourceRow[] = [];
-      for (const statement of compiled) {
-        const row = await firstRow(scope, statement);
-        if (!row) {
-          throw notFoundError("The database did not return the inserted record.");
-        }
-        const writtenRow = readRow(statement.plan, row);
-        // Throwing inside the transaction rolls every insert back: a record nothing can address
-        // (a view whose trigger returns a NULL key), or one whose id is too long to write to,
-        // isn't created, and neither are the others.
-        if (keyed && writtenRow.id === null) {
-          throw queryError(
-            "The database returned the new record without its key, so it wasn't saved.",
-          );
-        }
-        if (writtenRow.id !== null) {
-          assertWritableRecordId(writtenRow.id);
-        }
-        inserted.push(writtenRow);
-      }
-      return inserted;
+  const insert: PostgresWriter["insert"] = async (object, rows) =>
+    await write(planInsert(object, rows));
+
+  const importRows: PostgresWriter["importRows"] = async (object, { inserts, updates }) => {
+    const applyUpdates = planUpdates(object, updates);
+    const applyInserts = planInsert(object, inserts);
+    return await lockedWrite(async (scope, lock, outcome) => {
+      const updated = await applyUpdates(scope, lock, outcome);
+      return { inserted: await applyInserts(scope), updated };
     });
   };
 
-  return { delete: deleteRows, insert, updateMany };
+  return { delete: deleteRows, importRows, insert, updateMany };
 };

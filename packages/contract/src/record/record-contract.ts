@@ -6,6 +6,7 @@ import { access } from "../access";
 import { workspaceBase } from "../base";
 import type { RecordRow } from "../crm/value-schema";
 import { aggregateRecordsInput, aggregateResultSchema } from "./aggregate-schema";
+import { importRecordsInput, importResultSchema, MAX_IMPORT_ROWS } from "./import-schema";
 import type {
   RecordPage,
   RecordSearchResult,
@@ -99,6 +100,23 @@ export const recordContract = {
     )
     .input(getRecordInput)
     .output(type<{ record: RecordRow; referenceLabels: ReferenceLabels }>()),
+
+  import: workspaceBase
+    .meta(
+      openapi({
+        description: `Imports 1–${MAX_IMPORT_ROWS} rows into an object's table, all or none (one call per batch of a larger file). A row matching a record by match is skipped, updated or failed as onConflict says; one matching several records fails. dryRun: true writes nothing and answers the counts and the failing rows: run it first. An import can't be undone.`,
+        summary: "Import records",
+      }),
+      access({
+        callers: "agents",
+        destructive: true,
+        invalidates: ["records", "activity"],
+        kind: "write",
+        scope: "write",
+      }),
+    )
+    .input(importRecordsInput)
+    .output(importResultSchema),
 
   list: workspaceBase
     .meta(

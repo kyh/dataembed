@@ -153,6 +153,16 @@ export interface MatchedId {
   row: SourceRow;
 }
 
+/** One value `matchValues` found, next to a row that holds it. */
+export interface MatchedValue {
+  /** Where the value is in the list asked for. */
+  at: number;
+  row: SourceRow;
+}
+
+/** How many rows `matchValues` reads per value at most: enough to tell one from several. */
+export const MATCHES_PER_VALUE = 2;
+
 export interface IntrospectedColumnDetail extends IntrospectedColumn {
   /** The column's `COMMENT`, if any (a natural attribute description). */
   comment: string | null;
@@ -213,6 +223,17 @@ export interface SourceReader {
    * with no row are left out.
    */
   matchIds: (object: ObjectBinding, recordIds: string[], select: string[]) => Promise<MatchedId[]>;
+  /**
+   * For each of `values`, at most `MATCHES_PER_VALUE` rows whose `column` holds it, compared the
+   * way the source compares the column: one statement for any number of values, however many rows
+   * hold one. Values no row holds are left out.
+   */
+  matchValues: (
+    object: ObjectBinding,
+    column: string,
+    values: readonly JsonValue[],
+    select: string[],
+  ) => Promise<MatchedValue[]>;
   /**
    * Connects and reports the server and what to fix; a failure is a result, never thrown. Given
    * the schemas the source browses, a schema_write source also checks it may create in them.

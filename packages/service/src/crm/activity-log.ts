@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import type {
   ActivityBody,
   ConfigActivityBody,
+  ImportActivityBody,
   RecordActivityBody,
 } from "@repo/contract/activity/activity-schema";
 import { db } from "@repo/db/drizzle-client";
@@ -36,6 +37,11 @@ export interface NewActivity<TBody extends ActivityBody = ActivityBody> {
 export type NewRecordActivity = Omit<NewActivity<RecordActivityBody>, "objectId"> & {
   recordId: string;
 };
+
+/** An entry about records of an object the write opened: one of them, or an import's batch. */
+export type NewObjectActivity =
+  | NewRecordActivity
+  | Omit<NewActivity<ImportActivityBody>, "objectId">;
 
 export type ActivityRow = typeof activity.$inferSelect;
 
@@ -98,7 +104,7 @@ export const logConfigActivity = async (
 export const recordActivity = async (
   workspace: WorkspaceContext,
   object: { id: string; labelPlural: string },
-  entries: readonly NewRecordActivity[],
+  entries: readonly NewObjectActivity[],
 ): Promise<string[]> => {
   try {
     const rows = await withDeadline(

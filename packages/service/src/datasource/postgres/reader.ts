@@ -21,7 +21,9 @@ import {
   compileGetMany,
   compileKeyCheck,
   compileList,
+  compileMatchValues,
   compileRowEstimate,
+  MATCHED_AT_ALIAS,
   nextCursorOf,
   readRow,
 } from "./compile";
@@ -180,6 +182,17 @@ export const createPostgresReader = (operations: Operations): SourceReader => {
         return [];
       }
       return await run({}, (scope) => matchIn(scope, object, recordIds, select));
+    },
+    matchValues: async (object, column, values, select) => {
+      if (values.length === 0) {
+        return [];
+      }
+      const compiled = compileMatchValues(object, column, values, select);
+      const rows = await run({}, (scope) => scope.query(compiled));
+      return rows.map((row) => ({
+        at: Number(row[MATCHED_AT_ALIAS]),
+        row: readRow(compiled.plan, row),
+      }));
     },
     test,
   };

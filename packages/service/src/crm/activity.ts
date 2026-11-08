@@ -222,6 +222,9 @@ const kindRefusal = (body: ActivityBody): Refusal | null => {
     case "schema_changed": {
       return refused("A schema change can't be undone.");
     }
+    case "records_imported": {
+      return refused("An import isn't undone: delete or edit its records instead.");
+    }
     default: {
       throw body satisfies never;
     }
@@ -420,6 +423,7 @@ const planOf = (entries: readonly ParsedRow[]): UndoPlan => {
       case "comment":
       case "record_created":
       case "record_deleted":
+      case "records_imported":
       case "schema_changed":
       case "view_created": {
         throw badRequest(kindRefusal(body)?.reason ?? "It can't be undone.");

@@ -375,7 +375,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       names.length,
       agentToolsFor({ actor: APP, role: "owner", scope: grant.scope }).length,
     );
-    assert.equal(names.length, 40);
+    assert.equal(names.length, 41);
     assert.equal(names.includes("workspace_rename"), false);
     // Changes are recorded as the app acting for the person.
     const app = await asApp(tokens.access_token);
