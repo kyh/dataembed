@@ -6,6 +6,7 @@ import type { JsonObject } from "../crm/value-schema";
 import { accessAt } from "../index";
 import type { SpecAccess, UiNode, UiNodeType, UiSpec } from "./ui-spec";
 import {
+  bindingProblem,
   resolveInput,
   UI_SPEC_LIMITS,
   uiNodeSchema,
@@ -19,6 +20,7 @@ const ACCESS = new Map<string, SpecAccess>([
   ["records.list", { callers: "agents", kind: "read" }],
   ["objects.get", { callers: "agents", kind: "read" }],
   ["apiKeys.list", { callers: "people", kind: "read" }],
+  ["dataSources.testConnection", { callers: "agents", kind: "read", openWorld: true }],
   ["records.update", { callers: "agents", kind: "write" }],
   ["records.delete", { callers: "agents", irreversible: true, kind: "write" }],
   ["apiKeys.create", { callers: "people", kind: "write" }],
@@ -153,7 +155,7 @@ describe("the spec's shape", () => {
 });
 
 describe("validateUiSpec", () => {
-  test("a binding reads, through an agent's tool", () => {
+  test("a binding reads the workspace, through an agent's tool", () => {
     assert.deepEqual(bound("objects.get"), []);
     assert.deepEqual(bound("records.update"), [
       {
@@ -167,6 +169,14 @@ describe("validateUiSpec", () => {
     assert.deepEqual(bound("records.nope"), [
       { message: "records.nope isn't a procedure", path: "data.d.procedure" },
     ]);
+    assert.deepEqual(bound("dataSources.testConnection"), [
+      {
+        message:
+          "dataSources.testConnection reaches outside the workspace: a panel may not read it on render",
+        path: "data.d.procedure",
+      },
+    ]);
+    assert.notEqual(bindingProblem("dataSources.testConnection", accessAt), null);
   });
 
   test("a button writes, through an agent's tool that can be undone", () => {

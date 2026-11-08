@@ -1,8 +1,8 @@
 /**
  * A workspace plugin's panel as data: a tree of nodes from a closed catalog that the host renders
- * with its own components. A spec reads through named bindings to agent-callable reads and acts
- * through agent-callable writes that can be undone, so it can do what an agent can and nothing an
- * agent can't. It holds no code and no expressions: its only refs are a binding's answer
+ * with its own components. A spec reads through named bindings to agent-callable reads that stay
+ * in the workspace and acts through agent-callable writes that can be undone, so it does nothing
+ * an agent can't. It holds no code and no expressions: its only refs are a binding's answer
  * (`{ "$data": key }`) where a node shows a value, and the panel's record (`{ "$context": key }`)
  * in a call's input; its only URL is a literal https link. Client-safe and pure.
  */
@@ -64,7 +64,7 @@ const inputSchema = jsonObjectSchema.describe(
 const dataBindingSchema = z.strictObject({
   input: inputSchema.optional(),
   procedure: procedureNameSchema.describe(
-    "An agent tool that reads, by its procedure: records.list, objects.get",
+    "An agent tool that reads the workspace, by its procedure: records.list, objects.get",
   ),
 });
 export type DataBinding = z.infer<typeof dataBindingSchema>;
@@ -264,7 +264,10 @@ export const uiSpecSchema = z
 export type UiSpec = z.infer<typeof uiSpecSchema>;
 
 /** What checking a spec reads of a procedure's declared access. */
-export type SpecAccess = FrameCallAccess;
+export interface SpecAccess extends FrameCallAccess {
+  /** Reaches outside the workspace: another host, a model or search provider. */
+  openWorld?: true;
+}
 type AccessAt = (path: ProcedurePath) => SpecAccess | undefined;
 
 /** Why a spec may not read through `name`, or null when it may. */
@@ -276,7 +279,13 @@ export const bindingProblem = (name: string, accessAt: AccessAt): string | null 
   if (access.kind !== "read") {
     return `${name} writes: a binding only reads (records.list, objects.get)`;
   }
-  return access.callers === "agents" ? null : `${name} is for people only, in the app`;
+  if (access.callers !== "agents") {
+    return `${name} is for people only, in the app`;
+  }
+  // A binding reads on render, unasked: one reaching out would go wherever its input points.
+  return access.openWorld
+    ? `${name} reaches outside the workspace: a panel may not read it on render`
+    : null;
 };
 
 /** Why a spec's button may not call `name`, or null when it may. */
