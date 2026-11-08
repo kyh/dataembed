@@ -69,15 +69,14 @@ export const makeObject = (overrides: Partial<CrmObject> = {}): CrmObject => ({
 });
 
 /**
- * A `PluginContext` for unit tests: a fixed actor and workspace, no AI, no secrets, pages that
- * never load, and every other service (kv and records included) rejecting. Override the parts a
- * test exercises; a plugin with settings passes them (`settings`, typed by its manifest).
+ * A `PluginContext` for unit tests: a fixed actor and workspace, no secrets, and every other
+ * service (kv and records included) rejecting. Override the parts a test exercises; a plugin with
+ * settings passes them (`settings`, typed by its manifest).
  */
 export const makePluginContext = <S extends object = Record<never, never>>(
   overrides: Partial<PluginContext<S>> & (keyof S extends never ? object : { settings: S }),
 ): PluginContext<S> => ({
   actor: { id: "user-1", name: "Ada", type: "user" },
-  ai: { model: () => Promise.resolve(null), modelId: () => Promise.resolve(null) },
   kv: { delete: unavailable, get: unavailable, set: unavailable },
   log: { error: ignore, info: ignore, warn: ignore },
   objects: { createAttribute: unavailable, get: unavailable, list: unavailable },
@@ -90,13 +89,11 @@ export const makePluginContext = <S extends object = Record<never, never>>(
     setCells: unavailable,
     update: unavailable,
   },
-  runs: { start: unavailable },
   secrets: { get: () => Promise.resolve(null) },
   // SAFETY: a plugin without settings (S has no keys) gets none; one with settings passes its
   // own in `overrides`, which the parameter type requires and which replaces this.
   settings: {} as S,
   signal: new AbortController().signal,
-  web: { fetchPage: () => Promise.resolve(null) },
   workspace: { id: "workspace-1" },
   ...overrides,
 });

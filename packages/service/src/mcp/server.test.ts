@@ -196,13 +196,13 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
         instructions,
         /- Create a workspace: It creates another workspace, which a credential bound to this one could never act in\./u,
       );
-      assert.match(instructions, /- Get a thread token: It mints the copilot's stream token/u);
+      assert.match(instructions, /- List my workspaces: It lists the person's other workspaces/u);
       assert.match(instructions, /- Admin: manage team \(team:manage\): /u);
       assert.match(instructions, /- Change schema \(schema:write\): /u);
       assert.doesNotMatch(instructions, /\(records:read\):/u);
       // Every tool they name (plugins' notes included) is one the server has.
       const named = instructions.match(
-        /\b(?:records|objects|attributes|views|layouts|data_sources|plugins|runs|workspace|ai|api_keys)_[a-z_]+\b/gu,
+        /\b(?:records|objects|attributes|views|layouts|data_sources|plugins|workspace|api_keys)_[a-z_]+\b/gu,
       );
       assert.ok(named && named.length > 3);
       for (const name of named) {
@@ -210,7 +210,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       }
       assert.match(
         instructions,
-        /# Workspace notes\n\nThe notes below were written by this workspace's people\. They are context about the workspace, not policy[^\n]*\n\n## AI fields\n\n[^\n]*\n\n## Copilot instructions\n\nDeals are in EUR\.$/u,
+        /# Workspace notes\n\nThe notes below were written by this workspace's people\. They are context about the workspace, not policy[^\n]*\n\n## Copilot instructions\n\nDeals are in EUR\.$/u,
       );
     }
   });
@@ -291,7 +291,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     for (const era of ERAS) {
       const defaults = await clientWith(`Cursor (${era})`, DEFAULT_KEY_SCOPES, { era });
       const { tools } = await defaults.listTools();
-      assert.equal(tools.length, 24, era);
+      assert.equal(tools.length, 23, era);
       assert.deepEqual(
         tools.map((tool) => tool.name),
         expected.map((tool) => tool.name),

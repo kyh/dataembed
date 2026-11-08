@@ -201,7 +201,6 @@ export interface FieldValueProps {
 
 export interface FieldInputProps extends FieldValueProps {
   onCommit: (value: JsonValue, label?: string) => void;
-  onRun: (() => void) | null;
 }
 
 export interface RecordLinkProps {

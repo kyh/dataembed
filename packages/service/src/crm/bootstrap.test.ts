@@ -12,7 +12,6 @@ import { member, organization, user } from "@repo/db/drizzle-schema-auth";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { definePluginServer } from "@repo/plugin-sdk/server";
 
-import { getAiSettings } from "../ai/ai-settings";
 import { managedSchemaName } from "../datasource/managed/schema-manager";
 import { getManagedPool } from "../datasource/postgres/pool-cache";
 import { quoteIdent } from "../datasource/postgres/sql";
@@ -133,14 +132,12 @@ describe("workspace bootstrap", { skip: dbSuiteSkip }, () => {
     assert.equal(views[1]?.config.options["kanban/board"]?.groupBy, stage.id);
   });
 
-  test("has every plugin on, following its tier, and the AI Gateway as its model provider", async () => {
+  test("has every plugin on, following its tier", async () => {
     for (const { manifest } of getPluginRegistry().plugins.values()) {
       const installation = await loadInstallation(workspace.organizationId, manifest.id);
       assert.equal(installation.enabled, null, manifest.id);
       assert.equal(isEnabled(manifest, installation), true, manifest.id);
     }
-    const settings = await getAiSettings(workspace.organizationId);
-    assert.equal(settings.provider, "gateway");
   });
 
   test("seeds a small sample", async () => {

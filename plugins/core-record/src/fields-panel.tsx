@@ -22,7 +22,7 @@ export const FieldsPanel = ({
   context,
   options,
 }: PanelProps<"record.aside" | "record.tabs", FieldsOptions>) => {
-  const { attributes, object, record, recordId, referenceLabels, runCell, save } = context;
+  const { attributes, object, record, recordId, referenceLabels, save } = context;
   const host = useHost();
   const objects = useSuspenseQuery(host.orpc.objects.list.queryOptions({ input: {} })).data;
   const fieldContext = useMemo<FieldValueContext>(
@@ -52,7 +52,6 @@ export const FieldsPanel = ({
                 recordId={recordId}
                 value={record.values[attribute.id]}
                 meta={record.cells[attribute.id] ?? null}
-                onRun={runCell(attribute)}
                 onCommit={(value, label) => save(attribute, value, label)}
               />
             </dd>

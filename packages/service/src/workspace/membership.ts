@@ -29,7 +29,7 @@ export const isBanActive = ({ banExpires, banned }: BanState, now: Date) =>
 /**
  * The role `userId` acts with in `organizationId` now, or null when they may not act there: not a
  * member, or under an active ban. One query, for the callers that act for a person without a
- * session (their copilot, the runs they started).
+ * session (their copilot).
  */
 export const standingRole = async (organizationId: string, userId: string) => {
   const [row] = await db
@@ -43,7 +43,7 @@ export const standingRole = async (organizationId: string, userId: string) => {
 
 /**
  * Whether `userId` may act in `organizationId` now: a member who isn't under an active ban. What
- * runs a person (or their copilot) started, and their copilot itself, check before acting on.
+ * their copilot checks before acting for them.
  */
 export const personHasStanding = async (organizationId: string, userId: string) =>
   (await standingRole(organizationId, userId)) !== null;

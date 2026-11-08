@@ -6,9 +6,9 @@
  * says what fixes it for that kind of principal.
  *
  * Two boundaries apply it: the router, to every call (`requireWorkspace`), and the plugin APIs, to
- * plugin code, which reaches the services in-process: each `ctx.records`, `ctx.objects` and
- * `ctx.runs.start` call is held to the procedure that does the same work (`crm/plugin-apis.ts`,
- * `plugins/context.ts`). Services check only what depends on the input.
+ * plugin code, which reaches the services in-process: each `ctx.records` and `ctx.objects` call is
+ * held to the procedure that does the same work (`crm/plugin-apis.ts`). Services check only what
+ * depends on the input.
  */
 import { accessAt } from "@repo/contract";
 import type { Access, Scope } from "@repo/contract/access";

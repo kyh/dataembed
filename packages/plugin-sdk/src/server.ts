@@ -6,7 +6,6 @@
  * Plugins never import `@repo/service` or `@repo/db`: every capability arrives through
  * `PluginContext`, the same services core routers use.
  */
-import type { LanguageModel } from "ai";
 import type { z } from "zod";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
@@ -15,12 +14,11 @@ import type {
   Actor,
   CellStatus,
   CellWrite,
-  JsonObject,
   JsonValue,
   RecordRow,
 } from "@repo/contract/crm/value-schema";
 import type { CreateAttributeInput, CrmObject } from "@repo/contract/object/object-schema";
-import type { ActionTargetKind, ObjectCapability, Run } from "@repo/contract/plugin/plugin-schema";
+import type { ActionTargetKind, ObjectCapability } from "@repo/contract/plugin/plugin-schema";
 import type { RecordPage, WrittenRecord } from "@repo/contract/record/record-schema";
 
 import type { FieldTypeServerBinding } from "./contributions/field-types";
@@ -101,22 +99,9 @@ export interface ObjectsApi {
   list: () => Promise<CrmObject[]>;
 }
 
-export interface FetchedPage {
-  /** Plain text, whitespace-collapsed, truncated to `maxChars`. */
-  text: string;
-  title: string | null;
-  url: string;
-}
-
 /** What plugin code acts with, in one workspace; `TSettings` is the manifest's settings, parsed. */
 export interface PluginContext<TSettings extends object = Readonly<Record<string, JsonValue>>> {
   actor: Actor;
-  ai: {
-    /** The workspace's model (BYO key or AI Gateway), or null when AI isn't configured. */
-    model: () => Promise<LanguageModel | null>;
-    /** The model id, for provenance. */
-    modelId: () => Promise<string | null>;
-  };
   kv: {
     delete: (key: string) => Promise<void>;
     get: (key: string) => Promise<JsonValue | null>;
@@ -130,22 +115,6 @@ export interface PluginContext<TSettings extends object = Readonly<Record<string
   objects: ObjectsApi;
   pluginId: string;
   records: RecordsApi;
-  runs: {
-    /** Queues a job registered by this plugin; the run engine drives it in the background. */
-    start: (options: {
-      input: JsonObject;
-      jobId: string;
-      /**
-       * Makes the start idempotent: when this plugin already started a run with this key in the
-       * workspace, that run is returned and nothing new starts. An event handler passes its
-       * event's `eventId`, so a redelivered event starts nothing twice. At most 200 characters.
-       */
-      key?: string;
-      /** The object the run works on (id or slug). */
-      objectId?: string;
-      title: string;
-    }) => Promise<Run>;
-  };
   secrets: {
     /** The workspace's stored secret, else the manifest's env fallback, else null. */
     get: (key: string) => Promise<string | null>;
@@ -153,13 +122,6 @@ export interface PluginContext<TSettings extends object = Readonly<Record<string
   /** The workspace's settings parsed with the manifest's schema (defaults applied; bad keys fall back). */
   settings: Readonly<TSettings>;
   signal: AbortSignal;
-  web: {
-    /**
-     * SSRF-guarded page fetch (HTML, XHTML or plain text) → readable text. Null for other content
-     * types, errors and timeouts.
-     */
-    fetchPage: (url: string, options?: { maxChars?: number }) => Promise<FetchedPage | null>;
-  };
   workspace: PluginWorkspace;
 }
 
@@ -171,9 +133,11 @@ export interface ResolvedTarget {
   recordIds: string[];
 }
 
-export type ActionOutcome =
-  | { data?: JsonValue; kind: "result"; message?: string }
-  | { kind: "run"; run: Run };
+export interface ActionOutcome {
+  data?: JsonValue;
+  kind: "result";
+  message?: string;
+}
 
 /** The settings of a plugin whose manifest the definition doesn't know: as stored, untyped. */
 type UntypedSettings = Readonly<Record<string, JsonValue>>;
@@ -206,82 +170,10 @@ export interface ActionDefinition<
   title: string;
 }
 
-interface JobProgress {
-  done: number;
-  label?: string | null;
-  total?: number | null;
-}
-
-export interface JobStepResult<TState extends JsonValue> {
-  done: boolean;
-  /**
-   * When set, the run ends failed with this user-safe message; state and progress are stored;
-   * no retry; `done` is ignored. For a failure the job has recognized as final (e.g. every search
-   * provider failed); throw instead for one a retry may fix.
-   */
-  failure?: string;
-  progress?: JobProgress;
-  /** Stored on the run when `done`. */
-  result?: JsonValue;
-  state: TState;
-}
-
-export interface RunHandle {
-  id: string;
-  /** True once someone asked to cancel; stop at the next safe point. */
-  isCancelled: () => Promise<boolean>;
-  log: (level: "info" | "warn" | "error", message: string) => Promise<void>;
-}
-
-export interface JobDefinition<
-  TInput extends z.ZodObject = z.ZodObject,
-  TState extends z.ZodType<JsonValue> = z.ZodType<JsonValue>,
-  TSettings extends object = UntypedSettings,
-> {
-  id: string;
-  input: TInput;
-  /**
-   * Called once when the engine ends this run without a step that settled it: the starter lost
-   * access, the plugin was turned off, retries ran out (or the failure was permanent), a cancel
-   * came while a step was failing, or a run cancelled before it started had its clean-up step
-   * throw. Release anything the run holds; best effort, never retried.
-   *
-   * `outcome` is `cancelled` (with `error: null`) when a cancel ended the run, else `failed` with
-   * the run's error. `lastStepFailed` is true when the run ended right after a step that threw,
-   * including when that step's retry was refused (the plugin was turned off, the starter lost
-   * access): that step may have started work its saved state doesn't show. It is false only when
-   * no step has thrown since the last one that returned.
-   *
-   * `state` is the last one saved, so it can be a step behind; and other runs may hold some of the
-   * same items by now (a newer run over the same cells): release only what is still this run's,
-   * e.g. with `records.setCells({ onlyIfStatus })`.
-   */
-  onAbandon?: (args: {
-    ctx: PluginContext<TSettings>;
-    error: string | null;
-    input: z.output<TInput>;
-    lastStepFailed: boolean;
-    outcome: "failed" | "cancelled";
-    state: z.output<TState> | null;
-  }) => Promise<void>;
-  /** Resumable cursor between steps, persisted on the run. */
-  state: TState;
-  /**
-   * One bounded unit of work (aim for < 20 s). Called with `state: null` first, then with each
-   * returned state until `done`. Must be idempotent: a step interrupted by a crash re-runs.
-   */
-  step: (args: {
-    ctx: PluginContext<TSettings>;
-    input: z.output<TInput>;
-    run: RunHandle;
-    state: z.output<TState> | null;
-  }) => Promise<JobStepResult<z.output<TState>>>;
-}
-
 /**
  * What a record event carries besides its record: `eventId` identifies the write's activity on
  * that record (its timeline event), the same on every delivery of it, so a handler can do its
- * work once however often it hears it (e.g. `ctx.runs.start({ key: eventId })`).
+ * work once however often it hears it (e.g. by keying what it stores on `eventId`).
  */
 interface RecordEventBase {
   eventId: string;
@@ -319,7 +211,7 @@ export interface PluginServerApi<M extends PluginManifest = PluginManifest> {
      * it was delayed, once the workspace is next used); errors are logged, not raised. Record
      * events (`record.*`) are delivered **at least once**, one per record: a process that stops
      * before every handler settled delivers it again later, so a handler may hear one twice (the
-     * same `eventId`) and must do its work once (`ctx.runs.start({ key: event.eventId })`).
+     * same `eventId`) and must do its work once.
      * `attribute.created` is announced right after the field is created, at most once (a process
      * that stops at that moment doesn't deliver it). Writes may be announced in another order
      * than they were made; a write recorded after a later delete or re-create of its record isn't
@@ -342,11 +234,6 @@ export interface PluginServerApi<M extends PluginManifest = PluginManifest> {
     /** Text appended to the built-in copilot's instructions for workspaces with the plugin on. */
     contribute: (
       fn: (args: { ctx: PluginContext<SettingsOf<M>> }) => Promise<string | null>,
-    ) => void;
-  };
-  jobs: {
-    register: <TInput extends z.ZodObject, TState extends z.ZodType<JsonValue>>(
-      definition: JobDefinition<TInput, TState, SettingsOf<M>>,
     ) => void;
   };
   manifest: M;

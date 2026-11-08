@@ -7,9 +7,9 @@
  * API and validates, strictly, what the compiler can't see — refusing a plugin with a
  * `PluginLoadError` naming its code. It resolves every contribution once: field types (the core
  * ones included) with their server bindings, view types and panels with their options' JSON
- * Schemas, templates with their bodies. Actions and jobs are stored with their generics erased
- * behind closures that parse JSON input with the plugin's own schemas, so the runtime dispatches
- * them from plain JSON. The result is frozen shallowly (never a zod schema).
+ * Schemas, templates with their bodies. Actions are stored with their generics erased behind
+ * closures that parse JSON input with the plugin's own schemas, so the runtime dispatches them
+ * from plain JSON. The result is frozen shallowly (never a zod schema).
  */
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 import { BUNDLED_SERVERS } from "@repo/bundled-plugins/server";
@@ -32,7 +32,6 @@ import { PluginLoadError } from "@repo/plugin-sdk/errors";
 import type { PluginManifest } from "@repo/plugin-sdk/manifest";
 import type {
   ActionOutcome,
-  JobStepResult,
   PluginContext,
   PluginEventMap,
   PluginEventName,
@@ -40,12 +39,11 @@ import type {
   PluginServerApi,
   PluginServerDefinition,
   ResolvedTarget,
-  RunHandle,
 } from "@repo/plugin-sdk/server";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 
-import { firstIssueText, parseOrBadRequest } from "../crm/errors";
+import { firstIssueText } from "../crm/errors";
 import type { RegisteredFieldType } from "../crm/field-types";
 import { toRegisteredFieldType } from "../crm/field-types";
 import type { RegisteredTemplate } from "../crm/templates";
@@ -97,37 +95,9 @@ export interface RegisteredAction {
   title: string;
 }
 
-export interface RegisteredJob {
-  id: string;
-  input: z.ZodObject;
-  /**
-   * The job's `onAbandon`, or null: parses input and state with the job's schemas (a stored state
-   * that no longer parses is passed as null), then lets the job release what the run holds.
-   */
-  onAbandon:
-    | ((args: {
-        ctx: PluginContext;
-        error: string | null;
-        input: JsonObject;
-        lastStepFailed: boolean;
-        outcome: "failed" | "cancelled";
-        state: JsonValue | null;
-      }) => Promise<void>)
-    | null;
-  pluginId: string;
-  /** Parses input and state with the job's schemas, runs one step, re-validates the new state. */
-  step: (args: {
-    ctx: PluginContext;
-    input: JsonObject;
-    run: RunHandle;
-    state: JsonValue | null;
-  }) => Promise<JobStepResult<JsonValue>>;
-}
-
 export interface LoadedPlugin {
   actions: ReadonlyMap<string, RegisteredAction>;
   instructions: readonly ((args: { ctx: PluginContext }) => Promise<string | null>)[];
-  jobs: ReadonlyMap<string, RegisteredJob>;
   manifest: PluginManifest;
   /** Its place in the bundled order. */
   rank: number;
@@ -274,7 +244,6 @@ const loadPlugin = (
 ): Collected => {
   const pluginId = manifest.id;
   const actions = new Map<string, RegisteredAction>();
-  const jobs = new Map<string, RegisteredJob>();
   const instructions: LoadedPlugin["instructions"][number][] = [];
   const statusChecks: LoadedPlugin["statusChecks"][number][] = [];
   const fieldTypes = new Map<string, FieldTypeServerBinding>();
@@ -339,45 +308,6 @@ const loadPlugin = (
         instructions.push(contribute);
       },
     },
-    jobs: {
-      register: (job) => {
-        const stateSchema: z.ZodType<JsonValue> = job.state;
-        const { onAbandon } = job;
-        putUnique(
-          jobs,
-          pluginId,
-          job.id,
-          {
-            id: job.id,
-            input: job.input,
-            onAbandon: onAbandon
-              ? ({ ctx, error, input, lastStepFailed, outcome, state }) => {
-                  const stored = state === null ? null : job.state.safeParse(state);
-                  return onAbandon({
-                    ctx,
-                    error,
-                    input: parseOrBadRequest(job.input, input, `input for job "${job.id}"`),
-                    lastStepFailed,
-                    outcome,
-                    state: stored?.success ? stored.data : null,
-                  });
-                }
-              : null,
-            pluginId,
-            step: async ({ ctx, input, run, state }) => {
-              const result = await job.step({
-                ctx,
-                input: parseOrBadRequest(job.input, input, `input for job "${job.id}"`),
-                run,
-                state: state === null ? null : job.state.parse(state),
-              });
-              return { ...result, state: stateSchema.parse(result.state) };
-            },
-          },
-          "job",
-        );
-      },
-    },
     manifest,
     status: {
       check: (check) => {
@@ -393,7 +323,6 @@ const loadPlugin = (
     plugin: {
       actions,
       instructions: Object.freeze(instructions),
-      jobs,
       manifest,
       rank,
       statusChecks: Object.freeze(statusChecks),
@@ -482,12 +411,6 @@ class RegistryBuilder {
       const binding = fieldTypes.get(declaration.id);
       if (!binding) {
         throw fail("unbound_contribution", "is never bound");
-      }
-      if (declaration.cellAction !== undefined && !plugin.actions.has(declaration.cellAction)) {
-        throw fail(
-          "unknown_action",
-          `runs cells with "${declaration.cellAction}", not an action of its plugin`,
-        );
       }
       if (declaration.config) {
         optionsJsonSchema(manifest.id, `field type "${declaration.id}" config`, declaration.config);
@@ -628,9 +551,13 @@ export const getPluginRegistry = (): PluginRegistry => {
   return registry;
 };
 
-/** The registry a caller passed (tests run their own plugins), else the app's. */
-export const registryOf = (options: { registry?: PluginRegistry }) =>
-  options.registry ?? getPluginRegistry();
+/** The plugins a call runs against: tests pass their own registry; the default is the app's. */
+export interface RegistryOptions {
+  registry?: PluginRegistry;
+}
+
+/** The registry a caller passed, else the app's. */
+export const registryOf = (options: RegistryOptions) => options.registry ?? getPluginRegistry();
 
 /**
  * The registered field type of a stored `attribute.type`, or null (a type no bundled plugin

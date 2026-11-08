@@ -1,18 +1,15 @@
-/** Open pages taking what changes elsewhere: a view, a board, and a record page under a run. */
+/** Open pages taking what changes elsewhere: a view and a board. */
 import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 
 import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { eq } from "@repo/db";
-import { db } from "@repo/db/drizzle-client";
-import { run as runTable } from "@repo/db/drizzle-schema";
 import type { Page } from "playwright";
 import { z } from "zod";
 
 import type { Person } from "../mcp-e2e/people";
 import { rpcOk } from "../mcp-e2e/people";
 import type { Check } from "./harness";
-import { eventually, gone, open, ownWorkspace, shown, toast } from "./harness";
+import { eventually, gone, open, ownWorkspace, shown } from "./harness";
 import { card, viewSaved } from "./views";
 
 const ACME = "Acme annual plan (sample)";
@@ -21,14 +18,8 @@ const INITECH = "Initech expansion (sample)";
 
 /** Past the 30 s a read stays fresh (`query-client.ts`). */
 const STALE_MS = 31_000;
-/** What a page's save or a run's last refresh gets to land, and how long nothing should follow. */
+/** What a page's save gets to land. */
 const LANDS_MS = 3000;
-const QUIET_MS = 5000;
-
-const RECORD_READ = "/api/orpc/records/get";
-const RECORD_EVENTS = "**/api/orpc/records/events";
-const RUN_TITLE = "Runtime fill";
-const RUN_LEASE_MS = 600_000;
 
 const dealsOf = z.object({
   attributes: z.array(
@@ -59,8 +50,6 @@ const boardOptionsOf = z.object({
   hiddenGroups: z.array(z.string()),
   hideEmptyGroups: z.boolean(),
 });
-
-const rowsOf = z.object({ rows: z.array(z.object({ id: z.string() })) });
 
 const wireOf = z.object({ json: z.looseObject({ saveTurn: z.unknown() }) });
 
@@ -224,77 +213,4 @@ export const openBoardTakesChanges: Check = {
     assert.equal(board.hideEmptyGroups, true);
   },
   title: "An open board takes outside changes",
-};
-
-export const recordFollowsRun: Check = {
-  id: 19,
-  run: async (run) => {
-    const person = run.member;
-    const { id: organizationId, slug } = await ownWorkspace(run, "Open record", person);
-    run.atEnd.push(() => db.$client.end());
-    const { object } = await readDeals(person, slug);
-    const { rows } = await rpcOk(person, "records/list", { object: "deals" }, rowsOf, slug);
-    const [record] = rows;
-    assert.ok(record, "the template's deals");
-    const { page } = await open(run, person, `/${slug}/objects/deals/${record.id}`);
-
-    // No action runs without a model here, so the run is written where the engine would write it.
-    const [started] = await db
-      .insert(runTable)
-      .values({
-        actionId: "fill",
-        jobId: "runtime-check",
-        leaseUntil: new Date(Date.now() + RUN_LEASE_MS),
-        objectId: object.id,
-        organizationId,
-        pluginId: "ai-enrich",
-        progress: { done: 0, label: null, total: 2 },
-        startedAt: new Date(),
-        startedBy: { id: "runtime-check", name: "Runtime check", type: "user" },
-        status: "running",
-        title: RUN_TITLE,
-      })
-      .returning({ id: runTable.id });
-    assert.ok(started, "the run is written");
-    const moveRun = (change: Partial<typeof runTable.$inferInsert>) =>
-      db.update(runTable).set(change).where(eq(runTable.id, started.id));
-
-    await page.waitForResponse(async (response) => {
-      if (!response.url().endsWith("/api/orpc/runs/list")) {
-        return false;
-      }
-      const answer = await response.text();
-      return answer.includes(started.id);
-    });
-
-    const written = `Filled by a run ${Date.now()}`;
-    await rpcOk(
-      person,
-      "records/update",
-      { object: "deals", recordId: record.id, values: { name: written } },
-      z.unknown(),
-      slug,
-    );
-    const eventsRead = page.waitForRequest(RECORD_EVENTS);
-    await moveRun({ progress: { done: 1, label: null, total: 2 } });
-    await shown(page.getByText(written));
-    await eventsRead;
-
-    await moveRun({
-      finishedAt: new Date(),
-      leaseUntil: null,
-      progress: { done: 2, label: null, total: 2 },
-      status: "completed",
-    });
-    await shown(toast(page, `${RUN_TITLE} finished`));
-
-    await setTimeout(LANDS_MS, 0);
-    const reads: string[] = [];
-    page.on("request", (request) => {
-      reads.push(request.url());
-    });
-    await setTimeout(QUIET_MS, 0);
-    assert.ok(!reads.some((url) => url.endsWith(RECORD_READ)), "no refresh once nothing moves");
-  },
-  title: "A record page follows a run",
 };

@@ -69,7 +69,6 @@ const contributionsOf = (
       title: kind.title,
     })),
     ...own(registry.fieldTypes.values()).map((fieldType): PluginContributionInfo => ({
-      cellAction: fieldType.cellAction,
       config: fieldType.pluginConfig ? toJsonSchema(fieldType.pluginConfig) : null,
       description: fieldType.description,
       icon: fieldType.icon,

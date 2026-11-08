@@ -30,7 +30,6 @@ import {
   closeTestPools,
   createTestWorkspace,
 } from "../testing/workspace-fixture";
-import type { RunLogLevel } from "./context";
 import { createPluginContext, warningLogEntry } from "./context";
 import { dispatchWorkspaceEvent } from "./event-dispatch";
 import { onWorkspaceEvent } from "./events";
@@ -48,7 +47,7 @@ import {
   setPluginSecrets,
   updatePluginSettings,
 } from "./runtime";
-import { createRecord } from "../testing/records";
+import { createRecord, overlayAttribute } from "../testing/records";
 
 /** A BAD_REQUEST whose message names the setting by its title. */
 const refusedAs = (title: string) => (error: Error) =>
@@ -59,7 +58,8 @@ const refusedAs = (title: string) => (error: Error) =>
  * (PluginInfo, JSON Schemas, no secrets), readiness, settings validation, secret encryption and
  * env fallback, action authorization and validation, method calls, instructions, kv and events.
  */
-const AI_TYPE = "ai-enrich/ai";
+/** Of the starter objects only companies has a long text field, so typed actions show there alone. */
+const SCORED_TYPE = "long_text";
 const SECRET = "sk-test-do-not-leak-1234";
 const ENV_KEY = "TEST_KIT_API_KEY";
 
@@ -136,7 +136,7 @@ const testKit = definePluginServer(manifest, (api) => {
     title: "Rename",
   });
   api.actions.register({
-    attributeTypes: [AI_TYPE],
+    attributeTypes: [SCORED_TYPE],
     description: "Scores the target cells, then marks them running without new provenance.",
     execute: async ({ ctx, target }) => {
       assert.ok(target.object && target.attribute);
@@ -166,8 +166,8 @@ const testKit = definePluginServer(manifest, (api) => {
     title: "Score",
   });
   api.actions.register({
-    attributeTypes: [AI_TYPE],
-    description: "Applies to AI attributes only.",
+    attributeTypes: [SCORED_TYPE],
+    description: "Applies to long text attributes only.",
     execute: () => Promise.resolve({ kind: "result" }),
     icon: "columns",
     id: "column-tool",
@@ -271,7 +271,7 @@ const statusOptions = {
 describe("plugin runtime", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let companies: ObjectWithSchema;
-  let aiAttributeId = "";
+  let scoreAttributeId = "";
   let stopEvents: (() => void) | null = null;
 
   const update = (settings: Record<string, string | number | boolean | null>) =>
@@ -290,13 +290,12 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     fixture = await createTestWorkspace();
     await bootstrapTestWorkspace(fixture.organizationId);
     companies = await getObject(fixture.workspace, "companies");
-    const attribute = await createAttribute(fixture.workspace, {
-      config: { plugin: { prompt: "Score it" } },
-      label: "AI score",
-      object: companies.object.id,
-      type: AI_TYPE,
-    });
-    aiAttributeId = attribute.attribute.id;
+    scoreAttributeId = await overlayAttribute(
+      fixture.workspace,
+      companies.object.id,
+      "Score",
+      SCORED_TYPE,
+    );
     stopEvents = onWorkspaceEvent((event) => dispatchWorkspaceEvent(event, options));
   });
 
@@ -606,7 +605,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
             actionId: "score",
             input: {},
             pluginId: "test-kit",
-            target: { attributeId: aiAttributeId, object: "companies", recordIds: [recordId] },
+            target: { attributeId: scoreAttributeId, object: "companies", recordIds: [recordId] },
           },
           options,
         ),
@@ -627,7 +626,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
         input: {},
         pluginId: "test-kit",
         target: {
-          attributeId: aiAttributeId,
+          attributeId: scoreAttributeId,
           object: "companies",
           recordIds: [recordId, recordId],
         },
@@ -636,9 +635,9 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     );
     assert.deepEqual(result, { data: 1, kind: "result", message: null });
     const { record } = await getRecord(fixture.workspace, { object: "companies", recordId });
-    assert.equal(record.values[aiAttributeId], "scored");
-    assert.equal(record.cells[aiAttributeId]?.status, "running");
-    assert.deepEqual(record.cells[aiAttributeId]?.provenance, {
+    assert.equal(record.values[scoreAttributeId], "scored");
+    assert.equal(record.cells[scoreAttributeId]?.status, "running");
+    assert.deepEqual(record.cells[scoreAttributeId]?.provenance, {
       actor: { id: "test-kit", name: "Test kit", type: "plugin" },
       evidence: "Because",
       model: "test-model",
@@ -703,7 +702,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       }
     }
     assert.deepEqual(offeredOn(described.actions), expected);
-    // Typed actions only where an attribute of their type is: the AI score on companies.
+    // Typed actions only where an attribute of their type is: on companies.
     assert.deepEqual(expected.get("score"), ["companies"]);
     assert.deepEqual(expected.get("column-tool"), ["companies"]);
     assert.ok(expected.get("rename")?.includes("people"));
@@ -806,7 +805,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(stored, { actor: "plugin", recordId });
   });
 
-  test("a write's warning goes to the run log: delayed recording as info, values not kept as warn", async () => {
+  test("a write's warning goes to the plugin's log: delayed recording as info, values not kept as warn", async (t) => {
     assert.deepEqual(
       warningLogEntry({
         attributeIds: ["a1"],
@@ -822,22 +821,13 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     );
     const plugin = registry.plugins.get("test-kit");
     assert.ok(plugin);
-    const logged: [RunLogLevel, string][] = [];
     const ctx = createPluginContext({
       initiator: fixture.workspace,
       installation: await loadInstallation(fixture.organizationId, plugin.manifest.id),
-      origin: "test",
       plugin,
-      run: {
-        id: "run-log",
-        log: async (level, message) => {
-          logged.push([level, message]);
-          await Promise.resolve();
-        },
-      },
       signal: AbortSignal.timeout(30_000),
-      startJob: () => Promise.reject(new Error("No jobs here.")),
     });
+    const info = t.mock.method(console, "info");
     const recordId = await firstCompanyId();
     try {
       // Our database refuses the workspace's events: the write is saved, its activity delayed.
@@ -853,46 +843,35 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
         .delete(recordWriteIntent)
         .where(eq(recordWriteIntent.organizationId, fixture.organizationId));
     }
-    assert.deepEqual(logged, [
+    const lines = z.array(z.string()).parse(info.mock.calls.map((call) => call.arguments[0]));
+    assert.deepEqual(
+      lines.filter((line) => line.startsWith("[plugin:test-kit]")),
       [
-        "info",
-        `Saved to Workspace database. Its activity is still being recorded: it appears once this workspace is next used, a minute from now at the earliest. Records: ${recordId}.`,
+        `[plugin:test-kit] Saved to Workspace database. Its activity is still being recorded: it appears once this workspace is next used, a minute from now at the earliest. Records: ${recordId}.`,
       ],
-    ]);
+    );
   });
 
   test("a plugin context holds its code to the procedures' access, with its starter's scopes", async () => {
     const plugin = registry.plugins.get("test-kit");
     assert.ok(plugin);
-    const started: string[] = [];
     const contextFor = async (scopes: Scope[]) =>
       createPluginContext({
         initiator: apiKeyWorkspace(fixture.organizationId, scopes),
         installation: await loadInstallation(fixture.organizationId, plugin.manifest.id),
-        origin: "test",
         plugin,
-        run: null,
         signal: AbortSignal.timeout(30_000),
-        startJob: (request) => {
-          started.push(request.jobId);
-          return Promise.reject(new Error("Started."));
-        },
       });
     const reader = await contextFor(["records:read"]);
     const page = await reader.records.list({ limit: 1, object: "companies" });
     assert.ok(page.rows.length > 0);
-    const start = { input: {}, jobId: "job", title: "Job" };
-    await assert.rejects(reader.runs.start(start), pluginLacks("plugins:run"));
     await assert.rejects(reader.objects.list(), pluginLacks("schema:read"));
     await assert.rejects(
       reader.records.setCells({ cells: [], object: "companies" }),
       pluginLacks("records:write"),
     );
-    assert.deepEqual(started, [], "a refused start never reaches the engine");
     const runner = await contextFor(["plugins:run"]);
-    await assert.rejects(runner.runs.start(start), { message: "Started." });
     await assert.rejects(runner.records.list({ object: "companies" }), pluginLacks("records:read"));
-    assert.deepEqual(started, ["job"]);
   });
 
   test("kv stores JSON per plugin and workspace", async () => {
@@ -912,11 +891,8 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     const ctx = createPluginContext({
       initiator: fixture.workspace,
       installation: await loadInstallation(fixture.organizationId, plugin.manifest.id),
-      origin: "test",
       plugin,
-      run: null,
       signal: AbortSignal.timeout(30_000),
-      startJob: () => Promise.reject(new Error("No jobs here.")),
     });
     const labels = async () => {
       const schema = await ctx.objects.get("people");

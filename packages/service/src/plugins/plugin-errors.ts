@@ -1,13 +1,12 @@
 /**
  * Plugin failures in safe words. Errors from the services a plugin calls are already
  * client-facing (`ORPCError`); plugins throw plain `Error`s whose messages are written for users
- * (the SDK's convention); model-provider errors are reduced to their kind and status; errors from
- * our own database (whose messages carry the query and its parameters) become a fixed sentence.
+ * (the SDK's convention); errors from our own database (whose messages carry the query and its
+ * parameters) become a fixed sentence.
  * Anything longer than a line is cut, and the full error is logged server-side by the caller.
  */
 import { firstLine } from "@repo/contract/text";
 import { ORPCError } from "@orpc/server";
-import { describeModelError } from "@repo/plugin-sdk/model-error";
 import { z } from "zod";
 
 import { toClientError } from "../crm/errors";
@@ -23,20 +22,9 @@ const DATABASE_ERROR_NAMES: ReadonlySet<string> = new Set(["DrizzleQueryError", 
 /** How deep a `cause` chain is followed. */
 const MAX_CAUSE_DEPTH = 8;
 
-/** Error codes that mean "this will fail the same way again": retrying is pointless. */
-const PERMANENT_CODES = new Set([
-  "BAD_REQUEST",
-  "FORBIDDEN",
-  "NOT_FOUND",
-  "PRECONDITION_FAILED",
-  "UNAUTHORIZED",
-]);
-
 const failure = z.object({ message: z.string().default(""), name: z.string().default("Error") });
 
 const isTimeout = (name: string) => name === "AbortError" || name === "TimeoutError";
-
-const isModelError = (name: string) => name.startsWith("AI_") || name.startsWith("Gateway");
 
 /**
  * Whether a failure, or one in its `cause` chain, came from the database driver or query
@@ -77,20 +65,10 @@ export const pluginFailureMessage = (cause: unknown): string => {
   if (isTimeout(name)) {
     return "It took too long and was stopped.";
   }
-  if (isModelError(name)) {
-    return describeModelError(cause);
-  }
-  // Not permanent (see `isPermanentFailure`): a run retries it.
   if (isDatabaseError(cause)) {
     return DATABASE_ERROR_MESSAGE;
   }
   return firstLine(message, MAX_MESSAGE_CHARS) || "Unexpected error.";
-};
-
-/** True when the failure is deterministic (bad input, missing access): don't retry it. */
-export const isPermanentFailure = (cause: unknown) => {
-  const client = toClientError(cause);
-  return client instanceof ORPCError && PERMANENT_CODES.has(client.code);
 };
 
 /** The error an API caller gets when plugin code fails. */
@@ -105,9 +83,6 @@ export const toPluginClientError = (cause: unknown, pluginName: string) => {
   const name = parsed.success ? parsed.data.name : "Error";
   if (cause instanceof DeadlineError || isTimeout(name)) {
     return new ORPCError("GATEWAY_TIMEOUT", { cause, message });
-  }
-  if (isModelError(name)) {
-    return new ORPCError("BAD_GATEWAY", { cause, message });
   }
   return new ORPCError("INTERNAL_SERVER_ERROR", { cause, message });
 };

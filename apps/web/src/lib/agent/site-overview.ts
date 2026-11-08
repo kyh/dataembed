@@ -55,7 +55,7 @@ export const agentEndpoints: ProseListItem[] = [
   {
     href: "/openapi.json",
     label: "/openapi.json",
-    text: "OpenAPI 3 spec for the JSON API: objects, attributes, records, views, data sources, plugins and runs, settings, API keys and the team",
+    text: "OpenAPI 3 spec for the JSON API: objects, attributes, records, views, data sources, plugins, settings, API keys and the team",
   },
   {
     label: "/api/v1/<namespace>/<operation>",

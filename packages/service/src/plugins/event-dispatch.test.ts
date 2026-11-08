@@ -19,7 +19,6 @@ import { connectApp, resetOAuthRateLimits } from "../testing/oauth";
 import { signUp } from "../testing/people";
 import { createRecord } from "../testing/records";
 import { routerClientFor } from "../testing/router-client";
-import { waitForSettledRun } from "../testing/runs";
 import { waitFor } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
@@ -36,8 +35,7 @@ import { createPluginRegistry } from "./registry";
 /**
  * Event handlers act with every scope of the workspace: enabling a plugin authorizes its
  * automations, so a record created by a records-only API key or a connected app still gets its
- * handlers' work done (reading schema, starting runs), while the causer stays the run's
- * `startedBy`.
+ * handlers' work done (reading schema), as the plugin.
  */
 const manifest = definePluginManifest({
   category: "data",
@@ -49,30 +47,17 @@ const manifest = definePluginManifest({
 });
 
 const probe = definePluginServer(manifest, (api) => {
-  api.jobs.register({
-    id: "noop",
-    input: z.object({}),
-    state: z.null(),
-    step: () => Promise.resolve({ done: true, state: null }),
-  });
   api.events.on("record.created", async ({ ctx, event }) => {
     const object = await ctx.objects.get(event.object.id);
-    const run = await ctx.runs.start({
-      input: {},
-      jobId: "noop",
-      objectId: event.object.id,
-      title: "Probe a new record",
-    });
     await ctx.kv.set(`seen:${event.recordId}`, {
       actor: ctx.actor.type,
       attributes: object?.attributes.length ?? -1,
-      runId: run.id,
     });
   });
 });
 
 const registry = createPluginRegistry([manifest], { "event-probe": probe });
-const seenSchema = z.object({ actor: z.string(), attributes: z.number(), runId: z.uuid() });
+const seenSchema = z.object({ actor: z.string(), attributes: z.number() });
 
 describe("plugin event dispatch", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
@@ -83,8 +68,7 @@ describe("plugin event dispatch", { skip: dbSuiteSkip }, () => {
     fixture = await createTestWorkspace();
     await bootstrapTestWorkspace(fixture.organizationId);
     companies = await getObject(fixture.workspace, "companies");
-    const options = { handOff: () => Promise.resolve(), registry };
-    stop = onWorkspaceEvent((event) => dispatchWorkspaceEvent(event, options));
+    stop = onWorkspaceEvent((event) => dispatchWorkspaceEvent(event, { registry }));
   });
 
   after(async () => {
@@ -105,14 +89,9 @@ describe("plugin event dispatch", { skip: dbSuiteSkip }, () => {
     const seen = seenSchema.parse(await waitFor(() => kv.get(`seen:${record.id}`)));
     assert.equal(seen.actor, "plugin");
     assert.equal(seen.attributes, companies.attributes.length);
-    const run = await db.query.run.findFirst({ where: { id: seen.runId } });
-    assert.ok(run);
-    assert.equal(run.scopes, null);
-    assert.equal(run.actionId, "event:record.created");
-    assert.deepEqual(run.startedBy, key.actor);
   });
 
-  test("a run a handler starts for a connected app's write completes", async () => {
+  test("handlers of a connected app's write act with every scope", async () => {
     await resetOAuthRateLimits();
     const owner = await signUp("Oona");
     try {
@@ -132,14 +111,8 @@ describe("plugin event dispatch", { skip: dbSuiteSkip }, () => {
       assert.ok(record);
       const kv = createPluginKv(owner.organizationId, "event-probe");
       const seen = seenSchema.parse(await waitFor(() => kv.get(`seen:${record.id}`)));
-      const run = await waitForSettledRun(seen.runId);
-      assert.equal(run.status, "completed", run.error ?? "");
-      assert.equal(run.scopes, null);
-      assert.deepEqual(run.startedBy, {
-        id: authed.grant.consentId,
-        name: authed.grant.name,
-        type: "oauth",
-      });
+      assert.equal(seen.actor, "plugin");
+      assert.ok(seen.attributes > 0, "the handler read the schema the app can't");
     } finally {
       await db.delete(organization).where(eq(organization.id, owner.organizationId));
       await db.delete(user).where(eq(user.id, owner.id));

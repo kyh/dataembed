@@ -9,7 +9,6 @@ import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { member, user as userTable } from "@repo/db/drizzle-schema-auth";
 
-import { copilotPrincipalIsMember } from "../agent-tools/copilot-auth";
 import { listRecords } from "../crm/records";
 import { deleteWorkspace } from "../crm/team";
 import { managedSchemaName } from "../datasource/managed/schema-manager";
@@ -24,6 +23,7 @@ import {
   createTestWorkspace,
   membershipOf,
 } from "../testing/workspace-fixture";
+import { personHasStanding } from "./membership";
 import { NOT_A_MEMBER_MESSAGE, resolveWorkspace } from "./resolve-workspace";
 import type { WorkspaceContext } from "./workspace-context";
 
@@ -47,6 +47,10 @@ const schemaExists = async (schema: string) => {
 describe("workspace membership", { skip: dbSuiteSkip }, () => {
   let alice: TestWorkspace;
   let bob: TestWorkspace;
+
+  const aliceHasStanding = () => personHasStanding(alice.organizationId, alice.userId);
+  const banAlice = (values: { banExpires: Date | null; banned: boolean }) =>
+    db.update(userTable).set(values).where(eq(userTable.id, alice.userId));
 
   before(async () => {
     alice = await createTestWorkspace("Alice");
@@ -89,11 +93,6 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
         "create an API key",
         () => bobsTab().apiKeys.create({ name: "Mine", scopes: ["records:read"] }),
       ],
-      [
-        "change AI settings",
-        () =>
-          bobsTab().ai.updateSettings({ model: "anthropic/claude-sonnet-5", provider: "gateway" }),
-      ],
       ["delete an object", () => bobsTab().objects.delete({ object: "deals" })],
       [
         "delete a field",
@@ -131,12 +130,7 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
   });
 
   test("leaving a workspace ends the person's copilot access", async () => {
-    const bobPrincipal = {
-      attributes: { organizationId: alice.organizationId, threadId: randomUUID() },
-      principalId: bob.userId,
-    };
-    const alicePrincipal = { ...bobPrincipal, principalId: alice.userId };
-    assert.equal(await copilotPrincipalIsMember(bobPrincipal), true);
+    assert.equal(await personHasStanding(alice.organizationId, bob.userId), true);
     await db.delete(member).where(eq(member.userId, bob.userId));
     await db.insert(member).values({
       createdAt: new Date(),
@@ -145,32 +139,22 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
       role: "owner",
       userId: bob.userId,
     });
-    assert.equal(await copilotPrincipalIsMember(bobPrincipal), false);
-    assert.equal(await copilotPrincipalIsMember(alicePrincipal), true);
-    assert.equal(
-      await copilotPrincipalIsMember({ attributes: {}, principalId: alice.userId }),
-      false,
-    );
+    assert.equal(await personHasStanding(alice.organizationId, bob.userId), false);
+    assert.equal(await personHasStanding(alice.organizationId, alice.userId), true);
   });
 
   test("a ban ends the person's copilot access; an expired or lifted one doesn't", async () => {
-    const principal = {
-      attributes: { organizationId: alice.organizationId, threadId: randomUUID() },
-      principalId: alice.userId,
-    };
-    const ban = (values: { banExpires: Date | null; banned: boolean }) =>
-      db.update(userTable).set(values).where(eq(userTable.id, alice.userId));
     try {
-      await ban({ banExpires: null, banned: true });
-      assert.equal(await copilotPrincipalIsMember(principal), false);
-      await ban({ banExpires: new Date(Date.now() + 60_000), banned: true });
-      assert.equal(await copilotPrincipalIsMember(principal), false);
-      await ban({ banExpires: new Date(Date.now() - 60_000), banned: true });
-      assert.equal(await copilotPrincipalIsMember(principal), true, "an expired ban is over");
+      await banAlice({ banExpires: null, banned: true });
+      assert.equal(await aliceHasStanding(), false);
+      await banAlice({ banExpires: new Date(Date.now() + 60_000), banned: true });
+      assert.equal(await aliceHasStanding(), false);
+      await banAlice({ banExpires: new Date(Date.now() - 60_000), banned: true });
+      assert.equal(await aliceHasStanding(), true, "an expired ban is over");
     } finally {
-      await ban({ banExpires: null, banned: false });
+      await banAlice({ banExpires: null, banned: false });
     }
-    assert.equal(await copilotPrincipalIsMember(principal), true);
+    assert.equal(await aliceHasStanding(), true);
   });
 
   test("a page of a workspace the person left can't act in it, nor in any other", async () => {

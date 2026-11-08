@@ -34,19 +34,12 @@ export const attributeActionsFor = (actions: PluginActionInfo[], attribute: Attr
     (action) => action.target === "attribute" && actionAppliesTo(action, [attribute.type]),
   );
 
-/**
- * Runs a plugin action. A quick action toasts its message; a long one starts a run, which the
- * object's run indicator picks up.
- */
+/** Runs a plugin action and toasts its message. */
 export const useRunAction = () =>
   useMutation(
     orpc.plugins.runAction.mutationOptions({
       onSuccess: (result) => {
-        if (result.kind === "run") {
-          toast.success(`${result.run.title} started`);
-        } else {
-          toast.success(result.message ?? "Done");
-        }
+        toast.success(result.message ?? "Done");
       },
     }),
   );

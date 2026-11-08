@@ -1,11 +1,10 @@
 /**
- * Application schema: CRM metadata, the overlay, plugins, runs, AI settings, API keys and copilot
- * threads. Every table is keyed by `organization_id` (the workspace). References between workspace
- * tables are composite `(organization_id, <id>)` foreign keys, so a row can never point at another
+ * Application schema: CRM metadata, the overlay, plugins, API keys and page layouts. Every table
+ * is keyed by `organization_id` (the workspace). References between workspace tables are
+ * composite `(organization_id, <id>)` foreign keys, so a row can never point at another
  * workspace's row. Customer records are never stored here — they live in the data source's tables;
  * only app-only values (the overlay) do.
  */
-import { AI_PROVIDERS } from "@repo/contract/ai/ai-schema";
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
 import { ATTRIBUTE_DRIFTS, ATTRIBUTE_STORAGES } from "@repo/contract/crm/attribute-schema";
 import type { Actor, JsonObject, JsonValue, Provenance } from "@repo/contract/crm/value-schema";
@@ -19,8 +18,6 @@ import {
 import { DATA_SOURCE_KIND_IDS } from "@repo/contract/data-source/kinds";
 import type { LayoutChange, LayoutDoc } from "@repo/contract/layout/layout-schema";
 import { OBJECT_ORIGINS } from "@repo/contract/object/object-schema";
-import type { RunProgress } from "@repo/contract/plugin/plugin-schema";
-import { RUN_EVENT_LEVELS, RUN_STATUSES } from "@repo/contract/plugin/plugin-schema";
 import { LAYOUT_SURFACES } from "@repo/contract/plugin/slots";
 import type { RecordChange } from "@repo/contract/record/record-schema";
 import { RECORD_EVENT_KINDS } from "@repo/contract/record/record-schema";
@@ -68,9 +65,6 @@ export const attributeStorageEnum = pgEnum("attribute_storage", ATTRIBUTE_STORAG
 export const attributeDriftEnum = pgEnum("attribute_drift", ATTRIBUTE_DRIFTS);
 export const cellStatusEnum = pgEnum("cell_status", CELL_STATUSES);
 export const recordEventKindEnum = pgEnum("record_event_kind", RECORD_EVENT_KINDS);
-export const runStatusEnum = pgEnum("run_status", RUN_STATUSES);
-export const runEventLevelEnum = pgEnum("run_event_level", RUN_EVENT_LEVELS);
-export const aiProviderEnum = pgEnum("ai_provider", AI_PROVIDERS);
 export const layoutSurfaceEnum = pgEnum("layout_surface", LAYOUT_SURFACES);
 
 export const dataSource = pgTable.withRLS(
@@ -457,102 +451,6 @@ export const pluginKv = pgTable.withRLS(
   (table) => [primaryKey({ columns: [table.organizationId, table.pluginId, table.key] })],
 );
 
-export const run = pgTable.withRLS(
-  "run",
-  {
-    actionId: text("action_id").notNull(),
-    /** Set by runs.cancel; the engine stops at the next step boundary. */
-    cancelRequestedAt: timestamp("cancel_requested_at", { withTimezone: true }),
-    /** Steps that threw in a row; the engine fails the run at its limit and resets it on success. */
-    consecutiveFailures: integer("consecutive_failures").default(0).notNull(),
-    createdAt: createdAt(),
-    error: text("error"),
-    finishedAt: timestamp("finished_at", { withTimezone: true }),
-    heartbeatAt: timestamp("heartbeat_at", { withTimezone: true }),
-    id: uuid("id").defaultRandom().primaryKey(),
-    input: jsonb("input").$type<JsonObject>().default({}).notNull(),
-    jobId: text("job_id").notNull(),
-    /**
-     * The starter's idempotency key (`ctx.runs.start({ key })`): one run per plugin and key in a
-     * workspace, so a redelivered event starts nothing twice.
-     */
-    key: text("key"),
-    /** Identifies the engine invocation holding the lease; every write it makes checks it. */
-    leaseToken: uuid("lease_token"),
-    /** The engine holding the run owns it until this instant. */
-    leaseUntil: timestamp("lease_until", { withTimezone: true }),
-    /** Null for workspace-level runs (MATCH SIMPLE skips the FK check then). */
-    objectId: uuid("object_id"),
-    organizationId: organizationId(),
-    pluginId: text("plugin_id").notNull(),
-    progress: jsonb("progress")
-      .$type<RunProgress>()
-      .default({ done: 0, label: null, total: null })
-      .notNull(),
-    result: jsonb("result").$type<JsonValue>(),
-    /**
-     * The starter's scopes when it was a scoped credential (an API key or a connected app), which
-     * the run acts with; null for a person, the copilot or core (every scope). A credential
-     * without `records:write` can't write through a run it started.
-     */
-    scopes: text("scopes").array(),
-    startedAt: timestamp("started_at", { withTimezone: true }),
-    startedBy: jsonb("started_by").$type<Actor>().notNull(),
-    /** The job's resumable cursor between steps. */
-    state: jsonb("state").$type<JsonValue>(),
-    status: runStatusEnum("status").default("queued").notNull(),
-    title: text("title").notNull(),
-  },
-  (table) => [
-    index("run_org_created_idx").on(table.organizationId, table.createdAt),
-    index("run_object_idx").on(table.objectId),
-    uniqueIndex("run_org_id_idx").on(table.organizationId, table.id),
-    uniqueIndex("run_plugin_key_idx")
-      .on(table.organizationId, table.pluginId, table.key)
-      .where(sql`${table.key} is not null`),
-    foreignKey({
-      columns: [table.organizationId, table.objectId],
-      foreignColumns: [crmObject.organizationId, crmObject.id],
-      name: "run_object_fk",
-    }).onDelete("cascade"),
-    index("run_active_idx")
-      .on(table.status, table.leaseUntil)
-      .where(sql`${table.status} in ('queued', 'running')`),
-  ],
-);
-
-export const runEvent = pgTable.withRLS(
-  "run_event",
-  {
-    createdAt: createdAt(),
-    id: uuid("id").defaultRandom().primaryKey(),
-    level: runEventLevelEnum("level").default("info").notNull(),
-    message: text("message").notNull(),
-    organizationId: organizationId(),
-    runId: uuid("run_id").notNull(),
-  },
-  (table) => [
-    index("run_event_run_idx").on(table.runId, table.createdAt),
-    index("run_event_org_idx").on(table.organizationId),
-    foreignKey({
-      columns: [table.organizationId, table.runId],
-      foreignColumns: [run.organizationId, run.id],
-      name: "run_event_run_fk",
-    }).onDelete("cascade"),
-  ],
-);
-
-export const aiSettings = pgTable.withRLS("ai_settings", {
-  model: text("model").notNull(),
-  organizationId: text("organization_id")
-    .primaryKey()
-    .references(() => organization.id, { onDelete: "cascade" }),
-  provider: aiProviderEnum("provider").default("gateway").notNull(),
-  /** AES-256-GCM envelope of the BYO provider key. */
-  secret: text("secret"),
-  updatedAt: updatedAt(),
-});
-
 export const apiKey = pgTable.withRLS(
   "api_key",
   {
@@ -597,28 +495,6 @@ export const apiKey = pgTable.withRLS(
     index("api_key_created_by_idx").on(table.createdBy),
     index("api_key_issued_by_key_idx").on(table.issuedByKeyId),
     index("api_key_issued_by_consent_idx").on(table.issuedByConsentId),
-  ],
-);
-
-export const agentThread = pgTable.withRLS(
-  "agent_thread",
-  {
-    createdAt: createdAt(),
-    eveSessionId: text("eve_session_id"),
-    id: uuid("id").defaultRandom().primaryKey(),
-    organizationId: organizationId(),
-    title: text("title").notNull(),
-    updatedAt: updatedAt(),
-    userId: text("user_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-  },
-  (table) => [
-    index("agent_thread_org_user_idx").on(table.organizationId, table.userId, table.updatedAt),
-    index("agent_thread_user_idx").on(table.userId),
-    uniqueIndex("agent_thread_eve_session_idx")
-      .on(table.eveSessionId)
-      .where(sql`${table.eveSessionId} is not null`),
   ],
 );
 

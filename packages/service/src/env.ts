@@ -3,8 +3,8 @@ import { z } from "zod";
 /**
  * The service package's server environment, parsed once at load. Every key is
  * optional or defaulted, so the app still boots with an empty `.env` — a
- * missing key disables its feature (GitHub OAuth, transactional email, a search
- * provider) rather than crashing boot. Parsing routes every read through one
+ * missing key disables its feature (GitHub OAuth, transactional email, AI) rather
+ * than crashing boot. Parsing routes every read through one
  * typed boundary instead of scattering `process.env.X ?? "…"` across the
  * package.
  *
@@ -59,11 +59,11 @@ const origin = z
   );
 
 const envSchema = z.object({
-  // Default gateway model for new workspaces (copilot, enrichment, planning).
-  AI_DEFAULT_MODEL: z.string().default("anthropic/claude-sonnet-5"),
-  // The AI Gateway key for the deployment. Workspaces can bring their own Anthropic/OpenAI key
-  // instead (ai_settings); without either, AI features report "not configured".
-  AI_GATEWAY_API_KEY: z.string().optional(),
+  // The deployment's Claude Managed Agents agent, which every AI feature runs on. Without all
+  // three, AI features report "not available" (`agent/availability.ts`).
+  ANTHROPIC_AGENT_ID: z.string().optional(),
+  ANTHROPIC_API_KEY: z.string().optional(),
+  ANTHROPIC_ENVIRONMENT_ID: z.string().optional(),
 
   // The client IP auth rate limits are keyed on. Behind a proxy, set one of these, or a client can
   // send its own X-Forwarded-For and dodge the limits (a directly exposed `next start` can't tell
@@ -74,15 +74,14 @@ const envSchema = z.object({
   AUTH_CLIENT_IP_HEADER: clientIpHeader,
   AUTH_TRUSTED_PROXIES: trustedProxies,
 
-  // better-auth's signing key; also the root for derived keys: copilot agent tokens
-  // (deriveSecret("agent-token")), run-engine continuation tokens (deriveSecret("run-engine")),
-  // and the data encryption key when DATA_ENCRYPTION_KEY is unset.
+  // better-auth's signing key; also the root for derived keys (`deriveSecret`), the data
+  // encryption key among them when DATA_ENCRYPTION_KEY is unset.
   BETTER_AUTH_SECRET: z.string().optional(),
   // The app's origin (better-auth's base URL). Unset, it's derived from the Vercel/localhost URL.
   BETTER_AUTH_URL: origin,
 
-  // 32-byte base64 key for AES-256-GCM envelopes (data source passwords, plugin secrets, BYO model
-  // keys). Unset, derived from BETTER_AUTH_SECRET — set it explicitly so rotating the auth secret
+  // 32-byte base64 key for AES-256-GCM envelopes (data source passwords, plugin secrets). Unset,
+  // derived from BETTER_AUTH_SECRET — set it explicitly so rotating the auth secret
   // doesn't make stored credentials unreadable.
   DATA_ENCRYPTION_KEY: z.string().optional(),
   // Allow connecting data sources on private/loopback addresses (development only).

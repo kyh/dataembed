@@ -52,15 +52,13 @@ export interface PluginManifest<
   contributes: C;
   description: string;
   icon: IconName;
-  /** Kebab-case, unique. Namespaces the plugin's contributions, actions, jobs, kv and settings. */
+  /** Kebab-case, unique. Namespaces the plugin's contributions, actions, kv and settings. */
   id: string;
   name: string;
-  /** Reports needs_configuration while the workspace's AI isn't ready. */
+  /** Reports needs_configuration while the deployment's agent isn't available. */
   requiresAi?: boolean;
   /** Needs at least one of these secrets (stored or env fallback); names only declared ones (typed). */
   requiresAnySecret?: readonly string[];
-  /** Reports unavailable while eve, the copilot's own process, doesn't answer. */
-  requiresEve?: boolean;
   secrets: K;
   /** Workspace settings: every key defaulted or optional; `.meta({ title, description, examples })`. */
   settings: S;

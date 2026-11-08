@@ -209,14 +209,6 @@ describe("describeToolCall", () => {
         assert.doesNotMatch(text, /hunter2|sk-live/u);
       }
     }
-    assert.deepEqual(
-      describeToolCall("ai_set_api_key", {
-        apiKey: "sk-ant",
-        model: "claude",
-        provider: "anthropic",
-      }).input,
-      { apiKey: WRITE_ONLY_MASK, model: "claude", provider: "anthropic" },
-    );
   });
 
   test("survives input that is still streaming or malformed", () => {

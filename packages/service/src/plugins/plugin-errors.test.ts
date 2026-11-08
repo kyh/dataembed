@@ -2,16 +2,9 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { ORPCError } from "@orpc/server";
-import { MODEL_ERROR_MESSAGES } from "@repo/plugin-sdk/model-error";
-import { APICallError } from "ai";
 import { DrizzleQueryError } from "drizzle-orm/errors";
 
-import {
-  DATABASE_ERROR_MESSAGE,
-  isPermanentFailure,
-  pluginFailureMessage,
-  toPluginClientError,
-} from "./plugin-errors";
+import { DATABASE_ERROR_MESSAGE, pluginFailureMessage, toPluginClientError } from "./plugin-errors";
 
 /** A driver error as postgres.js names it. */
 const postgresError = (message: string) => {
@@ -43,7 +36,6 @@ describe("plugin failure messages", () => {
       pluginFailureMessage(new Error("Saving the batch failed", { cause: failedQuery() })),
       DATABASE_ERROR_MESSAGE,
     );
-    assert.equal(isPermanentFailure(failedQuery()), false, "retried like any transient error");
   });
 
   test("API callers get the plugin's name with the fixed sentence, as an internal error", () => {
@@ -51,20 +43,6 @@ describe("plugin failure messages", () => {
     assert.equal(client.code, "INTERNAL_SERVER_ERROR");
     assert.equal(client.message, `AI attributes: ${DATABASE_ERROR_MESSAGE}`);
     assert.ok(!client.message.includes("record_value"));
-  });
-
-  test("a failed model call reads in the SDK's words, never the provider's text", () => {
-    const refused = new APICallError({
-      isRetryable: false,
-      message: "Invalid request for org-secret-123: max_tokens too large",
-      requestBodyValues: {},
-      statusCode: 400,
-      url: "https://api.anthropic.com/v1/messages",
-    });
-    assert.equal(pluginFailureMessage(refused), MODEL_ERROR_MESSAGES.failed);
-    const client = toPluginClientError(refused, "AI attributes");
-    assert.equal(client.code, "BAD_GATEWAY");
-    assert.equal(client.message, `AI attributes: ${MODEL_ERROR_MESSAGES.failed}`);
   });
 
   test("service errors and plugin-authored messages are kept", () => {

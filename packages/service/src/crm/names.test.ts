@@ -149,21 +149,25 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
   });
 
   test("two creates of one label at once make one field; the other is a CONFLICT", async () => {
-    const deals = await getObject(fixture.owner.workspace, "deals");
+    const { objects } = await listObjects(fixture.owner.workspace);
+    const imported = objects.find((object) => object.labelPlural === `Deals (${fixture.schema})`);
+    assert.ok(imported);
     const outcomes = await Promise.allSettled(
       ["Region", "REGION", "region"].map((label) =>
         createAttribute(fixture.owner.workspace, {
-          config: { plugin: { prompt: "Where?" } },
+          config: {},
           label,
-          object: deals.object.id,
-          type: "ai-enrich/ai",
+          object: imported.id,
+          type: "text",
         }),
       ),
     );
     assert.equal(outcomes.filter((outcome) => outcome.status === "fulfilled").length, 1);
     for (const outcome of outcomes) {
       if (outcome.status === "rejected") {
-        assert.ok(conflictSaying("Deals already has a field called")(outcome.reason));
+        assert.ok(
+          conflictSaying(`${imported.labelPlural} already has a field called`)(outcome.reason),
+        );
       }
     }
   });
@@ -198,10 +202,10 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
     const imported = objects.find((object) => object.labelPlural === `Deals (${fixture.schema})`);
     assert.ok(imported);
     await createAttribute(fixture.owner.workspace, {
-      config: { plugin: { prompt: "Owner?" } },
+      config: {},
       label: "Owner",
       object: imported.id,
-      type: "ai-enrich/ai",
+      type: "text",
     });
     await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.deals ADD COLUMN owner text`);
     await syncDataSource(fixture.owner.workspace, fixture.dataSourceId);

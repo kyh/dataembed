@@ -65,16 +65,13 @@ describe("plugin registry", () => {
     assert.equal(getPluginRegistry(), getPluginRegistry());
   });
 
-  test("holds the 15 core field types under core-fields, and the AI field as an overlay type", () => {
+  test("holds the 15 core field types under core-fields", () => {
     const { fieldTypes } = getPluginRegistry();
-    assert.deepEqual([...fieldTypes.keys()], [...CORE_ATTRIBUTE_TYPES, "ai-enrich/ai"]);
+    assert.deepEqual([...fieldTypes.keys()], [...CORE_ATTRIBUTE_TYPES]);
     for (const type of CORE_ATTRIBUTE_TYPES) {
       assert.equal(fieldTypes.get(type)?.pluginId, "core-fields", type);
     }
-    const ai = registeredFieldType("ai-enrich/ai");
-    assert.equal(ai?.managedColumn, null);
-    assert.equal(ai?.cellAction, "run-cells");
-    assert.equal(ai?.pluginName, "AI fields");
+    assert.equal(registeredFieldType("text")?.pluginName, "Field types");
     assert.equal(registeredFieldType("ai-enrich/missing"), null);
   });
 
@@ -102,9 +99,17 @@ describe("plugin registry", () => {
       assert.equal(manifest.settings.safeParse({}).success, true, manifest.id);
       assert.doesNotThrow(() => z.toJSONSchema(manifest.settings, { io: "input" }), manifest.id);
     }
-    const ai = registry.fieldTypes.get("ai-enrich/ai")?.pluginConfig;
-    assert.ok(ai);
-    assert.equal(ai.safeParse({ prompt: "Summarize" }).success, true);
+    const gauge = testManifest("zz-gauge", {
+      fieldTypes: [{ ...score, config: z.object({ prompt: z.string() }), id: "gauge" }],
+    });
+    const config = registryWith([
+      {
+        manifest: gauge,
+        server: definePluginServer(gauge, (api) => api.fieldTypes.bind("gauge", {})),
+      },
+    ]).fieldTypes.get("zz-gauge/gauge")?.pluginConfig;
+    assert.ok(config);
+    assert.equal(config.safeParse({ prompt: "Summarize" }).success, true);
   });
 });
 
@@ -249,20 +254,6 @@ describe("plugin load errors", () => {
       setup: definePluginServer(binding, (api) => api.fieldTypes.bind("gauge", {})).setup,
     };
     refuses("undeclared_binding", () => registryWith([{ manifest: listed, server }]));
-  });
-
-  test("unknown_action: a cell action its plugin doesn't register", () => {
-    const manifest = testManifest("zz-cells", {
-      fieldTypes: [{ ...score, cellAction: "compute" }],
-    });
-    refuses("unknown_action", () =>
-      registryWith([
-        {
-          manifest,
-          server: definePluginServer(manifest, (api) => api.fieldTypes.bind("score", {})),
-        },
-      ]),
-    );
   });
 
   test("unknown_field_type: a `when` or a reference naming no registered type", () => {

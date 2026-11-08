@@ -10,6 +10,7 @@
  * ignore the header. The session's active organization is only the workspace the person used last:
  * it picks where the app's entry opens (`landingWorkspace`), never where a call acts.
  */
+import type { BundledId } from "@repo/bundled-plugins/manifests";
 import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { member, organization, session as sessionTable } from "@repo/db/drizzle-schema-auth";
@@ -18,11 +19,11 @@ import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { ORPCError } from "@orpc/server";
 
-import { COPILOT_ACTOR_NAME, COPILOT_OFF_MESSAGE, copilotIsOn } from "../agent-tools/copilot-auth";
 import type { ApiKeyPrincipal } from "../api-keys/api-key-auth";
 import type { Session } from "../auth/auth";
 import type { OAuthPrincipal } from "../oauth/oauth-auth";
 import type { CopilotRequestPrincipal, RequestPrincipal } from "../orpc-context";
+import { isPluginEnabled } from "../plugins/installation-store";
 import { standingRole } from "./membership";
 import type { WorkspaceContext } from "./workspace-context";
 import { createWorkspaceContext, strongestRole } from "./workspace-context";
@@ -52,6 +53,14 @@ export const oauthWorkspace = (grant: OAuthPrincipal): WorkspaceContext & { role
   role: grant.role,
 });
 
+/** Shown as the actor of every change the copilot makes. */
+const COPILOT_ACTOR_NAME = "Copilot";
+
+/** The plugin that is the copilot's UI: turning it off closes the copilot for the workspace. */
+const COPILOT_PLUGIN: BundledId = "copilot";
+
+const COPILOT_OFF_MESSAGE = "The copilot is turned off in this workspace.";
+
 /** What the copilot says when the person it acts for may no longer act in the workspace. */
 export const NO_LONGER_A_MEMBER_MESSAGE = "You no longer have access to this workspace.";
 
@@ -67,7 +76,7 @@ export const copilotWorkspace = async ({
 }: CopilotRequestPrincipal): Promise<WorkspaceContext & { role: MemberRole }> => {
   const [stored, on] = await Promise.all([
     standingRole(organizationId, userId),
-    copilotIsOn(organizationId),
+    isPluginEnabled(organizationId, COPILOT_PLUGIN),
   ]);
   if (stored === null) {
     throw new ORPCError("FORBIDDEN", { message: NO_LONGER_A_MEMBER_MESSAGE });

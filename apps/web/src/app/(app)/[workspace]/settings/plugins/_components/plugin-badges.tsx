@@ -7,7 +7,6 @@ import {
 } from "lucide-react";
 import { Badge } from "@repo/ui/components/badge";
 
-import { aiSetupMessageFor } from "@repo/contract/ai/ai-setup-copy";
 import type { PluginCategory, PluginState } from "@repo/contract/plugin/plugin-schema";
 import { isNotReady } from "@repo/contract/plugin/plugin-schema";
 
@@ -61,18 +60,14 @@ export const BuiltInBadge = () => (
   </Badge>
 );
 
-/** Why a plugin that's on isn't ready, in words for this viewer; nothing when it's ready or off. */
+/** Why a plugin that's on isn't ready; nothing when it's ready or off. */
 export const PluginStateNote = ({
-  mayChangeAi,
   message,
   state,
 }: {
-  mayChangeAi: boolean;
   message: string | null;
   state: PluginState;
 }) =>
   isNotReady(state) && message ? (
-    <p className="text-xs text-amber-700 dark:text-amber-400">
-      {aiSetupMessageFor(message, mayChangeAi)}
-    </p>
+    <p className="text-xs text-amber-700 dark:text-amber-400">{message}</p>
   ) : null;

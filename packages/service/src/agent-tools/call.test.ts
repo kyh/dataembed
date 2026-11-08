@@ -21,6 +21,7 @@ import { setRecordCells } from "../crm/records";
 import { createConnectedFixture } from "../testing/connected-source";
 import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
 import { dbSuiteSkip } from "../testing/db-suite";
+import { overlayAttribute } from "../testing/records";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
   bootstrapTestWorkspace,
@@ -122,9 +123,6 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
   };
 
   before(async () => {
-    for (const key of ["EXA_API_KEY", "PARALLEL_API_KEY", "FIRECRAWL_API_KEY"]) {
-      process.env[key] = "";
-    }
     fixture = await createTestWorkspace("Dana");
     await bootstrapTestWorkspace(fixture.organizationId);
     copilot = { kind: "copilot", organizationId: fixture.organizationId, userId: fixture.userId };
@@ -689,15 +687,11 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
 
   test("results never echo a secret the call was given", async () => {
     const secret = `sk-test-${randomUUID()}`;
-    const result = await ok(copilot, "plugins_set_secrets", {
+    const refusal = await refused(copilot, "plugins_set_secrets", {
       pluginId: "web-search",
       secrets: { exaApiKey: secret },
     });
-    assert.doesNotMatch(JSON.stringify(result), new RegExp(secret, "u"));
-    await ok(copilot, "plugins_set_secrets", {
-      pluginId: "web-search",
-      secrets: { exaApiKey: null },
-    });
+    assert.doesNotMatch(refusal, new RegExp(secret, "u"));
 
     const password = `pw-${randomUUID()}`;
     const tested = await outcomeOf(copilot, "data_sources_test_connection", {
@@ -715,7 +709,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     assert.doesNotMatch(text, new RegExp(password, "u"));
   });
 
-  test("plugin actions and runs say what they need", async () => {
+  test("plugin actions say why they can't run", async () => {
     assert.deepEqual(await ok(copilot, "plugins_list_actions", { object: "companies" }), {
       actions: [],
     });
@@ -725,7 +719,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
         input: { query: "dataembed" },
         pluginId: "web-search",
       }),
-      /^Add an Exa/u,
+      /^Web search has no action "web-search"\.$/u,
     );
     assert.match(
       await refused(copilot, "plugins_run_action", {
@@ -733,10 +727,6 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
         pluginId: "no-such-plugin",
       }),
       /No plugin "no-such-plugin"/u,
-    );
-    assert.match(
-      await refused(copilot, "runs_get", { runId: "00000000-0000-4000-8000-000000000000" }),
-      /^No such run in this workspace\.$/u,
     );
   });
 
@@ -1130,18 +1120,13 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
   });
 
   test("records_get tells what an AI value is based on: model, sources, evidence and reasoning, for the fields it shows", async () => {
-    const { attribute } = await createAttribute(fixture.workspace, {
-      config: { plugin: { prompt: "Which segment?" } },
-      label: "Segment",
-      object: "companies",
-      type: "ai-enrich/ai",
-    });
+    const segmentId = await overlayAttribute(fixture.workspace, "companies", "Segment");
     try {
       const acme = await idOf("companies", "Acme Corp");
       await setRecordCells(fixture.workspace, {
         cells: [
           {
-            attributeId: attribute.id,
+            attributeId: segmentId,
             provenance: {
               evidence: "Acme sells developer tools to engineering teams.",
               model: "claude-review",
@@ -1168,7 +1153,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
       assert.deepEqual(read.record.provenance?.segment, told);
       // A hidden field is left out, its provenance with it, unless it is asked for.
       await ok(copilot, "attributes_update", {
-        attribute: attribute.id,
+        attribute: segmentId,
         isHidden: true,
         object: "companies",
       });
@@ -1187,17 +1172,12 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
       assert.equal(asked.record.values.segment, "Developer tools");
       assert.deepEqual(asked.record.provenance?.segment, told);
     } finally {
-      await deleteAttribute(fixture.workspace, { attribute: attribute.id, object: "companies" });
+      await deleteAttribute(fixture.workspace, { attribute: segmentId, object: "companies" });
     }
   });
 
   test("records_events tells a value a later edit superseded and a value set again apart from a change, and a record's first values from both", async () => {
-    const { attribute: summary } = await createAttribute(fixture.workspace, {
-      config: { plugin: { prompt: "Sum up" } },
-      label: "Summary",
-      object: "people",
-      type: "ai-enrich/ai",
-    });
+    const summaryId = await overlayAttribute(fixture.workspace, "people", "Summary");
     try {
       const people = await openObjectIndex(fixture.organizationId, "people");
       const created = z.object({ record: recordSchema }).parse(
@@ -1228,7 +1208,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
               {
                 cells: [
                   {
-                    attributeId: summary.id,
+                    attributeId: summaryId,
                     error: null,
                     provenance: { actor: fixture.workspace.actor },
                     recordId,
@@ -1268,7 +1248,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
         ],
       );
     } finally {
-      await deleteAttribute(fixture.workspace, { attribute: summary.id, object: "people" });
+      await deleteAttribute(fixture.workspace, { attribute: summaryId, object: "people" });
     }
   });
 

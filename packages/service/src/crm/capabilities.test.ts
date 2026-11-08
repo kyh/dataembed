@@ -99,13 +99,13 @@ describe("sortable and filterVariant", () => {
     assert.equal(capabilitiesOf(row({ drift: "missing" }), writable).sortable, false);
   });
 
-  test("filters run with the field type's variant, a plugin's as it declares", () => {
+  test("filters run with the field type's variant, for stored values too", () => {
     assert.equal(
       capabilitiesOf(row({ type: "multi_select" }), writable).filterVariant,
       "multiSelect",
     );
     assert.equal(capabilitiesOf(row({ type: "json" }), writable).filterVariant, "none");
-    assert.equal(capabilitiesOf(overlay({ type: "ai-enrich/ai" }), writable).filterVariant, "text");
+    assert.equal(capabilitiesOf(overlay({ type: "rating" }), writable).filterVariant, "number");
   });
 
   test("a gone column, an unknown type and stored values without a key can't be filtered", () => {

@@ -32,7 +32,7 @@ export const GridFieldCell = ({
   /** The type edits in its cell, and the viewer may write the field. */
   editable: boolean;
 }) => {
-  const { object, objectsById, referenceLabels, rememberLabel, runCell } = useRecordsGrid();
+  const { object, objectsById, referenceLabels, rememberLabel } = useRecordsGrid();
   const { cell, row } = context;
   const fieldContext = useMemo<FieldValueContext>(
     () => ({
@@ -58,7 +58,6 @@ export const GridFieldCell = ({
       ? { active: cell.getIsEditing(), cancel: () => cell.table.stopEditing(), commit }
       : null,
     meta: row.original.cells[attribute.id] ?? null,
-    onRun: runCell(attribute, row.id),
     recordId: row.id,
     value: context.getValue<JsonValue | undefined>() ?? null,
   });

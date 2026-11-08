@@ -119,7 +119,6 @@ interface ContributionInfoBase {
 
 export type PluginContributionInfo =
   | (ContributionInfoBase & {
-      cellAction: string | null;
       /** JSON Schema of the type's `config.plugin`; null when it takes none (every core type). */
       config: JsonObject | null;
       kind: "fieldTypes";
@@ -163,66 +162,8 @@ export interface PluginInfo {
   tier: PluginTier;
 }
 
-export const RUN_STATUSES = ["queued", "running", "completed", "failed", "cancelled"] as const;
-const runStatusSchema = z.enum(RUN_STATUSES);
-export type RunStatus = z.infer<typeof runStatusSchema>;
-
-export interface RunProgress {
-  done: number;
-  label: string | null;
-  total: number | null;
+export interface ActionResult {
+  data: JsonValue;
+  kind: "result";
+  message: string | null;
 }
-
-export interface Run {
-  actionId: string;
-  createdAt: string;
-  error: string | null;
-  finishedAt: string | null;
-  id: string;
-  objectId: string | null;
-  pluginId: string;
-  progress: RunProgress;
-  result: JsonValue;
-  startedAt: string | null;
-  status: RunStatus;
-  title: string;
-}
-
-export const RUN_EVENT_LEVELS = ["info", "warn", "error"] as const;
-
-export interface RunEvent {
-  createdAt: string;
-  id: string;
-  level: (typeof RUN_EVENT_LEVELS)[number];
-  message: string;
-}
-
-export type ActionResult =
-  | { data: JsonValue; kind: "result"; message: string | null }
-  | { kind: "run"; run: Run };
-
-export const listRunsInput = z.object({
-  /** Opaque cursor from a previous page's `nextCursor` (newest first). */
-  cursor: z.string().max(500).optional().describe("nextCursor from the previous page"),
-  limit: z.number().int().min(1).max(100).default(20),
-  object: objectRefSchema.optional().describe("Only runs on this object"),
-  status: runStatusSchema.optional(),
-});
-export type ListRunsInput = z.infer<typeof listRunsInput>;
-
-export const runIdInput = z.object({ runId: z.uuid() });
-
-/** The longest `runs.get` waits for a run to settle. */
-export const MAX_RUN_WAIT_SECONDS = 20;
-
-export const getRunInput = runIdInput.extend({
-  waitSeconds: z
-    .number()
-    .int()
-    .min(1)
-    .max(MAX_RUN_WAIT_SECONDS)
-    .optional()
-    .describe(
-      `Wait up to this many seconds (at most ${MAX_RUN_WAIT_SECONDS}) for the run to finish before answering`,
-    ),
-});

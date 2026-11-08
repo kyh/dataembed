@@ -6,11 +6,16 @@
  */
 import assert from "node:assert/strict";
 
+import type { CoreAttributeType } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { WrittenRecord } from "@repo/contract/record/record-schema";
+import { db } from "@repo/db/drizzle-client";
 
-import { createAttribute } from "../crm/attributes";
+import { attributeSlotFor } from "../crm/managed-objects";
+import { requireObjectRow } from "../crm/metadata";
+import { insertAttributeRow } from "../crm/metadata-store";
 import { createRecords } from "../crm/records";
+import { toSlug } from "../crm/slugs";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 
 export const createRecord = async (
@@ -35,20 +40,28 @@ export const readBackOf = (record: WrittenRecord | undefined) => {
 };
 
 /**
- * An overlay attribute named `label` on an object (an AI one: overlay on managed objects too, its
- * values in our database only); returns its id.
+ * An attribute named `label` (text unless `type` says otherwise) on an object with its values in
+ * our database only, on a managed object too; returns its id. Stored directly: no field type the app registers is overlay on a
+ * managed object, and the record service still reads and writes such values.
  */
 export const overlayAttribute = async (
   workspace: WorkspaceContext,
   objectId: string,
   label = "Note",
+  type: CoreAttributeType = "text",
 ) => {
-  const { attribute } = await createAttribute(workspace, {
-    config: { plugin: { prompt: `${label}?` } },
+  const object = await requireObjectRow(db, workspace.organizationId, objectId);
+  const { position, slug } = await attributeSlotFor(db, object, label, toSlug(label, "field"));
+  const row = await insertAttributeRow(db, {
+    config: {},
+    description: null,
     label,
-    object: objectId,
-    type: "ai-enrich/ai",
+    objectId: object.id,
+    organizationId: workspace.organizationId,
+    position,
+    slug,
+    storage: "overlay",
+    type,
   });
-  assert.equal(attribute.storage, "overlay");
-  return attribute.id;
+  return row.id;
 };

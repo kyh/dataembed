@@ -13,15 +13,12 @@ import { GenericOverlayValue } from "./generic-overlay-value";
 interface FieldValueViewProps extends FieldValueProps {
   /** Shown for a value with no text (none by default). */
   empty?: ReactNode;
-  /** Runs the field's cell action (an AI field); null where nothing runs it. */
-  onRun: (() => void) | null;
 }
 
 /**
  * A field's value, read-only, by its type's binding: the type's own cell when it ships one (a
- * reference's chip, an AI value with its evidence); a value stored in dataembed whose type has no
- * cell (or one this build lacks) with its status; else the value's text (`compact` keeps it to one
- * line), as the type formats it.
+ * reference's chip); a value stored in dataembed whose type has no cell (or one this build lacks)
+ * with its status; else the value's text (`compact` keeps it to one line), as the type formats it.
  */
 export const FieldValueView = ({
   attribute,
@@ -29,7 +26,6 @@ export const FieldValueView = ({
   context,
   empty = null,
   meta,
-  onRun,
   recordId,
   value,
 }: FieldValueViewProps) => {
@@ -42,7 +38,6 @@ export const FieldValueView = ({
       context,
       editing: null,
       meta,
-      onRun,
       recordId,
       value: value ?? null,
     });
@@ -61,4 +56,4 @@ export const FieldValueView = ({
 };
 
 /** A field's value as plugin UI shows it (`useHost().components.FieldValue`). */
-export const FieldValue = (props: FieldValueProps) => <FieldValueView {...props} onRun={null} />;
+export const FieldValue = (props: FieldValueProps) => <FieldValueView {...props} />;

@@ -32,9 +32,9 @@ import type {
 import { db } from "@repo/db/drizzle-client";
 
 import { enabledPluginIds } from "../plugins/installation-store";
+import type { RegistryOptions } from "../plugins/registry";
 import { getPluginRegistry } from "../plugins/registry";
 import { listPluginActionsByTarget } from "../plugins/runtime";
-import type { EngineOptions } from "../runs/engine";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { hasScope } from "../workspace/workspace-context";
 import { listDataSources } from "./data-sources";
@@ -269,7 +269,7 @@ const describeActions = (
 const runnableActions = async (
   workspace: WorkspaceContext,
   schemas: readonly ObjectWithSchema[],
-  options: EngineOptions,
+  options: RegistryOptions,
 ) => {
   if (!hasScope(workspace, "plugins:run")) {
     return null;
@@ -308,7 +308,7 @@ const schemasOf = async (
 export const describeWorkspace = async (
   workspace: WorkspaceContext,
   input: DescribeWorkspaceInput,
-  options: EngineOptions = {},
+  options: RegistryOptions = {},
 ): Promise<WorkspaceDescription> => {
   const [{ objects }, { dataSources }, one, viewTypes] = await Promise.all([
     listObjects(workspace),

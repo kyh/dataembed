@@ -4,15 +4,11 @@ import { z } from "zod";
 
 import type { AgentAccess } from "../access";
 import { access } from "../access";
-import type { ActionResult, PluginActionInfo, PluginInfo, Run, RunEvent } from "./plugin-schema";
+import type { ActionResult, PluginActionInfo, PluginInfo } from "./plugin-schema";
 import {
-  getRunInput,
   listActionsInput,
-  listRunsInput,
-  MAX_RUN_WAIT_SECONDS,
   pluginRefInput,
   runActionInput,
-  runIdInput,
   setPluginEnabledInput,
   setPluginSecretsInput,
   updatePluginSettingsInput,
@@ -68,7 +64,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Runs a plugin action on its target: an object (object actions), records of it (records actions, with recordIds), one of its attributes (attribute actions), or nothing (workspace actions). input follows the action's JSON Schema. A quick action answers with its result within 40 seconds; a long one returns a run: wait for it with runs_get rather than running it again. Actions may use paid AI or search services and may change records.",
+          "Runs a plugin action on its target: an object (object actions), records of it (records actions, with recordIds), one of its attributes (attribute actions), or nothing (workspace actions). input follows the action's JSON Schema. It answers with its result within 40 seconds. Actions may use paid AI or search services and may change records.",
         summary: "Run a plugin action",
       }),
       access({
@@ -87,7 +83,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Turns a plugin on or off for the workspace. An enabled plugin's automations act with every scope; turning one off ends its runs and hides its actions and field types. Built-in plugins are always on and refuse.",
+          "Turns a plugin on or off for the workspace. An enabled plugin's automations act with every scope; turning one off hides its actions and field types. Built-in plugins are always on and refuse.",
         summary: "Enable or disable a plugin",
       }),
       access({
@@ -138,54 +134,4 @@ export const pluginContract = {
     )
     .input(updatePluginSettingsInput)
     .output(type<{ plugin: PluginInfo }>()),
-};
-
-const runReads: AgentAccess = {
-  callers: "agents",
-  idempotent: true,
-  kind: "read",
-  role: "member",
-  scope: "plugins:run",
-};
-
-export const runContract = {
-  cancel: oc
-    .meta(
-      openapi({
-        description: "Asks a queued or running run to stop. What it already wrote is kept.",
-        summary: "Cancel a run",
-      }),
-      access({
-        callers: "agents",
-        idempotent: true,
-        kind: "write",
-        role: "member",
-        scope: "plugins:run",
-      }),
-    )
-    .input(runIdInput)
-    .output(type<{ run: Run }>()),
-
-  get: oc
-    .meta(
-      openapi({
-        description: `A plugin run with its status, progress, result or error and its latest log lines. With waitSeconds (up to ${MAX_RUN_WAIT_SECONDS}) it answers once the run settles or the time is up; ask again while it is queued or running.`,
-        summary: "Get a run",
-      }),
-      access(runReads),
-    )
-    .input(getRunInput)
-    .output(type<{ events: RunEvent[]; run: Run }>()),
-
-  list: oc
-    .meta(
-      openapi({
-        description:
-          "Plugin runs, newest first, optionally of one object or with one status: what is queued or running, and how finished ones ended.",
-        summary: "List runs",
-      }),
-      access(runReads),
-    )
-    .input(listRunsInput)
-    .output(type<{ nextCursor: string | null; runs: Run[] }>()),
 };

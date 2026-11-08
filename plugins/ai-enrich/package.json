@@ -4,9 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./manifest": "./src/manifest.ts",
-    "./server": "./src/server.ts",
-    "./app": "./src/app.tsx"
+    "./manifest": "./src/manifest.ts"
   },
   "scripts": {
     "clean": "git clean -xdf .cache .turbo node_modules",
@@ -14,24 +12,12 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@base-ui/utils": "catalog:",
-    "@repo/contract": "workspace:^",
-    "@repo/datagrid": "workspace:*",
-    "@repo/plugin-sdk": "workspace:^",
-    "@repo/ui": "workspace:*",
-    "ai": "catalog:",
-    "cn": "catalog:",
-    "lucide-react": "catalog:",
-    "zod": "catalog:"
+    "@repo/plugin-sdk": "workspace:^"
   },
   "devDependencies": {
     "@kyh/tsconfig": "catalog:",
     "@types/node": "catalog:",
-    "@types/react": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:"
-  },
-  "peerDependencies": {
-    "react": "catalog:"
   }
 }

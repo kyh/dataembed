@@ -21,13 +21,6 @@
  * dies leaves its lease to run out), reads their outcomes on one dedicated connection per source,
  * and releases what it didn't reach by its deadline. Every statement of ours runs in an attempt.
  * A data source's settings page shows how many of its writes wait (`DataSource.pendingWrites`).
- *
- * It runs after the response of every request of the workspace, as part of its maintenance tick
- * (`maintainWorkspace` in `runs/engine.ts`, at most every 30 s per workspace and process): the
- * app's pages, `/api/v1`, MCP and the copilot (every oRPC procedure), and every plugin context
- * (plugin runs, event handlers). An intent matters while someone uses the workspace, and the
- * first request after its lease ran out books it. No cron: a workspace nobody uses keeps its
- * intents until it is used again.
  */
 import { and, asc, eq, lte, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";

@@ -3,21 +3,20 @@
  * handlers of plugins enabled in the event's workspace, each with its own context, concurrently;
  * the delivery settles once every handler did (each has `HANDLER_TIMEOUT_MS`), which is when an
  * at-least-once record event counts as delivered (`crm/announcements.ts`). Enabling a plugin authorizes its
- * automations: a handler (and any run it starts) acts with every scope of the workspace, whatever
+ * automations: a handler acts with every scope of the workspace, whatever
  * the scopes of the API key or agent whose write caused the event. A plugin doesn't hear events
  * its own writes caused, so a handler can't loop. Handler failures are logged and never reach
  * the writer.
  */
 import type { PluginEventName } from "@repo/plugin-sdk/server";
 
-import type { EngineOptions } from "../runs/engine";
-import { createRuntimeContext } from "../runs/engine";
-import { createWorkspaceContext } from "../workspace/workspace-context";
 import { withDeadline } from "../deadline";
+import { createWorkspaceContext } from "../workspace/workspace-context";
+import { createPluginContext } from "./context";
 import type { WorkspaceEvent } from "./events";
 import { isEnabled, loadInstallations } from "./installation-store";
 import { pluginFailureMessage } from "./plugin-errors";
-import type { PluginRegistry } from "./registry";
+import type { PluginRegistry, RegistryOptions } from "./registry";
 import { registryOf } from "./registry";
 
 /** Time budget of one handler call (an announcement's lease outlasts it: `crm/bookkeeping.ts`). */
@@ -30,8 +29,7 @@ const batchInstallations = new WeakMap<object, Promise<Installations>>();
 
 /**
  * The event's workspace's plugin installations: read once per batch, else per event. A plugin
- * turned off while a batch is delivered still hears the rest of it (the run engine doesn't step
- * the runs it starts then). A read that failed isn't kept.
+ * turned off while a batch is delivered still hears the rest of it. A read that failed isn't kept.
  */
 const installationsFor = async <TName extends PluginEventName>({
   batch,
@@ -57,16 +55,15 @@ const installationsFor = async <TName extends PluginEventName>({
 };
 
 /**
- * Runs the enabled plugins' handlers for one event. The initiator keeps the causer as actor (so
- * runs a handler starts name them as `startedBy`) but carries every scope: enabling a plugin
- * authorizes its automations, so a record created by a records-only API key or over MCP still
- * gets its AI attributes filled. Writes are the plugin's own (`pluginWorkspace`). Actions a
- * caller invokes directly (`runPluginAction`) keep that caller's scopes.
+ * Runs the enabled plugins' handlers for one event. The initiator keeps the causer as actor but
+ * carries every scope: enabling a plugin authorizes its automations, so a record created by a
+ * records-only API key or over MCP still reaches them. Writes are the plugin's own
+ * (`pluginWorkspace`). Actions a caller invokes directly (`runPluginAction`) keep that caller's
+ * scopes.
  */
 const deliver = async <TName extends PluginEventName>(
   registry: PluginRegistry,
   event: WorkspaceEvent<TName>,
-  options: EngineOptions,
 ) => {
   const { actor, organizationId } = event.workspace;
   const initiator = createWorkspaceContext({
@@ -93,17 +90,12 @@ const deliver = async <TName extends PluginEventName>(
         return;
       }
       try {
-        const ctx = createRuntimeContext(
-          {
-            initiator,
-            installation,
-            origin: `event:${event.name}`,
-            plugin,
-            run: null,
-            signal: AbortSignal.timeout(HANDLER_TIMEOUT_MS),
-          },
-          options,
-        );
+        const ctx = createPluginContext({
+          initiator,
+          installation,
+          plugin,
+          signal: AbortSignal.timeout(HANDLER_TIMEOUT_MS),
+        });
         await withDeadline(entry.handler({ ctx, event: event.payload }), ctx.signal);
       } catch (error) {
         console.error(
@@ -120,5 +112,5 @@ const deliver = async <TName extends PluginEventName>(
  * options name (tests run their own: `onWorkspaceEvent((event) => dispatchWorkspaceEvent(event,
  * options))`), else the app's.
  */
-export const dispatchWorkspaceEvent = (event: WorkspaceEvent, options: EngineOptions = {}) =>
-  deliver(registryOf(options), event, options);
+export const dispatchWorkspaceEvent = (event: WorkspaceEvent, options: RegistryOptions = {}) =>
+  deliver(registryOf(options), event);

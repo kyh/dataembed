@@ -4,7 +4,7 @@
  * calls its procedure through the app router with what that made of it (so auth, scopes, roles,
  * validation and DTO projections are the router's own) and turns the DTO into compact JSON:
  * record values keyed by attribute slug (cut in lists and write results, and named as cut),
- * absolute links, runs with their log tail, invitations with their link.
+ * absolute links, invitations with their link.
  *
  * Procedures without a presenter of their own pass their result through whole (`passThrough`):
  * reads are bounded by the read limit (`MAX_READ_RESULT_CHARS`, which refuses rather than cuts),
@@ -36,12 +36,7 @@ import {
 } from "@repo/contract/layout/layout-schema";
 import { objectRefInput } from "@repo/contract/object/object-schema";
 import type { CrmObject, ObjectWithSchema } from "@repo/contract/object/object-schema";
-import {
-  getRunInput,
-  listRunsInput,
-  runActionInput,
-  runIdInput,
-} from "@repo/contract/plugin/plugin-schema";
+import { runActionInput } from "@repo/contract/plugin/plugin-schema";
 import {
   createRecordsInput,
   getRecordInput,
@@ -82,7 +77,6 @@ import {
   recordUrl,
   shortenedValue,
 } from "./compact";
-import { compactRun, compactRunEvent } from "./compact-run";
 import type { ObjectIndex } from "./object-index";
 import { objectSlugs, openObjectIndex } from "./object-index";
 
@@ -126,8 +120,6 @@ export interface Presenter {
   present: (args: z.output<z.ZodObject>, call: PresenterCall) => Promise<Presented>;
 }
 
-/** The latest log lines returned with a run. */
-const RUN_LOG_LINES = 20;
 /** A multi-record write lists at most this many records. */
 const MAX_WRITE_ENTRIES = 100;
 
@@ -781,13 +773,10 @@ const presenters = {
   }),
   "plugins.runAction": presenter(runActionInput, async (input, { context }) => {
     const outcome = await call(appRouter.plugins.runAction, input, { context });
-    const presented: JsonObject =
-      outcome.kind === "run"
-        ? {
-            next: "The action goes on in the background: wait for it with runs_get (waitSeconds up to 20).",
-            run: compactRun(outcome.run),
-          }
-        : { data: compactValue(outcome.data, LIST_TEXT_LIMIT), message: outcome.message };
+    const presented: JsonObject = {
+      data: compactValue(outcome.data, LIST_TEXT_LIMIT),
+      message: outcome.message,
+    };
     return presented;
   }),
   "records.create": presenter(createRecordsInput, presentCreated),
@@ -803,18 +792,6 @@ const presenters = {
   "records.related": presenter(recordRefInput, presentRelated),
   "records.update": presenter(updateRecordInput, presentUpdated),
   "records.updateMany": presenter(updateRecordsInput, presentUpdatedMany),
-  "runs.cancel": presenter(runIdInput, async (input, { context }) => {
-    const { run } = await call(appRouter.runs.cancel, input, { context });
-    return { run: compactRun(run) };
-  }),
-  "runs.get": presenter(getRunInput, async (input, { context }) => {
-    const { events, run } = await call(appRouter.runs.get, input, { context });
-    return { log: events.slice(-RUN_LOG_LINES).map(compactRunEvent), run: compactRun(run) };
-  }),
-  "runs.list": presenter(listRunsInput, async (input, { context }) => {
-    const { nextCursor, runs } = await call(appRouter.runs.list, input, { context });
-    return { nextCursor, runs: runs.map(compactRun) };
-  }),
   "views.create": presenter(createViewInput, (input, { context, view }) =>
     presentAnsweredView(call(appRouter.views.create, input, { context }), view, input.object),
   ),

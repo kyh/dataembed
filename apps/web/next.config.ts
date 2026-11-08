@@ -1,18 +1,9 @@
 import type { NextConfig } from "next";
 import { createMDX } from "fumadocs-mdx/next";
-import { withEve } from "eve/next";
 
 import { WORKSPACE_SLUG_SOURCE } from "@repo/contract/workspace/workspace-paths";
 
 const withMDX = createMDX();
-
-/**
- * `next dev` spawns eve with a PORT of its own, so eve's process can't tell the app's origin from
- * PORT. It inherits this environment, set here before the spawn: `auth/app-url.ts` reads it.
- * `next start` spawns nothing (`withEve` spawns from `rewrites()`, which only `next dev` calls at
- * runtime), so the `start:eve` script names the origin for an eve run beside it.
- */
-process.env.APP_ORIGIN = `http://localhost:${process.env.PORT ?? "3000"}`;
 
 /**
  * On every response. No page may be framed (clickjacking: the app has one-click writes and
@@ -46,4 +37,4 @@ const config: NextConfig = {
     ]),
 };
 
-export default withEve(withMDX(config));
+export default withMDX(config);

@@ -23,7 +23,6 @@ import {
   procedureOfMutation,
   READ_PROCEDURES,
   readsRefreshed,
-  refreshRecordReads,
 } from "./mutation-effects";
 import { createQueryClient } from "./query-client";
 
@@ -931,8 +930,8 @@ describe("a mutation's effects", () => {
   });
 });
 
-describe("refreshRecordReads", () => {
-  test("refreshes every read of records a page shows, and nothing else", async () => {
+describe("a plugin action's effects", () => {
+  test("refresh every read of records a page shows, and nothing else", async () => {
     const queryClient = createQueryClient();
     const record = await showRead(queryClient, orpc.records.get.queryKey({ input: recordInput }));
     const events = await showRead(
@@ -952,7 +951,13 @@ describe("refreshRecordReads", () => {
       orpc.objects.get.queryKey({ input: { object: "companies" } }),
     );
 
-    await refreshRecordReads(queryClient);
+    await run(
+      queryClient,
+      orpc.plugins.runAction.mutationOptions({
+        mutationFn: answer({ data: null, kind: "result", message: null }),
+      }),
+      { actionId: "echo", input: {}, pluginId: "test-kit", target: {} },
+    );
 
     assert.deepEqual(
       [record.fetches(), events.fetches(), related.fetches(), list.fetches()],

@@ -91,23 +91,6 @@ const createField = async (page: Page, name: string) => {
 const fieldRow = (page: Page, label: string): Locator =>
   page.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) });
 
-/** Adds an AI field on the object settings page. */
-export const addAiField = async (page: Page, name: string) => {
-  await startField(page, "AI", name);
-  await page.getByLabel("Prompt", { exact: true }).fill("What does {{name}} sell?");
-  await createField(page, name);
-};
-
-/** Sets an AI field's value by hand on the record page: its Cell, plus "Edit value". */
-export const setAiValue = async (page: Page, label: string, value: string) => {
-  const field = fieldRow(page, label);
-  await shown(field);
-  await field.getByRole("button", { exact: true, name: "Edit value" }).click();
-  await page.getByRole("textbox").last().fill(value);
-  await page.getByRole("button", { exact: true, name: "Save" }).click();
-  await shown(field.getByText(value));
-};
-
 export const fieldEditor: Check = {
   id: 7,
   run: async (run) => {
@@ -125,8 +108,6 @@ export const fieldEditor: Check = {
     await page.getByRole("button", { name: "Add option" }).click();
     await page.getByPlaceholder("Option name").last().fill("Silver");
     await createField(page, "Tier");
-
-    await addAiField(page, "Summary");
 
     await startField(page, "Reference", "Parent");
     await page.getByRole("combobox", { name: "Links to" }).click();
@@ -188,7 +169,6 @@ export const fieldEditor: Check = {
 
     await page.setViewportSize(DESKTOP);
     await visit(run, page, `/${slug}/objects/companies/${globex}`);
-    await setAiValue(page, "Summary", "Everything");
 
     const reference = fieldRow(page, "Parent");
     await reference.getByRole("button", { exact: true, name: "Link a company" }).click();
@@ -551,12 +531,8 @@ export const exactNumbers: Check = {
     const units = await addField(object.id, "Units", "number");
     const rate = await addField(object.id, "Rate", "number");
     const worth = await addField(object.id, "Worth", "currency", { currency: "USD" });
-    const score = await addField(object.id, "Score", "ai-enrich/ai", {
-      plugin: { outputType: "number", prompt: "How big is {{name}}?" },
-    });
-    const founded = await addField(object.id, "Founded", "ai-enrich/ai", {
-      plugin: { outputType: "date", prompt: "When was {{name}} founded?" },
-    });
+    const score = await addField(object.id, "Score", "number");
+    const founded = await addField(object.id, "Founded", "date");
     const [company] = await rowsIn("companies");
     assert.ok(company, "the template's companies");
     const recordId = company.id;
@@ -635,8 +611,11 @@ export const exactNumbers: Check = {
       await page.getByLabel("Worth", { exact: true }).inputValue(),
       "$9,007,199,254,740,993.129",
     );
-    await shown(fieldRow(page, "Score").getByText("123,456,789.1234567", { exact: true }));
-    await shown(fieldRow(page, "Founded").getByText("1/31/2026", { exact: true }));
+    assert.equal(
+      await page.getByLabel("Score", { exact: true }).inputValue(),
+      "123,456,789.1234567",
+    );
+    assert.equal(await page.getByLabel("Founded", { exact: true }).inputValue(), "2026-01-31");
 
     const german = await open(run, person, `/${slug}/objects/companies/${recordId}`, DESKTOP, {
       locale: "de-DE",
@@ -652,8 +631,10 @@ export const exactNumbers: Check = {
       await german.page.getByLabel("Rate", { exact: true }).inputValue(),
       "-0,1234567890123456789",
     );
-    await shown(fieldRow(german.page, "Score").getByText("123.456.789,1234567", { exact: true }));
-    await shown(fieldRow(german.page, "Founded").getByText("31.1.2026", { exact: true }));
+    assert.equal(
+      await german.page.getByLabel("Score", { exact: true }).inputValue(),
+      "123.456.789,1234567",
+    );
     await german.page.setViewportSize(EVERY_COLUMN);
     await visit(run, german.page, `/${slug}/objects/companies`);
     await shown(

@@ -14,12 +14,11 @@ export const metadata: Metadata = {
   title: "AI & agents",
 };
 
-// Members see the model settings read-only, their connected apps and the MCP setup; only admins
-// get the API keys, which only they may list (and everyone's connected apps).
+// Members see their connected apps and the MCP setup; only admins get the API keys, which only
+// they may list (and everyone's connected apps).
 const Gated = async ({ params }: Pick<PageProps<"/[workspace]/settings/ai">, "params">) => {
   const { workspace: slug } = await params;
   const orpc = await requireMember(slug, settingsHref(slug, "ai"));
-  prefetch(orpc.ai.getSettings.queryOptions({ input: {} }));
   prefetch(orpc.connectedApps.list.queryOptions({ input: {} }));
   const [{ workspace }, origin] = await Promise.all([
     fetchQuery(orpc.workspace.get.queryOptions({ input: {} })),

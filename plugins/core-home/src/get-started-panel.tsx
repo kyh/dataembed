@@ -45,15 +45,14 @@ const StepCards = ({ steps }: { steps: readonly Step[] }) => (
 );
 
 /**
- * An admin's steps. Whether AI is set up and whether a plugin is on are optional probes, not
- * prefetched: other panels may have them cached before this page hydrates, so they count only
- * once it has, or the hydrating render would differ from the server's.
+ * An admin's steps. Whether a plugin is on is an optional probe, not prefetched: other panels may
+ * have it cached before this page hydrates, so it counts only once it has, or the hydrating render
+ * would differ from the server's.
  */
 const SetupSteps = () => {
   const { orpc, slug } = useHost();
   const hydrated = useIsHydrated();
   const { dataSourceCount } = useSuspenseQuery(orpc.workspace.get.queryOptions({ input: {} })).data;
-  const ai = useQuery({ ...orpc.ai.getSettings.queryOptions({ input: {} }), retry: false });
   const plugins = useQuery({ ...orpc.plugins.list.queryOptions({ input: {} }), retry: false });
   const pluginsOn = (plugins.data?.plugins ?? []).some(
     (plugin) => plugin.tier !== "core" && plugin.state !== "disabled",
@@ -61,7 +60,6 @@ const SetupSteps = () => {
   return (
     <StepCards
       steps={setupSteps(slug, {
-        aiReady: hydrated ? ai.data?.settings.ready : undefined,
         dataSourceCount,
         pluginsOn: hydrated && pluginsOn,
       })}

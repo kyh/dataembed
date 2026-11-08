@@ -2,8 +2,8 @@ import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 
 /**
  * The built-in copilot: a conversation docked in the side panel (`shell.aside`) of every page,
- * opened from the page header or ⌘J. The agent itself (eve) runs in the web app (`apps/web/agent`);
- * this plugin is its UI, and turning it off closes the copilot for the workspace.
+ * opened from the page header or ⌘J. This plugin is its UI, and turning it off closes the copilot
+ * for the workspace.
  */
 export const manifest = definePluginManifest({
   category: "agents",
@@ -11,8 +11,7 @@ export const manifest = definePluginManifest({
     panels: [
       {
         default: { order: 10 },
-        description:
-          "A conversation with the copilot about this workspace, beside every page; it asks before it changes anything.",
+        description: "A conversation with the copilot about this workspace, beside every page.",
         icon: "sparkles",
         id: "dock",
         slot: "shell.aside",
@@ -26,6 +25,5 @@ export const manifest = definePluginManifest({
   id: "copilot",
   name: "Copilot",
   requiresAi: true,
-  requiresEve: true,
   tier: "default",
 });

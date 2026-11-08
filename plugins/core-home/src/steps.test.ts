@@ -9,7 +9,7 @@ import { memberSteps, SETUP_PROCEDURE, setupSteps } from "./steps";
 
 const SLUG = "acme-k3x9q0";
 const DEALS = { labelPlural: "Deals", slug: "deals" };
-const NOTHING_SET_UP: SetupFacts = { aiReady: undefined, dataSourceCount: 1, pluginsOn: false };
+const NOTHING_SET_UP: SetupFacts = { dataSourceCount: 1, pluginsOn: false };
 
 /** The steps the panel shows a viewer with `role`, as it picks them. */
 const stepsOf = (role: MemberRole, facts = NOTHING_SET_UP) =>
@@ -22,7 +22,6 @@ describe("get started steps", () => {
     const setup = [
       "Connect your database",
       "Turn on plugins",
-      "Set up AI",
       "Connect your agent (MCP)",
       "Invite your team",
     ];
@@ -50,7 +49,6 @@ describe("get started steps", () => {
         `/${SLUG}/settings/data-sources`,
         `/${SLUG}/settings/plugins`,
         `/${SLUG}/settings/ai`,
-        `/${SLUG}/settings/ai`,
         `/${SLUG}/settings/members`,
       ],
     );
@@ -70,15 +68,12 @@ describe("get started steps", () => {
   test("setup steps are done once what they ask for is there", () => {
     assert.deepEqual(
       stepsOf("admin").map((step) => step.done),
-      [false, false, false, false, false],
+      [false, false, false, false],
     );
     assert.deepEqual(
-      stepsOf("admin", { aiReady: true, dataSourceCount: 2, pluginsOn: true }).map(
-        (step) => step.done,
-      ),
-      [true, true, true, false, false],
+      stepsOf("admin", { dataSourceCount: 2, pluginsOn: true }).map((step) => step.done),
+      [true, true, false, false],
     );
-    assert.equal(stepsOf("admin", { ...NOTHING_SET_UP, aiReady: false })[2]?.done, false);
   });
 
   test("a workspace without objects has nothing to explore", () => {

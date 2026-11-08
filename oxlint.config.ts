@@ -71,7 +71,7 @@ const KIND_FENCED_MODULES = [
 
 export default defineConfig({
   extends: [core, react, antiSlop],
-  ignorePatterns: [...(core.ignorePatterns ?? []), ".eve", ".workflow-data", ".claude", ".codex"],
+  ignorePatterns: [...(core.ignorePatterns ?? []), ".claude", ".codex"],
   // A clean gate: a disable directive that suppresses nothing fails it, and so would a warning.
   options: { denyWarnings: true, reportUnusedDisableDirectives: "error" },
   overrides: [

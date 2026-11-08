@@ -21,8 +21,6 @@ export type FieldStorage =
   | { column: ManagedDdlType; only?: true };
 
 export interface FieldTypeContribution {
-  /** An action of this plugin that computes one cell (unknown_action). */
-  cellAction?: string;
   /** Schema of `config.plugin` (non-core types). */
   config?: z.ZodObject;
   description: string;

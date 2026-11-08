@@ -5,7 +5,6 @@
   "type": "module",
   "exports": {
     "./manifest": "./src/manifest.ts",
-    "./server": "./src/server.ts",
     "./app": "./src/app.tsx"
   },
   "scripts": {
@@ -17,7 +16,6 @@
     "@repo/contract": "workspace:^",
     "@repo/plugin-sdk": "workspace:^",
     "@repo/ui": "workspace:*",
-    "ai": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

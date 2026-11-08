@@ -1,65 +1,4 @@
 {
-  "agent.deleteThread": {
-    "callers": "people",
-    "kind": "write",
-    "role": "member",
-    "scope": null
-  },
-  "agent.listThreads": {
-    "callers": "people",
-    "kind": "read",
-    "role": "member",
-    "scope": null
-  },
-  "agent.renameThread": {
-    "callers": "people",
-    "kind": "write",
-    "role": "member",
-    "scope": null
-  },
-  "agent.startThread": {
-    "callers": "people",
-    "kind": "write",
-    "role": "member",
-    "scope": null
-  },
-  "agent.token": {
-    "callers": "people",
-    "kind": "read",
-    "role": "member",
-    "scope": null
-  },
-  "ai.getSettings": {
-    "callers": "agents",
-    "idempotent": true,
-    "kind": "read",
-    "role": "member",
-    "scope": null
-  },
-  "ai.setApiKey": {
-    "callers": "agents",
-    "destructive": true,
-    "idempotent": true,
-    "kind": "write",
-    "openWorld": true,
-    "role": "admin",
-    "scope": "credentials:manage"
-  },
-  "ai.testSettings": {
-    "callers": "agents",
-    "kind": "read",
-    "openWorld": true,
-    "role": "admin",
-    "scope": "settings:manage"
-  },
-  "ai.updateSettings": {
-    "callers": "agents",
-    "destructive": true,
-    "idempotent": true,
-    "kind": "write",
-    "role": "admin",
-    "scope": "settings:manage"
-  },
   "apiKeys.create": {
     "callers": "agents",
     "kind": "write",
@@ -403,27 +342,6 @@
     "kind": "write",
     "role": "member",
     "scope": "records:write"
-  },
-  "runs.cancel": {
-    "callers": "agents",
-    "idempotent": true,
-    "kind": "write",
-    "role": "member",
-    "scope": "plugins:run"
-  },
-  "runs.get": {
-    "callers": "agents",
-    "idempotent": true,
-    "kind": "read",
-    "role": "member",
-    "scope": "plugins:run"
-  },
-  "runs.list": {
-    "callers": "agents",
-    "idempotent": true,
-    "kind": "read",
-    "role": "member",
-    "scope": "plugins:run"
   },
   "views.create": {
     "callers": "agents",

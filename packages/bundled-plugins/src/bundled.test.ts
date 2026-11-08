@@ -75,7 +75,6 @@ describe("bundled plugins", () => {
       "url",
       "record_reference",
       "json",
-      "ai-enrich/ai",
     ]);
     assert.deepEqual(fullIds("viewTypes"), ["table", "kanban/board"]);
     assert.deepEqual(fullIds("dataSourceKinds"), ["managed", "postgres"]);
@@ -90,7 +89,6 @@ describe("bundled plugins", () => {
       "core-nav/objects",
       "core-nav/settings",
       "copilot/dock",
-      "ai-enrich/evidence",
     ]);
     assert.deepEqual(fullIds("templates"), ["crm-starter/sales"]);
   });

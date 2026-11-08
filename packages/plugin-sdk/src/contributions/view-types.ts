@@ -58,7 +58,7 @@ export interface ViewTypeProps<O extends z.ZodObject = z.ZodObject> {
   /** The table bound to these props, with a notice above it. */
   Original: ComponentType<{ notice?: ReactNode }>;
   query: ViewQuery;
-  /** The host's toolbar row (search, filter, sort, notices, runs). Children go at its end. */
+  /** The host's toolbar row (search, filter, sort, notices). Children go at its end. */
   Toolbar: ComponentType<{ children?: ReactNode }>;
   view: View;
 }

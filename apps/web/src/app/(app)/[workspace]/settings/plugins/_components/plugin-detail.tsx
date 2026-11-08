@@ -6,7 +6,6 @@ import { ChevronLeftIcon, TriangleAlertIcon } from "lucide-react";
 import { Badge } from "@repo/ui/components/badge";
 import { Icon } from "@repo/ui/components/icon";
 
-import { aiSetupMessageFor, pointsToAiSettings } from "@repo/contract/ai/ai-setup-copy";
 import type { ActionTargetKind, PluginInfo } from "@repo/contract/plugin/plugin-schema";
 import { isNotReady } from "@repo/contract/plugin/plugin-schema";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
@@ -132,8 +131,7 @@ const PluginHeaderControl = ({ plugin, toggle }: { plugin: PluginInfo; toggle: P
 
 /**
  * A plugin's page: switch, readiness, settings, secrets and what it adds. A plugin that's off
- * needs nothing yet: its readiness shows once it's turned on, linking to the AI settings when what
- * it needs is the workspace's model.
+ * needs nothing yet: its readiness shows once it's turned on.
  */
 export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
   const workspace = useWorkspaceSlug();
@@ -141,7 +139,6 @@ export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
   const mayToggle = useMayCall(["plugins", "setEnabled"]);
   const mayChangeSettings = useMayCall(["plugins", "updateSettings"]);
   const maySetSecrets = useMayCall(["plugins", "setSecrets"]);
-  const mayChangeAi = useMayCall(["ai", "updateSettings"]);
   const toggle = usePluginToggle(plugin);
   const core = plugin.tier === "core";
 
@@ -178,17 +175,7 @@ export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
               aria-hidden="true"
             />
             <span>
-              {plugin.stateMessage === null
-                ? "This plugin needs configuration before it can run."
-                : aiSetupMessageFor(plugin.stateMessage, mayChangeAi)}{" "}
-              {mayChangeAi && pointsToAiSettings(plugin.stateMessage) ? (
-                <Link
-                  href={settingsHref(workspace, "ai")}
-                  className="font-medium underline underline-offset-2"
-                >
-                  Open AI settings
-                </Link>
-              ) : null}
+              {plugin.stateMessage ?? "This plugin needs configuration before it can run."}
             </span>
           </div>
         ) : null}

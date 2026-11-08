@@ -95,8 +95,26 @@ const referenceConfigSchema = z
 const CURRENCY_CODE = "Use a three-letter currency code like USD.";
 const RATING_MAX = "The maximum rating is a whole number from 1 to 10.";
 
-/** The per-type parts every config may carry, besides a reference. */
+export const AI_FILL_PROMPT_MAX_CHARS = 4000;
+const NO_PROMPT = "Write a prompt.";
+
+/** How AI fills a field: kept on the field so the next fill reuses it. */
+export const aiFillConfigSchema = z.object({
+  prompt: z
+    .string({ error: NO_PROMPT })
+    .trim()
+    .min(1, NO_PROMPT)
+    .max(
+      AI_FILL_PROMPT_MAX_CHARS,
+      `Keep the prompt to ${AI_FILL_PROMPT_MAX_CHARS} characters or fewer.`,
+    )
+    .describe("What AI writes into the field for each record"),
+});
+export type AiFillConfig = z.infer<typeof aiFillConfigSchema>;
+
+/** The parts a config may carry (most of them per type), besides a reference. */
 const attributeConfigParts = {
+  ai: aiFillConfigSchema.optional(),
   /** ISO 4217 code for `currency`. */
   currency: z
     .string()

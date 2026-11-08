@@ -59,10 +59,6 @@ type OutputOf<Key extends ProcedureKey> =
  * this list to the contract's access meta.
  */
 export const READ_PROCEDURES = [
-  "agent.listThreads",
-  "agent.token",
-  "ai.getSettings",
-  "ai.testSettings",
   "apiKeys.list",
   "connectedApps.list",
   "dataSources.get",
@@ -82,8 +78,6 @@ export const READ_PROCEDURES = [
   "records.list",
   "records.related",
   "records.search",
-  "runs.get",
-  "runs.list",
   "workspace.describe",
   "workspace.get",
   "workspace.invitation",
@@ -260,12 +254,6 @@ const teamChange = (invalidate: readonly Refresh[]) => ({
  * doesn't compile.
  */
 export const MUTATION_EFFECTS = {
-  "agent.deleteThread": { invalidate: () => [orpc.agent.listThreads.key()] },
-  "agent.renameThread": { invalidate: () => [orpc.agent.listThreads.key()] },
-  "agent.startThread": { invalidate: () => [orpc.agent.listThreads.key()] },
-  // Whether AI plugins and the copilot are ready follows the model settings.
-  "ai.setApiKey": { invalidate: () => [orpc.ai.getSettings.key(), ...PLUGIN_READS] },
-  "ai.updateSettings": { invalidate: () => [orpc.ai.getSettings.key(), ...PLUGIN_READS] },
   "apiKeys.create": { invalidate: () => [orpc.apiKeys.list.key()] },
   "apiKeys.revoke": { invalidate: () => [orpc.apiKeys.list.key()] },
   "attributes.create": { invalidate: () => schemaReads() },
@@ -352,8 +340,8 @@ export const MUTATION_EFFECTS = {
     invalidate: () => [...schemaReads(), orpc.records.activity.key()],
     refused: () => [orpc.objects.list.key()],
   },
-  // An action may change records, or start a run.
-  "plugins.runAction": { invalidate: () => [orpc.runs.list.key(), ...RECORD_READS] },
+  // An action may change records.
+  "plugins.runAction": { invalidate: () => RECORD_READS },
   // Its sections come and go from layouts, and views of its types follow it (`typeState`).
   "plugins.setEnabled": {
     invalidate: () => [...PLUGIN_READS, orpc.layouts.get.key(), orpc.objects.get.key()],
@@ -371,7 +359,6 @@ export const MUTATION_EFFECTS = {
   },
   "records.update": recordWrite,
   "records.updateMany": recordWrite,
-  "runs.cancel": { invalidate: () => [orpc.runs.list.key(), orpc.runs.get.key()] },
   "views.create": { invalidate: () => [orpc.objects.get.key()] },
   // Refused (NOT_FOUND) when the view went meanwhile: another member deleted it, or its owner kept
   // it to themselves. The page then drops its tab and opens another.
@@ -532,10 +519,6 @@ const refresh = async (queryClient: QueryClient, { doubted, ended, kept, refresh
     ),
   ]);
 };
-
-/** Refreshes what shows records: a run writes them on the server, where no effect follows it. */
-export const refreshRecordReads = (queryClient: QueryClient) =>
-  refresh(queryClient, { ...emptyBatch(), refreshes: [...RECORD_READS] });
 
 /** A settled mutation, as the MutationCache hands it over. */
 interface Settled {

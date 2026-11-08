@@ -1,6 +1,6 @@
 /**
- * The plugin runtime: what the plugins API, the copilot and MCP call to browse, configure and
- * run plugins in a workspace.
+ * The plugin runtime: what the plugins API and MCP call to browse, configure and run plugins in a
+ * workspace.
  *
  * - Browsing (`listPlugins`, `getPluginInfo`, `listPluginActions`) needs any principal.
  * - Running (`runPluginAction`) needs `plugins:run` (the procedure's access, checked by the
@@ -30,11 +30,10 @@ import { ORPCError } from "@orpc/server";
 import { toCrmObject } from "../crm/dto";
 import { badRequest, forbidden, notFound } from "../crm/errors";
 import { loadObjectSchema } from "../crm/metadata";
-import type { EngineOptions } from "../runs/engine";
-import { createRuntimeContext } from "../runs/engine";
+import { withDeadline } from "../deadline";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { missingCapability, resolveActionTarget } from "./action-target";
-import { withDeadline } from "../deadline";
+import { createPluginContext } from "./context";
 import type { InstallationState } from "./installation-store";
 import {
   isEnabled,
@@ -49,13 +48,12 @@ import { applySecretsUpdate, openPluginSecrets, sealPluginSecrets } from "./plug
 import { applySettingsUpdate } from "./plugin-settings";
 import type { PluginReadinessState } from "./readiness";
 import { pluginReadiness } from "./readiness";
-import type { LoadedPlugin, PluginRegistry, RegisteredAction } from "./registry";
+import type { LoadedPlugin, PluginRegistry, RegisteredAction, RegistryOptions } from "./registry";
 import { registryOf } from "./registry";
 
 /**
- * Time budgets of plugin code called from a request. A quick action gets 40 s, inside the 60 s an
- * MCP client waits for a call by default, so it fails here before a client gives up and retries
- * it; longer work belongs in a run.
+ * Time budgets of plugin code called from a request. An action gets 40 s, inside the 60 s an MCP
+ * client waits for a call by default, so it fails here before a client gives up and retries it.
  */
 const ACTION_TIMEOUT_MS = 40_000;
 const ACTION_TIMEOUT_MESSAGE =
@@ -73,29 +71,24 @@ const requirePlugin = (registry: PluginRegistry, pluginId: string) => {
   return plugin;
 };
 
-/** What request-time plugin code runs as: the caller is the initiator, with no run. */
+/** What request-time plugin code runs as: the caller is the initiator. */
 interface RequestCall {
   installation: InstallationState;
-  options: EngineOptions;
+  options: RegistryOptions;
   plugin: LoadedPlugin;
   workspace: WorkspaceContext;
 }
 
-const requestContext = (call: RequestCall, origin: string, timeoutMs: number) =>
-  createRuntimeContext(
-    {
-      initiator: call.workspace,
-      installation: call.installation,
-      origin,
-      plugin: call.plugin,
-      run: null,
-      signal: AbortSignal.timeout(timeoutMs),
-    },
-    call.options,
-  );
+const requestContext = (call: RequestCall, timeoutMs: number) =>
+  createPluginContext({
+    initiator: call.workspace,
+    installation: call.installation,
+    plugin: call.plugin,
+    signal: AbortSignal.timeout(timeoutMs),
+  });
 
 const readinessOf = (call: RequestCall) =>
-  pluginReadiness(call.plugin, requestContext(call, "status", STATUS_TIMEOUT_MS));
+  pluginReadiness(call.plugin, requestContext(call, STATUS_TIMEOUT_MS));
 
 /** The plugin as the API shows it; one that is off gets no readiness check. */
 const infoOf = async (call: RequestCall) =>
@@ -112,7 +105,7 @@ const infoOf = async (call: RequestCall) =>
 /** Every plugin with the workspace's state (secrets only as set/unset flags). */
 export const listPlugins = async (
   workspace: WorkspaceContext,
-  options: EngineOptions = {},
+  options: RegistryOptions = {},
 ): Promise<PluginInfo[]> => {
   const installationOf = await loadInstallations(workspace.organizationId);
   return Promise.all(
@@ -125,7 +118,7 @@ export const listPlugins = async (
 export const getPluginInfo = async (
   workspace: WorkspaceContext,
   pluginId: string,
-  options: EngineOptions = {},
+  options: RegistryOptions = {},
 ): Promise<PluginInfo> => {
   const plugin = requirePlugin(registryOf(options), pluginId);
   const installation = await loadInstallation(workspace.organizationId, pluginId);
@@ -178,7 +171,7 @@ const offeredActions = (workspace: WorkspaceContext, plugin: LoadedPlugin, on: O
 export const listPluginActionsByTarget = async (
   workspace: WorkspaceContext,
   targets: readonly (OfferedOn | null)[],
-  options: EngineOptions = {},
+  options: RegistryOptions = {},
 ): Promise<PluginActionInfo[][]> => {
   const plugins = [...registryOf(options).plugins.values()];
   const installationOf = await loadInstallations(workspace.organizationId);
@@ -217,7 +210,7 @@ export const listPluginActionsByTarget = async (
 export const listPluginActions = async (
   workspace: WorkspaceContext,
   input: { object?: string },
-  options: EngineOptions = {},
+  options: RegistryOptions = {},
 ): Promise<PluginActionInfo[]> => {
   const schema = input.object
     ? await loadObjectSchema(db, workspace.organizationId, input.object)
@@ -239,7 +232,7 @@ export const listPluginActions = async (
 const requireUsable = async (
   workspace: WorkspaceContext,
   plugin: LoadedPlugin,
-  options: EngineOptions,
+  options: RegistryOptions,
 ): Promise<RequestCall> => {
   const { name } = plugin.manifest;
   const installation = await loadInstallation(workspace.organizationId, plugin.manifest.id);
@@ -258,14 +251,11 @@ const requireUsable = async (
   return call;
 };
 
-/**
- * Runs a plugin action on its target. Quick actions answer with a result; long ones start a run
- * and answer with it. Plugin failures come back as safe messages.
- */
+/** Runs a plugin action on its target and answers with its result; failures come back as safe messages. */
 export const runPluginAction = async (
   workspace: WorkspaceContext,
   input: RunActionInput,
-  options: EngineOptions = {},
+  options: RegistryOptions = {},
 ): Promise<ActionResult> => {
   const plugin = requirePlugin(registryOf(options), input.pluginId);
   const action = plugin.actions.get(input.actionId);
@@ -278,14 +268,12 @@ export const runPluginAction = async (
   const call = await requireUsable(workspace, plugin, options);
   const execute = action.prepare(input.input);
   const target = await resolveActionTarget(workspace, action, input.target);
-  const ctx = requestContext(call, action.id, ACTION_TIMEOUT_MS);
+  const ctx = requestContext(call, ACTION_TIMEOUT_MS);
   try {
     const outcome = await withDeadline(execute({ ctx, target }), ctx.signal, {
       message: ACTION_TIMEOUT_MESSAGE,
     });
-    return outcome.kind === "run"
-      ? { kind: "run", run: outcome.run }
-      : { data: outcome.data ?? null, kind: "result", message: outcome.message ?? null };
+    return { data: outcome.data ?? null, kind: "result", message: outcome.message ?? null };
   } catch (error) {
     throw toPluginClientError(error, plugin.manifest.name);
   }
@@ -300,7 +288,7 @@ export const runPluginAction = async (
 export const setPluginEnabled = async (
   workspace: WorkspaceContext,
   input: { enabled: boolean; pluginId: string },
-  options: EngineOptions = {},
+  options: RegistryOptions = {},
 ): Promise<PluginInfo> => {
   const plugin = requirePlugin(registryOf(options), input.pluginId);
   if (plugin.manifest.tier === "core") {
@@ -319,7 +307,7 @@ export const setPluginEnabled = async (
 export const updatePluginSettings = async (
   workspace: WorkspaceContext,
   input: UpdatePluginSettingsInput,
-  options: EngineOptions = {},
+  options: RegistryOptions = {},
 ): Promise<PluginInfo> => {
   const { organizationId } = workspace;
   const plugin = requirePlugin(registryOf(options), input.pluginId);
@@ -343,7 +331,7 @@ export const updatePluginSettings = async (
 export const setPluginSecrets = async (
   workspace: WorkspaceContext,
   input: SetPluginSecretsInput,
-  options: EngineOptions = {},
+  options: RegistryOptions = {},
 ): Promise<PluginInfo> => {
   const { organizationId } = workspace;
   const plugin = requirePlugin(registryOf(options), input.pluginId);
@@ -374,7 +362,7 @@ export const setPluginSecrets = async (
  */
 export const collectPluginInstructions = async (
   workspace: WorkspaceContext,
-  options: EngineOptions = {},
+  options: RegistryOptions = {},
 ): Promise<string> => {
   const plugins = [...registryOf(options).plugins.values()].filter(
     (plugin) => plugin.instructions.length > 0,
@@ -389,7 +377,6 @@ export const collectPluginInstructions = async (
       try {
         const ctx = requestContext(
           { installation, options, plugin, workspace },
-          "instructions",
           INSTRUCTIONS_TIMEOUT_MS,
         );
         const parts = await withDeadline(

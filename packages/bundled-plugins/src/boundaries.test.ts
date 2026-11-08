@@ -2,8 +2,7 @@
  * The plugin boundary, read from the files themselves (the lint enforces the imports too; this
  * also checks what lint can't see): every plugin package is bundled and exports exactly the entries
  * the composition root lists, depends only on what plugins may use (at the catalog's versions,
- * which the app shares), imports nothing it mustn't, and makes no raw call but the copilot's token
- * read.
+ * which the app shares), imports nothing it mustn't, and makes no raw call.
  */
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -52,12 +51,11 @@ const ALLOWED_DEPENDENCIES = new Set([
   "@repo/datagrid",
   "@repo/plugin-sdk",
   "@repo/ui",
-  "ai",
   "cn",
   "lucide-react",
   "zod",
 ]);
-const COPILOT_DEPENDENCIES = new Set(["eve", "streamdown"]);
+const COPILOT_DEPENDENCIES = new Set(["streamdown"]);
 const ALLOWED_PEERS = new Set(["@tanstack/react-query", "react"]);
 const TOOLING = /^(?:@kyh\/tsconfig|@types\/.+|react-dom|tsx|typescript)$/u;
 
@@ -74,16 +72,9 @@ const isForbiddenImport = (specifier: string) =>
   /^next(?:\/|$)/u.test(specifier) ||
   specifier.startsWith("@orpc/client/");
 
-/** The member path before each `.call(` in a source: `host.orpc.agent.token`, `fn`. */
+/** The member path before each `.call(` in a source: `host.orpc.records.list`, `fn`. */
 const rawCallsOf = (text: string) =>
   [...text.matchAll(/(?<path>[\w$.]*)\s*\.call\(/gu)].map((match) => match.groups?.path ?? "");
-
-/** The procedures plugin UI may call raw: a read that mustn't be cached (the copilot's token). */
-const RAW_CALLS = ["orpc.agent.token"];
-
-/** Whether a raw call is on an allowed procedure, whatever holds `orpc` (`host`, `useHost()`). */
-const isAllowedRawCall = (path: string) =>
-  RAW_CALLS.some((allowed) => path === allowed || path.endsWith(`.${allowed}`));
 
 describe("plugin boundaries", () => {
   test("every plugin package is bundled, and every bundled manifest is a package or a core module", () => {
@@ -145,8 +136,7 @@ describe("plugin boundaries", () => {
   });
 
   test("a plugin names no version of its own: the app and every plugin share the catalog's", () => {
-    // The copilot's `eve/react` client must speak the protocol of the app's eve server, and the
-    // app styles the copilot's `streamdown` (its CSS, Tailwind's scan of its dist).
+    // The app styles the copilot's `streamdown` (its CSS, Tailwind's scan of its dist).
     for (const id of pluginDirs) {
       const { dependencies, devDependencies, peerDependencies } = packageOf(id);
       const pinned = Object.entries({ ...dependencies, ...devDependencies, ...peerDependencies })
@@ -165,14 +155,10 @@ describe("plugin boundaries", () => {
     }
   });
 
-  test("a raw `.call(` is only the copilot's token read", () => {
+  test("no plugin source makes a raw `.call(`: every write is a mutation", () => {
     for (const id of pluginDirs) {
       for (const { path, text } of sourcesOf(id)) {
-        assert.deepEqual(
-          rawCallsOf(text).filter((call) => !isAllowedRawCall(call)),
-          [],
-          path,
-        );
+        assert.deepEqual(rawCallsOf(text), [], path);
       }
     }
   });
@@ -188,25 +174,17 @@ describe("plugin boundaries", () => {
     assert.equal(isForbiddenImport("@repo/ui/components/button"), false);
     const calls = rawCallsOf(
       [
-        "createThreadTokens((threadId) => host.orpc.agent.token.call({ threadId }, { context: { workspace: host.slug } }));",
-        "useHost().orpc.agent.token.call({ threadId });",
-        "orpc.agent.token\n  .call({ threadId });",
+        "useHost().orpc.records.get.call({ recordId });",
+        "orpc.records.get\n  .call({ recordId });",
         "host.orpc.records.list.call({ object });",
-        "notorpc.agent.token.call({ threadId });",
         "handler.call(this, event);",
       ].join("\n"),
     );
     assert.deepEqual(calls, [
-      "host.orpc.agent.token",
-      ".orpc.agent.token",
-      "orpc.agent.token",
+      ".orpc.records.get",
+      "orpc.records.get",
       "host.orpc.records.list",
-      "notorpc.agent.token",
       "handler",
     ]);
-    assert.deepEqual(
-      calls.filter((call) => !isAllowedRawCall(call)),
-      ["host.orpc.records.list", "notorpc.agent.token", "handler"],
-    );
   });
 });

@@ -33,7 +33,7 @@ import {
   setRecordCells,
   updateRecord,
 } from "./records";
-import { createRecord, readBackOf } from "../testing/records";
+import { createRecord, overlayAttribute, readBackOf } from "../testing/records";
 
 /**
  * The record service end to end on a workspace's managed source (real tables in a `ws_…`
@@ -256,14 +256,7 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
   });
 
   test("stores overlay cells, filters on them and logs enrichment", async () => {
-    const { attribute } = await createAttribute(fixture.workspace, {
-      config: { plugin: { prompt: "Describe the company in three words." } },
-      label: "Summary",
-      object: companies.object.id,
-      type: "ai-enrich/ai",
-    });
-    assert.equal(attribute.storage, "overlay");
-    assert.equal(attribute.columnName, null);
+    const summaryId = await overlayAttribute(fixture.workspace, companies.object.id, "Summary");
     const all = await listRecords(fixture.workspace, { object: "companies" });
     const others = all.rows.map((row) => row.id).filter((id) => id !== zetaId);
     const [running = "", ...rest] = others;
@@ -271,20 +264,20 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
     await setRecordCells(fixture.workspace, {
       cells: [
         {
-          attributeId: attribute.id,
+          attributeId: summaryId,
           provenance: { model: "test/model", sources: [{ url: "https://zeta.example" }] },
           recordId: zetaId,
           status: "done",
           value: "Developer tools company",
         },
-        { attributeId: attribute.id, recordId: running, status: "running" },
+        { attributeId: summaryId, recordId: running, status: "running" },
       ],
       object: "companies",
     });
 
     const contains = await listRecords(fixture.workspace, {
       filter: {
-        conditions: [{ attributeId: attribute.id, operator: "iLike", value: "developer" }],
+        conditions: [{ attributeId: summaryId, operator: "iLike", value: "developer" }],
         join: "and",
       },
       object: "companies",
@@ -293,15 +286,13 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
       contains.rows.map((row) => row.id),
       [zetaId],
     );
-    assert.equal(contains.rows[0]?.values[attribute.id], "Developer tools company");
-    assert.equal(contains.rows[0]?.cells[attribute.id]?.status, "done");
-    assert.equal(contains.rows[0]?.cells[attribute.id]?.provenance?.model, "test/model");
+    assert.equal(contains.rows[0]?.values[summaryId], "Developer tools company");
+    assert.equal(contains.rows[0]?.cells[summaryId]?.status, "done");
+    assert.equal(contains.rows[0]?.cells[summaryId]?.provenance?.model, "test/model");
 
     const others2 = await listRecords(fixture.workspace, {
       filter: {
-        conditions: [
-          { attributeId: attribute.id, operator: "ne", value: "Developer tools company" },
-        ],
+        conditions: [{ attributeId: summaryId, operator: "ne", value: "Developer tools company" }],
         join: "and",
       },
       object: "companies",
@@ -310,7 +301,7 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
 
     const empty = await listRecords(fixture.workspace, {
       filter: {
-        conditions: [{ attributeId: attribute.id, operator: "isEmpty", value: "" }],
+        conditions: [{ attributeId: summaryId, operator: "isEmpty", value: "" }],
         join: "and",
       },
       object: "companies",
@@ -320,7 +311,7 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
     await assert.rejects(
       listRecords(fixture.workspace, {
         object: "companies",
-        sorts: [{ attributeId: attribute.id, direction: "asc" }],
+        sorts: [{ attributeId: summaryId, direction: "asc" }],
       }),
       hasCode("BAD_REQUEST"),
     );
@@ -343,21 +334,16 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
   });
 
   test("onlyIfStatus releases only the cells still queued or running", async () => {
-    const { attribute } = await createAttribute(fixture.workspace, {
-      config: { plugin: { prompt: "A tagline." } },
-      label: "Tagline",
-      object: companies.object.id,
-      type: "ai-enrich/ai",
-    });
+    const taglineId = await overlayAttribute(fixture.workspace, companies.object.id, "Tagline");
     const page = await listRecords(fixture.workspace, { object: "companies" });
     const [queued = "", done = "", running = "", absent = ""] = page.rows.map((row) => row.id);
     assert.ok(absent, "four companies");
     await setRecordCells(fixture.workspace, {
       cells: [
-        { attributeId: attribute.id, recordId: queued, status: "queued" },
-        { attributeId: attribute.id, recordId: done, status: "done", value: "Kept" },
+        { attributeId: taglineId, recordId: queued, status: "queued" },
+        { attributeId: taglineId, recordId: done, status: "done", value: "Kept" },
         {
-          attributeId: attribute.id,
+          attributeId: taglineId,
           provenance: { model: "test/model" },
           recordId: running,
           status: "running",
@@ -367,13 +353,13 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
       object: "companies",
     });
     // Provenance describes a value: a status-only cell write can't carry it, in types…
-    const statusOnly = { attributeId: attribute.id, recordId: queued, status: "queued" } as const;
+    const statusOnly = { attributeId: taglineId, recordId: queued, status: "queued" } as const;
     assert.equal(asCellWrite(statusOnly).status, "queued");
     // @ts-expect-error -- a status-only write has no value, so it can't name a provenance
     assert.ok(asCellWrite({ ...statusOnly, provenance: null }));
     // …and at runtime, for a JSON caller.
     const statusWithProvenance = JSON.stringify({
-      attributeId: attribute.id,
+      attributeId: taglineId,
       provenance: null,
       recordId: queued,
       status: "running",
@@ -399,13 +385,13 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
         cells: [queued, done, running, absent].map((recordId): CellWrite =>
           value === undefined
             ? {
-                attributeId: attribute.id,
+                attributeId: taglineId,
                 error: "The run was cancelled.",
                 recordId,
                 status: "failed",
               }
             : {
-                attributeId: attribute.id,
+                attributeId: taglineId,
                 error: "The run was cancelled.",
                 recordId,
                 status: "failed",
@@ -421,7 +407,7 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
     const stored = await db
       .select()
       .from(recordValue)
-      .where(eq(recordValue.attributeId, attribute.id));
+      .where(eq(recordValue.attributeId, taglineId));
     const byRecord = new Map(stored.map((row) => [row.recordId, row]));
     assert.deepEqual(
       [queued, done, running].map((id) => [byRecord.get(id)?.status, byRecord.get(id)?.error]),
@@ -438,17 +424,12 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
   });
 
   test("cell writes answer how many cells they wrote", async () => {
-    const { attribute } = await createAttribute(fixture.workspace, {
-      config: { plugin: { prompt: "A motto." } },
-      label: "Motto",
-      object: companies.object.id,
-      type: "ai-enrich/ai",
-    });
+    const mottoId = await overlayAttribute(fixture.workspace, companies.object.id, "Motto");
     const page = await listRecords(fixture.workspace, { object: "companies" });
     const [first = "", second = ""] = page.rows.map((row) => row.id);
     assert.ok(second, "two companies");
     const cell = (recordId: string, status: CellStatus): CellWrite => ({
-      attributeId: attribute.id,
+      attributeId: mottoId,
       recordId,
       status,
     });

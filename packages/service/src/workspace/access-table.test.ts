@@ -155,8 +155,8 @@ describe("the access table", () => {
         }
       }
     }
-    // dataSources.create/testConnection/updateConnection (`connection.password`), ai.setApiKey,
+    // dataSources.create/testConnection/updateConnection (`connection.password`),
     // plugins.setSecrets.
-    assert.equal(secretInputs, 5);
+    assert.equal(secretInputs, 4);
   });
 });

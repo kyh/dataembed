@@ -199,7 +199,7 @@ export const ObjectView = ({
   // Bumped to clear the search box (it keeps its own text while typing).
   const [searchResetKey, setSearchResetKey] = useState(0);
   const runner = usePluginRunner(object);
-  const { actions, plugins, run: runAction, runs } = runner;
+  const { actions, plugins, run: runAction } = runner;
   const [editing, setEditing] = useState<{ attribute: Attribute | null } | null>(null);
   const [selected, setSelected] = useState<readonly string[]>([]);
   const { filterFields, sortFields } = useGridFields(visible);
@@ -333,7 +333,6 @@ export const ObjectView = ({
         onFilterChange: (filter) => update((previous) => ({ ...previous, filter })),
         onSearch: setSearchText,
         onSortsChange: (sorts) => update((previous) => ({ ...previous, sorts })),
-        runs,
         searchPlaceholder: `Search ${object.labelPlural.toLowerCase()}`,
         searchResetKey,
         setupPlugins: pluginsNeedingSetup(plugins, visible, object),
@@ -352,7 +351,6 @@ export const ObjectView = ({
       plugins,
       renamingViewId,
       runAction,
-      runs,
       schema.attributes,
       searchResetKey,
       sortFields,

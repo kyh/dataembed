@@ -33,8 +33,6 @@ export interface RecordSlotContext {
   record: RecordRow;
   recordId: string;
   referenceLabels: ReferenceLabels;
-  /** Runs a cell's action (an AI field); null when its type has none. */
-  runCell: (attribute: Attribute) => (() => void) | null;
   /** Saves one field as the page does: optimistic, effects from mutation-effects.ts. */
   save: (attribute: Attribute, value: JsonValue, label?: string) => void;
 }

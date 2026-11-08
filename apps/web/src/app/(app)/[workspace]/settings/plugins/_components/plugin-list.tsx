@@ -94,7 +94,6 @@ const PluginCard = ({
  */
 const SwitchedPluginCard = ({ plugin }: { plugin: PluginInfo }) => {
   const toggle = usePluginToggle(plugin);
-  const mayChangeAi = useMayCall(["ai", "updateSettings"]);
   return (
     <PluginCard
       plugin={plugin}
@@ -106,11 +105,7 @@ const SwitchedPluginCard = ({ plugin }: { plugin: PluginInfo }) => {
         </>
       }
     >
-      <PluginStateNote
-        mayChangeAi={mayChangeAi}
-        message={plugin.stateMessage}
-        state={toggle.state}
-      />
+      <PluginStateNote message={plugin.stateMessage} state={toggle.state} />
     </PluginCard>
   );
 };

@@ -27,7 +27,6 @@ export interface FieldCellProps {
     commit: (value: JsonValue, label?: string) => void;
   } | null;
   meta: CellMeta | null;
-  onRun: (() => void) | null;
   recordId: string;
   value: JsonValue;
 }

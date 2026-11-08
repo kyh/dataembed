@@ -9,9 +9,9 @@ import { isWorkspaceSlug } from "@repo/contract/workspace/workspace-paths";
 /**
  * Every page of a workspace sits below its slug (`/acme-k3x9q0/objects/companies`), beside the
  * app's other top-level pages (`/docs`, `/auth/login`, `/workspaces`, `/.well-known/…`, the files
- * in `public/`, Next's `/_next` and eve's `/eve`). A slug never has the name of one of those: every
- * slug ends in a hyphen and six characters (`isWorkspaceSlug`), which none of them does, so no
- * reserved list is needed. This pins it, reading the routes from the file system as Next does.
+ * in `public/`, Next's `/_next`). A slug never has the name of one of those: every slug ends in a
+ * hyphen and six characters (`isWorkspaceSlug`), which none of them does, so no reserved list is
+ * needed. This pins it, reading the routes from the file system as Next does.
  */
 
 const APP_DIR = import.meta.dirname;
@@ -68,8 +68,8 @@ const firstSegmentsIn = (dir: string): FirstSegments => {
   return found;
 };
 
-/** What Next and eve serve at the top themselves (`withEve`'s rewrite and service prefix). */
-const FRAMEWORK_SEGMENTS = ["_next", "_vercel", "eve", "_eve_internal", "sitemap.xml"];
+/** What Next and Vercel serve at the top themselves. */
+const FRAMEWORK_SEGMENTS = ["_next", "_vercel", "sitemap.xml"];
 
 describe("the app's top-level segments", () => {
   const app = firstSegmentsIn(APP_DIR);

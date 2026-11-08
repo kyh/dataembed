@@ -227,7 +227,6 @@ const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => 
     record: row,
     recordId,
     referenceLabels: references.labels,
-    runCell: (attribute) => runner.runCell(attribute, recordId),
     save,
   };
 

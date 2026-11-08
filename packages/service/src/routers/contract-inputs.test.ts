@@ -257,24 +257,29 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
     assert.equal(views.find(({ id }) => id === view.id)?.config.rowHeight, "tall");
   });
 
-  test("an attribute's config update merges: a new prompt keeps the output type", async () => {
+  test("an attribute's config update merges: a new prompt keeps the options", async () => {
     const { attribute } = await client.attributes.create({
       config: {
-        plugin: { options: ["SMB", "Enterprise"], outputType: "select", prompt: "Which segment?" },
+        ai: { prompt: "Which segment?" },
+        options: [
+          { color: "blue", label: "SMB", value: "smb" },
+          { color: "green", label: "Enterprise", value: "enterprise" },
+        ],
       },
       label: "Segment",
       object: "companies",
-      type: "ai-enrich/ai",
+      type: "select",
     });
+    assert.deepEqual(attribute.config.ai, { prompt: "Which segment?" });
     const { attribute: updated } = await client.attributes.update({
       attribute: "segment",
-      config: { plugin: { prompt: "Which market segment?" } },
+      config: { ai: { prompt: "Which market segment?" } },
       object: "companies",
     });
     assert.equal(updated.id, attribute.id);
-    assert.deepEqual(updated.config.plugin, {
-      ...attribute.config.plugin,
-      prompt: "Which market segment?",
+    assert.deepEqual(updated.config, {
+      ...attribute.config,
+      ai: { prompt: "Which market segment?" },
     });
   });
 

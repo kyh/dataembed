@@ -21,7 +21,6 @@ export interface Step {
 
 /** What the setup steps read to say they're done; undefined while it isn't known. */
 export interface SetupFacts {
-  aiReady: boolean | undefined;
   dataSourceCount: number;
   /** A plugin that isn't built in is on. */
   pluginsOn: boolean;
@@ -43,13 +42,6 @@ export const setupSteps = (slug: string, facts: SetupFacts): Step[] => [
     href: settingsHref(slug, "plugins"),
     icon: "plug",
     title: "Turn on plugins",
-  },
-  {
-    description: "Use the AI Gateway or bring your own Anthropic or OpenAI key.",
-    done: facts.aiReady === true,
-    href: settingsHref(slug, "ai"),
-    icon: "sparkles",
-    title: "Set up AI",
   },
   {
     description: "Let Claude Code, Cursor or your own agent work on the CRM.",

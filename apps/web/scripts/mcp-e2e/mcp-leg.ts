@@ -1,8 +1,8 @@
 /**
  * The MCP leg: API keys drive every tool against the dev server. The owner's key (every scope)
- * walks through credentials and data sources, the schema, page layouts, records, AI, plugins and
- * runs, the team, keys and the workspace's name, then deletes what it made; the admin's key, a key
- * holding only `credentials:manage` and a key with the default scopes cover what only they can show.
+ * walks through credentials and data sources, the schema, page layouts, records, plugins, the team,
+ * keys and the workspace's name, then deletes what it made; the admin's key, a key holding only
+ * `credentials:manage` and a key with the default scopes cover what only they can show.
  * Expected tool lists come from the registry, so a change of access shows up here as a failure.
  */
 import assert from "node:assert/strict";
@@ -21,7 +21,6 @@ import type { Person } from "./people";
 import { rpcOk } from "./people";
 import { SCRATCH_SCHEMA, scratchConnection } from "./scratch-database";
 import { keyTokenOf, listedViewsOf, membersOf, workspaceOf } from "./shapes";
-import { STAND_IN_MODEL_ID, STAND_IN_MODEL_KEY } from "./stand-in-model";
 
 /** An API key the e2e made, connected over MCP. */
 export interface KeyAgent {
@@ -100,10 +99,6 @@ const presentedObjectOf = z.object({
   attributes: z.array(describedAttribute),
   views: z.array(z.object({ config: z.unknown(), id: z.string() }).loose()),
 });
-const runOf = z.object({ run: z.object({ id: z.string(), status: z.string() }).loose() });
-const cellsOf = z.object({
-  records: z.array(z.object({ cells: z.record(z.string(), z.string()).optional() }).loose()),
-});
 const pluginOf = z.object({ plugin: z.object({ state: z.string(), tier: z.string() }) });
 const contributionsOf = z.object({
   plugin: z.object({
@@ -139,7 +134,6 @@ const keysOf = z.object({
     z.object({ id: z.string(), issuedByName: z.string().nullable(), name: z.string() }).loose(),
   ),
 });
-const aiSettingsOf = z.object({ settings: z.object({ model: z.string(), provider: z.string() }) });
 
 /** Every key lists exactly the tools the registry gives its scopes and its creator's role. */
 export const checkToolLists = async (keys: readonly KeyAgent[]) => {
@@ -172,7 +166,6 @@ const readTheWorkspace = async (owner: Agent) => {
   assert.deepEqual(boardOptions.properties.groupBy["x-dataembed-attribute"].types, ["select"]);
   assert.ok(boardOptions.required.includes("groupBy"), "a board needs its group-by field");
   await callOk(owner, "plugins_list_actions");
-  aiSettingsOf.parse(await callOk(owner, "ai_get_settings"));
 };
 
 /** 2.2: connect the scratch database, import its tables, change and read the source. */
@@ -321,16 +314,16 @@ const buildSchema = async (owner: Agent, other: Agent): Promise<MadeSchema> => {
     type: "record_reference",
   });
   await field({
-    config: { plugin: { outputType: "number", prompt: "How many people work at {{name}}?" } },
+    config: { ai: { prompt: "How many people work at {{name}}?" } },
     label: "Headcount",
-    type: "ai-enrich/ai",
+    type: "number",
   });
   await callOk(owner, "objects_list");
   await callOk(owner, "objects_update", { labelAttribute: "Name", object: object.slug });
-  // A config patch: the prompt changes, the output type stays.
+  // A config patch: the AI prompt changes, the type stays.
   await callOk(owner, "attributes_update", {
     attribute: "Headcount",
-    config: { plugin: { prompt: "How many employees does {{name}} have?" } },
+    config: { ai: { prompt: "How many employees does {{name}} have?" } },
     object: object.slug,
   });
   await callOk(owner, "attributes_update", {
@@ -344,7 +337,7 @@ const buildSchema = async (owner: Agent, other: Agent): Promise<MadeSchema> => {
   const headcount = JSON.stringify(
     described.attributes.find((attribute) => attribute.slug === "headcount"),
   );
-  assert.match(headcount, /"outputType":"number"/u, "a prompt patch keeps the output type");
+  assert.match(headcount, /"type":"number"/u, "a prompt patch keeps the type");
   assert.match(headcount, /employees/u, "and changes the prompt");
   await callOk(owner, "attributes_reorder", {
     attributes: described.attributes.map((attribute) => attribute.slug).toReversed(),
@@ -601,33 +594,7 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
   return [alpha.id, beta.id];
 };
 
-/** 2.6: AI settings: test, change and back, refuse a bogus key, store the stand-in's. */
-const configureAi = async (owner: Agent) => {
-  const before = aiSettingsOf.parse(await callOk(owner, "ai_get_settings"));
-  const tested = await owner.call("ai_test_settings");
-  console.log(
-    `  ai_test_settings: ${tested.isError ? "error" : "ok"}: ${tested.text.slice(0, 120)}`,
-  );
-  await callOk(owner, "ai_update_settings", { model: "openai/gpt-5", provider: "gateway" });
-  await callOk(owner, "ai_update_settings", before.settings);
-  await callFails(
-    owner,
-    "ai_set_api_key",
-    { apiKey: "sk-ant-bogus", model: STAND_IN_MODEL_ID, provider: "anthropic" },
-    /invalid x-api-key|key/iu,
-  );
-  const unchanged = aiSettingsOf.parse(await callOk(owner, "ai_get_settings"));
-  assert.deepEqual(unchanged.settings, before.settings, "a refused key changes nothing");
-  // The copilot leg and AI attributes need a model: the stand-in's key is tested, then stored.
-  await callOk(owner, "ai_set_api_key", {
-    apiKey: STAND_IN_MODEL_KEY,
-    model: STAND_IN_MODEL_ID,
-    provider: "anthropic",
-  });
-  await callOk(owner, "ai_test_settings");
-};
-
-/** 2.5: plugins on and off, their settings and secrets, an action and a run. */
+/** 2.5: plugins on and off, their settings and secrets, and an action. */
 const runPlugins = async (owner: Agent, object: string) => {
   await callOk(owner, "plugins_set_enabled", { enabled: false, pluginId: "web-search" });
   await callOk(owner, "plugins_set_enabled", { enabled: true, pluginId: "web-search" });
@@ -648,48 +615,25 @@ const runPlugins = async (owner: Agent, object: string) => {
   await callFails(
     owner,
     "plugins_update_settings",
-    { pluginId: "web-search", settings: { maxQueries: 2.5 } },
-    /Queries per run/u,
+    { pluginId: "web-search", settings: { maxResults: 2.5 } },
+    /Max results/u,
   );
   await callOk(owner, "plugins_update_settings", {
     pluginId: "copilot-instructions",
     settings: { instructions: "Projects are tracked in E2E projects." },
   });
-  await callOk(owner, "plugins_set_secrets", {
-    pluginId: "web-search",
-    secrets: { exaApiKey: "exa-e2e-dummy" },
-  });
-  await callOk(owner, "plugins_set_secrets", {
-    pluginId: "web-search",
-    secrets: { exaApiKey: null },
-  });
-  const search = await owner.call("plugins_run_action", {
-    actionId: "web-search",
-    input: { query: "open-source CRM" },
-    pluginId: "web-search",
-  });
-  console.log(`  web search: ${search.isError ? "error" : "ok"}: ${search.text.slice(0, 120)}`);
-  const started = runOf.parse(
-    await callOk(owner, "plugins_run_action", {
-      actionId: "run-column",
-      input: { onlyEmpty: false },
-      pluginId: "ai-enrich",
-      target: { attributeId: "headcount", object },
-    }),
+  await callFails(
+    owner,
+    "plugins_set_secrets",
+    { pluginId: "web-search", secrets: { exaApiKey: "exa-e2e-dummy" } },
+    /has no secret/u,
   );
-  await callOk(owner, "runs_list", { object });
-  const waited = runOf.parse(
-    await callOk(owner, "runs_get", { runId: started.run.id, waitSeconds: 20 }),
+  await callFails(
+    owner,
+    "plugins_run_action",
+    { actionId: "find-records", input: {}, pluginId: "web-search", target: { object } },
+    /has no action/u,
   );
-  console.log(`  run ${waited.run.id}: ${waited.run.status}`);
-  assert.equal(waited.run.status, "completed", "the run reached its end");
-  const { records } = cellsOf.parse(await callOk(owner, "records_list", { object }));
-  assert.deepEqual(
-    records.filter(({ cells }) => /^(?:queued|running)$/u.test(cells?.headcount ?? "")),
-    [],
-    "and left no cell of its column queued or running",
-  );
-  runOf.parse(await callOk(owner, "runs_cancel", { runId: started.run.id }));
 };
 
 /** 2.7: invitations, roles and a removal, by email. */
@@ -765,9 +709,7 @@ export const runScenario = async (leg: McpLeg, invitee: string) => {
   await customizeLayouts(owner, made, leg);
   console.log("  work with records");
   const records = await workWithRecords(owner, made.object, leg.workspace.slug);
-  console.log("  configure AI");
-  await configureAi(owner);
-  console.log("  use plugins and runs");
+  console.log("  use plugins");
   await runPlugins(owner, made.object);
   console.log("  manage the team");
   await manageTeam(owner, leg, invitee);

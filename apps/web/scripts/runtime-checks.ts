@@ -3,9 +3,8 @@
  * server. It signs up an owner and a member (sign-up allows 5 a minute per client; two a run leave
  * room for a re-run), and each check that changes the workspace's shape makes one of its own.
  *
- * Start a server (`next dev`, or `next build` then `next start` with `start:eve` beside it) with
- * `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`, then run this with the server's `POSTGRES_URL` (a check
- * writes a run where the engine would):
+ * Start a server (`next dev`, or `next build` then `next start`) with
+ * `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`, then run this:
  *
  *   RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web runtime:checks
  *   RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web runtime:checks --only=4,10

@@ -152,7 +152,6 @@ describe("the agent surface", () => {
   test("the excluded set covers what would let an agent widen its own access", () => {
     const excluded = new Set(excludedOperations().map((operation) => operation.path.join(".")));
     for (const path of [
-      "agent.token",
       "workspace.create",
       "workspace.acceptInvitation",
       "workspace.declineInvitation",
@@ -161,8 +160,8 @@ describe("the agent surface", () => {
     ]) {
       assert.ok(excluded.has(path), path);
     }
-    assert.equal(excluded.size, 10);
-    assert.equal(AGENT_TOOLS.length, 70);
+    assert.equal(excluded.size, 5);
+    assert.equal(AGENT_TOOLS.length, 63);
     for (const operation of excludedOperations()) {
       assert.equal(operation.access.scope, null, operation.path.join("."));
     }
@@ -221,7 +220,7 @@ describe("the agent surface", () => {
         );
       }
     }
-    assert.equal(secrets, 5);
+    assert.equal(secrets, 4);
   });
 
   test("masking hides every secret, in values and in maps of them, and keeps a clear", () => {
@@ -278,7 +277,6 @@ describe("the agent surface", () => {
     }
     assert.equal(asks("plugins_run_action"), true);
     assert.equal(asks("data_sources_test_connection"), true);
-    assert.equal(asks("ai_test_settings"), true);
     assert.equal(asks("workspace_members"), false);
     assert.equal(asks("records_list"), false);
   });
@@ -339,7 +337,6 @@ describe("the agent surface", () => {
     const docsDir = repoFile("apps/web/content/docs/");
     const texts = [
       ["MCP_INSTRUCTIONS", MCP_INSTRUCTIONS],
-      ["instructions.md", readFileSync(repoFile("apps/web/agent/instructions.md"), "utf-8")],
       ...readdirSync(docsDir)
         .filter((file) => file.endsWith(".mdx"))
         .map((file) => [file, readFileSync(new URL(file, docsDir), "utf-8")]),
@@ -357,7 +354,7 @@ describe("the agent surface", () => {
     const everything = agentToolsFor(caller("owner", "all"));
     assert.ok(tokensOf(everything) <= 23_000, `every tool: ${tokensOf(everything)} tokens`);
     const defaults = agentToolsFor(caller("owner", DEFAULT_KEY_SCOPES));
-    assert.equal(defaults.length, 24);
+    assert.equal(defaults.length, 23);
     assert.ok(tokensOf(defaults) <= 7000, `default key: ${tokensOf(defaults)} tokens`);
   });
 
@@ -373,7 +370,7 @@ describe("the agent surface", () => {
     assert.ok(owner.has("workspace_delete"));
     assert.equal(owner.size, AGENT_TOOLS.length);
     assert.equal(admin.size, AGENT_TOOLS.length - 1);
-    assert.equal(member.size, 43);
+    assert.equal(member.size, 39);
     assert.ok(member.has("connected_apps_list") && member.has("connected_apps_revoke"));
     // A member's key holding admin scopes still lists no admin tool.
     const memberKey = toolNames("member", ["records:read", "team:manage", "settings:manage"]);

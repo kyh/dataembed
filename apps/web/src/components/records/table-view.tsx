@@ -99,7 +99,7 @@ export const TableView = ({
   Toolbar,
 }: TableViewProps) => {
   const { clearSearch, grid: frameGrid, runner } = useViewFrame();
-  const { run: runAction, runCell } = runner;
+  const { run: runAction } = runner;
   const { columns, groupCellUpdates, leadingColumnIds, recordActions } = frameGrid;
   const attributes = useMemo(() => allAttributes.filter(isVisibleAttribute), [allAttributes]);
   const attributesById = useMemo(
@@ -132,9 +132,8 @@ export const TableView = ({
       objectsById: objects,
       referenceLabels: references.labels,
       rememberLabel: references.remember,
-      runCell,
     }),
-    [object, objects, references.labels, references.remember, runCell],
+    [object, objects, references.labels, references.remember],
   );
 
   const layoutOf = { attributeIds, leadingColumnIds };

@@ -145,9 +145,7 @@ const StorageNote = ({ fieldType, object }: { fieldType: ClientFieldType; object
     return (
       <p className="flex gap-2 rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
         <SparklesIcon className="mt-0.5 size-3.5 shrink-0" />
-        {fieldType.declaration.cellAction === undefined
-          ? "Values are stored in dataembed, next to your records."
-          : "Values are computed by the plugin and stored in dataembed, next to your records."}
+        Values are stored in dataembed, next to your records.
       </p>
     );
   }

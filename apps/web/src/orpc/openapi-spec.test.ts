@@ -128,11 +128,6 @@ describe("OpenAPI spec", async () => {
       .map(({ path }) => path)
       .toSorted();
     assert.deepEqual(cookieOnly, [
-      "/agent/deleteThread",
-      "/agent/listThreads",
-      "/agent/renameThread",
-      "/agent/startThread",
-      "/agent/token",
       "/workspace/acceptInvitation",
       "/workspace/create",
       "/workspace/declineInvitation",

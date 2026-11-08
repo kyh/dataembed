@@ -47,13 +47,13 @@ export interface ScopeInfo {
 const SCOPE_INFO: Record<Scope, Omit<ScopeInfo, "id">> = {
   "credentials:manage": {
     description:
-      "Connect databases and change their connections (passwords); set plugin secrets and AI provider keys; create, list and revoke API keys; see and revoke connected apps. Secrets you or the agent type pass through the agent's conversation.",
+      "Connect databases and change their connections (passwords); set plugin secrets; create, list and revoke API keys; see and revoke connected apps. Secrets you or the agent type pass through the agent's conversation.",
     grantRole: "admin",
     label: "Admin: manage credentials",
   },
   "plugins:run": {
     description:
-      "Plugin actions (find records, fill AI columns, web search) and their runs. Actions on records also need Read records.",
+      "Plugin actions (find records, fill AI columns). Actions on records also need Read records.",
     grantRole: "member",
     label: "Run plugins",
   },
@@ -80,7 +80,7 @@ const SCOPE_INFO: Record<Scope, Omit<ScopeInfo, "id">> = {
   },
   "settings:manage": {
     description:
-      "Rename the workspace; choose the AI model; turn plugins on or off and change their settings, including the instructions every agent reads; test, import, sync, rename and disconnect data sources and change their schemas and read/write access.",
+      "Rename the workspace; turn plugins on or off and change their settings, including the instructions every agent reads; test, import, sync, rename and disconnect data sources and change their schemas and read/write access.",
     grantRole: "admin",
     label: "Admin: manage settings",
   },

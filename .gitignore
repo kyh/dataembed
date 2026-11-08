@@ -47,9 +47,3 @@ packages/db/supabase/.branches
 .claude/settings.local.json
 .claude/worktrees
 .playwright-mcp/
-
-# eve runtime
-.eve/
-.nitro/
-.output/
-.workflow-data/

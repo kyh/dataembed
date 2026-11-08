@@ -3,8 +3,8 @@ import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { PageContext } from "@repo/plugin-sdk/app";
 
 /**
- * What the copilot is told about the page with each message (eve's per-turn `clientContext`: in
- * the model's context for that turn only, never stored in history): the kind of page, the
+ * What the copilot is told about the page with each message (in the model's context for that
+ * turn only, never stored in history): the kind of page, the
  * sections it shows (a home or record page is a layout of them), its object, view, record and
  * selection. Only what is set is sent; a large selection and a long list of sections are capped,
  * with the full count alongside.

@@ -100,10 +100,6 @@ const CASES: { call: (client: Client) => Promise<object>; path: [string, string]
     path: ["dataSources", "updateConnection"],
   },
   { call: (client) => client.plugins.get({ pluginId: "" }), path: ["plugins", "get"] },
-  {
-    call: (client) => client.agent.renameThread({ threadId: "", title: "" }),
-    path: ["agent", "renameThread"],
-  },
   { call: (client) => client.workspace.invitation({ id: "" }), path: ["workspace", "invitation"] },
   {
     call: (client) => client.workspace.delete({ confirmName: "" }),

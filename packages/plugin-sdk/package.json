@@ -10,8 +10,7 @@
     "./errors": "./src/errors.ts",
     "./contributions/*": "./src/contributions/*.ts",
     "./testing": "./src/testing.ts",
-    "./util": "./src/util.ts",
-    "./model-error": "./src/model-error.ts"
+    "./util": "./src/util.ts"
   },
   "scripts": {
     "clean": "git clean -xdf .cache .turbo node_modules",
@@ -22,7 +21,6 @@
     "@orpc/tanstack-query": "catalog:",
     "@repo/contract": "workspace:^",
     "@repo/datagrid": "workspace:*",
-    "ai": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

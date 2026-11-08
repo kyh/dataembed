@@ -235,11 +235,8 @@ export const SUBJECT_FIELDS = [
   "role",
   "name",
   "confirmName",
-  "provider",
-  "model",
   "enabled",
   "recordId",
-  "runId",
 ] as const;
 
 /** Inputs whose list length is the subject ("3 records"). */

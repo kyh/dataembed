@@ -29,8 +29,6 @@ import { findUnstorableText } from "./storable-text";
 export interface RegisteredFieldType {
   /** A written "" is a value (text types), not a clear. */
   blankIsValue: boolean;
-  /** An action of its plugin that computes one cell (the grid's "run cell"); null for none. */
-  cellAction: string | null;
   /** Its values need a column (and its foreign key): never stored in dataembed. */
   columnOnly: boolean;
   /** Normalizes `attribute.config` once the contract's shape parsed it (defaults, refusals). */
@@ -98,7 +96,6 @@ export const toRegisteredFieldType = (
   const { storage } = declaration;
   return {
     blankIsValue: binding.blankIsValue === true,
-    cellAction: declaration.cellAction ?? null,
     columnOnly: storage !== "overlay" && storage.only === true,
     config: binding.config ?? pluginConfigOf(declaration.label, declaration.config),
     core: plugin.tier === "core",
@@ -119,19 +116,18 @@ export const toRegisteredFieldType = (
 
 /**
  * Normalizes a full config object (contract shape first, then the type's own rules); BAD_REQUEST
- * naming what is wrong.
+ * naming what is wrong. Its AI fill prompt (`ai`) is every type's, so no type's rules drop it.
  */
 export const parseAttributeConfig = (
   definition: RegisteredFieldType,
   config: ConfigValue,
 ): AttributeConfig => {
-  const normalized = definition.config.safeParse(
-    parseOrBadRequest(attributeConfigSchema, config, "config"),
-  );
+  const parsed = parseOrBadRequest(attributeConfigSchema, config, "config");
+  const normalized = definition.config.safeParse(parsed);
   if (!normalized.success) {
     throw badRequest(firstIssueText(normalized.error));
   }
-  return normalized.data;
+  return parsed.ai ? { ...normalized.data, ai: parsed.ai } : normalized.data;
 };
 
 /**

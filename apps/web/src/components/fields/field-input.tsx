@@ -13,11 +13,10 @@ const Empty = () => <span className="text-muted-foreground/60">Empty</span>;
 /**
  * A field of a record page, as plugin UI shows it (`useHost().components.FieldInput`): when the
  * viewer may write it, its type's editor (text saves on blur, selects on change, a reference
- * through a record picker, an AI value through "Edit value"); otherwise its value, read-only, with
- * a lock beside plain text.
+ * through a record picker); otherwise its value, read-only, with a lock beside plain text.
  */
 export const FieldInput = (props: FieldInputProps) => {
-  const { attribute, context, meta, onCommit, onRun, recordId, value } = props;
+  const { attribute, context, meta, onCommit, recordId, value } = props;
   const binding = appRegistry.fieldType(attribute.type)?.binding;
   if (attribute.writable.update && binding?.Editor) {
     return createElement(binding.Editor, {
@@ -25,7 +24,6 @@ export const FieldInput = (props: FieldInputProps) => {
       context,
       meta,
       onCommit,
-      onRun,
       recordId,
       value: value ?? null,
     });

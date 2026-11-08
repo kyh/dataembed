@@ -9,7 +9,6 @@ import { databaseUnavailable, isUniqueViolation, nameTaken, toClientError } from
 import { DataSourceError } from "./datasource/errors";
 import { isDatabaseUnavailable } from "./datasource/postgres/driver-error";
 import type { ORPCContext, RequestPrincipal } from "./orpc-context";
-import { maintainWorkspace } from "./runs/engine";
 import { assertProcedureAccess } from "./workspace/procedure-access";
 import { resolveWorkspace, unauthenticated } from "./workspace/resolve-workspace";
 import type { WorkspaceContext } from "./workspace/workspace-context";
@@ -142,10 +141,7 @@ const workspaceOf = (context: ORPCContext) => {
  * it on the implementer — e.g. `os.records.use(requireWorkspace).list` — so it runs before input
  * validation: anonymous callers get UNAUTHORIZED and refused ones FORBIDDEN without learning
  * anything about the input. A signed-in person's request names its workspace by slug
- * (`WORKSPACE_HEADER`: the page's URL), and acts there only as a member. Every request of a workspace
- * also fires its maintenance tick (`maintainWorkspace`, throttled): runs nobody drives start
- * again, and bookkeeping a write couldn't finish lands after the response, while the workspace is
- * in use.
+ * (`WORKSPACE_HEADER`: the page's URL), and acts there only as a member.
  */
 export const requireWorkspace = base.middleware(async ({ context, next, procedure }) => {
   const declared = accessOf(procedure);
@@ -156,6 +152,5 @@ export const requireWorkspace = base.middleware(async ({ context, next, procedur
   }
   const workspace = await workspaceOf(context);
   assertProcedureAccess(workspace, declared);
-  maintainWorkspace(workspace.organizationId);
   return next({ context: { workspace } });
 });

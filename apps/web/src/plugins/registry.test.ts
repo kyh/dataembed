@@ -6,6 +6,7 @@ import { CORE_ATTRIBUTE_TYPES } from "@repo/contract/crm/attribute-schema";
 import { contributionId } from "@repo/contract/plugin/type-id";
 import type { PluginAppDefinition } from "@repo/plugin-sdk/app";
 import type { PluginManifest } from "@repo/plugin-sdk/manifest";
+import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 
 import { TableView } from "@/components/records/table-view";
 
@@ -56,12 +57,12 @@ describe("plugin app registry", () => {
   });
 
   test("finds a field type's UI by its full id", () => {
-    const ai = appRegistry.fieldType("ai-enrich/ai");
-    assert.equal(ai?.pluginId, "ai-enrich");
-    assert.ok(ai?.binding.Cell);
-    assert.ok(ai.binding.ConfigForm);
-    assert.ok(ai.binding.Editor);
-    assert.equal(ai.binding.grid.defaultWidth, 220);
+    const reference = appRegistry.fieldType("record_reference");
+    assert.equal(reference?.pluginId, "core-fields");
+    assert.ok(reference?.binding.Cell);
+    assert.ok(reference.binding.ConfigForm);
+    assert.ok(reference.binding.Editor);
+    assert.equal(reference.binding.grid.defaultWidth, 180);
     assert.equal(appRegistry.fieldType("ai-enrich/missing"), null);
     assert.deepEqual(
       appRegistry.fieldTypes.map((fieldType) => fieldType.type),
@@ -123,7 +124,6 @@ describe("plugin app registry", () => {
       }
     }
     assert.ok(appRegistry.panel("core-record/fields")?.OptionsForm);
-    assert.ok(appRegistry.panel("ai-enrich/evidence"));
     assert.ok(appRegistry.panel("copilot/dock"));
   });
 
@@ -134,10 +134,28 @@ describe("plugin app registry", () => {
   });
 
   test("never throws: a declared id without a binding is simply absent", () => {
-    const aiEnrich = MANIFESTS.find((manifest) => manifest.id === "ai-enrich");
-    assert.ok(aiEnrich);
-    const registry = createAppRegistry([aiEnrich], { "ai-enrich": null });
-    assert.equal(registry.fieldType("ai-enrich/ai"), null);
+    const scoring = definePluginManifest({
+      category: "data",
+      contributes: {
+        fieldTypes: [
+          {
+            description: "A score.",
+            filterVariant: "number",
+            icon: "star",
+            id: "score",
+            label: "Score",
+            storage: "overlay",
+          },
+        ],
+      },
+      description: "A plugin with no app entry.",
+      icon: "box",
+      id: "zz-scoring",
+      name: "Scoring",
+      tier: "default",
+    });
+    const registry = createAppRegistry([scoring], { "zz-scoring": null });
+    assert.equal(registry.fieldType("zz-scoring/score"), null);
     assert.deepEqual(registry.fieldTypes, []);
   });
 });
