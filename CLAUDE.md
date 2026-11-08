@@ -108,6 +108,16 @@ made where it happens. Keys are always the partial-match `.key()` (a family, or 
 reads: `.key({ input: { dataSource } })`), never `queryKey({ input })` and never everything. Every
 write is a mutation (`orpc.<ns>.<proc>.mutationOptions()`): a raw `.call()` would bypass the cache.
 
+### Tables and drift
+
+An object is its table: hiding one (`isHidden`, owners and admins) only declutters the sidebar,
+home and command menu (`isListed`); it stays readable, writable and in `describe`. A source
+re-reads its tables in the background (`syncInBackground`, one claim on `introspected_at`) when
+listed over 5 minutes stale or when a query hits a vanished table or column; a vanished table's
+object is flagged `missing`, never deleted. Only `table-sync.ts` opens sources without that hook
+(`source-handles.ts`); everything else uses `openSource`. The sample is local, stays after the
+workspace connects its own database, and nothing rebuilds it.
+
 ## Commands
 
 ```bash
