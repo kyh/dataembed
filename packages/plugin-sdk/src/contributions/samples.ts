@@ -1,6 +1,6 @@
 /**
- * Sample databases: a schema dataembed builds for a workspace that has no database of its own
- * (`dataSources.createSample`), and rebuilds every day. The manifest declares what the plugin card
+ * Sample databases: a schema dataembed builds for a workspace to try it on, before or beside a
+ * database of its own (`dataSources.createSample`). The manifest declares what the plugin card
  * shows; the server entry binds the body (`api.samples.bind`): the SQL that builds it and how its
  * tables first look, so the SQL never ships to a browser.
  */
@@ -43,8 +43,8 @@ export interface SampleView {
 export interface SampleServerBinding {
   /**
    * Statements that build the sample in an empty schema (on its search path, unqualified): the
-   * declared tables with their rows. Ids are literals and dates relative to `current_date`, so a
-   * rebuild brings back the same records, as fresh.
+   * declared tables with their rows. Ids are literals and dates relative to `current_date`, so
+   * every build has the same records, as fresh.
    */
   sql: string;
   /** By `table.column`. */
