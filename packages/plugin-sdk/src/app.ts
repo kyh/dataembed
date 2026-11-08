@@ -22,6 +22,8 @@ import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import type { IconName } from "@repo/contract/icon";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ActionTarget, PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
+import type { AggregateRecordsQuery } from "@repo/contract/record/aggregate-schema";
+import type { ChartKind } from "@repo/contract/record/aggregate-series";
 import type { SlotId } from "@repo/contract/plugin/slots";
 import { mayCall } from "@repo/contract/procedure-access";
 import type { MemberRole, WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
@@ -226,7 +228,31 @@ export interface TimeAgoProps {
   value: string;
 }
 
+export interface AggregateChartProps {
+  className?: string;
+  /** Shown when no record matches. */
+  empty?: string;
+  /**
+   * What it charts: `records.aggregate`'s input (the host names the workspace). Its first
+   * grouping is the axis or the slices; a second splits the first measure into stacked series.
+   */
+  input: AggregateRecordsQuery;
+  /** Default bar. */
+  kind?: ChartKind;
+}
+
+export interface AggregateStatProps {
+  className?: string;
+  /** What it counts or totals: `records.aggregate`'s input without groupings; it shows the first measure. */
+  input: Omit<AggregateRecordsQuery, "groupBy">;
+  label: string;
+}
+
 export interface HostComponents {
+  /** Records grouped and measured by the source (`records.aggregate`), as a chart. */
+  AggregateChart: ComponentType<AggregateChartProps>;
+  /** One measure of the records a filter matches (a count, a sum), as a number with its label. */
+  AggregateStat: ComponentType<AggregateStatProps>;
   /** The record page's editable field: writable → the type's Editor; else FieldValue (locked). */
   FieldInput: ComponentType<FieldInputProps>;
   FieldValue: ComponentType<FieldValueProps>;
@@ -305,6 +331,10 @@ export const useMayCallOnceKnown = (path: ContractPath): boolean => {
   return role !== undefined && mayCall(path, role);
 };
 
+export const AggregateChart = (props: AggregateChartProps) =>
+  createElement(useHost().components.AggregateChart, props);
+export const AggregateStat = (props: AggregateStatProps) =>
+  createElement(useHost().components.AggregateStat, props);
 export const FieldInput = (props: FieldInputProps) =>
   createElement(useHost().components.FieldInput, props);
 export const FieldValue = (props: FieldValueProps) =>

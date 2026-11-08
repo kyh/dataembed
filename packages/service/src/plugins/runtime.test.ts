@@ -426,7 +426,8 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     await assert.rejects(
       setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "core-views" }),
       (error: Error) =>
-        hasCode("BAD_REQUEST")(error) && error.message === "Table view is built in and always on.",
+        hasCode("BAD_REQUEST")(error) &&
+        error.message === "Table and chart views is built in and always on.",
     );
     const core = await db.query.pluginInstallation.findFirst({
       where: { organizationId: fixture.organizationId, pluginId: "core-views" },

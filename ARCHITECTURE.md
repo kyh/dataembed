@@ -461,6 +461,13 @@ equal), so every page sees one order, and that order is part of the cursor.
 select field, or, for `null`, those holding none of its options. It applies on top of the filter
 and is counted with it; any other field type is a BAD_REQUEST. A board's columns read through it.
 
+`records.aggregate` groups an object's records by up to two attributes (a date by its day, week,
+month, quarter or year in the query's time zone; a single-column reference, with its records'
+labels) and counts them or takes the sum, average, least or most of an attribute per group, in one
+read-only statement with the list's filter and search pushed down (`compile-aggregate.ts`): no row
+leaves the source to be counted. At most `limit` groups (≤ 500), `truncated` past it; a sum a
+double can't hold exactly comes back as text. Charts and stats read through it.
+
 Only the first page is counted: `total` is `{ count, exact }` there and null on the pages a cursor
 continues. A count is the `reltuples` estimate without a filter, and capped (`10,000+`) with one.
 It has 5 s of its own: a count out of time is `total: null`, not a failed page.
@@ -469,8 +476,8 @@ budget.
 
 ### Views
 
-A view is one way to show an object's records. Its `type` is `table` (`core-views`) or a plugin's
-(`kanban/board`). `config` holds what every type shares (columns, filter, sorts, row height) and,
+A view is one way to show an object's records. Its `type` is `table` or `chart` (`core-views`) or a
+plugin's (`kanban/board`). `config` holds what every type shares (columns, filter, sorts, row height) and,
 in `options[type]`, each type's own options (`crm/view-schema.ts`). Those stay when a view changes
 type, so a board changed to a table and back keeps its options. A type's options may require
 fields: a board's `groupBy` names its select field, which `views.create` and a type switch must
@@ -524,6 +531,11 @@ A board's columns are its select field's options, plus a `No <field>` column. Ea
 `records.list` with `group`, on top of the view's filter, and pages on its own. Moving a card sets
 the field. A card moved past a column's loaded cards shows up after Load more. Each card shows once
 (`cardsOf`), titled by the contract's `recordTitle`.
+
+A chart reads `records.aggregate` with the view's filter, search and time zone: one grouping (a
+date by its bucket) and one measure (a count, or the sum, average, least or most of a number
+field), drawn by the host's `AggregateChart`. recharts is in `packages/ui` only and loads when a
+chart first renders (`next/dynamic`), since view types bind with the page.
 
 ## Data sources
 
@@ -707,7 +719,8 @@ each one: a crash shows `<title> couldn't load · Retry` in its place and the pa
 shows a skeleton, and one this build doesn't know (deploy skew) shows as unknown.
 
 **The host.** Plugin components reach the app through `useHost()`, stable per workspace: `orpc`,
-`components` (`FieldInput`, `FieldValue`, `Link`, `NavLink`, `RecordLink`, `TimeAgo`), `fields`
+`components` (`AggregateChart`, `AggregateStat`, `FieldInput`, `FieldValue`, `Link`, `NavLink`,
+`RecordLink`, `TimeAgo`), `fields`
 (`format`, `type`), `navigate`, `createObject`, `showError`, `applyAgentCalls` and `slug`. What changes where it renders comes from hooks: `useWorkspaceRole`, `useMayCall`,
 `useMayCallOnceKnown`, `usePageContext`.
 

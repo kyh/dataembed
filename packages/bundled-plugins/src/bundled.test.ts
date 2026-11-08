@@ -75,7 +75,7 @@ describe("bundled plugins", () => {
       "record_reference",
       "json",
     ]);
-    assert.deepEqual(fullIds("viewTypes"), ["table", "kanban/board"]);
+    assert.deepEqual(fullIds("viewTypes"), ["table", "chart", "kanban/board"]);
     assert.deepEqual(fullIds("connectionForms"), ["postgres"]);
     assert.deepEqual(fullIds("panels"), [
       "core-record/fields",

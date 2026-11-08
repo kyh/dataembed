@@ -11,6 +11,7 @@ import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import type { SpecContext, UiSpec } from "@repo/contract/plugin/ui-spec";
 import { resolveInput, uiSpecSchema } from "@repo/contract/plugin/ui-spec";
 import { UI_SPEC_FIXTURE } from "@repo/contract/plugin/ui-spec.fixture";
+import type { AggregateResult } from "@repo/contract/record/aggregate-schema";
 import type { RecordPage } from "@repo/contract/record/record-schema";
 import { recordHref } from "@repo/contract/record/record-schema";
 import type { MemberRole, WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
@@ -51,6 +52,23 @@ const OPEN_DEALS: RecordPage = {
   total: { count: 3, exact: true },
 };
 
+/** What the fixture's records.aggregate bindings answer, by key. */
+const AGGREGATES = {
+  allDealsValue: {
+    groups: [{ keys: [], values: [15_000] }],
+    referenceLabels: {},
+    truncated: false,
+  },
+  dealsByStage: {
+    groups: [
+      { keys: ["lead"], values: [2] },
+      { keys: ["won"], values: [1] },
+    ],
+    referenceLabels: {},
+    truncated: false,
+  },
+} satisfies Record<string, AggregateResult>;
+
 const summaryOf = (role: MemberRole): WorkspaceSummary => ({
   dataSourceCount: 1,
   objectCount: 2,
@@ -67,6 +85,8 @@ const COMPONENTS: HostComponents = {
 };
 
 interface Answers {
+  /** The fixture's aggregates are read. */
+  aggregates?: boolean;
   deals?: RecordPage;
   role?: MemberRole;
 }
@@ -76,7 +96,7 @@ interface Answers {
  * reading none of it again. `clear()` leaves a finished mutation's collection timer running, which
  * holds the process open: mutations are never collected.
  */
-const clientWith = ({ deals, role }: Answers) => {
+const clientWith = ({ aggregates = false, deals, role }: Answers) => {
   const client = new QueryClient({
     defaultOptions: {
       mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false },
@@ -88,6 +108,15 @@ const clientWith = ({ deals, role }: Answers) => {
     client.setQueryData(
       procedureUtilsAt(["records", "list"]).queryKey({ input: { ...input, workspace: WORKSPACE } }),
       jsonValueSchema.parse(deals),
+    );
+  }
+  for (const [key, answer] of aggregates ? Object.entries(AGGREGATES) : []) {
+    const aggregate = resolveInput(FIXTURE.data?.[key]?.input ?? {}, COMPANY);
+    client.setQueryData(
+      procedureUtilsAt(["records", "aggregate"]).queryKey({
+        input: { ...aggregate, workspace: WORKSPACE },
+      }),
+      jsonValueSchema.parse(answer),
     );
   }
   client.setQueryData(
@@ -125,11 +154,13 @@ const render = (spec: UiSpec, context: SpecContext | null, answers: Answers) => 
 
 describe("a spec panel", () => {
   test("draws every node of the catalog with the app's components", () => {
-    const html = render(FIXTURE, COMPANY, { deals: OPEN_DEALS, role: "member" });
+    const html = render(FIXTURE, COMPANY, { aggregates: true, deals: OPEN_DEALS, role: "member" });
     const shown = {
+      aggregateStat: [">All deals&#x27; value</span>", 'tabular-nums">15000</span>'],
       badge: ">42</span>",
       button: ">Mark as key account</button>",
-      grid: "sm:grid-cols-2",
+      chart: '<figure aria-label="Count by stage"',
+      grid: "sm:grid-cols-3",
       heading: '<h2 class="text-base font-semibold">Pipeline</h2>',
       link: [
         '<a href="/workspace/objects/deals">All deals</a>',
@@ -198,7 +229,7 @@ describe("a spec panel's button", () => {
     t.mock.method(alertDialog, "open", (...args: Parameters<typeof alertDialog.open>) => {
       opened.push(args);
     });
-    const client = clientWith({ deals: OPEN_DEALS, role: "member" });
+    const client = clientWith({ aggregates: true, deals: OPEN_DEALS, role: "member" });
     const page = await mount(
       <Providers client={client}>
         <SpecPanel spec={FIXTURE} context={COMPANY} />

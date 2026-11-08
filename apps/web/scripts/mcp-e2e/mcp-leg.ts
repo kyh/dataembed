@@ -81,6 +81,10 @@ const recordListOf = z.object({
   records: z.array(recordRef.extend({ values: z.record(z.string(), z.unknown()) })),
 });
 const searchOf = z.object({ results: z.array(z.object({ id: z.string(), label: z.string() })) });
+const aggregateOf = z.object({
+  groups: z.array(z.record(z.string(), z.unknown())),
+  truncated: z.boolean(),
+});
 const relatedOf = z.object({
   related: z.array(z.object({ object: z.string(), records: z.array(recordRef), via: z.string() })),
 });
@@ -586,6 +590,21 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
     ["Alpha"],
     "a filter by slug finds the won project",
   );
+  const byStage = aggregateOf.parse(
+    await callOk(owner, "records_aggregate", {
+      groupBy: [{ attributeId: "stage" }],
+      measures: [{ fn: "count" }, { attributeId: "budget", fn: "sum" }],
+      object,
+    }),
+  );
+  assert.deepEqual(
+    new Map(byStage.groups.map((group) => [group.stage, [group.count, group.sum_budget]])),
+    new Map([
+      ["lead", [1, null]],
+      ["won", [1, 10]],
+    ]),
+    "records_aggregate counts and totals the projects by stage",
+  );
   const read = writtenOneOf.parse(
     await callOk(owner, "records_get", { object, recordId: alpha.id }),
   );
@@ -845,7 +864,7 @@ export const runNegatives = async (leg: McpLeg, everyAgent: readonly Agent[]) =>
   );
   const demoted = await leg.adminKey.agent.toolNames();
   assert.deepEqual(demoted, expectedTools("member", leg.adminKey.scope), "demoted: member tools");
-  assert.equal(demoted.length, 39);
+  assert.equal(demoted.length, 40);
   await rpcOk(
     leg.owner,
     "workspace/updateMemberRole",

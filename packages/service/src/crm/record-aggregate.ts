@@ -4,7 +4,6 @@
  * (`postgres/compile-aggregate.ts`); nothing is copied out to count. A group's keys are its
  * attributes' values, a reference's with the labels of the records they name.
  */
-import type { FilterVariant } from "@repo/contract/crm/attribute-schema";
 import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
 import type {
@@ -13,6 +12,7 @@ import type {
   AggregateRecordsInput,
   AggregateResult,
 } from "@repo/contract/record/aggregate-schema";
+import { isGroupable, isMeasurable } from "@repo/contract/record/aggregate-schema";
 
 import type { AggregateGroup, AggregateMeasure as SourceMeasure } from "../datasource/source";
 import type { WorkspaceContext } from "../workspace/workspace-context";
@@ -29,15 +29,6 @@ import {
 } from "./records";
 import { viewConfigFor } from "./views";
 
-/** What a grouping takes besides a single-column reference: a value a filter compares as one. */
-const GROUPABLE: ReadonlySet<FilterVariant> = new Set([
-  "boolean",
-  "date",
-  "number",
-  "select",
-  "text",
-]);
-
 type Scope = Awaited<ReturnType<typeof openScope>>;
 
 const columnOf = (target: AttributeRow) => {
@@ -47,18 +38,14 @@ const columnOf = (target: AttributeRow) => {
   return target.columnName;
 };
 
-/** Whether records group by the attribute: one value each, compared as filters compare it. */
-const isGroupable = (target: AttributeRow) => {
-  if (target.isArray) {
-    return false;
-  }
-  return target.type === "record_reference"
-    ? target.config.reference?.columns.length === 1
-    : GROUPABLE.has(definitionOf(target).filterVariant);
-};
+/** The attribute as groupings and measures check it, by its type's filter variant. */
+const aggregatedOf = (target: AttributeRow) => ({
+  ...target,
+  filterVariant: definitionOf(target).filterVariant,
+});
 
 const groupingOf = (target: AttributeRow, { bucket }: AggregateGrouping): AggregateGroup => {
-  if (!isGroupable(target)) {
+  if (!isGroupable(aggregatedOf(target))) {
     throw badRequest(
       `Records can't be grouped by ${target.label}: group by a text, number, date, checkbox, select or reference field.`,
     );
@@ -74,9 +61,8 @@ const measureOf = (scope: Scope, measure: AggregateMeasure): SourceMeasure => {
     return measure;
   }
   const target = requireAttribute(scope, measure.attributeId);
-  const variant = target.isArray ? null : definitionOf(target).filterVariant;
-  const takesDates = measure.fn === "min" || measure.fn === "max";
-  if (variant !== "number" && !(takesDates && variant === "date")) {
+  if (!isMeasurable(measure.fn, aggregatedOf(target))) {
+    const takesDates = isMeasurable(measure.fn, { filterVariant: "date", isArray: false });
     throw badRequest(
       `${measure.fn} takes a number${takesDates ? " or a date" : ""} field; ${target.label} isn't one.`,
     );

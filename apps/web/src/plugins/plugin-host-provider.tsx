@@ -20,6 +20,8 @@ import { NavLink as SidebarNavLink } from "@/components/app/nav-link";
 import { SidebarNavigate } from "@/components/app/sidebar-navigate";
 import { TimeAgo } from "@/components/app/time-ago";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { AggregateChart } from "@/components/charts/aggregate-chart";
+import { AggregateStat } from "@/components/charts/aggregate-stat";
 import { FieldInput } from "@/components/fields/field-input";
 import { FieldValue } from "@/components/fields/field-value";
 import { formatFieldValue } from "@/components/fields/format-field-value";
@@ -48,7 +50,16 @@ const RecordLink = ({ children, className, object, recordId }: RecordLinkProps) 
   </Link>
 );
 
-const COMPONENTS: HostComponents = { FieldInput, FieldValue, Link, NavLink, RecordLink, TimeAgo };
+const COMPONENTS: HostComponents = {
+  AggregateChart,
+  AggregateStat,
+  FieldInput,
+  FieldValue,
+  Link,
+  NavLink,
+  RecordLink,
+  TimeAgo,
+};
 
 /** A field type's label, icon and line behaviour, from its binding; null for a type this build lacks. */
 const fieldTypeOf = (type: string) => {

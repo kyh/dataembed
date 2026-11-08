@@ -18,6 +18,7 @@ import { UI_SPEC_FIXTURE } from "./ui-spec.fixture";
 
 const ACCESS = new Map<string, SpecAccess>([
   ["records.list", { callers: "agents", kind: "read" }],
+  ["records.aggregate", { callers: "agents", kind: "read" }],
   ["objects.get", { callers: "agents", kind: "read" }],
   ["apiKeys.list", { callers: "people", kind: "read" }],
   ["dataSources.testConnection", { callers: "agents", kind: "read", openWorld: true }],
@@ -41,6 +42,8 @@ const specOf = (nodes: JsonObject[], data: JsonObject = {}): JsonObject => ({
 
 const openDeals = { input: { object: "deals" }, procedure: "records.list" };
 const listOf = (data: string): JsonObject => ({ data, type: "recordList" });
+const chartOf = (data: string): JsonObject => ({ data, type: "chart" });
+const statOf = (data: string): JsonObject => ({ data, label: "Deals", type: "aggregateStat" });
 const buttonOf = (call: string, input?: JsonObject): JsonObject => ({
   action: input ? { call, input } : { call },
   label: "Go",
@@ -74,6 +77,7 @@ describe("the fixture", () => {
     assert.deepEqual(
       validateUiSpec(fixture, accessAt, "home.main").map(({ path }) => path),
       [
+        "data.dealsByStage.input.filter.conditions[0].value",
         "data.openDeals.input.filter.conditions[0].value",
         "root.children[6].children[3].action.input.object",
         "root.children[6].children[3].action.input.recordId",
@@ -225,6 +229,32 @@ describe("validateUiSpec", () => {
     ]);
     const contextual = { input: { object: { $context: "object" } }, procedure: "records.list" };
     assert.deepEqual(diagnosticsOf(specOf([listOf("contextual")], { contextual })), []);
+  });
+
+  test("a chart or aggregate stat shows a records.aggregate binding; a stat's doesn't group", () => {
+    assert.deepEqual(diagnosticsOf(specOf([chartOf("openDeals")], { openDeals })), [
+      { message: "openDeals must be a records.aggregate binding", path: "root.children[0].data" },
+    ]);
+    const byStage = {
+      input: { groupBy: [{ attributeId: "stage" }], object: "deals" },
+      procedure: "records.aggregate",
+    };
+    assert.deepEqual(diagnosticsOf(specOf([chartOf("byStage")], { byStage })), []);
+    assert.deepEqual(diagnosticsOf(specOf([statOf("byStage")], { byStage })), [
+      {
+        message: "byStage shows one number: drop its groupBy",
+        path: "data.byStage.input.groupBy",
+      },
+    ]);
+    const total = { input: { groupBy: [], object: "deals" }, procedure: "records.aggregate" };
+    assert.deepEqual(diagnosticsOf(specOf([statOf("total")], { total })), []);
+    const nameless = { input: {}, procedure: "records.aggregate" };
+    assert.deepEqual(diagnosticsOf(specOf([statOf("nameless")], { nameless })), [
+      {
+        message: 'nameless names its object (a slug, or { "$context": "object" })',
+        path: "data.nameless.input.object",
+      },
+    ]);
   });
 
   test("an input never names the workspace, and uses $ only for a context ref", () => {

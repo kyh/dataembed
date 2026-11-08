@@ -41,8 +41,8 @@ copilot on Claude Managed Agents; it and external agents reach the app only over
   maps
 - `plugins/*` - the first-party plugins: core-fields, core-record, core-home, core-nav,
   postgres-source, crm-starter, kanban, copilot, ai-enrich, web-search, copilot-instructions. One
-  more is only a manifest in `packages/bundled-plugins/src/core`: core-views (its table binding is
-  in-app, `apps/web/src/plugins/core-views.tsx`). That makes 12. Of our
+  more is only a manifest in `packages/bundled-plugins/src/core`: core-views (its table and chart
+  bindings are in-app, `apps/web/src/plugins/core-views.tsx`). That makes 12. Of our
   packages, plugins import only plugin-sdk, contract, ui, datagrid (lint-enforced)
 - `packages/db` - Drizzle schema + client
 - `packages/ui` - shadcn `base-vega` registry (Base UI primitives, sonner) + `components/ai`
@@ -137,6 +137,12 @@ is `activity.undo`: it writes each entry's `before` back, guarded by its `after`
 CONFLICT). It covers record, layer and view updates and a view's delete; record creates and
 deletes are final. A page offers it with `useUndo()`'s toast
 (`components/activity/use-undo.ts`), never a hand-rolled inverse write.
+
+Counts and totals are the source's: `records.aggregate` groups and measures in one read-only
+statement (`postgres/compile-aggregate.ts`), and every chart or stat reads it (the chart view, the
+host's `AggregateChart`/`AggregateStat`, spec `chart`/`aggregateStat` nodes), never paging records
+to count. recharts lives only in `packages/ui` (`series-chart.tsx`); the app loads it with
+`next/dynamic` (`components/charts/series-chart.tsx`), since view types bind with the page.
 
 ### Copilot threads
 

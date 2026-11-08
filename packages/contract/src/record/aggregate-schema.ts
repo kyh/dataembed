@@ -6,6 +6,7 @@
  */
 import { z } from "zod";
 
+import type { FilterVariant } from "../crm/attribute-schema";
 import { filterGroupSchema, sortDirectionSchema } from "../crm/filter-schema";
 import { attributeRefSchema, objectRefSchema } from "../crm/ref-schema";
 import { listRecordsInput, referenceLabelsSchema } from "./record-schema";
@@ -23,6 +24,45 @@ export const MAX_AGGREGATE_GROUPINGS = 2;
 export const MAX_AGGREGATE_MEASURES = 5;
 /** Most groups one call returns. */
 export const MAX_AGGREGATE_GROUPS = 500;
+
+/** What groupings and measures check of an attribute: the DTO and the service's row both fit. */
+export interface AggregatedAttribute {
+  config: { reference?: { columns: readonly string[] } };
+  /** Null where it can't be filtered (its column is gone). */
+  filterVariant: FilterVariant | null;
+  isArray: boolean;
+  type: string;
+}
+
+const GROUPABLE_VARIANTS: ReadonlySet<FilterVariant> = new Set([
+  "boolean",
+  "date",
+  "number",
+  "select",
+  "text",
+]);
+
+/**
+ * Whether records group by an attribute: one value each, compared as a filter compares it, or a
+ * reference by its one column.
+ */
+export const isGroupable = (attribute: AggregatedAttribute): boolean => {
+  if (attribute.isArray) {
+    return false;
+  }
+  return attribute.type === "record_reference"
+    ? attribute.config.reference?.columns.length === 1
+    : attribute.filterVariant !== null && GROUPABLE_VARIANTS.has(attribute.filterVariant);
+};
+
+/** Whether `fn` measures an attribute: sum and avg a number; min and max a number or a date. */
+export const isMeasurable = (
+  fn: Exclude<AggregateFunction, "count">,
+  attribute: Pick<AggregatedAttribute, "filterVariant" | "isArray">,
+): boolean =>
+  !attribute.isArray &&
+  (attribute.filterVariant === "number" ||
+    ((fn === "min" || fn === "max") && attribute.filterVariant === "date"));
 
 export const aggregateGroupingSchema = z.object({
   attributeId: attributeRefSchema,
@@ -67,6 +107,8 @@ export const aggregateRecordsInput = z.object({
   viewId: listRecordsInput.shape.viewId,
 });
 export type AggregateRecordsInput = z.infer<typeof aggregateRecordsInput>;
+/** The input as a caller writes it, defaults left out. */
+export type AggregateRecordsQuery = z.input<typeof aggregateRecordsInput>;
 
 /** A group's value of one grouping: a bucket's first day is `YYYY-MM-DD`, a reference its id. */
 export const aggregateKeySchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);

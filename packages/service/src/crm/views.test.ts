@@ -257,8 +257,28 @@ describe("views", { skip: dbSuiteSkip }, () => {
     await assert.rejects(
       make({ name: "Gantt", type: "acme/gantt" }),
       (error: Error) =>
-        hasCode("BAD_REQUEST")(error) && error.message.includes("table, kanban/board"),
+        hasCode("BAD_REQUEST")(error) && error.message.includes("table, chart, kanban/board"),
     );
+  });
+
+  test("a chart stores its fields by id, and refuses one it can't measure", async () => {
+    const { view } = await make({
+      name: "Pipeline value",
+      options: { groupBy: "stage", measure: "amount", measureFn: "sum" },
+      type: "chart",
+    });
+    assert.deepEqual(view.config.options.chart, {
+      bucket: "month",
+      groupBy: attributeId(deals, "stage"),
+      kind: "bar",
+      measure: attributeId(deals, "amount"),
+      measureFn: "sum",
+    });
+    await assert.rejects(
+      make({ name: "By name", options: { groupBy: "stage", measure: "name" }, type: "chart" }),
+      (error: Error) => hasCode("BAD_REQUEST")(error) && error.message.includes("Name is a"),
+    );
+    await deleteView(fixture.workspace, { object: "deals", view: view.id });
   });
 
   test("switching type keeps each type's options; an options change merges into them", async () => {
@@ -390,7 +410,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
       const described = await describeWorkspace(fixture.workspace, { object: "deals" });
       assert.deepEqual(
         described.viewTypes.map((viewType) => viewType.type),
-        ["table"],
+        ["table", "chart"],
       );
       assert.equal(
         described.objects[0]?.views.find((candidate) => candidate.id === board.id)?.typeState,
