@@ -1,5 +1,5 @@
 /**
- * Schema changes (`schema.preview`, `schema.apply`): columns added to an object's table, or a new
+ * Schema changes (`schema.preview`, `schema.change`): columns added to an object's table, or a new
  * table in a data source, compiled by `datasource/postgres/ddl.ts`. Applying runs the change in
  * the source, then syncs the source (`syncDataSource`), so each column becomes a field and a new
  * table an object with its default view; those then take the types, settings and names asked
@@ -9,7 +9,7 @@
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
 import type {
   NewColumn,
-  SchemaApplyResult,
+  SchemaChangeResult,
   SchemaChangeInput,
   SchemaPreview,
   SchemaTarget,
@@ -396,7 +396,7 @@ const syncedObject = (workspace: WorkspaceContext, plan: Plan) =>
 export const applySchemaChange = async (
   workspace: WorkspaceContext,
   input: SchemaChangeInput,
-): Promise<SchemaApplyResult> => {
+): Promise<SchemaChangeResult> => {
   const plan = await planChange(workspace, input);
   if (plan.refusal !== null) {
     throw forbidden(plan.refusal);

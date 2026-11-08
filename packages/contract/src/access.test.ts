@@ -42,7 +42,7 @@ const IRREVERSIBLE_NAMESPACES = new Set(["apiKeys", "connectedApps", "workspace"
 const UNDONE_DELETES = new Set(["views.delete"]);
 
 /** Schema changes: a new table or column in the database. */
-const SCHEMA_CHANGES = new Set(["schema.apply"]);
+const SCHEMA_CHANGES = new Set(["schema.change"]);
 
 /**
  * README "Undo first, approve what can't be undone": deletes, schema changes, credentials, team

@@ -1,5 +1,5 @@
 /**
- * Schema changes in a data source (`schema.preview`, `schema.apply`): columns added to an
+ * Schema changes in a data source (`schema.preview`, `schema.change`): columns added to an
  * object's table, or a new table with its columns. One list of columns for both, so a tool's
  * schema names a column's shape once. Client-safe.
  */
@@ -111,10 +111,10 @@ export const schemaPreviewSchema = z.object({
 });
 export type SchemaPreview = z.infer<typeof schemaPreviewSchema>;
 
-export const schemaApplyResultSchema = z.object({
+export const schemaChangeResultSchema = z.object({
   /** The fields of the columns added, in order. */
   attributes: z.array(attributeSchema),
   /** The object whose table took the columns, or the new table's. */
   object: crmObjectSchema,
 });
-export type SchemaApplyResult = z.infer<typeof schemaApplyResultSchema>;
+export type SchemaChangeResult = z.infer<typeof schemaChangeResultSchema>;

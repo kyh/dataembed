@@ -5,13 +5,13 @@ import { access } from "../access";
 import { workspaceBase } from "../base";
 import { SCHEMA_READS } from "../object/object-contract";
 import {
-  schemaApplyResultSchema,
+  schemaChangeResultSchema,
   schemaChangeInput,
   schemaPreviewSchema,
 } from "./schema-op-schema";
 
 export const schemaContract = {
-  apply: workspaceBase
+  change: workspaceBase
     .meta(
       openapi({
         description:
@@ -27,13 +27,13 @@ export const schemaContract = {
       }),
     )
     .input(schemaChangeInput)
-    .output(schemaApplyResultSchema),
+    .output(schemaChangeResultSchema),
 
   preview: workspaceBase
     .meta(
       openapi({
         description:
-          "The SQL schema_apply would run for the same input, without running it; refusal says why it would be refused now (the data source doesn't allow schema changes), else null.",
+          "The SQL schema_change would run for the same input, without running it; refusal says why it would be refused now (the data source doesn't allow schema changes), else null.",
         summary: "Preview a schema change",
       }),
       access({ callers: "agents", idempotent: true, kind: "read", scope: "read" }),

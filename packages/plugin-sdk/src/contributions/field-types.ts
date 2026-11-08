@@ -12,7 +12,7 @@ import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { IconName } from "@repo/contract/icon";
 
 /**
- * The column type a new field of the type is added as (`schema.apply`); `only`: its values are
+ * The column type a new field of the type is added as (`schema.change`); `only`: its values are
  * the column alone, never stored in dataembed (a reference is its column and the column's foreign
  * key, typed as the key it points at).
  */

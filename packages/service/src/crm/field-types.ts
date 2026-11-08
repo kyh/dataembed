@@ -37,7 +37,7 @@ export interface RegisteredFieldType {
   filterVariant: FilterVariant;
   icon: IconName;
   label: string;
-  /** The column type a new field of this type is added as (`schema.apply`). */
+  /** The column type a new field of this type is added as (`schema.change`). */
   ddlColumn: DdlColumnType;
   /** Offered when a person adds a field (json is import-only). */
   offered: boolean;

@@ -85,7 +85,10 @@ in `root-router.ts`; `os.router` fails to compile if a procedure is missing or m
 routers stay plain objects. An agent tool that shapes its result for a model has a presenter in its
 namespace's own file (`packages/service/src/agent-tools/presenters/<namespace>.ts`); one without
 passes its result through. Clients type against `ContractClient` and the schema files' DTOs; only
-server code (route handlers, RSC, the MCP route) imports `@repo/service`.
+server code (route handlers, RSC, the MCP route) imports `@repo/service`. No namespace or
+procedure is named `apply`, `bind`, `call`, `then`, `toJSON`, `toString` or `valueOf`: the oRPC
+client's proxy answers those itself, so the browser can't reach it
+(`contract/src/procedure-names.test.ts`).
 
 ### Mutation path
 
@@ -107,6 +110,14 @@ its page still shows) and never call `invalidateQueries`; only a refresh that no
 made where it happens. Keys are always the partial-match `.key()` (a family, or one entity's
 reads: `.key({ input: { dataSource } })`), never `queryKey({ input })` and never everything. Every
 write is a mutation (`orpc.<ns>.<proc>.mutationOptions()`): a raw `.call()` would bypass the cache.
+
+### SQL and schema changes
+
+SQL that people or agents write runs only through `sql.query`
+(`datasource/postgres/sql-console.ts`: one statement over the extended protocol, READ ONLY,
+always rolled back, on a side connection). DDL runs only through `schema.change`
+(`datasource/postgres/ddl.ts`), on a source whose access is `schema_write`, and a person sees
+`schema.preview`'s statements before applying them.
 
 ## Commands
 

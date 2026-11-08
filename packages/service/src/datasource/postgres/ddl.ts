@@ -1,5 +1,5 @@
 /**
- * The schema changes dataembed makes in a data source (`schema.apply`): columns added to a
+ * The schema changes dataembed makes in a data source (`schema.change`): columns added to a
  * table, or a new table. Compiling is pure (`addColumnsStatements`, `createTableStatements`):
  * names are quoted, values are literals, and types come from closed lists (`DDL_COLUMN_TYPES`,
  * `KEY_COLUMN_TYPES`), so nothing a caller writes reaches the SQL as SQL.

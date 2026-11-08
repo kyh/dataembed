@@ -61,7 +61,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
 
   const owner = () => clientOf(fixture.owner.userId);
   const workspace = () => fixture.owner.slug;
-  const apply = (change: Change) => owner().schema.apply({ ...change, workspace: workspace() });
+  const apply = (change: Change) => owner().schema.change({ ...change, workspace: workspace() });
 
   /** The one field `change` adds. */
   const added = async (change: Change) => {
@@ -298,7 +298,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     const client = clientOf(colleague.userId);
     const preview = await client.schema.preview(change);
     assert.equal(preview.refusal, null);
-    await refusedWith(client.schema.apply(change), "FORBIDDEN");
+    await refusedWith(client.schema.change(change), "FORBIDDEN");
     assert.equal(await hasColumn("deals", "by_member"), false);
   });
 });
