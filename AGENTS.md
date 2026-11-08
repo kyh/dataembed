@@ -407,11 +407,11 @@ an MCP client's workspace picker and consent) and the signed-in app (`(app)`) ar
 
 ## Rules that matter
 
-- **Contract first.** `@repo/contract` declares every procedure (zod inputs, type-only outputs as
-  explicit DTOs). `@repo/service` implements it; clients import only `@repo/contract`.
+- **Contract first.** `@repo/contract` declares every procedure (zod inputs, zod outputs; records
+  and plugins still type-only). `@repo/service` implements it; clients import only `@repo/contract`.
 - **One record service.** Routers, plugins, the copilot's tools and the MCP server all read and
-  write records through `packages/service/src/crm/records.ts`, so scopes, validation, the overlay
-  and the activity log apply to everyone. Never query a data source directly.
+  write records through `packages/service/src/crm/records.ts`, so scopes, validation and the
+  activity log apply to everyone. Never query a data source directly.
 - **Tenancy.** Every app table is keyed by `organization_id` with composite
   `(organization_id, id)` foreign keys between workspace tables. A call acts in the workspace
   `requireWorkspace` resolves from the slug its input names (`workspace`, from `workspaceBase`):

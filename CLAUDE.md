@@ -9,10 +9,9 @@ agents. This file only adds the Claude-specific conventions below.
 
 Gate every change with `pnpm verify` (typecheck · lint · format · test). CI runs the same steps
 plus a frozen-lockfile install, a schema push that a second push must leave unchanged
-(`pnpm -F db push:check`), `pnpm build` and the copilot's `pnpm -F @repo/web build:eve`, and a
-`runtime` job runs the runtime suite against `next start` with `start:eve` beside it, and a
-`runtime-dev` job runs the MCP e2e and the data-sources check against `next dev`
-(`.github/workflows/ci.yml`, on every PR and every push to main).
+(`pnpm -F db push:check`) and `pnpm build`; a `runtime` job runs the runtime suite against
+`next start`, and a `runtime-dev` job runs the MCP e2e and the data-sources check against
+`next dev` (`.github/workflows/ci.yml`, on every PR and every push to main).
 
 **`pnpm lint` is a clean gate.** `oxlint.config.ts` extends the ultracite presets (core, react,
 anti-slop, and next for `apps/web` and `packages/service`); every rule is an error, and so is a
@@ -22,22 +21,22 @@ disable directive that suppresses nothing. Fix the code, don't add config overri
 ## Project Overview
 
 Turborepo monorepo with pnpm. An AI-native, customizable CRM: a Next.js app with oRPC, Drizzle on
-Postgres, better-auth (workspace = organization), customer Postgres data sources, plugins, and an
-eve copilot; external agents connect over MCP.
+Postgres, better-auth (workspace = organization), customer Postgres data sources, plugins, and a
+copilot on Claude Managed Agents; it and external agents reach the app only over MCP.
 
 ## Structure
 
-- `apps/web/` - Next.js app (fumadocs for docs, the eve copilot under `agent/`)
+- `apps/web/` - Next.js app (fumadocs for docs)
 - `packages/contract` - oRPC contract: zod inputs, DTO outputs, OpenAPI meta, the shared CRM
   schemas in `src/crm/` (values, attributes, filters, views), page layouts in `src/layout/` and the
   slot catalog in `src/plugin/slots.ts` (client-safe)
 - `packages/service` - implements the contract: routers (`src/routers`), auth, OAuth for MCP
   clients (`src/oauth`), parsed `env.ts`, data sources (`src/datasource`: the Postgres reader
   and writer), the sample database (`src/sample`), the record service and metadata (`src/crm`),
-  the plugin runtime (`src/plugins`), run engine (`src/runs`), AI model factory (`src/ai`), API
-  keys, agent tools and the MCP server
+  the plugin runtime (`src/plugins`), the Managed Agents seam (`src/agent`), API keys, agent
+  tools and the MCP server
 - `packages/plugin-sdk` - the plugin API: `./manifest`, `./server`, `./app`, `./errors`,
-  `./contributions/*`, plus shared helpers (`./model-error`, `./util`, `./testing`)
+  `./contributions/*`, plus shared helpers (`./util`, `./testing`)
 - `packages/bundled-plugins` - the composition root: `BUNDLED_MANIFESTS` and the server and app
   maps
 - `plugins/*` - the first-party plugins: core-fields, core-record, core-home, core-nav,
@@ -56,10 +55,10 @@ eve copilot; external agents connect over MCP.
 
 `@repo/contract` is the single source of truth: each feature has a `<feature>-schema.ts` (zod
 inputs, zod DTOs with their `z.infer` types) and a `<feature>-contract.ts` (procedures declaring
-who may call them in their `access` meta), registered in `src/index.ts`. A workspace procedure starts from
-`workspaceBase` (`src/base.ts`), whose input is the workspace's slug (`workspace`), then adds its
-own slug-free `.input()`; oRPC merges the two. The few that act outside any workspace (a person's
-workspaces, an invitation) start from `sessionBase`. A procedure agents may call
+who may call them in their `access` meta), registered in `src/index.ts`. A workspace procedure
+starts from `workspaceBase` (`src/base.ts`), whose input is the workspace's slug (`workspace`), then
+adds its own slug-free `.input()`; oRPC merges the two. The few that act outside any workspace (a
+person's workspaces, an invitation) start from `sessionBase`. A procedure agents may call
 (`callers: "agents"`) is an MCP and copilot tool by that alone, built from the contract
 (`src/agent-catalog.ts`); one only people may call is an excluded operation, with its `reason`.
 Outputs are zod schemas (`.output(z.object({ view: viewSchema }))`): oRPC validates what a handler
@@ -68,7 +67,8 @@ optional, a value outside an enum) is a 500 "Output validation failed". Handlers
 explicit projections (`packages/service/src/crm/dto.ts`) so secrets never leak. An output never
 reuses an input's limits for a shape stored unchecked (an attribute's synced enum options). Records
 and plugins still output `type<T>()`, which checks nothing (`src/index.test.ts` lists them). A new
-procedure starts from `workspaceBase` (or `sessionBase`), declares a scope, a write its
+procedure starts from `workspaceBase` (or `sessionBase`), declares its callers (agents with a
+scope, or people only with a `reason`), `irreversible` when it can't be undone, a write its
 `invalidates`, and a zod output.
 `@repo/service` implements the contract with `os = implement(contract)`; workspace procedures go
 through `os.<ns>.use(requireWorkspace)`, which resolves the workspace the input names for a
@@ -110,7 +110,6 @@ write is a mutation (`orpc.<ns>.<proc>.mutationOptions()`): a raw `.call()` woul
 pnpm dev              # start all
 pnpm dev:web          # web only
 pnpm build            # build all
-pnpm -F @repo/web build:eve # compile the eve copilot (self-hosting; CI checks it)
 pnpm verify           # typecheck · lint · format · test (the gate)
 pnpm lint             # oxlint (ultracite presets, every rule an error)
 pnpm typecheck        # tsc (apps/web generates Next's route types first: next typegen)
@@ -125,17 +124,18 @@ pnpm db:studio        # drizzle studio
 
 ## Env
 
-Uses `.env` at root. Apps load via `dotenv -e ../../.env`. `packages/service/src/env.ts` parses
-that package's keys once; every key is optional or defaulted, so a missing one disables a feature
-instead of crashing boot. Anything added there also belongs in `turbo.json` `globalEnv`: turbo
-hashes `.env` itself (`globalDependencies`), but only `globalEnv` lets a key set in the real
-environment (CI, a host) through to a task and into its cache hash.
+Uses `.env.local` then `.env` at root (`dotenv -e ../../.env.local -e ../../.env`).
+`packages/service/src/env.ts` parses that package's keys once; every key is optional or defaulted,
+so a missing one disables a feature instead of crashing boot. Anything added there also belongs in
+`turbo.json` `globalEnv`: turbo hashes `.env` itself (`globalDependencies`), but only `globalEnv`
+lets a key set in the real environment (CI, a host) through to a task and into its cache hash.
 
 Required: `POSTGRES_URL` (PostgreSQL 15+), `BETTER_AUTH_SECRET`; `BETTER_AUTH_URL` when serving
 from any origin other than `localhost:$PORT` or Vercel (else sign-up fails with `INVALID_ORIGIN`).
 
 Recommended in production: `DATA_ENCRYPTION_KEY`, and `RESEND_API_KEY` (password reset can't send
-email without it; development logs the link). Optional: `AI_GATEWAY_API_KEY` /
-`AI_DEFAULT_MODEL` (workspaces can bring their own Anthropic/OpenAI key instead), `EXA_*` /
-`PARALLEL_*` / `FIRECRAWL_*` (web-search plugin fallbacks), `DATA_SOURCE_ALLOW_PRIVATE_HOSTS`
-(dev only; data sources only, never page fetches), `GITHUB_*` for GitHub sign-in.
+email without it; development logs the link). Optional: `ANTHROPIC_API_KEY` /
+`ANTHROPIC_AGENT_ID` / `ANTHROPIC_ENVIRONMENT_ID` (the Managed Agents agent; without them AI is
+off), `SAMPLE_DATABASE_URL` / `SAMPLE_DATABASE_CA` (the sample database server; local only for
+now), `DATA_SOURCE_ALLOW_PRIVATE_HOSTS` (dev only; data sources only, never page fetches),
+`GITHUB_*` for GitHub sign-in.
