@@ -4,19 +4,10 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button, buttonVariants } from "@repo/ui/components/button";
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-} from "@repo/ui/components/field";
-import { Input } from "@repo/ui/components/input";
+import { FieldGroup } from "@repo/ui/components/field";
 import { toast } from "@repo/ui/components/sonner";
+import { useAppForm } from "@repo/ui/lib/form";
 import { cn } from "cn";
-import { useForm } from "@tanstack/react-form";
-import type { AnyFieldApi } from "@tanstack/react-form";
 import { z } from "zod";
 
 import { PASSWORD_MIN_LENGTH } from "@repo/contract/password";
@@ -35,58 +26,17 @@ const newPasswordSchema = z
 /** The password of an account signing in. */
 const currentPasswordSchema = z.string().min(1, "Password is required");
 
-interface AuthFieldProps {
-  autoComplete: "current-password" | "email" | "new-password";
-  /** Shown under the input while it isn't showing an error. */
-  description?: string;
-  /** A form field whose validators answer `{ message }` issues, which `FieldError` reads. */
-  field: AnyFieldApi;
-  id: string;
-  /** Read by screen readers; the placeholder shows the field. */
-  label: string;
-  placeholder: string;
-  type: "email" | "password";
-}
+const emailSchema = z.email("Invalid email address");
 
-/** One of the auth forms' inputs, with its error once it was left invalid. */
-const AuthField = ({
-  autoComplete,
-  description,
-  field,
-  id,
-  label,
-  placeholder,
-  type,
-}: AuthFieldProps) => {
-  const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-  const descriptionId = `${id}-description`;
-  const showsDescription = description !== undefined && !isInvalid;
-  return (
-    <Field data-invalid={isInvalid} className="gap-1">
-      <FieldLabel className="sr-only" htmlFor={id}>
-        {label}
-      </FieldLabel>
-      <FieldContent>
-        <Input
-          id={id}
-          name={field.name}
-          value={field.state.value}
-          onBlur={field.handleBlur}
-          onChange={(event) => field.handleChange(event.target.value)}
-          aria-describedby={showsDescription ? descriptionId : undefined}
-          aria-invalid={isInvalid}
-          required
-          type={type}
-          placeholder={placeholder}
-          autoCapitalize="none"
-          autoComplete={autoComplete}
-          autoCorrect="off"
-        />
-      </FieldContent>
-      {showsDescription && <FieldDescription id={descriptionId}>{description}</FieldDescription>}
-      {isInvalid && <FieldError errors={field.state.meta.errors} />}
-    </Field>
-  );
+/**
+ * What every auth input shares: required, and taken as typed (an email or a password isn't
+ * prose). The label is for screen readers; the placeholder shows the field.
+ */
+const AUTH_INPUT_PROPS = {
+  autoCapitalize: "none",
+  autoCorrect: "off",
+  labelClassName: "sr-only",
+  required: true,
 };
 
 /**
@@ -126,7 +76,7 @@ export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }:
     );
   };
 
-  const form = useForm({
+  const form = useAppForm({
     defaultValues: {
       email: "",
       password: "",
@@ -161,7 +111,7 @@ export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }:
     },
     validators: {
       onSubmit: z.object({
-        email: z.email("Invalid email address"),
+        email: emailSchema,
         password: passwordSchema,
       }),
     },
@@ -211,23 +161,21 @@ export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }:
         }}
       >
         <FieldGroup className="gap-2">
-          <form.Field name="email" validators={{ onBlur: z.email("Invalid email address") }}>
+          <form.AppField name="email" validators={{ onBlur: emailSchema }}>
             {(field) => (
-              <AuthField
-                field={field}
-                id="email"
+              <field.TextField
+                {...AUTH_INPUT_PROPS}
                 label="Email"
                 type="email"
                 placeholder="name@example.com"
                 autoComplete="email"
               />
             )}
-          </form.Field>
-          <form.Field name="password" validators={{ onBlur: passwordSchema }}>
+          </form.AppField>
+          <form.AppField name="password" validators={{ onBlur: passwordSchema }}>
             {(field) => (
-              <AuthField
-                field={field}
-                id="password"
+              <field.TextField
+                {...AUTH_INPUT_PROPS}
                 label="Password"
                 type="password"
                 placeholder="******"
@@ -235,15 +183,11 @@ export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }:
                 description={type === "register" ? NEW_PASSWORD_HINT : undefined}
               />
             )}
-          </form.Field>
+          </form.AppField>
         </FieldGroup>
-        <form.Subscribe selector={(state) => state.isSubmitting}>
-          {(isSubmitting) => (
-            <Button type="submit" loading={isSubmitting}>
-              {type === "login" ? "Login" : "Register"}
-            </Button>
-          )}
-        </form.Subscribe>
+        <form.AppForm>
+          <form.SubmitButton>{type === "login" ? "Login" : "Register"}</form.SubmitButton>
+        </form.AppForm>
       </form>
       {type === "register" && (
         <p className="text-muted-foreground px-8 text-center text-sm">
@@ -265,7 +209,7 @@ export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }:
 export const RequestPasswordResetForm = () => {
   const [emailSent, setEmailSent] = useState(false);
 
-  const form = useForm({
+  const form = useAppForm({
     defaultValues: {
       email: "",
     },
@@ -285,7 +229,7 @@ export const RequestPasswordResetForm = () => {
     },
     validators: {
       onSubmit: z.object({
-        email: z.email("Invalid email address"),
+        email: emailSchema,
       }),
     },
   });
@@ -312,26 +256,21 @@ export const RequestPasswordResetForm = () => {
       }}
     >
       <FieldGroup className="gap-4">
-        <form.Field name="email" validators={{ onBlur: z.email("Invalid email address") }}>
+        <form.AppField name="email" validators={{ onBlur: emailSchema }}>
           {(field) => (
-            <AuthField
-              field={field}
-              id="reset-email"
+            <field.TextField
+              {...AUTH_INPUT_PROPS}
               label="Email"
               type="email"
               placeholder="name@example.com"
               autoComplete="email"
             />
           )}
-        </form.Field>
+        </form.AppField>
       </FieldGroup>
-      <form.Subscribe selector={(state) => state.isSubmitting}>
-        {(isSubmitting) => (
-          <Button type="submit" loading={isSubmitting}>
-            Request Password Reset
-          </Button>
-        )}
-      </form.Subscribe>
+      <form.AppForm>
+        <form.SubmitButton>Request Password Reset</form.SubmitButton>
+      </form.AppForm>
     </form>
   );
 };
@@ -344,7 +283,7 @@ interface UpdatePasswordFormProps {
 export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
   const router = useRouter();
 
-  const form = useForm({
+  const form = useAppForm({
     defaultValues: {
       confirmPassword: "",
       password: "",
@@ -404,11 +343,10 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
       }}
     >
       <FieldGroup className="gap-4">
-        <form.Field name="password" validators={{ onBlur: newPasswordSchema }}>
+        <form.AppField name="password" validators={{ onBlur: newPasswordSchema }}>
           {(field) => (
-            <AuthField
-              field={field}
-              id="new-password"
+            <field.TextField
+              {...AUTH_INPUT_PROPS}
               label="New Password"
               type="password"
               placeholder="Enter new password"
@@ -416,8 +354,8 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
               description={NEW_PASSWORD_HINT}
             />
           )}
-        </form.Field>
-        <form.Field
+        </form.AppField>
+        <form.AppField
           name="confirmPassword"
           validators={{
             onChange: ({ value, fieldApi }) => {
@@ -433,24 +371,19 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
           }}
         >
           {(field) => (
-            <AuthField
-              field={field}
-              id="confirm-password"
+            <field.TextField
+              {...AUTH_INPUT_PROPS}
               label="Confirm New Password"
               type="password"
               placeholder="Confirm new password"
               autoComplete="new-password"
             />
           )}
-        </form.Field>
+        </form.AppField>
       </FieldGroup>
-      <form.Subscribe selector={(state) => state.isSubmitting}>
-        {(isSubmitting) => (
-          <Button type="submit" loading={isSubmitting}>
-            Update Password
-          </Button>
-        )}
-      </form.Subscribe>
+      <form.AppForm>
+        <form.SubmitButton>Update Password</form.SubmitButton>
+      </form.AppForm>
     </form>
   );
 };
