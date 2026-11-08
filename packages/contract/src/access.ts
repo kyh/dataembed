@@ -98,14 +98,44 @@ interface AccessHints {
   openWorld?: true;
 }
 
+/** The contract's namespaces: `contract` in `./index` has exactly these. */
+export type Namespace =
+  | "apiKeys"
+  | "attributes"
+  | "connectedApps"
+  | "dataSources"
+  | "layouts"
+  | "objects"
+  | "plugins"
+  | "records"
+  | "views"
+  | "workspace";
+
 /**
- * `read` changes nothing; `write` may. `irreversible` marks a write nothing undoes (deletes,
- * schema changes, credentials, the team and the workspace): the writes to hold for a person's
- * approval when an agent makes them. Record edits and view, layout and plugin changes are undone
- * from the activity log instead. Not `destructive`: deleting a view destroys it, but its undo
- * brings it back.
+ * Reads a write may change: every read of a namespace (`"objects"`), or every call of one read
+ * procedure (`"records.get"`, which the contract's test holds to a read).
  */
-type AccessKind = { kind: "read" } | { irreversible?: true; kind: "write" };
+export type ReadTarget = Namespace | `${Namespace}.${string}`;
+
+/**
+ * `read` changes nothing; `write` may. A write names the reads it may change (`invalidates`),
+ * which clients read again once it settles, failed or not: a refusal (what it acts on went or
+ * changed meanwhile) says the caller's reads are out of date. `leavesWorkspace` marks a write
+ * that takes the person out of the workspace, whose reads then go with it.
+ *
+ * `irreversible` marks a write nothing undoes (deletes, schema changes, credentials, the team and
+ * the workspace): the writes to hold for a person's approval when an agent makes them. Record
+ * edits and view, layout and plugin changes are undone from the activity log instead. Not
+ * `destructive`: deleting a view destroys it, but its undo brings it back.
+ */
+type AccessKind =
+  | { kind: "read" }
+  | {
+      invalidates: readonly [ReadTarget, ...ReadTarget[]];
+      irreversible?: true;
+      kind: "write";
+      leavesWorkspace?: true;
+    };
 
 /**
  * Callable by agents too: people signed in, the copilot, API keys and apps connected over OAuth.

@@ -49,7 +49,6 @@ import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
-import { readsRefreshed } from "@/orpc/mutation-effects";
 import type { ClientViewType } from "@/plugins/registry";
 import { appRegistry } from "@/plugins/registry";
 
@@ -174,22 +173,12 @@ export const ViewSwitcher = ({
   const mayTurnOn = useMayCall(["plugins", "setEnabled"]);
   const [dialog, setDialog] = useState<NewViewTarget | null>(null);
   // Pending until the object's views are read again, so the new view's tab is there to open.
-  const create = useMutation(
-    orpc.views.create.mutationOptions({
-      onSettled: (_answer, error, _input, _onMutateResult, { client }) =>
-        error === null ? readsRefreshed(client, [orpc.objects.get.key()]) : undefined,
-    }),
-  );
+  const create = useMutation(orpc.views.create.mutationOptions());
   const update = useMutation(orpc.views.update.mutationOptions());
   const saveForEveryone = useMutation(orpc.views.saveForEveryone.mutationOptions());
   const remove = useMutation(orpc.views.delete.mutationOptions());
   // Shown in its new order until the views are read again.
-  const reorder = useMutation(
-    orpc.views.reorder.mutationOptions({
-      onSettled: (_answer, _error, _input, _onMutateResult, { client }) =>
-        readsRefreshed(client, [orpc.objects.get.key()]),
-    }),
-  );
+  const reorder = useMutation(orpc.views.reorder.mutationOptions());
   const shown =
     reorder.isPending && reorder.variables ? inOrder(views, reorder.variables.views) : views;
   const ids = shown.map((view) => view.id);

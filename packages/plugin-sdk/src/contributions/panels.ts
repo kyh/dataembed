@@ -33,7 +33,7 @@ export interface RecordSlotContext {
   record: RecordRow;
   recordId: string;
   referenceLabels: ReferenceLabels;
-  /** Saves one field as the page does: optimistic, effects from mutation-effects.ts. */
+  /** Saves one field as the page does: optimistic, then its write's invalidations. */
   save: (attribute: Attribute, value: JsonValue, label?: string) => void;
 }
 

@@ -13,7 +13,6 @@ import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { orpc } from "@/orpc/client";
-import { readsRefreshed } from "@/orpc/mutation-effects";
 
 /** The columns a key can be made of: those the connected table still has. */
 const keyColumnsOf = (attributes: Attribute[]) =>
@@ -34,14 +33,12 @@ export const RecordKeyForm = ({
   const id = useId();
   // Column names, in the order they were picked (a composite key's order).
   const [picked, setPicked] = useState<string[]>([]);
-  // Its records can be opened now: its effects read every read of them again. The form shows a
+  // Its records can be opened now: every read of them is read again (its `invalidates`). The form shows a
   // failure (which check the data failed) next to its button, and stays busy until the page reads
   // the key, which takes the form away.
   const designate = useMutation(
     orpc.objects.update.mutationOptions({
       meta: { errorToast: false },
-      onSettled: (_answer, error, _input, _onMutateResult, { client }) =>
-        error === null ? readsRefreshed(client, [orpc.objects.get.key()]) : undefined,
       onSuccess: () => {
         toast.success("Record key saved");
       },

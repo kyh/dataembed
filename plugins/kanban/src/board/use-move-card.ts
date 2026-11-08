@@ -87,9 +87,9 @@ export const columnWith = (
  * it). Before the server answers, the card leaves its column and lands in the other at its
  * sorted place (`moveCardInPages`), and the answer replaces it with the record as stored. Moves
  * overlap, so a failure undoes its own card alone (`undoCardMove`). Every loaded column is in
- * `meta.updated`: a move changes only the two it wrote, so the record write's effects refetch
- * none of them; for most failures they read nothing again, so what a failed move touched is read
- * here (`createMoveBatch`).
+ * `meta.updated`: a move changes only the two it wrote, so the record write's invalidation reads
+ * none of them again. A failed move's would, but not while another move is in flight, so what a
+ * failed move touched is read here once the last settles (`createMoveBatch`).
  */
 export const useMoveCard = ({
   columns,

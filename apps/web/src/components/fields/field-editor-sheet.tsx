@@ -198,8 +198,7 @@ const FieldSettingsForm = ({ attribute, attributes, object, onDone }: FieldSetti
       return;
     }
     const trimmed = description.trim();
-    // The settings only when they changed: a rename alone leaves the records reading as they
-    // did, so their lists aren't read again (`mutation-effects.ts`).
+    // The settings only when they changed: a rename alone sends none.
     const patch = patchOf(config);
     const changed = JSON.stringify(patch) !== JSON.stringify(patchOf(draftConfigOf(attribute)));
     save.mutate(

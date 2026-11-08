@@ -73,10 +73,10 @@ const mergeLabels = (pages: RecordPage[]): ReferenceLabels => {
  * One object's records for the grid: keyset pages loaded as the grid scrolls, with the view's
  * filter, sorts and search applied server-side, plus optimistic writes against the loaded pages.
  *
- * Its writes put their answers into the loaded rows, and their effects (`mutation-effects.ts`)
- * refresh every other read of records. The list itself is only marked stale (`meta.updated`): the
- * rows a person just touched stay where they are (a re-sort would move them away mid-edit) until
- * the next natural refetch.
+ * Its writes put their answers into the loaded rows, and invalidate every other read of records
+ * (their `invalidates`). The list itself is only marked stale (`meta.updated`): the rows a person
+ * just touched stay where they are (a re-sort would move them away mid-edit) until the next
+ * natural refetch.
  */
 export const useRecordList = (params: RecordListParams) => {
   const queryClient = useQueryClient();
@@ -136,7 +136,7 @@ export const useRecordList = (params: RecordListParams) => {
   const updateMany = (updates: RecordUpdate[]) => save.mutate({ object: params.object, updates });
 
   // A create puts its rows `at` the top or the end of the loaded ones in its own `onSuccess`, so
-  // before its effects mark the list stale (rows set after that would make it fresh again).
+  // before the cache marks the list stale (rows set after that would make it fresh again).
   const insertAt = (at: NewRowsAt) =>
     orpc.records.create.mutationOptions({
       meta,

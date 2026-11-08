@@ -3,7 +3,13 @@ import { describe, test } from "node:test";
 
 import type { Access } from "./access";
 import { highestScope, isIrreversible, roleCeiling, scopeReaches, scopesUpTo } from "./access";
-import { agentCatalog, excludedOperations } from "./agent-catalog";
+import {
+  agentCatalog,
+  excludedOperations,
+  invalidationsOf,
+  leavesWorkspace,
+} from "./agent-catalog";
+import { accessAt, contract } from "./index";
 
 /**
  * The access meta on each procedure is the source of truth for who may call it; these are the
@@ -119,6 +125,34 @@ describe("access", () => {
         ({ access, path }) => path === "dataSources.updateConnection" && isIrreversible(access),
       ),
     );
+  });
+
+  test("a write invalidates reads: whole namespaces, or read procedures; a read none", () => {
+    for (const { access, path } of declared) {
+      if (access.kind === "read") {
+        assert.equal("invalidates" in access, false, path);
+        continue;
+      }
+      assert.ok(access.invalidates.length > 0, path);
+      for (const target of access.invalidates) {
+        const [namespace = "", procedure, ...rest] = target.split(".");
+        assert.ok(namespace in contract && rest.length === 0, `${path}: ${target}`);
+        if (procedure !== undefined) {
+          assert.equal(accessAt([namespace, procedure])?.kind, "read", `${path}: ${target}`);
+        }
+      }
+    }
+    assert.deepEqual(invalidationsOf(["records", "list"]), []);
+    assert.deepEqual(invalidationsOf(["not", "a_procedure"]), []);
+  });
+
+  test("leaving or deleting the workspace takes the person out of it; nothing else does", () => {
+    const leaving = declared.filter(({ path }) => leavesWorkspace(path.split(".")));
+    assert.deepEqual(leaving.map(({ path }) => path).toSorted(), [
+      "workspace.delete",
+      "workspace.leave",
+    ]);
+    assert.equal(leavesWorkspace(["not", "a_procedure"]), false);
   });
 
   test("destructive is a hint, not irreversible: a view delete is undone", () => {

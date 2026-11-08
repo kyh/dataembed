@@ -64,6 +64,7 @@ export const pluginContract = {
       access({
         callers: "agents",
         destructive: true,
+        invalidates: ["records"],
         kind: "write",
         openWorld: true,
         scope: "write",
@@ -83,6 +84,8 @@ export const pluginContract = {
         callers: "agents",
         destructive: true,
         idempotent: true,
+        // Its sections come and go from layouts, and views of its types follow it.
+        invalidates: ["plugins", "layouts", "objects.get"],
         kind: "write",
         scope: "admin",
       }),
@@ -101,6 +104,7 @@ export const pluginContract = {
         callers: "agents",
         destructive: true,
         idempotent: true,
+        invalidates: ["plugins"],
         irreversible: true,
         kind: "write",
         scope: "admin",
@@ -119,6 +123,7 @@ export const pluginContract = {
       access({
         callers: "agents",
         idempotent: true,
+        invalidates: ["plugins"],
         kind: "write",
         scope: "admin",
       }),

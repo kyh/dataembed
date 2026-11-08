@@ -33,6 +33,7 @@ export const layoutContract = {
       access({
         callers: "agents",
         idempotent: true,
+        invalidates: ["layouts"],
         kind: "write",
         scope: "admin",
       }),
@@ -50,6 +51,7 @@ export const layoutContract = {
       access({
         callers: "agents",
         idempotent: true,
+        invalidates: ["layouts"],
         kind: "write",
         scope: "write",
       }),

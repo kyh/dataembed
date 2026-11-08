@@ -134,7 +134,6 @@ export const fakeHost = (overrides: Partial<PluginHost> = {}): PluginHost => ({
   navigate: () => null,
   // SAFETY: every member access of the proxy throws, so no member's type is ever relied on.
   orpc: noOrpc as PluginHost["orpc"],
-  readsRefreshed: () => Promise.resolve(),
   showError: () => null,
   slug: "workspace",
   ...overrides,

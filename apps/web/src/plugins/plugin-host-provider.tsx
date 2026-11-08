@@ -26,7 +26,6 @@ import { formatFieldValue } from "@/components/fields/format-field-value";
 import { showError } from "@/lib/show-error";
 import { applyAgentCalls } from "@/orpc/agent-calls";
 import { orpc } from "@/orpc/client";
-import { readsRefreshed } from "@/orpc/mutation-effects";
 
 import { appRegistry } from "./registry";
 
@@ -74,8 +73,8 @@ export const PluginHostProvider = ({ children }: { children: ReactNode }) => {
   const queryClient = useQueryClient();
   const host = useMemo<PluginHost>(
     () => ({
-      applyAgentCalls: (calls) =>
-        applyAgentCalls(queryClient, calls, () => router.replace(APP_ENTRY_PATH)),
+      applyAgentCalls: (paths) =>
+        applyAgentCalls(queryClient, paths, () => router.replace(APP_ENTRY_PATH)),
       components: COMPONENTS,
       fields: { format: formatFieldValue, type: fieldTypeOf },
       navigate: (href, options) => {
@@ -86,7 +85,6 @@ export const PluginHostProvider = ({ children }: { children: ReactNode }) => {
         }
       },
       orpc,
-      readsRefreshed: (keys) => readsRefreshed(queryClient, keys),
       showError,
       slug,
     }),

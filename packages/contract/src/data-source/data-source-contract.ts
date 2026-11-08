@@ -2,8 +2,9 @@ import { oc, type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import type { AgentAccess } from "../access";
+import type { AgentAccess, ReadTarget } from "../access";
 import { access } from "../access";
+import { SCHEMA_READS } from "../object/object-contract";
 import type { DataSource, DataSourceSync, TestConnectionResult } from "./data-source-schema";
 import {
   createDataSourceInput,
@@ -20,6 +21,13 @@ const schemaReads: AgentAccess = {
   scope: "read",
 };
 
+/** The connected databases, the objects made from their tables, and the home page's counts of both. */
+const SOURCE_READS = [
+  "dataSources",
+  ...SCHEMA_READS,
+  "workspace.get",
+] as const satisfies readonly ReadTarget[];
+
 export const dataSourceContract = {
   create: oc
     .meta(
@@ -30,6 +38,7 @@ export const dataSourceContract = {
       }),
       access({
         callers: "agents",
+        invalidates: SOURCE_READS,
         irreversible: true,
         kind: "write",
         openWorld: true,
@@ -46,7 +55,13 @@ export const dataSourceContract = {
           "Gives the workspace the sample database: a Sales schema (companies, people, deals, with a Pipeline board) of its own on dataembed's sample server, rebuilt every day, that it may change rows and schema of. Calling it again returns the same one. It fails when this deployment has no sample server (data_sources_list says whether it has one).",
         summary: "Use the sample database",
       }),
-      access({ callers: "agents", idempotent: true, kind: "write", scope: "admin" }),
+      access({
+        callers: "agents",
+        idempotent: true,
+        invalidates: SOURCE_READS,
+        kind: "write",
+        scope: "admin",
+      }),
     )
     .input(z.object({}))
     .output(type<{ dataSource: DataSource }>()),
@@ -62,6 +77,8 @@ export const dataSourceContract = {
         callers: "agents",
         destructive: true,
         idempotent: true,
+        // Its objects' records' activity goes with them.
+        invalidates: [...SOURCE_READS, "records.activity"],
         irreversible: true,
         kind: "write",
         scope: "admin",
@@ -102,6 +119,7 @@ export const dataSourceContract = {
       }),
       access({
         callers: "agents",
+        invalidates: SOURCE_READS,
         kind: "write",
         openWorld: true,
         scope: "admin",
@@ -119,6 +137,8 @@ export const dataSourceContract = {
       }),
       access({
         callers: "agents",
+        // The outcome is recorded on the source: its status, last error and when it was checked.
+        invalidates: ["dataSources"],
         kind: "write",
         openWorld: true,
         scope: "admin",
@@ -151,7 +171,13 @@ export const dataSourceContract = {
           "Renames a connected data source or changes the schemas its tables come from (the tables of a new schema become objects). Its access mode changes with data_sources_update_connection. The sample database can't be changed.",
         summary: "Update a data source",
       }),
-      access({ callers: "agents", idempotent: true, kind: "write", scope: "admin" }),
+      access({
+        callers: "agents",
+        idempotent: true,
+        invalidates: SOURCE_READS,
+        kind: "write",
+        scope: "admin",
+      }),
     )
     .input(updateDataSourceInput)
     .output(type<{ dataSource: DataSource }>()),
@@ -167,6 +193,7 @@ export const dataSourceContract = {
         callers: "agents",
         destructive: true,
         idempotent: true,
+        invalidates: SOURCE_READS,
         irreversible: true,
         kind: "write",
         openWorld: true,

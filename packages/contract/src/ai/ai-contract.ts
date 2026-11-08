@@ -14,7 +14,13 @@ export const apiKeyContract = {
           "Creates a workspace API key for an external agent or script. It acts for the person this call is for, with their role, and gets a scope no higher than theirs (read, write, or admin for owners and admins; made by an agent, no higher than its own credential's, and it expires no later than that credential and is revoked with it). The token is returned once.",
         summary: "Create an API key",
       }),
-      access({ callers: "agents", irreversible: true, kind: "write", scope: "admin" }),
+      access({
+        callers: "agents",
+        invalidates: ["apiKeys"],
+        irreversible: true,
+        kind: "write",
+        scope: "admin",
+      }),
     )
     .input(createApiKeyInput)
     .output(type<{ apiKey: ApiKey; token: string }>()),
@@ -47,6 +53,7 @@ export const apiKeyContract = {
         callers: "agents",
         destructive: true,
         idempotent: true,
+        invalidates: ["apiKeys"],
         irreversible: true,
         kind: "write",
         scope: "admin",

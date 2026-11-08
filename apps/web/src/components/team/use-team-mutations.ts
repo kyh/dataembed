@@ -2,11 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
-import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
 import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
+import { isRefusal } from "@/lib/show-error";
 import { orpc } from "@/orpc/client";
-import { isRefusal, readsRefreshed } from "@/orpc/mutation-effects";
 
 import { focusHeadingIfDropped } from "./use-focus-heading-when-controls-go";
 import type { HeadingRef } from "./use-focus-heading-when-controls-go";
@@ -14,34 +13,21 @@ import type { HeadingRef } from "./use-focus-heading-when-controls-go";
 /*
  * Team changes go through the `workspace.*` procedures, which decide who may do what. They act in
  * the workspace the page shows (its URL names it), and name members and invitations by email.
- * Their effects (`mutation-effects.ts`) refresh the reads each one changes, and the whole team
- * after a refusal of the viewer's standing (they were demoted or removed meanwhile), so the page
- * stops offering what they can't do.
+ * Each stays pending until the team is read again (its `invalidates`), after a refusal of the
+ * viewer's standing too (they were demoted or removed meanwhile), so the page stops offering what
+ * they can't do.
  */
-
-/** The team as its pages show it: the viewer's role, the members, the pending invitations. */
-const TEAM_PAGES = [
-  orpc.workspace.get.key(),
-  orpc.workspace.members.key(),
-  orpc.workspace.invitations.key(),
-];
 
 /**
- * A team change's `onSettled`, which keeps it pending until the page shows how it ended. Done,
- * until `shows` (the reads it shows in) were read again; refused because the viewer's standing
- * changed, until the team was, and then focus the page dropped (the control that had it went)
- * moves to the page's heading.
+ * A team change's `onSettled`, which runs once the team was read again: refused because the
+ * viewer's standing changed, focus the page dropped (the control that had it went) moves to the
+ * page's heading.
  */
-export const settleTeamChange =
-  (headingRef: HeadingRef, shows: readonly QueryKey[] = []) =>
-  async (error: Error | null, queryClient: QueryClient) => {
-    if (error === null) {
-      await readsRefreshed(queryClient, shows);
-    } else if (isRefusal(error)) {
-      await readsRefreshed(queryClient, TEAM_PAGES);
-      void focusHeadingIfDropped(headingRef);
-    }
-  };
+export const settleTeamChange = (headingRef: HeadingRef) => (error: Error | null) => {
+  if (error !== null && isRefusal(error)) {
+    void focusHeadingIfDropped(headingRef);
+  }
+};
 
 /**
  * Invites an address, or sends its pending invitation again for another full term (an expired one
@@ -64,10 +50,10 @@ export const useRevokeInvitation = () =>
  * the picker away.
  */
 export const useUpdateMemberRole = (headingRef: HeadingRef) => {
-  const settle = settleTeamChange(headingRef, [orpc.workspace.members.key()]);
+  const settle = settleTeamChange(headingRef);
   return useMutation(
     orpc.workspace.updateMemberRole.mutationOptions({
-      onSettled: (_answer, error, _input, _onMutateResult, { client }) => settle(error, client),
+      onSettled: (_answer, error) => settle(error),
     }),
   );
 };
@@ -81,7 +67,7 @@ export const useRemoveMember = (headingRef: HeadingRef) => {
   const settle = settleTeamChange(headingRef);
   return useMutation(
     orpc.workspace.removeMember.mutationOptions({
-      onSettled: (_answer, error, _input, _onMutateResult, { client }) => settle(error, client),
+      onSettled: (_answer, error) => settle(error),
     }),
   );
 };

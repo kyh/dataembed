@@ -1,7 +1,7 @@
-import type { ClientContext, RouterContractClient } from "@orpc/contract";
+import type { ClientContext, RouterContract, RouterContractClient } from "@orpc/contract";
 import { getRouterContract, ProcedureContract } from "@orpc/contract";
 
-import type { Access } from "./access";
+import type { Access, Namespace } from "./access";
 import { getAccess } from "./access";
 import { apiKeyContract } from "./ai/ai-contract";
 import { dataSourceContract } from "./data-source/data-source-contract";
@@ -25,13 +25,13 @@ export const contract = {
   records: recordContract,
   views: viewContract,
   workspace: workspaceContract,
-};
+} satisfies Record<Namespace, RouterContract>;
 
 type Contract = typeof contract;
 
 /** The path of a procedure of the contract, checked when compiled: `["records", "list"]`. */
 export type ContractPath = {
-  [Namespace in keyof Contract]: readonly [Namespace, keyof Contract[Namespace] & string];
+  [Name in keyof Contract]: readonly [Name, keyof Contract[Name] & string];
 }[keyof Contract];
 
 /**

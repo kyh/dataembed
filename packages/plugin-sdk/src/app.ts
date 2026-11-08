@@ -137,14 +137,15 @@ export const definePluginApp = <const M extends PluginManifest>(
 
 // ─── mutations ──────────────────────────────────────────────────────────────
 
-/** What a mutation may say about itself (`meta`), on top of its procedure's effects. */
+/** What a mutation may say about itself (`meta`), on top of what its procedure invalidates. */
 // oxlint-disable-next-line typescript/consistent-type-definitions -- TanStack's `Register` takes a meta type assignable to Record<string, unknown>, which an interface isn't
 export type MutationMeta = {
   /** The caller shows the failure itself (next to a form's button, in a dialog): no error toast. */
   errorToast?: false;
   /**
    * Queries the caller already wrote the answer into (a grid's own rows): marked stale but not
-   * refetched when their family refreshes, so the rows a person just touched stay where they are.
+   * refetched when the write invalidates them, so the rows a person just touched stay where they
+   * are.
    */
   updated?: readonly QueryKey[];
 };
@@ -237,19 +238,16 @@ export interface HostComponents {
   TimeAgo: ComponentType<TimeAgoProps>;
 }
 
-/** A tool call an agent finished: the procedure it called, with the input it took. */
-export interface AgentCall {
-  input: unknown;
-  path: ProcedurePath;
-}
-
 /**
  * What the app gives plugin UI: only members fixed for the workspace, so the value never
  * changes while a workspace's pages are open and no consumer re-renders because of it.
  */
 export interface PluginHost {
-  /** Applies finished agent calls' effects (mutation-effects.ts), leaving the workspace when one did. */
-  applyAgentCalls: (calls: readonly AgentCall[]) => Promise<void>;
+  /**
+   * Invalidates what the procedures an agent finished calling declare (`invalidates`), leaving
+   * the workspace when one did.
+   */
+  applyAgentCalls: (paths: readonly ProcedurePath[]) => Promise<void>;
   components: HostComponents;
   fields: {
     format: (
@@ -262,12 +260,11 @@ export interface PluginHost {
   };
   navigate: (href: `/${string}`, options?: { replace?: boolean }) => void;
   /**
-   * Reads (`queryOptions`) and writes (`mutationOptions()`, so mutation-effects.ts applies them).
+   * Reads (`queryOptions`) and writes (`mutationOptions()`, so the app's query client invalidates
+   * what each write declares).
    * `.call` only for a read that mustn't be cached (the copilot's token): boundaries.test.ts pins it.
    */
   orpc: RouterUtils<ContractClient<CallContext>>;
-  /** mutation-effects.ts readsRefreshed on the host's query client. */
-  readsRefreshed: (keys: readonly QueryKey[]) => Promise<void>;
   /** The app's error toast (a write's refusal, a failed load). */
   showError: (problem: Error | string) => void;
   /** The workspace's slug (the URL's), for hrefs and a raw call's context. */

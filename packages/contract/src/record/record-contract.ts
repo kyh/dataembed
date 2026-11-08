@@ -35,6 +35,7 @@ const changes: AgentAccess = {
   callers: "agents",
   destructive: true,
   idempotent: true,
+  invalidates: ["records"],
   kind: "write",
   scope: "write",
 };
@@ -58,7 +59,12 @@ export const recordContract = {
         description: "Adds a note to a record's timeline, as the person this credential acts for.",
         summary: "Add a note to a record's timeline",
       }),
-      access({ callers: "agents", kind: "write", scope: "write" }),
+      access({
+        callers: "agents",
+        invalidates: ["records.events", "records.activity"],
+        kind: "write",
+        scope: "write",
+      }),
     )
     .input(commentInput)
     .output(type<{ event: RecordEvent }>()),
@@ -69,7 +75,7 @@ export const recordContract = {
         description: `Creates 1–${MAX_CREATE_RECORDS} records of one object, all or none. Values are keyed by attribute slug (or id, or label); a select takes an option value, a reference the target record's id (records_search finds it), null leaves a value empty. Check workspace_describe for required attributes, and look for an existing record before creating a likely duplicate. When the connection broke while saving, the error says so: read the records before trying again.`,
         summary: "Create records",
       }),
-      access({ callers: "agents", kind: "write", scope: "write" }),
+      access({ callers: "agents", invalidates: ["records"], kind: "write", scope: "write" }),
     )
     .input(createRecordsInput)
     .output(type<{ records: RecordRow[] }>()),
@@ -84,6 +90,7 @@ export const recordContract = {
         callers: "agents",
         destructive: true,
         idempotent: true,
+        invalidates: ["records"],
         irreversible: true,
         kind: "write",
         scope: "write",

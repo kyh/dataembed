@@ -11,6 +11,7 @@ import {
   viewRefInput,
 } from "../crm/view-schema";
 
+/** Every view write invalidates `objects.get`: views are read with their object. */
 export const viewContract = {
   create: oc
     .meta(
@@ -19,7 +20,12 @@ export const viewContract = {
           "Saves a view of an object's records for everyone: its type (table, the default, or a plugin's such as kanban/board, a board grouped by a select field: options { groupBy: \"stage\" }), columns, filter, sorts and row height, naming attributes by slug. One call makes a board of Deals by stage. workspace_describe lists the view types and their options. records_list takes its id as viewId. Owners and admins only.",
         summary: "Create a view",
       }),
-      access({ callers: "agents", kind: "write", scope: "admin" }),
+      access({
+        callers: "agents",
+        invalidates: ["objects.get"],
+        kind: "write",
+        scope: "admin",
+      }),
     )
     .input(createViewInput)
     .output(type<{ view: View }>()),
@@ -35,6 +41,7 @@ export const viewContract = {
         callers: "agents",
         destructive: true,
         idempotent: true,
+        invalidates: ["objects.get"],
         kind: "write",
         scope: "admin",
       }),
@@ -52,6 +59,7 @@ export const viewContract = {
       access({
         callers: "agents",
         idempotent: true,
+        invalidates: ["objects.get"],
         kind: "write",
         scope: "admin",
       }),
@@ -69,6 +77,7 @@ export const viewContract = {
       access({
         callers: "agents",
         idempotent: true,
+        invalidates: ["objects.get"],
         kind: "write",
         scope: "admin",
       }),
@@ -86,6 +95,7 @@ export const viewContract = {
       access({
         callers: "agents",
         idempotent: true,
+        invalidates: ["objects.get"],
         kind: "write",
         scope: "write",
       }),

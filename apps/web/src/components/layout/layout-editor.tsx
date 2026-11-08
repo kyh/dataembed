@@ -158,8 +158,10 @@ const isOf = (target: LayoutTarget, input: LayoutTarget) =>
  * A page's layout and its edit mode: the stored layout (`layouts.get`, read by the target the
  * page prefetched), and the viewer's changes to it, each saved to their own layer as it is made.
  * The page shows the changes on their way (`useMutationState`) through the contract's own
- * resolver; their answers go into the cache (mutation-effects.ts), so it goes straight on to the
- * saved layout. They go one at a time, in order (`scope`), with a save for everyone after them.
+ * resolver; each is on its way until the layout was read again (its `invalidates`), so the page
+ * goes straight on to the saved layout (an op that briefly applies twice meanwhile changes
+ * nothing more: each sets a state). They go one at a time, in order (`scope`), with a save for
+ * everyone after them.
  * `parseOptions` reads sections' options (`panelOptionsParser`). One layout is in edit mode at a
  * time (`edit-mode-store.ts`): starting claims it, and stopping, hiding or unmounting gives it
  * back. A page hidden in edit mode stays in it (Next keeps a left route in a hidden `Activity`),

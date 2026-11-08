@@ -33,7 +33,7 @@ import {
   invitedRoleSchema,
   roleInSentence,
 } from "@repo/contract/workspace/workspace-schema";
-import { isRefusal } from "@/orpc/mutation-effects";
+import { isRefusal } from "@/lib/show-error";
 
 import { InvitationLinkBox } from "./invitation-link-box";
 import { LocalDate } from "./local-date";

@@ -1,10 +1,17 @@
 import { ORPCError } from "@orpc/client";
-import { createHydrationOptions } from "@orpc/tanstack-query";
-import { defaultShouldDehydrateQuery, MutationCache, QueryClient } from "@tanstack/react-query";
+import { createHydrationOptions, generateOperationKey } from "@orpc/tanstack-query";
+import {
+  defaultShouldDehydrateQuery,
+  MutationCache,
+  partialMatchKey,
+  QueryClient,
+} from "@tanstack/react-query";
+import type { Query, QueryKey } from "@tanstack/react-query";
+import { z } from "zod";
 
+import type { ReadTarget } from "@repo/contract/access";
+import { invalidationsOf, leavesWorkspace } from "@repo/contract/agent-catalog";
 import { showError } from "@/lib/show-error";
-
-import { createMutationEffects } from "./mutation-effects";
 
 // oRPC's own serializer, so dehydrated data round-trips every type the RPC
 // protocol supports (Date, Map, Set, BigInt, URL, NaN, Infinity) — plain JSON would
@@ -36,28 +43,82 @@ export const shouldRetryQuery = (failureCount: number, error: Error): boolean =>
 type QueryClientEnvironment = "browser" | "server";
 
 /**
- * Every mutation's effects, applied once, here: the reads its procedure changes
- * (`mutation-effects.ts`, by the mutation key oRPC gives it), and its failure as an error toast
- * unless it shows that itself (`meta.errorToast: false`). A mutation's own callbacks only add
- * what is its own.
+ * Invalidates the reads `targets` name (`orpc.records.key()`, `orpc.records.get.key()`): those a
+ * page shows are read again, and this resolves once they landed. `written` are queries the caller
+ * already put the answer into (`meta.updated`): only marked stale, so the rows a person just
+ * touched stay where they are until the next natural refetch.
+ */
+export const invalidateReads = async (
+  queryClient: QueryClient,
+  targets: readonly ReadTarget[],
+  written: readonly QueryKey[] = [],
+) => {
+  const cache = queryClient.getQueryCache();
+  const kept = new Set(written.flatMap((queryKey) => cache.findAll({ queryKey })));
+  const keys = targets.map((target) => generateOperationKey(target.split(".")));
+  const isTarget = (query: Query) =>
+    keys.some((queryKey) => partialMatchKey(query.queryKey, queryKey));
+  await Promise.all([
+    queryClient.invalidateQueries({ predicate: (query) => kept.has(query), refetchType: "none" }),
+    queryClient.invalidateQueries({ predicate: (query) => !kept.has(query) && isTarget(query) }),
+  ]);
+};
+
+const orpcMutationKey = z.tuple([z.array(z.string()), z.object({ type: z.literal("mutation") })]);
+
+/**
+ * Every mutation's invalidations, applied once, here: the reads its procedure's access declares
+ * (`invalidates`, found by the mutation key oRPC gives it), when it settles, failed or not. It
+ * stays pending until they landed: its own `onSuccess` (close a dialog, navigate) runs first, and
+ * TanStack Query awaits this before the mutation resolves. A write that took the person out of
+ * the workspace (`leavesWorkspace`) reads nothing again: the workspace's reads went with it.
  *
- * The reads refresh behind the mutation rather than before it resolves: a dialog closes as soon
- * as the server answered. A mutation whose page needs them first waits for them in its own
- * `onSettled` (`readsRefreshed`).
+ * Writes of one procedure that overlap refresh once, after the last call of them answers: a read
+ * while another is in flight would show what was stored before it. One queued behind this one in
+ * a mutation scope is paused, and waits for this one's reads. When one of them failed, what the
+ * callers wrote into (`meta.updated`) is read again too: the failure puts it in doubt.
+ *
+ * A failure is an error toast unless the mutation shows it itself (`meta.errorToast: false`).
  */
 const createMutationCache = () => {
-  const effects = createMutationEffects();
+  // Pending mutations whose call has answered: they only wait for their reads now.
+  const answered = new WeakSet<object>();
+  // Procedures a write of failed while another of them was still on its way.
+  const failedMeanwhile = new Set<string>();
   return new MutationCache({
     onError: (error, _variables, _onMutateResult, mutation) => {
       if (mutation.meta?.errorToast !== false) {
         showError(error);
       }
     },
-    onMutate: (_variables, mutation) => {
-      effects.started(mutation);
-    },
-    onSettled: (data, error, variables, _onMutateResult, mutation, { client }) => {
-      void effects.settled(client, { data, error, mutation, variables });
+    onSettled: async (_data, error, _variables, _onMutateResult, mutation, { client }) => {
+      answered.add(mutation);
+      const { mutationKey } = mutation.options;
+      const key = orpcMutationKey.safeParse(mutationKey);
+      if (!key.success) {
+        return;
+      }
+      const [path] = key.data;
+      const procedure = path.join(".");
+      const overlapping = client.isMutating({
+        mutationKey,
+        predicate: (other) => !answered.has(other) && !other.state.isPaused,
+      });
+      if (overlapping > 0) {
+        if (error !== null) {
+          failedMeanwhile.add(procedure);
+        }
+        return;
+      }
+      const failed = failedMeanwhile.delete(procedure) || error !== null;
+      if (!failed && leavesWorkspace(path)) {
+        return;
+      }
+      await invalidateReads(
+        client,
+        invalidationsOf(path),
+        failed ? undefined : mutation.meta?.updated,
+      );
     },
   });
 };

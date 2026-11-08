@@ -24,7 +24,6 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import { SchemaFields } from "@/components/forms/json-schema-form";
 import { fieldError, initialValuesOf, parseObjectSchema } from "@/components/forms/json-schema";
 import { orpc } from "@/orpc/client";
-import { readsRefreshed } from "@/orpc/mutation-effects";
 import type { ClientViewType } from "@/plugins/registry";
 
 /** What the dialog makes: a new view of a type, or an existing view switched to another type. */
@@ -74,12 +73,7 @@ const DialogBody = ({
     (target.kind === "change" || name.trim() !== "");
 
   // Pending until the object's views are read again, so the new view's tab is there to open.
-  const create = useMutation(
-    orpc.views.create.mutationOptions({
-      onSettled: (_answer, error, _input, _onMutateResult, { client }) =>
-        error === null ? readsRefreshed(client, [orpc.objects.get.key()]) : undefined,
-    }),
-  );
+  const create = useMutation(orpc.views.create.mutationOptions());
   const change = useMutation(orpc.views.update.mutationOptions());
   const pending = create.isPending || change.isPending;
 

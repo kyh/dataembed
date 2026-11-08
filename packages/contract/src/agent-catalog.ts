@@ -7,18 +7,18 @@
  * operations, each with its `reason`.
  *
  * Client-safe: the MCP server and the copilot build their tools from it, the copilot's approval
- * cards and labels read it, and so do the docs.
+ * cards and labels read it, and so do the docs; the web app reads what each write invalidates.
  */
 import { getRouterContract, ProcedureContract } from "@orpc/contract";
 import type { AnyProcedureContract } from "@orpc/contract";
 import { getOpenAPIMeta } from "@orpc/openapi";
 import { z } from "zod";
 
-import type { AgentAccess, PeopleAccess } from "./access";
+import type { AgentAccess, PeopleAccess, ReadTarget } from "./access";
 import { getAccess } from "./access";
 import type { JsonObject, JsonValue } from "./crm/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "./crm/value-schema";
-import { contract } from "./index";
+import { accessAt, contract } from "./index";
 import { pluralize, truncate } from "./text";
 
 /** A procedure's place in the contract: `["records", "updateMany"]`. */
@@ -187,6 +187,21 @@ export const procedureAt = (path: ProcedurePath): AnyProcedureContract => {
     throw new TypeError(`No procedure at ${path.join(".")}.`);
   }
   return procedure;
+};
+
+/**
+ * The reads a finished call of the procedure at `path` may have changed (its access's
+ * `invalidates`): none for a read, or a path that names no procedure.
+ */
+export const invalidationsOf = (path: readonly string[]): readonly ReadTarget[] => {
+  const declared = accessAt(path);
+  return declared?.kind === "write" ? declared.invalidates : [];
+};
+
+/** Whether a finished call of the procedure at `path` took the person out of the workspace. */
+export const leavesWorkspace = (path: readonly string[]): boolean => {
+  const declared = accessAt(path);
+  return declared?.kind === "write" && declared.leavesWorkspace === true;
 };
 
 /** Who holds each scope: a member's role reaches write. */

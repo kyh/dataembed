@@ -5,7 +5,7 @@ import { setImmediate as settle } from "node:timers/promises";
 import { QueryObserver } from "@tanstack/react-query";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
-import { applyAgentCalls, leavesWorkspace } from "./agent-calls";
+import { applyAgentCalls } from "./agent-calls";
 import { orpc } from "./client";
 import { createQueryClient } from "./query-client";
 
@@ -28,18 +28,8 @@ const stay = () => {
   throw new Error("Nothing here leaves the workspace");
 };
 
-describe("leavesWorkspace", () => {
-  test("leaving or deleting the workspace takes the person out of it; nothing else does", () => {
-    assert.equal(leavesWorkspace(["workspace", "leave"]), true);
-    assert.equal(leavesWorkspace(["workspace", "delete"]), true);
-    assert.equal(leavesWorkspace(["workspace", "rename"]), false);
-    assert.equal(leavesWorkspace(["workspace", "members"]), false);
-    assert.equal(leavesWorkspace(["not", "a_procedure"]), false);
-  });
-});
-
 describe("applyAgentCalls", () => {
-  test("a finished write refreshes what its procedure's mutation would; reads change nothing", async () => {
+  test("a finished write invalidates what its procedure declares; reads change nothing", async () => {
     const queryClient = createQueryClient();
     const list = await showRead(
       queryClient,
@@ -51,36 +41,25 @@ describe("applyAgentCalls", () => {
       orpc.objects.get.queryKey({ input: { object: "companies" } }),
     );
 
-    await applyAgentCalls(
-      queryClient,
-      [{ input: { object: "companies" }, path: ["records", "list"] }],
-      stay,
-    );
+    await applyAgentCalls(queryClient, [["records", "list"]], stay);
     assert.deepEqual([list(), summary(), schema()], [0, 0, 0]);
 
-    await applyAgentCalls(
-      queryClient,
-      [
-        {
-          input: { object: "companies", recordId: "7", values: { name: "Acme" } },
-          path: ["records", "update"],
-        },
-      ],
-      stay,
-    );
+    await applyAgentCalls(queryClient, [["records", "update"]], stay);
     assert.deepEqual([list(), summary(), schema()], [1, 0, 0]);
 
+    await applyAgentCalls(queryClient, [["attributes", "update"]], stay);
+    assert.deepEqual([list(), summary(), schema()], [2, 0, 1]);
+
+    // Calls that invalidate the same reads read them once.
     await applyAgentCalls(
       queryClient,
       [
-        {
-          input: { attribute: "region", config: { currency: "EUR" }, object: "companies" },
-          path: ["attributes", "update"],
-        },
+        ["records", "update"],
+        ["records", "create"],
       ],
       stay,
     );
-    assert.deepEqual([list(), summary(), schema()], [2, 0, 1]);
+    assert.deepEqual([list(), summary(), schema()], [3, 0, 1]);
   });
 
   test("a call that left the workspace leaves it, and refreshes nothing", async () => {
@@ -93,8 +72,8 @@ describe("applyAgentCalls", () => {
     await applyAgentCalls(
       queryClient,
       [
-        { input: { object: "companies", recordId: "7", values: {} }, path: ["records", "update"] },
-        { input: {}, path: ["workspace", "leave"] },
+        ["records", "update"],
+        ["workspace", "leave"],
       ],
       () => {
         left += 1;

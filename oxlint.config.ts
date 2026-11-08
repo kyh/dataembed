@@ -21,7 +21,7 @@ const pluginBoundary = {
           {
             importNames: ["createORPCClient"],
             message:
-              "Use useHost().orpc queries and .mutationOptions(), so mutation-effects.ts applies.",
+              "Use useHost().orpc queries and .mutationOptions(), so the app's query client invalidates what each write declares.",
             name: "@orpc/client",
           },
         ],

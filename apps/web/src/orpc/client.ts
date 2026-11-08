@@ -1,7 +1,6 @@
 /*
  * The browser's oRPC client: the link to `/api/orpc` and the TanStack Query utils (`orpc`) every
- * query and mutation is built from. React-free, so the cache's mutation effects
- * (`mutation-effects.ts`) build their keys from the same utils the pages read with.
+ * query and mutation is built from. React-free.
  */
 import { createORPCClient, onError, ORPCError } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";

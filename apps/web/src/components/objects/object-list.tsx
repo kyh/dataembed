@@ -14,7 +14,6 @@ import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/client";
-import { isRefusal, readsRefreshed } from "@/orpc/mutation-effects";
 
 /**
  * The workspace's objects in their order (the sidebar and home follow it), with the table each
@@ -32,7 +31,8 @@ export const ObjectList = () => {
     orpc.objects.reorder.mutationOptions({
       meta: { errorToast: false },
       // A move names every object the page shows: refused (`listChangedData`) when a sync or a
-      // disconnect elsewhere changed them since; its effects re-read them, so the next move works.
+      // disconnect elsewhere changed them since. The arrows wait for the order the move (or its
+      // refusal) left, read again: the next move starts from it.
       onError: (error) => {
         showError(
           error instanceof ORPCError && listChangedData.safeParse(error.data).success
@@ -40,12 +40,6 @@ export const ObjectList = () => {
             : error,
         );
       },
-      // The arrows wait for the order the move (or its refusal) left: the next move starts from
-      // it. Any other failure changed nothing.
-      onSettled: (_answer, error, _input, _onMutateResult, { client }) =>
-        error === null || isRefusal(error)
-          ? readsRefreshed(client, [orpc.objects.list.key()])
-          : undefined,
     }),
   );
   const move = (index: number, delta: number) => {

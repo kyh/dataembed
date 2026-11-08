@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { ORPCError } from "@orpc/client";
 import { toast } from "@repo/ui/components/sonner";
 
-import { showError } from "./show-error";
+import { isRefusal, showError } from "./show-error";
 
 /** The toast shown last (sonner keeps every toast it was asked for, Toaster or not). */
 const lastToast = () => {
@@ -24,5 +24,22 @@ describe("showError", () => {
   test("the text given for a throw that wasn't an Error", () => {
     showError("Couldn't remove them.");
     assert.equal(lastToast().title, "Couldn't remove them.");
+  });
+});
+
+describe("isRefusal", () => {
+  test("an answer that says the caller's read is out of date", () => {
+    for (const code of ["CONFLICT", "FORBIDDEN", "NOT_FOUND"]) {
+      assert.equal(isRefusal(new ORPCError(code)), true, code);
+    }
+    const changed = new ORPCError("BAD_REQUEST", { data: { reason: "list-changed" } });
+    assert.equal(isRefusal(changed), true);
+    for (const error of [
+      new ORPCError("BAD_REQUEST"),
+      new ORPCError("UNAUTHORIZED"),
+      new Error("Failed to fetch"),
+    ]) {
+      assert.equal(isRefusal(error), false, error.message);
+    }
   });
 });

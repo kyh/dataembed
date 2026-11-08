@@ -82,19 +82,31 @@ const hiddenBy = (layout: Layout, id: string) =>
   layout.slots.flatMap((slot) => slot.sections).find((candidate) => candidate.id === id)?.hiddenBy;
 
 const callSchema = z.object({ json: z.object({ ops: z.array(z.unknown()) }) });
+const readSchema = z.object({ json: z.object({ surface: z.enum(["home", "shell"]) }) });
+
+const SLOT_OF = { home: "home.main", shell: "shell.sidebar" } as const;
 
 /**
- * A server holding every call until the test answers it, the way `layouts.update` answers: with
- * the home layout as `answer(layout)` says.
+ * A server holding every write until the test answers it, the way `layouts.update` answers: with
+ * the home layout as `answer(layout)` says. A read of a layout (each write invalidates them)
+ * answers at once, with the last layout a write answered for its surface.
  */
 const holdCalls = async (t: TestContext) => {
   const waiting: { ops: unknown[]; response: ServerResponse }[] = [];
+  const stored = new Map<string, Layout>();
   const server = createServer((request, response) => {
     let body = "";
     request.on("data", (chunk) => {
       body += String(chunk);
     });
     request.on("end", () => {
+      if (request.url?.endsWith("/layouts/get") === true) {
+        const { surface } = readSchema.parse(JSON.parse(body)).json;
+        const layout = stored.get(surface) ?? layoutOf(surface, SLOT_OF[surface]);
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify({ json: { layout }, meta: [] }));
+        return;
+      }
       waiting.push({ ops: callSchema.parse(JSON.parse(body)).json.ops, response });
     });
   });
@@ -110,6 +122,7 @@ const holdCalls = async (t: TestContext) => {
     answer: (index: number, layout: Layout) => {
       const call = waiting[index];
       assert.ok(call, `call ${index}`);
+      stored.set(layout.surface, layout);
       call.response.writeHead(200, { "content-type": "application/json" });
       call.response.end(JSON.stringify({ json: { layout }, meta: [] }));
     },
@@ -141,8 +154,8 @@ const Editor = ({
  * as Next does a route the person left and came back to.
  */
 const mountWorkspace = async (t: TestContext) => {
-  // The app's, so a save's answer goes into the cache as there (mutation-effects.ts). `clear()`
-  // leaves a finished mutation's collection timer running, which holds the process open.
+  // The app's, so a save invalidates the layouts as there. `clear()` leaves a finished
+  // mutation's collection timer running, which holds the process open.
   const queryClient = createQueryClient();
   const defaults = queryClient.getDefaultOptions();
   queryClient.setDefaultOptions({
@@ -273,7 +286,7 @@ describe("a layout's edit mode", () => {
     assert.notEqual(page().editing, null);
   });
 
-  test("a change is saved for the viewer at once, and shows until its answer lands", async (t) => {
+  test("a change is saved for the viewer at once, and shows until the saved layout is read", async (t) => {
     const server = await holdCalls(t);
     const { page } = await mountWorkspace(t);
     await settled(() => page().dispatch({ type: "start" }));
@@ -285,7 +298,7 @@ describe("a layout's edit mode", () => {
 
     const saved = page().layout;
     server.answer(0, saved);
-    await settledUntil(() => page().stored.layers.me.customized);
+    await settledUntil(() => page().stored.layers.me.customized && page().layout === page().stored);
     assert.deepEqual(page().layout, saved, "the page goes on to the saved layout");
   });
 

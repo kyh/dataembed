@@ -127,8 +127,9 @@ const SourceActions = ({ offered, source }: { offered: OfferedActions; source: D
       },
     }),
   );
-  // Its effects retire the source's own reads: they would only answer NOT_FOUND now, and this
-  // page still shows them until the list opens (they are marked stale, not refetched).
+  // The source's own read is read again with the rest and answers NOT_FOUND, over which this
+  // page keeps showing the source until the list opens. Not removed: a re-render on the way out
+  // (its objects' list landing) would suspend on it and show the error.
   const disconnect = useMutation(
     orpc.dataSources.delete.mutationOptions({
       onSuccess: () => {

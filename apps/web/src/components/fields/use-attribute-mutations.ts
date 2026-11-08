@@ -11,7 +11,7 @@ import { orpc } from "@/orpc/client";
 
 /*
  * A field's change reaches every read of its object's schema, and every record read that carries
- * its values: the writes' effects refresh them (`mutation-effects.ts`).
+ * its values: the writes invalidate them (their `invalidates`).
  */
 
 /** Updating an attribute. Its error stays on the mutation for the form to show by its button. */
@@ -20,8 +20,8 @@ export const useSaveAttribute = () =>
 
 /**
  * Asks, then deletes a field: dataembed forgets it, and its column stays in the database. An open
- * grid stops showing, filtering and sorting by it once the schema refetches: its record lists are
- * only marked stale until then (they may still name the field).
+ * grid stops showing, filtering and sorting by it once the schema refetches: its record lists
+ * aren't read again before that (they may still name the field).
  */
 export const useDeleteAttribute = () => {
   const { mutateAsync: remove } = useMutation(orpc.attributes.delete.mutationOptions());

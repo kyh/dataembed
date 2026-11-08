@@ -40,6 +40,8 @@ export const connectedAppsContract = {
         callers: "agents",
         destructive: true,
         idempotent: true,
+        // The API keys it made are revoked with it.
+        invalidates: ["connectedApps", "apiKeys"],
         irreversible: true,
         kind: "write",
         scope: "write",

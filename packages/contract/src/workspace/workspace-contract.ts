@@ -2,6 +2,7 @@ import { oc, type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
+import type { ReadTarget } from "../access";
 import { access } from "../access";
 import type { WorkspaceDescription } from "./describe-schema";
 import { describeWorkspaceInput } from "./describe-schema";
@@ -29,6 +30,18 @@ import {
 const SIDEBAR_MENU = "People do it from the sidebar's workspace menu.";
 
 /**
+ * The team as its pages show it, the viewer's role in it and their workspaces: what every team
+ * change invalidates. A change refused because the viewer's standing changed meanwhile (demoted,
+ * removed) has the page read them again, so it stops offering what they can't do.
+ */
+const TEAM_READS = [
+  "workspace.get",
+  "workspace.members",
+  "workspace.invitations",
+  "workspace.list",
+] as const satisfies readonly ReadTarget[];
+
+/**
  * The workspace and its team. Who may call each procedure is its `access`: the team changes act
  * for the person the call is for (an API key's creator, an app's grantor), with their role now,
  * and name members and invitations by email. The procedures that act outside this workspace (the
@@ -44,6 +57,7 @@ export const workspaceContract = {
       }),
       access({
         callers: "people",
+        invalidates: ["workspace.list"],
         irreversible: true,
         kind: "write",
         reason:
@@ -63,6 +77,7 @@ export const workspaceContract = {
       }),
       access({
         callers: "people",
+        invalidates: ["workspace.list"],
         irreversible: true,
         kind: "write",
         reason: `It creates another workspace, which a credential bound to this one could never act in. ${SIDEBAR_MENU}`,
@@ -81,6 +96,7 @@ export const workspaceContract = {
       }),
       access({
         callers: "people",
+        invalidates: ["workspace.invitation"],
         irreversible: true,
         kind: "write",
         reason:
@@ -101,8 +117,10 @@ export const workspaceContract = {
       access({
         callers: "agents",
         destructive: true,
+        invalidates: TEAM_READS,
         irreversible: true,
         kind: "write",
+        leavesWorkspace: true,
         ownerOnly: true,
         scope: "admin",
       }),
@@ -183,6 +201,7 @@ export const workspaceContract = {
       }),
       access({
         callers: "agents",
+        invalidates: TEAM_READS,
         irreversible: true,
         kind: "write",
         openWorld: true,
@@ -202,8 +221,10 @@ export const workspaceContract = {
       access({
         callers: "agents",
         destructive: true,
+        invalidates: TEAM_READS,
         irreversible: true,
         kind: "write",
+        leavesWorkspace: true,
         scope: "write",
       }),
     )
@@ -249,6 +270,8 @@ export const workspaceContract = {
         callers: "agents",
         destructive: true,
         idempotent: true,
+        // Their API keys and their apps' grants are revoked with them.
+        invalidates: [...TEAM_READS, "apiKeys", "connectedApps"],
         irreversible: true,
         kind: "write",
         scope: "admin",
@@ -266,6 +289,7 @@ export const workspaceContract = {
       access({
         callers: "agents",
         idempotent: true,
+        invalidates: TEAM_READS,
         irreversible: true,
         kind: "write",
         scope: "admin",
@@ -284,6 +308,7 @@ export const workspaceContract = {
         callers: "agents",
         destructive: true,
         idempotent: true,
+        invalidates: TEAM_READS,
         irreversible: true,
         kind: "write",
         scope: "admin",
@@ -303,6 +328,7 @@ export const workspaceContract = {
         callers: "agents",
         destructive: true,
         idempotent: true,
+        invalidates: TEAM_READS,
         irreversible: true,
         kind: "write",
         scope: "admin",

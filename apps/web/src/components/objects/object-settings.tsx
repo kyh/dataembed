@@ -51,11 +51,10 @@ import { SettingsBackLink, SettingsSection } from "@/components/settings/setting
 import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
 import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/client";
-import { isRefusal, readsRefreshed } from "@/orpc/mutation-effects";
 import { appRegistry } from "@/plugins/registry";
 
 import { IconPicker } from "./icon-picker";
-import { NAME_TAKEN_IN_FORM, settleNameForm } from "./name-taken-in-form";
+import { NAME_TAKEN_IN_FORM } from "./name-taken-in-form";
 import { RecordKeyForm } from "./record-key-form";
 
 /** Types whose value can name a record (the label field). */
@@ -93,8 +92,6 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
   const update = useMutation(
     orpc.objects.update.mutationOptions({
       ...NAME_TAKEN_IN_FORM,
-      onSettled: (_answer, error, _input, _onMutateResult, { client }) =>
-        settleNameForm(error, client, [orpc.objects.get.key()]),
       onSuccess: ({ object: saved }) => {
         toast.success("Object saved");
         if (saved.slug !== object.slug) {
@@ -239,7 +236,8 @@ const FieldsTable = ({
     orpc.attributes.reorder.mutationOptions({
       meta: { errorToast: false },
       // A move names every field the page shows: refused (`listChangedData`) when a field
-      // was added or deleted elsewhere since; its effects re-read them, so the next move works.
+      // was added or deleted elsewhere since. The arrows wait for the order the move (or its
+      // refusal) left, read again: the next move starts from it.
       onError: (error) => {
         showError(
           error instanceof ORPCError && listChangedData.safeParse(error.data).success
@@ -247,12 +245,6 @@ const FieldsTable = ({
             : error,
         );
       },
-      // The arrows wait for the order the move (or its refusal) left: the next move starts from
-      // it. Any other failure changed nothing.
-      onSettled: (_answer, error, _input, _onMutateResult, { client }) =>
-        error === null || isRefusal(error)
-          ? readsRefreshed(client, [orpc.objects.get.key()])
-          : undefined,
     }),
   );
   const move = (index: number, delta: number) => {

@@ -4,9 +4,8 @@ import { useRouter } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
 
 import { APP_ENTRY_PATH, workspacePath } from "@repo/contract/workspace/workspace-paths";
-import { showError } from "@/lib/show-error";
+import { isRefusal, showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/client";
-import { isRefusal } from "@/orpc/mutation-effects";
 
 import type { HeadingRef } from "./use-focus-heading-when-controls-go";
 import { settleTeamChange } from "./use-team-mutations";
@@ -16,7 +15,7 @@ import { settleTeamChange } from "./use-team-mutations";
  * its URL, so opening another one is a navigation: to the new one's home after creating it, and
  * to the app's entry (the workspace used last, or making one) after deleting this one. A rename
  * or delete refused because the viewer's standing changed (they were made a member, say) re-reads
- * the workspace and their role in it (its effects), so the page stops offering what they can't
+ * the workspace and their role in it (its `invalidates`), so the page stops offering what they can't
  * do; focus that drops as the form or the dialog goes moves to the page's heading.
  */
 
@@ -43,10 +42,10 @@ export const useCreateWorkspace = () => {
  * shows in place of what was typed.
  */
 export const useRenameWorkspace = (headingRef: HeadingRef) => {
-  const settle = settleTeamChange(headingRef, [orpc.workspace.get.key()]);
+  const settle = settleTeamChange(headingRef);
   return useMutation(
     orpc.workspace.rename.mutationOptions({
-      onSettled: (_answer, error, _input, _onMutateResult, { client }) => settle(error, client),
+      onSettled: (_answer, error) => settle(error),
     }),
   );
 };
@@ -68,7 +67,7 @@ export const useDeleteWorkspace = (headingRef: HeadingRef) => {
           showError(error);
         }
       },
-      onSettled: (_answer, error, _input, _onMutateResult, { client }) => settle(error, client),
+      onSettled: (_answer, error) => settle(error),
       onSuccess: () => {
         router.replace(APP_ENTRY_PATH);
       },

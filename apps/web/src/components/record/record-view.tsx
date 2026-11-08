@@ -110,7 +110,7 @@ const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => 
       // Undo only this save's fields, and only where they still show its value: another save
       // may have written other fields (or this one) since, and restoring the whole snapshot
       // taken when this save started would wipe those edits.
-      // A save whose outcome is unknown refetches the record as stored (its effects).
+      // A failed save reads the record again as stored (its `invalidates`).
       onError: (_error, _variables, write) => {
         if (write) {
           queryClient.setQueryData(recordOptions.queryKey, (current) =>
@@ -140,7 +140,7 @@ const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => 
         return { before, written };
       },
       // Only the last save to settle shows its answer (one settling while another runs would put
-      // back the other's old value); its effects refresh the record once that last one settles.
+      // back the other's old value); the record is read again once the last one has answered.
       onSuccess: ({ record: saved }) => {
         if (savesInFlight() > 1) {
           return;
@@ -151,12 +151,16 @@ const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => 
       },
     }),
   );
-  // Its effects retire this record's reads (nothing refetches them, and 404s, on the way out) and
-  // refresh the lists and other records' related lists that may still show it.
+  // The record's own reads go before the delete invalidates the rest (the lists and other
+  // records' related lists that may still show it): read again on the way out, they would 404.
+  // Its query is disabled from the next render, and the panels reading the others are gone.
   const remove = useMutation(
     orpc.records.delete.mutationOptions({
       onSuccess: () => {
         setDeleted(true);
+        queryClient.removeQueries({
+          queryKey: orpc.records.key({ input: { object: object.id, recordId } }),
+        });
         toast.success(`${object.labelSingular} deleted`);
         // Replace: the deleted record's page leaves the history, so Back can't return to it.
         router.replace(objectHref(workspace, object.slug));
