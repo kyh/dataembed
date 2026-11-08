@@ -709,8 +709,7 @@ shows a skeleton, and one this build doesn't know (deploy skew) shows as unknown
 
 **The host.** Plugin components reach the app through `useHost()`, stable per workspace: `orpc`,
 `components` (`FieldInput`, `FieldValue`, `Link`, `NavLink`, `RecordLink`, `TimeAgo`), `fields`
-(`format`, `type`), `navigate`, `createObject`, `showError`, `readsRefreshed`, `applyAgentCalls`
-and `slug`. What changes where it renders comes from hooks: `useWorkspaceRole`, `useMayCall`,
+(`format`, `type`), `navigate`, `createObject`, `showError`, `applyAgentCalls` and `slug`. What changes where it renders comes from hooks: `useWorkspaceRole`, `useMayCall`,
 `useMayCallOnceKnown`, `usePageContext`.
 
 `PluginContext` (handed to every execute/step/handler) is workspace-scoped: `workspace`, `actor`,
@@ -936,11 +935,10 @@ the `copilot` plugin (`plugins/copilot`), the side panel's section, loaded on it
   own below the fields around them (an attribute is a field), free-form JSON (`freeForm`) with its
   own keys and nulls, `writeOnly` fields masked; only `layouts_update` has a card of its own. At a
   session limit (`agent/agent.ts`) eve holds the conversation on a prompt of its own, no call: a
-  card with eve's words and eve's options. The page beside the chat applies each finished write's
-  effects from the same table
-  the app's own mutations use (`orpc/mutation-effects.ts`, see [The web app's
-  cache](#the-web-apps-cache); `plugins/copilot/src/copilot-writes.ts`, through the host's
-  `applyAgentCalls`), and opens the app's entry (`/workspaces`) after the copilot leaves or deletes the workspace. eve's default harness
+  card with eve's words and eve's options. The page beside the chat invalidates what each finished
+  write declares, as the app's own mutations do (see [The web app's
+  cache](#the-web-apps-cache), through the host's `applyAgentCalls`), and opens the app's entry
+  (`/workspaces`) after the copilot leaves or deletes the workspace. eve's default harness
   (shell, files, web, skills, the `agent` delegation tool) is off (`defaultTools: false` in
   `agent/agent.ts`), so the CRM tools are its only tools. eve's self-modification subagent is a
   development extension: `eve dev`, which `next dev` starts, mounts it, and no build carries it.
@@ -1244,108 +1242,40 @@ creates new ones.
 ### The web app's cache
 
 Pages read through TanStack Query with oRPC's utils (`orpc/client.ts`), and every write is a
-mutation of them. What each write does to the cached reads is one table,
-`orpc/mutation-effects.ts`, with an entry for every write procedure of the contract: TypeScript
-requires one for each procedure not in `READ_PROCEDURES`, and a test holds that list and the
-table's keys to the contract's access meta (`kind`). An entry says:
+mutation of them. What a write changes is declared on its procedure in the contract: a write's
+access meta names the reads it invalidates (`invalidates`: a namespace, `"records"`, or a read
+procedure, `"objects.get"`; a write without them doesn't compile, and `access.test.ts` holds each
+dotted target to a read procedure), and `leavesWorkspace` marks the two writes that take the person
+out of the workspace. `invalidationsOf(path)` (`@repo/contract/agent-catalog`) reads them. Static
+meta can't key on input: a field rename reads record lists again as a config change does, and a
+field delete leaves record lists alone (an open grid may still filter by the field until the
+schema read again drops it, and its list read before that would be refused).
 
-- **what to refresh**: partial-match keys (`orpc.records.get.key()`, or one entity's reads,
-  `orpc.dataSources.get.key({ input: { dataSource } })`), refetched where a page shows them or
-  only marked stale (a deleted field's record lists: an open grid's list may still filter by it
-  until the refetched schema drops it). Record writes refresh the reads that show records and
-  the activity feed (`records.activity`, the home page's own read), not the workspace summary;
-  deleting an object or a data source refreshes the feed too (their records' events leave it).
-  A schema change refreshes the record page's layout (`layouts.get`: its options name fields),
-  and turning a plugin on or off refreshes `layouts.get` and `objects.get`.
-  An entry reads the write's input: a field renamed (its label or description alone) refreshes
-  its object's schema and the related records that carry their fields, not the record lists,
-  which a change of its config or visibility refreshes.
-- **what it retired**: a deleted entity's reads (an object's record layout among them), and a
-  cached "not found" of the slug a create took. Their requests are cancelled; a read no page shows is removed, and one a page still shows
-  while it leaves is marked stale without a refetch; the families refreshed with them leave them
-  out.
-- **cache writes instead of a refetch**: a view's save writes the saved view into the cached
-  `objects.get` (the grid saves its view as it is edited), and a layout save writes the layout it
-  got back into that target's `layouts.get` and refreshes its history.
-- **what to refresh when refused** because what the caller read changed under it (CONFLICT,
-  NOT_FOUND, FORBIDDEN, or a field order whose fields changed): a team change re-reads the team
-  and the viewer's role, so the page stops offering what they can't do; a layout save re-reads
-  that surface's layout and history; a reorder re-reads its list.
+The query client's MutationCache (`orpc/query-client.ts`) applies them once for every mutation,
+found by the mutation key oRPC sets (`[["records", "update"], { type: "mutation" }]`), when it
+settles, failed or not: a refusal (CONFLICT, NOT_FOUND, FORBIDDEN, a list changed) says the
+caller's reads are out of date, and reading them again makes the page stop offering what fails.
+Targets become partial-match keys (`orpc.records.key()`, `orpc.records.get.key()`): what a page
+shows is refetched, the rest marked stale. TanStack Query awaits the cache's `onSettled`, after the
+mutation's own `onSuccess` (close a dialog, navigate): the mutation stays pending until its reads
+land, so a control showing the value asked for, or a form compared with what's stored, never flicks
+back. A write that left the workspace reads nothing of it again. Writes of one procedure that
+overlap refresh once, after the last call of them answers (a read between them would show the
+older values); a mutation queued behind another in a scope (the layout editor's) waits for that
+one's reads. Every failure is a toast unless the mutation shows it itself
+(`meta: { errorToast: false }`).
 
-The query client's MutationCache (`orpc/query-client.ts`) applies it once for every mutation,
-found by the mutation key oRPC sets (`[["records", "update"], { type: "mutation" }]`), after the
-mutation's own `onSuccess`/`onError`. Its refetches start then but don't hold the mutation up: it
-resolves once the server answered, so a dialog closes at once and the page's reads catch up
-behind it. A mutation whose page goes on with what the write changed (a control showing the value
-asked for until the page has it, a form compared with what's stored, a list it then picks from)
-returns `readsRefreshed(client, keys)` from its own `onSettled`, which joins those refetches and
-keeps it pending until they land. Writes of one procedure that overlap refresh
-once, after the last settles (a refetch between them would show the older values); a write whose
-outcome is unknown (`OUTCOME_UNKNOWN`) refreshes as if it landed. The cache also shows every
-failure as a toast unless the mutation shows it itself (`meta: { errorToast: false }`), and a
-write's `warning`. A mutation's own options add only what is its own: navigation after a create,
-its success toast, an optimistic row; a grid that wrote its answer into its rows (in its own
-`onSuccess`, which runs first) lists them in `meta.updated`, which keeps them in place (marked
-stale, not refetched) unless a write that overlapped them failed with its outcome unknown or was
-refused. A board's move does the same, listing its loaded columns. The copilot applies the same
-table when a tool call finishes (`applyAgentCalls`, `orpc/agent-calls.ts`, which
-`plugins/copilot/src/copilot-writes.ts` reaches through the host), by the tool's procedure and
-its input; without the procedure's answer (the tool's is its presentation), the cache writes fall
-back to refreshing: a layout change refreshes `layouts.get`.
-The page beside the copilot stays where it is, so a read of what a call deleted that the page
-still shows is read again (the record page then says "Not found") rather than kept stale.
+A mutation's own options add only what is its own: navigation after a create, its success toast,
+an optimistic row, and dropping the reads of what it deleted that its page still shows (the record
+page removes the record's reads in its `onSuccess`, before the delete invalidates the rest). A grid
+that wrote its answer into its rows lists them in `meta.updated`: they are marked stale, not
+refetched, unless an overlapping write of them failed. A board's move does the same with its loaded
+columns.
 
-A write sent outlives the page that made it: the link sends every call the contract declares
-`kind: "write"` with `keepalive` (`orpc/keepalive-writes.ts`), so a reload or a closed tab just
-after the request left doesn't take it along. The bodies of a page's unfinished keepalive fetches
-may total 64 KiB, one counting until its whole answer is in, and past that the browser refuses
-with the TypeError of a failed network, which can't be retried: the write may have landed. So the
-link keeps the same count, and a call that wouldn't fit goes without `keepalive`: it works, but
-leaving the page before its request is done can cost it. That counts for all writes in flight
-together: a small one sent beside a large one can be the one that goes without.
-
-`keepalive` only keeps a request that exists, and a view's changes wait: out a quiet period, then
-for their turn, one save at a time (`view-draft.ts`). Leaving the view inside the app ends the quiet
-period and keeps the turns. When the page may be going (`onPageExit`: it is hidden, the last a phone
-is sure to report, or `pagehide`, for a browser that unloads it without that), no turn is sure to
-come: the draft sends what hasn't left at once, past any save still unanswered, and what was queued
-stays back. It listens for as long as it holds anything, past the view's own life. A value still in
-a debounce (a filter's typed text, `useDebouncedCallback`) reaches the draft first, on a page exit
-only.
-
-Nothing cancels a save once it left: it has `keepalive`, and the page may not even be gone, only
-hidden or in the back/forward cache. So a draft's saves can land in any order, and a page that went
-can't send one again. The server keeps their order: each save names its draft and its turn
-(`views.update`'s `saveTurn`), the view stores the newest turn it took, and a save arriving after a
-later turn of its draft stores nothing and answers the view as it stands. A save that passes others
-names every part the view may store differently however they ended (`nextViewSave`), so it stands
-for them whichever landed, and nothing has to follow it. Answers can come out of order too: the
-cached read keeps the later turn (`withView`), as does the draft. A write without a turn (a rename,
-a type switch, an agent's) goes as it comes, and leaves the view's turn as it was.
-
-What can still be lost:
-
-- A save that doesn't fit the quota goes without `keepalive`, so it can die with the page, and the
-  change it carried with it. So can any other write over the quota that hasn't finished when the
-  page goes.
-- A newer save, where two drafts overlap. Turns order one draft's saves, and the view keeps the
-  newest turn of the last draft that saved. Opening a view again makes a new draft (a view tab, a
-  type switch, a reload): a save of the old draft still on its way can land after the new draft's,
-  and a page exit sends the old draft again. Two tabs on one view are two drafts as well.
-- A value still in a debounce when its input goes inside the app: a filter's typed text, with its
-  menu closed or its view left within the 300 ms, doesn't reach the draft. Unmounting doesn't call
-  it on: that is also how a row removed or an operator changed goes, and the value would put the
-  old row back.
-- Text in an inline field that still has the focus (a record's Name): it commits on blur, and a page
-  going doesn't blur it.
-- A write that needs an earlier answer can't leave without it: the values of a paste into rows it
-  had to add (the rows' ids), and a view's type switch behind its pending saves (they name the old
-  type's options, which the server would apply to the new type).
-- A browser that fires neither event (it crashes, the process is killed) takes the draft with it.
-
-A page reloaded under a write can read before it lands, and shows the value it replaced until its
-next read. A save sent on leaving loses that race, every time in Chromium: `pagehide` comes with
-the next page's answer, so the reload's own request left first.
+The copilot applies the same declarations when a tool call finishes (`applyAgentCalls`,
+`orpc/agent-calls.ts`, through the host), by the tool's procedure; one that left the workspace opens
+the app's entry. The page beside it stays where it is, so a read of what a call deleted that the
+page still shows is read again (the record page then says "Not found").
 
 ## Not in v1
 

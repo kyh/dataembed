@@ -427,14 +427,11 @@ an MCP client's workspace picker and consent) and the signed-in app (`(app)`) ar
 - **Customer databases.** No DDL against them, ever; read-only by default; every identifier comes
   from our metadata and every value is a bound parameter (`datasource/postgres/compile*.ts`).
 - **Mutations go through oRPC or the better-auth client — never Next Server Actions.** What each
-  write does to cached reads is one table, `apps/web/src/orpc/mutation-effects.ts` (an entry per
-  write procedure, required by TypeScript: the partial-match `orpc.<ns>.<proc>.key()`s it
-  refreshes, the reads it retires, its cache writes, its refresh after a refusal), applied by the
-  query client's MutationCache (`query-client.ts`) with the default error toast and write
-  warning, and by the copilot when a tool call finishes. A new write procedure gets its entry; a
-  mutation's own options add only what is its own, never `invalidateQueries`. Nothing refreshes
-  everything. A mutation resolves once the server answered, its refetches running behind it; one
-  whose page needs them first returns `readsRefreshed(client, keys)` from its own `onSettled`.
+  write changes is declared on its procedure in the contract (`invalidates` in its access meta: a
+  namespace or a read procedure; a write without it doesn't compile), applied by the query
+  client's MutationCache (`query-client.ts`) with the default error toast, and by the copilot when
+  a tool call finishes. A mutation stays pending until those reads land; its own options add only
+  what is its own, never `invalidateQueries`. Nothing refreshes everything.
 - **Auth gating is per-page, on purpose.** Every page of a workspace calls
   `requireMember(workspace, path)` itself (behind `<Suspense>`: signed out it sends the viewer to
   sign in, and a workspace they aren't a member of is not found), and returns the procedures in

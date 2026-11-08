@@ -77,25 +77,21 @@ copilot's tools, the MCP route) imports `@repo/service`.
 ### Mutation path
 
 Mutations go through oRPC or the better-auth client — never Next Server Actions. What a write
-does to the cached reads lives in one table, `apps/web/src/orpc/mutation-effects.ts`: for every
-write procedure of the contract (TypeScript requires an entry; `READ_PROCEDURES` lists the rest,
-and its test holds both to the access meta) the reads it invalidates, the reads of what it ended
-that it retires, the cache writes that stand in for a refetch, and what it refreshes when refused
-(CONFLICT, NOT_FOUND, FORBIDDEN). The query client's MutationCache applies it once, for every
-mutation, by the mutation key oRPC sets (`query-client.ts`), along with the defaults: an error
-toast (`meta: { errorToast: false }` when the caller shows the failure itself) and a write's
-`warning`. The copilot applies the same table when a tool call finishes
-(`plugins/copilot/src/copilot-writes.ts`, through the host's `applyAgentCalls`).
-The refetches don't hold the mutation up: it resolves once the server answered (a dialog closes
-at once). A mutation whose page needs the changed reads first (a control showing the value asked
-for, a form compared with what's stored) returns `readsRefreshed(client, keys)` from its own
-`onSettled`, which joins the effects' refetches and keeps it pending until they land. So a
-mutation's own options declare only what is its own (navigation after a create, its toast, an
-optimistic row, the reads it waits for) and never call `invalidateQueries`; only a refresh that
-no write causes (a run's progress, a copilot turn) is made where it happens. Keys are always the
-partial-match `.key()` (a family, or one entity's reads: `.key({ input: { dataSource } })`), never
-`queryKey({ input })` and never everything. Every write is a mutation
-(`orpc.<ns>.<proc>.mutationOptions()`): a raw `.call()` would bypass the table.
+changes is declared in the contract, on its procedure's access meta: `invalidates` names the reads
+it may change, as a namespace (`"records"`) or a read procedure (`"objects.get"`; `access.test.ts`
+holds it to one), and `leavesWorkspace` marks a write that takes the person out of the workspace. A
+write without `invalidates` doesn't compile. The query client's MutationCache (`query-client.ts`)
+applies them once, for every mutation, by the mutation key oRPC sets, when it settles, failed or
+not (a refusal means the caller's reads are out of date), and returns the refetches' promise: the
+mutation's own `onSuccess` runs first, and the mutation stays pending until its reads land. Agent
+writes go through the same declarations (`applyAgentCalls`, `orpc/agent-calls.ts`, by procedure
+path). A failure is an error toast unless the mutation shows it itself
+(`meta: { errorToast: false }`). So a mutation's own options declare only what is its own
+(navigation, its toast, an optimistic row with `meta.updated`, dropping a deleted entity's reads
+its page still shows) and never call `invalidateQueries`; only a refresh that no write causes is
+made where it happens. Keys are always the partial-match `.key()` (a family, or one entity's
+reads: `.key({ input: { dataSource } })`), never `queryKey({ input })` and never everything. Every
+write is a mutation (`orpc.<ns>.<proc>.mutationOptions()`): a raw `.call()` would bypass the cache.
 
 ## Commands
 
