@@ -37,11 +37,11 @@ export const mcpServersJson = (origin: string, token: string) =>
     2,
   );
 
-/** A first API call: list a few companies. */
-export const curlExample = (origin: string, token: string) =>
+/** A first API call: list a few companies of the workspace (by slug) the key belongs to. */
+export const curlExample = (origin: string, token: string, workspace: string) =>
   [
     `curl -X POST ${apiBaseUrl(origin)}/records/list \\`,
     `  -H "Authorization: Bearer ${token}" \\`,
     `  -H "Content-Type: application/json" \\`,
-    `  -d '{"object":"companies","limit":5}'`,
+    `  -d '{"workspace":"${workspace}","object":"companies","limit":5}'`,
   ].join("\n");

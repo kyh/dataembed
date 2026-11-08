@@ -33,9 +33,11 @@ describe("connection snippets", () => {
     });
   });
 
-  test("call the OpenAPI surface under /api/v1 with a JSON POST", () => {
-    const curl = curlExample(ORIGIN, TOKEN);
+  test("call the OpenAPI surface under /api/v1 with a JSON POST that names the workspace", () => {
+    const curl = curlExample(ORIGIN, TOKEN, "acme");
     assert.match(curl, /^curl -X POST https:\/\/crm\.example\.com\/api\/v1\/records\/list/u);
     assert.match(curl, /Authorization: Bearer de_abc123/u);
+    const body = /-d '(?<json>.+)'$/u.exec(curl)?.groups?.json;
+    assert.deepEqual(JSON.parse(body ?? ""), { limit: 5, object: "companies", workspace: "acme" });
   });
 });
