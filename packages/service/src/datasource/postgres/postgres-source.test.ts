@@ -317,6 +317,19 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       assert.equal(result.readOnly, false);
     });
 
+    test("under schema_write, checks CREATE on the schemas", async () => {
+      const schemaWrite = sourceFor({ accessMode: "schema_write" });
+      const codesOf = async (schemas: string[]) => {
+        const result = await schemaWrite.reader.test(schemas);
+        assert.ok(result.ok, JSON.stringify(result));
+        return result.warnings.map((warning) => warning.code);
+      };
+      const granted = await codesOf([schema]);
+      assert.ok(!granted.includes("no_schema_privilege"), granted.join(", "));
+      const missing = await codesOf([`missing_${randomBytes(4).toString("hex")}`]);
+      assert.ok(missing.includes("no_schema_privilege"), missing.join(", "));
+    });
+
     test("normalizes failures", async () => {
       const cases: [Partial<ExternalConnection>, string][] = [
         [{ password: () => "definitely-wrong" }, "auth"],
