@@ -317,11 +317,17 @@ const buildSchema = async (owner: Agent, other: Agent): Promise<MadeSchema> => {
     object,
     view: "Won projects",
   });
-  const after = presentedObjectOf.parse(await callOk(owner, "objects_get", { object }));
-  const config = JSON.stringify(after.views.find((candidate) => candidate.id === view.id)?.config);
+  const configSeenBy = async (agent: Agent) => {
+    const read = presentedObjectOf.parse(await callOk(agent, "objects_get", { object }));
+    return JSON.stringify(read.views.find((candidate) => candidate.id === view.id)?.config);
+  };
+  const config = await configSeenBy(owner);
   assert.match(config, /"join":"or"/u, "the view's filter join changed");
   assert.match(config, /"stage"/u, "its condition stayed");
   assert.match(config, /"name"/u, "and so did its columns");
+  assert.doesNotMatch(await configSeenBy(other), /"join":"or"/u, "for its person only");
+  await callOk(owner, "views_save_for_everyone", { object, promote: true, view: "Won projects" });
+  assert.match(await configSeenBy(other), /"join":"or"/u, "saved for everyone, everyone has it");
   const board = await arrangeViews(owner, other, object);
   return { board, object, view: "Won projects" };
 };
