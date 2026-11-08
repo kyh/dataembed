@@ -5,6 +5,7 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 
 import type { LayoutTarget } from "@repo/contract/layout/layout-schema";
 import { formatCount, pluralNoun } from "@repo/contract/text";
+import { useMayCall } from "@repo/plugin-sdk/app";
 import { PageHeader } from "@/components/app/page-header";
 import { useSetPageContext } from "@/components/app/page-context";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -17,6 +18,7 @@ import {
 } from "@/components/layout/layout-editor";
 import { panelOptionsParser } from "@/components/layout/panel-options";
 import { Slot, shownSectionIds } from "@/components/layout/slot";
+import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { orpc } from "@/orpc/client";
 
 const HOME: LayoutTarget = { surface: "home" };
@@ -59,6 +61,8 @@ export const HomeView = () => {
   const editor = useLayoutEditor(HOME, parseOptions);
   useSetPageContext({ page: "home", sections: shownSectionIds(editor.layout) });
   const { dataSourceCount, objectCount, workspace } = summary.data;
+  // Those who may connect one are sent to the connect page instead (the page's gate).
+  const mayConnect = useMayCall(["dataSources", "create"]);
 
   return (
     <LayoutEditorProvider editor={editor}>
@@ -79,6 +83,11 @@ export const HomeView = () => {
             {formatCount(objectCount)} {pluralNoun(objectCount, "object")} across{" "}
             {formatCount(dataSourceCount)} {pluralNoun(dataSourceCount, "data source")}
           </p>
+          {dataSourceCount === 0 && !mayConnect ? (
+            <AdminOnlyNote className="mt-3">
+              No data here yet. Ask an owner or admin to connect a database or the sample.
+            </AdminOnlyNote>
+          ) : null}
         </div>
         <Slot slot="home.main" context={{}} />
       </div>

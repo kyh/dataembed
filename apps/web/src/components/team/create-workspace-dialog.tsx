@@ -1,6 +1,5 @@
 "use client";
 
-import { useId, useState } from "react";
 import { Button } from "@repo/ui/components/button";
 import {
   Dialog,
@@ -10,13 +9,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@repo/ui/components/dialog";
-import { Field, FieldError, FieldGroup, FieldLabel } from "@repo/ui/components/field";
-import { Input } from "@repo/ui/components/input";
+import { FieldError, FieldGroup } from "@repo/ui/components/field";
+import { useAppForm } from "@repo/ui/lib/form";
 
-import { collapseDisplayText, workspaceNameProblem } from "@repo/contract/workspace/display-name";
+import { collapseDisplayText } from "@repo/contract/workspace/display-name";
 
 import { useCreateWorkspace } from "./use-workspace-mutations";
-import { WORKSPACE_NAME_TOO_LONG } from "./workspace-name";
+import { typedWorkspaceName } from "./workspace-name";
 
 interface CreateWorkspaceDialogProps {
   onOpenChange: (open: boolean) => void;
@@ -25,11 +24,16 @@ interface CreateWorkspaceDialogProps {
 
 /** Name a new workspace; it opens once created, with People, Companies and Deals to start. */
 export const CreateWorkspaceDialog = ({ onOpenChange, open }: CreateWorkspaceDialogProps) => {
-  const nameId = useId();
-  const [name, setName] = useState("");
   const create = useCreateWorkspace();
   // Stays busy after success: the new workspace is opening.
   const busy = create.isPending || create.isSuccess;
+  const form = useAppForm({
+    defaultValues: { name: "" },
+    // Saved as the server stores it: whitespace runs collapsed, ends trimmed.
+    onSubmit: ({ value }) => {
+      create.mutate({ name: collapseDisplayText(value.name) });
+    },
+  });
 
   const close = (next: boolean) => {
     if (busy) {
@@ -37,14 +41,10 @@ export const CreateWorkspaceDialog = ({ onOpenChange, open }: CreateWorkspaceDia
     }
     onOpenChange(next);
     if (!next) {
-      setName("");
+      form.reset();
       create.reset();
     }
   };
-
-  // Saved as the server stores it: whitespace runs collapsed, ends trimmed.
-  const normalized = collapseDisplayText(name);
-  const problem = workspaceNameProblem(normalized);
 
   return (
     <Dialog open={open} onOpenChange={close}>
@@ -53,9 +53,7 @@ export const CreateWorkspaceDialog = ({ onOpenChange, open }: CreateWorkspaceDia
           className="grid min-w-0 gap-6"
           onSubmit={(event) => {
             event.preventDefault();
-            if (problem === null) {
-              create.mutate({ name: normalized });
-            }
+            void form.handleSubmit();
           }}
         >
           <DialogHeader>
@@ -66,28 +64,24 @@ export const CreateWorkspaceDialog = ({ onOpenChange, open }: CreateWorkspaceDia
             </DialogDescription>
           </DialogHeader>
           <FieldGroup>
-            <Field data-invalid={problem === "too-long"}>
-              <FieldLabel htmlFor={nameId}>Name</FieldLabel>
-              <Input
-                id={nameId}
-                value={name}
-                required
-                aria-invalid={problem === "too-long"}
-                placeholder="Acme"
-                autoComplete="off"
-                onChange={(event) => setName(event.target.value)}
-              />
-              {problem === "too-long" ? <FieldError>{WORKSPACE_NAME_TOO_LONG}</FieldError> : null}
-            </Field>
+            <form.AppField name="name" validators={{ onChange: typedWorkspaceName }}>
+              {(field) => (
+                <field.TextField label="Name" required placeholder="Acme" autoComplete="off" />
+              )}
+            </form.AppField>
             {create.error ? <FieldError>{create.error.message}</FieldError> : null}
           </FieldGroup>
           <DialogFooter>
             <Button type="button" variant="ghost" disabled={busy} onClick={() => close(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={problem !== null} loading={busy}>
-              Create workspace
-            </Button>
+            <form.Subscribe selector={(state) => state.canSubmit && !state.isDefaultValue}>
+              {(canCreate) => (
+                <Button type="submit" disabled={!canCreate} loading={busy}>
+                  Create workspace
+                </Button>
+              )}
+            </form.Subscribe>
           </DialogFooter>
         </form>
       </DialogContent>

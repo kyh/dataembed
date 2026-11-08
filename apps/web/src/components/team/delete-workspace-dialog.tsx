@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useStore } from "@tanstack/react-form";
 import { Button } from "@repo/ui/components/button";
 import {
   Dialog,
@@ -10,11 +10,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@repo/ui/components/dialog";
-import { Field, FieldError, FieldGroup, FieldLabel } from "@repo/ui/components/field";
-import { Input } from "@repo/ui/components/input";
+import { FieldError, FieldGroup } from "@repo/ui/components/field";
+import { useAppForm } from "@repo/ui/lib/form";
 
 import { confirmsWorkspaceName } from "@repo/contract/workspace/display-name";
 import type { Workspace } from "@repo/contract/workspace/workspace-schema";
+import { deleteWorkspaceInput } from "@repo/contract/workspace/workspace-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 
 import type { HeadingRef } from "./use-focus-heading-when-controls-go";
@@ -44,12 +45,19 @@ export const DeleteWorkspaceDialog = ({
   workspace,
 }: DeleteWorkspaceDialogProps) => {
   const slug = useWorkspaceSlug();
-  const confirmId = useId();
-  const [typed, setTyped] = useState("");
   const remove = useDeleteWorkspace(headingRef);
   // Stays busy after success: another workspace is opening.
   const busy = remove.isPending || remove.isSuccess;
-  const confirmed = confirmsWorkspaceName(typed, workspace.name);
+  const form = useAppForm({
+    defaultValues: { confirmName: "" },
+    onSubmit: ({ value }) => {
+      remove.mutate({ confirmName: value.confirmName, workspace: slug });
+    },
+    validators: { onSubmit: deleteWorkspaceInput },
+  });
+  const confirmed = useStore(form.store, (state) =>
+    confirmsWorkspaceName(state.values.confirmName, workspace.name),
+  );
 
   const close = (next: boolean) => {
     if (busy) {
@@ -57,7 +65,7 @@ export const DeleteWorkspaceDialog = ({
     }
     onOpenChange(next);
     if (!next) {
-      setTyped("");
+      form.reset();
       remove.reset();
     }
   };
@@ -70,9 +78,7 @@ export const DeleteWorkspaceDialog = ({
           className="grid min-w-0 gap-6 *:min-w-0"
           onSubmit={(event) => {
             event.preventDefault();
-            if (confirmed) {
-              remove.mutate({ confirmName: typed, workspace: slug });
-            }
+            void form.handleSubmit();
           }}
         >
           <DialogHeader>
@@ -86,20 +92,21 @@ export const DeleteWorkspaceDialog = ({
             </DialogDescription>
           </DialogHeader>
           <FieldGroup>
-            <Field>
-              {/* A block, not the label's usual flex row, so the name wraps within the sentence. */}
-              <FieldLabel htmlFor={confirmId} className="block [overflow-wrap:anywhere]">
-                Type <span className="font-semibold">{workspace.name}</span> to confirm
-              </FieldLabel>
-              <Input
-                id={confirmId}
-                value={typed}
-                required
-                autoComplete="off"
-                spellCheck={false}
-                onChange={(event) => setTyped(event.target.value)}
-              />
-            </Field>
+            <form.AppField name="confirmName">
+              {(field) => (
+                <field.TextField
+                  label={
+                    <>
+                      Type <span className="font-semibold">{workspace.name}</span> to confirm
+                    </>
+                  }
+                  labelClassName="block [overflow-wrap:anywhere]"
+                  required
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              )}
+            </form.AppField>
             {remove.error ? <FieldError>{remove.error.message}</FieldError> : null}
           </FieldGroup>
           <DialogFooter>

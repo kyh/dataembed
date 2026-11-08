@@ -1,5 +1,6 @@
 "use client";
 
+import { createContext, use } from "react";
 import type { ReactNode } from "react";
 import { RotateCcwIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
@@ -14,8 +15,10 @@ import { DataGridSortMenu } from "@repo/datagrid/components/data-grid/data-grid-
 import { JustMeChip } from "@/components/layout/customized-chip";
 import { PluginSetupNotice } from "@/components/plugins/plugin-setup-notice";
 
+import { ActiveJobs } from "./active-jobs";
 import { SearchBox } from "./search-box";
 import type { ViewCustomization } from "./use-view-customization";
+import { useViewFrame } from "./view-frame";
 
 export interface ViewToolbarProps {
   children?: ReactNode;
@@ -51,14 +54,33 @@ export const YoursMarker = ({ onReset, part }: { onReset: () => void; part: stri
   </Tooltip>
 );
 
+/** The customization of the view whose toolbar a view type's controls render in. */
+const CustomizationContext = createContext<ViewCustomization | null>(null);
+
+/**
+ * `YoursMarker` for a control a view type adds to the toolbar (its `children`): shown while the
+ * part at `path` (a layer path, e.g. `rowHeight`) is the viewer's own.
+ */
+export const YoursPart = ({ part, path }: { part: string; path: string }) => {
+  const customization = use(CustomizationContext);
+  if (!customization?.mine.includes(path)) {
+    return null;
+  }
+  return <YoursMarker part={part} onReset={() => customization.reset([path])} />;
+};
+
+/** The jobs at work on the page's object. */
+const ObjectJobs = () => <ActiveJobs object={useViewFrame().props.object.id} />;
+
 /**
  * The row under a view's header: search, filter and sort (every view type's), each marked
- * "Yours" while the viewer's own, then what the view type adds (`children`), the plugins that need
- * setting up, and the Just-me chip while the viewer changed the view for themselves.
+ * "Yours" while the viewer's own, then what the view type adds (`children`, which mark theirs
+ * with `YoursPart`), the jobs at work on the object, the plugins that need setting up, and the
+ * Just-me chip while the viewer changed the view for themselves.
  */
 export const ViewToolbar = ({
   children,
-  customization: { mine, reset, saveForEveryone },
+  customization,
   filter,
   filterFields,
   onFilterChange,
@@ -69,21 +91,25 @@ export const ViewToolbar = ({
   setupPlugins,
   sortFields,
   sorts,
-}: ViewToolbarProps) => (
-  <div className="flex shrink-0 flex-wrap items-center gap-1.5 px-4 py-2">
-    <SearchBox key={searchResetKey} placeholder={searchPlaceholder} onChange={onSearch} />
-    <DataGridFilterMenu fields={filterFields} value={filter} onChange={onFilterChange} />
-    {mine.includes("filter") ? (
-      <YoursMarker part="filter" onReset={() => reset(["filter"])} />
-    ) : null}
-    <DataGridSortMenu fields={sortFields} value={sorts} onChange={onSortsChange} />
-    {mine.includes("sorts") ? <YoursMarker part="sort" onReset={() => reset(["sorts"])} /> : null}
-    {children}
-    <div className="ms-auto flex items-center gap-2">
-      <PluginSetupNotice plugins={setupPlugins} />
-      {mine.length > 0 ? (
-        <JustMeChip onReset={() => reset()} onSaveForEveryone={saveForEveryone} />
+}: ViewToolbarProps) => {
+  const { mine, reset, saveForEveryone } = customization;
+  return (
+    <div className="flex shrink-0 flex-wrap items-center gap-1.5 px-4 py-2">
+      <SearchBox key={searchResetKey} placeholder={searchPlaceholder} onChange={onSearch} />
+      <DataGridFilterMenu fields={filterFields} value={filter} onChange={onFilterChange} />
+      {mine.includes("filter") ? (
+        <YoursMarker part="filter" onReset={() => reset(["filter"])} />
       ) : null}
+      <DataGridSortMenu fields={sortFields} value={sorts} onChange={onSortsChange} />
+      {mine.includes("sorts") ? <YoursMarker part="sort" onReset={() => reset(["sorts"])} /> : null}
+      <CustomizationContext value={customization}>{children}</CustomizationContext>
+      <div className="ms-auto flex items-center gap-2">
+        <ObjectJobs />
+        <PluginSetupNotice plugins={setupPlugins} />
+        {mine.length > 0 ? (
+          <JustMeChip onReset={() => reset()} onSaveForEveryone={saveForEveryone} />
+        ) : null}
+      </div>
     </div>
-  </div>
-);
+  );
+};

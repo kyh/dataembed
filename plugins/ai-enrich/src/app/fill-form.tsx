@@ -1,7 +1,6 @@
 "use client";
 
 import { useId, useState } from "react";
-import type { FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
@@ -21,6 +20,7 @@ import {
   SelectValue,
 } from "@repo/ui/components/select";
 import { Textarea } from "@repo/ui/components/textarea";
+import { useAppForm } from "@repo/ui/lib/form";
 
 const fillable = (attribute: Attribute) => attribute.writable.update && !attribute.isHidden;
 
@@ -140,64 +140,83 @@ export const FillForm = ({
   const saving = useMutation(orpc.attributes.update.mutationOptions());
 
   const forColumn = action.target === "attribute";
-  const [draft, setDraft] = useState<string | null>(null);
-  const [onlyEmpty, setOnlyEmpty] = useState(true);
-
   const saved = attribute?.config.ai?.prompt ?? "";
-  const prompt = (draft ?? saved).trim();
   const busy = submitting || saving.isPending;
   const plural = (object?.labelPlural ?? "records").toLowerCase();
 
-  const start = (field: Attribute) =>
-    onSubmit(forColumn ? { onlyEmpty, prompt } : { attribute: field.id, prompt });
-
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (attribute === null || prompt === "" || busy) {
-      return;
-    }
-    if (!mayEditFields || prompt === saved) {
-      start(attribute);
-      return;
-    }
-    saving.mutate(
-      {
-        attribute: attribute.id,
-        config: { ai: { prompt } },
-        object: attribute.objectId,
-        workspace: slug,
-      },
-      { onSuccess: () => start(attribute) },
-    );
-  };
+  // The prompt follows the chosen field's saved one until it is edited.
+  const form = useAppForm({
+    defaultValues: { onlyEmpty: true, prompt: saved },
+    onSubmit: ({ value }) => {
+      const prompt = value.prompt.trim();
+      if (attribute === null || prompt === "" || busy) {
+        return;
+      }
+      const start = () =>
+        onSubmit(
+          forColumn ? { onlyEmpty: value.onlyEmpty, prompt } : { attribute: attribute.id, prompt },
+        );
+      if (!mayEditFields || prompt === saved) {
+        start();
+        return;
+      }
+      saving.mutate(
+        {
+          attribute: attribute.id,
+          config: { ai: { prompt } },
+          object: attribute.objectId,
+          workspace: slug,
+        },
+        { onSuccess: start },
+      );
+    },
+  });
 
   return (
-    <form className="flex flex-col gap-5" onSubmit={handleSubmit}>
+    <form
+      className="flex flex-col gap-5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
+    >
       {forColumn ? null : (
         <FieldPicker attributes={attributes} chosen={attribute} disabled={busy} onChoose={choose} />
       )}
-      <PromptField
-        disabled={busy}
-        fieldLabel={attribute?.label ?? "it"}
-        saves={mayEditFields}
-        value={draft ?? saved}
-        onChange={setDraft}
-      />
+      <form.Field name="prompt">
+        {(field) => (
+          <PromptField
+            disabled={busy}
+            fieldLabel={attribute?.label ?? "it"}
+            saves={mayEditFields}
+            value={field.state.value}
+            onChange={field.handleChange}
+          />
+        )}
+      </form.Field>
       {forColumn ? (
-        <OnlyEmptyField
-          checked={onlyEmpty}
-          disabled={busy}
-          plural={plural}
-          onChange={setOnlyEmpty}
-        />
+        <form.Field name="onlyEmpty">
+          {(field) => (
+            <OnlyEmptyField
+              checked={field.state.value}
+              disabled={busy}
+              plural={plural}
+              onChange={field.handleChange}
+            />
+          )}
+        </form.Field>
       ) : null}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>
           Cancel
         </Button>
-        <Button type="submit" disabled={attribute === null || prompt === "" || busy} loading={busy}>
-          Fill with AI
-        </Button>
+        <form.Subscribe selector={(state) => state.values.prompt.trim() !== ""}>
+          {(written) => (
+            <Button type="submit" disabled={attribute === null || !written || busy} loading={busy}>
+              Fill with AI
+            </Button>
+          )}
+        </form.Subscribe>
       </div>
     </form>
   );

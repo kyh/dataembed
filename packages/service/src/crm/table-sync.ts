@@ -17,13 +17,14 @@ import { humanize } from "@repo/contract/text";
 import { and, eq, isNull, lt, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject, dataSource } from "@repo/db/drizzle-schema";
+import { ORPCError } from "@orpc/server";
 
 import { scheduleBackground } from "../background";
 import { postgresTypeMap } from "../datasource/postgres/type-map";
 import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "../datasource/source";
 import type { DbExecutor, DbTransaction } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
-import { conflict, isUniqueViolation } from "./errors";
+import { conflict, isUniqueViolation, toClientError } from "./errors";
 import { loadAttributeRowsByObject, sameColumns } from "./metadata";
 import type { NewAttributeRow } from "./metadata-store";
 import { insertAttributeRows, insertObjectRow, objectNamesOf } from "./metadata-store";
@@ -577,6 +578,33 @@ export const syncDataSource = async (source: DataSourceRow): Promise<DataSourceS
   });
 };
 
+/** What a failed sync records as its source's last error: what went wrong, when that is safe to say. */
+const syncFailureMessage = (cause: unknown) => {
+  const failure = toClientError(cause);
+  return failure instanceof ORPCError
+    ? failure.message
+    : "Its tables couldn't be read. Sync it to try again.";
+};
+
+/**
+ * Syncs a source (`syncDataSource`) and records how it went on it, for its data-source page: a
+ * failure becomes its status and last error, then is thrown; a success clears a recorded one.
+ */
+export const syncRecorded = async (source: DataSourceRow): Promise<DataSourceSync> => {
+  const recordOnSource = (outcome: Pick<DataSourceRow, "lastError" | "status">) =>
+    db.update(dataSource).set(outcome).where(eq(dataSource.id, source.id));
+  try {
+    const sync = await syncDataSource(source);
+    if (source.status === "error") {
+      await recordOnSource({ lastError: null, status: "ok" });
+    }
+    return sync;
+  } catch (error) {
+    await recordOnSource({ lastError: syncFailureMessage(error), status: "error" });
+    throw error;
+  }
+};
+
 /**
  * Claims a source's next background sync: stamps it read now if it was last read before
  * `readBefore` (or never), in one conditional update, so of the requests that find it stale at
@@ -602,8 +630,8 @@ const claimSync = async (
 
 /**
  * Syncs a source after the response, unless it was read since `readBefore` (`claimSync`): what
- * reading its objects asks for when its tables may have changed. A failure is logged; the next
- * stale read tries again.
+ * reading its objects asks for when its tables may have changed. A failure is recorded on the
+ * source (`syncRecorded`) and logged; the next stale read tries again.
  */
 export const syncInBackground = (
   source: Pick<DataSourceRow, "id" | "organizationId">,
@@ -612,7 +640,7 @@ export const syncInBackground = (
   scheduleBackground(async () => {
     const claimed = await claimSync(source, readBefore);
     if (claimed) {
-      await syncDataSource(claimed);
+      await syncRecorded(claimed);
     }
   }, `sync data source ${source.id}`);
 };

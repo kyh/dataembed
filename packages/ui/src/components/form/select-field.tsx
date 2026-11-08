@@ -26,7 +26,10 @@ interface SelectFieldProps<Value extends string> {
   placeholder?: string;
   /** Shown under the select while it isn't showing an error. */
   description?: string;
+  disabled?: boolean;
   className?: string;
+  /** The select's width when it shouldn't fill the field, e.g. "w-40". */
+  triggerClassName?: string;
 }
 
 /**
@@ -38,7 +41,9 @@ export const SelectField = <Value extends string>({
   options,
   placeholder,
   description,
+  disabled,
   className,
+  triggerClassName,
 }: SelectFieldProps<Value>) => {
   const field = useFieldContext<Value>();
   const id = useId();
@@ -56,6 +61,7 @@ export const SelectField = <Value extends string>({
           items={options}
           name={field.name}
           value={field.state.value}
+          disabled={disabled}
           onValueChange={(next) => {
             const option = options.find((candidate) => candidate.value === next);
             if (option === undefined) {
@@ -67,7 +73,7 @@ export const SelectField = <Value extends string>({
         >
           <SelectTrigger
             id={id}
-            className="w-full"
+            className={cn("w-full", triggerClassName)}
             aria-describedby={isInvalid ? errorId : hintId}
             aria-invalid={isInvalid}
           >

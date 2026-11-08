@@ -1,13 +1,13 @@
 "use client";
 
-import { useId, useState } from "react";
-import type { FormEvent } from "react";
+import { useId } from "react";
 import { KeyRoundIcon } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
 import { FieldError } from "@repo/ui/components/field";
 import { toast } from "@repo/ui/components/sonner";
+import { useAppForm } from "@repo/ui/lib/form";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
@@ -33,8 +33,6 @@ export const RecordKeyForm = ({
 }) => {
   const workspace = useWorkspaceSlug();
   const id = useId();
-  // Column names, in the order they were picked (a composite key's order).
-  const [picked, setPicked] = useState<string[]>([]);
   // Its records can be opened now: every read of them is read again (its `invalidates`). The form shows a
   // failure (which check the data failed) next to its button, and stays busy until the page reads
   // the key, which takes the form away.
@@ -47,25 +45,23 @@ export const RecordKeyForm = ({
     }),
   );
   const columns = keyColumnsOf(attributes);
-
-  const toggle = (columnName: string, checked: boolean) => {
-    designate.reset();
-    setPicked((previous) =>
-      checked
-        ? [...previous.filter((name) => name !== columnName), columnName]
-        : previous.filter((name) => name !== columnName),
-    );
-  };
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    designate.mutate({ object: object.id, primaryKey: picked, workspace });
-  };
+  // Column names, in the order they were picked (a composite key's order).
+  const noKey: string[] = [];
+  const form = useAppForm({
+    defaultValues: { primaryKey: noKey },
+    onSubmit: ({ value }) => {
+      designate.mutate({ object: object.id, primaryKey: value.primaryKey, workspace });
+    },
+  });
 
   return (
     <form
       aria-labelledby={`${id}-title`}
       className="flex flex-col gap-3 rounded-lg border border-amber-500/40 p-4"
-      onSubmit={handleSubmit}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
     >
       <div>
         <h3 id={`${id}-title`} className="flex items-center gap-2 text-sm font-semibold">
@@ -79,42 +75,53 @@ export const RecordKeyForm = ({
           empty; dataembed checks the current data before saving.
         </p>
       </div>
-      <ul className="flex flex-col gap-1.5" aria-label="Key columns">
-        {columns.map((attribute) => {
-          const columnName = attribute.columnName ?? "";
-          const position = picked.indexOf(columnName);
-          const checkboxId = `${id}-${attribute.id}`;
+      <form.Field name="primaryKey">
+        {(field) => {
+          const picked = field.state.value;
+          const toggle = (columnName: string, checked: boolean) => {
+            designate.reset();
+            const others = picked.filter((name) => name !== columnName);
+            field.handleChange(checked ? [...others, columnName] : others);
+          };
           return (
-            <li key={attribute.id} className="flex items-center gap-2 text-sm">
-              <Checkbox
-                id={checkboxId}
-                checked={position !== -1}
-                onCheckedChange={(checked) => toggle(columnName, checked)}
-              />
-              <label htmlFor={checkboxId} className="flex min-w-0 items-center gap-2">
-                <span className="font-medium">{attribute.label}</span>
-                <span className="truncate font-mono text-xs text-muted-foreground">
-                  {columnName}
-                  {attribute.sourceType ? ` · ${attribute.sourceType}` : ""}
-                </span>
-                {position !== -1 && picked.length > 1 ? (
-                  <span className="text-xs text-muted-foreground">#{position + 1}</span>
-                ) : null}
-              </label>
-            </li>
+            <ul className="flex flex-col gap-1.5" aria-label="Key columns">
+              {columns.map((attribute) => {
+                const columnName = attribute.columnName ?? "";
+                const position = picked.indexOf(columnName);
+                const checkboxId = `${id}-${attribute.id}`;
+                return (
+                  <li key={attribute.id} className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      id={checkboxId}
+                      checked={position !== -1}
+                      onCheckedChange={(checked) => toggle(columnName, checked)}
+                    />
+                    <label htmlFor={checkboxId} className="flex min-w-0 items-center gap-2">
+                      <span className="font-medium">{attribute.label}</span>
+                      <span className="truncate font-mono text-xs text-muted-foreground">
+                        {columnName}
+                        {attribute.sourceType ? ` · ${attribute.sourceType}` : ""}
+                      </span>
+                      {position !== -1 && picked.length > 1 ? (
+                        <span className="text-xs text-muted-foreground">#{position + 1}</span>
+                      ) : null}
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
           );
-        })}
-      </ul>
+        }}
+      </form.Field>
       {designate.error ? <FieldError>{designate.error.message}</FieldError> : null}
       <div className="flex justify-end">
-        <Button
-          type="submit"
-          size="sm"
-          disabled={picked.length === 0}
-          loading={designate.isPending}
-        >
-          Save key
-        </Button>
+        <form.Subscribe selector={(state) => state.values.primaryKey.length > 0}>
+          {(picked) => (
+            <Button type="submit" size="sm" disabled={!picked} loading={designate.isPending}>
+              Save key
+            </Button>
+          )}
+        </form.Subscribe>
       </div>
     </form>
   );

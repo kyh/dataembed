@@ -7,7 +7,7 @@
  * Customer records are never stored here: they live in the data source's tables.
  */
 import type { ActivityPayload } from "@repo/contract/activity/activity-schema";
-import { ACTIVITY_KINDS } from "@repo/contract/activity/activity-schema";
+import { ACTIVITY_KINDS, CLEARED_ACTIVITY_KINDS } from "@repo/contract/activity/activity-schema";
 import { AGENT_SESSION_KINDS, AGENT_SESSION_STATUSES } from "@repo/contract/agent/agent-schema";
 import {
   APPROVAL_REQUESTER_KINDS,
@@ -30,6 +30,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   bigint,
   boolean,
+  check,
   foreignKey,
   index,
   integer,
@@ -358,6 +359,13 @@ export const activity = pgTable.withRLS(
     ),
     index("activity_user_idx").on(table.userId),
     index("activity_agent_session_idx").on(table.agentSessionId),
+    // The entries the 90-day prune has yet to clear, so its batches never rescan cleared ones.
+    // Inlined: drizzle-kit writes an index's predicate as is, without binding parameters.
+    index("activity_uncleared_idx")
+      .on(table.createdAt)
+      .where(
+        sql`${table.kind} in (${sql.raw(CLEARED_ACTIVITY_KINDS.map((kind) => `'${kind}'`).join(", "))}) and not (${table.payload} ? 'cleared')`,
+      ),
     uniqueIndex("activity_org_id_idx").on(table.organizationId, table.id),
     uniqueIndex("activity_reverts_idx")
       .on(table.revertsId)
@@ -550,5 +558,10 @@ export const waitlist = pgTable.withRLS(
   (table) => [
     uniqueIndex("waitlist_email_idx").on(sql`lower(${table.email})`),
     index("waitlist_approved_by_idx").on(table.approvedBy),
+    // Approved exactly when it says when: the list reads one and trusts the other.
+    check(
+      "waitlist_approved_at_check",
+      sql`(${table.status} = 'approved') = (${table.approvedAt} is not null)`,
+    ),
   ],
 );

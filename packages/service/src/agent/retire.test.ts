@@ -7,6 +7,7 @@ import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { organization, user } from "@repo/db/drizzle-schema-auth";
 
+import { getAuth } from "../auth/auth";
 import { deleteWorkspace, leaveWorkspace, removeMember } from "../crm/team";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
@@ -143,6 +144,18 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
     assert.ok(await isGone(leaving));
   });
 
+  test("closing an account retires the person's sessions", async () => {
+    const closingId = await memberNamed("Cal");
+    const closing = await jobOf(fixture.organizationId, closingId, "member");
+    const { internalAdapter } = await getAuth().$context;
+    await internalAdapter.deleteUser(closingId);
+    const refused = await authenticateAgentToken(closing.token);
+    assert.ok(!refused.ok, "their token is refused once the account is gone");
+    const tombstoned = await rowOf(closing.id);
+    assert.ok(tombstoned?.deletedAt, "tombstoned, for its platform half to be deleted");
+    assert.equal(tombstoned.userId, null);
+  });
+
   test("a deleted workspace's sessions are deleted on the platform before its rows go", async () => {
     const doomed = await createTestWorkspace("Dot");
     try {
@@ -181,6 +194,69 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
     } finally {
       await kept.remove();
     }
+  });
+
+  /**
+   * Starts a job in a new workspace that is deleted, its sessions retired and purged, while the
+   * start waits on the platform's `step`: the start fails, and what it made there is deleted.
+   */
+  const startRacingDelete = async (step: "createSession" | "createVault") => {
+    const doomed = await createTestWorkspace("Vic");
+    try {
+      const sessions: string[] = [];
+      const vaults: string[] = [];
+      const deleteDoomed = () => deleteWorkspace(doomed.workspace, "Vic's workspace", runtime);
+      const racing: AgentRuntime = {
+        ...runtime,
+        platform: {
+          ...fake,
+          createSession: async (input) => {
+            if (step === "createSession") {
+              await deleteDoomed();
+            }
+            const session = await fake.createSession(input);
+            sessions.push(session.id);
+            return session;
+          },
+          createVault: async (input) => {
+            if (step === "createVault") {
+              await deleteDoomed();
+            }
+            const vault = await fake.createVault(input);
+            vaults.push(vault.id);
+            return vault;
+          },
+        },
+      };
+      const owner = createWorkspaceContext({
+        actor: { id: doomed.userId, name: "Vic", type: "user" },
+        organizationId: doomed.organizationId,
+        role: "owner",
+        userId: doomed.userId,
+      });
+      await assert.rejects(
+        startJob(racing, owner, { kind: "import", task: "Find companies", title: "Import" }),
+        hasCode("CONFLICT"),
+      );
+      assert.equal(await workspaceExists(doomed.organizationId), false);
+      const [vaultId, ...moreVaults] = vaults;
+      assert.ok(vaultId !== undefined && moreVaults.length === 0, "one vault was made");
+      assert.throws(() => fake.credentials(vaultId), "its vault was deleted");
+      assert.equal(sessions.length, step === "createSession" ? 1 : 0);
+      for (const sessionId of sessions) {
+        assert.equal(await fake.getSession(sessionId), null, "its session was deleted");
+      }
+    } finally {
+      await doomed.remove();
+    }
+  };
+
+  test("a workspace deleted while a start makes its vault leaves no vault behind", async () => {
+    await startRacingDelete("createVault");
+  });
+
+  test("a workspace deleted while a start makes its session leaves no session or vault behind", async () => {
+    await startRacingDelete("createSession");
   });
 
   test("with AI off here a workspace is deleted all the same", async () => {

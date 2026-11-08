@@ -77,10 +77,9 @@ const ChoiceCard = ({
   </div>
 );
 
-/** Uses the sample, or opens it when the workspace has it; says why when it can't. */
-const SampleAction = ({ available, sample }: { available: boolean; sample: DataSource | null }) => {
+/** Gives the workspace the sample, then opens it at its first object; off for who may not. */
+export const UseSampleButton = ({ size }: Pick<React.ComponentProps<typeof Button>, "size">) => {
   const workspace = useWorkspaceSlug();
-  const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: { workspace } }));
   const mayUse = useMayCall(["dataSources", "createSample"]);
   const open = useOpenConnectedSource();
   // Pending until the sample's first object is open.
@@ -89,6 +88,23 @@ const SampleAction = ({ available, sample }: { available: boolean; sample: DataS
       onSuccess: ({ dataSource }) => open(dataSource),
     }),
   );
+  return (
+    <Button
+      variant="outline"
+      size={size}
+      disabled={!mayUse}
+      loading={create.isPending}
+      onClick={() => create.mutate({ workspace })}
+    >
+      Use the sample
+    </Button>
+  );
+};
+
+/** Uses the sample, or opens it when the workspace has it; says why when it can't. */
+const SampleAction = ({ available, sample }: { available: boolean; sample: DataSource | null }) => {
+  const workspace = useWorkspaceSlug();
+  const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: { workspace } }));
   if (sample) {
     return (
       <Link
@@ -102,16 +118,7 @@ const SampleAction = ({ available, sample }: { available: boolean; sample: DataS
   if (!available) {
     return <p className="text-xs text-muted-foreground">This server has no sample database.</p>;
   }
-  return (
-    <Button
-      variant="outline"
-      disabled={!mayUse}
-      loading={create.isPending}
-      onClick={() => create.mutate({ workspace })}
-    >
-      Use the sample
-    </Button>
-  );
+  return <UseSampleButton />;
 };
 
 /**

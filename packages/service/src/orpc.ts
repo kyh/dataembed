@@ -95,6 +95,10 @@ export const allowAnyone = base.middleware(({ context, next, procedure }) => {
   return next();
 });
 
+/** A credential acting for a person: an API key, a connected app or the copilot. */
+const isCredential = (principal: RequestPrincipal) =>
+  principal.kind === "api_key" || principal.kind === "copilot" || principal.kind === "oauth";
+
 /**
  * For the procedures that act outside any one workspace (`sessionBase`, people only): requires a
  * signed-in person and narrows `context.session` for the handler. An API key, a connected app or
@@ -167,7 +171,9 @@ const workspaceOf = (context: ORPCContext, requested: string | null) => {
  * anyone but a person signed in then waits for approval (`agent/approval-requests.ts`). Apply it on the
  * implementer — e.g. `os.records.use(requireWorkspace).list` — so it runs before input validation:
  * anonymous callers get UNAUTHORIZED and refused ones FORBIDDEN without learning anything about
- * the input. It reads the slug from the raw input for that reason.
+ * the input. It reads the slug from the raw input for that reason. A procedure only people may
+ * call refuses an API key, a connected app or the copilot with its `reason` before any workspace
+ * is resolved, so they hear why whatever slug they named, or none.
  */
 export const requireWorkspace = base.middleware(async ({ context, next, procedure }, input) => {
   const declared = accessOf(procedure);
@@ -178,6 +184,9 @@ export const requireWorkspace = base.middleware(async ({ context, next, procedur
     throw new ORPCError("INTERNAL_SERVER_ERROR", {
       message: "This operation acts outside a workspace: it is served with requireSession.",
     });
+  }
+  if (declared.callers === "people" && isCredential(context.principal)) {
+    throw new ORPCError("FORBIDDEN", { message: declared.reason });
   }
   const requested = workspaceInput.safeParse(input).data?.workspace ?? null;
   const workspace = await workspaceOf(context, requested);

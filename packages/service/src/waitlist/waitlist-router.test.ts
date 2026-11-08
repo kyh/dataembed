@@ -43,6 +43,10 @@ const signedInAs = (userId: string, email: string, emailVerified: boolean) => {
   });
 };
 
+/** The database refused a row for breaking `waitlist_approved_at_check`. */
+const breaksCheck = (error: Error) =>
+  error.cause instanceof Error && error.cause.message.includes("waitlist_approved_at_check");
+
 const rowOf = async (email: string) => {
   const [row] = await db.select().from(waitlist).where(eq(waitlist.email, email));
   return row;
@@ -128,6 +132,17 @@ describe("the waitlist", { skip: dbSuiteSkip }, () => {
       await assert.rejects(client.waitlist.approve({ email }), { code: "FORBIDDEN", message });
     }
     assert.equal(await rowOf(email), undefined);
+  });
+
+  test("an entry is approved exactly when it says when", async () => {
+    await assert.rejects(
+      db.insert(waitlist).values({ email: newAddress(), status: "approved" }),
+      breaksCheck,
+    );
+    await assert.rejects(
+      db.insert(waitlist).values({ approvedAt: new Date(), email: newAddress() }),
+      breaksCheck,
+    );
   });
 
   test("lists those waiting, oldest first, then those let in, latest first", async () => {
