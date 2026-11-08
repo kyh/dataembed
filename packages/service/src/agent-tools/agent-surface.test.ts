@@ -166,10 +166,11 @@ describe("the agent surface", () => {
       "workspace.declineInvitation",
       "workspace.list",
       "workspace.invitation",
+      "waitlist.approve",
     ]) {
       assert.ok(excluded.has(path), path);
     }
-    assert.equal(excluded.size, 5);
+    assert.equal(excluded.size, 7);
     assert.equal(AGENT_TOOLS.length, 59);
     for (const operation of excludedOperations()) {
       assert.equal(operation.access.callers, "people", operation.path.join("."));

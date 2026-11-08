@@ -11,9 +11,11 @@ import { cn } from "cn";
 import { z } from "zod";
 
 import { PASSWORD_MIN_LENGTH } from "@repo/contract/password";
+import { SIGN_UP_NOT_APPROVED } from "@repo/contract/waitlist/waitlist-schema";
 import { emailLocalPart } from "@repo/contract/workspace/display-name";
 import { DEFAULT_NEXT_PATH, safeNextPath } from "@/app/(auth)/_components/next-path";
 import { authClient } from "@/auth/auth-client";
+import { WaitlistForm } from "@/components/waitlist/waitlist-form";
 
 /** The password policy, as the new-password fields state it. */
 const NEW_PASSWORD_HINT = `At least ${PASSWORD_MIN_LENGTH} characters.`;
@@ -45,15 +47,75 @@ const AUTH_INPUT_PROPS = {
  */
 const continuedAuthorizationSchema = z.object({ redirect: z.literal(true), url: z.string() });
 
+/**
+ * What the form says above itself: nothing, that sign-up is invite-only and the address (empty
+ * when GitHub's was refused) isn't let in yet, or that a sign-in better-auth sent back failed.
+ */
+type Notice =
+  | { kind: "failed"; code: string }
+  | { kind: "none" }
+  | { email: string; kind: "not-approved" };
+
+const noticeOf = (errorCode: string | null): Notice => {
+  if (errorCode === null) {
+    return { kind: "none" };
+  }
+  return errorCode === SIGN_UP_NOT_APPROVED
+    ? { email: "", kind: "not-approved" }
+    : { code: errorCode, kind: "failed" };
+};
+
+const NotApproved = ({ email }: { email: string }) => (
+  <div role="alert" className="bg-muted/50 grid gap-3 rounded-md border p-4 text-sm">
+    <p>
+      Dataembed is invite-only for now, and {email === "" ? "that address" : email} isn&apos;t let
+      in yet. Join the waitlist and we&apos;ll email you once you&apos;re in. Invited to a
+      workspace? Sign up with the address the invitation went to.
+    </p>
+    <WaitlistForm key={email} defaultEmail={email} />
+  </div>
+);
+
+const NoticeView = ({ notice }: { notice: Notice }) => {
+  switch (notice.kind) {
+    case "failed": {
+      return (
+        <p role="alert" className="text-destructive text-center text-sm">
+          That sign-in didn&apos;t finish ({notice.code}). Try again.
+        </p>
+      );
+    }
+    case "none": {
+      return null;
+    }
+    case "not-approved": {
+      return <NotApproved email={notice.email} />;
+    }
+    default: {
+      return notice satisfies never;
+    }
+  }
+};
+
 type AuthFormProps = {
   type: "login" | "register";
   githubEnabled: boolean;
   /** Resolved server-side by the page from `?next=` — see next-path.ts. */
   nextPath: string;
+  /** A sign-in better-auth sent back to the page (`?error=`), read by the page — auth-error.ts. */
+  errorCode?: string | null;
 } & React.HTMLAttributes<HTMLDivElement>;
 
-export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }: AuthFormProps) => {
+export const AuthForm = ({
+  className,
+  type,
+  githubEnabled,
+  nextPath,
+  errorCode = null,
+  ...props
+}: AuthFormProps) => {
   const [submittingGithub, setSubmittingGithub] = useState(false);
+  const [notice, setNotice] = useState<Notice>(() => noticeOf(errorCode));
   const passwordSchema = type === "register" ? newPasswordSchema : currentPasswordSchema;
 
   // A page load, not a client navigation: the router may hold a redirect to this login page for
@@ -87,6 +149,10 @@ export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }:
           email: value.email,
           fetchOptions: {
             onError: (ctx) => {
+              if (ctx.error.code === SIGN_UP_NOT_APPROVED) {
+                setNotice({ email: value.email.trim(), kind: "not-approved" });
+                return;
+              }
               toast.error(ctx.error.message);
             },
             onSuccess: handleAuthSuccess,
@@ -133,6 +199,7 @@ export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }:
 
   return (
     <div className={cn("grid gap-6", className)} {...props}>
+      <NoticeView notice={notice} />
       {githubEnabled && (
         <>
           <Button

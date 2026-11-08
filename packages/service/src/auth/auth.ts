@@ -7,7 +7,7 @@ import {
 import { PASSWORD_MIN_LENGTH } from "@repo/contract/password";
 import { db } from "@repo/db/drizzle-client";
 import { betterAuth } from "better-auth";
-import { APIError } from "better-auth/api";
+import { APIError, getIP } from "better-auth/api";
 // The default adapter entry reads `db._.fullSchema`, gone in drizzle 1.0; relations-v2 reads `db._.relations`.
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import { nextCookies } from "better-auth/next-js";
@@ -21,6 +21,7 @@ import { APP_URL, VERCEL_PRODUCTION_URL } from "./app-url";
 import { clientIpConfig, SPOOFABLE_CLIENT_IP_WARNING } from "./client-ip";
 import { DISABLED_OAUTH_PATHS, oauthPlugins } from "./oauth";
 import { sendEmail, sendsFromTestSender, TEST_SENDER_WARNING } from "./send-email";
+import { assertSignUpAllowed } from "./sign-up-gate";
 
 // Only proxy OAuth callbacks on Vercel deployments that know their
 // production URL — never fall back to a foreign domain.
@@ -47,6 +48,18 @@ if (clientIp.spoofable && process.env.NODE_ENV === "production") {
 if (sendsFromTestSender(env)) {
   console.warn(`[auth] ${TEST_SENDER_WARNING}`);
 }
+if (process.env.VERCEL && env.OPERATOR_EMAILS.size === 0) {
+  console.warn(
+    "[auth] OPERATOR_EMAILS is unset: sign-up is invite-only and nobody can let people in from the waitlist, so only invitations get in",
+  );
+}
+
+/**
+ * The address a request comes from, as better-auth's own rate limits read it (`client-ip.ts`);
+ * null when none can be trusted.
+ */
+export const clientAddressOf = (headers: Headers) =>
+  getIP(headers, { advanced: { ipAddress: clientIp.ipAddress } });
 
 /**
  * The organization plugin keeps the workspace tables (`organization`, `member`, `invitation`) and
@@ -132,16 +145,18 @@ const createAuth = () =>
               );
             }
           },
-          before: (user) => {
+          // Invite-only, a refused sign-up stops here, with a password or with GitHub alike.
+          before: async (user) => {
+            await assertSignUpAllowed(user.email);
             const name = displayName(user.name, PERSON_NAME_MAX_LENGTH);
-            return Promise.resolve({
+            return {
               data: {
                 ...user,
                 name: hasVisibleText(name)
                   ? name
                   : displayName(emailLocalPart(user.email), PERSON_NAME_MAX_LENGTH),
               },
-            });
+            };
           },
         },
         update: {
@@ -183,6 +198,19 @@ const createAuth = () =>
         });
       },
     },
+    // Operators verify their address before they act (`operators.ts`); nobody else is asked to.
+    emailVerification: {
+      sendVerificationEmail: async ({ user, url }) => {
+        await sendEmail({
+          subject: "Verify your Dataembed email address",
+          text: `Click the link below to verify your email address on Dataembed:\n\n${url}\n\nIf you didn't request this, you can safely ignore this email.`,
+          to: user.email,
+        });
+      },
+    },
+    // Where a sign-in that can't finish on our pages lands with `?error=` (a GitHub sign-up the
+    // gate refused among them): the register page explains it.
+    onAPIError: { errorURL: "/auth/register" },
     // A tuple on both branches: an array spread here widens the list, and `Session` then loses the
     // fields the plugins add (`activeOrganizationId`, the admin plugin's `role` and `banned`).
     plugins: [

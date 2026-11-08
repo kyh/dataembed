@@ -5,7 +5,7 @@ import { Text } from "./text";
 
 const STEPS = [
   {
-    detail: "A managed Postgres to start, or yours through a read-only role.",
+    detail: "Your Postgres over verified TLS, or the sample database to start.",
     title: "Connect",
   },
   {
@@ -39,8 +39,9 @@ export const HowItWorks = () => (
         How it works
       </Text>
       <Text tag="p" variant="textBase" className="text-base-500 mt-4">
-        Start in minutes on a managed workspace with People, Companies and Deals. Move to your own
-        database whenever you&apos;re ready — the objects and views come with you.
+        Connect your Postgres and every table is browsable at once, or try it on a sample sales
+        database. Dataembed keeps your views, layouts and an activity log, never a copy of your
+        rows.
       </Text>
     </div>
     <ol className="mt-12 grid grid-cols-1 gap-px sm:grid-cols-2 lg:grid-cols-4">

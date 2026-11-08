@@ -251,7 +251,7 @@ const privacySections: ProseBlock[] = [
     "**Information you provide to us.** Personal information you may provide to us through the Service or otherwise includes:",
   ),
   bullets(
-    '**Contact data**, such as your email address and your name, and the email addresses of the people you invite to a workspace, who may not have an account. If you sign up with an email address, the Service uses the part of the address before the "@" as your name.',
+    '**Contact data**, such as your email address and your name, and the email addresses of the people you invite to a workspace, who may not have an account, and the email address you leave on the waitlist. If you sign up with an email address, the Service uses the part of the address before the "@" as your name.',
     "**Profile data**, such as the password that you may set to establish an online account on the Service, which we store only in hashed form.",
     "**Communications data** based on our exchanges with you, including when you contact us by email, through social media, or otherwise.",
     "**User-generated content and input data**, such as the content of your workspace: the objects, fields and views you define; the records you create, edit or import and the values in them, including values computed by AI with the sources and passages cited for them; comments; the activity log of who changed which record and how; the messages you send to the copilot and its replies; and plugin settings, as well as associated metadata. Metadata includes information on how, when, where and by whom a piece of content was created and how it has been changed.",
