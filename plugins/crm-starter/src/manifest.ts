@@ -3,19 +3,20 @@ import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 export const manifest = definePluginManifest({
   category: "data",
   contributes: {
-    templates: [
+    samples: [
       {
-        description: "Companies, People and Deals, with a Pipeline board and a few sample records.",
+        description: "20 companies, 40 people and 30 deals, with a Pipeline board.",
+        icon: "layout-template",
         id: "sales",
-        objects: ["companies", "people", "deals"],
+        tables: ["companies", "people", "deals"],
         title: "Sales",
       },
     ],
   },
   description:
-    "What a new workspace starts with: People, Companies and Deals, with a few sample records.",
+    "The Sales sample: a database of companies, people and deals to try dataembed on, rebuilt every day.",
   icon: "layout-template",
   id: "crm-starter",
-  name: "Starter objects",
+  name: "Sales sample",
   tier: "core",
 });

@@ -23,7 +23,9 @@ describe("definePluginManifest", () => {
     throwsCode("invalid_manifest", () =>
       definePluginManifest({
         ...base,
-        contributes: { templates: [{ description: "", id: "Sales", objects: [], title: "Sales" }] },
+        contributes: {
+          samples: [{ description: "", icon: "database", id: "Sales", tables: [], title: "Sales" }],
+        },
         id: "test",
       }),
     );

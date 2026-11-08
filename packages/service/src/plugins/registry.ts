@@ -7,7 +7,7 @@
  * API and validates, strictly, what the compiler can't see — refusing a plugin with a
  * `PluginLoadError` naming its code. It resolves every contribution once: field types (the core
  * ones included) with their server bindings, view types and panels with their options' JSON
- * Schemas, templates with their bodies. Actions are stored with their generics erased behind
+ * Schemas, samples with their bodies. Actions are stored with their generics erased behind
  * closures that parse JSON input with the plugin's own schemas, so the runtime dispatches them
  * from plain JSON. The result is frozen shallowly (never a zod schema).
  */
@@ -26,7 +26,10 @@ import type { ContributionKind, PluginTier } from "@repo/contract/plugin/type-id
 import { contributionId } from "@repo/contract/plugin/type-id";
 import type { FieldTypeServerBinding } from "@repo/plugin-sdk/contributions/field-types";
 import type { PanelContribution } from "@repo/plugin-sdk/contributions/panels";
-import type { TemplateServerBinding } from "@repo/plugin-sdk/contributions/templates";
+import type {
+  SampleContribution,
+  SampleServerBinding,
+} from "@repo/plugin-sdk/contributions/samples";
 import type { PluginLoadErrorCode } from "@repo/plugin-sdk/errors";
 import { PluginLoadError } from "@repo/plugin-sdk/errors";
 import type { PluginManifest } from "@repo/plugin-sdk/manifest";
@@ -46,8 +49,6 @@ import { z } from "zod";
 import { firstIssueText } from "../crm/errors";
 import type { RegisteredFieldType } from "../crm/field-types";
 import { toRegisteredFieldType } from "../crm/field-types";
-import type { RegisteredTemplate } from "../crm/templates";
-import { validateTemplates } from "../crm/templates";
 import type { RegisteredViewType } from "../crm/view-types";
 import { toRegisteredViewType } from "../crm/view-types";
 import { settingsJsonSchema } from "./plugin-settings";
@@ -69,6 +70,12 @@ export interface RegisteredPanel extends RegisteredContributionBase {
   declaration: PanelContribution;
   /** JSON Schema (input side) of its options; null when it takes none. */
   optionsSchema: JsonObject | null;
+}
+
+/** A sample database: what the manifest declares, with the body its server entry binds. */
+export interface RegisteredSample extends RegisteredContributionBase {
+  binding: SampleServerBinding;
+  declaration: SampleContribution;
 }
 
 export interface RegisteredAction {
@@ -125,7 +132,7 @@ export interface PluginRegistry {
   /** In bundled order. */
   plugins: ReadonlyMap<string, LoadedPlugin>;
   /** In bundled order. */
-  templates: readonly RegisteredTemplate[];
+  samples: readonly RegisteredSample[];
   viewTypes: ReadonlyMap<string, RegisteredViewType>;
 }
 
@@ -219,7 +226,7 @@ const checkSettings = (manifest: PluginManifest) => {
 interface Collected {
   fieldTypes: Map<string, FieldTypeServerBinding>;
   plugin: LoadedPlugin;
-  templates: Map<string, TemplateServerBinding>;
+  samples: Map<string, SampleServerBinding>;
 }
 
 const putUnique = <T>(
@@ -247,7 +254,7 @@ const loadPlugin = (
   const instructions: LoadedPlugin["instructions"][number][] = [];
   const statusChecks: LoadedPlugin["statusChecks"][number][] = [];
   const fieldTypes = new Map<string, FieldTypeServerBinding>();
-  const templates = new Map<string, TemplateServerBinding>();
+  const samples = new Map<string, SampleServerBinding>();
 
   const bindDeclared =
     <B>(
@@ -309,12 +316,12 @@ const loadPlugin = (
       },
     },
     manifest,
+    samples: { bind: bindDeclared("samples", manifest.contributes.samples, samples) },
     status: {
       check: (check) => {
         statusChecks.push(check);
       },
     },
-    templates: { bind: bindDeclared("templates", manifest.contributes.templates, templates) },
   };
 
   definition?.setup(api);
@@ -327,7 +334,7 @@ const loadPlugin = (
       rank,
       statusChecks: Object.freeze(statusChecks),
     },
-    templates,
+    samples,
   };
 };
 
@@ -383,7 +390,7 @@ class RegistryBuilder {
   readonly fieldTypes = new Map<string, RegisteredFieldType>();
   readonly panels = new Map<string, RegisteredPanel>();
   readonly plugins = new Map<string, LoadedPlugin>();
-  readonly templates: RegisteredTemplate[] = [];
+  readonly samples: RegisteredSample[] = [];
   readonly viewTypes = new Map<string, RegisteredViewType>();
   private readonly fullIds = new Map<ContributionKind, Set<string>>();
 
@@ -445,28 +452,56 @@ class RegistryBuilder {
     }
   }
 
-  /** 4 and 7 for templates (each bound) and data-source kinds (ids only: the contract has them). */
-  addTemplatesAndKinds({ plugin, templates }: Collected) {
+  /** 4 and 7 for samples (each bound) and connection forms (ids only: the app binds them). */
+  addSamplesAndConnectionForms({ plugin, samples }: Collected) {
     const { manifest } = plugin;
-    for (const declaration of manifest.contributes.templates ?? []) {
-      const base = baseOf(plugin, "templates", declaration.id);
-      this.claim("templates", manifest.id, base.id);
-      const binding = templates.get(declaration.id);
+    for (const declaration of manifest.contributes.samples ?? []) {
+      const base = baseOf(plugin, "samples", declaration.id);
+      this.claim("samples", manifest.id, base.id);
+      const binding = samples.get(declaration.id);
       if (!binding) {
         throw loadError(
           "unbound_contribution",
           manifest.id,
-          `template "${declaration.id}" is never bound`,
+          `sample "${declaration.id}" is never bound`,
         );
       }
-      this.templates.push({ ...base, declaration, objects: binding.objects });
+      this.samples.push({ ...base, binding, declaration });
     }
-    for (const declaration of manifest.contributes.dataSourceKinds ?? []) {
+    for (const declaration of manifest.contributes.connectionForms ?? []) {
       this.claim(
-        "dataSourceKinds",
+        "connectionForms",
         manifest.id,
-        contributionId(manifest, "dataSourceKinds", declaration.id),
+        contributionId(manifest, "connectionForms", declaration.id),
       );
+    }
+  }
+
+  /**
+   * 7: what a sample's binding names is one of its declared tables, and its views' types are
+   * registered (checked once every plugin's view types are in). Its SQL is only checked by
+   * running it, when a workspace takes the sample.
+   */
+  checkSamples() {
+    for (const { binding, declaration, pluginId } of this.samples) {
+      const fail = (detail: string) =>
+        loadError("bad_sample", pluginId, `sample "${declaration.id}" ${detail}`);
+      const tables = new Set(declaration.tables);
+      const named = [
+        ...Object.keys(binding.objects ?? {}),
+        ...Object.keys(binding.fields ?? {}).map((key) => key.split(".")[0] ?? key),
+        ...(binding.views ?? []).map((view) => view.table),
+      ];
+      const unknown = named.find((table) => !tables.has(table));
+      if (unknown !== undefined) {
+        throw fail(`names the table "${unknown}", which it doesn't declare`);
+      }
+      const view = (binding.views ?? []).find(({ type }) => !this.viewTypes.has(type));
+      if (view) {
+        throw fail(
+          `has the view "${view.name}" of the type "${view.type}", which no plugin declares`,
+        );
+      }
     }
   }
 
@@ -507,7 +542,7 @@ class RegistryBuilder {
       fieldTypes: this.fieldTypes,
       panels: this.panels,
       plugins: this.plugins,
-      templates: Object.freeze(this.templates),
+      samples: Object.freeze(this.samples),
       viewTypes: this.viewTypes,
     });
   }
@@ -535,11 +570,10 @@ export const createPluginRegistry = (
     builder.plugins.set(manifest.id, collected.plugin);
     builder.addFieldTypes(collected);
     builder.addViewTypesAndPanels(collected);
-    builder.addTemplatesAndKinds(collected);
+    builder.addSamplesAndConnectionForms(collected);
   }
   builder.checkFieldTypeNames();
-  // 7: templates are checked once every plugin's field and view types are in (they may name any).
-  validateTemplates(builder.templates, builder);
+  builder.checkSamples();
   return builder.build();
 };
 

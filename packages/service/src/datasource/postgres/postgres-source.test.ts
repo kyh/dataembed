@@ -15,7 +15,7 @@ import type { SortDirection } from "@repo/contract/crm/filter-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import postgres from "postgres";
 
-import { customerDatabaseUrl, customerEndpoint } from "../../testing/connected-source";
+import { customerDatabaseUrl, customerEndpoint } from "../../testing/customer-database";
 import { dbSuiteSkip } from "../../testing/db-suite";
 import { startPgProxy, targetOf } from "../../testing/pg-proxy";
 import { until } from "../../testing/timing";

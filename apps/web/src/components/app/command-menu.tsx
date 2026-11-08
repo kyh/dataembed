@@ -22,7 +22,7 @@ import { Spinner } from "@repo/ui/components/spinner";
 import { useDebouncedValue } from "@repo/ui/hooks/use-debounced-value";
 
 import { SETTINGS_SECTIONS } from "@repo/contract/workspace/workspace-paths";
-import { useHost, useMayCallOnceKnown } from "@repo/plugin-sdk/app";
+import { useMayCallOnceKnown } from "@repo/plugin-sdk/app";
 import { useActionRunner } from "@/components/plugins/action-runner";
 import { orpc } from "@/orpc/client";
 
@@ -83,7 +83,6 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
   const text = query.trim();
   const searched = useDebouncedValue(text, 200);
   const mayRunActions = useMayCallOnceKnown(["plugins", "runAction"]);
-  const mayCreateObject = useMayCallOnceKnown(["objects", "create"]);
   const objects = useQuery(orpc.objects.list.queryOptions({ input: {} }));
   const actions = useQuery(
     orpc.plugins.listActions.queryOptions({ enabled: mayRunActions, input: {} }),
@@ -117,7 +116,7 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
 
   const groups = buildCommandGroups({
     actions: actions.data?.actions ?? [],
-    mayRun: { actions: mayRunActions, createObject: mayCreateObject },
+    mayRunActions,
     objects: objects.data?.objects ?? [],
     query,
     results,
@@ -181,14 +180,12 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
 };
 
 /**
- * The command menu (⌘K), host chrome: go to a record or a page, run a workspace action, or make
- * an object. Picking an item closes the menu first; an action that takes input then opens its
- * form, and "New object" its dialog.
+ * The command menu (⌘K), host chrome: go to a record or a page, or run a workspace action.
+ * Picking an item closes the menu first; an action that takes input then opens its form.
  */
 export const CommandMenu = () => {
   const { open, setOpen } = useCommandMenuState();
   const router = useRouter();
-  const { createObject } = useHost();
   const runner = useActionRunner(null);
   // Each opening starts a fresh body (blank text, first item selected), even one that comes
   // while the last closing is still animating and the popup hasn't unmounted.
@@ -205,10 +202,8 @@ export const CommandMenu = () => {
     setOpen(false);
     if (run.kind === "navigate") {
       router.push(run.href);
-    } else if (run.kind === "runAction") {
-      runner.run(run.action, {});
     } else {
-      createObject();
+      runner.run(run.action, {});
     }
   };
 

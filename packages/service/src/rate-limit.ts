@@ -62,7 +62,7 @@ export const RATE_LIMITS = {
     message: "Too many invitations sent in the last minute. Wait a minute and try again.",
     windowMs: MINUTE_MS,
   },
-  /** `workspace.create`: each sets up a managed schema. */
+  /** `workspace.create`. */
   workspaceCreate: {
     id: "workspace.create",
     max: 10,

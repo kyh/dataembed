@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { postgresConnection, postgresConnectionInput } from "./postgres";
+import {
+  connectionInput,
+  connectionOfStored,
+  postgresConnection,
+  storedPartsOf,
+} from "./postgres-connection";
 
-const base = { database: "crm", host: "db.example.com", kind: "postgres", username: "reader" };
+const base = { database: "crm", host: "db.example.com", username: "reader" };
 
 const pem = (body: string) => `-----BEGIN CERTIFICATE-----\n${body}\n-----END CERTIFICATE-----`;
 
@@ -60,7 +65,48 @@ describe("postgresConnection", () => {
   test("the settings never keep a password; the input requires one", () => {
     const parsed = postgresConnection.parse({ ...base, password: "secret" });
     assert.equal("password" in parsed, false);
-    assert.equal(postgresConnectionInput.safeParse(base).success, false);
-    assert.equal(postgresConnectionInput.parse({ ...base, password: "secret" }).password, "secret");
+    assert.equal(connectionInput.safeParse(base).success, false);
+    assert.equal(connectionInput.parse({ ...base, password: "secret" }).password, "secret");
+  });
+
+  test("every connection as data_source.connection has stored it still parses", () => {
+    // Oldest first: the settings schema only ever widens, so add a row when it changes.
+    const stored = [
+      {
+        ca: null,
+        database: "crm",
+        host: "db.example.com",
+        port: 5432,
+        sslMode: "verify-full",
+        username: "dataembed_reader",
+      },
+      {
+        ca: "-----BEGIN CERTIFICATE-----\nMIIBszCCAVmgAwIBAgIUQ2E=\n-----END CERTIFICATE-----",
+        database: "analytics",
+        host: "10.0.0.12",
+        port: 6543,
+        sslMode: "verify-full",
+        username: "reader",
+      },
+      {
+        ca: null,
+        database: "dev",
+        host: "localhost",
+        port: 5432,
+        sslMode: "disable",
+        username: "postgres",
+      },
+    ];
+    for (const row of stored) {
+      assert.deepEqual(connectionOfStored(row), row);
+    }
+  });
+
+  test("the stored parts keep the credentials out of the settings", () => {
+    const { connection, credentials } = storedPartsOf(
+      connectionInput.parse({ ...base, password: "secret" }),
+    );
+    assert.deepEqual(connection, { ...base, ca: null, port: 5432, sslMode: "verify-full" });
+    assert.deepEqual(credentials, { password: "secret" });
   });
 });

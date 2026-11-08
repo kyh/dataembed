@@ -4,15 +4,15 @@ import "../../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import type { ConnectionInput } from "@repo/contract/data-source/kinds";
-import { connectionInput } from "@repo/contract/data-source/kinds";
+import type { ConnectionInput } from "@repo/contract/data-source/postgres-connection";
+import { connectionInput } from "@repo/contract/data-source/postgres-connection";
 
-import { customerDatabaseUrl, customerEndpoint } from "../../testing/connected-source";
+import { customerDatabaseUrl, customerEndpoint } from "../../testing/customer-database";
 import { dbSuiteSkip } from "../../testing/db-suite";
 import { targetOf } from "../../testing/pg-proxy";
 import type { TlsServer } from "../../testing/tls-server";
 import { OTHER_CA, startTlsServer, TEST_CA } from "../../testing/tls-server";
-import { kindServerOf } from "../kinds";
+import { testConnectionDetails } from "./open";
 
 /**
  * TLS against a real handshake: the test database behind a TLS-only front (`testing/tls-server`)
@@ -35,7 +35,6 @@ describe("TLS to a connected database", { skip: dbSuiteSkip }, () => {
       ...endpoint,
       ca: TEST_CA,
       host: "localhost",
-      kind: "postgres",
       port: server.port,
       sslMode: "verify-full",
       ...settings,
@@ -43,9 +42,10 @@ describe("TLS to a connected database", { skip: dbSuiteSkip }, () => {
   };
 
   const tested = (settings: Partial<ConnectionInput>) =>
-    kindServerOf("postgres").testConnection({
+    testConnectionDetails({
       accessMode: "read_only",
       connection: connectionTo(settings),
+      schemas: ["public"],
     });
 
   test("verify-full with the server's CA connects, by host name and by IP", async () => {

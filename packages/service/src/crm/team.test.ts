@@ -12,29 +12,18 @@ import { db } from "@repo/db/drizzle-client";
 import { invitation, member, organization, user } from "@repo/db/drizzle-schema-auth";
 import postgres from "postgres";
 
-import { managedSchemaName } from "../datasource/managed/schema-manager";
-import { getManagedPool } from "../datasource/postgres/pool-cache";
-import {
-  customerConnection,
-  customerDatabaseUrl,
-  heldViewSql,
-  holdReads,
-} from "../testing/connected-source";
+import { heldViewSql, holdReads } from "../testing/connected-source";
+import { customerConnection, customerDatabaseUrl } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { timed, until } from "../testing/timing";
-import {
-  bootstrapTestWorkspace,
-  closeTestPools,
-  createTestWorkspace,
-} from "../testing/workspace-fixture";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import { createDataSource } from "./data-sources";
-import { importTables } from "./import";
 import { listRecords } from "./records";
 import {
   deleteWorkspace,
@@ -380,12 +369,6 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
   });
 });
 
-/** Whether our database has a schema of this name. */
-const schemaExists = async (name: string) => {
-  const [row] = await getManagedPool().unsafe("SELECT to_regnamespace($1)::text AS oid", [name]);
-  return row?.oid !== null && row?.oid !== undefined;
-};
-
 describe("deleting a workspace", { skip: dbSuiteSkip }, () => {
   const customer = postgres(customerDatabaseUrl(), { max: 1, onnotice: () => null });
   const hex = randomBytes(4).toString("hex");
@@ -421,31 +404,23 @@ describe("deleting a workspace", { skip: dbSuiteSkip }, () => {
     await customer.end();
   });
 
-  test("releases each source: the workspace database's schema is dropped, a connected one's pool ended", async () => {
+  test("releases each source: a connected one's pool is ended", async () => {
     const doomed = await createTestWorkspace("Doomed");
     try {
-      await bootstrapTestWorkspace(doomed.organizationId);
-      const managed = managedSchemaName(doomed.organizationId);
       const connected = customerConnection(schema);
-      const { dataSource } = await createDataSource(doomed.workspace, {
+      await createDataSource(doomed.workspace, {
         ...connected,
         accessMode: "read_only",
         connection: { ...connected.connection, password: "release-pass", username: role },
         name: "Read-only",
       });
-      await importTables(doomed.workspace, {
-        dataSource: dataSource.id,
-        tables: [{ schema, table: "things" }],
-      });
       const page = await listRecords(doomed.workspace, { object: "things" });
       assert.equal(page.rows.length, 1);
       assert.ok((await sessionsOf(role)) > 0, "the source's pool is open");
-      assert.equal(await schemaExists(managed), true);
 
       assert.deepEqual(await deleteWorkspace(doomed.workspace, "Doomed's workspace"), {
         deleted: true,
       });
-      assert.equal(await schemaExists(managed), false);
       await until(async () => (await sessionsOf(role)) === 0, "the source's sessions end", 2000);
     } finally {
       await doomed.remove();
@@ -455,24 +430,18 @@ describe("deleting a workspace", { skip: dbSuiteSkip }, () => {
   test("answers while a read of a connected source is held, which then runs to its end", async () => {
     const doomed = await createTestWorkspace("Doomed");
     try {
-      await bootstrapTestWorkspace(doomed.organizationId);
       const connected = customerConnection(schema);
-      const { dataSource } = await createDataSource(doomed.workspace, {
+      await createDataSource(doomed.workspace, {
         ...connected,
         accessMode: "read_only",
         connection: { ...connected.connection, password: "release-pass", username: role },
         name: "Read-only",
-      });
-      await importTables(doomed.workspace, {
-        dataSource: dataSource.id,
-        tables: [{ schema, table: "held_things" }],
       });
       const hold = await holdReads(customer, S);
       try {
         const reading = timed(listRecords(doomed.workspace, { object: "held_things" }));
         await until(hold.waiting, "the read is waiting on the lock");
         await deleteWorkspace(doomed.workspace, "Doomed's workspace");
-        assert.equal(await schemaExists(managedSchemaName(doomed.organizationId)), false);
         assert.equal(await hold.waiting(), true, "the delete didn't wait for the read");
         await hold.release();
         const { error } = await reading;

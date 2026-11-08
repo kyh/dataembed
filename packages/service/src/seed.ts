@@ -1,10 +1,14 @@
 /**
  * Idempotent local seed (`pnpm db:seed`): the dev user, signed up through better-auth so the
- * sign-up hook makes their workspace exactly as it makes anyone's.
+ * sign-up hook makes their workspace exactly as it makes anyone's, with the sample database when
+ * the server has one (`SAMPLE_DATABASE_URL`).
  */
 import { db } from "@repo/db/drizzle-client";
 
 import { getAuth } from "./auth/auth";
+import { createSample } from "./crm/data-sources";
+import { sampleAvailable } from "./sample/sample-database";
+import { createWorkspaceContext } from "./workspace/workspace-context";
 
 const DEV_EMAIL = "dev@dataembed.local";
 const DEV_PASSWORD = "password123";
@@ -34,6 +38,17 @@ const seed = async () => {
     throw new Error(`${DEV_EMAIL} has no workspace: sign-up didn't make one (see its log line)`);
   }
   console.log(`  ✓ workspace /${workspace.slug}`);
+  if (sampleAvailable()) {
+    const { dataSource } = await createSample(
+      createWorkspaceContext({
+        actor: { id: userId, name: DEV_NAME, type: "user" },
+        organizationId: workspace.id,
+        role: "owner",
+        userId,
+      }),
+    );
+    console.log(`  ✓ sample database "${dataSource.name}"`);
+  }
 };
 
 // Exits explicitly: the database client's open connections would otherwise keep it running.

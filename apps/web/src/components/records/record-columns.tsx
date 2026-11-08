@@ -1,11 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { Maximize2Icon, PlusIcon } from "lucide-react";
+import { Maximize2Icon } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Button } from "@repo/ui/components/button";
 import { iconComponent } from "@repo/ui/components/icon";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
@@ -22,7 +20,6 @@ import { GridFieldCell } from "./grid-field-cell";
 type RecordColumn = ColumnDef<DataGridFeatures, RecordRow>;
 
 const OPEN_COLUMN_ID = "open";
-const ADD_FIELD_COLUMN_ID = "add-field";
 
 /** Utility columns pinned before the attribute columns. */
 export const LEADING_COLUMN_IDS = [SELECT_COLUMN_ID, OPEN_COLUMN_ID];
@@ -50,32 +47,6 @@ const openColumn = (object: CrmObject, workspace: string): RecordColumn => ({
   id: OPEN_COLUMN_ID,
   minSize: 32,
   size: 32,
-});
-
-const addFieldColumn = (onAddField: () => void): RecordColumn => ({
-  cell: () => null,
-  enableCellSelection: false,
-  enableHiding: false,
-  enableOrdering: false,
-  enableResizing: false,
-  enableSorting: false,
-  header: () => (
-    <div className="flex h-full items-center justify-center">
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button variant="ghost" size="icon-xs" aria-label="Add field" onClick={onAddField} />
-          }
-        >
-          <PlusIcon />
-        </TooltipTrigger>
-        <TooltipContent>Add field</TooltipContent>
-      </Tooltip>
-    </div>
-  ),
-  id: ADD_FIELD_COLUMN_ID,
-  minSize: 44,
-  size: 44,
 });
 
 /**
@@ -129,24 +100,20 @@ const attributeColumn = (attribute: Attribute): RecordColumn => {
 interface RecordColumnsOptions {
   attributes: readonly Attribute[];
   object: CrmObject;
-  /** Opens the field editor: on a field to edit it, on null to add one. */
-  onEditField: (attribute: Attribute | null) => void;
   /** The slug of the workspace the grid is in, which its record links start with. */
   workspace: string;
 }
 
 /**
- * Grid columns for an object: select, open, one per attribute, and "add field" where fields can be
- * added (a managed object: a connected table's fields are its columns).
+ * Grid columns for an object: select, open and one per attribute (a table's fields are its
+ * columns: one is added in its database).
  */
 export const buildRecordColumns = ({
   attributes,
   object,
-  onEditField,
   workspace,
 }: RecordColumnsOptions): RecordColumn[] => [
   getDataGridSelectColumn<RecordRow>({ showRowNumbers: true }),
   openColumn(object, workspace),
   ...attributes.map((attribute) => attributeColumn(attribute)),
-  ...(object.origin === "managed" ? [addFieldColumn(() => onEditField(null))] : []),
 ];

@@ -23,7 +23,7 @@ import { waitFor } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
   apiKeyWorkspace,
-  bootstrapTestWorkspace,
+  connectSalesSample,
   closeTestPools,
   createTestWorkspace,
 } from "../testing/workspace-fixture";
@@ -66,7 +66,7 @@ describe("plugin event dispatch", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace();
-    await bootstrapTestWorkspace(fixture.organizationId);
+    await connectSalesSample(fixture.organizationId);
     companies = await getObject(fixture.workspace, "companies");
     stop = onWorkspaceEvent((event) => dispatchWorkspaceEvent(event, { registry }));
   });

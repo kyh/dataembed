@@ -165,10 +165,7 @@ export const TableView = ({
         },
         variant: "destructive",
       },
-      description:
-        object.origin === "managed"
-          ? "They're removed from your workspace database. This can't be undone."
-          : "They're deleted from your connected database. This can't be undone.",
+      description: "They're deleted from your database. This can't be undone.",
     });
 
   const grid = useDataGrid<RecordRow>({

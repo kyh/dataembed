@@ -29,15 +29,16 @@ import { routerClientFor } from "../testing/router-client";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
   addMember,
-  bootstrapTestWorkspace,
+  alterSalesSample,
   closeTestPools,
+  connectSalesSample,
   createTestWorkspace,
 } from "../testing/workspace-fixture";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { deleteAttribute } from "./attributes";
 import { getLayout, listLayoutHistory, restoreLayout, updateLayout } from "./layouts";
-import { createObject, deleteObject, getObject } from "./objects";
+import { getObject } from "./objects";
 import { leaveWorkspace, removeMember } from "./team";
 
 /**
@@ -165,9 +166,9 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace("Owner");
-    await bootstrapTestWorkspace(fixture.organizationId);
+    await connectSalesSample(fixture.organizationId);
     other = await createTestWorkspace("Stranger");
-    await bootstrapTestWorkspace(other.organizationId);
+    await connectSalesSample(other.organizationId);
     memberId = await addMember(fixture.organizationId, "member", "Mia");
     member = createWorkspaceContext({
       actor: { id: memberId, name: "Mia", type: "user" },
@@ -467,11 +468,11 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
   test("another workspace's object is NOT_FOUND; a keyless object has no record page", async () => {
     const { object } = await getObject(other.workspace, "companies");
     await assert.rejects(read(fixture.workspace, object.id), hasCode("NOT_FOUND"));
-    const { object: notes } = await createObject(fixture.workspace, {
-      icon: "file-text",
-      labelPlural: "Notes",
-      labelSingular: "Note",
-    });
+    await alterSalesSample(
+      fixture.organizationId,
+      "CREATE TABLE notes (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text)",
+    );
+    const { object: notes } = await getObject(fixture.workspace, "notes");
     await db
       .update(crmObject)
       .set({ primaryKey: null })
@@ -511,18 +512,18 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     await leaveWorkspace(leaver);
     assert.equal(await layersOf(leaverId), 0);
 
-    const { object: projects } = await createObject(fixture.workspace, {
-      icon: "folder",
-      labelPlural: "Projects",
-      labelSingular: "Project",
-    });
+    await alterSalesSample(
+      fixture.organizationId,
+      "CREATE TABLE projects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text)",
+    );
+    const { object: projects } = await getObject(fixture.workspace, "projects");
     await update(fixture.workspace, {
       ...record("projects"),
       audience: "everyone",
       ops: [{ id: RELATED, op: "hide" }],
       revision: 0,
     });
-    await deleteObject(fixture.workspace, "projects");
+    await db.delete(crmObject).where(eq(crmObject.id, projects.id));
     const left = await db
       .select({ id: layout.id })
       .from(layout)

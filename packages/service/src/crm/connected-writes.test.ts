@@ -73,7 +73,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
   };
 
   before(async () => {
-    fixture = await createConnectedFixture(FIXTURE, ["people"]);
+    fixture = await createConnectedFixture(FIXTURE);
     const people = await getObject(fixture.owner.workspace, "people");
     objectId = people.object.id;
     nameId = people.attributes.find((row) => row.columnName === "name")?.id ?? "";

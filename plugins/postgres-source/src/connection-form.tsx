@@ -23,10 +23,12 @@ import type {
   DataSource,
   TestConnectionResult,
 } from "@repo/contract/data-source/data-source-schema";
-import type { ConnectionInput } from "@repo/contract/data-source/kinds";
-import type { PostgresSslMode } from "@repo/contract/data-source/kinds/postgres";
+import type {
+  ConnectionInput,
+  PostgresSslMode,
+} from "@repo/contract/data-source/postgres-connection";
 import { useHost } from "@repo/plugin-sdk/app";
-import type { ConnectionFormProps } from "@repo/plugin-sdk/contributions/data-source-kinds";
+import type { ConnectionFormProps } from "@repo/plugin-sdk/contributions/connection-forms";
 
 import type { ConnectionDraft, ConnectionErrors } from "./connection-draft";
 import {
@@ -53,14 +55,19 @@ const SSL_MODES: { description: string; label: string; value: PostgresSslMode }[
 
 const ACCESS_MODES: { description: string; label: string; value: AccessMode }[] = [
   {
-    description: "dataembed only reads. Fields you add (like AI fields) are stored in dataembed.",
-    label: "Read-only (recommended)",
+    description: "dataembed only reads your rows.",
+    label: "Read-only",
     value: "read_only",
   },
   {
     description: "Edits, new records and deletes in the grid change rows in your database.",
     label: "Read and write",
     value: "read_write",
+  },
+  {
+    description: "Also lets dataembed change the schema: add tables and columns.",
+    label: "Rows and schema",
+    value: "schema_write",
   },
 ];
 
@@ -81,7 +88,7 @@ const ChoiceGroup = <T extends string>({
 }) => (
   <FieldSet className="gap-2">
     <FieldLegend variant="label">{legend}</FieldLegend>
-    <div className="grid gap-1.5 sm:grid-cols-2">
+    <div className={cn("grid gap-1.5", choices.length > 2 ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
       {choices.map((choice) => (
         <label
           key={choice.value}

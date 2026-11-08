@@ -42,7 +42,7 @@ export const useColumnMenu = ({
       if (!attribute) {
         return null;
       }
-      const deletable = mayDelete && !attribute.isSystem && !attribute.isPrimaryKey;
+      const deletable = mayDelete && !attribute.isPrimaryKey;
       return (
         <>
           <DropdownMenuItem onClick={() => onEditField(attribute)}>

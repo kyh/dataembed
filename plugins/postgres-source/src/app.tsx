@@ -6,5 +6,5 @@ import { manifest } from "./manifest";
 import { summarize } from "./summarize";
 
 export default definePluginApp(manifest, {
-  dataSourceKinds: { postgres: { ConnectionDetails, ConnectionForm, summarize } },
+  connectionForms: { postgres: { ConnectionDetails, ConnectionForm, summarize } },
 });

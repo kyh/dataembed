@@ -16,6 +16,8 @@ const databaseUrl = process.env.TEST_POSTGRES_URL;
 const skip = databaseUrl ? false : "TEST_POSTGRES_URL is unset";
 if (databaseUrl) {
   process.env.POSTGRES_URL = databaseUrl;
+  // The Sales sample's schema is on the local test database.
+  process.env.DATA_SOURCE_ALLOW_PRIVATE_HOSTS = "true";
 }
 
 const base = "http://localhost:3000/api/v1";
@@ -46,7 +48,7 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
 
   before(async () => {
     fixture = await fixtures.createTestWorkspace();
-    await fixtures.bootstrapTestWorkspace(fixture.organizationId);
+    await fixtures.connectSalesSample(fixture.organizationId);
   });
 
   after(async () => {
@@ -61,7 +63,7 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
     const page = z
       .object({ rows: z.array(z.object({ id: z.string() })) })
       .parse(await listed.json());
-    assert.equal(page.rows.length, 3);
+    assert.equal(page.rows.length, 10);
 
     const described = await post("/objects/get", token, { object: "companies" });
     const schema = z
@@ -115,7 +117,8 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
       });
     }
     // The rest let the key past access (to input validation or a result). Empty bodies: no
-    // operation runs, beyond reads and a test of the (unconfigured) model.
+    // operation runs, beyond reads, a test of the (unconfigured) model and the sample database
+    // (the workspace's, where the server has one).
     for (const { path } of operations.filter(({ access }) => access.callers === "agents")) {
       const response = await post(path, token);
       assert.ok(![401, 403].includes(response.status), `${path} refused the key`);

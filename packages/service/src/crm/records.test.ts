@@ -1,3 +1,6 @@
+// Must stay the first import: env.ts reads the environment once, when first loaded.
+import "../testing/test-env";
+
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
@@ -5,19 +8,19 @@ import type { FilterGroup } from "@repo/contract/crm/filter-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 
-import { getManagedPool } from "../datasource/postgres/pool-cache";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
-  bootstrapTestWorkspace,
+  addSalesColumn,
+  alterSalesSample,
   closeTestPools,
+  connectSalesSample,
   createTestWorkspace,
 } from "../testing/workspace-fixture";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import { listRecordEvents } from "./activity";
-import { createAttribute, deleteAttribute, updateAttribute } from "./attributes";
-import { createObject, deleteObject, getObject } from "./objects";
+import { getObject } from "./objects";
 import { createPluginApis } from "./plugin-apis";
 import { createView, deleteView, updateView } from "./views";
 import {
@@ -33,9 +36,8 @@ import {
 import { createRecord } from "../testing/records";
 
 /**
- * The record service end to end on a workspace's managed source (real tables in a `ws_…`
- * schema of the test database): validation, filters, sorting, keyset paging, references, the
- * timeline and DDL for custom objects.
+ * The record service end to end on the Sales sample (real tables in a schema of the customer
+ * database): validation, filters, sorting, keyset paging, references and the timeline.
  */
 const attributeId = (schema: ObjectWithSchema, slug: string) => {
   const found = schema.attributes.find((candidate) => candidate.slug === slug);
@@ -50,7 +52,7 @@ const pluginLacks = (scope: string, label: string) =>
     `This plugin acts with the scope of the key or connected app that started it, which doesn't have the ${label} scope (${scope}).`,
   );
 
-describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
+describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let companies: ObjectWithSchema;
   let people: ObjectWithSchema;
@@ -62,7 +64,7 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace();
-    await bootstrapTestWorkspace(fixture.organizationId);
+    await connectSalesSample(fixture.organizationId);
     companies = await getObject(fixture.workspace, "companies");
     people = await getObject(fixture.workspace, "people");
   });
@@ -88,7 +90,8 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
     assert.equal(values[company("name")], "Zeta Labs");
     assert.equal(values[company("employees")], 42);
     assert.equal(values[company("annual_revenue")], 1000.5);
-    assert.match(String(values[company("created_at")]), /^\d{4}-\d{2}-\d{2}T/u);
+    // Its id is the column's default.
+    assert.match(record.id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-/u);
 
     const { events } = await listRecordEvents(fixture.workspace, {
       limit: 10,
@@ -107,10 +110,15 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
   });
 
   test("rejects invalid, read-only and unknown values", async () => {
+    const generated = await addSalesColumn(
+      fixture.organizationId,
+      "companies",
+      "name_length int GENERATED ALWAYS AS (length(name)) STORED",
+    );
     const cases: Record<string, JsonValue>[] = [
       { [attributeId(people, "email")]: "not-an-email" },
       { [company("industry")]: "aerospace" },
-      { [company("created_at")]: "2024-01-01T00:00:00Z" },
+      { [generated.id]: 4 },
       { "00000000-0000-4000-8000-000000000000": "x" },
     ];
     for (const values of cases) {
@@ -173,7 +181,15 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
     });
     assert.deepEqual(big.rows.map((row) => row.values[company("name")]).toSorted(), [
       "Acme Corp",
+      "Cirrus Cloud",
+      "Copperleaf Imports",
+      "Fernwood Analytics",
       "Gamma Co",
+      "Harbor Foods",
+      "Keystone Identity",
+      "Lumen Video",
+      "Paperworks Supply",
+      "Sugarloaf Sweets",
       "Zeta Labs",
     ]);
 
@@ -275,12 +291,7 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
   });
 
   test("views keep sanitized configs, naming attributes by id, and drive list", async () => {
-    const { attribute: profile } = await createAttribute(fixture.workspace, {
-      config: {},
-      label: "Profile",
-      object: "companies",
-      type: "json",
-    });
+    const profile = await addSalesColumn(fixture.organizationId, "companies", "profile jsonb");
     const config = (columns: string[]) => ({
       columns: columns.map((column) => ({ attributeId: column, hidden: false })),
       filter: {
@@ -304,7 +315,7 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
       (error: Error) =>
         hasCode("BAD_REQUEST")(error) &&
         error.message.startsWith(
-          'Companies has no attribute "00000000-0000-4000-8000-000000000000". Its attributes: name,',
+          'Companies has no attribute "00000000-0000-4000-8000-000000000000". Its attributes: id, name,',
         ),
     );
     await assert.rejects(
@@ -340,7 +351,15 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
     const page = await listRecords(fixture.workspace, { object: "companies", viewId: view.id });
     assert.deepEqual(
       page.rows.map((row) => row.values[company("name")]),
-      ["Gamma Co", "Beta Co", "Alpha Co"],
+      [
+        "Sugarloaf Sweets",
+        "Paperworks Supply",
+        "Harbor Foods",
+        "Gamma Co",
+        "Copperleaf Imports",
+        "Beta Co",
+        "Alpha Co",
+      ],
     );
     const overridden = await listRecords(fixture.workspace, {
       filter: { conditions: [], join: "and" },
@@ -441,46 +460,6 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
     assert.equal(events[0]?.kind, "record_deleted");
   });
 
-  test("custom objects and attributes run DDL", async () => {
-    const projects = await createObject(fixture.workspace, {
-      icon: "folder",
-      labelPlural: "Projects",
-      labelSingular: "Project",
-    });
-    assert.equal(projects.object.slug, "projects");
-    assert.deepEqual(projects.attributes.map((row) => row.slug).toSorted(), [
-      "created_at",
-      "id",
-      "name",
-      "updated_at",
-    ]);
-    const { attribute: budget } = await createAttribute(fixture.workspace, {
-      config: { currency: "eur" },
-      label: "Budget",
-      object: projects.object.id,
-      type: "currency",
-    });
-    assert.deepEqual([budget.columnName, budget.config], ["budget", { currency: "EUR" }]);
-    const { record } = await createRecord(fixture.workspace, {
-      object: "projects",
-      values: { [attributeId(projects, "name")]: "Rollout", [budget.id]: 1200 },
-    });
-    assert.equal(record.values[budget.id], 1200);
-
-    const columnsOf = async () => {
-      const rows = await getManagedPool().unsafe(
-        "SELECT column_name FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'projects' ORDER BY column_name",
-        [projects.object.sourceSchema],
-      );
-      return rows.map((row) => String(row.column_name));
-    };
-    assert.deepEqual(await columnsOf(), ["budget", "created_at", "id", "name", "updated_at"]);
-    await deleteAttribute(fixture.workspace, { attribute: budget.id, object: "projects" });
-    assert.deepEqual(await columnsOf(), ["created_at", "id", "name", "updated_at"]);
-    await deleteObject(fixture.workspace, projects.object.id);
-    assert.deepEqual(await columnsOf(), []);
-  });
-
   test("plugin code is held to the access of the procedure each call matches, with its scope", async () => {
     const reader = createWorkspaceContext({
       actor: { id: "enrich", name: "Enrich", type: "plugin" },
@@ -502,25 +481,16 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
     }
     const schema = await objects.get("companies");
     assert.equal(schema?.object.slug, "companies");
-    await assert.rejects(
-      objects.createAttribute({ config: {}, label: "Score", object: "companies", type: "number" }),
-      pluginLacks("write", "Write"),
-    );
   });
 
   test("related records include an object's references to itself", async () => {
-    const teams = await createObject(fixture.workspace, {
-      icon: "folder",
-      labelPlural: "Teams",
-      labelSingular: "Team",
-    });
-    const { attribute: parent } = await createAttribute(fixture.workspace, {
-      config: { reference: { targetObject: teams.object.id } },
-      label: "Parent",
-      object: teams.object.id,
-      type: "record_reference",
-    });
+    await alterSalesSample(
+      fixture.organizationId,
+      "CREATE TABLE teams (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text NOT NULL, parent uuid REFERENCES teams)",
+    );
+    const teams = await getObject(fixture.workspace, "teams");
     const name = attributeId(teams, "name");
+    const parent = { id: attributeId(teams, "parent") };
     const { record: platform } = await createRecord(fixture.workspace, {
       object: "teams",
       values: { [name]: "Platform" },
@@ -544,7 +514,7 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
     );
   });
 
-  // A workspace of its own: its deals are the samples, as a new workspace has them.
+  // A workspace of its own: its deals are the sample's 30, as a new workspace has them.
   describe("one column of a board (group)", () => {
     let samples: TestWorkspace;
     let deals: ObjectWithSchema;
@@ -564,7 +534,7 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
 
     before(async () => {
       samples = await createTestWorkspace();
-      await bootstrapTestWorkspace(samples.organizationId);
+      await connectSalesSample(samples.organizationId);
       deals = await getObject(samples.workspace, "deals");
     });
 
@@ -573,12 +543,21 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
     });
 
     test("an option's column holds its records, each column with its own total", async () => {
-      assert.deepEqual(await column("won"), { names: ["Initech expansion (sample)"], total: 1 });
-      assert.deepEqual(await column("proposal"), {
+      const marked: FilterGroup = {
+        conditions: [{ attributeId: "name", operator: "iLike", value: "(sample)" }],
+        join: "and",
+      };
+      assert.deepEqual(await column("won", marked), {
+        names: ["Initech expansion (sample)"],
+        total: 1,
+      });
+      assert.deepEqual(await column("proposal", marked), {
         names: ["Acme annual plan (sample)"],
         total: 1,
       });
-      assert.deepEqual(await column("lead"), { names: [], total: 0 });
+      assert.deepEqual(await column("lead", marked), { names: [], total: 0 });
+      const leads = await column("lead");
+      assert.equal(leads.total, 5);
     });
 
     test("the column of no option holds empty values and options since removed", async () => {
@@ -590,13 +569,24 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
         object: "deals",
         values: { [deal("name")]: "Gone", [deal("stage")]: "lost" },
       });
-      const stage = deals.attributes.find((attribute) => attribute.slug === "stage");
-      await updateAttribute(samples.workspace, {
-        attribute: "stage",
-        config: { options: stage?.config.options?.filter((option) => option.value !== "lost") },
-        object: "deals",
+      // The database drops the option (NOT VALID: rows keep the value); a sync drops it from the field.
+      await alterSalesSample(
+        samples.organizationId,
+        `ALTER TABLE deals DROP CONSTRAINT deals_stage_check;
+ALTER TABLE deals ADD CONSTRAINT deals_stage_check
+  CHECK (stage IN ('lead', 'qualified', 'proposal', 'won')) NOT VALID`,
+      );
+      assert.deepEqual(await column(null), {
+        names: [
+          "Brightline telehealth pilot",
+          "Copperleaf online orders",
+          "Gone",
+          "Keystone identity bundle",
+          "Loose",
+          "Riverside booking widget",
+        ],
+        total: 6,
       });
-      assert.deepEqual(await column(null), { names: ["Gone", "Loose"], total: 2 });
     });
 
     test("it narrows the view's filter, an `or` one included", async () => {
@@ -611,7 +601,10 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
         names: ["Initech expansion (sample)"],
         total: 1,
       });
-      assert.deepEqual(await column("qualified", either), { names: [], total: 0 });
+      assert.deepEqual(await column("qualified", either), {
+        names: ["Initech compliance module"],
+        total: 1,
+      });
     });
 
     test("only a select field groups, by one of its options", async () => {

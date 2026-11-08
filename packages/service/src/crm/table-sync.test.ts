@@ -9,32 +9,30 @@ import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import { db } from "@repo/db/drizzle-client";
 import postgres from "postgres";
 
-import { customerConnection, customerDatabaseUrl } from "../testing/connected-source";
+import { customerConnection, customerDatabaseUrl } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
-  bootstrapTestWorkspace,
   closeTestPools,
+  connectSalesSample,
   createTestWorkspace,
 } from "../testing/workspace-fixture";
-import { createAttribute } from "./attributes";
 import {
   createDataSource,
   deleteDataSource,
-  introspectDataSource,
   listDataSources,
+  syncDataSourceRef,
   updateConnection,
 } from "./data-sources";
-import { importTables, syncDataSource } from "./import";
 import { getObject, listObjects, updateObject } from "./objects";
 import { listRecordEvents } from "./activity";
 import { getRecord, listRecords, updateRecord } from "./records";
 import { createRecord } from "../testing/records";
 
 /**
- * A connected ("bring your own") Postgres end to end: connect, introspect, import, read and
- * write through the record service, no new fields, read-only mode, sync and disconnect.
+ * A connected ("bring your own") Postgres end to end: connect (which browses every table), read
+ * and write through the record service, read-only mode, sync and disconnect.
  * The customer database is TEST_DATASOURCE_URL (e.g. a scratch `crm_demo`) or, failing that,
  * TEST_POSTGRES_URL; the fixture lives in a throwaway schema dropped afterwards.
  */
@@ -90,7 +88,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
   before(async () => {
     await customer.unsafe(FIXTURE);
     fixture = await createTestWorkspace();
-    await bootstrapTestWorkspace(fixture.organizationId);
+    await connectSalesSample(fixture.organizationId);
   });
 
   after(async () => {
@@ -126,10 +124,10 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     assert.equal("password" in (dataSource.connection ?? {}), false);
     const { dataSources } = await listDataSources(fixture.workspace);
     assert.deepEqual(
-      dataSources.map((source) => [source.kind, "secrets" in source]),
+      dataSources.map((source) => [source.name, "secrets" in source]),
       [
-        ["managed", false],
-        ["postgres", false],
+        ["Sales", false],
+        ["CRM demo", false],
       ],
     );
     const stored = await db.query.dataSource.findFirst({ where: { id: dataSourceId } });
@@ -140,34 +138,27 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     }
   });
 
-  test("introspects the exposed schema", async () => {
-    const { tables } = await introspectDataSource(fixture.workspace, { dataSource: dataSourceId });
-    assert.deepEqual(tables.map((table) => [table.name, table.importedObjectId]).toSorted(), [
-      ["accounts", null],
-      ["audit_log", null],
-      ["contacts", null],
+  test("connecting makes every table an object, with typed attributes and references", async () => {
+    const { objects } = await listObjects(fixture.workspace);
+    const ofSource = objects.filter((object) => object.dataSourceId === dataSourceId);
+    assert.deepEqual(ofSource.map((object) => object.slug).toSorted(), [
+      "accounts",
+      "audit_log",
+      "contacts",
     ]);
-    const contactsTable = tables.find((table) => table.name === "contacts");
-    const accountColumn = contactsTable?.columns.find((column) => column.name === "account_id");
-    assert.deepEqual(accountColumn?.references, { column: "id", schema, table: "accounts" });
-  });
-
-  test("imports tables as objects with typed attributes and references", async () => {
-    const tables = ["accounts", "contacts", "audit_log"].map((table) => ({ schema, table }));
-    const { objects } = await importTables(fixture.workspace, { dataSource: dataSourceId, tables });
+    assert.deepEqual(await syncDataSourceRef(fixture.workspace, dataSourceId), {
+      added: 0,
+      missing: 0,
+      tables: 0,
+    });
+    const again = await listObjects(fixture.workspace);
     assert.deepEqual(
-      objects.map((object) => object.slug),
-      ["accounts", "contacts", "audit_log"],
-    );
-    const again = await importTables(fixture.workspace, { dataSource: dataSourceId, tables });
-    assert.deepEqual(
-      again.objects.map((object) => object.id),
-      objects.map((object) => object.id),
+      again.objects.filter((object) => object.dataSourceId === dataSourceId).map(({ id }) => id),
+      ofSource.map(({ id }) => id),
     );
 
     accounts = await getObject(fixture.workspace, "accounts");
     contacts = await getObject(fixture.workspace, "contacts");
-    assert.equal(contacts.object.origin, "introspected");
     assert.deepEqual(contacts.object.primaryKey, ["id"]);
     assert.equal(contacts.object.labelAttributeId, attributeOf(contacts, "full_name").id);
     assert.equal(attributeOf(contacts, "full_name").description, "Name as the contact writes it");
@@ -193,11 +184,6 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     const auditLog = await getObject(fixture.workspace, "audit_log");
     assert.equal(auditLog.object.primaryKey, null);
     assert.equal(auditLog.object.canInsert, false);
-
-    const { tables: introspected } = await introspectDataSource(fixture.workspace, {
-      dataSource: dataSourceId,
-    });
-    assert.ok(introspected.every((table) => table.importedObjectId !== null));
   });
 
   test("reads and writes the customer's rows through the record service", async () => {
@@ -274,23 +260,6 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     assert.deepEqual({ ...inserted }, { name: "Fabrikam", tier: "free" });
   });
 
-  test("refuses a new field: the customer's table keeps its columns", async () => {
-    await assert.rejects(
-      createAttribute(fixture.workspace, {
-        config: {},
-        label: "Owner note",
-        object: contacts.object.id,
-        type: "text",
-      }),
-      hasCode("BAD_REQUEST"),
-    );
-    const columns = await customer.unsafe(
-      "SELECT count(*)::int AS n FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'contacts'",
-      [schema],
-    );
-    assert.equal(columns[0]?.n, 7);
-  });
-
   test("a read-only source refuses writes", async () => {
     // The access mode changes with the connection: its credentials are given again.
     await updateConnection(fixture.workspace, {
@@ -355,7 +324,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     const imported = await getObject(fixture.workspace, "contacts");
     assert.equal(attributeOf(imported, "status").type, "select");
     await customer.unsafe(`ALTER TABLE ${S}.contacts DROP CONSTRAINT contacts_status_check`);
-    await syncDataSource(fixture.workspace, dataSourceId);
+    await syncDataSourceRef(fixture.workspace, dataSourceId);
     const synced = await getObject(fixture.workspace, "contacts");
     const status = attributeOf(synced, "status");
     assert.equal(status.type, "text");
@@ -382,9 +351,10 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     await customer.unsafe(
       `ALTER TABLE ${S}.contacts ADD COLUMN phone text; ALTER TABLE ${S}.contacts DROP COLUMN tags`,
     );
-    assert.deepEqual(await syncDataSource(fixture.workspace, dataSourceId), {
+    assert.deepEqual(await syncDataSourceRef(fixture.workspace, dataSourceId), {
       added: 1,
       missing: 1,
+      tables: 0,
     });
     const synced = await getObject(fixture.workspace, "contacts");
     assert.equal(attributeOf(synced, "tags").drift, "missing");
@@ -397,10 +367,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     await customer.unsafe(
       `CREATE TABLE ${S}.regions (id int PRIMARY KEY, name text); INSERT INTO ${S}.regions VALUES (1, 'North'), (2, 'South')`,
     );
-    await importTables(fixture.workspace, {
-      dataSource: dataSourceId,
-      tables: [{ schema, table: "regions" }],
-    });
+    await syncDataSourceRef(fixture.workspace, dataSourceId);
     const regions = await getObject(fixture.workspace, "regions");
     // In one sync the old reference is unlinked, then the column is linked to its new target.
     await customer.unsafe(
@@ -408,9 +375,10 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
 ALTER TABLE ${S}.contacts ADD FOREIGN KEY (account_id) REFERENCES ${S}.regions (id);
 ALTER TABLE ${S}.contacts ADD COLUMN region_id int REFERENCES ${S}.regions (id);`,
     );
-    assert.deepEqual(await syncDataSource(fixture.workspace, dataSourceId), {
+    assert.deepEqual(await syncDataSourceRef(fixture.workspace, dataSourceId), {
       added: 1,
       missing: 1,
+      tables: 0,
     });
     const synced = await getObject(fixture.workspace, "contacts");
     for (const column of ["account_id", "region_id"]) {
@@ -424,8 +392,8 @@ ALTER TABLE ${S}.contacts ADD COLUMN region_id int REFERENCES ${S}.regions (id);
     await deleteDataSource(fixture.workspace, dataSourceId);
     const { objects } = await listObjects(fixture.workspace);
     assert.deepEqual(
-      objects.map((object) => object.origin),
-      ["managed", "managed", "managed"],
+      objects.map((object) => object.slug),
+      ["companies", "people", "deals"],
     );
     const [count] = await customer.unsafe(`SELECT count(*)::int AS n FROM ${S}.contacts`);
     assert.equal(count?.n, 3);

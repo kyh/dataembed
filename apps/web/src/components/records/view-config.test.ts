@@ -179,7 +179,6 @@ const attribute = (id: string, type: string, extra: Partial<Attribute> = {}): At
   isNullable: true,
   isPrimaryKey: false,
   isReadOnly: false,
-  isSystem: false,
   label: id,
   objectId: "object",
   position: 0,

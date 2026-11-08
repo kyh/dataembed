@@ -2,7 +2,6 @@
 
 import { createElement, useId, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import { ArrowLeftIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@repo/ui/components/field";
 import { Icon } from "@repo/ui/components/icon";
@@ -28,18 +27,13 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { parseObjectSchema } from "@/components/forms/json-schema";
 import { SchemaFields } from "@/components/forms/json-schema-form";
-import { usePluginCatalog } from "@/components/plugins/use-plugins";
 import type { ClientFieldType } from "@/plugins/registry";
 import { appRegistry } from "@/plugins/registry";
 
-import { FieldTypePicker } from "./field-type-picker";
 import { useSaveAttribute } from "./use-attribute-mutations";
 
 /** An attribute's config as the editor drafts it: the input form (a reference names its target). */
-const draftConfigOf = (attribute: Attribute | null): AttributeConfigInput => {
-  if (!attribute) {
-    return {};
-  }
+const draftConfigOf = (attribute: Attribute): AttributeConfigInput => {
   const { reference, ...parts } = attribute.config;
   return reference ? { ...parts, reference: { targetObject: reference.targetObjectId } } : parts;
 };
@@ -52,9 +46,6 @@ const patchOf = (config: AttributeConfigInput): AttributeConfigPatch => ({
   plugin: config.plugin,
 });
 
-/** Whether a type's values need a column (a reference's foreign key): only on managed objects. */
-const needsColumn = ({ declaration }: ClientFieldType) => declaration.storage.only === true;
-
 /**
  * The first problem with a draft's settings: the type's own check (a currency code, a prompt),
  * then its declared config's.
@@ -62,12 +53,11 @@ const needsColumn = ({ declaration }: ClientFieldType) => declaration.storage.on
 const configError = (
   fieldType: ClientFieldType | null,
   config: AttributeConfigInput,
-  creating: boolean,
 ): string | null => {
   if (!fieldType) {
     return null;
   }
-  const own = fieldType.binding.validateConfig?.(config, { creating }) ?? null;
+  const own = fieldType.binding.validateConfig?.(config, { creating: false }) ?? null;
   if (own !== null || !fieldType.declaration.config) {
     return own;
   }
@@ -114,7 +104,7 @@ const TypeConfig = ({
   onChange,
   value,
 }: {
-  attribute: Attribute | null;
+  attribute: Attribute;
   attributes: Attribute[];
   disabled: boolean;
   fieldType: ClientFieldType | null;
@@ -138,96 +128,52 @@ const TypeConfig = ({
   ) : null;
 };
 
-/**
- * The types a new field on `object` may take: offered ones whose plugin is on (core types always
- * are; a plugin's show once the plugins are read), a column-only type (a reference) only where
- * dataembed makes the columns.
- */
-const useCreatableTypes = (object: CrmObject) => {
-  const { plugins } = usePluginCatalog();
-  return useMemo(() => {
-    const on = new Set(
-      plugins.filter((plugin) => plugin.state !== "disabled").map((plugin) => plugin.id),
-    );
-    return appRegistry.fieldTypes.filter(
-      (fieldType) =>
-        fieldType.declaration.offered !== false &&
-        (fieldType.core || on.has(fieldType.pluginId)) &&
-        (object.origin === "managed" || !needsColumn(fieldType)),
-    );
-  }, [object.origin, plugins]);
-};
-
 /** Field names can't repeat in an object (whatever their case): said before the server does. */
 const takenNameError = (
   object: CrmObject,
   attributes: readonly Attribute[],
-  attribute: Attribute | null,
+  attribute: Attribute,
   label: string,
 ): string | null => {
   const taken =
     label.trim() === ""
       ? undefined
       : attributes.find(
-          (other) => other.id !== attribute?.id && nameKey(other.label) === nameKey(label),
+          (other) => other.id !== attribute.id && nameKey(other.label) === nameKey(label),
         );
   return taken ? `${object.labelPlural} already has a field called “${taken.label}”.` : null;
 };
 
-/** The type a field holds, with a way back to the picker while it is being created. */
-const TypeHeading = ({
-  fieldType,
-  onChangeType,
-  type,
-}: {
-  fieldType: ClientFieldType | null;
-  onChangeType: (() => void) | null;
-  type: string;
-}) => (
+/** The type a field holds: its column's, so it never changes here. */
+const TypeHeading = ({ fieldType, type }: { fieldType: ClientFieldType | null; type: string }) => (
   <SheetDescription className="flex items-center gap-1.5">
     <Icon name={fieldType?.declaration.icon} className="size-3.5" />
     {fieldType?.declaration.label ?? type}
-    {onChangeType ? (
-      <Button type="button" variant="link" size="xs" className="h-auto px-1" onClick={onChangeType}>
-        <ArrowLeftIcon />
-        Change type
-      </Button>
-    ) : null}
   </SheetDescription>
 );
 
 interface FieldSettingsFormProps {
-  attribute: Attribute | null;
+  attribute: Attribute;
   attributes: Attribute[];
   object: CrmObject;
-  /** Back to the type picker; null once the field exists (its type never changes). */
-  onChangeType: (() => void) | null;
   onDone: () => void;
-  type: string;
 }
 
-/** A field's name, description and its type's settings, saved as a new field or an edit. */
-const FieldSettingsForm = ({
-  attribute,
-  attributes,
-  object,
-  onChangeType,
-  onDone,
-  type,
-}: FieldSettingsFormProps) => {
+/** A field's name, description and its type's settings. */
+const FieldSettingsForm = ({ attribute, attributes, object, onDone }: FieldSettingsFormProps) => {
   const labelId = useId();
   const descriptionId = useId();
   const save = useSaveAttribute();
-  const [label, setLabel] = useState(attribute?.label ?? "");
-  const [description, setDescription] = useState(attribute?.description ?? "");
+  const [label, setLabel] = useState(attribute.label);
+  const [description, setDescription] = useState(attribute.description ?? "");
   const [config, setConfig] = useState<AttributeConfigInput>(() => draftConfigOf(attribute));
   const [attempted, setAttempted] = useState(false);
+  const { type } = attribute;
   const fieldType = appRegistry.fieldType(type);
 
   const takenError = takenNameError(object, attributes, attribute, label);
   const error =
-    (label.trim() === "" ? "Give the field a name." : takenError) ??
-    configError(fieldType, config, attribute === null);
+    (label.trim() === "" ? "Give the field a name." : takenError) ?? configError(fieldType, config);
   // The draft's own problem once a save was attempted, else what the server said.
   const footerError =
     (attempted && error !== takenError ? error : null) ?? save.error?.message ?? null;
@@ -252,24 +198,11 @@ const FieldSettingsForm = ({
       return;
     }
     const trimmed = description.trim();
-    if (attribute === null) {
-      save.create.mutate(
-        {
-          config,
-          description: trimmed === "" ? undefined : trimmed,
-          label: label.trim(),
-          object: object.id,
-          type,
-        },
-        { onSuccess: onDone },
-      );
-      return;
-    }
     // The settings only when they changed: a rename alone leaves the records reading as they
     // did, so their lists aren't read again (`mutation-effects.ts`).
     const patch = patchOf(config);
     const changed = JSON.stringify(patch) !== JSON.stringify(patchOf(draftConfigOf(attribute)));
-    save.update.mutate(
+    save.mutate(
       {
         attribute: attribute.id,
         config: changed ? patch : undefined,
@@ -284,8 +217,8 @@ const FieldSettingsForm = ({
   return (
     <form className="flex min-h-0 flex-1 flex-col" onSubmit={handleSubmit}>
       <SheetHeader>
-        <SheetTitle>{attribute ? `Edit ${attribute.label}` : "New field"}</SheetTitle>
-        <TypeHeading fieldType={fieldType} onChangeType={onChangeType} type={type} />
+        <SheetTitle>Edit {attribute.label}</SheetTitle>
+        <TypeHeading fieldType={fieldType} type={type} />
       </SheetHeader>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
         <FieldGroup className="gap-5">
@@ -326,52 +259,15 @@ const FieldSettingsForm = ({
       <SheetFooter className="flex-row items-center justify-end border-t">
         {footerError ? <FieldError className="mr-auto">{footerError}</FieldError> : null}
         <Button type="submit" loading={save.isPending}>
-          {attribute ? "Save" : "Create field"}
+          Save
         </Button>
       </SheetFooter>
     </form>
   );
 };
 
-interface FieldEditorFormProps {
-  attribute: Attribute | null;
-  attributes: Attribute[];
-  object: CrmObject;
-  onDone: () => void;
-}
-
-/** A new field starts from its type; an existing one opens on its settings. */
-const FieldEditorForm = ({ attribute, attributes, object, onDone }: FieldEditorFormProps) => {
-  const creatable = useCreatableTypes(object);
-  const [type, setType] = useState<string | null>(attribute?.type ?? null);
-  if (type === null) {
-    return (
-      <>
-        <SheetHeader>
-          <SheetTitle>Add a field</SheetTitle>
-          <SheetDescription>Pick what kind of value it holds.</SheetDescription>
-        </SheetHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
-          <FieldTypePicker fieldTypes={creatable} onPick={setType} />
-        </div>
-      </>
-    );
-  }
-  return (
-    <FieldSettingsForm
-      key={type}
-      attribute={attribute}
-      attributes={attributes}
-      object={object}
-      type={type}
-      onChangeType={attribute === null ? () => setType(null) : null}
-      onDone={onDone}
-    />
-  );
-};
-
 interface FieldEditorSheetProps {
-  /** The field to edit; null to create one. */
+  /** The field to edit; the sheet shows nothing without one. */
   attribute: Attribute | null;
   attributes: Attribute[];
   object: CrmObject;
@@ -380,9 +276,8 @@ interface FieldEditorSheetProps {
 }
 
 /**
- * Creates or edits a field: name, description and its type's settings (the type's own form, or
- * one generated from its declared config). Shared by the records grid and the object settings
- * page.
+ * Edits a field: name, description and its type's settings (the type's own form, or one generated
+ * from its declared config). Shared by the records grid and the object settings page.
  */
 export const FieldEditorSheet = ({
   attribute,
@@ -393,9 +288,9 @@ export const FieldEditorSheet = ({
 }: FieldEditorSheetProps) => (
   <Sheet open={open} onOpenChange={onOpenChange}>
     <SheetContent className="w-full gap-0 sm:max-w-md">
-      {open ? (
-        <FieldEditorForm
-          key={attribute?.id ?? "new"}
+      {open && attribute ? (
+        <FieldSettingsForm
+          key={attribute.id}
           attribute={attribute}
           attributes={attributes}
           object={object}

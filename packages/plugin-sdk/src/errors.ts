@@ -20,18 +20,14 @@ const PLUGIN_LOAD_ERROR_CODES = [
   "duplicate_id",
   /** A non-core plugin declaring a field type: field types are core's. */
   "core_only",
-  /** Declared, never bound on the server (field type, template). */
+  /** Declared, never bound on the server (field type, sample). */
   "unbound_contribution",
   /** Bound on the server, never declared (reachable only through the erased API in tests). */
   "undeclared_binding",
   /** when.attributeTypes or an attributeRef's types name no registered field type. */
   "unknown_field_type",
-  /**
-   * A template: bound objects ≠ declared slugs, duplicate slug, object name or field label (a
-   * system column's included), forward/unknown reference, non-column type, unknown field, view
-   * type or row key.
-   */
-  "bad_template",
+  /** A sample whose binding names a table it doesn't declare, or a view type no plugin declares. */
+  "bad_sample",
 ] as const;
 export type PluginLoadErrorCode = (typeof PLUGIN_LOAD_ERROR_CODES)[number];
 

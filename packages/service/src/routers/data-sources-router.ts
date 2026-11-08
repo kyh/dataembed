@@ -1,14 +1,14 @@
 import {
   createDataSource,
+  createSample,
   deleteDataSource,
   getDataSource,
-  introspectDataSource,
   listDataSources,
+  syncDataSourceRef,
   testDataSource,
   updateConnection,
   updateDataSource,
 } from "../crm/data-sources";
-import { importTables, syncDataSource } from "../crm/import";
 import { testConnection } from "../crm/sources";
 import { os, requireWorkspace } from "../orpc";
 import { RATE_LIMITS, takeRateLimit } from "../rate-limit";
@@ -26,21 +26,16 @@ export const dataSourcesRouter = {
     await takeConnectionAttempt(context.workspace);
     return await createDataSource(context.workspace, input);
   }),
+  createSample: dataSources.createSample.handler(({ context }) => createSample(context.workspace)),
   delete: dataSources.delete.handler(({ context, input }) =>
     deleteDataSource(context.workspace, input.dataSource),
   ),
   get: dataSources.get.handler(({ context, input }) =>
     getDataSource(context.workspace, input.dataSource),
   ),
-  importTables: dataSources.importTables.handler(({ context, input }) =>
-    importTables(context.workspace, input),
-  ),
-  introspect: dataSources.introspect.handler(({ context, input }) =>
-    introspectDataSource(context.workspace, input),
-  ),
   list: dataSources.list.handler(({ context }) => listDataSources(context.workspace)),
   sync: dataSources.sync.handler(({ context, input }) =>
-    syncDataSource(context.workspace, input.dataSource),
+    syncDataSourceRef(context.workspace, input.dataSource),
   ),
   test: dataSources.test.handler(({ context, input }) =>
     testDataSource(context.workspace, input.dataSource),

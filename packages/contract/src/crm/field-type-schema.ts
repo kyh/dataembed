@@ -1,4 +1,4 @@
-/** Column types managed objects' fields can be given; the only types DDL ever interpolates. */
+/** Column types a field's new column can be given; the only types DDL ever interpolates. */
 export const MANAGED_DDL_TYPES = [
   "text",
   "numeric",

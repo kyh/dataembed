@@ -1,3 +1,6 @@
+// Must stay the first import: env.ts reads the environment once, when first loaded.
+import "../testing/test-env";
+
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
@@ -13,7 +16,7 @@ import { fakeSession } from "../testing/session";
 import { NOT_A_MEMBER_MESSAGE } from "../workspace/resolve-workspace";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
-  bootstrapTestWorkspace,
+  connectSalesSample,
   closeTestPools,
   createTestWorkspace,
   insertTestKey,
@@ -36,7 +39,7 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
 
   before(async () => {
     fixture = await createTestWorkspace();
-    await bootstrapTestWorkspace(fixture.organizationId);
+    await connectSalesSample(fixture.organizationId);
   });
 
   after(async () => {
@@ -48,7 +51,7 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
     const key = await insertKey("read");
     const client = await clientFor({ headers: bearer(key.token) });
     const page = await client.records.list({ object: "companies" });
-    assert.equal(page.rows.length, 3);
+    assert.equal(page.rows.length, 20);
     await assert.rejects(
       client.records.create({ object: "companies", records: [{ values: {} }] }),
       { code: "FORBIDDEN" },
@@ -100,13 +103,13 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
     const key = await insertKey("write");
     const keyed = await clientFor({ headers: bearer(key.token) });
     await assert.rejects(keyed.apiKeys.list({}), { code: "FORBIDDEN" });
-    await assert.rejects(keyed.dataSources.test({ dataSource: "Workspace" }), {
+    await assert.rejects(keyed.dataSources.test({ dataSource: "Sales" }), {
       code: "FORBIDDEN",
     });
     const sources = await keyed.dataSources.list({});
     assert.deepEqual(
-      sources.dataSources.map((source) => [source.kind, source.connection]),
-      [["managed", null]],
+      sources.dataSources.map((source) => [source.name, "password" in (source.connection ?? {})]),
+      [["Sales", false]],
     );
     const summary = await keyed.workspace.get({});
     assert.equal(summary.workspace.role, "owner", "the key acts with its creator's role");
@@ -117,8 +120,8 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
     });
     const { dataSources } = await person.dataSources.list({});
     assert.deepEqual(
-      dataSources.map((source) => [source.kind, source.secretsSet, "secrets" in source]),
-      [["managed", false, false]],
+      dataSources.map((source) => [source.name, "secrets" in source]),
+      [["Sales", false]],
     );
     const owner = await person.workspace.get({});
     assert.deepEqual([owner.workspace.role, owner.objectCount], ["owner", 3]);

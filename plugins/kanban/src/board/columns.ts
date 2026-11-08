@@ -70,10 +70,13 @@ export const withGroupHidden = (
   return { ...options, hiddenGroups: hidden ? [...others, value] : others };
 };
 
-/** Whether cards can show the attribute: it is visible, and not the title or the group-by. */
+/**
+ * Whether cards can show the attribute: it is visible, and not the record's key (an id the card
+ * links by), the title or the group-by.
+ */
 const isCardField = (attribute: Attribute, groupById: string, labelId: string | null) =>
   !attribute.isHidden &&
-  !attribute.isSystem &&
+  !attribute.isPrimaryKey &&
   attribute.id !== groupById &&
   attribute.id !== labelId;
 

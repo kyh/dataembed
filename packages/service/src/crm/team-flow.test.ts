@@ -14,8 +14,6 @@ import { invitation, member, rateLimit } from "@repo/db/drizzle-schema-auth";
 
 import { createApiKey } from "../api-keys/api-keys";
 import { DISABLED_ORGANIZATION_PATHS, getAuth } from "../auth/auth";
-import { managedSchemaName } from "../datasource/managed/schema-manager";
-import { getManagedPool } from "../datasource/postgres/pool-cache";
 import { RATE_LIMITS } from "../rate-limit";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { SignedUpPerson } from "../testing/people";
@@ -510,12 +508,6 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       );
     }
     assert.equal(await isMemberOf(doomed.organizationId, doomed.id), true, "nothing was deleted");
-    const schema = managedSchemaName(doomed.organizationId);
-    const [beforeDeleting] = await getManagedPool().unsafe(
-      "SELECT to_regnamespace($1)::text AS oid",
-      [schema],
-    );
-    assert.ok(beforeDeleting?.oid);
     // As shown: whitespace a page collapses needn't be typed.
     assert.deepEqual(
       await asOwnersKey.workspace.delete({ confirmName: `  Dora  Doomed's workspace ` }),
@@ -525,11 +517,6 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     );
     const gone = await db.query.organization.findFirst({ where: { id: doomed.organizationId } });
     assert.equal(gone, undefined);
-    const [afterDeleting] = await getManagedPool().unsafe(
-      "SELECT to_regnamespace($1)::text AS oid",
-      [schema],
-    );
-    assert.equal(afterDeleting?.oid, null, "its managed schema is dropped");
     await assert.rejects(asKey(token).workspace.get({}), refused("UNAUTHORIZED"));
   });
 

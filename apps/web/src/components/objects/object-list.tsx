@@ -1,8 +1,7 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
-import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, PlusIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon } from "lucide-react";
 import { ORPCError } from "@orpc/client";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
@@ -17,16 +16,13 @@ import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/client";
 import { isRefusal, readsRefreshed } from "@/orpc/mutation-effects";
 
-import { CreateObjectDialog } from "./create-object-dialog";
-
 /**
- * The workspace's objects in their order (the sidebar and home follow it), with where they live
- * and how many fields they have; Move up / Move down change the order. The page prefetches the
- * objects and data sources; its Suspense fallback is the skeleton.
+ * The workspace's objects in their order (the sidebar and home follow it), with the table each
+ * reads and how many fields they have; Move up / Move down change the order. The page prefetches
+ * the objects and data sources; its Suspense fallback is the skeleton.
  */
 export const ObjectList = () => {
   const workspace = useWorkspaceSlug();
-  const [creating, setCreating] = useState(false);
   const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: {} }));
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: {} }));
   const list = objects.data.objects;
@@ -35,8 +31,8 @@ export const ObjectList = () => {
   const reorder = useMutation(
     orpc.objects.reorder.mutationOptions({
       meta: { errorToast: false },
-      // A move names every object the page shows: refused (`listChangedData`) when one was
-      // created or deleted elsewhere since; its effects re-read them, so the next move works.
+      // A move names every object the page shows: refused (`listChangedData`) when a sync or a
+      // disconnect elsewhere changed them since; its effects re-read them, so the next move works.
       onError: (error) => {
         showError(
           error instanceof ORPCError && listChangedData.safeParse(error.data).success
@@ -66,13 +62,7 @@ export const ObjectList = () => {
   return (
     <SettingsSection
       title="Objects"
-      description="The kinds of records in your workspace, in the order the sidebar and home show them. Create objects in the built-in database, or import tables from a connected one."
-      actions={
-        <Button size="sm" onClick={() => setCreating(true)}>
-          <PlusIcon />
-          New object
-        </Button>
-      }
+      description="Every table of your connected databases, in the order the sidebar and home show them. A sync of a data source adds the tables made since."
     >
       {list.length > 0 ? (
         <div className="relative min-w-0 overflow-x-auto rounded-lg border">
@@ -84,7 +74,7 @@ export const ObjectList = () => {
                 </th>
                 <th className="px-4 py-2 font-medium">Object</th>
                 <th className="px-4 py-2 font-medium">Data source</th>
-                <th className="px-4 py-2 font-medium">Origin</th>
+                <th className="px-4 py-2 font-medium">Table</th>
                 <th className="px-4 py-2 text-right font-medium">Fields</th>
                 <th className="w-8">
                   <span className="sr-only">Open</span>
@@ -131,10 +121,8 @@ export const ObjectList = () => {
                   <td className="px-4 py-2 text-muted-foreground">
                     {sourceNames.get(object.dataSourceId) ?? "—"}
                   </td>
-                  <td className="px-4 py-2 text-muted-foreground">
-                    {object.origin === "managed"
-                      ? "Created here"
-                      : `Imported ${object.sourceSchema}.${object.sourceTable}`}
+                  <td className="px-4 py-2 font-mono text-xs text-muted-foreground">
+                    {object.sourceSchema}.{object.sourceTable}
                   </td>
                   <td className="px-4 py-2 text-right text-muted-foreground tabular-nums">
                     {formatCount(object.visibleFieldCount)}
@@ -148,7 +136,6 @@ export const ObjectList = () => {
           </table>
         </div>
       ) : null}
-      <CreateObjectDialog open={creating} onOpenChange={setCreating} />
     </SettingsSection>
   );
 };

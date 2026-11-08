@@ -6,7 +6,8 @@ import { after, describe, test } from "node:test";
 import { db } from "@repo/db/drizzle-client";
 import postgres from "postgres";
 
-import { createConnectedFixture, customerDatabaseUrl } from "./connected-source";
+import { createConnectedFixture } from "./connected-source";
+import { customerDatabaseUrl } from "./customer-database";
 import { dbSuiteSkip } from "./db-suite";
 import { closeTestPools } from "./workspace-fixture";
 
@@ -34,13 +35,13 @@ describe("the connected-source fixture", { skip: dbSuiteSkip }, () => {
       createConnectedFixture((schema) => {
         S = schema;
         return `CREATE TABLE ${schema}.t (id int PRIMARY KEY); SELEC 1`;
-      }, []),
+      }),
       { code: "42601" },
     );
     assert.equal(await schemaExists(S), false);
   });
 
-  test("an import that fails removes the workspace and drops the schema", async () => {
+  test("a connection that fails removes the workspace and drops the schema", async () => {
     let S = "";
     await assert.rejects(
       createConnectedFixture(
@@ -48,7 +49,8 @@ describe("the connected-source fixture", { skip: dbSuiteSkip }, () => {
           S = schema;
           return `CREATE TABLE ${schema}.t (id int PRIMARY KEY)`;
         },
-        ["missing"],
+        // Nothing listens on port 1, so the connection is refused.
+        { via: { host: "127.0.0.1", port: 1 } },
       ),
       { code: "BAD_REQUEST" },
     );

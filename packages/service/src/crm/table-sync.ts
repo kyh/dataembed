@@ -1,34 +1,32 @@
 /**
- * Importing a connected database's tables as CRM objects, and keeping them in sync. Nothing is
- * copied: an imported object is metadata over the customer's table — one column attribute per
- * column, typed from introspection, with keys, read-only flags, select options (enum labels,
- * `CHECK … IN` lists) and references (single-column foreign keys between imported tables).
+ * Keeping a data source's objects in line with its tables (`syncDataSource`): every table of its
+ * schemas is an object, so the whole database is browsable once connected. Nothing is copied: an
+ * object is metadata over the customer's table — one column attribute per column, typed from
+ * introspection, with keys, read-only flags, select options (enum labels, `CHECK … IN` lists) and
+ * references (single-column foreign keys between its tables).
  */
 import { isDeepStrictEqual } from "node:util";
 
 import type { AttributeConfig, AttributeType } from "@repo/contract/crm/attribute-schema";
 import { newOptionColor } from "@repo/contract/crm/attribute-schema";
 import { DEFAULT_CURRENCY } from "@repo/contract/crm/select-options";
-import type { ImportTablesInput } from "@repo/contract/data-source/data-source-schema";
-import { DATA_SOURCE_KINDS } from "@repo/contract/data-source/kinds";
+import type { DataSourceSync } from "@repo/contract/data-source/data-source-schema";
 import { humanize } from "@repo/contract/text";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject, dataSource } from "@repo/db/drizzle-schema";
 
+import { postgresTypeMap } from "../datasource/postgres/type-map";
 import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "../datasource/source";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { introspectDetail, tableKey } from "./data-sources";
 import type { DbExecutor, DbTransaction } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
-import { toCrmObject } from "./dto";
-import { badRequest, conflict, isUniqueViolation } from "./errors";
-import { loadAttributeRowsByObject, requireDataSourceRef, sameColumns } from "./metadata";
+import { conflict, isUniqueViolation } from "./errors";
+import { loadAttributeRowsByObject, sameColumns } from "./metadata";
 import type { NewAttributeRow } from "./metadata-store";
 import { insertAttributeRows, insertObjectRow, objectNamesOf } from "./metadata-store";
 import { freeName, withSuffix } from "./names";
 import { singularize, toSlug, uniqueSlug } from "./slugs";
-import { typeMapOf } from "./sources";
+import { openSource } from "./sources";
 import { insertDefaultView } from "./views";
 
 /** Column names that make a good record label, best first. */
@@ -43,7 +41,7 @@ const LABEL_COLUMNS = [
   "email",
 ];
 
-/** A column as an import reads it: introspected, with its type before references are linked. */
+/** A column as a sync reads it: introspected, with its type before references are linked. */
 interface ImportColumn extends IntrospectedColumnDetail {
   /** Its type without its reference (references are linked in a second pass). */
   plainType: AttributeType;
@@ -53,10 +51,12 @@ interface ImportTable extends Omit<IntrospectedTableDetail, "columns"> {
   columns: ImportColumn[];
 }
 
-/** A source's tables, read now, each column with its plain type from its kind's type map. */
-const importSnapshot = async (source: DataSourceRow): Promise<ImportTable[]> => {
-  const { attributeType } = typeMapOf(source);
-  const tables = await introspectDetail(source);
+export const tableKey = (schema: string, table: string) => `${schema}\u0000${table}`;
+
+/** A source's tables, read now, each column with its plain type from the type map. */
+const tableSnapshot = async (source: DataSourceRow): Promise<ImportTable[]> => {
+  const { attributeType } = postgresTypeMap;
+  const tables = await openSource(source).reader.introspect(source.schemas);
   await db
     .update(dataSource)
     .set({ introspectedAt: new Date() })
@@ -157,7 +157,7 @@ const insertColumnAttributes = (
   );
 
 /**
- * Which record writes an imported relation takes: what the role may do, except on a foreign
+ * Which record writes a relation's object takes: what the role may do, except on a foreign
  * table, which is read-only for record writes (postgres_fdw commits the remote side before the
  * local COMMIT, so a write can be saved remotely and still fail in the database we connect to).
  */
@@ -171,11 +171,11 @@ const writeFlagsOf = (table: ImportTable) => {
 };
 
 /**
- * Imports one table as an object named after it ("Customers" for `customers`), or, when another
+ * Makes one table an object named after it ("Customers" for `customers`), or, when another
  * object of the workspace is called that, after it and its schema ("Customers (shop)"), else its
  * source too ("Customers (CRM)"), numbered past that.
  */
-const importTable = async (
+const insertTableObject = async (
   tx: DbTransaction,
   source: DataSourceRow,
   table: ImportTable,
@@ -194,7 +194,6 @@ const importTable = async (
     labelPlural,
     labelSingular: withSuffix(singularize(base), suffix),
     organizationId: source.organizationId,
-    origin: "introspected",
     position: taken.position,
     primaryKey: table.primaryKey,
     relationKind: table.kind,
@@ -226,17 +225,17 @@ const importTable = async (
   return { ...object, labelAttributeId: label?.id ?? null };
 };
 
-const importedObjectsOf = (executor: DbExecutor, organizationId: string, sourceId: string) =>
+const objectsOfSource = (executor: DbExecutor, organizationId: string, sourceId: string) =>
   executor
     .select()
     .from(crmObject)
     .where(and(eq(crmObject.organizationId, organizationId), eq(crmObject.dataSourceId, sourceId)));
 
-/** Imported objects' attributes by object id, as `loadAttributeRowsByObject` reads them. */
+/** A source's objects' attributes by object id, as `loadAttributeRowsByObject` reads them. */
 type AttributesByObject = ReadonlyMap<string, AttributeRow[]>;
 
 /**
- * Turns single-column foreign keys between imported tables into `record_reference` attributes,
+ * Turns single-column foreign keys between a source's tables into `record_reference` attributes,
  * when the foreign key targets the referenced object's key (a reference's value is a record id).
  * A foreign key to another unique column stays a plain value. Only attributes still carrying
  * their plain introspected type are upgraded.
@@ -342,7 +341,7 @@ const unlinkReferences = async (
 };
 
 /**
- * Re-checks the references between a source's imported objects against its tables: unlinks the
+ * Re-checks the references between a source's objects against its tables: unlinks the
  * ones that no longer qualify, then links the foreign keys that do, reading the objects'
  * attributes once.
  */
@@ -361,13 +360,13 @@ const relinkReferences = async (
   await linkReferences(tx, objects, tables, attributesByObject);
 };
 
-/** Tries an import or sync gets in all when concurrent writers keep taking what it picked. */
+/** Tries a sync gets in all when concurrent writers keep taking what it picked. */
 const RACE_TRIES = 3;
 
 /**
- * Runs an import's or a sync's `work` in a transaction of ours. It reads every name, slug and
- * table taken before it picks free ones, so a unique violation means a concurrent writer (a
- * create or rename of an object or field, another import) took one while it ran, and committed:
+ * Runs a sync's `work` in a transaction of ours. It reads every name, slug and table taken before
+ * it picks free ones, so a unique violation means a concurrent writer (a rename of an object or
+ * field, another sync) took one while it ran, and committed:
  * it is run again, reading them afresh, up to `RACE_TRIES` tries; then CONFLICT.
  */
 const inNamingTransaction = async <T>(
@@ -387,54 +386,6 @@ const inNamingTransaction = async <T>(
     }
     return await inNamingTransaction(work, triesLeft - 1);
   }
-};
-
-/** A source whose tables are imported (by id or name); BAD_REQUEST for one dataembed makes (DDL). */
-const requireImportingSource = async (workspace: WorkspaceContext, ref: string) => {
-  const source = await requireDataSourceRef(db, workspace.organizationId, ref);
-  if (DATA_SOURCE_KINDS[source.kind].capabilities.ddl) {
-    throw badRequest(
-      "Objects of the workspace database are made in dataembed: there are no tables to import.",
-    );
-  }
-  return source;
-};
-
-/** Exposes tables of a connected database as objects (already-imported ones are returned as is). */
-export const importTables = async (workspace: WorkspaceContext, input: ImportTablesInput) => {
-  const source = await requireImportingSource(workspace, input.dataSource);
-  const snapshot = await importSnapshot(source);
-  const tables = new Map(snapshot.map((table) => [tableKey(table.schema, table.name), table]));
-  const requested = input.tables.map((ref) => {
-    const table = tables.get(tableKey(ref.schema, ref.table));
-    if (!table) {
-      throw badRequest(
-        `Table ${ref.schema}.${ref.table} wasn't found, or this database user can't see it.`,
-      );
-    }
-    return table;
-  });
-
-  const objects = await inNamingTransaction(async (tx) => {
-    const existing = await importedObjectsOf(tx, workspace.organizationId, source.id);
-    const byTable = new Map(
-      existing.map((object) => [tableKey(object.sourceSchema, object.sourceTable), object]),
-    );
-    const { nameKeys, nextPosition, slugs } = await objectNamesOf(tx, workspace.organizationId);
-    const taken = { names: nameKeys, position: nextPosition, slugs };
-    for (const table of requested) {
-      const key = tableKey(table.schema, table.name);
-      if (!byTable.has(key)) {
-        byTable.set(key, await importTable(tx, source, table, taken));
-      }
-    }
-    await relinkReferences(tx, workspace.organizationId, [...byTable.values()], tables);
-    return requested.flatMap((table) => {
-      const object = byTable.get(tableKey(table.schema, table.name));
-      return object ? [object] : [];
-    });
-  });
-  return { objects: objects.map((object) => toCrmObject(object, source)) };
 };
 
 /**
@@ -496,7 +447,7 @@ const matchesColumn = (row: AttributeRow, column: ImportColumn) =>
   row.sourceType === column.sourceType;
 
 /**
- * Brings one imported object's attributes (`attributes`, in display order) in line with its
+ * Brings one object's attributes (`attributes`, in display order) in line with its
  * table, writing only the rows that change; returns what changed.
  */
 const syncObject = async (
@@ -561,24 +512,24 @@ const syncObject = async (
 };
 
 /**
- * Re-introspects a connected source: new columns become attributes, vanished ones are flagged
- * `drift: missing` (never deleted), changed column types re-type their attributes, and references
- * between imported tables are re-checked and linked.
+ * Reads a source's tables again and brings its objects in line: a table without an object
+ * becomes one (with an "All <plural>" table view), new columns become attributes, vanished ones
+ * are flagged `drift: missing` (never deleted), changed column types re-type their attributes,
+ * and references between its tables are re-checked and linked.
  */
-export const syncDataSource = async (workspace: WorkspaceContext, ref: string) => {
-  const source = await requireImportingSource(workspace, ref);
-  const snapshot = await importSnapshot(source);
+export const syncDataSource = async (source: DataSourceRow): Promise<DataSourceSync> => {
+  const snapshot = await tableSnapshot(source);
   const tables = new Map(snapshot.map((table) => [tableKey(table.schema, table.name), table]));
   return await inNamingTransaction(async (tx) => {
-    const objects = await importedObjectsOf(tx, workspace.organizationId, source.id);
+    const existing = await objectsOfSource(tx, source.organizationId, source.id);
     const attributesByObject = await loadAttributeRowsByObject(
       tx,
-      workspace.organizationId,
-      objects.map((object) => object.id),
+      source.organizationId,
+      existing.map((object) => object.id),
     );
     let added = 0;
     let missing = 0;
-    for (const object of objects) {
+    for (const object of existing) {
       const result = await syncObject(
         tx,
         object,
@@ -588,8 +539,19 @@ export const syncDataSource = async (workspace: WorkspaceContext, ref: string) =
       added += result.added;
       missing += result.missing;
     }
-    // Read again: the sync re-typed attributes and added new columns' ones.
-    await relinkReferences(tx, workspace.organizationId, objects, tables);
-    return { added, missing };
+    const known = new Set(
+      existing.map((object) => tableKey(object.sourceSchema, object.sourceTable)),
+    );
+    const { nameKeys, nextPosition, slugs } = await objectNamesOf(tx, source.organizationId);
+    const taken = { names: nameKeys, position: nextPosition, slugs };
+    const created: ObjectRow[] = [];
+    for (const table of snapshot) {
+      if (!known.has(tableKey(table.schema, table.name))) {
+        created.push(await insertTableObject(tx, source, table, taken));
+      }
+    }
+    // Read again: the sync re-typed attributes and added new columns' and tables' ones.
+    await relinkReferences(tx, source.organizationId, [...existing, ...created], tables);
+    return { added, missing, tables: created.length };
   });
 };

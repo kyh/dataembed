@@ -4,5 +4,5 @@ import { manifest } from "./manifest";
 import { SALES } from "./sales";
 
 export default definePluginServer(manifest, (api) => {
-  api.templates.bind("sales", SALES);
+  api.samples.bind("sales", SALES);
 });

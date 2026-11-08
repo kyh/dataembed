@@ -78,7 +78,7 @@ const flagsOf = (attribute: Attribute): Partial<DescribedAttribute> => {
   } else if (!update) {
     flags.createOnly = true;
   }
-  if (!attribute.isNullable && !attribute.isSystem) {
+  if (!attribute.isNullable) {
     flags.required = true;
   }
   if (attribute.isArray) {
@@ -328,15 +328,20 @@ export const describeWorkspace = async (
   const slugsById = new Map(objects.map((object) => [object.id, object.slug]));
   const dataSourceNames = new Map(dataSources.map((source) => [source.id, source.name]));
   const described: WorkspaceDescription = {
-    dataSources: dataSources.map((source): DescribedDataSource => ({
-      accessMode: source.accessMode,
-      kind: source.kind,
-      name: source.name,
-      objects: objects
-        .filter((object) => object.dataSourceId === source.id)
-        .map((object) => object.slug),
-      status: source.status,
-    })),
+    dataSources: dataSources.map((source) => {
+      const entry: DescribedDataSource = {
+        accessMode: source.accessMode,
+        name: source.name,
+        objects: objects
+          .filter((object) => object.dataSourceId === source.id)
+          .map((object) => object.slug),
+        status: source.status,
+      };
+      if (source.sample) {
+        entry.sample = true;
+      }
+      return entry;
+    }),
     dateFilters: RELATIVE_DATE_HELP,
     filterOperators: { ...OPERATORS_BY_VARIANT, reference: REFERENCE_OPERATORS },
     objects: schemas.map((schema) =>

@@ -10,7 +10,6 @@ import {
   EyeIcon,
   EyeOffIcon,
   PencilIcon,
-  PlusIcon,
   Trash2Icon,
 } from "lucide-react";
 import { ORPCError } from "@orpc/client";
@@ -44,7 +43,6 @@ import { nameKey } from "@repo/contract/workspace/display-name";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import type { ObjectIconName } from "@repo/contract/icon";
 import { useMayCall } from "@repo/plugin-sdk/app";
-import { ErrorState } from "@/components/app/error-state";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { FieldEditorSheet } from "@/components/fields/field-editor-sheet";
 import { useDeleteAttribute } from "@/components/fields/use-attribute-mutations";
@@ -234,7 +232,7 @@ const FieldsTable = ({
   object: CrmObject;
 }) => {
   const deleteAttribute = useDeleteAttribute();
-  const [editing, setEditing] = useState<{ attribute: Attribute | null } | null>(null);
+  const [editing, setEditing] = useState<Attribute | null>(null);
   const ordered = attributes.toSorted((a, b) => a.position - b.position);
 
   const reorder = useMutation(
@@ -287,17 +285,9 @@ const FieldsTable = ({
         <div>
           <h3 className="text-sm font-semibold">Fields</h3>
           <p className="text-xs text-muted-foreground">
-            {object.origin === "managed"
-              ? "Each field is a column of this object's table."
-              : "Columns of the connected table: add one in its database, then sync."}
+            Columns of the table: add one in its database, then sync.
           </p>
         </div>
-        {object.origin === "managed" ? (
-          <Button size="sm" variant="outline" onClick={() => setEditing({ attribute: null })}>
-            <PlusIcon />
-            Add field
-          </Button>
-        ) : null}
       </div>
       <div className="relative min-w-0 overflow-x-auto rounded-lg border">
         <table className="w-full min-w-xl text-sm">
@@ -344,7 +334,6 @@ const FieldsTable = ({
                     <span className="font-medium">{attribute.label}</span>
                     {attribute.id === object.labelAttributeId ? <Flag>Name</Flag> : null}
                     {attribute.isPrimaryKey ? <Flag>Key</Flag> : null}
-                    {attribute.isSystem ? <Flag>System</Flag> : null}
                     {attribute.isReadOnly ? <Flag>Read-only</Flag> : null}
                     {attribute.isHidden ? <Flag>Hidden</Flag> : null}
                     {attribute.drift === "missing" ? (
@@ -375,7 +364,7 @@ const FieldsTable = ({
                             variant="ghost"
                             size="icon-xs"
                             aria-label={`Edit ${attribute.label}`}
-                            onClick={() => setEditing({ attribute })}
+                            onClick={() => setEditing(attribute)}
                           />
                         }
                       >
@@ -404,7 +393,7 @@ const FieldsTable = ({
                         {attribute.isHidden ? "Show everywhere" : "Hide everywhere"}
                       </TooltipContent>
                     </Tooltip>
-                    {!mayDelete || attribute.isSystem || attribute.isPrimaryKey ? null : (
+                    {!mayDelete || attribute.isPrimaryKey ? null : (
                       <Tooltip>
                         <TooltipTrigger
                           render={
@@ -435,7 +424,7 @@ const FieldsTable = ({
             setEditing(null);
           }
         }}
-        attribute={editing?.attribute ?? null}
+        attribute={editing}
         attributes={attributes}
         object={object}
       />
@@ -443,88 +432,17 @@ const FieldsTable = ({
   );
 };
 
-const DangerZone = ({
-  object,
-  onDeleted,
-  slug,
-}: {
-  object: CrmObject;
-  onDeleted: () => void;
-  /** The slug this page reads the object by: the input of its `objects.get` query. */
-  slug: string;
-}) => {
-  const router = useRouter();
-  const workspace = useWorkspaceSlug();
-  // Its effects retire the object's schema read: it would only answer NOT_FOUND now, and this
-  // page still shows it until the list opens (it is marked stale, not refetched).
-  const remove = useMutation(
-    orpc.objects.delete.mutationOptions({
-      onSuccess: () => {
-        onDeleted();
-        toast.success(`${object.labelPlural} deleted`);
-        // Replace: the deleted object's settings leave the history, so Back can't return to them.
-        router.replace(settingsHref(workspace, "objects"));
-      },
-    }),
-  );
-  const managed = object.origin === "managed";
-  const confirm = () =>
-    alertDialog.open(`Delete ${object.labelPlural}?`, {
-      action: {
-        label: "Delete object",
-        // Named by the slug the page reads it by, so its read is the one retired.
-        onClick: async () => {
-          await remove.mutateAsync({ object: slug });
-        },
-        variant: "destructive",
-      },
-      description: managed
-        ? "Its table and every record in it are dropped. This can't be undone."
-        : "dataembed stops showing this table and forgets its views and activity. The table in your database isn't touched.",
-    });
-  return (
-    <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 p-4">
-      <div>
-        <h3 className="text-sm font-semibold">Delete this object</h3>
-        <p className="text-xs text-muted-foreground">
-          {managed
-            ? "Drops its table with all records."
-            : "Removes it from dataembed only; your database stays as it is."}
-        </p>
-      </div>
-      <Button variant="destructive" size="sm" onClick={confirm} loading={remove.isPending}>
-        <Trash2Icon />
-        Delete object
-      </Button>
-    </section>
-  );
-};
-
 /**
- * One object's settings: names and icon, the record-name field, its fields, and deletion. The page
- * prefetches the object; its Suspense fallback is the skeleton. Deleting the object or a field and
- * choosing a record key are offered to those who may do it (owners and admins).
+ * One object's settings: names and icon, the record-name field and its fields. The page prefetches
+ * the object; its Suspense fallback is the skeleton. Deleting a field and choosing a record key
+ * are offered to those who may do it (owners and admins).
  */
 export const ObjectSettings = ({ slug }: { slug: string }) => {
   const workspace = useWorkspaceSlug();
   const schema = useSuspenseQuery(orpc.objects.get.queryOptions({ input: { object: slug } }));
-  const mayDeleteObject = useMayCall(["objects", "delete"]);
   const mayDeleteFields = useMayCall(["attributes", "delete"]);
   const maySetKey = useIsWorkspaceAdmin();
-  // The id, not a flag: an object made again under the same slug is a different one.
-  const [deletedId, setDeletedId] = useState<string | null>(null);
   const { attributes, object } = schema.data;
-  if (deletedId === object.id) {
-    // Shown until the list opens, and if this page is ever shown again (Next keeps page state).
-    return (
-      <ErrorState
-        title={`${object.labelPlural} deleted`}
-        message={`${object.labelPlural} and its fields were deleted.`}
-        back={{ href: settingsHref(workspace, "objects"), label: "All objects" }}
-        withHeader={false}
-      />
-    );
-  }
   return (
     <SettingsSection
       title={
@@ -534,11 +452,7 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
           {object.labelPlural}
         </span>
       }
-      description={
-        object.origin === "managed"
-          ? "Created in your workspace database."
-          : `Imported from ${object.sourceSchema}.${object.sourceTable}.`
-      }
+      description={`The table ${object.sourceSchema}.${object.sourceTable}.`}
       actions={
         <Link
           href={objectHref(workspace, object.slug)}
@@ -548,15 +462,13 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
         </Link>
       }
     >
-      {maySetKey && object.origin === "introspected" && object.primaryKey === null ? (
+      {maySetKey && object.primaryKey === null ? (
         <RecordKeyForm object={object} attributes={attributes} />
       ) : null}
       <GeneralForm key={JSON.stringify(object)} object={object} attributes={attributes} />
       <FieldsTable mayDelete={mayDeleteFields} object={object} attributes={attributes} />
-      {mayDeleteObject ? (
-        <DangerZone object={object} slug={slug} onDeleted={() => setDeletedId(object.id)} />
-      ) : (
-        <AdminOnlyNote>Only workspace admins can delete this object or its fields.</AdminOnlyNote>
+      {mayDeleteFields ? null : (
+        <AdminOnlyNote>Only workspace admins can delete its fields.</AdminOnlyNote>
       )}
     </SettingsSection>
   );

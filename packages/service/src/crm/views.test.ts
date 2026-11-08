@@ -1,3 +1,6 @@
+// Must stay the first import: env.ts reads the environment once, when first loaded.
+import "../testing/test-env";
+
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
@@ -19,16 +22,18 @@ import { timed, until } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
   addMember,
+  addSalesColumn,
+  alterSalesSample,
   apiKeyWorkspace,
-  bootstrapTestWorkspace,
   closeTestPools,
+  connectSalesSample,
   createTestWorkspace,
 } from "../testing/workspace-fixture";
 import { createWorkspaceContext } from "../workspace/workspace-context";
-import { createAttribute, deleteAttribute } from "./attributes";
+import { deleteAttribute } from "./attributes";
 import type { DbExecutor } from "./db-executor";
 import { describeWorkspace } from "./describe";
-import { createObject, deleteObject, getObject } from "./objects";
+import { getObject } from "./objects";
 import { listRecords } from "./records";
 import { deleteWorkspace, removeMember } from "./team";
 import { createView, deleteView, reorderViews, updateView } from "./views";
@@ -145,17 +150,22 @@ describe("views", { skip: dbSuiteSkip }, () => {
     type: "table",
   });
 
+  /** A new table of the Sales sample (`columns` after its id and name), as its object. */
+  const newObject = async (table: string, columns = "") => {
+    await alterSalesSample(
+      fixture.organizationId,
+      `CREATE TABLE ${table} (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text${columns})`,
+    );
+    return await getObject(fixture.workspace, table);
+  };
+
   /**
    * An object whose views are one of the owner's and two shared. The personal one comes first by
    * id, by position and in the table, so a statement over all three reaches it first on any plan:
    * without the shared views' locks it would hold it and wait for them.
    */
-  const objectOfThreeViews = async (labelPlural: string, labelSingular: string) => {
-    const schema = await createObject(fixture.workspace, {
-      icon: "box",
-      labelPlural,
-      labelSingular,
-    });
+  const objectOfThreeViews = async (table: string) => {
+    const schema = await newObject(table);
     const [made] = schema.views;
     assert.ok(made, "an object starts with a view");
     const objectId = schema.object.id;
@@ -169,7 +179,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace("Owen");
-    await bootstrapTestWorkspace(fixture.organizationId);
+    await connectSalesSample(fixture.organizationId);
     memberId = await addMember(fixture.organizationId, "member", "Mia");
     deals = await getObject(fixture.workspace, "deals");
   });
@@ -203,12 +213,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
   });
 
   test("a board's group-by field must be a select field of the object", async () => {
-    await createAttribute(fixture.workspace, {
-      config: {},
-      label: "Notes",
-      object: "deals",
-      type: "long_text",
-    });
+    await addSalesColumn(fixture.organizationId, "deals", "notes text", { type: "long_text" });
     await assert.rejects(
       make({ name: "By notes", options: { groupBy: "notes" }, type: BOARD }),
       (error: Error) =>
@@ -222,11 +227,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
         hasCode("BAD_REQUEST")(error) &&
         error.message === "A Board needs groupBy: one of Deals' Select fields (stage).",
     );
-    await createObject(fixture.workspace, {
-      icon: "box",
-      labelPlural: "Projects",
-      labelSingular: "Project",
-    });
+    await newObject("projects");
     await assert.rejects(
       createView(fixture.workspace, {
         name: "Board",
@@ -294,17 +295,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
   });
 
   test("a board whose field is deleted reads without it, and can still be renamed", async () => {
-    await createObject(fixture.workspace, {
-      icon: "box",
-      labelPlural: "Tasks",
-      labelSingular: "Task",
-    });
-    await createAttribute(fixture.workspace, {
-      config: { options: [{ color: "gray", label: "Open", value: "open" }] },
-      label: "Status",
-      object: "tasks",
-      type: "select",
-    });
+    await newObject("tasks", ", status text CHECK (status IN ('open', 'done'))");
     const { view } = await createView(fixture.workspace, {
       name: "Board",
       object: "tasks",
@@ -557,7 +548,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
   });
 
   test("a reorder and a view's sharing at once take their locks in one order", async () => {
-    const { held, objectId, personal, shared } = await objectOfThreeViews("Locks", "Lock");
+    const { held, objectId, personal, shared } = await objectOfThreeViews("locks");
 
     const { reordering, sharing } = await db.transaction(async (tx) => {
       const holder = await holdRow(tx, held.id);
@@ -588,7 +579,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
   });
 
   test("writers that listed the shared views either side of a sharing don't deadlock", async () => {
-    const { held, objectId, personal, shared } = await objectOfThreeViews("Lists", "List");
+    const { held, objectId, personal, shared } = await objectOfThreeViews("lists");
 
     // The reorder lists the shared views before the personal one joins them, then waits for
     // `held` with `shared` locked. The update's list has the personal view, first by id: it locks
@@ -631,7 +622,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
   });
 
   test("a reorder and its object's deletion don't deadlock", async () => {
-    const { held, objectId, personal, shared } = await objectOfThreeViews("Endings", "Ending");
+    const { held, objectId, personal, shared } = await objectOfThreeViews("endings");
 
     const { deleting, reordering } = await db.transaction(async (tx) => {
       const holder = await holdRow(tx, held.id);
@@ -640,7 +631,8 @@ describe("views", { skip: dbSuiteSkip }, () => {
         views: [held.id, shared.id, personal.id],
       });
       const reorderer = await waiterOn(holder);
-      const deletion = deleteObject(fixture.workspace, objectId);
+      // As its data source's deletion takes it.
+      const deletion = db.delete(crmObject).where(eq(crmObject.id, objectId)).execute();
       await waiterOn(reorderer);
       return { deleting: deletion, reordering: reorder };
     });
@@ -651,7 +643,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
   });
 
   test("privacy changes and reorders in a storm don't deadlock", async () => {
-    const { held, objectId, personal, shared } = await objectOfThreeViews("Storms", "Storm");
+    const { held, objectId, personal, shared } = await objectOfThreeViews("storms");
     const second = viewRow(objectId, viewIdAt("1fffffff"), 3, null);
     const third = viewRow(objectId, viewIdAt("3fffffff"), 4, null);
     await db.insert(viewTable).values([second, third]);
@@ -692,11 +684,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
       role: "member",
       userId: leaving,
     });
-    const schema = await createObject(fixture.workspace, {
-      icon: "box",
-      labelPlural: "Exits",
-      labelSingular: "Exit",
-    });
+    const schema = await newObject("exits");
     const [made] = schema.views;
     assert.ok(made, "an object starts with a view");
     const objectId = schema.object.id;
@@ -739,7 +727,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
   test("a view made personal and its workspace's deletion don't deadlock", async () => {
     const doomed = await createTestWorkspace("Dee");
     try {
-      await bootstrapTestWorkspace(doomed.organizationId);
+      await connectSalesSample(doomed.organizationId);
       const { view } = await createView(doomed.workspace, {
         name: "Going",
         object: "deals",
@@ -787,11 +775,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
   });
 
   test("a delete decides on the view as it stands once it holds the object", async () => {
-    const schema = await createObject(fixture.workspace, {
-      icon: "box",
-      labelPlural: "Swaps",
-      labelSingular: "Swap",
-    });
+    const schema = await newObject("swaps");
     const [only] = schema.views;
     assert.ok(only, "an object starts with a view");
     const objectId = schema.object.id;

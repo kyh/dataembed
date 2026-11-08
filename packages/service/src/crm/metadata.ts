@@ -10,11 +10,11 @@ import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, asc, eq, inArray } from "@repo/db";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
 
+import { postgresTypeMap } from "../datasource/postgres/type-map";
 import type { ObjectBinding } from "../datasource/source";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { badRequest, notFound } from "./errors";
-import { typeMapOf } from "./sources";
 
 /** An object by id or slug (slugs are lowercase: any case finds one), in this workspace. */
 const findObjectRow = async (executor: DbExecutor, organizationId: string, ref: string) => {
@@ -253,23 +253,21 @@ export const sameColumns = (key: readonly string[] | null, columns: readonly str
   key.every((column, index) => column === columns[index]);
 
 /**
- * The binding of an object on its source: its table, key and every live column attribute (its
- * source's type map rebuilds each column's kind from the stored `sourceType`).
+ * The binding of an object on its source: its table, key and every live column attribute (the
+ * type map rebuilds each column's kind from the stored `sourceType`).
  */
 export const bindingOf = (
-  source: Pick<DataSourceRow, "kind">,
   object: Pick<ObjectRow, "primaryKey" | "sourceSchema" | "sourceTable">,
   attributes: readonly AttributeRow[],
-): ObjectBinding => {
-  const { bindColumn } = typeMapOf(source);
-  return {
-    columns: attributes
-      .filter(hasLiveColumn)
-      .map((row) =>
-        bindColumn({ isArray: row.isArray, name: row.columnName, sourceType: row.sourceType }),
-      ),
-    primaryKey: object.primaryKey,
-    schema: object.sourceSchema,
-    table: object.sourceTable,
-  };
-};
+): ObjectBinding => ({
+  columns: attributes.filter(hasLiveColumn).map((row) =>
+    postgresTypeMap.bindColumn({
+      isArray: row.isArray,
+      name: row.columnName,
+      sourceType: row.sourceType,
+    }),
+  ),
+  primaryKey: object.primaryKey,
+  schema: object.sourceSchema,
+  table: object.sourceTable,
+});

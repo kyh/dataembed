@@ -29,7 +29,7 @@ export const manifest = definePluginManifest({
       {
         default: { order: 20 },
         description:
-          "A link to each object's records, in the workspace's order (options.hidden leaves some out), and New object.",
+          "A link to each object's records, in the workspace's order (options.hidden leaves some out).",
         icon: "layers",
         id: "objects",
         options: objectsOptions,

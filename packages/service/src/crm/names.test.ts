@@ -9,19 +9,24 @@ import { nameKey } from "@repo/contract/workspace/display-name";
 import { ORPCError } from "@orpc/server";
 
 import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture, customerConnection } from "../testing/connected-source";
+import { createConnectedFixture } from "../testing/connected-source";
+import { customerConnection } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
-import { bootstrapTestWorkspace, closeTestPools } from "../testing/workspace-fixture";
-import { createAttribute, updateAttribute } from "./attributes";
-import { createDataSource, getDataSource, updateDataSource } from "./data-sources";
-import { syncDataSource } from "./import";
-import { createObject, getObject, listObjects, updateObject } from "./objects";
+import { closeTestPools } from "../testing/workspace-fixture";
+import { updateAttribute } from "./attributes";
+import {
+  createDataSource,
+  getDataSource,
+  syncDataSourceRef,
+  updateDataSource,
+} from "./data-sources";
+import { getObject, listObjects, updateObject } from "./objects";
 
 /**
  * Names people tell things apart by (`names.ts`): an object's and a data source's name are unique
  * in their workspace and a field's label in its object, as names compare (case, width and
  * invisible characters aside), refused with a CONFLICT that names the taken name; a reference by
- * name finds the one thing so named; a race of two creates makes one; and import picks a free
+ * name finds the one thing so named; a race of two renames makes one; and a sync picks a free
  * name itself. Real Postgres: our database and a customer's (a throwaway schema).
  */
 const FIXTURE = (S: string) => `
@@ -43,10 +48,8 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
 
   before(async () => {
-    // A connected source whose tables are imported after the workspace's own People and Deals.
-    fixture = await createConnectedFixture(FIXTURE, []);
-    await bootstrapTestWorkspace(fixture.owner.organizationId);
-    await fixture.importMore(["people", "deals"]);
+    // A connected source whose tables are browsed after the Sales sample's People and Deals.
+    fixture = await createConnectedFixture(FIXTURE, { sales: true });
   });
 
   after(async () => {
@@ -65,7 +68,7 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
     assert.notEqual(nameKey("Notes"), nameKey("Note"));
   });
 
-  test("import names a table after its schema when the workspace has an object called that, and a column after itself when its label is taken", async () => {
+  test("a sync names a table after its schema when the workspace has an object called that, and a column after itself when its label is taken", async () => {
     const { objects } = await listObjects(fixture.owner.workspace);
     const names = objects.map((object) => [object.labelPlural, object.labelSingular]);
     assert.deepEqual(
@@ -93,70 +96,50 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
     );
   });
 
-  test("a field's label is unique in its object: creating or renaming to a taken one is a CONFLICT naming it", async () => {
+  test("a field's label is unique in its object: renaming to a taken one is a CONFLICT naming it", async () => {
     const people = await getObject(fixture.owner.workspace, "people");
+    const jobTitle = people.attributes.find((attribute) => attribute.slug === "job_title");
+    assert.ok(jobTitle);
+    const rename = (label: string, object = "people", attribute = jobTitle.id) =>
+      updateAttribute(fixture.owner.workspace, { attribute, label, object });
     for (const label of ["name", "NAME", " Name ", "Ｎａｍｅ"]) {
       await assert.rejects(
-        createAttribute(fixture.owner.workspace, {
-          config: {},
-          label,
-          object: people.object.id,
-          type: "text",
-        }),
+        rename(label),
         conflictSaying('People already has a field called "'),
         label,
       );
     }
-    const { attribute } = await createAttribute(fixture.owner.workspace, {
-      config: {},
-      label: "  Nick\tname  ",
-      object: people.object.id,
-      type: "text",
-    });
+    const { attribute } = await rename("  Nick\tname  ");
     assert.equal(attribute.label, "Nick name", "stored on one line");
     await assert.rejects(
-      updateAttribute(fixture.owner.workspace, {
-        attribute: attribute.id,
-        label: "EMAIL",
-        object: "people",
-      }),
+      rename("EMAIL"),
       conflictSaying('People already has a field called "EMAIL"'),
     );
     // Its own name, in another case, is a rename, not a conflict.
-    const renamed = await updateAttribute(fixture.owner.workspace, {
-      attribute: attribute.id,
-      label: "NICK NAME",
-      object: "people",
-    });
+    const renamed = await rename("NICK NAME");
     assert.equal(renamed.attribute.label, "NICK NAME");
     await assert.rejects(
-      createAttribute(fixture.owner.workspace, {
-        config: {},
-        label: ZERO_WIDTH_JOINER,
-        object: people.object.id,
-        type: "text",
-      }),
+      rename(ZERO_WIDTH_JOINER),
       (error: Error) => "code" in error && error.code === "BAD_REQUEST",
     );
     // The same label on another object is fine.
     const deals = await getObject(fixture.owner.workspace, "deals");
-    await createAttribute(fixture.owner.workspace, {
-      config: {},
-      label: "Nick name",
-      object: deals.object.id,
-      type: "text",
-    });
+    const amount = deals.attributes.find((field) => field.slug === "amount");
+    assert.ok(amount);
+    await rename("Nick name", "deals", amount.id);
   });
 
-  test("two creates of one label at once make one field; the other is a CONFLICT", async () => {
+  test("two renames to one label at once make one; the others are a CONFLICT", async () => {
     const deals = await getObject(fixture.owner.workspace, "deals");
+    const fields = ["stage", "close_date", "company"].map((slug) =>
+      deals.attributes.find((attribute) => attribute.slug === slug),
+    );
     const outcomes = await Promise.allSettled(
-      ["Region", "REGION", "region"].map((label) =>
-        createAttribute(fixture.owner.workspace, {
-          config: {},
+      ["Region", "REGION", "region"].map((label, index) =>
+        updateAttribute(fixture.owner.workspace, {
+          attribute: fields[index]?.id ?? "",
           label,
-          object: deals.object.id,
-          type: "text",
+          object: "deals",
         }),
       ),
     );
@@ -170,29 +153,17 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
     }
   });
 
-  test("an object's name is unique in its workspace: creating or renaming to a taken one is a CONFLICT naming it", async () => {
+  test("an object's name is unique in its workspace: renaming to a taken one is a CONFLICT naming it", async () => {
+    const companies = await getObject(fixture.owner.workspace, "companies");
     await assert.rejects(
-      createObject(fixture.owner.workspace, {
-        icon: "box",
-        labelPlural: "people",
-        labelSingular: "Person",
-      }),
-      conflictSaying('This workspace already has an object called "people"'),
-    );
-    const projects = await createObject(fixture.owner.workspace, {
-      icon: "box",
-      labelPlural: "Projects",
-      labelSingular: "Project",
-    });
-    await assert.rejects(
-      updateObject(fixture.owner.workspace, { labelPlural: "DEALS", object: projects.object.id }),
+      updateObject(fixture.owner.workspace, { labelPlural: "DEALS", object: companies.object.id }),
       conflictSaying('This workspace already has an object called "DEALS"'),
     );
     const renamed = await updateObject(fixture.owner.workspace, {
-      labelPlural: "PROJECTS",
-      object: projects.object.id,
+      labelPlural: "COMPANIES",
+      object: companies.object.id,
     });
-    assert.equal(renamed.object.labelPlural, "PROJECTS");
+    assert.equal(renamed.object.labelPlural, "COMPANIES");
   });
 
   test("a sync names a new column after itself when a field already has its label", async () => {
@@ -208,7 +179,7 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
       object: imported.id,
     });
     await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.deals ADD COLUMN owner text`);
-    await syncDataSource(fixture.owner.workspace, fixture.dataSourceId);
+    await syncDataSourceRef(fixture.owner.workspace, fixture.dataSourceId);
     const { attributes } = await getObject(fixture.owner.workspace, imported.id);
     assert.deepEqual(
       attributes
@@ -234,8 +205,8 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
       name: "Warehouse",
     });
     await assert.rejects(
-      updateDataSource(workspace, { dataSource: second.id, name: "workspace DATABASE" }),
-      conflictSaying('A data source named "workspace DATABASE" already exists'),
+      updateDataSource(workspace, { dataSource: second.id, name: "SALES" }),
+      conflictSaying('A data source named "SALES" already exists'),
     );
     const renamed = await updateDataSource(workspace, {
       dataSource: second.id,

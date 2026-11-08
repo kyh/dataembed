@@ -1,6 +1,6 @@
 /**
  * Plugin and contribution ids: the one place that says how they are spelled and parsed. A core
- * plugin's type contributions (field types, view types, data-source kinds) are bare product
+ * plugin's type contributions (field types, view types, connection forms) are bare product
  * vocabulary (`text`, `table`, `postgres`); every other contribution id is
  * `<pluginId>/<localId>` (`core-record/fields`, `kanban/board`).
  */
@@ -17,17 +17,17 @@ export type PluginTier = (typeof PLUGIN_TIERS)[number];
 
 /** Manifest-declared contribution kinds. */
 export const CONTRIBUTION_KINDS = [
-  "dataSourceKinds",
+  "connectionForms",
   "fieldTypes",
   "panels",
-  "templates",
+  "samples",
   "viewTypes",
 ] as const;
 export type ContributionKind = (typeof CONTRIBUTION_KINDS)[number];
 
-/** Kinds whose ids are product vocabulary, stored in typed columns: a core plugin's are bare. */
+/** Kinds whose ids are product vocabulary (stored in typed columns, named by the host): a core plugin's are bare. */
 export const TYPE_KINDS = [
-  "dataSourceKinds",
+  "connectionForms",
   "fieldTypes",
   "viewTypes",
 ] as const satisfies readonly ContributionKind[];

@@ -58,6 +58,13 @@ const origin = z
       .optional(),
   );
 
+/** A Postgres URL (`postgresql://user:password@host:port/db?sslmode=…`); blank reads as unset. */
+const postgresUrl = z
+  .string()
+  .optional()
+  .transform((value) => value?.trim() || undefined)
+  .pipe(z.url({ protocol: /^postgres(?:ql)?$/u }).optional());
+
 const envSchema = z.object({
   // The deployment's Claude Managed Agents agent, which every AI feature runs on. Without all
   // three, AI features report "not available" (`agent/availability.ts`).
@@ -99,6 +106,18 @@ const envSchema = z.object({
   GITHUB_CLIENT_SECRET: z.string().default(""),
 
   RESEND_API_KEY: z.string().optional(),
+
+  // The sample server: a Postgres, by its admin role's URL, where each workspace that takes the
+  // sample (`dataSources.createSample`) gets a schema and a login role of its own. A database of
+  // its own, never POSTGRES_URL's. Unset, there is no sample. SAMPLE_DATABASE_CA is its CA (PEM),
+  // for verify-full; with neither it nor `sslmode` in the URL, it connects without TLS (a local
+  // server). On Supabase, the session pooler's URL: its `postgres.<ref>` user names the tenant
+  // the samples' roles log in through.
+  SAMPLE_DATABASE_CA: z
+    .string()
+    .optional()
+    .transform((value) => value?.trim() || undefined),
+  SAMPLE_DATABASE_URL: postgresUrl,
 });
 
 /** Parses an environment (`process.env`, or a test's) into the settings below. */

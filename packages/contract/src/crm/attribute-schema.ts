@@ -187,12 +187,11 @@ export interface Attribute extends AttributeCapabilities {
   isNullable: boolean;
   isPrimaryKey: boolean;
   isReadOnly: boolean;
-  isSystem: boolean;
   label: string;
   objectId: string;
   /** The column in the source table that holds its values. */
   columnName: string;
-  /** The column's type as its source's kind spells it (`int4`, `text`). */
+  /** The column's type as Postgres spells it (`int4`, `text`). */
   sourceType: string;
   position: number;
   slug: string;

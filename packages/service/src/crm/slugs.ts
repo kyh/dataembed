@@ -1,6 +1,6 @@
 /**
- * Slugs for objects and attributes: lowercase identifiers (`^[a-z][a-z0-9_]*$`, ≤ 63) that also
- * name managed tables and columns, so they must be valid unquoted-style Postgres identifiers.
+ * Slugs for objects and attributes: lowercase identifiers (`^[a-z][a-z0-9_]*$`, ≤ 63), the shape
+ * of an unquoted Postgres identifier.
  */
 
 const MAX_SLUG_LENGTH = 63;

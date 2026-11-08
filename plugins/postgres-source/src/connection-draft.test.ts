@@ -28,17 +28,17 @@ describe("connectionOf", () => {
     );
     assert.equal(errors, null);
     assert.deepEqual(connection, {
-      accessMode: "read_only",
+      accessMode: "read_write",
       connection: {
         ca: null,
         database: "crm",
         host: "db.example.com",
-        kind: "postgres",
         password: "secret",
         port: 6543,
         sslMode: "verify-full",
         username: "reader",
       },
+      schemas: ["public", "sales"],
     });
   });
 

@@ -12,8 +12,6 @@ import { Icon } from "@repo/ui/components/icon";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
-import type { ConnectableKindId } from "@repo/contract/data-source/kinds";
-import { DATA_SOURCE_KINDS, isConnectableKind } from "@repo/contract/data-source/kinds";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { pluralize } from "@repo/contract/text";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
@@ -27,8 +25,7 @@ import { ContributionBoundary, UnknownContribution } from "@/plugins/contributio
 import { appRegistry } from "@/plugins/registry";
 
 import { ConnectSourceDialog } from "./connect-source-dialog";
-import { AccessPill, KindPill, StatusPill } from "./data-source-badges";
-import { TablePicker } from "./table-picker";
+import { AccessPill, SourcePill, StatusPill } from "./data-source-badges";
 
 const Detail = ({ label, children }: { children: ReactNode; label: string }) => (
   <div className="flex flex-col gap-0.5">
@@ -77,20 +74,21 @@ const SourceFacts = ({ source }: { source: DataSource }) => (
 );
 
 /**
- * Where a connected source lives and how dataembed signs in to it, in its kind's words (the
- * plugin's `ConnectionDetails`), for those the server shows the connection to.
+ * Where a connected source lives and how dataembed signs in to it, in the connection form's words
+ * (its plugin's `ConnectionDetails`), for those the server shows the connection to.
  */
-const SourceConnection = ({ kind, source }: { kind: ConnectableKindId; source: DataSource }) => {
-  const { title } = DATA_SOURCE_KINDS[kind];
-  const Details = appRegistry.dataSourceKind(kind)?.ConnectionDetails;
+const SourceConnection = ({ source }: { source: DataSource }) => {
+  const form = appRegistry.connectionForm;
+  const title = form?.title ?? "Connection details";
+  const Details = form?.binding.ConnectionDetails;
   return (
-    <ContributionBoundary id={kind} title={title}>
+    <ContributionBoundary id={form?.id ?? "connection-form"} title={title}>
       {Details ? <Details source={source} /> : <UnknownContribution title={title} />}
     </ContributionBoundary>
   );
 };
 
-/** What the viewer may do to a source (the page offers what its kind also has). */
+/** What the viewer may do to a source. */
 interface SourceActionAccess {
   disconnect: boolean;
   edit: boolean;
@@ -103,11 +101,10 @@ const useSourceActionAccess = (): SourceActionAccess => ({
   sync: useMayCall(["dataSources", "sync"]),
 });
 
-/** The actions the page offers: each the source's kind has and the viewer may take. */
+/** The actions the page offers: each the viewer may take (the sample's connection is dataembed's). */
 interface OfferedActions {
   disconnect: boolean;
-  /** The kind whose form edits the source; null when editing isn't offered. */
-  edit: ConnectableKindId | null;
+  edit: boolean;
   sync: boolean;
 }
 
@@ -118,11 +115,11 @@ const SourceActions = ({ offered, source }: { offered: OfferedActions; source: D
   const [editing, setEditing] = useState(false);
   const sync = useMutation(
     orpc.dataSources.sync.mutationOptions({
-      onSuccess: ({ added, missing }) => {
+      onSuccess: ({ added, missing, tables }) => {
         toast.success(
-          added === 0 && missing === 0
+          added === 0 && missing === 0 && tables === 0
             ? "Already up to date"
-            : `${pluralize(added, "new column")}, ${missing} missing`,
+            : `${pluralize(tables, "new table")}, ${pluralize(added, "new column")}, ${missing} missing`,
         );
       },
     }),
@@ -147,25 +144,22 @@ const SourceActions = ({ offered, source }: { offered: OfferedActions; source: D
         variant: "destructive",
       },
       description:
-        "Its objects, views and the values dataembed stored for them (AI fields, notes) are removed. Your database isn't touched.",
+        source.sample === null
+          ? "Its objects, views and activity in dataembed are removed. Your database isn't touched."
+          : "The sample database is deleted, with its objects, views and activity. This can't be undone.",
     });
 
   return (
     <>
-      {offered.edit === null ? null : (
+      {offered.edit ? (
         <>
           <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
             <PencilIcon />
             Edit
           </Button>
-          <ConnectSourceDialog
-            kind={offered.edit}
-            open={editing}
-            onOpenChange={setEditing}
-            source={source}
-          />
+          <ConnectSourceDialog open={editing} onOpenChange={setEditing} source={source} />
         </>
-      )}
+      ) : null}
       {offered.sync ? (
         <Button
           variant="outline"
@@ -187,23 +181,12 @@ const SourceActions = ({ offered, source }: { offered: OfferedActions; source: D
   );
 };
 
-/** The tables to import as objects, for those who may browse them (introspection). */
-const ImportTables = ({ dataSource, objects }: { dataSource: DataSource; objects: CrmObject[] }) =>
-  useMayCall(["dataSources", "introspect"]) ? (
-    <TablePicker dataSourceId={dataSource.id} objects={objects} />
-  ) : (
-    <AdminOnlyNote>
-      Only workspace admins can edit, sync or disconnect this database and import its tables.
-    </AdminOnlyNote>
-  );
-
 /**
- * One data source: its facts, its connection, its objects, and (for a kind whose tables are
- * imported) the tables to import. What the page offers follows the kind's declaration: a kind
- * people connect can be edited (with its plugin's form) and disconnected, one without DDL is
- * synced and imported from. The page prefetches the source and objects; its Suspense fallback is
- * the skeleton. The connection details, editing, syncing, disconnecting and importing are for
- * admins; members see the source's kind, status, access mode and objects.
+ * One data source: its facts, its connection and its objects. The sample's connection is
+ * dataembed's, so it isn't edited; any source is synced and disconnected. The page prefetches the
+ * source and objects; its Suspense fallback is the skeleton. The connection details, editing,
+ * syncing and disconnecting are for admins; members see the source's status, access mode and
+ * objects.
  */
 export const DataSourceDetail = ({ id }: { id: string }) => {
   const workspace = useWorkspaceSlug();
@@ -213,13 +196,11 @@ export const DataSourceDetail = ({ id }: { id: string }) => {
 
   const { dataSource } = source.data;
   const ownObjects = objects.data.objects.filter((object) => object.dataSourceId === dataSource.id);
-  const kind = DATA_SOURCE_KINDS[dataSource.kind];
-  const connectable = isConnectableKind(dataSource.kind) ? dataSource.kind : null;
-  const imported = !kind.capabilities.ddl;
+  const sample = dataSource.sample !== null;
   const offered: OfferedActions = {
-    disconnect: connectable !== null && may.disconnect,
-    edit: may.edit ? connectable : null,
-    sync: imported && may.sync,
+    disconnect: may.disconnect,
+    edit: may.edit && !sample,
+    sync: may.sync,
   };
 
   return (
@@ -231,27 +212,33 @@ export const DataSourceDetail = ({ id }: { id: string }) => {
             label="All data sources"
           />
           {dataSource.name}
-          <KindPill source={dataSource} />
+          <SourcePill source={dataSource} />
           <StatusPill source={dataSource} />
-          {connectable === null ? null : <AccessPill source={dataSource} />}
+          <AccessPill source={dataSource} />
         </span>
       }
-      description={kind.description}
+      description={
+        sample
+          ? "dataembed's sample database: companies, people and deals of this workspace's own, rebuilt every day."
+          : "A Postgres database: each of its tables is an object, its rows read live, never copied."
+      }
       actions={
-        offered.edit !== null || offered.sync || offered.disconnect ? (
+        offered.edit || offered.sync || offered.disconnect ? (
           <SourceActions offered={offered} source={dataSource} />
         ) : null
       }
     >
       <SourceFacts source={dataSource} />
-      {connectable !== null && dataSource.connection !== null ? (
-        <SourceConnection kind={connectable} source={dataSource} />
-      ) : null}
+      {!sample && dataSource.connection !== null ? <SourceConnection source={dataSource} /> : null}
       <section className="flex flex-col gap-2">
         <h3 className="text-sm font-semibold">Objects</h3>
         <ObjectLinks objects={ownObjects} workspace={workspace} />
       </section>
-      {imported ? <ImportTables dataSource={dataSource} objects={ownObjects} /> : null}
+      {may.sync ? null : (
+        <AdminOnlyNote>
+          Only workspace admins can edit, sync or disconnect this database.
+        </AdminOnlyNote>
+      )}
     </SettingsSection>
   );
 };

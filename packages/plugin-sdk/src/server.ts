@@ -1,7 +1,7 @@
 /**
  * Server-side plugin API. A plugin's `src/server.ts` default-exports `definePluginServer(manifest,
  * (api) => { ... })`; the registry runs `setup` once and every registration goes live for
- * workspaces that turn the plugin on. `api.fieldTypes.bind` and `api.templates.bind` take only the
+ * workspaces that turn the plugin on. `api.fieldTypes.bind` and `api.samples.bind` take only the
  * ids the manifest declares, and `ctx.settings` is typed by the manifest's settings schema.
  * Plugins never import `@repo/service` or `@repo/db`: every capability arrives through
  * `PluginContext`, the same services core routers use.
@@ -11,12 +11,12 @@ import type { z } from "zod";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
 import type { Actor, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
-import type { CreateAttributeInput, CrmObject } from "@repo/contract/object/object-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ActionTargetKind, ObjectCapability } from "@repo/contract/plugin/plugin-schema";
 import type { RecordPage } from "@repo/contract/record/record-schema";
 
 import type { FieldTypeServerBinding } from "./contributions/field-types";
-import type { TemplateServerBinding } from "./contributions/templates";
+import type { SampleServerBinding } from "./contributions/samples";
 import type { LocalIdsOf, PluginManifest, SettingsOf } from "./manifest";
 
 interface PluginWorkspace {
@@ -56,7 +56,6 @@ export interface ObjectSchema {
 }
 
 export interface ObjectsApi {
-  createAttribute: (input: CreateAttributeInput) => Promise<Attribute>;
   /** Object id or slug. */
   get: (object: string) => Promise<ObjectSchema | null>;
   list: () => Promise<CrmObject[]>;
@@ -195,9 +194,9 @@ export interface PluginServerApi<M extends PluginManifest = PluginManifest> {
     /** Extra readiness beyond declared secrets/AI (e.g. "needs one provider key"). */
     check: (fn: (args: { ctx: PluginContext<SettingsOf<M>> }) => Promise<PluginReadiness>) => void;
   };
-  templates: {
-    /** The body of a template the manifest declares (each declared one exactly once). */
-    bind: (id: LocalIdsOf<M, "templates">, binding: TemplateServerBinding) => void;
+  samples: {
+    /** The body of a sample the manifest declares (each declared one exactly once). */
+    bind: (id: LocalIdsOf<M, "samples">, binding: SampleServerBinding) => void;
   };
 }
 

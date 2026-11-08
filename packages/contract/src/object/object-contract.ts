@@ -7,8 +7,6 @@ import type { Attribute } from "../crm/attribute-schema";
 import type { CrmObject, ListedObject, ObjectWithSchema } from "./object-schema";
 import {
   attributeRefInput,
-  createAttributeInput,
-  createObjectInput,
   objectRefInput,
   reorderAttributesInput,
   reorderObjectsInput,
@@ -17,37 +15,6 @@ import {
 } from "./object-schema";
 
 export const objectContract = {
-  create: oc
-    .meta(
-      openapi({
-        description:
-          "Creates a custom object on the workspace's managed data source: a new table with an id, timestamps and a Name attribute. Add its fields with attributes_create.",
-        summary: "Create an object",
-      }),
-      access({ callers: "agents", irreversible: true, kind: "write", scope: "write" }),
-    )
-    .input(createObjectInput)
-    .output(type<ObjectWithSchema>()),
-
-  delete: oc
-    .meta(
-      openapi({
-        description:
-          "Deletes an object. A managed object's table is dropped with every record; an imported one only stops being shown (its table is untouched). It can't be undone: confirm with the user first.",
-        summary: "Delete an object",
-      }),
-      access({
-        callers: "agents",
-        destructive: true,
-        idempotent: true,
-        irreversible: true,
-        kind: "write",
-        scope: "admin",
-      }),
-    )
-    .input(objectRefInput)
-    .output(type<{ deleted: boolean }>()),
-
   get: oc
     .meta(
       openapi({
@@ -88,7 +55,7 @@ export const objectContract = {
     .meta(
       openapi({
         description:
-          "Changes an object's labels, icon, description or labelAttribute (the attribute that names its records). primaryKey gives a keyless imported table or view a key so its records can be opened and changed; only owners and admins set it.",
+          "Changes an object's labels, icon, description or labelAttribute (the attribute that names its records). primaryKey gives a table or view without a key one so its records can be opened and changed; only owners and admins set it.",
         summary: "Update an object",
       }),
       access({ callers: "agents", idempotent: true, kind: "write", scope: "write" }),
@@ -98,23 +65,11 @@ export const objectContract = {
 };
 
 export const attributeContract = {
-  create: oc
-    .meta(
-      openapi({
-        description:
-          "Adds an attribute (a field) to an object: a real column on managed objects, a field stored in dataembed on a connected database. A reference names the object it points at (config.reference.targetObject); a select lists its options. Its type is one of the core types (text, number, select, record_reference, …) or a type a plugin adds, whose own config goes in config.plugin; plugins_list gives each with its config schema.",
-        summary: "Create an attribute",
-      }),
-      access({ callers: "agents", irreversible: true, kind: "write", scope: "write" }),
-    )
-    .input(createAttributeInput)
-    .output(type<{ attribute: Attribute }>()),
-
   delete: oc
     .meta(
       openapi({
         description:
-          "Deletes an attribute. A managed column is dropped with its values; a connected database's column only stops being shown. It can't be undone: confirm with the user first.",
+          "Deletes an attribute: its column stays in the table, untouched, and data_sources_sync adds it back (hide it with attributes_update to keep it out of the way). Its settings can't be restored: confirm with the user first.",
         summary: "Delete an attribute",
       }),
       access({

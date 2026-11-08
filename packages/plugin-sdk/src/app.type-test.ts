@@ -10,7 +10,7 @@ import { attributeRef } from "@repo/contract/crm/attribute-ref";
 
 import type { AppBindings } from "./app";
 import { definePluginApp, useHost } from "./app";
-import type { DataSourceKindAppBinding } from "./contributions/data-source-kinds";
+import type { ConnectionFormAppBinding } from "./contributions/connection-forms";
 import type { FieldTypeAppBinding } from "./contributions/field-type-app";
 import type { PanelContribution, PanelProps } from "./contributions/panels";
 import type { ViewTypeProps } from "./contributions/view-types";
@@ -23,17 +23,7 @@ const fieldsOptions = z.object({ attributes: z.array(attributeRef()).default([])
 const manifest = definePluginManifest({
   category: "views",
   contributes: {
-    dataSourceKinds: [
-      {
-        capabilities: { ddl: false },
-        connect: { credentials: z.object({ password: z.string() }) },
-        connection: z.object({ kind: z.literal("test") }),
-        description: "A test kind.",
-        icon: "database",
-        id: "test",
-        title: "Test",
-      },
-    ],
+    connectionForms: [{ description: "A test form.", icon: "database", id: "test", title: "Test" }],
     fieldTypes: [
       {
         description: "A score.",
@@ -47,7 +37,7 @@ const manifest = definePluginManifest({
     panels: [
       { icon: "list", id: "fields", options: fieldsOptions, slot: "record.aside", title: "Fields" },
     ],
-    templates: [{ description: "Sales.", id: "sales", objects: [], title: "Sales" }],
+    samples: [{ description: "Sales.", icon: "database", id: "sales", tables: [], title: "Sales" }],
     viewTypes: [
       {
         description: "A board.",
@@ -76,36 +66,36 @@ const FieldsPanel = ({ options }: PanelProps<"record.aside", { attributes: strin
 const WrongBoard = ({ options }: { options: { groupBy: number } | null }) =>
   options?.groupBy ?? null;
 const field: FieldTypeAppBinding = { grid: { defaultWidth: 120 } };
-const kind: DataSourceKindAppBinding = {
+const form: ConnectionFormAppBinding = {
   ConnectionDetails: () => null,
   ConnectionForm: () => null,
   summarize: () => null,
 };
 
-const dataSourceKinds = { test: kind };
+const connectionForms = { test: form };
 const fieldTypes = { score: field };
 const panels = { fields: { Component: FieldsPanel } };
 const viewTypes = { board: { Component: Board } };
 
 /** Every declared id bound: compiles. */
 export const complete = definePluginApp(manifest, {
-  dataSourceKinds,
+  connectionForms,
   fieldTypes,
   panels,
   viewTypes,
 });
 
 // @ts-expect-error -- the declared view type "board" has no binding
-export const missingViewType: Bindings = { dataSourceKinds, fieldTypes, panels };
+export const missingViewType: Bindings = { connectionForms, fieldTypes, panels };
 // @ts-expect-error -- the declared panel "fields" has no binding
-export const missingPanel: Bindings = { dataSourceKinds, fieldTypes, viewTypes };
+export const missingPanel: Bindings = { connectionForms, fieldTypes, viewTypes };
 // @ts-expect-error -- the declared field type "score" has no binding
-export const missingFieldType: Bindings = { dataSourceKinds, panels, viewTypes };
-// @ts-expect-error -- the connectable kind "test" has no binding
-export const missingKind: Bindings = { fieldTypes, panels, viewTypes };
+export const missingFieldType: Bindings = { connectionForms, panels, viewTypes };
+// @ts-expect-error -- the declared connection form "test" has no binding
+export const missingConnectionForm: Bindings = { fieldTypes, panels, viewTypes };
 
 export const undeclaredId: Bindings = {
-  dataSourceKinds,
+  connectionForms,
   fieldTypes: {
     // @ts-expect-error -- "gauge" isn't a declared field type
     gauge: field,
@@ -116,7 +106,7 @@ export const undeclaredId: Bindings = {
 };
 
 export const mistypedOptions: Bindings = {
-  dataSourceKinds,
+  connectionForms,
   fieldTypes,
   panels,
   viewTypes: {
@@ -128,7 +118,7 @@ export const mistypedOptions: Bindings = {
 };
 
 export const loadedViewType: Bindings = {
-  dataSourceKinds,
+  connectionForms,
   fieldTypes,
   panels,
   viewTypes: {
@@ -140,7 +130,7 @@ export const loadedViewType: Bindings = {
 };
 
 export const lazyViewType: Bindings = {
-  dataSourceKinds,
+  connectionForms,
   fieldTypes,
   panels,
   viewTypes: {
@@ -201,9 +191,9 @@ export const server = definePluginServer(manifest, (api) => {
   api.fieldTypes.bind("score", {});
   // @ts-expect-error -- "undeclared" isn't a declared field type
   api.fieldTypes.bind("undeclared", {});
-  api.templates.bind("sales", { objects: [] });
-  // @ts-expect-error -- "undeclared" isn't a declared template
-  api.templates.bind("undeclared", { objects: [] });
+  api.samples.bind("sales", { sql: "" });
+  // @ts-expect-error -- "undeclared" isn't a declared sample
+  api.samples.bind("undeclared", { sql: "" });
   api.status.check(({ ctx }) => {
     const limit: number = ctx.settings.maxResults;
     // @ts-expect-error -- maxResults is a number

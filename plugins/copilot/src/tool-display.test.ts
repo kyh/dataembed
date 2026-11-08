@@ -163,8 +163,8 @@ describe("describeToolCall", () => {
       }
       const fields = Object.keys(inputSchemaOf(procedureAt(tool.path)).shape);
       if (fields.length === 0) {
-        // workspace_leave: it acts on the caller alone.
-        assert.equal(tool.name, "workspace_leave");
+        // workspace_leave acts on the caller alone, data_sources_create_sample on the workspace.
+        assert.ok(["data_sources_create_sample", "workspace_leave"].includes(tool.name), tool.name);
         continue;
       }
       assert.ok(
@@ -504,7 +504,7 @@ describe("approvalGroups", () => {
       {
         config: { options: [{ color_name: "red" }], plugin: data },
       },
-      "attributes_create",
+      "attributes_update",
     );
     assert.deepEqual(shownFields(config?.value), [
       [

@@ -21,7 +21,6 @@ export const BUNDLED_SERVERS = {
   "core-views": null,
   "crm-starter": crmStarterServer,
   kanban: null,
-  "managed-source": null,
   "postgres-source": null,
   "web-search": null,
 } as const satisfies Record<BundledId, PluginServerDefinition | null>;

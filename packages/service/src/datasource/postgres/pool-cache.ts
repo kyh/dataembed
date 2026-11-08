@@ -7,19 +7,15 @@
  * host every few minutes, replacing the pool when DNS moved. Every option is set explicitly:
  * postgres.js otherwise falls back to `PG*` environment variables (our own database's).
  *
- * The managed pool is one small pool on `POSTGRES_URL` (our database), shared by the workspace
- * databases (every workspace's managed source, each held to a share of it: see
- * `kinds/managed.ts`) and the schema manager.
- *
  * An evicted pool drains: postgres.js `end()` lets the transactions it reserved run to their own
  * end (each has its deadline), and only new calls open a new pool. Work that must not wait behind
  * a pool's connections runs on a dedicated one (`withSideConnection`).
  *
- * Both parse `date`/`timestamp`/`timestamptz` as raw strings (never JS `Date`s in the server's
+ * Pools parse `date`/`timestamp`/`timestamptz` as raw strings (never JS `Date`s in the server's
  * zone); `int8`/`numeric` already arrive as strings. Statements select text anyway.
  */
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
-import type { PostgresSslMode } from "@repo/contract/data-source/kinds/postgres";
+import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connection";
 import postgres from "postgres";
 
 import { env } from "../../env";
@@ -66,8 +62,6 @@ export type DataSourceSql = postgres.Sql<{ rawDateTime: string }>;
 const MAX_EXTERNAL_POOLS = 50;
 /** Hard ceiling on one external pool's size, whatever the data source asks for. */
 const MAX_POOL_CONNECTIONS = 10;
-/** Connections of the managed pool (see `kinds/managed.ts` for each workspace's share). */
-export const MANAGED_POOL_SIZE = 4;
 const CONNECT_TIMEOUT_S = 8;
 /** A dedicated connection gives up connecting after this long (it is one try of a budget). */
 const SIDE_CONNECT_TIMEOUT_S = 2;
@@ -114,7 +108,7 @@ type PoolSizing = "pool" | "side";
 const createExternalSql = (
   connection: ExternalConnection,
   target: ResolvedHost,
-  sizing: PoolSizing = "pool",
+  { sizing = "pool", trusted = false }: { sizing?: PoolSizing; trusted?: boolean } = {},
 ): DataSourceSql => {
   if (!Number.isInteger(connection.port) || connection.port < 1 || connection.port > 65_535) {
     throw validationError("Port must be between 1 and 65535.");
@@ -133,7 +127,8 @@ const createExternalSql = (
     // A function, so an empty password never falls back to PGPASSWORD.
     pass: connection.password,
     publications: "alltables",
-    ssl: tlsOptionsFor(connection.sslMode, target, connection.ca),
+    // A trusted server's TLS is its operator's call, in production too.
+    ssl: tlsOptionsFor(connection.sslMode, target, connection.ca, trusted ? false : undefined),
     user: requireText(connection.username, "User"),
   };
   // postgres.js accepts host/port arrays (its BaseOptions documents them; `Options` narrows the
@@ -193,9 +188,23 @@ const trimToCapacity = () => {
   }
 };
 
-const openPool = async (connection: ExternalConnection, allowPrivate: boolean) => {
-  const target = await resolveHost(connection, { allowPrivate });
-  return { sql: createExternalSql(connection, target), target };
+/** How a pool's host is vetted, from its `ExternalPoolOptions`. */
+interface HostPolicy {
+  allowPrivate: boolean;
+  trusted: boolean;
+}
+
+const hostPolicyOf = (options: ExternalPoolOptions): HostPolicy => {
+  const trusted = options.trusted === true;
+  return {
+    allowPrivate: trusted || (options.allowPrivateHosts ?? env.DATA_SOURCE_ALLOW_PRIVATE_HOSTS),
+    trusted,
+  };
+};
+
+const openPool = async (connection: ExternalConnection, policy: HostPolicy) => {
+  const target = await resolveHost(connection, { allowPrivate: policy.allowPrivate });
+  return { sql: createExternalSql(connection, target, { trusted: policy.trusted }), target };
 };
 
 /** A pool that failed to open is forgotten, so the next call retries from scratch. */
@@ -209,11 +218,11 @@ const forgetOnFailure = async (cacheKey: string, entry: PoolEntry) => {
   }
 };
 
-const openEntry = (connection: ExternalConnection, allowPrivate: boolean) => {
+const openEntry = (connection: ExternalConnection, policy: HostPolicy) => {
   const entry: PoolEntry = {
     checkedAt: Date.now(),
     drainS: drainSecondsOf(connection),
-    ready: openPool(connection, allowPrivate),
+    ready: openPool(connection, policy),
   };
   pools.set(connection.cacheKey, entry);
   void forgetOnFailure(connection.cacheKey, entry);
@@ -243,6 +252,11 @@ const revalidate = async (
 export interface ExternalPoolOptions {
   /** Defaults to `DATA_SOURCE_ALLOW_PRIVATE_HOSTS`. */
   allowPrivateHosts?: boolean;
+  /**
+   * The server is the deployment's own, configured by its operator (the sample's), not one people
+   * entered: its host may be private and its TLS off.
+   */
+  trusted?: boolean;
 }
 
 /**
@@ -253,10 +267,10 @@ export const getExternalPool = async (
   connection: ExternalConnection,
   options: ExternalPoolOptions = {},
 ) => {
-  const allowPrivate = options.allowPrivateHosts ?? env.DATA_SOURCE_ALLOW_PRIVATE_HOSTS;
+  const policy = hostPolicyOf(options);
   let entry = pools.get(connection.cacheKey);
   if (entry && Date.now() - entry.checkedAt > RESOLVE_TTL_MS) {
-    const stillValid = await revalidate(connection, entry, allowPrivate);
+    const stillValid = await revalidate(connection, entry, policy.allowPrivate);
     if (!stillValid) {
       void removeEntry(connection.cacheKey, entry);
       entry = undefined;
@@ -267,7 +281,7 @@ export const getExternalPool = async (
     pools.delete(connection.cacheKey);
     pools.set(connection.cacheKey, entry);
   } else {
-    entry = openEntry(connection, allowPrivate);
+    entry = openEntry(connection, policy);
   }
   const { sql } = await entry.ready;
   return sql;
@@ -307,9 +321,7 @@ const sideAddressOf = async (connection: ExternalConnection, options: ExternalPo
       // The pool never opened: resolve the host below.
     }
   }
-  return await resolveHost(connection, {
-    allowPrivate: options.allowPrivateHosts ?? env.DATA_SOURCE_ALLOW_PRIVATE_HOSTS,
-  });
+  return await resolveHost(connection, { allowPrivate: hostPolicyOf(options).allowPrivate });
 };
 
 /** Our database's URL, read when used (tests point `POSTGRES_URL` elsewhere at runtime). */
@@ -324,7 +336,10 @@ const appDatabaseUrl = () => {
 const openSide = async (target: SideTarget): Promise<DataSourceSql> => {
   if (target.kind === "external") {
     const address = await sideAddressOf(target.connection, target.options);
-    return createExternalSql(target.connection, address, "side");
+    return createExternalSql(target.connection, address, {
+      sizing: "side",
+      trusted: hostPolicyOf(target.options).trusted,
+    });
   }
   return postgres(appDatabaseUrl(), {
     ...sharedOptions,
@@ -348,26 +363,4 @@ export const withSideConnection = async <T>(
   } finally {
     await sql.end({ timeout: 0 });
   }
-};
-
-let managedPool: DataSourceSql | null = null;
-
-/** The pool on our own database (`POSTGRES_URL`), for managed sources and their DDL. */
-export const getManagedPool = () => {
-  managedPool ??= postgres(appDatabaseUrl(), {
-    ...sharedOptions,
-    // postgres.js 3.4.9's `reserve()` never hands over a connection it had to open without the
-    // types fetch (its first ReadyForQuery returns before handing it over), and tests reserve
-    // connections of this pool.
-    fetch_types: true,
-    max: MANAGED_POOL_SIZE,
-  });
-  return managedPool;
-};
-
-/** Closes the managed pool (tests, shutdown); the next `getManagedPool` opens a new one. */
-export const closeManagedPool = async () => {
-  const pool = managedPool;
-  managedPool = null;
-  await pool?.end({ timeout: CLOSE_TIMEOUT_S });
 };

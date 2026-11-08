@@ -4,13 +4,10 @@ import { z } from "zod";
 
 import type { AgentAccess } from "../access";
 import { access } from "../access";
-import type { CrmObject } from "../object/object-schema";
-import type { DataSource, IntrospectedTable, TestConnectionResult } from "./data-source-schema";
+import type { DataSource, DataSourceSync, TestConnectionResult } from "./data-source-schema";
 import {
   createDataSourceInput,
   dataSourceRefInput,
-  importTablesInput,
-  introspectInput,
   testConnectionInput,
   updateConnectionInput,
   updateDataSourceInput,
@@ -28,7 +25,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          'Connects a Postgres database, its details given as connection: { kind: "postgres", host, port, database, username, password, sslMode, ca }: they are tested first, then saved, the password encrypted and never returned. sslMode is verify-full (the default: the certificate chain and host name are checked, against ca when given, the PEM CA certificate of a server whose certificate comes from its own CA) or disable (development only). Then import its tables with data_sources_introspect and data_sources_import_tables. It starts read-only. A password typed in a conversation passes through it: offer Settings → Data sources too.',
+          "Connects a Postgres database, its details given as connection: { host, port, database, username, password, sslMode, ca }: they are tested first, then saved, the password encrypted and never returned. sslMode is verify-full (the default: the certificate chain and host name are checked, against ca when given, the PEM CA certificate of a server whose certificate comes from its own CA) or disable (development only). Every table of its schemas then becomes an object. accessMode is read_write by default (read_only: no row changes; schema_write: schema changes too). A password typed in a conversation passes through it: offer Settings → Data sources too.",
         summary: "Connect a data source",
       }),
       access({
@@ -42,11 +39,23 @@ export const dataSourceContract = {
     .input(createDataSourceInput)
     .output(type<{ dataSource: DataSource }>()),
 
+  createSample: oc
+    .meta(
+      openapi({
+        description:
+          "Gives the workspace the sample database: a Sales schema (companies, people, deals, with a Pipeline board) of its own on dataembed's sample server, rebuilt every day, that it may change rows and schema of. Calling it again returns the same one. It fails when this deployment has no sample server (data_sources_list says whether it has one).",
+        summary: "Use the sample database",
+      }),
+      access({ callers: "agents", idempotent: true, kind: "write", scope: "admin" }),
+    )
+    .input(z.object({}))
+    .output(type<{ dataSource: DataSource }>()),
+
   delete: oc
     .meta(
       openapi({
         description:
-          "Disconnects a data source: its objects, views and the field values stored in dataembed are deleted; the database itself is not touched. The workspace's managed source can't be disconnected. It can't be undone: confirm with the user first.",
+          "Disconnects a data source: its objects, views and activity in dataembed are deleted; a database people connected is not touched, while the sample database is dropped. It can't be undone: confirm with the user first.",
         summary: "Disconnect a data source",
       }),
       access({
@@ -72,57 +81,23 @@ export const dataSourceContract = {
     .input(dataSourceRefInput)
     .output(type<{ dataSource: DataSource }>()),
 
-  importTables: oc
-    .meta(
-      openapi({
-        description:
-          "Imports tables of a connected database as objects, with attributes and references derived from its columns and foreign keys. Name tables as data_sources_introspect lists them.",
-        summary: "Import tables as objects",
-      }),
-      access({
-        callers: "agents",
-        kind: "write",
-        openWorld: true,
-        scope: "admin",
-      }),
-    )
-    .input(importTablesInput)
-    .output(type<{ objects: CrmObject[] }>()),
-
-  introspect: oc
-    .meta(
-      openapi({
-        description:
-          "Reads a connected database's catalog. Without tables: every table of its schemas with its key, column count, row estimate and whether it is imported (only their names, when there are too many to list so). With tables: those tables' columns, the attribute type each maps to, and their foreign keys.",
-        summary: "Introspect a data source",
-      }),
-      access({
-        callers: "agents",
-        kind: "read",
-        openWorld: true,
-        scope: "admin",
-      }),
-    )
-    .input(introspectInput)
-    .output(type<{ tables: IntrospectedTable[] }>()),
-
   list: oc
     .meta(
       openapi({
         description:
-          "The workspace's data sources (its managed database and every connected Postgres) with status, last error, access mode, schemas and object count. Connection details only for owners and admins, with the admin scope.",
+          "The workspace's data sources (every connected Postgres, and the sample database if it uses it) with status, last error, access mode, schemas and object count, and whether this deployment offers the sample database. Connection details only for owners and admins, with the admin scope.",
         summary: "List data sources",
       }),
       access(schemaReads),
     )
     .input(z.object({}))
-    .output(type<{ dataSources: DataSource[] }>()),
+    .output(type<{ dataSources: DataSource[]; sample: { available: boolean } }>()),
 
   sync: oc
     .meta(
       openapi({
         description:
-          "Reads an imported database's tables again: new columns become attributes and removed ones are flagged missing (nothing is deleted).",
+          "Reads a data source's tables again: new tables become objects, new columns attributes, and removed columns are flagged missing (nothing is deleted).",
         summary: "Sync a data source",
       }),
       access({
@@ -133,7 +108,7 @@ export const dataSourceContract = {
       }),
     )
     .input(dataSourceRefInput)
-    .output(type<{ added: number; missing: number }>()),
+    .output(type<DataSourceSync>()),
 
   test: oc
     .meta(
@@ -156,7 +131,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          'Tests connection details you pass, as connection: { kind: "postgres", host, port, database, username, password, sslMode, ca }, before saving them; nothing is stored. It answers the server and any warnings (functions record writes need that the user can\'t run, an overprivileged user); failures say why (auth, tls, unreachable, timeout, …). To test a saved data source, use data_sources_test.',
+          "Tests connection details you pass, as connection: { host, port, database, username, password, sslMode, ca }, before saving them; nothing is stored. It answers the server and any warnings (an overprivileged user, schema_write asked of a user that can't create in the schemas); failures say why (auth, tls, unreachable, timeout, …). To test a saved data source, use data_sources_test.",
         summary: "Test connection details",
       }),
       access({
@@ -173,7 +148,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          "Renames a connected data source or changes the schemas its tables come from. Its access mode changes with data_sources_update_connection.",
+          "Renames a connected data source or changes the schemas its tables come from (the tables of a new schema become objects). Its access mode changes with data_sources_update_connection. The sample database can't be changed.",
         summary: "Update a data source",
       }),
       access({ callers: "agents", idempotent: true, kind: "write", scope: "admin" }),
@@ -185,7 +160,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          'Points a connected data source at another host, database or user, or changes its TLS or its access mode (read_write lets dataembed change rows in that database, read_only stops it), as connection: { kind: "postgres", host, port, database, username, password, sslMode, ca } with accessMode, and renames it or changes its schemas in the same save when given those too. The password is always required, even to change only the access mode, and the new connection is tested with it before anything is saved.',
+          "Points a connected data source at another host, database or user, or changes its TLS or its access mode (read_only: no row changes; read_write: rows; schema_write: rows and schema), as connection: { host, port, database, username, password, sslMode, ca } with accessMode, and renames it or changes its schemas in the same save when given those too. The password is always required, even to change only the access mode, and the new connection is tested with it before anything is saved. The sample database can't be changed.",
         summary: "Change a data source's connection",
       }),
       access({

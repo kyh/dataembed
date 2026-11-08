@@ -14,7 +14,6 @@ import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { definePluginServer } from "@repo/plugin-sdk/server";
 import { z } from "zod";
 
-import { createAttribute } from "../crm/attributes";
 import { describeWorkspace } from "../crm/describe";
 import { getObject } from "../crm/objects";
 import { getRecord } from "../crm/records";
@@ -25,9 +24,10 @@ import { hasCode } from "../testing/errors";
 import { waitFor } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
+  addSalesColumn,
   apiKeyWorkspace,
-  bootstrapTestWorkspace,
   closeTestPools,
+  connectSalesSample,
   createTestWorkspace,
 } from "../testing/workspace-fixture";
 import { createPluginContext } from "./context";
@@ -297,15 +297,12 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
   before(async () => {
     process.env[ENV_KEY] = "";
     fixture = await createTestWorkspace();
-    await bootstrapTestWorkspace(fixture.organizationId);
+    await connectSalesSample(fixture.organizationId);
     companies = await getObject(fixture.workspace, "companies");
-    const { attribute } = await createAttribute(fixture.workspace, {
-      config: {},
-      label: "Score",
-      object: companies.object.id,
+    const score = await addSalesColumn(fixture.organizationId, "companies", "score text", {
       type: SCORED_TYPE,
     });
-    scoreAttributeId = attribute.id;
+    scoreAttributeId = score.id;
     stopEvents = onWorkspaceEvent((event) => dispatchWorkspaceEvent(event, options));
   });
 
@@ -842,7 +839,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     await assert.rejects(kv.set("", 1), /keys must be/u);
   });
 
-  test("a context loads an object once, and again after it adds a field itself", async () => {
+  test("a context loads an object once", async () => {
     const plugin = registry.plugins.get("test-kit");
     assert.ok(plugin);
     const ctx = createPluginContext({
@@ -858,13 +855,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     const loaded = await labels();
     assert.ok(loaded.length > 0);
     // A field added elsewhere meanwhile: the context keeps the rows it loaded.
-    const elsewhere = { config: {}, label: "Added elsewhere", object: "people", type: "text" };
-    await createAttribute(fixture.workspace, elsewhere);
+    await addSalesColumn(fixture.organizationId, "people", "added_elsewhere text");
     assert.deepEqual(await labels(), loaded);
-    // A field the plugin adds through the context: it loads the object again.
-    await ctx.objects.createAttribute({ ...elsewhere, label: "Added by the plugin" });
-    const reloaded = await labels();
-    assert.ok(reloaded.includes("Added elsewhere"));
-    assert.ok(reloaded.includes("Added by the plugin"));
   });
 });

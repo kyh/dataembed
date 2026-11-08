@@ -8,12 +8,13 @@ import type {
 } from "@repo/contract/data-source/data-source-schema";
 import {
   createDataSourceInput,
+  DEFAULT_ACCESS_MODE,
   testConnectionInput,
 } from "@repo/contract/data-source/data-source-schema";
 import type {
   PostgresConnection,
   PostgresSslMode,
-} from "@repo/contract/data-source/kinds/postgres";
+} from "@repo/contract/data-source/postgres-connection";
 
 /** A Postgres connection as the form holds it: every field as typed. */
 export interface ConnectionDraft {
@@ -31,7 +32,7 @@ export interface ConnectionDraft {
 }
 
 export const EMPTY_CONNECTION: ConnectionDraft = {
-  accessMode: "read_only",
+  accessMode: DEFAULT_ACCESS_MODE,
   ca: "",
   database: "",
   host: "",
@@ -45,7 +46,7 @@ export const EMPTY_CONNECTION: ConnectionDraft = {
 
 /** A stored source's Postgres settings, when the viewer is shown them. */
 export const postgresSettingsOf = (source: DataSource): PostgresConnection | null =>
-  source.connection !== null && "host" in source.connection ? source.connection : null;
+  source.connection;
 
 /** A stored source as an editable draft; the password is write-only, so it starts blank. */
 export const draftOfSource = (source: DataSource): ConnectionDraft => {
@@ -102,7 +103,6 @@ const inputOf = (draft: ConnectionDraft) => ({
     ca: draft.sslMode === "verify-full" && draft.ca.trim() !== "" ? draft.ca : null,
     database: draft.database,
     host: draft.host,
-    kind: "postgres",
     password: draft.password,
     port: Number(draft.port),
     sslMode: draft.sslMode,

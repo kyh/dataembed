@@ -7,7 +7,7 @@ import { AGENT_UNAVAILABLE_MESSAGE } from "../agent/availability";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
-  bootstrapTestWorkspace,
+  connectSalesSample,
   closeTestPools,
   createTestWorkspace,
 } from "../testing/workspace-fixture";
@@ -27,7 +27,7 @@ describe("first-party plugins without the deployment's agent", { skip: dbSuiteSk
 
   before(async () => {
     fixture = await createTestWorkspace();
-    await bootstrapTestWorkspace(fixture.organizationId);
+    await connectSalesSample(fixture.organizationId);
   });
 
   after(async () => {
@@ -45,7 +45,6 @@ describe("first-party plugins without the deployment's agent", { skip: dbSuiteSk
         ["core-record", "core", "enabled", null],
         ["core-home", "core", "enabled", null],
         ["core-nav", "core", "enabled", null],
-        ["managed-source", "core", "enabled", null],
         ["postgres-source", "core", "enabled", null],
         ["crm-starter", "core", "enabled", null],
         ["kanban", "default", "enabled", null],

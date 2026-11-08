@@ -1,34 +1,36 @@
 /**
- * Integration-test fixtures: a throwaway user + workspace in the test database, removed (with its
- * managed `ws_…` schema) afterwards. Only for `*.test.ts` files that run against a real Postgres.
+ * Integration-test fixtures: a throwaway user + workspace in the test database, removed (with the
+ * schema its Sales data lives in, `connectSalesSample`) afterwards. Only for `*.test.ts` files
+ * that run against a real Postgres.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import type { Scope } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import type { SampleFieldDisplay } from "@repo/plugin-sdk/contributions/samples";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { apiKey } from "@repo/db/drizzle-schema";
+import { apiKey, attribute } from "@repo/db/drizzle-schema";
 import { member, organization, user } from "@repo/db/drizzle-schema-auth";
 
 import { generateApiKey } from "../api-keys/api-key-auth";
-import { bootstrapWorkspace, seedWorkspace } from "../crm/bootstrap";
+import { createDataSource } from "../crm/data-sources";
+import { applyFieldDisplays, applySamplePresets } from "../crm/sample-presets";
+import { syncDataSource } from "../crm/table-sync";
 import { randomSlugSuffix, workspaceSlug } from "../crm/workspace-slug";
-import { managedSchemaName } from "../datasource/managed/schema-manager";
-import {
-  closeExternalPools,
-  closeManagedPool,
-  getManagedPool,
-} from "../datasource/postgres/pool-cache";
+import { closeExternalPools } from "../datasource/postgres/pool-cache";
 import { quoteIdent } from "../datasource/postgres/sql";
+import { getPluginRegistry } from "../plugins/registry";
+import { closeSampleAdmin } from "../sample/sample-database";
 import { membershipIdOf } from "../workspace/membership";
 import { createWorkspaceContext } from "../workspace/workspace-context";
+import { closeCustomerAdmin, customerAdmin, customerConnection } from "./customer-database";
 
 export interface TestWorkspace {
   /** The owner's membership (`member.id`): what an API key they make records. */
   memberId: string;
   organizationId: string;
-  /** Deletes the workspace (cascading to every CRM row) and drops its managed schema. */
+  /** Deletes the workspace (cascading to every CRM row) and drops its Sales schema. */
   remove: () => Promise<void>;
   /** The workspace's slug: its pages are at `/<slug>`, and a session's calls name it. */
   slug: string;
@@ -37,9 +39,20 @@ export interface TestWorkspace {
   workspace: ReturnType<typeof createWorkspaceContext>;
 }
 
+/** The schema a workspace's Sales data is in, on the customer database. */
+export const salesSchemaOf = (organizationId: string) =>
+  `sales_it_${createHash("sha256").update(organizationId).digest("hex").slice(0, 16)}`;
+
+/** Drops a workspace's Sales schema, if it has one. */
+export const dropSalesSample = async (organizationId: string) => {
+  await customerAdmin().unsafe(
+    `DROP SCHEMA IF EXISTS ${quoteIdent(salesSchemaOf(organizationId))} CASCADE`,
+  );
+};
+
 /**
- * A user and a workspace they own, bare: no managed source or objects until
- * `bootstrapTestWorkspace` (most suites need none).
+ * A user and a workspace they own, bare: no data source or objects until `connectSalesSample`
+ * (most suites need none).
  */
 export const createTestWorkspace = async (name = "Test User"): Promise<TestWorkspace> => {
   const organizationId = randomUUID();
@@ -59,10 +72,7 @@ export const createTestWorkspace = async (name = "Test User"): Promise<TestWorks
     memberId,
     organizationId,
     remove: async () => {
-      // The managed pool ignores server notices ("drop cascades to …").
-      await getManagedPool().unsafe(
-        `DROP SCHEMA IF EXISTS ${quoteIdent(managedSchemaName(organizationId))} CASCADE`,
-      );
+      await dropSalesSample(organizationId);
       await db.delete(organization).where(eq(organization.id, organizationId));
       await db.delete(user).where(eq(user.id, userId));
     },
@@ -78,12 +88,100 @@ export const createTestWorkspace = async (name = "Test User"): Promise<TestWorks
 };
 
 /**
- * Sets up a fixture's workspace as creating a workspace does (`bootstrapWorkspace`, in a
- * transaction of its own, then its sample records): People, Companies and Deals with their views.
- * A fixture starts bare, for the suites that need no managed source.
+ * Gives a fixture's workspace the Sales sample as `dataSources.createSample` does, but on a
+ * schema of the customer database connected as a plain read-write source (no sample server, no
+ * role of its own): Companies, People and Deals with their records and views.
  */
-export const bootstrapTestWorkspace = async (organizationId: string) => {
-  await seedWorkspace(await db.transaction((tx) => bootstrapWorkspace(tx, organizationId)));
+export const connectSalesSample = async (organizationId: string) => {
+  const sample = getPluginRegistry().samples.find(({ id }) => id === "crm-starter/sales");
+  if (!sample) {
+    throw new Error("No Sales sample is registered.");
+  }
+  const schema = salesSchemaOf(organizationId);
+  await customerAdmin().begin(async (sql) => {
+    await sql.unsafe(`CREATE SCHEMA ${quoteIdent(schema)}`);
+    await sql.unsafe(`SET LOCAL search_path = ${quoteIdent(schema)}`);
+    await sql.unsafe(sample.binding.sql);
+  });
+  const workspace = createWorkspaceContext({
+    actor: { id: "00000000-0000-4000-8000-00000000f17e", name: "Fixture", type: "user" },
+    organizationId,
+    role: "owner",
+  });
+  const { dataSource } = await createDataSource(workspace, {
+    ...customerConnection(schema),
+    name: "Sales",
+  });
+  const row = await db.query.dataSource.findFirst({ where: { id: dataSource.id } });
+  if (!row || row.status !== "ok") {
+    throw new Error(`The Sales sample's tables couldn't be read: ${row?.lastError ?? "no source"}`);
+  }
+  await applySamplePresets(row, sample);
+  return row;
+};
+
+/**
+ * Changes a workspace's Sales schema (`ddl`, run on its search path) and syncs the source, as a
+ * person changing their database and syncing would: a new table becomes an object, a new column
+ * a field, typed from its column (`text`, `jsonb`, a `CHECK … IN` list for a select, a foreign
+ * key for a reference) or as `fields` shows it (by `table.column`, as a sample's binding does).
+ */
+export const alterSalesSample = async (
+  organizationId: string,
+  ddl: string,
+  fields: Readonly<Record<string, SampleFieldDisplay>> = {},
+) => {
+  await customerAdmin().begin(async (sql) => {
+    await sql.unsafe(`SET LOCAL search_path = ${quoteIdent(salesSchemaOf(organizationId))}`);
+    await sql.unsafe(ddl);
+  });
+  const source = await db.query.dataSource.findFirst({ where: { name: "Sales", organizationId } });
+  if (!source) {
+    throw new Error("The workspace has no Sales sample: connectSalesSample first.");
+  }
+  const synced = await syncDataSource(source);
+  await applyFieldDisplays(db, source, fields);
+  return synced;
+};
+
+/** A Sales column's field (by table and column name): its id, slug and label. */
+export const salesField = async (organizationId: string, table: string, column: string) => {
+  const object = await db.query.crmObject.findFirst({
+    where: { organizationId, sourceTable: table },
+  });
+  const field =
+    object &&
+    (await db.query.attribute.findFirst({ where: { columnName: column, objectId: object.id } }));
+  if (!field) {
+    throw new Error(`No field for ${table}.${column} in the Sales sample.`);
+  }
+  return { id: field.id, label: field.label, slug: field.slug };
+};
+
+/**
+ * Adds a column (`definition`: its name and type, `notes text`) to a Sales table and syncs, so it
+ * is a field of the table's object, shown as `display` says when given; returns the field.
+ */
+export const addSalesColumn = async (
+  organizationId: string,
+  table: string,
+  definition: string,
+  display?: SampleFieldDisplay,
+) => {
+  const [column = ""] = definition.split(" ");
+  const fields: Record<string, SampleFieldDisplay> = {};
+  if (display) {
+    fields[`${table}.${column}`] = display;
+  }
+  await alterSalesSample(organizationId, `ALTER TABLE ${table} ADD COLUMN ${definition}`, fields);
+  return await salesField(organizationId, table, column);
+};
+
+/** Takes a column `addSalesColumn` added out again: its field, then the column. */
+export const dropSalesColumn = async (organizationId: string, table: string, column: string) => {
+  const { id } = await salesField(organizationId, table, column);
+  await db.delete(attribute).where(eq(attribute.id, id));
+  await alterSalesSample(organizationId, `ALTER TABLE ${table} DROP COLUMN ${column}`);
 };
 
 /** A workspace context acting as an API key with this scope (and no role: at most write). */
@@ -151,5 +249,10 @@ export const insertTestKey = async (
 
 /** Closes every pool the suite may have opened, so the test process can exit. */
 export const closeTestPools = async () => {
-  await Promise.all([closeExternalPools(), closeManagedPool(), db.$client.end({ timeout: 2 })]);
+  await Promise.all([
+    closeExternalPools(),
+    closeCustomerAdmin(),
+    closeSampleAdmin(),
+    db.$client.end({ timeout: 2 }),
+  ]);
 };

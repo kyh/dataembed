@@ -24,7 +24,6 @@ export const BUNDLED_APPS = {
   "core-record": coreRecordApp,
   "crm-starter": null,
   kanban: kanbanApp,
-  "managed-source": null,
   "postgres-source": postgresSourceApp,
   "web-search": webSearchApp,
 } as const satisfies Record<Exclude<BundledId, InAppPluginId>, PluginAppDefinition | null>;

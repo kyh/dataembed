@@ -22,12 +22,7 @@ import type { JsonObject, JsonValue, Provenance, RecordRow } from "@repo/contrac
 import type { View, ViewConfig } from "@repo/contract/crm/view-schema";
 import { createViewInput, updateViewInput } from "@repo/contract/crm/view-schema";
 import { createApiKeyInput } from "@repo/contract/ai/ai-schema";
-import { importTablesInput, introspectInput } from "@repo/contract/data-source/data-source-schema";
 import { attributeErrorData } from "@repo/contract/error-data";
-import type {
-  IntrospectedColumn,
-  IntrospectedTable,
-} from "@repo/contract/data-source/data-source-schema";
 import type { Layout, ResolvedSection } from "@repo/contract/layout/layout-schema";
 import {
   layoutTargetInput,
@@ -64,7 +59,6 @@ import {
   compactValue,
   compactWritten,
   LIST_TEXT_LIMIT,
-  MAX_READ_RESULT_CHARS,
   recordLabel,
   recordUrl,
   shortenedValue,
@@ -355,7 +349,6 @@ const presentObject = async (
       icon: object.icon,
       labelAttribute: label?.slug ?? null,
       name: object.labelPlural,
-      origin: object.origin,
       primaryKey: object.primaryKey,
       singular: object.labelSingular,
       slug: object.slug,
@@ -364,66 +357,6 @@ const presentObject = async (
     views: views.map((view) =>
       presentView(view, { links: presentFor, object, slugs: attributeSlugs }),
     ),
-  };
-};
-
-/** A column of an introspected table; flags only when they hold. */
-const presentColumn = (column: IntrospectedColumn): JsonObject => {
-  const presented: JsonObject = {
-    attributeType: column.attributeType,
-    name: column.name,
-    sourceType: column.sourceType,
-  };
-  if (column.isArray) {
-    presented.array = true;
-  }
-  if (column.isGenerated) {
-    presented.generated = true;
-  }
-  if (!column.isNullable) {
-    presented.required = true;
-  }
-  if (column.references) {
-    const { column: target, schema, table } = column.references;
-    presented.references = `${schema}.${table}.${target}`;
-  }
-  return presented;
-};
-
-/** A table of an introspected source: a line each, or its columns when tables were named. */
-const presentTable = (table: IntrospectedTable, withColumns: boolean): JsonObject => {
-  const presented: JsonObject = {
-    approxRows: table.approxRows,
-    imported: table.importedObjectId !== null,
-    key: table.primaryKey,
-    kind: table.kind,
-    schema: table.schema,
-    table: table.name,
-  };
-  if (!withColumns) {
-    presented.columns = table.columns.length;
-    return presented;
-  }
-  presented.columns = table.columns.map(presentColumn);
-  presented.privileges = { ...table.privileges };
-  if (table.comment) {
-    presented.comment = table.comment;
-  }
-  return presented;
-};
-
-/**
- * Every table of a source, a line each; only their names (`schema.table`) when the lines would
- * pass the read limit, so the names `tables` takes are always there to be read.
- */
-const presentTableList = (tables: readonly IntrospectedTable[]): JsonObject => {
-  const lines = { tables: tables.map((table) => presentTable(table, false)) };
-  if (JSON.stringify(lines).length <= MAX_READ_RESULT_CHARS) {
-    return lines;
-  }
-  return {
-    note: `${tables.length.toLocaleString("en-US")} tables: only their names fit. Pass some of them as tables to see their keys, columns and whether they are imported.`,
-    tables: tables.map((table) => `${table.schema}.${table.name}`),
   };
 };
 
@@ -686,18 +619,6 @@ const presenters = {
       note: "The token is shown once: store it now; it can't be read again.",
       token: result.token,
     };
-  }),
-  "dataSources.importTables": presenter(importTablesInput, async (input, { context }) => {
-    const { objects } = await call(appRouter.dataSources.importTables, input, { context });
-    return {
-      imported: objects.map((object) => ({ name: object.labelPlural, slug: object.slug })),
-    };
-  }),
-  "dataSources.introspect": presenter(introspectInput, async (input, { context }) => {
-    const { tables } = await call(appRouter.dataSources.introspect, input, { context });
-    return input.tables === undefined
-      ? presentTableList(tables)
-      : { tables: tables.map((table) => presentTable(table, true)) };
   }),
   "layouts.get": presenter(layoutTargetInput, async (input, { context, view }) =>
     presentLayoutOf(await call(appRouter.layouts.get, input, { context }), view),

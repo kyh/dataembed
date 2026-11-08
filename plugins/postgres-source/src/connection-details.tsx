@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
-import type { PostgresSslMode } from "@repo/contract/data-source/kinds/postgres";
-import type { ConnectionDetailsProps } from "@repo/plugin-sdk/contributions/data-source-kinds";
+import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connection";
+import type { ConnectionDetailsProps } from "@repo/plugin-sdk/contributions/connection-forms";
 
 import { postgresSettingsOf } from "./connection-draft";
 

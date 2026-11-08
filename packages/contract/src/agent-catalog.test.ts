@@ -27,7 +27,7 @@ describe("agent catalog", () => {
     }
   });
 
-  test("the connection tools' password, inside the connection's union, is write-only", () => {
+  test("the connection tools' password, inside the connection, is write-only", () => {
     for (const name of [
       "data_sources_create",
       "data_sources_test_connection",
@@ -42,7 +42,7 @@ describe("agent catalog", () => {
     assert.deepEqual(toolNamed("plugins_update_settings").freeForm, ["settings"]);
     assert.deepEqual(toolNamed("plugins_run_action").freeForm, ["input"]);
     assert.deepEqual(toolNamed("views_update").freeForm, ["options"]);
-    assert.deepEqual(toolNamed("attributes_create").freeForm, ["config.plugin"]);
+    assert.deepEqual(toolNamed("attributes_update").freeForm, ["config.plugin"]);
     assert.deepEqual(toolNamed("plugins_set_secrets").freeForm, []);
     assert.deepEqual(toolNamed("workspace_rename").freeForm, []);
   });
@@ -51,7 +51,6 @@ describe("agent catalog", () => {
     const shown = maskWriteOnly(toolNamed("data_sources_create"), {
       connection: {
         host: "db.example.com",
-        kind: "postgres",
         password: "hunter2",
         sslMode: "disable",
       },
@@ -60,7 +59,6 @@ describe("agent catalog", () => {
     assert.deepEqual(shown, {
       connection: {
         host: "db.example.com",
-        kind: "postgres",
         password: WRITE_ONLY_MASK,
         sslMode: "disable",
       },

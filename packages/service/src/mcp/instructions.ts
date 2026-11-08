@@ -17,7 +17,7 @@ import { hasScope, missingScopeHint } from "../workspace/workspace-context";
 
 /** How to work with this server, for every credential. */
 export const MCP_INSTRUCTIONS = [
-  "dataembed is a CRM whose objects (People, Companies, Deals, and any table of a connected Postgres) hold records.",
+  "dataembed is a CRM over Postgres: every table of a connected database is an object whose rows are records. A workspace with none can take the sample database (data_sources_create_sample): companies, people and deals, rebuilt every day.",
   "Start with workspace_describe: every object with its attributes (slug, type, select options, the object a reference points at), saved views, data sources, the plugin actions you can run, and the filter operators each attribute takes.",
   "Name objects and attributes by the slugs it lists (ids and attribute labels work too). Find a record by its label with records_search; list with a precise records_list filter rather than paging through everything.",
   "Lists, activity and write results shorten long values and name each in truncated with its full length. Never write a shortened value back: read the record whole with records_get first, or the rest is lost.",

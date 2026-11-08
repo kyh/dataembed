@@ -3,8 +3,7 @@
  * a source (`SourceReader`), in the terms it resolves attributes to. The record service turns
  * attribute ids into columns before calling a reader, so a reader only ever sees column names
  * that came from our metadata — never user-typed identifiers — and still re-checks each one
- * against the binding. Nothing here knows how a kind reaches its database (`./postgres` does,
- * for every shipped kind).
+ * against the binding. Nothing here knows how it reaches the database (`./postgres` does).
  */
 import type { AttributeType } from "@repo/contract/crm/attribute-schema";
 import type { FilterJoin, FilterOperator, SortDirection } from "@repo/contract/crm/filter-schema";
@@ -27,12 +26,12 @@ export type ColumnKind =
   | "json"
   | "other";
 
-/** One column of an object, as its kind's type map binds it (`SourceTypeMap.bindColumn`). */
+/** One column of an object, as the type map binds it (`SourceTypeMap.bindColumn`). */
 export interface ColumnBinding {
   column: string;
   isArray: boolean;
   kind: ColumnKind;
-  /** The column's type as its source's kind spells it (`attribute.source_type`). */
+  /** The column's type as Postgres spells it (`attribute.source_type`). */
   sourceType: string;
 }
 
@@ -132,7 +131,7 @@ export interface StoredColumn {
   sourceType: string;
 }
 
-/** How a kind's column types become attribute types and bindings. */
+/** How a source's column types become attribute types and bindings. */
 export interface SourceTypeMap {
   /** The attribute type a column suggests (references and CHECK lists are decided before). */
   attributeType: (column: {
@@ -166,6 +165,9 @@ export interface SourceReader {
    * with no row are left out.
    */
   matchIds: (object: ObjectBinding, recordIds: string[], select: string[]) => Promise<MatchedId[]>;
-  /** Connects and reports the server and what to fix; a failure is a result, never thrown. */
-  test: () => Promise<TestConnectionResult>;
+  /**
+   * Connects and reports the server and what to fix; a failure is a result, never thrown. Given
+   * the schemas the source browses, a schema_write source also checks it may create in them.
+   */
+  test: (schemas?: readonly string[]) => Promise<TestConnectionResult>;
 }

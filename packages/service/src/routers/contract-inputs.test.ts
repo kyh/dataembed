@@ -14,8 +14,9 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import { routerClientFor } from "../testing/router-client";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
-  bootstrapTestWorkspace,
+  addSalesColumn,
   closeTestPools,
+  connectSalesSample,
   createTestWorkspace,
 } from "../testing/workspace-fixture";
 
@@ -63,7 +64,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
 
   before(async () => {
     fixture = await createTestWorkspace("Owner");
-    await bootstrapTestWorkspace(fixture.organizationId);
+    await connectSalesSample(fixture.organizationId);
     client = routerClientFor({
       key: {
         creatorId: fixture.userId,
@@ -127,7 +128,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
     await assert.rejects(client.records.list({ attributeIds: ["revenue"], object: "companies" }), {
       code: "BAD_REQUEST",
       message:
-        /^Companies has no attribute "revenue"\. Its attributes: name, domain, description, industry, employees, annual_revenue/u,
+        /^Companies has no attribute "revenue"\. Its attributes: id, name, domain, description, industry, employees, annual_revenue/u,
     });
   });
 
@@ -256,19 +257,20 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
   });
 
   test("an attribute's config update merges: a new prompt keeps the options", async () => {
-    const { attribute } = await client.attributes.create({
-      config: {
-        ai: { prompt: "Which segment?" },
-        options: [
-          { color: "blue", label: "SMB", value: "smb" },
-          { color: "green", label: "Enterprise", value: "enterprise" },
-        ],
-      },
-      label: "Segment",
-      object: "companies",
+    await addSalesColumn(fixture.organizationId, "companies", "segment text", {
+      options: [
+        { color: "blue", label: "SMB", value: "smb" },
+        { color: "green", label: "Enterprise", value: "enterprise" },
+      ],
       type: "select",
     });
+    const { attribute } = await client.attributes.update({
+      attribute: "segment",
+      config: { ai: { prompt: "Which segment?" } },
+      object: "companies",
+    });
     assert.deepEqual(attribute.config.ai, { prompt: "Which segment?" });
+    assert.equal(attribute.config.options?.length, 2);
     const { attribute: updated } = await client.attributes.update({
       attribute: "segment",
       config: { ai: { prompt: "Which market segment?" } },
@@ -281,7 +283,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
     });
   });
 
-  test("reordering names every attribute; a reference names its target object", async () => {
+  test("reordering names every attribute", async () => {
     const { attributes } = await client.objects.get({ object: "people" });
     const changed = { reason: LIST_CHANGED_REASON };
     // Not every attribute (one added since the list was read), or one the object doesn't have
@@ -318,15 +320,6 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
       reordered.attributes.map((attribute) => attribute.slug),
       reversed,
     );
-
-    const people = await client.objects.get({ object: "people" });
-    const { attribute: buyer } = await client.attributes.create({
-      config: { reference: { targetObject: "people" } },
-      label: "Buyer",
-      object: "deals",
-      type: "record_reference",
-    });
-    assert.equal(buyer.config.reference?.targetObjectId, people.object.id);
   });
 
   test("reordering objects names every object once; the list follows the order", async () => {

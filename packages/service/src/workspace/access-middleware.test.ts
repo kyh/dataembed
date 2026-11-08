@@ -41,7 +41,7 @@ import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
   addMember,
-  bootstrapTestWorkspace,
+  connectSalesSample,
   closeTestPools,
   createTestWorkspace,
   setMemberRole,
@@ -69,14 +69,6 @@ const CASES: { call: (client: Client) => Promise<object>; path: [string, string]
   },
   { call: (client) => client.objects.get({ object: "" }), path: ["objects", "get"] },
   {
-    call: (client) => client.objects.create({ labelPlural: "", labelSingular: "" }),
-    path: ["objects", "create"],
-  },
-  {
-    call: (client) => client.objects.delete({ object: "" }),
-    path: ["objects", "delete"],
-  },
-  {
     call: (client) => client.plugins.runAction({ actionId: "", pluginId: "" }),
     path: ["plugins", "runAction"],
   },
@@ -89,7 +81,6 @@ const CASES: { call: (client: Client) => Promise<object>; path: [string, string]
         connection: {
           database: "",
           host: "",
-          kind: "postgres",
           password: "",
           port: 0,
           sslMode: "verify-full",
@@ -274,7 +265,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace("Owner");
-    await bootstrapTestWorkspace(fixture.organizationId);
+    await connectSalesSample(fixture.organizationId);
     people.owner = fixture.userId;
     people.admin = await join("admin");
     people.member = await join("member");

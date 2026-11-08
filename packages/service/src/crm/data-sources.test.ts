@@ -11,27 +11,22 @@ import { db } from "@repo/db/drizzle-client";
 import { dataSource } from "@repo/db/drizzle-schema";
 
 import type { ConnectedFixture } from "../testing/connected-source";
-import {
-  createConnectedFixture,
-  customerConnection,
-  customerDatabaseUrl,
-  heldViewSql,
-  holdReads,
-} from "../testing/connected-source";
+import { createConnectedFixture, heldViewSql, holdReads } from "../testing/connected-source";
+import { customerConnection, customerDatabaseUrl } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { startPgProxy, targetOf } from "../testing/pg-proxy";
 import { routerClientFor } from "../testing/router-client";
 import { timed, until } from "../testing/timing";
 import { closeTestPools } from "../testing/workspace-fixture";
-import { deleteDataSource, introspectDataSource, updateConnection } from "./data-sources";
-import { syncDataSource } from "./import";
+import { deleteDataSource, syncDataSourceRef, updateConnection } from "./data-sources";
+import { listObjects } from "./objects";
 import { listRecords } from "./records";
 
 /**
- * Who may see a connected database's tables (introspection lists every table, so admins holding
- * `admin` only), only the tables asked for, and disconnecting a source while a read of
- * it is still running.
+ * Connecting a database makes each of its tables an object; who may read its tables again (a
+ * sync, admins holding `admin` only); and disconnecting a source while a read of it is still
+ * running.
  */
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.customers (id int PRIMARY KEY, name text NOT NULL);
@@ -45,11 +40,11 @@ INSERT INTO ${S}.customers VALUES (1, 'Ann');
 ${heldViewSql(S, "customers")}
 `;
 
-describe("data source introspection", { skip: dbSuiteSkip }, () => {
+describe("data source tables", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
 
   before(async () => {
-    fixture = await createConnectedFixture(FIXTURE, ["customers"]);
+    fixture = await createConnectedFixture(FIXTURE);
   });
 
   after(async () => {
@@ -57,7 +52,7 @@ describe("data source introspection", { skip: dbSuiteSkip }, () => {
     await closeTestPools();
   });
 
-  test("is refused to members and to keys without admin, allowed to admins", async () => {
+  test("connecting browses every table; a sync is refused to members and to keys without admin", async () => {
     const keyOf = (creatorRole: MemberRole, scope: Scope) =>
       routerClientFor({
         key: {
@@ -71,36 +66,28 @@ describe("data source introspection", { skip: dbSuiteSkip }, () => {
         },
         kind: "api_key",
       });
+    const { objects } = await listObjects(fixture.owner.workspace);
+    assert.deepEqual(objects.map((object) => object.slug).toSorted(), ["customers", "payroll"]);
     const input = { dataSource: fixture.dataSourceId };
     await assert.rejects(
-      keyOf("member", "admin").dataSources.introspect(input),
+      keyOf("member", "admin").dataSources.sync(input),
       hasCode("FORBIDDEN", "Only workspace owners and admins can do this. Ask an owner or admin."),
     );
     await assert.rejects(
-      keyOf("admin", "write").dataSources.introspect(input),
+      keyOf("admin", "write").dataSources.sync(input),
       hasCode("FORBIDDEN", "This key doesn't have the Admin scope (admin). Create a key with it."),
     );
     const admin = keyOf("admin", "admin");
-    const { tables } = await admin.dataSources.introspect(input);
-    assert.deepEqual(tables.map((table) => table.name).toSorted(), ["customers", "payroll"]);
-    const customers = tables.find((table) => table.name === "customers");
-    assert.ok(customers?.importedObjectId, "an imported table names its object");
-    assert.ok(customers.columns.length > 0);
-
-    // Admin reaches what read does.
+    // Admin reaches what read does; the source is named by its name as well as its id.
     await admin.dataSources.get(input);
-    // Only the tables asked for, the source named by its name as well as its id.
-    const only = await admin.dataSources.introspect({
-      dataSource: `Fixture ${fixture.schema}`,
-      tables: [{ schema: fixture.schema, table: "payroll" }],
+    assert.deepEqual(await admin.dataSources.sync({ dataSource: `Fixture ${fixture.schema}` }), {
+      added: 0,
+      missing: 0,
+      tables: 0,
     });
-    assert.deepEqual(
-      only.tables.map((table) => [table.name, table.columns.map((column) => column.name)]),
-      [["payroll", ["id", "salary"]]],
-    );
   });
 
-  test("reading the catalog changes nothing: only a sync says the source was last read for it", async () => {
+  test("a sync says when the source was last read for it", async () => {
     const stamped = async () => {
       const [row] = await db
         .select({ at: dataSource.introspectedAt })
@@ -113,15 +100,12 @@ describe("data source introspection", { skip: dbSuiteSkip }, () => {
       .set({ introspectedAt: null })
       .where(eq(dataSource.id, fixture.dataSourceId));
 
-    await introspectDataSource(fixture.owner.workspace, { dataSource: fixture.dataSourceId });
-    assert.equal(await stamped(), null);
-
-    await syncDataSource(fixture.owner.workspace, fixture.dataSourceId);
+    await syncDataSourceRef(fixture.owner.workspace, fixture.dataSourceId);
     assert.ok(await stamped());
   });
 
   test("disconnecting answers while a read of the source is held, which then runs to its end", async () => {
-    const other = await createConnectedFixture(HELD, ["held_customers"]);
+    const other = await createConnectedFixture(HELD);
     try {
       const hold = await holdReads(other.customer, other.S);
       try {
@@ -142,7 +126,7 @@ describe("data source introspection", { skip: dbSuiteSkip }, () => {
   });
 
   test("saving over a connection saved since it was read is refused", async () => {
-    const other = await createConnectedFixture(FIXTURE, ["customers"]);
+    const other = await createConnectedFixture(FIXTURE);
     const proxy = await startPgProxy(targetOf(customerDatabaseUrl()));
     const direct = customerConnection(other.schema).connection;
     const change = (connection: typeof direct) =>

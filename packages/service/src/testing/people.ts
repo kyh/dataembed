@@ -1,7 +1,8 @@
 /**
- * Test-only: people signed up through better-auth (each with the workspace sign-up makes, set up
- * with its sample objects), and the app router called as their browser would call it, with their
- * session as it is now, or as a request bearing an API key. Not imported by application code.
+ * Test-only: people signed up through better-auth (each with the workspace sign-up makes, given
+ * the Sales sample: `connectSalesSample`), and the app router called as their browser would call
+ * it, with their session as it is now, or as a request bearing an API key. Not imported by
+ * application code.
  */
 import { randomUUID } from "node:crypto";
 
@@ -13,11 +14,9 @@ import { member, organization, user } from "@repo/db/drizzle-schema-auth";
 import { createRouterClient } from "@orpc/server";
 
 import { getAuth } from "../auth/auth";
-import { managedSchemaName } from "../datasource/managed/schema-manager";
-import { getManagedPool } from "../datasource/postgres/pool-cache";
-import { quoteIdent } from "../datasource/postgres/sql";
 import { createORPCContext } from "../orpc-context";
 import { appRouter } from "../root-router";
+import { connectSalesSample, dropSalesSample } from "./workspace-fixture";
 
 export interface SignedUpPerson {
   email: string;
@@ -60,6 +59,7 @@ export const signUp = async (name: string, email = `${randomUUID()}@example.com`
   if (!workspace) {
     throw new Error(`Signing up ${email} made no workspace.`);
   }
+  await connectSalesSample(workspace.id);
   return {
     email,
     headers,
@@ -104,8 +104,8 @@ export const asPerson = (person: { headers: Headers }, workspace?: string) =>
   });
 
 /**
- * Removes these people and every workspace any of them belongs to, each with its managed schema
- * (signing up and creating a workspace set one up).
+ * Removes these people and every workspace any of them belongs to, each with its Sales schema
+ * (signing up connected one).
  */
 export const removePeople = async (userIds: readonly string[]) => {
   if (userIds.length === 0) {
@@ -117,10 +117,7 @@ export const removePeople = async (userIds: readonly string[]) => {
     .where(inArray(member.userId, [...userIds]));
   const organizationIds = [...new Set(memberships.map((row) => row.organizationId))];
   for (const id of organizationIds) {
-    // The managed pool ignores server notices ("drop cascades to …").
-    await getManagedPool().unsafe(
-      `DROP SCHEMA IF EXISTS ${quoteIdent(managedSchemaName(id))} CASCADE`,
-    );
+    await dropSalesSample(id);
   }
   if (organizationIds.length > 0) {
     await db.delete(organization).where(inArray(organization.id, organizationIds));

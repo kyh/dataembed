@@ -28,7 +28,6 @@ import { applyAgentCalls } from "@/orpc/agent-calls";
 import { orpc } from "@/orpc/client";
 import { readsRefreshed } from "@/orpc/mutation-effects";
 
-import { useCreateObject } from "./create-object-provider";
 import { appRegistry } from "./registry";
 
 /** A link that closes the mobile sidebar sheet when it navigates from inside it. */
@@ -73,13 +72,11 @@ export const PluginHostProvider = ({ children }: { children: ReactNode }) => {
   const slug = useWorkspaceSlug();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const createObject = useCreateObject();
   const host = useMemo<PluginHost>(
     () => ({
       applyAgentCalls: (calls) =>
         applyAgentCalls(queryClient, calls, () => router.replace(APP_ENTRY_PATH)),
       components: COMPONENTS,
-      createObject,
       fields: { format: formatFieldValue, type: fieldTypeOf },
       navigate: (href, options) => {
         if (options?.replace === true) {
@@ -93,7 +90,7 @@ export const PluginHostProvider = ({ children }: { children: ReactNode }) => {
       showError,
       slug,
     }),
-    [createObject, queryClient, router, slug],
+    [queryClient, router, slug],
   );
   return <PluginHostContext value={host}>{children}</PluginHostContext>;
 };

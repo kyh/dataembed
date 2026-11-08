@@ -7,7 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
-  bootstrapTestWorkspace,
+  connectSalesSample,
   closeTestPools,
   createTestWorkspace,
 } from "../testing/workspace-fixture";
@@ -24,7 +24,7 @@ describe("workspace summary and activity", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace();
-    await bootstrapTestWorkspace(fixture.organizationId);
+    await connectSalesSample(fixture.organizationId);
     const created = await createRecord(fixture.workspace, {
       object: "companies",
       values: { name: "Activity Co" },

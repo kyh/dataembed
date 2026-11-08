@@ -18,7 +18,7 @@ const apps = new Map(Object.entries(PLUGIN_APPS));
 /** The ids one kind of a plugin's bindings names (the binding map's keys). */
 const boundIds = (
   bindings: PluginAppDefinition["bindings"] | undefined,
-  kind: "dataSourceKinds" | "fieldTypes" | "panels" | "viewTypes",
+  kind: "connectionForms" | "fieldTypes" | "panels" | "viewTypes",
 ) => Object.keys(bindings?.[kind] ?? {}).toSorted();
 
 /** The local ids a manifest declares of one kind. */
@@ -49,8 +49,8 @@ describe("plugin app registry", () => {
       );
       assert.deepEqual(boundIds(bindings, "panels"), declared(contributes.panels), manifest.id);
       assert.deepEqual(
-        boundIds(bindings, "dataSourceKinds"),
-        declared(contributes.dataSourceKinds?.filter((kind) => kind.connect !== null)),
+        boundIds(bindings, "connectionForms"),
+        declared(contributes.connectionForms),
         manifest.id,
       );
     }
@@ -130,7 +130,11 @@ describe("plugin app registry", () => {
   test("an id no bundled plugin binds is null", () => {
     assert.equal(appRegistry.panel("core-record/missing"), null);
     assert.equal(appRegistry.viewType("kanban/missing"), null);
-    assert.equal(appRegistry.dataSourceKind("missing"), null);
+  });
+
+  test("binds the Postgres connection form", () => {
+    assert.equal(appRegistry.connectionForm?.title, "PostgreSQL");
+    assert.ok(appRegistry.connectionForm.binding.ConnectionForm);
   });
 
   test("never throws: a declared id without a binding is simply absent", () => {

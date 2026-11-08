@@ -32,7 +32,6 @@ const row = (patch: Partial<AttributeRow> = {}): AttributeRow => ({
   isNullable: true,
   isPrimaryKey: false,
   isReadOnly: false,
-  isSystem: false,
   label: "Name",
   labelKey: "name",
   objectId: "00000000-0000-4000-8000-000000000002",
@@ -69,8 +68,8 @@ describe("writable", () => {
     assert.match(valueWriteRefusal(key, "update") ?? "", /part of the record's key/u);
   });
 
-  test("system, read-only and missing columns take no writes", () => {
-    for (const patch of [{ isSystem: true }, { isReadOnly: true }, { drift: "missing" as const }]) {
+  test("read-only and missing columns take no writes", () => {
+    for (const patch of [{ isReadOnly: true }, { drift: "missing" as const }]) {
       assert.deepEqual(writes(row(patch), writable), { create: false, update: false });
     }
   });
@@ -121,7 +120,6 @@ describe("what agents are told", () => {
     labelAttributeId: null,
     labelPlural: "Things",
     labelSingular: "Thing",
-    origin: "introspected",
     position: 0,
     primaryKey: ["id"],
     slug: "things",
@@ -168,7 +166,7 @@ describe("the record service does what attributes report", { skip: dbSuiteSkip }
   const workspace = () => fixture.owner.workspace;
 
   before(async () => {
-    fixture = await createConnectedFixture(FIXTURE, ["owners", "items"]);
+    fixture = await createConnectedFixture(FIXTURE);
   });
 
   after(async () => {

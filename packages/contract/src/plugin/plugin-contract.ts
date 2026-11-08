@@ -22,7 +22,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "One plugin with its tier (core: built in and always on; default: on until an admin turns it off) and its state in this workspace (enabled, disabled, needs_configuration: on but lacking something to set up, or unavailable: on, lacking nothing, but not working right now; stateMessage says why), its settings (their JSON Schema and values), which secrets are set (never their values), its actions, and what it contributes (field types, view types, page sections, data-source kinds, templates) with their config and option schemas.",
+          "One plugin with its tier (core: built in and always on; default: on until an admin turns it off) and its state in this workspace (enabled, disabled, needs_configuration: on but lacking something to set up, or unavailable: on, lacking nothing, but not working right now; stateMessage says why), its settings (their JSON Schema and values), which secrets are set (never their values), its actions, and what it contributes (field types, view types, page sections, connection forms, sample databases) with their config and option schemas.",
         summary: "Get a plugin",
       }),
       access(browse),
@@ -34,7 +34,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Every plugin with its tier (core or default) and state in this workspace (enabled, disabled, needs_configuration: on but lacking something to set up, or unavailable: on, lacking nothing, but not working right now; stateMessage says why), settings (JSON Schema and values), which secrets are set (never their values), actions, and contributions with their config and option schemas: a field type's config schema is what attributes_create takes in config.plugin.",
+          "Every plugin with its tier (core or default) and state in this workspace (enabled, disabled, needs_configuration: on but lacking something to set up, or unavailable: on, lacking nothing, but not working right now; stateMessage says why), settings (JSON Schema and values), which secrets are set (never their values), actions, and contributions with their config and option schemas: a field type's config schema is what attributes_update takes in config.plugin.",
         summary: "List plugins",
       }),
       access(browse),

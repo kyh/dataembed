@@ -4,21 +4,21 @@
  * exports one as `manifest`; its server and app entries pass it to `definePluginServer` /
  * `definePluginApp`, whose types require a binding for exactly the ids it declares.
  *
- * What it adds is declared as data (`contributes`): field types, view types, panels, data-source
- * kinds and templates, so the server and agents resolve them without running UI code.
+ * What it adds is declared as data (`contributes`): field types, view types, panels, connection
+ * forms and sample databases, so the server and agents resolve them without running UI code.
  */
 import { z } from "zod";
 
-import type { DataSourceKindDeclaration } from "@repo/contract/data-source/kind";
 import type { IconName } from "@repo/contract/icon";
 import type { PluginCategory } from "@repo/contract/plugin/plugin-schema";
 import type { ContributionKind, PluginTier } from "@repo/contract/plugin/type-id";
 import { CONTRIBUTION_KINDS, localIdSchema, pluginIdSchema } from "@repo/contract/plugin/type-id";
 import type { ContributionWhen } from "@repo/contract/plugin/when";
 
+import type { ConnectionFormContribution } from "./contributions/connection-forms";
 import type { FieldTypeContribution } from "./contributions/field-types";
 import type { PanelContribution } from "./contributions/panels";
-import type { TemplateContribution } from "./contributions/templates";
+import type { SampleContribution } from "./contributions/samples";
 import type { ViewTypeContribution } from "./contributions/view-types";
 import { PluginLoadError } from "./errors";
 
@@ -34,10 +34,10 @@ export interface SecretDescriptor {
 
 /** What a plugin adds, by kind; each kind's local ids are unique within the plugin. */
 export interface Contributes {
-  dataSourceKinds?: readonly DataSourceKindDeclaration[];
+  connectionForms?: readonly ConnectionFormContribution[];
   fieldTypes?: readonly FieldTypeContribution[];
   panels?: readonly PanelContribution[];
-  templates?: readonly TemplateContribution[];
+  samples?: readonly SampleContribution[];
   viewTypes?: readonly ViewTypeContribution[];
 }
 
@@ -160,10 +160,5 @@ export type OptionsSchemaOf<E> = E extends { options: infer O extends z.ZodObjec
   : z.ZodObject<Record<never, never>>;
 
 export type OptionsOf<E> = z.output<OptionsSchemaOf<E>>;
-
-export type ConnectableKindIdsOf<M> = Extract<
-  Declared<M, "dataSourceKinds">,
-  { connect: object }
->["id"];
 
 export type SettingsOf<M extends PluginManifest> = z.output<M["settings"]>;

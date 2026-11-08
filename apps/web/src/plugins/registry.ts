@@ -15,7 +15,7 @@ import type { ViewTypeSpec } from "@repo/contract/crm/view-schema";
 import { contributionId } from "@repo/contract/plugin/type-id";
 import type { ActionFormProps, PluginAppDefinition } from "@repo/plugin-sdk/app";
 import type { ComponentBinding } from "@repo/plugin-sdk/contributions/base";
-import type { DataSourceKindAppBinding } from "@repo/plugin-sdk/contributions/data-source-kinds";
+import type { ConnectionFormAppBinding } from "@repo/plugin-sdk/contributions/connection-forms";
 import type { FieldTypeAppBinding } from "@repo/plugin-sdk/contributions/field-type-app";
 import type { FieldTypeContribution } from "@repo/plugin-sdk/contributions/field-types";
 import type {
@@ -72,10 +72,17 @@ export interface ClientPanel {
   pluginId: string;
 }
 
+/** The UI people connect a Postgres database with, and see where one connects. */
+export interface ClientConnectionForm {
+  binding: ConnectionFormAppBinding;
+  id: string;
+  title: string;
+}
+
 export interface AppRegistry {
   actionForm: (pluginId: string, actionId: string) => ComponentType<ActionFormProps> | null;
-  /** The UI of a kind people connect; null for a kind no bundled plugin binds. */
-  dataSourceKind: (kind: string) => DataSourceKindAppBinding | null;
+  /** The first bound connection form; null when no bundled plugin binds one. */
+  connectionForm: ClientConnectionForm | null;
   fieldType: (type: string) => ClientFieldType | null;
   /** In bundled order (the field picker). */
   fieldTypes: readonly ClientFieldType[];
@@ -145,14 +152,20 @@ const panelsOf = (manifest: PluginManifest, bindings: AppBindingsOf): ClientPane
       : [];
   });
 
-const kindsOf = (
+const connectionFormsOf = (
   manifest: PluginManifest,
   bindings: AppBindingsOf,
-): [string, DataSourceKindAppBinding][] =>
-  (manifest.contributes.dataSourceKinds ?? []).flatMap((declaration) => {
-    const binding = bindings?.dataSourceKinds?.[declaration.id];
+): ClientConnectionForm[] =>
+  (manifest.contributes.connectionForms ?? []).flatMap((declaration) => {
+    const binding = bindings?.connectionForms?.[declaration.id];
     return binding
-      ? [[contributionId(manifest, "dataSourceKinds", declaration.id), binding] as const]
+      ? [
+          {
+            binding,
+            id: contributionId(manifest, "connectionForms", declaration.id),
+            title: declaration.title,
+          },
+        ]
       : [];
   });
 
@@ -177,13 +190,15 @@ export const createAppRegistry = (
       panelsOf(manifest, bindings).map((panel) => [panel.id, panel] as const),
     ),
   );
-  const kinds = new Map(bound.flatMap(({ bindings, manifest }) => kindsOf(manifest, bindings)));
+  const [connectionForm = null] = bound.flatMap(({ bindings, manifest }) =>
+    connectionFormsOf(manifest, bindings),
+  );
   const fieldTypeOf = new Map(fieldTypes.map((fieldType) => [fieldType.type, fieldType]));
   const viewTypeOf = new Map(viewTypes.map((viewType) => [viewType.type, viewType]));
   return {
     actionForm: (pluginId, actionId) =>
       appOf.get(pluginId)?.bindings.actionForms?.[actionId] ?? null,
-    dataSourceKind: (kind) => kinds.get(kind) ?? null,
+    connectionForm,
     fieldType: (type) => fieldTypeOf.get(type) ?? null,
     fieldTypes,
     panel: (id) => panels.get(id) ?? null,

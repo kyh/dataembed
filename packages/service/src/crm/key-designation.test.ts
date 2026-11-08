@@ -14,7 +14,8 @@ import { evictExternalPool } from "../datasource/postgres/pool-cache";
 import { postgresTypeMap } from "../datasource/postgres/type-map";
 import type { ObjectBinding } from "../datasource/source";
 import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture, customerConnection } from "../testing/connected-source";
+import { createConnectedFixture } from "../testing/connected-source";
+import { customerConnection } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { closeTestPools } from "../testing/workspace-fixture";
@@ -55,7 +56,7 @@ describe("designating a key", { skip: dbSuiteSkip }, () => {
   let ticketView: ObjectWithSchema;
 
   before(async () => {
-    fixture = await createConnectedFixture(FIXTURE, ["tickets", "ticket_view", "dupes"]);
+    fixture = await createConnectedFixture(FIXTURE);
     tickets = await getObject(fixture.owner.workspace, "tickets");
     ticketView = await getObject(fixture.owner.workspace, "ticket_view");
   });

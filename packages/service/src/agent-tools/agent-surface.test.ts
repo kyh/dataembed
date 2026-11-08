@@ -165,7 +165,7 @@ describe("the agent surface", () => {
       assert.ok(excluded.has(path), path);
     }
     assert.equal(excluded.size, 5);
-    assert.equal(AGENT_TOOLS.length, 63);
+    assert.equal(AGENT_TOOLS.length, 59);
     for (const operation of excludedOperations()) {
       assert.equal(operation.access.callers, "people", operation.path.join("."));
     }
@@ -182,7 +182,7 @@ describe("the agent surface", () => {
       assert.ok(tool.modelDescription.startsWith(tool.description), tool.name);
     }
     assert.equal(toolNameOf(["records", "updateMany"]), "records_update_many");
-    assert.equal(toolNameOf(["dataSources", "importTables"]), "data_sources_import_tables");
+    assert.equal(toolNameOf(["dataSources", "createSample"]), "data_sources_create_sample");
   });
 
   test("plugin tools point at stateMessage: a failed readiness check names nothing missing", () => {
@@ -283,7 +283,6 @@ describe("the agent surface", () => {
       title: "Test a data source",
     });
     assert.equal(asks("data_sources_test"), true);
-    assert.equal(toolNamed("data_sources_introspect").annotations.readOnlyHint, true);
   });
 
   test("MCP annotations state every hint, from the access", () => {
@@ -347,7 +346,7 @@ describe("the agent surface", () => {
     const everything = agentToolsFor(caller("owner", "admin"));
     assert.ok(tokensOf(everything) <= 23_000, `every tool: ${tokensOf(everything)} tokens`);
     const defaults = agentToolsFor(caller("owner", DEFAULT_KEY_SCOPE));
-    assert.equal(defaults.length, 39);
+    assert.equal(defaults.length, 37);
     assert.ok(tokensOf(defaults) <= 15_500, `default key: ${tokensOf(defaults)} tokens`);
   });
 
@@ -357,13 +356,13 @@ describe("the agent surface", () => {
     const owner = toolNames("owner", "admin");
     assert.ok(member.has("records_update") && member.has("workspace_leave"));
     assert.equal(member.has("workspace_rename"), false);
-    assert.equal(member.has("objects_delete"), false);
+    assert.equal(member.has("data_sources_create_sample"), false);
     assert.equal(admin.has("workspace_delete"), false);
     assert.ok(admin.has("workspace_invite") && admin.has("api_keys_create"));
     assert.ok(owner.has("workspace_delete"));
     assert.equal(owner.size, AGENT_TOOLS.length);
     assert.equal(admin.size, AGENT_TOOLS.length - 1);
-    assert.equal(member.size, 39);
+    assert.equal(member.size, 37);
     assert.ok(member.has("connected_apps_list") && member.has("connected_apps_revoke"));
     // A member's key holding admin lists no more than their ceiling, write, reaches.
     assert.deepEqual(member, toolNames("member", "write"));

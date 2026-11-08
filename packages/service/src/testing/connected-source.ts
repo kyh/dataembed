@@ -1,24 +1,26 @@
 /**
  * Integration-test fixture for a connected ("bring your own") Postgres: a throwaway schema in the
- * customer database (TEST_DATASOURCE_URL, else TEST_POSTGRES_URL), a test workspace, and a
- * read-write data source pointing at that schema with the given tables imported. Only for
- * `*.test.ts` files that run against a real Postgres; import `./test-env` first.
+ * customer database (`customer-database.ts`), a test workspace, and a read-write data source
+ * pointing at that schema, its tables browsed. Only for `*.test.ts` files that run against a real
+ * Postgres; import `./test-env` first.
  */
 import { randomBytes } from "node:crypto";
 
+import { db } from "@repo/db/drizzle-client";
 import postgres from "postgres";
 
 import { createDataSource } from "../crm/data-sources";
-import { importTables } from "../crm/import";
+import { syncDataSource } from "../crm/table-sync";
+import { customerConnection, customerDatabaseUrl } from "./customer-database";
 import type { TestWorkspace } from "./workspace-fixture";
-import { createTestWorkspace } from "./workspace-fixture";
+import { connectSalesSample, createTestWorkspace } from "./workspace-fixture";
 
 export interface ConnectedFixture {
   /** A direct connection to the customer database, for setup and ground truth. */
   customer: postgres.Sql;
   dataSourceId: string;
-  /** Imports more tables of the schema (already-imported ones are returned as they are). */
-  importMore: (tables: readonly string[]) => Promise<void>;
+  /** Reads the schema's tables again (`syncDataSource`): tables made since become objects. */
+  sync: () => Promise<void>;
   /** The workspace the data source belongs to. */
   owner: TestWorkspace;
   /**
@@ -30,41 +32,6 @@ export interface ConnectedFixture {
   /** The schema name, quoted for SQL. */
   S: string;
 }
-
-/** The customer database's URL (for a proxy in front of it, see `pg-proxy.ts`). */
-export const customerDatabaseUrl = () =>
-  process.env.TEST_DATASOURCE_URL ??
-  process.env.TEST_POSTGRES_URL ??
-  "postgresql://placeholder@127.0.0.1:5432/placeholder";
-
-/** Where the customer database is and who connects to it, decoded from its URL. */
-export const customerEndpoint = () => {
-  const url = new URL(customerDatabaseUrl());
-  return {
-    database: decodeURIComponent(url.pathname.slice(1)),
-    host: url.hostname,
-    password: decodeURIComponent(url.password),
-    port: Number(url.port || "5432"),
-    username: decodeURIComponent(url.username),
-  };
-};
-
-/**
- * Connection details for the customer database, as `dataSources.create` takes them (the nested
- * `connection`, TLS off: a local server); `via` reaches it through another host and port (a
- * proxy in front of it).
- */
-export const customerConnection = (schema: string, via?: { host: string; port: number }) => ({
-  accessMode: "read_write" as const,
-  connection: {
-    ...customerEndpoint(),
-    ...via,
-    ca: null,
-    kind: "postgres" as const,
-    sslMode: "disable" as const,
-  },
-  schemas: [schema],
-});
 
 /**
  * A view `held_<table>` whose reads wait for `holdReads`, so a test keeps a read in flight for as
@@ -101,15 +68,16 @@ export const holdReads = async (customer: postgres.Sql, S: string) => {
 };
 
 /**
- * Creates the schema, runs `fixtureSql(S)` in it (S is the quoted schema name), connects it as a
- * data source of a fresh workspace and imports `tables`. `via` connects the data source through
- * another host and port (a proxy in front of the customer database). A setup that fails undoes
- * what it did (the schema, the workspace, the customer connection) and rethrows.
+ * Creates the schema, runs `fixtureSql(S)` in it (S is the quoted schema name) and connects it as
+ * a data source of a fresh workspace, which makes each of its tables an object. `sales` gives the
+ * workspace the Sales sample first (`connectSalesSample`), so its names are taken before the
+ * fixture's tables are named. `via` connects the data source through another host and port (a
+ * proxy in front of the customer database). A setup that fails undoes what it did (the schema,
+ * the workspace, the customer connection) and rethrows.
  */
 export const createConnectedFixture = async (
   fixtureSql: (S: string) => string,
-  tables: readonly string[],
-  { via }: { via?: { host: string; port: number } } = {},
+  { sales = false, via }: { sales?: boolean; via?: { host: string; port: number } } = {},
 ): Promise<ConnectedFixture> => {
   const schema = `crm_it_${randomBytes(4).toString("hex")}`;
   const S = `"${schema}"`;
@@ -132,20 +100,24 @@ export const createConnectedFixture = async (
     await customer.unsafe(fixtureSql(S));
     const created = await createTestWorkspace();
     owner = created;
+    if (sales) {
+      await connectSalesSample(created.organizationId);
+    }
     const { dataSource } = await createDataSource(created.workspace, {
       ...customerConnection(schema, via),
       name: `Fixture ${schema}`,
     });
-    const importMore = async (names: readonly string[]) => {
-      if (names.length > 0) {
-        await importTables(created.workspace, {
-          dataSource: dataSource.id,
-          tables: names.map((table) => ({ schema, table })),
-        });
+    if (dataSource.lastError !== null) {
+      throw new Error(`The fixture's tables couldn't be read: ${dataSource.lastError}`);
+    }
+    const sync = async () => {
+      const row = await db.query.dataSource.findFirst({ where: { id: dataSource.id } });
+      if (!row) {
+        throw new Error("The fixture's data source is gone.");
       }
+      await syncDataSource(row);
     };
-    await importMore(tables);
-    return { S, customer, dataSourceId: dataSource.id, importMore, owner: created, remove, schema };
+    return { S, customer, dataSourceId: dataSource.id, owner: created, remove, schema, sync };
   } catch (error) {
     // The setup's own failure is what the suite reports.
     await remove().catch(() => null);

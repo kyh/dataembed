@@ -58,6 +58,19 @@ const OVERPRIVILEGED: ConnectionWarning = {
     "This user is a superuser or bypasses row-level security. Create a dedicated role with access to just the tables you want in dataembed.",
 };
 
+/** Whether the role may create in every one of `schemas` that exists (none existing: no). */
+const schemaPrivilegeQuery = (schemas: readonly string[]): SqlQuery => ({
+  params: [JSON.stringify(schemas)],
+  text: `SELECT coalesce(bool_and(has_schema_privilege(nspname, 'CREATE')), false)::text AS "can_create"
+FROM pg_catalog.pg_namespace WHERE nspname IN (SELECT jsonb_array_elements_text($1::jsonb))`,
+});
+
+const NO_SCHEMA_PRIVILEGE: ConnectionWarning = {
+  code: "no_schema_privilege",
+  message:
+    "Schema changes are allowed, but this user can't create in these schemas: grant it CREATE on them, or choose read & write.",
+};
+
 /** A query in its own time zone, or in UTC when it names none. */
 const withTimeZone = <T extends { timeZone: string }>(query: T): T =>
   query.timeZone ? query : { ...query, timeZone: "UTC" };
@@ -99,10 +112,17 @@ export const createPostgresReader = (operations: Operations): SourceReader => {
 
   // A failure is the test's result, not an error; any failure forgets the pool (one pinned to an
   // address the host moved from fails every test until it is replaced).
-  const test = async (): Promise<TestConnectionResult> => {
+  const test: SourceReader["test"] = async (schemas) => {
     try {
-      const facts = await run({}, (scope) => firstRow(scope, TEST_QUERY));
-      const warnings = facts?.overprivileged === "true" ? [OVERPRIVILEGED] : [];
+      const checksSchema = options.accessMode === "schema_write" && schemas !== undefined;
+      const [facts, privilege] = await run({}, async (scope) => [
+        await firstRow(scope, TEST_QUERY),
+        checksSchema ? await firstRow(scope, schemaPrivilegeQuery(schemas)) : undefined,
+      ]);
+      const warnings = [
+        ...(facts?.overprivileged === "true" ? [OVERPRIVILEGED] : []),
+        ...(privilege?.can_create === "false" ? [NO_SCHEMA_PRIVILEGE] : []),
+      ];
       const version = versionOf(facts?.version ?? "");
       return {
         ok: true,

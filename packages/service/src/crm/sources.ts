@@ -1,29 +1,29 @@
 /**
  * Stored data sources, opened: the record service's one way to a source's records. A source is
- * opened by its kind's server (`datasource/kinds`) from its stored settings
- * (`data_source.connection`) and credentials (`data_source.secrets`, a sealed JSON map opened per
- * call: cheap, and a key problem surfaces as a clear error). Nothing here names a kind.
+ * opened from its stored settings (`data_source.connection`) and credentials
+ * (`data_source.secrets`, a sealed JSON map opened per call: cheap, and a key problem surfaces as a
+ * clear error).
  */
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { TestConnectionInput } from "@repo/contract/data-source/data-source-schema";
-import type { ConnectableKindId } from "@repo/contract/data-source/kinds";
-import { isConnectableKind } from "@repo/contract/data-source/kinds";
+import {
+  connectionOfStored,
+  postgresCredentials,
+} from "@repo/contract/data-source/postgres-connection";
 import { ORPCError } from "@orpc/server";
 
+import { scheduleBackground } from "../background";
 import { openSecret, SecretBoxError, sealSecret } from "../crypto/secret-box";
 import type { SourceHandle } from "../datasource/handle";
-import { kindServerOf } from "../datasource/kinds";
-import type { SourceTypeMap } from "../datasource/source";
-import { scheduleBackground } from "../background";
+import type { StoredSource } from "../datasource/postgres/open";
+import { openStoredSource, testConnectionDetails } from "../datasource/postgres/open";
+import { evictExternalPool } from "../datasource/postgres/pool-cache";
 import type { DataSourceRow } from "./dto";
 import { toClientError } from "./errors";
 
-/** A source of a kind people connect. */
-export type ConnectableSourceRow = DataSourceRow & { kind: ConnectableKindId };
-
-export const isConnectableSource = (row: DataSourceRow): row is ConnectableSourceRow =>
-  isConnectableKind(row.kind);
+/** Connections the sample's pool may hold: the sample server serves every workspace's. */
+const SAMPLE_MAX_CONNECTIONS = 2;
 
 /** Additional authenticated data binding a stored secret to its row and workspace. */
 export const dataSourceSecretAad = (organizationId: string, dataSourceId: string) =>
@@ -42,7 +42,8 @@ const credentialsOf = (row: DataSourceRow): JsonObject =>
 
 /**
  * Opens a stored source for record work; cheap per call. Credentials that no longer open (the
- * encryption key changed) are PRECONDITION_FAILED, asking for them again.
+ * encryption key changed) are PRECONDITION_FAILED, asking for them again. The sample's server is
+ * the deployment's own (`trusted`), and serves every workspace's sample, so its pool is smaller.
  */
 export const openSource = (row: DataSourceRow): SourceHandle => {
   let credentials: JsonObject;
@@ -51,13 +52,18 @@ export const openSource = (row: DataSourceRow): SourceHandle => {
   } catch (error) {
     throw toClientError(error);
   }
-  return kindServerOf(row.kind).open({
+  const { password = "" } = postgresCredentials.partial().parse(credentials);
+  const stored: StoredSource = {
     accessMode: row.accessMode,
     cacheKey: cacheKeyOf(row),
-    connection: row.connection,
-    credentials,
-    organizationId: row.organizationId,
-  });
+    connection: connectionOfStored(row.connection),
+    password,
+  };
+  if (row.sampleResetAt !== null) {
+    stored.maxConnections = SAMPLE_MAX_CONNECTIONS;
+    stored.pool = { trusted: true };
+  }
+  return openStoredSource(stored);
 };
 
 /** Whether a source's stored credentials still open (false after the encryption key changed). */
@@ -97,38 +103,18 @@ export const sealSecrets = (credentials: JsonObject, organizationId: string, id:
 };
 
 /**
- * Tests connection details before they're saved, on a one-off instance of their kind; nothing is
- * stored. The procedures that reach here count it against the person's connection limit
- * (`RATE_LIMITS.connection`).
+ * Tests connection details before they're saved, on a one-off pool, with the access and schemas
+ * they would have; nothing is stored. The procedures that reach here count it against the
+ * person's connection limit (`RATE_LIMITS.connection`).
  */
-export const testConnection = (input: TestConnectionInput) =>
-  kindServerOf(input.connection.kind).testConnection(input);
+export const testConnection = (input: TestConnectionInput) => testConnectionDetails(input);
 
 /**
- * Forgets what a connected source's current settings opened (a pool), without reading its
- * credentials: call it after they changed, or the source was deleted. The old pool drains after
- * the response (its transactions run to their own end), so the caller never waits for a slow
- * statement of it.
+ * Forgets what a source's current settings opened (a pool), without reading its credentials:
+ * call it after they changed, or the source was deleted. The old pool drains after the response
+ * (its transactions run to their own end), so the caller never waits for a slow statement of it.
  */
-export const evictSource = (row: ConnectableSourceRow) => {
-  const draining = kindServerOf(row.kind).evict(cacheKeyOf(row));
+export const evictSource = (row: DataSourceRow) => {
+  const draining = evictExternalPool(cacheKeyOf(row));
   scheduleBackground(() => draining, `release the connection of data source ${row.id}`);
 };
-
-/**
- * Its workspace is gone: releases what the source holds outside our metadata. A connected source
- * is evicted (`evictSource`: its pool drains in the background); what a hosted one holds is gone
- * when this settles.
- */
-export const releaseSource = async (row: DataSourceRow) => {
-  const { connection, kind } = row;
-  if (isConnectableKind(kind)) {
-    evictSource({ ...row, kind });
-    return;
-  }
-  await kindServerOf(kind).release({ connection });
-};
-
-/** How a source's kind maps its column types (to attribute types and bindings). */
-export const typeMapOf = (row: Pick<DataSourceRow, "kind">): SourceTypeMap =>
-  kindServerOf(row.kind).typeMap;

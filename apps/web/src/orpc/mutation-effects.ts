@@ -61,7 +61,6 @@ export const READ_PROCEDURES = [
   "apiKeys.list",
   "connectedApps.list",
   "dataSources.get",
-  "dataSources.introspect",
   "dataSources.list",
   "dataSources.testConnection",
   "layouts.get",
@@ -164,7 +163,6 @@ const schemaReads = (lists: "refetch" | "stale" = "refetch"): readonly Refresh[]
 const DATA_SOURCE_READS: readonly Refresh[] = [
   orpc.dataSources.list.key(),
   orpc.dataSources.get.key(),
-  orpc.dataSources.introspect.key(),
   ...schemaReads(),
 ];
 
@@ -255,7 +253,6 @@ const teamChange = (invalidate: readonly Refresh[]) => ({
 export const MUTATION_EFFECTS = {
   "apiKeys.create": { invalidate: () => [orpc.apiKeys.list.key()] },
   "apiKeys.revoke": { invalidate: () => [orpc.apiKeys.list.key()] },
-  "attributes.create": { invalidate: () => schemaReads() },
   "attributes.delete": { invalidate: () => schemaReads("stale") },
   // A move names every field the page shows: refused when one was added or deleted meanwhile.
   "attributes.reorder": {
@@ -276,19 +273,17 @@ export const MUTATION_EFFECTS = {
     invalidate: () => [orpc.connectedApps.list.key(), orpc.apiKeys.list.key()],
     refused: () => [orpc.connectedApps.list.key()],
   },
+  // A new source's tables become objects as it connects.
   "dataSources.create": {
-    invalidate: () => [orpc.dataSources.list.key(), orpc.workspace.get.key()],
+    invalidate: () => [...DATA_SOURCE_READS, orpc.workspace.get.key()],
+  },
+  "dataSources.createSample": {
+    invalidate: () => [...DATA_SOURCE_READS, orpc.workspace.get.key()],
   },
   // Its objects go with it, and their records' activity with them.
   "dataSources.delete": {
     invalidate: () => [...DATA_SOURCE_READS, orpc.records.activity.key(), orpc.workspace.get.key()],
-    retire: ({ input }) => [
-      orpc.dataSources.get.key({ input: { dataSource: input.dataSource } }),
-      orpc.dataSources.introspect.key({ input: { dataSource: input.dataSource } }),
-    ],
-  },
-  "dataSources.importTables": {
-    invalidate: () => [...DATA_SOURCE_READS, orpc.workspace.get.key()],
+    retire: ({ input }) => [orpc.dataSources.get.key({ input: { dataSource: input.dataSource } })],
   },
   "dataSources.sync": { invalidate: () => DATA_SOURCE_READS },
   // The outcome is recorded on the source: its status, last error and when it was checked.
@@ -303,31 +298,6 @@ export const MUTATION_EFFECTS = {
   },
   "layouts.restore": layoutWrite,
   "layouts.update": layoutWrite,
-  // A visit to the new slug before it existed cached "Not found": it goes, so the object's page
-  // reads it rather than throwing that error again. Its source counts one object more.
-  "objects.create": {
-    invalidate: () => [
-      orpc.objects.list.key(),
-      orpc.dataSources.list.key(),
-      orpc.workspace.get.key(),
-    ],
-    refused: () => [orpc.objects.list.key()],
-    retire: ({ output }) =>
-      output === undefined ? [] : [orpc.objects.get.key({ input: { object: output.object.slug } })],
-  },
-  // Its records' activity goes with it.
-  "objects.delete": {
-    invalidate: () => [
-      ...schemaReads(),
-      orpc.dataSources.list.key(),
-      orpc.records.activity.key(),
-      orpc.workspace.get.key(),
-    ],
-    retire: ({ input }) => [
-      orpc.objects.get.key({ input: { object: input.object } }),
-      orpc.layouts.get.key({ input: { object: input.object, surface: "record" } }),
-    ],
-  },
   // One order for the sidebar, home and lists; refused (list-changed) when an object came or went.
   "objects.reorder": {
     invalidate: () => [orpc.objects.list.key(), orpc.objects.get.key()],

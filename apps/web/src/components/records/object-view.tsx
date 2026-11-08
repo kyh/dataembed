@@ -200,7 +200,7 @@ export const ObjectView = ({
   const [searchResetKey, setSearchResetKey] = useState(0);
   const runner = usePluginRunner(object);
   const { actions, plugins, run: runAction } = runner;
-  const [editing, setEditing] = useState<{ attribute: Attribute | null } | null>(null);
+  const [editing, setEditing] = useState<Attribute | null>(null);
   const [selected, setSelected] = useState<readonly string[]>([]);
   const { filterFields, sortFields } = useGridFields(visible);
 
@@ -223,7 +223,7 @@ export const ObjectView = ({
     [config.filter, config.sorts, searchText],
   );
 
-  const onEditField = useCallback((attribute: Attribute | null) => setEditing({ attribute }), []);
+  const onEditField = useCallback((attribute: Attribute) => setEditing(attribute), []);
   const clearSearch = useCallback(() => {
     setSearchText("");
     setSearchResetKey((key) => key + 1);
@@ -269,8 +269,8 @@ export const ObjectView = ({
   );
 
   const columns = useMemo(
-    () => buildRecordColumns({ attributes: visible, object, onEditField, workspace }),
-    [object, onEditField, visible, workspace],
+    () => buildRecordColumns({ attributes: visible, object, workspace }),
+    [object, visible, workspace],
   );
   const runColumnAction = useCallback(
     (action: PluginActionInfo, attribute: Attribute) =>
@@ -373,7 +373,7 @@ export const ObjectView = ({
             setEditing(null);
           }
         }}
-        attribute={editing?.attribute ?? null}
+        attribute={editing}
         attributes={schema.attributes}
         object={object}
       />

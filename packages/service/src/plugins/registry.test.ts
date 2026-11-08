@@ -6,6 +6,7 @@ import { BUNDLED_SERVERS } from "@repo/bundled-plugins/server";
 import { attributeRef } from "@repo/contract/crm/attribute-ref";
 import { CORE_ATTRIBUTE_TYPES } from "@repo/contract/crm/attribute-schema";
 import type { PluginTier } from "@repo/contract/plugin/type-id";
+import type { SampleServerBinding } from "@repo/plugin-sdk/contributions/samples";
 import type { PluginLoadErrorCode } from "@repo/plugin-sdk/errors";
 import type { Contributes, PluginManifest } from "@repo/plugin-sdk/manifest";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
@@ -51,6 +52,14 @@ const registryWith = (
     ]),
   );
 
+const sample = {
+  description: "Sales.",
+  icon: "layout-template",
+  id: "sales",
+  tables: ["deals"],
+  title: "Sales",
+} as const;
+
 const refuses = (code: PluginLoadErrorCode, build: () => void) =>
   assert.throws(build, { code, name: "PluginLoadError" });
 
@@ -64,13 +73,13 @@ const score = {
 } as const;
 
 describe("plugin registry", () => {
-  test("loads all 13 bundled plugins in bundled order, once", () => {
+  test("loads all 12 bundled plugins in bundled order, once", () => {
     const { plugins } = getPluginRegistry();
     assert.deepEqual(
       [...plugins.keys()],
       BUNDLED_MANIFESTS.map((manifest) => manifest.id),
     );
-    assert.equal(plugins.size, 13);
+    assert.equal(plugins.size, 12);
     assert.equal(getPluginRegistry(), getPluginRegistry());
   });
 
@@ -101,7 +110,7 @@ describe("plugin registry", () => {
   test("is frozen shallowly, and its schemas still parse and convert after load", () => {
     const registry = getPluginRegistry();
     assert.ok(Object.isFrozen(registry));
-    assert.ok(Object.isFrozen(registry.templates));
+    assert.ok(Object.isFrozen(registry.samples));
     assert.ok(Object.isFrozen(registry.eventHandlers["record.created"]));
     for (const { manifest } of registry.plugins.values()) {
       assert.ok(Object.isFrozen(manifest), manifest.id);
@@ -237,18 +246,35 @@ describe("plugin load errors", () => {
     );
   });
 
-  test("unbound_contribution: a declared field type or template no server binds", () => {
+  test("unbound_contribution: a declared field type or sample no server binds", () => {
     refuses("unbound_contribution", () =>
       registryWith([{ manifest: coreManifest("zz-unbound", { fieldTypes: [score] }) }]),
     );
     refuses("unbound_contribution", () =>
       registryWith([
         {
-          manifest: testManifest("zz-template", {
-            templates: [{ description: "Sales.", id: "sales", objects: [], title: "Sales" }],
+          manifest: testManifest("zz-sample", {
+            samples: [{ ...sample, tables: [] }],
           }),
         },
       ]),
+    );
+  });
+
+  test("bad_sample: a binding naming a table its sample doesn't declare, or an unknown view type", () => {
+    const manifest = testManifest("zz-sample", { samples: [sample] });
+    const bound = (binding: SampleServerBinding) =>
+      registryWith([
+        {
+          manifest,
+          server: definePluginServer(manifest, (api) => api.samples.bind("sales", binding)),
+        },
+      ]);
+    assert.doesNotThrow(() => bound({ fields: { "deals.amount": { type: "currency" } }, sql: "" }));
+    refuses("bad_sample", () => bound({ fields: { "people.email": { type: "email" } }, sql: "" }));
+    refuses("bad_sample", () => bound({ objects: { people: { icon: "user" } }, sql: "" }));
+    refuses("bad_sample", () =>
+      bound({ sql: "", views: [{ name: "Gantt", table: "deals", type: "zz-sample/gantt" }] }),
     );
   });
 

@@ -13,11 +13,10 @@ import type { ViewConfig, ViewSaveTurn } from "@repo/contract/crm/view-schema";
 import {
   ACCESS_MODES,
   DATA_SOURCE_STATUSES,
+  DEFAULT_ACCESS_MODE,
   RELATION_KINDS,
 } from "@repo/contract/data-source/data-source-schema";
-import { DATA_SOURCE_KIND_IDS } from "@repo/contract/data-source/kinds";
 import type { LayoutChange, LayoutDoc } from "@repo/contract/layout/layout-schema";
-import { OBJECT_ORIGINS } from "@repo/contract/object/object-schema";
 import { LAYOUT_SURFACES } from "@repo/contract/plugin/slots";
 import { sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
@@ -53,10 +52,8 @@ const updatedAt = () =>
     .$onUpdate(() => sql`now()`)
     .notNull();
 
-export const dataSourceKindEnum = pgEnum("data_source_kind", DATA_SOURCE_KIND_IDS);
 export const accessModeEnum = pgEnum("access_mode", ACCESS_MODES);
 export const dataSourceStatusEnum = pgEnum("data_source_status", DATA_SOURCE_STATUSES);
-export const objectOriginEnum = pgEnum("object_origin", OBJECT_ORIGINS);
 export const relationKindEnum = pgEnum("relation_kind", RELATION_KINDS);
 export const attributeDriftEnum = pgEnum("attribute_drift", ATTRIBUTE_DRIFTS);
 export const activityKindEnum = pgEnum("activity_kind", ACTIVITY_KINDS);
@@ -65,17 +62,16 @@ export const layoutSurfaceEnum = pgEnum("layout_surface", LAYOUT_SURFACES);
 export const dataSource = pgTable.withRLS(
   "data_source",
   {
-    accessMode: accessModeEnum("access_mode").default("read_only").notNull(),
+    accessMode: accessModeEnum("access_mode").default(DEFAULT_ACCESS_MODE).notNull(),
     checkedAt: timestamp("checked_at", { withTimezone: true }),
     /**
-     * The kind's settings without `kind` (where it is and how to reach it, never a secret), parsed
-     * by the kind's schema on every read (`connectionOfStored`).
+     * Its Postgres settings (where it is and how to reach it, never a secret), parsed on every
+     * read (`connectionOfStored`).
      */
     connection: jsonb("connection").$type<JsonObject>().notNull(),
     createdAt: createdAt(),
     id: uuid("id").defaultRandom().primaryKey(),
     introspectedAt: timestamp("introspected_at", { withTimezone: true }),
-    kind: dataSourceKindEnum("kind").notNull(),
     lastError: text("last_error"),
     name: text("name").notNull(),
     /**
@@ -84,6 +80,11 @@ export const dataSource = pgTable.withRLS(
      */
     nameKey: text("name_key").notNull(),
     organizationId: organizationId(),
+    /**
+     * Set on the workspace's sample database (a schema and role of dataembed's sample server,
+     * `sample/*`): when its schema was last rebuilt. Null for a database people connected.
+     */
+    sampleResetAt: timestamp("sample_reset_at", { withTimezone: true }),
     schemas: text("schemas")
       .array()
       .default(sql`'{public}'::text[]`)
@@ -94,8 +95,8 @@ export const dataSource = pgTable.withRLS(
      */
     secretVersion: integer("secret_version").default(1).notNull(),
     /**
-     * AES-256-GCM envelope of the JSON map of the kind's credentials (a password), bound to the
-     * row (`dataSourceSecretAad`). Never projected to clients; null when the kind has none.
+     * AES-256-GCM envelope of the JSON map of its credentials (a password), bound to the row
+     * (`dataSourceSecretAad`). Never projected to clients; null when there are none.
      */
     secrets: text("secrets"),
     status: dataSourceStatusEnum("status").default("ok").notNull(),
@@ -104,10 +105,10 @@ export const dataSource = pgTable.withRLS(
   (table) => [
     uniqueIndex("data_source_org_name_key_idx").on(table.organizationId, table.nameKey),
     uniqueIndex("data_source_org_id_idx").on(table.organizationId, table.id),
-    // One managed source per workspace.
-    uniqueIndex("data_source_org_managed_idx")
+    // One sample per workspace.
+    uniqueIndex("data_source_org_sample_idx")
       .on(table.organizationId)
-      .where(sql`${table.kind} = 'managed'`),
+      .where(sql`${table.sampleResetAt} IS NOT NULL`),
   ],
 );
 
@@ -137,7 +138,6 @@ export const crmObject = pgTable.withRLS(
      */
     nameKey: text("name_key").notNull(),
     organizationId: organizationId(),
-    origin: objectOriginEnum("origin").notNull(),
     position: integer("position").default(0).notNull(),
     /** Key columns in order. Null ⇒ read-only, no record pages. */
     primaryKey: text("primary_key").array(),
@@ -179,8 +179,6 @@ export const attribute = pgTable.withRLS(
     isNullable: boolean("is_nullable").default(true).notNull(),
     isPrimaryKey: boolean("is_primary_key").default(false).notNull(),
     isReadOnly: boolean("is_read_only").default(false).notNull(),
-    /** A managed table's own columns (id, created_at, updated_at): not deletable. */
-    isSystem: boolean("is_system").default(false).notNull(),
     label: text("label").notNull(),
     /** The label as names compare (`nameKey`): one per object, so no two fields look alike. */
     labelKey: text("label_key").notNull(),
@@ -188,7 +186,7 @@ export const attribute = pgTable.withRLS(
     organizationId: organizationId(),
     position: integer("position").default(0).notNull(),
     slug: text("slug").notNull(),
-    /** The column's type as its source's kind spells it. */
+    /** The column's type as Postgres spells it. */
     sourceType: text("source_type").notNull(),
     /** A core field type (`text`, `select`, …): field types are core's. */
     type: text("type").notNull(),

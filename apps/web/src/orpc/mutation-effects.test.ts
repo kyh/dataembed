@@ -11,6 +11,7 @@ import { accessAt, contract } from "@repo/contract";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { View } from "@repo/contract/crm/view-schema";
 import { emptyViewConfig } from "@repo/contract/crm/view-schema";
+import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import type { Layout } from "@repo/contract/layout/layout-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PluginInfo } from "@repo/contract/plugin/plugin-schema";
@@ -145,12 +146,27 @@ const deals: CrmObject = {
   labelAttributeId: null,
   labelPlural: "Deals",
   labelSingular: "Deal",
-  origin: "managed",
   position: 0,
   primaryKey: ["id"],
   slug: "deals",
   sourceSchema: "public",
   sourceTable: "deals",
+};
+
+const sample: DataSource = {
+  accessMode: "schema_write",
+  checkedAt: null,
+  connection: null,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  id: "s1",
+  introspectedAt: null,
+  lastError: null,
+  name: "Sales sample",
+  objectCount: 3,
+  sample: { resetAt: "2026-01-01T00:00:00.000Z" },
+  schemas: ["sample_w1"],
+  secretsSet: true,
+  status: "ok",
 };
 
 const allDeals: View = {
@@ -177,7 +193,6 @@ const stage: Attribute = {
   isNullable: true,
   isPrimaryKey: false,
   isReadOnly: false,
-  isSystem: false,
   label: "Stage",
   objectId: deals.id,
   position: 0,
@@ -419,7 +434,6 @@ describe("a mutation's effects", () => {
         connection: {
           database: "app",
           host: "db.example.com",
-          kind: "postgres",
           password: "secret",
           username: "reader",
         },
@@ -429,17 +443,18 @@ describe("a mutation's effects", () => {
     assert.deepEqual([list.fetches(), detail.fetches()], [2, 2]);
   });
 
-  test("a new object refreshes the data sources, which count their objects", async () => {
+  test("the sample refreshes the data sources and the objects its tables became", async () => {
     const queryClient = createQueryClient();
     const sources = await showRead(queryClient, orpc.dataSources.list.queryKey({ input: {} }));
+    const objects = await showRead(queryClient, orpc.objects.list.queryKey({ input: {} }));
     await run(
       queryClient,
-      orpc.objects.create.mutationOptions({
-        mutationFn: answer({ attributes: [], object: deals, views: [allDeals] }),
+      orpc.dataSources.createSample.mutationOptions({
+        mutationFn: answer({ dataSource: sample }),
       }),
-      { labelPlural: "Deals", labelSingular: "Deal" },
+      {},
     );
-    assert.equal(sources.fetches(), 1);
+    assert.deepEqual([sources.fetches(), objects.fetches()], [1, 1]);
   });
 
   test("removing a member refreshes the API keys and apps revoked with them", async () => {
@@ -522,69 +537,44 @@ describe("a mutation's effects", () => {
     assert.equal(record.fetches(), 1, "the record's own page shows the new stage");
   });
 
-  test("deleting an object retires its reads: the page's is kept stale, a cached one dropped", async () => {
+  test("deleting a data source retires its reads: the page's is kept stale, a cached one dropped", async () => {
     const queryClient = createQueryClient();
     const shown = await showRead(
       queryClient,
-      orpc.objects.get.queryKey({ input: { object: "deals" } }),
+      orpc.dataSources.get.queryKey({ input: { dataSource: "s1" } }),
     );
-    // A page of another object that was open earlier: its read stays cached, unobserved.
+    // A page of another source that was open earlier: its read stays cached, unobserved.
     const closed = await showRead(
       queryClient,
-      orpc.objects.get.queryKey({ input: { object: "projects" } }),
+      orpc.dataSources.get.queryKey({ input: { dataSource: "s3" } }),
     );
     closed.unsubscribe();
     const other = await showRead(
       queryClient,
-      orpc.objects.get.queryKey({ input: { object: "people" } }),
+      orpc.dataSources.get.queryKey({ input: { dataSource: "s2" } }),
     );
     const list = await showRead(queryClient, orpc.objects.list.queryKey({ input: {} }));
     const activity = await showRead(queryClient, orpc.records.activity.queryKey({ input: {} }));
 
-    const remove = (object: string) =>
+    const remove = (dataSource: string) =>
       run(
         queryClient,
-        orpc.objects.delete.mutationOptions({ mutationFn: answer({ deleted: true }) }),
-        { object },
+        orpc.dataSources.delete.mutationOptions({ mutationFn: answer({ deleted: true }) }),
+        { dataSource },
       );
-    await remove("deals");
-    assert.equal(shown.fetches(), 0, "the deleted object's page doesn't ask for it again");
+    await remove("s1");
+    assert.equal(shown.fetches(), 0, "the deleted source's page doesn't ask for it again");
     assert.equal(shown.query()?.state.isInvalidated, true, "it is read again if ever shown again");
-    assert.equal(other.fetches(), 1, "other objects' schemas may have changed (references)");
-    assert.equal(list.fetches(), 1);
-    assert.equal(activity.fetches(), 1, "its records' activity goes with it");
+    assert.equal(other.fetches(), 1, "other sources count objects that may have gone");
+    assert.equal(list.fetches(), 1, "its objects go with it");
+    assert.equal(activity.fetches(), 1, "and their records' activity with them");
 
-    // The page leaves; a later delete refreshes the family without reading the dead object.
+    // The page leaves; a later delete refreshes the family without reading the dead source.
     shown.unsubscribe();
-    await remove("projects");
+    await remove("s3");
     assert.equal(closed.query(), undefined, "a read no page shows goes");
     assert.equal(shown.fetches(), 0);
     assert.equal(other.fetches(), 2);
-  });
-
-  test("deleting an object retires its record page's layout, read by the slug it was called with", async () => {
-    const queryClient = createQueryClient();
-    const dealsPage = await showRead(
-      queryClient,
-      orpc.layouts.get.queryKey({ input: { object: "deals", surface: "record" } }),
-    );
-    const peoplePage = await showRead(
-      queryClient,
-      orpc.layouts.get.queryKey({ input: { object: "people", surface: "record" } }),
-    );
-    const home = await showRead(
-      queryClient,
-      orpc.layouts.get.queryKey({ input: { surface: "home" } }),
-    );
-    await run(
-      queryClient,
-      orpc.objects.delete.mutationOptions({ mutationFn: answer({ deleted: true }) }),
-      { object: "deals" },
-    );
-    assert.equal(dealsPage.fetches(), 0);
-    assert.equal(dealsPage.query()?.state.isInvalidated, true);
-    assert.equal(peoplePage.fetches(), 1, "record layouts follow the fields their options name");
-    assert.equal(home.fetches(), 0);
   });
 
   test("a layout save writes its answer into its page's read; only that surface's history is read again", async () => {
@@ -666,22 +656,6 @@ describe("a mutation's effects", () => {
       ),
     );
     assert.deepEqual([schema.fetches(), list.fetches()], [2, 2]);
-  });
-
-  test("creating an object drops a cached 'not found' of its slug", async () => {
-    const queryClient = createQueryClient();
-    const missing = orpc.objects.get.queryKey({ input: { object: "deals" } });
-    await assert.rejects(
-      queryClient.query({ queryFn: refusal(new ORPCError("NOT_FOUND")), queryKey: missing }),
-    );
-    await run(
-      queryClient,
-      orpc.objects.create.mutationOptions({
-        mutationFn: answer({ attributes: [], object: deals, views: [allDeals] }),
-      }),
-      { labelPlural: "Deals", labelSingular: "Deal" },
-    );
-    assert.equal(queryClient.getQueryCache().find({ queryKey: missing }), undefined);
   });
 
   test("deleting a record retires that record's reads and refreshes the lists", async () => {

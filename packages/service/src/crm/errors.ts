@@ -120,8 +120,8 @@ export const uniqueViolationOf = (cause: unknown) =>
 export const isUniqueViolation = (cause: unknown) => uniqueViolationOf(cause) !== null;
 
 /**
- * Our database (where managed data sources live too) refused or couldn't be reached (see
- * `isDatabaseUnavailable`): an outage, not a bad request or a bug.
+ * Our database refused or couldn't be reached (see `isDatabaseUnavailable`): an outage, not a
+ * bad request or a bug.
  */
 export const databaseUnavailable = (cause: unknown) =>
   new ORPCError("SERVICE_UNAVAILABLE", {

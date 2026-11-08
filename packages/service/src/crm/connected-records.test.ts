@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import { emptyViewConfig } from "@repo/contract/crm/view-schema";
-import { postgresConnection } from "@repo/contract/data-source/kinds/postgres";
+import { postgresConnection } from "@repo/contract/data-source/postgres-connection";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -13,13 +13,13 @@ import { activity, attribute, dataSource } from "@repo/db/drizzle-schema";
 
 import { createSecretBox } from "../crypto/secret-box";
 import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture, customerEndpoint } from "../testing/connected-source";
+import { createConnectedFixture } from "../testing/connected-source";
+import { customerEndpoint } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { deleteAttribute } from "./attributes";
-import { testDataSource, updateConnection } from "./data-sources";
-import { syncDataSource } from "./import";
+import { syncDataSourceRef, testDataSource, updateConnection } from "./data-sources";
 import { getObject, updateObject } from "./objects";
 import {
   getRecord,
@@ -104,7 +104,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
     });
 
   before(async () => {
-    fixture = await createConnectedFixture(FIXTURE, ["accounts", "deals", "notes"]);
+    fixture = await createConnectedFixture(FIXTURE);
     accounts = await getObject(workspace(), "accounts");
     deals = await getObject(workspace(), "deals");
   });
@@ -150,7 +150,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
       });
       // Even before a sync, its values are not used as account ids.
       assert.deepEqual(forced.referenceLabels, {});
-      await syncDataSource(workspace(), fixture.dataSourceId);
+      await syncDataSourceRef(workspace(), fixture.dataSourceId);
       const synced = await getObject(workspace(), "deals");
       assert.equal(attributeOf(synced, "account_code").type, "number");
       assert.equal(attributeOf(synced, "account_id").type, "record_reference");
@@ -189,7 +189,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
         .update(attribute)
         .set({ drift: "ok" })
         .where(eq(attribute.id, attributeOf(accounts, "code").id));
-      await syncDataSource(workspace(), fixture.dataSourceId);
+      await syncDataSourceRef(workspace(), fixture.dataSourceId);
     });
   });
 
@@ -361,7 +361,6 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
   describe("counts", () => {
     test("a count that runs past its 5 s budget leaves the total out; the rows still come", async () => {
       // Each row's label takes 30 ms: a page of 50 reads in under 2 s, counting all 200 takes 6.
-      await fixture.importMore(["crawlers"]);
       const crawlers = await getObject(workspace(), "crawlers");
       const started = Date.now();
       const page = await listRecords(workspace(), {
@@ -436,7 +435,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
       await fixture.customer.unsafe(
         `ALTER TABLE ${fixture.S}.deals ALTER COLUMN score TYPE int USING score::int`,
       );
-      await syncDataSource(workspace(), fixture.dataSourceId);
+      await syncDataSourceRef(workspace(), fixture.dataSourceId);
       const synced = await getObject(workspace(), "deals");
       assert.equal(attributeOf(synced, "score").type, "number");
       assert.equal(attributeOf(synced, "score").sourceType, "int4");

@@ -111,7 +111,7 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
     assert.equal(key.role, "member");
     const client = await clientOf(token);
     const askAdmin = "Only workspace owners and admins can do this. Ask an owner or admin.";
-    await assert.rejects(client.objects.delete({ object: "deals" }), {
+    await assert.rejects(client.dataSources.sync({ dataSource: "Sales" }), {
       code: "FORBIDDEN",
       message: askAdmin,
     });

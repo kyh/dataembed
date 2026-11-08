@@ -1,5 +1,5 @@
 /**
- * The Postgres writer: record writes, for connected databases and the workspace database alike.
+ * The Postgres writer: record writes to a connected database.
  * Every write is one transaction (`transaction.ts`), all or none. Updates and deletes lock their
  * rows first, in key order, so overlapping writes can't deadlock on them; a relation that can't
  * lock rows (some views, foreign tables) is written in the order its statements meet the rows.
@@ -7,6 +7,7 @@
  * is checked by the writes that would break it (`keyNotUnique`, a create's explicit id).
  */
 import type { JsonValue } from "@repo/contract/crm/value-schema";
+import { canWriteRows } from "@repo/contract/data-source/data-source-schema";
 
 import {
   conflictError,
@@ -132,7 +133,7 @@ const keyNotUnique = (action: "Deleting" | "Updating") =>
 
 export const createPostgresWriter = (operations: Operations): PostgresWriter => {
   const { options, run } = operations;
-  const readWrite = options.accessMode === "read_write";
+  const readWrite = canWriteRows(options.accessMode);
 
   /** A write transaction: refused at once on a read-only source. */
   const write = async <T>(work: (scope: TransactionScope) => Promise<T>): Promise<T> => {

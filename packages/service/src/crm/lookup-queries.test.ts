@@ -8,13 +8,12 @@ import { after, before, describe, test } from "node:test";
 import postgres from "postgres";
 
 import { closeExternalPools } from "../datasource/postgres/pool-cache";
-import { customerConnection, customerDatabaseUrl } from "../testing/connected-source";
+import { customerConnection, customerDatabaseUrl } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { until } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { createDataSource } from "./data-sources";
-import { importTables } from "./import";
 import { getObject } from "./objects";
 import { getRecords, updateRecords } from "./records";
 
@@ -78,14 +77,10 @@ describe("record lookups by id", { skip: dbSuiteSkip }, () => {
     await seed.end();
     owner = await createTestWorkspace();
     const connected = customerConnection("public");
-    const { dataSource } = await createDataSource(owner.workspace, {
+    await createDataSource(owner.workspace, {
       ...connected,
       connection: { ...connected.connection, database },
       name: "Lookups",
-    });
-    await importTables(owner.workspace, {
-      dataSource: dataSource.id,
-      tables: [{ schema: "public", table: "people" }],
     });
     const people = await getObject(owner.workspace, "people");
     nameId = people.attributes.find((row) => row.columnName === "name")?.id ?? "";

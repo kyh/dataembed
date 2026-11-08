@@ -4,9 +4,9 @@
  * through the plugin registry (`registeredFieldType`). A plugin declares a type in its manifest
  * and binds its server half (`api.fieldTypes.bind`); `toRegisteredFieldType` joins the two.
  *
- * A type decides the column it makes on managed objects (`managedColumn`), which filter menu it
- * gets, whether records sort by it, how `attribute.config` is normalized, and how written values
- * are validated.
+ * A type decides the column type it would make (`managedColumn`), which filter menu it gets,
+ * whether records sort by it, how `attribute.config` is normalized, and how written values are
+ * validated.
  */
 import type { AttributeConfig, FilterVariant } from "@repo/contract/crm/attribute-schema";
 import { attributeConfigSchema } from "@repo/contract/crm/attribute-schema";
@@ -37,7 +37,7 @@ export interface RegisteredFieldType {
   filterVariant: FilterVariant;
   icon: IconName;
   label: string;
-  /** Column type on managed objects. */
+  /** The column type a field of this type would be created as. */
   managedColumn: ManagedDdlType;
   /** Offered when a person adds a field (json is import-only). */
   offered: boolean;

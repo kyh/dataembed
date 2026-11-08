@@ -7,7 +7,8 @@ import { activityEntrySchema } from "@repo/contract/activity/activity-schema";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { View } from "@repo/contract/crm/view-schema";
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
-import { connectionOfStored } from "@repo/contract/data-source/kinds";
+import { canWriteRows } from "@repo/contract/data-source/data-source-schema";
+import { connectionOfStored } from "@repo/contract/data-source/postgres-connection";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { RecordEvent } from "@repo/contract/record/record-schema";
 import type { activity, attribute, crmObject, dataSource, view } from "@repo/db/drizzle-schema";
@@ -25,7 +26,7 @@ export type ViewRow = typeof view.$inferSelect;
  * a read-only data source turns every write off, so changing the access mode applies at once.
  */
 export const toCrmObject = (row: ObjectRow, source: Pick<DataSourceRow, "accessMode">) => {
-  const writable = source.accessMode === "read_write" && row.primaryKey !== null;
+  const writable = canWriteRows(source.accessMode) && row.primaryKey !== null;
   const object: CrmObject = {
     approxRows: row.approxRows,
     canDelete: writable && row.canDelete,
@@ -39,7 +40,6 @@ export const toCrmObject = (row: ObjectRow, source: Pick<DataSourceRow, "accessM
     labelAttributeId: row.labelAttributeId,
     labelPlural: row.labelPlural,
     labelSingular: row.labelSingular,
-    origin: row.origin,
     position: row.position,
     primaryKey: row.primaryKey,
     slug: row.slug,
@@ -66,7 +66,6 @@ export const toAttribute = (row: AttributeRow, object: CrmObject) => {
     isNullable: row.isNullable,
     isPrimaryKey: row.isPrimaryKey,
     isReadOnly: row.isReadOnly,
-    isSystem: row.isSystem,
     label: row.label,
     objectId: row.objectId,
     position: row.position,
@@ -96,8 +95,8 @@ export const toView = (row: ViewRow, config: View["config"], typeState: View["ty
 
 /**
  * The client-safe data source: no `secrets`, only whether they are stored (`secretsSet`).
- * `connection: false` (members) nulls where it connects (the kind's settings) and keeps what it
- * is and how it's doing.
+ * `connection: false` (members) nulls where it connects (its settings) and keeps what it is and
+ * how it's doing.
  */
 export const toDataSource = (
   row: DataSourceRow,
@@ -107,14 +106,14 @@ export const toDataSource = (
   const projected: DataSource = {
     accessMode: row.accessMode,
     checkedAt: row.checkedAt?.toISOString() ?? null,
-    connection: connection ? connectionOfStored(row.kind, row.connection) : null,
+    connection: connection ? connectionOfStored(row.connection) : null,
     createdAt: row.createdAt.toISOString(),
     id: row.id,
     introspectedAt: row.introspectedAt?.toISOString() ?? null,
-    kind: row.kind,
     lastError: row.lastError,
     name: row.name,
     objectCount: counts.objects,
+    sample: row.sampleResetAt === null ? null : { resetAt: row.sampleResetAt.toISOString() },
     schemas: row.schemas,
     secretsSet: row.secrets !== null,
     status: row.status,

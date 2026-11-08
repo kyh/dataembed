@@ -320,7 +320,7 @@ export type ViewFromInput = Pick<CreateViewInput, "config" | "name" | "options" 
 /**
  * Inserts a view at the end of the object's list: its type resolved (BAD_REQUEST for one no
  * plugin declares), its config's attributes named by id and sanitized, its options resolved and
- * parsed. `views.create` and a template's views both make theirs here; whether the type's plugin
+ * parsed. `views.create` and a sample's views both make theirs here; whether the type's plugin
  * is on is the caller's to check.
  */
 export const insertViewFromInput = async (

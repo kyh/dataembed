@@ -1,7 +1,6 @@
 /**
  * Postgres types → what the SQL compiler needs (`ColumnKind` + an allowlisted cast) and the CRM
- * attribute type a column suggests: the type map of every Postgres-backed kind
- * (`postgresTypeMap`).
+ * attribute type a column suggests (`postgresTypeMap`).
  *
  * A column's type is recorded as a canonical source type (`attribute.source_type`), from which
  * `bindColumn` rebuilds the binding without another catalog round trip:
@@ -179,5 +178,5 @@ const bindColumn: SourceTypeMap["bindColumn"] = ({ isArray, name, sourceType }):
   sourceType,
 });
 
-/** The type map of every kind whose sources are Postgres (connected or managed). */
+/** How Postgres column types become attribute types and bindings. */
 export const postgresTypeMap: SourceTypeMap = { attributeType, bindColumn };

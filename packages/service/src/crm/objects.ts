@@ -1,17 +1,15 @@
 /**
- * Object metadata: list, read (with attributes and views), create on the managed source, update
- * and delete. Creating runs DDL (a new table); deleting a managed object drops its table, while
- * deleting an imported one only stops exposing it.
+ * Object metadata: list, read (with attributes and views), update and reorder. An object is a
+ * table of a data source: syncing the source makes it, and disconnecting the source removes it.
  */
 import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import type {
-  CreateObjectInput,
   ListedObject,
   ObjectWithSchema,
   ReorderObjectsInput,
   UpdateObjectInput,
 } from "@repo/contract/object/object-schema";
-import { and, asc, count, eq, inArray, ne, sql } from "@repo/db";
+import { and, asc, count, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity, attribute, crmObject, dataSource } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
@@ -19,30 +17,24 @@ import { pluralize } from "@repo/contract/text";
 import { nameKey } from "@repo/contract/workspace/display-name";
 
 import { DataSourceError } from "../datasource/errors";
-import type { KeyCheck, ObjectBinding, SourceTypeMap } from "../datasource/source";
+import type { KeyCheck, ObjectBinding } from "../datasource/source";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { assertAdmin } from "../workspace/workspace-context";
-import { findManagedSource } from "./bootstrap";
-import type { DbExecutor, DbTransaction } from "./db-executor";
+import type { DbTransaction } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject } from "./dto";
-import { badRequest, listChanged, nameTaken, notFound } from "./errors";
-import { createManagedObject, dropManagedObject, ManagedNameTakenError } from "./managed-objects";
-import { objectNamesOf } from "./metadata-store";
+import { badRequest, listChanged, notFound } from "./errors";
 import { NAME_INDEXES, objectNameTaken, storableLabel, violatesIndex } from "./names";
 import {
   bindingOf,
   loadObjectSchema,
   loadSchemaOf,
-  requireDataSourceRef,
   requireObjectRow,
   resolveAttribute,
   sameColumns,
 } from "./metadata";
-import type { SlugAttempt } from "./slugs";
-import { createWithSlug } from "./slugs";
-import { openSource, typeMapOf } from "./sources";
-import { listViews, loadViewRows, toViews } from "./views";
+import { openSource } from "./sources";
+import { loadViewRows, toViews } from "./views";
 
 /** Every object of the workspace, in its order (`reorderObjects`), with how many fields it shows. */
 export const listObjects = async (workspace: WorkspaceContext) => {
@@ -100,62 +92,6 @@ export const getObject = async (
   };
 };
 
-/** Creates a custom object on the managed source: a table with id, timestamps and a Name. */
-export const createObject = async (
-  workspace: WorkspaceContext,
-  input: CreateObjectInput,
-): Promise<ObjectWithSchema> => {
-  const source = await findManagedSource(db, workspace.organizationId);
-  if (!source) {
-    throw notFound("This workspace has no managed data source.");
-  }
-  const labelPlural = storableLabel(input.labelPlural, "An object's name");
-  const labelSingular = storableLabel(input.labelSingular, "An object's singular name");
-  // Checked before any DDL; the unique index decides a race with another create.
-  const { nameKeys } = await objectNamesOf(db, workspace.organizationId);
-  if (nameKeys.has(nameKey(labelPlural))) {
-    throw objectNameTaken(labelPlural);
-  }
-  /** One attempt; `taken` when a concurrent create claimed the slug first. */
-  const attempt = async (
-    skipSlugs: ReadonlySet<string>,
-  ): Promise<SlugAttempt<Awaited<ReturnType<typeof createManagedObject>>>> => {
-    try {
-      const result = await db.transaction((tx) =>
-        createManagedObject(tx, {
-          attributes: [{ isLabel: true, label: "Name", slug: "name", type: "text" }],
-          createdBy: workspace.userId,
-          description: input.description ?? null,
-          icon: input.icon,
-          labelPlural,
-          labelSingular,
-          skipSlugs,
-          slug: input.slug,
-          source,
-        }),
-      );
-      return { result, taken: null };
-    } catch (error) {
-      if (error instanceof ManagedNameTakenError) {
-        return { result: null, taken: error.slug };
-      }
-      throw error;
-    }
-  };
-  // A derived slug that loses a race ("Projects" thrice at once) moves on to the next free one.
-  const outcome = await createWithSlug(input.slug !== undefined, attempt);
-  const created = outcome.result;
-  if (!created) {
-    throw nameTaken(`Another object already uses the slug "${outcome.taken ?? input.slug ?? ""}".`);
-  }
-  const projected = toCrmObject(created.object, source);
-  return {
-    attributes: created.attributes.map((row) => toAttribute(row, projected)),
-    object: projected,
-    views: await listViews(db, workspace, created.object.id, created.attributes),
-  };
-};
-
 /** Validates a designated key: live columns of the object, by column name. */
 const keyAttributes = (attributes: readonly AttributeRow[], primaryKey: readonly string[]) => {
   if (new Set(primaryKey).size !== primaryKey.length) {
@@ -203,7 +139,7 @@ const verifyKey = async (
   const names = columns.map((column) => `"${column}"`);
   const single = names.length === 1;
   const subject = single ? names.join("") : names.join(" + ");
-  const check = await scanKey(source, bindingOf(source, object, attributes), columns, () => {
+  const check = await scanKey(source, bindingOf(object, attributes), columns, () => {
     const verb = single ? "is" : "are";
     return `Checking that ${subject} ${verb} unique took too long: the table may be too large to scan. Try again, or choose columns with a unique index.`;
   });
@@ -220,8 +156,8 @@ const verifyKey = async (
 };
 
 /**
- * The key an update designates, after its checks: only introspected objects take one, and it must
- * be unique and non-null in the live table. Null when the update leaves the key as it is.
+ * The key an update designates, after its checks: it must be unique and non-null in the live
+ * table. Null when the update leaves the key as it is.
  */
 const designatedKey = async (
   workspace: WorkspaceContext,
@@ -233,21 +169,10 @@ const designatedKey = async (
     return null;
   }
   assertAdmin(workspace, "change an object's key");
-  if (object.origin !== "introspected") {
-    throw badRequest("Only imported tables and views can have their key changed.");
-  }
   const key = keyAttributes(attributes, primaryKey);
   await verifyKey(schema.dataSource, object, attributes, key);
   return key;
 };
-
-/** Locks an object's row (`FOR UPDATE`) for the rest of `tx`. */
-const lockObjectRow = (tx: DbTransaction, organizationId: string, objectId: string) =>
-  tx
-    .select({ id: crmObject.id })
-    .from(crmObject)
-    .where(and(eq(crmObject.organizationId, organizationId), eq(crmObject.id, objectId)))
-    .for("update");
 
 /**
  * Clears the object's record activity: logged under the record ids of the key it had, it would
@@ -319,100 +244,6 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
     throw notFound("No such object in this workspace.");
   }
   return { object: toCrmObject(updated, source) };
-};
-
-/** Reference attributes on other objects that point at `objectId`. */
-const referencesTo = (executor: DbExecutor, organizationId: string, objectId: string) =>
-  executor
-    .select()
-    .from(attribute)
-    .where(
-      and(
-        eq(attribute.organizationId, organizationId),
-        eq(attribute.type, "record_reference"),
-        ne(attribute.objectId, objectId),
-        sql`${attribute.config} -> 'reference' ->> 'targetObjectId' = ${objectId}`,
-      ),
-    );
-
-/**
- * The type a connected column falls back to once its reference target is gone, as its source's
- * type map reads the column.
- */
-const plainTypeOf = (typeMap: SourceTypeMap, row: AttributeRow) => {
-  if (!row.sourceType || !row.columnName) {
-    return "text";
-  }
-  const column = { isArray: row.isArray, name: row.columnName, sourceType: row.sourceType };
-  return typeMap.attributeType({ ...column, kind: typeMap.bindColumn(column).kind });
-};
-
-/**
- * Deletes an object. A managed object's table is dropped, and so are managed reference columns
- * pointing at it — all in one DDL transaction, before any metadata changes, so a failure leaves
- * everything as it was. References on connected tables fall back to their plain type (the column
- * is the customer's). Views and the object's activity go with it.
- */
-export const deleteObject = async (workspace: WorkspaceContext, ref: string) => {
-  const object = await requireObjectRow(db, workspace.organizationId, ref);
-  const references = await referencesTo(db, workspace.organizationId, object.id);
-  const referencingObjects = new Map(
-    (references.length === 0
-      ? []
-      : await db
-          .select()
-          .from(crmObject)
-          .where(
-            and(
-              eq(crmObject.organizationId, workspace.organizationId),
-              inArray(
-                crmObject.id,
-                references.map((row) => row.objectId),
-              ),
-            ),
-          )
-    ).map((row) => [row.id, row]),
-  );
-  const managedReferences = references.filter(
-    (row) => referencingObjects.get(row.objectId)?.origin === "managed",
-  );
-  // References link tables of one source: the deleted object's.
-  const typeMap = typeMapOf(
-    await requireDataSourceRef(db, workspace.organizationId, object.dataSourceId),
-  );
-  if (object.origin === "managed") {
-    // One DDL transaction: if it fails (a lock timeout), no table or column has changed.
-    await dropManagedObject(
-      object,
-      managedReferences.flatMap((row) => {
-        const owner = referencingObjects.get(row.objectId);
-        return owner && row.columnName
-          ? [{ column: row.columnName, table: owner.sourceTable }]
-          : [];
-      }),
-    );
-  }
-  await db.transaction(async (tx) => {
-    // The object's row first, before any of its children (attributes, a self-reference among
-    // them), so a concurrent change of them waits instead of deadlocking.
-    await lockObjectRow(tx, workspace.organizationId, object.id);
-    const dropped = new Set(managedReferences.map((row) => row.id));
-    if (dropped.size > 0) {
-      await tx.delete(attribute).where(inArray(attribute.id, [...dropped]));
-    }
-    for (const row of references.filter((candidate) => !dropped.has(candidate.id))) {
-      await tx
-        .update(attribute)
-        .set({ config: {}, type: plainTypeOf(typeMap, row) })
-        .where(eq(attribute.id, row.id));
-    }
-    await tx
-      .delete(crmObject)
-      .where(
-        and(eq(crmObject.organizationId, workspace.organizationId), eq(crmObject.id, object.id)),
-      );
-  });
-  return { deleted: true };
 };
 
 /**

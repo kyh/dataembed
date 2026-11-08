@@ -74,8 +74,8 @@ describe("applyAgentCalls", () => {
       queryClient,
       [
         {
-          input: { label: "Region", object: "companies", type: "text" },
-          path: ["attributes", "create"],
+          input: { attribute: "region", config: { currency: "EUR" }, object: "companies" },
+          path: ["attributes", "update"],
         },
       ],
       stay,

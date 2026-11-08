@@ -24,7 +24,7 @@ describe("contribution ids", () => {
     const plugin = { id: "kanban", tier: "default" as const };
     assert.equal(contributionId(core, "panels", "fields"), "core-record/fields");
     assert.equal(contributionId(fields, "fieldTypes", "text"), "text");
-    assert.equal(contributionId(core, "templates", "sales"), "core-record/sales");
+    assert.equal(contributionId(core, "samples", "sales"), "core-record/sales");
     assert.equal(contributionId(plugin, "viewTypes", "board"), "kanban/board");
     assert.equal(contributionId(plugin, "panels", "dock"), "kanban/dock");
   });

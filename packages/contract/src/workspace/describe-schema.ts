@@ -11,7 +11,6 @@ import { objectRefSchema } from "../crm/ref-schema";
 import type { JsonObject, JsonValue } from "../crm/value-schema";
 import type { ViewTypeState } from "../crm/view-schema";
 import type { AccessMode, DataSourceStatus } from "../data-source/data-source-schema";
-import type { DataSourceKindId } from "../data-source/kinds";
 import type { ActionTargetKind } from "../plugin/plugin-schema";
 
 export const describeWorkspaceInput = z.object({
@@ -122,10 +121,11 @@ export interface DescribedViewType {
 
 export interface DescribedDataSource {
   accessMode: AccessMode;
-  kind: DataSourceKindId;
   name: string;
-  /** Slugs of the objects imported from it. */
+  /** Slugs of the objects of its tables. */
   objects: string[];
+  /** The sample database: rebuilt every day, so changes to it don't last. */
+  sample?: true;
   status: DataSourceStatus;
 }
 

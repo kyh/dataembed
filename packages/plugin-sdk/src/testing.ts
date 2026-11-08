@@ -30,7 +30,6 @@ export const makeAttribute = (overrides: Partial<Attribute> & { slug: string }):
   isNullable: true,
   isPrimaryKey: false,
   isReadOnly: false,
-  isSystem: false,
   label: overrides.slug,
   objectId: "object-1",
   position: 0,
@@ -58,7 +57,6 @@ export const makeObject = (overrides: Partial<CrmObject> = {}): CrmObject => ({
   labelAttributeId: "attr-name",
   labelPlural: "Companies",
   labelSingular: "Company",
-  origin: "managed",
   position: 0,
   primaryKey: ["id"],
   slug: "companies",
@@ -78,7 +76,7 @@ export const makePluginContext = <S extends object = Record<never, never>>(
   actor: { id: "user-1", name: "Ada", type: "user" },
   kv: { delete: unavailable, get: unavailable, set: unavailable },
   log: { error: ignore, info: ignore, warn: ignore },
-  objects: { createAttribute: unavailable, get: unavailable, list: unavailable },
+  objects: { get: unavailable, list: unavailable },
   pluginId: "test-plugin",
   records: {
     create: unavailable,
@@ -128,7 +126,6 @@ const noOrpc = new Proxy(
 export const fakeHost = (overrides: Partial<PluginHost> = {}): PluginHost => ({
   applyAgentCalls: () => Promise.resolve(),
   components: FAKE_COMPONENTS,
-  createObject: () => null,
   fields: {
     format: (_attribute, value) => plainText(value),
     type: () => null,

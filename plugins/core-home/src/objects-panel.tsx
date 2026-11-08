@@ -9,12 +9,8 @@ import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { Link, useHost } from "@repo/plugin-sdk/app";
 
 /** How big an object is, or, while its size isn't known, where its records live. */
-const objectSubtitle = (object: CrmObject): string => {
-  if (object.approxRows !== null) {
-    return `~${formatCount(object.approxRows)} records`;
-  }
-  return object.origin === "managed" ? "Workspace database" : "Connected database";
-};
+const objectSubtitle = (object: CrmObject): string =>
+  object.approxRows === null ? "Connected database" : `~${formatCount(object.approxRows)} records`;
 
 /** The workspace's objects at a glance, in the workspace's order, each opening its records. */
 export const ObjectsPanel = () => {

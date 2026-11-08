@@ -120,7 +120,7 @@ const openScope = async (
   return {
     attributeOf: (columnName) => byColumn.get(columnName) ?? null,
     attributes,
-    binding: bindingOf(source, object, attributes),
+    binding: bindingOf(object, attributes),
     byId,
     dto: toCrmObject(object, source),
     handle: openSource(source),
@@ -341,14 +341,8 @@ const sourceFilterOf = (scope: RecordScope, filter: FilterGroup | null): SourceF
   };
 };
 
-const sourceSortsOf = (scope: RecordScope, sorts: readonly SortItem[]): SourceSort[] => {
-  if (sorts.length === 0) {
-    const created = scope.attributes.find(
-      (row) => row.isSystem && row.columnName === "created_at" && hasLiveColumn(row),
-    );
-    return created ? [{ column: created.columnName, direction: "asc" }] : [];
-  }
-  return sorts.map((sort) => {
+const sourceSortsOf = (scope: RecordScope, sorts: readonly SortItem[]): SourceSort[] =>
+  sorts.map((sort) => {
     const target = requireAttribute(scope, sort.attributeId);
     if (!isSortable(target)) {
       throw badRequest(
@@ -359,7 +353,6 @@ const sourceSortsOf = (scope: RecordScope, sorts: readonly SortItem[]): SourceSo
     }
     return { column: target.columnName, direction: sort.direction };
   });
-};
 
 /** Text-ish column attributes free-text search runs across. */
 const searchColumnsOf = (scope: RecordScope) =>

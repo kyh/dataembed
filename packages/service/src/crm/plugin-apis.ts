@@ -7,8 +7,7 @@
  *
  * A context lives for one call or one job step (seconds), and a step can make many record calls
  * on one object, so a context loads an object's rows (the object, its attributes and data
- * source) once per ref it names: they can be that much stale. A field the plugin creates through
- * the context drops them.
+ * source) once per ref it names: they can be that much stale.
  */
 import type { PluginContext } from "@repo/plugin-sdk/server";
 import { ORPCError } from "@orpc/server";
@@ -16,7 +15,6 @@ import { db } from "@repo/db/drizzle-client";
 
 import { assertProcedureAccess, procedureAccess } from "../workspace/procedure-access";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { createAttribute } from "./attributes";
 import { toAttribute, toCrmObject } from "./dto";
 import type { LoadObjectRows, ObjectSchemaRows } from "./metadata";
 import { loadObjectSchema } from "./metadata";
@@ -25,7 +23,6 @@ import { createRecords, getRecord, getRecords, listRecords, updateRecord } from 
 
 /** The procedures whose access each plugin API call is held to. */
 const ACCESS = {
-  createAttribute: procedureAccess("attributes", "create"),
   createRecord: procedureAccess("records", "create"),
   getObject: procedureAccess("objects", "get"),
   listObjects: procedureAccess("objects", "list"),
@@ -47,7 +44,7 @@ const orNull = async <T>(work: () => Promise<T>): Promise<T | null> => {
   }
 };
 
-/** Object rows loaded at most once per ref until `forget`; a load that failed isn't kept. */
+/** Object rows loaded at most once per ref; a load that failed isn't kept. */
 const memoizedObjectRows = (organizationId: string) => {
   const loaded = new Map<string, Promise<ObjectSchemaRows>>();
   const load: LoadObjectRows = async (ref) => {
@@ -66,26 +63,16 @@ const memoizedObjectRows = (organizationId: string) => {
       throw error;
     }
   };
-  return { forget: () => loaded.clear(), load };
+  return load;
 };
 
 /** A plugin context's `objects` and `records`, acting as `workspace`. */
 export const createPluginApis = (
   workspace: WorkspaceContext,
 ): Pick<PluginContext, "objects" | "records"> => {
-  const objectRows = memoizedObjectRows(workspace.organizationId);
-  const { load } = objectRows;
+  const load = memoizedObjectRows(workspace.organizationId);
   return {
     objects: {
-      createAttribute: async (input) => {
-        assertProcedureAccess(workspace, ACCESS.createAttribute);
-        try {
-          const { attribute } = await createAttribute(workspace, input);
-          return attribute;
-        } finally {
-          objectRows.forget();
-        }
-      },
       // `getObject` without the views, which plugins don't read.
       get: async (ref) => {
         assertProcedureAccess(workspace, ACCESS.getObject);

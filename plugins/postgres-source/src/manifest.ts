@@ -1,14 +1,23 @@
 /**
- * PostgreSQL: a database people connect. The kind's declaration is the contract's
- * (`postgresKind`); its server half is the service's (`datasource/kinds/postgres.ts`); this plugin
- * contributes it and binds the UI people connect and edit one with (`./app`).
+ * PostgreSQL: how people connect a database. The connection is the contract's
+ * (`postgres-connection.ts`) and the service opens it; this plugin binds the UI people connect
+ * and edit one with (`./app`).
  */
-import { postgresKind } from "@repo/contract/data-source/kinds/postgres";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 
 export const manifest = definePluginManifest({
   category: "data",
-  contributes: { dataSourceKinds: [postgresKind] },
+  contributes: {
+    connectionForms: [
+      {
+        description:
+          "A Postgres database you connect. Records are read and written live, never copied.",
+        icon: "database",
+        id: "postgres",
+        title: "PostgreSQL",
+      },
+    ],
+  },
   description: "Connect your own Postgres: records are read and written live, never copied.",
   icon: "database",
   id: "postgres-source",

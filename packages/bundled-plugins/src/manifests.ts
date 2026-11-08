@@ -16,7 +16,6 @@ import { manifest as postgresSource } from "@repo/plugin-postgres-source/manifes
 import { manifest as webSearch } from "@repo/plugin-web-search/manifest";
 
 import { manifest as coreViews } from "./core/core-views";
-import { manifest as managedSource } from "./core/managed-source";
 
 /** Every first-party plugin in display order (core first). The one list. */
 export const BUNDLED_MANIFESTS = [
@@ -25,7 +24,6 @@ export const BUNDLED_MANIFESTS = [
   coreRecord,
   coreHome,
   coreNav,
-  managedSource,
   postgresSource,
   crmStarter,
   kanban,

@@ -32,8 +32,8 @@ eve copilot; external agents connect over MCP.
   schemas in `src/crm/` (values, attributes, filters, views), page layouts in `src/layout/` and the
   slot catalog in `src/plugin/slots.ts` (client-safe)
 - `packages/service` - implements the contract: routers (`src/routers`), auth, OAuth for MCP
-  clients (`src/oauth`), parsed `env.ts`, data sources (`src/datasource`: kinds, the Postgres
-  reader and writer), the record service and metadata (`src/crm`), the plugin runtime
+  clients (`src/oauth`), parsed `env.ts`, data sources (`src/datasource`: the Postgres reader
+  and writer), the sample database (`src/sample`), the record service and metadata (`src/crm`), the plugin runtime
   (`src/plugins`), run engine (`src/runs`), AI model factory (`src/ai`), API keys, agent tools and
   the MCP server
 - `packages/plugin-sdk` - the plugin API: `./manifest`, `./server`, `./app`, `./errors`,
@@ -41,9 +41,9 @@ eve copilot; external agents connect over MCP.
 - `packages/bundled-plugins` - the composition root: `BUNDLED_MANIFESTS` and the server and app
   maps
 - `plugins/*` - the first-party plugins: core-fields, core-record, core-home, core-nav,
-  postgres-source, crm-starter, kanban, copilot, ai-enrich, web-search, copilot-instructions. Two
-  more are only a manifest in `packages/bundled-plugins/src/core`: managed-source and core-views
-  (its table binding is in-app, `apps/web/src/plugins/core-views.tsx`). That makes 13. Of our
+  postgres-source, crm-starter, kanban, copilot, ai-enrich, web-search, copilot-instructions. One
+  more is only a manifest in `packages/bundled-plugins/src/core`: core-views (its table binding is
+  in-app, `apps/web/src/plugins/core-views.tsx`). That makes 12. Of our
   packages, plugins import only plugin-sdk, contract, ui, datagrid (lint-enforced)
 - `packages/db` - Drizzle schema + client
 - `packages/ui` - shadcn `base-vega` registry (Base UI primitives, sonner) + `components/ai`

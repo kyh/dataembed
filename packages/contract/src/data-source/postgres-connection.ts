@@ -1,11 +1,11 @@
 /**
- * The Postgres kind: a database people connect. Its settings (`postgresConnection`) are stored
- * as they are and shown to those who may manage credentials; its password (`postgresCredentials`)
- * is sealed and never returned.
+ * A Postgres connection: where a data source is and how to reach it. Its settings
+ * (`postgresConnection`) are stored as they are and shown to those who may manage credentials;
+ * its password (`postgresCredentials`) is sealed and never returned.
  */
 import { z } from "zod";
 
-import { defineDataSourceKind } from "../kind";
+import type { JsonObject } from "../crm/value-schema";
 
 /** A Postgres identifier (a database, user, schema or table name). */
 export const identifierSchema = z.string().trim().min(1).max(63);
@@ -50,7 +50,6 @@ export const postgresConnection = z.object({
     ),
   database: identifierSchema,
   host: hostSchema,
-  kind: z.literal("postgres"),
   port: z.number().int().min(1).max(65_535).default(5432),
   sslMode: z
     .enum(POSTGRES_SSL_MODES, {
@@ -63,15 +62,20 @@ export type PostgresConnection = z.output<typeof postgresConnection>;
 
 export const postgresCredentials = z.object({ password: passwordSchema });
 
-export const postgresConnectionInput = postgresConnection.extend(postgresCredentials.shape);
+/** Connection details as people give them: the settings and the password. */
+export const connectionInput = postgresConnection.extend(postgresCredentials.shape);
+export type ConnectionInput = z.output<typeof connectionInput>;
 
-export const postgresKind = defineDataSourceKind({
-  capabilities: { ddl: false },
-  connect: { credentials: postgresCredentials },
-  connection: postgresConnection,
-  description:
-    "A Postgres database you connected. Records are read live; dataembed never copies rows or alters your tables — fields you add are stored in dataembed.",
-  icon: "database",
-  id: "postgres",
-  title: "PostgreSQL",
-});
+/**
+ * An input as stored: its settings (`data_source.connection`) and its credentials (to seal),
+ * each parsed by its own schema, so the settings never carry the password.
+ */
+export const storedPartsOf = (input: ConnectionInput) => {
+  const connection: JsonObject = postgresConnection.parse(input);
+  const credentials: JsonObject = postgresCredentials.parse(input);
+  return { connection, credentials };
+};
+
+/** A stored source's settings (`data_source.connection`), parsed. */
+export const connectionOfStored = (stored: JsonObject): PostgresConnection =>
+  postgresConnection.parse(stored);

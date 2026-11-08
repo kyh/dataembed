@@ -7,7 +7,6 @@ import { after, before, describe, test } from "node:test";
 
 import type { Scope } from "@repo/contract/access";
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
-import { isConnectableKind } from "@repo/contract/data-source/kinds";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import { db } from "@repo/db/drizzle-client";
@@ -16,16 +15,13 @@ import { member } from "@repo/db/drizzle-schema-auth";
 import { openSecret } from "../crypto/secret-box";
 import { dataSourceSecretAad } from "../crm/sources";
 import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture, customerConnection } from "../testing/connected-source";
+import { createConnectedFixture } from "../testing/connected-source";
+import { customerConnection } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import {
-  bootstrapTestWorkspace,
-  closeTestPools,
-  createTestWorkspace,
-} from "../testing/workspace-fixture";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 
 /**
  * Members see each data source — what it is, how it's doing, what it holds — but not where it
@@ -65,8 +61,7 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
     });
 
   before(async () => {
-    fixture = await createConnectedFixture(FIXTURE, ["customers"]);
-    await bootstrapTestWorkspace(fixture.owner.organizationId);
+    fixture = await createConnectedFixture(FIXTURE);
     colleague = await createTestWorkspace("Colleague");
     await db.insert(member).values({
       createdAt: new Date(),
@@ -111,7 +106,6 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
     assert.equal(connected.secretsSet, true);
     assert.equal(connected.name, `Fixture ${fixture.schema}`);
     assert.equal(connected.status, "ok");
-    assert.equal(connected.kind, "postgres");
     assert.equal(connected.objectCount, 1);
     assert.deepEqual(connected.schemas, [fixture.schema]);
     const { dataSource } = await client.dataSources.get({ dataSource: fixture.dataSourceId });
@@ -241,28 +235,6 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
       accessMode: stored.dataSource.accessMode,
       name: stored.dataSource.name,
     });
-  });
-
-  test("the workspace database can't be changed or disconnected", async () => {
-    const owner = clientOf(fixture.owner.userId);
-    const { dataSources } = await owner.dataSources.list({});
-    const managed = dataSources.find((source) => !isConnectableKind(source.kind));
-    assert.ok(managed);
-    assert.equal(managed.secretsSet, false);
-    assert.equal(managed.connection?.kind, "managed");
-    const refused = { code: "BAD_REQUEST", message: /managed by dataembed/u };
-    await assert.rejects(
-      owner.dataSources.update({ dataSource: managed.id, name: "Mine" }),
-      refused,
-    );
-    await assert.rejects(owner.dataSources.delete({ dataSource: managed.id }), refused);
-    await assert.rejects(
-      owner.dataSources.importTables({
-        dataSource: managed.id,
-        tables: [{ schema: "public", table: "customers" }],
-      }),
-      { code: "BAD_REQUEST", message: /no tables to import/u },
-    );
   });
 
   test("an owner gets them", async () => {

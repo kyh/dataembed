@@ -74,7 +74,7 @@ describe("docs tables from the contract", () => {
     }
     const who = (name: string) => table.rows.find((cells) => cells[0]?.text === name)?.[3]?.text;
     assert.equal(who("records_list"), "Any member");
-    assert.equal(who("objects_delete"), "Owners and admins");
+    assert.equal(who("data_sources_delete"), "Owners and admins");
     assert.equal(who("workspace_delete"), "Owners");
   });
 

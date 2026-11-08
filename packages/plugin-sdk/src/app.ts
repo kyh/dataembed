@@ -26,7 +26,7 @@ import type { SlotId } from "@repo/contract/plugin/slots";
 import { mayCall } from "@repo/contract/procedure-access";
 import type { MemberRole, WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 
-import type { DataSourceKindAppBinding } from "./contributions/data-source-kinds";
+import type { ConnectionFormAppBinding } from "./contributions/connection-forms";
 import type { FieldTypeAppBinding, FieldValueContext } from "./contributions/field-type-app";
 import type {
   HostPanelOptionsFormProps,
@@ -36,7 +36,6 @@ import type {
 import type { ComponentBinding, EagerBinding } from "./contributions/base";
 import type { HostViewTypeProps, ViewTypeAppBinding } from "./contributions/view-types";
 import type {
-  ConnectableKindIdsOf,
   ContributionOf,
   LocalIdsOf,
   OptionsOf,
@@ -81,11 +80,11 @@ type PanelBindings<M> = [LocalIdsOf<M, "panels">] extends [never]
       };
     };
 
-type KindBindings<M> = [ConnectableKindIdsOf<M>] extends [never]
-  ? { readonly dataSourceKinds?: never }
+type ConnectionFormBindings<M> = [LocalIdsOf<M, "connectionForms">] extends [never]
+  ? { readonly connectionForms?: never }
   : {
-      readonly dataSourceKinds: {
-        readonly [I in ConnectableKindIdsOf<M>]: DataSourceKindAppBinding;
+      readonly connectionForms: {
+        readonly [I in LocalIdsOf<M, "connectionForms">]: ConnectionFormAppBinding;
       };
     };
 
@@ -93,7 +92,7 @@ type KindBindings<M> = [ConnectableKindIdsOf<M>] extends [never]
 export type AppBindings<M extends PluginManifest> = FieldTypeBindings<M> &
   ViewTypeBindings<M> &
   PanelBindings<M> &
-  KindBindings<M> & {
+  ConnectionFormBindings<M> & {
     /** By action id; actions without one get a form from their input schema. */
     readonly actionForms?: Readonly<Record<string, ComponentType<ActionFormProps>>>;
   };
@@ -105,7 +104,7 @@ export type AppBindings<M extends PluginManifest> = FieldTypeBindings<M> &
 export interface PluginAppDefinition {
   readonly bindings: {
     readonly actionForms?: Readonly<Record<string, ComponentType<ActionFormProps>>>;
-    readonly dataSourceKinds?: Readonly<Record<string, DataSourceKindAppBinding>>;
+    readonly connectionForms?: Readonly<Record<string, ConnectionFormAppBinding>>;
     readonly fieldTypes?: Readonly<Record<string, FieldTypeAppBinding>>;
     readonly panels?: Readonly<
       Record<
@@ -252,8 +251,6 @@ export interface PluginHost {
   /** Applies finished agent calls' effects (mutation-effects.ts), leaving the workspace when one did. */
   applyAgentCalls: (calls: readonly AgentCall[]) => Promise<void>;
   components: HostComponents;
-  /** Opens the app's "New object" dialog. */
-  createObject: () => void;
   fields: {
     format: (
       attribute: Attribute,

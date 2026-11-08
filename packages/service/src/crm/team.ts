@@ -14,10 +14,10 @@
  * - when a membership ends (removed, or left), the person's API keys and connected apps' grants
  *   in the workspace are revoked with it, and its pending invitations to their address are
  *   cancelled, so they come back only through a new invitation;
- * - a workspace is set up when it is created, atomically (`createWorkspace`), and its slug, which
- *   its pages' URLs name, never changes: renaming changes only its name;
+ * - a workspace is created with its owner's membership, atomically (`createWorkspace`), and its
+ *   slug, which its pages' URLs name, never changes: renaming changes only its name;
  * - deleting a workspace needs its name typed back (`confirmsWorkspaceName`), and drops its
- *   managed schema once the rows are gone (customer databases are untouched).
+ *   sample once the rows are gone (customer databases are untouched).
  * Each change runs in a transaction that first locks the workspace's row (`lockTeam`), and reads
  * the acting person's role again under it, so concurrent changes can't leave a workspace without
  * an owner or act on a role that was just taken away. Every query names the caller's workspace:
@@ -60,17 +60,14 @@ import { invitation, member, organization, user } from "@repo/db/drizzle-schema-
 import { revokeKeysMadeBy } from "../api-keys/api-keys";
 import { APP_URL } from "../auth/app-url";
 import { INVITATION_EXPIRES_IN_SECONDS, sendInvitationEmail } from "../auth/invitation-email";
-import { managedSchemaName } from "../datasource/managed/schema-manager";
 import { revokeMemberGrants } from "../oauth/connected-apps";
 import { isWorkspaceMember } from "../workspace/membership";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { actingPersonId, strongestRole } from "../workspace/workspace-context";
-import { bootstrapWorkspace, seedWorkspace } from "./bootstrap";
+import { releaseSource } from "./data-sources";
 import type { DbTransaction } from "./db-executor";
 import type { DataSourceRow } from "./dto";
 import { badRequest, forbidden, notFound } from "./errors";
-import { dropManagedSchema } from "./managed-objects";
-import { releaseSource } from "./sources";
 import { randomSlugSuffix, workspaceSlug } from "./workspace-slug";
 
 /** The role an invitation grants (owner invitations are refused when created). */
@@ -316,52 +313,28 @@ const insertOrganization = async (
 };
 
 /**
- * Runs the transaction creating workspace `organizationId`; when it fails, drops the managed
- * schema its bootstrap's DDL may have made (on connections of its own, outside the transaction).
- */
-const undoingSchemaOnFailure = async <T>(organizationId: string, create: () => Promise<T>) => {
-  try {
-    return await create();
-  } catch (error) {
-    try {
-      await dropManagedSchema(managedSchemaName(organizationId));
-    } catch (dropError) {
-      console.error("[team] dropping the schema of a workspace that wasn't created", dropError);
-    }
-    throw error;
-  }
-};
-
-/**
- * Creates a workspace owned by `creator`, set up and ready: the workspace, its owner's membership
- * and its bootstrap (managed source and default objects, `bootstrapWorkspace`) commit in one
- * transaction, so a workspace whose setup fails is never there half-made. The managed schema's
- * DDL runs on its own connections: when the transaction fails, the schema is dropped again. The
- * sample records are inserted once it has committed (`seedWorkspace`).
+ * Creates a workspace owned by `creator`: the workspace and its owner's membership commit in one
+ * transaction. It starts with no data: a database is connected, or the sample taken, from there.
  */
 export const createWorkspace = async (creator: WorkspaceCreator, name: string) => {
   const stored = storableWorkspaceName(name);
   const organizationId = randomUUID();
-  const created = await undoingSchemaOnFailure(organizationId, () =>
-    db.transaction(async (tx) => {
-      const now = new Date();
-      const workspace = await insertOrganization(tx, {
-        createdAt: now,
-        id: organizationId,
-        name: stored,
-      });
-      await tx.insert(member).values({
-        createdAt: now,
-        id: randomUUID(),
-        organizationId,
-        role: "owner",
-        userId: creator.id,
-      });
-      return { bootstrapped: await bootstrapWorkspace(tx, organizationId), workspace };
-    }),
-  );
-  await seedWorkspace(created.bootstrapped);
-  return created.workspace;
+  return await db.transaction(async (tx) => {
+    const now = new Date();
+    const workspace = await insertOrganization(tx, {
+      createdAt: now,
+      id: organizationId,
+      name: stored,
+    });
+    await tx.insert(member).values({
+      createdAt: now,
+      id: randomUUID(),
+      organizationId,
+      role: "owner",
+      userId: creator.id,
+    });
+    return workspace;
+  });
 };
 
 const PERSONAL_SUFFIX = "'s workspace";
@@ -730,23 +703,18 @@ export const renameWorkspace = async (
 
 /**
  * After a workspace was deleted: releases what each of its sources holds outside our metadata
- * (`releaseSource`: its managed schema dropped, its connected databases' pools draining after the
- * response). Failures are logged; the workspace is gone either way.
+ * (`releaseSource`: its pool, draining after the response; the sample's schema and role).
  */
-const tearDownSources = async (sources: readonly DataSourceRow[]) => {
+const tearDownSources = (sources: readonly DataSourceRow[]) => {
   for (const source of sources) {
-    try {
-      await releaseSource(source);
-    } catch (error) {
-      console.error("[team] releasing a data source of a deleted workspace", error);
-    }
+    releaseSource(source);
   }
 };
 
 /**
  * Deletes the workspace when `confirmName` is its name (`confirmsWorkspaceName`), and only by an
  * owner now: its rows go in one transaction (everything a workspace has cascades from it), then
- * its managed schema is dropped. Customer databases are untouched.
+ * its sample is dropped. Customer databases are untouched.
  */
 export const deleteWorkspace = async (
   workspace: WorkspaceContext,
@@ -769,7 +737,7 @@ export const deleteWorkspace = async (
     await tx.delete(organization).where(eq(organization.id, workspace.organizationId));
     return rows;
   });
-  await tearDownSources(sources);
+  tearDownSources(sources);
   return { deleted: true };
 };
 

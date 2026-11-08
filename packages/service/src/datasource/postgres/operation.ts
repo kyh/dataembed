@@ -1,7 +1,7 @@
 /**
  * What the Postgres reader and writer share: where their transactions run (`SourceTarget`) and
- * how (`operationsOf`: admitted, under the source's access mode and statement timeout, forgetting
- * the pool once its connection failed), and the statements both read with.
+ * how (`operationsOf`: under the source's access mode and statement timeout, forgetting the pool
+ * once its connection failed), and the statements both read with.
  */
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 
@@ -13,9 +13,6 @@ import type { SqlQuery } from "./sql";
 import type { Opening, TransactionOptions, TransactionScope } from "./transaction";
 import { runTransaction } from "./transaction";
 
-/** Runs one transaction of a source's when it may (e.g. once a share of the pool is free). */
-export type Admit = <T>(transaction: () => Promise<T>) => Promise<T>;
-
 /** Where a source's transactions run. */
 export interface SourceTarget {
   /** Forgets the pool after its connection failed, so the next call opens a fresh one. */
@@ -26,15 +23,13 @@ export interface SourceTarget {
 
 export interface OperationOptions {
   accessMode: AccessMode;
-  /** Gates each transaction (the workspace database's share of our pool); none: runs at once. */
-  admit?: Admit;
   statementTimeoutMs: number;
 }
 
 /** A source's transactions, as its reader and writer run them. */
 export interface Operations {
   options: OperationOptions;
-  /** Runs `work` in one transaction (see `runTransaction`), admitted (`OperationOptions.admit`). */
+  /** Runs `work` in one transaction (see `runTransaction`). */
   run: <T>(
     opening: Opening,
     work: (scope: TransactionScope) => Promise<T>,
@@ -43,25 +38,21 @@ export interface Operations {
   target: SourceTarget;
 }
 
-export const operationsOf = (target: SourceTarget, options: OperationOptions): Operations => {
-  const admit: Admit = options.admit ?? ((transaction) => transaction());
-  return {
-    options,
-    run: (opening, work, transactionOptions = options) =>
-      admit(async () => {
-        try {
-          return await runTransaction(await target.pool(), transactionOptions, opening, work);
-        } catch (error) {
-          if (error instanceof DataSourceError && error.code === "connection") {
-            // The pool is forgotten at once; the transactions in it drain to their own end.
-            target.forget();
-          }
-          throw error;
-        }
-      }),
-    target,
-  };
-};
+export const operationsOf = (target: SourceTarget, options: OperationOptions): Operations => ({
+  options,
+  run: async (opening, work, transactionOptions = options) => {
+    try {
+      return await runTransaction(await target.pool(), transactionOptions, opening, work);
+    } catch (error) {
+      if (error instanceof DataSourceError && error.code === "connection") {
+        // The pool is forgotten at once; the transactions in it drain to their own end.
+        target.forget();
+      }
+      throw error;
+    }
+  },
+  target,
+});
 
 export const firstRow = async (scope: TransactionScope, query: SqlQuery) => {
   const [row] = await scope.query(query);

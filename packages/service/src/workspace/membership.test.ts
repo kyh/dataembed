@@ -11,17 +11,17 @@ import { member, user as userTable } from "@repo/db/drizzle-schema-auth";
 
 import { listRecords } from "../crm/records";
 import { deleteWorkspace } from "../crm/team";
-import { managedSchemaName } from "../datasource/managed/schema-manager";
-import { getManagedPool } from "../datasource/postgres/pool-cache";
+import { customerAdmin } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
-  bootstrapTestWorkspace,
   closeTestPools,
+  connectSalesSample,
   createTestWorkspace,
   membershipOf,
+  salesSchemaOf,
 } from "../testing/workspace-fixture";
 import { personHasStanding } from "./membership";
 import { NOT_A_MEMBER_MESSAGE, resolveWorkspace } from "./resolve-workspace";
@@ -30,7 +30,7 @@ import type { WorkspaceContext } from "./workspace-context";
 /**
  * Membership and roles: members read but don't administer; leaving a workspace, or a ban, ends
  * the person's copilot access; a page of a workspace the person left can't act in it, nor in any
- * other; deleting a workspace drops its managed schema.
+ * other; deleting a workspace leaves the databases it connected as they are.
  */
 
 /** How many companies a workspace has (a page holds them all here). */
@@ -40,7 +40,7 @@ const companiesOf = async (workspace: WorkspaceContext) => {
 };
 
 const schemaExists = async (schema: string) => {
-  const [row] = await getManagedPool().unsafe("SELECT to_regnamespace($1)::text AS oid", [schema]);
+  const [row] = await customerAdmin().unsafe("SELECT to_regnamespace($1)::text AS oid", [schema]);
   return row?.oid !== null && row?.oid !== undefined;
 };
 
@@ -55,7 +55,7 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
   before(async () => {
     alice = await createTestWorkspace("Alice");
     bob = await createTestWorkspace("Bob");
-    await bootstrapTestWorkspace(alice.organizationId);
+    await connectSalesSample(alice.organizationId);
     await db.insert(member).values({
       createdAt: new Date(),
       id: randomUUID(),
@@ -90,7 +90,7 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
     assert.ok(page.rows.length > 0);
     const refusals: [string, () => Promise<object>][] = [
       ["create an API key", () => bobsTab().apiKeys.create({ name: "Mine", scope: "read" })],
-      ["delete an object", () => bobsTab().objects.delete({ object: "deals" })],
+      ["sync a data source", () => bobsTab().dataSources.sync({ dataSource: "Sales" })],
       [
         "delete a field",
         () => bobsTab().attributes.delete({ attribute: "amount", object: "deals" }),
@@ -117,7 +117,11 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
         scope: "read",
       });
       assert.equal(created.name, "Admin's");
-      assert.deepEqual(await bobsTab().objects.delete({ object: "deals" }), { deleted: true });
+      assert.deepEqual(await bobsTab().dataSources.sync({ dataSource: "Sales" }), {
+        added: 0,
+        missing: 0,
+        tables: 0,
+      });
     } finally {
       await db
         .update(member)
@@ -156,7 +160,7 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
 
   test("a page of a workspace the person left can't act in it, nor in any other", async () => {
     // Bob is no longer a member of Alice's workspace (see above); his tab still shows it.
-    await bootstrapTestWorkspace(bob.organizationId);
+    await connectSalesSample(bob.organizationId);
     const session = fakeSession({ activeOrganizationId: alice.organizationId, userId: bob.userId });
     const pageOf = (slug: string | null) =>
       routerClientFor(
@@ -180,15 +184,15 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
     await assert.rejects(pageOf(null).workspace.get({}), { code: "BAD_REQUEST" });
   });
 
-  test("deleting a workspace drops its managed schema", async () => {
+  test("deleting a workspace leaves the databases it connected as they are", async () => {
     const doomed = await createTestWorkspace("Doomed");
-    await bootstrapTestWorkspace(doomed.organizationId);
-    const schema = managedSchemaName(doomed.organizationId);
+    await connectSalesSample(doomed.organizationId);
+    const schema = salesSchemaOf(doomed.organizationId);
     assert.equal(await schemaExists(schema), true);
     assert.deepEqual(await deleteWorkspace(doomed.workspace, "Doomed's workspace"), {
       deleted: true,
     });
-    assert.equal(await schemaExists(schema), false);
+    assert.equal(await schemaExists(schema), true);
     const gone = await db.query.organization.findFirst({ where: { id: doomed.organizationId } });
     assert.equal(gone, undefined);
     await doomed.remove();

@@ -1,18 +1,32 @@
 /**
- * Opening a Postgres source: a customer database (`createExternalSource`) or a workspace
- * database on our own (`createManagedSource`). Both are cheap to open per call: the pool behind
- * them is shared, resolved on first use.
+ * Opening a Postgres source: a stored one (`openStoredSource`), or connection details being tried
+ * before they're saved (`testConnectionDetails`). Cheap to open per call: the pool behind a source
+ * is shared through the pool cache by `<dataSourceId>:<secretVersion>`, so changed credentials
+ * never reuse one, resolved (DNS, SSRF check, pinning) on first use.
  */
+import { randomUUID, X509Certificate } from "node:crypto";
+
+import type {
+  AccessMode,
+  TestConnectionResult,
+} from "@repo/contract/data-source/data-source-schema";
+import type {
+  ConnectionInput,
+  PostgresConnection,
+} from "@repo/contract/data-source/postgres-connection";
+
+import { validationError } from "../errors";
 import type { SourceHandle } from "../handle";
-import type { Admit } from "./operation";
 import { operationsOf } from "./operation";
 import type { ExternalConnection, ExternalPoolOptions } from "./pool-cache";
-import { evictExternalPool, getExternalPool, getManagedPool } from "./pool-cache";
+import { evictExternalPool, getExternalPool } from "./pool-cache";
 import { createPostgresReader } from "./reader";
 import { createPostgresWriter } from "./writer";
 
-/** Statement timeout for the workspace database (our own database). */
-const MANAGED_STATEMENT_TIMEOUT_MS = 15_000;
+/** Connections per pool. Small: serverless instances each hold their own pools. */
+export const MAX_CONNECTIONS = 3;
+/** Statement timeout for queries against customer databases. */
+export const STATEMENT_TIMEOUT_MS = 15_000;
 
 /**
  * A customer database. Its pool is resolved lazily (DNS, SSRF check, pinning) and shared through
@@ -39,22 +53,95 @@ export const createExternalSource = (
   };
 };
 
+const PEM_BLOCK = /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/gu;
+
 /**
- * A workspace database: our own database through the shared managed pool (trusted: no SSRF
- * check), read-write. `admit` gates each transaction (the workspace's share of the pool).
+ * Checks that every certificate of a CA (one PEM block or a chain) parses, before any connection
+ * is made with it: one that doesn't would fail every TLS handshake with a less helpful error.
  */
-export const createManagedSource = (admit: Admit): SourceHandle => {
-  const operations = operationsOf(
-    {
-      forget: () => {
-        // The managed pool is process-wide: a failed connection doesn't retire it.
-      },
-      pool: () => Promise.resolve(getManagedPool()),
-    },
-    { accessMode: "read_write", admit, statementTimeoutMs: MANAGED_STATEMENT_TIMEOUT_MS },
+export const assertReadableCa = (ca: string | null) => {
+  if (ca === null) {
+    return;
+  }
+  const blocks = ca.match(PEM_BLOCK) ?? [];
+  try {
+    if (blocks.length === 0) {
+      throw new Error("No certificate.");
+    }
+    for (const block of blocks) {
+      // The constructor parses the certificate; nothing else is needed of it here.
+      void new X509Certificate(block);
+    }
+  } catch (error) {
+    throw validationError(
+      "The CA certificate can't be read.",
+      "ca",
+      error instanceof Error ? error : undefined,
+    );
+  }
+};
+
+/** A source's settings and password as the pool cache takes them. */
+const externalConnectionOf = (
+  settings: PostgresConnection,
+  password: string,
+  rest: Pick<ExternalConnection, "accessMode" | "cacheKey" | "maxConnections">,
+): ExternalConnection => ({
+  ...rest,
+  ca: settings.ca,
+  database: settings.database,
+  host: settings.host,
+  password: () => password,
+  port: settings.port,
+  sslMode: settings.sslMode,
+  statementTimeoutMs: STATEMENT_TIMEOUT_MS,
+  username: settings.username,
+});
+
+export interface StoredSource {
+  accessMode: AccessMode;
+  /** `<dataSourceId>:<secretVersion>`: what its pool is cached by. */
+  cacheKey: string;
+  connection: PostgresConnection;
+  /** Connections its pool may hold (`MAX_CONNECTIONS` unless the source asks for fewer). */
+  maxConnections?: number;
+  /** How its host is checked (the sample's, which the operator configured, may be private). */
+  pool?: ExternalPoolOptions;
+  password: string;
+}
+
+/** Opens a stored source; cheap per call. */
+export const openStoredSource = (source: StoredSource): SourceHandle =>
+  createExternalSource(
+    externalConnectionOf(source.connection, source.password, {
+      accessMode: source.accessMode,
+      cacheKey: source.cacheKey,
+      maxConnections: source.maxConnections ?? MAX_CONNECTIONS,
+    }),
+    source.pool,
   );
-  return {
-    reader: createPostgresReader(operations),
-    writer: createPostgresWriter(operations),
-  };
+
+/**
+ * Tests connection details before they're saved, with the access and schemas they would have, on
+ * a one-off pool released after.
+ */
+export const testConnectionDetails = async (input: {
+  accessMode: AccessMode;
+  connection: ConnectionInput;
+  schemas: readonly string[];
+}): Promise<TestConnectionResult> => {
+  assertReadableCa(input.connection.ca);
+  const cacheKey = `unsaved:${randomUUID()}`;
+  const source = createExternalSource(
+    externalConnectionOf(input.connection, input.connection.password, {
+      accessMode: input.accessMode,
+      cacheKey,
+      maxConnections: 1,
+    }),
+  );
+  try {
+    return await source.reader.test(input.schemas);
+  } finally {
+    await evictExternalPool(cacheKey);
+  }
 };

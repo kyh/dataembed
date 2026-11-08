@@ -1,6 +1,5 @@
 /**
- * Time limits of the transactions we run on data sources (customer databases, and managed sources
- * on ours). Every one is a validated integer: transactions set them in their first statement as
+ * Time limits of the transactions we run on data sources. Every one is a validated integer: transactions set them in their first statement as
  * literals, never as parameters (see `transaction.ts`).
  */
 

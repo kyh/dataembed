@@ -12,7 +12,7 @@ import { BUNDLED_MANIFESTS, IN_APP_PLUGIN_IDS } from "./manifests";
 const MANIFESTS: readonly PluginManifest[] = BUNDLED_MANIFESTS;
 
 /** Every full id of one kind the bundled plugins declare, in bundled order. */
-const fullIds = (kind: "dataSourceKinds" | "fieldTypes" | "panels" | "templates" | "viewTypes") =>
+const fullIds = (kind: "connectionForms" | "fieldTypes" | "panels" | "samples" | "viewTypes") =>
   MANIFESTS.flatMap((manifest) =>
     (manifest.contributes[kind] ?? []).map((declared) =>
       contributionId(manifest, kind, declared.id),
@@ -36,7 +36,6 @@ describe("bundled plugins", () => {
         "core-record",
         "core-home",
         "core-nav",
-        "managed-source",
         "postgres-source",
         "crm-starter",
       ],
@@ -77,7 +76,7 @@ describe("bundled plugins", () => {
       "json",
     ]);
     assert.deepEqual(fullIds("viewTypes"), ["table", "kanban/board"]);
-    assert.deepEqual(fullIds("dataSourceKinds"), ["managed", "postgres"]);
+    assert.deepEqual(fullIds("connectionForms"), ["postgres"]);
     assert.deepEqual(fullIds("panels"), [
       "core-record/fields",
       "core-record/related",
@@ -90,7 +89,7 @@ describe("bundled plugins", () => {
       "core-nav/settings",
       "copilot/dock",
     ]);
-    assert.deepEqual(fullIds("templates"), ["crm-starter/sales"]);
+    assert.deepEqual(fullIds("samples"), ["crm-starter/sales"]);
   });
 
   test("a plugin that owns a bare type id is core", () => {

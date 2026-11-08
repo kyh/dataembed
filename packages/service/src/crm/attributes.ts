@@ -1,13 +1,11 @@
 /**
- * Attribute metadata. Every attribute is a column of its table: on managed objects a new one is a
- * real column (DDL); a connected table's columns come from its database (a sync), and deleting
- * one's attribute only removes the metadata — DDL never runs against a customer database.
+ * Attribute metadata. Every attribute is a column of its table: the columns come from its
+ * database (a sync), and deleting an attribute only removes the metadata — no DDL runs here.
  * Attributes are named by id, slug or label, on an object named by id or slug.
  */
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
 import type {
   AttributeRefInput,
-  CreateAttributeInput,
   ReorderAttributesInput,
   UpdateAttributeInput,
 } from "@repo/contract/object/object-schema";
@@ -16,35 +14,21 @@ import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
 
-import { announceAfterResponse } from "../plugins/events";
-import { isPluginEnabled } from "../plugins/installation-store";
 import { registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { mergeConfigPatch } from "./config-patch";
-import type { AttributeRow, ObjectRow } from "./dto";
+import type { AttributeRow } from "./dto";
 import { toAttribute, toCrmObject } from "./dto";
 import { badRequest, conflict, listChanged, notFound } from "./errors";
-import type { RegisteredFieldType } from "./field-types";
 import { parseAttributeConfig } from "./field-types";
-import {
-  addManagedColumnAttribute,
-  attributeSlotFor,
-  attributeSlugConflict,
-  dropManagedColumn,
-  isSlugTaken,
-} from "./managed-objects";
 import {
   findAttribute,
   loadObjectSchema,
   noSuchAttribute,
-  requireObjectRow,
   resolveAttribute,
   resolveAttributes,
 } from "./metadata";
-import { attributeNamesOf } from "./metadata-store";
 import { fieldLabelTaken, NAME_INDEXES, storableLabel, violatesIndex } from "./names";
-import type { SlugAttempt } from "./slugs";
-import { createWithSlug } from "./slugs";
 
 /** A field type by id; BAD_REQUEST for types nothing registered. */
 const requireFieldType = (type: string) => {
@@ -53,84 +37,6 @@ const requireFieldType = (type: string) => {
     throw badRequest(`Unknown attribute type "${type}".`);
   }
   return definition;
-};
-
-/** A plugin type needs its plugin on; a core type is always available. */
-const assertPluginEnabled = async (organizationId: string, definition: RegisteredFieldType) => {
-  if (definition.core) {
-    return;
-  }
-  if (!(await isPluginEnabled(organizationId, definition.pluginId))) {
-    throw badRequest(
-      `Turn on the ${definition.pluginName} plugin to add ${definition.label} attributes.`,
-    );
-  }
-};
-
-const isManagedObject = (object: ObjectRow) => object.origin === "managed";
-
-export const createAttribute = async (workspace: WorkspaceContext, input: CreateAttributeInput) => {
-  const { dataSource: source, object } = await loadObjectSchema(
-    db,
-    workspace.organizationId,
-    input.object,
-  );
-  const { reference, ...config } = input.config;
-  const target = reference
-    ? await requireObjectRow(db, workspace.organizationId, reference.targetObject)
-    : null;
-  const definition = requireFieldType(input.type);
-  await assertPluginEnabled(workspace.organizationId, definition);
-  if (!isManagedObject(object)) {
-    throw badRequest(
-      `${object.labelPlural}'s fields are its table's columns: add the column in its database, then sync the data source.`,
-    );
-  }
-  const label = storableLabel(input.label, "A field's name");
-  // Checked before any DDL; the unique index decides a race with another create.
-  const { labelKeys } = await attributeNamesOf(db, workspace.organizationId, object.id);
-  if (labelKeys.has(nameKey(label))) {
-    throw fieldLabelTaken(object.labelPlural, label);
-  }
-  /** One attempt; `taken` when a concurrent create claimed the slug first. */
-  const attempt = async (skipSlugs: ReadonlySet<string>): Promise<SlugAttempt<AttributeRow>> => {
-    const { position, slug } = await attributeSlotFor(db, object, label, input.slug, skipSlugs);
-    try {
-      const row = await addManagedColumnAttribute(db, {
-        config,
-        description: input.description ?? null,
-        label,
-        object,
-        position,
-        referenceTo: target ?? undefined,
-        slug,
-        source,
-        type: definition,
-      });
-      return { result: row, taken: null };
-    } catch (error) {
-      if (violatesIndex(error, NAME_INDEXES.field)) {
-        throw fieldLabelTaken(object.labelPlural, label);
-      }
-      if (isSlugTaken(error)) {
-        return { result: null, taken: slug };
-      }
-      throw error;
-    }
-  };
-  // A derived slug that loses a race ("Score" thrice at once) moves on to the next free one.
-  const outcome = await createWithSlug(input.slug !== undefined, attempt);
-  if (!outcome.result) {
-    throw attributeSlugConflict(object, outcome.taken ?? input.slug ?? label);
-  }
-  const projected = toCrmObject(object, source);
-  const created = toAttribute(outcome.result, projected);
-  announceAfterResponse({
-    name: "attribute.created",
-    payload: { attribute: created, object: projected },
-    workspace,
-  });
-  return { attribute: created };
 };
 
 /** An attribute of an object, both named as an input names them; NOT_FOUND / BAD_REQUEST. */
@@ -155,22 +61,17 @@ const optionValues = (config: AttributeConfig) =>
 
 /**
  * The config an update stores: the patch merged into the stored config (see `mergeConfigPatch`),
- * validated as a whole. A reference keeps its target; a connected column's options from the
- * database (enum labels or CHECK values) can be relabelled and recoloured but not added or
- * removed.
+ * validated as a whole. A reference keeps its target; a column's options from the database (enum
+ * labels or CHECK values) can be relabelled and recoloured but not added or removed.
  */
-const nextConfig = (
-  row: AttributeRow,
-  object: ObjectRow,
-  patch: UpdateAttributeInput["config"],
-) => {
+const nextConfig = (row: AttributeRow, patch: UpdateAttributeInput["config"]) => {
   // The patch can't name a reference (its schema has none), so a reference keeps its target.
   const parsed = parseAttributeConfig(
     requireFieldType(row.type),
     mergeConfigPatch(row.config, patch),
   );
   // Options read from the database (enum labels, CHECK lists); free-form columns have none.
-  const fixedOptions = !isManagedObject(object) && (row.config.options?.length ?? 0) > 0;
+  const fixedOptions = (row.config.options?.length ?? 0) > 0;
   if (fixedOptions && parsed.options && optionValues(parsed) !== optionValues(row.config)) {
     throw badRequest(
       "This column's options come from the database: rename or recolor them, but keep the same values.",
@@ -189,7 +90,7 @@ export const updateAttribute = async (workspace: WorkspaceContext, input: Update
     [updated] = await db
       .update(attribute)
       .set({
-        config: input.config ? nextConfig(row, object, input.config) : row.config,
+        config: input.config ? nextConfig(row, input.config) : row.config,
         description: input.description === undefined ? row.description : input.description,
         isHidden: input.isHidden ?? row.isHidden,
         label,
@@ -242,21 +143,15 @@ const assertNotReferenced = async (organizationId: string, row: AttributeRow) =>
 };
 
 /**
- * Deletes an attribute. Managed columns are dropped; connected columns are only forgotten.
- * Built-in and key attributes can't be deleted, nor a column other objects' references point at.
+ * Forgets an attribute (its column stays in the database). Key attributes can't be deleted, nor a
+ * column other objects' references point at.
  */
 export const deleteAttribute = async (workspace: WorkspaceContext, input: AttributeRefInput) => {
-  const { object, row } = await requireAttributeOf(workspace.organizationId, input);
-  if (row.isSystem) {
-    throw badRequest("Built-in attributes can't be deleted.");
-  }
+  const { row } = await requireAttributeOf(workspace.organizationId, input);
   if (row.isPrimaryKey) {
     throw badRequest("Key columns can't be deleted.");
   }
   await assertNotReferenced(workspace.organizationId, row);
-  if (isManagedObject(object)) {
-    await dropManagedColumn(object, row.columnName);
-  }
   await db
     .delete(attribute)
     .where(and(eq(attribute.organizationId, workspace.organizationId), eq(attribute.id, row.id)));

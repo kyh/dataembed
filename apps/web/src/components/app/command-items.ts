@@ -8,8 +8,7 @@ import { objectHref, settingsHref, workspacePath } from "@repo/contract/workspac
 /** What picking a command does. */
 export type CommandRun =
   | { href: `/${string}`; kind: "navigate" }
-  | { action: PluginActionInfo; kind: "runAction" }
-  | { kind: "createObject" };
+  | { action: PluginActionInfo; kind: "runAction" };
 
 /** One command the menu lists. */
 export interface CommandMenuItem {
@@ -24,7 +23,7 @@ export interface CommandMenuItem {
 }
 
 export interface CommandMenuGroup {
-  heading: "Records" | "Go to" | "Actions" | "Create";
+  heading: "Records" | "Go to" | "Actions";
   items: CommandMenuItem[];
 }
 
@@ -42,8 +41,8 @@ export interface ObjectRecords {
 export interface CommandSources {
   /** The workspace-wide plugin actions (`plugins.listActions` without an object). */
   actions: readonly PluginActionInfo[];
-  /** What the viewer may run: plugin actions, and "New object". */
-  mayRun: { actions: boolean; createObject: boolean };
+  /** Whether the viewer may run plugin actions. */
+  mayRunActions: boolean;
   /** The workspace's objects, in `objects.list` order. */
   objects: readonly CommandObject[];
   /** The text typed: it narrows every group but Records, which shows only while it isn't blank. */
@@ -65,13 +64,13 @@ const matches = (query: string, texts: readonly string[]) => {
 
 /**
  * The command menu's groups, in order: Records (only for a non-blank query), Go to (home, each
- * object, each settings page), Actions (only when the viewer may run them) and Create ("New
- * object", only when the viewer may create objects). Every group but Records lists only what
- * matches the query (the server already searched the records); empty groups are left out.
+ * object, each settings page) and Actions (only when the viewer may run them). Every group but
+ * Records lists only what matches the query (the server already searched the records); empty
+ * groups are left out.
  */
 export const buildCommandGroups = ({
   actions,
-  mayRun,
+  mayRunActions,
   objects,
   query,
   results,
@@ -126,7 +125,7 @@ export const buildCommandGroups = ({
     }),
   ];
 
-  const runnable: CommandMenuItem[] = mayRun.actions
+  const runnable: CommandMenuItem[] = mayRunActions
     ? actions.flatMap((action) => {
         const item: CommandMenuItem = {
           hint: null,
@@ -139,20 +138,10 @@ export const buildCommandGroups = ({
       })
     : [];
 
-  const newObject: CommandMenuItem = {
-    hint: null,
-    icon: "box",
-    id: "create:object",
-    label: "New object",
-    run: { kind: "createObject" },
-  };
-  const create = mayRun.createObject && shown(newObject, ["create", "add"]) ? [newObject] : [];
-
   const groups: CommandMenuGroup[] = [
     { heading: "Records", items: records },
     { heading: "Go to", items: goTo },
     { heading: "Actions", items: runnable },
-    { heading: "Create", items: create },
   ];
   return groups.filter((group) => group.items.length > 0);
 };

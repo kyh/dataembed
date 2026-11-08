@@ -3,7 +3,6 @@ import { z } from "zod";
 import { attributeRefSchema, objectRefSchema, recordIdSchema } from "../crm/ref-schema";
 import type { JsonObject, JsonValue } from "../crm/value-schema";
 import { jsonObjectSchema } from "../crm/value-schema";
-import type { DataSourceCapabilities } from "../data-source/kind";
 import type { IconName } from "../icon";
 import { MAX_RECORDS_PER_WRITE } from "../record/record-schema";
 import type { SlotId } from "./slots";
@@ -138,8 +137,8 @@ export type PluginContributionInfo =
       options: JsonObject | null;
       slot: SlotId;
     })
-  | (ContributionInfoBase & { capabilities: DataSourceCapabilities; kind: "dataSourceKinds" })
-  | (ContributionInfoBase & { kind: "templates"; objects: string[] });
+  | (ContributionInfoBase & { kind: "connectionForms" })
+  | (ContributionInfoBase & { kind: "samples"; tables: string[] });
 
 export interface PluginInfo {
   actions: PluginActionInfo[];

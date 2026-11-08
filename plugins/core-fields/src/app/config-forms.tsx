@@ -82,10 +82,7 @@ export const SelectOptionsConfig = ({ disabled, onChange, value }: FieldConfigFo
   );
 };
 
-/**
- * The object a reference links to: one whose table dataembed manages (its foreign key is made
- * there). Chosen once, when the field is created.
- */
+/** The object a reference links to: its column's foreign key says which, so it is only shown. */
 export const ReferenceTargetConfig = ({
   attribute,
   disabled,
@@ -95,9 +92,7 @@ export const ReferenceTargetConfig = ({
   const id = useId();
   const { orpc } = useHost();
   const objects = useQuery(orpc.objects.list.queryOptions({ input: {} }));
-  const targets = (objects.data?.objects ?? []).filter(
-    (candidate) => candidate.origin === "managed",
-  );
+  const targets = objects.data?.objects ?? [];
   const targetId = value.reference?.targetObject ?? null;
   const current = targets.find(
     (candidate) => candidate.id === targetId || candidate.slug === targetId,
@@ -135,7 +130,7 @@ export const ReferenceTargetConfig = ({
       </Select>
       <FieldDescription>
         {attribute
-          ? "A reference's target can't change; create a new field to link elsewhere."
+          ? "A reference follows its column's foreign key: change that in the database."
           : "Each record links to one record of that object. Linked records list it on their page."}
       </FieldDescription>
     </Field>

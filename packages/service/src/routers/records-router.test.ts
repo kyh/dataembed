@@ -1,3 +1,6 @@
+// Must stay the first import: env.ts reads the environment once, when first loaded.
+import "../testing/test-env";
+
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
@@ -8,7 +11,7 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import { asKey } from "../testing/people";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
-  bootstrapTestWorkspace,
+  connectSalesSample,
   closeTestPools,
   createTestWorkspace,
   insertTestKey,
@@ -29,7 +32,7 @@ describe("record writes through the router, by scope", { skip: dbSuiteSkip }, ()
 
   before(async () => {
     fixture = await createTestWorkspace();
-    await bootstrapTestWorkspace(fixture.organizationId);
+    await connectSalesSample(fixture.organizationId);
     const companies = await getObject(fixture.workspace, "companies");
     nameId = companies.attributes.find((row) => row.slug === "name")?.id ?? "";
   });

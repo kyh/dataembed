@@ -6,6 +6,7 @@ import { after, before, describe, test } from "node:test";
 
 import type { Scope } from "@repo/contract/access";
 import type { SelectOption } from "@repo/contract/crm/attribute-schema";
+import { selectOptionColorSchema } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { ORPCError } from "@orpc/server";
 import { eq } from "@repo/db";
@@ -13,16 +14,17 @@ import { db } from "@repo/db/drizzle-client";
 import { attribute as attributeTable } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
-import { createAttribute, deleteAttribute } from "../crm/attributes";
-import { createObject } from "../crm/objects";
-import { createConnectedFixture } from "../testing/connected-source";
+import { updateAttribute } from "../crm/attributes";
 import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
-  bootstrapTestWorkspace,
+  addSalesColumn,
+  alterSalesSample,
   closeTestPools,
+  connectSalesSample,
   createTestWorkspace,
+  dropSalesColumn,
 } from "../testing/workspace-fixture";
 import type { AgentPrincipal } from "./call";
 import { callAgentTool } from "./call";
@@ -31,8 +33,8 @@ import { findAgentTool } from "./registry";
 import { agentToolErrorMessage } from "./tool-errors";
 
 /**
- * Agent tool calls end to end on a fresh workspace (managed People, Companies and Deals with
- * sample rows), the way MCP and the copilot make them: through the app router as the caller,
+ * Agent tool calls end to end on a fresh workspace (the Sales sample's People, Companies and
+ * Deals), the way MCP and the copilot make them: through the app router as the caller,
  * then presented for a model — slugs in, compact JSON with absolute links out, refusals as tool
  * errors with the router's own messages. The test environment has no AI or search keys, so
  * plugin actions report what they need.
@@ -115,9 +117,19 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     return id;
   };
 
+  /** Rebuilds the CHECK that lists the industries (NOT VALID: rows keep a value it drops). */
+  const checkIndustries = (options: readonly SelectOption[]) =>
+    alterSalesSample(
+      fixture.organizationId,
+      `ALTER TABLE companies DROP CONSTRAINT companies_industry_check;
+ALTER TABLE companies ADD CONSTRAINT companies_industry_check
+  CHECK (industry IN (${options.map(({ value }) => `'${value}'`).join(", ")})) NOT VALID`,
+      { "companies.industry": { options, type: "select" } },
+    );
+
   before(async () => {
     fixture = await createTestWorkspace("Dana");
-    await bootstrapTestWorkspace(fixture.organizationId);
+    await connectSalesSample(fixture.organizationId);
     copilot = { kind: "copilot", organizationId: fixture.organizationId, userId: fixture.userId };
   });
 
@@ -137,9 +149,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     const described = z
       .object({
         actions: z.array(z.object({ actionId: z.string(), pluginId: z.string() })).optional(),
-        dataSources: z.array(
-          z.object({ kind: z.string(), name: z.string(), objects: z.array(z.string()) }),
-        ),
+        dataSources: z.array(z.object({ name: z.string(), objects: z.array(z.string()) })),
         dateFilters: z.string(),
         filterOperators: z.record(z.string(), z.array(z.string())),
         objects: z.array(
@@ -185,7 +195,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     ]);
     assert.ok(people?.views.length);
     const [source] = described.dataSources;
-    assert.equal(source?.kind, "managed");
+    assert.equal(source?.name, "Sales");
     assert.equal(people?.dataSource, source?.name);
     assert.deepEqual(source?.objects, ["companies", "people", "deals"]);
     assert.deepEqual(described.filterOperators.boolean, ["eq", "ne"]);
@@ -242,7 +252,13 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
         object: "companies",
       }),
     );
-    assert.deepEqual(labels(software), ["Acme Corp"]);
+    assert.deepEqual(labels(software), [
+      "Acme Corp",
+      "Fernwood Analytics",
+      "Lumen Video",
+      "Keystone Identity",
+      "Cirrus Cloud",
+    ]);
     const [acme] = software.records;
     assert.equal(acme?.values.domain, "acme.example");
     assert.equal(
@@ -252,12 +268,17 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
 
     const big = pageSchema.parse(
       await ok(copilot, "records_list", {
-        filter: { conditions: [{ attributeId: "Employees", operator: "gt", value: 100 }] },
+        filter: { conditions: [{ attributeId: "Employees", operator: "gt", value: 800 }] },
         object: "companies",
         sorts: [{ attributeId: "employees", direction: "desc" }],
       }),
     );
-    assert.deepEqual(labels(big), ["Globex", "Acme Corp"]);
+    assert.deepEqual(labels(big), [
+      "Summit Electronics",
+      "Ironbridge Logistics",
+      "Sugarloaf Sweets",
+      "Globex",
+    ]);
 
     const first = pageSchema.parse(
       await ok(copilot, "records_list", {
@@ -268,7 +289,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
       }),
     );
     // The label comes back too, beside the attributes asked for.
-    assert.deepEqual(labels(first), ["Ava Patel", "Leo Okafor"]);
+    assert.deepEqual(labels(first), ["Aisha Rahman", "Amara Obi"]);
     assert.deepEqual(Object.keys(first.records[0]?.values ?? {}), ["email"]);
     assert.ok(first.nextCursor);
     const second = pageSchema.parse(
@@ -279,7 +300,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
         sorts: [{ attributeId: "name", direction: "asc" }],
       }),
     );
-    assert.deepEqual(labels(second), ["Maya Rossi", "Noah Kim"]);
+    assert.deepEqual(labels(second), ["Ava Patel", "Ben Carter"]);
     assert.ok(first.total);
     assert.equal(second.total, null);
 
@@ -308,7 +329,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
         filter: { conditions: [{ attributeId: "revenue", operator: "gt", value: "1" }] },
         object: "companies",
       }),
-      /^Companies has no attribute "revenue"\. Its attributes: name,/u,
+      /^Companies has no attribute "revenue"\. Its attributes: id, name,/u,
     );
     assert.match(
       await refused(copilot, "records_list", {
@@ -453,6 +474,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     const people = related.related.find((group) => group.object === "people");
     assert.equal(people?.via, "company");
     assert.deepEqual(people?.records.map((record) => record.label).toSorted(), [
+      "Leila Karimi",
       "Leo Okafor",
       "Sam Lee",
     ]);
@@ -561,21 +583,13 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
   });
 
   test("a read too large to return is a tool error asking for less, never cut JSON", async () => {
-    const wide = await createObject(fixture.workspace, {
-      icon: "box",
-      labelPlural: "Essays",
-      labelSingular: "Essay",
-    });
-    const slugs: string[] = [];
-    for (let index = 0; index < 35; index += 1) {
-      const { attribute } = await createAttribute(fixture.workspace, {
-        config: {},
-        label: `Part ${index}`,
-        object: wide.object.slug,
-        type: "long_text",
-      });
-      slugs.push(attribute.slug);
-    }
+    const slugs = Array.from({ length: 35 }, (_, index) => `part_${index}`);
+    await alterSalesSample(
+      fixture.organizationId,
+      `CREATE TABLE essays (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, ${slugs.map((slug) => `${slug} text`).join(", ")})`,
+      Object.fromEntries(slugs.map((slug) => [`essays.${slug}`, { type: "long_text" as const }])),
+    );
+    const wide = { object: { slug: "essays" } };
     const essay = Object.fromEntries(slugs.map((slug) => [slug, "x".repeat(2500)]));
     const created = z.object({ record: z.object({ id: z.string() }) }).parse(
       await ok(copilot, "records_create", {
@@ -803,12 +817,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
   });
 
   test("long text: lists and write results cut it and say so; records_get reads it whole", async () => {
-    const { attribute } = await createAttribute(fixture.workspace, {
-      config: {},
-      label: "Notes",
-      object: "companies",
-      type: "long_text",
-    });
+    await addSalesColumn(fixture.organizationId, "companies", "notes text", { type: "long_text" });
     const long = `${"Pricing tiers and renewal terms. ".repeat(145)}Discuss the 12% discount.`;
     try {
       const created = z.object({ record: recordSchema }).parse(
@@ -873,7 +882,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
       }
       await ok(copilot, "records_delete", { object: "companies", recordIds: [id] });
     } finally {
-      await deleteAttribute(fixture.workspace, { attribute: attribute.id, object: "companies" });
+      await dropSalesColumn(fixture.organizationId, "companies", "notes");
     }
   });
 
@@ -888,7 +897,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(
       listed.objects.find((object) => object.slug === "people"),
       {
-        dataSource: "Workspace database",
+        dataSource: "Sales",
         name: "People",
         slug: "people",
       },
@@ -903,7 +912,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
         object: "people",
       }),
     );
-    assert.deepEqual(labels(people), ["Maya Rossi"]);
+    assert.deepEqual(labels(people), ["Maya Rossi", "George Adams"]);
   });
 
   test("a select filters by option value: a label is refused with the options, and a saved view drops a removed one", async () => {
@@ -927,11 +936,13 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
         object: "companies",
       }),
     );
-    const industry = z
+    const updated = z
       .object({
         attribute: z.object({
           config: z.object({
-            options: z.array(z.object({ color: z.string(), label: z.string(), value: z.string() })),
+            options: z.array(
+              z.object({ color: selectOptionColorSchema, label: z.string(), value: z.string() }),
+            ),
           }),
         }),
       })
@@ -941,18 +952,22 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
           config: {},
           object: "companies",
         }),
-      ).attribute.config.options;
+      );
+    const industry: SelectOption[] = updated.attribute.config.options;
     try {
-      await ok(copilot, "attributes_update", {
-        attribute: "industry",
-        config: { options: industry.filter((option) => option.value !== "retail") },
-        object: "companies",
-      });
+      // The database drops an option: a sync takes it out of the field.
+      await checkIndustries(industry.filter((option) => option.value !== "retail"));
       // The view keeps its other option, and still lists.
       const page = pageSchema.parse(
         await ok(copilot, "records_list", { object: "companies", viewId: view.id }),
       );
-      assert.deepEqual(labels(page), ["Acme Corp"]);
+      assert.deepEqual(labels(page), [
+        "Acme Corp",
+        "Fernwood Analytics",
+        "Lumen Video",
+        "Keystone Identity",
+        "Cirrus Cloud",
+      ]);
       const object = z
         .object({
           views: z.array(
@@ -974,11 +989,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
         [{ attributeId: "industry", operator: "inArray", value: ["software"] }],
       );
     } finally {
-      await ok(copilot, "attributes_update", {
-        attribute: "industry",
-        config: { options: industry },
-        object: "companies",
-      });
+      await checkIndustries(industry);
       await ok(copilot, "views_delete", { object: "companies", view: "Software and retail" });
     }
   });
@@ -989,12 +1000,12 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
       label: `Stage ${index + 1}`,
       value: `stage_${index + 1}`,
     }));
-    const { attribute } = await createAttribute(fixture.workspace, {
-      config: { options },
-      label: "Pipeline step",
-      object: "deals",
-      type: "select",
-    });
+    await addSalesColumn(
+      fixture.organizationId,
+      "deals",
+      `pipeline_step text CHECK (pipeline_step IN (${options.map(({ value }) => `'${value}'`).join(", ")}))`,
+      { options, type: "select" },
+    );
     const attributeSchema = z.object({
       options: z.array(z.string()),
       slug: z.string(),
@@ -1022,17 +1033,21 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
         .find((entry) => entry?.slug === "pipeline_step");
       assert.equal(fromGet?.options.length, 40);
     } finally {
-      await deleteAttribute(fixture.workspace, { attribute: attribute.id, object: "deals" });
+      await dropSalesColumn(fixture.organizationId, "deals", "pipeline_step");
     }
   });
 
   test("a column's AI prompt is described: shortened in the overview, whole for its object", async () => {
     const prompt = `How many people work at {{name}}? ${"Count contractors too. ".repeat(20)}`;
-    const { attribute } = await createAttribute(fixture.workspace, {
+    const attribute = await addSalesColumn(
+      fixture.organizationId,
+      "deals",
+      "headcount_guess integer",
+    );
+    await updateAttribute(fixture.workspace, {
+      attribute: attribute.id,
       config: { ai: { prompt } },
-      label: "Headcount guess",
       object: "deals",
-      type: "number",
     });
     const attributeSchema = z.object({
       aiPrompt: z.string(),
@@ -1054,7 +1069,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
       assert.equal(one?.aiPrompt, prompt.trim());
       assert.equal(one?.truncated, undefined);
     } finally {
-      await deleteAttribute(fixture.workspace, { attribute: attribute.id, object: "deals" });
+      await dropSalesColumn(fixture.organizationId, "deals", "headcount_guess");
     }
   });
 
@@ -1080,12 +1095,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
   });
 
   test("records_events tells what a value written is based on: model, sources, evidence and reasoning", async () => {
-    const { attribute } = await createAttribute(fixture.workspace, {
-      config: {},
-      label: "Segment",
-      object: "companies",
-      type: "text",
-    });
+    await addSalesColumn(fixture.organizationId, "companies", "segment text");
     try {
       const acme = await idOf("companies", "Acme Corp");
       const provenance = {
@@ -1111,17 +1121,12 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
         provenance,
       });
     } finally {
-      await deleteAttribute(fixture.workspace, { attribute: attribute.id, object: "companies" });
+      await dropSalesColumn(fixture.organizationId, "companies", "segment");
     }
   });
 
   test("records_events tells a value set again apart from a change, and a record's first values from both", async () => {
-    const { attribute } = await createAttribute(fixture.workspace, {
-      config: {},
-      label: "Summary",
-      object: "people",
-      type: "text",
-    });
+    await addSalesColumn(fixture.organizationId, "people", "summary text");
     try {
       const created = z.object({ record: recordSchema }).parse(
         await ok(copilot, "records_create", {
@@ -1166,7 +1171,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
         ],
       );
     } finally {
-      await deleteAttribute(fixture.workspace, { attribute: attribute.id, object: "people" });
+      await dropSalesColumn(fixture.organizationId, "people", "summary");
     }
   });
 
@@ -1178,45 +1183,4 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
       /^Invalid input for records_events: limit: /u,
     );
   });
-
-  test(
-    "a source with too many tables to list is listed by name, and each table reads with tables",
-    { skip: dbSuiteSkip },
-    async () => {
-      const tables = Array.from(
-        { length: 600 },
-        (_, index) => `t_${String(index).padStart(3, "0")}`,
-      );
-      const connected = await createConnectedFixture(
-        (S) => tables.map((table) => `CREATE TABLE ${S}.${table} (id int PRIMARY KEY);`).join("\n"),
-        [],
-      );
-      try {
-        const owner: AgentPrincipal = {
-          kind: "copilot",
-          organizationId: connected.owner.organizationId,
-          userId: connected.owner.userId,
-        };
-        const source = `Fixture ${connected.schema}`;
-        const listed = z
-          .object({ note: z.string(), tables: z.array(z.string()) })
-          .parse(await ok(owner, "data_sources_introspect", { dataSource: source }));
-        assert.equal(listed.tables.length, 600);
-        assert.equal(listed.tables[0], `${connected.schema}.t_000`);
-        assert.match(listed.note, /only their names fit/u);
-        const one = z
-          .object({ tables: z.array(z.object({ columns: z.array(z.json()), table: z.string() })) })
-          .parse(
-            await ok(owner, "data_sources_introspect", {
-              dataSource: source,
-              tables: [{ schema: connected.schema, table: "t_042" }],
-            }),
-          );
-        assert.equal(one.tables[0]?.table, "t_042");
-        assert.equal(one.tables[0]?.columns.length, 1);
-      } finally {
-        await connected.remove();
-      }
-    },
-  );
 });

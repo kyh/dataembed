@@ -20,12 +20,12 @@ const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
   const host = useHost();
   const hydrated = useIsHydrated();
   const { attributes, object } = group;
-  // Values that fit a compact row: no references (their ids) and nothing too long for one line.
+  // Values that fit a compact row: no key or references (ids) and nothing too long for one line.
   const details = attributes
     .filter(
       (attribute) =>
         !attribute.isHidden &&
-        !attribute.isSystem &&
+        !attribute.isPrimaryKey &&
         attribute.id !== object.labelAttributeId &&
         attribute.id !== group.attribute.id &&
         attribute.config.reference === undefined &&

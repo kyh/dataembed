@@ -60,13 +60,12 @@ const contributionsOf = (
   const own = <T extends { pluginId: string }>(entries: Iterable<T>) =>
     [...entries].filter((entry) => entry.pluginId === manifest.id);
   return [
-    ...(manifest.contributes.dataSourceKinds ?? []).map((kind): PluginContributionInfo => ({
-      capabilities: kind.capabilities,
-      description: kind.description,
-      icon: kind.icon,
-      id: contributionId(manifest, "dataSourceKinds", kind.id),
-      kind: "dataSourceKinds",
-      title: kind.title,
+    ...(manifest.contributes.connectionForms ?? []).map((form): PluginContributionInfo => ({
+      description: form.description,
+      icon: form.icon,
+      id: contributionId(manifest, "connectionForms", form.id),
+      kind: "connectionForms",
+      title: form.title,
     })),
     ...own(registry.fieldTypes.values()).map((fieldType): PluginContributionInfo => ({
       config: fieldType.pluginConfig ? toJsonSchema(fieldType.pluginConfig) : null,
@@ -89,13 +88,13 @@ const contributionsOf = (
         title: declaration.title,
       }),
     ),
-    ...(manifest.contributes.templates ?? []).map((template): PluginContributionInfo => ({
-      description: template.description,
-      icon: manifest.icon,
-      id: contributionId(manifest, "templates", template.id),
-      kind: "templates",
-      objects: [...template.objects],
-      title: template.title,
+    ...(manifest.contributes.samples ?? []).map((sample): PluginContributionInfo => ({
+      description: sample.description,
+      icon: sample.icon,
+      id: contributionId(manifest, "samples", sample.id),
+      kind: "samples",
+      tables: [...sample.tables],
+      title: sample.title,
     })),
     ...own(registry.viewTypes.values()).map(
       ({ declaration, id, optionsSchema, when }): PluginContributionInfo => ({

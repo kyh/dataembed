@@ -9,7 +9,7 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
 import type { ConnectionErrorKind } from "@repo/contract/data-source/data-source-schema";
-import type { PostgresSslMode } from "@repo/contract/data-source/kinds/postgres";
+import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connection";
 import postgres from "postgres";
 
 import { connectionError, DataSourceError } from "../errors";

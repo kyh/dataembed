@@ -1,17 +1,10 @@
 import { z } from "zod";
 
 import type { Attribute } from "../crm/attribute-schema";
-import {
-  attributeConfigInputSchema,
-  attributeConfigPatchSchema,
-  attributeTypeSchema,
-} from "../crm/attribute-schema";
+import { attributeConfigPatchSchema } from "../crm/attribute-schema";
 import { attributeRefSchema, objectRefSchema } from "../crm/ref-schema";
 import { objectIconSchema } from "../icon";
 import type { View } from "../crm/view-schema";
-
-/** Where an object's table came from: created by dataembed, or imported from a database. */
-export const OBJECT_ORIGINS = ["managed", "introspected"] as const;
 
 /** A CRM object: a table exposed with labels, attributes and views. */
 export interface CrmObject {
@@ -27,7 +20,6 @@ export interface CrmObject {
   labelAttributeId: string | null;
   labelPlural: string;
   labelSingular: string;
-  origin: (typeof OBJECT_ORIGINS)[number];
   position: number;
   /** Null when the table has no usable key: the object is read-only with no record pages. */
   primaryKey: string[] | null;
@@ -64,16 +56,6 @@ export const slugSchema = z
 
 export const objectRefInput = z.object({ object: objectRefSchema });
 
-export const createObjectInput = z.object({
-  description: z.string().max(500).optional(),
-  icon: objectIconSchema.default("box"),
-  labelPlural: z.string().trim().min(1).max(80),
-  labelSingular: z.string().trim().min(1).max(80),
-  /** Derived from the plural label when omitted. */
-  slug: slugSchema.optional(),
-});
-export type CreateObjectInput = z.infer<typeof createObjectInput>;
-
 export const updateObjectInput = z.object({
   description: z.string().max(500).nullable().optional(),
   icon: objectIconSchema.optional(),
@@ -85,35 +67,18 @@ export const updateObjectInput = z.object({
   labelSingular: z.string().trim().min(1).max(80).optional(),
   object: objectRefSchema,
   /**
-   * Key columns (column names, in order) for a keyless imported table or view, which makes its
-   * records addressable. Accepted for introspected objects only, and only when the columns are
-   * unique together and never NULL in the live table (BAD_REQUEST says which check failed). An
-   * object that already has a key can't be re-keyed once field values or activity are stored
-   * under its record ids (CONFLICT). Owners and admins only.
+   * Key columns (column names, in order) for a table or view without a key, which makes its
+   * records addressable. Accepted only when the columns are unique together and never NULL in the
+   * live table (BAD_REQUEST says which check failed). Owners and admins only.
    */
   primaryKey: z
     .array(z.string().min(1))
     .min(1)
     .max(8)
     .optional()
-    .describe("Key column names, in order, for an imported table or view without a key"),
+    .describe("Key column names, in order, for a table or view without a key"),
 });
 export type UpdateObjectInput = z.infer<typeof updateObjectInput>;
-
-export const createAttributeInput = z.object({
-  config: attributeConfigInputSchema.default({}),
-  description: z.string().max(500).optional(),
-  label: z.string().trim().min(1).max(80),
-  object: objectRefSchema,
-  /** Derived from the label when omitted. */
-  slug: slugSchema.optional(),
-  /**
-   * A core type: each attribute is a real column of a managed object. A connected database's
-   * objects take no new attributes: no DDL runs against your database.
-   */
-  type: attributeTypeSchema.describe("A core type (text, number, select, record_reference, …)"),
-});
-export type CreateAttributeInput = z.infer<typeof createAttributeInput>;
 
 /** An attribute of an object. */
 export const attributeRefInput = z.object({

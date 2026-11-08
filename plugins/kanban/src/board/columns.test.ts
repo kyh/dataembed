@@ -27,7 +27,6 @@ const attribute = (id: string, extra: Partial<Attribute> = {}): Attribute => ({
   isNullable: true,
   isPrimaryKey: false,
   isReadOnly: false,
-  isSystem: false,
   label: id,
   objectId: "deals",
   position: 0,
@@ -108,8 +107,8 @@ describe("card fields", () => {
   const amount = attribute("amount", { type: "currency" });
   const owner = attribute("owner");
   const secret = attribute("secret", { isHidden: true });
-  const created = attribute("created_at", { isSystem: true });
-  const attributes = [name, stage, amount, owner, secret, created];
+  const key = attribute("id", { isPrimaryKey: true });
+  const attributes = [name, stage, amount, owner, secret, key];
 
   test("follow the view's columns, then the rest, without the title, the group and hidden ones", () => {
     const fields = cardFieldsOf(

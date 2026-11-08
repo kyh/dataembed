@@ -1,46 +1,48 @@
 /**
- * Data sources: the workspace's own database plus any it connects. Connecting tests first and
- * stores the kind's settings (`connection`) apart from its credentials, which are sealed
+ * Data sources: the Postgres databases a workspace connects, and its sample. Connecting tests
+ * first, stores the settings (`connection`) apart from the credentials, which are sealed
  * (AES-256-GCM, bound to the row) and never leave the server — every response goes through
- * `toDataSource`, which reports only `secretsSet`. A new connection always comes with its
- * credentials (`updateConnection`): stored ones are never sent to a host other than the one they
- * were entered for. Changing the connection bumps `secret_version`, retiring the old pool. Sources
- * are named by id or name.
+ * `toDataSource`, which reports only `secretsSet` — then reads its tables, each one an object.
+ * A new connection always comes with its credentials (`updateConnection`): stored ones are never
+ * sent to a host other than the one they were entered for. Changing the connection bumps
+ * `secret_version`, retiring the old pool. Sources are named by id or name.
  */
 import { randomUUID } from "node:crypto";
 
 import type {
+  AccessMode,
   CreateDataSourceInput,
   DataSource,
-  IntrospectInput,
-  IntrospectedTable,
+  DataSourceSync,
   TestConnectionResult,
   UpdateConnectionInput,
   UpdateDataSourceInput,
 } from "@repo/contract/data-source/data-source-schema";
-import { storedPartsOf } from "@repo/contract/data-source/kinds";
+import type { ConnectionInput } from "@repo/contract/data-source/postgres-connection";
+import { storedPartsOf } from "@repo/contract/data-source/postgres-connection";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, count, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { crmObject, dataSource } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 
-import type { IntrospectedTableDetail } from "../datasource/source";
+import { scheduleBackground } from "../background";
+import type { RegistryOptions } from "../plugins/registry";
+import { registryOf } from "../plugins/registry";
+import { buildSample, dropSample, sampleAvailable } from "../sample/sample-database";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { hasScope } from "../workspace/workspace-context";
 import type { DataSourceRow } from "./dto";
 import { toDataSource } from "./dto";
-import { badRequest, conflict } from "./errors";
+import { badRequest, conflict, toClientError } from "./errors";
 import { requireDataSourceRef } from "./metadata";
-import { dataSourceNameTaken, NAME_INDEXES, violatesIndex } from "./names";
-import {
-  canOpenSecrets,
-  evictSource,
-  isConnectableSource,
-  openSource,
-  sealSecrets,
-  testConnection,
-} from "./sources";
+import { dataSourceNameTaken, freeName, NAME_INDEXES, violatesIndex } from "./names";
+import { applySamplePresets } from "./sample-presets";
+import { canOpenSecrets, evictSource, openSource, sealSecrets, testConnection } from "./sources";
+import { syncDataSource } from "./table-sync";
+
+/** One sample per workspace: the partial unique index on `data_source.sample_reset_at`. */
+const SAMPLE_INDEX = "data_source_org_sample_idx";
 
 /** Per data source of the workspace (or only the source `only`): how many objects it has. */
 const countsOf = async (organizationId: string, only?: string) => {
@@ -82,6 +84,7 @@ export const listDataSources = async (workspace: WorkspaceContext) => {
   ]);
   return {
     dataSources: rows.map((row) => toDataSource(row, counts(row.id), seesConnection(workspace))),
+    sample: { available: sampleAvailable() },
   };
 };
 
@@ -91,11 +94,13 @@ export const getDataSource = async (workspace: WorkspaceContext, ref: string) =>
   return { dataSource: await dto(row, workspace) };
 };
 
-/** A source people connected (by id or name); BAD_REQUEST for one dataembed makes. */
+/** A source people connected (by id or name); BAD_REQUEST for the sample, which dataembed manages. */
 const requireConnected = async (workspace: WorkspaceContext, ref: string) => {
   const row = await requireDataSourceRef(db, workspace.organizationId, ref);
-  if (!isConnectableSource(row)) {
-    throw badRequest("The workspace database is managed by dataembed and can't be changed.");
+  if (row.sampleResetAt !== null) {
+    throw badRequest(
+      "The sample database is managed by dataembed: its connection and settings can't be changed.",
+    );
   }
   return row;
 };
@@ -130,37 +135,128 @@ const storingName = async <T>(name: string, write: () => Promise<T>) => {
   }
 };
 
-/** Connects a database: test, then store its settings, with its credentials sealed. */
+/** What `insertSource` stores: a tested connection, and for the sample when it was built. */
+interface NewSource {
+  accessMode: AccessMode;
+  connection: ConnectionInput;
+  name: string;
+  sampleResetAt?: Date;
+  schemas: string[];
+}
+
+const insertSource = async (organizationId: string, source: NewSource) => {
+  const id = randomUUID();
+  const { connection, credentials } = storedPartsOf(source.connection);
+  const [row] = await db
+    .insert(dataSource)
+    .values({
+      accessMode: source.accessMode,
+      checkedAt: new Date(),
+      connection,
+      id,
+      name: source.name,
+      nameKey: nameKey(source.name),
+      organizationId,
+      sampleResetAt: source.sampleResetAt,
+      schemas: source.schemas,
+      secrets: sealSecrets(credentials, organizationId, id),
+      status: "ok",
+    })
+    .returning();
+  if (!row) {
+    throw new Error("Inserting the data source returned no row.");
+  }
+  return row;
+};
+
+/**
+ * Reads a source's tables, each one an object (`syncDataSource`). A sync that fails leaves the
+ * source connected, with what went wrong as its last error, so the person can sync it again.
+ */
+const browse = async (row: DataSourceRow): Promise<DataSourceRow> => {
+  try {
+    await syncDataSource(row);
+    return row;
+  } catch (error) {
+    const failure = toClientError(error);
+    if (!(failure instanceof ORPCError)) {
+      console.error("[data-sources] reading the tables of a new source", error);
+    }
+    const message =
+      failure instanceof ORPCError
+        ? failure.message
+        : "Its tables couldn't be read. Sync it to try again.";
+    const [failed] = await db
+      .update(dataSource)
+      .set({ lastError: message, status: "error" })
+      .where(eq(dataSource.id, row.id))
+      .returning();
+    return failed ?? row;
+  }
+};
+
+/** Connects a database: test, store its settings with its credentials sealed, read its tables. */
 export const createDataSource = async (
   workspace: WorkspaceContext,
   input: CreateDataSourceInput,
 ) => {
   await assertNameFree(workspace.organizationId, input.name);
   assertConnects(await testConnection(input));
-  const id = randomUUID();
-  const { connection, credentials } = storedPartsOf(input.connection);
-  const [row] = await storingName(input.name, () =>
-    db
-      .insert(dataSource)
-      .values({
-        accessMode: input.accessMode,
-        checkedAt: new Date(),
-        connection,
-        id,
-        kind: input.connection.kind,
-        name: input.name,
-        nameKey: nameKey(input.name),
-        organizationId: workspace.organizationId,
-        schemas: input.schemas,
-        secrets: sealSecrets(credentials, workspace.organizationId, id),
-        status: "ok",
-      })
-      .returning(),
-  );
-  if (!row) {
-    throw new Error("Inserting the data source returned no row.");
+  const row = await storingName(input.name, () => insertSource(workspace.organizationId, input));
+  return { dataSource: await dto(await browse(row), workspace) };
+};
+
+const sampleRowOf = (organizationId: string) =>
+  db.query.dataSource.findFirst({
+    where: { organizationId, sampleResetAt: { isNotNull: true } },
+  });
+
+/**
+ * Gives the workspace the sample database: builds it on the sample server (a schema and a role of
+ * its own, from the first registered sample's SQL) and connects it as a source with schema
+ * access, its tables browsed and presented as the sample says. A workspace has one: asking again,
+ * or racing another call, returns the one it has. PRECONDITION_FAILED without a sample server.
+ */
+export const createSample = async (workspace: WorkspaceContext, options: RegistryOptions = {}) => {
+  const { organizationId } = workspace;
+  const existing = await sampleRowOf(organizationId);
+  if (existing) {
+    return { dataSource: await dto(existing, workspace) };
   }
-  return { dataSource: toDataSource(row, { objects: 0 }, { connection: true }) };
+  const [sample] = registryOf(options).samples;
+  if (!sample || !sampleAvailable()) {
+    throw new ORPCError("PRECONDITION_FAILED", {
+      message: "This server has no sample database.",
+    });
+  }
+  const built = await buildSample(organizationId, sample.binding.sql);
+  const names = await db.query.dataSource.findMany({
+    columns: { nameKey: true },
+    where: { organizationId },
+  });
+  const taken = new Set(names.map((row) => row.nameKey));
+  const { name } = freeName(`${sample.declaration.title} sample`, taken, []);
+  let row: DataSourceRow;
+  try {
+    row = await insertSource(organizationId, {
+      accessMode: "schema_write",
+      connection: { ...built.connection, password: built.password },
+      name,
+      sampleResetAt: new Date(),
+      schemas: [built.schema],
+    });
+  } catch (error) {
+    const raced = violatesIndex(error, SAMPLE_INDEX) ? await sampleRowOf(organizationId) : null;
+    if (raced) {
+      return { dataSource: await dto(raced, workspace) };
+    }
+    throw violatesIndex(error, NAME_INDEXES.dataSource) ? dataSourceNameTaken(name) : error;
+  }
+  const browsed = await browse(row);
+  if (browsed.status === "ok") {
+    await applySamplePresets(browsed, sample);
+  }
+  return { dataSource: await dto(browsed, workspace) };
 };
 
 /**
@@ -212,6 +308,10 @@ const saveSource = async (
   return updated;
 };
 
+/** A saved source, its tables read again when the save changed which schemas it browses. */
+const resyncedAfter = async (before: DataSourceRow, after: DataSourceRow) =>
+  before.schemas.join("\u0000") === after.schemas.join("\u0000") ? after : await browse(after);
+
 /**
  * Renames a connected source or changes its schemas (each call opens the source from the row).
  * The connection and its access mode change with `updateConnection`.
@@ -222,7 +322,7 @@ export const updateDataSource = async (
 ) => {
   const row = await requireConnected(workspace, input.dataSource);
   const updated = await saveSource(workspace, row, await settingsAfter(row, input));
-  return { dataSource: await dto(updated, workspace) };
+  return { dataSource: await dto(await resyncedAfter(row, updated), workspace) };
 };
 
 /**
@@ -237,12 +337,13 @@ export const updateConnection = async (
   input: UpdateConnectionInput,
 ) => {
   const row = await requireConnected(workspace, input.dataSource);
-  if (input.connection.kind !== row.kind) {
-    throw badRequest("A data source's connection keeps its kind: connect a new source instead.");
-  }
   const settings = await settingsAfter(row, input);
   assertConnects(
-    await testConnection({ accessMode: settings.accessMode, connection: input.connection }),
+    await testConnection({
+      accessMode: settings.accessMode,
+      connection: input.connection,
+      schemas: settings.schemas,
+    }),
   );
   const { connection, credentials } = storedPartsOf(input.connection);
   const updated = await saveSource(workspace, row, {
@@ -256,16 +357,33 @@ export const updateConnection = async (
   });
   // What the old settings opened; the next call opens anew under the new secret version.
   evictSource(row);
-  return { dataSource: await dto(updated, workspace) };
+  return { dataSource: await dto(await resyncedAfter(row, updated), workspace) };
 };
 
-/** Disconnects a source: its objects, views and activity go; the database is untouched. */
+/**
+ * Lets go of a deleted source: its pool, and for the sample its schema and role, dropped after
+ * the response (a drop that fails leaves them for the next build, which replaces them).
+ */
+export const releaseSource = (row: DataSourceRow) => {
+  evictSource(row);
+  if (row.sampleResetAt !== null) {
+    scheduleBackground(
+      () => dropSample(row.organizationId),
+      `drop the sample of workspace ${row.organizationId}`,
+    );
+  }
+};
+
+/**
+ * Disconnects a source: its objects, views and activity go; a database people connected is
+ * untouched, and the sample is dropped.
+ */
 export const deleteDataSource = async (workspace: WorkspaceContext, ref: string) => {
-  const row = await requireConnected(workspace, ref);
+  const row = await requireDataSourceRef(db, workspace.organizationId, ref);
   await db
     .delete(dataSource)
     .where(and(eq(dataSource.organizationId, workspace.organizationId), eq(dataSource.id, row.id)));
-  evictSource(row);
+  releaseSource(row);
   return { deleted: true };
 };
 
@@ -289,7 +407,7 @@ const testStored = async (row: DataSourceRow): Promise<TestConnectionResult> => 
       ok: false,
     };
   }
-  return await openSource(row).reader.test();
+  return await openSource(row).reader.test(row.schemas);
 };
 
 /** Tests a stored source's connection (by id or name), recording the outcome on it. */
@@ -303,70 +421,9 @@ export const testDataSource = async (
   return result;
 };
 
-/**
- * Introspects a source's schemas with full column detail (the workspace database's `schemas` is
- * its own schema).
- */
-export const introspectDetail = (row: DataSourceRow) =>
-  openSource(row).reader.introspect(row.schemas);
-
-export const tableKey = (schema: string, table: string) => `${schema}\u0000${table}`;
-
-const toIntrospectedTable = (
-  table: IntrospectedTableDetail,
-  importedObjectId: string | null,
-): IntrospectedTable => ({
-  approxRows: table.approxRows,
-  columns: table.columns.map((column) => ({
-    attributeType: column.attributeType,
-    isArray: column.isArray,
-    isGenerated: column.isGenerated,
-    isNullable: column.isNullable,
-    isPrimaryKey: column.isPrimaryKey,
-    name: column.name,
-    references: column.references,
-    sourceType: column.sourceType,
-  })),
-  comment: table.comment,
-  importedObjectId,
-  kind: table.kind,
-  name: table.name,
-  primaryKey: table.primaryKey,
-  privileges: table.privileges,
-  schema: table.schema,
-});
-
-/**
- * The tables a source exposes (only those `input.tables` names, when it names some), each marked
- * with the object it is imported as (if any). It lists every table and column of the database,
- * including ones never imported.
- */
-export const introspectDataSource = async (workspace: WorkspaceContext, input: IntrospectInput) => {
-  const row = await requireDataSourceRef(db, workspace.organizationId, input.dataSource);
-  const wanted = input.tables
-    ? new Set(input.tables.map((table) => tableKey(table.schema, table.table)))
-    : null;
-  const [tables, objects] = await Promise.all([
-    introspectDetail(row),
-    db
-      .select({ id: crmObject.id, schema: crmObject.sourceSchema, table: crmObject.sourceTable })
-      .from(crmObject)
-      .where(
-        and(
-          eq(crmObject.organizationId, workspace.organizationId),
-          eq(crmObject.dataSourceId, row.id),
-        ),
-      ),
-  ]);
-  const imported = new Map(
-    objects.map((object) => [tableKey(object.schema, object.table), object.id]),
-  );
-  return {
-    tables: tables.flatMap((table) => {
-      const key = tableKey(table.schema, table.name);
-      return wanted && !wanted.has(key)
-        ? []
-        : [toIntrospectedTable(table, imported.get(key) ?? null)];
-    }),
-  };
-};
+/** Reads a source's tables again (by id or name): see `syncDataSource`. */
+export const syncDataSourceRef = async (
+  workspace: WorkspaceContext,
+  ref: string,
+): Promise<DataSourceSync> =>
+  await syncDataSource(await requireDataSourceRef(db, workspace.organizationId, ref));

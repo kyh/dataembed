@@ -7,9 +7,9 @@
 import { randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import { db } from "@repo/db/drizzle-client";
 import postgres from "postgres";
 
-import { getManagedPool } from "../datasource/postgres/pool-cache";
 import { quoteIdent } from "../datasource/postgres/sql";
 
 /** plpgsql that refuses with an error no retry fixes. */
@@ -34,7 +34,7 @@ const LOCK_FAILURES: ReadonlySet<string> = new Set(["40P01", "55P03"]);
 export const alterSharedTable = async (statements: string): Promise<void> => {
   for (;;) {
     try {
-      await getManagedPool().begin(async (tx) => {
+      await db.$client.begin(async (tx) => {
         await tx.unsafe(`SET LOCAL lock_timeout = '${DDL_LOCK_WAIT}'`);
         await tx.unsafe(statements);
       });
