@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { Maximize2Icon } from "lucide-react";
+import { Maximize2Icon, PlusIcon } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
+import { Button } from "@repo/ui/components/button";
 import { iconComponent } from "@repo/ui/components/icon";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
@@ -20,6 +22,7 @@ import { GridFieldCell } from "./grid-field-cell";
 type RecordColumn = ColumnDef<DataGridFeatures, RecordRow>;
 
 const OPEN_COLUMN_ID = "open";
+const ADD_FIELD_COLUMN_ID = "add-field";
 
 /** Utility columns pinned before the attribute columns. */
 export const LEADING_COLUMN_IDS = [SELECT_COLUMN_ID, OPEN_COLUMN_ID];
@@ -47,6 +50,33 @@ const openColumn = (object: CrmObject, workspace: string): RecordColumn => ({
   id: OPEN_COLUMN_ID,
   minSize: 32,
   size: 32,
+});
+
+/** The header's "+" after the last field: adds a column to the object's table. */
+const addFieldColumn = (onAddField: () => void): RecordColumn => ({
+  cell: () => null,
+  enableCellSelection: false,
+  enableHiding: false,
+  enableOrdering: false,
+  enableResizing: false,
+  enableSorting: false,
+  header: () => (
+    <div className="flex h-full items-center justify-center">
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button variant="ghost" size="icon-xs" aria-label="Add field" onClick={onAddField} />
+          }
+        >
+          <PlusIcon />
+        </TooltipTrigger>
+        <TooltipContent>Add field</TooltipContent>
+      </Tooltip>
+    </div>
+  ),
+  id: ADD_FIELD_COLUMN_ID,
+  minSize: 44,
+  size: 44,
 });
 
 /**
@@ -100,20 +130,24 @@ const attributeColumn = (attribute: Attribute): RecordColumn => {
 interface RecordColumnsOptions {
   attributes: readonly Attribute[];
   object: CrmObject;
+  /** Opens the new-field sheet; null when the viewer may not add columns (`schema.change`). */
+  onAddField: (() => void) | null;
   /** The slug of the workspace the grid is in, which its record links start with. */
   workspace: string;
 }
 
 /**
- * Grid columns for an object: select, open and one per attribute (a table's fields are its
- * columns: one is added in its database).
+ * Grid columns for an object: select, open, one per attribute (a table's fields are its
+ * columns), then "add field" for a viewer who may add a column to its table.
  */
 export const buildRecordColumns = ({
   attributes,
   object,
+  onAddField,
   workspace,
 }: RecordColumnsOptions): RecordColumn[] => [
   getDataGridSelectColumn<RecordRow>({ showRowNumbers: true }),
   openColumn(object, workspace),
   ...attributes.map((attribute) => attributeColumn(attribute)),
+  ...(onAddField ? [addFieldColumn(onAddField)] : []),
 ];

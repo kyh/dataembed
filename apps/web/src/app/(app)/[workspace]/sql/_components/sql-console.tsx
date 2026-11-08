@@ -31,6 +31,7 @@ import { orpc } from "@/orpc/client";
 import type { ErrorLocation } from "./error-location";
 import { errorLocation } from "./error-location";
 import { SqlResultGrid } from "./sql-result-grid";
+import { useSqlDraft } from "./use-sql-draft";
 
 const TITLE = "SQL console";
 const ICON = <SquareTerminalIcon />;
@@ -90,7 +91,7 @@ export const SqlConsole = () => {
   ).data;
   const [picked, setPicked] = useState<string | null>(null);
   const source = dataSources.find((candidate) => candidate.id === picked) ?? dataSources[0];
-  const [sql, setSql] = useState("");
+  const { setSql, sql } = useSqlDraft(workspace);
   // The text the shown error is about: an edit since moves what its position points at.
   const [ran, setRan] = useState("");
   const query = useMutation(orpc.sql.query.mutationOptions({ meta: { errorToast: false } }));

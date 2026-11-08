@@ -23,7 +23,7 @@ import type {
 } from "@repo/plugin-sdk/contributions/view-types";
 import { useSetPageContext } from "@/components/app/page-context";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { FieldEditorSheet } from "@/components/fields/field-editor-sheet";
+import { AddFieldSheet, FieldEditorSheet } from "@/components/fields/field-editor-sheet";
 import { pluginsNeedingSetup } from "@/components/plugins/plugins-needing-setup";
 import { actionAppliesTo } from "@/components/plugins/use-plugins";
 import { ContributionBoundary } from "@/plugins/contribution-boundary";
@@ -224,6 +224,12 @@ export const ObjectView = ({
   );
 
   const onEditField = useCallback((attribute: Attribute) => setEditing(attribute), []);
+  const [addingField, setAddingField] = useState(false);
+  const mayAddField = useMayCall(["schema", "change"]);
+  const onAddField = useMemo(
+    () => (mayAddField ? () => setAddingField(true) : null),
+    [mayAddField],
+  );
   const clearSearch = useCallback(() => {
     setSearchText("");
     setSearchResetKey((key) => key + 1);
@@ -269,8 +275,8 @@ export const ObjectView = ({
   );
 
   const columns = useMemo(
-    () => buildRecordColumns({ attributes: visible, object, workspace }),
-    [object, visible, workspace],
+    () => buildRecordColumns({ attributes: visible, object, onAddField, workspace }),
+    [object, onAddField, visible, workspace],
   );
   const runColumnAction = useCallback(
     (action: PluginActionInfo, attribute: Attribute) =>
@@ -374,6 +380,12 @@ export const ObjectView = ({
           }
         }}
         attribute={editing}
+        attributes={schema.attributes}
+        object={object}
+      />
+      <AddFieldSheet
+        open={addingField}
+        onOpenChange={setAddingField}
         attributes={schema.attributes}
         object={object}
       />
