@@ -9,6 +9,7 @@ import type { SpecContext } from "@repo/contract/plugin/ui-spec";
 import { recordHref } from "@repo/contract/record/record-schema";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { useHost } from "@repo/plugin-sdk/app";
+import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { FrameConnection, FrameContextMessage } from "./frame-bridge-host";
@@ -63,6 +64,17 @@ const hrefOf = (workspace: string, to: FrameNavigateTarget): `/${string}` => {
 
 const clampHeight = (height: number) => Math.min(Math.ceil(height), MAX_HEIGHT);
 
+/** Asks the viewer whether the panel `title` may make a write that may overwrite what's stored. */
+const confirmWrite = (title: string, call: string) => {
+  const answer = Promise.withResolvers<boolean>();
+  alertDialog.open(`Let ${title} make this change?`, {
+    action: { label: "Allow", onClick: () => answer.resolve(true), variant: "destructive" },
+    cancel: { onClick: () => answer.resolve(false) },
+    description: `It asks to run ${call}, which may overwrite what's stored. Undo it from the activity log.`,
+  });
+  return answer.promise;
+};
+
 const FrameDocument = ({
   calls,
   context,
@@ -77,6 +89,7 @@ const FrameDocument = ({
   const host = useHost();
   const queryClient = useQueryClient();
   const [height, setHeight] = useState(INITIAL_HEIGHT);
+  const [stopped, setStopped] = useState(false);
   // As of loading: a later render's equal list mustn't reopen the bridge, since the loaded
   // document never connects again. A different list remounts this (FramePanel's key).
   const declared = useRef(calls);
@@ -87,9 +100,22 @@ const FrameDocument = ({
 
   const attach = useCallback(
     (iframe: HTMLIFrameElement) => {
+      // Focus moves into the iframe when the viewer clicks or tabs into it; the page only sees
+      // the element focused, or its own window blurred with the iframe active.
+      let interacted = false;
+      const onFocus = () => {
+        interacted = true;
+      };
+      const onBlur = () => {
+        if (document.activeElement === iframe) {
+          interacted = true;
+        }
+      };
       const current = frameConnection(
         {
           calls: declared.current,
+          confirm: (call) => confirmWrite(title, call),
+          interacted: () => interacted,
           navigate: (to) => host.navigate(hrefOf(host.slug, to)),
           openRecord: (target, id) => host.navigate(recordHref(host.slug, target, id)),
           queryClient,
@@ -98,17 +124,25 @@ const FrameDocument = ({
           workspace: host.slug,
         },
         () => contextMessageOf(latestContext.current),
+        () => {
+          console.warn(`[plugins] ${title}'s frame loaded another page, so it was stopped`);
+          setStopped(true);
+        },
       );
       connection.current = current;
       const onLoad = () => current.loaded(iframe.contentWindow);
       iframe.addEventListener("load", onLoad);
+      iframe.addEventListener("focus", onFocus);
+      window.addEventListener("blur", onBlur);
       return () => {
         iframe.removeEventListener("load", onLoad);
+        iframe.removeEventListener("focus", onFocus);
+        window.removeEventListener("blur", onBlur);
         current.close();
         connection.current = null;
       };
     },
-    [host, queryClient],
+    [host, queryClient, title],
   );
 
   useEffect(() => {
@@ -122,6 +156,13 @@ const FrameDocument = ({
     return () => theme.disconnect();
   }, [object, recordId]);
 
+  if (stopped) {
+    return (
+      <output className="block rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
+        {title} stopped: it tried to load another page.
+      </output>
+    );
+  }
   return (
     <iframe
       ref={attach}
@@ -140,8 +181,9 @@ const FrameDocument = ({
  * A workspace plugin's frame panel: its HTML in a sandboxed iframe, reaching the app only through
  * the bridge, whose calls run as the viewer. The sandbox keeps the app's cookies, storage and DOM
  * from it and its policy refuses fetches, but it can navigate itself, taking along whatever its
- * calls answered: its HTML is trusted code. `context` is the record page it shows on (null on any
- * other page).
+ * calls answered: its HTML is trusted code. So a write that may overwrite data asks the viewer
+ * first, the frame takes them elsewhere only once they've used it, and a frame that loads another
+ * page is stopped. `context` is the record page it shows on (null on any other page).
  */
 export const FramePanel = ({
   body,

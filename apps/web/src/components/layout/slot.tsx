@@ -1,6 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
+import { lazy } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui/components/tabs";
 import { Sortable, SortableContent } from "@repo/ui/components/sortable";
 
@@ -12,6 +13,7 @@ import type {
   ResolvedSlot,
 } from "@repo/contract/layout/layout-schema";
 import type { SlotId } from "@repo/contract/plugin/slots";
+import { isWorkspacePluginId } from "@repo/contract/plugin/workspace-plugin-schema";
 import type { SlotContexts } from "@repo/plugin-sdk/contributions/panels";
 import { ContributionBoundary, UnknownContribution } from "@/plugins/contribution-boundary";
 import { appRegistry } from "@/plugins/registry";
@@ -58,7 +60,15 @@ interface SlotProps<S extends PageSlot> {
 const attributesOf = (context: SlotContexts[PageSlot]): readonly Attribute[] =>
   "attributes" in context ? context.attributes : [];
 
-/** One section's panel, inside its boundary; a section this version doesn't ship says so. */
+const WorkspacePanel = lazy(async () => {
+  const { WorkspacePanel: Panel } = await import("@/plugins/workspace-panel");
+  return { default: Panel };
+});
+
+/**
+ * One section's panel, inside its boundary: a bundled plugin's from the app's registry, a
+ * workspace plugin's from its stored manifest; a section this version doesn't ship says so.
+ */
 const SectionPanel = <S extends PageSlot>({
   context,
   section,
@@ -66,6 +76,18 @@ const SectionPanel = <S extends PageSlot>({
   context: SlotContexts[S];
   section: ResolvedSection;
 }) => {
+  if (isWorkspacePluginId(section.pluginId)) {
+    return (
+      <ContributionBoundary id={section.id} title={section.title}>
+        <WorkspacePanel
+          context={context}
+          pluginId={section.pluginId}
+          sectionId={section.id}
+          title={section.title}
+        />
+      </ContributionBoundary>
+    );
+  }
   const panel = appRegistry.panel(section.id);
   if (!panel) {
     return <UnknownContribution title={section.title} />;

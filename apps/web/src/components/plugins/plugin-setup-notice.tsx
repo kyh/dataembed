@@ -6,12 +6,12 @@ import { Button, buttonVariants } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 
-import type { PluginInfo } from "@repo/contract/plugin/plugin-schema";
+import type { BundledPluginInfo } from "@repo/contract/plugin/plugin-schema";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 
 /** "Not ready" for the plugins `pluginsNeedingSetup` picked, with why, and where to fix each. */
-export const PluginSetupNotice = ({ plugins }: { plugins: PluginInfo[] }) => {
+export const PluginSetupNotice = ({ plugins }: { plugins: BundledPluginInfo[] }) => {
   const workspace = useWorkspaceSlug();
   if (plugins.length === 0) {
     return null;

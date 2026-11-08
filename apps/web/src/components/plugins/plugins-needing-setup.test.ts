@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { PluginActionInfo, PluginInfo } from "@repo/contract/plugin/plugin-schema";
+import type { BundledPluginInfo, PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 
 import type { ObjectCapabilities } from "./plugins-needing-setup";
 import { pluginsNeedingSetup } from "./plugins-needing-setup";
@@ -27,8 +27,8 @@ const action = (
 const plugin = (
   id: string,
   actions: PluginActionInfo[],
-  overrides: Partial<PluginInfo> = {},
-): PluginInfo => ({
+  overrides: Partial<BundledPluginInfo> = {},
+): BundledPluginInfo => ({
   actions,
   category: "data",
   contributions: [],
@@ -37,6 +37,7 @@ const plugin = (
   icon: "search",
   id,
   name: id,
+  origin: "bundled",
   secrets: [],
   settings: { schema: {}, values: {} },
   state: "needs_configuration",
@@ -48,7 +49,7 @@ const plugin = (
 const readOnly: ObjectCapabilities = { canDelete: false, canInsert: false, canUpdate: false };
 const writable: ObjectCapabilities = { canDelete: true, canInsert: true, canUpdate: true };
 
-const ids = (plugins: PluginInfo[]) => plugins.map((entry) => entry.id);
+const ids = (plugins: BundledPluginInfo[]) => plugins.map((entry) => entry.id);
 
 describe("pluginsNeedingSetup", () => {
   test("an object action counts only where the object allows what it requires", () => {

@@ -43,6 +43,7 @@ const mountPanel = async (t: TestContext, context: SpecContext | null) => {
     return iframe;
   };
   return {
+    container: page.container,
     iframe: iframeNow(),
     iframeNow,
     navigated,
@@ -95,9 +96,14 @@ describe("a frame panel", () => {
     assert.deepEqual(inbox.splice(0), [contextMessage(COMPANY)]);
 
     port.postMessage({ height: 321.4, type: "resize" });
+    port.postMessage({ to: { object: "deals" }, type: "navigate" });
+    await settledUntil(() => iframe.style.height === "322px");
+    assert.deepEqual(navigated, [], "not before the viewer has used the panel");
+
+    await settled(() => iframe.dispatchEvent(new Event("focus")));
     port.postMessage({ to: { object: "deals", view: "Pipeline" }, type: "navigate" });
     port.postMessage({ object: "people", recordId: "7", type: "openRecord" });
-    await settledUntil(() => iframe.style.height === "322px" && navigated.length === 2);
+    await settledUntil(() => navigated.length === 2);
     assert.deepEqual(navigated, [
       `/${WORKSPACE}/objects/deals?view=Pipeline`,
       `/${WORKSPACE}/objects/people/7`,
@@ -156,8 +162,9 @@ describe("a frame panel", () => {
     assert.equal(inbox.length, 1);
   });
 
-  test("stops answering once the frame navigates itself away", async (t) => {
-    const { iframe } = await mountPanel(t, COMPANY);
+  test("stops the frame, and says so, once it navigates itself away", async (t) => {
+    t.mock.method(console, "warn", () => {});
+    const { container, iframe } = await mountPanel(t, COMPANY);
     const { inbox, port } = await connect(iframe);
     t.after(() => port.close());
     await settledUntil(() => inbox.length > 0);
@@ -166,6 +173,8 @@ describe("a frame panel", () => {
     port.postMessage({ height: 500, type: "resize" });
     await settled();
     assert.notEqual(iframe.style.height, "500px");
+    assert.equal(container.querySelector("iframe"), null);
+    assert.match(container.textContent ?? "", /Pipeline stopped: it tried to load another page/u);
   });
 });
 

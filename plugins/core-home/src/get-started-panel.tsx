@@ -64,7 +64,8 @@ const SetupSteps = () => {
     retry: false,
   });
   const pluginsOn = (plugins.data?.plugins ?? []).some(
-    (plugin) => plugin.tier !== "core" && plugin.state !== "disabled",
+    (plugin) =>
+      plugin.origin === "bundled" && plugin.tier !== "core" && plugin.state !== "disabled",
   );
   return (
     <StepCards

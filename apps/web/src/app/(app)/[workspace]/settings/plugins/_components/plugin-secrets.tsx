@@ -1,14 +1,14 @@
 "use client";
 
-import { useState } from "react";
 import { CircleCheckIcon, ServerIcon } from "lucide-react";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
-import { Input } from "@repo/ui/components/input";
 import { toast } from "@repo/ui/components/sonner";
+import { useAppForm } from "@repo/ui/lib/form";
+import { z } from "zod";
 
-import type { PluginInfo, PluginSecretInfo } from "@repo/contract/plugin/plugin-schema";
+import type { BundledPluginInfo, PluginSecretInfo } from "@repo/contract/plugin/plugin-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 
 import { useSetPluginSecrets } from "./plugin-mutations";
@@ -34,28 +34,47 @@ const SecretBadge = ({ secret }: { secret: PluginSecretInfo }) => {
   return <Badge variant="secondary">Not set</Badge>;
 };
 
+const secretValueInput = z.object({ value: z.string().trim().min(1, "Paste the key first") });
+
 /** Changes one secret: replace or remove it. Admins only. */
-const SecretForm = ({ plugin, secret }: { plugin: PluginInfo; secret: PluginSecretInfo }) => {
+const SecretForm = ({
+  plugin,
+  secret,
+}: {
+  plugin: BundledPluginInfo;
+  secret: PluginSecretInfo;
+}) => {
   const workspace = useWorkspaceSlug();
   const update = useSetPluginSecrets();
-  const [value, setValue] = useState("");
 
   const change = (next: string | null) => ({
     pluginId: plugin.id,
     secrets: { [secret.key]: next },
     workspace,
   });
-  const saved = (done: string) => () => {
-    setValue("");
-    toast.success(done);
-  };
+
+  const form = useAppForm({
+    defaultValues: { value: "" },
+    onSubmit: async ({ formApi, value }) => {
+      try {
+        await update.mutateAsync(change(value.value.trim()));
+        formApi.reset();
+        toast.success(`${secret.label} saved`);
+      } catch {
+        // Refused: the mutation's toast says why, and the key stays to try again.
+      }
+    },
+    validators: { onSubmit: secretValueInput },
+  });
 
   const confirmClear = () => {
     alertDialog.open(`Remove the ${secret.label}?`, {
       action: {
         label: "Remove",
         onClick: async () => {
-          await update.mutateAsync(change(null), { onSuccess: saved(`${secret.label} removed`) });
+          await update.mutateAsync(change(null), {
+            onSuccess: () => toast.success(`${secret.label} removed`),
+          });
         },
         variant: "destructive",
       },
@@ -67,32 +86,28 @@ const SecretForm = ({ plugin, secret }: { plugin: PluginInfo; secret: PluginSecr
 
   return (
     <form
-      className="flex flex-wrap items-center gap-2"
+      className="flex flex-wrap items-start gap-2"
       onSubmit={(event) => {
         event.preventDefault();
-        if (value.trim().length > 0) {
-          update.mutate(change(value.trim()), { onSuccess: saved(`${secret.label} saved`) });
-        }
+        void form.handleSubmit();
       }}
     >
-      <Input
-        type="password"
-        aria-label={secret.label}
-        autoComplete="off"
-        spellCheck={false}
-        placeholder={secret.isSet ? "Enter a new value to replace it" : "Paste the key"}
-        className="w-full sm:w-96"
-        value={value}
-        onChange={(event) => setValue(event.target.value)}
-      />
-      <Button
-        type="submit"
-        size="sm"
-        disabled={value.trim().length === 0}
-        loading={update.isPending}
-      >
-        {secret.isSet ? "Replace" : "Save"}
-      </Button>
+      <form.AppField name="value">
+        {(field) => (
+          <field.TextField
+            label={secret.label}
+            labelClassName="sr-only"
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={secret.isSet ? "Enter a new value to replace it" : "Paste the key"}
+            className="w-full sm:w-96"
+          />
+        )}
+      </form.AppField>
+      <form.AppForm>
+        <form.SubmitButton size="sm">{secret.isSet ? "Replace" : "Save"}</form.SubmitButton>
+      </form.AppForm>
       {secret.isSet ? (
         <Button
           type="button"
@@ -114,7 +129,7 @@ const SecretRow = ({
   readOnly,
   secret,
 }: {
-  plugin: PluginInfo;
+  plugin: BundledPluginInfo;
   readOnly: boolean;
   secret: PluginSecretInfo;
 }) => (
@@ -134,7 +149,13 @@ const SecretRow = ({
  * The plugin's secrets: write-only. The page only ever learns whether one is set (by the
  * workspace, or by the deployment's environment), never the value. Members only see that.
  */
-export const PluginSecrets = ({ plugin, readOnly }: { plugin: PluginInfo; readOnly: boolean }) => (
+export const PluginSecrets = ({
+  plugin,
+  readOnly,
+}: {
+  plugin: BundledPluginInfo;
+  readOnly: boolean;
+}) => (
   <ul className="flex flex-col divide-y">
     {plugin.secrets.map((secret) => (
       <SecretRow key={secret.key} plugin={plugin} readOnly={readOnly} secret={secret} />

@@ -21,8 +21,11 @@ const PANEL_LABELS = {
   "shell.sidebar": "Sidebar section",
 } as const satisfies Record<SlotId, string>;
 
+/** What a panel in `slot` is, as a plugin's page names it. */
+export const panelLabel = (slot: SlotId): string => PANEL_LABELS[slot];
+
 export const contributionLabel = (contribution: PluginContributionInfo): string =>
-  contribution.kind === "panels" ? PANEL_LABELS[contribution.slot] : KIND_LABELS[contribution.kind];
+  contribution.kind === "panels" ? panelLabel(contribution.slot) : KIND_LABELS[contribution.kind];
 
 /** The noun a contribution counts as on a plugin's card: every section is a "section". */
 const nounOf = (contribution: PluginContributionInfo): string => {
@@ -32,14 +35,16 @@ const nounOf = (contribution: PluginContributionInfo): string => {
   return KIND_LABELS[contribution.kind].toLowerCase();
 };
 
+/** A noun per thing a plugin adds: a workspace plugin adds only sections. */
+const nounsOf = (plugin: PluginInfo): string[] =>
+  plugin.origin === "workspace"
+    ? plugin.panels.map(() => "section")
+    : [...plugin.actions.map(() => "action"), ...plugin.contributions.map(nounOf)];
+
 /** "Adds 1 action, 2 views, 3 sections": what a plugin adds, counted; null when nothing. */
 export const addsLine = (plugin: PluginInfo): string | null => {
   const counts = new Map<string, number>();
-  if (plugin.actions.length > 0) {
-    counts.set("action", plugin.actions.length);
-  }
-  for (const contribution of plugin.contributions) {
-    const noun = nounOf(contribution);
+  for (const noun of nounsOf(plugin)) {
     counts.set(noun, (counts.get(noun) ?? 0) + 1);
   }
   if (counts.size === 0) {

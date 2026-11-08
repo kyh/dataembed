@@ -31,6 +31,13 @@ const MAX_ERROR_MESSAGE = 2000;
 export interface FrameBridgeOptions {
   /** The procedures the panel declares it calls (its body's `calls`). */
   calls: readonly string[];
+  /** Asks the viewer before a write that may overwrite what's stored: true once they agree. */
+  confirm: (call: string) => Promise<boolean>;
+  /**
+   * Whether the viewer has used the panel yet. Until then the frame may not take them elsewhere:
+   * a page that moves on its own, as it opens, is the frame's doing, not theirs.
+   */
+  interacted: () => boolean;
   navigate: (to: FrameNavigateTarget) => void;
   openRecord: (object: string, recordId: string) => void;
   queryClient: QueryClient;
@@ -55,10 +62,22 @@ const refused = (id: number, code: string, message: string): HostMessage => ({
   type: "result",
 });
 
+/** The viewer's answer to a write that asks first; `busy` while they're asked about another. */
+type Consent = "busy" | "no" | "yes";
+
+const CONSENT_REFUSALS = {
+  busy: {
+    code: "TOO_MANY_REQUESTS",
+    message: "The viewer is being asked about another write: wait for it",
+  },
+  no: { code: "FORBIDDEN", message: "The viewer declined" },
+} as const satisfies Record<Exclude<Consent, "yes">, { code: string; message: string }>;
+
 /** What the frame's call answers: the procedure's output, or why it was refused. */
 const answerOf = async (
   { id, input, path: name }: CallMessage,
   { calls, queryClient, workspace }: FrameBridgeOptions,
+  askFirst: (call: string) => Promise<Consent>,
 ): Promise<HostMessage> => {
   const verdict = frameCallAllowed(name, calls, accessAt);
   if (!verdict.allowed) {
@@ -67,6 +86,11 @@ const answerOf = async (
   const fields = jsonObjectSchema.safeParse(input ?? {});
   if (!fields.success) {
     return refused(id, "BAD_REQUEST", "A call's input is an object");
+  }
+  const consent = verdict.destructive ? await askFirst(name) : "yes";
+  if (consent !== "yes") {
+    const { code, message } = CONSENT_REFUSALS[consent];
+    return refused(id, code, message);
   }
   const variables: JsonObject = { ...fields.data, workspace };
   const utils = procedureUtilsAt(verdict.path);
@@ -105,9 +129,22 @@ export const openFrameBridge = (port: MessagePort, options: FrameBridgeOptions):
   let open = true;
   let inFlight = 0;
   let invalidating = false;
+  let asking = false;
   const post = (message: HostMessage) => {
     if (open) {
       port.postMessage(message);
+    }
+  };
+  // One question at a time: a frame can't stack dialogs over the page.
+  const askFirst = async (name: string): Promise<Consent> => {
+    if (asking) {
+      return "busy";
+    }
+    asking = true;
+    try {
+      return (await options.confirm(name)) ? "yes" : "no";
+    } finally {
+      asking = false;
     }
   };
   const call = async (message: CallMessage) => {
@@ -117,7 +154,7 @@ export const openFrameBridge = (port: MessagePort, options: FrameBridgeOptions):
     }
     inFlight += 1;
     try {
-      post(await answerOf(message, options));
+      post(await answerOf(message, options, askFirst));
     } finally {
       inFlight -= 1;
     }
@@ -138,11 +175,15 @@ export const openFrameBridge = (port: MessagePort, options: FrameBridgeOptions):
         return;
       }
       case "navigate": {
-        options.navigate(message.to);
+        if (options.interacted()) {
+          options.navigate(message.to);
+        }
         return;
       }
       case "openRecord": {
-        options.openRecord(message.object, message.recordId);
+        if (options.interacted()) {
+          options.openRecord(message.object, message.recordId);
+        }
         return;
       }
       case "toast": {
@@ -206,13 +247,14 @@ export interface FrameConnection {
 /**
  * A frame panel's connection, across its iframe's loads. The first load is the document the host
  * wrote, and it gets the port; any later one is the frame having navigated itself, which closes
- * the bridge for good: that document isn't the one the host vouched for. Messages on the window
- * are never read, so the port is the only way in.
+ * the bridge for good and tells the panel (`navigatedAway`): that document isn't the one the host
+ * vouched for. Messages on the window are never read, so the port is the only way in.
  */
 export const frameConnection = (
   options: FrameBridgeOptions,
   /** The panel's context (and the viewer's theme) as of connecting, the frame's first message. */
   contextNow: () => FrameContextMessage,
+  navigatedAway: () => void,
 ): FrameConnection => {
   let state:
     | { status: "waiting" }
@@ -228,7 +270,11 @@ export const frameConnection = (
     close,
     loaded: (frame) => {
       if (state.status !== "waiting" || frame === null) {
+        const wasOpen = state.status === "open";
         close();
+        if (wasOpen) {
+          navigatedAway();
+        }
         return;
       }
       const channel = new MessageChannel();

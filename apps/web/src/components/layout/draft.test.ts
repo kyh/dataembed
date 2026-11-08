@@ -13,7 +13,7 @@ const section = (id: string, title: string, order: number): LayoutContributionIn
   icon: "list",
   id,
   optionsSchema: null,
-  plugin: { id: "core-home", name: "Home", tier: "core" },
+  plugin: { id: "core-home", name: "Home", origin: "bundled", tier: "core" },
   rank: 3,
   state: "available",
   title,

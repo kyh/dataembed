@@ -43,7 +43,7 @@ import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { View, ViewConfig } from "@repo/contract/crm/view-schema";
 import { TABLE_VIEW_TYPE } from "@repo/contract/crm/view-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { PluginInfo } from "@repo/contract/plugin/plugin-schema";
+import type { BundledPluginInfo } from "@repo/contract/plugin/plugin-schema";
 import { whenFactsOf, whenHolds } from "@repo/contract/plugin/when";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
@@ -70,7 +70,7 @@ interface ViewSwitcherProps {
   onRenamingChange: (viewId: string | null) => void;
   onSelect: (viewId: string) => void;
   /** The workspace's plugins (empty until read): a view type whose plugin is off isn't offered. */
-  plugins: readonly PluginInfo[];
+  plugins: readonly BundledPluginInfo[];
   /**
    * The view whose name is being edited. Held by the records page, above the view that remounts,
    * so a new view opens with its name ready to type.

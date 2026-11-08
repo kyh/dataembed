@@ -16,7 +16,12 @@ import { Icon } from "@repo/ui/components/icon";
 import { SortableItem, SortableItemHandle } from "@repo/ui/components/sortable";
 import { cn } from "cn";
 
-import type { LayoutDoc, LayoutOp, ResolvedSection } from "@repo/contract/layout/layout-schema";
+import type {
+  LayoutContributionInfo,
+  LayoutDoc,
+  LayoutOp,
+  ResolvedSection,
+} from "@repo/contract/layout/layout-schema";
 import type { SlotId } from "@repo/contract/plugin/slots";
 import { slotsOf, SLOTS } from "@repo/contract/plugin/slots";
 import { useMayCall } from "@repo/plugin-sdk/app";
@@ -68,6 +73,20 @@ interface SectionFrameProps {
 }
 
 /**
+ * Whether a section has options to configure: a schema of them, or a form its plugin draws. A
+ * workspace plugin's has none: what it shows changes with the plugin itself.
+ */
+export const isConfigurable = (contribution: LayoutContributionInfo | undefined) => {
+  if (contribution === undefined || contribution.plugin.origin === "workspace") {
+    return false;
+  }
+  return (
+    contribution.optionsSchema !== null ||
+    (appRegistry.panel(contribution.id)?.OptionsForm ?? null) !== null
+  );
+};
+
+/**
  * A section in edit mode: a drag handle, its title and badges (Hidden · Plugin off · Doesn't
  * apply here · Set by Everyone/You), and a menu with every move the drag can make plus Hide or
  * Show, Configure… and Reset this section, and for owners and admins Save or Reset it for
@@ -88,9 +107,7 @@ export const SectionFrame = ({ children, index, section, siblings, slot }: Secti
   const destinations = slotsOf(layout.surface)
     .filter(isPageSlot)
     .filter((other) => other !== slot);
-  const panel = appRegistry.panel(section.id);
-  const configurable =
-    (contribution?.optionsSchema ?? null) !== null || (panel?.OptionsForm ?? null) !== null;
+  const configurable = isConfigurable(contribution);
   const hidden = section.hiddenBy !== null;
   const mine = layerNames(layout.layers.me.doc, section.id);
   const everyones = layerNames(layout.layers.everyone.doc, section.id);
