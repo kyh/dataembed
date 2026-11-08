@@ -155,10 +155,12 @@ CONFLICT). It covers record, layer and view updates and a view's delete; record 
 deletes are final, and so are an import's inserts: `records.import` writes a batch (≤500 rows,
 matched by the key or one attribute; a row matching several records fails) all or none, logs each
 record it updated as a `record_updated` (the `activityIds` it returns, undoable) and one
-`records_imported` entry of counts. A page offers it with `useUndo()`'s toast
-(`components/activity/use-undo.ts`), never a hand-rolled inverse write. A plain click on a link to
-a record (`RecordPeekLink`: `RecordLink`, the grid's open column) peeks at it in a sheet over the
-page (`record-peek.tsx`, a stack of ≤10); ⌘, Ctrl, Shift or middle click opens its page.
+`records_imported` entry of counts. A workspace plugin's delete logs nothing and is final: undo
+refuses a change to it made before (`pluginDeletedSince`, checked again inside the undo's
+transaction). A page offers undo with `useUndo()`'s toast (`components/activity/use-undo.ts`),
+never a hand-rolled inverse write. A plain click on a link to a record (`RecordPeekLink`:
+`RecordLink`, the grid's open column) peeks at it in a sheet over the page (`record-peek.tsx`, a
+stack of ≤10); ⌘, Ctrl, Shift or middle click opens its page.
 
 Counts and totals are the source's: `records.aggregate` groups and measures in one read-only
 statement (`postgres/compile-aggregate.ts`), and every chart or stat reads it (the chart view, the

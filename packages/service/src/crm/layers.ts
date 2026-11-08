@@ -360,14 +360,13 @@ export const writeLayers = (
   edit: (layers: Layers) => Layers,
 ) => db.transaction((tx) => writeLayersIn(tx, workspace, target, writes, edit));
 
-type LayerChangeEntry = Extract<ConfigActivityBody, { kind: "layer_updated" }>;
+export type LayerChangeEntry = Extract<ConfigActivityBody, { kind: "layer_updated" }>;
 
 /**
  * Undoes a `layer_updated` entry inside `tx`: each path it changed goes back to its entry before,
  * unless the path changed again since (`undoPatch`). A Just-me entry is undone in the acted-for
  * person's own layer (whose owner the caller checked them to be). CONFLICT when every path
- * changed since: there is nothing left to undo. Logs the undo as an entry reverting `entryId`;
- * its ids.
+ * changed since: there is nothing left to undo. Logs the undo as an entry reverting `entryId`.
  */
 export const undoLayerChange = async (
   tx: DbExecutor,
@@ -386,7 +385,7 @@ export const undoLayerChange = async (
   if (written.activityIds.length === 0) {
     throw conflict("It changed again since, so there is nothing left to undo.");
   }
-  return written.activityIds;
+  return written;
 };
 
 /** A view's layers, everyone's and every person's, as a delete keeps them for its undo. */

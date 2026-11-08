@@ -31,8 +31,8 @@ import { z } from "zod";
 
 import { badRequest, conflict, notFound } from "../crm/errors";
 import type { DbExecutor } from "../crm/db-executor";
-import type { PluginLayers } from "../crm/layers";
-import { deletePluginLayers, readPluginLayers, writeLayers } from "../crm/layers";
+import type { LayerChangeEntry, PluginLayers } from "../crm/layers";
+import { deletePluginLayers, readPluginLayers, undoLayerChange, writeLayers } from "../crm/layers";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 
 /** The one path of a plugin's layer. */
@@ -211,6 +211,19 @@ const workableJson = (manifest: WorkspacePluginManifest) => {
   return jsonObjectSchema.parse(manifest);
 };
 
+/**
+ * Refuses a stored manifest that no longer works (BAD_REQUEST, as `workableJson`): the procedures
+ * a panel may call can change after it was written.
+ */
+const assertStillWorkable = (pluginId: string, value: JsonValue) => {
+  const manifest = storedManifestOf(pluginId, value);
+  const diagnostics =
+    manifest === null ? [] : workspacePluginDiagnostics(manifest.panels, accessAt);
+  if (manifest === null || diagnostics.length > 0) {
+    throw unworkable(manifest?.name ?? pluginId, diagnostics);
+  }
+};
+
 const shown = (layers: Layers) => resolveFields(layers).fields[MANIFEST];
 
 /** The plugin as the caller sees it after a write; NOT_FOUND once a delete took it meanwhile. */
@@ -284,12 +297,7 @@ export const saveWorkspacePluginForEveryone = async (
           ? missing(pluginId)
           : badRequest(`You have no version of your own of ${pluginId} to save for everyone.`);
       }
-      const manifest = storedManifestOf(pluginId, mine.value);
-      const diagnostics =
-        manifest === null ? [] : workspacePluginDiagnostics(manifest.panels, accessAt);
-      if (manifest === null || diagnostics.length > 0) {
-        throw unworkable(manifest?.name ?? pluginId, diagnostics);
-      }
+      assertStillWorkable(pluginId, mine.value);
       return promote(layers, [MANIFEST]);
     },
   );
@@ -315,8 +323,26 @@ export const resetWorkspacePlugin = async (
 };
 
 /**
- * Deletes a plugin the caller sees for everyone, every member's own version included. Not logged:
- * no undo brings it back.
+ * Undoes a change to a workspace plugin inside `tx` (`undoLayerChange`), checking a manifest it
+ * brings back as `saveWorkspacePluginForEveryone` does. Whether the plugin is still there is the
+ * activity log's to check (a delete logs nothing).
+ */
+export const undoWorkspacePluginChange = async (
+  tx: DbExecutor,
+  workspace: WorkspaceContext,
+  { change, entryId, pluginId }: { change: LayerChangeEntry; entryId: string; pluginId: string },
+) => {
+  const written = await undoLayerChange(tx, workspace, entryId, change);
+  const restored = written.deltas[change.audience]?.after[MANIFEST];
+  if (restored !== undefined) {
+    assertStillWorkable(pluginId, restored.value);
+  }
+  return written.activityIds;
+};
+
+/**
+ * Deletes a plugin the caller sees for everyone, every member's own version included. Not logged,
+ * and final: undo refuses every change made to it before (`../crm/activity`).
  */
 export const deleteWorkspacePlugin = async (
   workspace: WorkspaceContext,

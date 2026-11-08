@@ -5,7 +5,8 @@
  *
  * Undo is an exhaustive switch over the kinds (`planOf`, `undoConfig`): a record edit writes its
  * values before back, guarded by the values it wrote (`revertRecordUpdates`); a layer change puts
- * back each path not changed since (`undoLayerChange`); a view's rename, move or delete is reverted
+ * back each path not changed since (`undoLayerChange`), a workspace plugin's only while the plugin
+ * wasn't deleted since (`pluginDeletedSince`); a view's rename, move or delete is reverted
  * (`undoViewChange`). Creates, deletes of records, notes and schema changes aren't undone. Each
  * entry is undone at most once (its undo names it, under a unique index), and undoing an undo
  * redoes the change, but for a view brought back: its undo logs `view_created`, deleted again by
@@ -30,10 +31,12 @@ import {
 import type { LayerFields } from "@repo/contract/layer/layer-schema";
 import { canonicalJson } from "@repo/contract/layer/layers";
 import { manifestSummaryOf } from "@repo/contract/plugin/workspace-plugin-schema";
-import { and, desc, eq, inArray, lt, not, or, sql } from "@repo/db";
+import { and, desc, eq, inArray, lt, lte, not, notExists, or, sql } from "@repo/db";
 import type { SQL } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { activity, crmObject, view } from "@repo/db/drizzle-schema";
+import { activity, crmObject, layer, view } from "@repo/db/drizzle-schema";
+
+import { undoWorkspacePluginChange } from "../plugins/workspace-plugins";
 
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { hasScope, scopeRefusal } from "../workspace/workspace-context";
@@ -173,6 +176,58 @@ const viewNamesOf = async (organizationId: string, ids: readonly string[]) => {
   return new Map(rows.map((row) => [row.id, row.name]));
 };
 
+/** Whether an entry changes a workspace plugin. */
+const changesPlugin = (body: ActivityBody) =>
+  body.kind === "layer_updated" && body.target.kind === "plugin";
+
+/**
+ * Which of `ids` change a workspace plugin deleted since: the layer each changed is gone, or was
+ * made after it (by a plugin made again with its id). A delete logs nothing: this is what keeps it
+ * final.
+ */
+const pluginDeletedSince = async (
+  executor: DbExecutor,
+  organizationId: string,
+  ids: readonly string[],
+): Promise<ReadonlySet<string>> => {
+  if (ids.length === 0) {
+    return new Set();
+  }
+  const changedLayer = executor
+    .select({ id: layer.id })
+    .from(layer)
+    .where(
+      and(
+        eq(layer.organizationId, activity.organizationId),
+        eq(layer.target, "plugin"),
+        sql`${layer.pluginId} = ${activity.payload}->'target'->>'pluginId'`,
+        sql`${layer.userId} is not distinct from (case when ${activity.payload}->>'audience' = 'me' then ${activity.userId} end)`,
+        lte(layer.createdAt, activity.createdAt),
+      ),
+    );
+  const rows = await executor
+    .select({ id: activity.id })
+    .from(activity)
+    .where(
+      and(
+        eq(activity.organizationId, organizationId),
+        inArray(activity.id, [...ids]),
+        eq(activity.kind, "layer_updated"),
+        sql`${activity.payload}->'target'->>'kind' = 'plugin'`,
+        notExists(changedLayer),
+      ),
+    );
+  return new Set(rows.map((row) => row.id));
+};
+
+/** The entries among `rows` that change a workspace plugin deleted since. */
+const pluginDeletedAmong = (organizationId: string, rows: readonly ParsedRow[]) =>
+  pluginDeletedSince(
+    db,
+    organizationId,
+    rows.flatMap(({ body, row }) => (changesPlugin(body) ? [row.id] : [])),
+  );
+
 /** How `undo` refuses an entry, by why: its kind, what it is now, or who is asking. */
 const REFUSAL_ERRORS = {
   BAD_REQUEST: badRequest,
@@ -195,6 +250,10 @@ const refused = (reason: string): Refusal => ({ code: "BAD_REQUEST", reason });
 const CLEARED = refused(
   `Its values were cleared after ${ACTIVITY_VALUES_KEPT_DAYS} days, so it can't be undone.`,
 );
+const PLUGIN_DELETED: Refusal = {
+  code: "CONFLICT",
+  reason: "Its plugin was deleted since, and a delete is final.",
+};
 
 /** Why an entry of its kind can't be undone; null when its kind can be. */
 const kindRefusal = (body: ActivityBody): Refusal | null => {
@@ -272,16 +331,25 @@ const permissionRefusal = (
   };
 };
 
+/** What an entry is now: who undid it, and whether the plugin it changed was deleted since. */
+interface EntryNow {
+  pluginDeleted: boolean;
+  revertedBy: RevertedBy | undefined;
+}
+
 /** Why `workspace` can't undo an entry now; null when it can. */
 const refusalOf = (
   workspace: WorkspaceContext,
   entry: ParsedRow,
-  revertedBy: RevertedBy | undefined,
+  { pluginDeleted, revertedBy }: EntryNow,
 ): Refusal | null => {
   if (revertedBy) {
     return { code: "CONFLICT", reason: `${revertedBy.actorName} undid it already.` };
   }
-  return kindRefusal(entry.body) ?? permissionRefusal(workspace, entry);
+  return (
+    kindRefusal(entry.body) ??
+    (pluginDeleted ? PLUGIN_DELETED : permissionRefusal(workspace, entry))
+  );
 };
 
 const undoStateOf = (refusal: Refusal | null): UndoState =>
@@ -308,9 +376,7 @@ const bodyFor = (workspace: WorkspaceContext, body: ActivityBody): ActivityBody 
     case "view_deleted": {
       return {
         ...body,
-        layers: body.layers.filter(
-          (layer) => layer.userId === null || layer.userId === workspace.userId,
-        ),
+        layers: body.layers.filter(({ userId }) => userId === null || userId === workspace.userId),
       };
     }
     case "layer_updated": {
@@ -334,12 +400,13 @@ const toEntries = async (
   rows: readonly ParsedRow[],
 ): Promise<ActivityEntry[]> => {
   const viewIds = rows.flatMap(({ body }) => viewIdOf(body) ?? []);
-  const [reverts, viewNames] = await Promise.all([
+  const [reverts, viewNames, pluginDeleted] = await Promise.all([
     revertsOf(
       workspace,
       rows.map(({ row }) => row.id),
     ),
     viewNamesOf(workspace.organizationId, viewIds),
+    pluginDeletedAmong(workspace.organizationId, rows),
   ]);
   return rows.map((entry) => {
     const { body, objectLabel, row } = entry;
@@ -356,7 +423,9 @@ const toEntries = async (
       recordId: row.recordId,
       revertedBy: revertedBy ?? null,
       revertsId: row.revertsId,
-      undo: undoStateOf(refusalOf(workspace, entry, revertedBy)),
+      undo: undoStateOf(
+        refusalOf(workspace, entry, { pluginDeleted: pluginDeleted.has(row.id), revertedBy }),
+      ),
       viewName: viewId === null ? null : (viewNames.get(viewId) ?? null),
     };
   });
@@ -495,10 +564,28 @@ const undoRecordEdits = async (
 };
 
 /** Undoes one config entry inside `tx`, by kind; its undo's entry ids. */
-const undoConfig = (tx: DbExecutor, workspace: WorkspaceContext, { body, row }: ConfigEntry) => {
+const undoConfig = async (
+  tx: DbExecutor,
+  workspace: WorkspaceContext,
+  { body, row }: ConfigEntry,
+): Promise<string[]> => {
   switch (body.kind) {
     case "layer_updated": {
-      return undoLayerChange(tx, workspace, row.id, body);
+      if (body.target.kind !== "plugin") {
+        const written = await undoLayerChange(tx, workspace, row.id, body);
+        return written.activityIds;
+      }
+      const activityIds = await undoWorkspacePluginChange(tx, workspace, {
+        change: body,
+        entryId: row.id,
+        pluginId: body.target.pluginId,
+      });
+      // Again with its layer locked: a delete that committed meanwhile would come back otherwise.
+      const deleted = await pluginDeletedSince(tx, workspace.organizationId, [row.id]);
+      if (deleted.size > 0) {
+        throw conflict(`Can't undo ${row.id}: ${PLUGIN_DELETED.reason}`);
+      }
+      return activityIds;
     }
     case "view_updated":
     case "view_deleted": {
@@ -567,9 +654,15 @@ export const undoActivity = async (
   if (missing !== undefined) {
     throw notFound(`No activity entry ${missing} in this workspace.`);
   }
-  const reverts = await revertsOf(workspace, ids);
+  const [reverts, pluginDeleted] = await Promise.all([
+    revertsOf(workspace, ids),
+    pluginDeletedAmong(workspace.organizationId, rows),
+  ]);
   for (const entry of rows) {
-    const refusal = refusalOf(workspace, entry, reverts.get(entry.row.id));
+    const refusal = refusalOf(workspace, entry, {
+      pluginDeleted: pluginDeleted.has(entry.row.id),
+      revertedBy: reverts.get(entry.row.id),
+    });
     if (refusal !== null) {
       throw REFUSAL_ERRORS[refusal.code](`Can't undo ${entry.row.id}: ${refusal.reason}`);
     }

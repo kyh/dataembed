@@ -5,6 +5,9 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import type { workspacePluginManifestSchema } from "@repo/contract/plugin/workspace-plugin-schema";
+import { and, eq, isNull } from "@repo/db";
+import { db } from "@repo/db/drizzle-client";
+import { layer } from "@repo/db/drizzle-schema";
 import type { z } from "zod";
 
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -185,6 +188,97 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
     );
     await owner().activity.undo({ ...ws(), activityIds });
     assert.equal(await titleFor(owner()), "Board");
+  });
+
+  test("undo brings back no manifest that can't work now", async () => {
+    await owner().plugins.create({ ...ws(), manifest: manifestOf("Stale", "ws-stale") });
+    const stale = {
+      ...manifestOf("Stale", "ws-stale"),
+      panels: [
+        {
+          body: { calls: ["views.create"], html: "<p>Hi</p>", kind: "frame" },
+          icon: "layers",
+          id: "board",
+          slot: "home.main",
+          title: "Stale",
+        },
+      ],
+    };
+    // What a manifest written before its call was withdrawn from panels looks like stored.
+    await db
+      .update(layer)
+      .set({ fields: { manifest: { value: stale } } })
+      .where(
+        and(
+          eq(layer.organizationId, fixture.organizationId),
+          eq(layer.pluginId, "ws-stale"),
+          eq(layer.userId, fixture.userId),
+        ),
+      );
+    const { activityIds } = await owner().plugins.update({
+      ...ws(),
+      manifest: manifestOf("Fresh", "ws-stale"),
+    });
+    await assert.rejects(
+      owner().activity.undo({ ...ws(), activityIds }),
+      hasCode("BAD_REQUEST", /views\.create is for owners and admins/u),
+    );
+    assert.equal(await titleFor(owner(), "ws-stale"), "Fresh");
+    await owner().plugins.delete({ ...ws(), pluginId: "ws-stale" });
+  });
+
+  test("a delete is final: undo brings back no change made before it", async () => {
+    const created = await owner().plugins.create({
+      ...ws(),
+      manifest: manifestOf("Two", "ws-two"),
+    });
+    const saved = await owner().plugins.saveForEveryone({ ...ws(), pluginId: "ws-two" });
+    assert.equal(saved.activityIds.length, 2);
+    const mine = await member().plugins.update({
+      ...ws(),
+      manifest: manifestOf("Mia's", "ws-two"),
+    });
+    await owner().plugins.delete({ ...ws(), pluginId: "ws-two" });
+
+    const deleted = /Its plugin was deleted since/u;
+    await assert.rejects(
+      owner().activity.undo({ ...ws(), activityIds: saved.activityIds }),
+      hasCode("CONFLICT", deleted),
+    );
+    await assert.rejects(
+      member().activity.undo({ ...ws(), activityIds: mine.activityIds }),
+      hasCode("CONFLICT", deleted),
+    );
+    const { entries } = await owner().activity.list({ ...ws(), kinds: ["layer_updated"] });
+    const madeBefore = new Set([...created.activityIds, ...saved.activityIds]);
+    assert.deepEqual(
+      entries.filter((entry) => madeBefore.has(entry.id)).map((entry) => entry.undo),
+      [...madeBefore].map(() => ({
+        reason: "Its plugin was deleted since, and a delete is final.",
+        undoable: false,
+      })),
+    );
+
+    await owner().plugins.create({ ...ws(), manifest: manifestOf("Again", "ws-two") });
+    await assert.rejects(
+      owner().activity.undo({ ...ws(), activityIds: saved.activityIds }),
+      hasCode("CONFLICT", deleted),
+      "a plugin made again by its id is another plugin",
+    );
+    assert.equal(await titleFor(owner(), "ws-two"), "Again");
+    assert.deepEqual(await workspaceIdsFor(member()), ["ws-pipeline"]);
+    const everyones = await db
+      .select({ id: layer.id })
+      .from(layer)
+      .where(
+        and(
+          eq(layer.organizationId, fixture.organizationId),
+          eq(layer.pluginId, "ws-two"),
+          isNull(layer.userId),
+        ),
+      );
+    assert.deepEqual(everyones, [], "a refused undo leaves no layer behind");
+    await owner().plugins.delete({ ...ws(), pluginId: "ws-two" });
   });
 
   test("a delete takes every member's version with it", async () => {
