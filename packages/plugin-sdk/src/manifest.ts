@@ -9,7 +9,7 @@
  */
 import { z } from "zod";
 
-import type { IconName } from "@repo/contract/icon";
+import type { PluginIdentity } from "@repo/contract/plugin/manifest-schema";
 import type { PluginCategory } from "@repo/contract/plugin/plugin-schema";
 import type { ContributionKind, PluginTier } from "@repo/contract/plugin/type-id";
 import { CONTRIBUTION_KINDS, localIdSchema, pluginIdSchema } from "@repo/contract/plugin/type-id";
@@ -47,14 +47,9 @@ export interface PluginManifest<
   S extends z.ZodObject = z.ZodObject,
   C extends Contributes = Contributes,
   K extends Secrets = Secrets,
-> {
+> extends PluginIdentity {
   category: PluginCategory;
   contributes: C;
-  description: string;
-  icon: IconName;
-  /** Kebab-case, unique. Namespaces the plugin's contributions, actions, kv and settings. */
-  id: string;
-  name: string;
   /** Reports needs_configuration while the deployment's agent isn't available. */
   requiresAi?: boolean;
   /** Needs at least one of these secrets (stored or env fallback); names only declared ones (typed). */
@@ -117,8 +112,8 @@ export const definePluginManifest = <
         fail("duplicate_id", `${kind} declares "${id}" twice`);
       }
       seen.add(id);
-      if (when?.attributeTypes?.length === 0) {
-        fail("invalid_manifest", `${kind} "${id}" has an empty when.attributeTypes`);
+      if (when?.attributeTypes?.length === 0 || when?.objects?.length === 0) {
+        fail("invalid_manifest", `${kind} "${id}" has an empty when condition`);
       }
     }
     Object.freeze(declarations);

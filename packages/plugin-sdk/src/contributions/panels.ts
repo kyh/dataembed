@@ -9,23 +9,21 @@ import type { z } from "zod";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { RecordSlotId, SlotId } from "@repo/contract/plugin/slots";
-import type { ContributionWhen } from "@repo/contract/plugin/when";
+import type { PanelDeclaration } from "@repo/contract/plugin/manifest-schema";
+import type { SlotId } from "@repo/contract/plugin/slots";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
 
-import type { ComponentBinding, ContributionBase } from "./base";
+import type { ComponentBinding } from "./base";
 
-interface PanelBase<O extends z.ZodObject> extends ContributionBase {
-  /** Placed by default at this order. Omitted: offered in "Add section", not placed (sorts at 100). */
-  default?: { order: number };
+/**
+ * A panel: its declaration, shared with workspace plugins' (`when` exists only on record-slot
+ * panels: a type error, not a load error), and its options. Unplaced (no `default`), it sorts at
+ * 100.
+ */
+export type PanelContribution<O extends z.ZodObject = z.ZodObject> = PanelDeclaration & {
   /** Must parse {} (a section is placed without options) and convert to JSON Schema. */
   options?: O;
-}
-
-/** A panel; `when` exists only on record-slot panels (no object elsewhere): a type error, not a load error. */
-export type PanelContribution<O extends z.ZodObject = z.ZodObject> =
-  | (PanelBase<O> & { slot: RecordSlotId; when?: ContributionWhen })
-  | (PanelBase<O> & { slot: Exclude<SlotId, RecordSlotId>; when?: never });
+};
 
 export interface RecordSlotContext {
   attributes: readonly Attribute[];

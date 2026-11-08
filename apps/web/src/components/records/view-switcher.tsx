@@ -185,7 +185,7 @@ export const ViewSwitcher = ({
   const sendOrder = (order: readonly string[]) =>
     reorder.mutate({ object: object.id, views: [...order], workspace: slug });
 
-  const facts = whenFactsOf(attributes);
+  const facts = whenFactsOf(object, attributes);
   const offIds = new Set(
     plugins.filter((plugin) => plugin.state === "disabled").map((plugin) => plugin.id),
   );
