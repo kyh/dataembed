@@ -11,7 +11,7 @@ export const pluginsPage: Check = {
     const builtIn = page.getByRole("list", { exact: true, name: "Built-in" });
     const switched = page.getByRole("list", { exact: true, name: "Plugins" });
     await shown(page.getByRole("heading", { name: "Built-in" }));
-    assert.equal(await builtIn.getByRole("listitem").count(), 8, "built-in cards");
+    assert.equal(await builtIn.getByRole("listitem").count(), 7, "built-in cards");
     assert.equal(await builtIn.getByRole("switch").count(), 0, "built-in cards have no switch");
     assert.equal(await switched.getByRole("listitem").count(), 5, "switched cards");
     assert.equal(await switched.getByRole("switch").count(), 5, "each has a switch");

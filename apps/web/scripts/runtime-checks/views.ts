@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 
 import type { Locator, Page } from "playwright";
+import { z } from "zod";
 
-import { rpc } from "../mcp-e2e/people";
+import { rpc, rpcOk } from "../mcp-e2e/people";
 import type { Check } from "./harness";
 import {
   absent,
@@ -105,6 +106,20 @@ export const board: Check = {
   id: 4,
   run: async (run) => {
     const { slug } = await ownWorkspace(run, "Board");
+    // The board of the 3 sample deals alone, so a column empties when its card moves on.
+    await rpcOk(
+      run.owner,
+      "views/update",
+      {
+        config: {
+          filter: { conditions: [{ attributeId: "name", operator: "iLike", value: "(sample)" }] },
+        },
+        object: "deals",
+        view: "Pipeline",
+      },
+      z.unknown(),
+      slug,
+    );
     const path = `/${slug}/objects/deals`;
     const { close, page } = await open(run, run.owner, path);
     assert.deepEqual(await tabNames(page), ["All deals", "Pipeline"], "the sample's views");

@@ -291,7 +291,7 @@ export const multiSelectWithRemovedOption: Check = {
     assert.ok(first && second && third, "the sample's first three companies");
     // Rows written in the database itself hold a value the options lack.
     await sample(
-      `UPDATE companies SET tags = CASE WHEN id = '${third.id}' THEN '{c}' ELSE '{a,c}' END WHERE id IN ('${first.id}', '${second.id}', '${third.id}')`,
+      `UPDATE companies SET tags = CASE WHEN id = '${third.id}' THEN '{c}'::text[] ELSE '{a,c}'::text[] END WHERE id IN ('${first.id}', '${second.id}', '${third.id}')`,
     );
     const stored = async (recordId: string) => {
       const { record } = await call("records/get", { object: "companies", recordId }, recordOf);
@@ -732,6 +732,9 @@ const viewSavesOutlivePage = async (
   await settled(page);
   await page.getByRole("button", { name: "Filter" }).click();
   await page.getByRole("button", { exact: true, name: "Add filter" }).click();
+  // A new filter takes the first field, the sample's id.
+  await page.getByRole("button", { exact: true, name: "Field" }).click();
+  await page.getByRole("option", { exact: true, name: "Name" }).click();
   await page.getByLabel("Name filter value").fill("acme");
   await page.reload();
   await eventually(async () => {

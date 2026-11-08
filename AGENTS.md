@@ -143,7 +143,7 @@ only there.
 
 | Key                                                       | Needed for                                                                        |
 | --------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `POSTGRES_URL`                                            | **Required.** Our database: metadata, overlay, and every managed workspace.       |
+| `POSTGRES_URL`                                            | **Required.** Our database: workspaces, metadata and the overlay.                 |
 | `POSTGRES_URL_NON_POOLING`                                | Optional: a direct connection drizzle-kit uses instead (behind a pooler).         |
 | `BETTER_AUTH_SECRET`                                      | **Required.** Sessions; root for derived keys (agent tokens, run engine).         |
 | `BETTER_AUTH_URL`                                         | **Required** off `localhost:$PORT` and Vercel: the auth origin (see below).       |
@@ -151,6 +151,7 @@ only there.
 | `AI_GATEWAY_API_KEY` / `AI_DEFAULT_MODEL`                 | Default model access for workspaces that don't bring their own key.               |
 | `EXA_API_KEY` · `PARALLEL_API_KEY` · `FIRECRAWL_API_KEY`  | Deployment-wide fallbacks for the web-search plugin's per-workspace secrets.      |
 | `DATA_SOURCE_ALLOW_PRIVATE_HOSTS`                         | `true` lets data sources (only) use private/loopback hosts. Development only.     |
+| `SAMPLE_DATABASE_URL` / `SAMPLE_DATABASE_CA`              | The sample database: a Postgres of its own, a schema and role per workspace.      |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`               | Shows and wires the GitHub sign-in button.                                        |
 | `RESEND_API_KEY` / `EMAIL_FROM`                           | Password-reset (**required in production**) and invitation email; dev logs links. |
 | `EVE_NEXT_PRODUCTION_PORT` / `EVE_NEXT_PRODUCTION_ORIGIN` | Self-hosted copilot: where `next build` points the `/eve/v1/*` proxy (see below). |
@@ -285,7 +286,7 @@ Runtime — drive the real UI. Playwright and Chromium are available in most age
    a card to another stage). Customize on the home and record pages, and Customize sidebar, start
    edit mode (from `md` up): show, hide, move and configure sections, for Just me or Everyone.
 3. `/<slug>/settings/data-sources` connects a Postgres (a local one needs
-   `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`), introspects it and imports tables as objects.
+   `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`): every table of its schemas becomes an object.
 4. `/<slug>/settings/plugins` enables plugins and stores their secrets; `/<slug>/settings/ai` sets
    the model provider, creates API keys, shows the MCP endpoint and lists the apps connected over
    OAuth.
@@ -331,7 +332,7 @@ mock model — but the dev server must get both, so start it with `pnpm -F web d
 ANTHROPIC_BASE_URL=http://127.0.0.1:4318/v1 EVE_MOCK_AUTHORED_MODELS=1 \
   DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true pnpm -F web dev
 MCP_E2E_ORIGIN=http://localhost:3000 ANTHROPIC_BASE_URL=http://127.0.0.1:4318/v1 \
-  pnpm -F web mcp:e2e   # ✓ MCP e2e passed: all 70 tools called.
+  pnpm -F web mcp:e2e   # ✓ MCP e2e passed: all 59 tools called.
 ```
 
 It signs up five people (`e2e-<run>-…@dataembed.local`) from an address of its own: every
@@ -348,8 +349,9 @@ minutes, most of it the dev server compiling pages the first time.
 a running server: 25 checks across plugins, the command menu, boards, views, fields, layouts, the
 sidebar, data sources, open pages taking outside changes, saves outliving their page and mobile,
 with no console errors or hydration warnings allowed anywhere. Start `next dev`, or `next build`
-then `next start` with `start:eve` beside it, with `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`, and give
-the suite the server's `POSTGRES_URL`:
+then `next start` with `start:eve` beside it, with `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true` and a
+`SAMPLE_DATABASE_URL` (every check's workspace takes the sample), and give the suite the server's
+`POSTGRES_URL` and `SAMPLE_DATABASE_URL`:
 
 ```sh
 RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web runtime:checks   # --only=4,10 for a subset
