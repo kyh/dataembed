@@ -4,8 +4,20 @@ import { z } from "zod";
 
 import { agentCatalog, excludedOperations, procedureAt } from "./agent-catalog";
 
-/** Namespaces whose outputs are still compile-time types (`type<T>()`): nothing checks them. */
-const TYPED_ONLY_NAMESPACES: ReadonlySet<string> = new Set(["plugins", "records"]);
+/**
+ * Namespaces and procedures whose outputs are still compile-time types (`type<T>()`): nothing
+ * checks them. The plugins ones answer a bundled plugin's DTO; workspace plugins' are zod.
+ */
+const TYPED_ONLY: ReadonlySet<string> = new Set([
+  "records",
+  "plugins.get",
+  "plugins.list",
+  "plugins.listActions",
+  "plugins.runAction",
+  "plugins.setEnabled",
+  "plugins.setSecrets",
+  "plugins.updateSettings",
+]);
 
 test("every output is one zod schema, which strips what a handler returns to what it declares", () => {
   const paths = [...agentCatalog(), ...excludedOperations()].map((entry) => entry.path);
@@ -15,7 +27,7 @@ test("every output is one zod schema, which strips what a handler returns to wha
     assert.equal(outputs.length, 1, path.join("."));
     assert.equal(
       outputs.every((schema) => schema instanceof z.ZodType),
-      !TYPED_ONLY_NAMESPACES.has(namespace),
+      !TYPED_ONLY.has(namespace) && !TYPED_ONLY.has(path.join(".")),
       path.join("."),
     );
   }

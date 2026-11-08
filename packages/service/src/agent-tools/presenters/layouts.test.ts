@@ -27,7 +27,7 @@ const contribution = (
   icon: "list",
   id,
   optionsSchema,
-  plugin: { id: "core-record", name: "Record page", tier: "core" },
+  plugin: { id: "core-record", name: "Record page", origin: "bundled", tier: "core" },
   rank: 2,
   state: "available",
   title,

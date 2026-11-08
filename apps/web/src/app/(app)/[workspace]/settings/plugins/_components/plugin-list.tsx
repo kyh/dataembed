@@ -3,12 +3,14 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { ChevronRightIcon } from "lucide-react";
+import { ChevronRightIcon, UserIcon, UsersIcon } from "lucide-react";
 import { Badge } from "@repo/ui/components/badge";
 import { Icon } from "@repo/ui/components/icon";
 import { Switch } from "@repo/ui/components/switch";
 
-import type { PluginInfo } from "@repo/contract/plugin/plugin-schema";
+import type { BundledPluginInfo, PluginInfo } from "@repo/contract/plugin/plugin-schema";
+import { isBundled } from "@repo/contract/plugin/plugin-schema";
+import type { WorkspacePluginInfo } from "@repo/contract/plugin/workspace-plugin-schema";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -26,7 +28,7 @@ export const PluginEnabledSwitch = ({
   plugin,
   toggle,
 }: {
-  plugin: PluginInfo;
+  plugin: BundledPluginInfo;
   toggle: PluginToggle;
 }) => {
   const mayToggle = useMayCall(["plugins", "setEnabled"]);
@@ -39,6 +41,10 @@ export const PluginEnabledSwitch = ({
     />
   );
 };
+
+/** What the card's link says: a plugin a workspace configures, or one it only reads about. */
+const linkLabelOf = (plugin: PluginInfo) =>
+  plugin.origin === "bundled" && plugin.tier !== "core" ? "Configure" : "Details";
 
 /** A plugin's card: icon, name, category and description, with `control` beside them. */
 const PluginCard = ({
@@ -63,7 +69,9 @@ const PluginCard = ({
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-medium">{plugin.name}</h3>
-            <Badge variant="secondary">{CATEGORY_LABELS[plugin.category]}</Badge>
+            {plugin.origin === "bundled" ? (
+              <Badge variant="secondary">{CATEGORY_LABELS[plugin.category]}</Badge>
+            ) : null}
           </div>
           <p className="text-sm text-muted-foreground">{plugin.description}</p>
         </div>
@@ -79,7 +87,7 @@ const PluginCard = ({
           href={settingsHref(workspace, `plugins/${plugin.id}`)}
           className="flex shrink-0 items-center gap-0.5 rounded-sm text-sm font-medium whitespace-nowrap outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          {plugin.tier === "core" ? "Details" : "Configure"}
+          {linkLabelOf(plugin)}
           <span className="sr-only"> {plugin.name}</span>
           <ChevronRightIcon className="size-4" aria-hidden="true" />
         </Link>
@@ -92,7 +100,7 @@ const PluginCard = ({
  * A plugin a workspace turns on or off: its switch, state, and whether it follows its default. A
  * plugin that's off needs nothing yet; its readiness shows once it's turned on.
  */
-const SwitchedPluginCard = ({ plugin }: { plugin: PluginInfo }) => {
+const SwitchedPluginCard = ({ plugin }: { plugin: BundledPluginInfo }) => {
   const toggle = usePluginToggle(plugin);
   return (
     <PluginCard
@@ -110,16 +118,36 @@ const SwitchedPluginCard = ({ plugin }: { plugin: PluginInfo }) => {
   );
 };
 
+/** A plugin the workspace made: whose version the viewer sees. */
+const WorkspacePluginCard = ({ plugin }: { plugin: WorkspacePluginInfo }) => (
+  <PluginCard
+    plugin={plugin}
+    footer={
+      <Badge variant="secondary">
+        {plugin.audience === "everyone" ? (
+          <UsersIcon data-icon="inline-start" />
+        ) : (
+          <UserIcon data-icon="inline-start" />
+        )}
+        {plugin.audience === "everyone" ? "Everyone" : "Just me"}
+      </Badge>
+    }
+  />
+);
+
 /**
  * Every plugin: those a workspace turns on or off ("Plugins", with their switches and readiness),
- * then what the app is made of ("Built-in", always on), each linking to its page.
+ * those it made ("Made in this workspace"), then what the app is made of ("Built-in", always on),
+ * each linking to its page.
  */
 export const PluginList = () => {
   const workspace = useWorkspaceSlug();
   const { data } = useSuspenseQuery(orpc.plugins.list.queryOptions({ input: { workspace } }));
   const mayToggle = useMayCall(["plugins", "setEnabled"]);
-  const switched = data.plugins.filter((plugin) => plugin.tier !== "core");
-  const builtIn = data.plugins.filter((plugin) => plugin.tier === "core");
+  const bundled = data.plugins.filter(isBundled);
+  const switched = bundled.filter((plugin) => plugin.tier !== "core");
+  const builtIn = bundled.filter((plugin) => plugin.tier === "core");
+  const made = data.plugins.flatMap((plugin) => (plugin.origin === "workspace" ? [plugin] : []));
   return (
     <>
       <SettingsSection
@@ -136,6 +164,22 @@ export const PluginList = () => {
             <SwitchedPluginCard key={plugin.id} plugin={plugin} />
           ))}
         </ul>
+      </SettingsSection>
+      <SettingsSection
+        title="Made in this workspace"
+        description="Sections the copilot or an agent built for this workspace. Each is its maker's own until an admin saves it for everyone."
+      >
+        {made.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            None yet. Ask the copilot for a section that shows what you need.
+          </p>
+        ) : (
+          <ul aria-label="Made in this workspace" className="grid gap-3 md:grid-cols-2">
+            {made.map((plugin) => (
+              <WorkspacePluginCard key={plugin.id} plugin={plugin} />
+            ))}
+          </ul>
+        )}
       </SettingsSection>
       <SettingsSection title="Built-in" description="What the app is made of. Always on.">
         <ul aria-label="Built-in" className="grid gap-3 md:grid-cols-2">

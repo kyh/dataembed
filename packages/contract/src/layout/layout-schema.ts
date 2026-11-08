@@ -157,10 +157,27 @@ const layoutContributionInfoSchema = z.object({
   description: z.string().nullable(),
   icon: iconNameSchema,
   id: z.string(),
-  /** JSON Schema of its options (input side); null when it takes none. */
+  /** JSON Schema of its options (input side); null when it takes none (a workspace plugin's). */
   optionsSchema: jsonObjectSchema.nullable(),
-  plugin: z.object({ id: z.string(), name: z.string(), tier: pluginTierSchema }),
-  /** Its plugin's place in BUNDLED_MANIFESTS: the last tie-break. */
+  /** A bundled plugin, or one the workspace made: the reader's own version, or everyone's. */
+  plugin: z.discriminatedUnion("origin", [
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      origin: z.literal("bundled"),
+      tier: pluginTierSchema,
+    }),
+    z.object({
+      audience: audienceSchema,
+      id: z.string(),
+      name: z.string(),
+      origin: z.literal("workspace"),
+    }),
+  ]),
+  /**
+   * The last tie-break: a bundled plugin's place in BUNDLED_MANIFESTS, then the workspace's
+   * plugins after them, oldest first.
+   */
   rank: z.number(),
   state: contributionStateSchema,
   title: z.string(),

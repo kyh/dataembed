@@ -118,6 +118,72 @@ export const readViewLayers = async (
   );
 };
 
+/** A workspace plugin's layers as a reader reads them, with when they were made and last changed. */
+export interface PluginLayers {
+  /** When its first layer the reader reads was made. */
+  createdAt: Date;
+  layers: Layers;
+  /** When each of its layers the reader reads last changed. */
+  updatedAt: Partial<Record<Audience, Date>>;
+}
+
+/**
+ * Workspace plugins' layers as `reader` reads them (everyone's and their own), by plugin id: every
+ * plugin's, or only `pluginId`'s.
+ */
+export const readPluginLayers = async (
+  executor: DbExecutor,
+  reader: Reader,
+  pluginId?: string,
+): Promise<Map<string, PluginLayers>> => {
+  const rows = await executor
+    .select()
+    .from(layer)
+    .where(
+      and(
+        eq(layer.organizationId, reader.organizationId),
+        eq(layer.target, "plugin"),
+        pluginId === undefined ? undefined : eq(layer.pluginId, pluginId),
+        isReadBy(reader.userId),
+      ),
+    );
+  const byPlugin = Map.groupBy(
+    rows.flatMap((row) => (row.pluginId === null ? [] : [{ pluginId: row.pluginId, row }])),
+    (entry) => entry.pluginId,
+  );
+  return new Map(
+    [...byPlugin].map(([id, entries]) => {
+      const own = entries.map((entry) => entry.row);
+      const everyone = own.find((row) => row.userId === null);
+      const mine = own.find((row) => row.userId !== null);
+      const made = Math.min(...own.map((row) => row.createdAt.getTime()));
+      return [
+        id,
+        {
+          createdAt: new Date(made),
+          layers: layersOf(own),
+          updatedAt: { everyone: everyone?.updatedAt, me: mine?.updatedAt },
+        },
+      ];
+    }),
+  );
+};
+
+/** Deletes every layer of a workspace plugin, everyone's and each member's; whether there were any. */
+export const deletePluginLayers = async (organizationId: string, pluginId: string) => {
+  const deleted = await db
+    .delete(layer)
+    .where(
+      and(
+        eq(layer.organizationId, organizationId),
+        eq(layer.target, "plugin"),
+        eq(layer.pluginId, pluginId),
+      ),
+    )
+    .returning({ id: layer.id });
+  return deleted.length > 0;
+};
+
 /** Stores everyone's layer of a target that has none yet: its values as `set` gives them. */
 export const insertEveryoneLayer = async (
   executor: DbExecutor,

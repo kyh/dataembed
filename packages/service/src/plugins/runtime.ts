@@ -16,8 +16,8 @@
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type {
   ActionResult,
+  BundledPluginInfo,
   PluginActionInfo,
-  PluginInfo,
   RunActionInput,
   SetPluginSecretsInput,
   UpdatePluginSettingsInput,
@@ -107,7 +107,7 @@ const infoOf = async (call: RequestCall) =>
 export const listPlugins = async (
   workspace: WorkspaceContext,
   options: RegistryOptions = {},
-): Promise<PluginInfo[]> => {
+): Promise<BundledPluginInfo[]> => {
   const installationOf = await loadInstallations(workspace.organizationId);
   return Promise.all(
     [...registryOf(options).plugins.values()].map((plugin) =>
@@ -120,7 +120,7 @@ export const getPluginInfo = async (
   workspace: WorkspaceContext,
   pluginId: string,
   options: RegistryOptions = {},
-): Promise<PluginInfo> => {
+): Promise<BundledPluginInfo> => {
   const plugin = requirePlugin(registryOf(options), pluginId);
   const installation = await loadInstallation(workspace.organizationId, pluginId);
   return infoOf({ installation, options, plugin, workspace });
@@ -300,7 +300,7 @@ export const setPluginEnabled = async (
   workspace: WorkspaceContext,
   input: { enabled: boolean; pluginId: string },
   options: RegistryOptions = {},
-): Promise<PluginInfo> => {
+): Promise<BundledPluginInfo> => {
   const plugin = requirePlugin(registryOf(options), input.pluginId);
   if (plugin.manifest.tier === "core") {
     throw badRequest(`${plugin.manifest.name} is built in and always on.`);
@@ -319,7 +319,7 @@ export const updatePluginSettings = async (
   workspace: WorkspaceContext,
   input: UpdatePluginSettingsInput,
   options: RegistryOptions = {},
-): Promise<PluginInfo> => {
+): Promise<BundledPluginInfo> => {
   const { organizationId } = workspace;
   const plugin = requirePlugin(registryOf(options), input.pluginId);
   const { manifest } = plugin;
@@ -343,7 +343,7 @@ export const setPluginSecrets = async (
   workspace: WorkspaceContext,
   input: SetPluginSecretsInput,
   options: RegistryOptions = {},
-): Promise<PluginInfo> => {
+): Promise<BundledPluginInfo> => {
   const { organizationId } = workspace;
   const plugin = requirePlugin(registryOf(options), input.pluginId);
   const { manifest } = plugin;

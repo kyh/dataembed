@@ -163,6 +163,11 @@ export interface AlertState {
   };
   /** Where focus goes once the dialog closes, when the control that opened it may be gone. */
   finalFocus?: React.RefObject<HTMLElement | null>;
+  /**
+   * Runs once the dialog is gone, however it went: its action or cancel, `alertDialog.close()`,
+   * or another dialog opened over it. A caller awaiting an answer settles here.
+   */
+  onClose?: () => void;
 }
 
 type Listener = () => void;
@@ -187,12 +192,24 @@ const alertDialogStore = {
   },
 };
 
+/** Runs the open dialog's `onClose`, once: it's taken off the state as it runs. */
+const settleOpen = () => {
+  const { onClose, ...rest } = alertDialogStore.state;
+  alertDialogStore.state = rest;
+  if (rest.open) {
+    onClose?.();
+  }
+};
+
 export const alertDialog = {
   close: () => {
+    settleOpen();
     alertDialogStore.state = { ...alertDialogStore.state, open: false };
     alertDialogStore.emitChange();
   },
+  /** Opens the dialog in place of any open one, whose `onClose` runs. */
   open: (title: React.ReactNode, options: Omit<AlertState, "open" | "title">) => {
+    settleOpen();
     alertDialogStore.state = { open: true, title, ...options };
     alertDialogStore.emitChange();
   },

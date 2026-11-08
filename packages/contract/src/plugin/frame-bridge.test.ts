@@ -14,6 +14,7 @@ import {
   FRAME_HTML_MAX_BYTES,
   frameBodySchema,
   frameCallAllowed,
+  frameCallProblem,
   frameDocument,
   frameMessageSchema,
   hostMessageSchema,
@@ -23,9 +24,15 @@ const CSP_META = `<meta http-equiv="Content-Security-Policy" content="${FRAME_CS
 
 const ACCESS = new Map<string, FrameCallAccess>([
   ["records.list", { callers: "agents", kind: "read" }],
-  ["records.update", { callers: "agents", kind: "write" }],
+  ["records.update", { callers: "agents", destructive: true, kind: "write" }],
   ["records.delete", { callers: "agents", irreversible: true, kind: "write" }],
   ["apiKeys.create", { callers: "people", kind: "write" }],
+  ["views.create", { callers: "agents", kind: "write", scope: "admin" }],
+  ["plugins.runAction", { callers: "agents", kind: "write", openWorld: true, scope: "write" }],
+  [
+    "plugins.create",
+    { callers: "agents", invalidates: ["plugins"], kind: "write", scope: "write" },
+  ],
 ]);
 const fakeAccessAt = (path: readonly string[]) => ACCESS.get(path.join("."));
 
@@ -124,35 +131,55 @@ describe("frame messages", () => {
 });
 
 describe("frameCallAllowed", () => {
-  const declared = ["records.list", "records.update", "records.delete", "apiKeys.create"];
+  const declared = [...ACCESS.keys()];
 
   test("admits a declared, agent-callable procedure that can be undone, with its kind", () => {
     assert.deepEqual(frameCallAllowed("records.list", declared, fakeAccessAt), {
       allowed: true,
+      destructive: false,
       kind: "read",
       path: ["records", "list"],
     });
-    assert.equal(frameCallAllowed("records.update", declared, fakeAccessAt).allowed, true);
+    assert.deepEqual(frameCallAllowed("records.update", declared, fakeAccessAt), {
+      allowed: true,
+      destructive: true,
+      kind: "write",
+      path: ["records", "update"],
+    });
   });
 
-  test("refuses an undeclared, unknown, people-only or irreversible one", () => {
-    const refused: [string, readonly string[]][] = [
-      ["records.update", ["records.list"]],
-      ["records.nope", [...declared, "records.nope"]],
-      ["apiKeys.create", declared],
-      ["records.delete", declared],
+  test("refuses an undeclared, unknown, people-only, irreversible, admin, open-world or plugin write", () => {
+    const refused: [string, readonly string[], RegExp][] = [
+      ["records.update", ["records.list"], /isn't among the calls/u],
+      ["records.nope", [...declared, "records.nope"], /isn't a procedure/u],
+      ["apiKeys.create", declared, /people only/u],
+      ["records.delete", declared, /can't be undone/u],
+      ["views.create", declared, /owners and admins/u],
+      ["plugins.runAction", declared, /outside the workspace/u],
+      ["plugins.create", declared, /changes plugins/u],
     ];
-    for (const [name, list] of refused) {
-      assert.equal(frameCallAllowed(name, list, fakeAccessAt).allowed, false, name);
+    for (const [name, list, reason] of refused) {
+      const verdict = frameCallAllowed(name, list, fakeAccessAt);
+      assert.ok(!verdict.allowed && reason.test(verdict.reason), name);
     }
   });
 
   test("reads the contract's own declarations", () => {
     assert.deepEqual(frameCallAllowed("records.list", ["records.list"], accessAt), {
       allowed: true,
+      destructive: false,
       kind: "read",
       path: ["records", "list"],
     });
+    for (const name of [
+      "dataSources.testConnection",
+      "plugins.runAction",
+      "views.create",
+      "plugins.create",
+    ]) {
+      assert.notEqual(frameCallProblem(name, accessAt), null, name);
+    }
+    assert.equal(frameCallProblem("records.update", accessAt), null);
   });
 });
 

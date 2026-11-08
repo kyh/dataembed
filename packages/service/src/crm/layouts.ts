@@ -1,8 +1,8 @@
 /**
- * Page layouts: reading one (the surface's declared panels, their states here, and its two
- * layers resolved by the contract's `resolveLayout`), changing the acted-for person's own layer
- * with ops, and saving changes for everyone. Layers are stored as fields (`./layers`), read as
- * documents (`layoutDocOf`).
+ * Page layouts: reading one (the surface's declared panels, bundled plugins' and the workspace
+ * plugins' the reader sees, their states here, and its two layers resolved by the contract's
+ * `resolveLayout`), changing the acted-for person's own layer with ops, and saving changes for
+ * everyone. Layers are stored as fields (`./layers`), read as documents (`layoutDocOf`).
  */
 import { resolveAttributeRefs, sanitizeAttributeRefs } from "@repo/contract/crm/attribute-ref";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
@@ -23,6 +23,7 @@ import type {
 import { isCustomized } from "@repo/contract/layout/layout-schema";
 import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
 import { resolveLayout, UNPLACED_ORDER } from "@repo/contract/layout/resolve-layout";
+import type { PanelDeclaration } from "@repo/contract/plugin/manifest-schema";
 import type { LayoutSurface } from "@repo/contract/plugin/slots";
 import { slotsOf } from "@repo/contract/plugin/slots";
 import type { WhenFacts } from "@repo/contract/plugin/when";
@@ -33,6 +34,7 @@ import { z } from "zod";
 import { enabledPluginIds } from "../plugins/installation-store";
 import type { PluginRegistry, RegisteredPanel } from "../plugins/registry";
 import { registryOf } from "../plugins/registry";
+import { resolveWorkspacePlugins } from "../plugins/workspace-plugins";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { actingPersonId } from "../workspace/workspace-context";
 import { attributeRefRefusal } from "./attribute-refs";
@@ -112,38 +114,85 @@ const stateOf = (
   return whenHolds(panel.declaration.when, facts) ? "available" : "not_applicable";
 };
 
-/** The panels declared for the surface's slots, with whether each can show here. */
+/** A panel's default place, as a contribution states it. */
+const defaultOf = (declaration: Pick<PanelDeclaration, "default" | "slot">) => ({
+  order: declaration.default?.order ?? UNPLACED_ORDER,
+  placed: declaration.default !== undefined,
+  slot: declaration.slot,
+});
+
+/** The bundled panels declared for the surface's slots, with whether each can show here. */
+const bundledContributionsOf = async (
+  workspace: WorkspaceContext,
+  slots: ReadonlySet<string>,
+  facts: WhenFacts,
+  registry: PluginRegistry,
+): Promise<LayoutContributionInfo[]> => {
+  const panels = [...registry.panels.values()].filter((panel) => slots.has(panel.declaration.slot));
+  if (panels.length === 0) {
+    return [];
+  }
+  const enabled = await enabledPluginIds(workspace.organizationId, registry);
+  return panels.map((panel): LayoutContributionInfo => ({
+    default: defaultOf(panel.declaration),
+    description: panel.declaration.description ?? null,
+    icon: panel.declaration.icon,
+    id: panel.id,
+    optionsSchema: panel.optionsSchema,
+    plugin: { id: panel.pluginId, name: panel.pluginName, origin: "bundled", tier: panel.tier },
+    rank: panel.rank,
+    state: stateOf(panel, enabled, facts),
+    title: panel.declaration.title,
+  }));
+};
+
+/**
+ * The workspace plugins' panels for the surface's slots, as the reader sees each plugin (their
+ * own version, else everyone's): ranked after every bundled plugin, oldest first. A workspace
+ * plugin is never off, and takes no options.
+ */
+const workspaceContributionsOf = async (
+  workspace: WorkspaceContext,
+  slots: ReadonlySet<string>,
+  facts: WhenFacts,
+  registry: PluginRegistry,
+): Promise<LayoutContributionInfo[]> => {
+  const plugins = await resolveWorkspacePlugins(workspace);
+  return plugins.flatMap((plugin, index) =>
+    plugin.manifest.panels
+      .filter((panel) => slots.has(panel.slot))
+      .map((panel): LayoutContributionInfo => ({
+        default: defaultOf(panel),
+        description: panel.description ?? null,
+        icon: panel.icon,
+        id: `${plugin.id}/${panel.id}`,
+        optionsSchema: null,
+        plugin: {
+          audience: plugin.audience,
+          id: plugin.id,
+          name: plugin.manifest.name,
+          origin: "workspace",
+        },
+        rank: registry.plugins.size + index,
+        state: whenHolds(panel.when, facts) ? "available" : "not_applicable",
+        title: panel.title,
+      })),
+  );
+};
+
+/** The panels declared for the surface's slots, bundled then the workspace's, with their states. */
 const contributionsOf = async (
   workspace: WorkspaceContext,
   target: Target,
   registry: PluginRegistry,
 ): Promise<LayoutContributionInfo[]> => {
   const slots: ReadonlySet<string> = new Set(slotsOf(target.surface));
-  const panels = [...registry.panels.values()].filter((panel) => slots.has(panel.declaration.slot));
-  if (panels.length === 0) {
-    return [];
-  }
-  const enabled = await enabledPluginIds(workspace.organizationId, registry);
   const facts = whenFactsOf(target.object, target.attributes);
-  return panels.map((panel): LayoutContributionInfo => {
-    const { declaration } = panel;
-    const state = stateOf(panel, enabled, facts);
-    return {
-      default: {
-        order: declaration.default?.order ?? UNPLACED_ORDER,
-        placed: declaration.default !== undefined,
-        slot: declaration.slot,
-      },
-      description: declaration.description ?? null,
-      icon: declaration.icon,
-      id: panel.id,
-      optionsSchema: panel.optionsSchema,
-      plugin: { id: panel.pluginId, name: panel.pluginName, tier: panel.tier },
-      rank: panel.rank,
-      state,
-      title: declaration.title,
-    };
-  });
+  const [bundled, own] = await Promise.all([
+    bundledContributionsOf(workspace, slots, facts, registry),
+    workspaceContributionsOf(workspace, slots, facts, registry),
+  ]);
+  return [...bundled, ...own];
 };
 
 /** A target as layers store it. */

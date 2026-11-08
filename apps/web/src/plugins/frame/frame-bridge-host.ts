@@ -31,11 +31,22 @@ const MAX_ERROR_MESSAGE = 2000;
 export interface FrameBridgeOptions {
   /** The procedures the panel declares it calls (its body's `calls`). */
   calls: readonly string[];
+  /**
+   * Asks the viewer before a write that may overwrite what's stored: true once they agree, false
+   * once they don't or the question goes away (`signal` aborts when the bridge closes).
+   */
+  confirm: (call: string, input: JsonObject, signal: AbortSignal) => Promise<boolean>;
   navigate: (to: FrameNavigateTarget) => void;
   openRecord: (object: string, recordId: string) => void;
   queryClient: QueryClient;
   resize: (height: number) => void;
   toast: (message: string, tone: FrameToastTone) => void;
+  /**
+   * Whether the viewer is using the panel this moment: they just clicked or typed in it. Only then
+   * may the frame write or take them elsewhere, so a frame that acts on its own as it opens, as
+   * each viewer, does nothing.
+   */
+  viewerActing: () => boolean;
   /** The workspace every call acts in: the viewer's, whatever the frame's input names. */
   workspace: string;
 }
@@ -55,10 +66,22 @@ const refused = (id: number, code: string, message: string): HostMessage => ({
   type: "result",
 });
 
+/** The viewer's answer to a write that asks first; `busy` while they're asked about another. */
+type Consent = "busy" | "no" | "yes";
+
+const CONSENT_REFUSALS = {
+  busy: {
+    code: "TOO_MANY_REQUESTS",
+    message: "The viewer is being asked about another write: wait for it",
+  },
+  no: { code: "FORBIDDEN", message: "The viewer declined" },
+} as const satisfies Record<Exclude<Consent, "yes">, { code: string; message: string }>;
+
 /** What the frame's call answers: the procedure's output, or why it was refused. */
 const answerOf = async (
   { id, input, path: name }: CallMessage,
-  { calls, queryClient, workspace }: FrameBridgeOptions,
+  { calls, queryClient, viewerActing, workspace }: FrameBridgeOptions,
+  askFirst: (call: string, input: JsonObject) => Promise<Consent>,
 ): Promise<HostMessage> => {
   const verdict = frameCallAllowed(name, calls, accessAt);
   if (!verdict.allowed) {
@@ -67,6 +90,14 @@ const answerOf = async (
   const fields = jsonObjectSchema.safeParse(input ?? {});
   if (!fields.success) {
     return refused(id, "BAD_REQUEST", "A call's input is an object");
+  }
+  if (verdict.kind === "write" && !viewerActing()) {
+    return refused(id, "FORBIDDEN", "A panel writes only while the viewer is using it");
+  }
+  const consent = verdict.destructive ? await askFirst(name, fields.data) : "yes";
+  if (consent !== "yes") {
+    const { code, message } = CONSENT_REFUSALS[consent];
+    return refused(id, code, message);
   }
   const variables: JsonObject = { ...fields.data, workspace };
   const utils = procedureUtilsAt(verdict.path);
@@ -102,12 +133,26 @@ const readKeysOf = (calls: readonly string[], workspace: string) =>
  * closed. A message that doesn't parse is dropped: the frame's own bootstrap never sends one.
  */
 export const openFrameBridge = (port: MessagePort, options: FrameBridgeOptions): FrameBridge => {
-  let open = true;
+  const closed = new AbortController();
   let inFlight = 0;
   let invalidating = false;
+  let asking = false;
   const post = (message: HostMessage) => {
-    if (open) {
+    if (!closed.signal.aborted) {
       port.postMessage(message);
+    }
+  };
+  // One question at a time: a frame can't stack dialogs over the page.
+  const askFirst = async (name: string, input: JsonObject): Promise<Consent> => {
+    if (asking) {
+      return "busy";
+    }
+    asking = true;
+    try {
+      const agreed = await options.confirm(name, input, closed.signal);
+      return agreed && !closed.signal.aborted ? "yes" : "no";
+    } finally {
+      asking = false;
     }
   };
   const call = async (message: CallMessage) => {
@@ -117,7 +162,7 @@ export const openFrameBridge = (port: MessagePort, options: FrameBridgeOptions):
     }
     inFlight += 1;
     try {
-      post(await answerOf(message, options));
+      post(await answerOf(message, options, askFirst));
     } finally {
       inFlight -= 1;
     }
@@ -138,11 +183,15 @@ export const openFrameBridge = (port: MessagePort, options: FrameBridgeOptions):
         return;
       }
       case "navigate": {
-        options.navigate(message.to);
+        if (options.viewerActing()) {
+          options.navigate(message.to);
+        }
         return;
       }
       case "openRecord": {
-        options.openRecord(message.object, message.recordId);
+        if (options.viewerActing()) {
+          options.openRecord(message.object, message.recordId);
+        }
         return;
       }
       case "toast": {
@@ -175,7 +224,7 @@ export const openFrameBridge = (port: MessagePort, options: FrameBridgeOptions):
   port.start();
   return {
     close: () => {
-      open = false;
+      closed.abort();
       unsubscribe();
       port.removeEventListener("message", receive);
       port.close();
@@ -206,13 +255,14 @@ export interface FrameConnection {
 /**
  * A frame panel's connection, across its iframe's loads. The first load is the document the host
  * wrote, and it gets the port; any later one is the frame having navigated itself, which closes
- * the bridge for good: that document isn't the one the host vouched for. Messages on the window
- * are never read, so the port is the only way in.
+ * the bridge for good and tells the panel (`navigatedAway`): that document isn't the one the host
+ * vouched for. Messages on the window are never read, so the port is the only way in.
  */
 export const frameConnection = (
   options: FrameBridgeOptions,
   /** The panel's context (and the viewer's theme) as of connecting, the frame's first message. */
   contextNow: () => FrameContextMessage,
+  navigatedAway: () => void,
 ): FrameConnection => {
   let state:
     | { status: "waiting" }
@@ -228,7 +278,11 @@ export const frameConnection = (
     close,
     loaded: (frame) => {
       if (state.status !== "waiting" || frame === null) {
+        const wasOpen = state.status === "open";
         close();
+        if (wasOpen) {
+          navigatedAway();
+        }
         return;
       }
       const channel = new MessageChannel();

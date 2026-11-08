@@ -6,6 +6,7 @@
 import { z } from "zod";
 
 import type { SlotId } from "../plugin/slots";
+import { isWorkspacePluginId } from "../plugin/workspace-plugin-schema";
 import type { ContributionState, LayoutContributionInfo, LayoutDoc } from "./layout-schema";
 import type { OptionsParser } from "./resolve-layout";
 import { UNPLACED_ORDER } from "./resolve-layout";
@@ -27,7 +28,9 @@ export const section = (id: string, spec: SectionSpec): LayoutContributionInfo =
     icon: "list",
     id,
     optionsSchema: null,
-    plugin: { id: pluginId, name: pluginId, tier: "core" },
+    plugin: isWorkspacePluginId(pluginId)
+      ? { audience: "me", id: pluginId, name: pluginId, origin: "workspace" }
+      : { id: pluginId, name: pluginId, origin: "bundled", tier: "core" },
     rank: spec.rank ?? 2,
     state: spec.state ?? "available",
     title: spec.title,

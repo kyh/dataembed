@@ -44,11 +44,21 @@ const answering =
     Response.json({ json }, { status });
 
 interface Heard {
+  /** The writes the viewer was asked about, with their input. */
+  asked: [string, JsonObject][];
   navigated: FrameNavigateTarget[];
   opened: [string, string][];
   resized: number[];
   toasts: [string, FrameToastTone][];
 }
+
+/** How the viewer behaves: whether they're using the panel, and what they answer when asked. */
+interface Viewer {
+  acting: boolean;
+  answer: (signal: AbortSignal) => Promise<boolean>;
+}
+
+const AGREEING: Viewer = { acting: true, answer: () => Promise.resolve(true) };
 
 /** A query client that keeps its mutations: `clear()` leaves their collection timers running. */
 const queryClientForTest = () =>
@@ -59,17 +69,22 @@ const queryClientForTest = () =>
     },
   });
 
-const optionsFor = (t: TestContext, calls: readonly string[]) => {
-  const heard: Heard = { navigated: [], opened: [], resized: [], toasts: [] };
+const optionsFor = (t: TestContext, calls: readonly string[], viewer = AGREEING) => {
+  const heard: Heard = { asked: [], navigated: [], opened: [], resized: [], toasts: [] };
   const queryClient = queryClientForTest();
   t.after(() => queryClient.clear());
   const options: FrameBridgeOptions = {
     calls,
+    confirm: (call, input, signal) => {
+      heard.asked.push([call, input]);
+      return viewer.answer(signal);
+    },
     navigate: (to) => heard.navigated.push(to),
     openRecord: (object, recordId) => heard.opened.push([object, recordId]),
     queryClient,
     resize: (height) => heard.resized.push(height),
     toast: (message, tone) => heard.toasts.push([message, tone]),
+    viewerActing: () => viewer.acting,
     workspace: WORKSPACE,
   };
   return { heard, options, queryClient };
@@ -96,9 +111,9 @@ const frameEnd = (port: MessagePort) => {
   };
 };
 
-const bridged = (t: TestContext, calls: readonly string[]) => {
+const bridged = (t: TestContext, calls: readonly string[], viewer = AGREEING) => {
   const channel = new MessageChannel();
-  const { heard, options, queryClient } = optionsFor(t, calls);
+  const { heard, options, queryClient } = optionsFor(t, calls, viewer);
   const bridge = openFrameBridge(channel.port1, options);
   t.after(() => {
     bridge.close();
@@ -167,7 +182,7 @@ describe("a frame's bridge", () => {
 
   test("writes as the app's mutations do, and tells the frame when what it reads changed", async (t) => {
     fakeServer(t, answering({ record: { id: "7", values: {} } }));
-    const { frame, queryClient } = bridged(t, ["records.list", "records.update"]);
+    const { frame, heard, queryClient } = bridged(t, ["records.list", "records.update"]);
     const reads = [
       { object: "deals", workspace: WORKSPACE },
       { object: "people", workspace: WORKSPACE },
@@ -190,6 +205,11 @@ describe("a frame's bridge", () => {
     });
     const [write] = queryClient.getMutationCache().getAll();
     assert.deepEqual(write?.options.mutationKey, orpc.records.update.mutationKey());
+    assert.deepEqual(
+      heard.asked,
+      [["records.update", { object: "companies", recordId: "7", values: { tier: "key" } }]],
+      "it may overwrite: the viewer agreed first",
+    );
 
     await queryClient.invalidateQueries({
       queryKey: orpc.records.key({ input: { workspace: OTHER_WORKSPACE } }),
@@ -213,12 +233,117 @@ describe("a frame's bridge", () => {
     frame.post({ id: -1, path: "records.list", type: "call" });
     await setTimeout(20);
     assert.deepEqual(heard, {
+      asked: [],
       navigated: [{ object: "deals", view: "Pipeline" }],
       opened: [["people", "7"]],
       resized: [240.5],
       toasts: [["Saved", "success"]],
     });
     assert.deepEqual(frame.inbox, []);
+  });
+
+  test("writes and takes the viewer elsewhere only while they're using the panel", async (t) => {
+    const sent = fakeServer(t, answering({ record: { id: "8", values: {} } }));
+    const viewer: Viewer = { ...AGREEING, acting: false };
+    const { frame, heard } = bridged(t, ["records.create"], viewer);
+    frame.post({ to: { object: "deals" }, type: "navigate" });
+    frame.post({ object: "people", recordId: "7", type: "openRecord" });
+    frame.post({
+      id: 1,
+      input: { object: "deals", values: {} },
+      path: "records.create",
+      type: "call",
+    });
+    assert.deepEqual(await frame.next(), {
+      error: { code: "FORBIDDEN", message: "A panel writes only while the viewer is using it" },
+      id: 1,
+      ok: false,
+      type: "result",
+    });
+    assert.deepEqual([heard.navigated, heard.opened, sent.length], [[], [], 0]);
+
+    viewer.acting = true;
+    frame.post({ object: "people", recordId: "7", type: "openRecord" });
+    frame.post({
+      id: 2,
+      input: { object: "deals", values: {} },
+      path: "records.create",
+      type: "call",
+    });
+    assert.deepEqual(await frame.next(), {
+      data: { record: { id: "8", values: {} } },
+      id: 2,
+      ok: true,
+      type: "result",
+    });
+    assert.deepEqual(heard.opened, [["people", "7"]]);
+    assert.deepEqual(heard.asked, [], "a write that only adds doesn't ask");
+  });
+
+  test("asks before a write that may overwrite, one question at a time, and writes nothing on a no", async (t) => {
+    const sent = fakeServer(t, answering({ record: { id: "7", values: {} } }));
+    const answer = Promise.withResolvers<boolean>();
+    const { frame, heard } = bridged(t, ["records.update"], {
+      acting: true,
+      answer: () => answer.promise,
+    });
+    const update = (id: number) =>
+      frame.post({
+        id,
+        input: { object: "companies", recordId: "7", values: { tier: "key" } },
+        path: "records.update",
+        type: "call",
+      });
+    update(1);
+    await setTimeout(20);
+    update(2);
+    assert.deepEqual(await frame.next(), {
+      error: {
+        code: "TOO_MANY_REQUESTS",
+        message: "The viewer is being asked about another write: wait for it",
+      },
+      id: 2,
+      ok: false,
+      type: "result",
+    });
+    answer.resolve(false);
+    assert.deepEqual(await frame.next(), {
+      error: { code: "FORBIDDEN", message: "The viewer declined" },
+      id: 1,
+      ok: false,
+      type: "result",
+    });
+    assert.deepEqual(
+      heard.asked.map(([call]) => call),
+      ["records.update"],
+    );
+    assert.equal(sent.length, 0);
+  });
+
+  test("withdraws its question when it closes, and writes nothing whatever the answer", async (t) => {
+    const sent = fakeServer(t, answering({ record: { id: "7", values: {} } }));
+    const answer = Promise.withResolvers<boolean>();
+    const asked = Promise.withResolvers<AbortSignal>();
+    const { bridge, frame } = bridged(t, ["records.update"], {
+      acting: true,
+      answer: (signal) => {
+        asked.resolve(signal);
+        return answer.promise;
+      },
+    });
+    frame.post({
+      id: 1,
+      input: { object: "companies", recordId: "7", values: { tier: "key" } },
+      path: "records.update",
+      type: "call",
+    });
+    const signal = await asked.promise;
+    assert.equal(signal.aborted, false);
+    bridge.close();
+    assert.equal(signal.aborted, true, "the question goes away with the panel");
+    answer.resolve(true);
+    await setTimeout(20);
+    assert.equal(sent.length, 0);
   });
 
   test("answers nothing once closed", async (t) => {
@@ -249,7 +374,11 @@ describe("a frame's connection", () => {
   test("hands the port to the document the host wrote, with the panel's context first", async (t) => {
     fakeServer(t, answering(PAGE));
     const { options } = optionsFor(t, ["records.list"]);
-    const connection = frameConnection(options, () => CONTEXT);
+    const connection = frameConnection(
+      options,
+      () => CONTEXT,
+      () => {},
+    );
     t.after(connection.close);
     const { connects, frame } = fakeWindow();
     connection.loaded(frame);
@@ -271,7 +400,14 @@ describe("a frame's connection", () => {
   test("closes for good when the frame loads another document: it navigated itself away", async (t) => {
     const sent = fakeServer(t, answering(PAGE));
     const { options } = optionsFor(t, ["records.list"]);
-    const connection = frameConnection(options, () => CONTEXT);
+    let navigatedAway = 0;
+    const connection = frameConnection(
+      options,
+      () => CONTEXT,
+      () => {
+        navigatedAway += 1;
+      },
+    );
     t.after(connection.close);
     const { connects, frame } = fakeWindow();
     connection.loaded(frame);
@@ -287,13 +423,18 @@ describe("a frame's connection", () => {
     end.post({ id: 0, input: { object: "deals" }, path: "records.list", type: "call" });
     await setTimeout(20);
     assert.equal(connects.length, 1, "no other document gets a port");
+    assert.equal(navigatedAway, 1, "the panel hears of it once");
     assert.deepEqual(end.inbox, []);
     assert.equal(sent.length, 0);
   });
 
   test("sends nothing before the frame loads, nor once closed", (t) => {
     const { options } = optionsFor(t, []);
-    const connection = frameConnection(options, () => CONTEXT);
+    const connection = frameConnection(
+      options,
+      () => CONTEXT,
+      () => {},
+    );
     connection.post(CONTEXT);
     connection.close();
     const { connects, frame } = fakeWindow();

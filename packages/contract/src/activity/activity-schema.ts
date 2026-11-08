@@ -94,7 +94,8 @@ export type ViewFields = z.infer<typeof viewFieldsSchema>;
 
 /**
  * An entry's kind and what that kind records. A layer change keeps each changed path's entry
- * before and after (`LayerDelta`); a Just-me one (`audience: "me"`) is shown only to its owner. A
+ * before and after (`LayerDelta`), a workspace plugin's manifest listed as its name and panels
+ * (`manifestSummaryOf`); a Just-me one (`audience: "me"`) is shown only to its owner. A
  * view delete keeps the view and its layers, so its undo brings both back. A schema change keeps
  * the statements it ran.
  */

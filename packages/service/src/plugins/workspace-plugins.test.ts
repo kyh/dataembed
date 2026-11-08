@@ -1,0 +1,202 @@
+// Must stay the first import: env.ts reads the environment once, when first loaded.
+import "../testing/test-env";
+
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+
+import type { workspacePluginManifestSchema } from "@repo/contract/plugin/workspace-plugin-schema";
+import type { z } from "zod";
+
+import { dbSuiteSkip } from "../testing/db-suite";
+import { hasCode } from "../testing/errors";
+import { routerClientFor } from "../testing/router-client";
+import { fakeSession } from "../testing/session";
+import type { TestWorkspace } from "../testing/workspace-fixture";
+import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+
+/**
+ * Workspace plugins through the router: each the maker's own (Just me) until an owner or admin
+ * saves it for everyone, a member's own version over everyone's until they reset it, changes
+ * undone from the activity log, and a manifest that can't work refused with where and why.
+ */
+
+type Manifest = z.input<typeof workspacePluginManifestSchema>;
+
+/** A plugin with one home section, a heading titled `title`. */
+const manifestOf = (title: string, id = "ws-pipeline"): Manifest => ({
+  description: "Open deals at a glance.",
+  icon: "chart-line",
+  id,
+  name: "Pipeline",
+  panels: [
+    {
+      body: { kind: "spec", spec: { root: { text: title, type: "heading" } } },
+      default: { order: 50 },
+      icon: "chart-line",
+      id: "board",
+      slot: "home.main",
+      title,
+    },
+  ],
+});
+
+/** How the activity log lists `manifestOf(title)`. */
+const summaryOf = (title: string) => ({
+  name: "Pipeline",
+  panels: [{ id: "board", kind: "spec", slot: "home.main", title }],
+});
+
+const clientOf = (userId: string) =>
+  routerClientFor({ kind: "session", session: fakeSession({ name: "Someone", userId }) });
+
+describe("workspace plugins", { skip: dbSuiteSkip }, () => {
+  let fixture: TestWorkspace;
+  let memberId: string;
+
+  const owner = () => clientOf(fixture.userId);
+  const member = () => clientOf(memberId);
+  const ws = () => ({ workspace: fixture.slug });
+
+  /** The title of the plugin's one panel as `client` reads it. */
+  const titleFor = async (client: ReturnType<typeof clientOf>, pluginId = "ws-pipeline") => {
+    const { plugin } = await client.plugins.get({ ...ws(), pluginId });
+    assert.equal(plugin.origin, "workspace");
+    return plugin.origin === "workspace" ? plugin.panels[0]?.title : undefined;
+  };
+
+  const workspaceIdsFor = async (client: ReturnType<typeof clientOf>) => {
+    const { plugins } = await client.plugins.list(ws());
+    return plugins.filter((plugin) => plugin.origin === "workspace").map((plugin) => plugin.id);
+  };
+
+  before(async () => {
+    fixture = await createTestWorkspace("Owner");
+    memberId = await addMember(fixture.organizationId, "member", "Mia");
+  });
+
+  after(async () => {
+    await fixture.remove();
+    await closeTestPools();
+  });
+
+  test("a plugin is its maker's own until saved for everyone", async () => {
+    const created = await owner().plugins.create({ ...ws(), manifest: manifestOf("Board") });
+    assert.equal(created.plugin.audience, "me");
+    assert.equal(created.plugin.overridesEveryone, false);
+    assert.deepEqual(created.plugin.panels[0]?.body, { kind: "spec" });
+    assert.deepEqual(await workspaceIdsFor(member()), []);
+    await assert.rejects(
+      member().plugins.get({ ...ws(), pluginId: "ws-pipeline" }),
+      hasCode("NOT_FOUND"),
+    );
+    await assert.rejects(
+      owner().plugins.create({ ...ws(), manifest: manifestOf("Again") }),
+      hasCode("CONFLICT"),
+    );
+
+    const saved = await owner().plugins.saveForEveryone({ ...ws(), pluginId: "ws-pipeline" });
+    assert.equal(saved.plugin.audience, "everyone");
+    assert.deepEqual(await workspaceIdsFor(member()), ["ws-pipeline"]);
+    assert.equal(await titleFor(member()), "Board");
+  });
+
+  test("a member's own version shows over everyone's for them alone, until they reset it", async () => {
+    const updated = await member().plugins.update({ ...ws(), manifest: manifestOf("Mine") });
+    assert.equal(updated.plugin.audience, "me");
+    assert.equal(updated.plugin.overridesEveryone, true);
+    assert.equal(await titleFor(member()), "Mine");
+    assert.equal(await titleFor(owner()), "Board");
+
+    const reset = await member().plugins.reset({ ...ws(), pluginId: "ws-pipeline" });
+    assert.equal(reset.plugin?.audience, "everyone");
+    assert.equal(await titleFor(member()), "Board");
+  });
+
+  test("a reset drops a plugin only its maker had", async () => {
+    await member().plugins.create({ ...ws(), manifest: manifestOf("Notes", "ws-notes") });
+    const reset = await member().plugins.reset({ ...ws(), pluginId: "ws-notes" });
+    assert.equal(reset.plugin, null);
+    assert.deepEqual(await workspaceIdsFor(member()), ["ws-pipeline"]);
+  });
+
+  test("saving for everyone and deleting are for owners and admins", async () => {
+    await member().plugins.update({ ...ws(), manifest: manifestOf("Mine") });
+    await assert.rejects(
+      member().plugins.saveForEveryone({ ...ws(), pluginId: "ws-pipeline" }),
+      hasCode("FORBIDDEN"),
+    );
+    await assert.rejects(
+      member().plugins.delete({ ...ws(), pluginId: "ws-pipeline" }),
+      hasCode("FORBIDDEN"),
+    );
+    assert.equal(await titleFor(owner()), "Board");
+    await member().plugins.reset({ ...ws(), pluginId: "ws-pipeline" });
+  });
+
+  test("a manifest that can't work is refused, each problem named where it is", async () => {
+    const manifest = manifestOf("Frame", "ws-frame");
+    const frame: Manifest = {
+      ...manifest,
+      panels: [
+        {
+          body: { calls: ["records.list", "views.create"], html: "<p>Hi</p>", kind: "frame" },
+          icon: "layers",
+          id: "frame",
+          slot: "home.main",
+          title: "Frame",
+        },
+      ],
+    };
+    await assert.rejects(
+      owner().plugins.create({ ...ws(), manifest: frame }),
+      hasCode(
+        "BAD_REQUEST",
+        /panels\[0\]\.body\.calls\[1\]: views\.create is for owners and admins/u,
+      ),
+    );
+    await assert.rejects(
+      owner().plugins.update({ ...ws(), manifest }),
+      hasCode("NOT_FOUND", /No plugin ws-frame/u),
+    );
+    const misplaced = { ...manifestOf("Board"), panels: [{ ...frame.panels[0], slot: "side" }] };
+    await assert.rejects(
+      owner().plugins.update({ ...ws(), manifest: misplaced }),
+      hasCode("BAD_REQUEST", /Pipeline can't work as written:\n- panels\[0\]\.slot: /u),
+    );
+    assert.deepEqual(await workspaceIdsFor(owner()), ["ws-pipeline"]);
+  });
+
+  test("a change is undone from the activity log", async () => {
+    const { activityIds } = await owner().plugins.update({
+      ...ws(),
+      manifest: manifestOf("Renamed"),
+    });
+    assert.equal(activityIds.length, 1);
+    assert.equal(await titleFor(owner()), "Renamed");
+    const { entries } = await owner().activity.list({
+      ...ws(),
+      kinds: ["layer_updated"],
+      limit: 1,
+    });
+    assert.deepEqual(
+      entries.map((entry) => (entry.kind === "layer_updated" ? entry.after : null)),
+      [{ manifest: { base: summaryOf("Board"), value: summaryOf("Renamed") } }],
+      "the log lists a manifest's panels, not their bodies",
+    );
+    await owner().activity.undo({ ...ws(), activityIds });
+    assert.equal(await titleFor(owner()), "Board");
+  });
+
+  test("a delete takes every member's version with it", async () => {
+    await member().plugins.update({ ...ws(), manifest: manifestOf("Mine") });
+    assert.deepEqual(await owner().plugins.delete({ ...ws(), pluginId: "ws-pipeline" }), {
+      deleted: true,
+    });
+    assert.deepEqual(await workspaceIdsFor(member()), []);
+    assert.deepEqual(await workspaceIdsFor(owner()), []);
+    await assert.rejects(
+      owner().plugins.delete({ ...ws(), pluginId: "ws-pipeline" }),
+      hasCode("NOT_FOUND"),
+    );
+  });
+});

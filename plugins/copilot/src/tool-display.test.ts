@@ -149,6 +149,7 @@ describe("describeToolCall", () => {
       "recordIds",
       "updates",
       "tables",
+      "manifest",
       "target",
       "views",
     ]);

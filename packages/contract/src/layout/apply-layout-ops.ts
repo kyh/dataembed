@@ -152,8 +152,13 @@ const configureSection = (
   input: ApplyLayoutOpsInput,
   doc: LayoutDoc,
   op: Extract<LayoutOp, { op: "configure" }>,
-  title: string,
+  { plugin, title }: LayoutContributionInfo,
 ): Step => {
+  if (plugin.origin === "workspace") {
+    return refused(
+      `${title} is a workspace plugin's: it takes no options. Change the plugin itself (plugins_update).`,
+    );
+  }
   if (JSON.stringify(op.options).length > MAX_SECTION_OPTIONS_CHARS) {
     return refused(
       `The options of ${title} are over ${MAX_SECTION_OPTIONS_CHARS.toLocaleString("en-US")} characters of JSON.`,
@@ -198,7 +203,7 @@ const applyOp = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: LayoutOp): Step
   }
   switch (op.op) {
     case "configure": {
-      return configureSection(input, doc, op, contribution.title);
+      return configureSection(input, doc, op, contribution);
     }
     case "hide": {
       return { doc: withItem(doc, op.id, { hidden: true }), ok: true };

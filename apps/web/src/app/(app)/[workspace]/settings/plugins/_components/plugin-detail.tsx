@@ -1,15 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { ChevronLeftIcon, TriangleAlertIcon } from "lucide-react";
 import { Badge } from "@repo/ui/components/badge";
 import { Icon } from "@repo/ui/components/icon";
 
-import type { ActionTargetKind, PluginInfo } from "@repo/contract/plugin/plugin-schema";
+import type { ActionTargetKind, BundledPluginInfo } from "@repo/contract/plugin/plugin-schema";
 import { isNotReady } from "@repo/contract/plugin/plugin-schema";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
+import { ErrorState } from "@/components/app/error-state";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsPanel, SettingsSection } from "@/components/settings/settings-nav";
@@ -23,6 +25,7 @@ import { PluginEnabledSwitch } from "./plugin-list";
 import { useUpdatePluginSettings, usePluginToggle } from "./plugin-mutations";
 import type { PluginToggle } from "./plugin-mutations";
 import { PluginSecrets } from "./plugin-secrets";
+import { WorkspacePluginPage } from "./workspace-plugin-detail";
 
 const TARGET_LABELS: Record<ActionTargetKind, string> = {
   attribute: "Field menu",
@@ -32,7 +35,7 @@ const TARGET_LABELS: Record<ActionTargetKind, string> = {
 };
 
 /** What the plugin contributes: its actions (and where they appear), then everything else it adds. */
-const PluginContributions = ({ plugin }: { plugin: PluginInfo }) => {
+const PluginContributions = ({ plugin }: { plugin: BundledPluginInfo }) => {
   if (plugin.actions.length === 0 && plugin.contributions.length === 0) {
     return null;
   }
@@ -91,7 +94,7 @@ const BackLink = ({ workspace }: { workspace: string }) => (
 );
 
 /** Whether a plugin has settings to show (one without them has an empty object schema). */
-const hasSettings = (plugin: PluginInfo) => {
+const hasSettings = (plugin: BundledPluginInfo) => {
   const { fields, unsupported } = parseObjectSchema(plugin.settings.schema);
   return fields.length > 0 || unsupported.length > 0;
 };
@@ -101,7 +104,7 @@ const hasSettings = (plugin: PluginInfo) => {
  * for members. A cleared field resets to its default; only what changed is saved. Keyed by the
  * values, so the form starts afresh once the page has the saved ones.
  */
-const PluginSettings = ({ plugin, readOnly }: { plugin: PluginInfo; readOnly: boolean }) => {
+const PluginSettings = ({ plugin, readOnly }: { plugin: BundledPluginInfo; readOnly: boolean }) => {
   const workspace = useWorkspaceSlug();
   const update = useUpdatePluginSettings();
   return (
@@ -120,7 +123,13 @@ const PluginSettings = ({ plugin, readOnly }: { plugin: PluginInfo; readOnly: bo
 };
 
 /** On/off beside the title: a switch, or "Built-in · always on" for a core plugin. */
-const PluginHeaderControl = ({ plugin, toggle }: { plugin: PluginInfo; toggle: PluginToggle }) =>
+const PluginHeaderControl = ({
+  plugin,
+  toggle,
+}: {
+  plugin: BundledPluginInfo;
+  toggle: PluginToggle;
+}) =>
   plugin.tier === "core" ? (
     <span className="text-sm text-muted-foreground">Built-in · always on</span>
   ) : (
@@ -131,14 +140,10 @@ const PluginHeaderControl = ({ plugin, toggle }: { plugin: PluginInfo; toggle: P
   );
 
 /**
- * A plugin's page: switch, readiness, settings, secrets and what it adds. A plugin that's off
- * needs nothing yet: its readiness shows once it's turned on.
+ * A bundled plugin's page: switch, readiness, settings, secrets and what it adds. A plugin that's
+ * off needs nothing yet: its readiness shows once it's turned on.
  */
-export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
-  const workspace = useWorkspaceSlug();
-  const { plugin } = useSuspenseQuery(
-    orpc.plugins.get.queryOptions({ input: { pluginId, workspace } }),
-  ).data;
+const BundledPluginPage = ({ plugin }: { plugin: BundledPluginInfo }) => {
   const mayToggle = useMayCall(["plugins", "setEnabled"]);
   const mayChangeSettings = useMayCall(["plugins", "updateSettings"]);
   const maySetSecrets = useMayCall(["plugins", "setSecrets"]);
@@ -146,57 +151,100 @@ export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
   const core = plugin.tier === "core";
 
   return (
+    <SettingsSection
+      title={
+        <span className="flex items-center gap-2">
+          <Icon name={plugin.icon} className="size-5" />
+          {plugin.name}
+        </span>
+      }
+      description={plugin.description}
+      actions={<PluginHeaderControl plugin={plugin} toggle={toggle} />}
+    >
+      <div className="-mt-3 flex flex-wrap items-center gap-2">
+        <Badge variant="secondary">{CATEGORY_LABELS[plugin.category]}</Badge>
+        {core ? <BuiltInBadge /> : <PluginStateBadge state={toggle.state} />}
+      </div>
+      {mayToggle || (core && !hasSettings(plugin)) ? null : (
+        <AdminOnlyNote>
+          {core
+            ? "Only workspace admins can change this plugin's settings."
+            : "Only workspace admins can turn this plugin on or off and change its settings."}
+        </AdminOnlyNote>
+      )}
+      {isNotReady(toggle.state) ? (
+        <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
+          <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden="true" />
+          <span>{plugin.stateMessage ?? "This plugin needs configuration before it can run."}</span>
+        </div>
+      ) : null}
+      {hasSettings(plugin) ? (
+        <SettingsPanel title="Settings">
+          <PluginSettings plugin={plugin} readOnly={!mayChangeSettings} />
+        </SettingsPanel>
+      ) : null}
+      {plugin.secrets.length > 0 ? (
+        <SettingsPanel
+          title="API keys"
+          description="Stored encrypted and never shown again. A key set for the whole deployment is used when the workspace has none."
+        >
+          <PluginSecrets plugin={plugin} readOnly={!maySetSecrets} />
+        </SettingsPanel>
+      ) : null}
+      <PluginContributions plugin={plugin} />
+    </SettingsSection>
+  );
+};
+
+const PluginPage = ({
+  onGone,
+  pluginId,
+}: {
+  onGone: (title: string) => void;
+  pluginId: string;
+}) => {
+  const workspace = useWorkspaceSlug();
+  const { plugin } = useSuspenseQuery(
+    orpc.plugins.get.queryOptions({ input: { pluginId, workspace } }),
+  ).data;
+  return plugin.origin === "bundled" ? (
+    <BundledPluginPage plugin={plugin} />
+  ) : (
+    <WorkspacePluginPage onGone={onGone} plugin={plugin} />
+  );
+};
+
+/**
+ * Bundled or made in the workspace, a plugin's page. Once a workspace plugin is gone for the
+ * viewer (deleted, or their own version reset), its read goes and the page says so: read again
+ * with the rest, it would answer NOT_FOUND and the page would suspend on it.
+ */
+export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
+  const workspace = useWorkspaceSlug();
+  const queryClient = useQueryClient();
+  const [gone, setGone] = useState<string | null>(null);
+  if (gone !== null) {
+    return (
+      <ErrorState
+        title={gone}
+        message="Its sections are gone from every page that showed them."
+        back={{ href: settingsHref(workspace, "plugins"), label: "All plugins" }}
+        withHeader={false}
+      />
+    );
+  }
+  const onGone = (title: string) => {
+    setGone(title);
+    queryClient.removeQueries({
+      queryKey: orpc.plugins.get.key({ input: { pluginId, workspace } }),
+    });
+  };
+  return (
     <>
       <div className="mx-auto w-full max-w-5xl px-4 pt-5 md:px-8">
         <BackLink workspace={workspace} />
       </div>
-      <SettingsSection
-        title={
-          <span className="flex items-center gap-2">
-            <Icon name={plugin.icon} className="size-5" />
-            {plugin.name}
-          </span>
-        }
-        description={plugin.description}
-        actions={<PluginHeaderControl plugin={plugin} toggle={toggle} />}
-      >
-        <div className="-mt-3 flex flex-wrap items-center gap-2">
-          <Badge variant="secondary">{CATEGORY_LABELS[plugin.category]}</Badge>
-          {core ? <BuiltInBadge /> : <PluginStateBadge state={toggle.state} />}
-        </div>
-        {mayToggle || (core && !hasSettings(plugin)) ? null : (
-          <AdminOnlyNote>
-            {core
-              ? "Only workspace admins can change this plugin's settings."
-              : "Only workspace admins can turn this plugin on or off and change its settings."}
-          </AdminOnlyNote>
-        )}
-        {isNotReady(toggle.state) ? (
-          <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
-            <TriangleAlertIcon
-              className="mt-0.5 size-4 shrink-0 text-amber-500"
-              aria-hidden="true"
-            />
-            <span>
-              {plugin.stateMessage ?? "This plugin needs configuration before it can run."}
-            </span>
-          </div>
-        ) : null}
-        {hasSettings(plugin) ? (
-          <SettingsPanel title="Settings">
-            <PluginSettings plugin={plugin} readOnly={!mayChangeSettings} />
-          </SettingsPanel>
-        ) : null}
-        {plugin.secrets.length > 0 ? (
-          <SettingsPanel
-            title="API keys"
-            description="Stored encrypted and never shown again. A key set for the whole deployment is used when the workspace has none."
-          >
-            <PluginSecrets plugin={plugin} readOnly={!maySetSecrets} />
-          </SettingsPanel>
-        ) : null}
-        <PluginContributions plugin={plugin} />
-      </SettingsSection>
+      <PluginPage onGone={onGone} pluginId={pluginId} />
     </>
   );
 };

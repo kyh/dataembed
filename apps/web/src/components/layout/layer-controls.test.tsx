@@ -44,7 +44,7 @@ const section = (id: string, title: string): LayoutContributionInfo => ({
   icon: "list",
   id,
   optionsSchema: null,
-  plugin: { id: "test", name: "Test", tier: "core" },
+  plugin: { id: "test", name: "Test", origin: "bundled", tier: "core" },
   rank: 3,
   state: "available",
   title,

@@ -1,6 +1,6 @@
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { PluginActionInfo, PluginInfo } from "@repo/contract/plugin/plugin-schema";
+import type { BundledPluginInfo, PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import { isNotReady } from "@repo/contract/plugin/plugin-schema";
 import { parseContributionId } from "@repo/contract/plugin/type-id";
 
@@ -36,7 +36,7 @@ const offersObjectAction = (
  * that lacks something has its actions hidden until then, so this says why, and where to fix it.
  */
 export const pluginsNeedingSetup = (
-  plugins: PluginInfo[],
+  plugins: readonly BundledPluginInfo[],
   attributes: readonly Pick<Attribute, "type">[],
   object: ObjectCapabilities,
 ) =>

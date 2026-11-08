@@ -15,6 +15,7 @@ import type {
   UpdateLayoutInput,
 } from "@repo/contract/layout/layout-schema";
 import { LAYOUT_SURFACES } from "@repo/contract/plugin/slots";
+import { workspacePluginManifestSchema } from "@repo/contract/plugin/workspace-plugin-schema";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { crmObject, layer } from "@repo/db/drizzle-schema";
@@ -23,6 +24,7 @@ import { z } from "zod";
 
 import { createPluginRegistry } from "../plugins/registry";
 import { setPluginEnabled } from "../plugins/runtime";
+import { createWorkspacePlugin, resetWorkspacePlugin } from "../plugins/workspace-plugins";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
@@ -157,6 +159,9 @@ const read = async (workspace: WorkspaceContext, object = "companies") => {
 
 const empty = { customized: false, doc: { items: {}, order: {} } };
 
+/** A workspace plugin panel's body: one heading. */
+const heading = (text: string) => ({ kind: "spec", spec: { root: { text, type: "heading" } } });
+
 describe("layouts", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let other: TestWorkspace;
@@ -202,6 +207,67 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
       people.contributions.find((contribution) => contribution.id === REVENUE)?.state,
       "not_applicable",
     );
+  });
+
+  test("a workspace plugin's panels are sections only for those who see it, and take no options", async () => {
+    const manifest = workspacePluginManifestSchema.parse({
+      description: "Deals at a glance.",
+      icon: "chart-line",
+      id: "ws-glance",
+      name: "Glance",
+      panels: [
+        {
+          body: heading("Glance"),
+          default: { order: 15 },
+          icon: "chart-line",
+          id: "glance",
+          slot: "record.aside",
+          title: "Glance",
+          when: { objects: ["companies"] },
+        },
+        { body: heading("Later"), icon: "star", id: "later", slot: "record.tabs", title: "Later" },
+      ],
+    });
+    await createWorkspacePlugin(member, { manifest });
+    const GLANCE = "ws-glance/glance";
+    const mine = await read(member);
+    assert.deepEqual(idsIn(mine, "record.aside"), [FIELDS, GLANCE, RELATED, SUMMARY]);
+    const glance = mine.contributions.find((contribution) => contribution.id === GLANCE);
+    assert.ok(glance);
+    assert.deepEqual(glance.plugin, {
+      audience: "me",
+      id: "ws-glance",
+      name: "Glance",
+      origin: "workspace",
+    });
+    assert.equal(glance.optionsSchema, null);
+    assert.equal(sectionOf(mine, GLANCE).pluginId, "ws-glance");
+    assert.deepEqual(mine.offered, [REVENUE, "ws-glance/later"]);
+    const onPeople = sectionOf(await read(member, "people"), GLANCE);
+    assert.equal(onPeople.state, "not_applicable");
+    assert.equal(onPeople.shown, false);
+    assert.deepEqual(idsIn(await read(fixture.workspace), "record.aside"), [
+      FIELDS,
+      RELATED,
+      SUMMARY,
+    ]);
+
+    await assert.rejects(
+      update(member, {
+        ...record("companies"),
+        ops: [{ id: GLANCE, op: "configure", options: {} }],
+      }),
+      hasCode("BAD_REQUEST", /Glance is a workspace plugin's: it takes no options/u),
+    );
+    const hidden = await update(member, {
+      ...record("companies"),
+      ops: [{ id: GLANCE, op: "hide" }],
+    });
+    assert.equal(sectionOf(hidden.layout, GLANCE).shown, false);
+
+    await update(member, { ...record("companies"), ops: [{ op: "reset" }] });
+    await resetWorkspacePlugin(member, { pluginId: "ws-glance" });
+    assert.equal(idsIn(await read(member), "record.aside").includes(GLANCE), false);
   });
 
   test("a record layout is the same read by slug or id, and names its object's slug", async () => {

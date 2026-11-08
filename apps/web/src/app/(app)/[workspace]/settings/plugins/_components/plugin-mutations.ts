@@ -3,7 +3,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "@repo/ui/components/sonner";
 
-import type { PluginInfo, PluginState } from "@repo/contract/plugin/plugin-schema";
+import type { BundledPluginInfo, PluginState } from "@repo/contract/plugin/plugin-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
@@ -41,6 +41,16 @@ export const useUpdatePluginSettings = () =>
 
 export const useSetPluginSecrets = () => useMutation(orpc.plugins.setSecrets.mutationOptions());
 
+/** Makes the viewer's own version of a workspace plugin everyone's. */
+export const useSaveWorkspacePluginForEveryone = () =>
+  useMutation(
+    orpc.plugins.saveForEveryone.mutationOptions({
+      onSuccess: ({ plugin }) => {
+        toast.success(`${plugin.name} saved for everyone`);
+      },
+    }),
+  );
+
 /** A plugin's on/off state as the page shows it: the requested state while a change is on its way. */
 export interface PluginToggle {
   enabled: boolean;
@@ -51,7 +61,7 @@ export interface PluginToggle {
 }
 
 /** The state shown while a change to `enabled` saves. */
-const requestedState = (plugin: PluginInfo, enabled: boolean): PluginState => {
+const requestedState = (plugin: BundledPluginInfo, enabled: boolean): PluginState => {
   if (!enabled) {
     return "disabled";
   }
@@ -59,7 +69,7 @@ const requestedState = (plugin: PluginInfo, enabled: boolean): PluginState => {
 };
 
 /** Turns `plugin` on or off; `enabled` already shows the requested state while the change saves. */
-export const usePluginToggle = (plugin: PluginInfo): PluginToggle => {
+export const usePluginToggle = (plugin: BundledPluginInfo): PluginToggle => {
   const workspace = useWorkspaceSlug();
   const mutation = useSetPluginEnabled();
   const requested = mutation.isPending ? mutation.variables?.enabled : undefined;
