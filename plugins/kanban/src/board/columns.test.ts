@@ -21,6 +21,7 @@ const attribute = (id: string, extra: Partial<Attribute> = {}): Attribute => ({
   description: null,
   drift: "ok",
   filterVariant: "text",
+  hasDefault: false,
   id,
   isArray: false,
   isHidden: false,

@@ -78,7 +78,7 @@ const flagsOf = (attribute: Attribute): Partial<DescribedAttribute> => {
   } else if (!update) {
     flags.createOnly = true;
   }
-  if (!attribute.isNullable) {
+  if (!attribute.isNullable && !attribute.hasDefault) {
     flags.required = true;
   }
   if (attribute.isArray) {

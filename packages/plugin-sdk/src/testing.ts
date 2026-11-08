@@ -24,6 +24,7 @@ export const makeAttribute = (overrides: Partial<Attribute> & { slug: string }):
   description: null,
   drift: "ok",
   filterVariant: "text",
+  hasDefault: false,
   id: `attr-${overrides.slug}`,
   isArray: false,
   isHidden: false,
@@ -41,7 +42,7 @@ export const makeAttribute = (overrides: Partial<Attribute> & { slug: string }):
 });
 
 /**
- * A managed object with a key (`object-1`, Companies), labelled by its `name` attribute (the id
+ * An object with a key (`object-1`, Companies), labelled by its `name` attribute (the id
  * `makeAttribute({ slug: "name" })` gets); override what the test is about.
  */
 export const makeObject = (overrides: Partial<CrmObject> = {}): CrmObject => ({

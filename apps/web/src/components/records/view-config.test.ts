@@ -173,6 +173,7 @@ const attribute = (id: string, type: string, extra: Partial<Attribute> = {}): At
   description: null,
   drift: "ok",
   filterVariant: VARIANTS.get(type) ?? "text",
+  hasDefault: false,
   id,
   isArray: false,
   isHidden: false,

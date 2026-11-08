@@ -113,6 +113,8 @@ export interface IntrospectedColumnDetail extends IntrospectedColumn {
   /** The column's `COMMENT`, if any (a natural attribute description). */
   comment: string | null;
   defaultExpression: string | null;
+  /** An insert that leaves it out still fills it: it has a default, or is identity or generated. */
+  hasDefault: boolean;
   /** Enum labels or `CHECK (col IN (...))` values, for `select` attributes. */
   enumValues: string[] | null;
   /** False for generated / identity-always columns and columns without UPDATE privilege. */

@@ -58,13 +58,13 @@ export interface DescribedAttribute {
   /** Select options as `value` or `value (label)`; values are what records store. */
   options?: string[];
   /**
-   * Can't be written: a system, generated or missing column, or one the object's source doesn't
-   * let dataembed write (see the object's `canCreate` and `canUpdate`).
+   * Can't be written: a generated or missing column, or one the object's source doesn't let
+   * dataembed write (see the object's `canCreate` and `canUpdate`).
    */
   readOnly?: true;
   /** The slug of the object a reference points at; values are that object's record ids. */
   references?: string;
-  /** A record can't be created without it. */
+  /** A record can't be created without it: its column is NOT NULL and has no default. */
   required?: true;
   slug: string;
   /** Records can't be sorted by it: it is stored in dataembed, or its column is gone. */

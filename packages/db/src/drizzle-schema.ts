@@ -173,6 +173,7 @@ export const attribute = pgTable.withRLS(
     createdAt: createdAt(),
     description: text("description"),
     drift: attributeDriftEnum("drift").default("ok").notNull(),
+    hasDefault: boolean("has_default").default(false).notNull(),
     id: uuid("id").defaultRandom().primaryKey(),
     isArray: boolean("is_array").default(false).notNull(),
     isHidden: boolean("is_hidden").default(false).notNull(),

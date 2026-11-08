@@ -12,6 +12,7 @@ const NAME: Attribute = {
   description: null,
   drift: "ok",
   filterVariant: "text",
+  hasDefault: false,
   id: "attr-name",
   isArray: false,
   isHidden: false,

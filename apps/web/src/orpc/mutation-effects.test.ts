@@ -187,6 +187,7 @@ const stage: Attribute = {
   description: null,
   drift: "ok",
   filterVariant: "text",
+  hasDefault: false,
   id: "a1",
   isArray: false,
   isHidden: false,

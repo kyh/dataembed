@@ -26,6 +26,7 @@ const row = (patch: Partial<AttributeRow> = {}): AttributeRow => ({
   createdAt: new Date(0),
   description: null,
   drift: "ok",
+  hasDefault: false,
   id: "00000000-0000-4000-8000-000000000001",
   isArray: false,
   isHidden: false,
@@ -129,11 +130,13 @@ describe("what agents are told", () => {
   const described = (attribute: AttributeRow) =>
     describeAttribute(toAttribute(attribute, object), new Map(), "full");
 
-  test("a key column is created with its record, then fixed", () => {
+  test("a key column is created with its record, then fixed, and needed unless it has a default", () => {
     const key = described(row({ isNullable: false, isPrimaryKey: true }));
     assert.equal(key.createOnly, true);
     assert.equal(key.readOnly, undefined);
     assert.equal(key.required, true);
+    const generated = described(row({ hasDefault: true, isNullable: false, isPrimaryKey: true }));
+    assert.equal(generated.required, undefined);
   });
 
   test("a missing column is read-only, unsortable and unfiltered", () => {

@@ -108,6 +108,7 @@ const columnAttributeRow = (
     columnName: column.name,
     config: configOf(column, type),
     description: column.comment,
+    hasDefault: column.hasDefault,
     isArray: column.isArray,
     isNullable: column.isNullable,
     isPrimaryKey: column.isPrimaryKey,
@@ -441,6 +442,7 @@ const typeChangeOf = (row: AttributeRow, column: ImportColumn) => {
 /** Whether a column attribute already says what introspection says of its column. */
 const matchesColumn = (row: AttributeRow, column: ImportColumn) =>
   row.drift === "ok" &&
+  row.hasDefault === column.hasDefault &&
   row.isArray === column.isArray &&
   row.isNullable === column.isNullable &&
   row.isReadOnly === !column.isUpdatable &&
@@ -477,6 +479,7 @@ const syncObject = async (
         .set({
           ...change,
           drift: "ok",
+          hasDefault: column.hasDefault,
           isArray: column.isArray,
           isNullable: column.isNullable,
           isReadOnly: !column.isUpdatable,

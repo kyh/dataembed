@@ -60,6 +60,7 @@ export const toAttribute = (row: AttributeRow, object: CrmObject) => {
     config: row.config,
     description: row.description,
     drift: row.drift,
+    hasDefault: row.hasDefault,
     id: row.id,
     isArray: row.isArray,
     isHidden: row.isHidden,
@@ -76,8 +77,10 @@ export const toAttribute = (row: AttributeRow, object: CrmObject) => {
   return projected;
 };
 
-/** A view; pass the config already sanitized against the object's attributes. */
-/** A view as clients see it: never whose it is, only whether it is the caller's alone. */
+/**
+ * A view as clients see it: never whose it is, only whether it is the caller's alone. Pass the
+ * config already sanitized against the object's attributes.
+ */
 export const toView = (row: ViewRow, config: View["config"], typeState: View["typeState"]) => {
   const projected: View = {
     config,

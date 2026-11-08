@@ -441,6 +441,8 @@ const columnDetail = (
     defaultExpression: column.default_expression,
     enumValues:
       resolved.enumOid === null ? checkValues : (context.enumLabels.get(resolved.enumOid) ?? null),
+    hasDefault:
+      column.default_expression !== null || column.identity !== "" || column.generated !== "",
     isArray: resolved.isArray,
     isGenerated,
     isNullable: !column.not_null,
