@@ -29,7 +29,7 @@ import {
   createTestWorkspace,
 } from "../testing/workspace-fixture";
 import { createWorkspaceContext } from "../workspace/workspace-context";
-import { undoActivity } from "./activity";
+import { listActivity, undoActivity } from "./activity";
 import { deleteAttribute } from "./attributes";
 import type { DbExecutor } from "./db-executor";
 import { describeWorkspace } from "./describe";
@@ -834,6 +834,24 @@ describe("views", { skip: dbSuiteSkip }, () => {
 
     await updateView(member(), { config: { rowHeight: "tall" }, object: "deals", view: view.id });
     const deleted = await deleteView(fixture.workspace, { object: "deals", view: view.id });
+    /** Whose layers of the deleted view `reader` reads in its entry: Everyone's is null. */
+    const layersListedTo = async (reader: Parameters<typeof listActivity>[0]) => {
+      const { entries } = await listActivity(reader, {
+        kinds: ["view_deleted"],
+        limit: 5,
+        object: "deals",
+      });
+      const entry = entries.find(({ id }) => deleted.activityIds.includes(id));
+      assert.ok(entry?.kind === "view_deleted", "the delete is listed");
+      return entry.layers.map(({ userId }) => userId);
+    };
+    assert.deepEqual(
+      await layersListedTo(fixture.workspace),
+      [null],
+      "the member's own stay theirs",
+    );
+    const membersRead = await layersListedTo(member());
+    assert.deepEqual(membersRead.toSorted(), [memberId, null].toSorted());
     const undone = await undoActivity(fixture.workspace, { activityIds: deleted.activityIds });
     const restored = viewNamed(await getObject(member(), "deals"), "Undo me");
     assert.equal(restored.id, view.id);

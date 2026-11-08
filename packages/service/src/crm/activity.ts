@@ -3,12 +3,14 @@
  * it is `./activity-log`'s. The log reads newest first, narrowed by object, record, kind or agent
  * session. A change someone made only for themselves (a Just-me layer's) is shown to them alone.
  *
- * Undo is an exhaustive switch over the kinds (`planOf`, `undoConfig`): a record edit writes its values before back, guarded by the values it wrote
- * (`revertRecordUpdates`); a layer change puts back each path not changed since
- * (`undoLayerChange`); a view's rename, move or delete is reverted (`undoViewChange`). Creates,
- * deletes of records, notes and schema changes aren't undone. Each entry is undone at most once
- * (its undo names it, under a unique index), and undoing an undo redoes the change. People undo
- * their own entries; owners and admins anyone's but what someone changed for themselves.
+ * Undo is an exhaustive switch over the kinds (`planOf`, `undoConfig`): a record edit writes its
+ * values before back, guarded by the values it wrote (`revertRecordUpdates`); a layer change puts
+ * back each path not changed since (`undoLayerChange`); a view's rename, move or delete is reverted
+ * (`undoViewChange`). Creates, deletes of records, notes and schema changes aren't undone. Each
+ * entry is undone at most once (its undo names it, under a unique index), and undoing an undo
+ * redoes the change, but for a view brought back: its undo logs `view_created`, deleted again by
+ * deleting the view. People undo their own entries; owners and admins anyone's but what someone
+ * changed for themselves.
  */
 import { roleCeiling, scopeReaches } from "@repo/contract/access";
 import type {
@@ -273,6 +275,20 @@ const refusalOf = (
 const undoStateOf = (refusal: Refusal | null): UndoState =>
   refusal === null ? { undoable: true } : { reason: refusal.reason, undoable: false };
 
+/**
+ * An entry's body as `workspace` reads it: a deleted view's layers are everyone's and the reader's
+ * own, never another person's Just-me settings (its undo reads the stored body).
+ */
+const bodyFor = (workspace: WorkspaceContext, body: ActivityBody): ActivityBody =>
+  body.kind === "view_deleted"
+    ? {
+        ...body,
+        layers: body.layers.filter(
+          (layer) => layer.userId === null || layer.userId === workspace.userId,
+        ),
+      }
+    : body;
+
 /** Entries as `workspace` reads them, in the order given: who undid each, its view, its undo. */
 const toEntries = async (
   workspace: WorkspaceContext,
@@ -291,7 +307,7 @@ const toEntries = async (
     const revertedBy = reverts.get(row.id);
     const viewId = viewIdOf(body);
     return {
-      ...body,
+      ...bodyFor(workspace, body),
       actor: row.actor,
       agentSessionId: row.agentSessionId,
       createdAt: row.createdAt.toISOString(),
@@ -372,6 +388,7 @@ export const commentOn = async (
 
 type RecordUpdateEntry = ParsedRow & {
   body: Extract<ActivityBody, { kind: "record_updated" }>;
+  recordId: string;
 };
 type ConfigEntry = ParsedRow & { body: ConfigActivityBody };
 
@@ -388,7 +405,10 @@ const planOf = (entries: readonly ParsedRow[]): UndoPlan => {
     const { body } = entry;
     switch (body.kind) {
       case "record_updated": {
-        plan.records.push({ ...entry, body });
+        if (entry.row.recordId === null) {
+          throw badRequest(`Can't undo ${entry.row.id}: it names no record.`);
+        }
+        plan.records.push({ ...entry, body, recordId: entry.row.recordId });
         break;
       }
       case "layer_updated":
@@ -422,10 +442,10 @@ const undoRecordEdits = async (
   if (objectIds.size > 1 || objectId === undefined || objectId === null) {
     throw badRequest("Undo one object's record changes at a time.");
   }
-  const reverts = entries.map(({ body, row }) => ({
+  const reverts = entries.map(({ body, recordId, row }) => ({
     changes: realChanges(body.changes),
     entryId: row.id,
-    recordId: row.recordId ?? "",
+    recordId,
   }));
   if (new Set(reverts.map((revert) => revert.recordId)).size !== reverts.length) {
     throw badRequest("Undo one change per record at a time, the latest first.");
@@ -526,9 +546,10 @@ export const undoActivity = async (
   };
 };
 
-/** Entries cleared a run of the prune at most, so one run stays short. */
+/** Entries one statement of the prune clears, so no statement holds many rows locked long. */
 const PRUNE_BATCH = 1000;
-const PRUNE_BATCHES = 50;
+/** How long a run keeps clearing: inside its route's `maxDuration`, with room to answer. */
+const PRUNE_BUDGET_MS = 240_000;
 
 /** A record entry's payload with its values cleared: each change's field kept, values null. */
 const clearedPayload = sql`jsonb_set(${activity.payload}, '{changes}', coalesce((
@@ -540,13 +561,17 @@ const clearedPayload = sql`jsonb_set(${activity.payload}, '{changes}', coalesce(
 /**
  * Clears the values record entries logged (`ACTIVITY_VALUES_KEPT_DAYS` before `now`): each change
  * keeps its field and loses its values and evidence, and the entry is marked `cleared` (no longer
- * undoable). Customer data then stays in its own database only. A batch at a time, up to a bound a
- * run; the next run carries on. Returns how many entries it cleared.
+ * undoable). Customer data then stays in its own database only. A batch at a time until none are
+ * due or `budgetMs` ran out; the next run carries on. Returns how many entries it cleared.
  */
-export const clearOldActivityValues = async (now: Date = new Date()) => {
+export const clearOldActivityValues = async (
+  now: Date = new Date(),
+  budgetMs: number = PRUNE_BUDGET_MS,
+) => {
   const cutoff = new Date(now.getTime() - ACTIVITY_VALUES_KEPT_DAYS * 24 * 60 * 60 * 1000);
+  const deadline = Date.now() + budgetMs;
   let cleared = 0;
-  for (let batch = 0; batch < PRUNE_BATCHES; batch += 1) {
+  while (Date.now() < deadline) {
     const due = db
       .select({ id: activity.id })
       .from(activity)

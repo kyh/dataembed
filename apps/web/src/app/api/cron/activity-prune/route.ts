@@ -15,5 +15,5 @@ export const GET = async (request: Request) => {
   return Response.json({ cleared: await clearOldActivityValues() });
 };
 
-/** A run clears a bounded number of batches; leave room for a slow database. */
+/** Above the prune's own budget (`PRUNE_BUDGET_MS`), so a run ends on its own with room to answer. */
 export const maxDuration = 300;

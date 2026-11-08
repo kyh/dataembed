@@ -41,7 +41,7 @@ export const activityContract = {
   undo: workspaceBase
     .meta(
       openapi({
-        description: `Undoes 1–${MAX_UNDO_ENTRIES} entries of the activity log, all or none: record edits (of one object at a time) get their values from before back, and view and page layout changes are put back. Pass the activityIds a write returned, or entries activity_list marks undoable. A value changed again since is CONFLICT, naming it: nothing is undone. Creates, deletes and schema changes can't be undone. Undoing an undo redoes the change. Your own entries; owners and admins anyone's.`,
+        description: `Undoes 1–${MAX_UNDO_ENTRIES} entries of the activity log, all or none: record edits (of one object at a time) get their values from before back, and view and page layout changes are put back. Pass the activityIds a write returned, or entries activity_list marks undoable. A value changed again since is CONFLICT, naming it: nothing is undone. Creates, deletes and schema changes can't be undone. Undoing an undo redoes the change; a deleted view an undo brought back is deleted again with views_delete. Your own entries; owners and admins anyone's.`,
         summary: "Undo activity",
       }),
       access({

@@ -854,6 +854,86 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       assert.deepEqual(await truthIds(`title = 'Rolled back'`), []);
     });
 
+    test("a guarded update applies only while every row holds what it expects, by value", async () => {
+      await admin.unsafe(
+        `CREATE TABLE ${S}.guarded (
+           id int PRIMARY KEY, amount numeric(10,2), at timestamptz, meta jsonb, tags text[],
+           due date, note text
+         );
+         INSERT INTO ${S}.guarded (id, note) VALUES (1, 'one'), (2, 'two');`,
+      );
+      const introspected = await source.reader.introspect([schema]);
+      const table = introspected.find((candidate) => candidate.name === "guarded");
+      assert.ok(table);
+      const guarded: ObjectBinding = {
+        columns: table.columns.map((column) =>
+          bindColumn({ isArray: column.isArray, name: column.name, sourceType: column.sourceType }),
+        ),
+        primaryKey: table.primaryKey,
+        schema,
+        table: "guarded",
+      };
+      // Written in other spellings than they read back: what a guard expects is what was read.
+      const written = await updateOne(source, guarded, "1", {
+        amount: 12.5,
+        at: "2024-03-09T10:00:00.000+02:00",
+        due: "2024-03-09",
+        meta: { a: { nested: true }, b: [1, "two"] },
+        tags: ["vip", "hot lead"],
+      });
+      const { id: _id, note: _note, ...expect } = written.values;
+      assert.deepEqual(expect, {
+        amount: 12.5,
+        at: "2024-03-09T08:00:00Z",
+        due: "2024-03-09",
+        meta: { a: { nested: true }, b: [1, "two"] },
+        tags: ["vip", "hot lead"],
+      });
+      const noteOf = async (id: number) => {
+        const [row] = await admin.unsafe(`SELECT note FROM ${S}.guarded WHERE id = $1`, [id]);
+        return row?.note;
+      };
+
+      await assert.rejects(
+        source.writer.updateMany(guarded, [
+          { expect: { note: "two" }, recordId: "2", values: { note: "two, guarded" } },
+          { expect: { ...expect, note: "uno" }, recordId: "1", values: { note: "one, guarded" } },
+        ]),
+        (error: Error) =>
+          hasCode("stale")(error) &&
+          error instanceof DataSourceError &&
+          error.column === "note" &&
+          error.message === 'changed since: it holds "one" now.',
+        "one row holding another value refuses every update",
+      );
+      assert.deepEqual([await noteOf(1), await noteOf(2)], ["one", "two"], "nothing written");
+
+      // Keys in another order than read back: a guard compares values, not their spelling.
+      const reordered: JsonValue = JSON.parse('{"b":[1,"two"],"a":{"nested":true}}');
+      const { rows } = await source.writer.updateMany(guarded, [
+        { expect: { note: "two" }, recordId: "2", values: { note: "two, guarded" } },
+        {
+          expect: { ...expect, meta: reordered, note: "one" },
+          recordId: "1",
+          values: { amount: null, note: "one, guarded" },
+        },
+      ]);
+      assert.deepEqual(
+        rows.map((row) => [row.id, row.values.note, row.values.amount]),
+        [
+          ["2", "two, guarded", null],
+          ["1", "one, guarded", null],
+        ],
+      );
+      await assert.rejects(
+        source.writer.updateMany(guarded, [
+          { expect: { amount: 12.5 }, recordId: "1", values: { amount: 12.5 } },
+        ]),
+        hasCode("stale"),
+        "a value cleared since is a change too",
+      );
+    });
+
     test("overlapping updates in opposite orders lock rows in key order and don't deadlock", async () => {
       // Stored in the opposite order to the key: a scan meets the rows from the highest id down.
       await admin.unsafe(

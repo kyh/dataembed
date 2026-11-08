@@ -6,6 +6,8 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import type { ActivityEntry } from "@repo/contract/activity/activity-schema";
+import { MAX_UNDO_ENTRIES } from "@repo/contract/activity/activity-schema";
+import { MAX_CREATE_RECORDS } from "@repo/contract/record/record-schema";
 import { inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
@@ -17,16 +19,18 @@ import { createRecord, recordTimeline } from "../testing/records";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
   addMember,
+  addSalesColumn,
   apiKeyWorkspace,
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
+  dropSalesColumn,
   salesField,
   salesSchemaOf,
 } from "../testing/workspace-fixture";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import { clearOldActivityValues, commentOn, listActivity, undoActivity } from "./activity";
-import { deleteRecords, getRecord, updateRecord, updateRecords } from "./records";
+import { createRecords, deleteRecords, getRecord, updateRecord, updateRecords } from "./records";
 import { saveViewForEveryone } from "./views";
 import { getObject } from "./objects";
 import { getWorkspaceSummary } from "./workspace";
@@ -247,6 +251,101 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     assert.deepEqual([await nameOf(first.id), await nameOf(second.id)], ["One", "Two"]);
   });
 
+  test("an edit of numbers, times, days, JSON and lists is undone by value", async () => {
+    const columns = {
+      amount: "numeric(10,2)",
+      founded: "date",
+      labels: "text[]",
+      met_at: "timestamptz",
+      profile: "jsonb",
+    };
+    const fields = new Map<string, string>();
+    for (const [column, type] of Object.entries(columns)) {
+      const field = await addSalesColumn(fixture.organizationId, "companies", `${column} ${type}`);
+      fields.set(column, field.id);
+    }
+    try {
+      const record = await company("Typed");
+      await updateRecord(fixture.workspace, {
+        object: "companies",
+        recordId: record.id,
+        values: {
+          amount: 1200.5,
+          founded: "2020-01-31",
+          labels: ["vip"],
+          met_at: "2024-03-09T12:00:00.000+02:00",
+          profile: { seats: 5, tier: "gold" },
+        },
+      });
+      const { activityIds } = await updateRecord(fixture.workspace, {
+        object: "companies",
+        recordId: record.id,
+        values: {
+          amount: 99.99,
+          founded: "2021-06-01",
+          labels: ["vip", "hot lead"],
+          met_at: "2024-03-10T08:30:00Z",
+          profile: { tier: "silver" },
+        },
+      });
+      await undoActivity(fixture.workspace, { activityIds });
+      const { record: undone } = await getRecord(fixture.workspace, {
+        object: "companies",
+        recordId: record.id,
+      });
+      assert.deepEqual(
+        Object.fromEntries([...fields].map(([column, id]) => [column, undone.values[id]])),
+        {
+          amount: 1200.5,
+          founded: "2020-01-31",
+          labels: ["vip"],
+          met_at: "2024-03-09T10:00:00Z",
+          profile: { seats: 5, tier: "gold" },
+        },
+      );
+    } finally {
+      for (const column of Object.keys(columns)) {
+        await dropSalesColumn(fixture.organizationId, "companies", column);
+      }
+    }
+  });
+
+  test(`a bulk edit of ${MAX_UNDO_ENTRIES} records is undone in one call`, async () => {
+    const records = [];
+    for (let from = 0; from < MAX_UNDO_ENTRIES; from += MAX_CREATE_RECORDS) {
+      const created = await createRecords(fixture.workspace, {
+        object: "companies",
+        records: Array.from({ length: MAX_CREATE_RECORDS }, (_, index) => ({
+          values: { name: `Bulk ${from + index}` },
+        })),
+      });
+      records.push(...created.records);
+    }
+    const { activityIds } = await updateRecords(fixture.workspace, {
+      object: "companies",
+      updates: records.map((record) => ({
+        recordId: record.id,
+        values: { domain: "bulk.example" },
+      })),
+    });
+    assert.equal(activityIds.length, MAX_UNDO_ENTRIES);
+    const undone = await undoActivity(fixture.workspace, { activityIds });
+    assert.equal(undone.activityIds.length, MAX_UNDO_ENTRIES);
+    const [first, last] = [records.at(0), records.at(-1)];
+    assert.ok(first && last);
+    for (const record of [first, last]) {
+      const { record: read } = await getRecord(fixture.workspace, {
+        object: "companies",
+        recordId: record.id,
+      });
+      assert.equal(read.values[domainId], null);
+    }
+    await deleteRecords(fixture.workspace, {
+      object: "companies",
+      recordIds: records.map((record) => record.id),
+    });
+  });
+
   test("people undo their own edits; owners and admins anyone's; a read key nothing", async () => {
     const record = await company("Shared");
     const owners = await rename(fixture.workspace, record.id, "By the owner");
@@ -334,6 +433,11 @@ describe("activity", { skip: dbSuiteSkip }, () => {
       .update(activity)
       .set({ createdAt: new Date(Date.now() - 91 * DAY_MS) })
       .where(inArray(activity.id, [old]));
+    assert.equal(
+      await clearOldActivityValues(new Date(), 0),
+      0,
+      "a run out of time clears nothing",
+    );
     assert.ok((await clearOldActivityValues()) >= 1);
     const cleared = await entryOf(record.id, old);
     assert.ok(cleared.kind === "record_updated");
