@@ -7,16 +7,17 @@
 import type { z } from "zod";
 
 import type { AttributeConfig, FilterVariant } from "@repo/contract/crm/attribute-schema";
-import type { ManagedDdlType } from "@repo/contract/crm/field-type-schema";
+import type { DdlColumnType } from "@repo/contract/crm/field-type-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { IconName } from "@repo/contract/icon";
 
 /**
- * The column a field of the type is where dataembed makes columns (managed objects); `only`: the
- * type can't be added anywhere else (references need a column and its foreign key).
+ * The column type a new field of the type is added as (`schema.apply`); `only`: its values are
+ * the column alone, never stored in dataembed (a reference is its column and the column's foreign
+ * key, typed as the key it points at).
  */
 export interface FieldStorage {
-  column: ManagedDdlType;
+  column: DdlColumnType;
   only?: true;
 }
 

@@ -47,11 +47,11 @@ const message = (type: string, value: JsonValue, config: AttributeConfig = {}) =
 };
 
 describe("core field types", () => {
-  test("register every core type with its filter variant and managed column", () => {
-    const managedColumns = Object.fromEntries(
-      CORE_ATTRIBUTE_TYPES.map((type) => [type, fieldType(type).managedColumn]),
+  test("register every core type with its filter variant and DDL column type", () => {
+    const ddlColumns = Object.fromEntries(
+      CORE_ATTRIBUTE_TYPES.map((type) => [type, fieldType(type).ddlColumn]),
     );
-    assert.deepEqual(managedColumns, {
+    assert.deepEqual(ddlColumns, {
       checkbox: "boolean",
       currency: "numeric",
       date: "date",

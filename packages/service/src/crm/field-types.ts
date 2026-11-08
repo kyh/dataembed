@@ -4,9 +4,9 @@
  * through the plugin registry (`registeredFieldType`). A plugin declares a type in its manifest
  * and binds its server half (`api.fieldTypes.bind`); `toRegisteredFieldType` joins the two.
  *
- * A type decides the column type it would make (`managedColumn`), which filter menu it gets,
- * whether records sort by it, how `attribute.config` is normalized, and how written values are
- * validated.
+ * A type decides the column type a new field of it is added as (`ddlColumn`), which filter menu it
+ * gets, whether records sort by it, how `attribute.config` is normalized, and how written values
+ * are validated.
  */
 import type { AttributeConfig, FilterVariant } from "@repo/contract/crm/attribute-schema";
 import { attributeConfigSchema } from "@repo/contract/crm/attribute-schema";
@@ -21,7 +21,7 @@ import type {
 } from "@repo/plugin-sdk/contributions/field-types";
 import { z } from "zod";
 
-import type { ManagedDdlType } from "@repo/contract/crm/field-type-schema";
+import type { DdlColumnType } from "@repo/contract/crm/field-type-schema";
 import type { ConfigValue } from "./config-patch";
 import { badRequest, badValue, firstIssueText, parseOrBadRequest } from "./errors";
 import { findUnstorableText } from "./storable-text";
@@ -37,8 +37,8 @@ export interface RegisteredFieldType {
   filterVariant: FilterVariant;
   icon: IconName;
   label: string;
-  /** The column type a field of this type would be created as. */
-  managedColumn: ManagedDdlType;
+  /** The column type a new field of this type is added as (`schema.apply`). */
+  ddlColumn: DdlColumnType;
   /** Offered when a person adds a field (json is import-only). */
   offered: boolean;
   /** Validates `config.plugin` for plugin types: plugins_list's config JSON Schema source. */
@@ -96,11 +96,11 @@ export const toRegisteredFieldType = (
     blankIsValue: binding.blankIsValue === true,
     config: binding.config ?? pluginConfigOf(declaration.label, declaration.config),
     core: plugin.tier === "core",
+    ddlColumn: storage.column,
     description: declaration.description,
     filterVariant: declaration.filterVariant,
     icon: declaration.icon,
     label: declaration.label,
-    managedColumn: storage.column,
     offered: declaration.offered ?? true,
     pluginConfig: declaration.config ?? null,
     pluginId: plugin.id,
