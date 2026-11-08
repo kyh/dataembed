@@ -180,7 +180,7 @@ describe("the agent surface", () => {
       assert.ok(excluded.has(path), path);
     }
     assert.equal(excluded.size, 14);
-    assert.equal(AGENT_TOOLS.length, 61);
+    assert.equal(AGENT_TOOLS.length, 64);
     for (const operation of excludedOperations()) {
       assert.equal(operation.access.callers, "people", operation.path.join("."));
     }
@@ -361,7 +361,7 @@ describe("the agent surface", () => {
     const everything = agentToolsFor(caller("owner", "admin"));
     assert.ok(tokensOf(everything) <= 23_000, `every tool: ${tokensOf(everything)} tokens`);
     const defaults = agentToolsFor(caller("owner", DEFAULT_KEY_SCOPE));
-    assert.equal(defaults.length, 34);
+    assert.equal(defaults.length, 37);
     assert.ok(tokensOf(defaults) <= 15_500, `default key: ${tokensOf(defaults)} tokens`);
   });
 
@@ -377,7 +377,7 @@ describe("the agent surface", () => {
     assert.ok(owner.has("workspace_delete"));
     assert.equal(owner.size, AGENT_TOOLS.length);
     assert.equal(admin.size, AGENT_TOOLS.length - 1);
-    assert.equal(member.size, 34);
+    assert.equal(member.size, 37);
     assert.ok(member.has("connected_apps_list") && member.has("connected_apps_revoke"));
     // A member's key holding admin lists no more than their ceiling, write, reaches.
     assert.deepEqual(member, toolNames("member", "write"));

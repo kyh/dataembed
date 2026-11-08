@@ -13,6 +13,7 @@
 import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { member, organization, session as sessionTable } from "@repo/db/drizzle-schema-auth";
+import type { AgentSessionKind } from "@repo/contract/agent/agent-schema";
 import { NOT_A_MEMBER_REASON } from "@repo/contract/error-data";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { ORPCError } from "@orpc/server";
@@ -55,23 +56,34 @@ export const oauthWorkspace = (grant: OAuthPrincipal): WorkspaceContext & { role
   role: grant.role,
 });
 
-/** Shown as the actor of every change the copilot makes. */
-const COPILOT_ACTOR_NAME = "Copilot";
+/** Shown as the actor of every change our agent makes, by the kind of session it makes it in. */
+const AGENT_ACTOR_NAMES: Record<AgentSessionKind, string> = {
+  fill: "AI fill",
+  import: "Web search",
+  plugin_build: "Copilot",
+  thread: "Copilot",
+};
 
 /**
  * Our agent acting for its person in one of its sessions, with the role its token was checked
  * with for this request (`agent/session-principal.ts`: the session is live, the person still a
- * member, its plugin on) and that role's ceiling, recorded as the copilot.
+ * member, its plugin on) and that role's ceiling, or a job's scope under it; recorded as the
+ * copilot, or the job's kind.
  */
 export const copilotWorkspace = ({
+  agentSessionId,
   organizationId,
   role,
+  scope,
+  sessionKind,
   userId,
 }: CopilotRequestPrincipal): WorkspaceContext & { role: MemberRole } => ({
   ...createWorkspaceContext({
-    actor: { id: userId, name: COPILOT_ACTOR_NAME, type: "agent" },
+    actor: { id: userId, name: AGENT_ACTOR_NAMES[sessionKind], type: "agent" },
+    agentSession: { id: agentSessionId, kind: sessionKind },
     organizationId,
     role,
+    scope,
     userId,
   }),
   role,

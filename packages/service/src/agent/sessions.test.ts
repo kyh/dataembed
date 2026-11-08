@@ -27,9 +27,9 @@ import { THREAD_BUDGET_CENTS } from "./budgets";
 import { AgentPlatformError } from "./platform";
 import type { AgentPlatform } from "./platform";
 import { authenticateAgentToken } from "./session-principal";
-import type { AgentRuntime } from "./sessions";
+import type { AgentRuntime } from "./runtime";
+import { agentMcpServerUrl } from "./runtime";
 import {
-  agentMcpServerUrl,
   confirmThreadTool,
   deleteThread,
   getThread,

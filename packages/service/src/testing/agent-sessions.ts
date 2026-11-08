@@ -32,5 +32,6 @@ export const copilotPrincipal = async (
   kind: "copilot",
   organizationId,
   role,
+  sessionKind: "thread",
   userId,
 });

@@ -57,13 +57,13 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Runs a plugin action on its target: an object (object actions), records of it (records actions, with recordIds), one of its attributes (attribute actions), or nothing (workspace actions). input follows the action's JSON Schema. It answers with its result within 40 seconds. Actions may use paid AI or search services and may change records.",
+          "Runs a plugin action on its target: an object (object actions), records of it (records actions, with recordIds), one of its attributes (attribute actions), or nothing (workspace actions). input follows the action's JSON Schema. It answers within 40 seconds with its result, or with the job it started for longer work (follow it with jobs_get). Actions may use paid AI or search services and may change records.",
         summary: "Run a plugin action",
       }),
       access({
         callers: "agents",
         destructive: true,
-        invalidates: ["records"],
+        invalidates: ["records", "jobs"],
         kind: "write",
         openWorld: true,
         scope: "write",

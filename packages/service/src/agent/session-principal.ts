@@ -60,7 +60,7 @@ export const agentSessionPrincipal = async (
     console.error(`[agent] session ${agentSessionId} stores no principal it can act as`);
     return refuse("This agent session can't act.");
   }
-  const { userId } = acting.data;
+  const { scope, userId } = acting.data;
   const pluginId = SESSION_PLUGIN[session.kind];
   const [stored, on] = await Promise.all([
     standingRole(organizationId, userId),
@@ -79,6 +79,8 @@ export const agentSessionPrincipal = async (
       kind: "copilot",
       organizationId,
       role: strongestRole(stored),
+      scope,
+      sessionKind: session.kind,
       userId,
     },
   };

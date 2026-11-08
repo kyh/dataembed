@@ -5,6 +5,8 @@
  *
  * @see https://orpc.dev/docs/context
  */
+import type { Scope } from "@repo/contract/access";
+import type { AgentSessionKind } from "@repo/contract/agent/agent-schema";
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 
@@ -34,13 +36,17 @@ export type RequestPrincipal =
 
 /**
  * Our agent acting for a person in one workspace, in one of its sessions (a copilot thread or a
- * job), with that person's role as it was checked for this request (`agent/session-principal.ts`).
+ * job), with that person's role as it was checked for this request (`agent/session-principal.ts`)
+ * and, for a job, the scope of the call that started it.
  */
 export interface CopilotRequestPrincipal {
   agentSessionId: string;
   kind: "copilot";
   organizationId: string;
   role: MemberRole;
+  /** The scope a job keeps from the call that started it; a thread holds the role's ceiling. */
+  scope?: Scope;
+  sessionKind: AgentSessionKind;
   userId: string;
 }
 

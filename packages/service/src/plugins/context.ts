@@ -14,9 +14,14 @@
  *   this is where plugin code's access is checked. An object's rows are loaded once per context
  *   (see `crm/plugin-apis.ts`).
  * - `kv` and `log` reach plugin storage and the console.
+ * - `agent.startJob` starts a job for the initiator's person, with the initiator's scope
+ *   (`agent/jobs.ts`), not the plugin's: the job is that person's work.
  */
 import type { PluginContext } from "@repo/plugin-sdk/server";
 
+import { startJob } from "../agent/jobs";
+import type { AgentRuntime } from "../agent/runtime";
+import { deploymentAgentRuntime } from "../agent/runtime";
 import { createPluginApis } from "../crm/plugin-apis";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { createWorkspaceContext } from "../workspace/workspace-context";
@@ -29,6 +34,8 @@ import type { LoadedPlugin } from "./registry";
 type LogLevel = "info" | "warn" | "error";
 
 export interface PluginContextOptions {
+  /** The runtime jobs start with; the deployment's when absent (a test passes a fake). */
+  agents?: AgentRuntime | null;
   /**
    * Who started the work: the workspace and the scope the plugin acts with. For actions it is
    * the caller, scope included; for event handlers it is the event's causer with a member's scope
@@ -86,6 +93,14 @@ export const createPluginContext = (options: PluginContextOptions): PluginContex
 
   return {
     actor: writer.actor,
+    agent: {
+      startJob: (request) =>
+        startJob(
+          options.agents === undefined ? deploymentAgentRuntime() : options.agents,
+          initiator,
+          request,
+        ),
+    },
     ...createPluginApis(writer),
     kv: createPluginKv(organizationId, manifest.id),
     log: { error: log("error"), info: log("info"), warn: log("warn") },

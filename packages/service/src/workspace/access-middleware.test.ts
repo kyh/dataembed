@@ -302,6 +302,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
       kind: "copilot",
       organizationId: fixture.organizationId,
       role,
+      sessionKind: "thread",
       userId: people[role],
     },
     role,
@@ -317,6 +318,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
       kind: "copilot",
       organizationId: fixture.organizationId,
       role,
+      sessionKind: "thread",
       userId: people.admin,
     }).dataSources.sync({ dataSource: "", workspace: fixture.slug });
 
@@ -563,6 +565,7 @@ describe("callers without a credential, and scope refusals", () => {
         kind: "copilot",
         organizationId: randomUUID(),
         role: "member",
+        sessionKind: "thread",
         userId: randomUUID(),
       },
     ];

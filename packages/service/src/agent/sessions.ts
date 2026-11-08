@@ -2,15 +2,12 @@
  * Copilot threads: a person's conversations with the agent, each a Claude Managed Agents session
  * (`platform.ts`) and its `agent_session` row, which belongs to the person who started it.
  *
- * Starting one provisions the session as every agent session is: a vault of its own holding a
- * token for our MCP server (`agent-token.ts`), the only way the session reaches dataembed; then the
- * session, named in the vault, with its budget and our endpoint; then the kickoff, who and where as
- * system context before the first message. Work that resumes the session rotates its token first,
- * so an hour's idle never leaves it unable to act. Deleting one tombstones the row (its token is
- * refused at once) and deletes the session and its vault on the platform after the response.
+ * Starting one provisions the session as every agent session is (`runtime.ts`), then sends the
+ * kickoff: who and where as system context before the first message. Work that resumes the
+ * session rotates its token first, so an hour's idle never leaves it unable to act. Deleting one
+ * retires it (`retire.ts`): the row is tombstoned (its token is refused at once), and the session
+ * and its vault are deleted on the platform after the response.
  */
-import { setTimeout as sleep } from "node:timers/promises";
-
 import type {
   AgentSessionPrincipal,
   AgentThread,
@@ -25,65 +22,28 @@ import { agentSession } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 
 import { workspaceNotes } from "../agent-tools/workspace-notes";
-import { APP_URL } from "../auth/app-url";
-import { scheduleBackground } from "../background";
 import { conflict, forbidden, notFound } from "../crm/errors";
-import { env } from "../env";
 import { isPluginEnabled } from "../plugins/installation-store";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { actingPersonId } from "../workspace/workspace-context";
-import { mintAgentToken } from "./agent-token";
-import { AGENT_UNAVAILABLE_MESSAGE } from "./availability";
 import { THREAD_BUDGET_CENTS } from "./budgets";
 import type { AgentPlatform, AgentUserEvent } from "./platform";
-import { AgentPlatformError, deploymentAgentPlatform } from "./platform";
+import { AgentPlatformError } from "./platform";
+import { retireSession } from "./retire";
+import type { AgentRuntime, AgentSessionRow } from "./runtime";
+import { provisionSession, requireRuntime, rotateSessionToken } from "./runtime";
 import { withPageContext } from "./thread-events";
 
 /** A thread's title: its first message on one line, at most this long. */
 const MAX_TITLE_CHARS = 80;
 const MAX_THREADS_LISTED = 100;
-/** How long a retired session that is still working gets to stop before its delete is retried. */
-const STOP_POLL_MS = 2000;
-const STOP_POLLS = 10;
 
-/** The session metadata key holding its MCP credential's id: what a rotation replaces. */
-const CREDENTIAL_ID_KEY = "credential_id";
-
-/** What the agent session services run with: the platform, and where work past the response goes. */
-export interface AgentRuntime {
-  /** Runs `task` after the response (`scheduleBackground`); a test runs it when it chooses. */
-  background: (task: () => Promise<void>, label: string) => void;
-  platform: AgentPlatform;
-}
-
-/** The deployment's runtime; null while AI is off here (`availability.ts`). */
-export const deploymentAgentRuntime = (): AgentRuntime | null => {
-  const platform = deploymentAgentPlatform();
-  return platform && { background: scheduleBackground, platform };
-};
-
-/**
- * Where this deployment's agent sessions reach our MCP server: `AGENT_MCP_ORIGIN` (a dev tunnel,
- * since Anthropic can't reach localhost), else the app's own origin. A session's credential is
- * for exactly this URL.
- */
-export const agentMcpServerUrl = () => `${env.AGENT_MCP_ORIGIN ?? APP_URL}/api/mcp`;
-
-type SessionRow = typeof agentSession.$inferSelect;
-
-const toThread = (row: SessionRow): AgentThread => ({
+const toThread = (row: AgentSessionRow): AgentThread => ({
   createdAt: row.createdAt.toISOString(),
   id: row.id,
   title: row.title,
   updatedAt: row.updatedAt.toISOString(),
 });
-
-const requireRuntime = (runtime: AgentRuntime | null) => {
-  if (runtime === null) {
-    throw new ORPCError("PRECONDITION_FAILED", { message: AGENT_UNAVAILABLE_MESSAGE });
-  }
-  return runtime;
-};
 
 /**
  * A failure of the platform's, in words for the person; a bug of ours stays as it was. A refusal
@@ -153,45 +113,11 @@ export const ownThread = async (workspace: WorkspaceContext, threadId: string) =
 };
 
 /** The platform's session of a thread that started; CONFLICT for one whose start failed. */
-export const platformSessionOf = (row: Pick<SessionRow, "anthropicSessionId">) => {
+export const platformSessionOf = (row: Pick<AgentSessionRow, "anthropicSessionId">) => {
   if (row.anthropicSessionId === null) {
     throw conflict("This conversation never started. Start a new one.");
   }
   return row.anthropicSessionId;
-};
-
-const tokenFor = (row: Pick<SessionRow, "id" | "organizationId">, userId: string) =>
-  mintAgentToken({ agentSessionId: row.id, organizationId: row.organizationId, userId });
-
-/**
- * Gives the session `row` its platform half, recording each part on the row as it is made so a
- * failure can delete what was: a vault with a token for our MCP server, then the session, named in
- * the vault, with its budget and our endpoint. Answers the platform's id for the session.
- */
-const provision = async (platform: AgentPlatform, row: SessionRow, userId: string) => {
-  const metadata = { agent_session_id: row.id, organization_id: row.organizationId };
-  const vault = await platform.createVault({
-    displayName: `dataembed ${row.kind} ${row.id}`,
-    metadata,
-  });
-  await db.update(agentSession).set({ vaultId: vault.id }).where(eq(agentSession.id, row.id));
-  const mcpServerUrl = agentMcpServerUrl();
-  const credentialId = await platform.putCredential(vault.id, {
-    mcpServerUrl,
-    token: tokenFor(row, userId),
-  });
-  const session = await platform.createSession({
-    budgetCents: row.budgetCents,
-    mcpServerUrl,
-    metadata: { ...metadata, [CREDENTIAL_ID_KEY]: credentialId },
-    title: row.title,
-    vaultIds: [vault.id],
-  });
-  await db
-    .update(agentSession)
-    .set({ anthropicSessionId: session.id })
-    .where(eq(agentSession.id, row.id));
-  return session.id;
 };
 
 /** Who the copilot works for and where, and what day it is: its system context for a thread. */
@@ -206,64 +132,8 @@ const threadContext = async (workspace: WorkspaceContext, slug: string) => {
     .join("\n\n");
 };
 
-const deleteOnceStopped = async (platform: AgentPlatform, sessionId: string) => {
-  let interrupted = false;
-  for (let polls = 0; polls <= STOP_POLLS; polls += 1) {
-    const session = await platform.getSession(sessionId);
-    if (session === null) {
-      return;
-    }
-    if (session.status !== "running" && session.status !== "rescheduling") {
-      await platform.deleteSession(sessionId);
-      return;
-    }
-    if (interrupted) {
-      await sleep(STOP_POLL_MS);
-    } else {
-      await platform.sendEvents(sessionId, [{ kind: "interrupt" }]);
-      interrupted = true;
-    }
-  }
-  throw new Error(`Agent session ${sessionId} didn't stop, so it wasn't deleted`);
-};
-
 /**
- * Deletes a retired session's platform half and then its row; anything already gone counts as
- * deleted, so a failed purge is retried whole. A session still working is interrupted, and
- * deleted once it stops. A session that isn't retired (`deleted_at`) is left alone.
- */
-export const purgeAgentSession = async (platform: AgentPlatform, agentSessionId: string) => {
-  const row = await db.query.agentSession.findFirst({ where: { id: agentSessionId } });
-  if (!row || row.deletedAt === null) {
-    return;
-  }
-  if (row.anthropicSessionId !== null) {
-    await deleteOnceStopped(platform, row.anthropicSessionId);
-  }
-  if (row.vaultId !== null) {
-    await platform.deleteVault(row.vaultId);
-  }
-  await db.delete(agentSession).where(eq(agentSession.id, agentSessionId));
-};
-
-/** Tombstones a session (its token is refused from now on) and purges it after the response. */
-const retire = async (runtime: AgentRuntime | null, agentSessionId: string) => {
-  const [retired] = await db
-    .update(agentSession)
-    .set({ deletedAt: new Date() })
-    .where(and(eq(agentSession.id, agentSessionId), isNull(agentSession.deletedAt)))
-    .returning();
-  if (retired && runtime) {
-    runtime.background(
-      () => purgeAgentSession(runtime.platform, agentSessionId),
-      `delete agent session ${agentSessionId}`,
-    );
-  }
-  return retired;
-};
-
-/**
- * Starts a conversation with its first message: the row, the session (`provision`), then its
+ * Starts a conversation with its first message: the row, the session (`provisionSession`), then its
  * system context and the message. A failure retires whatever was made, so no half-started thread
  * is listed.
  */
@@ -296,13 +166,13 @@ export const startThread = async (
     throw new Error("The thread wasn't created.");
   }
   try {
-    const sessionId = await provision(platform, row, userId);
+    const sessionId = await provisionSession(platform, row, userId);
     await platform.sendEvents(sessionId, [
       { kind: "system", text: context },
       { kind: "message", text: withPageContext(input.message, input.context) },
     ]);
   } catch (error) {
-    await retire(runtime, row.id);
+    await retireSession(runtime, row.id);
     throw platformFailure(error);
   }
   const [started] = await db
@@ -319,24 +189,18 @@ export const startThread = async (
  */
 const resume = async (
   platform: AgentPlatform,
-  row: SessionRow,
-  userId: string,
+  row: AgentSessionRow,
   events: readonly AgentUserEvent[],
 ) => {
   const session = await platform.getSession(platformSessionOf(row));
   if (session === null || session.archivedAt !== null || session.status === "terminated") {
     throw conflict("This conversation has ended. Start a new one.");
   }
-  const credentialId = session.metadata[CREDENTIAL_ID_KEY];
-  if (row.vaultId === null || credentialId === undefined) {
-    console.error(`[agent] session ${row.id} has no credential to rotate`);
-  } else {
-    await platform.updateCredential(row.vaultId, credentialId, tokenFor(row, userId));
-  }
+  await rotateSessionToken(platform, row, session);
   await platform.sendEvents(session.id, events);
 };
 
-const markRunning = async (row: SessionRow) => {
+const markRunning = async (row: AgentSessionRow) => {
   const [updated] = await db
     .update(agentSession)
     .set({ status: "running" })
@@ -354,7 +218,7 @@ export const sendThreadMessage = async (
   const { platform } = requireRuntime(runtime);
   const row = await ownThread(workspace, input.thread);
   await throwingPlatformFailures(() =>
-    resume(platform, row, actingPersonId(workspace), [
+    resume(platform, row, [
       { kind: "message", text: withPageContext(input.message, input.context) },
     ]),
   );
@@ -378,9 +242,7 @@ export const confirmThreadTool = async (
           result: "deny",
           toolUseId: input.toolUse,
         };
-  await throwingPlatformFailures(() =>
-    resume(platform, row, actingPersonId(workspace), [confirmation]),
-  );
+  await throwingPlatformFailures(() => resume(platform, row, [confirmation]));
   return markRunning(row);
 };
 
@@ -408,7 +270,7 @@ export const deleteThread = async (
   threadId: string,
 ) => {
   const row = await ownThread(workspace, threadId);
-  const retired = await retire(runtime, row.id);
+  const retired = await retireSession(runtime, row.id);
   if (!retired) {
     throw notFound("No such conversation.");
   }

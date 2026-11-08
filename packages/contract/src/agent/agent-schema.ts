@@ -4,6 +4,7 @@
  */
 import { z } from "zod";
 
+import { scopeSchema } from "../access";
 import { jsonObjectSchema } from "../crm/value-schema";
 
 /** What a session is for: a copilot thread, or a job (an AI fill, an import, a plugin build). */
@@ -17,10 +18,16 @@ export type AgentSessionStatus = z.infer<typeof agentSessionStatusSchema>;
 
 /**
  * Who a session acts as, as `agent_session.principal` stores it (parsed on every read): the
- * person it acts for, with their role as it is when it acts.
+ * person it acts for, with their role as it is when it acts. A job keeps the scope of the call
+ * that started it (`scope`), so one an API key with write started never acts with its person's
+ * admin; a thread holds its person's role's ceiling.
  */
 export const agentSessionPrincipalSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("person"), userId: z.string().min(1) }),
+  z.object({
+    kind: z.literal("person"),
+    scope: scopeSchema.optional(),
+    userId: z.string().min(1),
+  }),
 ]);
 export type AgentSessionPrincipal = z.infer<typeof agentSessionPrincipalSchema>;
 

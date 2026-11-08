@@ -75,6 +75,7 @@ export const makePluginContext = <S extends object = Record<never, never>>(
   overrides: Partial<PluginContext<S>> & (keyof S extends never ? object : { settings: S }),
 ): PluginContext<S> => ({
   actor: { id: "user-1", name: "Ada", type: "user" },
+  agent: { startJob: unavailable },
   kv: { delete: unavailable, get: unavailable, set: unavailable },
   log: { error: ignore, info: ignore, warn: ignore },
   objects: { get: unavailable, list: unavailable },
