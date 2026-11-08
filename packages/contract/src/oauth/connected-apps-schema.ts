@@ -1,12 +1,7 @@
 import { z } from "zod";
 
-import type { Scope } from "../access";
+import { scopeSchema } from "../access";
 
-/**
- * An app connected to the workspace over OAuth (an MCP client such as Claude, ChatGPT or Cursor):
- * one person's grant, which the app acts through with that person's role and the scope they
- * allowed.
- */
 /** An app as people see it: its name, and the domain that vouches for it when one does. */
 export interface AppIdentity {
   name: string;
@@ -14,32 +9,39 @@ export interface AppIdentity {
   verifiedDomain: string | null;
 }
 
-export interface ConnectedApp {
+/**
+ * An app connected to the workspace over OAuth (an MCP client such as Claude, ChatGPT or Cursor):
+ * one person's grant, which the app acts through with that person's role and the scope they
+ * allowed.
+ */
+export const connectedAppSchema = z.object({
   /** The app's name, as it registered itself unless `verifiedDomain` vouches for it. */
-  appName: string;
-  createdAt: string;
+  appName: z.string(),
+  createdAt: z.string(),
   /** The grant: what `connectedApps.revoke` takes when two apps share a name. */
-  id: string;
+  id: z.string(),
   /** Whether the grant is the acting person's own. */
-  isYours: boolean;
+  isYours: z.boolean(),
   /** When the app last got an access token (each lasts an hour); null before its first. */
-  lastUsedAt: string | null;
+  lastUsedAt: z.string().nullable(),
   /** The person the app acts for. */
-  personEmail: string;
-  personName: string;
+  personEmail: z.string(),
+  personName: z.string(),
   /** Null when its stored scopes name no level (it can't act). */
-  scope: Scope | null;
+  scope: scopeSchema.nullable(),
   /**
    * The domain whose client id metadata document identified the app; null for an app that
    * registered itself, whose name is only its own claim ("Unverified app").
    */
-  verifiedDomain: string | null;
-}
+  verifiedDomain: z.string().nullable(),
+});
+export type ConnectedApp = z.infer<typeof connectedAppSchema>;
 
-export interface ConnectedApps {
+export const connectedAppsSchema = z.object({
   /** Newest first: the acting person's own grants, or (with the admin scope) everyone's. */
-  apps: ConnectedApp[];
-}
+  apps: z.array(connectedAppSchema),
+});
+export type ConnectedApps = z.infer<typeof connectedAppsSchema>;
 
 /** A connected app, as `connectedApps.revoke` names it. */
 export const connectedAppRefInput = z.object({

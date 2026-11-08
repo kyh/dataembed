@@ -23,88 +23,96 @@ export const invitationPath = (invitationId: string): `/${string}` =>
 export const invitationLink = (origin: string, invitationId: string) =>
   `${origin}${invitationPath(invitationId)}`;
 
-export interface Workspace {
-  id: string;
-  name: string;
+export const workspaceSchema = z.object({
+  id: z.string(),
+  name: z.string(),
   /** The role of the person the call acts for (an API key's creator or an app's grantor, now). */
-  role: MemberRole;
-  slug: string;
-}
+  role: memberRoleSchema,
+  slug: z.string(),
+});
+export type Workspace = z.infer<typeof workspaceSchema>;
 
 /** The workspace a call acts in, and how much it holds (its activity is `records.activity`). */
-export interface WorkspaceSummary {
-  dataSourceCount: number;
-  objectCount: number;
-  workspace: Workspace;
-}
+export const workspaceSummarySchema = z.object({
+  dataSourceCount: z.number(),
+  objectCount: z.number(),
+  workspace: workspaceSchema,
+});
+export type WorkspaceSummary = z.infer<typeof workspaceSummarySchema>;
 
 /** A workspace the caller belongs to (`workspace.list`); its pages are at `/<slug>`. */
-export interface WorkspaceMembership {
-  id: string;
-  name: string;
-  role: MemberRole;
-  slug: string;
-}
+export const workspaceMembershipSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  role: memberRoleSchema,
+  slug: z.string(),
+});
+export type WorkspaceMembership = z.infer<typeof workspaceMembershipSchema>;
 
-export interface WorkspaceList {
+export const workspaceListSchema = z.object({
   /** Sorted by name. */
-  workspaces: WorkspaceMembership[];
-}
+  workspaces: z.array(workspaceMembershipSchema),
+});
+export type WorkspaceList = z.infer<typeof workspaceListSchema>;
 
 /** A member as the team page shows them, with what the viewer may do to them. */
-export interface WorkspaceMember {
+export const workspaceMemberSchema = z.object({
   /**
    * The viewer may change this member's role and remove them (`workspace.updateMemberRole` and
    * `workspace.removeMember` allow it).
    */
-  canManage: boolean;
+  canManage: z.boolean(),
   /** How the team procedures name the member. */
-  email: string;
+  email: z.string(),
   /** The membership id. */
-  id: string;
-  isYou: boolean;
+  id: z.string(),
+  isYou: z.boolean(),
   /** ISO timestamp. */
-  joinedAt: string;
-  name: string;
-  role: MemberRole;
-  userId: string;
-}
+  joinedAt: z.string(),
+  name: z.string(),
+  role: memberRoleSchema,
+  userId: z.string(),
+});
+export type WorkspaceMember = z.infer<typeof workspaceMemberSchema>;
 
-export interface WorkspaceMembers {
+export const workspaceMembersSchema = z.object({
   /** Roles the viewer may give: an owner any, an admin admin or member, a member none. */
-  assignableRoles: MemberRole[];
+  assignableRoles: z.array(memberRoleSchema),
   /** Owners and admins invite. */
-  canInvite: boolean;
+  canInvite: z.boolean(),
   /** False only for the workspace's last owner. */
-  canLeave: boolean;
+  canLeave: z.boolean(),
   /** Owners, then admins, then members; by name within each. */
-  members: WorkspaceMember[];
-  viewerRole: MemberRole;
-}
+  members: z.array(workspaceMemberSchema),
+  viewerRole: memberRoleSchema,
+});
+export type WorkspaceMembers = z.infer<typeof workspaceMembersSchema>;
 
 /** An invitation still waiting for an answer (`workspace.invitations`). */
-export interface PendingInvitation {
+export const pendingInvitationSchema = z.object({
   /** ISO timestamp. */
-  createdAt: string;
+  createdAt: z.string(),
   /** How the team procedures name the invitation. */
-  email: string;
+  email: z.string(),
   /** Past its expiry: it can't be accepted, but can be sent again. */
-  expired: boolean;
+  expired: z.boolean(),
   /** ISO timestamp. */
-  expiresAt: string;
+  expiresAt: z.string(),
   /**
    * What accepts it: its link is `/invite/<id>`. Only owners and admins, with the admin scope,
    * read it.
    */
-  id: string;
-  inviterName: string;
-  role: InvitedRole;
-}
+  id: z.string(),
+  inviterName: z.string(),
+  role: invitedRoleSchema,
+});
+export type PendingInvitation = z.infer<typeof pendingInvitationSchema>;
 
-export interface PendingInvitations {
+export const pendingInvitationsSchema = z.object({
   /** Newest first. */
-  invitations: PendingInvitation[];
-}
+  invitations: z.array(pendingInvitationSchema),
+});
+export type PendingInvitations = z.infer<typeof pendingInvitationsSchema>;
 
 export const INVITATION_STATUSES = [
   "pending",
@@ -113,36 +121,38 @@ export const INVITATION_STATUSES = [
   "canceled",
   "rejected",
 ] as const;
-export type InvitationStatus = (typeof INVITATION_STATUSES)[number];
+const invitationStatusSchema = z.enum(INVITATION_STATUSES);
+export type InvitationStatus = z.infer<typeof invitationStatusSchema>;
 
 /**
  * An invitation as its link's page shows it to whoever opens it signed in. It names the
  * workspace and the inviter, but never the full invited address or anyone's ids (the workspace's
  * own id only to someone already in it).
  */
-export interface InvitationDetails {
+export const invitationDetailsSchema = z.object({
   /** The viewer already belongs to the workspace. */
-  alreadyMember: boolean;
+  alreadyMember: z.boolean(),
   /** ISO timestamp. */
-  expiresAt: string;
+  expiresAt: z.string(),
   /** The invitation was sent to the viewer's address (compared case-insensitively). */
-  forYou: boolean;
-  id: string;
+  forYou: z.boolean(),
+  id: z.string(),
   /** The invited address, masked: its first letter, then `•••@` and the domain. */
-  invitedEmailHint: string;
+  invitedEmailHint: z.string(),
   /**
    * The inviter's address, for the invitation's recipient while it is pending, once the inviter
    * verified it (the invitation email then shows it too); null otherwise.
    */
-  inviterEmail: string | null;
-  inviterName: string;
-  role: InvitedRole;
+  inviterEmail: z.string().nullable(),
+  inviterName: z.string(),
+  role: invitedRoleSchema,
   /** `expired` when still pending past its expiry. */
-  status: InvitationStatus;
-  workspaceName: string;
+  status: invitationStatusSchema,
+  workspaceName: z.string(),
   /** The workspace's slug, only for a viewer already in it (to open it); null otherwise. */
-  workspaceSlug: string | null;
-}
+  workspaceSlug: z.string().nullable(),
+});
+export type InvitationDetails = z.infer<typeof invitationDetailsSchema>;
 
 export const invitationIdInput = z.object({ id: z.string().trim().min(1).max(200) });
 

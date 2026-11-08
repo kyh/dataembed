@@ -1,10 +1,14 @@
-import { type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
+import { z } from "zod";
 
 import { access } from "../access";
 import { workspaceBase } from "../base";
-import type { Layout } from "./layout-schema";
-import { layoutTargetInput, saveLayoutForEveryoneInput, updateLayoutInput } from "./layout-schema";
+import {
+  layoutSchema,
+  layoutTargetInput,
+  saveLayoutForEveryoneInput,
+  updateLayoutInput,
+} from "./layout-schema";
 
 export const layoutContract = {
   get: workspaceBase
@@ -22,7 +26,7 @@ export const layoutContract = {
       }),
     )
     .input(layoutTargetInput)
-    .output(type<{ layout: Layout }>()),
+    .output(z.object({ layout: layoutSchema })),
 
   saveForEveryone: workspaceBase
     .meta(
@@ -40,7 +44,7 @@ export const layoutContract = {
       }),
     )
     .input(saveLayoutForEveryoneInput)
-    .output(type<{ layout: Layout }>()),
+    .output(z.object({ layout: layoutSchema })),
 
   update: workspaceBase
     .meta(
@@ -58,5 +62,5 @@ export const layoutContract = {
       }),
     )
     .input(updateLayoutInput)
-    .output(type<{ layout: Layout }>()),
+    .output(z.object({ layout: layoutSchema })),
 };

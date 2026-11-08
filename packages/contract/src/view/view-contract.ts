@@ -1,15 +1,15 @@
-import { type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
+import { z } from "zod";
 
 import { access } from "../access";
 import { workspaceBase } from "../base";
-import type { View } from "../crm/view-schema";
 import {
   createViewInput,
   reorderViewsInput,
   saveViewForEveryoneInput,
   updateViewInput,
   viewRefInput,
+  viewSchema,
 } from "../crm/view-schema";
 
 /** Every view write invalidates `objects.get`: views are read with their object. */
@@ -29,7 +29,7 @@ export const viewContract = {
       }),
     )
     .input(createViewInput)
-    .output(type<{ view: View }>()),
+    .output(z.object({ view: viewSchema })),
 
   delete: workspaceBase
     .meta(
@@ -48,7 +48,7 @@ export const viewContract = {
       }),
     )
     .input(viewRefInput)
-    .output(type<{ deleted: boolean }>()),
+    .output(z.object({ deleted: z.boolean() })),
 
   reorder: workspaceBase
     .meta(
@@ -66,7 +66,7 @@ export const viewContract = {
       }),
     )
     .input(reorderViewsInput)
-    .output(type<{ ok: boolean }>()),
+    .output(z.object({ ok: z.boolean() })),
 
   saveForEveryone: workspaceBase
     .meta(
@@ -84,7 +84,7 @@ export const viewContract = {
       }),
     )
     .input(saveViewForEveryoneInput)
-    .output(type<{ view: View }>()),
+    .output(z.object({ view: viewSchema })),
 
   update: workspaceBase
     .meta(
@@ -102,5 +102,5 @@ export const viewContract = {
       }),
     )
     .input(updateViewInput)
-    .output(type<{ view: View }>()),
+    .output(z.object({ view: viewSchema })),
 };

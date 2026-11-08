@@ -75,7 +75,8 @@ export const ICON_NAMES = [
   "type",
   "wand-sparkles",
 ] as const satisfies readonly LucideIconName[];
-export type IconName = (typeof ICON_NAMES)[number];
+export const iconNameSchema = z.enum(ICON_NAMES);
+export type IconName = z.infer<typeof iconNameSchema>;
 export type ObjectIconName = (typeof OBJECT_ICON_NAMES)[number];
 
 /** An object's icon: agents see the list. */

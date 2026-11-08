@@ -154,51 +154,74 @@ export type AttributeConfigPatch = z.infer<typeof attributeConfigPatchSchema>;
 
 /** Whether an attribute's column is still in its table (`missing` once a sync finds it gone). */
 export const ATTRIBUTE_DRIFTS = ["ok", "missing"] as const;
-type AttributeDrift = (typeof ATTRIBUTE_DRIFTS)[number];
+
+/**
+ * A config as an attribute returns it: its options without the input's limits, since a sync keeps
+ * a column's enum or `CHECK … IN` values as the database has them (a country enum's 250).
+ */
+const storedAttributeConfigSchema = attributeConfigSchema.extend({
+  options: z
+    .array(z.object({ color: selectOptionColorSchema, label: z.string(), value: z.string() }))
+    .optional(),
+});
+
+/** Filter variant per attribute type, shared by the grid's filter menus and the compiler. */
+export const filterVariantSchema = z.enum([
+  "text",
+  "number",
+  "date",
+  "boolean",
+  "select",
+  "multiSelect",
+  "none",
+]);
+export type FilterVariant = z.infer<typeof filterVariantSchema>;
 
 /**
  * What an attribute's values allow, decided by the rules the record service enforces
  * (`crm/capabilities.ts` in `@repo/service`), so the grid, record pages and agents offer exactly
  * that.
  */
-export interface AttributeCapabilities {
+export const attributeCapabilitiesSchema = z.object({
   /**
    * How filters on it run: the operators `operatorsFor` its type and this variant lists. Null when
    * it can't be filtered: its column is gone, or its type is no longer registered.
    */
-  filterVariant: FilterVariant | null;
+  filterVariant: filterVariantSchema.nullable(),
   /** Records can be sorted by it: only values stored in a column of the table that still exists. */
-  sortable: boolean;
+  sortable: z.boolean(),
   /**
    * Whether a record write may set its value now: when a record is created (its key included),
    * and when one is updated (never its key). Never for system, read-only or missing columns, nor
    * on an object without a key; otherwise as the object's `canInsert` / `canUpdate` allow.
    */
-  writable: { create: boolean; update: boolean };
-}
+  writable: z.object({ create: z.boolean(), update: z.boolean() }),
+});
+export type AttributeCapabilities = z.infer<typeof attributeCapabilitiesSchema>;
 
-export interface Attribute extends AttributeCapabilities {
-  config: AttributeConfig;
-  description: string | null;
-  drift: AttributeDrift;
-  /** Its column fills itself when a create leaves it out: a default, identity or generated. */
-  hasDefault: boolean;
-  id: string;
-  isArray: boolean;
-  isHidden: boolean;
-  isNullable: boolean;
-  isPrimaryKey: boolean;
-  isReadOnly: boolean;
-  label: string;
-  objectId: string;
+export const attributeSchema = attributeCapabilitiesSchema.extend({
   /** The column in the source table that holds its values. */
-  columnName: string;
+  columnName: z.string(),
+  config: storedAttributeConfigSchema,
+  description: z.string().nullable(),
+  drift: z.enum(ATTRIBUTE_DRIFTS),
+  /** Its column fills itself when a create leaves it out: a default, identity or generated. */
+  hasDefault: z.boolean(),
+  id: z.string(),
+  isArray: z.boolean(),
+  isHidden: z.boolean(),
+  isNullable: z.boolean(),
+  isPrimaryKey: z.boolean(),
+  isReadOnly: z.boolean(),
+  label: z.string(),
+  objectId: z.string(),
+  position: z.number(),
+  slug: z.string(),
   /** The column's type as Postgres spells it (`int4`, `text`). */
-  sourceType: string;
-  position: number;
-  slug: string;
-  type: string;
-}
+  sourceType: z.string(),
+  type: z.string(),
+});
+export type Attribute = z.infer<typeof attributeSchema>;
 
 /**
  * Whether an attribute's column is still in its table (a sync marks one gone `missing`): what a
@@ -210,15 +233,3 @@ export const hasLiveColumn = (attribute: Pick<Attribute, "drift">): boolean =>
 /** Attributes the grid and record pages show: hidden ones stay in the schema only. */
 export const isVisibleAttribute = (attribute: Pick<Attribute, "isHidden">): boolean =>
   !attribute.isHidden;
-
-/** Filter variant per attribute type, shared by the grid's filter menus and the compiler. */
-const FILTER_VARIANTS = [
-  "text",
-  "number",
-  "date",
-  "boolean",
-  "select",
-  "multiSelect",
-  "none",
-] as const;
-export type FilterVariant = (typeof FILTER_VARIANTS)[number];

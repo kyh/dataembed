@@ -1,10 +1,9 @@
-import { type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
+import { z } from "zod";
 
 import { access } from "../access";
 import { workspaceBase } from "../base";
-import type { ConnectedApps } from "./connected-apps-schema";
-import { connectedAppRefInput } from "./connected-apps-schema";
+import { connectedAppRefInput, connectedAppsSchema } from "./connected-apps-schema";
 
 /**
  * Apps connected over OAuth (MCP clients). Listing and revoking grants is the one path: the OAuth
@@ -26,7 +25,7 @@ export const connectedAppsContract = {
         scope: "write",
       }),
     )
-    .output(type<ConnectedApps>()),
+    .output(connectedAppsSchema),
 
   revoke: workspaceBase
     .meta(
@@ -47,5 +46,5 @@ export const connectedAppsContract = {
       }),
     )
     .input(connectedAppRefInput)
-    .output(type<{ revoked: true }>()),
+    .output(z.object({ revoked: z.literal(true) })),
 };

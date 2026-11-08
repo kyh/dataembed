@@ -15,7 +15,8 @@ export const AUDIENCES = ["everyone", "me"] as const;
 export const audienceSchema = z.enum(AUDIENCES);
 export type Audience = z.infer<typeof audienceSchema>;
 /** Where a setting comes from: the surface's defaults, or a layer. */
-export type LayerSource = "default" | Audience;
+export const layerSourceSchema = z.enum(["default", ...AUDIENCES]);
+export type LayerSource = z.infer<typeof layerSourceSchema>;
 
 /** What a layer configures: one view, or one page's layout. */
 export const LAYER_TARGET_KINDS = ["view", "shell", "home", "record"] as const;

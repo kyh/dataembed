@@ -1,15 +1,17 @@
-import { type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
+import { z } from "zod";
 
 import type { AgentAccess, ReadTarget } from "../access";
 import { access } from "../access";
 import { workspaceBase } from "../base";
 import { SCHEMA_READS } from "../object/object-contract";
-import type { DataSource, DataSourceSync, TestConnectionResult } from "./data-source-schema";
 import {
   createDataSourceInput,
   dataSourceRefInput,
+  dataSourceSchema,
+  dataSourceSyncSchema,
   testConnectionInput,
+  testConnectionResultSchema,
   updateConnectionInput,
   updateDataSourceInput,
 } from "./data-source-schema";
@@ -46,7 +48,7 @@ export const dataSourceContract = {
       }),
     )
     .input(createDataSourceInput)
-    .output(type<{ dataSource: DataSource }>()),
+    .output(z.object({ dataSource: dataSourceSchema })),
 
   createSample: workspaceBase
     .meta(
@@ -63,7 +65,7 @@ export const dataSourceContract = {
         scope: "admin",
       }),
     )
-    .output(type<{ dataSource: DataSource }>()),
+    .output(z.object({ dataSource: dataSourceSchema })),
 
   delete: workspaceBase
     .meta(
@@ -84,7 +86,7 @@ export const dataSourceContract = {
       }),
     )
     .input(dataSourceRefInput)
-    .output(type<{ deleted: boolean }>()),
+    .output(z.object({ deleted: z.boolean() })),
 
   get: workspaceBase
     .meta(
@@ -95,7 +97,7 @@ export const dataSourceContract = {
       access(schemaReads),
     )
     .input(dataSourceRefInput)
-    .output(type<{ dataSource: DataSource }>()),
+    .output(z.object({ dataSource: dataSourceSchema })),
 
   list: workspaceBase
     .meta(
@@ -106,7 +108,12 @@ export const dataSourceContract = {
       }),
       access(schemaReads),
     )
-    .output(type<{ dataSources: DataSource[]; sample: { available: boolean } }>()),
+    .output(
+      z.object({
+        dataSources: z.array(dataSourceSchema),
+        sample: z.object({ available: z.boolean() }),
+      }),
+    ),
 
   sync: workspaceBase
     .meta(
@@ -124,7 +131,7 @@ export const dataSourceContract = {
       }),
     )
     .input(dataSourceRefInput)
-    .output(type<DataSourceSync>()),
+    .output(dataSourceSyncSchema),
 
   test: workspaceBase
     .meta(
@@ -143,7 +150,7 @@ export const dataSourceContract = {
       }),
     )
     .input(dataSourceRefInput)
-    .output(type<TestConnectionResult>()),
+    .output(testConnectionResultSchema),
 
   testConnection: workspaceBase
     .meta(
@@ -160,7 +167,7 @@ export const dataSourceContract = {
       }),
     )
     .input(testConnectionInput)
-    .output(type<TestConnectionResult>()),
+    .output(testConnectionResultSchema),
 
   update: workspaceBase
     .meta(
@@ -178,7 +185,7 @@ export const dataSourceContract = {
       }),
     )
     .input(updateDataSourceInput)
-    .output(type<{ dataSource: DataSource }>()),
+    .output(z.object({ dataSource: dataSourceSchema })),
 
   updateConnection: workspaceBase
     .meta(
@@ -199,5 +206,5 @@ export const dataSourceContract = {
       }),
     )
     .input(updateConnectionInput)
-    .output(type<{ dataSource: DataSource }>()),
+    .output(z.object({ dataSource: dataSourceSchema })),
 };

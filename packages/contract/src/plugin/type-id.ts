@@ -12,8 +12,8 @@ export const pluginIdSchema = z
   .regex(/^[a-z][a-z0-9-]*$/u)
   .max(60);
 
-const PLUGIN_TIERS = ["core", "default"] as const;
-export type PluginTier = (typeof PLUGIN_TIERS)[number];
+export const pluginTierSchema = z.enum(["core", "default"]);
+export type PluginTier = z.infer<typeof pluginTierSchema>;
 
 /** Manifest-declared contribution kinds. */
 export const CONTRIBUTION_KINDS = [

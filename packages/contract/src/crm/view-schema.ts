@@ -162,27 +162,28 @@ export const sanitizeViewConfig = <T extends ViewAttribute>(
 };
 
 /** Whether this build can show a view's type here now: else the view shows as the table. */
-const VIEW_TYPE_STATES = ["available", "plugin_off", "unknown"] as const;
-export type ViewTypeState = (typeof VIEW_TYPE_STATES)[number];
+export const viewTypeStateSchema = z.enum(["available", "plugin_off", "unknown"]);
+export type ViewTypeState = z.infer<typeof viewTypeStateSchema>;
 
-export interface View {
+export const viewSchema = z.object({
   /** As it resolves for the viewer: everyone's, then their own changes. */
-  config: ViewConfig;
-  id: string;
+  config: viewConfigSchema,
+  id: z.string(),
   /**
    * The parts that are the viewer's own (Just me) rather than everyone's, as layer paths:
    * `type`, `columnOrder`, `column:<attributeId>`, `filter`, `sorts`, `rowHeight`,
    * `options:<viewType>`.
    */
-  mine: string[];
-  name: string;
-  objectId: string;
-  position: number;
+  mine: z.array(z.string()),
+  name: z.string(),
+  objectId: z.string(),
+  position: z.number(),
   /** "table", or a plugin's view type ("kanban/board"), as it resolves for the viewer. */
-  type: string;
+  type: z.string(),
   /** `plugin_off`: its plugin is off in this workspace; `unknown`: no bundled plugin declares it. */
-  typeState: ViewTypeState;
-}
+  typeState: viewTypeStateSchema,
+});
+export type View = z.infer<typeof viewSchema>;
 
 export const createViewInput = z.object({
   config: viewSharedConfigSchema

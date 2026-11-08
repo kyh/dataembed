@@ -1,30 +1,26 @@
-import { type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
 import type { ReadTarget } from "../access";
 import { access } from "../access";
 import { sessionBase, workspaceBase } from "../base";
-import type { WorkspaceDescription } from "./describe-schema";
-import { describeWorkspaceInput } from "./describe-schema";
-import type {
-  InvitationDetails,
-  PendingInvitation,
-  PendingInvitations,
-  Workspace,
-  WorkspaceList,
-  WorkspaceMember,
-  WorkspaceMembers,
-  WorkspaceMembership,
-  WorkspaceSummary,
-} from "./workspace-schema";
+import { describeWorkspaceInput, workspaceDescriptionSchema } from "./describe-schema";
 import {
   deleteWorkspaceInput,
+  invitationDetailsSchema,
   invitationIdInput,
   inviteInput,
   memberEmailInput,
+  pendingInvitationSchema,
+  pendingInvitationsSchema,
   updateMemberRoleInput,
+  workspaceListSchema,
+  workspaceMemberSchema,
+  workspaceMembershipSchema,
+  workspaceMembersSchema,
   workspaceNameInput,
+  workspaceSchema,
+  workspaceSummarySchema,
 } from "./workspace-schema";
 
 /** Where people act on their own account's workspaces, for the reasons the exclusions give. */
@@ -66,7 +62,7 @@ export const workspaceContract = {
       }),
     )
     .input(invitationIdInput)
-    .output(type<{ workspace: WorkspaceMembership }>()),
+    .output(z.object({ workspace: workspaceMembershipSchema })),
 
   create: sessionBase
     .meta(
@@ -84,7 +80,7 @@ export const workspaceContract = {
       }),
     )
     .input(workspaceNameInput)
-    .output(type<{ workspace: WorkspaceMembership }>()),
+    .output(z.object({ workspace: workspaceMembershipSchema })),
 
   declineInvitation: sessionBase
     .meta(
@@ -103,7 +99,7 @@ export const workspaceContract = {
       }),
     )
     .input(invitationIdInput)
-    .output(type<{ declined: true }>()),
+    .output(z.object({ declined: z.literal(true) })),
 
   delete: workspaceBase
     .meta(
@@ -124,7 +120,7 @@ export const workspaceContract = {
       }),
     )
     .input(deleteWorkspaceInput)
-    .output(type<{ deleted: true }>()),
+    .output(z.object({ deleted: z.literal(true) })),
 
   describe: workspaceBase
     .meta(
@@ -141,7 +137,7 @@ export const workspaceContract = {
       }),
     )
     .input(describeWorkspaceInput)
-    .output(type<WorkspaceDescription>()),
+    .output(workspaceDescriptionSchema),
 
   get: workspaceBase
     .meta(
@@ -152,7 +148,7 @@ export const workspaceContract = {
       }),
       access({ callers: "agents", idempotent: true, kind: "read", scope: "read" }),
     )
-    .output(type<WorkspaceSummary>()),
+    .output(workspaceSummarySchema),
 
   invitation: sessionBase
     .meta(
@@ -169,7 +165,7 @@ export const workspaceContract = {
       }),
     )
     .input(invitationIdInput)
-    .output(type<InvitationDetails>()),
+    .output(invitationDetailsSchema),
 
   invitations: workspaceBase
     .meta(
@@ -185,7 +181,7 @@ export const workspaceContract = {
         scope: "admin",
       }),
     )
-    .output(type<PendingInvitations>()),
+    .output(pendingInvitationsSchema),
 
   invite: workspaceBase
     .meta(
@@ -204,7 +200,7 @@ export const workspaceContract = {
       }),
     )
     .input(inviteInput)
-    .output(type<{ invitation: PendingInvitation }>()),
+    .output(z.object({ invitation: pendingInvitationSchema })),
 
   leave: workspaceBase
     .meta(
@@ -223,7 +219,7 @@ export const workspaceContract = {
         scope: "write",
       }),
     )
-    .output(type<{ left: true }>()),
+    .output(z.object({ left: z.literal(true) })),
 
   list: sessionBase
     .meta(
@@ -238,7 +234,7 @@ export const workspaceContract = {
       }),
     )
     .input(z.object({}))
-    .output(type<WorkspaceList>()),
+    .output(workspaceListSchema),
 
   members: workspaceBase
     .meta(
@@ -249,7 +245,7 @@ export const workspaceContract = {
       }),
       access({ callers: "agents", idempotent: true, kind: "read", scope: "read" }),
     )
-    .output(type<WorkspaceMembers>()),
+    .output(workspaceMembersSchema),
 
   removeMember: workspaceBase
     .meta(
@@ -270,7 +266,7 @@ export const workspaceContract = {
       }),
     )
     .input(memberEmailInput)
-    .output(type<{ removed: true }>()),
+    .output(z.object({ removed: z.literal(true) })),
 
   rename: workspaceBase
     .meta(
@@ -288,7 +284,7 @@ export const workspaceContract = {
       }),
     )
     .input(workspaceNameInput)
-    .output(type<{ workspace: Workspace }>()),
+    .output(z.object({ workspace: workspaceSchema })),
 
   revokeInvitation: workspaceBase
     .meta(
@@ -307,7 +303,7 @@ export const workspaceContract = {
       }),
     )
     .input(memberEmailInput)
-    .output(type<{ revoked: true }>()),
+    .output(z.object({ revoked: z.literal(true) })),
 
   updateMemberRole: workspaceBase
     .meta(
@@ -327,5 +323,5 @@ export const workspaceContract = {
       }),
     )
     .input(updateMemberRoleInput)
-    .output(type<{ member: WorkspaceMember }>()),
+    .output(z.object({ member: workspaceMemberSchema })),
 };

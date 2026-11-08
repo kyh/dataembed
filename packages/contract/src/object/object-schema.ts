@@ -1,32 +1,32 @@
 import { z } from "zod";
 
-import type { Attribute } from "../crm/attribute-schema";
-import { attributeConfigPatchSchema } from "../crm/attribute-schema";
+import { attributeConfigPatchSchema, attributeSchema } from "../crm/attribute-schema";
 import { attributeRefSchema, objectRefSchema } from "../crm/ref-schema";
 import { objectIconSchema } from "../icon";
-import type { View } from "../crm/view-schema";
+import { viewSchema } from "../crm/view-schema";
 
 /** A CRM object: a table exposed with labels, attributes and views. */
-export interface CrmObject {
-  approxRows: number | null;
-  canDelete: boolean;
-  canInsert: boolean;
-  canUpdate: boolean;
-  color: string | null;
-  dataSourceId: string;
-  description: string | null;
-  icon: string;
-  id: string;
-  labelAttributeId: string | null;
-  labelPlural: string;
-  labelSingular: string;
-  position: number;
+export const crmObjectSchema = z.object({
+  approxRows: z.number().nullable(),
+  canDelete: z.boolean(),
+  canInsert: z.boolean(),
+  canUpdate: z.boolean(),
+  color: z.string().nullable(),
+  dataSourceId: z.string(),
+  description: z.string().nullable(),
+  icon: z.string(),
+  id: z.string(),
+  labelAttributeId: z.string().nullable(),
+  labelPlural: z.string(),
+  labelSingular: z.string(),
+  position: z.number(),
   /** Null when the table has no usable key: the object is read-only with no record pages. */
-  primaryKey: string[] | null;
-  slug: string;
-  sourceSchema: string;
-  sourceTable: string;
-}
+  primaryKey: z.array(z.string()).nullable(),
+  slug: z.string(),
+  sourceSchema: z.string(),
+  sourceTable: z.string(),
+});
+export type CrmObject = z.infer<typeof crmObjectSchema>;
 
 /** A count of an object's records in its own words, lowercase: "1 company", "3 companies". */
 export const recordCount = (
@@ -35,16 +35,18 @@ export const recordCount = (
 ) => `${count} ${(count === 1 ? object.labelSingular : object.labelPlural).toLowerCase()}`;
 
 /** An object as `objects.list` lists it: with how many of its fields show. */
-export interface ListedObject extends CrmObject {
+export const listedObjectSchema = crmObjectSchema.extend({
   /** Its attributes that aren't hidden. */
-  visibleFieldCount: number;
-}
+  visibleFieldCount: z.number(),
+});
+export type ListedObject = z.infer<typeof listedObjectSchema>;
 
-export interface ObjectWithSchema {
-  attributes: Attribute[];
-  object: CrmObject;
-  views: View[];
-}
+export const objectWithSchemaSchema = z.object({
+  attributes: z.array(attributeSchema),
+  object: crmObjectSchema,
+  views: z.array(viewSchema),
+});
+export type ObjectWithSchema = z.infer<typeof objectWithSchemaSchema>;
 
 /** An object's or attribute's slug: lowercase, set when it is made and never changed. */
 export const slugSchema = z

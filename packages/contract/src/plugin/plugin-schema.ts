@@ -10,7 +10,7 @@ import type { PluginTier } from "./type-id";
 import { pluginIdSchema } from "./type-id";
 
 /** What an action operates on, which decides where the UI offers it. */
-const actionTargetKindSchema = z.enum(["workspace", "object", "records", "attribute"]);
+export const actionTargetKindSchema = z.enum(["workspace", "object", "records", "attribute"]);
 export type ActionTargetKind = z.infer<typeof actionTargetKindSchema>;
 
 const actionTargetSchema = z

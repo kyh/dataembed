@@ -1,26 +1,26 @@
 import { z } from "zod";
 
-import type { Scope } from "../access";
 import { DEFAULT_KEY_SCOPE, scopeSchema } from "../access";
 
 /** Where a workspace's agents are connected (API keys, connected apps), as messages name it. */
 export const AI_SETTINGS_LOCATION = "Settings → AI & agents";
 
-export interface ApiKey {
-  createdAt: string;
-  createdByName: string | null;
-  expiresAt: string | null;
-  id: string;
-  lastUsedAt: string | null;
-  name: string;
-  /** Display prefix, e.g. `de_7f3a…`. The full token is shown once, at creation. */
-  prefix: string;
+export const apiKeySchema = z.object({
+  createdAt: z.string(),
+  createdByName: z.string().nullable(),
+  expiresAt: z.string().nullable(),
+  id: z.string(),
   /** The key or connected app that created this key, when an agent made it ("Issued by"). */
-  issuedByName: string | null;
-  revokedAt: string | null;
+  issuedByName: z.string().nullable(),
+  lastUsedAt: z.string().nullable(),
+  name: z.string(),
+  /** Display prefix, e.g. `de_7f3a…`. The full token is shown once, at creation. */
+  prefix: z.string(),
+  revokedAt: z.string().nullable(),
   /** Null when its stored scope names no level (it can't act). */
-  scope: Scope | null;
-}
+  scope: scopeSchema.nullable(),
+});
+export type ApiKey = z.infer<typeof apiKeySchema>;
 
 export const createApiKeyInput = z.object({
   expiresInDays: z.number().int().min(1).max(365).optional(),

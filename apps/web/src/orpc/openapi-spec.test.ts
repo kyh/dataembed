@@ -22,6 +22,13 @@ const operationSchema = z.object({
   requestBody: z
     .object({ content: z.object({ "application/json": z.object({ schema: bodySchema }) }) })
     .optional(),
+  responses: z.object({
+    "200": z.object({
+      content: z.object({
+        "application/json": z.object({ schema: z.record(z.string(), z.unknown()) }).optional(),
+      }),
+    }),
+  }),
   security: z.array(z.record(z.string(), z.array(z.string()))).optional(),
   summary: z.string().min(1),
   "x-dataembed-access": z.discriminatedUnion("callers", [
@@ -94,6 +101,19 @@ describe("OpenAPI spec", async () => {
       assert.equal(
         required.includes("workspace"),
         actsInWorkspace(procedureAt([namespace, procedure])),
+        path,
+      );
+    }
+  });
+
+  test("documents a typed 200 exactly when its procedure's output is a zod schema", () => {
+    for (const { operation, path } of operations) {
+      const [, namespace = "", procedure = ""] = path.split("/");
+      const outputs = procedureAt([namespace, procedure])["~orpc"].outputSchemas ?? [];
+      const body = operation.responses["200"].content["application/json"]?.schema ?? {};
+      assert.equal(
+        Object.keys(body).length > 0,
+        outputs.every((schema) => schema instanceof z.ZodType),
         path,
       );
     }

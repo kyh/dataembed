@@ -9,14 +9,12 @@
 import { z } from "zod";
 
 import { objectRefSchema } from "../crm/ref-schema";
-import type { JsonObject } from "../crm/value-schema";
 import { jsonObjectSchema } from "../crm/value-schema";
-import type { IconName } from "../icon";
-import type { Audience, LayerSource } from "../layer/layer-schema";
-import type { LayoutSurface, SlotId } from "../plugin/slots";
+import { iconNameSchema } from "../icon";
+import { audienceSchema, layerSourceSchema } from "../layer/layer-schema";
+import type { LayoutSurface } from "../plugin/slots";
 import { layoutSurfaceSchema, slotIdSchema } from "../plugin/slots";
-import type { PluginTier } from "../plugin/type-id";
-import { qualifiedIdSchema } from "../plugin/type-id";
+import { pluginTierSchema, qualifiedIdSchema } from "../plugin/type-id";
 
 export const MAX_LAYOUT_SECTIONS = 100;
 const MAX_LAYOUT_OPS = 50;
@@ -127,10 +125,10 @@ export type SaveLayoutForEveryoneInput = z.infer<typeof saveLayoutForEveryoneInp
  * Whether a declared section can show here: `plugin_off` while its plugin is off, `not_applicable`
  * where its `when` doesn't hold (the object lacks the field types it needs).
  */
-const CONTRIBUTION_STATES = ["available", "plugin_off", "not_applicable"] as const;
-export type ContributionState = (typeof CONTRIBUTION_STATES)[number];
+const contributionStateSchema = z.enum(["available", "plugin_off", "not_applicable"]);
+export type ContributionState = z.infer<typeof contributionStateSchema>;
 
-const LAYOUT_DIAGNOSTIC_CODES = [
+const layoutDiagnosticCodeSchema = z.enum([
   /** A layer names an id no plugin declares for this surface (kept, not shown). */
   "UNKNOWN_SECTION",
   /** A layer names a section whose plugin is off (kept, not shown). */
@@ -141,71 +139,78 @@ const LAYOUT_DIAGNOSTIC_CODES = [
   "WRONG_SLOT",
   /** Stored options fail the section's schema (the layer below's apply). */
   "OPTIONS_INVALID",
-] as const;
-export type LayoutDiagnosticCode = (typeof LAYOUT_DIAGNOSTIC_CODES)[number];
+]);
+export type LayoutDiagnosticCode = z.infer<typeof layoutDiagnosticCodeSchema>;
+
 /** Something a stored layer says that resolving it couldn't apply as written. */
-export interface LayoutDiagnostic {
-  code: LayoutDiagnosticCode;
-  id: string;
-  layer: Audience;
-  message: string;
-}
+const layoutDiagnosticSchema = z.object({
+  code: layoutDiagnosticCodeSchema,
+  id: z.string(),
+  layer: audienceSchema,
+  message: z.string(),
+});
+export type LayoutDiagnostic = z.infer<typeof layoutDiagnosticSchema>;
 
 /** A panel declared for the surface's slots, as resolving a layout reads it. */
-export interface LayoutContributionInfo {
-  default: { order: number; placed: boolean; slot: SlotId };
-  description: string | null;
-  icon: IconName;
-  id: string;
+const layoutContributionInfoSchema = z.object({
+  default: z.object({ order: z.number(), placed: z.boolean(), slot: slotIdSchema }),
+  description: z.string().nullable(),
+  icon: iconNameSchema,
+  id: z.string(),
   /** JSON Schema of its options (input side); null when it takes none. */
-  optionsSchema: JsonObject | null;
-  plugin: { id: string; name: string; tier: PluginTier };
+  optionsSchema: jsonObjectSchema.nullable(),
+  plugin: z.object({ id: z.string(), name: z.string(), tier: pluginTierSchema }),
   /** Its plugin's place in BUNDLED_MANIFESTS: the last tie-break. */
-  rank: number;
-  state: ContributionState;
-  title: string;
-}
+  rank: z.number(),
+  state: contributionStateSchema,
+  title: z.string(),
+});
+export type LayoutContributionInfo = z.infer<typeof layoutContributionInfoSchema>;
 
-export interface ResolvedSection {
+const resolvedSectionSchema = z.object({
   /** The layer that hid it; null when it shows (or is merely unavailable). */
-  hiddenBy: LayerSource | null;
-  icon: IconName;
-  id: string;
+  hiddenBy: layerSourceSchema.nullable(),
+  icon: iconNameSchema,
+  id: z.string(),
   /** Effective options: the winning layer's, parsed by its schema (defaults filled). */
-  options: JsonObject;
+  options: jsonObjectSchema,
   /** The layer whose options apply (agents read it to know whose change they'd override). */
-  optionsFrom: LayerSource;
-  pluginId: string;
+  optionsFrom: layerSourceSchema,
+  pluginId: z.string(),
   /** The highest layer that changes it (item or pinned order): edit mode's "Set by" badge. */
-  setBy: LayerSource;
+  setBy: layerSourceSchema,
   /** Placed, not hidden, its plugin on and its `when` holding. */
-  shown: boolean;
-  state: ContributionState;
-  title: string;
-}
+  shown: z.boolean(),
+  state: contributionStateSchema,
+  title: z.string(),
+});
+export type ResolvedSection = z.infer<typeof resolvedSectionSchema>;
 
-export interface ResolvedSlot {
+const resolvedSlotSchema = z.object({
   /** Exclusive slots: the first shown section; null when none shows (always null for additive slots). */
-  occupant: string | null;
+  occupant: z.string().nullable(),
   /** Placed sections in order, shown or not (edit mode shows them all). */
-  sections: ResolvedSection[];
-  slot: SlotId;
-}
+  sections: z.array(resolvedSectionSchema),
+  slot: slotIdSchema,
+});
+export type ResolvedSlot = z.infer<typeof resolvedSlotSchema>;
 
-export interface LayoutLayer {
+const layoutLayerSchema = z.object({
   /** The layer changes something here (the viewer's: a change of theirs still in force). */
-  customized: boolean;
-  doc: LayoutDoc;
-}
+  customized: z.boolean(),
+  doc: layoutDocSchema,
+});
+export type LayoutLayer = z.infer<typeof layoutLayerSchema>;
 
-export interface Layout {
-  contributions: LayoutContributionInfo[];
-  diagnostics: LayoutDiagnostic[];
-  layers: Record<Audience, LayoutLayer>;
+export const layoutSchema = z.object({
+  contributions: z.array(layoutContributionInfoSchema),
+  diagnostics: z.array(layoutDiagnosticSchema),
+  layers: z.record(audienceSchema, layoutLayerSchema),
   /** The record page's object (by its slug the web keys the read); null for shell and home. */
-  object: { id: string; labelPlural: string; slug: string } | null;
+  object: z.object({ id: z.string(), labelPlural: z.string(), slug: z.string() }).nullable(),
   /** Placed nowhere, placeable here ("Add section"), plugin_off ones included. */
-  offered: string[];
-  slots: ResolvedSlot[];
-  surface: LayoutSurface;
-}
+  offered: z.array(z.string()),
+  slots: z.array(resolvedSlotSchema),
+  surface: layoutSurfaceSchema,
+});
+export type Layout = z.infer<typeof layoutSchema>;

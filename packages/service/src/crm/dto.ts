@@ -1,7 +1,7 @@
 /**
- * Row → contract projections. Contract outputs are compile-time types only (nothing validates
- * them at runtime), so every client-facing shape is built field by field here — a row is never
- * returned whole, which is what keeps `data_source.secrets` from ever leaving the server.
+ * Row → contract projections. Every client-facing shape is built field by field here, never a row
+ * returned whole: that is what keeps `data_source.secrets` on the server. The contract's zod
+ * outputs strip undeclared keys again, but records' are compile-time types that check nothing.
  */
 import { activityEntrySchema } from "@repo/contract/activity/activity-schema";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";

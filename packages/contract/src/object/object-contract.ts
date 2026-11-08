@@ -1,14 +1,16 @@
-import { type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
+import { z } from "zod";
 
 import type { ReadTarget } from "../access";
 import { access } from "../access";
 import { workspaceBase } from "../base";
-import type { Attribute } from "../crm/attribute-schema";
-import type { CrmObject, ListedObject, ObjectWithSchema } from "./object-schema";
+import { attributeSchema } from "../crm/attribute-schema";
 import {
   attributeRefInput,
+  crmObjectSchema,
+  listedObjectSchema,
   objectRefInput,
+  objectWithSchemaSchema,
   reorderAttributesInput,
   reorderObjectsInput,
   updateAttributeInput,
@@ -38,7 +40,7 @@ export const objectContract = {
       access({ callers: "agents", idempotent: true, kind: "read", scope: "read" }),
     )
     .input(objectRefInput)
-    .output(type<ObjectWithSchema>()),
+    .output(objectWithSchemaSchema),
 
   list: workspaceBase
     .meta(
@@ -49,7 +51,7 @@ export const objectContract = {
       }),
       access({ callers: "agents", idempotent: true, kind: "read", scope: "read" }),
     )
-    .output(type<{ objects: ListedObject[] }>()),
+    .output(z.object({ objects: z.array(listedObjectSchema) })),
 
   reorder: workspaceBase
     .meta(
@@ -67,7 +69,7 @@ export const objectContract = {
       }),
     )
     .input(reorderObjectsInput)
-    .output(type<{ ok: boolean }>()),
+    .output(z.object({ ok: z.boolean() })),
 
   update: workspaceBase
     .meta(
@@ -86,7 +88,7 @@ export const objectContract = {
       }),
     )
     .input(updateObjectInput)
-    .output(type<{ object: CrmObject }>()),
+    .output(z.object({ object: crmObjectSchema })),
 };
 
 export const attributeContract = {
@@ -111,7 +113,7 @@ export const attributeContract = {
       }),
     )
     .input(attributeRefInput)
-    .output(type<{ deleted: boolean }>()),
+    .output(z.object({ deleted: z.boolean() })),
 
   reorder: workspaceBase
     .meta(
@@ -129,7 +131,7 @@ export const attributeContract = {
       }),
     )
     .input(reorderAttributesInput)
-    .output(type<{ ok: boolean }>()),
+    .output(z.object({ ok: z.boolean() })),
 
   update: workspaceBase
     .meta(
@@ -147,5 +149,5 @@ export const attributeContract = {
       }),
     )
     .input(updateAttributeInput)
-    .output(type<{ attribute: Attribute }>()),
+    .output(z.object({ attribute: attributeSchema })),
 };

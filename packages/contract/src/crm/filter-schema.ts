@@ -26,7 +26,7 @@ const FILTER_OPERATORS = [
   "isNotEmpty",
 ] as const;
 
-const filterOperatorSchema = z.enum(FILTER_OPERATORS);
+export const filterOperatorSchema = z.enum(FILTER_OPERATORS);
 export type FilterOperator = z.infer<typeof filterOperatorSchema>;
 
 /** Operators offered per variant; the first is the default. */

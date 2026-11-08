@@ -1,15 +1,14 @@
 import { z } from "zod";
 
 import type { AttributeType } from "../crm/attribute-schema";
-import type { PostgresConnection } from "./postgres-connection";
-import { connectionInput, identifierSchema } from "./postgres-connection";
+import { connectionInput, identifierSchema, postgresConnection } from "./postgres-connection";
 
 /**
  * What dataembed may do to a connected database: read it, also change its rows, or also change
  * its schema (DDL). Each level includes the ones before it.
  */
 export const ACCESS_MODES = ["read_only", "read_write", "schema_write"] as const;
-const accessModeSchema = z.enum(ACCESS_MODES);
+export const accessModeSchema = z.enum(ACCESS_MODES);
 export type AccessMode = z.infer<typeof accessModeSchema>;
 
 export const DEFAULT_ACCESS_MODE = "read_write" satisfies AccessMode;
@@ -18,7 +17,8 @@ export const DEFAULT_ACCESS_MODE = "read_write" satisfies AccessMode;
 export const canWriteRows = (mode: AccessMode) => mode !== "read_only";
 
 export const DATA_SOURCE_STATUSES = ["ok", "error"] as const;
-export type DataSourceStatus = (typeof DATA_SOURCE_STATUSES)[number];
+export const dataSourceStatusSchema = z.enum(DATA_SOURCE_STATUSES);
+export type DataSourceStatus = z.infer<typeof dataSourceStatusSchema>;
 
 const schemasSchema = z
   .array(identifierSchema)
@@ -82,71 +82,78 @@ export type UpdateConnectionInput = z.infer<typeof updateConnectionInput>;
 export const dataSourceRefInput = z.object({ dataSource: dataSourceRefSchema });
 
 /** A data source as the workspace sees it; never its credentials or their ciphertext. */
-export interface DataSource {
-  accessMode: AccessMode;
-  checkedAt: string | null;
+export const dataSourceSchema = z.object({
+  accessMode: accessModeSchema,
+  checkedAt: z.string().nullable(),
   /** Its settings (never a secret): for callers whose call may manage credentials, else null. */
-  connection: PostgresConnection | null;
-  createdAt: string;
-  id: string;
-  introspectedAt: string | null;
-  lastError: string | null;
-  name: string;
-  objectCount: number;
+  connection: postgresConnection.nullable(),
+  createdAt: z.string(),
+  id: z.string(),
+  introspectedAt: z.string().nullable(),
+  lastError: z.string().nullable(),
+  name: z.string(),
+  objectCount: z.number(),
   /**
    * The workspace's sample database (a schema of dataembed's sample server, rebuilt daily, its
    * connection managed by dataembed): when it was last rebuilt. Null for a database people
    * connected.
    */
-  sample: { resetAt: string } | null;
-  schemas: string[];
+  sample: z.object({ resetAt: z.string() }).nullable(),
+  schemas: z.array(z.string()),
   /** Whether credentials are stored (sealed, never returned). */
-  secretsSet: boolean;
-  status: DataSourceStatus;
-}
+  secretsSet: z.boolean(),
+  status: dataSourceStatusSchema,
+});
+export type DataSource = z.infer<typeof dataSourceSchema>;
 
 /**
  * What reading a source's tables again changed: `tables` that became objects, columns `added` as
  * attributes of objects it had, and columns flagged `missing` (gone from their table).
  */
-export interface DataSourceSync {
-  added: number;
-  missing: number;
-  tables: number;
-}
+export const dataSourceSyncSchema = z.object({
+  added: z.number(),
+  missing: z.number(),
+  tables: z.number(),
+});
+export type DataSourceSync = z.infer<typeof dataSourceSyncSchema>;
 
 /** Normalized connection failure — raw driver errors never reach the client. */
-export type ConnectionErrorKind =
-  | "auth"
-  | "tls"
-  | "unreachable"
-  | "timeout"
-  | "blocked_host"
-  | "database_not_found"
-  | "permission"
-  | "unknown";
+const connectionErrorKindSchema = z.enum([
+  "auth",
+  "tls",
+  "unreachable",
+  "timeout",
+  "blocked_host",
+  "database_not_found",
+  "permission",
+  "unknown",
+]);
+export type ConnectionErrorKind = z.infer<typeof connectionErrorKindSchema>;
 
 /** Something a connection that works should still have fixed. */
-export interface ConnectionWarning {
+const connectionWarningSchema = z.object({
   /**
    * `overprivileged`: the role is a superuser or bypasses row-level security, so a dedicated role
    * is safer. `no_schema_privilege`: schema_write was asked for, but the role can't create in the
    * source's schemas.
    */
-  code: "no_schema_privilege" | "overprivileged";
-  message: string;
-}
+  code: z.enum(["no_schema_privilege", "overprivileged"]),
+  message: z.string(),
+});
+export type ConnectionWarning = z.infer<typeof connectionWarningSchema>;
 
-export type TestConnectionResult =
-  | {
-      ok: true;
-      /** The server only allows reads (a replica, or read-only by default). */
-      readOnly: boolean;
-      /** The server and its version, as people read it ("PostgreSQL 16.4"). */
-      server: string;
-      warnings: ConnectionWarning[];
-    }
-  | { kind: ConnectionErrorKind; message: string; ok: false };
+export const testConnectionResultSchema = z.discriminatedUnion("ok", [
+  z.object({
+    ok: z.literal(true),
+    /** The server only allows reads (a replica, or read-only by default). */
+    readOnly: z.boolean(),
+    /** The server and its version, as people read it ("PostgreSQL 16.4"). */
+    server: z.string(),
+    warnings: z.array(connectionWarningSchema),
+  }),
+  z.object({ kind: connectionErrorKindSchema, message: z.string(), ok: z.literal(false) }),
+]);
+export type TestConnectionResult = z.infer<typeof testConnectionResultSchema>;
 
 export interface IntrospectedColumn {
   attributeType: AttributeType;
