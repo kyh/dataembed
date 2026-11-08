@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { CHART_GROUP_TYPES, CHART_MEASURE_TYPES } from "@repo/bundled-plugins/core/core-views";
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 import { CORE_ATTRIBUTE_TYPES } from "@repo/contract/crm/attribute-schema";
 import { contributionId } from "@repo/contract/plugin/type-id";
@@ -8,6 +9,7 @@ import type { PluginAppDefinition } from "@repo/plugin-sdk/app";
 import type { PluginManifest } from "@repo/plugin-sdk/manifest";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 
+import { ChartView } from "@/components/charts/chart-view";
 import { TableView } from "@/components/records/table-view";
 
 import { appRegistry, createAppRegistry, PLUGIN_APPS } from "./registry";
@@ -96,13 +98,18 @@ describe("plugin app registry", () => {
 
   test("binds the view types as their plugins' own components", () => {
     assert.equal(appRegistry.viewType("table")?.Component, TableView);
+    const chart = appRegistry.viewType("chart");
+    assert.ok(chart);
+    assert.equal(chart.Component, ChartView);
+    assert.deepEqual(chart.spec.attributeRefs.get("groupBy")?.types, CHART_GROUP_TYPES);
+    assert.deepEqual(chart.spec.attributeRefs.get("measure")?.types, CHART_MEASURE_TYPES);
     const board = appRegistry.viewType("kanban/board");
     assert.ok(board);
     assert.notEqual(board.Component, TableView);
     assert.equal(board.Component, apps.get("kanban")?.bindings.viewTypes?.board?.Component);
     assert.deepEqual(
       appRegistry.viewTypes.map((viewType) => viewType.type),
-      ["table", "kanban/board"],
+      ["table", "chart", "kanban/board"],
     );
     assert.deepEqual([...(board.spec.attributeRefs.get("groupBy")?.types ?? [])], ["select"]);
   });

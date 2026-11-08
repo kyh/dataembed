@@ -109,7 +109,7 @@ export const recordUrl = (
     : `${links.origin}${recordHref(links.workspace, object.slug, recordId)}`;
 
 /** A reference value with the target record's label: `{ id, label }`. */
-const referenceValue = (
+export const referenceValue = (
   attribute: Attribute,
   value: JsonValue,
   labels: ReferenceLabels,

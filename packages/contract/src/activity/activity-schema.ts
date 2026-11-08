@@ -27,6 +27,7 @@ export const ACTIVITY_KINDS = [
   "view_updated",
   "view_deleted",
   "schema_changed",
+  "records_imported",
 ] as const;
 export const activityKindSchema = z.enum(ACTIVITY_KINDS);
 export type ActivityKind = z.infer<typeof activityKindSchema>;
@@ -97,7 +98,8 @@ export type ViewFields = z.infer<typeof viewFieldsSchema>;
  * before and after (`LayerDelta`), a workspace plugin's manifest listed as its name and panels
  * (`manifestSummaryOf`); a Just-me one (`audience: "me"`) is shown only to its owner. A
  * view delete keeps the view and its layers, so its undo brings both back. A schema change keeps
- * the statements it ran.
+ * the statements it ran. An import batch keeps what it did, one entry for the batch: no values,
+ * so it is never undone.
  */
 export const activityBodySchema = z.discriminatedUnion("kind", [
   ...recordActivityBodySchema.options,
@@ -132,6 +134,12 @@ export const activityBodySchema = z.discriminatedUnion("kind", [
     statements: z.array(z.string()).min(1),
     summary: z.string(),
   }),
+  z.object({
+    inserted: z.number().int(),
+    kind: z.literal("records_imported"),
+    skipped: z.number().int(),
+    updated: z.number().int(),
+  }),
 ]);
 export type ActivityBody = z.infer<typeof activityBodySchema>;
 
@@ -139,6 +147,9 @@ export type ActivityBody = z.infer<typeof activityBodySchema>;
 export type ActivityPayload<K extends ActivityKind = ActivityKind> = K extends ActivityKind
   ? Omit<Extract<ActivityBody, { kind: K }>, "kind">
   : never;
+
+/** An import batch's entry: what it did to the object's records, as counts. */
+export type ImportActivityBody = Extract<ActivityBody, { kind: "records_imported" }>;
 
 /** An entry about config (a view, a layer): logged with the change, in our own database. */
 export type ConfigActivityBody = Extract<

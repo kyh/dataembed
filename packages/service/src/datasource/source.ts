@@ -9,6 +9,13 @@ import type { AttributeType } from "@repo/contract/crm/attribute-schema";
 import type { FilterJoin, FilterOperator, SortDirection } from "@repo/contract/crm/filter-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type {
+  AggregateFunction,
+  AggregateKey,
+  AggregateSort,
+  AggregateValue,
+  TimeBucket,
+} from "@repo/contract/record/aggregate-schema";
+import type {
   IntrospectedColumn,
   IntrospectedTable,
   TestConnectionResult,
@@ -80,6 +87,43 @@ export interface ListQuery {
 /** What a count reads: the rows a list would, unpaged. */
 export type CountQuery = Pick<ListQuery, "filter" | "now" | "object" | "search" | "timeZone">;
 
+/** One way rows are grouped: by a column's value, or a date's calendar unit (in the query's zone). */
+export interface AggregateGroup {
+  bucket: TimeBucket | null;
+  column: string;
+}
+
+/** What is measured of each group's rows: how many, or a column's sum, average, least or most. */
+export type AggregateMeasure =
+  | { fn: "count" }
+  | { column: string; fn: Exclude<AggregateFunction, "count"> };
+
+/** What an aggregate reads: the rows a count would, grouped, each group measured. */
+export interface AggregateQuery extends CountQuery {
+  /** At most 2; none: one group of every row. */
+  groupBy: AggregateGroup[];
+  /** Most groups returned. */
+  limit: number;
+  measures: AggregateMeasure[];
+  /** By the groups' values, or by the first measure; ties and NULLs keep the groups' order. */
+  sort: AggregateSort;
+}
+
+/**
+ * A group: its value of each grouping (a bucket's first day, `YYYY-MM-DD`) and of each measure, in
+ * the query's order. A sum a number can't hold exactly stays text, as does a date's least or most.
+ */
+export interface AggregateRow {
+  keys: AggregateKey[];
+  values: AggregateValue[];
+}
+
+export interface AggregateResult {
+  rows: AggregateRow[];
+  /** More groups matched than `limit`. */
+  truncated: boolean;
+}
+
 /** A row as a source returns it: canonical record id + normalized column values. */
 export interface SourceRow {
   /** Canonical record id (see `encodeRecordId`); null when the object has no key. */
@@ -108,6 +152,16 @@ export interface MatchedId {
   /** The row, under its canonical id (`"1"`). */
   row: SourceRow;
 }
+
+/** One value `matchValues` found, next to a row that holds it. */
+export interface MatchedValue {
+  /** Where the value is in the list asked for. */
+  at: number;
+  row: SourceRow;
+}
+
+/** How many rows `matchValues` reads per value at most: enough to tell one from several. */
+export const MATCHES_PER_VALUE = 2;
 
 export interface IntrospectedColumnDetail extends IntrospectedColumn {
   /** The column's `COMMENT`, if any (a natural attribute description). */
@@ -148,6 +202,8 @@ export interface SourceTypeMap {
 
 /** What the record service reads of a source. */
 export interface SourceReader {
+  /** Groups the rows a query matches and measures each group, read-only, in one statement. */
+  aggregate: (query: AggregateQuery) => Promise<AggregateResult>;
   /**
    * Checks whether `columns` could serve as the object's key: counts rows with a NULL part and
    * rows sharing a value, read-only, under the usual statement timeout.
@@ -167,6 +223,17 @@ export interface SourceReader {
    * with no row are left out.
    */
   matchIds: (object: ObjectBinding, recordIds: string[], select: string[]) => Promise<MatchedId[]>;
+  /**
+   * For each of `values`, at most `MATCHES_PER_VALUE` rows whose `column` holds it, compared the
+   * way the source compares the column: one statement for any number of values, however many rows
+   * hold one. Values no row holds are left out.
+   */
+  matchValues: (
+    object: ObjectBinding,
+    column: string,
+    values: readonly JsonValue[],
+    select: string[],
+  ) => Promise<MatchedValue[]>;
   /**
    * Connects and reports the server and what to fix; a failure is a result, never thrown. Given
    * the schemas the source browses, a schema_write source also checks it may create in them.

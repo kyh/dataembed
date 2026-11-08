@@ -139,6 +139,7 @@ const ChartTooltipIndicator = ({
 const ChartTooltipItem = ({
   color,
   configKey,
+  formatValue,
   hideIndicator,
   indicator,
   item,
@@ -147,6 +148,7 @@ const ChartTooltipItem = ({
 }: {
   color: string | undefined;
   configKey: string;
+  formatValue: (value: number) => string;
   hideIndicator: boolean;
   indicator: ChartIndicator;
   item: TooltipItem;
@@ -156,6 +158,7 @@ const ChartTooltipItem = ({
   const { config } = useChart();
   const itemConfig = itemConfigOf(config, item, configKey);
   const Icon = itemConfig?.icon;
+  const number = z.number().safeParse(item.value).data;
   return (
     <>
       {Icon ? (
@@ -171,7 +174,7 @@ const ChartTooltipItem = ({
       )}
       <div
         className={cn(
-          "flex flex-1 justify-between leading-none",
+          "flex flex-1 justify-between gap-4 leading-none",
           nestLabel ? "items-end" : "items-center",
         )}
       >
@@ -181,7 +184,7 @@ const ChartTooltipItem = ({
         </div>
         {item.value !== undefined && (
           <span className="font-mono font-medium text-foreground tabular-nums">
-            {z.number().safeParse(item.value).data?.toLocaleString() ?? String(item.value)}
+            {number === undefined ? String(item.value) : formatValue(number)}
           </span>
         )}
       </div>
@@ -189,10 +192,13 @@ const ChartTooltipItem = ({
   );
 };
 
+const localeNumber = (value: number) => value.toLocaleString();
+
 const ChartTooltipContent = ({
   active,
   payload,
   className,
+  formatValue = localeNumber,
   indicator = "dot",
   hideLabel = false,
   hideIndicator = false,
@@ -205,6 +211,8 @@ const ChartTooltipContent = ({
   labelKey,
 }: React.ComponentProps<typeof RechartsPrimitive.Tooltip> &
   React.ComponentProps<"div"> & {
+    /** A number value as the tooltip shows it (currency, decimals); default the locale's. */
+    formatValue?: (value: number) => string;
     hideIndicator?: boolean;
     hideLabel?: boolean;
     indicator?: ChartIndicator;
@@ -269,6 +277,7 @@ const ChartTooltipContent = ({
                 <ChartTooltipItem
                   color={color}
                   configKey={`${nameKey ?? item.name ?? item.dataKey ?? "value"}`}
+                  formatValue={formatValue}
                   hideIndicator={hideIndicator}
                   indicator={indicator}
                   item={item}

@@ -58,6 +58,9 @@ const column = (page: Page, label: string) =>
 export const card = (scope: Page | Locator, title: string) =>
   scope.getByRole("button", { exact: true, name: `Move ${title}` });
 
+/** A record's Stage, in its page's or its peek's fields. */
+const stageOf = (scope: Page | Locator) => scope.locator("dl > div").filter({ hasText: "Stage" });
+
 /** Does `steps`, then waits for the view's save: the page saves a pause after the last change. */
 export const viewSaved = async (page: Page, steps: () => Promise<void>) => {
   const saved = page.waitForResponse(
@@ -141,9 +144,11 @@ export const board: Check = {
     await reloadWithBoardCodeHeld(page);
 
     await page.getByRole("link", { exact: true, name: GLOBEX }).click();
+    const peek = page.getByRole("dialog");
+    await shown(stageOf(peek).getByText("Won"));
+    await peek.getByRole("link", { exact: true, name: "Open page" }).click();
     await page.waitForURL(new RegExp(`/${slug}/objects/deals/`, "u"));
-    const stage = page.locator("dl > div").filter({ hasText: "Stage" });
-    await shown(stage.getByText("Won"));
+    await shown(stageOf(page).getByText("Won"));
     await page.goBack();
     await settled(page);
 
@@ -193,14 +198,16 @@ export const board: Check = {
       await gone(column(page, "Qualified"));
     });
     await page.getByRole("link", { exact: true, name: ACME }).click();
-    await page.waitForURL(new RegExp(`/${slug}/objects/deals/`, "u"));
     const saved = page.waitForResponse(
       (response) => response.url().endsWith("/api/orpc/records/update") && response.ok(),
     );
-    await page.locator("dl > div").filter({ hasText: "Stage" }).getByRole("button").click();
+    await stageOf(peek).getByRole("button").click();
     await page.getByRole("menuitemradio", { exact: true, name: "Qualified" }).click();
     await saved;
-    await page.goBack();
+    await page.keyboard.press("Escape");
+    await gone(page.getByRole("menu"));
+    await page.keyboard.press("Escape");
+    await gone(peek);
     await shown(card(column(page, "Qualified"), ACME));
     await viewSaved(page, async () => {
       await page.getByRole("switch", { name: "Hide empty columns" }).click();

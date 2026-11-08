@@ -184,7 +184,7 @@ describe("the agent surface", () => {
       assert.ok(excluded.has(path), path);
     }
     assert.equal(excluded.size, 16);
-    assert.equal(AGENT_TOOLS.length, 72);
+    assert.equal(AGENT_TOOLS.length, 74);
     for (const operation of excludedOperations()) {
       assert.equal(operation.access.callers, "people", operation.path.join("."));
     }
@@ -343,6 +343,8 @@ describe("the agent surface", () => {
     assert.deepEqual(limitOf("activity_list"), { default: 20, maximum: 100 });
     // A query's rows are cut to fit as they're presented, so its limit is the API's own.
     assert.deepEqual(limitOf("sql_query"), { default: 50, maximum: 1000 });
+    // A chart's groups, each a few numbers: the API's own.
+    assert.deepEqual(limitOf("records_aggregate"), { default: 100, maximum: 500 });
   });
 
   test("every tool name the instructions and docs mention exists", () => {
@@ -367,10 +369,10 @@ describe("the agent surface", () => {
     // plugins_create carries the spec catalog (about 3,700 tokens), the one tool that does:
     // plugins_update takes the same manifest as plain JSON, which the server parses.
     const everything = agentToolsFor(caller("owner", "admin"));
-    assert.ok(tokensOf(everything) <= 30_500, `every tool: ${tokensOf(everything)} tokens`);
+    assert.ok(tokensOf(everything) <= 32_000, `every tool: ${tokensOf(everything)} tokens`);
     const defaults = agentToolsFor(caller("owner", DEFAULT_KEY_SCOPE));
-    assert.equal(defaults.length, 42);
-    assert.ok(tokensOf(defaults) <= 19_000, `default key: ${tokensOf(defaults)} tokens`);
+    assert.equal(defaults.length, 44);
+    assert.ok(tokensOf(defaults) <= 19_500, `default key: ${tokensOf(defaults)} tokens`);
   });
 
   test("a caller gets the tools its role and scope reach, and the role first", () => {
@@ -385,11 +387,13 @@ describe("the agent surface", () => {
     assert.ok(owner.has("workspace_delete"));
     assert.equal(owner.size, AGENT_TOOLS.length);
     assert.equal(admin.size, AGENT_TOOLS.length - 1);
-    assert.equal(member.size, 42);
+    assert.equal(member.size, 44);
     assert.ok(member.has("connected_apps_list") && member.has("connected_apps_revoke"));
     // A member's key holding admin lists no more than their ceiling, write, reaches.
     assert.deepEqual(member, toolNames("member", "write"));
     const read = toolNames("owner", "read");
     assert.ok(read.has("records_list") && !read.has("records_update"));
+    assert.ok(read.has("records_aggregate") && !read.has("records_import"));
+    assert.ok(member.has("records_import"));
   });
 });

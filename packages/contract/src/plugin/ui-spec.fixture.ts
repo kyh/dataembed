@@ -6,6 +6,20 @@ import type { UiSpec } from "./ui-spec";
  */
 export const UI_SPEC_FIXTURE = {
   data: {
+    allDealsValue: {
+      input: { measures: [{ attributeId: "amount", fn: "sum" }], object: "deals" },
+      procedure: "records.aggregate",
+    },
+    dealsByStage: {
+      input: {
+        filter: {
+          conditions: [{ attributeId: "company", operator: "eq", value: { $context: "recordId" } }],
+        },
+        groupBy: [{ attributeId: "stage" }],
+        object: "deals",
+      },
+      procedure: "records.aggregate",
+    },
     openDeals: {
       input: {
         filter: {
@@ -25,8 +39,9 @@ export const UI_SPEC_FIXTURE = {
         children: [
           { label: "Open deals", type: "stat", value: { $data: "openDeals", path: "total.count" } },
           { currency: "EUR", format: "currency", label: "Target", type: "stat", value: 250_000 },
+          { data: "allDealsValue", label: "All deals' value", type: "aggregateStat" },
         ],
-        columns: 2,
+        columns: 3,
         type: "grid",
       },
       { text: { $data: "openDeals", path: "rows.0.id" }, type: "badge", variant: "secondary" },
@@ -55,6 +70,7 @@ export const UI_SPEC_FIXTURE = {
         gap: "sm",
         type: "stack",
       },
+      { data: "dealsByStage", empty: "No deals yet", kind: "pie", type: "chart" },
     ],
     type: "stack",
   },

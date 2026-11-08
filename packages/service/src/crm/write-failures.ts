@@ -22,7 +22,7 @@ export const objectLogName = (object: { id: string; labelPlural: string }) =>
 export interface WriteLogEntry {
   /** The write's id: its error names it. */
   readonly id: string;
-  kind: "comment" | "create" | "delete" | "update";
+  kind: "comment" | "create" | "delete" | "import" | "update";
   /** The object: as the caller named it until it was opened, then `objectLogName`'s. */
   object: string;
 }

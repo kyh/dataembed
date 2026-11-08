@@ -12,6 +12,10 @@ import { isText, jsonValueSchema } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { DataRef, UiNode, UiNodeOf } from "@repo/contract/plugin/ui-spec";
 import { valueAt } from "@repo/contract/plugin/ui-spec";
+import {
+  aggregateRecordsInput,
+  aggregateResultSchema,
+} from "@repo/contract/record/aggregate-schema";
 import { recordHref } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
@@ -19,9 +23,14 @@ import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 import { Link, RecordLink, useHost } from "@repo/plugin-sdk/app";
 import { Badge } from "@repo/ui/components/badge";
 import { Skeleton } from "@repo/ui/components/skeleton";
+import { AggregateResultChart } from "@/components/charts/aggregate-chart";
+import { statValue } from "@/components/charts/aggregate-stat";
+import { StatCard } from "@/components/charts/stat-card";
+import type { Aggregate } from "@/components/charts/use-aggregate";
 import { orpc } from "@/orpc/client";
 
 import { SpecButton } from "./spec-button";
+import type { BindingState } from "./use-spec-data";
 import { useSpecScope } from "./use-spec-data";
 
 const isNumber = (value: JsonValue | DataRef | undefined): value is number =>
@@ -150,23 +159,19 @@ const numberFormatOf = (node: UiNodeOf<"stat">): Intl.NumberFormatOptions => {
   }
 };
 
-const Stat = ({ node }: { node: UiNodeOf<"stat"> }) => {
-  const shown = useShown(node.value);
-  return (
-    <div className="flex flex-col gap-1 rounded-lg border p-3">
-      <span className="text-xs text-muted-foreground">{node.label}</span>
-      {shown.status === "pending" ? (
-        <Skeleton className="h-7 w-20" />
-      ) : (
-        <span className="text-2xl font-semibold tabular-nums">
-          {isNumber(shown.value)
-            ? formatNumberCellValue(shown.value, numberFormatOf(node))
-            : NO_VALUE}
-        </span>
-      )}
-    </div>
-  );
+/** A stat's value as text; null while its binding reads. */
+const statText = (node: UiNodeOf<"stat">, shown: Shown) => {
+  if (shown.status === "pending") {
+    return null;
+  }
+  return isNumber(shown.value)
+    ? formatNumberCellValue(shown.value, numberFormatOf(node))
+    : NO_VALUE;
 };
+
+const Stat = ({ node }: { node: UiNodeOf<"stat"> }) => (
+  <StatCard label={node.label} value={statText(node, useShown(node.value))} />
+);
 
 const recordPageSchema = z.object({
   rows: z.array(z.object({ id: z.string(), values: z.record(z.string(), jsonValueSchema) })),
@@ -182,12 +187,11 @@ type Records =
       status: "ready";
     };
 
-/** The records a `records.list` binding read, with the object they're of (its fields, titles). */
-const useRecords = (key: string): Records => {
+/** The object a binding's input names (the slug, once its context is resolved), with its fields. */
+const useBoundObject = (binding: BindingState | undefined) => {
   const { slug } = useHost();
-  const binding = useSpecScope().bindings.get(key);
   const objectRef = binding && binding.status !== "unavailable" ? binding.input.object : undefined;
-  const schema = useQuery(
+  return useQuery(
     orpc.objects.get.queryOptions({
       input:
         objectRef !== undefined && isText(objectRef)
@@ -195,6 +199,12 @@ const useRecords = (key: string): Records => {
           : skipToken,
     }),
   );
+};
+
+/** The records a `records.list` binding read, with the object they're of (its fields, titles). */
+const useRecords = (key: string): Records => {
+  const binding = useSpecScope().bindings.get(key);
+  const schema = useBoundObject(binding);
   if (binding === undefined || binding.status === "unavailable") {
     return { reason: binding?.reason ?? `No binding ${key}`, status: "unavailable" };
   }
@@ -285,6 +295,64 @@ const RecordTable = ({ node }: { node: UiNodeOf<"recordTable"> }) => {
   );
 };
 
+/** What a `records.aggregate` binding answered, with the fields of its object that label it. */
+const useAggregateBinding = (key: string): Aggregate => {
+  const binding = useSpecScope().bindings.get(key);
+  const schema = useBoundObject(binding);
+  if (binding === undefined || binding.status === "unavailable") {
+    return { reason: binding?.reason ?? `No binding ${key}`, status: "unavailable" };
+  }
+  if (binding.status === "error" || schema.isError) {
+    return { reason: "Couldn't load", status: "unavailable" };
+  }
+  if (binding.status === "pending" || !schema.isSuccess) {
+    return { status: "pending" };
+  }
+  const input = aggregateRecordsInput.safeParse(binding.input);
+  const result = aggregateResultSchema.safeParse(binding.data);
+  return input.success && result.success
+    ? {
+        attributes: schema.data.attributes,
+        input: input.data,
+        result: result.data,
+        status: "ready",
+      }
+    : { reason: `${key} isn't an aggregate of records`, status: "unavailable" };
+};
+
+const SpecChart = ({ node }: { node: UiNodeOf<"chart"> }) => {
+  const aggregate = useAggregateBinding(node.data);
+  switch (aggregate.status) {
+    case "pending": {
+      return <Skeleton className="aspect-video w-full" />;
+    }
+    case "unavailable": {
+      return <Notice>{aggregate.reason}</Notice>;
+    }
+    case "ready": {
+      return (
+        <AggregateResultChart
+          attributes={aggregate.attributes}
+          empty={node.empty}
+          groupBy={aggregate.input.groupBy}
+          kind={node.kind ?? "bar"}
+          measures={aggregate.input.measures}
+          result={aggregate.result}
+        />
+      );
+    }
+    default: {
+      return aggregate satisfies never;
+    }
+  }
+};
+
+const SpecAggregateStat = ({ node }: { node: UiNodeOf<"aggregateStat"> }) => {
+  const aggregate = useAggregateBinding(node.data);
+  const { fields } = useHost();
+  return <StatCard label={node.label} value={statValue(aggregate, fields.format, node.measure)} />;
+};
+
 const SpecLink = ({ node }: { node: UiNodeOf<"link"> }) => {
   const { slug } = useHost();
   const { to } = node;
@@ -343,6 +411,12 @@ export const SpecNode = ({ node }: { node: UiNode }): ReactNode => {
     }
     case "button": {
       return <SpecButton node={node} />;
+    }
+    case "chart": {
+      return <SpecChart node={node} />;
+    }
+    case "aggregateStat": {
+      return <SpecAggregateStat node={node} />;
     }
     default: {
       return node satisfies never;

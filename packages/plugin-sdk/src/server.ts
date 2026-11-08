@@ -156,7 +156,8 @@ export interface ActionDefinition<
 
 /**
  * What a record event carries besides its record: `eventId` is the write's activity entry on that
- * record (its timeline event), or a fresh id when the entry couldn't be logged.
+ * record (its timeline event), or a fresh id when it has none (an import logs its batch, not each
+ * record) or the entry couldn't be logged.
  */
 interface RecordEventBase {
   eventId: string;

@@ -41,8 +41,8 @@ copilot on Claude Managed Agents; it and external agents reach the app only over
   maps
 - `plugins/*` - the first-party plugins: core-fields, core-record, core-home, core-nav,
   postgres-source, crm-starter, kanban, copilot, ai-enrich, web-search, copilot-instructions. One
-  more is only a manifest in `packages/bundled-plugins/src/core`: core-views (its table binding is
-  in-app, `apps/web/src/plugins/core-views.tsx`). That makes 12. Of our
+  more is only a manifest in `packages/bundled-plugins/src/core`: core-views (its table and chart
+  bindings are in-app, `apps/web/src/plugins/core-views.tsx`). That makes 12. Of our
   packages, plugins import only plugin-sdk, contract, ui, datagrid (lint-enforced)
 - `packages/db` - Drizzle schema + client
 - `packages/ui` - shadcn `base-vega` registry (Base UI primitives, sonner) + `components/ai`
@@ -92,8 +92,8 @@ namespace's own file (`packages/service/src/agent-tools/presenters/<namespace>.t
 passes its result through. Clients type against `ContractClient` and the schema files' DTOs; only
 server code (route handlers, RSC, the MCP route) imports `@repo/service`. No procedure is named
 `apply`, `bind`, `call`, `then`, `toJSON`, `toString` or `valueOf` (the oRPC client's proxy owns
-them). Customer SQL runs only through `sql.query` (`sql-console.ts`), DDL only through
-`schema.change`.
+them). Customer SQL runs only through `sql.query` (`sql-console.ts`, counted per person:
+`RATE_LIMITS.sqlQuery`), DDL only through `schema.change`.
 
 ### Mutation path
 
@@ -109,7 +109,8 @@ confirm dialog awaiting it stays up meanwhile; a delete that leaves the page clo
 `onSuccess`). The host's `applyAgentCalls` (`orpc/agent-calls.ts`, by procedure path) applies the
 same declarations to an agent's writes: the copilot calls it when a dataembed tool call finishes
 (`plugins/copilot/src/copilot-writes.ts`). A failure is an error toast unless the mutation shows it itself
-(`meta: { errorToast: false }`). So a mutation's own options declare only what is its own
+(`meta: { errorToast: false }`). A dry run says it writes nothing (`meta: { writesNothing: true }`)
+and reads nothing again. So a mutation's own options declare only what is its own
 (navigation, its toast, an optimistic row with `meta.updated`, dropping a deleted entity's reads
 its page still shows) and never call `invalidateQueries`; only a refresh that no write causes is
 made where it happens. Keys are always the partial-match `.key()` (a family, or one entity's
@@ -140,16 +141,29 @@ An object is its table: hiding one (`isHidden`, owners and admins) only declutte
 home and command menu (`isListed`); it stays readable, writable and in `describe`. A source
 re-reads its tables in the background (`syncInBackground`, one claim on `introspected_at`) when
 listed over 5 minutes stale or when a query hits a vanished table or column; a vanished table's
-object is flagged `missing`, never deleted. Only `table-sync.ts` opens sources without that hook
-(`source-handles.ts`); everything else uses `openSource`. The sample is local, stays after the
-workspace connects its own database, and nothing rebuilds it.
+object is flagged `missing`, never deleted. Its records are refused up front, and a vanished table
+or column is PRECONDITION_FAILED with `tableChangedData` (`tableChanged`), on which the web client
+reads `objects` again, now and once the sync had time (`query-client.ts`). Only `table-sync.ts`
+opens sources without that hook (`source-handles.ts`); everything else uses `openSource`. The
+sample is local, stays after the workspace connects its own database, and nothing rebuilds it.
 
 Record, view and layout writes return the `activityIds` they logged (`activity` table): config
 writes (views, layers) log in their own transaction, record writes best effort after commit. Undo
 is `activity.undo`: it writes each entry's `before` back, guarded by its `after` (changed since →
 CONFLICT). It covers record, layer and view updates and a view's delete; record creates and
-deletes are final. A page offers it with `useUndo()`'s toast
-(`components/activity/use-undo.ts`), never a hand-rolled inverse write.
+deletes are final, and so are an import's inserts: `records.import` writes a batch (≤500 rows,
+matched by the key or one attribute; a row matching several records fails) all or none, logs each
+record it updated as a `record_updated` (the `activityIds` it returns, undoable) and one
+`records_imported` entry of counts. A page offers it with `useUndo()`'s toast
+(`components/activity/use-undo.ts`), never a hand-rolled inverse write. A plain click on a link to
+a record (`RecordPeekLink`: `RecordLink`, the grid's open column) peeks at it in a sheet over the
+page (`record-peek.tsx`, a stack of ≤10); ⌘, Ctrl, Shift or middle click opens its page.
+
+Counts and totals are the source's: `records.aggregate` groups and measures in one read-only
+statement (`postgres/compile-aggregate.ts`), and every chart or stat reads it (the chart view, the
+host's `AggregateChart`/`AggregateStat`, spec `chart`/`aggregateStat` nodes), never paging records
+to count. recharts lives only in `packages/ui` (`series-chart.tsx`); the app loads it with
+`next/dynamic` (`components/charts/series-chart.tsx`), since view types bind with the page.
 
 ### Copilot threads
 

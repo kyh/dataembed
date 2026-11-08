@@ -156,7 +156,8 @@ export const searchRecordsInput = z.object({
 });
 
 /** Labels of referenced records: target object id → record id → label. */
-export type ReferenceLabels = Record<string, Record<string, string>>;
+export const referenceLabelsSchema = z.record(z.string(), z.record(z.string(), z.string()));
+export type ReferenceLabels = z.infer<typeof referenceLabelsSchema>;
 
 export interface RecordPage {
   nextCursor: string | null;

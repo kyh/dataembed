@@ -9,6 +9,7 @@ import type { ActivityEntry } from "@repo/contract/activity/activity-schema";
 import { HOME_FEED_SIZE } from "@repo/contract/activity/activity-schema";
 import type { LayerTarget } from "@repo/contract/layer/layer-schema";
 import { recordHref } from "@repo/contract/record/record-schema";
+import { formatCount, pluralNoun } from "@repo/contract/text";
 import { Link, TimeAgo, useHost } from "@repo/plugin-sdk/app";
 
 /** The view an entry is about, by its name now; once it is gone, just "a view". */
@@ -77,6 +78,15 @@ const describe = (entry: ActivityEntry): EntryPhrase => {
     }
     case "schema_changed": {
       return { subject: entry.summary, verb: "changed the schema:" };
+    }
+    case "records_imported": {
+      const count = entry.inserted + entry.updated;
+      return {
+        subject: [formatCount(count), entry.objectLabel?.toLowerCase(), pluralNoun(count, "record")]
+          .filter((word) => word !== undefined)
+          .join(" "),
+        verb: "imported",
+      };
     }
     default: {
       return entry satisfies never;

@@ -1,0 +1,313 @@
+// Must stay the first import: env.ts reads the environment once, when first loaded.
+import "../testing/test-env";
+
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, beforeEach, describe, test } from "node:test";
+
+import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { importRefusedData, importResultSchema } from "@repo/contract/record/import-schema";
+import { ORPCError } from "@orpc/server";
+import { and, eq } from "@repo/db";
+import { db } from "@repo/db/drizzle-client";
+import { activity } from "@repo/db/drizzle-schema";
+import { z } from "zod";
+
+import { callAgentTool } from "../agent-tools/call";
+import { findAgentTool } from "../agent-tools/registry";
+import type { ConnectedFixture } from "../testing/connected-source";
+import { createConnectedFixture } from "../testing/connected-source";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { hasCode } from "../testing/errors";
+import { routerClientFor } from "../testing/router-client";
+import { fakeSession } from "../testing/session";
+import { closeTestPools } from "../testing/workspace-fixture";
+import { getObject } from "./objects";
+
+/**
+ * `records.import` through the router and as the `records_import` tool: a dry run counts what a
+ * batch would do and lists the rows that fail, writing nothing; a matching row is skipped, updated
+ * or fails the batch as asked; a row matching several records fails; a batch is written all or
+ * none, even when the database refuses a row the plan let through; one activity entry logs its
+ * counts, and each record it changed an edit that undo puts back.
+ */
+const FIXTURE = (S: string) => `
+  CREATE TABLE ${S}.people (
+    id serial PRIMARY KEY,
+    email text,
+    name text NOT NULL CHECK (name <> 'Refused'),
+    team text
+  );
+`;
+
+const SEED = [
+  ["ann@example.com", "Ann", "a"],
+  ["bob@example.com", "Bob", "b"],
+  ["shared@example.com", "Shared 1", "c"],
+  ["shared@example.com", "Shared 2", "c"],
+] as const;
+
+const peopleSchema = z.array(
+  z.object({ email: z.string().nullable(), name: z.string(), team: z.string().nullable() }),
+);
+
+const presentedSchema = importResultSchema.omit({ failures: true }).extend({
+  failures: z.array(
+    z.object({ attribute: z.string().optional(), message: z.string(), row: z.number() }),
+  ),
+  object: z.string(),
+});
+
+describe("records.import", { skip: dbSuiteSkip }, () => {
+  let fixture: ConnectedFixture;
+  let objectId: string;
+  let teamId: string;
+
+  const owner = () =>
+    routerClientFor({ kind: "session", session: fakeSession({ userId: fixture.owner.userId }) });
+
+  const importRows = (rows: JsonObject[], options: JsonObject = {}) =>
+    owner().records.import({ object: "people", rows, workspace: fixture.owner.slug, ...options });
+
+  /** The table as the database has it, by id. */
+  const people = async () =>
+    peopleSchema.parse(
+      await fixture.customer.unsafe(
+        `SELECT email, name, team FROM ${fixture.S}.people ORDER BY id`,
+      ),
+    );
+
+  const entriesOf = (kind: "record_updated" | "records_imported") =>
+    db
+      .select({ id: activity.id, payload: activity.payload })
+      .from(activity)
+      .where(and(eq(activity.objectId, objectId), eq(activity.kind, kind)));
+
+  const importEntries = async () => {
+    const entries = await entriesOf("records_imported");
+    return entries.map((entry) => entry.payload);
+  };
+
+  before(async () => {
+    fixture = await createConnectedFixture(FIXTURE);
+    const described = await getObject(fixture.owner.workspace, "people");
+    objectId = described.object.id;
+    teamId = described.attributes.find((row) => row.columnName === "team")?.id ?? "";
+  });
+
+  beforeEach(async () => {
+    await fixture.customer.unsafe(`TRUNCATE ${fixture.S}.people RESTART IDENTITY`);
+    for (const [email, name, team] of SEED) {
+      await fixture.customer.unsafe(
+        `INSERT INTO ${fixture.S}.people (email, name, team) VALUES ($1, $2, $3)`,
+        [email, name, team],
+      );
+    }
+    await db.delete(activity).where(eq(activity.objectId, objectId));
+  });
+
+  after(async () => {
+    await fixture.remove();
+    await closeTestPools();
+  });
+
+  test("a dry run counts what the batch would do and lists what fails, writing nothing", async () => {
+    const stored = await people();
+    const result = await importRows(
+      [
+        { email: "cy@example.com", name: "Cy" },
+        { email: "ann@example.com", name: "Ann" },
+        { email: "dee@example.com" },
+        { email: "shared@example.com", name: "Shared" },
+        { email: "cy@example.com", name: "Cy again" },
+        {},
+      ],
+      { dryRun: true, match: ["email"], onConflict: "skip" },
+    );
+    assert.deepEqual(
+      { inserted: result.inserted, skipped: result.skipped, updated: result.updated },
+      { inserted: 1, skipped: 1, updated: 0 },
+    );
+    assert.equal(result.dryRun, true);
+    assert.equal(result.failed, 4);
+    assert.deepEqual(
+      result.failures.map((failure) => failure.index),
+      [2, 3, 4, 5],
+    );
+    const [required, several, repeated, empty] = result.failures.map((failure) => failure.message);
+    assert.match(required ?? "", /Name is required/u);
+    assert.match(several ?? "", /matches several people by Email/u);
+    assert.match(repeated ?? "", /same record as an earlier row/u);
+    assert.match(empty ?? "", /no values/u);
+    assert.deepEqual(result.activityIds, []);
+    assert.deepEqual(await people(), stored);
+    assert.deepEqual(await importEntries(), []);
+  });
+
+  test("a batch that only skips rows logs nothing", async () => {
+    const result = await importRows([{ email: "bob@example.com", name: "Robert" }], {
+      match: ["email"],
+      onConflict: "skip",
+    });
+    assert.equal(result.skipped, 1);
+    assert.deepEqual(result.activityIds, []);
+    assert.deepEqual(await importEntries(), []);
+  });
+
+  test("onConflict error fails the batch on a match, and nothing of it is written", async () => {
+    const stored = await people();
+    await assert.rejects(
+      importRows(
+        [
+          { email: "cy@example.com", name: "Cy" },
+          { email: "bob@example.com", name: "Robert" },
+        ],
+        { match: ["email"] },
+      ),
+      (error: Error) =>
+        hasCode(
+          "BAD_REQUEST",
+          /^A person with this email exists already .*wrote nothing/u,
+        )(error) &&
+        error instanceof ORPCError &&
+        importRefusedData.safeParse(error.data).data?.index === 1,
+    );
+    assert.deepEqual(await people(), stored);
+  });
+
+  test("onConflict skip leaves a matching record as it is", async () => {
+    const result = await importRows(
+      [
+        { email: "bob@example.com", name: "Robert" },
+        { email: "cy@example.com", name: "Cy" },
+      ],
+      { match: ["email"], onConflict: "skip" },
+    );
+    assert.deepEqual(
+      { inserted: result.inserted, skipped: result.skipped, updated: result.updated },
+      { inserted: 1, skipped: 1, updated: 0 },
+    );
+    const rows = await people();
+    assert.equal(rows.find((row) => row.email === "bob@example.com")?.name, "Bob");
+    assert.ok(rows.some((row) => row.name === "Cy"));
+  });
+
+  test("onConflict update writes the values given, logged as an edit and the batch's counts", async () => {
+    const result = await importRows(
+      [
+        { email: "ann@example.com", team: "z" },
+        { email: "cy@example.com", name: "Cy", team: "z" },
+      ],
+      { match: ["email"], onConflict: "update" },
+    );
+    assert.deepEqual(
+      { inserted: result.inserted, skipped: result.skipped, updated: result.updated },
+      { inserted: 1, skipped: 0, updated: 1 },
+    );
+    const rows = await people();
+    assert.deepEqual(
+      rows.find((row) => row.email === "ann@example.com"),
+      { email: "ann@example.com", name: "Ann", team: "z" },
+      "the values left out are kept",
+    );
+    assert.deepEqual(await importEntries(), [{ inserted: 1, skipped: 0, updated: 1 }]);
+    const edits = await entriesOf("record_updated");
+    assert.deepEqual(
+      edits.map((entry) => entry.id),
+      result.activityIds,
+      "the edit is what the import returns",
+    );
+    assert.deepEqual(
+      edits.map((entry) => entry.payload),
+      [{ changes: [{ after: "z", attributeId: teamId, before: "a" }] }],
+      "only the field that changed, from what it held",
+    );
+  });
+
+  test("rows match by the key unless told otherwise; undo puts back what they updated", async () => {
+    const result = await importRows(
+      [
+        { id: 2, name: "Bobby" },
+        { id: 99, name: "Ninety-nine" },
+      ],
+      { onConflict: "update" },
+    );
+    assert.deepEqual(
+      { inserted: result.inserted, updated: result.updated },
+      { inserted: 1, updated: 1 },
+    );
+    const [row] = await fixture.customer.unsafe(
+      `SELECT (SELECT name FROM ${fixture.S}.people WHERE id = 2) AS two,
+              (SELECT name FROM ${fixture.S}.people WHERE id = 99) AS ninety_nine`,
+    );
+    assert.deepEqual({ ...row }, { ninety_nine: "Ninety-nine", two: "Bobby" });
+    await owner().activity.undo({ activityIds: result.activityIds, workspace: fixture.owner.slug });
+    const rows = await people();
+    assert.equal(rows[1]?.name, "Bob", "the updated record has its name back");
+    assert.ok(
+      rows.some((stored) => stored.name === "Ninety-nine"),
+      "the record it added stays",
+    );
+    const [batch] = await entriesOf("records_imported");
+    assert.ok(batch);
+    await assert.rejects(
+      owner().activity.undo({ activityIds: [batch.id], workspace: fixture.owner.slug }),
+      hasCode("BAD_REQUEST", /import isn't undone/u),
+    );
+  });
+
+  test("a row the database refuses rolls the whole batch back", async () => {
+    const stored = await people();
+    await assert.rejects(
+      importRows(
+        [
+          { email: "ann@example.com", name: "Annie" },
+          { email: "cy@example.com", name: "Refused" },
+        ],
+        { match: ["email"], onConflict: "update" },
+      ),
+      (error: Error) => "code" in error && error.code !== "INTERNAL_SERVER_ERROR",
+    );
+    assert.deepEqual(await people(), stored);
+    assert.deepEqual(await importEntries(), []);
+  });
+
+  test("an agent's import names each failing row from 1, its field by slug", async () => {
+    const tool = findAgentTool("records_import");
+    assert.ok(tool);
+    const importAsAgent = (dryRun: boolean) =>
+      callAgentTool(
+        {
+          key: {
+            creatorId: fixture.owner.userId,
+            creatorRole: "owner",
+            expiresAt: null,
+            id: randomUUID(),
+            name: "Importer",
+            organizationId: fixture.owner.organizationId,
+            scope: "write",
+          },
+          kind: "api_key",
+        },
+        tool,
+        {
+          dryRun,
+          match: ["email"],
+          object: "people",
+          rows: [{ email: "cy@example.com", name: "Cy" }, { email: "dee@example.com" }],
+        },
+        "https://crm.example.com",
+      );
+    const checked = await importAsAgent(true);
+    assert.ok(checked.ok, checked.ok ? "" : checked.message);
+    const presented = presentedSchema.parse(checked.value);
+    assert.equal(presented.inserted, 1);
+    assert.deepEqual(presented.failures, [
+      { attribute: "name", message: "Name is required.", row: 2 },
+    ]);
+    assert.equal(presented.object, "people");
+    const refused = await importAsAgent(false);
+    assert.ok(!refused.ok);
+    assert.match(refused.message, /^Row 2: Name is required\. The batch wrote nothing/u);
+  });
+});

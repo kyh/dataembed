@@ -1,9 +1,15 @@
+"use client";
+
 import { formatPinnedDateTime } from "@repo/datagrid/lib/data-grid-values";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 
 import type { Approval, ApprovalStatus } from "@repo/contract/approval/approval-schema";
+import type { JsonValue } from "@repo/contract/crm/value-schema";
+import { schemaChangeInput } from "@repo/contract/schema/schema-op-schema";
 import { TimeAgo } from "@/components/app/time-ago";
+import type { SchemaChange } from "@/components/schema/sql-preview";
+import { SchemaPreviewPanel, useSchemaPreview } from "@/components/schema/sql-preview";
 
 const STATUS_BADGE = {
   approved: { label: "Approved", variant: "secondary" },
@@ -35,9 +41,47 @@ const Decision = ({ approval }: { approval: Approval }) => {
   );
 };
 
+/** What a schema change waiting for approval would run on the database now (`schema.preview`). */
+const SchemaChangePreview = ({ change }: { change: SchemaChange }) => {
+  const preview = useSchemaPreview(change);
+  return <SchemaPreviewPanel preview={preview} />;
+};
+
+/** The call's input as JSON, folded under its procedure. */
+const InputDetails = ({ input, procedure }: { input: JsonValue; procedure: string }) => (
+  <details className="text-sm">
+    <summary className="cursor-pointer text-muted-foreground">
+      <code className="font-mono text-xs">{procedure}</code>
+    </summary>
+    <pre className="mt-2 overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs">
+      {JSON.stringify(input, null, 2)}
+    </pre>
+  </details>
+);
+
 /**
- * A change an agent asked for that can't be undone: what it does (its secrets masked), who asked,
- * and where it stands. Approve and reject show only to the people who may.
+ * What the call does: a schema change the viewer may approve as the SQL it would run, then its
+ * input. Once decided, only the input: a preview reads the database as it is now, not as it was.
+ */
+const CallDetails = ({ approval }: { approval: Approval }) => {
+  if (approval.input === null) {
+    return null;
+  }
+  const change =
+    approval.procedure === "schema.change" && approval.canApprove
+      ? schemaChangeInput.safeParse(approval.input)
+      : null;
+  return (
+    <>
+      {change?.success ? <SchemaChangePreview change={change.data} /> : null}
+      <InputDetails input={approval.input} procedure={approval.procedure} />
+    </>
+  );
+};
+
+/**
+ * A change an agent asked for that can't be undone: what it does (its secrets masked; a schema
+ * change's SQL), who asked, and where it stands. Approve and reject show only to the people who may.
  */
 export const ApprovalCard = ({
   approval,
@@ -67,16 +111,7 @@ export const ApprovalCard = ({
       {approval.error === null ? null : (
         <p className="text-sm text-destructive">It ran and failed: {approval.error}</p>
       )}
-      {approval.input === null ? null : (
-        <details className="text-sm">
-          <summary className="cursor-pointer text-muted-foreground">
-            <code className="font-mono text-xs">{approval.procedure}</code>
-          </summary>
-          <pre className="mt-2 overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs">
-            {JSON.stringify(approval.input, null, 2)}
-          </pre>
-        </details>
-      )}
+      <CallDetails approval={approval} />
       {approval.canApprove || approval.canReject ? (
         <div className="flex flex-wrap justify-end gap-2">
           {approval.canReject ? (

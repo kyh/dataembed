@@ -58,7 +58,7 @@ A record's **id** is its primary key as text: the value itself for a single-colu
 
 A **view** is a saved way to look at an object: its type, which fields are shown and in what order, a filter, sorts and the row height. Every object starts with a table; changes to the current view are saved as you make them.
 
-**New view** lists the view types. A table is made at once, ready to rename. A [board](#boards) first asks for its name, its **Group by** field and **Who sees it**. A new view starts with the fields, filter and sorts of the view you're on. A type that needs a field the object doesn't have is disabled and says so. Owners and admins also see a type whose plugin is off, with **Turn on**.
+**New view** lists the view types. A table is made at once, ready to rename. A [board](#boards) or a [chart](#charts) first asks for its name, its **Group by** field and **Who sees it**. A new view starts with the fields, filter and sorts of the view you're on. A type that needs a field the object doesn't have is disabled and says so. Owners and admins also see a type whose plugin is off, with **Turn on**.
 
 The chevron on the open tab has the view's menu: **Rename**, **Duplicate**, **Move left**, **Move right**, **Change to**, **Keep to me** or **Share with everyone**, and **Delete view**. Double-click a tab to rename it; drag its handle to reorder. An object always keeps one shared view, so the last one can't be kept to you or deleted.
 
@@ -81,6 +81,16 @@ A **board** shows records as cards in columns, one per option of a select field;
 - **New** in a column adds a card there: Enter saves and keeps the box open, Escape closes it.
 
 If the group-by field is deleted, the board shows as a table with a picker for a new one. Hiding the field keeps the board as it is, though the picker won't offer it for another.
+
+### Charts
+
+A **chart** shows the records the view's filter and search match, counted or measured per value of a field, as bars, a line, an area or a pie. The database does the counting, so a chart covers every matching record without loading them.
+
+- **Group by** picks the field: a text, number, date, checkbox, select or reference field. A date groups by **Day**, **Week**, **Month**, **Quarter** or **Year**, in your time zone; a reference shows each record's label. Records with no value make their own group (**No Stage**).
+- **Measure** is **Count**, or the **Sum**, **Average**, **Min** or **Max** of a number field.
+- A chart shows up to 100 groups and says when there are more.
+
+If the group-by field is deleted, the chart shows as a table with a picker for a new one. If its measured field is deleted, it counts records instead.
 
 ### Filters, sorts and search
 

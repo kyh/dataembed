@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { LockIcon, PlusIcon } from "lucide-react";
+import { LockIcon, PlusIcon, UploadIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
@@ -25,20 +25,23 @@ const readOnlyReason = (object: CrmObject): string | null => {
 export interface ViewHeaderProps extends ViewTypeHeaderProps {
   object: CrmObject;
   objectActions: PluginActionInfo[];
+  /** Opens the CSV import; null when records can't be added to the object's table. */
+  onImport: (() => void) | null;
   onRunAction: (action: PluginActionInfo) => void;
   /** The row of the object's views under the header. */
   switcher: ReactNode;
 }
 
 /**
- * A records page's header: the object, the count its view type gives, plugin actions and the
- * view type's "Add"; under it, the object's views.
+ * A records page's header: the object, the count its view type gives, plugin actions, Import and
+ * the view type's "Add"; under it, the object's views.
  */
 export const ViewHeader = ({
   add,
   count,
   object,
   objectActions,
+  onImport,
   onRunAction,
   switcher,
 }: ViewHeaderProps) => {
@@ -79,6 +82,12 @@ export const ViewHeader = ({
                 <span className="hidden sm:inline">{action.title}</span>
               </Button>
             ))}
+            {onImport ? (
+              <Button variant="outline" size="sm" onClick={onImport}>
+                <UploadIcon />
+                <span className="hidden sm:inline">Import</span>
+              </Button>
+            ) : null}
             {add ? (
               <Button size="sm" loading={add.pending} onClick={() => add.onClick()}>
                 <PlusIcon />

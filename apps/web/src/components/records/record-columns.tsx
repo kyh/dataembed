@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { Maximize2Icon, PlusIcon } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@repo/ui/components/button";
@@ -11,10 +10,11 @@ import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import { valueText } from "@repo/contract/crm/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import { isAddressableRecordId, recordHref } from "@repo/contract/record/record-schema";
+import { isAddressableRecordId } from "@repo/contract/record/record-schema";
 import { getDataGridSelectColumn } from "@repo/datagrid/components/data-grid/data-grid-select-column";
 import { SELECT_COLUMN_ID } from "@repo/datagrid/lib/data-grid-columns";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
+import { RecordPeekLink } from "@/components/record/record-peek";
 import { appRegistry } from "@/plugins/registry";
 
 import { GridFieldCell } from "./grid-field-cell";
@@ -30,16 +30,17 @@ export const LEADING_COLUMN_IDS = [SELECT_COLUMN_ID, OPEN_COLUMN_ID];
 /** A column's width before anyone resizes it, for a type this build lacks. */
 const UNKNOWN_TYPE_WIDTH = 180;
 
-const openColumn = (object: CrmObject, workspace: string): RecordColumn => ({
+const openColumn = (object: CrmObject): RecordColumn => ({
   cell: ({ row }) =>
     object.primaryKey !== null && isAddressableRecordId(row.id) ? (
-      <Link
-        href={recordHref(workspace, object.slug, row.id)}
+      <RecordPeekLink
+        object={object.slug}
+        recordId={row.id}
         aria-label={`Open ${object.labelSingular.toLowerCase()}`}
         className="-mx-2 flex size-6 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none hover:bg-accent [[data-slot=data-grid-row]:hover_&]:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50"
       >
         <Maximize2Icon className="size-3.5" />
-      </Link>
+      </RecordPeekLink>
     ) : null,
   enableCellSelection: false,
   enableHiding: false,
@@ -132,8 +133,6 @@ interface RecordColumnsOptions {
   object: CrmObject;
   /** Opens the new-field sheet; null when the viewer may not add columns (`schema.change`). */
   onAddField: (() => void) | null;
-  /** The slug of the workspace the grid is in, which its record links start with. */
-  workspace: string;
 }
 
 /**
@@ -144,10 +143,9 @@ export const buildRecordColumns = ({
   attributes,
   object,
   onAddField,
-  workspace,
 }: RecordColumnsOptions): RecordColumn[] => [
   getDataGridSelectColumn<RecordRow>({ showRowNumbers: true }),
-  openColumn(object, workspace),
+  openColumn(object),
   ...attributes.map((attribute) => attributeColumn(attribute)),
   ...(onAddField ? [addFieldColumn(onAddField)] : []),
 ];

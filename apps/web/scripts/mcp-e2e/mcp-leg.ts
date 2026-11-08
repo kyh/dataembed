@@ -81,6 +81,16 @@ const recordListOf = z.object({
   records: z.array(recordRef.extend({ values: z.record(z.string(), z.unknown()) })),
 });
 const searchOf = z.object({ results: z.array(z.object({ id: z.string(), label: z.string() })) });
+const aggregateOf = z.object({
+  groups: z.array(z.record(z.string(), z.unknown())),
+  truncated: z.boolean(),
+});
+const importedOf = z.object({
+  activityIds: z.array(z.string()),
+  failed: z.number(),
+  inserted: z.number(),
+  updated: z.number(),
+});
 const relatedOf = z.object({
   related: z.array(z.object({ object: z.string(), records: z.array(recordRef), via: z.string() })),
 });
@@ -529,7 +539,7 @@ const customizeLayouts = async (owner: Agent, made: MadeSchema, leg: McpLeg) => 
   );
 };
 
-/** 2.4: records, from a batch create to a comment. Returns the records made. */
+/** 2.4: records, from a batch create to a comment and an import. Returns the records made. */
 const workWithRecords = async (owner: Agent, object: string, workspace: string) => {
   const created = createdManyOf.parse(
     await callOk(owner, "records_create", {
@@ -586,6 +596,21 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
     ["Alpha"],
     "a filter by slug finds the won project",
   );
+  const byStage = aggregateOf.parse(
+    await callOk(owner, "records_aggregate", {
+      groupBy: [{ attributeId: "stage" }],
+      measures: [{ fn: "count" }, { attributeId: "budget", fn: "sum" }],
+      object,
+    }),
+  );
+  assert.deepEqual(
+    new Map(byStage.groups.map((group) => [group.stage, [group.count, group.sum_budget]])),
+    new Map([
+      ["lead", [1, null]],
+      ["won", [1, 10]],
+    ]),
+    "records_aggregate counts and totals the projects by stage",
+  );
   const read = writtenOneOf.parse(
     await callOk(owner, "records_get", { object, recordId: alpha.id }),
   );
@@ -625,6 +650,27 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
   );
   assert.equal(restored.record.values.notes, "Kick-off in May.", "the undo puts the notes back");
   await callFails(owner, "activity_undo", { activityIds: edit.activityIds }, /undid it already/u);
+  const importBeta = {
+    match: ["name"],
+    object,
+    onConflict: "update",
+    rows: [{ budget: 25, name: "Beta" }],
+  };
+  const checked = importedOf.parse(
+    await callOk(owner, "records_import", { ...importBeta, dryRun: true }),
+  );
+  assert.deepEqual(
+    [checked.inserted, checked.updated, checked.failed, checked.activityIds],
+    [0, 1, 0, []],
+    "a dry run finds Beta by name, and writes nothing",
+  );
+  const imported = importedOf.parse(await callOk(owner, "records_import", importBeta));
+  assert.equal(imported.updated, 1, "the import updates Beta");
+  undoneOf.parse(await callOk(owner, "activity_undo", { activityIds: imported.activityIds }));
+  const unimported = writtenOneOf.parse(
+    await callOk(owner, "records_get", { object, recordId: beta.id }),
+  );
+  assert.equal(unimported.record.values.budget ?? null, null, "the undo takes the budget back");
   return [alpha.id, beta.id];
 };
 
@@ -845,7 +891,7 @@ export const runNegatives = async (leg: McpLeg, everyAgent: readonly Agent[]) =>
   );
   const demoted = await leg.adminKey.agent.toolNames();
   assert.deepEqual(demoted, expectedTools("member", leg.adminKey.scope), "demoted: member tools");
-  assert.equal(demoted.length, 39);
+  assert.equal(demoted.length, 41);
   await rpcOk(
     leg.owner,
     "workspace/updateMemberRole",

@@ -53,16 +53,16 @@ Within those limits a frame's code is trusted: it sees what its calls answer for
 
 ## Built-in
 
-| Plugin             | What it adds                                                                                    |
-| ------------------ | ----------------------------------------------------------------------------------------------- |
-| Field types        | The [field types](./objects-and-fields.mdx#field-types) every object uses                       |
-| Table view         | The table, the view every object starts with                                                    |
-| Record page        | The record page's Fields, Related records and Activity sections                                 |
-| Home               | The home page's Objects, Get started and Recent activity sections                               |
-| Sidebar            | The sidebar's Home, Objects and Settings sections                                               |
-| Workspace database | The managed data source                                                                         |
-| PostgreSQL         | [Connecting your own Postgres](./data-sources.mdx)                                              |
-| Starter objects    | The Sales template: Companies, People and Deals, with a Pipeline board and a few sample records |
+| Plugin                | What it adds                                                                                    |
+| --------------------- | ----------------------------------------------------------------------------------------------- |
+| Field types           | The [field types](./objects-and-fields.mdx#field-types) every object uses                       |
+| Table and chart views | The table, the view every object starts with, and charts                                        |
+| Record page           | The record page's Fields, Related records and Activity sections                                 |
+| Home                  | The home page's Objects, Get started and Recent activity sections                               |
+| Sidebar               | The sidebar's Home, Objects and Settings sections                                               |
+| Workspace database    | The managed data source                                                                         |
+| PostgreSQL            | [Connecting your own Postgres](./data-sources.mdx)                                              |
+| Starter objects       | The Sales template: Companies, People and Deals, with a Pipeline board and a few sample records |
 
 ## Plugins you can turn off
 
@@ -242,7 +242,7 @@ Without a form, an action gets one generated from its input schema; `actionForms
 
 A view binds as `{ Component }`, rendered with the page. A section binds the same way, or as `{ load }`, an async function that returns the component on its first render. Use `load` for heavy UI, to keep it out of the page's bundle: the copilot and the AI evidence tab do. A crash stays in its section, with **Retry**.
 
-Components reach the app through `useHost()`: `orpc`, `slug`, `navigate`, `showError`, `createObject`, `fields.format`, `fields.type` and `components` (`FieldValue`, `FieldInput`, `Link`, `NavLink`, `RecordLink`, `TimeAgo`). `useMayCall`, `useWorkspaceRole` and `usePageContext` say what the viewer may do, what their role is and what page they're on.
+Components reach the app through `useHost()`: `orpc`, `slug`, `navigate`, `showError`, `createObject`, `fields.format`, `fields.type` and `components` (`FieldValue`, `FieldInput`, `Link`, `NavLink`, `RecordLink`, `TimeAgo`, and `AggregateChart` and `AggregateStat`, which chart or total what `records.aggregate` answers for an input). `useMayCall`, `useWorkspaceRole` and `usePageContext` say what the viewer may do, what their role is and what page they're on.
 
 Style them with Tailwind classes: the app's stylesheet scans `plugins/*/src` (the `@source` line in `apps/web/src/app/styles/globals.css`), so a plugin under `plugins/` needs no extra style setup.
 

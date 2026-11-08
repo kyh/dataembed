@@ -3,12 +3,13 @@ import { describe, test } from "node:test";
 import { setImmediate as settle } from "node:timers/promises";
 
 import { ORPCError } from "@orpc/client";
+import { TABLE_CHANGED_REASON } from "@repo/contract/error-data";
 import { MutationObserver, QueryObserver } from "@tanstack/react-query";
 import type { MutationOptions, QueryClient, QueryKey } from "@tanstack/react-query";
 import { toast } from "@repo/ui/components/sonner";
 
 import { orpc } from "./client";
-import { createQueryClient, shouldRetryQuery } from "./query-client";
+import { createQueryClient, shouldRetryQuery, TABLE_SYNC_SETTLE_MS } from "./query-client";
 
 /**
  * Dropping either half of the serializer wiring is invisible to typecheck and to
@@ -241,6 +242,31 @@ describe("a mutation's invalidations", () => {
     assert.equal(members.fetches(), 1);
   });
 
+  test("a dry run reads nothing again, unless it was refused", async () => {
+    const queryClient = createQueryClient();
+    const grid = await showRead(queryClient, gridKey);
+    const counted = {
+      activityIds: [],
+      dryRun: true,
+      failed: 0,
+      failures: [],
+      inserted: 1,
+      skipped: 0,
+      updated: 0,
+    };
+    const check = (mutationFn: () => Promise<typeof counted>) =>
+      run(
+        queryClient,
+        orpc.records.import.mutationOptions({ meta: { writesNothing: true }, mutationFn }),
+        { dryRun: true, object: "companies", rows: [{ name: "Acme" }], workspace },
+      );
+
+    await check(() => Promise.resolve(counted));
+    assert.equal(grid.fetches(), 0);
+    await assert.rejects(check(() => Promise.reject(new ORPCError("FORBIDDEN"))));
+    assert.equal(grid.fetches(), 1);
+  });
+
   test("overlapping saves of one procedure read again once, after the last answers", async () => {
     const queryClient = createQueryClient();
     const record = await showRead(queryClient, orpc.records.get.queryKey({ input: recordInput }));
@@ -301,5 +327,56 @@ describe("a mutation's invalidations", () => {
       ),
     );
     assert.deepEqual(toastsSince(before), [{ title: "Names can't be empty.", type: "error" }]);
+  });
+});
+
+/** A call refused because its table is gone (`tableChangedData`). */
+const tableGone = () =>
+  Promise.reject(
+    new ORPCError("PRECONDITION_FAILED", {
+      data: { reason: TABLE_CHANGED_REASON },
+      message: "The table is gone from its database.",
+    }),
+  );
+
+describe("a table gone from its database", () => {
+  test("a read refused for it reads the objects again, now and once the sync had time", async (context) => {
+    context.mock.timers.enable({ apis: ["setTimeout"] });
+    const queryClient = createQueryClient();
+    const objects = await showRead(
+      queryClient,
+      orpc.objects.list.queryKey({ input: { workspace } }),
+    );
+    await queryClient
+      .fetchQuery({ queryFn: tableGone, queryKey: gridKey, retry: false })
+      .catch(() => null);
+    await settle();
+    assert.equal(objects.fetches(), 1);
+    context.mock.timers.tick(TABLE_SYNC_SETTLE_MS);
+    await settle();
+    assert.equal(objects.fetches(), 2);
+  });
+
+  test("so does a write refused for it; another refusal doesn't", async (context) => {
+    context.mock.timers.enable({ apis: ["setTimeout"] });
+    const queryClient = createQueryClient();
+    const objects = await showRead(
+      queryClient,
+      orpc.objects.list.queryKey({ input: { workspace } }),
+    );
+    const write = (mutationFn: () => Promise<never>) =>
+      run(
+        queryClient,
+        orpc.records.updateMany.mutationOptions({ meta: { errorToast: false }, mutationFn }),
+        cellEdit,
+      );
+    await assert.rejects(write(refusedName));
+    context.mock.timers.tick(TABLE_SYNC_SETTLE_MS);
+    await settle();
+    assert.equal(objects.fetches(), 0);
+    await assert.rejects(write(tableGone));
+    context.mock.timers.tick(TABLE_SYNC_SETTLE_MS);
+    await settle();
+    assert.equal(objects.fetches(), 2);
   });
 });

@@ -8,16 +8,26 @@ import type {
   TestConnectionResult,
 } from "@repo/contract/data-source/data-source-schema";
 
-import type { CountQuery, KeyCheck, ListQuery, ObjectBinding, SourceReader } from "../source";
+import type {
+  AggregateQuery,
+  CountQuery,
+  KeyCheck,
+  ListQuery,
+  ObjectBinding,
+  SourceReader,
+} from "../source";
 import {
   compileCappedCount,
   compileGetMany,
   compileKeyCheck,
   compileList,
+  compileMatchValues,
   compileRowEstimate,
+  MATCHED_AT_ALIAS,
   nextCursorOf,
   readRow,
 } from "./compile";
+import { compileAggregate, readAggregate } from "./compile-aggregate";
 import { classifyConnectionError } from "./connect";
 import { introspectSchemas } from "./introspect";
 import type { Operations } from "./operation";
@@ -102,6 +112,15 @@ export const createPostgresReader = (operations: Operations): SourceReader => {
     );
   };
 
+  const aggregate = async (query: AggregateQuery) => {
+    const compiled = compileAggregate(withTimeZone(query));
+    const rows = await run({}, (scope) => scope.query(compiled), {
+      accessMode: "read_only",
+      statementTimeoutMs: options.statementTimeoutMs,
+    });
+    return readAggregate(compiled, rows);
+  };
+
   const checkKey = async (object: ObjectBinding, columns: string[]): Promise<KeyCheck> => {
     const compiled = compileKeyCheck(object, columns);
     const row = await run({}, (scope) => firstRow(scope, compiled), {
@@ -138,6 +157,7 @@ export const createPostgresReader = (operations: Operations): SourceReader => {
   };
 
   return {
+    aggregate,
     checkKey,
     count,
     getMany: async (object, recordIds, select) => {
@@ -162,6 +182,17 @@ export const createPostgresReader = (operations: Operations): SourceReader => {
         return [];
       }
       return await run({}, (scope) => matchIn(scope, object, recordIds, select));
+    },
+    matchValues: async (object, column, values, select) => {
+      if (values.length === 0) {
+        return [];
+      }
+      const compiled = compileMatchValues(object, column, values, select);
+      const rows = await run({}, (scope) => scope.query(compiled));
+      return rows.map((row) => ({
+        at: Number(row[MATCHED_AT_ALIAS]),
+        row: readRow(compiled.plan, row),
+      }));
     },
     test,
   };

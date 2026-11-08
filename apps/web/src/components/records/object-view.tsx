@@ -31,6 +31,7 @@ import type { ClientViewType } from "@/plugins/registry";
 import { appRegistry } from "@/plugins/registry";
 
 import { groupCellUpdates, useGridFields } from "./grid-fields";
+import { ImportDialog } from "./import/import-dialog";
 import { buildRecordColumns, LEADING_COLUMN_IDS } from "./record-columns";
 import { TableView } from "./table-view";
 import { useColumnMenu } from "./use-column-menu";
@@ -187,7 +188,6 @@ export const ObjectView = ({
   views,
 }: ObjectViewProps) => {
   const { object } = schema;
-  const workspace = useWorkspaceSlug();
   const visible = useMemo(() => schema.attributes.filter(isVisibleAttribute), [schema.attributes]);
   const attributesById = useMemo(
     () => new Map(visible.map((attribute) => [attribute.id, attribute])),
@@ -227,6 +227,7 @@ export const ObjectView = ({
 
   const onEditField = useCallback((attribute: Attribute) => setEditing(attribute), []);
   const [addingField, setAddingField] = useState(false);
+  const [importing, setImporting] = useState(false);
   const mayAddField = useMayCall(["schema", "change"]);
   const onAddField = useMemo(
     () => (mayAddField ? () => setAddingField(true) : null),
@@ -277,8 +278,8 @@ export const ObjectView = ({
   );
 
   const columns = useMemo(
-    () => buildRecordColumns({ attributes: visible, object, onAddField, workspace }),
-    [object, onAddField, visible, workspace],
+    () => buildRecordColumns({ attributes: visible, object, onAddField }),
+    [object, onAddField, visible],
   );
   const runColumnAction = useCallback(
     (action: PluginActionInfo, attribute: Attribute) =>
@@ -320,6 +321,7 @@ export const ObjectView = ({
       header: {
         object,
         objectActions: actions.filter((action) => action.target === "object"),
+        onImport: object.canInsert && object.primaryKey !== null ? () => setImporting(true) : null,
         onRunAction: (action) => runAction(action, { object: object.id }),
         switcher: (
           <ViewSwitcher
@@ -391,6 +393,12 @@ export const ObjectView = ({
       <AddFieldSheet
         open={addingField}
         onOpenChange={setAddingField}
+        attributes={schema.attributes}
+        object={object}
+      />
+      <ImportDialog
+        open={importing}
+        onOpenChange={setImporting}
         attributes={schema.attributes}
         object={object}
       />

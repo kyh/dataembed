@@ -13,6 +13,8 @@ import { attributeRefSchema, recordIdSchema } from "../crm/ref-schema";
 import type { JsonObject, JsonValue } from "../crm/value-schema";
 import { isJsonObject, isText, jsonObjectSchema } from "../crm/value-schema";
 import { slugSchema } from "../object/object-schema";
+import { MAX_AGGREGATE_MEASURES } from "../record/aggregate-schema";
+import { chartKindSchema } from "../record/aggregate-series";
 import type { FrameCallAccess } from "./frame-bridge";
 import { changesPlugins, procedureNameSchema, procedurePathOf } from "./frame-bridge";
 import type { SlotId } from "./slots";
@@ -29,9 +31,6 @@ export const UI_SPEC_LIMITS = {
   depth: 8,
   nodes: 200,
 } as const;
-
-/** The reads whose answer is a page of records (`RecordPage`), as record lists and tables show. */
-const RECORD_PAGE_READS: ReadonlySet<string> = new Set(["records.list"]);
 
 /** What a record page's panel knows of its page; nothing elsewhere. */
 const SPEC_CONTEXT_KEYS = ["object", "recordId"] as const;
@@ -154,6 +153,34 @@ const recordTableNodeSchema = z
   })
   .describe("Records as rows, a field per column");
 
+const chartNodeSchema = z
+  .strictObject({
+    data: bindingKeySchema.describe(
+      "A records.aggregate binding: its first groupBy is the axis or the slices, its measures the series (a second groupBy splits the first measure instead, stacked)",
+    ),
+    empty: z.string().max(200).optional().describe("Shown when nothing matches"),
+    kind: chartKindSchema.optional().describe("Default bar"),
+    type: z.literal("chart"),
+  })
+  .describe("Records grouped and measured, as a bar, line, area or pie chart");
+
+const aggregateStatNodeSchema = z
+  .strictObject({
+    data: bindingKeySchema.describe("A records.aggregate binding without groupBy"),
+    label: z.string().trim().min(1).max(60),
+    measure: z
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_AGGREGATE_MEASURES - 1)
+      .optional()
+      .describe("Which of its measures, from 0; default 0"),
+    type: z.literal("aggregateStat"),
+  })
+  .describe(
+    "A measure of the records a filter matches (a count, a sum) as a number with its label, formatted as its field",
+  );
+
 const linkNodeSchema = z
   .strictObject({
     label: z.string().trim().min(1).max(100),
@@ -200,6 +227,8 @@ export const uiNodeSchema = z.discriminatedUnion("type", [
   recordTableNodeSchema,
   linkNodeSchema,
   buttonNodeSchema,
+  chartNodeSchema,
+  aggregateStatNodeSchema,
 ]);
 export type UiNode = z.infer<typeof uiNodeSchema>;
 export type UiNodeType = UiNode["type"];
@@ -419,7 +448,9 @@ const dataRefsOf = (node: UiNode, path: string): { path: string; ref: DataRef }[
       return shown(node.value, `${path}.value`);
     }
     case "recordList":
-    case "recordTable": {
+    case "recordTable":
+    case "chart":
+    case "aggregateStat": {
       return [{ path: `${path}.data`, ref: { $data: node.data } }];
     }
     case "stack":
@@ -434,17 +465,70 @@ const dataRefsOf = (node: UiNode, path: string): { path: string; ref: DataRef }[
   }
 };
 
-/** Whether a records binding names its object, as a record list or table needs to show it. */
+/** Whether a records binding names its object, as a node that shows its fields needs. */
 const namesObject = (binding: DataBinding) => {
   const object = binding.input?.object;
   return object !== undefined && (isText(object) || contextRefOf(object) === "object");
 };
 
 /**
+ * The read whose answer a node lays out: a page of records (`RecordPage`) for record lists and
+ * tables, groups of records measured (`AggregateResult`) for charts and aggregate stats.
+ */
+const readLaidOutBy = (node: UiNode): "records.aggregate" | "records.list" | null => {
+  switch (node.type) {
+    case "recordList":
+    case "recordTable": {
+      return "records.list";
+    }
+    case "chart":
+    case "aggregateStat": {
+      return "records.aggregate";
+    }
+    default: {
+      return null;
+    }
+  }
+};
+
+/** Whether an aggregate binding groups its records (an aggregate stat shows one number). */
+const groups = (binding: DataBinding) => {
+  const groupBy = binding.input?.groupBy;
+  return groupBy !== undefined && !(Array.isArray(groupBy) && groupBy.length === 0);
+};
+
+/** What a node at `path` that lays out binding `key`'s answer gets wrong about the binding. */
+const laidOutDiagnostics = (
+  node: UiNode,
+  path: string,
+  key: string,
+  binding: DataBinding,
+): UiSpecDiagnostic[] => {
+  const read = readLaidOutBy(node);
+  if (read === null) {
+    return [];
+  }
+  if (binding.procedure !== read) {
+    return [{ message: `${key} must be a ${read} binding`, path }];
+  }
+  if (!namesObject(binding)) {
+    return [
+      {
+        message: `${key} names its object (a slug, or { "$context": "object" })`,
+        path: `data.${key}.input.object`,
+      },
+    ];
+  }
+  return node.type === "aggregateStat" && groups(binding)
+    ? [{ message: `${key} shows one number: drop its groupBy`, path: `data.${key}.input.groupBy` }]
+    : [];
+};
+
+/**
  * What a parsed spec gets wrong for a panel in `slot`: data refs to bindings it doesn't declare
- * (or declared and never shown), bindings that don't read or aren't agents', buttons whose write
- * isn't an agent's or can't be undone, and refs in inputs it can't resolve. Empty when it renders
- * as written; every message says what to change.
+ * (or declared and never shown), bindings that don't read or aren't agents', or that a node can't
+ * show, buttons whose write isn't an agent's or can't be undone, and refs in inputs it can't
+ * resolve. Empty when it renders as written; every message says what to change.
  */
 export const validateUiSpec = (
   spec: UiSpec,
@@ -468,15 +552,8 @@ export const validateUiSpec = (
       const binding = bindings.get(ref.$data);
       if (binding === undefined) {
         diagnostics.push({ message: `No binding ${ref.$data} in data`, path: at });
-      } else if (node.type === "recordList" || node.type === "recordTable") {
-        if (!RECORD_PAGE_READS.has(binding.procedure)) {
-          diagnostics.push({ message: `${ref.$data} must be a records.list binding`, path: at });
-        } else if (!namesObject(binding)) {
-          diagnostics.push({
-            message: `${ref.$data} names its object (a slug, or { "$context": "object" })`,
-            path: `data.${ref.$data}.input.object`,
-          });
-        }
+      } else {
+        diagnostics.push(...laidOutDiagnostics(node, at, ref.$data, binding));
       }
     }
     if (node.type === "button") {

@@ -5,6 +5,8 @@ import type { AgentAccess } from "../access";
 import { access } from "../access";
 import { workspaceBase } from "../base";
 import type { RecordRow } from "../crm/value-schema";
+import { aggregateRecordsInput, aggregateResultSchema } from "./aggregate-schema";
+import { importRecordsInput, importResultSchema, MAX_IMPORT_ROWS } from "./import-schema";
 import type {
   RecordPage,
   RecordSearchResult,
@@ -40,6 +42,18 @@ const changes: AgentAccess = {
 };
 
 export const recordContract = {
+  aggregate: workspaceBase
+    .meta(
+      openapi({
+        description:
+          'Counts records, or sums, averages or finds the least or most of an attribute, per group: deals by stage is { groupBy: [{ attributeId: "stage" }], measures: [{ fn: "count" }, { fn: "sum", attributeId: "amount" }] }; a date groups by a bucket (month). filter, search and viewId work as in records_list. Each group names its groupings by slug (a bucket as slug_month, its first day; a reference as { id, label }) and its measures count or fn_slug (sum_amount); truncated: more groups than limit. Use it rather than paging through records to count or total them.',
+        summary: "Aggregate records",
+      }),
+      access(reads),
+    )
+    .input(aggregateRecordsInput)
+    .output(aggregateResultSchema),
+
   create: workspaceBase
     .meta(
       openapi({
@@ -86,6 +100,23 @@ export const recordContract = {
     )
     .input(getRecordInput)
     .output(type<{ record: RecordRow; referenceLabels: ReferenceLabels }>()),
+
+  import: workspaceBase
+    .meta(
+      openapi({
+        description: `Imports 1–${MAX_IMPORT_ROWS} rows into an object's table, all or none (one call per batch of a larger file). A row matching a record by match is skipped, updated or failed as onConflict says; one matching several records fails. dryRun: true writes nothing and answers the counts and the failing rows: run it first. activity_undo with the activityIds it returns puts back the values of the records it updated; the records it added stay.`,
+        summary: "Import records",
+      }),
+      access({
+        callers: "agents",
+        destructive: true,
+        invalidates: ["records", "activity"],
+        kind: "write",
+        scope: "write",
+      }),
+    )
+    .input(importRecordsInput)
+    .output(importResultSchema),
 
   list: workspaceBase
     .meta(

@@ -4,6 +4,7 @@ import {
   defaultShouldDehydrateQuery,
   MutationCache,
   partialMatchKey,
+  QueryCache,
   QueryClient,
 } from "@tanstack/react-query";
 import type { Query, QueryKey } from "@tanstack/react-query";
@@ -11,6 +12,7 @@ import { z } from "zod";
 
 import type { ReadTarget } from "@repo/contract/access";
 import { invalidationsOf, leavesWorkspace } from "@repo/contract/agent-catalog";
+import { tableChangedData } from "@repo/contract/error-data";
 import { showError } from "@/lib/show-error";
 
 // oRPC's own serializer, so dehydrated data round-trips every type the RPC
@@ -64,6 +66,26 @@ export const invalidateReads = async (
   ]);
 };
 
+/** About how long the sync a vanished table's refusal starts takes to flag its object missing. */
+export const TABLE_SYNC_SETTLE_MS = 3000;
+
+/**
+ * A refusal saying a table or column is gone from its database (`tableChangedData`) means the
+ * objects this client shows are out of date. They are read now (an object already flagged shows
+ * Missing) and again once the sync the refusal started has had time to flag what went: the server
+ * answers before that sync runs.
+ */
+const refreshObjectsOn = (queryClient: QueryClient, error: Error) => {
+  if (!(error instanceof ORPCError) || !tableChangedData.safeParse(error.data).success) {
+    return;
+  }
+  const refresh = () => {
+    void invalidateReads(queryClient, ["objects"]);
+  };
+  refresh();
+  setTimeout(refresh, TABLE_SYNC_SETTLE_MS);
+};
+
 const orpcMutationKey = z.tuple([z.array(z.string()), z.object({ type: z.literal("mutation") })]);
 
 /**
@@ -78,7 +100,9 @@ const orpcMutationKey = z.tuple([z.array(z.string()), z.object({ type: z.literal
  * a mutation scope is paused, and waits for this one's reads. When one of them failed, what the
  * callers wrote into (`meta.updated`) is read again too: the failure puts it in doubt.
  *
- * A failure is an error toast unless the mutation shows it itself (`meta.errorToast: false`).
+ * A call that writes nothing (`meta.writesNothing`, a dry run) reads nothing again, unless it
+ * failed. A failure is an error toast unless the mutation shows it itself (`meta.errorToast:
+ * false`).
  */
 const createMutationCache = () => {
   // Pending mutations whose call has answered: they only wait for their reads now.
@@ -86,13 +110,17 @@ const createMutationCache = () => {
   // Procedures a write of failed while another of them was still on its way.
   const failedMeanwhile = new Set<string>();
   return new MutationCache({
-    onError: (error, _variables, _onMutateResult, mutation) => {
+    onError: (error, _variables, _onMutateResult, mutation, { client }) => {
       if (mutation.meta?.errorToast !== false) {
         showError(error);
       }
+      refreshObjectsOn(client, error);
     },
     onSettled: async (_data, error, _variables, _onMutateResult, mutation, { client }) => {
       answered.add(mutation);
+      if (error === null && mutation.meta?.writesNothing === true) {
+        return;
+      }
       const { mutationKey } = mutation.options;
       const key = orpcMutationKey.safeParse(mutationKey);
       if (!key.success) {
@@ -123,8 +151,8 @@ const createMutationCache = () => {
   });
 };
 
-export const createQueryClient = (environment: QueryClientEnvironment = "browser") =>
-  new QueryClient({
+export const createQueryClient = (environment: QueryClientEnvironment = "browser") => {
+  const queryClient: QueryClient = new QueryClient({
     defaultOptions: {
       dehydrate: {
         ...hydration.dehydrate,
@@ -147,4 +175,13 @@ export const createQueryClient = (environment: QueryClientEnvironment = "browser
       },
     },
     mutationCache: createMutationCache(),
+    queryCache: new QueryCache({
+      onError: (error) => {
+        if (environment === "browser") {
+          refreshObjectsOn(queryClient, error);
+        }
+      },
+    }),
   });
+  return queryClient;
+};
