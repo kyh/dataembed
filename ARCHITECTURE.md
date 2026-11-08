@@ -173,9 +173,9 @@ bookkeeping is booked in ours.
   `error`, `status_seq`). The timeline is ordered by `record_event.seq`. Writes may book in
   another order than their `seq`: one booking after a higher one leaves what that one set alone,
   and its event lists that value as `superseded` (the record never showed it: the web shows it as
-  "replaced by a later edit", `activity_list` marks it `superseded`), with no before. A change of
+  "replaced by a later edit", `records_events` marks it `superseded`), with no before. A change of
   a field we store is listed whenever the write set it, from the value stored when it books, even
-  when that is the value it set ("set again"; `activity_list` marks it `setAgain`): booking out
+  when that is the value it set ("set again"; `records_events` marks it `setAgain`): booking out
   of `seq` order, a write can't tell a
   value it repeats from one it restores after a lower write that books later (A → B → A, B
   superseded). Column changes are what the source replaced under the write's row lock, so one

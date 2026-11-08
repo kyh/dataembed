@@ -108,7 +108,7 @@ made where it happens. Keys are always the partial-match `.key()` (a family, or 
 reads: `.key({ input: { dataSource } })`), never `queryKey({ input })` and never everything. Every
 write is a mutation (`orpc.<ns>.<proc>.mutationOptions()`): a raw `.call()` would bypass the cache.
 
-Every write that changes something returns the `activityIds` it logged (`activity` table): config
+Record, view and layout writes return the `activityIds` they logged (`activity` table): config
 writes (views, layers) log in their own transaction, record writes best effort after commit. Undo
 is `activity.undo`: it writes each entry's `before` back, guarded by its `after` (changed since →
 CONFLICT). It covers record, layer and view updates and a view's delete; record creates and
