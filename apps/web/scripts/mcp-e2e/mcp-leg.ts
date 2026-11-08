@@ -126,6 +126,9 @@ const contributionsOf = z.object({
     ),
   }),
 });
+const workspacePluginOf = z.object({
+  plugin: z.object({ audience: z.enum(["everyone", "me"]), overridesEveryone: z.boolean() }),
+});
 /** A board's options as JSON Schema: its group-by field names a select field. */
 const boardOptionsOf = z.object({
   properties: z.object({
@@ -674,8 +677,49 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
   return [alpha.id, beta.id];
 };
 
-/** 2.5: plugins on and off, their settings and secrets, and an action. */
+/** A workspace plugin with one home section, a heading titled `title`. */
+const workspacePlugin = (title: string): JsonObject => ({
+  description: "Projects at a glance.",
+  icon: "chart-line",
+  id: "ws-e2e",
+  name: "E2E board",
+  panels: [
+    {
+      body: { kind: "spec", spec: { root: { text: title, type: "heading" } } },
+      default: { order: 50 },
+      icon: "chart-line",
+      id: "board",
+      slot: "home.main",
+      title,
+    },
+  ],
+});
+
+/** 2.5: a workspace plugin made Just me, saved for everyone, changed, reset and deleted. */
+const runWorkspacePlugins = async (owner: Agent, approver: Approver) => {
+  const pluginId = "ws-e2e";
+  const made = workspacePluginOf.parse(
+    await callOk(owner, "plugins_create", { manifest: workspacePlugin("Projects") }),
+  );
+  assert.equal(made.plugin.audience, "me", "a new plugin is its author's own");
+  const saved = workspacePluginOf.parse(
+    await callOk(owner, "plugins_save_for_everyone", { pluginId }),
+  );
+  assert.equal(saved.plugin.audience, "everyone");
+  const changed = workspacePluginOf.parse(
+    await callOk(owner, "plugins_update", { manifest: workspacePlugin("My projects") }),
+  );
+  assert.ok(changed.plugin.overridesEveryone, "a change is the author's own over everyone's");
+  const reset = workspacePluginOf.parse(await callOk(owner, "plugins_reset", { pluginId }));
+  assert.equal(reset.plugin.audience, "everyone", "a reset shows everyone's again");
+  z.object({ deleted: z.literal(true) }).parse(
+    await callApproved(approver, owner, "plugins_delete", { pluginId }),
+  );
+};
+
+/** 2.5: plugins on and off, their settings and secrets, an action, and a workspace plugin. */
 const runPlugins = async (owner: Agent, object: string, approver: Approver) => {
+  await runWorkspacePlugins(owner, approver);
   await callOk(owner, "plugins_set_enabled", { enabled: false, pluginId: "web-search" });
   await callOk(owner, "plugins_set_enabled", { enabled: true, pluginId: "web-search" });
   await callFails(
@@ -891,7 +935,7 @@ export const runNegatives = async (leg: McpLeg, everyAgent: readonly Agent[]) =>
   );
   const demoted = await leg.adminKey.agent.toolNames();
   assert.deepEqual(demoted, expectedTools("member", leg.adminKey.scope), "demoted: member tools");
-  assert.equal(demoted.length, 41);
+  assert.equal(demoted.length, 44);
   await rpcOk(
     leg.owner,
     "workspace/updateMemberRole",
