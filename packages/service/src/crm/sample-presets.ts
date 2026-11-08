@@ -1,8 +1,10 @@
 /**
  * How a sample's tables first look, once the sync made them objects: what its binding sets
  * (`SampleServerBinding`) — icons, the sidebar order its manifest declares, columns shown as
- * money, links or long text, select labels — and its views, which everyone sees. The sync keeps
- * these on later reads (option labels by value, a currency code), as it does a person's edits.
+ * money, links or long text, select labels — and its views, which everyone sees. Each table leads
+ * with its record name, ahead of its key: a uuid makes a poor first column, filter or sort. The
+ * sync keeps these on later reads (option labels by value, a currency code), as it does a
+ * person's edits.
  */
 import type { AttributeConfig, AttributeType } from "@repo/contract/crm/attribute-schema";
 import { DEFAULT_CURRENCY } from "@repo/contract/crm/select-options";
@@ -14,7 +16,7 @@ import { attribute, crmObject } from "@repo/db/drizzle-schema";
 
 import type { RegisteredSample } from "../plugins/registry";
 import type { DbExecutor } from "./db-executor";
-import type { DataSourceRow } from "./dto";
+import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { loadAttributeRowsByObject } from "./metadata";
 import { insertViewFromInput } from "./views";
 
@@ -72,6 +74,27 @@ export const applyFieldDisplays = async (
   }
 };
 
+/** Moves each object's record-name attribute first, the others keeping their order after it. */
+const leadWithLabels = async (
+  executor: DbExecutor,
+  objects: readonly ObjectRow[],
+  attributesByObject: ReadonlyMap<string, readonly AttributeRow[]>,
+) => {
+  for (const object of objects) {
+    const attributes = attributesByObject.get(object.id) ?? [];
+    const label = attributes.find((row) => row.id === object.labelAttributeId);
+    if (!label) {
+      continue;
+    }
+    const ordered = [label, ...attributes.filter((row) => row.id !== label.id)];
+    for (const [position, row] of ordered.entries()) {
+      if (row.position !== position) {
+        await executor.update(attribute).set({ position }).where(eq(attribute.id, row.id));
+      }
+    }
+  }
+};
+
 /** Applies `sample`'s presets to the objects of `source`, its sample data source, in one go. */
 export const applySamplePresets = async (source: DataSourceRow, sample: RegisteredSample) => {
   const { binding, declaration } = sample;
@@ -96,6 +119,7 @@ export const applySamplePresets = async (source: DataSourceRow, sample: Register
       source.organizationId,
       objects.map((object) => object.id),
     );
+    await leadWithLabels(tx, objects, presented);
     for (const view of binding.views ?? []) {
       const object = byTable.get(view.table);
       if (object) {

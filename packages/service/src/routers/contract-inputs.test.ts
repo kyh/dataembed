@@ -142,7 +142,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
       {
         code: "BAD_REQUEST",
         message:
-          /^Companies has no attribute "revenue"\. Its attributes: id, name, domain, description, industry, employees, annual_revenue/u,
+          /^Companies has no attribute "revenue"\. Its attributes: name, id, domain, description, industry, employees, annual_revenue/u,
       },
     );
   });
