@@ -153,12 +153,6 @@ export const isDatabaseUnavailable = (cause: unknown) =>
       : isConnectionFailure(error),
   );
 
-/** The first server error (a postgres.js `PostgresError`) in a failure's chain (`causesOf`). */
-export const postgresErrorIn = (cause: unknown) =>
-  causesOf(cause).find(
-    (error): error is postgres.PostgresError => error instanceof postgres.PostgresError,
-  );
-
 /** Normalizes any failure from a data-source operation. */
 export const toDataSourceError = (cause: unknown) => {
   if (cause instanceof DataSourceError) {

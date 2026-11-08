@@ -49,7 +49,7 @@ const rowOf = (
 };
 
 /** Inserts entries of one object's records as `workspace` made them; their ids, in order. */
-export const insertActivity = async (
+const insertActivity = async (
   workspace: WorkspaceContext,
   objectId: string,
   entries: readonly NewActivity[],

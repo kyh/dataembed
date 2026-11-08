@@ -23,7 +23,7 @@ import { postgresTypeMap } from "../postgres/type-map";
 import type { DataSourceKindServer, HostedKindMembers } from "./kind-server";
 
 /** Managed-pool connections one workspace may hold at once (of `MANAGED_POOL_SIZE`). */
-export const MANAGED_SHARE_PER_WORKSPACE = 2;
+const MANAGED_SHARE_PER_WORKSPACE = 2;
 /** Longest wait for a workspace's share of the managed pool. */
 const MANAGED_SHARE_WAIT_MS = 10_000;
 

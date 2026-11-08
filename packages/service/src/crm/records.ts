@@ -336,7 +336,6 @@ const sourceFilterOf = (scope: RecordScope, filter: FilterGroup | null): SourceF
       }
       return {
         column: target.columnName,
-        kind: "column",
         operator: condition.operator,
         value: condition.value,
       };
@@ -566,7 +565,7 @@ const fetchRecords = async (
 const idOnly = (recordId: string): WrittenRecord => ({ id: recordId, readBack: false });
 
 /** How long a write waits to read its records back before returning their ids only. */
-export const READ_BACK_DEADLINE_MS = 5000;
+const READ_BACK_DEADLINE_MS = 5000;
 
 /**
  * The records a write returns, in order: as stored, or — for a caller without `records:read` —
@@ -1189,9 +1188,7 @@ export const relatedRecords = async (
         owner,
         {
           filter: {
-            conditions: [
-              { column: owning.columnName, kind: "column", operator: "eq", value: record.id },
-            ],
+            conditions: [{ column: owning.columnName, operator: "eq", value: record.id }],
             join: "and",
           },
           now: new Date(),

@@ -29,8 +29,6 @@ import { findUnstorableText } from "./storable-text";
 export interface RegisteredFieldType {
   /** A written "" is a value (text types), not a clear. */
   blankIsValue: boolean;
-  /** It can only be added where its column comes with it (a reference's foreign key). */
-  columnOnly: boolean;
   /** Normalizes `attribute.config` once the contract's shape parsed it (defaults, refusals). */
   config: z.ZodType<AttributeConfig>;
   /** Its plugin is core: always available. */
@@ -96,7 +94,6 @@ export const toRegisteredFieldType = (
   const { storage } = declaration;
   return {
     blankIsValue: binding.blankIsValue === true,
-    columnOnly: storage.only === true,
     config: binding.config ?? pluginConfigOf(declaration.label, declaration.config),
     core: plugin.tier === "core",
     description: declaration.description,

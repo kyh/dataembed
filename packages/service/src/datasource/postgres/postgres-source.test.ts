@@ -102,7 +102,7 @@ const condition = (
   column: string,
   operator: SourceCondition["operator"],
   value: string | string[] = "",
-): SourceCondition => ({ column, kind: "column", operator, value });
+): SourceCondition => ({ column, operator, value });
 
 const hasCode = (code: DataSourceErrorCode) => (thrown: Error) =>
   thrown instanceof DataSourceError && thrown.code === code;
@@ -370,7 +370,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       const page = await source.reader.list({
         cursor: null,
         filter: {
-          conditions: [{ column: "handle", kind: "column", operator: "iLike", value: "acm" }],
+          conditions: [{ column: "handle", operator: "iLike", value: "acm" }],
           join: "and",
         },
         limit: 10,
@@ -503,10 +503,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
     ];
 
     for (const [filterCondition, predicate] of cases) {
-      const label =
-        filterCondition.kind === "column"
-          ? `${filterCondition.column} ${filterCondition.operator} ${JSON.stringify(filterCondition.value)}`
-          : "records";
+      const label = `${filterCondition.column} ${filterCondition.operator} ${JSON.stringify(filterCondition.value)}`;
       test(label, async () => {
         const { ids } = await listAll(
           {
@@ -623,7 +620,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         source.reader.count(
           {
             filter: {
-              conditions: [{ column: "slept", kind: "column", operator: "isNotEmpty", value: "" }],
+              conditions: [{ column: "slept", operator: "isNotEmpty", value: "" }],
               join: "and",
             },
             now: NOW,

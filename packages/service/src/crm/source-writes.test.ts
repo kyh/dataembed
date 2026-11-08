@@ -288,6 +288,36 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
     assert.equal(await namedCount("loose", "edited"), 0);
   });
 
+  test("an id over 2048 bytes is refused by update and delete before the source is called", async () => {
+    // A text key: the id is a valid key value, refused only for its length.
+    const long = "é".repeat(1025);
+    await fixture.customer.unsafe(`INSERT INTO ${fixture.S}.upsert_base VALUES ($1, 'long')`, [
+      long,
+    ]);
+    let statements = 0;
+    proxy.addRule({
+      action: { kind: "observe" },
+      match: /[\s\S]/u,
+      onFire: () => {
+        statements += 1;
+      },
+    });
+    await assert.rejects(
+      updateRecord(write(), {
+        object: "upserting",
+        recordId: long,
+        values: valuesOf("upserting", { name: "x" }),
+      }),
+      hasCode("BAD_REQUEST", /too long to write to/u),
+    );
+    await assert.rejects(
+      deleteRecords(write(), { object: "upserting", recordIds: [long] }),
+      hasCode("BAD_REQUEST", /too long to write to/u),
+    );
+    assert.equal(statements, 0, "the source was never called");
+    assert.equal(await nameOf("upserting", long), "long");
+  });
+
   test("an upserting view: an existing id is a CONFLICT, the row left as it was", async () => {
     await assert.rejects(
       createRecord(write(), {

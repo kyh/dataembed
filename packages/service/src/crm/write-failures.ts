@@ -1,10 +1,10 @@
 /**
  * The server log line of a record write that failed on our side or a database's: once per write,
  * with its id (the one its error tells the caller), kind, object and cause, and no values
- * (`causeOf`). A write the caller's request got refused (a 4xx: a bad value,
- * a missing record, a conflict) is the caller's to see and isn't logged; a 5xx (a timeout, a
- * database that couldn't be reached or refused, a COMMIT whose outcome couldn't be confirmed, a
- * bug) always is, so an operator can match the error a caller saw to what happened.
+ * (`causeOf`). A write the caller's request got refused (a 4xx: a bad value, a missing record, a
+ * conflict) is the caller's to see and isn't logged; a 5xx (a timeout, a database that couldn't
+ * be reached or refused, a COMMIT whose outcome couldn't be confirmed, a bug) always is, so an
+ * operator can match the error a caller saw to what happened.
  */
 import { ORPCError } from "@orpc/server";
 import { DrizzleQueryError } from "drizzle-orm/errors";

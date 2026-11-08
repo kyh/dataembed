@@ -81,9 +81,9 @@ const where = (
 
 const condition = (
   column: string,
-  operator: Extract<SourceCondition, { kind: "column" }>["operator"],
+  operator: SourceCondition["operator"],
   value: string | string[] = "",
-): SourceCondition => ({ column, kind: "column", operator, value });
+): SourceCondition => ({ column, operator, value });
 
 const one = (
   column: string,

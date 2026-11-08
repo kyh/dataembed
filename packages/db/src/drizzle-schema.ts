@@ -190,7 +190,7 @@ export const attribute = pgTable.withRLS(
     slug: text("slug").notNull(),
     /** The column's type as its source's kind spells it. */
     sourceType: text("source_type").notNull(),
-    /** Core type (`text`, `select`, …) or a plugin type (`<pluginId>/<type>`). */
+    /** A core field type (`text`, `select`, …): field types are core's. */
     type: text("type").notNull(),
     updatedAt: updatedAt(),
   },

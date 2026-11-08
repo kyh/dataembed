@@ -108,12 +108,10 @@ export const createAttributeInput = z.object({
   /** Derived from the label when omitted. */
   slug: slugSchema.optional(),
   /**
-   * Core type or `<pluginId>/<type>`, each a real column of a managed object. A connected
-   * database's objects take no new attributes: no DDL runs against your database.
+   * A core type: each attribute is a real column of a managed object. A connected database's
+   * objects take no new attributes: no DDL runs against your database.
    */
-  type: attributeTypeSchema.describe(
-    "A core type (text, number, select, record_reference, …) or a plugin type <pluginId>/<type>",
-  ),
+  type: attributeTypeSchema.describe("A core type (text, number, select, record_reference, …)"),
 });
 export type CreateAttributeInput = z.infer<typeof createAttributeInput>;
 

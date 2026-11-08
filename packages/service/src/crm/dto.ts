@@ -14,7 +14,7 @@ import type { activity, attribute, crmObject, dataSource, view } from "@repo/db/
 
 import { capabilitiesOf } from "./capabilities";
 
-export type ActivityRow = typeof activity.$inferSelect;
+type ActivityRow = typeof activity.$inferSelect;
 export type AttributeRow = typeof attribute.$inferSelect;
 export type DataSourceRow = typeof dataSource.$inferSelect;
 export type ObjectRow = typeof crmObject.$inferSelect;

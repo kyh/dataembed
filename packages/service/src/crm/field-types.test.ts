@@ -109,11 +109,7 @@ describe("core field types", () => {
     );
   });
 
-  test("references need a column; json and references don't sort; json is import-only", () => {
-    assert.deepEqual(
-      CORE_ATTRIBUTE_TYPES.filter((type) => fieldType(type).columnOnly),
-      ["record_reference"],
-    );
+  test("json and references don't sort; json is import-only", () => {
     assert.deepEqual(
       CORE_ATTRIBUTE_TYPES.filter((type) => !fieldType(type).sortable),
       ["record_reference", "json"],

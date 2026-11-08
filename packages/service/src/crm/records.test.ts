@@ -28,6 +28,7 @@ import {
   relatedRecords,
   searchRecords,
   updateRecord,
+  updateRecords,
 } from "./records";
 import { createRecord, readBackOf } from "../testing/records";
 
@@ -211,6 +212,34 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
     );
     assert.deepEqual(events[0]?.changes, [
       { after: 50, attributeId: company("employees"), before: 42 },
+    ]);
+  });
+
+  test("two updates of one record in one call log one entry, from the first before to the last after", async () => {
+    const { record } = await createRecord(fixture.workspace, {
+      object: "companies",
+      values: companyValues({ name: "Orig" }),
+    });
+    const { records } = await updateRecords(fixture.workspace, {
+      object: "companies",
+      updates: [
+        { recordId: record.id, values: companyValues({ name: "Middle" }) },
+        { recordId: record.id, values: companyValues({ domain: "final.example", name: "Final" }) },
+      ],
+    });
+    assert.equal(records.length, 2);
+    const { events } = await listRecordEvents(fixture.workspace, {
+      limit: 10,
+      object: "companies",
+      recordId: record.id,
+    });
+    assert.deepEqual(
+      events.map((event) => event.kind),
+      ["record_updated", "record_created"],
+    );
+    assert.deepEqual(events[0]?.changes, [
+      { after: "Final", attributeId: company("name"), before: "Orig" },
+      { after: "final.example", attributeId: company("domain"), before: null },
     ]);
   });
 

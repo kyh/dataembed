@@ -46,7 +46,6 @@ export interface ObjectBinding {
 
 export interface SourceCondition {
   column: string;
-  kind: "column";
   operator: FilterOperator;
   value: string | string[];
 }

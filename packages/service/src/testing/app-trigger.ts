@@ -12,8 +12,6 @@ import postgres from "postgres";
 import { getManagedPool } from "../datasource/postgres/pool-cache";
 import { quoteIdent } from "../datasource/postgres/sql";
 
-/** plpgsql that refuses with an error worth retrying (a serialization failure). */
-export const REFUSE = "RAISE EXCEPTION 'refused for the test' USING ERRCODE = '40001';";
 /** plpgsql that refuses with an error no retry fixes. */
 export const REFUSE_FOR_GOOD = "RAISE EXCEPTION 'refused for good' USING ERRCODE = '22P05';";
 
@@ -29,9 +27,9 @@ const LOCK_FAILURES: ReadonlySet<string> = new Set(["40P01", "55P03"]);
 /**
  * Creates or drops a trigger on a table every suite writes to (suites run in parallel), without
  * holding up their writes: a DDL waiting in the table's lock queue makes every later write of it
- * wait too, so it waits at most `DDL_LOCK_WAIT` and tries
- * again once the writes ahead of it are done (or after losing a deadlock). `statements` run in one
- * transaction, so a failure leaves none of them done.
+ * wait too, so it waits at most `DDL_LOCK_WAIT` and tries again once the writes ahead of it are
+ * done (or after losing a deadlock). `statements` run in one transaction, so a failure leaves
+ * none of them done.
  */
 export const alterSharedTable = async (statements: string): Promise<void> => {
   for (;;) {
@@ -56,8 +54,9 @@ type TriggerEvent = "INSERT" | "UPDATE";
 /**
  * Runs `work` while our database runs `body` (plpgsql, which may read the row as `NEW`) before
  * (or, with `timing: "AFTER"`, after) each row inserted into `table` (or, with `on: "UPDATE"`,
- * updated in it) that `when` (SQL on `NEW`) holds for, or each row without one. `when` keeps it to the suite's own rows; a condition that
- * reads another table (which `when` can't) goes in `body`. Most suites want `withAppTrigger`.
+ * updated in it) that `when` (SQL on `NEW`) holds for, or each row without one. `when` keeps it
+ * to the suite's own rows; a condition that reads another table (which `when` can't) goes in
+ * `body`. Most suites want `withAppTrigger`.
  */
 export const withTrigger = async <T>(
   table: "activity" | "attribute" | "object" | "organization" | "view",

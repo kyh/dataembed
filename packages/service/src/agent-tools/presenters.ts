@@ -178,7 +178,7 @@ const passThrough = (path: ProcedurePath): Presenter => {
   );
 };
 
-/** What a value written is based on, as a model reads it: everything the app's popover shows. */
+/** What a value written is based on, as a model reads it. */
 const presentProvenance = ({ actor, evidence, model, reasoning, sources }: Provenance) => {
   const told: JsonObject = {};
   if (actor) {
