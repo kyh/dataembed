@@ -9,12 +9,13 @@ import { db } from "@repo/db/drizzle-client";
 import { rateLimit } from "@repo/db/drizzle-schema-auth";
 
 import type { RateLimit } from "./rate-limit";
-import { takeRateLimit } from "./rate-limit";
+import { takeClientRateLimit, takeRateLimit } from "./rate-limit";
 import { dbSuiteSkip } from "./testing/db-suite";
 
 /**
- * Per-person limits on the Postgres counters: a window from the first counted call, every call
- * counted once even when they race, refusals until the window ends, and one count per person.
+ * Per-person and per-IP limits on the Postgres counters: a window from the first counted call,
+ * every call counted once even when they race, refusals until the window ends, and one count per
+ * person or IP.
  */
 const limit: RateLimit = {
   id: `test-${randomUUID()}`,
@@ -52,5 +53,15 @@ describe("rate limits", { skip: dbSuiteSkip }, () => {
     );
     assert.equal(outcomes.filter((outcome) => outcome.status === "fulfilled").length, 3);
     await takeRateLimit(limit, randomUUID(), now);
+  });
+
+  test("counts a client IP on its own, apart from a person with the same id", async () => {
+    const ip = "203.0.113.7";
+    const now = Date.now();
+    for (let call = 0; call < 3; call += 1) {
+      await takeClientRateLimit(limit, ip, now);
+    }
+    await assert.rejects(takeClientRateLimit(limit, ip, now), tooMany);
+    await takeRateLimit(limit, ip, now);
   });
 });

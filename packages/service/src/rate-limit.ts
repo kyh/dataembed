@@ -1,10 +1,11 @@
 /**
  * Per-person limits on the procedures that send email, create workspaces, mint credentials, build
- * a sample or open a connection to a host the input names, and a per-credential limit on the
- * requests an API key or a connected app makes to `/api/mcp` and `/api/v1`. Counted in Postgres,
- * in the table better-auth keeps its own counters in (`rate_limit`, keyed `<ip>|<path>` there and
- * `person:<id>|<limit>` or `credential:<id>|<limit>` here), so every server instance shares them
- * and a deploy doesn't reset them. Each limit is a fixed window from the first call it counts
+ * a sample or open a connection to a host the input names; a per-credential limit on the requests
+ * an API key or a connected app makes to `/api/mcp` and `/api/v1`, and a higher one per agent
+ * session; and a per-client-IP limit on joining the waitlist, which anyone may. Counted in
+ * Postgres, in the table better-auth keeps its own counters in (`rate_limit`, keyed `<ip>|<path>`
+ * there and `person:<id>|<limit>`, `credential:<id>|<limit>`, `agent-session:<id>|<limit>` or
+ * `ip:<ip>|<limit>` here), so every server instance shares them and a deploy doesn't reset them. Each limit is a fixed window from the first call it counts
  * (`last_request` holds when the window started); calls past the limit are refused with
  * TOO_MANY_REQUESTS until the window ends.
  */
@@ -28,6 +29,16 @@ const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 
 export const RATE_LIMITS = {
+  /**
+   * Requests one agent session's token makes to `/api/mcp`: above `credential`, since a session's
+   * workflow fans out to many agents at once.
+   */
+  agentSession: {
+    id: "agent-session.requests",
+    max: 1200,
+    message: "Too many requests from this agent session. Wait a minute and try again.",
+    windowMs: MINUTE_MS,
+  },
   /** `apiKeys.create`: each is a long-lived credential. */
   apiKeyCreate: {
     id: "api-keys.create",
@@ -72,6 +83,13 @@ export const RATE_LIMITS = {
     message: "Too many sample databases made in the last hour. Try again later.",
     windowMs: HOUR_MS,
   },
+  /** `waitlist.join`, per client IP: anyone may call it, and each row is an email kept. */
+  waitlistJoin: {
+    id: "waitlist.join",
+    max: 5,
+    message: "Too many requests to join the waitlist. Try again later.",
+    windowMs: HOUR_MS,
+  },
   /** `workspace.create`. */
   workspaceCreate: {
     id: "workspace.create",
@@ -102,15 +120,26 @@ const count = async (limit: RateLimit, key: string, now: number) => {
   return counted !== undefined && counted.count <= limit.max;
 };
 
+/** Counts one call under `key` against `limit`; throws TOO_MANY_REQUESTS past the limit. */
+const take = async (limit: RateLimit, key: string, now: number) => {
+  if (!(await count(limit, key, now))) {
+    throw new ORPCError("TOO_MANY_REQUESTS", { message: limit.message });
+  }
+};
+
 /**
  * Counts one call of `personId` against `limit`, and throws TOO_MANY_REQUESTS when it is past
  * the limit.
  */
-export const takeRateLimit = async (limit: RateLimit, personId: string, now = Date.now()) => {
-  if (!(await count(limit, `person:${personId}|${limit.id}`, now))) {
-    throw new ORPCError("TOO_MANY_REQUESTS", { message: limit.message });
-  }
-};
+export const takeRateLimit = (limit: RateLimit, personId: string, now = Date.now()) =>
+  take(limit, `person:${personId}|${limit.id}`, now);
+
+/**
+ * Counts one call from the client at `ip` (as `client-ip.ts` reads it) against `limit`, for
+ * calls nobody signed in makes; throws TOO_MANY_REQUESTS when it is past the limit.
+ */
+export const takeClientRateLimit = (limit: RateLimit, ip: string, now = Date.now()) =>
+  take(limit, `ip:${ip}|${limit.id}`, now);
 
 /** The counter of a credential's requests (`rate_limit.key`). */
 export const credentialLimitKey = (credentialId: string) =>
@@ -123,3 +152,14 @@ export const credentialLimitKey = (credentialId: string) =>
  */
 export const countCredentialRequest = (credentialId: string, now = Date.now()) =>
   count(RATE_LIMITS.credential, credentialLimitKey(credentialId), now);
+
+/**
+ * Counts one request made with agent session `agentSessionId`'s token: whether it is within
+ * `RATE_LIMITS.agentSession`. `/api/mcp` answers 429 with its message when it isn't.
+ */
+export const countAgentSessionRequest = (agentSessionId: string, now = Date.now()) =>
+  count(
+    RATE_LIMITS.agentSession,
+    `agent-session:${agentSessionId}|${RATE_LIMITS.agentSession.id}`,
+    now,
+  );
