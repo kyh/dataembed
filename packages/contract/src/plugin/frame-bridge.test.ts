@@ -1,0 +1,322 @@
+import assert from "node:assert/strict";
+import { on } from "node:events";
+import { describe, mock, test } from "node:test";
+import { runInNewContext } from "node:vm";
+import type { MessagePort } from "node:worker_threads";
+import { MessageChannel } from "node:worker_threads";
+
+import type { JsonObject, JsonValue } from "../crm/value-schema";
+import { accessAt } from "../index";
+import type { FrameApi, FrameCallAccess, FrameMessage, HostMessage } from "./frame-bridge";
+import {
+  FRAME_CONNECT,
+  FRAME_CSP,
+  FRAME_HTML_MAX_BYTES,
+  frameBodySchema,
+  frameCallAllowed,
+  frameDocument,
+  frameMessageSchema,
+  hostMessageSchema,
+} from "./frame-bridge";
+
+const CSP_META = `<meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}">`;
+
+const ACCESS = new Map<string, FrameCallAccess>([
+  ["records.list", { callers: "agents", kind: "read" }],
+  ["records.update", { callers: "agents", kind: "write" }],
+  ["records.delete", { callers: "agents", irreversible: true, kind: "write" }],
+  ["apiKeys.create", { callers: "people", kind: "write" }],
+]);
+const fakeAccessAt = (path: readonly string[]) => ACCESS.get(path.join("."));
+
+const parsedFrame = (message: JsonObject) => frameMessageSchema.safeParse(message);
+const parsedHost = (message: JsonObject) => hostMessageSchema.safeParse(message);
+
+describe("frameDocument", () => {
+  test("the CSP meta comes first, before the bootstrap and any author markup", () => {
+    const html =
+      '<head><meta http-equiv="Content-Security-Policy" content="default-src *"></head><p>Hi</p>';
+    const document = frameDocument(html);
+    assert.ok(document.startsWith(`<!doctype html><html><head>${CSP_META}<script>`));
+    assert.ok(document.indexOf(CSP_META) < document.indexOf(html));
+    assert.ok(document.endsWith(`<body>${html}</body></html>`));
+  });
+
+  test("the policy blocks every fetch but inline script, inline style and data images", () => {
+    assert.deepEqual(FRAME_CSP.split("; "), [
+      "default-src 'none'",
+      "script-src 'unsafe-inline'",
+      "style-src 'unsafe-inline'",
+      "img-src data:",
+      "base-uri 'none'",
+      "form-action 'none'",
+    ]);
+  });
+
+  test("the bootstrap ends only where its script does", () => {
+    const head = frameDocument("").split("</head>")[0] ?? "";
+    assert.equal(head.split("</script>").length, 2);
+  });
+});
+
+describe("frame messages", () => {
+  test("what a frame posts parses back to itself", () => {
+    const messages: JsonObject[] = [
+      { id: 0, input: { object: "people" }, path: "records.list", type: "call" },
+      { height: 240, type: "resize" },
+      { to: { object: "deals", view: "Pipeline" }, type: "navigate" },
+      { to: { object: "deals", recordId: "42" }, type: "navigate" },
+      { object: "people", recordId: "7", type: "openRecord" },
+      { message: "Saved", tone: "success", type: "toast" },
+    ];
+    for (const message of messages) {
+      assert.deepEqual(parsedFrame(message).data, message);
+    }
+    assert.deepEqual(parsedFrame({ message: "Saved", type: "toast" }).data, {
+      message: "Saved",
+      tone: "info",
+      type: "toast",
+    });
+  });
+
+  test("and nothing else does", () => {
+    const refused: JsonObject[] = [
+      { id: 0, path: "records", type: "call" },
+      { id: -1, path: "records.list", type: "call" },
+      { id: 0, path: "records.list", type: "call", workspace: "acme" },
+      { height: -1, type: "resize" },
+      { to: "/settings", type: "navigate" },
+      { message: "", type: "toast" },
+      { type: "eval" },
+    ];
+    for (const message of refused) {
+      assert.equal(parsedFrame(message).success, false, JSON.stringify(message));
+    }
+  });
+
+  test("what the host posts parses back to itself", () => {
+    const messages: JsonObject[] = [
+      { context: { recordId: "7" }, themeTokens: { background: "oklch(1 0 0)" }, type: "context" },
+      { data: { rows: [] }, id: 3, ok: true, type: "result" },
+      { error: { code: "FORBIDDEN", message: "No" }, id: 3, ok: false, type: "result" },
+      { type: "invalidate" },
+    ];
+    for (const message of messages) {
+      assert.deepEqual(parsedHost(message).data, message);
+    }
+    const both = { data: 1, error: { code: "X", message: "" }, id: 0, ok: false, type: "result" };
+    assert.equal(parsedHost(both).success, false);
+    const dashed = { context: {}, themeTokens: { "--bg": "red" }, type: "context" };
+    assert.equal(parsedHost(dashed).success, false);
+  });
+
+  test("a frame body declares each call once, in at most 256 KB of HTML", () => {
+    const body = { calls: ["records.list"], html: "<p>Hi</p>", kind: "frame" };
+    const parses = (overrides: JsonObject) =>
+      frameBodySchema.safeParse({ ...body, ...overrides }).success;
+    assert.equal(parses({}), true);
+    assert.equal(parses({ calls: ["records.list", "records.list"] }), false);
+    assert.equal(parses({ calls: ["records_list"] }), false);
+    const wide = "é".repeat(FRAME_HTML_MAX_BYTES / 2);
+    assert.equal(parses({ html: wide }), true);
+    assert.equal(parses({ html: `${wide}x` }), false);
+  });
+});
+
+describe("frameCallAllowed", () => {
+  const declared = ["records.list", "records.update", "records.delete", "apiKeys.create"];
+
+  test("admits a declared, agent-callable procedure that can be undone, with its kind", () => {
+    assert.deepEqual(frameCallAllowed("records.list", declared, fakeAccessAt), {
+      allowed: true,
+      kind: "read",
+      path: ["records", "list"],
+    });
+    assert.equal(frameCallAllowed("records.update", declared, fakeAccessAt).allowed, true);
+  });
+
+  test("refuses an undeclared, unknown, people-only or irreversible one", () => {
+    const refused: [string, readonly string[]][] = [
+      ["records.update", ["records.list"]],
+      ["records.nope", [...declared, "records.nope"]],
+      ["apiKeys.create", declared],
+      ["records.delete", declared],
+    ];
+    for (const [name, list] of refused) {
+      assert.equal(frameCallAllowed(name, list, fakeAccessAt).allowed, false, name);
+    }
+  });
+
+  test("reads the contract's own declarations", () => {
+    assert.deepEqual(frameCallAllowed("records.list", ["records.list"], accessAt), {
+      allowed: true,
+      kind: "read",
+      path: ["records", "list"],
+    });
+  });
+});
+
+interface Peer {
+  name: string;
+}
+
+interface WindowMessage {
+  data: JsonValue;
+  ports: readonly MessagePort[];
+  source: Peer;
+}
+
+type WindowListener = (message: WindowMessage) => void;
+
+/** The frame's window, as far as the bootstrap reaches it. */
+interface FakeFrame {
+  addEventListener: (type: string, listener: WindowListener) => void;
+  dataembed?: FrameApi;
+  parent: Peer;
+  post: WindowListener;
+  removeEventListener: (type: string, listener: WindowListener) => void;
+}
+
+const fakeFrame = (): FakeFrame => {
+  const listeners = new Set<WindowListener>();
+  return {
+    addEventListener: (_type, listener) => {
+      listeners.add(listener);
+    },
+    parent: { name: "host" },
+    post: (message) => {
+      for (const listener of listeners) {
+        listener(message);
+      }
+    },
+    removeEventListener: (_type, listener) => {
+      listeners.delete(listener);
+    },
+  };
+};
+
+class FakeResizeObserver {
+  readonly #onResize: () => void;
+
+  constructor(onResize: () => void) {
+    this.#onResize = onResize;
+  }
+
+  observe() {
+    this.#onResize();
+  }
+}
+
+/** The host's end of the port: what the frame posted, in order. */
+const hostEnd = (port: MessagePort) => {
+  const posted = on(port, "message");
+  return {
+    next: async (): Promise<FrameMessage> => {
+      const { value } = await posted.next();
+      return frameMessageSchema.parse(value?.[0]);
+    },
+    post: (message: HostMessage) => port.postMessage(message),
+  };
+};
+
+describe("the bootstrap", () => {
+  test(
+    "queues until the host's port arrives, then speaks the protocol",
+    {
+      timeout: 5000,
+    },
+    async () => {
+      const frame = fakeFrame();
+      const tokens = new Map<string, string>();
+      const documentElement = {
+        getBoundingClientRect: () => ({ height: 120.2 }),
+        style: { setProperty: (name: string, value: string) => tokens.set(name, value) },
+      };
+      const script = /<script>(?<code>[\s\S]*)<\/script>/u.exec(frameDocument(""))?.groups?.code;
+      runInNewContext(script ?? "", {
+        ResizeObserver: FakeResizeObserver,
+        console,
+        document: { documentElement },
+        window: frame,
+      });
+      const api = frame.dataembed;
+      assert.ok(api);
+      assert.equal(api.context, null);
+      const listed = api.call("records.list", { object: "people" });
+
+      const decoy = new MessageChannel();
+      frame.post({
+        data: { type: FRAME_CONNECT },
+        ports: [decoy.port2],
+        source: { name: "other" },
+      });
+      decoy.port1.close();
+      const { port1, port2 } = new MessageChannel();
+      frame.post({ data: { type: FRAME_CONNECT }, ports: [port2], source: frame.parent });
+      const host = hostEnd(port1);
+
+      try {
+        assert.deepEqual(await host.next(), { height: 121, type: "resize" });
+        assert.deepEqual(await host.next(), {
+          id: 0,
+          input: { object: "people" },
+          path: "records.list",
+          type: "call",
+        });
+        host.post({ data: { rows: [] }, id: 0, ok: true, type: "result" });
+        assert.deepEqual(await listed, { rows: [] });
+
+        const refused = api.call("records.delete", {});
+        const refusedCall = await host.next();
+        assert.equal(refusedCall.type, "call");
+        host.post({
+          error: { code: "FORBIDDEN", message: "No" },
+          id: 1,
+          ok: false,
+          type: "result",
+        });
+        await assert.rejects(refused, { code: "FORBIDDEN", message: "No" });
+
+        const contexts = mock.fn();
+        const invalidations = mock.fn();
+        api.on("context", contexts);
+        api.on("invalidate", invalidations);
+        const context = { recordId: "7" };
+        host.post({ context, themeTokens: { background: "#fff" }, type: "context" });
+        host.post({ type: "invalidate" });
+        // A port delivers in order: once this call answers, the messages posted before it were handled.
+        const settled = api.call("records.list");
+        await host.next();
+        host.post({ id: 2, ok: true, type: "result" });
+        assert.equal(await settled, undefined);
+        // Spread: a call from the frame's realm hands its arguments in that realm's array.
+        assert.deepEqual(
+          contexts.mock.calls.map((call) => [...call.arguments]),
+          [[context]],
+        );
+        assert.deepEqual(
+          invalidations.mock.calls.map((call) => [...call.arguments]),
+          [[null]],
+        );
+        assert.deepEqual(api.context, context);
+        assert.equal(tokens.get("--background"), "#fff");
+
+        api.navigate({ object: "deals", recordId: "42" });
+        api.openRecord("people", "7");
+        api.toast("Saved");
+        assert.deepEqual(await host.next(), {
+          to: { object: "deals", recordId: "42" },
+          type: "navigate",
+        });
+        assert.deepEqual(await host.next(), {
+          object: "people",
+          recordId: "7",
+          type: "openRecord",
+        });
+        assert.deepEqual(await host.next(), { message: "Saved", tone: "info", type: "toast" });
+      } finally {
+        port1.close();
+      }
+    },
+  );
+});
