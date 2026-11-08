@@ -17,6 +17,7 @@ import type {
 
 import { validationError } from "../errors";
 import type { SourceHandle } from "../handle";
+import { runSchemaStatements } from "./ddl";
 import { operationsOf } from "./operation";
 import type { ExternalConnection, ExternalPoolOptions } from "./pool-cache";
 import { evictExternalPool, getExternalPool, withSideConnection } from "./pool-cache";
@@ -49,6 +50,7 @@ export const createExternalSource = (
     { accessMode: connection.accessMode, statementTimeoutMs: connection.statementTimeoutMs },
   );
   return {
+    applySchema: (statements) => runSchemaStatements(operations, statements),
     reader: createPostgresReader(operations),
     sql: async (text, sqlOptions) => {
       assertSingleReadStatement(text);

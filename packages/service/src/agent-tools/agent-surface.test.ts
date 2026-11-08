@@ -18,6 +18,7 @@ import type { Scope } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { DEFAULT_KEY_SCOPE, getAccess, SCOPES } from "@repo/contract/access";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
+import { ACCESS_MODES } from "@repo/contract/data-source/data-source-schema";
 import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { walkProcedureContractsSync } from "@orpc/server";
 import { z } from "zod";
@@ -95,9 +96,11 @@ const NAMESPACES = [
     ...RETIRED_NAMESPACES,
   ]),
 ];
+/** Values that read like a tool name but aren't one: a data source's access mode. */
+const NOT_TOOLS: ReadonlySet<string> = new Set(ACCESS_MODES);
 const mentionedTools = (text: string) => {
   const pattern = new RegExp(`\\b(?:${NAMESPACES.join("|")})_[a-z_]+\\b`, "gu");
-  return [...new Set(text.match(pattern))];
+  return [...new Set(text.match(pattern))].filter((word) => !NOT_TOOLS.has(word));
 };
 
 const repoFile = (path: string) => new URL(`../../../../${path}`, import.meta.url);
@@ -170,7 +173,7 @@ describe("the agent surface", () => {
       assert.ok(excluded.has(path), path);
     }
     assert.equal(excluded.size, 5);
-    assert.equal(AGENT_TOOLS.length, 60);
+    assert.equal(AGENT_TOOLS.length, 62);
     for (const operation of excludedOperations()) {
       assert.equal(operation.access.callers, "people", operation.path.join("."));
     }
@@ -351,9 +354,9 @@ describe("the agent surface", () => {
 
   test("tool lists stay within their token budgets", () => {
     const everything = agentToolsFor(caller("owner", "admin"));
-    assert.ok(tokensOf(everything) <= 23_000, `every tool: ${tokensOf(everything)} tokens`);
+    assert.ok(tokensOf(everything) <= 24_000, `every tool: ${tokensOf(everything)} tokens`);
     const defaults = agentToolsFor(caller("owner", DEFAULT_KEY_SCOPE));
-    assert.equal(defaults.length, 33);
+    assert.equal(defaults.length, 34);
     assert.ok(tokensOf(defaults) <= 15_500, `default key: ${tokensOf(defaults)} tokens`);
   });
 
@@ -369,7 +372,7 @@ describe("the agent surface", () => {
     assert.ok(owner.has("workspace_delete"));
     assert.equal(owner.size, AGENT_TOOLS.length);
     assert.equal(admin.size, AGENT_TOOLS.length - 1);
-    assert.equal(member.size, 33);
+    assert.equal(member.size, 34);
     assert.ok(member.has("connected_apps_list") && member.has("connected_apps_revoke"));
     // A member's key holding admin lists no more than their ceiling, write, reaches.
     assert.deepEqual(member, toolNames("member", "write"));

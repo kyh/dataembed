@@ -41,8 +41,8 @@ const IRREVERSIBLE_NAMESPACES = new Set(["apiKeys", "connectedApps", "workspace"
 /** Deletes the activity log undoes: a view is config, so deleting one is destructive yet undone. */
 const UNDONE_DELETES = new Set(["views.delete"]);
 
-/** Schema changes: a new table or column in the database (none is a procedure yet). */
-const SCHEMA_CHANGES = new Set<string>();
+/** Schema changes: a new table or column in the database. */
+const SCHEMA_CHANGES = new Set(["schema.apply"]);
 
 /**
  * README "Undo first, approve what can't be undone": deletes, schema changes, credentials, team
