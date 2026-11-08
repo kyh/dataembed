@@ -106,7 +106,6 @@ export const applySamplePresets = async (source: DataSourceRow, sample: Register
             createdBy: null,
             object,
             organizationId: source.organizationId,
-            ownerUserId: null,
           },
           {
             config: view.config && viewSharedConfigSchema.parse(view.config),

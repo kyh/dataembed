@@ -8,19 +8,12 @@ import {
   multiSelectWithRemovedOption,
   partTypedDate,
   relatedInViewersZone,
-  saveOutlivesPage,
 } from "./fields";
 import type { Check } from "./harness";
-import {
-  cancelledConflict,
-  conflict,
-  editModeAcrossPages,
-  homeAndSidebar,
-  recordPage,
-} from "./layouts";
+import { editModeAcrossPages, homeAndSidebar, recordPage } from "./layouts";
 import { openBoardTakesChanges, openViewTakesChanges } from "./open-pages";
 import { pluginsPage, workspaceInstructions } from "./plugins";
-import { board, groupByAndPlugin, personalViewsAndOrder } from "./views";
+import { board, groupByAndPlugin, newViewAndOrder } from "./views";
 import { consoleIconsHydration, mobile } from "./whole-app";
 
 export const CHECKS: readonly Check[] = [
@@ -29,13 +22,11 @@ export const CHECKS: readonly Check[] = [
   commandMenu,
   board,
   groupByAndPlugin,
-  personalViewsAndOrder,
+  newViewAndOrder,
   fieldEditor,
   recordPage,
   homeAndSidebar,
-  conflict,
   editModeAcrossPages,
-  cancelledConflict,
   copilotTurnedOff,
   dataSources,
   openViewTakesChanges,
@@ -44,7 +35,6 @@ export const CHECKS: readonly Check[] = [
   multiSelectWithRemovedOption,
   relatedInViewersZone,
   exactNumbers,
-  saveOutlivesPage,
   mobile,
   consoleIconsHydration,
 ];

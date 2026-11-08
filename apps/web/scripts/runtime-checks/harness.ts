@@ -6,16 +6,7 @@ import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 
 import { alterSample } from "@repo/service/testing/sample-schema";
-import { chromium } from "playwright";
-import type {
-  Browser,
-  BrowserContext,
-  ConsoleMessage,
-  Locator,
-  Page,
-  Request,
-  Route,
-} from "playwright";
+import type { Browser, BrowserContext, ConsoleMessage, Locator, Page, Request } from "playwright";
 import { z } from "zod";
 
 import type { ViewerPlace } from "../mcp-e2e/browser";
@@ -206,56 +197,6 @@ export const reload = async (page: Page) => {
   await page.reload();
   await settled(page);
 };
-
-/**
- * Keeps the page's next call of `procedure` in the browser: `held` gives its route once it was
- * made, and it leaves when the route goes on, as on a network that hasn't sent it yet.
- */
-export const holdCall = async (page: Page, procedure: string) => {
-  const { promise: held, resolve } = Promise.withResolvers<Route>();
-  await page.route(`**/api/orpc/${procedure}`, resolve, { times: 1 });
-  return { held };
-};
-
-/**
- * Lets the page's next call of `procedure` reach the server and keeps the answer in the browser:
- * `held` gives what delivers it, once the server has answered.
- */
-export const holdAnswer = async (page: Page, procedure: string) => {
-  const { promise: held, resolve } = Promise.withResolvers<() => Promise<void>>();
-  await page.route(
-    `**/api/orpc/${procedure}`,
-    async (route) => {
-      const response = await route.fetch();
-      resolve(() => route.fulfill({ response }));
-    },
-    { times: 1 },
-  );
-  return { held };
-};
-
-/**
- * Chromium as a person runs it: Playwright's own launch turns the back/forward cache off, and a page
- * left for that cache stays alive, its calls with it.
- */
-export const launchWithPageCache = () =>
-  chromium.launch({
-    args: ["--enable-features=BackForwardCache"],
-    channel: "chromium",
-    ignoreDefaultArgs: ["--disable-back-forward-cache"],
-  });
-
-/** Has the page report it was hidden and came back, as a tab looked away from does. */
-export const hideAndReturn = (page: Page) =>
-  page.evaluate(() => {
-    for (const visibilityState of ["hidden", "visible"]) {
-      Object.defineProperty(document, "visibilityState", {
-        configurable: true,
-        value: visibilityState,
-      });
-      document.dispatchEvent(new Event("visibilitychange"));
-    }
-  });
 
 /** Waits for the locator's first match to show. */
 export const shown = (locator: Locator) => locator.first().waitFor();

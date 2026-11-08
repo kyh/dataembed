@@ -177,9 +177,6 @@ export const describeAttribute = (
 /** A view as agents name it: its type, and only the flags that hold. */
 const describeView = (view: View): DescribedView => {
   const described: DescribedView = { id: view.id, name: view.name, type: view.type };
-  if (view.personal) {
-    described.personal = true;
-  }
   if (view.typeState !== "available") {
     described.typeState = view.typeState;
   }

@@ -9,7 +9,13 @@ import { z } from "zod";
 
 import type { JsonValue } from "../crm/value-schema";
 import { jsonValueSchema } from "../crm/value-schema";
-import type { Audience } from "../layout/layout-schema";
+
+/** Whom a layer is for: every member, or only the person viewing (Just me). */
+export const AUDIENCES = ["everyone", "me"] as const;
+export const audienceSchema = z.enum(AUDIENCES);
+export type Audience = z.infer<typeof audienceSchema>;
+/** Where a setting comes from: the surface's defaults, or a layer. */
+export type LayerSource = "default" | Audience;
 
 /** What a layer configures: one view, or one page's layout. */
 export const LAYER_TARGET_KINDS = ["view", "shell", "home", "record"] as const;
@@ -27,7 +33,7 @@ export type LayerTarget = z.infer<typeof layerTargetSchema>;
 export const MAX_LAYER_PATHS = 600;
 
 /** A field path: a name (`sorts`), or a name and the key it is kept by (`column:<attributeId>`). */
-const layerPathSchema = z
+export const layerPathSchema = z
   .string()
   .max(200)
   .regex(/^[a-z][A-Za-z]*(?::\S+)?$/u, "Expected a name, or <name>:<key>");

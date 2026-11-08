@@ -1,47 +1,33 @@
 /**
  * Page layouts: reading one (the surface's declared panels, their states here, and its two
- * layers resolved by the contract's `resolveLayout`), changing a layer with ops, its history and
- * restoring an earlier version. Every save is a new revision of its layer, written only over the
- * revision the caller read; the last `LAYOUT_HISTORY_KEPT` are kept.
+ * layers resolved by the contract's `resolveLayout`), changing the acted-for person's own layer
+ * with ops, and saving changes for everyone. Layers are stored as fields (`./layers`), read as
+ * documents (`layoutDocOf`).
  */
-import { isDeepStrictEqual } from "node:util";
-
 import { resolveAttributeRefs, sanitizeAttributeRefs } from "@repo/contract/crm/attribute-ref";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
-import { LAYOUT_CHANGED_REASON } from "@repo/contract/error-data";
+import type { Audience, LayerFields, Layers, LayerTarget } from "@repo/contract/layer/layer-schema";
+import { liveMine, promote, valuesOf, withEveryone, withMine } from "@repo/contract/layer/layers";
 import { applyLayoutOps } from "@repo/contract/layout/apply-layout-ops";
+import { layoutDocOf, layoutFieldsOf, promotablePaths } from "@repo/contract/layout/layout-layer";
 import type {
-  Audience,
   ContributionState,
   Layout,
-  LayoutChange,
   LayoutContributionInfo,
   LayoutDoc,
-  LayoutHistoryInput,
   LayoutOp,
-  LayoutRevision,
   LayoutTarget,
-  RestoreLayoutInput,
+  SaveLayoutForEveryoneInput,
   UpdateLayoutInput,
 } from "@repo/contract/layout/layout-schema";
-import {
-  EMPTY_LAYOUT_DOC,
-  isCustomized,
-  LAYOUT_HISTORY_KEPT,
-  layoutChangeSchema,
-  layoutDocSchema,
-} from "@repo/contract/layout/layout-schema";
+import { isCustomized } from "@repo/contract/layout/layout-schema";
 import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
 import { resolveLayout, UNPLACED_ORDER } from "@repo/contract/layout/resolve-layout";
 import type { LayoutSurface } from "@repo/contract/plugin/slots";
 import { slotsOf } from "@repo/contract/plugin/slots";
 import type { WhenFacts } from "@repo/contract/plugin/when";
 import { whenFactsOf, whenHolds } from "@repo/contract/plugin/when";
-import { and, desc, eq, isNull, lte, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { layout, layoutRevision } from "@repo/db/drizzle-schema";
-import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 
 import { enabledPluginIds } from "../plugins/installation-store";
@@ -50,13 +36,10 @@ import { registryOf } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { actingPersonId } from "../workspace/workspace-context";
 import { attributeRefRefusal } from "./attribute-refs";
-import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, ObjectRow } from "./dto";
-import { badRequest, notFound } from "./errors";
+import { badRequest } from "./errors";
+import { readLayers, writeLayers } from "./layers";
 import { loadAttributeRows, requireObjectRow } from "./metadata";
-
-type LayoutRow = typeof layout.$inferSelect;
-type LayoutRevisionRow = typeof layoutRevision.$inferSelect;
 
 interface LayoutOptions {
   /** The plugins whose panels make the layouts (tests pass their own); default the app's. */
@@ -90,14 +73,6 @@ const panelOptionsParser =
     // Options schemas convert to JSON Schema (the registry checks it), so their output is JSON.
     return { ok: true, options: jsonObjectSchema.parse(parsed.data) };
   };
-
-/** The CONFLICT of a write over a revision that is no longer the layer's. */
-const layoutChanged = () =>
-  new ORPCError("CONFLICT", {
-    data: { reason: LAYOUT_CHANGED_REASON },
-    message:
-      "This layout changed since it was read: read it again with layouts_get and apply the change to it.",
-  });
 
 /**
  * The surface and, for a record page, its object (by id or slug) and attributes. A record page
@@ -171,59 +146,31 @@ const contributionsOf = async (
   });
 };
 
-/** The rows of a target's layers the caller may read: everyone's, and their own. */
-const layerRows = (executor: DbExecutor, workspace: WorkspaceContext, target: Target) =>
-  executor
-    .select()
-    .from(layout)
-    .where(
-      and(
-        eq(layout.organizationId, workspace.organizationId),
-        eq(layout.surface, target.surface),
-        target.object === null ? isNull(layout.objectId) : eq(layout.objectId, target.object.id),
-        workspace.userId === null
-          ? isNull(layout.userId)
-          : or(isNull(layout.userId), eq(layout.userId, workspace.userId)),
-      ),
-    );
-
-/** Stored documents that failed to parse, already logged (once per process). */
-const unreadable = new Set<string>();
-
-/** A layer's document as stored, or empty when it no longer parses (logged once). */
-const docOf = (row: LayoutRow | undefined): LayoutDoc => {
-  if (!row) {
-    return EMPTY_LAYOUT_DOC;
+/** A target as layers store it. */
+const layerTargetOf = ({ object, surface }: Target): LayerTarget => {
+  if (object !== null) {
+    return { kind: "record", objectId: object.id };
   }
-  const parsed = layoutDocSchema.safeParse(row.doc);
-  if (parsed.success) {
-    return parsed.data;
+  if (surface === "record") {
+    throw new Error("A record page's target names its object.");
   }
-  if (!unreadable.has(row.id)) {
-    unreadable.add(row.id);
-    console.warn(`[layouts] unreadable layout ${row.id}`, z.prettifyError(parsed.error));
-  }
-  return EMPTY_LAYOUT_DOC;
+  return { kind: surface };
 };
 
-interface StoredLayers {
-  docs: Record<Audience, LayoutDoc>;
-  rows: Record<Audience, LayoutRow | undefined>;
-}
-
-const storedLayers = (rows: readonly LayoutRow[]): StoredLayers => {
-  const everyone = rows.find((row) => row.userId === null);
-  const me = rows.find((row) => row.userId !== null);
-  return { docs: { everyone: docOf(everyone), me: docOf(me) }, rows: { everyone, me } };
-};
+/** Each layer's document: everyone's, and the viewer's own changes still in force. */
+const docsOf = (layers: Layers): Record<Audience, LayoutDoc> => ({
+  everyone: layoutDocOf(valuesOf(layers.everyone)),
+  me: layoutDocOf(valuesOf(liveMine(layers))),
+});
 
 /** The layout as clients see it: an explicit projection, like `crm/dto.ts`'s. */
 const toLayout = (
   target: Target,
   contributions: LayoutContributionInfo[],
-  { docs, rows }: StoredLayers,
+  layers: Layers,
   parseOptions: OptionsParser,
 ): Layout => {
+  const docs = docsOf(layers);
   const resolved = resolveLayout({
     contributions,
     layers: docs,
@@ -233,7 +180,6 @@ const toLayout = (
   const layer = (audience: Audience) => ({
     customized: isCustomized(docs[audience]),
     doc: docs[audience],
-    revision: rows[audience]?.revision ?? 0,
   });
   return {
     contributions,
@@ -253,19 +199,6 @@ const toLayout = (
   };
 };
 
-const toLayoutRevision = (row: LayoutRevisionRow): LayoutRevision | null => {
-  const change = layoutChangeSchema.safeParse(row.change);
-  if (!change.success) {
-    return null;
-  }
-  return {
-    actor: { name: row.actor.name, type: row.actor.type },
-    change: change.data,
-    createdAt: row.createdAt.toISOString(),
-    revision: row.revision,
-  };
-};
-
 /** What reading or changing a target needs: the target, its contributions, and its parser. */
 const openTarget = async (
   workspace: WorkspaceContext,
@@ -282,6 +215,8 @@ const openTarget = async (
   };
 };
 
+type OpenTarget = Awaited<ReturnType<typeof openTarget>>;
+
 /** A page's layout: its declared sections, both layers the caller reads, resolved. */
 export const getLayout = async (
   workspace: WorkspaceContext,
@@ -289,13 +224,9 @@ export const getLayout = async (
   options: LayoutOptions = {},
 ): Promise<{ layout: Layout }> => {
   const { contributions, parseOptions, target } = await openTarget(workspace, input, options);
-  const rows = await layerRows(db, workspace, target);
-  return { layout: toLayout(target, contributions, storedLayers(rows), parseOptions) };
+  const layers = await readLayers(db, workspace, layerTargetOf(target));
+  return { layout: toLayout(target, contributions, layers, parseOptions) };
 };
-
-/** The person a layer is for: null for everyone's; the acted-for person's own (FORBIDDEN for none). */
-const layerUserId = (workspace: WorkspaceContext, audience: Audience) =>
-  audience === "everyone" ? null : actingPersonId(workspace);
 
 /**
  * `configure` ops with the attributes their options name (by id, slug or label) given by id, as
@@ -323,174 +254,89 @@ const withAttributeIds = (
     return { ...op, options: resolved.options };
   });
 
-interface LayerWrite {
-  audience: Audience;
-  change: LayoutChange;
-  /** The new document, from the layers as stored (it throws a BAD_REQUEST to refuse). */
-  docAfter: (stored: StoredLayers) => LayoutDoc;
-  revision: number;
-}
-
 /**
- * Writes a layer in one transaction: over the revision the caller read (else CONFLICT), nothing
- * when the document doesn't change, else the next revision with its history row, pruning the
- * versions past the last `LAYOUT_HISTORY_KEPT`.
+ * `layer`'s fields after `ops`, applied to its document over the layers below: BAD_REQUEST naming
+ * an op that can't apply. As a change, so a path it leaves alone keeps what it holds.
  */
-const writeLayer = async (
-  workspace: WorkspaceContext,
-  target: Target,
-  { audience, change, docAfter, revision }: LayerWrite,
+const opsChange = (
+  { contributions, parseOptions, target }: OpenTarget,
+  layers: Layers,
+  audience: Audience,
+  ops: readonly LayoutOp[],
 ) => {
-  const userId = layerUserId(workspace, audience);
-  await db.transaction(async (tx) => {
-    const stored = storedLayers(await layerRows(tx, workspace, target));
-    const row = stored.rows[audience];
-    if ((row?.revision ?? 0) !== revision) {
-      throw layoutChanged();
-    }
-    const doc = docAfter(stored);
-    if (isDeepStrictEqual(doc, stored.docs[audience])) {
-      return;
-    }
-    const nextRevision = revision + 1;
-    const [written] = row
-      ? await tx
-          .update(layout)
-          .set({ doc, revision: nextRevision })
-          .where(and(eq(layout.id, row.id), eq(layout.revision, revision)))
-          .returning({ id: layout.id })
-      : await tx
-          .insert(layout)
-          .values({
-            doc,
-            objectId: target.object?.id ?? null,
-            organizationId: workspace.organizationId,
-            revision: nextRevision,
-            surface: target.surface,
-            userId,
-          })
-          .onConflictDoNothing()
-          .returning({ id: layout.id });
-    if (!written) {
-      throw layoutChanged();
-    }
-    await tx.insert(layoutRevision).values({
-      actor: workspace.actor,
-      change,
-      doc,
-      layoutId: written.id,
-      organizationId: workspace.organizationId,
-      revision: nextRevision,
-    });
-    await tx
-      .delete(layoutRevision)
-      .where(
-        and(
-          eq(layoutRevision.layoutId, written.id),
-          lte(layoutRevision.revision, nextRevision - LAYOUT_HISTORY_KEPT),
-        ),
-      );
+  const docs = docsOf(layers);
+  const applied = applyLayoutOps({
+    audience,
+    contributions,
+    layers: docs,
+    ops,
+    parseOptions,
+    surface: target.surface,
   });
+  if (!applied.ok) {
+    throw badRequest(applied.message);
+  }
+  const before = layoutFieldsOf(docs[audience]);
+  const after = layoutFieldsOf(applied.doc);
+  return {
+    reset: Object.keys(before).filter((path) => !Object.hasOwn(after, path)),
+    set: after,
+  };
 };
 
 /**
- * Applies ops to one layer (`everyone`, or the acted-for person's `me`) over the revision the
- * caller read. Attribute references in `configure` options are stored by id. An op that can't
- * apply is BAD_REQUEST naming it; a result equal to the stored document writes nothing.
+ * Applies ops to the acted-for person's own layer (FORBIDDEN for nobody). Attribute references
+ * in `configure` options are stored by id. An op that can't apply is BAD_REQUEST naming it.
  */
 export const updateLayout = async (
   workspace: WorkspaceContext,
   input: UpdateLayoutInput,
   options: LayoutOptions = {},
 ): Promise<{ layout: Layout }> => {
-  layerUserId(workspace, input.audience);
-  const { contributions, parseOptions, registry, target } = await openTarget(
+  actingPersonId(workspace);
+  const opened = await openTarget(workspace, input, options);
+  const ops = withAttributeIds(input.ops, opened.target, opened.registry);
+  const { after } = await writeLayers(
     workspace,
-    input,
-    options,
+    layerTargetOf(opened.target),
+    ["me"],
+    (layers) => ({ ...layers, me: withMine(layers, opsChange(opened, layers, "me", ops)) }),
   );
-  const ops = withAttributeIds(input.ops, target, registry);
-  await writeLayer(workspace, target, {
-    audience: input.audience,
-    change: { kind: "update", ops },
-    docAfter: ({ docs }) => {
-      const applied = applyLayoutOps({
-        audience: input.audience,
-        contributions,
-        layers: docs,
-        ops,
-        parseOptions,
-        surface: target.surface,
-      });
-      if (!applied.ok) {
-        throw badRequest(applied.message);
-      }
-      return applied.doc;
-    },
-    revision: input.revision,
-  });
-  return await getLayout(workspace, input, options);
+  return {
+    layout: toLayout(opened.target, opened.contributions, after, opened.parseOptions),
+  };
 };
 
-/** The layer's row (null when it was never saved), for its history. */
-const layerRow = async (workspace: WorkspaceContext, target: Target, audience: Audience) =>
-  storedLayers(await layerRows(db, workspace, target)).rows[audience] ?? null;
-
-/** A layer's saved versions, newest first. */
-export const listLayoutHistory = async (
-  workspace: WorkspaceContext,
-  input: LayoutHistoryInput,
-): Promise<{ revisions: LayoutRevision[] }> => {
-  layerUserId(workspace, input.audience);
-  const target = await targetOf(workspace, input);
-  const row = await layerRow(workspace, target, input.audience);
-  if (!row) {
-    return { revisions: [] };
-  }
-  const rows = await db
-    .select()
-    .from(layoutRevision)
-    .where(
-      and(
-        eq(layoutRevision.organizationId, workspace.organizationId),
-        eq(layoutRevision.layoutId, row.id),
-      ),
-    )
-    .orderBy(desc(layoutRevision.revision))
-    .limit(LAYOUT_HISTORY_KEPT);
-  return { revisions: rows.flatMap((revision) => toLayoutRevision(revision) ?? []) };
-};
+/** The paths of `me` that "Save for everyone" of `promoted` moves. */
+const promotedPaths = (layers: Layers, promoted: true | readonly string[]) =>
+  promoted === true ? undefined : promotablePaths(liveMine(layers), promoted);
 
 /**
- * Makes version `to` of a layer current again, as a new revision over the one the caller read.
- * A version past the kept history is NOT_FOUND.
+ * Saves a page's layout for everyone: the acted-for person's own changes (all, or those of the
+ * sections named) become everyone's, then `ops` apply to everyone's layer.
  */
-export const restoreLayout = async (
+export const saveLayoutForEveryone = async (
   workspace: WorkspaceContext,
-  input: RestoreLayoutInput,
+  input: SaveLayoutForEveryoneInput,
   options: LayoutOptions = {},
 ): Promise<{ layout: Layout }> => {
-  layerUserId(workspace, input.audience);
-  const target = await targetOf(workspace, input);
-  const row = await layerRow(workspace, target, input.audience);
-  const [version] = row
-    ? await db
-        .select({ doc: layoutRevision.doc })
-        .from(layoutRevision)
-        .where(and(eq(layoutRevision.layoutId, row.id), eq(layoutRevision.revision, input.to)))
-    : [];
-  if (!version) {
-    throw notFound(
-      `Version ${input.to} of this layout isn't kept (the last ${LAYOUT_HISTORY_KEPT} are).`,
+  const opened = await openTarget(workspace, input, options);
+  const ops = withAttributeIds(input.ops ?? [], opened.target, opened.registry);
+  const writes: Audience[] =
+    input.promote === undefined || workspace.userId === null ? ["everyone"] : ["everyone", "me"];
+  const { after } = await writeLayers(workspace, layerTargetOf(opened.target), writes, (layers) => {
+    const promoted =
+      input.promote === undefined ? layers : promote(layers, promotedPaths(layers, input.promote));
+    if (ops.length === 0) {
+      return promoted;
+    }
+    const everyone: LayerFields = withEveryone(
+      promoted.everyone,
+      opsChange(opened, promoted, "everyone", ops),
     );
-  }
-  const doc: JsonObject | LayoutDoc = version.doc;
-  const restored = layoutDocSchema.safeParse(doc);
-  await writeLayer(workspace, target, {
-    audience: input.audience,
-    change: { from: input.to, kind: "restore" },
-    docAfter: () => (restored.success ? restored.data : EMPTY_LAYOUT_DOC),
-    revision: input.revision,
+    return { everyone, me: promoted.me };
   });
-  return await getLayout(workspace, input, options);
+  return {
+    layout: toLayout(opened.target, opened.contributions, after, opened.parseOptions),
+  };
 };

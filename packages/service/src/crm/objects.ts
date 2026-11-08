@@ -73,7 +73,7 @@ export const listObjects = async (workspace: WorkspaceContext) => {
   };
 };
 
-/** An object (by id or slug) with its attributes and the views the caller sees, in order. */
+/** An object (by id or slug) with its attributes and its views as the caller sees them, in order. */
 export const getObject = async (
   workspace: WorkspaceContext,
   ref: string,
@@ -82,13 +82,13 @@ export const getObject = async (
   // Its views' rows need only its id: they are read with its attributes and data source.
   const [{ attributes, dataSource: source }, viewRows] = await Promise.all([
     loadSchemaOf(db, object),
-    loadViewRows(db, workspace, [object.id]),
+    loadViewRows(db, workspace.organizationId, [object.id]),
   ]);
   const projected = toCrmObject(object, source);
   return {
     attributes: attributes.map((row) => toAttribute(row, projected)),
     object: projected,
-    views: await toViews(workspace.organizationId, viewRows, attributes),
+    views: await toViews(db, workspace, viewRows, attributes),
   };
 };
 

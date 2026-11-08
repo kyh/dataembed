@@ -1,28 +1,31 @@
 /**
- * Saved views. A view has a type (the table, or a plugin's view type such as `kanban/board`) and a
- * config stored whole as jsonb: the parts every type shares, its attributes by id (an input may
- * name them by id, slug or label), and each type's own options under `options[type]`, so a view
- * switched to another type and back gets its options again. Configs are sanitized against the
- * object's attributes on every read and write (`sanitizeViewConfig`): references to deleted
- * attributes are dropped, filters keep only conditions the attribute's current type takes, sorts
- * keep only column-stored attributes, and a type's options lose what names a field gone or
- * retyped. An update's shared config is a patch merged into the stored one; its options merge into
- * the stored options of its type.
+ * Saved views. A view's row holds its name and place among its object's views; its type (the
+ * table, or a plugin's view type such as `kanban/board`) and config are layered (`./layers`,
+ * `@repo/contract/crm/view-layer`): everyone's, then each person's own (Just me). Configs name
+ * attributes by id (an input may name them by id, slug or label) and keep each type's options
+ * under `options[type]`, so a view switched to another type and back gets its options again.
+ * Configs are sanitized against the object's attributes on every read and write
+ * (`sanitizeViewConfig`): references to deleted attributes are dropped, filters keep only
+ * conditions the attribute's current type takes, sorts keep only column-stored attributes, and a
+ * type's options lose what names a field gone or retyped. An update's shared config is a patch
+ * merged into the view as it resolves; its options merge into the options of its type.
  *
- * A view is shared (everyone in the workspace sees it) or personal (only its owner does): every
- * read is filtered to what the caller sees, so another member's personal view is not found. An
- * object always keeps one shared view.
+ * Every member sees every view; making, renaming, reordering and deleting one, and changing it for
+ * everyone, are owners' and admins'. An object always keeps one view.
  *
  * A view's type may be one this build doesn't know, or whose plugin is off: it still reads (with
  * `typeState` saying so, and the app shows it as a table) and can still be renamed, but views of
  * it can't be made or switched to.
  */
+import { resolveAttributeRefs } from "@repo/contract/crm/attribute-ref";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
-import { resolveAttributeRefs } from "@repo/contract/crm/attribute-ref";
+import type { LayeredView } from "@repo/contract/crm/view-layer";
+import { columnPath, optionsPath, viewFieldsOf, viewOf } from "@repo/contract/crm/view-layer";
 import type {
   CreateViewInput,
   ReorderViewsInput,
+  SaveViewForEveryoneInput,
   UpdateViewInput,
   View,
   ViewConfig,
@@ -32,20 +35,33 @@ import type {
 } from "@repo/contract/crm/view-schema";
 import {
   emptyViewConfig,
-  isOlderTurn,
   sanitizeViewConfig,
-  TABLE_VIEW_TYPE,
-  viewConfigSchema,
   viewSharedConfigSchema,
 } from "@repo/contract/crm/view-schema";
-import { and, asc, eq, inArray, isNull, max, or, sql } from "@repo/db";
+import type {
+  Audience,
+  LayerFields,
+  Layers,
+  LayerTarget,
+  LayerValues,
+} from "@repo/contract/layer/layer-schema";
+import {
+  keyOf,
+  liveMine,
+  promote,
+  resolveFields,
+  withEveryone,
+  withMine,
+} from "@repo/contract/layer/layers";
+import { and, asc, eq, inArray, max, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { crmObject, view } from "@repo/db/drizzle-schema";
-import { member, organization } from "@repo/db/drizzle-schema-auth";
+import { organization } from "@repo/db/drizzle-schema-auth";
 
 import { enabledPluginIds } from "../plugins/installation-store";
 import { getPluginRegistry, registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
+import { actingPersonId } from "../workspace/workspace-context";
 import { attributeRefRefusal, fieldKind, slugList } from "./attribute-refs";
 import { isSortable } from "./capabilities";
 import { mergeConfigPatch } from "./config-patch";
@@ -53,20 +69,20 @@ import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, ObjectRow, ViewRow } from "./dto";
 import { toView } from "./dto";
 import { badRequest, firstIssueText, listChanged, notFound, parseOrBadRequest } from "./errors";
+import {
+  insertEveryoneLayer,
+  readLayers,
+  readViewLayers,
+  writeLayers,
+  writeLayersIn,
+} from "./layers";
 import { loadAttributeRows, requireObjectRow, resolveAttribute } from "./metadata";
 import type { RegisteredViewType } from "./view-types";
 
-/** Who a read is for: views are filtered to the shared ones and the caller's own. */
+/** Who reads views: everyone's layers, and the person's own. */
 type Viewer = Pick<WorkspaceContext, "organizationId" | "userId">;
 
-/** The views `viewer` sees: shared ones, and their own personal ones. */
-const visibleTo = ({ organizationId, userId }: Viewer) =>
-  and(
-    eq(view.organizationId, organizationId),
-    userId === null
-      ? isNull(view.ownerUserId)
-      : or(isNull(view.ownerUserId), eq(view.ownerUserId, userId)),
-  );
+const viewTarget = (viewId: string): LayerTarget => ({ kind: "view", viewId });
 
 /** The config as the object's attributes and the registered view types now stand. */
 const sanitized = (config: ViewConfig, attributes: readonly AttributeRow[]) =>
@@ -116,11 +132,16 @@ const withAttributeIds = (
   };
 };
 
-/** A stored config, parsed (an unreadable one falls back to the empty view) and sanitized. */
-const readViewConfig = (row: ViewRow, attributes: readonly AttributeRow[]) => {
-  const parsed = viewConfigSchema.safeParse(row.config);
-  return sanitized(parsed.success ? parsed.data : emptyViewConfig(), attributes);
+/** A view as its layers resolve for the viewer, its config sanitized. */
+const resolvedView = (layers: Layers, attributes: readonly AttributeRow[]) => {
+  const { fields, mine } = resolveFields(layers);
+  const { config, type } = viewOf(fields);
+  return { config: sanitized(config, attributes), mine, type };
 };
+
+/** Everyone's view, without anyone's own changes. */
+const everyonesView = (everyone: LayerFields, attributes: readonly AttributeRow[]) =>
+  resolvedView({ everyone, me: {} }, attributes);
 
 /**
  * How each view type can show in the workspace now: `unknown` when no bundled plugin
@@ -144,31 +165,45 @@ const viewTypeStates = (organizationId: string) => {
   };
 };
 
-/** View rows as clients see them, each config sanitized with its object's attributes. */
-const toViewsOf = (
-  organizationId: string,
+/** View rows as `viewer` sees them, each resolved and sanitized with its object's attributes. */
+const toViewsOf = async (
+  executor: DbExecutor,
+  viewer: Viewer,
   rows: readonly ViewRow[],
   attributesOf: (row: ViewRow) => readonly AttributeRow[],
 ): Promise<View[]> => {
-  const stateOf = viewTypeStates(organizationId);
+  const stateOf = viewTypeStates(viewer.organizationId);
+  const layers = await readViewLayers(
+    executor,
+    viewer,
+    rows.map((row) => row.id),
+  );
   return Promise.all(
-    rows.map(async (row) =>
-      toView(row, readViewConfig(row, attributesOf(row)), await stateOf(row.type)),
-    ),
+    rows.map(async (row) => {
+      const resolved = resolvedView(
+        layers.get(row.id) ?? { everyone: {}, me: {} },
+        attributesOf(row),
+      );
+      return toView(row, resolved, await stateOf(resolved.type));
+    }),
   );
 };
 
-/** The view rows `viewer` sees of these objects, each object's in order (position, then age). */
-export const loadViewRows = (executor: DbExecutor, viewer: Viewer, objectIds: readonly string[]) =>
+/** The view rows of these objects, each object's in order (position, then age). */
+export const loadViewRows = (
+  executor: DbExecutor,
+  organizationId: string,
+  objectIds: readonly string[],
+) =>
   executor
     .select()
     .from(view)
-    .where(and(visibleTo(viewer), inArray(view.objectId, objectIds)))
+    .where(and(eq(view.organizationId, organizationId), inArray(view.objectId, objectIds)))
     .orderBy(asc(view.position), asc(view.createdAt));
 
 /**
- * Objects' views `viewer` sees, each object's in order, as clients see them, by object id (every
- * object of `attributesByObject`, whose attributes sanitize its views' configs, has an entry).
+ * Objects' views as `viewer` sees them, each object's in order, by object id (every object of
+ * `attributesByObject`, whose attributes sanitize its views' configs, has an entry).
  */
 export const listViewsByObject = async (
   executor: DbExecutor,
@@ -179,9 +214,10 @@ export const listViewsByObject = async (
   if (byObject.size === 0) {
     return byObject;
   }
-  const rows = await loadViewRows(executor, viewer, [...byObject.keys()]);
+  const rows = await loadViewRows(executor, viewer.organizationId, [...byObject.keys()]);
   const views = await toViewsOf(
-    viewer.organizationId,
+    executor,
+    viewer,
     rows,
     (row) => attributesByObject.get(row.objectId) ?? [],
   );
@@ -191,12 +227,13 @@ export const listViewsByObject = async (
   return byObject;
 };
 
-/** One object's view rows as clients see them, each config sanitized with its `attributes`. */
+/** One object's view rows as `viewer` sees them, each sanitized with its `attributes`. */
 export const toViews = (
-  organizationId: string,
+  executor: DbExecutor,
+  viewer: Viewer,
   rows: readonly ViewRow[],
   attributes: readonly AttributeRow[],
-) => toViewsOf(organizationId, rows, () => attributes);
+) => toViewsOf(executor, viewer, rows, () => attributes);
 
 const nextPosition = async (executor: DbExecutor, organizationId: string, objectId: string) => {
   const [row] = await executor
@@ -283,44 +320,28 @@ const withTypeOptions = (
   return Object.keys(typeOptions).length === 0 ? others : { ...others, [type]: typeOptions };
 };
 
-/**
- * Who sees a view: only the caller when `personal` (BAD_REQUEST for plugin and system work,
- * which acts for nobody), else everyone (null).
- */
-const ownerFor = (workspace: WorkspaceContext, personal: boolean) => {
-  if (!personal) {
-    return null;
-  }
-  if (workspace.userId === null) {
-    throw badRequest("Only a person, or an agent acting for one, can have a personal view.");
-  }
-  return workspace.userId;
-};
-
 interface InsertViewOptions {
   attributes: readonly AttributeRow[];
   createdBy: string | null;
   object: Pick<ObjectRow, "id" | "labelPlural">;
   organizationId: string;
-  /** Who alone sees it; null: everyone. */
-  ownerUserId: string | null;
 }
 
-/** What a view is made from: `views.create`'s input without its object and audience. */
+/** What a view is made from: `views.create`'s input without its object. */
 export type ViewFromInput = Pick<CreateViewInput, "config" | "name" | "options" | "type">;
 
 /**
- * Inserts a view at the end of the object's list: its type resolved (BAD_REQUEST for one no
- * plugin declares), its config's attributes named by id and sanitized, its options resolved and
- * parsed. `views.create` and a sample's views both make theirs here; whether the type's plugin
- * is on is the caller's to check.
+ * Inserts a view at the end of the object's list, with everyone's layer: its type resolved
+ * (BAD_REQUEST for one no plugin declares), its config's attributes named by id and sanitized, its
+ * options resolved and parsed. `views.create` and a sample's views both make theirs here; whether
+ * the type's plugin is on is the caller's to check.
  */
 export const insertViewFromInput = async (
   executor: DbExecutor,
   options: InsertViewOptions,
   input: ViewFromInput,
 ) => {
-  const { attributes, object } = options;
+  const { attributes, object, organizationId } = options;
   const viewType = requireViewType(input.type);
   const shared = withAttributeIds(object, attributes, input.config ?? sharedOf(emptyViewConfig()));
   const typeOptions = resolveViewOptions(object, attributes, viewType, input.options ?? {});
@@ -331,23 +352,26 @@ export const insertViewFromInput = async (
   const [row] = await executor
     .insert(view)
     .values({
-      config,
       createdBy: options.createdBy,
       name: input.name,
       objectId: object.id,
-      organizationId: options.organizationId,
-      ownerUserId: options.ownerUserId,
-      position: await nextPosition(executor, options.organizationId, object.id),
-      type: viewType.id,
+      organizationId,
+      position: await nextPosition(executor, organizationId, object.id),
     })
     .returning();
   if (!row) {
     throw new Error("Inserting the view returned no row.");
   }
-  return { config, row };
+  await insertEveryoneLayer(
+    executor,
+    organizationId,
+    viewTarget(row.id),
+    viewFieldsOf({ config, type: viewType.id }),
+  );
+  return { config, row, type: viewType.id };
 };
 
-/** Every object starts with an "All <plural>" table everyone sees. */
+/** Every object starts with an "All <plural>" table: a view with no layer, all defaults. */
 export const insertDefaultView = async (
   executor: DbExecutor,
   options: {
@@ -360,14 +384,11 @@ export const insertDefaultView = async (
   const [row] = await executor
     .insert(view)
     .values({
-      config: emptyViewConfig(),
       createdBy: options.createdBy,
       name: `All ${options.labelPlural.toLowerCase()}`,
       objectId: options.objectId,
       organizationId: options.organizationId,
-      ownerUserId: null,
       position: await nextPosition(executor, options.organizationId, options.objectId),
-      type: TABLE_VIEW_TYPE,
     })
     .returning();
   if (!row) {
@@ -376,12 +397,12 @@ export const insertDefaultView = async (
   return row;
 };
 
-/** A view of the workspace `viewer` sees, by id; NOT_FOUND otherwise. */
-export const requireViewRow = async (viewer: Viewer, id: string) => {
+/** A view of the workspace, by id; NOT_FOUND otherwise. */
+const requireViewRow = async (organizationId: string, id: string) => {
   const [row] = await db
     .select()
     .from(view)
-    .where(and(visibleTo(viewer), eq(view.id, id)));
+    .where(and(eq(view.organizationId, organizationId), eq(view.id, id)));
   if (!row) {
     throw notFound("No such view in this workspace.");
   }
@@ -422,13 +443,13 @@ const noSuchView = (
   );
 
 /**
- * The view an input names on its object, among those the caller sees: by id, or by name
- * (case-insensitively) when only one of them has it. NOT_FOUND naming the object's views, or
- * BAD_REQUEST with the ids of the views that share the name.
+ * The view an input names on its object: by id, or by name (case-insensitively) when only one of
+ * them has it. NOT_FOUND naming the object's views, or BAD_REQUEST with the ids of the views that
+ * share the name.
  */
 const resolveViewRow = async (workspace: WorkspaceContext, ref: ViewRefInput) => {
   const object = await requireObjectRow(db, workspace.organizationId, ref.object);
-  const rows = await loadViewRows(db, workspace, [object.id]);
+  const rows = await loadViewRows(db, workspace.organizationId, [object.id]);
   const row = findViewRow(object, rows, ref.view);
   if (!row) {
     throw noSuchView(object, rows, ref.view);
@@ -437,22 +458,15 @@ const resolveViewRow = async (workspace: WorkspaceContext, ref: ViewRefInput) =>
 };
 
 /**
- * Locks the object's shared views inside `tx`, so two changes at once can't take away its last
- * one. Parents come first:
+ * Locks the object's list of views inside `tx`, so two changes at once can't take away its last
+ * view or interleave an order. Parents only, and first:
  * - The workspace's row, `FOR KEY SHARE`: deleting the workspace waits here, before its cascade
- *   holds a child, or a privacy change could hold the object while its owner's foreign key waits
- *   for a member that cascade took on its way to the object. Only that delete conflicts:
- *   `lockTeam` and changes to other objects go on meanwhile.
- * - The object's row, as in `deleteObject`, which orders these writers: a privacy change rewrites
- *   which views are shared, so a list read before it commits and one read after name different
- *   rows, and no order of rows holds between them. `FOR NO KEY UPDATE`: what only references the
- *   object (a new view, a record's activity) is still written meanwhile.
- *
- * Always first in `tx`, and before any single view's row (`lockViewRow`) or a statement over
- * several (`reorderViews`): a transaction that held a row while it took these would deadlock
- * against another doing the same.
+ *   holds a child. Only that delete conflicts: changes to other objects go on meanwhile.
+ * - The object's row, as in `deleteObject`, which orders these writers. `FOR NO KEY UPDATE`: what
+ *   only references the object (a new view, a record's activity) is still written meanwhile.
+ * Returns the object's views as they stand under the lock.
  */
-const lockSharedViews = async (tx: DbExecutor, organizationId: string, objectId: string) => {
+const lockObjectViews = async (tx: DbExecutor, organizationId: string, objectId: string) => {
   await tx
     .select({ id: organization.id })
     .from(organization)
@@ -463,177 +477,223 @@ const lockSharedViews = async (tx: DbExecutor, organizationId: string, objectId:
     .from(crmObject)
     .where(and(eq(crmObject.organizationId, organizationId), eq(crmObject.id, objectId)))
     .for("no key update");
-  return tx
-    .select({ id: view.id })
-    .from(view)
-    .where(
-      and(
-        eq(view.organizationId, organizationId),
-        eq(view.objectId, objectId),
-        isNull(view.ownerUserId),
-      ),
-    )
-    .orderBy(asc(view.id))
-    .for("update");
+  return loadViewRows(tx, organizationId, [objectId]);
 };
 
-/**
- * Keeps `viewer`'s membership inside `tx`, before a statement over several of their personal views
- * (`reorderViews`). The cascade that ends a membership locks those rows in the order of
- * `view_owner_idx` and the statement in that of its plan, which no sort can match, so the two meet
- * on this parent instead. `FOR KEY SHARE`: only deleting the member conflicts.
- */
-const lockMembership = async (tx: DbExecutor, { organizationId, userId }: Viewer) => {
-  if (userId === null) {
-    return;
-  }
-  await tx
-    .select({ id: member.id })
-    .from(member)
-    .where(and(eq(member.organizationId, organizationId), eq(member.userId, userId)))
-    .for("key share");
-};
-
-/** A view of the workspace `viewer` sees as it stands now, locked inside `tx`; else NOT_FOUND. */
-const lockViewRow = async (tx: DbExecutor, viewer: Viewer, id: string) => {
-  const [row] = await tx
-    .select()
-    .from(view)
-    .where(and(visibleTo(viewer), eq(view.id, id)))
-    .for("update");
-  if (!row) {
-    throw notFound("No such view in this workspace.");
-  }
-  return row;
-};
+/** The view as `toView` takes it, with its type's state here now. */
+const toViewOf = async (
+  organizationId: string,
+  row: ViewRow,
+  resolved: ReturnType<typeof resolvedView>,
+) => toView(row, resolved, await viewTypeStates(organizationId)(resolved.type));
 
 export const createView = async (workspace: WorkspaceContext, input: CreateViewInput) => {
   const object = await requireObjectRow(db, workspace.organizationId, input.object);
   await assertViewTypeOn(db, workspace.organizationId, requireViewType(input.type));
   const attributes = await loadAttributeRows(db, workspace.organizationId, object.id);
-  const { config, row } = await insertViewFromInput(
-    db,
-    {
-      attributes,
-      createdBy: workspace.userId,
-      object,
-      organizationId: workspace.organizationId,
-      ownerUserId: ownerFor(workspace, input.personal),
-    },
-    input,
+  const { config, row, type } = await db.transaction((tx) =>
+    insertViewFromInput(
+      tx,
+      {
+        attributes,
+        createdBy: workspace.userId,
+        object,
+        organizationId: workspace.organizationId,
+      },
+      input,
+    ),
   );
-  return { view: toView(row, config, "available") };
+  return { view: toView(row, { config, mine: [], type }, "available") };
 };
 
 /**
- * Renames a view, changes the parts of its shared config the patch names (see
- * `mergeConfigPatch`), switches its type, merges options into its type's, or makes it personal
- * or shared. Options are read again only when they are given or the type changes, so a board
- * whose field was deleted can still be renamed. It merges into the row as it stands under a lock,
- * so a write at the same moment keeps the parts this one doesn't name. A numbered save arriving
- * after a later one of its draft changes nothing and answers the view as it stands: a draft's
- * later save names all its older one did.
+ * The paths `paths` names (`true`: every path `fields` sets), a `column:` path's attribute
+ * named by id, slug or label as stored (by id): BAD_REQUEST for one the object lacks.
  */
-export const updateView = async (workspace: WorkspaceContext, input: UpdateViewInput) => {
-  const { object, row: found } = await resolveViewRow(workspace, input);
-  const attributes = await loadAttributeRows(db, workspace.organizationId, found.objectId);
-  const { config, row } = await db.transaction(async (tx) => {
-    const shared =
-      input.personal === undefined
-        ? []
-        : await lockSharedViews(tx, workspace.organizationId, found.objectId);
-    const existing = await lockViewRow(tx, workspace, found.id);
-    const stored = readViewConfig(existing, attributes);
-    if (isOlderTurn(input.saveTurn ?? null, existing.saveTurn)) {
-      return { config: stored, row: existing };
-    }
-    const nextType = input.type ?? existing.type;
-    const switching = nextType !== existing.type;
-    let { options } = stored;
-    if (switching || input.options !== undefined) {
-      const viewType = requireViewType(nextType);
-      if (switching) {
-        await assertViewTypeOn(tx, workspace.organizationId, viewType);
-      }
-      const merged = jsonObjectSchema.parse(
-        mergeConfigPatch(stored.options[nextType] ?? {}, input.options ?? {}),
-      );
-      options = withTypeOptions(
-        options,
-        nextType,
-        resolveViewOptions(object, attributes, viewType, merged),
-      );
-    }
-    const sharedConfig = withAttributeIds(
+const pathsOf = (
+  paths: true | readonly string[],
+  fields: LayerFields,
+  object: Pick<ObjectRow, "labelPlural">,
+  attributes: readonly AttributeRow[],
+): string[] =>
+  paths === true
+    ? Object.keys(fields)
+    : paths.map((path) => {
+        const column = keyOf(path, "column");
+        return column === null
+          ? path
+          : columnPath(resolveAttribute(object.labelPlural, attributes, column).id);
+      });
+
+/** What changing a view as `view` resolves now makes of its fields: only the parts named. */
+const viewChange = (
+  object: Pick<ObjectRow, "labelPlural">,
+  attributes: readonly AttributeRow[],
+  current: LayeredView,
+  change: Pick<UpdateViewInput, "config" | "options" | "type">,
+): LayerValues => {
+  const nextType = change.type ?? current.type;
+  const set: LayerValues = {};
+  if (change.type !== undefined) {
+    set.type = nextType;
+  }
+  if (nextType !== current.type || change.options !== undefined) {
+    const merged = jsonObjectSchema.parse(
+      mergeConfigPatch(current.config.options[nextType] ?? {}, change.options ?? {}),
+    );
+    set[optionsPath(nextType)] = resolveViewOptions(
+      object,
+      attributes,
+      requireViewType(nextType),
+      merged,
+    );
+  }
+  if (change.config !== undefined) {
+    const shared = withAttributeIds(
       object,
       attributes,
       parseOrBadRequest(
         viewSharedConfigSchema,
-        mergeConfigPatch(sharedOf(stored), input.config),
+        mergeConfigPatch(sharedOf(current.config), change.config),
         "view config",
       ),
     );
-    const next = sanitized({ ...sharedConfig, options }, attributes);
-    const ownerUserId =
-      input.personal === undefined ? existing.ownerUserId : ownerFor(workspace, input.personal);
-    if (
-      existing.ownerUserId === null &&
-      ownerUserId !== null &&
-      !shared.some(({ id }) => id !== existing.id)
-    ) {
-      throw badRequest(
-        `${object.labelPlural} needs a view everyone sees: share another one before making this one yours.`,
-      );
+    const next = sanitized({ ...shared, options: current.config.options }, attributes);
+    const { columns, filter, rowHeight, sorts } = change.config;
+    Object.assign(
+      set,
+      viewFieldsOf({
+        config: {
+          ...(columns !== undefined && { columns: next.columns }),
+          ...(filter !== undefined && { filter: next.filter }),
+          ...(rowHeight !== undefined && { rowHeight: next.rowHeight }),
+          ...(sorts !== undefined && { sorts: next.sorts }),
+        },
+      }),
+    );
+  }
+  return set;
+};
+
+/**
+ * BAD_REQUEST when `type` switches the view to a type whose plugin is off: `current` is the type
+ * it has now, where the change applies.
+ */
+const assertSwitchable = async (
+  organizationId: string,
+  current: string,
+  type: string | undefined,
+) => {
+  if (type !== undefined && type !== current) {
+    await assertViewTypeOn(db, organizationId, requireViewType(type));
+  }
+};
+
+/**
+ * Changes a view for the acted-for person only (FORBIDDEN for nobody): `reset` puts parts back to
+ * everyone's, then the parts of its shared config the patch names, its type and its type's options
+ * (merged) are set over the view as it resolves for them. Options are read again only when given
+ * or the type changes, so a board whose field was deleted can still be changed otherwise.
+ */
+export const updateView = async (workspace: WorkspaceContext, input: UpdateViewInput) => {
+  actingPersonId(workspace);
+  const { object, row } = await resolveViewRow(workspace, input);
+  const attributes = await loadAttributeRows(db, workspace.organizationId, row.objectId);
+  const target = viewTarget(row.id);
+  const before = resolvedView(await readLayers(db, workspace, target), attributes);
+  await assertSwitchable(workspace.organizationId, before.type, input.type);
+  const { after } = await writeLayers(workspace, target, ["me"], (layers) => {
+    const reset =
+      input.reset === undefined ? [] : pathsOf(input.reset, liveMine(layers), object, attributes);
+    const cleared = { ...layers, me: withMine(layers, { reset }) };
+    const set = viewChange(object, attributes, resolvedView(cleared, attributes), input);
+    return { ...cleared, me: withMine(cleared, { set }) };
+  });
+  return { view: await toViewOf(workspace.organizationId, row, resolvedView(after, attributes)) };
+};
+
+/**
+ * Changes a view for everyone: `promote` makes the acted-for person's own parts everyone's (all,
+ * or those named), `reset` puts parts of everyone's view back to the defaults, then the config,
+ * options and type change everyone's view as `updateView` changes one person's, and `name`
+ * renames it, in one transaction.
+ */
+export const saveViewForEveryone = async (
+  workspace: WorkspaceContext,
+  input: SaveViewForEveryoneInput,
+) => {
+  const { object, row } = await resolveViewRow(workspace, input);
+  const attributes = await loadAttributeRows(db, workspace.organizationId, row.objectId);
+  const target = viewTarget(row.id);
+  const stored = await readLayers(db, workspace, target);
+  const promoting = input.promote !== undefined && workspace.userId !== null;
+  const current = everyonesView(promoting ? promote(stored).everyone : stored.everyone, attributes);
+  await assertSwitchable(workspace.organizationId, current.type, input.type);
+  const writes: Audience[] = promoting ? ["everyone", "me"] : ["everyone"];
+  const { after, renamed } = await db.transaction(async (tx) => {
+    const written = await writeLayersIn(tx, workspace, target, writes, (layers) => {
+      const promoted =
+        input.promote === undefined
+          ? layers
+          : promote(
+              layers,
+              input.promote === true
+                ? undefined
+                : pathsOf(input.promote, liveMine(layers), object, attributes),
+            );
+      const reset =
+        input.reset === undefined
+          ? []
+          : pathsOf(input.reset, promoted.everyone, object, attributes);
+      const cleared = withEveryone(promoted.everyone, { reset });
+      const set = viewChange(object, attributes, everyonesView(cleared, attributes), input);
+      return { everyone: withEveryone(cleared, { set }), me: promoted.me };
+    });
+    if (input.name === undefined || input.name === row.name) {
+      return { after: written.after, renamed: row };
     }
     const [updated] = await tx
       .update(view)
-      .set({
-        config: next,
-        name: input.name ?? existing.name,
-        ownerUserId,
-        saveTurn: input.saveTurn ?? existing.saveTurn,
-        type: nextType,
-      })
-      .where(eq(view.id, existing.id))
+      .set({ name: input.name })
+      .where(and(eq(view.organizationId, workspace.organizationId), eq(view.id, row.id)))
       .returning();
     if (!updated) {
-      throw new Error("Updating the view returned no row.");
+      throw notFound("No such view in this workspace.");
     }
-    return { config: next, row: updated };
+    return { after: written.after, renamed: updated };
   });
-  const state = await viewTypeStates(workspace.organizationId)(row.type);
-  return { view: toView(row, config, state) };
+  return {
+    view: await toViewOf(workspace.organizationId, renamed, resolvedView(after, attributes)),
+  };
 };
 
 export const deleteView = async (workspace: WorkspaceContext, ref: ViewRefInput) => {
-  const { object, row: found } = await resolveViewRow(workspace, ref);
+  const { object, row } = await resolveViewRow(workspace, ref);
   await db.transaction(async (tx) => {
-    const shared = await lockSharedViews(tx, workspace.organizationId, found.objectId);
-    const existing = await lockViewRow(tx, workspace, found.id);
-    if (existing.ownerUserId === null && !shared.some(({ id }) => id !== existing.id)) {
+    const rows = await lockObjectViews(tx, workspace.organizationId, row.objectId);
+    if (!rows.some(({ id }) => id === row.id)) {
+      throw notFound("No such view in this workspace.");
+    }
+    if (rows.length <= 1) {
       throw badRequest(
-        `${object.labelPlural}' last shared view can't be deleted: an object always has a view everyone sees.`,
+        `${object.labelPlural}' last view can't be deleted: an object always has a view.`,
       );
     }
-    await tx.delete(view).where(eq(view.id, existing.id));
+    await tx.delete(view).where(eq(view.id, row.id));
   });
   return { deleted: true };
 };
 
 /**
- * Sets the order of an object's views the caller sees: the `i`-th view named gets position `i`.
- * Every one of them must be named, each once; a name twice is BAD_REQUEST (the list's own
- * mistake). A name the object has no view for, or a list missing one (a view was made or deleted
- * since the caller read them), is BAD_REQUEST `listChanged`. Other members' personal views keep
- * their positions: reads order by position and then age, so they never displace a shared view
- * for anyone else.
+ * Sets the order of an object's views: the `i`-th view named gets position `i`. Every one of them
+ * must be named, each once; a name twice is BAD_REQUEST (the list's own mistake). A name the
+ * object has no view for, or a list missing one (a view was made or deleted since the caller read
+ * them), is BAD_REQUEST `listChanged`.
  */
 export const reorderViews = async (workspace: WorkspaceContext, input: ReorderViewsInput) => {
   const object = await requireObjectRow(db, workspace.organizationId, input.object);
   await db.transaction(async (tx) => {
-    await lockSharedViews(tx, workspace.organizationId, object.id);
-    await lockMembership(tx, workspace);
-    const rows = await loadViewRows(tx, workspace, [object.id]);
+    const rows = await lockObjectViews(tx, workspace.organizationId, object.id);
     const ordered = input.views.map((ref) => {
       const row = findViewRow(object, rows, ref);
       if (!row) {
@@ -647,29 +707,34 @@ export const reorderViews = async (workspace: WorkspaceContext, input: ReorderVi
     }
     if (ids.size !== rows.length) {
       throw listChanged(
-        `Name every view of ${object.labelPlural} you see in its new order: ${rows.length} of them, not ${ids.size}.`,
+        `Name every view of ${object.labelPlural} in its new order: ${rows.length} of them, not ${ids.size}.`,
       );
     }
     const positions = ordered.map((row, position) => sql`WHEN ${row.id}::uuid THEN ${position}`);
     await tx
       .update(view)
       .set({ position: sql`(CASE ${view.id} ${sql.join(positions, sql` `)} END)::integer` })
-      .where(and(visibleTo(workspace), inArray(view.id, [...ids])));
+      .where(and(eq(view.organizationId, workspace.organizationId), inArray(view.id, [...ids])));
   });
   return { ok: true };
 };
 
 /**
- * The sanitized config of a view (`requireViewRow`) a list of `objectId`'s records names
- * (`records.list`); BAD_REQUEST when it is another object's.
+ * The config of a view a list of `objectId`'s records names (`records.list`), as it resolves for
+ * the caller, sanitized; NOT_FOUND for no such view, BAD_REQUEST when it is another object's.
  */
-export const objectViewConfig = (
-  row: ViewRow,
+export const viewConfigFor = async (
+  workspace: WorkspaceContext,
+  viewId: string,
   objectId: string,
   attributes: readonly AttributeRow[],
 ) => {
+  const [row, layers] = await Promise.all([
+    requireViewRow(workspace.organizationId, viewId),
+    readLayers(db, workspace, viewTarget(viewId)),
+  ]);
   if (row.objectId !== objectId) {
     throw badRequest("That view belongs to another object.");
   }
-  return readViewConfig(row, attributes);
+  return resolvedView(layers, attributes).config;
 };

@@ -1,4 +1,4 @@
-/** Customizing pages: the record page, home and the sidebar, and two tabs saving the same layer. */
+/** Customizing pages: the record page, home and the sidebar, for oneself and for everyone. */
 import assert from "node:assert/strict";
 
 import type { Page } from "playwright";
@@ -8,7 +8,6 @@ import {
   absent,
   drag,
   eventually,
-  expectingFailures,
   focused,
   gone,
   gridRowId,
@@ -21,9 +20,6 @@ import {
   visit,
 } from "./harness";
 
-const CONFLICT = "This layout changed meanwhile: check it and save again.";
-const UPDATE = "/api/orpc/layouts/update";
-
 const toolbarOf = (page: Page) => page.getByRole("toolbar", { name: /^Customize /u });
 
 export const startCustomizing = async (page: Page, button = "Customize") => {
@@ -31,11 +27,10 @@ export const startCustomizing = async (page: Page, button = "Customize") => {
   await shown(toolbarOf(page));
 };
 
-const forEveryone = async (page: Page) => {
-  await page
-    .getByRole("group", { name: "Apply to" })
-    .getByRole("button", { exact: true, name: "Everyone" })
-    .click();
+/** Makes the viewer's own changes to the page everyone's. */
+const saveForEveryone = async (page: Page) => {
+  await toolbarOf(page).getByRole("button", { exact: true, name: "Save for everyone" }).click();
+  await settled(page);
 };
 
 export const sectionAction = async (page: Page, title: string, action: string) => {
@@ -43,10 +38,11 @@ export const sectionAction = async (page: Page, title: string, action: string) =
   await page.getByRole("menuitem", { exact: true, name: action }).click();
 };
 
-export const saveLayout = async (page: Page) => {
-  await toolbarOf(page).getByRole("button", { exact: true, name: "Save" }).click();
-  await gone(toolbarOf(page));
+/** Leaves edit mode once its changes, saved as they are made, have landed. */
+export const doneCustomizing = async (page: Page) => {
   await settled(page);
+  await toolbarOf(page).getByRole("button", { exact: true, name: "Done" }).click();
+  await gone(toolbarOf(page));
 };
 
 const tabNames = async (page: Page) => {
@@ -128,7 +124,7 @@ export const recordPage: Check = {
     await sheet.getByRole("checkbox", { name: "Domain" }).click();
     await sheet.getByRole("button", { exact: true, name: "Apply" }).click();
     await gone(sheet);
-    await saveLayout(page);
+    await doneCustomizing(page);
     await assertMyRecordPage(page);
     await reload(page);
     await assertMyRecordPage(page);
@@ -143,42 +139,25 @@ export const recordPage: Check = {
     await assertDefaultRecordPage(page);
 
     await startCustomizing(page);
-    await forEveryone(page);
     await sectionAction(page, "Related records", "Move to tabs");
-    await saveLayout(page);
-    await startCustomizing(page);
-    await forEveryone(page);
     await sectionAction(page, "Activity", "Hide");
-    await saveLayout(page);
+    await saveForEveryone(page);
+    await doneCustomizing(page);
+    await gone(chip);
     await reload(member.page);
     await eventually(async () => {
       assert.deepEqual(await tabNames(member.page), ["Related records"], "everyone's change shows");
     });
 
     await startCustomizing(page);
-    await forEveryone(page);
-    await toolbarOf(page).getByRole("button", { exact: true, name: "History" }).click();
-    const history = page.getByRole("dialog", { name: "History" });
-    await shown(history.getByText("Hide Activity"));
-    await shown(history.getByText("Version 2"));
-    await history.getByRole("button", { exact: true, name: "Restore" }).click();
-    await shown(history.getByText("Restored version 1"));
-    await page.keyboard.press("Escape");
-    await gone(history);
-    await toolbarOf(page).getByRole("button", { exact: true, name: "Cancel" }).click();
-    await gone(toolbarOf(page));
+    await toolbarOf(page).getByRole("button", { exact: true, name: "Reset" }).click();
+    await page.getByRole("menuitem", { exact: true, name: "Reset for everyone" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Reset for everyone" }).click();
+    await doneCustomizing(page);
     await reload(member.page);
-    await eventually(async () => {
-      assert.deepEqual(
-        await tabNames(member.page),
-        ["Activity", "Related records"],
-        "the restored version shows",
-      );
-    });
+    await assertDefaultRecordPage(member.page);
     await reload(page);
-    await eventually(async () => {
-      assert.deepEqual(await tabNames(page), ["Activity", "Related records"]);
-    });
+    await assertDefaultRecordPage(page);
   },
   title: "Record-page customization",
 };
@@ -221,19 +200,21 @@ export const homeAndSidebar: Check = {
     await assertHomeSections(page, ["Objects", "Get started", "Recent activity"]);
 
     await startCustomizing(page);
-    await sectionAction(page, "Get started", "Hide");
-    await saveLayout(page);
-    await assertHomeSections(page, ["Objects", "Recent activity"]);
-    await reload(page);
-    await assertHomeSections(page, ["Objects", "Recent activity"]);
+    await sectionAction(page, "Recent activity", "Move up");
+    await sectionAction(page, "Recent activity", "Move up");
+    await saveForEveryone(page);
+    await doneCustomizing(page);
+    await assertHomeSections(page, ["Recent activity", "Objects", "Get started"]);
+    const member = await open(run, run.member, `/${slug}`);
+    await assertHomeSections(member.page, ["Recent activity", "Objects", "Get started"]);
 
     await startCustomizing(page);
-    await forEveryone(page);
-    await sectionAction(page, "Recent activity", "Move up");
-    await sectionAction(page, "Recent activity", "Move up");
-    await saveLayout(page);
+    await sectionAction(page, "Get started", "Hide");
+    await doneCustomizing(page);
     await assertHomeSections(page, ["Recent activity", "Objects"]);
-    const member = await open(run, run.member, `/${slug}`);
+    await reload(page);
+    await assertHomeSections(page, ["Recent activity", "Objects"]);
+    await reload(member.page);
     await assertHomeSections(member.page, ["Recent activity", "Objects", "Get started"]);
 
     await visit(run, page, `/${slug}/settings/objects`);
@@ -254,7 +235,7 @@ export const homeAndSidebar: Check = {
     await sheet.getByRole("button", { exact: true, name: "Apply" }).click();
     await gone(sheet);
     await page.getByRole("switch", { name: "Show side panel" }).click();
-    await saveLayout(page);
+    await doneCustomizing(page);
 
     await gone(nav(page).getByText("Settings", { exact: true }));
     await gone(nav(page).getByRole("link", { name: "Deals" }));
@@ -273,39 +254,6 @@ export const homeAndSidebar: Check = {
   title: "Home and sidebar",
 };
 
-export const conflict: Check = {
-  id: 10,
-  run: async (run) => {
-    const { slug } = await ownWorkspace(run, "Conflict");
-    const first = await open(run, run.owner, `/${slug}`);
-    const second = await open(run, run.owner, `/${slug}`);
-
-    await startCustomizing(first.page);
-    await sectionAction(first.page, "Get started", "Hide");
-    await startCustomizing(second.page);
-    await sectionAction(second.page, "Recent activity", "Hide");
-
-    await saveLayout(first.page);
-    await expectingFailures(run, [{ path: UPDATE, status: 409 }], async () => {
-      await toolbarOf(second.page).getByRole("button", { exact: true, name: "Save" }).click();
-      await shown(second.page.getByText(CONFLICT));
-    });
-
-    const hidden = (title: string) =>
-      second.page
-        .locator('[data-slot="sortable-item"]')
-        .filter({ hasText: title })
-        .getByText("Hidden", { exact: true });
-    await shown(hidden("Get started"));
-    await shown(hidden("Recent activity"));
-    await saveLayout(second.page);
-    await assertHomeSections(second.page, ["Objects"]);
-    await reload(first.page);
-    await assertHomeSections(first.page, ["Objects"]);
-  },
-  title: "Conflict",
-};
-
 export const editModeAcrossPages: Check = {
   id: 15,
   run: async (run) => {
@@ -315,8 +263,8 @@ export const editModeAcrossPages: Check = {
     const customizeSidebar = page.getByRole("button", { exact: true, name: "Customize sidebar" });
     const homeToolbar = page.getByRole("toolbar", { name: "Customize home page" });
     const sidebarToolbar = page.getByRole("toolbar", { name: "Customize sidebar" });
-    const save = (toolbar: typeof homeToolbar) =>
-      toolbar.getByRole("button", { exact: true, name: "Save" });
+    const reset = (toolbar: typeof homeToolbar) =>
+      toolbar.getByRole("button", { exact: true, name: "Reset" });
     const leaveHome = async () => {
       await nav(page).getByRole("link", { name: "Companies" }).click();
       await page.waitForURL(new RegExp(`/${slug}/objects/companies`, "u"));
@@ -331,7 +279,7 @@ export const editModeAcrossPages: Check = {
     });
 
     await page.goBack();
-    await shown(save(homeToolbar));
+    await shown(reset(homeToolbar));
     await eventually(async () => {
       assert.equal(await customizeSidebar.isDisabled(), true, "the page holds edit mode again");
     });
@@ -340,42 +288,16 @@ export const editModeAcrossPages: Check = {
     await startCustomizing(page, "Customize sidebar");
     await page.goBack();
     await shown(homeToolbar.getByText("Finish customizing the other layout"));
-    await absent(save(homeToolbar));
-    await shown(save(sidebarToolbar));
+    await absent(reset(homeToolbar));
+    await shown(reset(sidebarToolbar));
 
     await page.keyboard.press("Escape");
     await gone(sidebarToolbar);
     await staysAbsent(page.getByRole("alertdialog"));
-    await shown(save(homeToolbar));
-    await homeToolbar.getByRole("button", { exact: true, name: "Cancel" }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "Discard" }).click();
+    await shown(reset(homeToolbar));
+    await homeToolbar.getByRole("button", { exact: true, name: "Done" }).click();
     await gone(homeToolbar);
+    await staysAbsent(page.getByRole("alertdialog"));
   },
   title: "Edit mode across pages",
-};
-
-export const cancelledConflict: Check = {
-  id: 16,
-  run: async (run) => {
-    const { slug } = await ownWorkspace(run, "Cancelled conflict", run.member);
-    const first = await open(run, run.member, `/${slug}`);
-    const second = await open(run, run.member, `/${slug}`);
-
-    await startCustomizing(first.page);
-    await sectionAction(first.page, "Get started", "Hide");
-    await startCustomizing(second.page);
-    await sectionAction(second.page, "Recent activity", "Hide");
-    await saveLayout(first.page);
-    await expectingFailures(run, [{ path: UPDATE, status: 409 }], async () => {
-      await toolbarOf(second.page).getByRole("button", { exact: true, name: "Save" }).click();
-      await shown(second.page.getByText(CONFLICT));
-    });
-
-    await toolbarOf(second.page).getByRole("button", { exact: true, name: "Cancel" }).click();
-    await second.page.getByRole("alertdialog").getByRole("button", { name: "Discard" }).click();
-    await gone(toolbarOf(second.page));
-    await startCustomizing(second.page);
-    await staysAbsent(second.page.getByText(CONFLICT));
-  },
-  title: "A cancelled conflict",
 };

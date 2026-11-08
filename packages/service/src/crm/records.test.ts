@@ -22,7 +22,7 @@ import { createWorkspaceContext } from "../workspace/workspace-context";
 import { listRecordEvents } from "./activity";
 import { getObject } from "./objects";
 import { createPluginApis } from "./plugin-apis";
-import { createView, deleteView, updateView } from "./views";
+import { createView, deleteView, saveViewForEveryone } from "./views";
 import {
   commentOnRecord,
   deleteRecords,
@@ -309,7 +309,6 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
         config: config(["name", "00000000-0000-4000-8000-000000000000"]),
         name: "Retail",
         object: "companies",
-        personal: false,
         type: "table",
       }),
       (error: Error) =>
@@ -323,7 +322,6 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
         config: config(["name", company("name")]),
         name: "Retail",
         object: "companies",
-        personal: false,
         type: "table",
       }),
       (error: Error) =>
@@ -335,7 +333,6 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       config: config(["name"]),
       name: "Retail",
       object: "companies",
-      personal: false,
       type: "table",
     });
     assert.deepEqual(
@@ -369,7 +366,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
     assert.ok(overridden.rows.length > page.rows.length);
 
     // A view is named on its object by id, or by its name when only one view has it.
-    const { view: renamed } = await updateView(fixture.workspace, {
+    const { view: renamed } = await saveViewForEveryone(fixture.workspace, {
       name: "Shops",
       object: "companies",
       view: view.id,
@@ -378,7 +375,6 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
     await createView(fixture.workspace, {
       name: "shops",
       object: "companies",
-      personal: false,
       type: "table",
     });
     await assert.rejects(

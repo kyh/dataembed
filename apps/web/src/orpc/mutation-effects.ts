@@ -22,7 +22,6 @@ import type { ContractClient } from "@repo/contract";
 import { inputSchemaOf, procedureAt } from "@repo/contract/agent-catalog";
 import type { ProcedurePath } from "@repo/contract/agent-catalog";
 import type { View } from "@repo/contract/crm/view-schema";
-import { isOlderTurn } from "@repo/contract/crm/view-schema";
 import { listChangedData } from "@repo/contract/error-data";
 import type { Layout } from "@repo/contract/layout/layout-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
@@ -64,7 +63,6 @@ export const READ_PROCEDURES = [
   "dataSources.list",
   "dataSources.testConnection",
   "layouts.get",
-  "layouts.history",
   "objects.get",
   "objects.list",
   "plugins.get",
@@ -194,34 +192,20 @@ const readsOfRecord = (object: string, recordId: string): readonly QueryKey[] =>
   orpc.records.events.key({ input: { object, recordId } }),
 ];
 
-/**
- * An object's cached schema with `view` in place of the view it saved. Saves that overlap can be
- * answered out of their order: the older answer, coming last, doesn't put its value back.
- */
-const withView = (data: ObjectWithSchema, view: View): ObjectWithSchema =>
-  data.views.some(
-    (candidate) => candidate.id === view.id && !isOlderTurn(view.saveTurn, candidate.saveTurn),
-  )
-    ? {
-        ...data,
-        views: data.views.map((candidate) => (candidate.id === view.id ? view : candidate)),
-      }
-    : data;
-
-/** A layout change: that surface's layouts and history; the same after a refusal (it changed meanwhile). */
-const layoutReads = (surface: LayoutSurface): readonly Refresh[] => [
-  orpc.layouts.get.key({ input: { surface } }),
-  orpc.layouts.history.key({ input: { surface } }),
-];
+/** An object's cached schema with `view` in place of the view it saved. */
+const withView = (data: ObjectWithSchema, view: View): ObjectWithSchema => ({
+  ...data,
+  views: data.views.map((candidate) => (candidate.id === view.id ? view : candidate)),
+});
 
 /**
  * A layout write answers the target's fresh layout: it goes into the read of that target (the
- * page keys record layouts by the object's slug, which the answer names), and only the history
- * is read again. Without an answer (a copilot call) the layouts are refreshed instead.
+ * page keys record layouts by the object's slug, which the answer names). Without an answer (a
+ * copilot call) the layouts are refreshed instead, as after a refusal.
  */
 const layoutWrite: Effects<{ surface: LayoutSurface }, { layout: Layout }> = {
-  invalidate: ({ input }) => [orpc.layouts.history.key({ input: { surface: input.surface } })],
-  refused: ({ input }) => layoutReads(input.surface),
+  invalidate: () => [],
+  refused: ({ input }) => [orpc.layouts.get.key({ input: { surface: input.surface } })],
   update: {
     reads: [orpc.layouts.get.key()],
     write: (queryClient, { output }) => {
@@ -234,6 +218,31 @@ const layoutWrite: Effects<{ surface: LayoutSurface }, { layout: Layout }> = {
         },
         () => output,
       );
+    },
+  },
+};
+
+/**
+ * A view's change, for the viewer or for everyone: the answer, the view as it now resolves for
+ * them, goes into the object's cached schema, which isn't read again for it. Refused, like a
+ * delete, when the view went meanwhile.
+ */
+const viewWrite: Effects<unknown, { view: View }> = {
+  invalidate: () => [],
+  refused: () => [orpc.objects.get.key()],
+  update: {
+    reads: [orpc.objects.get.key()],
+    write: (queryClient, { output: { view } }) => {
+      queryClient.setQueriesData<ObjectWithSchema>(
+        { queryKey: orpc.objects.get.key() },
+        (data) => data && withView(data, view),
+      );
+      // A read already on its way may have left before the save: its answer would put the old
+      // view back, and an open view follows what's cached. It starts over instead.
+      void queryClient.invalidateQueries({
+        predicate: (query) => query.state.fetchStatus === "fetching",
+        queryKey: orpc.objects.get.key(),
+      });
     },
   },
 };
@@ -293,7 +302,7 @@ export const MUTATION_EFFECTS = {
     invalidate: () => DATA_SOURCE_READS,
     refused: () => DATA_SOURCE_READS,
   },
-  "layouts.restore": layoutWrite,
+  "layouts.saveForEveryone": layoutWrite,
   "layouts.update": layoutWrite,
   // One order for the sidebar, home and lists; refused (list-changed) when an object came or went.
   "objects.reorder": {
@@ -326,8 +335,8 @@ export const MUTATION_EFFECTS = {
   "records.update": recordWrite,
   "records.updateMany": recordWrite,
   "views.create": { invalidate: () => [orpc.objects.get.key()] },
-  // Refused (NOT_FOUND) when the view went meanwhile: another member deleted it, or its owner kept
-  // it to themselves. The page then drops its tab and opens another.
+  // Refused (NOT_FOUND) when the view went meanwhile: another admin deleted it. The page then
+  // drops its tab and opens another.
   "views.delete": {
     invalidate: () => [orpc.objects.get.key()],
     refused: () => [orpc.objects.get.key()],
@@ -337,27 +346,8 @@ export const MUTATION_EFFECTS = {
     invalidate: () => [orpc.objects.get.key()],
     refused: () => [orpc.objects.get.key()],
   },
-  // A view's config saves as the grid edits it: the saved view goes into the object's cached
-  // schema, which isn't read again for it. Refused, like a delete, when the view went meanwhile.
-  "views.update": {
-    invalidate: () => [],
-    refused: () => [orpc.objects.get.key()],
-    update: {
-      reads: [orpc.objects.get.key()],
-      write: (queryClient, { output: { view } }) => {
-        queryClient.setQueriesData<ObjectWithSchema>(
-          { queryKey: orpc.objects.get.key() },
-          (data) => data && withView(data, view),
-        );
-        // A read already on its way may have left before the save: its answer would put the old
-        // view back, and an open view follows what's cached. It starts over instead.
-        void queryClient.invalidateQueries({
-          predicate: (query) => query.state.fetchStatus === "fetching",
-          queryKey: orpc.objects.get.key(),
-        });
-      },
-    },
-  },
+  "views.saveForEveryone": viewWrite,
+  "views.update": viewWrite,
   "workspace.acceptInvitation": { invalidate: () => [orpc.workspace.list.key()] },
   "workspace.create": { invalidate: () => [orpc.workspace.list.key()] },
   "workspace.declineInvitation": {

@@ -1,17 +1,11 @@
 /**
  * Applies layout ops (hide, show, move, configure, reset) to one layer's document. Pure: the
- * service applies them on write, the edit mode to preview a draft, the copilot's approval card to
- * show what a call would change.
+ * service applies them on write, the edit mode to preview ops on their way.
  */
+import type { Audience } from "../layer/layer-schema";
 import type { SlotId } from "../plugin/slots";
 import { isAdditiveSlot, SLOT_IDS, SLOTS, slotsOf } from "../plugin/slots";
-import type {
-  Audience,
-  LayoutContributionInfo,
-  LayoutDoc,
-  LayoutItem,
-  LayoutOp,
-} from "./layout-schema";
+import type { LayoutContributionInfo, LayoutDoc, LayoutItem, LayoutOp } from "./layout-schema";
 import { EMPTY_LAYOUT_DOC, layoutDocSchema, MAX_SECTION_OPTIONS_CHARS } from "./layout-schema";
 import type { ResolveLayoutInput } from "./resolve-layout";
 import { arrangeSections, placementsIn, SURFACE_NAMES } from "./resolve-layout";

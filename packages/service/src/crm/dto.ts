@@ -78,19 +78,22 @@ export const toAttribute = (row: AttributeRow, object: CrmObject) => {
 };
 
 /**
- * A view as clients see it: never whose it is, only whether it is the caller's alone. Pass the
- * config already sanitized against the object's attributes.
+ * A view as clients see it: its row, and its type and config as they resolve for the viewer
+ * (the config already sanitized against the object's attributes), with the paths that are theirs.
  */
-export const toView = (row: ViewRow, config: View["config"], typeState: View["typeState"]) => {
+export const toView = (
+  row: ViewRow,
+  resolved: Pick<View, "config" | "mine" | "type">,
+  typeState: View["typeState"],
+) => {
   const projected: View = {
-    config,
+    config: resolved.config,
     id: row.id,
+    mine: resolved.mine,
     name: row.name,
     objectId: row.objectId,
-    personal: row.ownerUserId !== null,
     position: row.position,
-    saveTurn: row.saveTurn,
-    type: row.type,
+    type: resolved.type,
     typeState,
   };
   return projected;

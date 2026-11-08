@@ -1,7 +1,7 @@
 /**
  * The field editor: what each kind of field shows and edits, in the grid and on the record page,
  * and the values only a real browser reaches: an input left part-typed, a menu's stale value, a
- * time in the viewer's zone, a save its page left behind.
+ * time in the viewer's zone.
  */
 import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
@@ -20,21 +20,14 @@ import {
 } from "../mcp-e2e/scratch-database";
 import type { Check, Run } from "./harness";
 import {
-  absent,
   changeSample,
   DESKTOP,
   eventually,
-  expectingFailures,
   gone,
   gridRowId,
-  hideAndReturn,
-  holdAnswer,
-  holdCall,
-  launchWithPageCache,
   open,
   ownWorkspace,
   reload,
-  settled,
   shown,
   toast,
   visit,
@@ -42,32 +35,12 @@ import {
 
 const CLIPBOARD = ["clipboard-read", "clipboard-write"];
 const EVERY_COLUMN = { height: 800, width: 3200 };
-const RECORD_WRITE = "records/update";
-const VIEW_WRITE = "views/update";
-const KIB = 1024;
 /** What leaving a field gets to save before a check reads what is stored. */
 const LEFT_MS = 400;
-/** Past a view change's quiet period: a save then waits its turn rather than its timer. */
-const QUIET_PERIOD_OVER_MS = 800;
-/** What a held call that survived its page gets to land, after the save that overtook it. */
-const OVERTAKEN_MS = 1000;
 
 const objectOf = z.object({
   attributes: z.array(z.object({ id: z.string(), label: z.string(), slug: z.string() })),
   object: z.object({ id: z.string() }),
-});
-
-const viewsOf = z.object({
-  views: z.array(
-    z.object({
-      config: z.object({
-        filter: z.object({ conditions: z.array(z.object({ value: z.unknown() })) }),
-        rowHeight: z.string(),
-        sorts: z.array(z.unknown()),
-      }),
-      id: z.string(),
-    }),
-  ),
 });
 
 const recordValuesOf = z.object({ id: z.string(), values: z.record(z.string(), z.unknown()) });
@@ -599,343 +572,4 @@ export const exactNumbers: Check = {
     }
   },
   title: "Exact numbers past what a double holds",
-};
-
-/** Runs `steps`, which save the record, until the server answered that save. */
-const recordSaved = async (page: Page, steps: () => Promise<void>) => {
-  const answered = page.waitForResponse(
-    (response) => response.url().endsWith(`/api/orpc/${RECORD_WRITE}`) && response.ok(),
-  );
-  await steps();
-  await answered;
-};
-
-/** Types `text` into the field and leaves it, which saves it. */
-const enter = async (field: Locator, text: string) => {
-  await field.fill(text);
-  await field.blur();
-};
-
-/**
- * A page left for the back/forward cache, with a first save on its way: that page isn't gone, so
- * the browser cancels nothing, and the save lands after the one sent on leaving. Coming back, the
- * draft goes on saving.
- */
-const viewSaveLeftInPageCache = async (
-  run: Run,
-  person: Person,
-  viewPath: string,
-  storedHeightIs: (height: string, why: string) => Promise<void>,
-) => {
-  const browser = await launchWithPageCache();
-  try {
-    const { page } = await open({ ...run, browser }, person, viewPath);
-    const rowHeight = page.getByRole("combobox", { name: "Row height" });
-    const pickRowHeight = async (name: string) => {
-      await rowHeight.click();
-      await page.getByRole("option", { exact: true, name }).click();
-    };
-    const { held: firstHeld } = await holdCall(page, VIEW_WRITE);
-    await pickRowHeight("Medium");
-    const first = await firstHeld;
-    await pickRowHeight("Tall");
-    await setTimeout(QUIET_PERIOD_OVER_MS, 0);
-    await page.evaluate(() => {
-      document.documentElement.dataset.left = "yes";
-    });
-    const anotherSite = new URL("/auth/login", run.origin);
-    anotherSite.hostname = "127.0.0.1";
-    await page.goto(anotherSite.href, { waitUntil: "commit" });
-    await storedHeightIs("tall", "a page left for the cache stores its last click");
-    await first.continue();
-    await setTimeout(OVERTAKEN_MS, 0);
-    await storedHeightIs("tall", "and a save it left on its way, landing last, doesn't stay");
-
-    await page.goBack({ waitUntil: "commit" });
-    await shown(rowHeight.getByText("Tall"));
-    assert.equal(
-      await page.evaluate(() => document.documentElement.dataset.left),
-      "yes",
-      "the page came back from the cache",
-    );
-    await pickRowHeight("Short");
-    await storedHeightIs("short", "and its draft goes on saving");
-  } finally {
-    await browser.close();
-  }
-};
-
-/**
- * A view's changes, reloaded away from before any request of theirs left: in the quiet period, and
- * behind a first save held in the browser. Saves that overlap, landing out of their order: the last
- * click stands. And a save that failed with its page staying, which no later exit sends over what
- * the view stores by then.
- */
-const viewSavesOutlivePage = async (
-  run: Run,
-  { page, person, slug }: { page: Page; person: Person; slug: string },
-  call: Awaited<ReturnType<typeof fieldWorkspace>>["call"],
-) => {
-  const readViews = () => call("objects/get", { object: "companies" }, viewsOf);
-  const { views } = await readViews();
-  const [view] = views;
-  assert.ok(view, "the sample made a view of companies");
-  const stored = async () => {
-    const { views: now } = await readViews();
-    const found = now.find(({ id }) => id === view.id);
-    assert.ok(found, "the view is still there");
-    return found.config;
-  };
-  const storedHeightIs = (height: string, why: string) =>
-    eventually(async () => {
-      const config = await stored();
-      assert.equal(config.rowHeight, height, why);
-    });
-
-  const viewPath = `/${slug}/objects/companies?view=${view.id}`;
-  await visit(run, page, viewPath);
-  const rowHeight = page.getByRole("combobox", { name: "Row height" });
-  const pickRowHeight = async (name: string) => {
-    await rowHeight.click();
-    await page.getByRole("option", { exact: true, name }).click();
-  };
-
-  await pickRowHeight("Tall");
-  await page.reload();
-  await storedHeightIs("tall", "a click reloaded away from at once is saved");
-
-  await settled(page);
-  const { held: firstHeld } = await holdCall(page, VIEW_WRITE);
-  await pickRowHeight("Medium");
-  const first = await firstHeld;
-  await pickRowHeight("Extra tall");
-  await setTimeout(QUIET_PERIOD_OVER_MS, 0);
-  await page.reload();
-  await first.continue();
-  await setTimeout(OVERTAKEN_MS, 0);
-  await storedHeightIs("extra-tall", "the click made last wins, its save having queued");
-
-  await settled(page);
-  const { held: heightHeld } = await holdCall(page, VIEW_WRITE);
-  await pickRowHeight("Short");
-  const height = await heightHeld;
-  await page.getByRole("button", { exact: true, name: "Sort" }).click();
-  await page.getByRole("button", { exact: true, name: "Add sort" }).click();
-  await setTimeout(QUIET_PERIOD_OVER_MS, 0);
-  await page.reload();
-  await height.continue();
-  await setTimeout(OVERTAKEN_MS, 0);
-  await storedHeightIs("short", "the first of two saves lands");
-  const { sorts } = await stored();
-  assert.equal(sorts.length, 1, "and so does the one queued behind it");
-
-  await settled(page);
-  await page.getByRole("button", { name: "Filter" }).click();
-  await page.getByRole("button", { exact: true, name: "Add filter" }).click();
-  // A new filter takes the first field, the sample's id.
-  await page.getByRole("button", { exact: true, name: "Field" }).click();
-  await page.getByRole("option", { exact: true, name: "Name" }).click();
-  await page.getByLabel("Name filter value").fill("acme");
-  await page.reload();
-  await eventually(async () => {
-    const { filter } = await stored();
-    assert.equal(filter.conditions[0]?.value, "acme", "a filter value just typed is saved");
-  });
-
-  const leaveForPeople = async () => {
-    await page.getByRole("link", { exact: true, name: "People" }).first().click();
-    await page.waitForURL(/objects\/people/u);
-  };
-
-  await settled(page);
-  await pickRowHeight("Medium");
-  await leaveForPeople();
-  await page.reload();
-  await storedHeightIs("medium", "a view left in the app, then the page, is saved");
-
-  await visit(run, page, viewPath);
-  const { held: onItsWayHeld } = await holdCall(page, VIEW_WRITE);
-  await pickRowHeight("Tall");
-  const onItsWay = await onItsWayHeld;
-  await leaveForPeople();
-  await page.reload();
-  await onItsWay.continue();
-  await setTimeout(OVERTAKEN_MS, 0);
-  await storedHeightIs("tall", "and so is a save on its way when the view, then the page, went");
-
-  await visit(run, page, viewPath);
-  const { held: leftHeld } = await holdCall(page, VIEW_WRITE);
-  await pickRowHeight("Medium");
-  const left = await leftHeld;
-  await pickRowHeight("Extra tall");
-  await leaveForPeople();
-  await setTimeout(LEFT_MS, 0);
-  const { rowHeight: whileHeld } = await stored();
-  assert.equal(whileHeld, "tall", "a view left in the app sends nothing past an unanswered save");
-  await left.continue();
-  await setTimeout(OVERTAKEN_MS, 0);
-  await storedHeightIs("extra-tall", "its saves land in their order");
-  await page.getByRole("link", { exact: true, name: "Companies" }).first().click();
-  await shown(rowHeight.getByText("Extra tall"));
-
-  await visit(run, page, viewPath);
-  const { held: answerHeld } = await holdAnswer(page, VIEW_WRITE);
-  await pickRowHeight("Medium");
-  const olderAnswer = await answerHeld;
-  await pickRowHeight("Tall");
-  await hideAndReturn(page);
-  await setTimeout(LEFT_MS, 0);
-  await olderAnswer();
-  await settled(page);
-  await storedHeightIs("tall", "the save sent on being hidden stands");
-  await absent(rowHeight.getByText("Medium"));
-
-  const { held: slowHeld } = await holdCall(page, VIEW_WRITE);
-  await pickRowHeight("Medium");
-  const slow = await slowHeld;
-  await pickRowHeight("Short");
-  await hideAndReturn(page);
-  await storedHeightIs("short", "it doesn't wait for a save that hasn't left");
-  await slow.continue();
-  await settled(page);
-  await storedHeightIs("short", "and that save, landing last, doesn't stay");
-  await absent(rowHeight.getByText("Medium"));
-
-  await reload(page);
-  await shown(rowHeight.getByText("Short"));
-  const { held: leavingHeld } = await holdCall(page, VIEW_WRITE);
-  await pickRowHeight("Medium");
-  await hideAndReturn(page);
-  const leaving = await leavingHeld;
-  await pickRowHeight("Tall");
-  await page.reload();
-  await storedHeightIs("tall", "a save sent on leaving doesn't hold up a newer one");
-  await leaving.continue();
-  await setTimeout(OVERTAKEN_MS, 0);
-  await storedHeightIs("tall", "and, outliving its page to land last, doesn't stay");
-
-  await reload(page);
-  await shown(rowHeight.getByText("Tall"));
-  const { held: passedTwiceHeld } = await holdCall(page, VIEW_WRITE);
-  await pickRowHeight("Medium");
-  const passedTwice = await passedTwiceHeld;
-  await pickRowHeight("Short");
-  await hideAndReturn(page);
-  await setTimeout(LEFT_MS, 0);
-  await pickRowHeight("Extra tall");
-  await hideAndReturn(page);
-  await storedHeightIs(
-    "extra-tall",
-    "a page hidden twice under one slow save stores its last click",
-  );
-  await passedTwice.continue();
-  await settled(page);
-  await page.reload();
-  await setTimeout(OVERTAKEN_MS, 0);
-  await storedHeightIs("extra-tall", "and that save, landing last, leaves it stored");
-
-  await reload(page);
-  await shown(rowHeight.getByText("Extra tall"));
-
-  const pickThatFails = (name: string) =>
-    expectingFailures(
-      run,
-      [{ logged: "MalformedResponseError: Gateway Timeout", path: VIEW_WRITE, status: 504 }],
-      async () => {
-        await page.route(
-          `**/api/orpc/${VIEW_WRITE}`,
-          (route) => route.fulfill({ body: "timed out", status: 504 }),
-          { times: 1 },
-        );
-        await pickRowHeight(name);
-        await shown(toast(page, "Gateway Timeout"));
-      },
-    );
-  const other = "Other view";
-  await call("views/create", { name: other, object: "companies", type: "table" }, z.unknown());
-  await reload(page);
-
-  await pickThatFails("Tall");
-  await call(
-    "views/update",
-    { config: { rowHeight: "medium" }, object: "companies", view: view.id },
-    z.unknown(),
-  );
-  await hideAndReturn(page);
-  await setTimeout(LEFT_MS, 0);
-  await storedHeightIs("medium", "a save that failed goes no further, on the view it failed on");
-
-  await reload(page);
-  await shown(rowHeight.getByText("Medium"));
-  await pickThatFails("Tall");
-  const tabs = page.getByRole("tablist", { name: "Companies views" }).getByRole("tab");
-  await tabs.filter({ hasText: other }).click();
-  await page.waitForURL((url) => !url.href.includes(view.id));
-  await settled(page);
-  await tabs.first().click();
-  await page.waitForURL((url) => url.href.includes(view.id));
-  await shown(rowHeight.getByText("Medium"));
-  await pickRowHeight("Extra tall");
-  await storedHeightIs("extra-tall", "a view opened again saves from what it stores");
-  await hideAndReturn(page);
-  await setTimeout(LEFT_MS, 0);
-  await storedHeightIs("extra-tall", "and the draft a save failed in doesn't come back over it");
-
-  // `next dev` keeps its pages out of that cache: their live reload socket does.
-  if (run.mode === "production") {
-    await viewSaveLeftInPageCache(run, person, viewPath, storedHeightIs);
-  }
-};
-
-export const saveOutlivesPage: Check = {
-  id: 24,
-  run: async (run) => {
-    const { call, person, rowsIn, slug } = await fieldWorkspace(run, "Leaving");
-    const [company] = await rowsIn("companies");
-    assert.ok(company, "the sample made companies");
-    const { attributes } = await call("objects/get", { object: "companies" }, objectOf);
-    const stored = async (slugOfField: string) => {
-      const field = attributes.find((attribute) => attribute.slug === slugOfField);
-      assert.ok(field, `companies have a ${slugOfField}`);
-      const { record } = await call(
-        "records/get",
-        { object: "companies", recordId: company.id },
-        recordOf,
-      );
-      return record.values[field.id];
-    };
-
-    const { page } = await open(run, person, `/${slug}/objects/companies/${company.id}`);
-    const name = page.getByLabel("Name", { exact: true });
-    const description = page.getByLabel("Description", { exact: true });
-
-    const large = "a".repeat(70 * KIB);
-    await recordSaved(page, () => enter(description, large));
-    assert.equal(await stored("description"), large, "a write past the quota saves all the same");
-
-    const first = "b".repeat(60 * KIB);
-    const second = "c".repeat(8 * KIB);
-    const { held: firstHeld } = await holdCall(page, RECORD_WRITE);
-    await enter(description, first);
-    const firstCall = await firstHeld;
-    await recordSaved(page, () => enter(name, second));
-    assert.equal(await stored("name"), second, "a write that doesn't fit beside another saves");
-    await recordSaved(page, () => firstCall.continue());
-    assert.equal(await stored("description"), first, "and so does the one it didn't fit beside");
-
-    const { held: saveHeld } = await holdCall(page, RECORD_WRITE);
-    await fieldRow(page, "Industry").getByRole("button").click();
-    await page.getByRole("menuitemradio", { exact: true, name: "Retail" }).click();
-    const save = await saveHeld;
-    await page.reload();
-    await save.continue();
-    await eventually(async () => {
-      assert.equal(await stored("industry"), "retail", "the save outlived the page that made it");
-    });
-    await reload(page);
-    await shown(fieldRow(page, "Industry").getByText("Retail"));
-
-    await viewSavesOutlivePage(run, { page, person, slug }, call);
-  },
-  title: "A save outlives its page",
 };

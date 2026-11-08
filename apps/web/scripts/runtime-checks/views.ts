@@ -1,4 +1,4 @@
-/** Views: the board, group-by, the board plugin's switch, personal views and view order. */
+/** Views: the board, group-by, the board plugin's switch, a new view and view order. */
 import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 
@@ -320,12 +320,12 @@ export const groupByAndPlugin: Check = {
   title: "Group-by and the plugin switch",
 };
 
-const PERSONAL = "Mine only";
+const NEW_BOARD = "By stage";
 
-export const personalViewsAndOrder: Check = {
+export const newViewAndOrder: Check = {
   id: 6,
   run: async (run) => {
-    const { slug } = await ownWorkspace(run, "Personal views");
+    const { slug } = await ownWorkspace(run, "View order");
     const path = `/${slug}/objects/deals`;
     const owner = await open(run, run.owner, path);
     const { page } = owner;
@@ -334,27 +334,19 @@ export const personalViewsAndOrder: Check = {
     await page.getByRole("button", { exact: true, name: "New view" }).click();
     await page.getByRole("menuitem", { exact: true, name: "Board" }).click();
     const dialog = page.getByRole("dialog", { name: "New board" });
-    await dialog.getByLabel("Name", { exact: true }).fill(PERSONAL);
+    await dialog.getByLabel("Name", { exact: true }).fill(NEW_BOARD);
     await dialog.getByRole("combobox", { name: "Group by" }).click();
     await page.getByRole("option", { exact: true, name: "Stage" }).click();
-    await dialog.getByRole("button", { exact: true, name: "Just me" }).click();
     await dialog.getByRole("button", { exact: true, name: "Create board" }).click();
     await gone(dialog);
-    await shown(tabsOf(page).filter({ hasText: PERSONAL }));
+    await shown(tabsOf(page).filter({ hasText: NEW_BOARD }));
     await settled(page);
 
-    await reload(member.page);
-    assert.deepEqual(await tabNames(member.page), ["All deals", "Pipeline"], "hidden from others");
-
-    await page.getByRole("button", { exact: true, name: `${PERSONAL} view options` }).click();
-    await page.getByRole("menuitem", { exact: true, name: "Share with everyone" }).click();
-    await gone(page.getByLabel("Only you see this view"));
-    await settled(page);
     await reload(member.page);
     assert.deepEqual(
       await tabNames(member.page),
-      ["All deals", "Pipeline", PERSONAL],
-      "shared with everyone",
+      ["All deals", "Pipeline", NEW_BOARD],
+      "everyone sees a new view",
     );
 
     await tabsOf(page).filter({ hasText: "Pipeline" }).hover();
@@ -364,19 +356,19 @@ export const personalViewsAndOrder: Check = {
       tabsOf(page).filter({ hasText: "All deals" }),
     );
     await eventually(async () => {
-      assert.deepEqual(await tabNames(page), ["Pipeline", "All deals", PERSONAL], "dragged");
+      assert.deepEqual(await tabNames(page), ["Pipeline", "All deals", NEW_BOARD], "dragged");
     });
     await reload(page);
-    assert.deepEqual(await tabNames(page), ["Pipeline", "All deals", PERSONAL], "after a reload");
+    assert.deepEqual(await tabNames(page), ["Pipeline", "All deals", NEW_BOARD], "after a reload");
     await reload(member.page);
     assert.deepEqual(
       await tabNames(member.page),
-      ["Pipeline", "All deals", PERSONAL],
+      ["Pipeline", "All deals", NEW_BOARD],
       "for others",
     );
 
-    await openTab(page, PERSONAL);
-    await page.getByRole("button", { exact: true, name: `${PERSONAL} view options` }).focus();
+    await openTab(page, NEW_BOARD);
+    await page.getByRole("button", { exact: true, name: `${NEW_BOARD} view options` }).focus();
     await page.keyboard.press("Enter");
     const leftItem = page.getByRole("menuitem", { exact: true, name: "Move left" });
     await shown(leftItem);
@@ -388,14 +380,14 @@ export const personalViewsAndOrder: Check = {
     });
     await page.keyboard.press("Enter");
     await eventually(async () => {
-      assert.deepEqual(await tabNames(page), ["Pipeline", PERSONAL, "All deals"], "moved left");
+      assert.deepEqual(await tabNames(page), ["Pipeline", NEW_BOARD, "All deals"], "moved left");
     });
     await reload(page);
-    assert.deepEqual(await tabNames(page), ["Pipeline", PERSONAL, "All deals"], "after a reload");
+    assert.deepEqual(await tabNames(page), ["Pipeline", NEW_BOARD, "All deals"], "after a reload");
     await reload(member.page);
     assert.deepEqual(
       await tabNames(member.page),
-      ["Pipeline", PERSONAL, "All deals"],
+      ["Pipeline", NEW_BOARD, "All deals"],
       "for others",
     );
 
@@ -417,5 +409,5 @@ export const personalViewsAndOrder: Check = {
     await member.close();
     await owner.close();
   },
-  title: "Personal views and view order",
+  title: "A new view and view order",
 };

@@ -104,8 +104,6 @@ export interface DescribedObject {
 export interface DescribedView {
   id: string;
   name: string;
-  /** Only you see it. */
-  personal?: true;
   type: string;
   typeState?: Exclude<ViewTypeState, "available">;
 }

@@ -218,7 +218,6 @@ export const SUBJECT_FIELDS = [
   "attribute",
   "attributeId",
   "view",
-  "audience",
   "label",
   "labelPlural",
   "dataSource",

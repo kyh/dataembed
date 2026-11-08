@@ -41,8 +41,8 @@ const LAYOUT: Layout = {
   ],
   diagnostics: [],
   layers: {
-    everyone: { customized: true, doc: { items: {}, order: {} }, revision: 3 },
-    me: { customized: true, doc: { items: {}, order: {} }, revision: 1 },
+    everyone: { customized: true, doc: { items: {}, order: {} } },
+    me: { customized: true, doc: { items: {}, order: {} } },
   },
   object: { id: "o1", labelPlural: "Companies", slug: "companies" },
   offered: ["ai-enrich/evidence"],
@@ -90,11 +90,11 @@ const SLUGS = new Map([
 describe("presenters", () => {
   test("a layout is compact: slugs for attributes, who hid what, whose options, the schemas", () => {
     assert.deepEqual(presentLayout(LAYOUT, SLUGS), {
+      customized: { everyone: true, me: true },
       diagnostics: [],
       object: "companies",
       offered: [{ id: "ai-enrich/evidence", title: "AI evidence" }],
       optionsSchemas: { "core-record/fields": fieldsSchema },
-      revisions: { everyone: 3, me: 1 },
       slots: {
         "record.aside": [
           {

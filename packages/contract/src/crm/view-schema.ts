@@ -1,10 +1,12 @@
 /**
  * Saved views of an object's records. A view has a type (the table, or a plugin's, such as a
  * board) and a config: the parts every type shares (columns, filter, sorts, row height) and each
- * type's own options, kept by type so switching a view's type and back restores them.
+ * type's own options, kept by type so switching a view's type and back restores them. Its type
+ * and config are layered (`./view-layer`): everyone's, then each person's own (Just me).
  */
 import { z } from "zod";
 
+import { layerPathSchema, MAX_LAYER_PATHS } from "../layer/layer-schema";
 import { typeIdSchema } from "../plugin/type-id";
 import type { AttributeRefField } from "./attribute-ref";
 import { sanitizeAttributeRefs } from "./attribute-ref";
@@ -164,16 +166,19 @@ const VIEW_TYPE_STATES = ["available", "plugin_off", "unknown"] as const;
 export type ViewTypeState = (typeof VIEW_TYPE_STATES)[number];
 
 export interface View {
+  /** As it resolves for the viewer: everyone's, then their own changes. */
   config: ViewConfig;
   id: string;
+  /**
+   * The parts that are the viewer's own (Just me) rather than everyone's, as layer paths:
+   * `type`, `columnOrder`, `column:<attributeId>`, `filter`, `sorts`, `rowHeight`,
+   * `options:<viewType>`.
+   */
+  mine: string[];
   name: string;
   objectId: string;
-  /** Only its owner sees it ("Just me"). */
-  personal: boolean;
   position: number;
-  /** The newest numbered save it stored (`views.update`). */
-  saveTurn: ViewSaveTurn | null;
-  /** "table", or a plugin's view type ("kanban/board"). */
+  /** "table", or a plugin's view type ("kanban/board"), as it resolves for the viewer. */
   type: string;
   /** `plugin_off`: its plugin is off in this workspace; `unknown`: no bundled plugin declares it. */
   typeState: ViewTypeState;
@@ -192,10 +197,6 @@ export const createViewInput = z.object({
     .describe(
       "The view type's own options (workspace_describe lists each type's), e.g. a board's { groupBy: \"stage\" }",
     ),
-  personal: z
-    .boolean()
-    .default(false)
-    .describe("true: only you see it; false: everyone in the workspace"),
   type: viewTypeIdSchema
     .default(TABLE_VIEW_TYPE)
     .describe(
@@ -219,46 +220,57 @@ export const viewRefInput = z.object({
 });
 export type ViewRefInput = z.infer<typeof viewRefInput>;
 
-/**
- * A save's place among the saves of one draft: the edits of a view in one page. Saves that overlap
- * can land in any order, and one sent on a page's way out has nobody left to send it again.
- */
-export const viewSaveTurnSchema = z.object({
-  draft: z.string().min(1).max(64),
-  turn: z.number().int().positive(),
-});
-export type ViewSaveTurn = z.infer<typeof viewSaveTurnSchema>;
+/** Parts of a view by their layer paths, or all of them (`true`). */
+const viewPathsSchema = z.union([
+  z.literal(true),
+  z
+    .array(
+      layerPathSchema.describe(
+        "type, columnOrder, column:<attribute>, filter, sorts, rowHeight or options:<viewType>",
+      ),
+    )
+    .min(1)
+    .max(MAX_LAYER_PATHS),
+]);
 
-/** Whether `turn` comes before `other`: only turns of one draft have an order. */
-export const isOlderTurn = (turn: ViewSaveTurn | null, other: ViewSaveTurn | null) =>
-  turn !== null && other !== null && turn.draft === other.draft && turn.turn < other.turn;
-
-export const updateViewInput = viewRefInput.extend({
+/** A change to a view's type and config: each part named replaces it; the others stay. */
+const viewChangeInput = viewRefInput.extend({
   config: viewConfigPatchSchema
     .optional()
     .describe("Only the shared parts to change; the rest is kept"),
-  name: z.string().trim().min(1).max(80).optional().describe("A new name for the view"),
   options: jsonObjectSchema
     .optional()
-    .describe(
-      "Merged into the stored options of the view's type (the new type when `type` is given)",
-    ),
-  personal: z
-    .boolean()
-    .optional()
-    .describe("true makes it yours alone; false shares it with everyone"),
-  saveTurn: viewSaveTurnSchema
-    .optional()
-    .describe(
-      "Where this save stands among its draft's: stored only if no later one was. Leave it out unless you number your saves",
-    ),
+    .describe("Merged into the options of the view's type (the new type when `type` is given)"),
   type: viewTypeIdSchema
     .optional()
     .describe(
       "Switches the view's type; each type keeps its options, so switching back restores them",
     ),
 });
+
+export const updateViewInput = viewChangeInput.extend({
+  reset: viewPathsSchema
+    .optional()
+    .describe(
+      "Your changes to put back to everyone's, by part (true: all of them); applied before the rest",
+    ),
+});
 export type UpdateViewInput = z.infer<typeof updateViewInput>;
+
+export const saveViewForEveryoneInput = viewChangeInput.extend({
+  name: z.string().trim().min(1).max(80).optional().describe("A new name for the view"),
+  promote: viewPathsSchema
+    .optional()
+    .describe(
+      "Your own changes to the view that become everyone's, by part (true: all of them); applied first",
+    ),
+  reset: viewPathsSchema
+    .optional()
+    .describe(
+      "Parts of everyone's view to put back to the defaults (true: all of them); applied before config, options and type",
+    ),
+});
+export type SaveViewForEveryoneInput = z.infer<typeof saveViewForEveryoneInput>;
 
 export const reorderViewsInput = z.object({
   object: objectRefSchema,
@@ -266,8 +278,6 @@ export const reorderViewsInput = z.object({
     .array(viewRefSchema)
     .min(1)
     .max(500)
-    .describe(
-      "Every view of the object you see, each once, in the new order (objects_get lists them)",
-    ),
+    .describe("Every view of the object, each once, in the new order (objects_get lists them)"),
 });
 export type ReorderViewsInput = z.infer<typeof reorderViewsInput>;

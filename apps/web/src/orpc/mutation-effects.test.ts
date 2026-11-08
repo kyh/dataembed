@@ -172,11 +172,10 @@ const sample: DataSource = {
 const allDeals: View = {
   config: emptyViewConfig(),
   id: "v1",
+  mine: [],
   name: "All",
   objectId: deals.id,
-  personal: false,
   position: 0,
-  saveTurn: null,
   type: "table",
   typeState: "available",
 };
@@ -221,13 +220,13 @@ const kanban: PluginInfo = {
   tier: "default",
 };
 
-/** Deals' record page layout as a save answers it, at `revision` of the viewer's layer. */
-const dealsLayout = (revision: number): Layout => ({
+/** Deals' record page layout as a save answers it. */
+const dealsLayout = (customized: boolean): Layout => ({
   contributions: [],
   diagnostics: [],
   layers: {
-    everyone: { customized: false, doc: { items: {}, order: {} }, revision: 0 },
-    me: { customized: revision > 0, doc: { items: {}, order: {} }, revision },
+    everyone: { customized: false, doc: { items: {}, order: {} } },
+    me: { customized, doc: { items: {}, order: {} } },
   },
   object: { id: deals.id, labelPlural: deals.labelPlural, slug: deals.slug },
   offered: [],
@@ -316,42 +315,6 @@ describe("a mutation's effects", () => {
       object: deals,
       views: [saved, mine],
     });
-  });
-
-  test("an older save's answer, coming last, doesn't put its value back", async () => {
-    const queryClient = createQueryClient();
-    const schema = await showRead(
-      queryClient,
-      orpc.objects.get.queryKey({ input: { object: "deals" } }),
-      { attributes: [], object: deals, views: [allDeals] },
-    );
-    const answered = (rowHeight: "medium" | "tall", turn: number, draft = "draft") => ({
-      ...allDeals,
-      config: { ...allDeals.config, rowHeight },
-      saveTurn: { draft, turn },
-    });
-    const saved = (view: View) =>
-      run(queryClient, orpc.views.update.mutationOptions({ mutationFn: answer({ view }) }), {
-        object: deals.id,
-        view: allDeals.id,
-      });
-
-    const newest = answered("tall", 2);
-    await saved(newest);
-    await saved(answered("medium", 1));
-    assert.deepEqual(schema.query()?.state.data, {
-      attributes: [],
-      object: deals,
-      views: [newest],
-    });
-
-    const other = answered("medium", 1, "another draft");
-    await saved(other);
-    assert.deepEqual(
-      schema.query()?.state.data,
-      { attributes: [], object: deals, views: [other] },
-      "only a draft's own turns have an order",
-    );
   });
 
   test("a read on its way when a view saves can't put the old view back", async () => {
@@ -578,7 +541,7 @@ describe("a mutation's effects", () => {
     assert.equal(other.fetches(), 2);
   });
 
-  test("a layout save writes its answer into its page's read; only that surface's history is read again", async () => {
+  test("a layout save writes its answer into its page's read, refetching nothing", async () => {
     const queryClient = createQueryClient();
     const target = { object: "deals", surface: "record" as const };
     const page = await showRead(queryClient, orpc.layouts.get.queryKey({ input: target }));
@@ -590,35 +553,21 @@ describe("a mutation's effects", () => {
       queryClient,
       orpc.layouts.get.queryKey({ input: { surface: "home" } }),
     );
-    const history = await showRead(
-      queryClient,
-      orpc.layouts.history.queryKey({ input: { ...target, audience: "me" } }),
-    );
-    const homeHistory = await showRead(
-      queryClient,
-      orpc.layouts.history.queryKey({ input: { audience: "me", surface: "home" } }),
-    );
-    const saved = { layout: dealsLayout(1) };
+    const saved = { layout: dealsLayout(true) };
     const save = (mutationFn: () => Promise<{ layout: Layout }>) =>
       run(queryClient, orpc.layouts.update.mutationOptions({ mutationFn }), {
         ...target,
-        audience: "me" as const,
         ops: [{ id: "core-record/related", op: "hide" as const }],
-        revision: 0,
       });
 
     await save(answer(saved));
     assert.equal(page.fetches(), 0, "the page shows the answer, not a refetch");
     assert.deepEqual(page.query()?.state.data, saved);
     assert.deepEqual([people.fetches(), home.fetches()], [0, 0]);
-    assert.deepEqual([history.fetches(), homeHistory.fetches()], [1, 0]);
 
-    // Someone saved it meanwhile: the surface's layouts and history are read again.
-    await assert.rejects(
-      save(refusal(new ORPCError("CONFLICT", { data: { reason: "layout-changed" } }))),
-    );
+    // The object went meanwhile: the surface's layouts are read again.
+    await assert.rejects(save(refusal(new ORPCError("NOT_FOUND"))));
     assert.deepEqual([page.fetches(), people.fetches(), home.fetches()], [1, 1, 0]);
-    assert.deepEqual([history.fetches(), homeHistory.fetches()], [2, 0]);
   });
 
   test("turning a plugin on or off reads layouts and objects again; a move of objects reads their order", async () => {

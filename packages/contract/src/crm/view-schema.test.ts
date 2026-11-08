@@ -8,9 +8,10 @@ import type { ViewAttribute, ViewConfig, ViewTypeSpec } from "./view-schema";
 import {
   createViewInput,
   emptyViewConfig,
-  isOlderTurn,
   reorderViewsInput,
   sanitizeViewConfig,
+  saveViewForEveryoneInput,
+  updateViewInput,
   viewConfigPatchSchema,
   viewConfigSchema,
 } from "./view-schema";
@@ -228,7 +229,6 @@ describe("view config schemas", () => {
     assert.deepEqual(createViewInput.parse({ name: "Mine", object: "deals" }), {
       name: "Mine",
       object: "deals",
-      personal: false,
       type: "table",
     });
     assert.equal(
@@ -245,19 +245,24 @@ describe("view config schemas", () => {
   });
 });
 
-describe("isOlderTurn", () => {
-  const second = { draft: "one", turn: 2 };
-
-  it("orders the turns of one draft", () => {
-    assert.equal(isOlderTurn({ draft: "one", turn: 1 }, second), true);
-    assert.equal(isOlderTurn(second, second), false);
-    assert.equal(isOlderTurn({ draft: "one", turn: 3 }, second), false);
+describe("changes for one person and for everyone", () => {
+  it("resets parts by path, or all of them", () => {
+    const ref = { object: "deals", view: "All" };
+    assert.equal(updateViewInput.safeParse({ ...ref, reset: true }).success, true);
+    assert.equal(
+      updateViewInput.safeParse({ ...ref, reset: ["sorts", "column:stage"] }).success,
+      true,
+    );
+    assert.equal(updateViewInput.safeParse({ ...ref, reset: [] }).success, false);
+    assert.equal(updateViewInput.safeParse({ ...ref, reset: ["Sorts!"] }).success, false);
   });
 
-  it("orders nothing else: another draft's turn, or no turn at all", () => {
-    assert.equal(isOlderTurn({ draft: "two", turn: 1 }, second), false);
-    assert.equal(isOlderTurn(null, second), false);
-    assert.equal(isOlderTurn(second, null), false);
+  it("renames only for everyone", () => {
+    const ref = { object: "deals", view: "All" };
+    assert.equal(updateViewInput.safeParse({ ...ref, name: "Renamed" }).success, true);
+    assert.equal("name" in updateViewInput.parse({ ...ref, name: "Renamed" }), false);
+    assert.equal(saveViewForEveryoneInput.parse({ ...ref, name: "Renamed" }).name, "Renamed");
+    assert.equal(saveViewForEveryoneInput.safeParse({ ...ref, promote: true }).success, true);
   });
 });
 

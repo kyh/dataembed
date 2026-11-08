@@ -14,7 +14,6 @@ import {
 } from "@repo/ui/components/dialog";
 import { Field, FieldGroup, FieldLabel } from "@repo/ui/components/field";
 import { Input } from "@repo/ui/components/input";
-import { ToggleGroup, ToggleGroupItem } from "@repo/ui/components/toggle-group";
 import { z } from "zod";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
@@ -50,8 +49,6 @@ interface NewViewDialogProps {
   target: NewViewTarget | null;
 }
 
-type Audience = "everyone" | "me";
-
 const DialogBody = ({
   attributes,
   config,
@@ -70,7 +67,6 @@ const DialogBody = ({
     [schema],
   );
   const [name, setName] = useState(viewType.declaration.title);
-  const [audience, setAudience] = useState<Audience>("everyone");
   const [options, setOptions] = useState<JsonObject>(() => initialValuesOf(fields));
   const [attempted, setAttempted] = useState(false);
   const valid =
@@ -103,7 +99,6 @@ const DialogBody = ({
       name: name.trim(),
       object: object.id,
       options,
-      personal: audience === "me",
       type: viewType.type,
     });
   };
@@ -165,25 +160,6 @@ const DialogBody = ({
             showErrors={attempted}
           />
         ) : null}
-        {target.kind === "create" ? (
-          <Field>
-            <FieldLabel>Who sees it</FieldLabel>
-            <ToggleGroup
-              variant="outline"
-              spacing={0}
-              value={[audience]}
-              onValueChange={(value) => {
-                const [picked] = value;
-                if (picked === "everyone" || picked === "me") {
-                  setAudience(picked);
-                }
-              }}
-            >
-              <ToggleGroupItem value="everyone">Everyone</ToggleGroupItem>
-              <ToggleGroupItem value="me">Just me</ToggleGroupItem>
-            </ToggleGroup>
-          </Field>
-        ) : null}
       </FieldGroup>
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
@@ -198,9 +174,9 @@ const DialogBody = ({
 };
 
 /**
- * Asks what a view of a type needs before it is made: its name, its required options (a board's
- * group-by field, picked among the object's select fields) and who sees it. Also asks a view's
- * options when it switches to a type it has none stored for ("Change to → Board").
+ * Asks what a view of a type needs before it is made: its name and its required options (a
+ * board's group-by field, picked among the object's select fields). Also asks a view's options
+ * when it switches to a type it has none stored for ("Change to → Board").
  */
 export const NewViewDialog = (props: NewViewDialogProps) => {
   const { onOpenChange, target } = props;

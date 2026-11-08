@@ -19,14 +19,20 @@ import {
 } from "@repo/contract/crm/attribute-ref";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue, Provenance, RecordRow } from "@repo/contract/crm/value-schema";
+import { columnPath } from "@repo/contract/crm/view-layer";
 import type { View, ViewConfig } from "@repo/contract/crm/view-schema";
-import { createViewInput, updateViewInput } from "@repo/contract/crm/view-schema";
+import {
+  createViewInput,
+  saveViewForEveryoneInput,
+  updateViewInput,
+} from "@repo/contract/crm/view-schema";
 import { createApiKeyInput } from "@repo/contract/ai/ai-schema";
 import { attributeErrorData } from "@repo/contract/error-data";
+import { keyOf } from "@repo/contract/layer/layers";
 import type { Layout, ResolvedSection } from "@repo/contract/layout/layout-schema";
 import {
   layoutTargetInput,
-  restoreLayoutInput,
+  saveLayoutForEveryoneInput,
   updateLayoutInput,
 } from "@repo/contract/layout/layout-schema";
 import { objectRefInput } from "@repo/contract/object/object-schema";
@@ -273,6 +279,13 @@ const presentEvent = (slugs: ReadonlyMap<string, string>, event: RecordEvent): J
   return presented;
 };
 
+/** Layer paths as agents name them: a `column:` path's attribute by slug. */
+const presentLayerPaths = (paths: readonly string[], slugs: ReadonlyMap<string, string>) =>
+  paths.map((path) => {
+    const column = keyOf(path, "column");
+    return column === null ? path : columnPath(slugs.get(column) ?? column);
+  });
+
 /** A view's shared config with attributes named by slug, as `views_update` takes it back. */
 const presentViewConfig = (config: ViewConfig, slugs: ReadonlyMap<string, string>) => {
   const slug = (attributeId: string) => slugs.get(attributeId) ?? attributeId;
@@ -295,9 +308,10 @@ const presentViewConfig = (config: ViewConfig, slugs: ReadonlyMap<string, string
 };
 
 /**
- * A view as agents use it: its type (with `typeState` only when the type can't show, so it shows
- * as a table), whether it is theirs alone, its shared config and its type's options with
- * attributes by slug, and its link in the app.
+ * A view as agents use it, as it resolves for the person they act for: its type (with `typeState`
+ * only when the type can't show, so it shows as a table), its shared config and its type's options
+ * with attributes by slug, the parts that are the person's own (`mine`, only when there are any),
+ * and its link in the app.
  */
 const presentView = (
   view: View,
@@ -318,8 +332,8 @@ const presentView = (
     type: view.type,
     url: `${links.origin}${objectHref(links.workspace, object.slug)}?view=${view.id}`,
   };
-  if (view.personal) {
-    presented.personal = true;
+  if (view.mine.length > 0) {
+    presented.mine = presentLayerPaths(view.mine, slugs);
   }
   if (view.typeState !== "available") {
     presented.typeState = view.typeState;
@@ -386,7 +400,7 @@ const answerWithIndex = async <TResult>(
   return { index: read.value, result: result.value };
 };
 
-/** A view `views_create` or `views_update` answered, presented with its object's slugs. */
+/** A view a views tool answered, presented with its object's slugs. */
 const presentAnsweredView = async (
   answer: Promise<{ view: View }>,
   presentFor: PresentView,
@@ -556,8 +570,8 @@ const presentUpdatedMany = async (
 /**
  * A page layout as an agent reads it: each slot's sections in order (id, title, options with
  * attributes by slug, whose options apply, and when not shown, who hid it or why it can't show),
- * the sections that can be added, each section's options schema, the layers' revisions (what
- * layouts_update takes back) and the diagnostics. `slugs` names a record page's attributes by id.
+ * the sections that can be added, each section's options schema, whether each layer changes
+ * anything (`customized`) and the diagnostics. `slugs` names a record page's attributes by id.
  */
 export const presentLayout = (layout: Layout, slugs: ReadonlyMap<string, string>): JsonObject => {
   const slugOf = (id: string) => slugs.get(id);
@@ -583,6 +597,10 @@ export const presentLayout = (layout: Layout, slugs: ReadonlyMap<string, string>
     return presented;
   };
   return {
+    customized: {
+      everyone: layout.layers.everyone.customized,
+      me: layout.layers.me.customized,
+    },
     diagnostics: toJson(layout.diagnostics),
     object: layout.object?.slug ?? null,
     offered: layout.offered.map((id) => ({ id, title: contributions.get(id)?.title ?? id })),
@@ -591,7 +609,6 @@ export const presentLayout = (layout: Layout, slugs: ReadonlyMap<string, string>
         contribution.optionsSchema === null ? [] : [[contribution.id, contribution.optionsSchema]],
       ),
     ),
-    revisions: { everyone: layout.layers.everyone.revision, me: layout.layers.me.revision },
     slots: Object.fromEntries(
       layout.slots.map((slot) => [slot.slot, slot.sections.map(presentSection)]),
     ),
@@ -623,8 +640,10 @@ const presenters = {
   "layouts.get": presenter(layoutTargetInput, async (input, { context, view }) =>
     presentLayoutOf(await call(appRouter.layouts.get, input, { context }), view),
   ),
-  "layouts.restore": presenter(restoreLayoutInput, async (input, { context, view }) =>
-    presentLayoutOf(await call(appRouter.layouts.restore, input, { context }), view),
+  "layouts.saveForEveryone": presenter(
+    saveLayoutForEveryoneInput,
+    async (input, { context, view }) =>
+      presentLayoutOf(await call(appRouter.layouts.saveForEveryone, input, { context }), view),
   ),
   "layouts.update": presenter(updateLayoutInput, async (input, { context, view }) =>
     presentLayoutOf(await call(appRouter.layouts.update, input, { context }), view),
@@ -671,6 +690,13 @@ const presenters = {
   "records.updateMany": presenter(updateRecordsInput, presentUpdatedMany),
   "views.create": presenter(createViewInput, (input, { context, view }) =>
     presentAnsweredView(call(appRouter.views.create, input, { context }), view, input.object),
+  ),
+  "views.saveForEveryone": presenter(saveViewForEveryoneInput, (input, { context, view }) =>
+    presentAnsweredView(
+      call(appRouter.views.saveForEveryone, input, { context }),
+      view,
+      input.object,
+    ),
   ),
   "views.update": presenter(updateViewInput, (input, { context, view }) =>
     presentAnsweredView(call(appRouter.views.update, input, { context }), view, input.object),

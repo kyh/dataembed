@@ -27,12 +27,8 @@ const LAYOUT: Layout = {
   contributions: [section(OBJECTS, "Objects", 10), section(ACTIVITY, "Recent activity", 30)],
   diagnostics: [],
   layers: {
-    everyone: { customized: false, doc: { items: {}, order: {} }, revision: 0 },
-    me: {
-      customized: true,
-      doc: { items: { [ACTIVITY]: { hidden: true } }, order: {} },
-      revision: 2,
-    },
+    everyone: { customized: false, doc: { items: {}, order: {} } },
+    me: { customized: true, doc: { items: { [ACTIVITY]: { hidden: true } }, order: {} } },
   },
   object: null,
   offered: [],
@@ -40,7 +36,7 @@ const LAYOUT: Layout = {
   surface: "home",
 };
 
-/** The draft after `actions`, from not editing. */
+/** Edit mode after `actions`, from not editing. */
 const run = (...actions: DraftAction[]) => {
   let draft: LayoutDraft | null = null;
   for (const action of actions) {
@@ -52,54 +48,38 @@ const run = (...actions: DraftAction[]) => {
 const shownIn = (layout: Layout) =>
   layout.slots.flatMap((slot) => slot.sections.filter((s) => s.shown).map((s) => s.id));
 
-const preview = (draft: LayoutDraft) => {
-  const result = previewLayout(LAYOUT, draft, keepOptions);
-  assert.ok(result.ok, result.ok ? "" : result.error);
-  return result.layout;
-};
-
-describe("the layout draft", () => {
-  test("starts for the viewer with no ops; ops add up and undo removes the last; stop ends it", () => {
+describe("the layout's edit mode", () => {
+  test("starts with no sheet open; a change closes one; stop ends it; nothing happens outside it", () => {
     assert.equal(run({ op: { op: "reset" }, type: "op" }), null);
-    const started = run({ type: "start" });
-    assert.deepEqual(started, NEW_DRAFT);
-    const edited = run(
-      { type: "start" },
-      { id: OBJECTS, type: "configure" },
-      { op: { id: OBJECTS, op: "hide" }, type: "op" },
-      { op: { before: OBJECTS, id: ACTIVITY, op: "move" }, type: "op" },
-    );
-    assert.equal(edited?.configuring, null);
-    assert.equal(edited?.ops.length, 2);
-    const undone = draftReducer(edited, { type: "undo" });
-    assert.deepEqual(undone?.ops, [{ id: OBJECTS, op: "hide" }]);
-    assert.equal(draftReducer(undone, { type: "stop" }), null);
+    assert.deepEqual(run({ type: "start" }), NEW_DRAFT);
+    const configuring = run({ type: "start" }, { id: OBJECTS, type: "configure" });
+    assert.equal(configuring?.configuring, OBJECTS);
+    const changed = draftReducer(configuring, { op: { id: OBJECTS, op: "hide" }, type: "op" });
+    assert.equal(changed?.configuring, null);
+    assert.equal(draftReducer(changed, { type: "stop" }), null);
   });
 
-  test("switching the audience keeps the ops and points them at the other layer", () => {
-    const mine = run({ type: "start" }, { op: { id: OBJECTS, op: "hide" }, type: "op" });
-    const everyone = draftReducer(mine, { audience: "everyone", type: "audience" });
-    assert.deepEqual(everyone?.ops, mine?.ops);
-    assert.equal(everyone?.audience, "everyone");
-    assert.ok(everyone);
-    const previewed = preview(everyone);
-    assert.deepEqual(previewed.layers.everyone.doc.items, { [OBJECTS]: { hidden: true } });
-    assert.equal(previewed.layers.everyone.customized, true);
-    // The viewer's layer is left as stored.
-    assert.deepEqual(previewed.layers.me, LAYOUT.layers.me);
+  test("changes on their way apply to the viewer's own layer, over everyone's", () => {
+    const result = previewLayout(LAYOUT, [{ id: OBJECTS, op: "hide" }], keepOptions);
+    assert.ok(result.ok, result.ok ? "" : result.error);
+    assert.deepEqual(result.layout.layers.me.doc.items, {
+      [ACTIVITY]: { hidden: true },
+      [OBJECTS]: { hidden: true },
+    });
+    assert.deepEqual(result.layout.layers.everyone, LAYOUT.layers.everyone);
+    assert.deepEqual(shownIn(result.layout), []);
+    const reset = previewLayout(LAYOUT, [{ op: "reset" }], keepOptions);
+    assert.ok(reset.ok);
+    assert.equal(reset.layout.layers.me.customized, false);
+    assert.deepEqual(shownIn(reset.layout), [OBJECTS, ACTIVITY]);
   });
 
-  test("the Everyone preview leaves the viewer's own changes out; Just me applies them", () => {
-    const draft = run({ type: "start" });
-    assert.ok(draft);
-    assert.deepEqual(shownIn(preview(draft)), [OBJECTS]);
-    assert.deepEqual(shownIn(preview({ ...draft, audience: "everyone" })), [OBJECTS, ACTIVITY]);
+  test("with nothing on its way, the layout is as stored", () => {
+    assert.deepEqual(previewLayout(LAYOUT, [], keepOptions), { layout: LAYOUT, ok: true });
   });
 
   test("an op that no longer applies is the preview's error", () => {
-    const draft = run({ type: "start" }, { op: { id: "core-home/gone", op: "hide" }, type: "op" });
-    assert.ok(draft);
-    const result = previewLayout(LAYOUT, draft, keepOptions);
+    const result = previewLayout(LAYOUT, [{ id: "core-home/gone", op: "hide" }], keepOptions);
     assert.equal(result.ok, false);
     assert.match(result.ok ? "" : result.error, /isn't a section of the home page/u);
   });

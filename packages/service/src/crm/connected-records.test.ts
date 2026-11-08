@@ -429,7 +429,6 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
         },
         name: "Scored",
         object: deals.object.id,
-        personal: false,
         type: "table",
       });
       await fixture.customer.unsafe(

@@ -25,7 +25,7 @@ export const MCP_INSTRUCTIONS = [
   `Dates are calendar days. ${RELATIVE_DATE_HELP}`,
   "Scopes are read, write and admin, each including the one before; every tool's description ends with the scope it needs.",
   "Writes are recorded under this credential's name in each record's activity. Deletes can't be undone: confirm with the user first. A write that fails saying the change may have been saved: read the records before writing again.",
-  "The sidebar and side panel (surface shell), the home page and each object's record page are layouts of sections: layouts_get reads one, layouts_update hides, shows, moves, configures or resets sections for everyone or only your person (audience), and layouts_history / layouts_restore undo a change.",
+  "The sidebar and side panel (surface shell), the home page and each object's record page are layouts of sections: layouts_get reads one, and layouts_update hides, shows, moves, configures or resets sections for the person you act for only, as views_update changes a view for them only. layouts_save_for_everyone and views_save_for_everyone change them for everyone: only when asked to.",
   "Records come with an absolute url: link them for the user.",
 ].join("\n");
 

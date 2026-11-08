@@ -224,8 +224,8 @@ interface MadeSchema {
 }
 
 /**
- * 2.3, views: a board of the projects by stage that a switch to a table and back keeps, one only
- * its maker sees, and an order everyone sees. `other` is a key acting for another member.
+ * 2.3, views: a board of the projects by stage that a switch to a table and back keeps, and an
+ * order everyone sees. `other` is a key acting for another member.
  */
 const arrangeViews = async (owner: Agent, other: Agent, object: string) => {
   const board = presentedViewOf.parse(
@@ -254,12 +254,6 @@ const arrangeViews = async (owner: Agent, other: Agent, object: string) => {
     listedViewsOf
       .parse(await callOk(agent, "objects_get", { object }))
       .views.map((view) => view.name);
-  await callOk(owner, "views_create", { name: "Mine", object, personal: true });
-  const ownersViews = await seenBy(owner);
-  const othersViews = await seenBy(other);
-  assert.ok(ownersViews.includes("Mine"), "its maker sees a personal view");
-  assert.ok(!othersViews.includes("Mine"), "no one else does");
-  await callOk(owner, "views_delete", { object, view: "Mine" });
   const order = await seenBy(owner);
   const reordered = ["Pipeline", ...order.filter((name) => name !== "Pipeline")];
   await callOk(owner, "views_reorder", { object, views: reordered });
@@ -333,7 +327,7 @@ const buildSchema = async (owner: Agent, other: Agent): Promise<MadeSchema> => {
 };
 
 const presentedLayoutOf = z.object({
-  revisions: z.object({ everyone: z.number(), me: z.number() }),
+  customized: z.object({ everyone: z.boolean(), me: z.boolean() }),
   slots: z.record(
     z.string(),
     z.array(z.object({ hiddenBy: z.string().optional(), id: z.string(), options: z.json() })),
@@ -341,9 +335,6 @@ const presentedLayoutOf = z.object({
   surface: z.string(),
 });
 type PresentedLayout = z.output<typeof presentedLayoutOf>;
-const historyOf = z.object({
-  revisions: z.array(z.object({ actor: z.object({ name: z.string() }) })),
-});
 const objectListOf = z.object({ objects: z.array(z.object({ slug: z.string() }).loose()) });
 
 const FIELDS_SECTION = "core-record/fields";
@@ -363,27 +354,25 @@ const layoutFrom = async (agent: Agent, tool: string, args: JsonObject) =>
 
 /**
  * 2.3b: page layouts and the object order. The record page of the object just made: a change for
- * everyone, a write over a stale revision refused, a change only its person gets, the history, a
- * reset and the restore that undoes it. Then a sidebar section hidden for one person, and the
- * objects in reverse order and back.
+ * everyone, a change only its person gets until it is saved for everyone, and a reset for
+ * everyone. Then a sidebar section hidden for one person, and the objects in reverse order and
+ * back.
  */
 const customizeLayouts = async (owner: Agent, made: MadeSchema, leg: McpLeg) => {
   const page = { object: made.object, surface: "record" };
   const fresh = await layoutFrom(owner, "layouts_get", page);
-  assert.deepEqual(fresh.revisions, { everyone: 0, me: 0 }, "an untouched page has no revisions");
+  assert.deepEqual(fresh.customized, { everyone: false, me: false }, "an untouched page");
   assert.deepEqual(idsIn(fresh, "record.aside"), [FIELDS_SECTION, RELATED_SECTION]);
   assert.deepEqual(idsIn(fresh, "record.tabs"), [ACTIVITY_SECTION]);
 
-  const forEveryone: JsonObject = {
+  const changed = await layoutFrom(owner, "layouts_save_for_everyone", {
     ...page,
-    audience: "everyone",
     ops: [
       { id: RELATED_SECTION, op: "hide" },
       { after: FIELDS_SECTION, id: ACTIVITY_SECTION, op: "move", slot: "record.aside" },
     ],
-    revision: 0,
-  };
-  const changed = await layoutFrom(owner, "layouts_update", forEveryone);
+  });
+  assert.deepEqual(changed.customized, { everyone: true, me: false });
   assert.equal(sectionIn(changed, "record.aside", RELATED_SECTION)?.hiddenBy, "everyone");
   assert.deepEqual(idsIn(changed, "record.aside"), [
     FIELDS_SECTION,
@@ -392,25 +381,24 @@ const customizeLayouts = async (owner: Agent, made: MadeSchema, leg: McpLeg) => 
   ]);
   assert.deepEqual(idsIn(changed, "record.tabs"), [], "the only tab moved to the aside");
 
-  await callFails(owner, "layouts_update", forEveryone, /changed since it was read/u);
-
   const attributes = ["name", "stage"];
   const mine = await layoutFrom(owner, "layouts_update", {
     ...page,
-    audience: "me",
     ops: [{ id: FIELDS_SECTION, op: "configure", options: { attributes } }],
-    revision: 0,
   });
   assert.deepEqual(
     sectionIn(mine, "record.aside", FIELDS_SECTION)?.options,
     { attributes },
     "options read back by slug",
   );
+  const fieldsOf = async (agent: Agent) =>
+    sectionIn(await layoutFrom(agent, "layouts_get", page), "record.aside", FIELDS_SECTION)
+      ?.options;
   const theirs = await layoutFrom(leg.adminKey.agent, "layouts_get", page);
   assert.deepEqual(
     sectionIn(theirs, "record.aside", FIELDS_SECTION)?.options,
     { attributes: [] },
-    "a change for me stays with its person",
+    "a change of one's own stays with its person",
   );
   assert.equal(
     sectionIn(theirs, "record.aside", RELATED_SECTION)?.hiddenBy,
@@ -418,36 +406,27 @@ const customizeLayouts = async (owner: Agent, made: MadeSchema, leg: McpLeg) => 
     "a change for everyone doesn't",
   );
 
-  const history = historyOf.parse(
-    await callOk(owner, "layouts_history", { ...page, audience: "everyone" }),
-  );
+  const promoted = await layoutFrom(owner, "layouts_save_for_everyone", {
+    ...page,
+    promote: [FIELDS_SECTION],
+  });
+  assert.deepEqual(promoted.customized, { everyone: true, me: false }, "saved, it isn't mine");
   assert.deepEqual(
-    history.revisions.map((revision) => revision.actor.name),
-    ["K_owner"],
-    "one version, by the key: the refused write left none",
+    await fieldsOf(leg.adminKey.agent),
+    { attributes },
+    "saved for everyone, everyone gets it",
   );
 
-  const reset = await layoutFrom(owner, "layouts_update", {
+  const reset = await layoutFrom(owner, "layouts_save_for_everyone", {
     ...page,
-    audience: "everyone",
     ops: [{ op: "reset" }],
-    revision: 1,
   });
-  assert.equal(reset.revisions.everyone, 2, "a reset is a new version");
+  assert.deepEqual(reset.customized, { everyone: false, me: false });
   assert.equal(sectionIn(reset, "record.aside", RELATED_SECTION)?.hiddenBy, undefined);
-  const restored = await layoutFrom(owner, "layouts_restore", {
-    ...page,
-    audience: "everyone",
-    revision: 2,
-    to: 1,
-  });
-  assert.equal(restored.revisions.everyone, 3, "a restore is one too");
-  assert.equal(sectionIn(restored, "record.aside", RELATED_SECTION)?.hiddenBy, "everyone");
+  assert.deepEqual(await fieldsOf(leg.adminKey.agent), { attributes: [] }, "a reset is everyone's");
 
   const sidebar = await layoutFrom(owner, "layouts_update", {
-    audience: "me",
     ops: [{ id: SETTINGS_SECTION, op: "hide" }],
-    revision: 0,
     surface: "shell",
   });
   assert.equal(sectionIn(sidebar, "shell.sidebar", SETTINGS_SECTION)?.hiddenBy, "me");
@@ -740,7 +719,7 @@ export const runNegatives = async (leg: McpLeg, everyAgent: readonly Agent[]) =>
   );
   const demoted = await leg.adminKey.agent.toolNames();
   assert.deepEqual(demoted, expectedTools("member", leg.adminKey.scope), "demoted: member tools");
-  assert.equal(demoted.length, 37);
+  assert.equal(demoted.length, 32);
   await rpcOk(
     leg.owner,
     "workspace/updateMemberRole",

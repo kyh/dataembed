@@ -28,9 +28,9 @@ const mergedOptions = (current: JsonObject, changes: JsonObject): JsonObject =>
   );
 
 /**
- * A section's options, in the draft's layer: the panel's own options form when it binds one,
+ * A section's options, as the viewer sees them: the panel's own options form when it binds one,
  * else a form from its options' JSON Schema (attribute fields offer the record's attributes).
- * Apply adds a `configure` op to the draft; the preview shows it at once.
+ * Apply saves a `configure` op to the viewer's own layer; the page shows it at once.
  */
 export const ConfigureSectionSheet = <S extends Exclude<SlotId, "shell.aside">>({
   attributes,

@@ -105,11 +105,10 @@ const render = (
           view={{
             config: emptyViewConfig(),
             id: "pipeline",
+            mine: [],
             name: "Pipeline",
             objectId: "object-1",
-            personal: false,
             position: 0,
-            saveTurn: null,
             type: "kanban/board",
             typeState: "available",
           }}

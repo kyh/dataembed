@@ -190,7 +190,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       assert.match(instructions, /isRelativeToToday takes/u);
       assert.match(
         instructions,
-        /are layouts of sections: layouts_get reads one, layouts_update hides, shows, moves, configures or resets sections/u,
+        /are layouts of sections: layouts_get reads one, and layouts_update hides, shows, moves, configures or resets sections for the person you act for only/u,
       );
       assert.match(
         instructions,
@@ -291,7 +291,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     for (const era of ERAS) {
       const defaults = await clientWith(`Cursor (${era})`, DEFAULT_KEY_SCOPE, { era });
       const { tools } = await defaults.listTools();
-      assert.equal(tools.length, 37, era);
+      assert.equal(tools.length, 32, era);
       assert.deepEqual(
         tools.map((tool) => tool.name),
         expected.map((tool) => tool.name),

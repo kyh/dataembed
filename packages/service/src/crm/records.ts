@@ -73,7 +73,7 @@ import {
 } from "./metadata";
 import { openSource } from "./sources";
 import { toStorableJson, toStorableProvenance } from "./storable-text";
-import { objectViewConfig, requireViewRow } from "./views";
+import { viewConfigFor } from "./views";
 import type { WriteLogEntry } from "./write-failures";
 import { logWriteFailure, objectLogName } from "./write-failures";
 
@@ -437,11 +437,10 @@ export const listRecords = async (
   input: ListRecordsOptions,
   load?: LoadObjectRows,
 ): Promise<RecordPage> => {
-  const [scope, viewRow] = await Promise.all([
-    openScope(workspace, input.object, load),
-    input.viewId ? requireViewRow(workspace, input.viewId) : null,
-  ]);
-  const view = viewRow ? objectViewConfig(viewRow, scope.object.id, scope.attributes) : null;
+  const scope = await openScope(workspace, input.object, load);
+  const view = input.viewId
+    ? await viewConfigFor(workspace, input.viewId, scope.object.id, scope.attributes)
+    : null;
   const requested = requestedAttributes(scope, input.attributeIds);
   const moment = { now: new Date(), timeZone: input.timeZone ?? DEFAULT_TIME_ZONE };
   const filter = bothFilters(

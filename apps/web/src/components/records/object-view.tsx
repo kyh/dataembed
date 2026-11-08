@@ -35,7 +35,7 @@ import { buildRecordColumns, LEADING_COLUMN_IDS } from "./record-columns";
 import { TableView } from "./table-view";
 import { useColumnMenu } from "./use-column-menu";
 import { usePluginRunner } from "./use-plugin-runner";
-import { useViewDraft } from "./use-view-draft";
+import { useViewLayer } from "./use-view-layer";
 import type { TableGrid, ViewFrame } from "./view-frame";
 import { useViewFrame, ViewFrameContext } from "./view-frame";
 import type { ViewHeaderProps } from "./view-header";
@@ -193,7 +193,7 @@ export const ObjectView = ({
     [visible],
   );
   // Sanitized against every attribute (hidden ones too), as the server reads a view.
-  const { config, flush, setOptions, update } = useViewDraft(view, schema.attributes);
+  const { config, flush, setOptions, update } = useViewLayer(view, schema.attributes);
   // Search is this viewer's lookup: sent with the list, never saved into the shared view.
   const [searchText, setSearchText] = useState("");
   // Bumped to clear the search box (it keeps its own text while typing).

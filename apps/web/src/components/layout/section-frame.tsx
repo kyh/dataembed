@@ -72,12 +72,11 @@ interface SectionFrameProps {
  * Show, Configure… and Reset this section. Its content renders inert.
  */
 export const SectionFrame = ({ children, index, section, siblings, slot }: SectionFrameProps) => {
-  const { dispatch, draft, layout, moveFocus } = useLayoutEditorContext();
+  const { dispatch, layout, moveFocus } = useLayoutEditorContext();
   const menu = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     moveFocus.frameMounted(section.id, menu.current);
   }, [moveFocus, section.id]);
-  const audience = draft?.audience ?? "me";
   const op = (next: LayoutOp) => dispatch({ op: next, type: "op" });
   const tabs = slot === "record.tabs";
   const previous = siblings[index - 1];
@@ -153,7 +152,7 @@ export const SectionFrame = ({ children, index, section, siblings, slot }: Secti
                 Configure…
               </DropdownMenuItem>
             ) : null}
-            {layerNames(layout.layers[audience].doc, section.id) ? (
+            {layerNames(layout.layers.me.doc, section.id) ? (
               <DropdownMenuItem onClick={() => op({ id: section.id, op: "reset" })}>
                 Reset this section
               </DropdownMenuItem>

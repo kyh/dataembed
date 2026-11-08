@@ -51,7 +51,7 @@ const boardOptionsOf = z.object({
   hideEmptyGroups: z.boolean(),
 });
 
-const wireOf = z.object({ json: z.looseObject({ saveTurn: z.unknown() }) });
+const wireOf = z.object({ json: z.unknown() });
 
 const readDeals = (person: Person, slug: string) =>
   rpcOk(person, "objects/get", { object: "deals" }, dealsOf, slug);
@@ -76,13 +76,12 @@ const storedConfig = async (person: Person, slug: string, id: string) => {
 const changeView = (person: Person, slug: string, id: string, change: JsonObject) =>
   rpcOk(person, "views/update", { ...change, object: "deals", view: id }, z.unknown(), slug);
 
-/** What the page sends to save its view from now on, each save's turn aside. */
+/** What the page sends to save its view from now on. */
 const savesOf = (page: Page) => {
   const saves: unknown[] = [];
   page.on("request", (request) => {
     if (request.url().endsWith("/api/orpc/views/update")) {
-      const { saveTurn: _turn, ...save } = wireOf.parse(request.postDataJSON()).json;
-      saves.push(save);
+      saves.push(wireOf.parse(request.postDataJSON()).json);
     }
   });
   return saves;

@@ -1,14 +1,14 @@
 /**
  * Resolves a layout: the surface's declared panels in their default places, then the `everyone`
- * layer, then the `me` layer. Pure, so the server, the edit mode's preview and the copilot's
- * approval card compute the same arrangement.
+ * layer, then the `me` layer. Pure, so the server and the edit mode's preview compute the same
+ * arrangement.
  */
 import type { JsonObject } from "../crm/value-schema";
+import type { Audience, LayerSource } from "../layer/layer-schema";
+import { AUDIENCES } from "../layer/layer-schema";
 import type { LayoutSurface, SlotId } from "../plugin/slots";
 import { isAdditiveSlot, SLOTS, slotsOf } from "../plugin/slots";
 import type {
-  Audience,
-  LayerSource,
   Layout,
   LayoutContributionInfo,
   LayoutDiagnostic,
@@ -17,7 +17,6 @@ import type {
   LayoutItem,
   ResolvedSection,
 } from "./layout-schema";
-import { AUDIENCES } from "./layout-schema";
 
 /** Parses a section's stored options with its schema (defaults filled), or says why not. */
 export type OptionsParser = (

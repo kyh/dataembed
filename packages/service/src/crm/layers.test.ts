@@ -1,0 +1,100 @@
+// Must stay the first import: env.ts reads the environment once, when first loaded.
+import "../testing/test-env";
+
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, describe, test } from "node:test";
+
+import { withEveryone, withMine } from "@repo/contract/layer/layers";
+import { sql } from "@repo/db";
+import { db } from "@repo/db/drizzle-client";
+
+import { dbSuiteSkip } from "../testing/db-suite";
+import { hasCode } from "../testing/errors";
+import type { TestWorkspace } from "../testing/workspace-fixture";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import { readLayers, writeLayers } from "./layers";
+
+describe("layers", { skip: dbSuiteSkip }, () => {
+  let fixture: TestWorkspace;
+
+  before(async () => {
+    fixture = await createTestWorkspace("Lane");
+  });
+
+  after(async () => {
+    await fixture.remove();
+    await closeTestPools();
+  });
+
+  test("a write makes a target's layer, and one that changes nothing answers no delta", async () => {
+    const home = { kind: "home" } as const;
+    const hide = { set: { "section:a/b": { hidden: true } } };
+    const first = await writeLayers(fixture.workspace, home, ["me"], (layers) => ({
+      ...layers,
+      me: withMine(layers, hide),
+    }));
+    assert.deepEqual(first.deltas.me?.after, { "section:a/b": { value: { hidden: true } } });
+    const again = await writeLayers(fixture.workspace, home, ["me"], (layers) => ({
+      ...layers,
+      me: withMine(layers, hide),
+    }));
+    assert.deepEqual(again.deltas, {});
+    const read = await readLayers(db, fixture.workspace, home);
+    assert.deepEqual(read, { everyone: {}, me: { "section:a/b": { value: { hidden: true } } } });
+  });
+
+  test("a person's value records everyone's under it, and goes stale when that changes", async () => {
+    const shell = { kind: "shell" } as const;
+    await writeLayers(fixture.workspace, shell, ["everyone"], (layers) => ({
+      ...layers,
+      everyone: withEveryone(layers.everyone, { set: { "order:shell.sidebar": ["x"] } }),
+    }));
+    const { after: mine } = await writeLayers(fixture.workspace, shell, ["me"], (layers) => ({
+      ...layers,
+      me: withMine(layers, { set: { "order:shell.sidebar": ["y"] } }),
+    }));
+    assert.deepEqual(mine.me, { "order:shell.sidebar": { base: ["x"], value: ["y"] } });
+    const { after: overtaken } = await writeLayers(
+      fixture.workspace,
+      shell,
+      ["everyone", "me"],
+      (layers) => {
+        const everyone = withEveryone(layers.everyone, { set: { "order:shell.sidebar": ["z"] } });
+        return { everyone, me: withMine({ everyone, me: layers.me }, {}) };
+      },
+    );
+    assert.deepEqual(overtaken.me, {}, "the next write of theirs prunes a stale value");
+  });
+
+  test("a layer that no longer parses reads as empty", async () => {
+    // An entry without its value: jsonb the schema refuses.
+    await db.execute(
+      sql`INSERT INTO layer (organization_id, target, fields)
+        VALUES (${fixture.organizationId}, 'home', '{"section:a/b": {"hidden": true}}'::jsonb)`,
+    );
+    const read = await readLayers(db, fixture.workspace, { kind: "home" });
+    assert.deepEqual(read.everyone, {});
+  });
+
+  test("a write to a view or object that isn't there is NOT_FOUND", async () => {
+    await assert.rejects(
+      writeLayers(
+        fixture.workspace,
+        { kind: "view", viewId: randomUUID() },
+        ["me"],
+        (layers) => layers,
+      ),
+      hasCode("NOT_FOUND", "No such view in this workspace."),
+    );
+    await assert.rejects(
+      writeLayers(
+        fixture.workspace,
+        { kind: "record", objectId: randomUUID() },
+        ["everyone"],
+        (layers) => layers,
+      ),
+      hasCode("NOT_FOUND", "No such object in this workspace."),
+    );
+  });
+});

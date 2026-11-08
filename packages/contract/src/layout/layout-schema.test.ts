@@ -6,11 +6,10 @@ import type { z } from "zod";
 import type { JsonObject } from "../crm/value-schema";
 import {
   layoutDocSchema,
-  layoutHistoryInput,
   layoutOpSchema,
   layoutTargetInput,
   MAX_LAYOUT_SECTIONS,
-  restoreLayoutInput,
+  saveLayoutForEveryoneInput,
   updateLayoutInput,
 } from "./layout-schema";
 
@@ -21,7 +20,7 @@ describe("layout inputs", () => {
   test("a record page names its object; the shell and home don't", () => {
     const targets: [z.ZodType, JsonObject][] = [
       [layoutTargetInput, {}],
-      [layoutHistoryInput, { audience: "me" }],
+      [saveLayoutForEveryoneInput, { promote: true }],
     ];
     for (const [schema, rest] of targets) {
       assert.equal(parses(schema, { ...rest, object: "companies", surface: "record" }), true);
@@ -32,19 +31,21 @@ describe("layout inputs", () => {
     const refused = layoutTargetInput.safeParse({ surface: "record" });
     assert.deepEqual(refused.error?.issues[0]?.path, ["object"]);
     assert.equal(
-      parses(updateLayoutInput, {
-        audience: "me",
-        object: "deals",
-        ops: [{ op: "reset" }],
-        revision: 0,
-        surface: "home",
-      }),
+      parses(updateLayoutInput, { object: "deals", ops: [{ op: "reset" }], surface: "home" }),
       false,
     );
+  });
+
+  test("saving for everyone promotes, applies ops, or both", () => {
+    const home = { surface: "home" };
+    assert.equal(parses(saveLayoutForEveryoneInput, home), false);
+    assert.equal(parses(saveLayoutForEveryoneInput, { ...home, promote: true }), true);
     assert.equal(
-      parses(restoreLayoutInput, { audience: "everyone", revision: 3, surface: "shell", to: 0 }),
-      false,
+      parses(saveLayoutForEveryoneInput, { ...home, promote: ["core-home/objects"] }),
+      true,
     );
+    assert.equal(parses(saveLayoutForEveryoneInput, { ...home, promote: false }), false);
+    assert.equal(parses(saveLayoutForEveryoneInput, { ...home, ops: [{ op: "reset" }] }), true);
   });
 
   test("ops are strict, take before or after (not both), and a reset takes an optional id", () => {
@@ -73,10 +74,7 @@ describe("layout inputs", () => {
     );
     assert.equal(parses(layoutOpSchema, { op: "reset" }), true);
     assert.equal(parses(layoutOpSchema, { id: "core-record/fields", op: "reset" }), true);
-    assert.equal(
-      parses(updateLayoutInput, { audience: "everyone", ops: [], revision: 0, surface: "home" }),
-      false,
-    );
+    assert.equal(parses(updateLayoutInput, { ops: [], surface: "home" }), false);
   });
 
   test("a document is strict and bounded", () => {

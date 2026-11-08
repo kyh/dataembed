@@ -103,24 +103,22 @@ Tools name objects and fields by **slug** (or id, or a field's label), and views
 
 ### Views and boards
 
-`views_create` makes a view of any type `workspace_describe` lists under `viewTypes`, with its `options`: `{"type":"kanban/board","options":{"groupBy":"stage"}}` makes a board. `personal: true` keeps it to the person the agent acts for. `views_update` switches a view's `type` (each type keeps its options), and `views_reorder` sets the order, naming every view the caller sees once; other people's personal views keep their places. `records_list` takes `group` (`{"attributeId":"stage","value":"won"}`, `null` for no value) to read one column of a board. `objects_reorder` sets the order of the workspace's objects.
+`views_create` makes a view of any type `workspace_describe` lists under `viewTypes`, with its `options`: `{"type":"kanban/board","options":{"groupBy":"stage"}}` makes a board. `views_update` changes a view for the person the agent acts for only, and switches its `type` (each type keeps its options); `reset` names what goes back to everyone's. `views_save_for_everyone` makes a change everyone's, and `views_create`, `views_delete` and `views_reorder` (naming every view once) change the workspace's views: those take `admin`. `records_list` takes `group` (`{"attributeId":"stage","value":"won"}`, `null` for no value) to read one column of a board. `objects_reorder` sets the order of the workspace's objects.
 
 A view says whether its type can show (`typeState`), and a plugin says whether it's on (`state`, with `stateMessage` for why it isn't ready).
 
 ### Page layouts
 
-The layout tools arrange what people [customize](./customize.mdx): `surface` is `shell`, `home` or `record` (with `object`). `layouts_get` shows the sections and their ids, `<pluginId>/<id>`, and each layer's revision. `layouts_update` takes an `audience` (`me` or `everyone`), 1 to 50 `ops` (`hide`, `show`, `move`, `configure`, `reset`) and the `revision` it read, so a change never lands on one it didn't see: on a stale revision it is refused with `CONFLICT`, and the agent reads the layout again. Options name fields by slug.
+The layout tools arrange what people [customize](./customize.mdx): `surface` is `shell`, `home` or `record` (with `object`). `layouts_get` shows the sections and their ids, `<pluginId>/<id>`, and whose layer changed them. `layouts_update` takes 1 to 50 `ops` (`hide`, `show`, `move`, `configure`, `reset`) and applies them for the person the agent acts for only. Options name fields by slug.
 
 ```json
 {
   "surface": "shell",
-  "audience": "me",
-  "revision": 3,
   "ops": [{ "op": "configure", "id": "core-nav/objects", "options": { "hidden": ["deals"] } }]
 }
 ```
 
-`layouts_history` lists a layer's versions and `layouts_restore` saves an old one as a new one. Reading needs `read` and writing `write`, for any member. The copilot's approval card shows who the change is for, each change, and each slot before and after. The `me` layer and personal views belong to a person, so they need a person or an agent acting for one.
+`layouts_save_for_everyone` changes everyone's layout: `promote` makes the person's own changes everyone's (`true`, or the sections named), and `ops` apply to everyone's layout. It needs `admin`, from an owner or admin; reading needs `read` and a change of one's own `write`. The copilot's approval card shows each change, and each slot before and after. A person's own layer belongs to them, so a change of one's own needs a person or an agent acting for one.
 
 ## What agents can't do
 

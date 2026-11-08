@@ -65,7 +65,7 @@ export interface ScopeInfo {
 const SCOPE_INFO: Record<Scope, Omit<ScopeInfo, "id">> = {
   admin: {
     description:
-      "Everything Write allows, plus what owners and admins do: connect and disconnect databases and change their connections and access, delete objects and fields and change an object's record key, manage plugins and their secrets, API keys, everyone's connected apps and the team, and rename the workspace (an owner's key or app may also delete it). Owners and admins only.",
+      "Everything Write allows, plus what owners and admins do: connect and disconnect databases and change their connections and access, delete objects and fields and change an object's record key, make, reorder and delete views and save views and page layouts for everyone, manage plugins and their secrets, API keys, everyone's connected apps and the team, and rename the workspace (an owner's key or app may also delete it). Owners and admins only.",
     label: "Admin",
   },
   read: {
@@ -75,7 +75,7 @@ const SCOPE_INFO: Record<Scope, Omit<ScopeInfo, "id">> = {
   },
   write: {
     description:
-      "Everything Read allows, plus create, change and delete records and comment on them; create and change objects and fields (new tables and columns in the database), views and page layouts; run plugin actions; see and disconnect your own connected apps; leave the workspace.",
+      "Everything Read allows, plus create, change and delete records and comment on them; create and change objects and fields (new tables and columns in the database); change views and page layouts for yourself; run plugin actions; see and disconnect your own connected apps; leave the workspace.",
     label: "Write",
   },
 };

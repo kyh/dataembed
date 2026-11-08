@@ -1,10 +1,18 @@
 "use client";
 
-import { createContext, use, useEffect, useEffectEvent, useId, useReducer, useState } from "react";
+import {
+  createContext,
+  use,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
-import { ChevronDownIcon, HistoryIcon, Undo2Icon } from "lucide-react";
-import { ORPCError } from "@orpc/client";
-import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
+import { ChevronDownIcon, UsersIcon } from "lucide-react";
+import { useMutation, useMutationState, useSuspenseQuery } from "@tanstack/react-query";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 import {
@@ -13,20 +21,18 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
-import { ToggleGroup, ToggleGroupItem } from "@repo/ui/components/toggle-group";
 
-import { layoutChangedData } from "@repo/contract/error-data";
-import type { Audience, Layout, LayoutOp, LayoutTarget } from "@repo/contract/layout/layout-schema";
-import { audienceSchema } from "@repo/contract/layout/layout-schema";
+import type { Audience } from "@repo/contract/layer/layer-schema";
+import type { Layout, LayoutOp, LayoutTarget } from "@repo/contract/layout/layout-schema";
+import { updateLayoutInput } from "@repo/contract/layout/layout-schema";
 import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
 import { SLOTS } from "@repo/contract/plugin/slots";
-import { showError } from "@/lib/show-error";
+import { useMayCall } from "@repo/plugin-sdk/app";
 import { orpc } from "@/orpc/client";
 
 import type { DraftAction, LayoutDraft } from "./draft";
 import { draftReducer, previewLayout, titleIn } from "./draft";
 import { claimEditMode, releaseEditMode, useEditModeHolder } from "./edit-mode-store";
-import { LayoutHistorySheet } from "./layout-history-sheet";
 import type { MoveFocus } from "./move-focus";
 import { createMoveFocus } from "./move-focus";
 import { useIsDesktop } from "./shell-aside-store";
@@ -38,27 +44,28 @@ export const useSurfaceLayout = (target: LayoutTarget): Layout =>
 export interface LayoutEditor {
   /** Announced to screen readers: what the last change did. */
   announcement: string;
-  /** Save was refused: someone saved the layer meanwhile (the draft stays, on the new layer). */
-  conflict: boolean;
+  /** In edit mode, a change (`op`) is saved to the viewer's own layer at once. */
   dispatch: (action: DraftAction) => void;
+  /** Edit mode; null while not editing. */
   draft: LayoutDraft | null;
   /**
    * Another layout is in edit mode (the sidebar's or the page's): this one can't start meanwhile,
-   * and a draft it already has waits for that one to finish, offering only Cancel.
+   * and edit mode it is already in waits for that one to finish, offering only Done.
    */
   editingElsewhere: boolean;
-  /** What the page shows: the draft's preview while editing, else the stored layout. */
+  /** What the page shows: the stored layout with the viewer's changes on their way applied. */
   layout: Layout;
-  /** Leaves edit mode, asking first when there are changes to lose. */
+  /** Leaves edit mode: its changes are saved already. */
   leave: () => void;
   moveFocus: MoveFocus;
-  /** Why the draft can't be previewed (its ops no longer apply to the stored layout). */
+  /** Why the changes on their way can't be shown (they no longer apply to the stored layout). */
   previewError: string | null;
   /** Resets a whole layer at once (the toolbar's Reset menu, the Customized chip). */
   reset: (audience: Audience) => void;
-  resetting: boolean;
-  save: () => void;
-  saving: boolean;
+  /** Makes the viewer's own changes to the page everyone's (owners and admins). */
+  saveForEveryone: () => void;
+  /** A change for everyone is on its way. */
+  sharing: boolean;
   stored: Layout;
   target: LayoutTarget;
   /** The window is wide enough to edit (md); below it, edit mode only offers Cancel. */
@@ -126,41 +133,50 @@ interface EditorState {
   draft: LayoutDraft | null;
 }
 
-/** The draft after `action`, and what it did when it is a change, read from the preview it made. */
+/** Edit mode after `action`, and what it did when it is a change, read from the layout it makes. */
 const editorReducer = (
   state: EditorState,
   {
     action,
     parseOptions,
-    stored,
-  }: { action: DraftAction; parseOptions: OptionsParser; stored: Layout },
+    shown,
+  }: { action: DraftAction; parseOptions: OptionsParser; shown: Layout },
 ): EditorState => {
   const draft = draftReducer(state.draft, action);
   if (action.type !== "op" || !draft) {
     return { ...state, draft };
   }
-  const shown = previewLayout(stored, draft, parseOptions);
-  return { announcement: announcementOf(action.op, shown.ok ? shown.layout : stored), draft };
+  const next = previewLayout(shown, [action.op], parseOptions);
+  return { announcement: announcementOf(action.op, next.ok ? next.layout : shown), draft };
 };
 
-/** The CONFLICT of a save over a layer someone saved meanwhile (`layoutChangedData`). */
-const isLayoutChanged = (error: Error | null) =>
-  error instanceof ORPCError && layoutChangedData.safeParse(error.data).success;
+/** Whether a layout write's input is of `target`'s page. */
+const isOf = (target: LayoutTarget, input: LayoutTarget) =>
+  input.surface === target.surface && input.object === target.object;
 
 /**
  * A page's layout and its edit mode: the stored layout (`layouts.get`, read by the target the
- * page prefetched), the draft, its preview through the contract's own resolver, and saving it.
- * A save's answer goes into the cache (mutation-effects.ts), so the page goes from the preview
- * straight to the saved layout. `parseOptions` reads sections' options (`panelOptionsParser`).
- * One layout is in edit mode at a time (`edit-mode-store.ts`): starting claims it, and stopping,
- * hiding or unmounting gives it back. A page hidden in edit mode keeps its draft (Next keeps a
- * left route in a hidden `Activity`), so showing it claims again, or waits for the holder.
+ * page prefetched), and the viewer's changes to it, each saved to their own layer as it is made.
+ * The page shows the changes on their way (`useMutationState`) through the contract's own
+ * resolver; their answers go into the cache (mutation-effects.ts), so it goes straight on to the
+ * saved layout. They go one at a time, in order (`scope`), with a save for everyone after them.
+ * `parseOptions` reads sections' options (`panelOptionsParser`). One layout is in edit mode at a
+ * time (`edit-mode-store.ts`): starting claims it, and stopping, hiding or unmounting gives it
+ * back. A page hidden in edit mode stays in it (Next keeps a left route in a hidden `Activity`),
+ * so showing it claims again, or waits for the holder.
  */
 export const useLayoutEditor = (
   target: LayoutTarget,
   parseOptions: OptionsParser,
 ): LayoutEditor => {
   const stored = useSurfaceLayout(target);
+  const scope = { id: `layout:${target.surface}:${target.object ?? ""}` };
+  const change = useMutation(orpc.layouts.update.mutationOptions({ scope }));
+  const forEveryone = useMutation(orpc.layouts.saveForEveryone.mutationOptions({ scope }));
+  const onTheirWay = useMutationState({
+    filters: { mutationKey: orpc.layouts.update.mutationKey(), status: "pending" },
+    select: (mutation) => updateLayoutInput.safeParse(mutation.state.variables),
+  }).flatMap((input) => (input.success && isOf(target, input.data) ? input.data.ops : []));
   const [{ announcement, draft }, reduce] = useReducer(editorReducer, {
     announcement: "",
     draft: null,
@@ -184,79 +200,47 @@ export const useLayoutEditor = (
     moveFocus.settled();
   });
 
-  const preview = draft === null ? null : previewLayout(stored, draft, parseOptions);
-  const layout = preview?.ok ? preview.layout : stored;
+  const preview = previewLayout(stored, onTheirWay, parseOptions);
+  const layout = preview.ok ? preview.layout : stored;
 
+  // Edit mode as of the last action, for one that follows in the same event (Done, then a drop).
+  const editingNow = useRef(false);
   const dispatch = (action: DraftAction) => {
-    if (action.type === "start" && !claimEditMode(editorId)) {
-      return;
+    if (action.type === "start") {
+      if (!claimEditMode(editorId)) {
+        return;
+      }
+      editingNow.current = true;
+    } else if (action.type === "stop") {
+      editingNow.current = false;
+    } else if (action.type === "op") {
+      if (!editingNow.current) {
+        return;
+      }
+      change.mutate({ ...target, ops: [action.op] });
     }
-    reduce({ action, parseOptions, stored });
-  };
-
-  const saving = useMutation(
-    orpc.layouts.update.mutationOptions({
-      // A conflict keeps the draft and says so in the toolbar; its effects read the layout again.
-      meta: { errorToast: false },
-      onError: (error) => {
-        if (!isLayoutChanged(error)) {
-          showError(error);
-        }
-      },
-      onSuccess: () => dispatch({ type: "stop" }),
-    }),
-  );
-  const resetting = useMutation(orpc.layouts.update.mutationOptions());
-
-  // The toolbar goes with edit mode: the Customize button takes focus back (`CustomizeButton`).
-  // A refused save's error goes too, or the next session would open saying it conflicted.
-  const stop = () => {
-    dispatch({ type: "stop" });
-    saving.reset();
-  };
-
-  const leave = () => {
-    if (!draft || draft.ops.length === 0) {
-      stop();
-      return;
-    }
-    alertDialog.open("Discard your changes?", {
-      action: { label: "Discard", onClick: stop, variant: "destructive" },
-      cancel: { label: "Keep editing" },
-      description:
-        "The changes you made to this page since you started customizing it aren't saved.",
-    });
+    reduce({ action, parseOptions, shown: layout });
   };
 
   return {
     announcement,
-    conflict: isLayoutChanged(saving.error),
     dispatch,
     draft,
     editingElsewhere,
     layout,
-    leave,
+    leave: () => dispatch({ type: "stop" }),
     moveFocus,
-    previewError: preview && !preview.ok ? preview.error : null,
-    reset: (audience) =>
-      resetting.mutate({
-        ...target,
-        audience,
-        ops: [{ op: "reset" }],
-        revision: stored.layers[audience].revision,
-      }),
-    resetting: resetting.isPending,
-    save: () => {
-      if (draft && draft.ops.length > 0) {
-        saving.mutate({
-          ...target,
-          audience: draft.audience,
-          ops: draft.ops,
-          revision: stored.layers[draft.audience].revision,
-        });
+    previewError: preview.ok ? null : preview.error,
+    reset: (audience) => {
+      const ops: LayoutOp[] = [{ op: "reset" }];
+      if (audience === "me") {
+        change.mutate({ ...target, ops });
+      } else {
+        forEveryone.mutate({ ...target, ops });
       }
     },
-    saving: saving.isPending,
+    saveForEveryone: () => forEveryone.mutate({ ...target, promote: true }),
+    sharing: forEveryone.isPending,
     stored,
     target,
     wide,
@@ -308,99 +292,80 @@ const useEscapeToLeave = (editing: boolean, leave: () => void) => {
   }, [editing]);
 };
 
-const AudienceToggle = ({
-  draft,
-  dispatch,
-}: Pick<LayoutEditor, "dispatch"> & { draft: LayoutDraft }) => (
-  <ToggleGroup
-    variant="outline"
-    size="sm"
-    spacing={0}
-    aria-label="Apply to"
-    value={[draft.audience]}
-    onValueChange={(values) => {
-      const audience = audienceSchema.safeParse(values[0]);
-      if (audience.success) {
-        dispatch({ audience: audience.data, type: "audience" });
+const ResetForEveryoneItem = () => {
+  const { layout, reset } = useLayoutEditorContext();
+  const mayShare = useMayCall(["layouts", "saveForEveryone"]);
+  if (!mayShare) {
+    return null;
+  }
+  return (
+    <DropdownMenuItem
+      disabled={!layout.layers.everyone.customized}
+      onClick={() =>
+        alertDialog.open(`Reset the ${pageNameOf(layout)} for everyone?`, {
+          action: {
+            label: "Reset for everyone",
+            onClick: () => reset("everyone"),
+            variant: "destructive",
+          },
+          cancel: { label: "Keep it" },
+          description:
+            "Everyone's layout goes back to the default. What each person changed for themselves stays theirs.",
+        })
       }
-    }}
-  >
-    <ToggleGroupItem value="me">Just me</ToggleGroupItem>
-    <ToggleGroupItem value="everyone">Everyone</ToggleGroupItem>
-  </ToggleGroup>
-);
+    >
+      Reset for everyone
+    </DropdownMenuItem>
+  );
+};
 
 const ResetMenu = () => {
-  const { reset, resetting, stored } = useLayoutEditorContext();
+  const { layout, reset } = useLayoutEditorContext();
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="sm" disabled={resetting} />}>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="sm" />}>
         Reset
         <ChevronDownIcon />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
-        <DropdownMenuItem disabled={!stored.layers.me.customized} onClick={() => reset("me")}>
+        <DropdownMenuItem disabled={!layout.layers.me.customized} onClick={() => reset("me")}>
           Reset mine
         </DropdownMenuItem>
-        <DropdownMenuItem
-          disabled={!stored.layers.everyone.customized}
-          onClick={() => reset("everyone")}
-        >
-          Reset for everyone
-        </DropdownMenuItem>
+        <ResetForEveryoneItem />
       </DropdownMenuContent>
     </DropdownMenu>
   );
 };
 
-/** What the toolbar says besides its controls: a conflict, a draft that no longer applies, the layer below. */
-const ToolbarNotice = ({ draft }: { draft: LayoutDraft }) => {
-  const { conflict, previewError, reset, stored } = useLayoutEditorContext();
-  if (conflict) {
-    return (
-      <output className="block text-sm text-amber-700 dark:text-amber-400">
-        This layout changed meanwhile: check it and save again.
-      </output>
-    );
+const SaveForEveryoneButton = () => {
+  const { layout, saveForEveryone, sharing } = useLayoutEditorContext();
+  const mayShare = useMayCall(["layouts", "saveForEveryone"]);
+  if (!mayShare) {
+    return null;
   }
-  if (previewError) {
-    return <output className="block text-sm text-destructive">{previewError}</output>;
-  }
-  if (draft.audience === "everyone" && stored.layers.me.customized) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Your own changes to this page still apply to you ·{" "}
-        <Button variant="link" size="sm" className="h-auto p-0" onClick={() => reset("me")}>
-          Reset mine
-        </Button>
-      </p>
-    );
-  }
-  return null;
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={!layout.layers.me.customized}
+      loading={sharing}
+      onClick={saveForEveryone}
+    >
+      <UsersIcon />
+      Save for everyone
+    </Button>
+  );
 };
 
 /**
- * Edit mode's toolbar, sticky under the page header: who the changes apply to, Undo, History,
- * Reset, Cancel and Save, and a live region announcing each change. Escape leaves (asking first
- * when there are changes). Below `md`, or while another layout holds edit mode, it only offers
- * Cancel; then Escape belongs to that layout.
+ * Edit mode's toolbar, sticky under the page header: Reset, Save for everyone (owners and admins)
+ * and Done, and a live region announcing each change. Every change is saved for the viewer as it
+ * is made. Escape leaves. Below `md`, or while another layout holds edit mode, it only offers
+ * Done; then Escape belongs to that layout.
  */
 export const LayoutEditorToolbar = () => {
-  const editor = useLayoutEditorContext();
-  const {
-    announcement,
-    dispatch,
-    draft,
-    editingElsewhere,
-    layout,
-    leave,
-    save,
-    saving,
-    stored,
-    target,
-    wide,
-  } = editor;
-  const [history, setHistory] = useState(false);
+  const { announcement, draft, editingElsewhere, layout, leave, previewError, wide } =
+    useLayoutEditorContext();
   useEscapeToLeave(draft !== null && !editingElsewhere, leave);
   if (!draft) {
     return null;
@@ -414,23 +379,12 @@ export const LayoutEditorToolbar = () => {
     >
       {editable ? (
         <>
-          <span className="text-sm font-medium">Apply to</span>
-          <AudienceToggle draft={draft} dispatch={dispatch} />
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={draft.ops.length === 0}
-            onClick={() => dispatch({ type: "undo" })}
-          >
-            <Undo2Icon />
-            Undo
-          </Button>
-          <Button variant="ghost" size="sm" onClick={() => setHistory(true)}>
-            <HistoryIcon />
-            History
-          </Button>
           <ResetMenu />
-          <ToolbarNotice draft={draft} />
+          {previewError ? (
+            <output className="block text-sm text-destructive">{previewError}</output>
+          ) : (
+            <p className="text-sm text-muted-foreground">Your changes apply to you only</p>
+          )}
         </>
       ) : (
         <p className="text-sm text-muted-foreground">
@@ -440,26 +394,14 @@ export const LayoutEditorToolbar = () => {
         </p>
       )}
       <div className="ml-auto flex items-center gap-2">
-        <Button variant="ghost" size="sm" onClick={leave}>
-          Cancel
+        {editable ? <SaveForEveryoneButton /> : null}
+        <Button size="sm" onClick={leave}>
+          Done
         </Button>
-        {editable ? (
-          <Button size="sm" disabled={draft.ops.length === 0} loading={saving} onClick={save}>
-            Save
-          </Button>
-        ) : null}
       </div>
       <div aria-live="polite" className="sr-only">
         {announcement}
       </div>
-      {history ? (
-        <LayoutHistorySheet
-          audience={draft.audience}
-          stored={stored}
-          target={target}
-          onClose={() => setHistory(false)}
-        />
-      ) : null}
     </div>
   );
 };

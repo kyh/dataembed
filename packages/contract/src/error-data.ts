@@ -30,13 +30,6 @@ export const LIST_CHANGED_REASON = "list-changed" as const;
 export const listChangedData = z.object({ reason: z.literal(LIST_CHANGED_REASON) });
 
 /**
- * `data.reason` of a CONFLICT on a layout write (`layouts.update`, `layouts.restore`) whose
- * revision isn't the layer's: someone saved it since the caller read it.
- */
-export const LAYOUT_CHANGED_REASON = "layout-changed" as const;
-export const layoutChangedData = z.object({ reason: z.literal(LAYOUT_CHANGED_REASON) });
-
-/**
  * `data.reason` of a FORBIDDEN for a signed-in person's call in a workspace they aren't a member
  * of: one they were removed from while its page was open, or one that doesn't exist. Their page
  * of it can't do anything more; the app re-renders it, which shows that they have no access.

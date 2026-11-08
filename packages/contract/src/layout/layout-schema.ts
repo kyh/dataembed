@@ -1,16 +1,18 @@
 /**
  * Layouts: how the sections of a page (the shell's sidebar and side panel, the home page, an
  * object's record page) are arranged. A layout is the panels its plugins declare for the
- * surface's slots, in their default places, changed by two delta documents: the `everyone` layer
- * and, above it, the `me` layer of the person viewing. Every save is a revision of its layer.
- * Client-safe: the service, the web's edit mode and agents resolve layouts with the same code.
+ * surface's slots, in their default places, changed by two layers (`../layer`): the `everyone`
+ * layer and, above it, the `me` layer of the person viewing. Each layer reads as a delta document
+ * (`./layout-layer`). Client-safe: the service, the web's edit mode and agents resolve layouts
+ * with the same code.
  */
 import { z } from "zod";
 
 import { objectRefSchema } from "../crm/ref-schema";
-import type { Actor, JsonObject } from "../crm/value-schema";
+import type { JsonObject } from "../crm/value-schema";
 import { jsonObjectSchema } from "../crm/value-schema";
 import type { IconName } from "../icon";
+import type { Audience, LayerSource } from "../layer/layer-schema";
 import type { LayoutSurface, SlotId } from "../plugin/slots";
 import { layoutSurfaceSchema, slotIdSchema } from "../plugin/slots";
 import type { PluginTier } from "../plugin/type-id";
@@ -19,17 +21,9 @@ import { qualifiedIdSchema } from "../plugin/type-id";
 export const MAX_LAYOUT_SECTIONS = 100;
 const MAX_LAYOUT_OPS = 50;
 export const MAX_SECTION_OPTIONS_CHARS = 16_000;
-/** Revisions kept per layer: older ones are pruned, and restoring one is NOT_FOUND. */
-export const LAYOUT_HISTORY_KEPT = 50;
 
 /** A section id (a panel contribution): always `<pluginId>/<id>`. A rename is a new id. */
 const sectionIdSchema = qualifiedIdSchema.describe("A section id, <pluginId>/<id>");
-
-export const AUDIENCES = ["everyone", "me"] as const;
-export const audienceSchema = z.enum(AUDIENCES);
-export type Audience = z.infer<typeof audienceSchema>;
-/** Where a section's place, visibility or options come from: its declaration, or a layer. */
-export type LayerSource = "default" | Audience;
 
 /** One section's overrides in a layer. Inert JSON. */
 const layoutItemSchema = z.strictObject({
@@ -84,27 +78,12 @@ export const layoutOpSchema = z.discriminatedUnion("op", [
 ]);
 export type LayoutOp = z.infer<typeof layoutOpSchema>;
 
-/** What a revision did (inert JSON in layout_revision.change). A reset is an `update` whose ops reset. */
-export const layoutChangeSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("update"), ops: z.array(layoutOpSchema) }),
-  z.object({ from: z.number().int().min(1), kind: z.literal("restore") }),
-]);
-export type LayoutChange = z.infer<typeof layoutChangeSchema>;
-
 const surfaceField = layoutSurfaceSchema.describe(
   "shell: the sidebar and the side panel; home: the home page; record: an object's record page (give object)",
 );
 const objectField = objectRefSchema
   .optional()
   .describe("The object whose record page it is (surface record only)");
-const audienceField = audienceSchema.describe(
-  "everyone: the layout every member sees; me: only the person this call acts for (for a key or an app, its person)",
-);
-const revisionField = z
-  .number()
-  .int()
-  .min(0)
-  .describe("That layer's revision as layouts_get returned it (0 when it has no changes yet)");
 const targetsObject = ({ object, surface }: { object?: string; surface: LayoutSurface }) =>
   (surface === "record") === (object !== undefined);
 const TARGET_MESSAGE = {
@@ -117,36 +96,32 @@ export const layoutTargetInput = z
   .refine(targetsObject, TARGET_MESSAGE);
 export type LayoutTarget = z.infer<typeof layoutTargetInput>;
 
+const opsField = z.array(layoutOpSchema).min(1).max(MAX_LAYOUT_OPS).describe("Applied in order");
+
 export const updateLayoutInput = z
-  .object({
-    audience: audienceField,
-    object: objectField,
-    ops: z.array(layoutOpSchema).min(1).max(MAX_LAYOUT_OPS).describe("Applied in order"),
-    revision: revisionField,
-    surface: surfaceField,
-  })
+  .object({ object: objectField, ops: opsField, surface: surfaceField })
   .refine(targetsObject, TARGET_MESSAGE);
 export type UpdateLayoutInput = z.infer<typeof updateLayoutInput>;
 
-export const layoutHistoryInput = z
-  .object({ audience: audienceField, object: objectField, surface: surfaceField })
-  .refine(targetsObject, TARGET_MESSAGE);
-export type LayoutHistoryInput = z.infer<typeof layoutHistoryInput>;
-
-export const restoreLayoutInput = z
+export const saveLayoutForEveryoneInput = z
   .object({
-    audience: audienceField,
     object: objectField,
-    revision: revisionField,
+    ops: opsField
+      .optional()
+      .describe("Applied to everyone's layout, in order, after what promote saves"),
+    promote: z
+      .union([z.literal(true), z.array(sectionIdSchema).min(1).max(MAX_LAYOUT_SECTIONS)])
+      .optional()
+      .describe(
+        "true: every change of yours to this page becomes everyone's; or the sections whose changes do. Yours then follow everyone's",
+      ),
     surface: surfaceField,
-    to: z
-      .number()
-      .int()
-      .min(1)
-      .describe("The version to make current again (layouts_history lists them)"),
   })
-  .refine(targetsObject, TARGET_MESSAGE);
-export type RestoreLayoutInput = z.infer<typeof restoreLayoutInput>;
+  .refine(targetsObject, TARGET_MESSAGE)
+  .refine((input) => input.ops !== undefined || input.promote !== undefined, {
+    message: "Give ops, promote, or both",
+  });
+export type SaveLayoutForEveryoneInput = z.infer<typeof saveLayoutForEveryoneInput>;
 
 /**
  * Whether a declared section can show here: `plugin_off` while its plugin is off, `not_applicable`
@@ -218,9 +193,9 @@ export interface ResolvedSlot {
 }
 
 export interface LayoutLayer {
+  /** The layer changes something here (the viewer's: a change of theirs still in force). */
   customized: boolean;
   doc: LayoutDoc;
-  revision: number;
 }
 
 export interface Layout {
@@ -233,11 +208,4 @@ export interface Layout {
   offered: string[];
   slots: ResolvedSlot[];
   surface: LayoutSurface;
-}
-
-export interface LayoutRevision {
-  actor: { name: string; type: Actor["type"] };
-  change: LayoutChange;
-  createdAt: string;
-  revision: number;
 }

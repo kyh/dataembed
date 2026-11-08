@@ -12,8 +12,8 @@ import {
   PencilIcon,
   PlusIcon,
   RepeatIcon,
+  RotateCcwIcon,
   Trash2Icon,
-  UserIcon,
   UsersIcon,
 } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
@@ -148,10 +148,11 @@ const missingFieldsOf = (viewType: ClientViewType) =>
     .join(" or ");
 
 /**
- * The object's views as tabs, in their shared order: open, create (a table at once, a type that
- * needs options through `NewViewDialog`), rename, duplicate, reorder (drag a tab's handle, or Move
- * left/right), change type, share or keep to oneself, and delete. Each tab shows its type's icon;
- * a personal view is marked as yours alone.
+ * The object's views as tabs, in their shared order: open, change type, and the viewer's own
+ * changes to the open view saved for everyone or reset; for owners and admins, create (a table at
+ * once, a type that needs options through `NewViewDialog`), rename, duplicate, reorder (drag a
+ * tab's handle, or Move left/right) and delete. Each tab shows its type's icon; a view the viewer
+ * has changed for themselves is marked.
  */
 export const ViewSwitcher = ({
   active,
@@ -167,6 +168,9 @@ export const ViewSwitcher = ({
 }: ViewSwitcherProps) => {
   const slug = useWorkspaceSlug();
   const mayReorder = useMayCall(["views", "reorder"]);
+  const mayMake = useMayCall(["views", "create"]);
+  const mayDelete = useMayCall(["views", "delete"]);
+  const mayShare = useMayCall(["views", "saveForEveryone"]);
   const mayTurnOn = useMayCall(["plugins", "setEnabled"]);
   const [dialog, setDialog] = useState<NewViewTarget | null>(null);
   // Pending until the object's views are read again, so the new view's tab is there to open.
@@ -177,6 +181,7 @@ export const ViewSwitcher = ({
     }),
   );
   const update = useMutation(orpc.views.update.mutationOptions());
+  const saveForEveryone = useMutation(orpc.views.saveForEveryone.mutationOptions());
   const remove = useMutation(orpc.views.delete.mutationOptions());
   // Shown in its new order until the views are read again.
   const reorder = useMutation(
@@ -195,7 +200,7 @@ export const ViewSwitcher = ({
   const offIds = new Set(
     plugins.filter((plugin) => plugin.state === "disabled").map((plugin) => plugin.id),
   );
-  const sharedCount = views.filter((view) => !view.personal).length;
+  const lastView = views.length <= 1;
 
   /** Makes a view of `viewType`: a table at once (named, then renamed), else through the dialog. */
   const newView = (viewType: ClientViewType) => {
@@ -208,7 +213,6 @@ export const ViewSwitcher = ({
         config: sharedConfigOf(config),
         name: viewType.type === TABLE_VIEW_TYPE ? "New view" : viewType.declaration.title,
         object: object.id,
-        personal: false,
         type: viewType.type,
       },
       {
@@ -236,7 +240,6 @@ export const ViewSwitcher = ({
         name: `${view.name} copy`,
         object: object.id,
         options: config.options[view.type] ?? {},
-        personal: view.personal,
         type: view.type,
       },
       {
@@ -246,6 +249,18 @@ export const ViewSwitcher = ({
         },
       },
     );
+
+  /** Makes the viewer's own changes to the view everyone's, pending ones included. */
+  const share = async (view: View) => {
+    await flush();
+    saveForEveryone.mutate({ object: object.id, promote: true, view: view.id });
+  };
+
+  /** Puts the view back to everyone's for the viewer. */
+  const resetMine = async (view: View) => {
+    await flush();
+    update.mutate({ object: object.id, reset: true, view: view.id });
+  };
 
   const confirmDelete = (view: View) => {
     alertDialog.open(`Delete the “${view.name}” view?`, {
@@ -273,7 +288,7 @@ export const ViewSwitcher = ({
           onCancel={() => setRenamingId(null)}
           onCommit={(name) => {
             setRenamingId(null);
-            update.mutate({ name, object: object.id, view: view.id });
+            saveForEveryone.mutate({ name, object: object.id, view: view.id });
           }}
         />
       );
@@ -285,7 +300,7 @@ export const ViewSwitcher = ({
         !offIds.has(candidate.pluginId) &&
         whenHolds(candidate.declaration.when, facts),
     );
-    const lastShared = !view.personal && sharedCount <= 1;
+    const changed = view.mine.length > 0;
     return (
       <div
         className={cn(
@@ -306,21 +321,21 @@ export const ViewSwitcher = ({
           role="tab"
           aria-selected={isActive}
           onClick={() => onSelect(view.id)}
-          onDoubleClick={() => setRenamingId(view.id)}
+          onDoubleClick={mayShare ? () => setRenamingId(view.id) : undefined}
           className="flex h-full items-center gap-1.5 rounded-md px-2 font-medium outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
         >
           <Icon name={viewType?.declaration.icon ?? "table"} className="size-3.5" />
           <span className="max-w-40 truncate">{view.name}</span>
-          {view.personal ? (
+          {changed ? (
             <Tooltip>
               <TooltipTrigger
                 render={<span />}
-                aria-label="Only you see this view"
+                aria-label="You changed this view: only you see your changes"
                 className="flex items-center"
               >
-                <UserIcon className="size-3" />
+                <span className="size-1.5 rounded-full bg-primary" />
               </TooltipTrigger>
-              <TooltipContent>Only you see this view</TooltipContent>
+              <TooltipContent>You changed this view: only you see your changes</TooltipContent>
             </Tooltip>
           ) : null}
         </button>
@@ -333,14 +348,39 @@ export const ViewSwitcher = ({
               <ChevronDownIcon className="size-3.5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent className="w-48">
-              <DropdownMenuItem onClick={() => setRenamingId(view.id)}>
-                <PencilIcon />
-                Rename
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => duplicate(view)}>
-                <CopyIcon />
-                Duplicate
-              </DropdownMenuItem>
+              {changed && mayShare ? (
+                <DropdownMenuItem
+                  onClick={() => {
+                    void share(view);
+                  }}
+                >
+                  <UsersIcon />
+                  Save for everyone
+                </DropdownMenuItem>
+              ) : null}
+              {changed ? (
+                <DropdownMenuItem
+                  onClick={() => {
+                    void resetMine(view);
+                  }}
+                >
+                  <RotateCcwIcon />
+                  Reset my changes
+                </DropdownMenuItem>
+              ) : null}
+              {changed ? <DropdownMenuSeparator /> : null}
+              {mayShare ? (
+                <DropdownMenuItem onClick={() => setRenamingId(view.id)}>
+                  <PencilIcon />
+                  Rename
+                </DropdownMenuItem>
+              ) : null}
+              {mayMake ? (
+                <DropdownMenuItem onClick={() => duplicate(view)}>
+                  <CopyIcon />
+                  Duplicate
+                </DropdownMenuItem>
+              ) : null}
               {mayReorder ? (
                 <>
                   <DropdownMenuItem
@@ -380,24 +420,19 @@ export const ViewSwitcher = ({
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
               ) : null}
-              <DropdownMenuItem
-                disabled={lastShared}
-                onClick={() =>
-                  update.mutate({ object: object.id, personal: !view.personal, view: view.id })
-                }
-              >
-                {view.personal ? <UsersIcon /> : <UserIcon />}
-                {view.personal ? "Share with everyone" : "Keep to me"}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                variant="destructive"
-                disabled={lastShared}
-                onClick={() => confirmDelete(view)}
-              >
-                <Trash2Icon />
-                Delete view
-              </DropdownMenuItem>
+              {mayDelete ? (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    variant="destructive"
+                    disabled={lastView}
+                    onClick={() => confirmDelete(view)}
+                  >
+                    <Trash2Icon />
+                    Delete view
+                  </DropdownMenuItem>
+                </>
+              ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
         ) : null}
@@ -425,57 +460,59 @@ export const ViewSwitcher = ({
           ))}
         </SortableContent>
       </Sortable>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="xs"
-              className="shrink-0 text-muted-foreground"
-              loading={create.isPending}
-            />
-          }
-        >
-          <PlusIcon />
-          New view
-        </DropdownMenuTrigger>
-        <DropdownMenuContent className="w-60">
-          {appRegistry.viewTypes.map((viewType) => {
-            const { declaration } = viewType;
-            if (offIds.has(viewType.pluginId)) {
-              return mayTurnOn ? (
-                <DropdownMenuItem
-                  key={viewType.type}
-                  render={<Link href={settingsHref(slug, `plugins/${viewType.pluginId}`)} />}
-                >
-                  <Icon name={declaration.icon} />
-                  <span className="flex-1">{declaration.title} — turned off</span>
-                  <span className="text-xs text-muted-foreground">Turn on</span>
-                </DropdownMenuItem>
-              ) : null;
+      {mayMake ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="xs"
+                className="shrink-0 text-muted-foreground"
+                loading={create.isPending}
+              />
             }
-            if (!whenHolds(declaration.when, facts)) {
+          >
+            <PlusIcon />
+            New view
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="w-60">
+            {appRegistry.viewTypes.map((viewType) => {
+              const { declaration } = viewType;
+              if (offIds.has(viewType.pluginId)) {
+                return mayTurnOn ? (
+                  <DropdownMenuItem
+                    key={viewType.type}
+                    render={<Link href={settingsHref(slug, `plugins/${viewType.pluginId}`)} />}
+                  >
+                    <Icon name={declaration.icon} />
+                    <span className="flex-1">{declaration.title} — turned off</span>
+                    <span className="text-xs text-muted-foreground">Turn on</span>
+                  </DropdownMenuItem>
+                ) : null;
+              }
+              if (!whenHolds(declaration.when, facts)) {
+                return (
+                  <Tooltip key={viewType.type}>
+                    <TooltipTrigger render={<div />}>
+                      <DropdownMenuItem disabled>
+                        <Icon name={declaration.icon} />
+                        {declaration.title}
+                      </DropdownMenuItem>
+                    </TooltipTrigger>
+                    <TooltipContent>Add a {missingFieldsOf(viewType)} field first</TooltipContent>
+                  </Tooltip>
+                );
+              }
               return (
-                <Tooltip key={viewType.type}>
-                  <TooltipTrigger render={<div />}>
-                    <DropdownMenuItem disabled>
-                      <Icon name={declaration.icon} />
-                      {declaration.title}
-                    </DropdownMenuItem>
-                  </TooltipTrigger>
-                  <TooltipContent>Add a {missingFieldsOf(viewType)} field first</TooltipContent>
-                </Tooltip>
+                <DropdownMenuItem key={viewType.type} onClick={() => newView(viewType)}>
+                  <Icon name={declaration.icon} />
+                  {declaration.title}
+                </DropdownMenuItem>
               );
-            }
-            return (
-              <DropdownMenuItem key={viewType.type} onClick={() => newView(viewType)}>
-                <Icon name={declaration.icon} />
-                {declaration.title}
-              </DropdownMenuItem>
-            );
-          })}
-        </DropdownMenuContent>
-      </DropdownMenu>
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
       <NewViewDialog
         attributes={attributes}
         config={sharedConfigOf(config)}

@@ -1,14 +1,13 @@
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
-import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import type {
   SanitizeViewContext,
   ViewConfig,
   ViewSharedConfig,
 } from "@repo/contract/crm/view-schema";
 import { sanitizeViewConfig, viewSharedConfigSchema } from "@repo/contract/crm/view-schema";
+import { canonicalJson } from "@repo/contract/layer/layers";
 import { getActiveFilterGroup } from "@repo/datagrid/lib/filter-utils";
-import { z } from "zod";
 
 /** What a view type's options read of its declaration (the app registry's spec of the type). */
 export type ViewTypeOf = SanitizeViewContext<Attribute>["viewTypeOf"];
@@ -46,25 +45,8 @@ export const sharedConfigOf = ({
   sorts,
 }: ViewSharedConfig): ViewSharedConfig => ({ columns, filter, rowHeight, sorts });
 
-const objectSchema = z.record(z.string(), jsonValueSchema);
-
-/** A JSON value with every object's keys sorted, all the way down. */
-const sortedKeys = (value: JsonValue): JsonValue => {
-  if (Array.isArray(value)) {
-    return value.map(sortedKeys);
-  }
-  const object = objectSchema.safeParse(value);
-  return object.success
-    ? Object.fromEntries(
-        Object.entries(object.data)
-          .toSorted(([a], [b]) => a.localeCompare(b))
-          .map(([key, nested]) => [key, sortedKeys(nested)]),
-      )
-    : value;
-};
-
-/** JSON with every object's keys sorted: Postgres jsonb hands objects back in its own key order. */
-const canonical = (value: JsonValue | undefined) => JSON.stringify(sortedKeys(value ?? null));
+/** JSON with every object's keys sorted, absent as null. */
+const canonical = (value: JsonValue | undefined) => canonicalJson(value ?? null);
 
 type SharedPart = keyof ViewSharedConfig;
 

@@ -1,5 +1,5 @@
 /**
- * Application schema: CRM metadata, the activity log, plugins, API keys and page layouts. Every
+ * Application schema: CRM metadata, the activity log, plugins, API keys and layers. Every
  * table is keyed by `organization_id` (the workspace). References between workspace tables are
  * composite `(organization_id, <id>)` foreign keys, so a row can never point at another
  * workspace's row. Customer records are never stored here: they live in the data source's tables.
@@ -9,15 +9,14 @@ import { ACTIVITY_KINDS } from "@repo/contract/activity/activity-schema";
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
 import { ATTRIBUTE_DRIFTS } from "@repo/contract/crm/attribute-schema";
 import type { Actor, JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
-import type { ViewConfig, ViewSaveTurn } from "@repo/contract/crm/view-schema";
 import {
   ACCESS_MODES,
   DATA_SOURCE_STATUSES,
   DEFAULT_ACCESS_MODE,
   RELATION_KINDS,
 } from "@repo/contract/data-source/data-source-schema";
-import type { LayoutChange, LayoutDoc } from "@repo/contract/layout/layout-schema";
-import { LAYOUT_SURFACES } from "@repo/contract/plugin/slots";
+import type { LayerFields } from "@repo/contract/layer/layer-schema";
+import { LAYER_TARGET_KINDS } from "@repo/contract/layer/layer-schema";
 import { sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
@@ -57,7 +56,7 @@ export const dataSourceStatusEnum = pgEnum("data_source_status", DATA_SOURCE_STA
 export const relationKindEnum = pgEnum("relation_kind", RELATION_KINDS);
 export const attributeDriftEnum = pgEnum("attribute_drift", ATTRIBUTE_DRIFTS);
 export const activityKindEnum = pgEnum("activity_kind", ACTIVITY_KINDS);
-export const layoutSurfaceEnum = pgEnum("layout_surface", LAYOUT_SURFACES);
+export const layerTargetEnum = pgEnum("layer_target", LAYER_TARGET_KINDS);
 
 export const dataSource = pgTable.withRLS(
   "data_source",
@@ -251,41 +250,28 @@ export const activity = pgTable.withRLS(
   ],
 );
 
+/** A saved view of an object's records. Its type and config are layered (`layer`, target view). */
 export const view = pgTable.withRLS(
   "view",
   {
-    /** The shared parts and each view type's options (`config.options[type]`). */
-    config: jsonb("config").$type<ViewConfig>().notNull(),
     createdAt: createdAt(),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     id: uuid("id").defaultRandom().primaryKey(),
     name: text("name").notNull(),
     objectId: uuid("object_id").notNull(),
     organizationId: organizationId(),
-    /** A personal view's owner, who alone sees it; null: everyone in the workspace sees it. */
-    ownerUserId: text("owner_user_id"),
     position: integer("position").default(0).notNull(),
-    /** The newest numbered save stored: an older one of its draft, arriving later, stores nothing. */
-    saveTurn: jsonb("save_turn").$type<ViewSaveTurn>(),
-    /** "table", or a plugin's view type ("kanban/board"). Every insert names it. */
-    type: text("type").notNull(),
     updatedAt: updatedAt(),
   },
   (table) => [
     index("view_object_idx").on(table.objectId),
     index("view_org_idx").on(table.organizationId),
     index("view_created_by_idx").on(table.createdBy),
-    index("view_owner_idx").on(table.organizationId, table.ownerUserId),
+    uniqueIndex("view_org_id_idx").on(table.organizationId, table.id),
     foreignKey({
       columns: [table.organizationId, table.objectId],
       foreignColumns: [crmObject.organizationId, crmObject.id],
       name: "view_object_fk",
-    }).onDelete("cascade"),
-    // A member's personal views go with their membership.
-    foreignKey({
-      columns: [table.organizationId, table.ownerUserId],
-      foreignColumns: [member.organizationId, member.userId],
-      name: "view_owner_member_fk",
     }).onDelete("cascade"),
   ],
 );
@@ -369,73 +355,51 @@ export const apiKey = pgTable.withRLS(
 );
 
 /**
- * One layer of a page's layout (`@repo/contract/layout`): the everyone layer (`user_id` null) or
- * one member's (`user_id` set) of a surface, and for a record page its object. `doc` holds only
- * the layer's changes to the declared defaults; `revision` counts its saves, and a write names
- * the revision it read (a stale one is refused). A layout targets an object exactly when its
- * surface is `record`: the service and the inputs enforce it, there is no CHECK.
+ * One layer of a configurable surface (`@repo/contract/layer`): everyone's (`user_id` null) or one
+ * member's own (Just me), of a view (`view_id`), the shell, home, or an object's record page
+ * (`object_id`). `fields` is sparse: a path it leaves out inherits the layer below. A layer names
+ * its view exactly when its target is `view`, and its object exactly when it is `record`: the
+ * service enforces it, there is no CHECK.
  */
-export const layout = pgTable.withRLS(
-  "layout",
+export const layer = pgTable.withRLS(
+  "layer",
   {
     createdAt: createdAt(),
-    doc: jsonb("doc").$type<LayoutDoc>().notNull(),
+    fields: jsonb("fields").$type<LayerFields>().notNull(),
     id: uuid("id").defaultRandom().primaryKey(),
-    /** The record page's object; null for the shell and home. */
     objectId: uuid("object_id"),
     organizationId: organizationId(),
-    revision: integer("revision").notNull(),
-    surface: layoutSurfaceEnum("surface").notNull(),
+    target: layerTargetEnum("target").notNull(),
     updatedAt: updatedAt(),
-    /** The member whose layer it is; null for the everyone layer. */
+    /** The member whose own layer it is; null for everyone's. */
     userId: text("user_id"),
+    viewId: uuid("view_id"),
   },
   (table) => [
-    // One layer per target: NULLS NOT DISTINCT makes the null object (shell, home) and the null
-    // user (everyone) count as values, so each target has one everyone row (PostgreSQL 15+).
-    unique("layout_target_key")
-      .on(table.organizationId, table.surface, table.objectId, table.userId)
+    // One layer per target and audience: NULLS NOT DISTINCT makes the null view and object (a
+    // page's layout) and the null user (everyone) count as values (PostgreSQL 15+).
+    unique("layer_target_key")
+      .on(table.organizationId, table.target, table.viewId, table.objectId, table.userId)
       .nullsNotDistinct(),
-    uniqueIndex("layout_org_id_idx").on(table.organizationId, table.id),
-    index("layout_object_idx").on(table.organizationId, table.objectId),
-    index("layout_member_idx").on(table.organizationId, table.userId),
+    index("layer_view_idx").on(table.organizationId, table.viewId),
+    index("layer_object_idx").on(table.organizationId, table.objectId),
+    index("layer_member_idx").on(table.organizationId, table.userId),
+    foreignKey({
+      columns: [table.organizationId, table.viewId],
+      foreignColumns: [view.organizationId, view.id],
+      name: "layer_view_fk",
+    }).onDelete("cascade"),
     foreignKey({
       columns: [table.organizationId, table.objectId],
       foreignColumns: [crmObject.organizationId, crmObject.id],
-      name: "layout_object_fk",
+      name: "layer_object_fk",
     }).onDelete("cascade"),
     // Removing the member (or their leaving) deletes their layers. It references the hand-added
     // `member_org_user_uidx` (drizzle-schema-auth.ts): keep that index.
     foreignKey({
       columns: [table.organizationId, table.userId],
       foreignColumns: [member.organizationId, member.userId],
-      name: "layout_member_fk",
-    }).onDelete("cascade"),
-  ],
-);
-
-/**
- * A layer's saved versions: the document after each save, what the save did and who did it. The
- * last `LAYOUT_HISTORY_KEPT` per layer are kept; a restore writes an old one as a new version.
- */
-export const layoutRevision = pgTable.withRLS(
-  "layout_revision",
-  {
-    actor: jsonb("actor").$type<Actor>().notNull(),
-    change: jsonb("change").$type<LayoutChange>().notNull(),
-    createdAt: createdAt(),
-    doc: jsonb("doc").$type<LayoutDoc>().notNull(),
-    layoutId: uuid("layout_id").notNull(),
-    organizationId: organizationId(),
-    revision: integer("revision").notNull(),
-  },
-  (table) => [
-    primaryKey({ columns: [table.layoutId, table.revision] }),
-    index("layout_revision_org_idx").on(table.organizationId),
-    foreignKey({
-      columns: [table.organizationId, table.layoutId],
-      foreignColumns: [layout.organizationId, layout.id],
-      name: "layout_revision_layout_fk",
+      name: "layer_member_fk",
     }).onDelete("cascade"),
   ],
 );

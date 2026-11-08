@@ -22,7 +22,7 @@ import {
   shown,
   visit,
 } from "./harness";
-import { saveLayout, sectionAction, startCustomizing } from "./layouts";
+import { doneCustomizing, sectionAction, startCustomizing } from "./layouts";
 
 const PUBLIC_PAGES = [
   "/",
@@ -57,7 +57,7 @@ export const mobile: Check = {
     await visit(run, page, record);
     await startCustomizing(page);
     await sectionAction(page, "Related records", "Move to tabs");
-    await saveLayout(page);
+    await doneCustomizing(page);
 
     await page.setViewportSize(PHONE);
     await reload(page);
