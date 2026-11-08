@@ -3,7 +3,7 @@
  * returned whole: that is what keeps `data_source.secrets` on the server. The contract's zod
  * outputs strip undeclared keys again, but records' are compile-time types that check nothing.
  */
-import { activityEntrySchema } from "@repo/contract/activity/activity-schema";
+import { recordActivityEntrySchema } from "@repo/contract/activity/activity-schema";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { View } from "@repo/contract/crm/view-schema";
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
@@ -129,13 +129,13 @@ export const toDataSource = (
 
 /**
  * A record's activity entry as its timeline shows it: its kind and body parsed back together
- * (`activityEntrySchema`), a create's values with no before.
+ * (`recordActivityEntrySchema`), a create's values with no before.
  */
 export const toRecordEvent = (
   row: ActivityRow,
   record: { objectId: string; recordId: string },
 ): RecordEvent => {
-  const body = activityEntrySchema.parse({ ...row.payload, kind: row.kind });
+  const body = recordActivityEntrySchema.parse({ ...row.payload, kind: row.kind });
   const base = {
     actor: row.actor,
     createdAt: row.createdAt.toISOString(),

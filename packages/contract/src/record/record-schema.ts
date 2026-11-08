@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { filterGroupSchema, sortListSchema } from "../crm/filter-schema";
 import { attributeRefSchema, objectRefSchema, recordIdSchema } from "../crm/ref-schema";
-import type { ActivityKind, RecordChange } from "../activity/activity-schema";
+import type { RecordActivityKind, RecordChange } from "../activity/activity-schema";
 import type { Actor, RecordRow } from "../crm/value-schema";
 import { provenanceSchema, recordValuesInput } from "../crm/value-schema";
 import type { Attribute } from "../crm/attribute-schema";
@@ -193,7 +193,7 @@ export interface RecordEvent {
   changes: RecordChange[];
   createdAt: string;
   id: string;
-  kind: ActivityKind;
+  kind: RecordActivityKind;
   message: string | null;
   objectId: string;
   recordId: string;
@@ -205,7 +205,7 @@ export interface ActivityEntry {
   createdAt: string;
   /** The activity event's id. */
   id: string;
-  kind: ActivityKind;
+  kind: RecordActivityKind;
   objectId: string;
   objectLabel: string;
   recordId: string;

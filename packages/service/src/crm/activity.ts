@@ -3,11 +3,13 @@
  * the notes left on records, logged after the change committed in its source. The log is best
  * effort (`recordActivity`): a change stands whether or not its entry was written, so an entry
  * may be missing, never a change. Read back as the home page's feed (`recentActivity`) and a
- * record's timeline (`listRecordEvents`), each newest first.
+ * record's timeline (`listRecordEvents`), each newest first. What an entry's undo may do is
+ * `undoability`'s, by kind.
  */
 import { randomUUID } from "node:crypto";
 
-import type { ActivityBody } from "@repo/contract/activity/activity-schema";
+import type { ActivityKind, RecordActivityBody } from "@repo/contract/activity/activity-schema";
+import { recordActivityKindSchema } from "@repo/contract/activity/activity-schema";
 import type { ActivityEntry, RecordEvent } from "@repo/contract/record/record-schema";
 import { and, desc, eq, isNotNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -25,7 +27,7 @@ const RECORD_ACTIVITY_DEADLINE_MS = 3000;
 
 /** One entry to log: what happened (`body`) to which record. */
 export interface NewActivity {
-  body: ActivityBody;
+  body: RecordActivityBody;
   recordId: string;
 }
 
@@ -158,20 +160,59 @@ export const recentActivity = async (
     .orderBy(desc(activity.createdAt), desc(activity.id))
     .limit(ACTIVITY_LIMIT);
   return {
-    activity: rows.flatMap((row) =>
-      row.recordId === null
+    activity: rows.flatMap((row) => {
+      const kind = recordActivityKindSchema.safeParse(row.kind);
+      return row.recordId === null || !kind.success
         ? []
         : [
             {
               actorName: row.actor.name,
               createdAt: row.createdAt.toISOString(),
               id: row.id,
-              kind: row.kind,
+              kind: kind.data,
               objectId: row.objectId,
               objectLabel: row.objectLabel,
               recordId: row.recordId,
             },
-          ],
-    ),
+          ];
+    }),
   };
+};
+
+/** Whether an entry of a kind can be undone, and when not, why (what the person is told). */
+export type Undoability = { reason: string; undoable: false } | { undoable: true };
+
+/**
+ * README "Undo first, approve what can't be undone": updates, view and layer changes are undone
+ * from the log; creates aren't (delete the record or view instead), a delete keeps no copy of the
+ * row, and a schema change was approved as irreversible.
+ */
+export const undoability = (kind: ActivityKind): Undoability => {
+  switch (kind) {
+    case "record_updated":
+    case "layer_updated":
+    case "view_updated":
+    case "view_deleted": {
+      return { undoable: true };
+    }
+    case "record_created": {
+      return { reason: "A created record isn't undone: delete it instead.", undoable: false };
+    }
+    case "view_created": {
+      return { reason: "A created view isn't undone: delete it instead.", undoable: false };
+    }
+    case "record_deleted": {
+      return { reason: "A deleted record can't be brought back.", undoable: false };
+    }
+    case "comment": {
+      return { reason: "A comment isn't a change to undo.", undoable: false };
+    }
+    case "schema_changed": {
+      return { reason: "A schema change can't be undone.", undoable: false };
+    }
+    default: {
+      const unknownKind: never = kind;
+      return unknownKind;
+    }
+  }
 };

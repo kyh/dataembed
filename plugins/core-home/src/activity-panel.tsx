@@ -3,11 +3,11 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Icon } from "@repo/ui/components/icon";
 
-import type { ActivityKind } from "@repo/contract/activity/activity-schema";
+import type { RecordActivityKind } from "@repo/contract/activity/activity-schema";
 import { recordHref } from "@repo/contract/record/record-schema";
 import { Link, TimeAgo, useHost } from "@repo/plugin-sdk/app";
 
-const EVENT_VERBS: Record<ActivityKind, string> = {
+const EVENT_VERBS: Record<RecordActivityKind, string> = {
   comment: "commented on",
   record_created: "created",
   record_deleted: "deleted",

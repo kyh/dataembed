@@ -34,17 +34,19 @@ type Reader = Pick<WorkspaceContext, "organizationId" | "userId">;
 /** The columns that say which target a row is of. */
 const keyOf = (target: LayerTarget) => ({
   objectId: target.kind === "record" ? target.objectId : null,
+  pluginId: target.kind === "plugin" ? target.pluginId : null,
   target: target.kind,
   viewId: target.kind === "view" ? target.viewId : null,
 });
 
 const isTarget = (organizationId: string, target: LayerTarget) => {
-  const { objectId, viewId } = keyOf(target);
+  const { objectId, pluginId, viewId } = keyOf(target);
   return and(
     eq(layer.organizationId, organizationId),
     eq(layer.target, target.kind),
     viewId === null ? isNull(layer.viewId) : eq(layer.viewId, viewId),
     objectId === null ? isNull(layer.objectId) : eq(layer.objectId, objectId),
+    pluginId === null ? isNull(layer.pluginId) : eq(layer.pluginId, pluginId),
   );
 };
 

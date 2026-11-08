@@ -10,7 +10,7 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { Textarea } from "@repo/ui/components/textarea";
 import { getIsSameJsonValue } from "@repo/datagrid/lib/data-grid-values";
 
-import type { ActivityKind, RecordChange } from "@repo/contract/activity/activity-schema";
+import type { RecordActivityKind, RecordChange } from "@repo/contract/activity/activity-schema";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import { valueText } from "@repo/contract/crm/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
@@ -18,7 +18,7 @@ import type { RecordEvent } from "@repo/contract/record/record-schema";
 import { TimeAgo, useHost } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
 
-const KIND_ICONS: Record<ActivityKind, LucideIcon> = {
+const KIND_ICONS: Record<RecordActivityKind, LucideIcon> = {
   comment: MessageSquareIcon,
   record_created: PlusIcon,
   record_deleted: Trash2Icon,

@@ -246,13 +246,21 @@ describe("layer schemas", () => {
     assert.equal(parses(columnsMany(MAX_LAYER_PATHS + 1)), false);
   });
 
-  test("targets: a view by id, the shell and home, a record page by its object", () => {
+  test("targets: a view by id, the shell and home, a record page by its object, a plugin by id", () => {
     const id = "00000000-0000-4000-8000-000000000001";
     assert.equal(layerTargetSchema.safeParse({ kind: "view", viewId: id }).success, true);
     assert.equal(layerTargetSchema.safeParse({ kind: "home" }).success, true);
     assert.equal(layerTargetSchema.safeParse({ kind: "record", objectId: id }).success, true);
+    assert.equal(
+      layerTargetSchema.safeParse({ kind: "plugin", pluginId: "deal-desk" }).success,
+      true,
+    );
     assert.equal(layerTargetSchema.safeParse({ kind: "record" }).success, false);
     assert.equal(layerTargetSchema.safeParse({ kind: "shell", objectId: id }).success, false);
+    assert.equal(
+      layerTargetSchema.safeParse({ kind: "plugin", pluginId: "Deal Desk" }).success,
+      false,
+    );
     assert.deepEqual(
       layerTargetSchema.options.map((option) => option.shape.kind.value),
       [...LAYER_TARGET_KINDS],

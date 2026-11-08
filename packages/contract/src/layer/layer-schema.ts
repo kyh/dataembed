@@ -1,6 +1,6 @@
 /**
- * Layers: how a configurable surface (a view, the shell, the home page, an object's record page)
- * is set for whoever looks at it. It resolves as its defaults, then the Everyone layer, then the
+ * Layers: how a configurable surface (a view, the shell, the home page, an object's record page,
+ * a workspace plugin) is set for whoever looks at it. It resolves as its defaults, then the Everyone layer, then the
  * viewer's Just-me layer. A layer is a sparse map from a field path (`sorts`, `column:<id>`,
  * `section:<id>`) to its value; a path a layer leaves out inherits the one below. Client-safe:
  * the service, the web and agents resolve layers with the same code (`./layers`).
@@ -9,6 +9,7 @@ import { z } from "zod";
 
 import type { JsonValue } from "../crm/value-schema";
 import { jsonValueSchema } from "../crm/value-schema";
+import { pluginIdSchema } from "../plugin/type-id";
 
 /** Whom a layer is for: every member, or only the person viewing (Just me). */
 export const AUDIENCES = ["everyone", "me"] as const;
@@ -18,8 +19,8 @@ export type Audience = z.infer<typeof audienceSchema>;
 export const layerSourceSchema = z.enum(["default", ...AUDIENCES]);
 export type LayerSource = z.infer<typeof layerSourceSchema>;
 
-/** What a layer configures: one view, or one page's layout. */
-export const LAYER_TARGET_KINDS = ["view", "shell", "home", "record"] as const;
+/** What a layer configures: one view, one page's layout, or one workspace plugin's manifest. */
+export const LAYER_TARGET_KINDS = ["view", "shell", "home", "record", "plugin"] as const;
 export type LayerTargetKind = (typeof LAYER_TARGET_KINDS)[number];
 
 export const layerTargetSchema = z.discriminatedUnion("kind", [
@@ -27,6 +28,7 @@ export const layerTargetSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("shell") }),
   z.strictObject({ kind: z.literal("home") }),
   z.strictObject({ kind: z.literal("record"), objectId: z.uuid() }),
+  z.strictObject({ kind: z.literal("plugin"), pluginId: pluginIdSchema }),
 ]);
 export type LayerTarget = z.infer<typeof layerTargetSchema>;
 
