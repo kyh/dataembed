@@ -19,6 +19,9 @@ import { useMayCall } from "@repo/plugin-sdk/app";
 import { ErrorState } from "@/components/app/error-state";
 import { TimeAgo } from "@/components/app/time-ago";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
+import { ObjectFlags } from "@/components/objects/object-flags";
+import { ObjectVisibilitySwitch } from "@/components/objects/object-visibility-switch";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsBackLink, SettingsSection } from "@/components/settings/settings-nav";
 import { orpc } from "@/orpc/client";
@@ -35,24 +38,48 @@ const Detail = ({ label, children }: { children: ReactNode; label: string }) => 
   </div>
 );
 
-const ObjectLinks = ({ objects, workspace }: { objects: CrmObject[]; workspace: string }) =>
-  objects.length === 0 ? (
-    <p className="text-sm text-muted-foreground">No objects yet.</p>
-  ) : (
-    <ul className="flex flex-wrap gap-2">
-      {objects.map((object) => (
-        <li key={object.id}>
-          <Link
-            href={objectHref(workspace, object.slug)}
-            className="flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-sm hover:bg-accent/40"
-          >
-            <Icon name={object.icon} className="size-3.5 text-muted-foreground" />
-            {object.labelPlural}
-          </Link>
-        </li>
-      ))}
-    </ul>
+/**
+ * The source's tables, each opening its records, with a switch (for those who may hide them) that
+ * leaves one out of the sidebar, the home page and the command menu.
+ */
+const SourceObjects = ({ mayHide, objects }: { mayHide: boolean; objects: CrmObject[] }) => {
+  const workspace = useWorkspaceSlug();
+  return (
+    <section className="flex flex-col gap-2">
+      <div>
+        <h3 className="text-sm font-semibold">Objects</h3>
+        {mayHide && objects.length > 0 ? (
+          <p className="text-xs text-muted-foreground">
+            Switch a table off to leave it out of the sidebar, home and search. It stays readable
+            and writable.
+          </p>
+        ) : null}
+      </div>
+      {objects.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No objects yet.</p>
+      ) : (
+        <ul className="divide-y rounded-lg border">
+          {objects.map((object) => (
+            <li key={object.id} className="flex items-center gap-3 px-3 py-2">
+              <Link
+                href={objectHref(workspace, object.slug)}
+                className="flex min-w-0 flex-1 items-center gap-2 text-sm outline-none hover:underline focus-visible:underline"
+              >
+                <Icon name={object.icon} className="size-3.5 shrink-0 text-muted-foreground" />
+                <span className="truncate">{object.labelPlural}</span>
+                <span className="hidden truncate font-mono text-xs text-muted-foreground sm:inline">
+                  {object.sourceSchema}.{object.sourceTable}
+                </span>
+              </Link>
+              <ObjectFlags object={object} />
+              {mayHide ? <ObjectVisibilitySwitch object={object} /> : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
+};
 
 /** What any source shows: its schemas, when it was last checked and synced, its last error. */
 const SourceFacts = ({ source }: { source: DataSource }) => (
@@ -89,16 +116,19 @@ const SourceConnection = ({ source }: { source: DataSource }) => {
   );
 };
 
-/** What the viewer may do to a source. */
+/** What the viewer may do to a source and its tables. */
 interface SourceActionAccess {
   disconnect: boolean;
   edit: boolean;
+  /** Hide its tables (`objects.update` with `isHidden`: owners and admins). */
+  hide: boolean;
   sync: boolean;
 }
 
 const useSourceActionAccess = (): SourceActionAccess => ({
   disconnect: useMayCall(["dataSources", "delete"]),
   edit: useMayCall(["dataSources", "updateConnection"]),
+  hide: useIsWorkspaceAdmin(),
   sync: useMayCall(["dataSources", "sync"]),
 });
 
@@ -196,10 +226,10 @@ const SourceActions = ({ offered, onDisconnected, source }: SourceActionsProps) 
 
 /**
  * One data source: its facts, its connection and its objects. The sample's connection is
- * dataembed's, so it isn't edited; any source is synced and disconnected. The page prefetches the
- * source and objects; its Suspense fallback is the skeleton. The connection details, editing,
- * syncing and disconnecting are for admins; members see the source's status, access mode and
- * objects.
+ * dataembed's, so it isn't shown or edited; any source is synced and disconnected. The page
+ * prefetches the source and objects; its Suspense fallback is the skeleton. The connection
+ * details, editing, syncing, disconnecting and hiding tables are for admins; members see the
+ * source's status, access mode and objects.
  */
 const SourceDetail = ({ id, onDisconnected }: { id: string; onDisconnected: () => void }) => {
   const workspace = useWorkspaceSlug();
@@ -234,7 +264,7 @@ const SourceDetail = ({ id, onDisconnected }: { id: string; onDisconnected: () =
       }
       description={
         sample
-          ? "dataembed's sample database: companies, people and deals of this workspace's own, rebuilt every day."
+          ? "dataembed's sample database: companies, people and deals of this workspace's own, to change as you like. It stays until you disconnect it."
           : "A Postgres database: each of its tables is an object, its rows read live, never copied."
       }
       actions={
@@ -245,13 +275,10 @@ const SourceDetail = ({ id, onDisconnected }: { id: string; onDisconnected: () =
     >
       <SourceFacts source={dataSource} />
       {!sample && dataSource.connection !== null ? <SourceConnection source={dataSource} /> : null}
-      <section className="flex flex-col gap-2">
-        <h3 className="text-sm font-semibold">Objects</h3>
-        <ObjectLinks objects={ownObjects} workspace={workspace} />
-      </section>
+      <SourceObjects mayHide={may.hide} objects={ownObjects} />
       {may.sync ? null : (
         <AdminOnlyNote>
-          Only workspace admins can edit, sync or disconnect this database.
+          Only workspace admins can edit, sync or disconnect this database, or hide its tables.
         </AdminOnlyNote>
       )}
     </SettingsSection>

@@ -21,6 +21,7 @@ import { Icon } from "@repo/ui/components/icon";
 import { Spinner } from "@repo/ui/components/spinner";
 import { useDebouncedValue } from "@repo/ui/hooks/use-debounced-value";
 
+import { isListed } from "@repo/contract/object/object-schema";
 import { SETTINGS_SECTIONS } from "@repo/contract/workspace/workspace-paths";
 import { useMayCallOnceKnown } from "@repo/plugin-sdk/app";
 import { useActionRunner } from "@/components/plugins/action-runner";
@@ -88,8 +89,10 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
     orpc.plugins.listActions.queryOptions({ enabled: mayRunActions, input: { workspace: slug } }),
   );
 
+  // Like the sidebar, the menu leaves out tables an admin hid and tables gone from their database.
+  const listed = (objects.data?.objects ?? []).filter(isListed);
   // Objects without a key have no record pages, so their records aren't offered.
-  const searchable = (objects.data?.objects ?? [])
+  const searchable = listed
     .filter((object) => object.primaryKey !== null)
     .slice(0, SEARCHED_OBJECTS);
   const searches = useQueries({
@@ -117,7 +120,7 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
   const groups = buildCommandGroups({
     actions: actions.data?.actions ?? [],
     mayRunActions,
-    objects: objects.data?.objects ?? [],
+    objects: listed,
     query,
     results,
     settings: SETTINGS_SECTIONS,

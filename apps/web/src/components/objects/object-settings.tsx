@@ -55,23 +55,12 @@ import { appRegistry } from "@/plugins/registry";
 
 import { IconPicker } from "./icon-picker";
 import { NAME_TAKEN_IN_FORM } from "./name-taken-in-form";
+import { Flag, ObjectFlags } from "./object-flags";
+import { ObjectVisibilitySwitch } from "./object-visibility-switch";
 import { RecordKeyForm } from "./record-key-form";
 
 /** Types whose value can name a record (the label field). */
 const LABEL_TYPES = new Set(["text", "email", "url", "phone", "number"]);
-
-const Flag = ({ children, tone = "muted" }: { children: string; tone?: "muted" | "warn" }) => (
-  <span
-    className={cn(
-      "inline-flex h-5 items-center rounded-md border px-1.5 text-[11px] font-medium",
-      tone === "warn"
-        ? "border-amber-500/40 text-amber-700 dark:text-amber-300"
-        : "text-muted-foreground",
-    )}
-  >
-    {children}
-  </span>
-);
 
 /** A record-name choice; a hidden field (still the name) says so. */
 const candidateLabel = (attribute: Attribute) =>
@@ -205,6 +194,22 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
         </Button>
       </div>
     </form>
+  );
+};
+
+/** Whether the sidebar, the home page and the command menu list the table (owners and admins). */
+const VisibilityForm = ({ object }: { object: CrmObject }) => {
+  const id = useId();
+  return (
+    <Field orientation="horizontal" className="rounded-lg border p-4">
+      <ObjectVisibilitySwitch id={id} object={object} />
+      <div className="flex flex-col gap-1">
+        <FieldLabel htmlFor={id}>Show in the sidebar, home and search</FieldLabel>
+        <FieldDescription>
+          Hide a table nobody needs to browse: it stays readable and writable, here and for agents.
+        </FieldDescription>
+      </div>
+    </Field>
   );
 };
 
@@ -428,8 +433,8 @@ const FieldsTable = ({
 
 /**
  * One object's settings: names and icon, the record-name field and its fields. The page prefetches
- * the object; its Suspense fallback is the skeleton. Deleting a field and choosing a record key
- * are offered to those who may do it (owners and admins).
+ * the object; its Suspense fallback is the skeleton. Deleting a field, choosing a record key and
+ * hiding the table are offered to those who may do it (owners and admins).
  */
 export const ObjectSettings = ({ slug }: { slug: string }) => {
   const workspace = useWorkspaceSlug();
@@ -437,7 +442,7 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
     orpc.objects.get.queryOptions({ input: { object: slug, workspace } }),
   );
   const mayDeleteFields = useMayCall(["attributes", "delete"]);
-  const maySetKey = useIsWorkspaceAdmin();
+  const isAdmin = useIsWorkspaceAdmin();
   const { attributes, object } = schema.data;
   return (
     <SettingsSection
@@ -446,9 +451,14 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
           <SettingsBackLink href={settingsHref(workspace, "objects")} label="All objects" />
           <Icon name={object.icon} className="size-4" />
           {object.labelPlural}
+          <ObjectFlags object={object} />
         </span>
       }
-      description={`The table ${object.sourceSchema}.${object.sourceTable}.`}
+      description={
+        object.missing
+          ? `The table ${object.sourceSchema}.${object.sourceTable} is gone from its database: its records show again once a sync finds it.`
+          : `The table ${object.sourceSchema}.${object.sourceTable}.`
+      }
       actions={
         <Link
           href={objectHref(workspace, object.slug)}
@@ -458,10 +468,11 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
         </Link>
       }
     >
-      {maySetKey && object.primaryKey === null ? (
+      {isAdmin && object.primaryKey === null ? (
         <RecordKeyForm object={object} attributes={attributes} />
       ) : null}
       <GeneralForm key={JSON.stringify(object)} object={object} attributes={attributes} />
+      {isAdmin ? <VisibilityForm object={object} /> : null}
       <FieldsTable mayDelete={mayDeleteFields} object={object} attributes={attributes} />
       {mayDeleteFields ? null : (
         <AdminOnlyNote>Only workspace admins can delete its fields.</AdminOnlyNote>

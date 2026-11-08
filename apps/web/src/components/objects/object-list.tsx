@@ -15,10 +15,13 @@ import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/client";
 
+import { ObjectFlags } from "./object-flags";
+
 /**
  * The workspace's objects in their order (the sidebar and home follow it), with the table each
- * reads and how many fields they have; Move up / Move down change the order. The page prefetches
- * the objects and data sources; its Suspense fallback is the skeleton.
+ * reads, how many fields they have, and whether an admin hid them or their table is gone; Move up
+ * / Move down change the order. The page prefetches the objects and data sources; its Suspense
+ * fallback is the skeleton.
  */
 export const ObjectList = () => {
   const workspace = useWorkspaceSlug();
@@ -110,6 +113,7 @@ export const ObjectList = () => {
                       <span className="font-mono text-xs font-normal text-muted-foreground">
                         {object.slug}
                       </span>
+                      <ObjectFlags object={object} />
                     </Link>
                   </td>
                   <td className="px-4 py-2 text-muted-foreground">
