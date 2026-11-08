@@ -261,8 +261,8 @@ export interface PluginHost {
   navigate: (href: `/${string}`, options?: { replace?: boolean }) => void;
   /**
    * Reads (`queryOptions`) and writes (`mutationOptions()`, so the app's query client invalidates
-   * what each write declares).
-   * `.call` only for a read that mustn't be cached (the copilot's token): boundaries.test.ts pins it.
+   * what each write declares), each naming the workspace (`slug`). Never a raw `.call`:
+   * boundaries.test.ts pins it.
    */
   orpc: RouterUtils<ContractClient>;
   /** The app's error toast (a write's refusal, a failed load). */

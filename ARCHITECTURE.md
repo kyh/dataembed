@@ -820,7 +820,7 @@ remote apps or sandboxed iframes, never in-process: this is a hosted multi-tenan
 keeps first-party plugins honest: `pluginBoundary` in `oxlint.config.ts` bars `@repo/service`,
 `@repo/db`, `@repo/bundled-plugins`, other plugins, `@/…`, `next` and oRPC's client, and
 `packages/bundled-plugins/src/boundaries.test.ts` holds a plugin to an allowed list of dependencies
-at catalog versions and to one raw call, `host.orpc.agent.token.call`.
+at catalog versions and to no raw `.call(`: every write is a mutation.
 
 ## Layouts and slots
 
