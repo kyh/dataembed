@@ -1,9 +1,8 @@
 /**
- * Attribute metadata. On managed objects a core-typed attribute is a real column (DDL); on
- * connected databases every new attribute is overlay-stored in our database, and deleting a
- * connected column's attribute only removes the metadata — DDL never runs against a customer
- * database. Plugin types are always overlay-stored and need their plugin enabled. Attributes are
- * named by id, slug or label, on an object named by id or slug.
+ * Attribute metadata. Every attribute is a column of its table: on managed objects a new one is a
+ * real column (DDL); a connected table's columns come from its database (a sync), and deleting
+ * one's attribute only removes the metadata — DDL never runs against a customer database.
+ * Attributes are named by id, slug or label, on an object named by id or slug.
  */
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
 import type {
@@ -42,7 +41,7 @@ import {
   resolveAttribute,
   resolveAttributes,
 } from "./metadata";
-import { attributeNamesOf, insertAttributeRow } from "./metadata-store";
+import { attributeNamesOf } from "./metadata-store";
 import { fieldLabelTaken, NAME_INDEXES, storableLabel, violatesIndex } from "./names";
 import type { SlugAttempt } from "./slugs";
 import { createWithSlug } from "./slugs";
@@ -82,14 +81,10 @@ export const createAttribute = async (workspace: WorkspaceContext, input: Create
     : null;
   const definition = requireFieldType(input.type);
   await assertPluginEnabled(workspace.organizationId, definition);
-  const asColumn = isManagedObject(object) && definition.managedColumn !== null;
-  if (definition.columnOnly && !asColumn) {
+  if (!isManagedObject(object)) {
     throw badRequest(
-      "References on connected tables come from their foreign keys; they can't be added here.",
+      `${object.labelPlural}'s fields are its table's columns: add the column in its database, then sync the data source.`,
     );
-  }
-  if (!asColumn && object.primaryKey === null) {
-    throw badRequest("Set a key for this object first: its records need ids to hold values.");
   }
   const label = storableLabel(input.label, "A field's name");
   // Checked before any DDL; the unique index decides a race with another create.
@@ -101,29 +96,17 @@ export const createAttribute = async (workspace: WorkspaceContext, input: Create
   const attempt = async (skipSlugs: ReadonlySet<string>): Promise<SlugAttempt<AttributeRow>> => {
     const { position, slug } = await attributeSlotFor(db, object, label, input.slug, skipSlugs);
     try {
-      const row = asColumn
-        ? await addManagedColumnAttribute(db, {
-            config,
-            description: input.description ?? null,
-            label,
-            object,
-            position,
-            referenceTo: target ?? undefined,
-            slug,
-            source,
-            type: definition,
-          })
-        : await insertAttributeRow(db, {
-            config: parseAttributeConfig(definition, config),
-            description: input.description ?? null,
-            label,
-            objectId: object.id,
-            organizationId: workspace.organizationId,
-            position,
-            slug,
-            storage: "overlay",
-            type: definition.type,
-          });
+      const row = await addManagedColumnAttribute(db, {
+        config,
+        description: input.description ?? null,
+        label,
+        object,
+        position,
+        referenceTo: target ?? undefined,
+        slug,
+        source,
+        type: definition,
+      });
       return { result: row, taken: null };
     } catch (error) {
       if (violatesIndex(error, NAME_INDEXES.field)) {
@@ -187,8 +170,7 @@ const nextConfig = (
     mergeConfigPatch(row.config, patch),
   );
   // Options read from the database (enum labels, CHECK lists); free-form columns have none.
-  const fixedOptions =
-    row.storage === "column" && !isManagedObject(object) && (row.config.options?.length ?? 0) > 0;
+  const fixedOptions = !isManagedObject(object) && (row.config.options?.length ?? 0) > 0;
   if (fixedOptions && parsed.options && optionValues(parsed) !== optionValues(row.config)) {
     throw badRequest(
       "This column's options come from the database: rename or recolor them, but keep the same values.",
@@ -260,9 +242,8 @@ const assertNotReferenced = async (organizationId: string, row: AttributeRow) =>
 };
 
 /**
- * Deletes an attribute. Managed columns are dropped; connected columns are only forgotten;
- * overlay values go with the attribute. Built-in and key attributes can't be deleted, nor a
- * column other objects' references point at.
+ * Deletes an attribute. Managed columns are dropped; connected columns are only forgotten.
+ * Built-in and key attributes can't be deleted, nor a column other objects' references point at.
  */
 export const deleteAttribute = async (workspace: WorkspaceContext, input: AttributeRefInput) => {
   const { object, row } = await requireAttributeOf(workspace.organizationId, input);
@@ -272,10 +253,8 @@ export const deleteAttribute = async (workspace: WorkspaceContext, input: Attrib
   if (row.isPrimaryKey) {
     throw badRequest("Key columns can't be deleted.");
   }
-  if (row.columnName) {
-    await assertNotReferenced(workspace.organizationId, row);
-  }
-  if (isManagedObject(object) && row.storage === "column" && row.columnName) {
+  await assertNotReferenced(workspace.organizationId, row);
+  if (isManagedObject(object)) {
     await dropManagedColumn(object, row.columnName);
   }
   await db

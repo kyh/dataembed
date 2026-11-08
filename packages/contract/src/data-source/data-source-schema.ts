@@ -95,13 +95,6 @@ export interface DataSource {
   lastError: string | null;
   name: string;
   objectCount: number;
-  /**
-   * Writes of its objects whose change reached the database (or may have) and whose activity and
-   * field values are still being recorded: they are recorded the next time the workspace is used
-   * and the database answers. One that stays above zero means the database can't be reached, or
-   * can't tell whether those writes committed yet.
-   */
-  pendingWrites: number;
   schemas: string[];
   /** Whether credentials are stored (sealed, never returned). */
   secretsSet: boolean;
@@ -120,11 +113,11 @@ export type ConnectionErrorKind =
   | "unknown";
 
 /** Something a connection that works should still have fixed. */
-export type ConnectionWarning =
-  /** Functions record writes (or, read-only, proves) need that the role can't run. */
-  | { code: "missing_functions"; functions: string[]; message: string }
+export interface ConnectionWarning {
   /** The role is a superuser or bypasses row-level security: a dedicated role is safer. */
-  | { code: "overprivileged"; message: string };
+  code: "overprivileged";
+  message: string;
+}
 
 export type TestConnectionResult =
   | {

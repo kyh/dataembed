@@ -1,7 +1,7 @@
 /**
  * The server log line of a record write that failed on our side or a database's: once per write,
- * with its id (the one its intent and events carry, `record_event.write_id`), kind, object and
- * cause, and no values (`causeOf`). A write the caller's request got refused (a 4xx: a bad value,
+ * with its id (the one its error tells the caller), kind, object and cause, and no values
+ * (`causeOf`). A write the caller's request got refused (a 4xx: a bad value,
  * a missing record, a conflict) is the caller's to see and isn't logged; a 5xx (a timeout, a
  * database that couldn't be reached or refused, a COMMIT whose outcome couldn't be confirmed, a
  * bug) always is, so an operator can match the error a caller saw to what happened.
@@ -20,9 +20,9 @@ export const objectLogName = (object: { id: string; labelPlural: string }) =>
 
 /** What a write's log line names. */
 export interface WriteLogEntry {
-  /** The write's id: its intent and events carry it. */
+  /** The write's id: its error names it. */
   readonly id: string;
-  kind: "comment" | "create" | "delete" | "set cells" | "update";
+  kind: "comment" | "create" | "delete" | "update";
   /** The object: as the caller named it until it was opened, then `objectLogName`'s. */
   object: string;
 }

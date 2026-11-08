@@ -4,9 +4,9 @@
  * through the plugin registry (`registeredFieldType`). A plugin declares a type in its manifest
  * and binds its server half (`api.fieldTypes.bind`); `toRegisteredFieldType` joins the two.
  *
- * A type decides where its values can live (`managedColumn`: the column type on managed objects,
- * or null for overlay-only types), which filter menu it gets, whether records sort by it, how
- * `attribute.config` is normalized, and how written values are validated.
+ * A type decides the column it makes on managed objects (`managedColumn`), which filter menu it
+ * gets, whether records sort by it, how `attribute.config` is normalized, and how written values
+ * are validated.
  */
 import type { AttributeConfig, FilterVariant } from "@repo/contract/crm/attribute-schema";
 import { attributeConfigSchema } from "@repo/contract/crm/attribute-schema";
@@ -29,7 +29,7 @@ import { findUnstorableText } from "./storable-text";
 export interface RegisteredFieldType {
   /** A written "" is a value (text types), not a clear. */
   blankIsValue: boolean;
-  /** Its values need a column (and its foreign key): never stored in dataembed. */
+  /** It can only be added where its column comes with it (a reference's foreign key). */
   columnOnly: boolean;
   /** Normalizes `attribute.config` once the contract's shape parsed it (defaults, refusals). */
   config: z.ZodType<AttributeConfig>;
@@ -39,8 +39,8 @@ export interface RegisteredFieldType {
   filterVariant: FilterVariant;
   icon: IconName;
   label: string;
-  /** Column type on managed objects; null for types that are always stored in dataembed. */
-  managedColumn: ManagedDdlType | null;
+  /** Column type on managed objects. */
+  managedColumn: ManagedDdlType;
   /** Offered when a person adds a field (json is import-only). */
   offered: boolean;
   /** Validates `config.plugin` for plugin types: plugins_list's config JSON Schema source. */
@@ -96,14 +96,14 @@ export const toRegisteredFieldType = (
   const { storage } = declaration;
   return {
     blankIsValue: binding.blankIsValue === true,
-    columnOnly: storage !== "overlay" && storage.only === true,
+    columnOnly: storage.only === true,
     config: binding.config ?? pluginConfigOf(declaration.label, declaration.config),
     core: plugin.tier === "core",
     description: declaration.description,
     filterVariant: declaration.filterVariant,
     icon: declaration.icon,
     label: declaration.label,
-    managedColumn: storage === "overlay" ? null : storage.column,
+    managedColumn: storage.column,
     offered: declaration.offered ?? true,
     pluginConfig: declaration.config ?? null,
     pluginId: plugin.id,

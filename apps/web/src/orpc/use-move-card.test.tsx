@@ -31,7 +31,6 @@ const ticks = async (left = 12): Promise<void> => {
 };
 
 const cardIn = (id: string, stage: string): RecordRow => ({
-  cells: {},
   id,
   values: { amount: 1, name: id, stage },
 });

@@ -289,15 +289,15 @@ const FieldsTable = ({
           <p className="text-xs text-muted-foreground">
             {object.origin === "managed"
               ? "Each field is a column of this object's table."
-              : "Columns of the connected table, plus fields stored in dataembed."}
+              : "Columns of the connected table: add one in its database, then sync."}
           </p>
         </div>
-        {object.primaryKey === null ? null : (
+        {object.origin === "managed" ? (
           <Button size="sm" variant="outline" onClick={() => setEditing({ attribute: null })}>
             <PlusIcon />
             Add field
           </Button>
-        )}
+        ) : null}
       </div>
       <div className="relative min-w-0 overflow-x-auto rounded-lg border">
         <table className="w-full min-w-xl text-sm">
@@ -361,16 +361,10 @@ const FieldsTable = ({
                   <FieldTypeName type={attribute.type} />
                 </td>
                 <td className="px-3 py-1.5 text-xs text-muted-foreground">
-                  {attribute.storage === "column" ? (
-                    <span className="font-mono">
-                      {attribute.columnName}
-                      {attribute.sourceType
-                        ? ` · ${attribute.sourceType}${attribute.isArray ? "[]" : ""}`
-                        : ""}
-                    </span>
-                  ) : (
-                    "dataembed"
-                  )}
+                  <span className="font-mono">
+                    {attribute.columnName} · {attribute.sourceType}
+                    {attribute.isArray ? "[]" : ""}
+                  </span>
                 </td>
                 <td className="px-3 py-1.5">
                   <div className="flex justify-end gap-0.5">
@@ -486,7 +480,7 @@ const DangerZone = ({
       },
       description: managed
         ? "Its table and every record in it are dropped. This can't be undone."
-        : "dataembed stops showing this table and forgets its views and stored values. The table in your database isn't touched.",
+        : "dataembed stops showing this table and forgets its views and activity. The table in your database isn't touched.",
     });
   return (
     <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 p-4">

@@ -1,5 +1,5 @@
 /**
- * Work that outlives the request that started it (plugin event handlers, the bookkeeping sweep).
+ * Work that outlives the request that started it (plugin event handlers, better-auth's hand-offs).
  * Inside a Next.js request it goes through `after()`, which keeps the serverless function alive
  * until the work settles; anywhere else (scripts, tests, a timer) it runs detached. Either way a
  * failure is logged, never thrown at the caller.

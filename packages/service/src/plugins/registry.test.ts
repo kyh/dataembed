@@ -5,6 +5,7 @@ import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 import { BUNDLED_SERVERS } from "@repo/bundled-plugins/server";
 import { attributeRef } from "@repo/contract/crm/attribute-ref";
 import { CORE_ATTRIBUTE_TYPES } from "@repo/contract/crm/attribute-schema";
+import type { PluginTier } from "@repo/contract/plugin/type-id";
 import type { PluginLoadErrorCode } from "@repo/plugin-sdk/errors";
 import type { Contributes, PluginManifest } from "@repo/plugin-sdk/manifest";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
@@ -19,7 +20,11 @@ import { createPluginRegistry, getPluginRegistry, registeredFieldType } from "./
 const coreFields = BUNDLED_MANIFESTS.find((manifest) => manifest.id === "core-fields");
 assert.ok(coreFields);
 
-const testManifest = <const C extends Contributes>(id: string, contributes: C) =>
+const testManifest = <const C extends Contributes>(
+  id: string,
+  contributes: C,
+  tier: PluginTier = "default",
+) =>
   definePluginManifest({
     category: "data",
     contributes,
@@ -27,8 +32,12 @@ const testManifest = <const C extends Contributes>(id: string, contributes: C) =
     icon: "box",
     id,
     name: id,
-    tier: "default",
+    tier,
   });
+
+/** A core plugin's manifest: the only kind that may declare field types. */
+const coreManifest = <const C extends Contributes>(id: string, contributes: C) =>
+  testManifest(id, contributes, "core");
 
 /** A registry of core-fields (for the core types) and the plugins given, with their servers. */
 const registryWith = (
@@ -51,7 +60,7 @@ const score = {
   icon: "star",
   id: "score",
   label: "Score",
-  storage: "overlay",
+  storage: { column: "numeric" },
 } as const;
 
 describe("plugin registry", () => {
@@ -76,7 +85,7 @@ describe("plugin registry", () => {
   });
 
   test("two registries don't interfere, and the app's never sees a test type", () => {
-    const gauge = testManifest("zz-gauge", { fieldTypes: [{ ...score, id: "gauge" }] });
+    const gauge = coreManifest("zz-gauge", { fieldTypes: [{ ...score, id: "gauge" }] });
     const first = registryWith([
       {
         manifest: gauge,
@@ -84,9 +93,9 @@ describe("plugin registry", () => {
       },
     ]);
     const second = registryWith([]);
-    assert.equal(first.fieldTypes.get("zz-gauge/gauge")?.pluginId, "zz-gauge");
-    assert.equal(second.fieldTypes.has("zz-gauge/gauge"), false);
-    assert.equal(registeredFieldType("zz-gauge/gauge"), null);
+    assert.equal(first.fieldTypes.get("gauge")?.pluginId, "zz-gauge");
+    assert.equal(second.fieldTypes.has("gauge"), false);
+    assert.equal(registeredFieldType("gauge"), null);
   });
 
   test("is frozen shallowly, and its schemas still parse and convert after load", () => {
@@ -99,7 +108,7 @@ describe("plugin registry", () => {
       assert.equal(manifest.settings.safeParse({}).success, true, manifest.id);
       assert.doesNotThrow(() => z.toJSONSchema(manifest.settings, { io: "input" }), manifest.id);
     }
-    const gauge = testManifest("zz-gauge", {
+    const gauge = coreManifest("zz-gauge", {
       fieldTypes: [{ ...score, config: z.object({ prompt: z.string() }), id: "gauge" }],
     });
     const config = registryWith([
@@ -107,7 +116,7 @@ describe("plugin registry", () => {
         manifest: gauge,
         server: definePluginServer(gauge, (api) => api.fieldTypes.bind("gauge", {})),
       },
-    ]).fieldTypes.get("zz-gauge/gauge")?.pluginConfig;
+    ]).fieldTypes.get("gauge")?.pluginConfig;
     assert.ok(config);
     assert.equal(config.safeParse({ prompt: "Summarize" }).success, true);
   });
@@ -194,7 +203,7 @@ describe("plugin load errors", () => {
   test("duplicate_id: a plugin listed twice, a full id twice, a bind twice, an action twice", () => {
     const plain = testManifest("zz-plain", {});
     refuses("duplicate_id", () => registryWith([{ manifest: plain }, { manifest: plain }]));
-    const typed = testManifest("zz-typed", { fieldTypes: [score] });
+    const typed = coreManifest("zz-typed", { fieldTypes: [score] });
     const bindTwice = definePluginServer(typed, (api) => {
       api.fieldTypes.bind("score", {});
       api.fieldTypes.bind("score", {});
@@ -216,10 +225,8 @@ describe("plugin load errors", () => {
     refuses("duplicate_id", () => registryWith([{ manifest: plain, server: twice }]));
   });
 
-  test("core_only: a plugin that isn't core declaring column storage", () => {
-    const column = testManifest("zz-column", {
-      fieldTypes: [{ ...score, storage: { column: "numeric" } }],
-    });
+  test("core_only: a plugin that isn't core declaring a field type", () => {
+    const column = testManifest("zz-column", { fieldTypes: [score] });
     refuses("core_only", () =>
       registryWith([
         {
@@ -232,7 +239,7 @@ describe("plugin load errors", () => {
 
   test("unbound_contribution: a declared field type or template no server binds", () => {
     refuses("unbound_contribution", () =>
-      registryWith([{ manifest: testManifest("zz-unbound", { fieldTypes: [score] }) }]),
+      registryWith([{ manifest: coreManifest("zz-unbound", { fieldTypes: [score] }) }]),
     );
     refuses("unbound_contribution", () =>
       registryWith([
@@ -246,8 +253,8 @@ describe("plugin load errors", () => {
   });
 
   test("undeclared_binding: a bind of an id the manifest doesn't declare", () => {
-    const listed = testManifest("zz-undeclared", { fieldTypes: [score] });
-    const binding = testManifest("zz-undeclared", { fieldTypes: [{ ...score, id: "gauge" }] });
+    const listed = coreManifest("zz-undeclared", { fieldTypes: [score] });
+    const binding = coreManifest("zz-undeclared", { fieldTypes: [{ ...score, id: "gauge" }] });
     // The listed manifest, with a setup typed against one declaring another type.
     const server = {
       manifest: listed,

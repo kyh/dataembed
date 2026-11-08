@@ -23,7 +23,6 @@ import { introspectSchemas } from "./introspect";
 import type { Operations } from "./operation";
 import { firstNumber, firstRow, matchIn } from "./operation";
 import type { SqlQuery } from "./sql";
-import { missingFunctionsSql, PROVE_FUNCTIONS, WRITE_FUNCTIONS } from "./transaction";
 
 const failedTest = (cause: unknown): TestConnectionResult => ({
   ok: false,
@@ -43,31 +42,14 @@ const versionOf = (serverVersionNum: string) => {
 };
 
 /**
- * What a connection test reads: the server's version, whether it only allows reads, whether the
- * role is overprivileged, and which of the functions this access needs (a write's or, read-only,
- * a prove's: `transaction.ts`) it can't run.
+ * What a connection test reads: the server's version, whether it only allows reads, and whether
+ * the role is overprivileged.
  */
-const testQuery = (needed: readonly string[]): SqlQuery => ({
+const TEST_QUERY: SqlQuery = {
   params: [],
   text: `SELECT current_setting('server_version_num') AS "version",
   (pg_is_in_recovery() OR current_setting('default_transaction_read_only') = 'on')::text AS "read_only",
-  coalesce((SELECT (rolsuper OR rolbypassrls)::text FROM pg_catalog.pg_roles WHERE rolname = current_user), 'false') AS "overprivileged",
-  ${missingFunctionsSql(needed)} AS "missing"`,
-});
-
-const missingFunctionsWarning = (
-  functions: string[],
-  user: string,
-  readWrite: boolean,
-): ConnectionWarning => {
-  const grants = functions.map((fn) => `GRANT EXECUTE ON FUNCTION ${fn} TO ${user};`).join(" ");
-  return {
-    code: "missing_functions",
-    functions,
-    message: readWrite
-      ? `Record writes need functions this user can't run: ${functions.join(", ")}. Until they are granted (${grants}), edits, new records, deletes and fields stored in dataembed fail; reads still work.`
-      : `Fields stored in dataembed need a function this user can't run: ${functions.join(", ")}. Until it is granted (${grants}), they can't be saved; reads still work.`,
-  };
+  coalesce((SELECT (rolsuper OR rolbypassrls)::text FROM pg_catalog.pg_roles WHERE rolname = current_user), 'false') AS "overprivileged"`,
 };
 
 const OVERPRIVILEGED: ConnectionWarning = {
@@ -82,7 +64,6 @@ const withTimeZone = <T extends { timeZone: string }>(query: T): T =>
 
 export const createPostgresReader = (operations: Operations): SourceReader => {
   const { options, run, target } = operations;
-  const readWrite = options.accessMode === "read_write";
 
   const count: SourceReader["count"] = async (query: CountQuery, { cap, timeoutMs }) => {
     const capped = compileCappedCount(withTimeZone(query), cap);
@@ -120,17 +101,8 @@ export const createPostgresReader = (operations: Operations): SourceReader => {
   // address the host moved from fails every test until it is replaced).
   const test = async (): Promise<TestConnectionResult> => {
     try {
-      const facts = await run({}, (scope) =>
-        firstRow(scope, testQuery(readWrite ? WRITE_FUNCTIONS : PROVE_FUNCTIONS)),
-      );
-      const missing = facts?.missing ? facts.missing.split(", ") : [];
-      const warnings: ConnectionWarning[] = [];
-      if (missing.length > 0) {
-        warnings.push(missingFunctionsWarning(missing, target.user, readWrite));
-      }
-      if (facts?.overprivileged === "true") {
-        warnings.push(OVERPRIVILEGED);
-      }
+      const facts = await run({}, (scope) => firstRow(scope, TEST_QUERY));
+      const warnings = facts?.overprivileged === "true" ? [OVERPRIVILEGED] : [];
       const version = versionOf(facts?.version ?? "");
       return {
         ok: true,

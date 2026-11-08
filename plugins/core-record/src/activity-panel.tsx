@@ -2,14 +2,7 @@
 
 import { useState } from "react";
 import type { LucideIcon } from "lucide-react";
-import {
-  ArrowRightIcon,
-  MessageSquareIcon,
-  PencilIcon,
-  PlusIcon,
-  SparklesIcon,
-  Trash2Icon,
-} from "lucide-react";
+import { ArrowRightIcon, MessageSquareIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useIsHydrated } from "@base-ui/utils/hydration";
 import { Button } from "@repo/ui/components/button";
@@ -17,23 +10,19 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { Textarea } from "@repo/ui/components/textarea";
 import { getIsSameJsonValue } from "@repo/datagrid/lib/data-grid-values";
 
+import type { ActivityKind, RecordChange } from "@repo/contract/activity/activity-schema";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import { valueText } from "@repo/contract/crm/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type {
-  RecordChange,
-  RecordEvent,
-  RecordEventKind,
-} from "@repo/contract/record/record-schema";
+import type { RecordEvent } from "@repo/contract/record/record-schema";
 import { TimeAgo, useHost } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
 
-const KIND_ICONS: Record<RecordEventKind, LucideIcon> = {
+const KIND_ICONS: Record<ActivityKind, LucideIcon> = {
   comment: MessageSquareIcon,
-  created: PlusIcon,
-  deleted: Trash2Icon,
-  enriched: SparklesIcon,
-  updated: PencilIcon,
+  record_created: PlusIcon,
+  record_deleted: Trash2Icon,
+  record_updated: PencilIcon,
 };
 
 /**
@@ -54,9 +43,8 @@ const ChangeValue = ({
 };
 
 /**
- * One changed field: before → after; for a value a later edit replaced before it was recorded
- * (`superseded`: the record never showed it), the value and that note; for a value the field
- * already held (`before` equal to `after`), the value and "set again".
+ * One changed field: before → after; for a value the field already held (`before` equal to
+ * `after`, logged for its provenance), the value and "set again".
  */
 const ChangeLine = ({
   attribute,
@@ -75,9 +63,6 @@ const ChangeLine = ({
       <span className="text-muted-foreground italic">{note}</span>
     </li>
   );
-  if (change.superseded === true) {
-    return noted("replaced by a later edit");
-  }
   if (getIsSameJsonValue(change.before, change.after)) {
     return noted("set again");
   }
@@ -98,20 +83,21 @@ const ChangeLine = ({
 const summaryOf = (event: RecordEvent, object: CrmObject, fieldCount: number): string => {
   const noun = object.labelSingular.toLowerCase();
   switch (event.kind) {
-    case "created": {
+    case "record_created": {
       return `created this ${noun}`;
     }
-    case "deleted": {
+    case "record_deleted": {
       return `deleted this ${noun}`;
     }
     case "comment": {
       return "left a note";
     }
-    case "enriched": {
-      return fieldCount === 1 ? "filled a field" : `filled ${fieldCount} fields`;
+    case "record_updated": {
+      return fieldCount === 1 ? "updated a field" : `updated ${fieldCount} fields`;
     }
     default: {
-      return fieldCount === 1 ? "updated a field" : `updated ${fieldCount} fields`;
+      const unknownKind: never = event.kind;
+      return unknownKind;
     }
   }
 };
@@ -144,7 +130,7 @@ const EventItem = ({
             {event.message}
           </p>
         ) : null}
-        {event.kind === "updated" || event.kind === "enriched" ? (
+        {event.kind === "record_updated" ? (
           <ul className="mt-1.5 flex flex-col gap-1">
             {event.changes.map((change) => (
               <ChangeLine
@@ -213,7 +199,7 @@ const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string 
   );
 };
 
-/** A record's timeline — creation, edits with before → after, enrichments, notes — and a note box. */
+/** A record's timeline — creation, edits with before → after, notes — and a note box. */
 export const ActivityPanel = ({ context }: PanelProps<"record.aside" | "record.tabs">) => {
   const { attributes, object, recordId } = context;
   const { orpc } = useHost();

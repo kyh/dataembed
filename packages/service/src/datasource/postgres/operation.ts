@@ -8,25 +8,13 @@ import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import { DataSourceError } from "../errors";
 import type { MatchedId, ObjectBinding } from "../source";
 import { compileMatchIds, readRow, REQUESTED_ALIAS } from "./compile";
-import type { CommitAnswer } from "./outcome";
-import { commitStatus } from "./outcome";
-import type { DataSourceSql, SideTarget } from "./pool-cache";
-import { endpointOf, withSideConnection } from "./pool-cache";
+import type { DataSourceSql } from "./pool-cache";
 import type { SqlQuery } from "./sql";
-import type { Opened, Opening, TransactionOptions, TransactionScope } from "./transaction";
+import type { Opening, TransactionOptions, TransactionScope } from "./transaction";
 import { runTransaction } from "./transaction";
 
 /** Runs one transaction of a source's when it may (e.g. once a share of the pool is free). */
 export type Admit = <T>(transaction: () => Promise<T>) => Promise<T>;
-
-/** One read of a transaction's state, on a dedicated connection (see `outcome.ts`). */
-type CommitCheck = (xid: string) => Promise<CommitAnswer>;
-
-/**
- * Runs `work` with `check`: one read of a transaction's state each (`commitStatus`), on one
- * dedicated connection to the source opened for it (the recovery sweep's).
- */
-export type CommitChecks = <T>(work: (check: CommitCheck) => Promise<T>) => Promise<T>;
 
 /** Where a source's transactions run. */
 export interface SourceTarget {
@@ -34,10 +22,6 @@ export interface SourceTarget {
   forget: () => void;
   /** The pool, resolved per transaction (an external source's opens on first use). */
   pool: () => Promise<DataSourceSql>;
-  /** How to reach its server on a dedicated connection. */
-  side: SideTarget;
-  /** The role it connects as, for messages. */
-  user: string;
 }
 
 export interface OperationOptions {
@@ -53,7 +37,7 @@ export interface Operations {
   /** Runs `work` in one transaction (see `runTransaction`), admitted (`OperationOptions.admit`). */
   run: <T>(
     opening: Opening,
-    work: (scope: TransactionScope, opened: Opened) => Promise<T>,
+    work: (scope: TransactionScope) => Promise<T>,
     transactionOptions?: TransactionOptions,
   ) => Promise<T>;
   target: SourceTarget;
@@ -66,13 +50,7 @@ export const operationsOf = (target: SourceTarget, options: OperationOptions): O
     run: (opening, work, transactionOptions = options) =>
       admit(async () => {
         try {
-          const sql = await target.pool();
-          return await runTransaction(
-            { side: target.side, sql, user: target.user },
-            transactionOptions,
-            opening,
-            work,
-          );
+          return await runTransaction(await target.pool(), transactionOptions, opening, work);
         } catch (error) {
           if (error instanceof DataSourceError && error.code === "connection") {
             // The pool is forgotten at once; the transactions in it drain to their own end.
@@ -84,12 +62,6 @@ export const operationsOf = (target: SourceTarget, options: OperationOptions): O
     target,
   };
 };
-
-/** `checkCommits` on a dedicated connection to `side`'s server. */
-export const commitChecksOn =
-  (side: SideTarget): CommitChecks =>
-  (work) =>
-    withSideConnection(side, (sql) => work((xid) => commitStatus(sql, xid, endpointOf(side))));
 
 export const firstRow = async (scope: TransactionScope, query: SqlQuery) => {
   const [row] = await scope.query(query);

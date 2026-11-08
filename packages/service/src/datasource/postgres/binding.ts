@@ -56,12 +56,6 @@ export const tableOf = (object: ObjectBinding) => qualifiedName(object.schema, o
 export const advisoryKeyOf = (name: string) =>
   createHash("sha256").update(name).digest().readBigInt64BE(0);
 
-/**
- * The object's advisory key on its source: its quoted table name's (`advisoryKeyOf`), so every
- * writer of one table meets on one key, whichever workspace it writes for.
- */
-export const objectKeyOf = (object: ObjectBinding) => advisoryKeyOf(tableOf(object));
-
 /** The binding's column named `name`; throws for names not in the binding or bad casts. */
 export const columnOf = (object: ObjectBinding, name: string): PgColumn => {
   const bound = object.columns.find((candidate) => candidate.column === name);

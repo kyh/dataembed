@@ -41,7 +41,7 @@ const manifest = definePluginManifest({
         icon: "star",
         id: "score",
         label: "Score",
-        storage: "overlay",
+        storage: { column: "numeric" },
       },
     ],
     panels: [

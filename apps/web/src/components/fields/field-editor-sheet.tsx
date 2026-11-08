@@ -2,7 +2,7 @@
 
 import { createElement, useId, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import { ArrowLeftIcon, DatabaseIcon, SparklesIcon } from "lucide-react";
+import { ArrowLeftIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@repo/ui/components/field";
 import { Icon } from "@repo/ui/components/icon";
@@ -53,8 +53,7 @@ const patchOf = (config: AttributeConfigInput): AttributeConfigPatch => ({
 });
 
 /** Whether a type's values need a column (a reference's foreign key): only on managed objects. */
-const needsColumn = ({ declaration }: ClientFieldType) =>
-  declaration.storage !== "overlay" && declaration.storage.only === true;
+const needsColumn = ({ declaration }: ClientFieldType) => declaration.storage.only === true;
 
 /**
  * The first problem with a draft's settings: the type's own check (a currency code, a prompt),
@@ -137,25 +136,6 @@ const TypeConfig = ({
       onChange={onChange}
     />
   ) : null;
-};
-
-/** Where a new field's values will live, when that isn't the object's own table. */
-const StorageNote = ({ fieldType, object }: { fieldType: ClientFieldType; object: CrmObject }) => {
-  if (fieldType.declaration.storage === "overlay") {
-    return (
-      <p className="flex gap-2 rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
-        <SparklesIcon className="mt-0.5 size-3.5 shrink-0" />
-        Values are stored in dataembed, next to your records.
-      </p>
-    );
-  }
-  return object.origin === "managed" ? null : (
-    <p className="flex gap-2 rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
-      <DatabaseIcon className="mt-0.5 size-3.5 shrink-0" />
-      {object.labelPlural} live in a connected database, which dataembed never alters: this
-      field&apos;s values are stored in dataembed.
-    </p>
-  );
 };
 
 /**
@@ -341,9 +321,6 @@ const FieldSettingsForm = ({
             value={config}
             onChange={changeConfig}
           />
-          {attribute === null && fieldType ? (
-            <StorageNote fieldType={fieldType} object={object} />
-          ) : null}
         </FieldGroup>
       </div>
       <SheetFooter className="flex-row items-center justify-end border-t">

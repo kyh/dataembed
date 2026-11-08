@@ -23,7 +23,7 @@ import { orpc } from "@/orpc/client";
 import { appRegistry } from "@/plugins/registry";
 
 import { ConnectSourceDialog } from "./connect-source-dialog";
-import { AccessPill, KindPill, PendingWritesPill, StatusPill } from "./data-source-badges";
+import { AccessPill, KindPill, StatusPill } from "./data-source-badges";
 
 /**
  * Where the source is, under its name, in its kind's words (`summarize`), when the viewer is shown
@@ -86,7 +86,6 @@ export const DataSourceList = () => {
                     <KindPill source={source} />
                     <StatusPill source={source} />
                     {isConnectableKind(source.kind) ? <AccessPill source={source} /> : null}
-                    <PendingWritesPill source={source} />
                   </span>
                   <SourceSummary source={source} />
                 </span>

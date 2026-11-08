@@ -8,7 +8,7 @@ import type { ComponentType } from "react";
 
 import type { CellOpts } from "@repo/datagrid/lib/data-grid-types";
 import type { Attribute, AttributeConfigInput } from "@repo/contract/crm/attribute-schema";
-import type { CellMeta, JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 
 export interface FieldValueContext {
@@ -26,7 +26,6 @@ export interface FieldCellProps {
     cancel: () => void;
     commit: (value: JsonValue, label?: string) => void;
   } | null;
-  meta: CellMeta | null;
   recordId: string;
   value: JsonValue;
 }

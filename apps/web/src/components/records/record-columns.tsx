@@ -9,12 +9,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/too
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
+import { valueText } from "@repo/contract/crm/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { isAddressableRecordId, recordHref } from "@repo/contract/record/record-schema";
 import { getDataGridSelectColumn } from "@repo/datagrid/components/data-grid/data-grid-select-column";
 import { SELECT_COLUMN_ID } from "@repo/datagrid/lib/data-grid-columns";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
-import { GenericOverlayValue } from "@/components/fields/generic-overlay-value";
 import { appRegistry } from "@/plugins/registry";
 
 import { GridFieldCell } from "./grid-field-cell";
@@ -81,7 +81,7 @@ const addFieldColumn = (onAddField: () => void): RecordColumn => ({
 /**
  * One attribute's column, by its type's grid binding: the grid's built-in cell (editable where
  * the viewer may write the field), the type's own cell (editable in place when the type says so),
- * else the stored value with its status. Values pass through the type's codec (JSON as text).
+ * else the value's text. Values pass through the type's codec (JSON as text).
  */
 const attributeColumn = (attribute: Attribute): RecordColumn => {
   const fieldType = appRegistry.fieldType(attribute.type);
@@ -120,10 +120,7 @@ const attributeColumn = (attribute: Attribute): RecordColumn => {
     ...base,
     cell: (context) => (
       <span className="flex h-full min-w-0 items-center">
-        <GenericOverlayValue
-          meta={context.row.original.cells[attribute.id] ?? null}
-          value={context.getValue<JsonValue | undefined>()}
-        />
+        <span className="truncate">{valueText(context.getValue<JsonValue | undefined>())}</span>
       </span>
     ),
   };
@@ -140,7 +137,7 @@ interface RecordColumnsOptions {
 
 /**
  * Grid columns for an object: select, open, one per attribute, and "add field" where fields can be
- * added (an object with a key: a field stored in dataembed needs record ids).
+ * added (a managed object: a connected table's fields are its columns).
  */
 export const buildRecordColumns = ({
   attributes,
@@ -151,5 +148,5 @@ export const buildRecordColumns = ({
   getDataGridSelectColumn<RecordRow>({ showRowNumbers: true }),
   openColumn(object, workspace),
   ...attributes.map((attribute) => attributeColumn(attribute)),
-  ...(object.primaryKey === null ? [] : [addFieldColumn(() => onEditField(null))]),
+  ...(object.origin === "managed" ? [addFieldColumn(() => onEditField(null))] : []),
 ];

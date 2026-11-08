@@ -11,27 +11,28 @@ import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { until } from "../testing/timing";
 import { bootstrapTestWorkspace, closeTestPools } from "../testing/workspace-fixture";
-import { createAttribute } from "./attributes";
+import { updateAttribute } from "./attributes";
 import { importTables, syncDataSource } from "./import";
 import { createObject, getObject } from "./objects";
 
 /**
- * Import and sync pick free names (`import.ts`) from what is taken when they start; a create of
- * the same name committing while they run takes it first. Each such create is held open here by
- * a trigger on our database (sleeping after its row's insert, for this workspace only), so the
- * import or sync meets its row in the unique index, waits, and loses the race.
+ * Import and sync pick free names (`import.ts`) from what is taken when they start; a create or
+ * rename to the same name committing while they run takes it first. Each such write is held open
+ * here by a trigger on our database (sleeping after its row's insert or update, for this
+ * workspace only), so the import or sync meets its row in the unique index, waits, and loses the
+ * race.
  */
 const HOLD_S = 1.5;
 
-/** Waits until an insert into our `table` sleeps in its trigger (the create is held open). */
-const heldInsert = (table: "attribute" | "object") =>
+/** Waits until a `statement` of our `table` sleeps in its trigger (the write is held open). */
+const heldWrite = (statement: "insert into" | "update", table: "attribute" | "object") =>
   until(async () => {
     const sleeping = await getManagedPool().unsafe(
       "SELECT 1 FROM pg_stat_activity WHERE wait_event = 'PgSleep' AND query ILIKE $1",
-      [`insert into "${table}"%`],
+      [`${statement} "${table}"%`],
     );
     return sleeping.length > 0;
-  }, `an insert into ${table} is held in its trigger`);
+  }, `a ${statement} of ${table} is held in its trigger`);
 
 describe("import and sync racing a create of the same name", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
@@ -66,7 +67,7 @@ CREATE TABLE ${S}.things (id int PRIMARY KEY, name text);`,
           labelSingular: "Gadget",
           slug: "gadgets",
         });
-        await heldInsert("object");
+        await heldWrite("insert into", "object");
         const importing = importTables(ws, {
           dataSource: fixture.dataSourceId,
           tables: [{ schema: fixture.schema, table: "gadgets" }],
@@ -82,31 +83,37 @@ CREATE TABLE ${S}.things (id int PRIMARY KEY, name text);`,
     assert.notEqual(object.slug, "gadgets");
   });
 
-  test("a sync that loses a field's label to a create picks a free one", async () => {
+  test("a sync that loses a field's label to a rename picks a free one", async () => {
     const ws = fixture.owner.workspace;
-    const { object } = await getObject(ws, "things");
+    const things = await getObject(ws, "things");
+    const name = things.attributes.find((attribute) => attribute.columnName === "name");
+    assert.ok(name);
     await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.things ADD COLUMN notes text`);
     const [, synced] = await withAppTrigger(
       "attribute",
       fixture.owner.organizationId,
       `PERFORM pg_sleep(${HOLD_S});`,
       async () => {
-        const creating = createAttribute(ws, {
-          config: {},
+        const renaming = updateAttribute(ws, {
+          attribute: name.id,
           label: "Notes",
-          object: object.id,
-          type: "text",
+          object: things.object.id,
         });
-        await heldInsert("attribute");
-        return await Promise.all([creating, syncDataSource(ws, fixture.dataSourceId)]);
+        await heldWrite("update", "attribute");
+        return await Promise.all([renaming, syncDataSource(ws, fixture.dataSourceId)]);
       },
-      { timing: "AFTER", when: "NEW.storage = 'overlay'" },
+      { on: "UPDATE", timing: "AFTER", when: "NEW.label = 'Notes'" },
     );
     assert.deepEqual(synced, { added: 1, missing: 0 });
     const { attributes } = await getObject(ws, "things");
     assert.deepEqual(
-      attributes.map((attribute) => attribute.label).filter((label) => /^notes/iu.test(label)),
-      ["Notes", "Notes (notes)"],
+      attributes
+        .map((attribute) => [attribute.columnName, attribute.label])
+        .filter(([, label]) => /^notes/iu.test(label ?? "")),
+      [
+        ["name", "Notes"],
+        ["notes", "Notes (notes)"],
+      ],
     );
   });
 });

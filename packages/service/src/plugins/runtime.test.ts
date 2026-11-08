@@ -9,7 +9,7 @@ import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import type { DescribedAction } from "@repo/contract/workspace/describe-schema";
 import { db } from "@repo/db/drizzle-client";
 import { and, eq } from "@repo/db";
-import { crmObject, pluginInstallation, recordWriteIntent } from "@repo/db/drizzle-schema";
+import { crmObject, pluginInstallation } from "@repo/db/drizzle-schema";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { definePluginServer } from "@repo/plugin-sdk/server";
 import { z } from "zod";
@@ -30,7 +30,7 @@ import {
   closeTestPools,
   createTestWorkspace,
 } from "../testing/workspace-fixture";
-import { createPluginContext, warningLogEntry } from "./context";
+import { createPluginContext } from "./context";
 import { dispatchWorkspaceEvent } from "./event-dispatch";
 import { onWorkspaceEvent } from "./events";
 import { loadInstallation } from "./installation-store";
@@ -47,7 +47,7 @@ import {
   setPluginSecrets,
   updatePluginSettings,
 } from "./runtime";
-import { createRecord, overlayAttribute } from "../testing/records";
+import { createRecord } from "../testing/records";
 
 /** A BAD_REQUEST whose message names the setting by its title. */
 const refusedAs = (title: string) => (error: Error) =>
@@ -65,19 +65,6 @@ const ENV_KEY = "TEST_KIT_API_KEY";
 
 const manifest = definePluginManifest({
   category: "data",
-  contributes: {
-    fieldTypes: [
-      {
-        config: z.object({ scale: z.number().int().default(10) }),
-        description: "A score",
-        filterVariant: "number",
-        icon: "star",
-        id: "score",
-        label: "Score",
-        storage: "overlay",
-      },
-    ],
-  },
   description: "Exercises the plugin runtime.",
   icon: "wrench",
   id: "test-kit",
@@ -97,7 +84,6 @@ const echoInput = z.object({ text: z.string().min(1).describe("What to echo") })
 const renameInput = z.object({ name: z.string().min(1), recordId: z.string().min(1) });
 
 const testKit = definePluginServer(manifest, (api) => {
-  api.fieldTypes.bind("score", {});
   api.actions.register({
     description: "Echoes its input with the plugin's view of the workspace.",
     execute: async ({ ctx, input }) => ({
@@ -137,27 +123,19 @@ const testKit = definePluginServer(manifest, (api) => {
   });
   api.actions.register({
     attributeTypes: [SCORED_TYPE],
-    description: "Scores the target cells, then marks them running without new provenance.",
+    description: "Scores the target records' field.",
     execute: async ({ ctx, target }) => {
-      assert.ok(target.object && target.attribute);
-      const cells = target.recordIds.map((recordId) => ({
-        attributeId: target.attribute?.id ?? "",
-        recordId,
-      }));
-      await ctx.records.setCells({
-        cells: cells.map((cell) => ({
-          ...cell,
-          provenance: { evidence: "Because", model: "test-model" },
-          status: "done" as const,
-          value: "scored",
-        })),
-        object: target.object.id,
-      });
-      await ctx.records.setCells({
-        cells: cells.map((cell) => ({ ...cell, error: null, status: "running" as const })),
-        object: target.object.id,
-      });
-      return { data: cells.length, kind: "result" };
+      const { attribute, object } = target;
+      assert.ok(object && attribute);
+      const recordIds = [...new Set(target.recordIds)];
+      for (const recordId of recordIds) {
+        await ctx.records.update({
+          object: object.id,
+          recordId,
+          values: { [attribute.id]: "scored" },
+        });
+      }
+      return { data: recordIds.length, kind: "result" };
     },
     icon: "gauge",
     id: "score",
@@ -195,6 +173,34 @@ const testKit = definePluginServer(manifest, (api) => {
 
 const registry = createPluginRegistry([manifest], { "test-kit": testKit });
 const options = { registry };
+
+/** A core plugin's field type with settings of its own: only core plugins declare field types. */
+const typesManifest = definePluginManifest({
+  category: "data",
+  contributes: {
+    fieldTypes: [
+      {
+        config: z.object({ scale: z.number().int().default(10) }),
+        description: "A score",
+        filterVariant: "number",
+        icon: "star",
+        id: "score",
+        label: "Score",
+        storage: { column: "numeric" },
+      },
+    ],
+  },
+  description: "Declares a field type.",
+  icon: "star",
+  id: "types-kit",
+  name: "Types kit",
+  tier: "core",
+});
+const typesOptions = {
+  registry: createPluginRegistry([typesManifest], {
+    "types-kit": definePluginServer(typesManifest, (api) => api.fieldTypes.bind("score", {})),
+  }),
+};
 
 /** The refusal of plugin code whose starter lacks `scope`. */
 const pluginLacks = (scope: Scope) =>
@@ -290,12 +296,13 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     fixture = await createTestWorkspace();
     await bootstrapTestWorkspace(fixture.organizationId);
     companies = await getObject(fixture.workspace, "companies");
-    scoreAttributeId = await overlayAttribute(
-      fixture.workspace,
-      companies.object.id,
-      "Score",
-      SCORED_TYPE,
-    );
+    const { attribute } = await createAttribute(fixture.workspace, {
+      config: {},
+      label: "Score",
+      object: companies.object.id,
+      type: SCORED_TYPE,
+    });
+    scoreAttributeId = attribute.id;
     stopEvents = onWorkspaceEvent((event) => dispatchWorkspaceEvent(event, options));
   });
 
@@ -328,11 +335,13 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     const echo = info.actions.find((action) => action.id === "echo");
     assert.deepEqual(echo?.input.required, ["text"]);
     assert.doesNotThrow(() => jsonValueSchema.parse(info), "the DTO is plain JSON");
+    assert.deepEqual(info.contributions, []);
+    const types = await getPluginInfo(fixture.workspace, "types-kit", typesOptions);
     assert.deepEqual(
-      info.contributions.map((contribution) => [contribution.kind, contribution.id]),
-      [["fieldTypes", "test-kit/score"]],
+      types.contributions.map((contribution) => [contribution.kind, contribution.id]),
+      [["fieldTypes", "score"]],
     );
-    const [score] = info.contributions;
+    const [score] = types.contributions;
     assert.equal(score?.kind === "fieldTypes" ? score.config?.type : null, "object");
   });
 
@@ -588,9 +597,9 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       options,
     );
     assert.deepEqual(result, { data: recordId, kind: "result", message: null });
-    const [event] = await db.query.recordEvent.findMany({
+    const [event] = await db.query.activity.findMany({
       orderBy: { createdAt: "desc" },
-      where: { kind: "updated", organizationId: fixture.organizationId, recordId },
+      where: { kind: "record_updated", organizationId: fixture.organizationId, recordId },
     });
     assert.deepEqual(event?.actor, { id: "test-kit", name: "Test kit", type: "plugin" });
   });
@@ -617,7 +626,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     }
   });
 
-  test("keeps a cell's provenance when a status-only write leaves it out", async () => {
+  test("an action on records writes each target once, as the plugin", async () => {
     const recordId = await firstCompanyId();
     const result = await runPluginAction(
       fixture.workspace,
@@ -636,12 +645,11 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(result, { data: 1, kind: "result", message: null });
     const { record } = await getRecord(fixture.workspace, { object: "companies", recordId });
     assert.equal(record.values[scoreAttributeId], "scored");
-    assert.equal(record.cells[scoreAttributeId]?.status, "running");
-    assert.deepEqual(record.cells[scoreAttributeId]?.provenance, {
-      actor: { id: "test-kit", name: "Test kit", type: "plugin" },
-      evidence: "Because",
-      model: "test-model",
+    const [event] = await db.query.activity.findMany({
+      orderBy: { createdAt: "desc" },
+      where: { kind: "record_updated", organizationId: fixture.organizationId, recordId },
     });
+    assert.deepEqual(event?.actor, { id: "test-kit", name: "Test kit", type: "plugin" });
   });
 
   test("maps plugin failures to safe one-line errors", async () => {
@@ -805,20 +813,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(stored, { actor: "plugin", recordId });
   });
 
-  test("a write's warning goes to the plugin's log: delayed recording as info, values not kept as warn", async (t) => {
-    assert.deepEqual(
-      warningLogEntry({
-        attributeIds: ["a1"],
-        code: "VALUES_NOT_KEPT",
-        message: "Saved, but some field values weren't kept.",
-        recordIds: ["r1", "r2"],
-      }),
-      {
-        level: "warn",
-        message:
-          "Saved, but some field values weren't kept. Records: r1, r2. Attributes not kept: a1.",
-      },
-    );
+  test("a plugin's write stands when its activity can't be logged", async () => {
     const plugin = registry.plugins.get("test-kit");
     assert.ok(plugin);
     const ctx = createPluginContext({
@@ -827,29 +822,16 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       plugin,
       signal: AbortSignal.timeout(30_000),
     });
-    const info = t.mock.method(console, "info");
     const recordId = await firstCompanyId();
-    try {
-      // Our database refuses the workspace's events: the write is saved, its activity delayed.
-      await withAppTrigger("record_event", fixture.organizationId, REFUSE_FOR_GOOD, () =>
-        ctx.records.update({
-          object: "companies",
-          recordId,
-          values: { [nameId() ?? ""]: "Delayed Co" },
-        }),
-      );
-    } finally {
-      await db
-        .delete(recordWriteIntent)
-        .where(eq(recordWriteIntent.organizationId, fixture.organizationId));
-    }
-    const lines = z.array(z.string()).parse(info.mock.calls.map((call) => call.arguments[0]));
-    assert.deepEqual(
-      lines.filter((line) => line.startsWith("[plugin:test-kit]")),
-      [
-        `[plugin:test-kit] Saved to Workspace database. Its activity is still being recorded: it appears once this workspace is next used, a minute from now at the earliest. Records: ${recordId}.`,
-      ],
+    const record = await withAppTrigger("activity", fixture.organizationId, REFUSE_FOR_GOOD, () =>
+      ctx.records.update({
+        object: "companies",
+        recordId,
+        values: { [nameId() ?? ""]: "Unlogged Co" },
+      }),
     );
+    assert.ok(record.readBack);
+    assert.equal(record.values[nameId() ?? ""], "Unlogged Co");
   });
 
   test("a plugin context holds its code to the procedures' access, with its starter's scopes", async () => {
@@ -867,7 +849,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     assert.ok(page.rows.length > 0);
     await assert.rejects(reader.objects.list(), pluginLacks("schema:read"));
     await assert.rejects(
-      reader.records.setCells({ cells: [], object: "companies" }),
+      reader.records.update({ object: "companies", recordId: "1", values: {} }),
       pluginLacks("records:write"),
     );
     const runner = await contextFor(["plugins:run"]);

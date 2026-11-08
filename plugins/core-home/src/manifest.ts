@@ -23,7 +23,7 @@ export const manifest = definePluginManifest({
       },
       {
         default: { order: 30 },
-        description: "The latest record activity: who created, edited, enriched or noted what.",
+        description: "The latest record activity: who created, edited, deleted or noted what.",
         icon: "activity",
         id: "activity",
         slot: "home.main",

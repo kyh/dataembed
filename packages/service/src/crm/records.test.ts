@@ -2,11 +2,8 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import type { FilterGroup } from "@repo/contract/crm/filter-schema";
-import type { CellStatus, CellWrite, JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
-import { eq } from "@repo/db";
-import { db } from "@repo/db/drizzle-client";
-import { recordEvent, recordValue } from "@repo/db/drizzle-schema";
 
 import { getManagedPool } from "../datasource/postgres/pool-cache";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -18,6 +15,7 @@ import {
   createTestWorkspace,
 } from "../testing/workspace-fixture";
 import { createWorkspaceContext } from "../workspace/workspace-context";
+import { listRecordEvents } from "./activity";
 import { createAttribute, deleteAttribute, updateAttribute } from "./attributes";
 import { createObject, deleteObject, getObject } from "./objects";
 import { createPluginApis } from "./plugin-apis";
@@ -26,31 +24,23 @@ import {
   commentOnRecord,
   deleteRecords,
   getRecord,
-  listRecordEvents,
   listRecords,
   relatedRecords,
   searchRecords,
-  setRecordCells,
   updateRecord,
 } from "./records";
-import { createRecord, overlayAttribute, readBackOf } from "../testing/records";
+import { createRecord, readBackOf } from "../testing/records";
 
 /**
  * The record service end to end on a workspace's managed source (real tables in a `ws_…`
- * schema of the test database): validation, filters, sorting, keyset paging, overlay cells and
- * their filter pushdown, references, the timeline and DDL for custom objects.
+ * schema of the test database): validation, filters, sorting, keyset paging, references, the
+ * timeline and DDL for custom objects.
  */
 const attributeId = (schema: ObjectWithSchema, slug: string) => {
   const found = schema.attributes.find((candidate) => candidate.slug === slug);
   assert.ok(found, `attribute ${slug}`);
   return found.id;
 };
-
-/** A cell write as the type checker takes it. */
-const asCellWrite = (cell: CellWrite) => cell;
-
-/** A plugin context's write warnings, which these tests don't look at. */
-const ignoreWarning = () => null;
 
 /** The refusal of plugin code whose starter lacks `scope` (labelled `label`). */
 const pluginLacks = (scope: string, label: string) =>
@@ -106,7 +96,7 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
     });
     assert.deepEqual(
       events.map((event) => [event.kind, event.actor.type]),
-      [["created", "user"]],
+      [["record_created", "user"]],
     );
     assert.ok(
       events[0]?.changes.some(
@@ -217,7 +207,7 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
     });
     assert.deepEqual(
       events.map((event) => event.kind),
-      ["updated", "created"],
+      ["record_updated", "record_created"],
     );
     assert.deepEqual(events[0]?.changes, [
       { after: 50, attributeId: company("employees"), before: 42 },
@@ -255,213 +245,13 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(peopleAtZeta?.attributes, peopleAttributes);
   });
 
-  test("stores overlay cells, filters on them and logs enrichment", async () => {
-    const summaryId = await overlayAttribute(fixture.workspace, companies.object.id, "Summary");
-    const all = await listRecords(fixture.workspace, { object: "companies" });
-    const others = all.rows.map((row) => row.id).filter((id) => id !== zetaId);
-    const [running = "", ...rest] = others;
-
-    await setRecordCells(fixture.workspace, {
-      cells: [
-        {
-          attributeId: summaryId,
-          provenance: { model: "test/model", sources: [{ url: "https://zeta.example" }] },
-          recordId: zetaId,
-          status: "done",
-          value: "Developer tools company",
-        },
-        { attributeId: summaryId, recordId: running, status: "running" },
-      ],
-      object: "companies",
-    });
-
-    const contains = await listRecords(fixture.workspace, {
-      filter: {
-        conditions: [{ attributeId: summaryId, operator: "iLike", value: "developer" }],
-        join: "and",
-      },
-      object: "companies",
-    });
-    assert.deepEqual(
-      contains.rows.map((row) => row.id),
-      [zetaId],
-    );
-    assert.equal(contains.rows[0]?.values[summaryId], "Developer tools company");
-    assert.equal(contains.rows[0]?.cells[summaryId]?.status, "done");
-    assert.equal(contains.rows[0]?.cells[summaryId]?.provenance?.model, "test/model");
-
-    const others2 = await listRecords(fixture.workspace, {
-      filter: {
-        conditions: [{ attributeId: summaryId, operator: "ne", value: "Developer tools company" }],
-        join: "and",
-      },
-      object: "companies",
-    });
-    assert.deepEqual(others2.rows.map((row) => row.id).toSorted(), others.toSorted());
-
-    const empty = await listRecords(fixture.workspace, {
-      filter: {
-        conditions: [{ attributeId: summaryId, operator: "isEmpty", value: "" }],
-        join: "and",
-      },
-      object: "companies",
-    });
-    assert.deepEqual(empty.rows.map((row) => row.id).toSorted(), [running, ...rest].toSorted());
-
-    await assert.rejects(
-      listRecords(fixture.workspace, {
-        object: "companies",
-        sorts: [{ attributeId: summaryId, direction: "asc" }],
-      }),
-      hasCode("BAD_REQUEST"),
-    );
-
-    const { events } = await listRecordEvents(fixture.workspace, {
-      limit: 1,
-      object: "companies",
-      recordId: zetaId,
-    });
-    assert.equal(events[0]?.kind, "enriched");
-    const runningEvents = await listRecordEvents(fixture.workspace, {
-      limit: 5,
-      object: "companies",
-      recordId: running,
-    });
-    assert.equal(
-      runningEvents.events.some((event) => event.kind === "enriched"),
-      false,
-    );
-  });
-
-  test("onlyIfStatus releases only the cells still queued or running", async () => {
-    const taglineId = await overlayAttribute(fixture.workspace, companies.object.id, "Tagline");
-    const page = await listRecords(fixture.workspace, { object: "companies" });
-    const [queued = "", done = "", running = "", absent = ""] = page.rows.map((row) => row.id);
-    assert.ok(absent, "four companies");
-    await setRecordCells(fixture.workspace, {
-      cells: [
-        { attributeId: taglineId, recordId: queued, status: "queued" },
-        { attributeId: taglineId, recordId: done, status: "done", value: "Kept" },
-        {
-          attributeId: taglineId,
-          provenance: { model: "test/model" },
-          recordId: running,
-          status: "running",
-          value: "Draft",
-        },
-      ],
-      object: "companies",
-    });
-    // Provenance describes a value: a status-only cell write can't carry it, in types…
-    const statusOnly = { attributeId: taglineId, recordId: queued, status: "queued" } as const;
-    assert.equal(asCellWrite(statusOnly).status, "queued");
-    // @ts-expect-error -- a status-only write has no value, so it can't name a provenance
-    assert.ok(asCellWrite({ ...statusOnly, provenance: null }));
-    // …and at runtime, for a JSON caller.
-    const statusWithProvenance = JSON.stringify({
-      attributeId: taglineId,
-      provenance: null,
-      recordId: queued,
-      status: "running",
-    });
-    await assert.rejects(
-      setRecordCells(fixture.workspace, {
-        cells: [JSON.parse(statusWithProvenance)],
-        object: "companies",
-      }),
-      hasCode("BAD_REQUEST", /can't name a provenance/u),
-    );
-    const eventCount = async () => {
-      const rows = await db
-        .select({ id: recordEvent.id })
-        .from(recordEvent)
-        .where(eq(recordEvent.objectId, companies.object.id));
-      return rows.length;
-    };
-    const events = await eventCount();
-
-    const release = (value?: JsonValue) =>
-      setRecordCells(fixture.workspace, {
-        cells: [queued, done, running, absent].map((recordId): CellWrite =>
-          value === undefined
-            ? {
-                attributeId: taglineId,
-                error: "The run was cancelled.",
-                recordId,
-                status: "failed",
-              }
-            : {
-                attributeId: taglineId,
-                error: "The run was cancelled.",
-                recordId,
-                status: "failed",
-                value,
-              },
-        ),
-        object: "companies",
-        onlyIfStatus: ["queued", "running"],
-      });
-    await assert.rejects(release("not allowed"), hasCode("BAD_REQUEST"));
-    await release();
-
-    const stored = await db
-      .select()
-      .from(recordValue)
-      .where(eq(recordValue.attributeId, taglineId));
-    const byRecord = new Map(stored.map((row) => [row.recordId, row]));
-    assert.deepEqual(
-      [queued, done, running].map((id) => [byRecord.get(id)?.status, byRecord.get(id)?.error]),
-      [
-        ["failed", "The run was cancelled."],
-        ["done", null],
-        ["failed", "The run was cancelled."],
-      ],
-    );
-    assert.equal(byRecord.get(done)?.value, "Kept", "a finished cell keeps its result");
-    assert.equal(byRecord.get(running)?.provenance?.model, "test/model", "provenance kept");
-    assert.equal(byRecord.has(absent), false, "an idle cell isn't created");
-    assert.equal(await eventCount(), events, "status-only: no events");
-  });
-
-  test("cell writes answer how many cells they wrote", async () => {
-    const mottoId = await overlayAttribute(fixture.workspace, companies.object.id, "Motto");
-    const page = await listRecords(fixture.workspace, { object: "companies" });
-    const [first = "", second = ""] = page.rows.map((row) => row.id);
-    assert.ok(second, "two companies");
-    const cell = (recordId: string, status: CellStatus): CellWrite => ({
-      attributeId: mottoId,
-      recordId,
-      status,
-    });
-    const written = (cells: CellWrite[], onlyIfStatus?: CellStatus[]) =>
-      setRecordCells(fixture.workspace, { cells, object: "companies", onlyIfStatus });
-
-    assert.deepEqual(await written([]), { written: 0 });
-    assert.deepEqual(await written([cell(first, "running"), cell(second, "queued")]), {
-      written: 2,
-    });
-    assert.deepEqual(await written([cell(first, "queued"), cell(first, "running")]), {
-      written: 1,
-    });
-    const gone = "00000000-0000-4000-8000-000000000000";
-    assert.deepEqual(await written([cell(gone, "running")]), { written: 0 });
-    assert.deepEqual(await written([cell(first, "running"), cell(gone, "running")]), {
-      written: 1,
-    });
-
-    await written([cell(second, "done")]);
-    assert.deepEqual(
-      await written(
-        [first, second, gone].map((recordId) => cell(recordId, "idle")),
-        ["queued", "running"],
-      ),
-      { written: 1 },
-    );
-  });
-
   test("views keep sanitized configs, naming attributes by id, and drive list", async () => {
-    const current = await getObject(fixture.workspace, "companies");
-    const summary = attributeId(current, "summary");
+    const { attribute: profile } = await createAttribute(fixture.workspace, {
+      config: {},
+      label: "Profile",
+      object: "companies",
+      type: "json",
+    });
     const config = (columns: string[]) => ({
       columns: columns.map((column) => ({ attributeId: column, hidden: false })),
       filter: {
@@ -470,7 +260,7 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
       },
       rowHeight: "short" as const,
       sorts: [
-        { attributeId: summary, direction: "asc" as const },
+        { attributeId: profile.id, direction: "asc" as const },
         { attributeId: "name", direction: "desc" as const },
       ],
     });
@@ -500,7 +290,7 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
         hasCode("BAD_REQUEST")(error) &&
         error.message === "Each attribute can appear in a view once.",
     );
-    // Slugs and labels are stored as ids; a sort on an unsortable (AI) attribute is dropped.
+    // Slugs and labels are stored as ids; a sort on an unsortable (JSON) attribute is dropped.
     const { view } = await createView(fixture.workspace, {
       config: config(["name"]),
       name: "Retail",
@@ -570,7 +360,7 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
     );
   });
 
-  test("searches by label and records comments", async () => {
+  test("searches by label and records comments, newest first", async () => {
     const { results } = await searchRecords(fixture.workspace, {
       limit: 5,
       object: "companies",
@@ -585,9 +375,26 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
     });
     assert.equal(event.kind, "comment");
     assert.equal(event.message, "Met them at the conference.");
+    const { events } = await listRecordEvents(fixture.workspace, {
+      limit: 10,
+      object: "companies",
+      recordId: zetaId,
+    });
+    assert.deepEqual(
+      events.map((entry) => entry.kind),
+      ["comment", "record_updated", "record_created"],
+    );
+    await assert.rejects(
+      commentOnRecord(fixture.workspace, {
+        message: "Nobody's there.",
+        object: "companies",
+        recordId: "00000000-0000-4000-8000-000000000000",
+      }),
+      hasCode("NOT_FOUND"),
+    );
   });
 
-  test("deletes records with their overlay values", async () => {
+  test("deletes records and logs it", async () => {
     const { deleted } = await deleteRecords(fixture.workspace, {
       object: "companies",
       recordIds: [zetaId, "00000000-0000-4000-8000-000000000000"],
@@ -597,14 +404,12 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
       getRecord(fixture.workspace, { object: "companies", recordId: zetaId }),
       hasCode("NOT_FOUND"),
     );
-    const leftovers = await db.query.recordValue.findMany({ where: { recordId: zetaId } });
-    assert.deepEqual(leftovers, []);
     const { events } = await listRecordEvents(fixture.workspace, {
       limit: 1,
       object: "companies",
       recordId: zetaId,
     });
-    assert.equal(events[0]?.kind, "deleted");
+    assert.equal(events[0]?.kind, "record_deleted");
   });
 
   test("custom objects and attributes run DDL", async () => {
@@ -626,10 +431,7 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
       object: projects.object.id,
       type: "currency",
     });
-    assert.deepEqual(
-      [budget.storage, budget.columnName, budget.config],
-      ["column", "budget", { currency: "EUR" }],
-    );
+    assert.deepEqual([budget.columnName, budget.config], ["budget", { currency: "EUR" }]);
     const { record } = await createRecord(fixture.workspace, {
       object: "projects",
       values: { [attributeId(projects, "name")]: "Rollout", [budget.id]: 1200 },
@@ -656,7 +458,7 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
       organizationId: fixture.organizationId,
       scopes: ["records:read"],
     });
-    const { objects, records } = createPluginApis(reader, ignoreWarning);
+    const { objects, records } = createPluginApis(reader);
     const page = await records.list({ limit: 1, object: "companies" });
     const [first] = page.rows;
     assert.ok(first);
@@ -665,7 +467,6 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
     const writes = [
       () => records.create({ object: "companies", values: {} }),
       () => records.update({ object: "companies", recordId: first.id, values: {} }),
-      () => records.setCells({ cells: [], object: "companies" }),
     ];
     for (const write of writes) {
       await assert.rejects(write, pluginLacks("records:write", "Change records"));
@@ -676,7 +477,7 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
       objects.createAttribute({ config: {}, label: "Score", object: "companies", type: "number" }),
       pluginLacks("schema:write", "Change schema"),
     );
-    const schemaReader = createPluginApis({ ...reader, scopes: ["schema:read"] }, ignoreWarning);
+    const schemaReader = createPluginApis({ ...reader, scopes: ["schema:read"] });
     const schema = await schemaReader.objects.get("companies");
     assert.equal(schema?.object.slug, "companies");
   });

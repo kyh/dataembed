@@ -9,11 +9,7 @@ import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import { isJsonObject, isText } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type {
-  ReferenceLabels,
-  WriteWarning,
-  WrittenRecord,
-} from "@repo/contract/record/record-schema";
+import type { ReferenceLabels, WrittenRecord } from "@repo/contract/record/record-schema";
 import { recordHref } from "@repo/contract/record/record-schema";
 import { truncate } from "@repo/contract/text";
 
@@ -135,10 +131,9 @@ interface CompactRecordOptions {
 }
 
 /**
- * One record for a model: `{ id, label, url, values, truncated?, cells? }`. `values` holds
- * non-empty values by slug (references as `{ id, label }`); `truncated` names the values cut to
- * `textLimit`, each with its full length; `cells` reports AI/plugin cells that are queued,
- * running or failed, which have no value yet.
+ * One record for a model: `{ id, label, url, values, truncated? }`. `values` holds non-empty
+ * values by slug (references as `{ id, label }`); `truncated` names the values cut to
+ * `textLimit`, each with its full length.
  */
 export const compactRecord = (
   index: ObjectIndex,
@@ -148,7 +143,6 @@ export const compactRecord = (
   const visible = options.attributes ?? index.attributes.filter((attribute) => !attribute.isHidden);
   const values: JsonObject = {};
   const truncated: JsonObject = {};
-  const cells: JsonObject = {};
   for (const attribute of visible) {
     const value = record.values[attribute.id];
     if (value !== undefined && !isEmpty(value)) {
@@ -164,11 +158,6 @@ export const compactRecord = (
         }
       }
     }
-    const cell = record.cells[attribute.id];
-    if (cell && cell.status !== "done" && cell.status !== "idle") {
-      cells[attribute.slug] =
-        cell.status === "failed" && cell.error ? `failed: ${cell.error}` : cell.status;
-    }
   }
   const compact: JsonObject = {
     id: record.id,
@@ -178,9 +167,6 @@ export const compactRecord = (
   };
   if (Object.keys(truncated).length > 0) {
     compact.truncated = truncated;
-  }
-  if (Object.keys(cells).length > 0) {
-    compact.cells = cells;
   }
   return compact;
 };
@@ -211,22 +197,4 @@ export const compactWritten = (
     };
   }
   return compactRecord(index, record, { links, referenceLabels: {}, textLimit: LIST_TEXT_LIMIT });
-};
-
-/**
- * A write's warning for a model (`{ warning }`, or nothing without one), its fields named by
- * slug: the write was saved, so retrying it would apply it twice. `RECORDING_DELAYED`: its
- * activity and those field values are still being recorded (the result doesn't show them yet).
- * `VALUES_NOT_KEPT`: those field values weren't kept (the record was deleted at the same time).
- */
-export const compactWarning = (index: ObjectIndex, warning: WriteWarning | undefined) => {
-  const compact: JsonObject = {};
-  if (warning) {
-    compact.warning = {
-      attributes: warning.attributeIds.map((id) => index.slugs.get(id) ?? id),
-      code: warning.code,
-      message: warning.message,
-    };
-  }
-  return compact;
 };

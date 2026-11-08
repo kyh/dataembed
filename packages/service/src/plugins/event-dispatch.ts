@@ -19,7 +19,7 @@ import { pluginFailureMessage } from "./plugin-errors";
 import type { PluginRegistry, RegistryOptions } from "./registry";
 import { registryOf } from "./registry";
 
-/** Time budget of one handler call (an announcement's lease outlasts it: `crm/bookkeeping.ts`). */
+/** Time budget of one handler call. */
 const HANDLER_TIMEOUT_MS = 30_000;
 
 type Installations = Awaited<ReturnType<typeof loadInstallations>>;

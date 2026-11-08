@@ -24,7 +24,6 @@ const attribute = (id: string, patch: Partial<Attribute> = {}): Attribute => ({
   slug: id,
   sortable: true,
   sourceType: "text",
-  storage: "column",
   type: "text",
   writable: { create: true, update: true },
   ...patch,
@@ -79,7 +78,6 @@ test("offers the filters and sorts the server takes, as each attribute says", ()
     attribute("score", {
       filterVariant: "number",
       sortable: false,
-      storage: "overlay",
       type: "acme/score",
     }),
     attribute("gone", { drift: "missing", filterVariant: null, sortable: false }),

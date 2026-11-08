@@ -16,7 +16,7 @@ const postgresError = (message: string) => {
 /** What drizzle throws when a query fails: the SQL and its parameters in the message. */
 const failedQuery = () =>
   new DrizzleQueryError(
-    'select "value" from "record_value" where "organization_id" = $1',
+    'select "payload" from "activity" where "organization_id" = $1',
     ["org_secret"],
     postgresError("canceling statement due to statement timeout"),
   );
@@ -42,7 +42,7 @@ describe("plugin failure messages", () => {
     const client = toPluginClientError(failedQuery(), "AI attributes");
     assert.equal(client.code, "INTERNAL_SERVER_ERROR");
     assert.equal(client.message, `AI attributes: ${DATABASE_ERROR_MESSAGE}`);
-    assert.ok(!client.message.includes("record_value"));
+    assert.ok(!client.message.includes('"activity"'));
   });
 
   test("service errors and plugin-authored messages are kept", () => {

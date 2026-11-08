@@ -4,10 +4,7 @@ import { qualifiedIdSchema } from "../plugin/type-id";
 import { objectRefSchema } from "./ref-schema";
 import { jsonObjectSchema } from "./value-schema";
 
-/**
- * Core attribute types. Plugins add their own as `<pluginId>/<type>`; those are always
- * overlay-stored.
- */
+/** Core attribute types. Plugin types are `<pluginId>/<type>`. */
 export const CORE_ATTRIBUTE_TYPES = [
   "text",
   "long_text",
@@ -32,10 +29,6 @@ export type CoreAttributeType = z.infer<typeof coreAttributeTypeSchema>;
 /** A core type, or a plugin's `<pluginId>/<type>` (`qualifiedIdSchema`). */
 export const attributeTypeSchema = z.union([coreAttributeTypeSchema, qualifiedIdSchema]);
 export type AttributeType = z.infer<typeof attributeTypeSchema>;
-
-/** Where an attribute's values live: a real column in the source table, or our overlay. */
-export const ATTRIBUTE_STORAGES = ["column", "overlay"] as const;
-type AttributeStorage = (typeof ATTRIBUTE_STORAGES)[number];
 
 export const selectOptionColorSchema = z.enum([
   "gray",
@@ -171,8 +164,7 @@ type AttributeDrift = (typeof ATTRIBUTE_DRIFTS)[number];
 export interface AttributeCapabilities {
   /**
    * How filters on it run: the operators `operatorsFor` its type and this variant lists. Null when
-   * it can't be filtered: its column is gone, its type is no longer registered, or its values are
-   * stored in dataembed for an object without a key.
+   * it can't be filtered: its column is gone, or its type is no longer registered.
    */
   filterVariant: FilterVariant | null;
   /** Records can be sorted by it: only values stored in a column of the table that still exists. */
@@ -180,8 +172,7 @@ export interface AttributeCapabilities {
   /**
    * Whether a record write may set its value now: when a record is created (its key included),
    * and when one is updated (never its key). Never for system, read-only or missing columns, nor
-   * on an object without a key; column values follow the object's `canInsert` / `canUpdate`,
-   * while values stored in dataembed update even on a read-only source.
+   * on an object without a key; otherwise as the object's `canInsert` / `canUpdate` allow.
    */
   writable: { create: boolean; update: boolean };
 }
@@ -199,37 +190,21 @@ export interface Attribute extends AttributeCapabilities {
   isSystem: boolean;
   label: string;
   objectId: string;
-  /** Source column for `storage: "column"`. */
-  columnName: string | null;
-  /** For column storage, the column's type as its source's kind spells it (`int4`, `text`). */
-  sourceType: string | null;
+  /** The column in the source table that holds its values. */
+  columnName: string;
+  /** The column's type as its source's kind spells it (`int4`, `text`). */
+  sourceType: string;
   position: number;
   slug: string;
-  storage: AttributeStorage;
   type: string;
 }
 
 /**
- * Whether an attribute's values are a column its table still has: what a query can sort by and
- * filter in the source (the attribute DTO and the service's row both fit).
+ * Whether an attribute's column is still in its table (a sync marks one gone `missing`): what a
+ * query can read, sort by and filter (the attribute DTO and the service's row both fit).
  */
-export const isColumnAttribute = <
-  T extends Pick<Attribute, "columnName" | "drift" | "sourceType" | "storage">,
->(
-  attribute: T,
-): attribute is T & { columnName: string; sourceType: string } =>
-  attribute.storage === "column" &&
-  attribute.columnName !== null &&
-  attribute.sourceType !== null &&
+export const hasLiveColumn = (attribute: Pick<Attribute, "drift">): boolean =>
   attribute.drift === "ok";
-
-/**
- * Whether a query can filter by an attribute: its values are overlay values (in our database) or
- * a column its table still has. A column gone from its table filters nothing.
- */
-export const isFilterableAttribute = (
-  attribute: Pick<Attribute, "columnName" | "drift" | "sourceType" | "storage">,
-) => attribute.storage === "overlay" || isColumnAttribute(attribute);
 
 /** Attributes the grid and record pages show: hidden ones stay in the schema only. */
 export const isVisibleAttribute = (attribute: Pick<Attribute, "isHidden">): boolean =>

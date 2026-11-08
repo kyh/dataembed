@@ -9,17 +9,15 @@ import type { ConnectionErrorKind } from "@repo/contract/data-source/data-source
 export type DataSourceErrorCode =
   /** A create named the id of a record that already exists. */
   | "conflict"
-  /** Could not connect, or the connection broke (`connectionKind` says why). */
+  /**
+   * Could not connect, or the connection broke (`connectionKind` says why); a write whose COMMIT
+   * got no answer may have been saved (`lostCommitError`).
+   */
   | "connection"
   /** A unique, foreign-key, not-null or check constraint rejected a write. */
   | "constraint"
   /** The record to update does not exist (or matched more than one row and was rolled back). */
   | "not_found"
-  /**
-   * A write's COMMIT was sent, but its connection broke and the server couldn't be asked how it
-   * ended (`postgres/outcome.ts`): it may have been saved.
-   */
-  | "outcome_unknown"
   /** The database role lacks a privilege for this operation. */
   | "permission"
   /** Any other database failure. */
@@ -50,6 +48,7 @@ interface DataSourceErrorDetails {
   conflict?: IdConflict | null;
   connectionKind?: ConnectionErrorKind | null;
   constraint?: string | null;
+  mayHaveSaved?: boolean;
 }
 
 export class DataSourceError extends Error {
@@ -62,6 +61,8 @@ export class DataSourceError extends Error {
   readonly connectionKind: ConnectionErrorKind | null;
   /** The violated constraint's name, for `code: "constraint"`. */
   readonly constraint: string | null;
+  /** A write whose COMMIT got no answer: it may have been saved (`lostCommitError`). */
+  readonly mayHaveSaved: boolean;
 
   constructor(code: DataSourceErrorCode, message: string, details: DataSourceErrorDetails = {}) {
     super(message, details.cause ? { cause: details.cause } : undefined);
@@ -71,11 +72,20 @@ export class DataSourceError extends Error {
     this.conflict = details.conflict ?? null;
     this.connectionKind = details.connectionKind ?? null;
     this.constraint = details.constraint ?? null;
+    this.mayHaveSaved = details.mayHaveSaved ?? false;
   }
 }
 
 export const connectionError = (kind: ConnectionErrorKind, message: string, cause?: Error) =>
   new DataSourceError("connection", message, { cause, connectionKind: kind });
+
+/** A write whose COMMIT got no answer (the connection broke, or it ran out of time, on the way). */
+export const lostCommitError = (kind: ConnectionErrorKind, cause?: Error) =>
+  new DataSourceError(
+    "connection",
+    "Lost the connection to the database while saving: the change may have been saved. Check before trying again.",
+    { cause, connectionKind: kind, mayHaveSaved: true },
+  );
 
 export const validationError = (message: string, column: string | null = null, cause?: Error) =>
   new DataSourceError("validation", message, { cause, column });

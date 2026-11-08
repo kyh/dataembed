@@ -52,11 +52,6 @@ export const actorSchema = z.object({
 });
 export type Actor = z.infer<typeof actorSchema>;
 
-/** Lifecycle of an overlay (AI / plugin) cell. Column-backed cells have no status. */
-export const CELL_STATUSES = ["idle", "queued", "running", "done", "failed"] as const;
-export const cellStatusSchema = z.enum(CELL_STATUSES);
-export type CellStatus = z.infer<typeof cellStatusSchema>;
-
 export const sourceRefSchema = z.object({
   title: z.string().max(500).optional(),
   /** http(s) only: sources are written by AI and plugins and rendered as links. */
@@ -64,7 +59,7 @@ export const sourceRefSchema = z.object({
 });
 export type SourceRef = z.infer<typeof sourceRefSchema>;
 
-/** Why an overlay value is what it is: who wrote it, from what, with which model. */
+/** Why a value is what it is: who wrote it, from what, with which model. */
 export const provenanceSchema = z.object({
   actor: actorSchema.optional(),
   evidence: z.string().max(4000).optional(),
@@ -74,50 +69,12 @@ export const provenanceSchema = z.object({
 });
 export type Provenance = z.infer<typeof provenanceSchema>;
 
-/** What every cell write sets: the cell's status, and its error. */
-const cellWriteStatusFields = {
-  attributeId: z.string(),
-  error: z.string().nullable().optional(),
-  recordId: z.string(),
-  status: cellStatusSchema,
-};
-
-/**
- * One overlay cell write (`setCells`). With a `value`, it sets the value and its provenance
- * (what describes the value; `null` stores none, left out it names the writer) along with the
- * status. Without one, it sets only the status (marking a cell `queued`, `running` or `failed`
- * keeps its value), and names no provenance: provenance describes a value, so a status-only write
- * naming one, `null` included, doesn't parse. A key set to `undefined` counts as left out.
- */
-export const cellWriteSchema = z.union([
-  z.object({
-    ...cellWriteStatusFields,
-    provenance: provenanceSchema.nullable().optional(),
-    value: jsonValueSchema,
-  }),
-  z.strictObject({
-    ...cellWriteStatusFields,
-    provenance: z.undefined().optional(),
-    value: z.undefined().optional(),
-  }),
-]);
-export type CellWrite = z.output<typeof cellWriteSchema>;
-
-export interface CellMeta {
-  error: string | null;
-  provenance: Provenance | null;
-  status: CellStatus;
-  updatedAt: string;
-}
-
 /**
  * One record as the grid, the record page, agents and the API see it. `id` is the canonical
  * text of the primary key (a JSON array for composite keys). `values` holds every requested
- * attribute's value keyed by attribute id; `cells` carries status/provenance for overlay
- * attributes only.
+ * attribute's value keyed by attribute id.
  */
 export interface RecordRow {
-  cells: Record<string, CellMeta>;
   id: string;
   values: Record<string, JsonValue>;
 }

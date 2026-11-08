@@ -2,8 +2,7 @@
  * The typed `data` some refusals carry, so a client acts on what went wrong by it, never by the
  * error's code or message alone (one code covers several refusals, and messages are for people).
  * Read one with its schema (`nameTakenData.safeParse(error.data)`); a refusal it doesn't match is
- * another kind. A record write whose outcome is unknown carries `outcomeUnknownData`
- * (`record/record-schema.ts`).
+ * another kind.
  */
 import { z } from "zod";
 

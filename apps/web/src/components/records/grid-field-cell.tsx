@@ -17,8 +17,8 @@ import { useRecordsGrid } from "./records-context";
 
 /**
  * A field type's own cell in the records grid (`binding.Cell`), adapted from the grid's cell: the
- * row's value and status, the field context, and, for a type that edits in place, the grid's edit
- * state. A commit writes like any cell edit; a label it names (a newly linked record) shows at once.
+ * row's value, the field context, and, for a type that edits in place, the grid's edit state. A
+ * commit writes like any cell edit; a label it names (a newly linked record) shows at once.
  */
 export const GridFieldCell = ({
   attribute,
@@ -57,7 +57,6 @@ export const GridFieldCell = ({
     editing: editable
       ? { active: cell.getIsEditing(), cancel: () => cell.table.stopEditing(), commit }
       : null,
-    meta: row.original.cells[attribute.id] ?? null,
     recordId: row.id,
     value: context.getValue<JsonValue | undefined>() ?? null,
   });

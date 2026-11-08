@@ -74,17 +74,8 @@ const undoDdl = async (work: () => Promise<void>) => {
 
 /** Column metadata for a managed column of `definition`'s type. */
 const managedColumnOf = (definition: RegisteredFieldType, column: string) => {
-  if (!definition.managedColumn) {
-    throw badRequest(`${definition.label} values can't be stored in a column.`);
-  }
   const { isArray, sourceType } = MANAGED_COLUMN_TYPES[definition.managedColumn];
-  return {
-    columnName: column,
-    ddlType: definition.managedColumn,
-    isArray,
-    sourceType,
-    storage: "column" as const,
-  };
+  return { columnName: column, ddlType: definition.managedColumn, isArray, sourceType };
 };
 
 /** A managed `record_reference`'s target: given, and a managed object of the same source. */
@@ -160,7 +151,6 @@ export const addManagedColumnAttribute = async (
       position: options.position,
       slug: options.slug,
       sourceType: column.sourceType,
-      storage: column.storage,
       type: options.type.type,
     });
   } catch (error) {
@@ -212,7 +202,6 @@ const systemBase = (object: ObjectRow) => ({
   isSystem: true,
   objectId: object.id,
   organizationId: object.organizationId,
-  storage: "column" as const,
 });
 
 /** The hidden `id` key, first in the attribute order. */

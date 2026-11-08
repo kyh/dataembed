@@ -22,7 +22,7 @@ import { storedPartsOf } from "@repo/contract/data-source/kinds";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, count, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { crmObject, dataSource, recordWriteIntent } from "@repo/db/drizzle-schema";
+import { crmObject, dataSource } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 
 import type { IntrospectedTableDetail } from "../datasource/source";
@@ -42,41 +42,20 @@ import {
   testConnection,
 } from "./sources";
 
-/**
- * Per data source of the workspace (or only the source `only`): its objects, and its writes still
- * being recorded (their `record_write_intent` rows, see `bookkeeping-recovery.ts`: few, each
- * booked or dropped by the workspace's next sweep that can reach its database).
- */
+/** Per data source of the workspace (or only the source `only`): how many objects it has. */
 const countsOf = async (organizationId: string, only?: string) => {
-  const ofSources = and(
-    eq(crmObject.organizationId, organizationId),
-    only === undefined ? undefined : eq(crmObject.dataSourceId, only),
-  );
-  const [objects, pending] = await Promise.all([
-    db
-      .select({ dataSourceId: crmObject.dataSourceId, total: count() })
-      .from(crmObject)
-      .where(ofSources)
-      .groupBy(crmObject.dataSourceId),
-    db
-      .select({ dataSourceId: crmObject.dataSourceId, total: count() })
-      .from(recordWriteIntent)
-      .innerJoin(
-        crmObject,
-        and(
-          eq(crmObject.organizationId, recordWriteIntent.organizationId),
-          eq(crmObject.id, recordWriteIntent.objectId),
-        ),
-      )
-      .where(and(eq(recordWriteIntent.organizationId, organizationId), ofSources))
-      .groupBy(crmObject.dataSourceId),
-  ]);
+  const objects = await db
+    .select({ dataSourceId: crmObject.dataSourceId, total: count() })
+    .from(crmObject)
+    .where(
+      and(
+        eq(crmObject.organizationId, organizationId),
+        only === undefined ? undefined : eq(crmObject.dataSourceId, only),
+      ),
+    )
+    .groupBy(crmObject.dataSourceId);
   const objectCounts = new Map(objects.map((row) => [row.dataSourceId, row.total]));
-  const pendingCounts = new Map(pending.map((row) => [row.dataSourceId, row.total]));
-  return (dataSourceId: string) => ({
-    objects: objectCounts.get(dataSourceId) ?? 0,
-    pendingWrites: pendingCounts.get(dataSourceId) ?? 0,
-  });
+  return (dataSourceId: string) => ({ objects: objectCounts.get(dataSourceId) ?? 0 });
 };
 
 /**
@@ -182,7 +161,7 @@ export const createDataSource = async (
   if (!row) {
     throw new Error("Inserting the data source returned no row.");
   }
-  return { dataSource: toDataSource(row, { objects: 0, pendingWrites: 0 }, { connection: true }) };
+  return { dataSource: toDataSource(row, { objects: 0 }, { connection: true }) };
 };
 
 /**
@@ -281,7 +260,7 @@ export const updateConnection = async (
   return { dataSource: await dto(updated, workspace) };
 };
 
-/** Disconnects a source: its objects, views and overlay values go; the database is untouched. */
+/** Disconnects a source: its objects, views and activity go; the database is untouched. */
 export const deleteDataSource = async (workspace: WorkspaceContext, ref: string) => {
   const row = await requireConnected(workspace, ref);
   await db

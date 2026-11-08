@@ -1,9 +1,9 @@
 /**
  * The one deadline: stop waiting for work that runs past its time budget. The budget is a signal
  * (plugin code gets it as `ctx.signal` and is expected to honor it) or a number of milliseconds (a
- * statement, a transaction, a booking). Either way a caller is never held past it, plus an
- * optional grace; the abandoned work keeps running and its outcome is ignored, so `onExpire` is
- * where the caller cancels what it can.
+ * statement, a transaction, logging a write's activity). Either way a caller is never held past
+ * it, plus an optional grace; the abandoned work keeps running and its outcome is ignored, so
+ * `onExpire` is where the caller cancels what it can.
  */
 import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";

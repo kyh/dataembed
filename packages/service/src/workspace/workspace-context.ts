@@ -17,7 +17,7 @@ import { memberRoleSchema } from "@repo/contract/workspace/workspace-schema";
 import { forbidden } from "../crm/errors";
 
 export interface WorkspaceContext {
-  /** Recorded on every write (`record_event.actor`, overlay provenance). */
+  /** Recorded on every write (`activity.actor`). */
   actor: Actor;
   organizationId: string;
   /**

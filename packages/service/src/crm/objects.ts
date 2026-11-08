@@ -3,7 +3,7 @@
  * and delete. Creating runs DDL (a new table); deleting a managed object drops its table, while
  * deleting an imported one only stops exposing it.
  */
-import { isColumnAttribute } from "@repo/contract/crm/attribute-schema";
+import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import type {
   CreateObjectInput,
   ListedObject,
@@ -11,16 +11,9 @@ import type {
   ReorderObjectsInput,
   UpdateObjectInput,
 } from "@repo/contract/object/object-schema";
-import { and, asc, count, eq, exists, inArray, ne, sql } from "@repo/db";
+import { and, asc, count, eq, inArray, ne, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import {
-  attribute,
-  crmObject,
-  dataSource,
-  recordEvent,
-  recordValue,
-  recordWriteIntent,
-} from "@repo/db/drizzle-schema";
+import { activity, attribute, crmObject, dataSource } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 import { pluralize } from "@repo/contract/text";
 import { nameKey } from "@repo/contract/workspace/display-name";
@@ -33,11 +26,10 @@ import { findManagedSource } from "./bootstrap";
 import type { DbExecutor, DbTransaction } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject } from "./dto";
-import { badRequest, conflict, listChanged, nameTaken, notFound } from "./errors";
+import { badRequest, listChanged, nameTaken, notFound } from "./errors";
 import { createManagedObject, dropManagedObject, ManagedNameTakenError } from "./managed-objects";
 import { objectNamesOf } from "./metadata-store";
 import { NAME_INDEXES, objectNameTaken, storableLabel, violatesIndex } from "./names";
-import type { ColumnAttributeRow } from "./metadata";
 import {
   bindingOf,
   loadObjectSchema,
@@ -164,67 +156,19 @@ export const createObject = async (
   };
 };
 
-/** Validates a designated key: column attributes of the object, by column name. */
+/** Validates a designated key: live columns of the object, by column name. */
 const keyAttributes = (attributes: readonly AttributeRow[], primaryKey: readonly string[]) => {
   if (new Set(primaryKey).size !== primaryKey.length) {
     throw badRequest("Each key column can appear once.");
   }
-  const columns = attributes.filter(isColumnAttribute);
-  return primaryKey.map((column): ColumnAttributeRow => {
+  const columns = attributes.filter(hasLiveColumn);
+  return primaryKey.map((column) => {
     const row = columns.find((candidate) => candidate.columnName === column);
     if (!row) {
       throw badRequest(`"${column}" is not a column of this object.`);
     }
     return row;
   });
-};
-
-/**
- * What is stored under the object's record ids, in one round trip: overlay values or timeline
- * events (`data`), and writes still waiting to be booked (`pending`, `record_write_intent`).
- */
-const storedUnderKey = async (executor: DbExecutor, object: ObjectRow) => {
-  const { id: objectId, organizationId } = object;
-  const values = executor
-    .select({ recordId: recordValue.recordId })
-    .from(recordValue)
-    .where(and(eq(recordValue.organizationId, organizationId), eq(recordValue.objectId, objectId)));
-  const events = executor
-    .select({ recordId: recordEvent.recordId })
-    .from(recordEvent)
-    .where(and(eq(recordEvent.organizationId, organizationId), eq(recordEvent.objectId, objectId)));
-  const intents = executor
-    .select({ writeId: recordWriteIntent.writeId })
-    .from(recordWriteIntent)
-    .where(
-      and(
-        eq(recordWriteIntent.organizationId, organizationId),
-        eq(recordWriteIntent.objectId, objectId),
-      ),
-    );
-  const [stored] = await executor.execute<{ data: boolean; pending: boolean }>(
-    sql`SELECT ${exists(values)} OR ${exists(events)} AS data, ${exists(intents)} AS pending`,
-  );
-  return { data: stored?.data === true, pending: stored?.pending === true };
-};
-
-/**
- * Refuses to change the key of an object that has a key and record data under it (overlay
- * values, events, or writes still being recorded), which would attach to other records.
- */
-const assertKeyChangeable = async (executor: DbExecutor, object: ObjectRow) => {
-  if (object.primaryKey === null) {
-    return;
-  }
-  const stored = await storedUnderKey(executor, object);
-  if (stored.data) {
-    throw conflict(
-      "Field values and activity are stored under the current key; changing it would attach them to other records.",
-    );
-  }
-  if (stored.pending) {
-    throw conflict("Writes of this object are still being recorded; try again in a minute.");
-  }
 };
 
 /** The source's key check, with a timeout reported as `timeoutMessage()`. */
@@ -253,7 +197,7 @@ const verifyKey = async (
   source: DataSourceRow,
   object: ObjectRow,
   attributes: readonly AttributeRow[],
-  key: readonly ColumnAttributeRow[],
+  key: readonly AttributeRow[],
 ) => {
   const columns = key.map((row) => row.columnName);
   const names = columns.map((column) => `"${column}"`);
@@ -276,11 +220,8 @@ const verifyKey = async (
 };
 
 /**
- * The key an update designates, after its checks: only introspected objects take one; it must be
- * unique and non-null in the live table; and an object that already has a key keeps it once
- * overlay values or events are stored under its record ids (they would attach to other records),
- * checked here and again where the key changes (`updateObject`). Null when the update leaves the
- * key as it is.
+ * The key an update designates, after its checks: only introspected objects take one, and it must
+ * be unique and non-null in the live table. Null when the update leaves the key as it is.
  */
 const designatedKey = async (
   workspace: WorkspaceContext,
@@ -296,7 +237,6 @@ const designatedKey = async (
     throw badRequest("Only imported tables and views can have their key changed.");
   }
   const key = keyAttributes(attributes, primaryKey);
-  await assertKeyChangeable(db, object);
   await verifyKey(schema.dataSource, object, attributes, key);
   return key;
 };
@@ -310,16 +250,15 @@ const lockObjectRow = (tx: DbTransaction, organizationId: string, objectId: stri
     .for("update");
 
 /**
- * Locks the object's row against record writes for the rest of `tx` and checks again that its
- * key may change: every intent's INSERT and every booking locks the row (`FOR KEY SHARE`) and
- * checks the key its write proved its records under, so each one either landed before this check
- * (and is seen by it) or waits for this transaction and then finds the key changed (its write
- * fails, nothing saved). Writes made while the key scan ran are caught here.
+ * Clears the object's record activity: logged under the record ids of the key it had, it would
+ * attach to other records under a new one.
  */
-const lockForKeyChange = async (tx: DbTransaction, object: ObjectRow) => {
-  await lockObjectRow(tx, object.organizationId, object.id);
-  await assertKeyChangeable(tx, object);
-};
+const clearRecordActivity = (tx: DbTransaction, object: ObjectRow) =>
+  tx
+    .delete(activity)
+    .where(
+      and(eq(activity.organizationId, object.organizationId), eq(activity.objectId, object.id)),
+    );
 
 export const updateObject = async (workspace: WorkspaceContext, input: UpdateObjectInput) => {
   const schema = await loadObjectSchema(db, workspace.organizationId, input.object);
@@ -340,7 +279,7 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
 
   const renamed = async (tx: DbTransaction) => {
     if (key) {
-      await lockForKeyChange(tx, object);
+      await clearRecordActivity(tx, object);
       const keyIds = key.map((row) => row.id);
       await tx
         .update(attribute)
@@ -412,7 +351,7 @@ const plainTypeOf = (typeMap: SourceTypeMap, row: AttributeRow) => {
  * Deletes an object. A managed object's table is dropped, and so are managed reference columns
  * pointing at it — all in one DDL transaction, before any metadata changes, so a failure leaves
  * everything as it was. References on connected tables fall back to their plain type (the column
- * is the customer's). Views, overlay values and the timeline go with the object.
+ * is the customer's). Views and the object's activity go with it.
  */
 export const deleteObject = async (workspace: WorkspaceContext, ref: string) => {
   const object = await requireObjectRow(db, workspace.organizationId, ref);
@@ -455,7 +394,7 @@ export const deleteObject = async (workspace: WorkspaceContext, ref: string) => 
   }
   await db.transaction(async (tx) => {
     // The object's row first, before any of its children (attributes, a self-reference among
-    // them): record bookkeeping locks parents before children too, so the two can't deadlock.
+    // them), so a concurrent change of them waits instead of deadlocking.
     await lockObjectRow(tx, workspace.organizationId, object.id);
     const dropped = new Set(managedReferences.map((row) => row.id));
     if (dropped.size > 0) {

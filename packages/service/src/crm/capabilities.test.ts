@@ -11,7 +11,6 @@ import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { closeTestPools } from "../testing/workspace-fixture";
-import { createAttribute } from "./attributes";
 import { capabilitiesOf, valueWriteRefusal } from "./capabilities";
 import { describeAttribute } from "./describe";
 import type { AttributeRow } from "./dto";
@@ -41,20 +40,16 @@ const row = (patch: Partial<AttributeRow> = {}): AttributeRow => ({
   position: 0,
   slug: "name",
   sourceType: "text",
-  storage: "column",
   type: "text",
   updatedAt: new Date(0),
   ...patch,
 });
 
-const overlay = (patch: Partial<AttributeRow> = {}) =>
-  row({ columnName: null, sourceType: null, storage: "overlay", ...patch });
-
 type ObjectAccess = Pick<CrmObject, "canInsert" | "canUpdate" | "primaryKey">;
 
 const writable: ObjectAccess = { canInsert: true, canUpdate: true, primaryKey: ["id"] };
 const readOnlySource: ObjectAccess = { canInsert: false, canUpdate: false, primaryKey: ["id"] };
-const keyless: ObjectAccess = { canInsert: false, canUpdate: false, primaryKey: null };
+const keyless: ObjectAccess = { canInsert: true, canUpdate: true, primaryKey: null };
 
 const writes = (attribute: AttributeRow, object: ObjectAccess) =>
   capabilitiesOf(attribute, object).writable;
@@ -80,10 +75,9 @@ describe("writable", () => {
     }
   });
 
-  test("columns follow the object's access; stored values update on a read-only source", () => {
+  test("columns follow the object's access; an update needs a key", () => {
     assert.deepEqual(writes(row(), readOnlySource), { create: false, update: false });
-    assert.deepEqual(writes(overlay(), readOnlySource), { create: false, update: true });
-    assert.deepEqual(writes(overlay(), keyless), { create: false, update: false });
+    assert.deepEqual(writes(row(), keyless), { create: true, update: false });
   });
 });
 
@@ -95,23 +89,21 @@ describe("sortable and filterVariant", () => {
     for (const type of ["json", "record_reference", "gone/type"]) {
       assert.equal(capabilitiesOf(row({ type }), writable).sortable, false, type);
     }
-    assert.equal(capabilitiesOf(overlay(), writable).sortable, false);
     assert.equal(capabilitiesOf(row({ drift: "missing" }), writable).sortable, false);
   });
 
-  test("filters run with the field type's variant, for stored values too", () => {
+  test("filters run with the field type's variant, on a keyless object too", () => {
     assert.equal(
       capabilitiesOf(row({ type: "multi_select" }), writable).filterVariant,
       "multiSelect",
     );
     assert.equal(capabilitiesOf(row({ type: "json" }), writable).filterVariant, "none");
-    assert.equal(capabilitiesOf(overlay({ type: "rating" }), writable).filterVariant, "number");
+    assert.equal(capabilitiesOf(row({ type: "rating" }), keyless).filterVariant, "number");
   });
 
-  test("a gone column, an unknown type and stored values without a key can't be filtered", () => {
+  test("a gone column and an unknown type can't be filtered", () => {
     assert.equal(capabilitiesOf(row({ drift: "missing" }), writable).filterVariant, null);
-    assert.equal(capabilitiesOf(overlay({ type: "gone/type" }), writable).filterVariant, null);
-    assert.equal(capabilitiesOf(overlay(), keyless).filterVariant, null);
+    assert.equal(capabilitiesOf(row({ type: "gone/type" }), writable).filterVariant, null);
   });
 });
 
@@ -185,14 +177,6 @@ describe("the record service does what attributes report", { skip: dbSuiteSkip }
   });
 
   test("records sort by every attribute reported sortable, and by no other", async () => {
-    const items = await getObject(workspace(), "items");
-    // A field stored in dataembed: filterable, not sortable.
-    await createAttribute(workspace(), {
-      config: {},
-      label: "Note",
-      object: items.object.id,
-      type: "text",
-    });
     const { attributes } = await getObject(workspace(), "items");
     const sortedBy = (attributeId: string) =>
       listRecords(workspace(), { object: "items", sorts: [{ attributeId, direction: "asc" }] });

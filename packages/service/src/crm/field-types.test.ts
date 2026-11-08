@@ -158,7 +158,7 @@ describe("core field types", () => {
             icon: "box",
             id: "draft",
             label: "Draft",
-            storage: "overlay",
+            storage: { column: "text" },
           },
         ],
       },
@@ -166,11 +166,11 @@ describe("core field types", () => {
       icon: "box",
       id: "zz-draft",
       name: "zz-draft",
-      tier: "default",
+      tier: "core",
     });
     const draft = createPluginRegistry([manifest], {
       "zz-draft": definePluginServer(manifest, (api) => api.fieldTypes.bind("draft", {})),
-    }).fieldTypes.get("zz-draft/draft");
+    }).fieldTypes.get("draft");
     assert.ok(draft);
     assert.throws(() => parseAttributeConfig(draft, { plugin: {} }), {
       code: "BAD_REQUEST",

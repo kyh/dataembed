@@ -39,7 +39,7 @@ const handleRequest = async (req: NextRequest) => {
 export { handleRequest as GET, handleRequest as POST };
 
 /**
- * A record write can run about 40 s at worst (its source COMMIT resolved, its bookkeeping budget,
- * the read-back), and a sweep of pending bookkeeping runs after the response: leave room for both.
+ * A record write can run about 35 s at worst (its source transaction at the default statement
+ * timeout, logging its activity, the read-back): leave room for it.
  */
 export const maxDuration = 90;

@@ -12,8 +12,8 @@ import { validationError } from "./errors";
 export const MAX_RECORD_ID_LENGTH = 4096;
 
 /**
- * Longest id (in UTF-8 bytes) a record can be written under: our indexes on `record_id` (overlay
- * values, timeline events) refuse entries near 2.7 kB. Longer ids still read; writes refuse them.
+ * Longest id (in UTF-8 bytes) a record can be written under: our index on `record_id` (the
+ * record's activity) refuses entries near 2.7 kB. Longer ids still read; writes refuse them.
  */
 const MAX_RECORD_ID_BYTES = 2048;
 

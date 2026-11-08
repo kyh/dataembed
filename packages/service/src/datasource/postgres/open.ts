@@ -5,9 +5,9 @@
  */
 import type { SourceHandle } from "../handle";
 import type { Admit } from "./operation";
-import { commitChecksOn, operationsOf } from "./operation";
-import type { ExternalConnection, ExternalPoolOptions, SideTarget } from "./pool-cache";
-import { evictExternalPool, getExternalPool, managedTarget } from "./pool-cache";
+import { operationsOf } from "./operation";
+import type { ExternalConnection, ExternalPoolOptions } from "./pool-cache";
+import { evictExternalPool, getExternalPool, getManagedPool } from "./pool-cache";
 import { createPostgresReader } from "./reader";
 import { createPostgresWriter } from "./writer";
 
@@ -24,20 +24,16 @@ export const createExternalSource = (
   connection: ExternalConnection,
   options: ExternalPoolOptions = {},
 ): SourceHandle => {
-  const side: SideTarget = { connection, kind: "external", options };
   const operations = operationsOf(
     {
       forget: () => {
         void evictExternalPool(connection.cacheKey);
       },
       pool: () => getExternalPool(connection, options),
-      side,
-      user: connection.username,
     },
     { accessMode: connection.accessMode, statementTimeoutMs: connection.statementTimeoutMs },
   );
   return {
-    commitChecks: commitChecksOn(side),
     reader: createPostgresReader(operations),
     writer: createPostgresWriter(operations),
   };
@@ -48,20 +44,16 @@ export const createExternalSource = (
  * check), read-write. `admit` gates each transaction (the workspace's share of the pool).
  */
 export const createManagedSource = (admit: Admit): SourceHandle => {
-  const target = managedTarget();
   const operations = operationsOf(
     {
       forget: () => {
         // The managed pool is process-wide: a failed connection doesn't retire it.
       },
-      pool: () => Promise.resolve(target.sql),
-      side: target.side,
-      user: target.user,
+      pool: () => Promise.resolve(getManagedPool()),
     },
     { accessMode: "read_write", admit, statementTimeoutMs: MANAGED_STATEMENT_TIMEOUT_MS },
   );
   return {
-    commitChecks: commitChecksOn(target.side),
     reader: createPostgresReader(operations),
     writer: createPostgresWriter(operations),
   };

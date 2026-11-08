@@ -12,10 +12,8 @@
  * `kinds/managed.ts`) and the schema manager.
  *
  * An evicted pool drains: postgres.js `end()` lets the transactions it reserved run to their own
- * end (each has its deadline), and only new calls open a new pool. A transaction whose outcome
- * must be learned after its connection broke (`outcome.ts`) does so on a dedicated connection
- * (`withSideConnection`), never through a pool a connection failure may have ended or that may
- * queue it behind a dead connection.
+ * end (each has its deadline), and only new calls open a new pool. Work that must not wait behind
+ * a pool's connections runs on a dedicated one (`withSideConnection`).
  *
  * Both parse `date`/`timestamp`/`timestamptz` as raw strings (never JS `Date`s in the server's
  * zone); `int8`/`numeric` already arrive as strings. Statements select text anyway.
@@ -298,15 +296,6 @@ export type SideTarget =
   | { kind: "app" }
   | { connection: ExternalConnection; kind: "external"; options: ExternalPoolOptions };
 
-/**
- * The server a side target reaches, as an endpoint: what a transaction's identity falls back to
- * when the role can't read the server's system identifier (see `postgres/outcome.ts`).
- */
-export const endpointOf = (target: SideTarget) =>
-  target.kind === "app"
-    ? "target:managed"
-    : `target:${target.connection.host}:${target.connection.port}/${target.connection.database}`;
-
 /** A customer database's pinned address: its pool's, or resolved (and checked) afresh. */
 const sideAddressOf = async (connection: ExternalConnection, options: ExternalPoolOptions) => {
   const entry = pools.get(connection.cacheKey);
@@ -347,8 +336,7 @@ const openSide = async (target: SideTarget): Promise<DataSourceSql> => {
 /**
  * Runs `work` on one connection of its own to `target`'s server (a customer's: its pinned
  * address and TLS; ours: `POSTGRES_URL`), connecting within 2 s per try, and ends it once `work`
- * settled. For ending a transaction on the server and reading its outcome, which must not wait
- * behind, or be lost with, the pool's connections.
+ * settled: for work that must not wait behind, or be lost with, the pool's connections.
  */
 export const withSideConnection = async <T>(
   target: SideTarget,
@@ -376,25 +364,6 @@ export const getManagedPool = () => {
   });
   return managedPool;
 };
-
-/** The role our database is reached as (`POSTGRES_URL`), for messages. */
-const managedUser = () => {
-  try {
-    return decodeURIComponent(new URL(process.env.POSTGRES_URL ?? "").username) || "postgres";
-  } catch {
-    return "postgres";
-  }
-};
-
-/**
- * Where transactions on our own database run (managed sources and their DDL): the managed pool,
- * and dedicated connections on `POSTGRES_URL`.
- */
-export const managedTarget = () => ({
-  side: { kind: "app" } satisfies SideTarget,
-  sql: getManagedPool(),
-  user: managedUser(),
-});
 
 /** Closes the managed pool (tests, shutdown); the next `getManagedPool` opens a new one. */
 export const closeManagedPool = async () => {

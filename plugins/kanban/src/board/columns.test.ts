@@ -34,7 +34,6 @@ const attribute = (id: string, extra: Partial<Attribute> = {}): Attribute => ({
   slug: id,
   sortable: true,
   sourceType: "text",
-  storage: "column",
   type: "text",
   writable: { create: true, update: true },
   ...extra,

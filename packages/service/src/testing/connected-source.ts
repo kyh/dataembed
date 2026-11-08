@@ -75,7 +75,7 @@ export const customerConnection = (schema: string, via?: { host: string; port: n
  */
 export const heldViewSql = (S: string, table: string) => `
 CREATE FUNCTION ${S}.read_gate() RETURNS void LANGUAGE sql SET lock_timeout = 0 AS $$
-  SELECT pg_advisory_xact_lock_shared(hashtext('${S}'))
+  SELECT pg_advisory_xact_lock(hashtext('${S}'))
 $$;
 CREATE VIEW ${S}.held_${table} AS
   SELECT ${table}.* FROM ${S}.${table} CROSS JOIN ${S}.read_gate() AS gate;

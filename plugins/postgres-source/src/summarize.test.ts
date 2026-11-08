@@ -16,7 +16,6 @@ const source = (connection: DataSource["connection"]): DataSource => ({
   lastError: null,
   name: "Production",
   objectCount: 0,
-  pendingWrites: 0,
   schemas: ["public"],
   secretsSet: true,
   status: "ok",

@@ -51,7 +51,6 @@ export const FieldsPanel = ({
                 context={fieldContext}
                 recordId={recordId}
                 value={record.values[attribute.id]}
-                meta={record.cells[attribute.id] ?? null}
                 onCommit={(value, label) => save(attribute, value, label)}
               />
             </dd>

@@ -3,16 +3,15 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Icon } from "@repo/ui/components/icon";
 
-import type { RecordEventKind } from "@repo/contract/record/record-schema";
+import type { ActivityKind } from "@repo/contract/activity/activity-schema";
 import { recordHref } from "@repo/contract/record/record-schema";
 import { Link, TimeAgo, useHost } from "@repo/plugin-sdk/app";
 
-const EVENT_VERBS: Record<RecordEventKind, string> = {
+const EVENT_VERBS: Record<ActivityKind, string> = {
   comment: "commented on",
-  created: "created",
-  deleted: "deleted",
-  enriched: "enriched",
-  updated: "updated",
+  record_created: "created",
+  record_deleted: "deleted",
+  record_updated: "updated",
 };
 
 /**
@@ -37,7 +36,7 @@ export const ActivityPanel = () => {
       {activity.map((event) => {
         const object = objectsById.get(event.objectId);
         const canOpen =
-          object !== undefined && object.primaryKey !== null && event.kind !== "deleted";
+          object !== undefined && object.primaryKey !== null && event.kind !== "record_deleted";
         const label = (
           <>
             <span className="font-medium">{event.actorName}</span>{" "}

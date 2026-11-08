@@ -65,7 +65,7 @@ const getIsSameCell = <TData extends RowData>(
   ) {
     return false;
   }
-  // Custom cells may read anything on the row (e.g. overlay status), so compare the row.
+  // Custom cells may read anything on the row (e.g. another field's value), so compare the row.
   if (getHasCustomCell(next.cell.column)) {
     return previous.cell.row.original === next.cell.row.original;
   }

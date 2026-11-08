@@ -10,13 +10,7 @@ import type { z } from "zod";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
-import type {
-  Actor,
-  CellStatus,
-  CellWrite,
-  JsonValue,
-  RecordRow,
-} from "@repo/contract/crm/value-schema";
+import type { Actor, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import type { CreateAttributeInput, CrmObject } from "@repo/contract/object/object-schema";
 import type { ActionTargetKind, ObjectCapability } from "@repo/contract/plugin/plugin-schema";
 import type { RecordPage, WrittenRecord } from "@repo/contract/record/record-schema";
@@ -40,23 +34,6 @@ interface ListRecordsOptions {
   sorts?: SortItem[];
 }
 
-interface SetCellsOptions {
-  /** At most 10,000 per call (more is refused, nothing written). */
-  cells: CellWrite[];
-  object: string;
-  /**
-   * Write each cell only if its stored status is one of these right now, checked and written
-   * atomically (a conditional update): a cell another run already finished, or one with no stored
-   * value (idle), is left as it is and never created. For status-only writes: every cell must omit
-   * `value`, or the call is refused. E.g. releasing a run's cells without overwriting another
-   * run's results: `{ onlyIfStatus: ["queued", "running"], cells: [{ …, status: "failed" }] }`.
-   * It works while the data source is down: name cells by the record ids you marked them with
-   * (any id of a record finds it while the source answers; while it doesn't, ids are matched as
-   * given, as reads return them).
-   */
-  onlyIfStatus?: readonly CellStatus[];
-}
-
 /**
  * The record service, scoped to the caller's workspace and actor. Same code path as the API. A
  * create or update returns its record as stored, or its id alone when it couldn't read it back
@@ -70,16 +47,6 @@ export interface RecordsApi {
   get: (options: { object: string; recordId: string }) => Promise<RecordRow | null>;
   getMany: (options: { object: string; recordIds: string[] }) => Promise<RecordRow[]>;
   list: (options: ListRecordsOptions) => Promise<RecordPage>;
-  /**
-   * Writes overlay cells (status, value, provenance) for overlay attributes, all or none. A value
-   * is checked against its field as it is now, however long ago this context read the field. A
-   * cell refused for its field (a value it doesn't take, a field since deleted) rejects with a
-   * BAD_REQUEST whose `data` parses as `attributeErrorData` (`@repo/contract/error-data`) and whose
-   * message is written for people; every other rejection is a failure to retry or report. Cells of
-   * a record that no longer exists aren't refused but dropped, and a cell a later write already
-   * replaced is left as it is: `written` counts the cells stored.
-   */
-  setCells: (options: SetCellsOptions) => Promise<{ written: number }>;
   update: (options: {
     object: string;
     recordId: string;
@@ -171,9 +138,8 @@ export interface ActionDefinition<
 }
 
 /**
- * What a record event carries besides its record: `eventId` identifies the write's activity on
- * that record (its timeline event), the same on every delivery of it, so a handler can do its
- * work once however often it hears it (e.g. by keying what it stores on `eventId`).
+ * What a record event carries besides its record: `eventId` is the write's activity entry on that
+ * record (its timeline event), or a fresh id when the entry couldn't be logged.
  */
 interface RecordEventBase {
   eventId: string;
@@ -185,10 +151,7 @@ export interface PluginEventMap {
   "attribute.created": { attribute: Attribute; object: CrmObject };
   "record.created": RecordEventBase;
   "record.deleted": RecordEventBase;
-  /**
-   * `attributeIds`: the fields the write changed on the record (excluded: a value a later edit
-   * replaced first, and a field set to the value it already had).
-   */
+  /** `attributeIds`: the fields the write changed on the record (not one set to its own value). */
   "record.updated": RecordEventBase & { attributeIds: string[] };
 }
 
@@ -207,15 +170,10 @@ export interface PluginServerApi<M extends PluginManifest = PluginManifest> {
   };
   events: {
     /**
-     * Announcements once a write's activity is recorded (usually right after it; when recording
-     * it was delayed, once the workspace is next used); errors are logged, not raised. Record
-     * events (`record.*`) are delivered **at least once**, one per record: a process that stops
-     * before every handler settled delivers it again later, so a handler may hear one twice (the
-     * same `eventId`) and must do its work once.
-     * `attribute.created` is announced right after the field is created, at most once (a process
-     * that stops at that moment doesn't deliver it). Writes may be announced in another order
-     * than they were made; a write recorded after a later delete or re-create of its record isn't
-     * announced, and one delivered again may arrive after its record changed since: read the
+     * Announcements after a write's response, one per record (`record.*`) or field
+     * (`attribute.created`); errors are logged, not raised. Each is delivered **at most once**: a
+     * process that stops at that moment doesn't deliver it. Writes may be announced in another
+     * order than they were made, and an event may arrive after its record changed since: read the
      * record for its current state.
      */
     on: <TEvent extends PluginEventName>(

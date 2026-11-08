@@ -1,11 +1,11 @@
 /**
  * The in-process bus core announces workspace events on (`record.created`, `record.updated`,
  * `record.deleted`, `attribute.created`) after the write has committed. The record and metadata
- * services emit (record events from `crm/announcements.ts`, at least once); each event goes to the
- * plugin runtime's dispatch (`event-dispatch.ts`), which fans it out to the enabled plugins'
- * `api.events.on` handlers, and to any observer (`onWorkspaceEvent`). The dispatch is the one
- * late-bound edge: the services emit here and can't import the runtime (it builds on them),
- * yet every entry point that writes — the API, MCP, the copilot's tools — must reach plugins.
+ * services emit, at most once; each event goes to the plugin runtime's dispatch
+ * (`event-dispatch.ts`), which fans it out to the enabled plugins' `api.events.on` handlers, and
+ * to any observer (`onWorkspaceEvent`). The dispatch is the one late-bound edge: the services
+ * emit here and can't import the runtime (it builds on them), yet every entry point that writes —
+ * the API, MCP, the copilot's tools — must reach plugins.
  *
  * Events are announcements: listeners can't veto or change the write, and a listener that throws
  * is logged and ignored. `emitWorkspaceEvent` settles once every listener has, handlers included,
@@ -24,8 +24,8 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 export type WorkspaceEvent<TNames extends PluginEventName = PluginEventName> = {
   [TName in TNames]: {
     /**
-     * The same object on events delivered one after another as one batch (an object's record
-     * announcements: `crm/announcements.ts`): a listener may share what it reads for the
+     * The same object on events delivered one after another as one batch (a record write's
+     * announcements: `announceAllAfterResponse`): a listener may share what it reads for the
      * workspace across the batch, keyed on it.
      */
     batch?: object;
@@ -82,4 +82,19 @@ export const emitWorkspaceEvent = async (event: WorkspaceEvent) => {
 /** Announces an event after the current response (`scheduleBackground`), at most once. */
 export const announceAfterResponse = (event: WorkspaceEvent) => {
   scheduleBackground(() => emitWorkspaceEvent(event), `announce ${event.name}`);
+};
+
+/**
+ * Announces events after the current response (`scheduleBackground`), one after another, each
+ * once every listener of the one before settled, at most once.
+ */
+export const announceAllAfterResponse = (events: readonly WorkspaceEvent[]) => {
+  if (events.length === 0) {
+    return;
+  }
+  scheduleBackground(async () => {
+    for (const event of events) {
+      await emitWorkspaceEvent(event);
+    }
+  }, `announce ${events.length} events`);
 };

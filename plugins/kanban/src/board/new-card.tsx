@@ -35,7 +35,6 @@ export const useAddCard = ({ columns, groupBy, object }: BoardWriteTargets) => {
         // Not read back: the values it wrote, until the column is read again.
         const wrote = recordValuesInput.safeParse(values);
         const row = readBackRow(record) ?? {
-          cells: {},
           id: record.id,
           values: wrote.success ? wrote.data : {},
         };

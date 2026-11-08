@@ -1,7 +1,7 @@
 /**
  * Faults in our database for tests: a trigger on one of our tables that runs some plpgsql when
- * one workspace's rows are inserted (an upsert's included), or the rows a condition of the
- * suite's picks out, so it can refuse, sleep or wait. Other suites share the tables, so it only
+ * one workspace's rows are inserted (an upsert's included) or updated, or the rows a condition of
+ * the suite's picks out, so it can refuse, sleep or wait. Other suites share the tables, so it only
  * fires for those. Only for `*.test.ts` files that run against a real Postgres.
  */
 import { randomBytes } from "node:crypto";
@@ -29,7 +29,7 @@ const LOCK_FAILURES: ReadonlySet<string> = new Set(["40P01", "55P03"]);
 /**
  * Creates or drops a trigger on a table every suite writes to (suites run in parallel), without
  * holding up their writes: a DDL waiting in the table's lock queue makes every later write of it
- * wait too, past bookkeeping's 250 ms lock timeout, so it waits at most `DDL_LOCK_WAIT` and tries
+ * wait too, so it waits at most `DDL_LOCK_WAIT` and tries
  * again once the writes ahead of it are done (or after losing a deadlock). `statements` run in one
  * transaction, so a failure leaves none of them done.
  */
@@ -51,16 +51,22 @@ export const alterSharedTable = async (statements: string): Promise<void> => {
 };
 
 type TriggerTiming = "AFTER" | "BEFORE";
+type TriggerEvent = "INSERT" | "UPDATE";
 
 /**
  * Runs `work` while our database runs `body` (plpgsql, which may read the row as `NEW`) before
- * (or, with `timing: "AFTER"`, after) each row inserted into `table` that `when` (SQL on `NEW`)
- * holds for, or each row without one. `when` keeps it to the suite's own rows; a condition that
+ * (or, with `timing: "AFTER"`, after) each row inserted into `table` (or, with `on: "UPDATE"`,
+ * updated in it) that `when` (SQL on `NEW`) holds for, or each row without one. `when` keeps it to the suite's own rows; a condition that
  * reads another table (which `when` can't) goes in `body`. Most suites want `withAppTrigger`.
  */
 export const withTrigger = async <T>(
-  table: "attribute" | "object" | "organization" | "record_event" | "record_value" | "view",
-  { body, timing = "BEFORE", when }: { body: string; timing?: TriggerTiming; when?: string },
+  table: "activity" | "attribute" | "object" | "organization" | "view",
+  {
+    body,
+    on = "INSERT",
+    timing = "BEFORE",
+    when,
+  }: { body: string; on?: TriggerEvent; timing?: TriggerTiming; when?: string },
   work: () => Promise<T>,
 ): Promise<T> => {
   const name = quoteIdent(`test_trigger_${randomBytes(4).toString("hex")}`);
@@ -68,7 +74,7 @@ export const withTrigger = async <T>(
     // The function and its trigger come in one transaction, so a setup that fails leaves neither.
     await alterSharedTable(
       `CREATE FUNCTION public.${name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ${body} RETURN NEW; END $$;
-       CREATE TRIGGER ${name} ${timing} INSERT ON public.${table} FOR EACH ROW
+       CREATE TRIGGER ${name} ${timing} ${on} ON public.${table} FOR EACH ROW
        ${when ? `WHEN (${when})` : ""} EXECUTE FUNCTION public.${name}()`,
     );
     return await work();
@@ -86,16 +92,17 @@ export const withTrigger = async <T>(
  * for.
  */
 export const withAppTrigger = <T>(
-  table: "attribute" | "object" | "record_event" | "record_value",
+  table: "activity" | "attribute" | "object",
   organizationId: string,
   body: string,
   work: () => Promise<T>,
-  { timing, when }: { timing?: TriggerTiming; when?: string } = {},
+  { on, timing, when }: { on?: TriggerEvent; timing?: TriggerTiming; when?: string } = {},
 ): Promise<T> =>
   withTrigger(
     table,
     {
       body,
+      on,
       timing,
       when: `NEW.organization_id = '${organizationId}'${when ? ` AND (${when})` : ""}`,
     },

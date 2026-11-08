@@ -149,15 +149,13 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
   });
 
   test("two creates of one label at once make one field; the other is a CONFLICT", async () => {
-    const { objects } = await listObjects(fixture.owner.workspace);
-    const imported = objects.find((object) => object.labelPlural === `Deals (${fixture.schema})`);
-    assert.ok(imported);
+    const deals = await getObject(fixture.owner.workspace, "deals");
     const outcomes = await Promise.allSettled(
       ["Region", "REGION", "region"].map((label) =>
         createAttribute(fixture.owner.workspace, {
           config: {},
           label,
-          object: imported.id,
+          object: deals.object.id,
           type: "text",
         }),
       ),
@@ -166,7 +164,7 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
     for (const outcome of outcomes) {
       if (outcome.status === "rejected") {
         assert.ok(
-          conflictSaying(`${imported.labelPlural} already has a field called`)(outcome.reason),
+          conflictSaying(`${deals.object.labelPlural} already has a field called`)(outcome.reason),
         );
       }
     }
@@ -201,11 +199,13 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
     const { objects } = await listObjects(fixture.owner.workspace);
     const imported = objects.find((object) => object.labelPlural === `Deals (${fixture.schema})`);
     assert.ok(imported);
-    await createAttribute(fixture.owner.workspace, {
-      config: {},
+    const loaded = await getObject(fixture.owner.workspace, imported.id);
+    const title = loaded.attributes.find((attribute) => attribute.columnName === "title");
+    assert.ok(title);
+    await updateAttribute(fixture.owner.workspace, {
+      attribute: title.id,
       label: "Owner",
       object: imported.id,
-      type: "text",
     });
     await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.deals ADD COLUMN owner text`);
     await syncDataSource(fixture.owner.workspace, fixture.dataSourceId);
@@ -213,10 +213,10 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(
       attributes
         .filter((attribute) => attribute.label.startsWith("Owner"))
-        .map((attribute) => [attribute.storage, attribute.label]),
+        .map((attribute) => [attribute.columnName, attribute.label]),
       [
-        ["overlay", "Owner"],
-        ["column", "Owner (owner)"],
+        ["title", "Owner"],
+        ["owner", "Owner (owner)"],
       ],
     );
   });

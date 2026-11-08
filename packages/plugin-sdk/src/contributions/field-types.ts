@@ -11,14 +11,14 @@ import type { ManagedDdlType } from "@repo/contract/crm/field-type-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { IconName } from "@repo/contract/icon";
 
-export type FieldStorage =
-  /** Always stored in dataembed. */
-  | "overlay"
-  /**
-   * A column where dataembed makes columns (managed objects), else overlay; `only`: never overlay
-   * (references need a column and its foreign key).
-   */
-  | { column: ManagedDdlType; only?: true };
+/**
+ * The column a field of the type is where dataembed makes columns (managed objects); `only`: the
+ * type can't be added anywhere else (references need a column and its foreign key).
+ */
+export interface FieldStorage {
+  column: ManagedDdlType;
+  only?: true;
+}
 
 export interface FieldTypeContribution {
   /** Schema of `config.plugin` (non-core types). */
@@ -31,9 +31,8 @@ export interface FieldTypeContribution {
   label: string;
   /** Offered when a person adds a field (default true; json is import-only). */
   offered?: boolean;
-  /** Records sort by it when its values are a live column (default true). Overlay values never sort. */
+  /** Records sort by it while its column is live (default true). */
   sortable?: boolean;
-  /** Column storage: core plugins only (core_only). */
   storage: FieldStorage;
 }
 

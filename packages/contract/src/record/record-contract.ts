@@ -12,13 +12,11 @@ import type {
   RecordSearchResult,
   ReferenceLabels,
   RelatedRecords,
-  WriteWarning,
   WrittenRecord,
 } from "./record-schema";
 import {
   commentInput,
   createRecordsInput,
-  recordWriteErrors,
   deleteRecordsInput,
   getRecordInput,
   listRecordsInput,
@@ -54,7 +52,7 @@ export const recordContract = {
     .meta(
       openapi({
         description:
-          "The workspace's recent activity, newest first: the last 20 records created, changed, deleted, enriched or noted, across every object, each with who did it and when. records_events lists one record's activity in full.",
+          "The workspace's recent activity, newest first: the last 20 records created, changed, deleted or noted, across every object, each with who did it and when. records_events lists one record's activity in full.",
         summary: "Recent activity",
       }),
       access(reads),
@@ -74,34 +72,32 @@ export const recordContract = {
     .output(type<{ event: RecordEvent }>()),
 
   create: oc
-    .errors(recordWriteErrors)
     .meta(
       openapi({
-        description: `Creates 1–${MAX_CREATE_RECORDS} records of one object, all or none. Values are keyed by attribute slug (or id, or label); a select takes an option value, a reference the target record's id (records_search finds it), null leaves a value empty. Check workspace_describe for required attributes, and look for an existing record before creating a likely duplicate. A result with a warning was saved: don't create it again (RECORDING_DELAYED: its activity and some fields are still being recorded; VALUES_NOT_KEPT: those fields weren't kept because the record was deleted meanwhile). A result with only ids and a note was saved too, but couldn't be read back. OUTCOME_UNKNOWN: the connection broke while saving; read the records it names before trying again.`,
+        description: `Creates 1–${MAX_CREATE_RECORDS} records of one object, all or none. Values are keyed by attribute slug (or id, or label); a select takes an option value, a reference the target record's id (records_search finds it), null leaves a value empty. Check workspace_describe for required attributes, and look for an existing record before creating a likely duplicate. A result with only ids and a note was saved, but couldn't be read back: don't create it again. When the connection broke while saving, the error says so: read the records before trying again.`,
         summary: "Create records",
       }),
       access({ callers: "agents", kind: "write", role: "member", scope: "records:write" }),
     )
     .input(createRecordsInput)
-    .output(type<{ records: WrittenRecord[]; warning?: WriteWarning }>()),
+    .output(type<{ records: WrittenRecord[] }>()),
 
   delete: oc
-    .errors(recordWriteErrors)
     .meta(
       openapi({
-        description: `Deletes 1–${MAX_RECORDS_PER_WRITE} records of one object, all or none: from its table, a connected database's included. It can't be undone: confirm with the user first. A warning or OUTCOME_UNKNOWN reads as for records_create.`,
+        description: `Deletes 1–${MAX_RECORDS_PER_WRITE} records of one object, all or none: from its table, a connected database's included. It can't be undone: confirm with the user first.`,
         summary: "Delete records",
       }),
       access(changes),
     )
     .input(deleteRecordsInput)
-    .output(type<{ deleted: number; warning?: WriteWarning }>()),
+    .output(type<{ deleted: number }>()),
 
   events: oc
     .meta(
       openapi({
         description:
-          "A record's activity, newest first: who created or changed it (each change with its value before and after; superseded: a value a later edit replaced before this write was recorded, which the record never showed), enrichments and notes.",
+          "A record's activity, newest first: who created or changed it (each change with its value before and after, and the evidence given for it) and notes.",
         summary: "Record timeline",
       }),
       access(reads),
@@ -113,7 +109,7 @@ export const recordContract = {
     .meta(
       openapi({
         description:
-          "Reads one record with its values in full (records_list and write results shorten long text, and name what they shortened in truncated), and for AI fields the model, sources, evidence and reasoning behind each value. attributeIds reads only those attributes (and the label), for a record too large to read whole.",
+          "Reads one record with its values in full (records_list and write results shorten long text, and name what they shortened in truncated). attributeIds reads only those attributes (and the label), for a record too large to read whole.",
         summary: "Get a record",
       }),
       access(reads),
@@ -158,27 +154,25 @@ export const recordContract = {
     .output(type<{ results: RecordSearchResult[] }>()),
 
   update: oc
-    .errors(recordWriteErrors)
     .meta(
       openapi({
         description:
-          "Changes the values given on one record and keeps the rest; null clears a value. Never write back a value records_list or a write result shortened (it names those in truncated): read it whole with records_get first, or the rest of the text is lost. A warning, a result with only an id, or OUTCOME_UNKNOWN reads as for records_create: don't repeat a write that was saved.",
+          "Changes the values given on one record and keeps the rest; null clears a value. provenance keeps the evidence for a value with the change (its sources, reasoning). Never write back a value records_list or a write result shortened (it names those in truncated): read it whole with records_get first, or the rest of the text is lost. A result with only an id reads as for records_create: don't repeat a write that was saved.",
         summary: "Update a record",
       }),
       access(changes),
     )
     .input(updateRecordInput)
-    .output(type<{ record: WrittenRecord; warning?: WriteWarning }>()),
+    .output(type<{ record: WrittenRecord }>()),
 
   updateMany: oc
-    .errors(recordWriteErrors)
     .meta(
       openapi({
-        description: `Applies 1–${MAX_RECORDS_PER_WRITE} record updates of one object in one call, all or none (bulk edits, fixes across records): each changes the values it gives and keeps the rest. As with records_update, never write back a shortened value. A warning, results with only ids, or OUTCOME_UNKNOWN read as for records_create.`,
+        description: `Applies 1–${MAX_RECORDS_PER_WRITE} record updates of one object in one call, all or none (bulk edits, fixes across records): each changes the values it gives and keeps the rest. As with records_update, never write back a shortened value. Results with only ids read as for records_create.`,
         summary: "Update records",
       }),
       access(changes),
     )
     .input(updateRecordsInput)
-    .output(type<{ records: WrittenRecord[]; warning?: WriteWarning }>()),
+    .output(type<{ records: WrittenRecord[] }>()),
 };

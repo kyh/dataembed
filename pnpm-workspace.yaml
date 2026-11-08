@@ -62,6 +62,3 @@ minimumReleaseAgeExclude:
   - "@orpc/shared@2.0.0-beta.45"
   - "@orpc/tanstack-query@2.0.0-beta.45"
   - "@orpc/zod@2.0.0-beta.45"
-
-patchedDependencies:
-  postgres@3.4.9: patches/postgres@3.4.9.patch

@@ -397,7 +397,7 @@ class RegistryBuilder {
     this.fullIds.set(kind, claimed);
   }
 
-  /** 5–7 for field types: column storage is core's; each is bound; its cell action exists. */
+  /** 5–7 for field types: they are core's; each is bound. */
   addFieldTypes({ fieldTypes, plugin }: Collected) {
     const { manifest } = plugin;
     for (const declaration of manifest.contributes.fieldTypes ?? []) {
@@ -405,8 +405,8 @@ class RegistryBuilder {
       this.claim("fieldTypes", manifest.id, id);
       const fail = (code: PluginLoadErrorCode, detail: string) =>
         loadError(code, manifest.id, `field type "${declaration.id}" ${detail}`);
-      if (manifest.tier !== "core" && declaration.storage !== "overlay") {
-        throw fail("core_only", "declares column storage");
+      if (manifest.tier !== "core") {
+        throw fail("core_only", "is declared by a plugin that isn't core: field types are core's");
       }
       const binding = fieldTypes.get(declaration.id);
       if (!binding) {

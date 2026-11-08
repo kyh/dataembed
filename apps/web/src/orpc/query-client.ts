@@ -2,7 +2,7 @@ import { ORPCError } from "@orpc/client";
 import { createHydrationOptions } from "@orpc/tanstack-query";
 import { defaultShouldDehydrateQuery, MutationCache, QueryClient } from "@tanstack/react-query";
 
-import { answerWithWarning, showError, showWriteWarning } from "@/lib/show-error";
+import { showError } from "@/lib/show-error";
 
 import { createMutationEffects } from "./mutation-effects";
 
@@ -37,9 +37,9 @@ type QueryClientEnvironment = "browser" | "server";
 
 /**
  * Every mutation's effects, applied once, here: the reads its procedure changes
- * (`mutation-effects.ts`, by the mutation key oRPC gives it), its failure as an error toast unless
- * it shows that itself (`meta.errorToast: false`), and a write's warning. A mutation's own
- * callbacks only add what is its own.
+ * (`mutation-effects.ts`, by the mutation key oRPC gives it), and its failure as an error toast
+ * unless it shows that itself (`meta.errorToast: false`). A mutation's own callbacks only add
+ * what is its own.
  *
  * The reads refresh behind the mutation rather than before it resolves: a dialog closes as soon
  * as the server answered. A mutation whose page needs them first waits for them in its own
@@ -58,12 +58,6 @@ const createMutationCache = () => {
     },
     onSettled: (data, error, variables, _onMutateResult, mutation, { client }) => {
       void effects.settled(client, { data, error, mutation, variables });
-    },
-    onSuccess: (data) => {
-      const answer = answerWithWarning.safeParse(data);
-      if (answer.success) {
-        showWriteWarning(answer.data.warning);
-      }
     },
   });
 };

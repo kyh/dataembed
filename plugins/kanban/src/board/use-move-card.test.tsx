@@ -17,7 +17,6 @@ import type { LoadedColumn } from "./use-move-card";
 import { useMoveCard } from "./use-move-card";
 
 const cardIn = (id: string, stage: string, extra: RecordRow["values"] = {}): RecordRow => ({
-  cells: {},
   id,
   values: { name: id, stage, ...extra },
 });

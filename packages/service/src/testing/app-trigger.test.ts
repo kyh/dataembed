@@ -48,7 +48,7 @@ describe("the app-trigger harness", { skip: dbSuiteSkip }, () => {
     let ran = false;
     await assert.rejects(
       withAppTrigger(
-        "record_event",
+        "activity",
         randomUUID(),
         `PERFORM '${marker}';`,
         () => {
@@ -66,7 +66,7 @@ describe("the app-trigger harness", { skip: dbSuiteSkip }, () => {
   test("the trigger is gone once its work fails", async () => {
     const marker = `marker_${randomBytes(4).toString("hex")}`;
     await assert.rejects(
-      withAppTrigger("record_event", randomUUID(), `PERFORM '${marker}';`, async () => {
+      withAppTrigger("activity", randomUUID(), `PERFORM '${marker}';`, async () => {
         assert.equal(await functionsMarked(marker), 1);
         throw new Error("the work failed");
       }),

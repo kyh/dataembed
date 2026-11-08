@@ -9,7 +9,7 @@ import { typeIdSchema } from "../plugin/type-id";
 import type { AttributeRefField } from "./attribute-ref";
 import { sanitizeAttributeRefs } from "./attribute-ref";
 import type { Attribute, FilterVariant } from "./attribute-schema";
-import { isColumnAttribute, isFilterableAttribute } from "./attribute-schema";
+import { hasLiveColumn } from "./attribute-schema";
 import { keptCondition } from "./filter-conditions";
 import type { FilterCondition } from "./filter-schema";
 import { filterGroupSchema, filterJoinSchema, sortListSchema } from "./filter-schema";
@@ -94,10 +94,7 @@ export const emptyViewConfig = (): ViewConfig => ({
 });
 
 /** What sanitizing a view reads of an attribute (the attribute DTO and the service's row fit). */
-export type ViewAttribute = Pick<
-  Attribute,
-  "columnName" | "config" | "drift" | "id" | "label" | "slug" | "sourceType" | "storage" | "type"
->;
+export type ViewAttribute = Pick<Attribute, "config" | "drift" | "id" | "label" | "slug" | "type">;
 
 /** What sanitizing reads of a view type (the registries derive it from its declaration). */
 export interface ViewTypeSpec {
@@ -119,7 +116,7 @@ export interface SanitizeViewContext<T extends ViewAttribute> {
  * has dropped, filters that can no longer run dropped (on vanished columns, or with an operator
  * or value the attribute's current type doesn't take — its column type changed upstream), the
  * values of select options since removed dropped (`keptCondition`), and sorts on anything but
- * live columns of a type that sorts dropped (overlay attributes are not sortable; `isSortable`). Each known type's options lose
+ * live columns of a type that sorts dropped (`isSortable`). Each known type's options lose
  * their references to attributes gone or no longer of a type they take
  * (`sanitizeAttributeRefs`); a type this build doesn't know keeps its options as stored. What the
  * service stores and reads back, and what the grid queries with, so a view keeps loading
@@ -133,7 +130,7 @@ export const sanitizeViewConfig = <T extends ViewAttribute>(
   const byId = new Map(attributes.map((attribute) => [attribute.id, attribute]));
   const sortable = (attributeId: string) => {
     const attribute = byId.get(attributeId);
-    return attribute !== undefined && isColumnAttribute(attribute) && isSortable(attribute);
+    return attribute !== undefined && hasLiveColumn(attribute) && isSortable(attribute);
   };
   const kept = (condition: FilterCondition): FilterCondition[] => {
     const attribute = byId.get(condition.attributeId);
@@ -141,9 +138,7 @@ export const sanitizeViewConfig = <T extends ViewAttribute>(
     if (attribute === undefined || variant === undefined) {
       return [];
     }
-    const still = isFilterableAttribute(attribute)
-      ? keptCondition(attribute, variant, condition)
-      : null;
+    const still = hasLiveColumn(attribute) ? keptCondition(attribute, variant, condition) : null;
     return still ? [still] : [];
   };
   const options = (type: string, stored: JsonObject): JsonObject => {

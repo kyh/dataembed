@@ -25,7 +25,6 @@ const NAME: Attribute = {
   slug: "name",
   sortable: true,
   sourceType: "text",
-  storage: "column",
   type: "text",
   writable: { create: true, update: true },
 };

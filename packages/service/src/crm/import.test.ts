@@ -28,12 +28,13 @@ import {
 } from "./data-sources";
 import { importTables, syncDataSource } from "./import";
 import { getObject, listObjects, updateObject } from "./objects";
-import { getRecord, listRecordEvents, listRecords, updateRecord } from "./records";
+import { listRecordEvents } from "./activity";
+import { getRecord, listRecords, updateRecord } from "./records";
 import { createRecord, readBackOf } from "../testing/records";
 
 /**
  * A connected ("bring your own") Postgres end to end: connect, introspect, import, read and
- * write through the record service, overlay attributes, read-only mode, sync and disconnect.
+ * write through the record service, no new fields, read-only mode, sync and disconnect.
  * The customer database is TEST_DATASOURCE_URL (e.g. a scratch `crm_demo`) or, failing that,
  * TEST_POSTGRES_URL; the fixture lives in a throwaway schema dropped afterwards.
  */
@@ -273,34 +274,15 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     assert.deepEqual({ ...inserted }, { name: "Fabrikam", tier: "free" });
   });
 
-  test("adds overlay attributes without touching the customer's table", async () => {
-    const { attribute } = await createAttribute(fixture.workspace, {
-      config: {},
-      label: "Owner note",
-      object: contacts.object.id,
-      type: "text",
-    });
-    assert.equal(attribute.storage, "overlay");
-    const page = await listRecords(fixture.workspace, { object: "contacts" });
-    const eli = page.rows.find(
-      (row) => row.values[attributeOf(contacts, "full_name").id] === "Eli Moss",
-    );
-    assert.ok(eli);
-    await updateRecord(fixture.workspace, {
-      object: "contacts",
-      recordId: eli.id,
-      values: { [attribute.id]: "Renewal call in May" },
-    });
-    const matches = await listRecords(fixture.workspace, {
-      filter: {
-        conditions: [{ attributeId: attribute.id, operator: "iLike", value: "renewal" }],
-        join: "and",
-      },
-      object: "contacts",
-    });
-    assert.deepEqual(
-      matches.rows.map((row) => [row.id, row.values[attribute.id]]),
-      [[eli.id, "Renewal call in May"]],
+  test("refuses a new field: the customer's table keeps its columns", async () => {
+    await assert.rejects(
+      createAttribute(fixture.workspace, {
+        config: {},
+        label: "Owner note",
+        object: contacts.object.id,
+        type: "text",
+      }),
+      hasCode("BAD_REQUEST"),
     );
     const columns = await customer.unsafe(
       "SELECT count(*)::int AS n FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'contacts'",
@@ -309,7 +291,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     assert.equal(columns[0]?.n, 7);
   });
 
-  test("a read-only source refuses column writes but keeps overlay edits", async () => {
+  test("a read-only source refuses writes", async () => {
     const previous = await db.query.dataSource.findFirst({ where: { id: dataSourceId } });
     await updateDataSource(fixture.workspace, {
       accessMode: "read_only",
@@ -334,14 +316,6 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
       }),
       hasCode("FORBIDDEN"),
     );
-    const note = readOnly.attributes.find((candidate) => candidate.slug === "owner_note");
-    assert.ok(note);
-    const { record } = await updateRecord(fixture.workspace, {
-      object: "contacts",
-      recordId: first.id,
-      values: { [note.id]: "Still editable" },
-    });
-    assert.equal(readBackOf(record).values[note.id], "Still editable");
   });
 
   test("lists keyless tables without making their rows addressable", async () => {

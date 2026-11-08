@@ -62,7 +62,7 @@ describe("workspace summary and activity", { skip: dbSuiteSkip }, () => {
       activity.slice(0, 2).map((event) => [event.kind, event.recordId, event.objectLabel]),
       [
         ["comment", recordId, "Company"],
-        ["created", recordId, "Company"],
+        ["record_created", recordId, "Company"],
       ],
     );
     // Each event is told apart by its id (two can share a record, a kind and a millisecond).

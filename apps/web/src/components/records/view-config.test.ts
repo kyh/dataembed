@@ -186,7 +186,6 @@ const attribute = (id: string, type: string, extra: Partial<Attribute> = {}): At
   slug: id,
   sortable: true,
   sourceType: "text",
-  storage: "column",
   type,
   writable: { create: true, update: true },
   ...extra,

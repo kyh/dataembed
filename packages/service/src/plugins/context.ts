@@ -15,7 +15,6 @@
  *   (see `crm/plugin-apis.ts`).
  * - `kv` and `log` reach plugin storage and the console.
  */
-import type { WriteWarning } from "@repo/contract/record/record-schema";
 import type { PluginContext } from "@repo/plugin-sdk/server";
 
 import { createPluginApis } from "../crm/plugin-apis";
@@ -28,12 +27,6 @@ import { effectiveSettings } from "./plugin-settings";
 import type { LoadedPlugin } from "./registry";
 
 type LogLevel = "info" | "warn" | "error";
-
-/** One line of a plugin's log. */
-interface LogEntry {
-  level: LogLevel;
-  message: string;
-}
 
 export interface PluginContextOptions {
   /**
@@ -73,22 +66,6 @@ const consoleLog = (pluginId: string, level: LogLevel, message: string) => {
   }
 };
 
-/**
- * The log line for a write's warning: delayed bookkeeping lands by itself (`info`); field values a
- * concurrent delete dropped don't (`warn`).
- */
-export const warningLogEntry = (warning: WriteWarning): LogEntry => {
-  const delayed = warning.code === "RECORDING_DELAYED";
-  const attributes =
-    warning.attributeIds.length > 0
-      ? ` ${delayed ? "Attributes still being recorded" : "Attributes not kept"}: ${warning.attributeIds.join(", ")}.`
-      : "";
-  return {
-    level: delayed ? "info" : "warn",
-    message: `${warning.message} Records: ${warning.recordIds.join(", ")}.${attributes}`,
-  };
-};
-
 /** Builds a plugin's context for one call. */
 export const createPluginContext = (options: PluginContextOptions): PluginContext => {
   const { initiator, installation, plugin, signal } = options;
@@ -106,10 +83,7 @@ export const createPluginContext = (options: PluginContextOptions): PluginContex
 
   return {
     actor: writer.actor,
-    ...createPluginApis(writer, (warning) => {
-      const entry = warningLogEntry(warning);
-      log(entry.level)(entry.message);
-    }),
+    ...createPluginApis(writer),
     kv: createPluginKv(organizationId, manifest.id),
     log: { error: log("error"), info: log("info"), warn: log("warn") },
     pluginId: manifest.id,

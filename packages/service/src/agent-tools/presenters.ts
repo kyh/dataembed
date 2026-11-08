@@ -18,7 +18,7 @@ import {
   presentAttributeRefs,
 } from "@repo/contract/crm/attribute-ref";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonObject, JsonValue, Provenance, RecordRow } from "@repo/contract/crm/value-schema";
+import type { JsonObject, JsonValue, Provenance } from "@repo/contract/crm/value-schema";
 import type { View, ViewConfig } from "@repo/contract/crm/view-schema";
 import { createViewInput, updateViewInput } from "@repo/contract/crm/view-schema";
 import { createApiKeyInput } from "@repo/contract/ai/ai-schema";
@@ -46,12 +46,10 @@ import {
   updateRecordInput,
   updateRecordsInput,
 } from "@repo/contract/record/record-schema";
+import type { ActivityKind, RecordChange } from "@repo/contract/activity/activity-schema";
 import type {
   ListRecordsInput,
-  RecordChange,
   RecordEvent,
-  RecordEventKind,
-  WriteWarning,
   WrittenRecord,
 } from "@repo/contract/record/record-schema";
 import { invitationLink, inviteInput } from "@repo/contract/workspace/workspace-schema";
@@ -68,7 +66,6 @@ import type { RecordLinks } from "./compact";
 import {
   compactRecord,
   compactValue,
-  compactWarning,
   compactWritten,
   LIST_TEXT_LIMIT,
   MAX_READ_RESULT_CHARS,
@@ -181,7 +178,7 @@ const passThrough = (path: ProcedurePath): Presenter => {
   );
 };
 
-/** What a cell's value is based on, as a model reads it: everything the app's popover shows. */
+/** What a value written is based on, as a model reads it: everything the app's popover shows. */
 const presentProvenance = ({ actor, evidence, model, reasoning, sources }: Provenance) => {
   const told: JsonObject = {};
   if (actor) {
@@ -208,19 +205,6 @@ const presentProvenance = ({ actor, evidence, model, reasoning, sources }: Prove
   return told;
 };
 
-/** What each shown cell's value came from (AI fields), by attribute slug. */
-const provenanceOf = (attributes: readonly Attribute[], record: RecordRow): JsonObject => {
-  const described: JsonObject = {};
-  for (const attribute of attributes) {
-    const provenance = record.cells[attribute.id]?.provenance;
-    const told = provenance ? presentProvenance(provenance) : {};
-    if (Object.keys(told).length > 0) {
-      described[attribute.slug] = told;
-    }
-  }
-  return described;
-};
-
 /**
  * Records a write saved, for a model. One record comes back whole (`compactWritten`); several as
  * `{ id, label, url }` each, at most `MAX_WRITE_ENTRIES` of them with a count of the rest.
@@ -228,7 +212,6 @@ const provenanceOf = (attributes: readonly Attribute[], record: RecordRow): Json
 const writtenRecords = (
   index: ObjectIndex,
   records: readonly WrittenRecord[],
-  warning: WriteWarning | undefined,
   view: PresentView,
 ): JsonObject => {
   const [only] = records;
@@ -236,7 +219,6 @@ const writtenRecords = (
     return {
       object: index.object.slug,
       record: compactWritten(index, only, { canRead: view.readsRecords, links: view }),
-      ...compactWarning(index, warning),
     };
   }
   const listed = records.slice(0, MAX_WRITE_ENTRIES);
@@ -252,7 +234,6 @@ const writtenRecords = (
           }
         : { id: record.id },
     ),
-    ...compactWarning(index, warning),
   };
   if (view.readsRecords && records.some((record) => !record.readBack)) {
     presented.note = NOT_READ_BACK_NOTE;
@@ -265,22 +246,19 @@ const writtenRecords = (
 
 /**
  * A change as a model reads it, each value cut to a list's length and named in `truncated` if
- * cut. A record's first values (a created event's) are their `after` alone. An edit's (updated
- * and enriched events, as the record's timeline shows them): before → after; a value a later edit
- * replaced before this write was recorded (the record never showed it) as its `after` alone,
- * marked `superseded`; a value the field already held as its `after` alone, marked `setAgain`.
+ * cut. A record's first values (a created entry's) are their `after` alone. An update's: before →
+ * after, or a value the field already held (logged for its provenance) as its `after` alone,
+ * marked `setAgain`; with what the value is based on (`provenance`), when the writer gave it.
  */
-const presentChange = (kind: RecordEventKind, change: RecordChange): JsonObject => {
+const presentChange = (kind: ActivityKind, change: RecordChange): JsonObject => {
   const after = shortenedValue(change.after, LIST_TEXT_LIMIT);
   const presented: JsonObject = { after: after.value };
   const truncated: JsonObject = {};
   if (after.cutFrom !== null) {
     truncated.after = after.cutFrom;
   }
-  if (kind === "updated" || kind === "enriched") {
-    if (change.superseded === true) {
-      presented.superseded = true;
-    } else if (JSON.stringify(change.before) === JSON.stringify(change.after)) {
+  if (kind === "record_updated") {
+    if (JSON.stringify(change.before) === JSON.stringify(change.after)) {
       presented.setAgain = true;
     } else {
       const before = shortenedValue(change.before, LIST_TEXT_LIMIT);
@@ -289,6 +267,10 @@ const presentChange = (kind: RecordEventKind, change: RecordChange): JsonObject 
         truncated.before = before.cutFrom;
       }
     }
+  }
+  const provenance = change.provenance ? presentProvenance(change.provenance) : {};
+  if (Object.keys(provenance).length > 0) {
+    presented.provenance = provenance;
   }
   if (Object.keys(truncated).length > 0) {
     presented.truncated = truncated;
@@ -536,7 +518,7 @@ const presentRecord = async (
     index,
     result: { record, referenceLabels },
   } = await answerWithIndex(call(appRouter.records.get, input, { context }), view, input.object);
-  // The attributes asked for, or every visible one: values and provenance alike.
+  // The attributes asked for, or every visible one.
   const shown =
     listedAttributes(index, input.attributeIds) ??
     index.attributes.filter((attribute) => !attribute.isHidden);
@@ -546,10 +528,6 @@ const presentRecord = async (
     referenceLabels,
     textLimit: null,
   });
-  const provenance = provenanceOf(shown, record);
-  if (Object.keys(provenance).length > 0) {
-    presented.provenance = provenance;
-  }
   return { object: index.object.slug, record: presented };
 };
 
@@ -624,19 +602,17 @@ const writeRecords = async <TResult>(
 const presentWrite = async (
   object: string,
   { context, view }: PresenterCall,
-  write: (
-    context: ORPCContext,
-  ) => Promise<{ records: readonly WrittenRecord[]; warning?: WriteWarning }>,
+  write: (context: ORPCContext) => Promise<{ records: readonly WrittenRecord[] }>,
 ) => {
   const {
     index,
-    result: { records, warning },
+    result: { records },
   } = await answerWithIndex(
     writeRecords({ object, organizationId: view.organizationId }, () => write(context)),
     view,
     object,
   );
-  return writtenRecords(index, records, warning, view);
+  return writtenRecords(index, records, view);
 };
 
 const presentCreated = async (
@@ -652,8 +628,8 @@ const presentUpdated = async (
   presenterCall: PresenterCall,
 ): Promise<JsonValue> =>
   await presentWrite(input.object, presenterCall, async (context) => {
-    const { record, warning } = await call(appRouter.records.update, input, { context });
-    return { records: [record], warning };
+    const { record } = await call(appRouter.records.update, input, { context });
+    return { records: [record] };
   });
 
 const presentUpdatedMany = async (

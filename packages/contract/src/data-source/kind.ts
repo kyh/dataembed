@@ -5,8 +5,8 @@ import type { IconName } from "../icon";
 export interface DataSourceCapabilities {
   /**
    * dataembed owns the source's tables: objects and fields become tables and columns (DDL in a
-   * schema of our own database). Otherwise its tables are imported, fields added in dataembed live
-   * in the overlay, and no DDL ever runs against it.
+   * schema of our own database). Otherwise its tables are imported, their fields are its columns,
+   * and no DDL ever runs against it.
    */
   ddl: boolean;
 }

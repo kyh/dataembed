@@ -9,7 +9,6 @@ import "../../testing/test-env";
 
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
-import { once } from "node:events";
 import { after, before, describe, test } from "node:test";
 
 import type { SortDirection } from "@repo/contract/crm/filter-schema";
@@ -37,7 +36,6 @@ import type { ExternalConnection } from "./pool-cache";
 import { closeExternalPools, evictExternalPool, getExternalPool } from "./pool-cache";
 import { runTransaction } from "./transaction";
 import { postgresTypeMap } from "./type-map";
-import type { Committed, InsertedRow, RecordIntent } from "./writer";
 
 const schema = `ds_it_${randomBytes(4).toString("hex")}`;
 const S = `"${schema}"`;
@@ -75,15 +73,6 @@ const sourceFor = (overrides: Partial<ExternalConnection> = {}, allowPrivateHost
   };
 };
 
-/** Records nothing: the writes of these tests book no intent. */
-const noIntent = () => Promise.resolve(null);
-
-/** What a write wrote, once it committed. */
-const written = async <T>(write: Promise<Committed<T, null>>) => {
-  const committed = await write;
-  return committed.written;
-};
-
 /** One row updated through `updateMany`: the row after. */
 const updateOne = async (
   target: SourceHandle,
@@ -93,7 +82,7 @@ const updateOne = async (
 ) => {
   const {
     rows: [row],
-  } = await written(target.writer.updateMany(object, [{ recordId, values }], noIntent));
+  } = await target.writer.updateMany(object, [{ recordId, values }]);
   assert.ok(row, "the updated row");
   return row;
 };
@@ -103,18 +92,15 @@ const insertOne = async (
   target: SourceHandle,
   object: ObjectBinding,
   values: Record<string, JsonValue>,
-  record: RecordIntent<InsertedRow[], unknown> = noIntent,
 ) => {
-  const {
-    written: [inserted],
-  } = await target.writer.insert(object, [values], record);
+  const [inserted] = await target.writer.insert(object, [values]);
   assert.ok(inserted, "the inserted row");
   return inserted;
 };
 
 const condition = (
   column: string,
-  operator: Extract<SourceCondition, { kind: "column" }>["operator"],
+  operator: SourceCondition["operator"],
   value: string | string[] = "",
 ): SourceCondition => ({ column, kind: "column", operator, value });
 
@@ -131,28 +117,6 @@ const idName = (table: string): ObjectBinding => ({
   schema,
   table,
 });
-
-/** A gate a write's hook waits at until `open`, and whether the hook got there. */
-const hookGate = () => {
-  const reached = new AbortController();
-  const opened = new AbortController();
-  return {
-    open: () => {
-      opened.abort();
-    },
-    pass: async () => {
-      reached.abort();
-      if (!opened.signal.aborted) {
-        await once(opened.signal, "abort");
-      }
-    },
-    reached: async () => {
-      if (!reached.signal.aborted) {
-        await once(reached.signal, "abort");
-      }
-    },
-  };
-};
 
 const FIXTURE = `
 CREATE TYPE ${S}.stage AS ENUM ('lead', 'qualified', 'won', 'lost');
@@ -595,7 +559,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
     test("normalizes values", async () => {
       const page = await source.reader.list({
         cursor: null,
-        filter: { conditions: [{ kind: "records", negate: false, recordIds: ["4"] }], join: "and" },
+        filter: { conditions: [condition("id", "eq", "4")], join: "and" },
         limit: 1,
         now: NOW,
         object: bindingOf("deals"),
@@ -677,7 +641,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
 
   describe("writes", () => {
     test("insert returns the normalized row, with defaults and generated columns", async () => {
-      const { fresh, row } = await insertOne(source, bindingOf("deals"), {
+      const row = await insertOne(source, bindingOf("deals"), {
         amount: "12345678901234567.25",
         closed_at: "2024-05-01T09:30:00+02:00",
         due: "2024-05-01",
@@ -688,7 +652,6 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         title: "Inserted",
       });
       assert.ok(row.id);
-      assert.equal(fresh, true, "a base table's INSERT makes a new row");
       assert.equal(row.values.title, "Inserted");
       assert.equal(row.values.stage, "lead");
       assert.equal(row.values.amount, "12345678901234567.25");
@@ -709,33 +672,25 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
     test("insert writes several rows in one transaction, in order, or none of them", async () => {
       const deals = bindingOf("deals");
       const initial = await dealCount();
-      const rows = await written(
-        source.writer.insert(deals, [{ title: "Batch one" }, { title: "Batch two" }], noIntent),
-      );
+      const rows = await source.writer.insert(deals, [
+        { title: "Batch one" },
+        { title: "Batch two" },
+      ]);
       assert.deepEqual(
-        rows.map(({ fresh, row }) => [fresh, row.values.title]),
-        [
-          [true, "Batch one"],
-          [true, "Batch two"],
-        ],
+        rows.map((row) => row.values.title),
+        ["Batch one", "Batch two"],
       );
       assert.equal(await dealCount(), initial + 2);
       // The second row breaks a constraint: the first is rolled back with it.
       await assert.rejects(
-        written(source.writer.insert(deals, [{ title: "Rolled back" }, { title: null }], noIntent)),
+        source.writer.insert(deals, [{ title: "Rolled back" }, { title: null }]),
         hasCode("constraint"),
       );
       await assert.rejects(
-        written(
-          source.writer.insert(
-            deals,
-            [
-              { id: 900_001, title: "Twin" },
-              { id: 900_001, title: "Twin" },
-            ],
-            noIntent,
-          ),
-        ),
+        source.writer.insert(deals, [
+          { id: 900_001, title: "Twin" },
+          { id: 900_001, title: "Twin" },
+        ]),
         (error: Error) =>
           hasCode("conflict")(error) && error.message === "Two of the records name id 900001.",
       );
@@ -768,13 +723,10 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         ["body"],
       );
       assert.deepEqual(rows.map((row) => row.id).toSorted(), ['["1","1"]', '["2","3"]']);
-      assert.deepEqual(
-        await written(source.writer.delete(notes, ['["2","3"]', '["99","1"]'], noIntent)),
-        {
-          count: 1,
-          recordIds: ['["2","3"]'],
-        },
-      );
+      assert.deepEqual(await source.writer.delete(notes, ['["2","3"]', '["99","1"]']), {
+        count: 1,
+        recordIds: ['["2","3"]'],
+      });
     });
 
     test("constraint violations are typed and name the culprit", async () => {
@@ -814,17 +766,14 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
 
     test("delete removes by id", async () => {
       const deals = bindingOf("deals");
-      const { row: created } = await insertOne(source, deals, { title: "to delete" });
+      const created = await insertOne(source, deals, { title: "to delete" });
       assert.ok(created.id);
-      assert.deepEqual(
-        await written(source.writer.delete(deals, [`0${created.id}`, "999999"], noIntent)),
-        {
-          count: 1,
-          recordIds: [created.id],
-        },
-      );
+      assert.deepEqual(await source.writer.delete(deals, [`0${created.id}`, "999999"]), {
+        count: 1,
+        recordIds: [created.id],
+      });
       assert.deepEqual(await source.reader.getMany(deals, [created.id], ["title"]), []);
-      assert.deepEqual(await written(source.writer.delete(deals, [], noIntent)), {
+      assert.deepEqual(await source.writer.delete(deals, []), {
         count: 0,
         recordIds: [],
       });
@@ -848,7 +797,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         schema,
         table: "active",
       };
-      assert.deepEqual(await written(source.writer.delete(active, ["2", "99"], noIntent)), {
+      assert.deepEqual(await source.writer.delete(active, ["2", "99"]), {
         count: 1,
         recordIds: ["2"],
       });
@@ -872,17 +821,11 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         `SELECT title, amount::text AS amount FROM ${S}.deals WHERE id = 4`,
       );
       const amount = stored?.amount === null ? null : Number(stored?.amount);
-      const { before: rowsBefore, rows } = await written(
-        source.writer.updateMany(
-          deals,
-          [
-            { recordId: "4", values: { title: "Four" } },
-            { recordId: "4", values: { amount: 44 } },
-            { recordId: "3", values: {} },
-          ],
-          noIntent,
-        ),
-      );
+      const { before: rowsBefore, rows } = await source.writer.updateMany(deals, [
+        { recordId: "4", values: { title: "Four" } },
+        { recordId: "4", values: { amount: 44 } },
+        { recordId: "3", values: {} },
+      ]);
       assert.deepEqual(
         rows.map((row) => [row.id, row.values.title, row.values.amount]),
         [
@@ -900,16 +843,10 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         "before holds every updated row, in key order",
       );
       await assert.rejects(
-        written(
-          source.writer.updateMany(
-            deals,
-            [
-              { recordId: "4", values: { title: "Rolled back" } },
-              { recordId: "100000", values: {} },
-            ],
-            noIntent,
-          ),
-        ),
+        source.writer.updateMany(deals, [
+          { recordId: "4", values: { title: "Rolled back" } },
+          { recordId: "100000", values: {} },
+        ]),
         hasCode("not_found"),
         "an update with no values still needs its row",
       );
@@ -932,12 +869,9 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         table: "reversed",
       };
       const keys = Array.from({ length: 12 }, (_, index) => String(index + 1));
-      const { before: lockedRows } = await written(
-        source.writer.updateMany(
-          reversed,
-          keys.toReversed().map((recordId) => ({ recordId, values: { n: 1 } })),
-          noIntent,
-        ),
+      const { before: lockedRows } = await source.writer.updateMany(
+        reversed,
+        keys.toReversed().map((recordId) => ({ recordId, values: { n: 1 } })),
       );
       assert.deepEqual([...lockedRows.keys()], keys, "rows are read (and locked) in key order");
       const deals = bindingOf("deals");
@@ -948,7 +882,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         .map((recordId) => ({ recordId, values: { probability: 0.2 } }));
       const outcomes = await Promise.allSettled(
         Array.from({ length: 6 }, (_, index) =>
-          written(source.writer.updateMany(deals, index % 2 === 0 ? forward : backward, noIntent)),
+          source.writer.updateMany(deals, index % 2 === 0 ? forward : backward),
         ),
       );
       assert.deepEqual(
@@ -977,16 +911,10 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         schema,
         table: "tags_distinct",
       };
-      const { before: viewBefore, rows } = await written(
-        source.writer.updateMany(
-          view,
-          [
-            { recordId: "2", values: { name: "green" } },
-            { recordId: "1", values: { name: "pink" } },
-          ],
-          noIntent,
-        ),
-      );
+      const { before: viewBefore, rows } = await source.writer.updateMany(view, [
+        { recordId: "2", values: { name: "green" } },
+        { recordId: "1", values: { name: "pink" } },
+      ]);
       assert.equal(viewBefore.get("2")?.values.name, "blue");
       assert.equal(viewBefore.get("1")?.values.name, "red");
       assert.deepEqual(
@@ -1021,14 +949,11 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
           `INSERT INTO ${S}.heap SELECT i, 'Row ' || i FROM generate_series(400, 1, -1) AS i`,
         );
         const outcomes = await Promise.allSettled([
-          written(
-            source.writer.updateMany(
-              heap,
-              ids.map((recordId) => ({ recordId, values: { name: `Round ${round}` } })),
-              noIntent,
-            ),
+          source.writer.updateMany(
+            heap,
+            ids.map((recordId) => ({ recordId, values: { name: `Round ${round}` } })),
           ),
-          written(source.writer.delete(heap, ids, noIntent)),
+          source.writer.delete(heap, ids),
         ]);
         for (const outcome of outcomes) {
           if (outcome.status === "rejected") {
@@ -1057,89 +982,10 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         schema,
         table: "dupes",
       };
-      await assert.rejects(
-        written(source.writer.delete(dupes, ["dup"], noIntent)),
-        hasCode("validation"),
-      );
-      await assert.rejects(
-        written(source.writer.delete(dupes, ["dup", "one"], noIntent)),
-        hasCode("validation"),
-      );
+      await assert.rejects(source.writer.delete(dupes, ["dup"]), hasCode("validation"));
+      await assert.rejects(source.writer.delete(dupes, ["dup", "one"]), hasCode("validation"));
       const [left] = await admin.unsafe(`SELECT count(*)::int AS n FROM ${S}.dupes`);
       assert.equal(left?.n, 3);
-    });
-
-    test("the intent is recorded under the write's row locks, before COMMIT; a failure rolls the write back", async () => {
-      await admin.unsafe(
-        `CREATE TABLE ${S}.hooked (id int PRIMARY KEY, name text NOT NULL);
-         INSERT INTO ${S}.hooked VALUES (1, 'one'), (2, 'two');`,
-      );
-      const hooked: ObjectBinding = {
-        columns: [
-          bindColumn({ isArray: false, name: "id", sourceType: "int4" }),
-          bindColumn({ isArray: false, name: "name", sourceType: "text" }),
-        ],
-        primaryKey: ["id"],
-        schema,
-        table: "hooked",
-      };
-      /** What another session sees of row `id`: its committed name, and whether it is locked. */
-      const seen = async (id: number) => {
-        const [row] = await admin.unsafe(`SELECT name FROM ${S}.hooked WHERE id = $1`, [id]);
-        const locked = await admin
-          .begin(async (tx) => {
-            await tx.unsafe("SET LOCAL lock_timeout = '50ms'");
-            await tx.unsafe(`SELECT 1 FROM ${S}.hooked WHERE id = $1 FOR NO KEY UPDATE`, [id]);
-            return false;
-          })
-          .catch(() => true);
-        return { locked, name: row ? String(row.name) : null };
-      };
-      const views: Awaited<ReturnType<typeof seen>>[] = [];
-      /** Looks at row `id` from another session, and records what the write wrote as its intent. */
-      const looking =
-        (id: number) =>
-        async <T>(write: T) => {
-          views.push(await seen(id));
-          return write;
-        };
-      const updated = await source.writer.updateMany(
-        hooked,
-        [{ recordId: "1", values: { name: "uno" } }],
-        looking(1),
-      );
-      // What the hook returned is the write's `recorded`, next to what it wrote.
-      assert.equal(updated.recorded, updated.written);
-      assert.deepEqual(
-        updated.written.rows.map((row) => row.values.name),
-        ["uno"],
-      );
-      await insertOne(source, hooked, { id: 3, name: "three" }, looking(3));
-      const deleted = await source.writer.delete(hooked, ["2"], looking(2));
-      assert.deepEqual(deleted.recorded, { count: 1, recordIds: ["2"] });
-      assert.deepEqual(views, [
-        { locked: true, name: "one" },
-        { locked: false, name: null },
-        { locked: true, name: "two" },
-      ]);
-      // A failure rolls the write back and comes back as it was thrown.
-      const refusal = new Error("no seq for you");
-      const refuse = () => Promise.reject(refusal);
-      const isRefusal = (error: Error) => error === refusal;
-      await assert.rejects(
-        source.writer.updateMany(hooked, [{ recordId: "1", values: { name: "never" } }], refuse),
-        isRefusal,
-      );
-      await assert.rejects(insertOne(source, hooked, { id: 4, name: "never" }, refuse), isRefusal);
-      await assert.rejects(source.writer.delete(hooked, ["3"], refuse), isRefusal);
-      const rows = await admin.unsafe(`SELECT id, name FROM ${S}.hooked ORDER BY id`);
-      assert.deepEqual(
-        rows.map((row) => [row.id, row.name]),
-        [
-          [1, "uno"],
-          [3, "three"],
-        ],
-      );
     });
 
     test("an insert whose row comes back without a usable id rolls back", async () => {
@@ -1171,91 +1017,12 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         hasCode("validation"),
       );
       const kept = await insertOne(source, keyed, { id: "é".repeat(1024), name: "just fits" });
-      assert.equal(kept.row.id, "é".repeat(1024));
-      assert.equal(kept.fresh, true, "an id no row had came back unchanged");
+      assert.equal(kept.id, "é".repeat(1024));
       const rows = await admin.unsafe(`SELECT name FROM ${S}.keyed_base ORDER BY name`);
       assert.deepEqual(
         rows.map((row) => row.name),
         ["just fits"],
       );
-    });
-
-    test("an insert under a deferred key takes its place after a delete of that key in flight", async () => {
-      // The unique check of a DEFERRABLE INITIALLY DEFERRED key runs at COMMIT, so the INSERT
-      // alone wouldn't wait for the DELETE: the object's key does (the delete holds it
-      // exclusively once its rows are locked; the insert, naming an id, asks for it exclusively
-      // in its first statement), and the deferred check before its intent is recorded backs it
-      // up. Its intent is recorded once the delete committed.
-      await admin.unsafe(
-        `CREATE TABLE ${S}.deferred (id int PRIMARY KEY DEFERRABLE INITIALLY DEFERRED, name text NOT NULL);
-         INSERT INTO ${S}.deferred VALUES (5, 'old');`,
-      );
-      const deferred = idName("deferred");
-      const order: string[] = [];
-      const held = hookGate();
-      const insertHook = new AbortController();
-      const deleting = written(
-        source.writer.delete(deferred, ["5"], async () => {
-          await held.pass();
-          order.push("delete");
-          return null;
-        }),
-      );
-      await held.reached();
-      const inserting = insertOne(source, deferred, { id: 5, name: "new" }, () => {
-        insertHook.abort();
-        order.push("insert");
-        return Promise.resolve(null);
-      });
-      // The insert waits for the delete (on the object's key), or its hook runs first.
-      await Promise.race([lockWait("%pg_advisory_xact_lock((%"), once(insertHook.signal, "abort")]);
-      held.open();
-      assert.deepEqual(await deleting, { count: 1, recordIds: ["5"] });
-      const inserted = await inserting;
-      assert.equal(inserted.row.id, "5");
-      assert.deepEqual(order, ["delete", "insert"], "in the order the database applied them");
-      const rows = await admin.unsafe(`SELECT name FROM ${S}.deferred`);
-      assert.deepEqual(
-        rows.map((row) => row.name),
-        ["new"],
-      );
-    });
-
-    test("a prove on a read-only source waits for a delete of its records in flight", async () => {
-      // Another source writes the same table: its delete holds the object's key exclusively until
-      // its intent is recorded, so the prove (shared key, read-only too) waits, then finds no row.
-      await admin.unsafe(
-        `CREATE TABLE ${S}.proved (id int PRIMARY KEY, name text NOT NULL);
-         INSERT INTO ${S}.proved VALUES (1, 'one'), (2, 'two');`,
-      );
-      const proved = idName("proved");
-      const readOnly = sourceFor({ accessMode: "read_only" });
-      const held = hookGate();
-      const deleting = written(
-        source.writer.delete(proved, ["1"], async () => {
-          await held.pass();
-          return null;
-        }),
-      );
-      await held.reached();
-      let proofs = 0;
-      const proving = readOnly.writer.proveRecords(proved, ["1", "2"], () => {
-        proofs += 1;
-        return Promise.resolve();
-      });
-      try {
-        await lockWait("%pg_advisory_xact_lock_shared((%");
-      } finally {
-        held.open();
-      }
-      assert.deepEqual(await deleting, { count: 1, recordIds: ["1"] });
-      const matched = await proving;
-      assert.deepEqual(
-        matched.map(({ requested }) => requested),
-        ["2"],
-      );
-      assert.equal(proofs, 1);
-      await readOnly.close();
     });
 
     test("updateMany reads before a row deleted and created again while it waited for the lock", async () => {
@@ -1271,16 +1038,10 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         await holder.unsafe("BEGIN");
         await holder.unsafe(`DELETE FROM ${S}.reborn WHERE id = 5`);
         await holder.unsafe(`INSERT INTO ${S}.reborn VALUES (5, 're-created')`);
-        const updating = written(
-          source.writer.updateMany(
-            reborn,
-            [
-              { recordId: "6", values: { name: "six, updated" } },
-              { recordId: "5", values: { name: "updated" } },
-            ],
-            noIntent,
-          ),
-        );
+        const updating = source.writer.updateMany(reborn, [
+          { recordId: "6", values: { name: "six, updated" } },
+          { recordId: "5", values: { name: "updated" } },
+        ]);
         await lockWait(`%${schema}%reborn%FOR NO KEY UPDATE%`);
         await holder.unsafe("COMMIT");
         const { before: rowsBefore, rows } = await updating;
@@ -1319,15 +1080,12 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       try {
         await holder.unsafe("BEGIN");
         await holder.unsafe(`SELECT 1 FROM ${S}.queued WHERE id = 1 FOR UPDATE`);
-        const updating = written(
-          source.writer.updateMany(
-            queued,
-            ids.map((recordId) => ({ recordId, values: { name: "updated" } })),
-            noIntent,
-          ),
+        const updating = source.writer.updateMany(
+          queued,
+          ids.map((recordId) => ({ recordId, values: { name: "updated" } })),
         );
         await lockWait(`%${schema}%queued%FOR NO KEY UPDATE%`);
-        const deleting = written(source.writer.delete(queued, ids, noIntent));
+        const deleting = source.writer.delete(queued, ids);
         await lockWait(`%${schema}%queued%ORDER BY%FOR UPDATE`);
         const released = Date.now();
         await holder.unsafe("COMMIT");
@@ -1360,17 +1118,11 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       assert.equal(page.rows.length, 1);
       await assert.rejects(insertOne(readOnly, deals, { title: "x" }), hasCode("read_only"));
       await assert.rejects(updateOne(readOnly, deals, "1", { title: "x" }), hasCode("read_only"));
-      await assert.rejects(
-        written(readOnly.writer.delete(deals, ["1"], noIntent)),
-        hasCode("read_only"),
-      );
+      await assert.rejects(readOnly.writer.delete(deals, ["1"]), hasCode("read_only"));
       const sql = await getExternalPool(connection(), { allowPrivateHosts: true });
       await assert.rejects(
-        runTransaction(
-          { side: { kind: "app" }, sql, user: "test" },
-          { accessMode: "read_only", statementTimeoutMs: 5000 },
-          {},
-          (scope) => scope.execute({ params: [], text: `DELETE FROM ${S}.deals WHERE id = 1` }),
+        runTransaction(sql, { accessMode: "read_only", statementTimeoutMs: 5000 }, {}, (scope) =>
+          scope.execute({ params: [], text: `DELETE FROM ${S}.deals WHERE id = 1` }),
         ),
         hasCode("read_only"),
       );

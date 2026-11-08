@@ -446,7 +446,7 @@ const resolveViewRow = async (workspace: WorkspaceContext, ref: ViewRefInput) =>
 
 /**
  * Locks the object's shared views inside `tx`, so two changes at once can't take away its last
- * one. Parents come first, as in bookkeeping:
+ * one. Parents come first:
  * - The workspace's row, `FOR KEY SHARE`: deleting the workspace waits here, before its cascade
  *   holds a child, or a privacy change could hold the object while its owner's foreign key waits
  *   for a member that cascade took on its way to the object. Only that delete conflicts:
@@ -454,7 +454,7 @@ const resolveViewRow = async (workspace: WorkspaceContext, ref: ViewRefInput) =>
  * - The object's row, as in `deleteObject`, which orders these writers: a privacy change rewrites
  *   which views are shared, so a list read before it commits and one read after name different
  *   rows, and no order of rows holds between them. `FOR NO KEY UPDATE`: what only references the
- *   object (a new view, a record's bookkeeping) is still written meanwhile.
+ *   object (a new view, a record's activity) is still written meanwhile.
  *
  * Always first in `tx`, and before any single view's row (`lockViewRow`) or a statement over
  * several (`reorderViews`): a transaction that held a row while it took these would deadlock

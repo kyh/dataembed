@@ -96,7 +96,6 @@ const CODE_BY_DATA_SOURCE_ERROR: Record<DataSourceErrorCode, ClientErrorCode> = 
   connection: "BAD_GATEWAY",
   constraint: "BAD_REQUEST",
   not_found: "NOT_FOUND",
-  outcome_unknown: "BAD_GATEWAY",
   permission: "FORBIDDEN",
   query: "BAD_GATEWAY",
   read_only: "FORBIDDEN",

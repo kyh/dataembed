@@ -3,7 +3,7 @@
  * the data-source layer: `bindingOf` turns an object's column attributes into the
  * `ObjectBinding` a source reader and writer check every identifier against.
  */
-import { isColumnAttribute } from "@repo/contract/crm/attribute-schema";
+import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import { isUuid } from "@repo/contract/crm/ref-schema";
 import { listSome } from "@repo/contract/text";
 import { nameKey } from "@repo/contract/workspace/display-name";
@@ -15,9 +15,6 @@ import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { badRequest, notFound } from "./errors";
 import { typeMapOf } from "./sources";
-
-/** An attribute stored in a real column that still exists in the source table. */
-export type ColumnAttributeRow = AttributeRow & { columnName: string; sourceType: string };
 
 /** An object by id or slug (slugs are lowercase: any case finds one), in this workspace. */
 const findObjectRow = async (executor: DbExecutor, organizationId: string, ref: string) => {
@@ -267,7 +264,7 @@ export const bindingOf = (
   const { bindColumn } = typeMapOf(source);
   return {
     columns: attributes
-      .filter(isColumnAttribute)
+      .filter(hasLiveColumn)
       .map((row) =>
         bindColumn({ isArray: row.isArray, name: row.columnName, sourceType: row.sourceType }),
       ),

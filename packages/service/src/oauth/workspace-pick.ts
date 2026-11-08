@@ -28,7 +28,7 @@ import { strongestRole } from "../workspace/workspace-context";
 /** The authorization request's parameter naming the workspace the grant is for, by slug. */
 export const WORKSPACE_PARAM = "workspace";
 
-/** The provider's signing parameters: the signature, its expiry and its own bookkeeping. */
+/** The provider's signing parameters: the signature, its expiry and better-auth's own (`ba_*`). */
 const SIGNING_PARAMS = new Set(["sig", "exp", "ba_iat", "ba_pl", "ba_param"]);
 
 /** The workspace an authorization query names (`WORKSPACE_PARAM`), if any. */

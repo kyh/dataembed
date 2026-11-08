@@ -184,7 +184,6 @@ const stage: Attribute = {
   slug: "stage",
   sortable: true,
   sourceType: "text",
-  storage: "column",
   type: "text",
   writable: { create: true, update: true },
 };
@@ -767,7 +766,7 @@ describe("a mutation's effects", () => {
     assert.equal(grid.fetches(), 1, "the record that went leaves the grid");
   });
 
-  test("a failure is a toast, unless the caller shows it; a write's warning is a note", async () => {
+  test("a failure is a toast, unless the caller shows it", async () => {
     const queryClient = createQueryClient();
     const before = toast.getHistory().length;
     const refused = refusal(new ORPCError("BAD_REQUEST", { message: "Names can't be empty." }));
@@ -784,25 +783,7 @@ describe("a mutation's effects", () => {
         { name: "x", object: deals.id },
       ),
     );
-    await run(
-      queryClient,
-      orpc.records.create.mutationOptions({
-        mutationFn: answer({
-          records: [],
-          warning: {
-            attributeIds: [],
-            code: "RECORDING_DELAYED" as const,
-            message: "Saved; its activity is still being recorded.",
-            recordIds: [],
-          },
-        }),
-      }),
-      { object: "companies", records: [{ values: {} }] },
-    );
-    assert.deepEqual(toastsSince(before), [
-      { title: "Names can't be empty.", type: "error" },
-      { title: "Saved; its activity is still being recorded.", type: "info" },
-    ]);
+    assert.deepEqual(toastsSince(before), [{ title: "Names can't be empty.", type: "error" }]);
   });
 
   test("a refusal of the viewer's standing re-reads the team; another failure doesn't", async () => {
@@ -820,19 +801,6 @@ describe("a mutation's effects", () => {
     assert.deepEqual([members.fetches(), summary.fetches()], [0, 0]);
     await assert.rejects(changeRole(new ORPCError("FORBIDDEN")));
     assert.deepEqual([members.fetches(), summary.fetches()], [1, 1]);
-  });
-
-  test("a record write whose outcome is unknown refreshes what it may have changed", async () => {
-    const queryClient = createQueryClient();
-    const record = await showRead(queryClient, orpc.records.get.queryKey({ input: recordInput }));
-    const lost = new ORPCError("OUTCOME_UNKNOWN", { data: { recordIds: ["7"] } });
-    await assert.rejects(
-      run(queryClient, orpc.records.update.mutationOptions({ mutationFn: refusal(lost) }), {
-        ...recordInput,
-        values: { name: "Acme" },
-      }),
-    );
-    assert.equal(record.fetches(), 1);
   });
 
   test("a write resolves once the server answered, while its reads are still being read again", async () => {

@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 
 import { attributeRef, attributeRefFields } from "./attribute-ref";
 import type { FilterVariant } from "./attribute-schema";
-import { isFilterableAttribute } from "./attribute-schema";
+import { hasLiveColumn } from "./attribute-schema";
 import type { ViewAttribute, ViewConfig, ViewTypeSpec } from "./view-schema";
 import {
   createViewInput,
@@ -26,14 +26,11 @@ const PRIORITY = "00000000-0000-4000-8000-000000000007";
 const META = "00000000-0000-4000-8000-000000000008";
 
 const column = (id: string, type: string, extra: Partial<ViewAttribute> = {}): ViewAttribute => ({
-  columnName: id,
   config: {},
   drift: "ok",
   id,
   label: id,
   slug: id,
-  sourceType: "text",
-  storage: "column",
   type,
   ...extra,
 });
@@ -49,7 +46,7 @@ const attributes: ViewAttribute[] = [
     },
   }),
   column(SCORE, "number"),
-  { ...column(NOTE, "ai-enrich/ai"), columnName: null, sourceType: null, storage: "overlay" },
+  column(NOTE, "acme/note"),
   column(DRIFTED, "text", { drift: "missing" }),
   column(PRIORITY, "select"),
   column(META, "json"),
@@ -131,7 +128,7 @@ describe("sanitizeViewConfig", () => {
             { attributeId: STAGE, operator: "eq", value: "lost" },
             // A column the source table no longer has.
             { attributeId: DRIFTED, operator: "iLike", value: "x" },
-            // Overlay attributes filter (in our database).
+            // A plugin type filters as its variant.
             { attributeId: NOTE, operator: "iLike", value: "x" },
           ],
           join: "and",
@@ -160,7 +157,6 @@ describe("sanitizeViewConfig", () => {
     const { sorts } = sanitize(
       config({
         sorts: [
-          { attributeId: NOTE, direction: "asc" },
           { attributeId: DRIFTED, direction: "asc" },
           { attributeId: META, direction: "asc" },
           { attributeId: SCORE, direction: "desc" },
@@ -265,10 +261,10 @@ describe("isOlderTurn", () => {
   });
 });
 
-describe("isFilterableAttribute", () => {
-  it("takes overlay attributes and live columns, not a column gone from its table", () => {
+describe("hasLiveColumn", () => {
+  it("takes live columns, not a column gone from its table", () => {
     assert.deepEqual(
-      attributes.filter(isFilterableAttribute).map((attribute) => attribute.id),
+      attributes.filter(hasLiveColumn).map((attribute) => attribute.id),
       [NAME, STAGE, SCORE, NOTE, PRIORITY, META],
     );
   });

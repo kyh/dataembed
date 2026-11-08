@@ -23,7 +23,7 @@ export const MCP_INSTRUCTIONS = [
   "Lists, activity and write results shorten long values and name each in truncated with its full length. Never write a shortened value back: read the record whole with records_get first, or the rest is lost.",
   "In records_events, an edit's change marked setAgain set a value the field already held.",
   `Dates are calendar days. ${RELATIVE_DATE_HELP}`,
-  "Writes are recorded under this credential's name in each record's activity. Deletes can't be undone: confirm with the user first. A write that comes back with a warning was saved: don't repeat it. A write that fails with OUTCOME_UNKNOWN may have been saved: read the records it names before writing again.",
+  "Writes are recorded under this credential's name in each record's activity. Deletes can't be undone: confirm with the user first. A write that fails saying the change may have been saved: read the records before writing again.",
   "The sidebar and side panel (surface shell), the home page and each object's record page are layouts of sections: layouts_get reads one, layouts_update hides, shows, moves, configures or resets sections for everyone or only your person (audience), and layouts_history / layouts_restore undo a change.",
   "Records come with an absolute url: link them for the user.",
 ].join("\n");

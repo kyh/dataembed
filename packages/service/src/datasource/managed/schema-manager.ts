@@ -12,7 +12,7 @@ import { MANAGED_DDL_TYPES } from "@repo/contract/crm/field-type-schema";
 
 import { validationError } from "../errors";
 import { advisoryKeyOf } from "../postgres/binding";
-import { managedTarget } from "../postgres/pool-cache";
+import { getManagedPool } from "../postgres/pool-cache";
 import type { SqlQuery } from "../postgres/sql";
 import { qualifiedName, quoteIdent } from "../postgres/sql";
 import type { TransactionScope } from "../postgres/transaction";
@@ -178,9 +178,9 @@ const dropColumnStatement = (schema: string, table: string, column: string) =>
  */
 const ddl = <T>(schema: string, work: (scope: TransactionScope) => Promise<T>) =>
   runTransaction(
-    managedTarget(),
+    getManagedPool(),
     { accessMode: "read_write", statementTimeoutMs: DDL_TIMEOUT_MS },
-    { objectKey: { key: advisoryKeyOf(quoteIdent(schema)), mode: "exclusive" } },
+    { objectKey: { key: advisoryKeyOf(quoteIdent(schema)) } },
     work,
   );
 

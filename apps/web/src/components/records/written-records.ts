@@ -23,7 +23,7 @@ export const withWrittenRecords = (
 export const createdRow = (
   record: WrittenRecord,
   values: Readonly<Record<string, JsonValue>>,
-): RecordRow => readBackRow(record) ?? { cells: {}, id: record.id, values: { ...values } };
+): RecordRow => readBackRow(record) ?? { id: record.id, values: { ...values } };
 
 /**
  * Where a create's new rows show: on top of the loaded rows (a row added by hand, where the

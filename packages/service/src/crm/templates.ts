@@ -78,7 +78,7 @@ const checkFieldType = (
     return;
   }
   const definition = types.fieldTypes.get(field.type);
-  if (!definition?.managedColumn || !definition.offered) {
+  if (!definition?.offered) {
     throw fail(
       `the field "${field.slug}" is ${definition?.label ?? field.type}: a template's fields are types people add as columns`,
     );

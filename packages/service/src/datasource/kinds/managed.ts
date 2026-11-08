@@ -31,7 +31,8 @@ const managedShare = createSemaphore(MANAGED_POOL_SIZE, { perKeyMax: MANAGED_SHA
 
 /**
  * Admits a workspace's transactions within its share (see the module comment). Our database
- * unavailable is an outage (`unavailable`); a COMMIT whose outcome is unknown stays so.
+ * unavailable is an outage (`unavailable`); a write whose COMMIT got no answer still says it may
+ * have been saved.
  */
 const shareOf =
   (organizationId: string): Admit =>
@@ -45,11 +46,7 @@ const shareOf =
       if (error === wait.reason) {
         throw timeoutError(error instanceof Error ? error : undefined);
       }
-      if (
-        error instanceof DataSourceError &&
-        error.code !== "outcome_unknown" &&
-        isDatabaseUnavailable(error)
-      ) {
+      if (error instanceof DataSourceError && !error.mayHaveSaved && isDatabaseUnavailable(error)) {
         throw unavailableError(error);
       }
       throw error;

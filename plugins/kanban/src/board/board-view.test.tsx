@@ -162,7 +162,7 @@ const seeded = () => {
   const queryClient = new QueryClient();
   queryClient.setQueryData(
     columnKey("lead"),
-    columnPages([{ cells: {}, id: "acme", values: { "attr-name": "Acme", stage: "lead" } }]),
+    columnPages([{ id: "acme", values: { "attr-name": "Acme", stage: "lead" } }]),
   );
   queryClient.setQueryData(columnKey("proposal"), columnPages([]));
   queryClient.setQueryData(columnKey(null), columnPages([]));

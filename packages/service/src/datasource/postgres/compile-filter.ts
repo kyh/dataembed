@@ -18,8 +18,8 @@
  *   `eq true` / `ne false` is `IS TRUE`; `eq false` / `ne true` is `IS NOT TRUE`.
  * - Number values are validated decimals; integer columns compare against `int8` when the value
  *   is integral (index-friendly), else `numeric`.
- * - Overlay pushdown (`kind: "records"`) compares the key columns natively against the decoded
- *   record ids, capped at `MAX_RECORD_IDS`.
+ * - By-id calls compare the key columns natively against the decoded record ids, capped at
+ *   `MAX_RECORD_IDS`.
  */
 import type { FilterOperator } from "@repo/contract/crm/filter-schema";
 import { parseRelativeDate } from "@repo/contract/crm/filter-schema";
@@ -42,7 +42,7 @@ import { isUuidText } from "./normalize";
 import type { ParamList } from "./sql";
 import { escapeLike, LIKE_ESCAPE, quoteIdent } from "./sql";
 
-/** Most record ids a `records` condition (overlay pushdown) or a by-id call may carry. */
+/** Most record ids a by-id call may carry. */
 export const MAX_RECORD_IDS = 5000;
 /** Most values in one `inArray`/`notInArray` list. */
 const MAX_LIST_VALUES = 1000;
@@ -55,9 +55,7 @@ const INT8_MIN = -(2n ** 63n);
 const INT8_MAX = 2n ** 63n - 1n;
 const INTEGER_CASTS: ReadonlySet<string> = new Set(["int2", "int4", "int8"]);
 
-type ColumnCondition = Extract<SourceCondition, { kind: "column" }>;
-type RecordsCondition = Extract<SourceCondition, { kind: "records" }>;
-type ConditionValue = ColumnCondition["value"];
+type ConditionValue = SourceCondition["value"];
 type ComparisonOperator = "eq" | "gt" | "gte" | "lt" | "lte" | "ne";
 
 const COMPARISON_SQL: Record<Exclude<ComparisonOperator, "ne">, string> = {
@@ -87,8 +85,8 @@ interface FilterContext {
 
 /**
  * A filter context whose parameters are bound lazily, once: the time zone, and the query's
- * moment, which relative dates count from (never the server's clock: one call's list, count and
- * overlay conditions agree on "today", however long it runs).
+ * moment, which relative dates count from (never the server's clock: one call's list and count
+ * agree on "today", however long it runs).
  */
 export const createFilterContext = (
   object: ObjectBinding,
@@ -209,7 +207,7 @@ const likePattern = (operator: FilterOperator, text: string) => {
   return `%${escaped}%`;
 };
 
-const likeCondition = (context: FilterContext, column: PgColumn, condition: ColumnCondition) => {
+const likeCondition = (context: FilterContext, column: PgColumn, condition: SourceCondition) => {
   const text = scalarValue(condition.value, column);
   if (text === null) {
     return null;
@@ -232,7 +230,7 @@ const textComparable = (column: PgColumn) => {
   return { cast: "text", expression: column.kind === "text" ? identifier : `${identifier}::text` };
 };
 
-const textCondition = (context: FilterContext, column: PgColumn, condition: ColumnCondition) => {
+const textCondition = (context: FilterContext, column: PgColumn, condition: SourceCondition) => {
   const { operator } = condition;
   if (
     operator === "iLike" ||
@@ -297,7 +295,7 @@ const checkedNumber = (column: PgColumn, text: string) => {
   return trimmed;
 };
 
-const numberCondition = (context: FilterContext, column: PgColumn, condition: ColumnCondition) => {
+const numberCondition = (context: FilterContext, column: PgColumn, condition: SourceCondition) => {
   const { operator } = condition;
   const identifier = quoteIdent(column.column);
   const bindNumber = (text: string) => context.params.bind(text, numberCast(column, [text]));
@@ -332,7 +330,7 @@ const numberCondition = (context: FilterContext, column: PgColumn, condition: Co
 
 // ─── booleans ───────────────────────────────────────────────────────────────
 
-const booleanCondition = (context: FilterContext, column: PgColumn, condition: ColumnCondition) => {
+const booleanCondition = (context: FilterContext, column: PgColumn, condition: SourceCondition) => {
   const { operator } = condition;
   if (operator !== "eq" && operator !== "ne") {
     throw unsupported(operator, column);
@@ -461,7 +459,7 @@ const relativeCondition = (context: FilterContext, column: PgColumn, text: strin
   return `(${identifier} >= ${dayStart(context, column, firstDay)} AND ${identifier} < ${dayStart(context, column, nextDay)})`;
 };
 
-const dateCondition = (context: FilterContext, column: PgColumn, condition: ColumnCondition) => {
+const dateCondition = (context: FilterContext, column: PgColumn, condition: SourceCondition) => {
   const { operator } = condition;
   if (isComparison(operator)) {
     const text = scalarValue(condition.value, column);
@@ -505,7 +503,7 @@ const TEXT_CHECKS: Partial<Record<ColumnKind, TextCheck>> = {
   uuid: { check: isUuidText, expected: "a UUID" },
 };
 
-const arrayCondition = (context: FilterContext, column: PgColumn, condition: ColumnCondition) => {
+const arrayCondition = (context: FilterContext, column: PgColumn, condition: SourceCondition) => {
   const { operator } = condition;
   if (operator !== "inArray" && operator !== "notInArray") {
     throw unsupported(operator, column);
@@ -527,7 +525,7 @@ const arrayCondition = (context: FilterContext, column: PgColumn, condition: Col
   return operator === "inArray" ? overlap : `(${identifier} IS NULL OR NOT (${overlap}))`;
 };
 
-// ─── records (overlay pushdown, by-id calls) ────────────────────────────────
+// ─── by-id calls ────────────────────────────────────────────────────────────
 
 /** One key column's share of a list of record ids: how it compares, and each id's text for it. */
 interface KeyPart {
@@ -586,17 +584,9 @@ export const recordMembership = (
   return `(${expressions}) IN (SELECT * FROM unnest(${unnest}))`;
 };
 
-const recordsCondition = (context: FilterContext, condition: RecordsCondition) => {
-  if (condition.recordIds.length === 0) {
-    return condition.negate ? "TRUE" : "FALSE";
-  }
-  const membership = recordMembership(context.params, context.object, condition.recordIds);
-  return condition.negate ? `NOT (${membership})` : membership;
-};
-
 // ─── entry points ───────────────────────────────────────────────────────────
 
-const columnCondition = (context: FilterContext, condition: ColumnCondition) => {
+const columnCondition = (context: FilterContext, condition: SourceCondition) => {
   const column = columnOf(context.object, condition.column);
   const { operator } = condition;
   if (operator === "isEmpty" || operator === "isNotEmpty") {
@@ -642,14 +632,9 @@ export const compileFilter = (
     return null;
   }
   const parts = filter.conditions
-    .map((entry) => {
-      if ("conditions" in entry) {
-        return compileFilter(context, entry);
-      }
-      return entry.kind === "records"
-        ? recordsCondition(context, entry)
-        : columnCondition(context, entry);
-    })
+    .map((entry) =>
+      "conditions" in entry ? compileFilter(context, entry) : columnCondition(context, entry),
+    )
     .filter((part) => part !== null);
   if (parts.length <= 1) {
     return parts[0] ?? null;

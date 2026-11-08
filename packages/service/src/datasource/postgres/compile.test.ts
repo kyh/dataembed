@@ -21,6 +21,7 @@ import {
   compileSearch,
   createFilterContext,
   MAX_RECORD_IDS,
+  recordMembership,
 } from "./compile-filter";
 import { encodeCursor } from "./cursor";
 import { arrayLiteral, createParamList, escapeLike, quoteIdent } from "./sql";
@@ -103,8 +104,11 @@ const listQuery = (overrides: Partial<ListQuery> = {}): ListQuery => ({
   ...overrides,
 });
 
-const records = (recordIds: string[], negate = false, object = deals) =>
-  where([{ kind: "records", negate, recordIds }], { object });
+const membership = (recordIds: string[], object = deals) => {
+  const params = createParamList();
+  const text = recordMembership(params, object, recordIds);
+  return { params: params.values, text };
+};
 
 const sorted = (cursor: string | null) =>
   listQuery({
@@ -432,33 +436,27 @@ describe("groups", () => {
   });
 });
 
-describe("records (overlay pushdown)", () => {
+describe("record membership", () => {
   test("single-column keys compare natively", () => {
-    assert.deepEqual(records(["1", "2"]), {
+    assert.deepEqual(membership(["1", "2"]), {
       params: ['{"1","2"}'],
       text: `"id" = ANY($1::text::int8[])`,
     });
-    assert.equal(records(["1"], true).text, `NOT ("id" = ANY($1::text::int8[]))`);
   });
 
   test("composite keys match tuples", () => {
-    assert.deepEqual(records(['["1","2024-01-01"]', '["2","2024-01-02"]'], false, notes), {
+    assert.deepEqual(membership(['["1","2024-01-01"]', '["2","2024-01-02"]'], notes), {
       params: ['{"1","2"}', '{"2024-01-01","2024-01-02"}'],
       text: `("deal_id", "day") IN (SELECT * FROM unnest($1::text::int8[], $2::text::date[]))`,
     });
   });
 
-  test("empty sets match nothing (or everything, negated)", () => {
-    assert.equal(records([]).text, "FALSE");
-    assert.equal(records([], true).text, "TRUE");
-  });
-
   test("validates ids and caps their number", () => {
-    assert.throws(() => records(["abc"]), VALIDATION_ERROR);
-    assert.throws(() => records(['["1"]'], false, notes), VALIDATION_ERROR);
+    assert.throws(() => membership(["abc"]), VALIDATION_ERROR);
+    assert.throws(() => membership(['["1"]'], notes), VALIDATION_ERROR);
     const tooMany = Array.from({ length: MAX_RECORD_IDS + 1 }, (_, index) => String(index));
-    assert.throws(() => records(tooMany), VALIDATION_ERROR);
-    assert.throws(() => records(["1"], false, { ...deals, primaryKey: null }), VALIDATION_ERROR);
+    assert.throws(() => membership(tooMany), VALIDATION_ERROR);
+    assert.throws(() => membership(["1"], { ...deals, primaryKey: null }), VALIDATION_ERROR);
   });
 });
 

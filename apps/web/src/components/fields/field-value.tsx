@@ -8,7 +8,6 @@ import type { FieldValueProps } from "@repo/plugin-sdk/app";
 import { appRegistry } from "@/plugins/registry";
 
 import { formatFieldValue } from "./format-field-value";
-import { GenericOverlayValue } from "./generic-overlay-value";
 
 interface FieldValueViewProps extends FieldValueProps {
   /** Shown for a value with no text (none by default). */
@@ -17,15 +16,14 @@ interface FieldValueViewProps extends FieldValueProps {
 
 /**
  * A field's value, read-only, by its type's binding: the type's own cell when it ships one (a
- * reference's chip); a value stored in dataembed whose type has no cell (or one this build lacks)
- * with its status; else the value's text (`compact` keeps it to one line), as the type formats it.
+ * reference's chip); else the value's text (`compact` keeps it to one line), as the type formats
+ * it.
  */
 export const FieldValueView = ({
   attribute,
   compact = false,
   context,
   empty = null,
-  meta,
   recordId,
   value,
 }: FieldValueViewProps) => {
@@ -37,14 +35,9 @@ export const FieldValueView = ({
       attribute,
       context,
       editing: null,
-      meta,
       recordId,
       value: value ?? null,
     });
-  }
-  const pluginValue = fieldType === null || fieldType.declaration.storage === "overlay";
-  if (attribute.storage === "overlay" && pluginValue) {
-    return <GenericOverlayValue meta={meta} value={value} />;
   }
   const text = formatFieldValue(attribute, value, { viewer: hydrated });
   if (text === "") {

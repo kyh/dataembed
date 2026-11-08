@@ -2,8 +2,9 @@ import { z } from "zod";
 
 import { filterGroupSchema, sortListSchema } from "../crm/filter-schema";
 import { attributeRefSchema, objectRefSchema, recordIdSchema } from "../crm/ref-schema";
-import type { Actor, JsonValue, RecordRow } from "../crm/value-schema";
-import { recordValuesInput } from "../crm/value-schema";
+import type { ActivityKind, RecordChange } from "../activity/activity-schema";
+import type { Actor, RecordRow } from "../crm/value-schema";
+import { provenanceSchema, recordValuesInput } from "../crm/value-schema";
 import type { Attribute } from "../crm/attribute-schema";
 import type { CrmObject } from "../object/object-schema";
 import { objectHref } from "../workspace/workspace-paths";
@@ -110,8 +111,22 @@ export const createRecordsInput = z.object({
     .describe("The records to create, all or none"),
 });
 
+/**
+ * Why the values written are what they are, keyed like `values`: kept with the change in the
+ * record's activity (an AI fill's sources and reasoning). No actor: the change's is its writer,
+ * so a caller can't name another.
+ */
+const provenanceInput = z
+  .record(attributeRefSchema, provenanceSchema.omit({ actor: true }))
+  .refine((provenance) => Object.keys(provenance).length <= 500, "At most 500 at once")
+  .optional()
+  .describe(
+    "Evidence for values written, keyed like values: the sources, model and reasoning behind each",
+  );
+
 export const updateRecordInput = z.object({
   object: objectRefSchema,
+  provenance: provenanceInput,
   recordId: recordIdSchema,
   values: recordValuesInput,
 });
@@ -119,7 +134,13 @@ export const updateRecordInput = z.object({
 export const updateRecordsInput = z.object({
   object: objectRefSchema,
   updates: z
-    .array(z.object({ recordId: recordIdSchema, values: recordValuesInput }))
+    .array(
+      z.object({
+        provenance: provenanceInput,
+        recordId: recordIdSchema,
+        values: recordValuesInput,
+      }),
+    )
     .min(1)
     .max(MAX_RECORDS_PER_WRITE),
 });
@@ -181,68 +202,16 @@ export type WrittenRecord = (RecordRow & { readBack: true }) | { id: string; rea
  * the stored values.
  */
 export const readBackRow = (record: WrittenRecord): RecordRow | null =>
-  record.readBack ? { cells: record.cells, id: record.id, values: record.values } : null;
+  record.readBack ? { id: record.id, values: record.values } : null;
 
-/**
- * A write that saved its change to the record's data source, with a note on its bookkeeping in
- * dataembed (its activity and the values of fields stored in dataembed). The write succeeded:
- * retrying it would apply it twice (a create would duplicate the record).
- */
-export interface WriteWarning {
-  /** Fields stored in dataembed that the note is about; empty for a delete. */
-  attributeIds: string[];
-  /**
-   * - `RECORDING_DELAYED`: the activity and those field values are still being recorded; they
-   *   appear once the workspace is next used, a minute later at the earliest. The record
-   *   returned doesn't show them yet.
-   * - `VALUES_NOT_KEPT`: those field values weren't kept, because the record was deleted at the
-   *   same time.
-   */
-  code: "RECORDING_DELAYED" | "VALUES_NOT_KEPT";
-  message: string;
-  /** Canonical ids of the records affected. */
-  recordIds: string[];
-}
-
-/**
- * The data of an `OUTCOME_UNKNOWN` error: a create, update or delete whose change may or may not
- * have reached its database (the connection broke while it was saving, and the database couldn't
- * be asked). `recordIds` are the records it touched: check them before making the change again.
- * If it was saved, its activity is recorded once the database answers.
- */
-export const outcomeUnknownData = z.object({ recordIds: z.array(z.string()) });
-
-/** The typed errors of record writes with a source part. */
-export const recordWriteErrors = {
-  OUTCOME_UNKNOWN: {
-    data: outcomeUnknownData,
-    message: "Couldn't confirm the change was saved.",
-  },
-};
-
-/** The HTTP status of each record write error (handlers' `errorStatusMap`). */
-export const RECORD_WRITE_ERROR_STATUS = { OUTCOME_UNKNOWN: 502 } as const;
-
-/**
- * A field an event's write changed, before → after. A `superseded` change is a value the record
- * never showed: a later edit of the field was recorded first (writes are ordered by when they
- * reached the record, and may be recorded in another order), so the field went from the earlier
- * value straight to that edit's. It has no before, and the field's before → after chain runs over
- * the other changes; the field holds the latest write's value either way.
- */
-export type RecordChange =
-  | { after: JsonValue; attributeId: string; before: JsonValue; superseded?: undefined }
-  | { after: JsonValue; attributeId: string; superseded: true };
-
-export const RECORD_EVENT_KINDS = ["created", "updated", "deleted", "enriched", "comment"] as const;
-export type RecordEventKind = (typeof RECORD_EVENT_KINDS)[number];
-
+/** One entry of a record's timeline (`records.events`): a write or a note on the record. */
 export interface RecordEvent {
   actor: Actor;
+  /** What a create set (each `before` null) or an update changed; empty for other kinds. */
   changes: RecordChange[];
   createdAt: string;
   id: string;
-  kind: RecordEventKind;
+  kind: ActivityKind;
   message: string | null;
   objectId: string;
   recordId: string;
@@ -254,7 +223,7 @@ export interface ActivityEntry {
   createdAt: string;
   /** The activity event's id. */
   id: string;
-  kind: RecordEventKind;
+  kind: ActivityKind;
   objectId: string;
   objectLabel: string;
   recordId: string;

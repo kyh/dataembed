@@ -27,7 +27,7 @@ import { ContributionBoundary, UnknownContribution } from "@/plugins/contributio
 import { appRegistry } from "@/plugins/registry";
 
 import { ConnectSourceDialog } from "./connect-source-dialog";
-import { AccessPill, KindPill, PendingWritesPill, StatusPill } from "./data-source-badges";
+import { AccessPill, KindPill, StatusPill } from "./data-source-badges";
 import { TablePicker } from "./table-picker";
 
 const Detail = ({ label, children }: { children: ReactNode; label: string }) => (
@@ -234,7 +234,6 @@ export const DataSourceDetail = ({ id }: { id: string }) => {
           <KindPill source={dataSource} />
           <StatusPill source={dataSource} />
           {connectable === null ? null : <AccessPill source={dataSource} />}
-          <PendingWritesPill source={dataSource} />
         </span>
       }
       description={kind.description}

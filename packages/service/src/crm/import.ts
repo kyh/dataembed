@@ -118,7 +118,6 @@ const columnAttributeRow = (
     position,
     slug,
     sourceType: column.sourceType,
-    storage: "column",
     type,
   };
 };
@@ -160,8 +159,7 @@ const insertColumnAttributes = (
 /**
  * Which record writes an imported relation takes: what the role may do, except on a foreign
  * table, which is read-only for record writes (postgres_fdw commits the remote side before the
- * local COMMIT, so a write whose COMMIT reply was lost can't be resolved from the database we
- * connect to). Its overlay values (AI and added fields) work as on any read-only relation.
+ * local COMMIT, so a write can be saved remotely and still fail in the database we connect to).
  */
 const writeFlagsOf = (table: ImportTable) => {
   const writable = table.kind !== "foreign_table";
@@ -323,8 +321,8 @@ const unlinkReferences = async (
     const attributes = attributesByObject.get(object.id) ?? [];
     for (const [index, row] of attributes.entries()) {
       const reference = row.type === "record_reference" ? row.config.reference : undefined;
-      const column = row.columnName ? columns.get(row.columnName) : undefined;
-      if (!reference || !column || row.storage !== "column") {
+      const column = columns.get(row.columnName);
+      if (!reference || !column) {
         continue;
       }
       const target = byId.get(reference.targetObjectId);
@@ -510,9 +508,6 @@ const syncObject = async (
   const columns = new Map((table?.columns ?? []).map((column) => [column.name, column]));
   let missing = 0;
   for (const row of attributes) {
-    if (row.storage !== "column" || !row.columnName) {
-      continue;
-    }
     const column = columns.get(row.columnName);
     if (!column) {
       missing += 1;

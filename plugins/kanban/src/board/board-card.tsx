@@ -121,7 +121,6 @@ export const BoardCard = ({
                   compact
                   attribute={attribute}
                   context={context}
-                  meta={card.cells[attribute.id] ?? null}
                   recordId={card.id}
                   value={card.values[attribute.id]}
                 />

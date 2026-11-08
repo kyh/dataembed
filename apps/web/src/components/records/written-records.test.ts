@@ -8,7 +8,6 @@ import { readBackRow } from "@repo/contract/record/record-schema";
 import { createdRow, withCreatedRows, withWrittenRecords } from "./written-records";
 
 const row = (id: string, name: string): RecordRow => ({
-  cells: {},
   id,
   values: { id, name },
 });
@@ -35,7 +34,6 @@ describe("written records", () => {
 
   test("a created record not read back shows the values the create wrote", () => {
     assert.deepEqual(createdRow(idOnly("9"), { name: "New" }), {
-      cells: {},
       id: "9",
       values: { name: "New" },
     });

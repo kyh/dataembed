@@ -42,7 +42,6 @@ describe("revertWrite", () => {
 });
 
 const row = (id: string, values: Record<string, JsonValue>): RecordRow => ({
-  cells: {},
   id,
   values,
 });

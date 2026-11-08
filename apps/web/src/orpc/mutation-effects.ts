@@ -27,7 +27,6 @@ import { listChangedData } from "@repo/contract/error-data";
 import type { Layout } from "@repo/contract/layout/layout-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import type { LayoutSurface } from "@repo/contract/plugin/slots";
-import { isOutcomeUnknown } from "@/lib/show-error";
 
 import { orpc } from "./client";
 
@@ -97,7 +96,7 @@ export type Refresh = QueryKey | { stale: QueryKey };
 
 /**
  * What a finished write's effects are worked out from: its input, and its answer when there is
- * one (a copilot's tool call, a refused write and one whose outcome is unknown have none).
+ * one (a copilot's tool call and a refused write have none).
  */
 interface Call<TInput, TOutput> {
   input: TInput;
@@ -452,9 +451,9 @@ export const isRefusal = (error: Error): boolean =>
 /** What settled writes leave to refresh: the families, and the queries they leave alone. */
 interface Pending {
   /**
-   * A write of the batch failed in a way that puts what its caller shows in doubt (its outcome is
-   * unknown, or it was refused because what the caller read changed): nothing is `kept`, so the
-   * rows a caller wrote into are read again with their family.
+   * A write of the batch was refused because what its caller read changed, which puts what the
+   * caller shows in doubt: nothing is `kept`, so the rows a caller wrote into are read again with
+   * their family.
    */
   doubted: boolean;
   /** Queries a write ended (`retire`), never refetched with their family. */
@@ -550,11 +549,7 @@ const record = (
     return ended;
   }
   const call = { input: variables, output: undefined };
-  if (isOutcomeUnknown(error)) {
-    // It may have been saved after all: what it may have changed shows as stored.
-    batch.refreshes.push(...effects.invalidate(call), ...(effects.update?.reads ?? []));
-    batch.doubted = true;
-  } else if (isRefusal(error)) {
+  if (isRefusal(error)) {
     batch.refreshes.push(...(effects.refused?.(call) ?? []));
     batch.doubted = true;
   }

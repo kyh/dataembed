@@ -9,7 +9,7 @@ import { postgresConnection } from "@repo/contract/data-source/kinds/postgres";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute, dataSource, recordEvent } from "@repo/db/drizzle-schema";
+import { activity, attribute, dataSource } from "@repo/db/drizzle-schema";
 
 import { createSecretBox } from "../crypto/secret-box";
 import type { ConnectedFixture } from "../testing/connected-source";
@@ -18,7 +18,7 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { readBackOf } from "../testing/records";
 import { closeTestPools } from "../testing/workspace-fixture";
-import { createAttribute, deleteAttribute } from "./attributes";
+import { deleteAttribute } from "./attributes";
 import { testDataSource, updateConnection } from "./data-sources";
 import { syncDataSource } from "./import";
 import { getObject, updateObject } from "./objects";
@@ -46,6 +46,7 @@ CREATE TABLE ${S}.accounts (
   name text NOT NULL,
   founded date
 );
+CREATE TYPE ${S}.temperature AS ENUM ('hot', 'cold');
 CREATE TABLE ${S}.deals (
   id int PRIMARY KEY,
   title text NOT NULL,
@@ -54,7 +55,9 @@ CREATE TABLE ${S}.deals (
   amount numeric CHECK (amount > 0),
   score text,
   won boolean,
-  created_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now(),
+  note text,
+  temperature ${S}.temperature
 );
 CREATE TABLE ${S}.notes (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), body text);
 INSERT INTO ${S}.accounts VALUES (1, 2, 'Alpha', '2020-03-01'), (2, 1, 'Beta', '2019-07-15');
@@ -246,12 +249,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
     });
 
     test("a non-canonical id writes under the record's canonical id", async () => {
-      const { attribute: note } = await createAttribute(workspace(), {
-        config: {},
-        label: "Owner note",
-        object: deals.object.id,
-        type: "text",
-      });
+      const note = attributeOf(deals, "note");
       const { record } = await updateRecord(workspace(), {
         object: "deals",
         recordId: "01",
@@ -261,7 +259,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
       assert.equal(readBackOf(record).values[note.id], "Call Monday");
       const stored = await getRecord(workspace(), { object: "deals", recordId: "1" });
       assert.equal(stored.record.values[note.id], "Call Monday");
-      const events = await db.query.recordEvent.findMany({
+      const events = await db.query.activity.findMany({
         where: { objectId: deals.object.id, recordId: "01" },
       });
       assert.deepEqual(events, []);
@@ -277,10 +275,10 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
       });
       assert.equal(record.id, id);
       const events = await db
-        .select({ kind: recordEvent.kind, recordId: recordEvent.recordId })
-        .from(recordEvent)
-        .where(eq(recordEvent.objectId, notes.object.id));
-      assert.deepEqual(events, [{ kind: "updated", recordId: id }]);
+        .select({ kind: activity.kind, recordId: activity.recordId })
+        .from(activity)
+        .where(eq(activity.objectId, notes.object.id));
+      assert.deepEqual(events, [{ kind: "record_updated", recordId: id }]);
     });
   });
 
@@ -297,7 +295,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
       }
     });
 
-    test("an instant falls on the viewer's calendar day, for columns and overlay values", async () => {
+    test("an instant falls on the viewer's calendar day, for a column", async () => {
       await fixture.customer.unsafe(
         `UPDATE ${fixture.S}.deals SET created_at = '2025-02-01T04:30:00Z' WHERE id = 3`,
       );
@@ -308,70 +306,28 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
       );
       const utc = await createdOn("2025-01-31", "UTC");
       assert.deepEqual(utc.rows, []);
-
-      const { attribute: followUp } = await createAttribute(workspace(), {
-        config: {},
-        label: "Follow up",
-        object: deals.object.id,
-        type: "timestamp",
-      });
-      await updateRecord(workspace(), {
-        object: "deals",
-        recordId: "2",
-        values: { [followUp.id]: "2025-02-01T04:30:00Z" },
-      });
-      const overlay = (timeZone: string) =>
-        listRecords(workspace(), {
-          filter: {
-            conditions: [{ attributeId: followUp.id, operator: "eq", value: "2025-01-31" }],
-            join: "and",
-          },
-          object: "deals",
-          timeZone,
-        });
-      const inNewYork = await overlay("America/New_York");
-      assert.deepEqual(
-        inNewYork.rows.map((row) => row.id),
-        ["2"],
-      );
-      const inUtc = await overlay("UTC");
-      assert.deepEqual(inUtc.rows, []);
     });
   });
 
   describe("checkbox filters", () => {
-    test("an empty checkbox counts as false, in a column and in the overlay", async () => {
-      const { attribute: flagged } = await createAttribute(workspace(), {
-        config: {},
-        label: "Flagged",
-        object: deals.object.id,
-        type: "checkbox",
-      });
-      await updateRecords(workspace(), {
-        object: "deals",
-        updates: [
-          { recordId: "1", values: { [flagged.id]: true } },
-          { recordId: "2", values: { [flagged.id]: false } },
-        ],
-      });
-      for (const attributeId of [attributeOf(deals, "won").id, flagged.id]) {
-        const cases: ["eq" | "ne", string, string[]][] = [
-          ["eq", "false", ["2", "3"]],
-          ["eq", "true", ["1"]],
-          ["ne", "true", ["2", "3"]],
-          ["ne", "false", ["1"]],
-        ];
-        for (const [operator, value, expected] of cases) {
-          const page = await listRecords(workspace(), {
-            filter: { conditions: [{ attributeId, operator, value }], join: "and" },
-            object: "deals",
-          });
-          assert.deepEqual(
-            page.rows.map((row) => row.id).toSorted(),
-            expected,
-            `${attributeId === flagged.id ? "overlay" : "column"} ${operator} ${value}`,
-          );
-        }
+    test("an empty checkbox counts as false", async () => {
+      const attributeId = attributeOf(deals, "won").id;
+      const cases: ["eq" | "ne", string, string[]][] = [
+        ["eq", "false", ["2", "3"]],
+        ["eq", "true", ["1"]],
+        ["ne", "true", ["2", "3"]],
+        ["ne", "false", ["1"]],
+      ];
+      for (const [operator, value, expected] of cases) {
+        const page = await listRecords(workspace(), {
+          filter: { conditions: [{ attributeId, operator, value }], join: "and" },
+          object: "deals",
+        });
+        assert.deepEqual(
+          page.rows.map((row) => row.id).toSorted(),
+          expected,
+          `${operator} ${value}`,
+        );
       }
     });
   });
@@ -425,19 +381,9 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
   });
 
   describe("board columns (group)", () => {
-    test("a select field stored in dataembed groups a connected object's records", async () => {
-      const { attribute: temperature } = await createAttribute(workspace(), {
-        config: {
-          options: [
-            { color: "red", label: "Hot", value: "hot" },
-            { color: "blue", label: "Cold", value: "cold" },
-          ],
-        },
-        label: "Temperature",
-        object: "deals",
-        type: "select",
-      });
-      assert.equal(temperature.storage, "overlay");
+    test("an enum column's select groups a connected object's records", async () => {
+      const temperature = attributeOf(deals, "temperature");
+      assert.equal(temperature.type, "select");
       const { rows } = await listRecords(workspace(), { object: "deals" });
       const [first, second] = rows;
       assert.ok(first && second);

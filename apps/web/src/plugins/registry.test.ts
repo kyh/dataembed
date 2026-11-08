@@ -144,7 +144,7 @@ describe("plugin app registry", () => {
             icon: "star",
             id: "score",
             label: "Score",
-            storage: "overlay",
+            storage: { column: "numeric" },
           },
         ],
       },

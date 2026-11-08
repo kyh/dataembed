@@ -7,7 +7,6 @@ import type { ColumnPages } from "./move";
 import { cardsOf, compareRows, moveCardInPages, undoCardMove, withCard } from "./move";
 
 const card = (id: string, values: RecordRow["values"] = {}): RecordRow => ({
-  cells: {},
   id,
   values: { name: id, ...values },
 });

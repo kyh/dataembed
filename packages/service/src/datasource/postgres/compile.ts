@@ -381,14 +381,6 @@ export const explicitIdOf = (
   return texts.length === 0 ? null : encodeRecordId(texts);
 };
 
-/**
- * Whether an INSERT into the object's relation always makes a new row (a base or partitioned
- * table without rules: no view trigger or rule can turn it into an update), as a parameterless
- * expression for a transaction's first statement.
- */
-export const insertsNewRowSql = (object: ObjectBinding) =>
-  `coalesce((SELECT (c.relkind IN ('r', 'p') AND NOT c.relhasrules) FROM pg_catalog.pg_class c WHERE c.oid = to_regclass(${quoteLiteral(tableOf(object))})), false)::text`;
-
 /** `INSERT` of the given columns only (defaults and identities apply), returning the row. */
 export const compileInsert = (
   object: ObjectBinding,

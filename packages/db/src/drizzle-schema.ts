@@ -1,14 +1,14 @@
 /**
- * Application schema: CRM metadata, the overlay, plugins, API keys and page layouts. Every table
- * is keyed by `organization_id` (the workspace). References between workspace tables are
+ * Application schema: CRM metadata, the activity log, plugins, API keys and page layouts. Every
+ * table is keyed by `organization_id` (the workspace). References between workspace tables are
  * composite `(organization_id, <id>)` foreign keys, so a row can never point at another
- * workspace's row. Customer records are never stored here — they live in the data source's tables;
- * only app-only values (the overlay) do.
+ * workspace's row. Customer records are never stored here: they live in the data source's tables.
  */
+import type { ActivityPayload } from "@repo/contract/activity/activity-schema";
+import { ACTIVITY_KINDS } from "@repo/contract/activity/activity-schema";
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
-import { ATTRIBUTE_DRIFTS, ATTRIBUTE_STORAGES } from "@repo/contract/crm/attribute-schema";
-import type { Actor, JsonObject, JsonValue, Provenance } from "@repo/contract/crm/value-schema";
-import { CELL_STATUSES } from "@repo/contract/crm/value-schema";
+import { ATTRIBUTE_DRIFTS } from "@repo/contract/crm/attribute-schema";
+import type { Actor, JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import type { ViewConfig, ViewSaveTurn } from "@repo/contract/crm/view-schema";
 import {
   ACCESS_MODES,
@@ -19,8 +19,6 @@ import { DATA_SOURCE_KIND_IDS } from "@repo/contract/data-source/kinds";
 import type { LayoutChange, LayoutDoc } from "@repo/contract/layout/layout-schema";
 import { OBJECT_ORIGINS } from "@repo/contract/object/object-schema";
 import { LAYOUT_SURFACES } from "@repo/contract/plugin/slots";
-import type { RecordChange } from "@repo/contract/record/record-schema";
-import { RECORD_EVENT_KINDS } from "@repo/contract/record/record-schema";
 import { sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
@@ -31,7 +29,6 @@ import {
   integer,
   jsonb,
   pgEnum,
-  pgSequence,
   pgTable,
   primaryKey,
   text,
@@ -61,10 +58,8 @@ export const accessModeEnum = pgEnum("access_mode", ACCESS_MODES);
 export const dataSourceStatusEnum = pgEnum("data_source_status", DATA_SOURCE_STATUSES);
 export const objectOriginEnum = pgEnum("object_origin", OBJECT_ORIGINS);
 export const relationKindEnum = pgEnum("relation_kind", RELATION_KINDS);
-export const attributeStorageEnum = pgEnum("attribute_storage", ATTRIBUTE_STORAGES);
 export const attributeDriftEnum = pgEnum("attribute_drift", ATTRIBUTE_DRIFTS);
-export const cellStatusEnum = pgEnum("cell_status", CELL_STATUSES);
-export const recordEventKindEnum = pgEnum("record_event_kind", RECORD_EVENT_KINDS);
+export const activityKindEnum = pgEnum("activity_kind", ACTIVITY_KINDS);
 export const layoutSurfaceEnum = pgEnum("layout_surface", LAYOUT_SURFACES);
 
 export const dataSource = pgTable.withRLS(
@@ -144,7 +139,7 @@ export const crmObject = pgTable.withRLS(
     organizationId: organizationId(),
     origin: objectOriginEnum("origin").notNull(),
     position: integer("position").default(0).notNull(),
-    /** Key columns in order. Null ⇒ read-only, no record pages, no overlay. */
+    /** Key columns in order. Null ⇒ read-only, no record pages. */
     primaryKey: text("primary_key").array(),
     relationKind: relationKindEnum("relation_kind").notNull(),
     slug: text("slug").notNull(),
@@ -173,7 +168,7 @@ export const crmObject = pgTable.withRLS(
 export const attribute = pgTable.withRLS(
   "attribute",
   {
-    columnName: text("column_name"),
+    columnName: text("column_name").notNull(),
     config: jsonb("config").$type<AttributeConfig>().default({}).notNull(),
     createdAt: createdAt(),
     description: text("description"),
@@ -184,7 +179,7 @@ export const attribute = pgTable.withRLS(
     isNullable: boolean("is_nullable").default(true).notNull(),
     isPrimaryKey: boolean("is_primary_key").default(false).notNull(),
     isReadOnly: boolean("is_read_only").default(false).notNull(),
-    /** Managed bookkeeping columns (id, created_at, updated_at): not deletable. */
+    /** A managed table's own columns (id, created_at, updated_at): not deletable. */
     isSystem: boolean("is_system").default(false).notNull(),
     label: text("label").notNull(),
     /** The label as names compare (`nameKey`): one per object, so no two fields look alike. */
@@ -193,9 +188,8 @@ export const attribute = pgTable.withRLS(
     organizationId: organizationId(),
     position: integer("position").default(0).notNull(),
     slug: text("slug").notNull(),
-    /** For column storage, the column's type as its source's kind spells it. */
-    sourceType: text("source_type"),
-    storage: attributeStorageEnum("storage").notNull(),
+    /** The column's type as its source's kind spells it. */
+    sourceType: text("source_type").notNull(),
     /** Core type (`text`, `select`, …) or a plugin type (`<pluginId>/<type>`). */
     type: text("type").notNull(),
     updatedAt: updatedAt(),
@@ -203,9 +197,7 @@ export const attribute = pgTable.withRLS(
   (table) => [
     uniqueIndex("attribute_object_slug_idx").on(table.objectId, table.slug),
     uniqueIndex("attribute_object_label_idx").on(table.objectId, table.labelKey),
-    uniqueIndex("attribute_object_column_idx")
-      .on(table.objectId, table.columnName)
-      .where(sql`${table.columnName} is not null`),
+    uniqueIndex("attribute_object_column_idx").on(table.objectId, table.columnName),
     uniqueIndex("attribute_org_id_idx").on(table.organizationId, table.id),
     foreignKey({
       columns: [table.organizationId, table.objectId],
@@ -216,167 +208,46 @@ export const attribute = pgTable.withRLS(
 );
 
 /**
- * Orders record writes and comments (see `crm/bookkeeping.ts`): every write takes one `nextval` at
- * the point that proves its records (in its source transaction right before COMMIT, or in the
- * read-only transaction that looks its records up), and its overlay values and timeline events
- * carry it. CACHE 1 is required: values must rise in real time across sessions, which a
- * per-session cache breaks. Never raise it.
+ * The workspace's activity: who changed what, before → after, and notes on records
+ * (`@repo/contract/activity`). Written after the change committed in its source, best effort: an
+ * entry may be missing, never a change. Newest first is `created_at desc, id desc`.
  */
-export const recordWriteSeq = pgSequence("record_write_seq", { cache: 1 });
-
-/** The overlay: app-only values (AI, plugin, attributes added to connected tables). */
-export const recordValue = pgTable.withRLS(
-  "record_value",
-  {
-    attributeId: uuid("attribute_id").notNull(),
-    createdAt: createdAt(),
-    error: text("error"),
-    objectId: uuid("object_id").notNull(),
-    organizationId: organizationId(),
-    provenance: jsonb("provenance").$type<Provenance>(),
-    recordId: text("record_id").notNull(),
-    status: cellStatusEnum("status").notNull(),
-    /**
-     * The `seq` (`record_write_seq`) of the write that set `status` and `error`: they are only
-     * written over a lower one. Never below `value_seq` (a write of a value sets its status too).
-     */
-    statusSeq: bigint("status_seq", { mode: "number" }).notNull(),
-    updatedAt: updatedAt(),
-    value: jsonb("value").$type<JsonValue>(),
-    /**
-     * The `seq` of the write that set `value` and `provenance` (which describes it): they are
-     * only written over a lower one. 0 while no write set a value (a status-only write's row).
-     */
-    valueSeq: bigint("value_seq", { mode: "number" }).notNull(),
-  },
-  (table) => [
-    primaryKey({ columns: [table.attributeId, table.recordId] }),
-    index("record_value_object_record_idx").on(table.objectId, table.recordId),
-    index("record_value_org_idx").on(table.organizationId),
-    foreignKey({
-      columns: [table.organizationId, table.attributeId],
-      foreignColumns: [attribute.organizationId, attribute.id],
-      name: "record_value_attribute_fk",
-    }).onDelete("cascade"),
-    foreignKey({
-      columns: [table.organizationId, table.objectId],
-      foreignColumns: [crmObject.organizationId, crmObject.id],
-      name: "record_value_object_fk",
-    }).onDelete("cascade"),
-  ],
-);
-
-export const recordEvent = pgTable.withRLS(
-  "record_event",
+export const activity = pgTable.withRLS(
+  "activity",
   {
     actor: jsonb("actor").$type<Actor>().notNull(),
-    /**
-     * When the event is due to be announced to plugins (`record.created`, `record.updated`,
-     * `record.deleted`), until every listener has settled: set by the booking that inserted it
-     * (a lease for its own delivery after the COMMIT), cleared once delivered. Past it, the
-     * recovery sweep delivers it again (`crm/announcements.ts`): announcements are at least once.
-     * Null for an event nobody is told about.
-     */
-    announceAt: timestamp("announce_at", { withTimezone: true }),
-    changes: jsonb("changes").$type<RecordChange[]>().default([]).notNull(),
-    /**
-     * The event ends the record's earlier incarnation: a delete's, or a create's that provably
-     * made a new row. Its write cleared the cells below its `seq`, and a write with a lower `seq`
-     * that books after it keeps no cells on the record (it proved an earlier record of the id).
-     */
-    clears: boolean("clears").notNull(),
     createdAt: createdAt(),
     id: uuid("id").defaultRandom().primaryKey(),
-    kind: recordEventKindEnum("kind").notNull(),
-    message: text("message"),
-    objectId: uuid("object_id").notNull(),
+    kind: activityKindEnum("kind").notNull(),
+    /** Null for an entry about no object. */
+    objectId: uuid("object_id"),
     organizationId: organizationId(),
-    recordId: text("record_id").notNull(),
-    /**
-     * Timeline order: the `seq` (`record_write_seq`) of the write or comment. Always set
-     * explicitly: no column default, since drizzle-kit reads a `nextval` default as a serial
-     * column and a second push then fails trying to drop a sequence that doesn't exist.
-     */
-    seq: bigint("seq", { mode: "number" }).notNull(),
-    /**
-     * Identifies the write (a comment is one) across its booking attempts: one event per write and
-     * record, so a retry, or the recovery sweep, finds what an attempt it lost track of booked.
-     */
-    writeId: uuid("write_id").notNull(),
+    /** What the kind records (`ActivityPayload`), parsed with its kind when read. */
+    payload: jsonb("payload").$type<ActivityPayload>().notNull(),
+    /** Null for an entry about no record. */
+    recordId: text("record_id"),
+    /** The entry this one undid: each is undone at most once. */
+    revertsId: uuid("reverts_id"),
+    /** The person the change was made for (the actor may be their agent); null once they're gone. */
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
   },
   (table) => [
-    index("record_event_record_seq_idx").on(
+    index("activity_org_created_idx").on(table.organizationId, table.createdAt),
+    index("activity_record_idx").on(
       table.organizationId,
       table.objectId,
       table.recordId,
-      table.seq,
+      table.createdAt,
     ),
-    index("record_event_org_seq_idx").on(table.organizationId, table.seq),
-    uniqueIndex("record_event_write_idx").on(table.writeId, table.recordId),
-    index("record_event_announce_idx")
-      .on(table.organizationId, table.announceAt)
-      .where(sql`${table.announceAt} is not null`),
+    index("activity_user_idx").on(table.userId),
+    uniqueIndex("activity_org_id_idx").on(table.organizationId, table.id),
+    uniqueIndex("activity_reverts_idx")
+      .on(table.revertsId)
+      .where(sql`${table.revertsId} is not null`),
     foreignKey({
       columns: [table.organizationId, table.objectId],
       foreignColumns: [crmObject.organizationId, crmObject.id],
-      name: "record_event_object_fk",
-    }).onDelete("cascade"),
-  ],
-);
-
-/**
- * A record write whose source change is about to commit, or committed, and whose bookkeeping
- * hasn't been booked yet (see `crm/bookkeeping.ts`). The source write inserts it, in a short
- * transaction of ours, right before its COMMIT; booking the write deletes it. One left behind
- * (the process died, booking ran out of time, the source COMMIT's outcome was unknown) is booked
- * or dropped by the recovery sweep (`crm/bookkeeping-recovery.ts`) once its lease has run out,
- * from the source transaction's outcome (`txid_status(source_xid)`).
- */
-export const recordWriteIntent = pgTable.withRLS(
-  "record_write_intent",
-  {
-    /**
-     * Sweeps that tried it and couldn't settle it (not claims of it): how far its backoff has
-     * grown. Never a reason to drop it: only an outcome learned (aborted) or unknowable is.
-     */
-    attempts: integer("attempts").default(0).notNull(),
-    /**
-     * The write ends its records' earlier incarnation (a delete, or a create that provably made a
-     * new row), as its events will (`record_event.clears`): a later write booking before it lists
-     * its changes from what the record holds once this one clears.
-     */
-    clears: boolean("clears").notNull(),
-    createdAt: createdAt(),
-    lastError: text("last_error"),
-    /** When a sweep may claim it: its lease (inserted, claimed) or its backoff (a failed try). */
-    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull(),
-    objectId: uuid("object_id").notNull(),
-    organizationId: organizationId(),
-    /** The write's bookkeeping plan without its `seq` (zod-validated when read). */
-    plan: jsonb("plan").notNull(),
-    /** The write's `seq` (`record_write_seq`), taken by the INSERT itself. */
-    seq: bigint("seq", { mode: "number" }).notNull(),
-    /** When the `seq` was taken: its events' `created_at`. */
-    seqAt: timestamp("seq_at", { withTimezone: true }).notNull(),
-    /**
-     * The server the source transaction ran on and the history it was on: `sys:<system
-     * identifier>` (else, when the role can't read it, the endpoint: `target:<host>:<port>/
-     * <database>`, `target:managed`), then `/tl:<timeline>` when the role can read it (see
-     * `datasource/postgres/outcome.ts`). A status read from another server, or after a failover
-     * or a restore started another timeline, is never used.
-     */
-    sourceIdentity: text("source_identity").notNull(),
-    /** `txid_current()` of the source transaction (epoch-qualified, as text). */
-    sourceXid: bigint("source_xid", { mode: "string" }).notNull(),
-    /** The write's id: its events carry it (`record_event.write_id`). */
-    writeId: uuid("write_id").primaryKey(),
-  },
-  (table) => [
-    index("record_write_intent_due_idx").on(table.organizationId, table.nextAttemptAt),
-    foreignKey({
-      columns: [table.organizationId, table.objectId],
-      foreignColumns: [crmObject.organizationId, crmObject.id],
-      name: "record_write_intent_object_fk",
+      name: "activity_object_fk",
     }).onDelete("cascade"),
   ],
 );

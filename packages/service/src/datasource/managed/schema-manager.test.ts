@@ -19,9 +19,6 @@ import { MANAGED_COLUMN_TYPES, managedSchemaManager, managedSchemaName } from ".
 
 const VALIDATION_ERROR = { code: "validation", name: "DataSourceError" };
 
-/** Records nothing: these writes book no intent. */
-const noIntent = () => Promise.resolve(null);
-
 describe("managedSchemaName", () => {
   test("is deterministic, valid and distinguishes ids that differ only by case", () => {
     const name = managedSchemaName("Org_AbC123xyz");
@@ -173,35 +170,23 @@ describe("schema manager (integration)", { skip: dbSuiteSkip }, () => {
       ["score", "smallint"],
       ["company_id", "uuid"],
     ]);
+    const [company] = await writer.insert(companies, [{ name: "Acme" }]);
+    assert.ok(company?.id);
+    const [person] = await writer.insert(people, [
+      { company_id: company.id, name: "Ada", score: 5, tags: ["vip"] },
+    ]);
+    assert.ok(person?.id);
+    assert.match(String(person.values.created_at), /^\d{4}-\d{2}-\d{2}T.+Z$/u);
+    const before = String(person.values.updated_at);
     const {
-      written: [company],
-    } = await writer.insert(companies, [{ name: "Acme" }], noIntent);
-    assert.ok(company?.row.id);
-    const {
-      written: [person],
-    } = await writer.insert(
-      people,
-      [{ company_id: company.row.id, name: "Ada", score: 5, tags: ["vip"] }],
-      noIntent,
-    );
-    assert.ok(person?.row.id);
-    assert.match(String(person.row.values.created_at), /^\d{4}-\d{2}-\d{2}T.+Z$/u);
-    const before = String(person.row.values.updated_at);
-    const {
-      written: {
-        rows: [updated],
-      },
-    } = await writer.updateMany(
-      people,
-      [{ recordId: person.row.id, values: { name: "Ada L." } }],
-      noIntent,
-    );
+      rows: [updated],
+    } = await writer.updateMany(people, [{ recordId: person.id, values: { name: "Ada L." } }]);
     assert.equal(updated?.values.name, "Ada L.");
     assert.ok(String(updated?.values.updated_at) > before, "updated_at is bumped by the trigger");
 
-    const { written: removed } = await writer.delete(companies, [company.row.id], noIntent);
+    const removed = await writer.delete(companies, [company.id]);
     assert.equal(removed.count, 1);
-    const [orphan] = await reader.getMany(people, [person.row.id], ["company_id"]);
+    const [orphan] = await reader.getMany(people, [person.id], ["company_id"]);
     assert.equal(orphan?.values.company_id, null, "ON DELETE SET NULL");
   });
 

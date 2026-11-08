@@ -18,7 +18,7 @@ import type { RouterUtils } from "@orpc/tanstack-query";
 import type { CallContext, ContractClient, ContractPath } from "@repo/contract";
 import type { ProcedurePath } from "@repo/contract/agent-catalog";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { CellMeta, JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import type { IconName } from "@repo/contract/icon";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ActionTarget, PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
@@ -194,7 +194,6 @@ export interface FieldValueProps {
   /** One line, clamped (cards, related rows). */
   compact?: boolean;
   context: FieldValueContext;
-  meta: CellMeta | null;
   recordId: string;
   value: JsonValue | undefined;
 }

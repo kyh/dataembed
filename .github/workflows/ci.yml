@@ -50,8 +50,7 @@ jobs:
           runtime: node@24
           cache: true
 
-      # Fails when the lockfile is out of date, or when a patch (patches/) no longer applies to the
-      # version it patches: an upgrade can't ship with a patch silently dropped.
+      # Fails when the lockfile is out of date.
       - name: Install
         run: pnpm install --frozen-lockfile
 

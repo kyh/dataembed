@@ -193,23 +193,22 @@ const seedTemplate = async (source: DataSourceRow, { objects, template }: Applie
       const columns: Record<string, JsonValue> = {};
       for (const attribute of made.attributes) {
         const value = values[attribute.slug];
-        if (attribute.columnName && value !== undefined) {
+        if (value !== undefined) {
           columns[attribute.columnName] = value;
         }
       }
       return columns;
     });
-    // Sample rows record no intent: nothing is booked for them.
-    const { written } = await writer.insert(
+    // Sample rows log no activity: nobody wrote them.
+    const written = await writer.insert(
       bindingOf(source, made.object, made.attributes),
       columnRows,
-      () => Promise.resolve(null),
     );
     idsByKey.set(
       spec.slug,
       new Map(
         rows.flatMap((row, index) => {
-          const id = written[index]?.row.id ?? null;
+          const id = written[index]?.id ?? null;
           return row.key === undefined || id === null ? [] : [[row.key, id] as const];
         }),
       ),

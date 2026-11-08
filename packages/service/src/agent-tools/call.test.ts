@@ -8,20 +8,16 @@ import type { Scope } from "@repo/contract/access";
 import type { SelectOption } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { ORPCError } from "@orpc/server";
-import { eq, sql } from "@repo/db";
+import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute as attributeTable, recordWriteIntent } from "@repo/db/drizzle-schema";
+import { attribute as attributeTable } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
 import { createAttribute, deleteAttribute } from "../crm/attributes";
-import { runBookkeeping } from "../crm/bookkeeping";
-import { updatedPlan } from "../crm/bookkeeping-plan";
 import { createObject } from "../crm/objects";
-import { setRecordCells } from "../crm/records";
 import { createConnectedFixture } from "../testing/connected-source";
 import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
 import { dbSuiteSkip } from "../testing/db-suite";
-import { overlayAttribute } from "../testing/records";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
   bootstrapTestWorkspace,
@@ -45,10 +41,8 @@ import { agentToolErrorMessage } from "./tool-errors";
 const ORIGIN = "https://crm.example.com";
 
 const recordSchema = z.object({
-  cells: z.record(z.string(), z.string()).optional(),
   id: z.string(),
   label: z.string().nullable(),
-  provenance: z.record(z.string(), z.json()).optional(),
   truncated: z.record(z.string(), z.number()).optional(),
   url: z.string().nullable(),
   values: z.record(z.string(), z.json()),
@@ -437,8 +431,8 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(
       events.events.map((event) => [event.kind, event.actor]),
       [
-        ["updated", "Copilot (agent)"],
-        ["created", "Copilot (agent)"],
+        ["record_updated", "Copilot (agent)"],
+        ["record_created", "Copilot (agent)"],
       ],
     );
     assert.deepEqual(events.events[0]?.changes?.job_title, { after: "CEO", before: "CFO" });
@@ -517,41 +511,15 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     );
   });
 
-  test("a write whose recording is delayed is saved, with its warning by slug", async () => {
-    try {
-      const created = await withAppTrigger(
-        "record_event",
-        fixture.organizationId,
-        REFUSE_FOR_GOOD,
-        () =>
-          ok(copilot, "records_create", {
-            object: "deals",
-            records: [{ values: { name: "Delayed" } }],
-          }),
-      );
-      const { warning } = z
-        .object({
-          warning: z.object({
-            attributes: z.array(z.string()),
-            code: z.literal("RECORDING_DELAYED"),
-            message: z.string(),
-          }),
-        })
-        .parse(created);
-      assert.equal(
-        warning.message,
-        "Saved to Workspace database. Its activity is still being recorded: it appears once this workspace is next used, a minute from now at the earliest.",
-      );
-    } finally {
-      await db
-        .delete(recordWriteIntent)
-        .where(eq(recordWriteIntent.organizationId, fixture.organizationId));
-    }
-    for (const name of ["records_create", "records_update", "records_update_many"]) {
-      const description = findAgentTool(name)?.description ?? "";
-      assert.match(description, /RECORDING_DELAYED|records_create/u, name);
-      assert.match(description, /OUTCOME_UNKNOWN/u, name);
-    }
+  test("a write whose activity can't be logged is saved all the same", async () => {
+    const created = await withAppTrigger("activity", fixture.organizationId, REFUSE_FOR_GOOD, () =>
+      ok(copilot, "records_create", {
+        object: "deals",
+        records: [{ values: { name: "Unlogged" } }],
+      }),
+    );
+    const { record } = z.strictObject({ object: z.string(), record: recordSchema }).parse(created);
+    assert.equal(record.values.name, "Unlogged");
   });
 
   test("a write saved but not read back is an id with a note, never an empty record", async () => {
@@ -568,16 +536,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     });
   });
 
-  test("a write whose outcome is unknown is a tool error naming the records to check", () => {
-    const message =
-      "Couldn't confirm the change reached Acme: the connection broke while it was saving.";
-    assert.equal(
-      agentToolErrorMessage(
-        "records_update",
-        new ORPCError("OUTCOME_UNKNOWN", { data: { recordIds: ["7", "8"] }, message }),
-      ),
-      `${message} (OUTCOME_UNKNOWN; recordIds: ["7","8"])`,
-    );
+  test("a service error is a tool error with its own message", () => {
     assert.equal(
       agentToolErrorMessage("records_update", new ORPCError("NOT_FOUND", { message: "Gone." })),
       "Gone.",
@@ -1119,67 +1078,50 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     }
   });
 
-  test("records_get tells what an AI value is based on: model, sources, evidence and reasoning, for the fields it shows", async () => {
-    const segmentId = await overlayAttribute(fixture.workspace, "companies", "Segment");
+  test("records_events tells what a value written is based on: model, sources, evidence and reasoning", async () => {
+    const { attribute } = await createAttribute(fixture.workspace, {
+      config: {},
+      label: "Segment",
+      object: "companies",
+      type: "text",
+    });
     try {
       const acme = await idOf("companies", "Acme Corp");
-      await setRecordCells(fixture.workspace, {
-        cells: [
-          {
-            attributeId: segmentId,
-            provenance: {
-              evidence: "Acme sells developer tools to engineering teams.",
-              model: "claude-review",
-              reasoning: "The description says developer tools.",
-              sources: [{ title: "Acme", url: "https://acme.example" }],
-            },
-            recordId: acme,
-            status: "done",
-            value: "Developer tools",
-          },
-        ],
-        object: "companies",
-      });
-      const read = z
-        .object({ record: recordSchema })
-        .parse(await ok(copilot, "records_get", { object: "companies", recordId: acme }));
-      const told = {
-        by: "Dana (user)",
+      const provenance = {
         evidence: "Acme sells developer tools to engineering teams.",
         model: "claude-review",
         reasoning: "The description says developer tools.",
         sources: [{ title: "Acme", url: "https://acme.example" }],
       };
-      assert.deepEqual(read.record.provenance?.segment, told);
-      // A hidden field is left out, its provenance with it, unless it is asked for.
-      await ok(copilot, "attributes_update", {
-        attribute: segmentId,
-        isHidden: true,
+      await ok(copilot, "records_update", {
         object: "companies",
+        provenance: { segment: provenance },
+        recordId: acme,
+        values: { segment: "Developer tools" },
       });
-      const hidden = z
-        .object({ record: recordSchema })
-        .parse(await ok(copilot, "records_get", { object: "companies", recordId: acme }));
-      assert.equal(hidden.record.values.segment, undefined);
-      assert.equal(hidden.record.provenance, undefined);
-      const asked = z.object({ record: recordSchema }).parse(
-        await ok(copilot, "records_get", {
-          attributeIds: ["segment"],
-          object: "companies",
-          recordId: acme,
-        }),
-      );
-      assert.equal(asked.record.values.segment, "Developer tools");
-      assert.deepEqual(asked.record.provenance?.segment, told);
+      const { events } = z
+        .object({ events: z.array(z.object({ changes: z.record(z.string(), z.json()) }).loose()) })
+        .parse(
+          await ok(copilot, "records_events", { limit: 1, object: "companies", recordId: acme }),
+        );
+      assert.deepEqual(events[0]?.changes.segment, {
+        after: "Developer tools",
+        before: null,
+        provenance,
+      });
     } finally {
-      await deleteAttribute(fixture.workspace, { attribute: segmentId, object: "companies" });
+      await deleteAttribute(fixture.workspace, { attribute: attribute.id, object: "companies" });
     }
   });
 
-  test("records_events tells a value a later edit superseded and a value set again apart from a change, and a record's first values from both", async () => {
-    const summaryId = await overlayAttribute(fixture.workspace, "people", "Summary");
+  test("records_events tells a value set again apart from a change, and a record's first values from both", async () => {
+    const { attribute } = await createAttribute(fixture.workspace, {
+      config: {},
+      label: "Summary",
+      object: "people",
+      type: "text",
+    });
     try {
-      const people = await openObjectIndex(fixture.organizationId, "people");
       const created = z.object({ record: recordSchema }).parse(
         await ok(copilot, "records_create", {
           object: "people",
@@ -1187,47 +1129,14 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
         }),
       );
       const recordId = created.record.id;
-      // A write that proved the record (its seq) before a later edit, and is recorded after it.
-      const [taken] = await db.execute(
-        sql`SELECT nextval('public.record_write_seq')::int AS seq, now()::text AS at`,
-      );
-      const seq = z.object({ at: z.string(), seq: z.number() }).parse(taken);
       const later = { object: "people", recordId, values: { summary: "Later" } };
       await ok(copilot, "records_update", later);
-      const late = await runBookkeeping(
-        {
-          ...updatedPlan(
-            {
-              actor: fixture.workspace.actor,
-              key: ["id"],
-              objectId: people.object.id,
-              organizationId: fixture.organizationId,
-              writeId: randomUUID(),
-            },
-            [
-              {
-                cells: [
-                  {
-                    attributeId: summaryId,
-                    error: null,
-                    provenance: { actor: fixture.workspace.actor },
-                    recordId,
-                    status: "done",
-                    value: "Earlier",
-                  },
-                ],
-                columns: [],
-                recordId,
-              },
-            ],
-            null,
-          ),
-          seq,
-        },
-        { budgetMs: 5000, label: "test" },
-      );
-      assert.equal(late.ok, true);
+      // Set to the value it holds: logged for the evidence it gives, not without it.
       await ok(copilot, "records_update", later);
+      await ok(copilot, "records_update", {
+        ...later,
+        provenance: { summary: { evidence: "Checked again." } },
+      });
       const events = z
         .object({
           events: z.array(
@@ -1241,14 +1150,22 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
       assert.deepEqual(
         events.events.map((event) => [event.kind, event.changes ?? null]),
         [
-          ["updated", { summary: { after: "Later", setAgain: true } }],
-          ["updated", { summary: { after: "Later", before: null } }],
-          ["updated", { summary: { after: "Earlier", superseded: true } }],
-          ["created", { job_title: { after: null }, name: { after: "Kim Park" } }],
+          [
+            "record_updated",
+            {
+              summary: {
+                after: "Later",
+                provenance: { evidence: "Checked again." },
+                setAgain: true,
+              },
+            },
+          ],
+          ["record_updated", { summary: { after: "Later", before: null } }],
+          ["record_created", { job_title: { after: null }, name: { after: "Kim Park" } }],
         ],
       );
     } finally {
-      await deleteAttribute(fixture.workspace, { attribute: summaryId, object: "people" });
+      await deleteAttribute(fixture.workspace, { attribute: attribute.id, object: "people" });
     }
   });
 

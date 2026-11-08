@@ -2,8 +2,8 @@
  * Text our database can't store. Postgres refuses a NUL character in text and jsonb, and jsonb
  * refuses a lone UTF-16 surrogate (`JSON.stringify` writes it as an escape like `"\ud800"`,
  * which jsonb rejects). Values a caller writes are refused when they hold either (see
- * `parseFieldValue`); text a plugin reports about its work (a cell's error and provenance, often
- * model or web text) is cleaned instead.
+ * `parseFieldValue`); what a write's activity logs beside them (values read back from the source,
+ * provenance quoting model or web text) is cleaned instead.
  */
 import type { JsonValue, Provenance } from "@repo/contract/crm/value-schema";
 import { isJsonObject, isText } from "@repo/contract/crm/value-schema";
@@ -70,7 +70,7 @@ export const toStorableJson = (value: JsonValue): JsonValue => {
 const optionalText = (text: string | undefined) =>
   text === undefined ? undefined : toStorableText(text);
 
-/** A cell's provenance with every string in it made storable. */
+/** A provenance with every string in it made storable. */
 export const toStorableProvenance = (provenance: Provenance): Provenance => ({
   ...provenance,
   actor: provenance.actor && {

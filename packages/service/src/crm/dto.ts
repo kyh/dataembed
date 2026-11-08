@@ -3,20 +3,21 @@
  * them at runtime), so every client-facing shape is built field by field here — a row is never
  * returned whole, which is what keeps `data_source.secrets` from ever leaving the server.
  */
+import { activityEntrySchema } from "@repo/contract/activity/activity-schema";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { View } from "@repo/contract/crm/view-schema";
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import { connectionOfStored } from "@repo/contract/data-source/kinds";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { RecordEvent } from "@repo/contract/record/record-schema";
-import type { attribute, crmObject, dataSource, recordEvent, view } from "@repo/db/drizzle-schema";
+import type { activity, attribute, crmObject, dataSource, view } from "@repo/db/drizzle-schema";
 
 import { capabilitiesOf } from "./capabilities";
 
+export type ActivityRow = typeof activity.$inferSelect;
 export type AttributeRow = typeof attribute.$inferSelect;
 export type DataSourceRow = typeof dataSource.$inferSelect;
 export type ObjectRow = typeof crmObject.$inferSelect;
-export type RecordEventRow = typeof recordEvent.$inferSelect;
 export type ViewRow = typeof view.$inferSelect;
 
 /**
@@ -71,7 +72,6 @@ export const toAttribute = (row: AttributeRow, object: CrmObject) => {
     position: row.position,
     slug: row.slug,
     sourceType: row.sourceType,
-    storage: row.storage,
     type: row.type,
   };
   return projected;
@@ -101,7 +101,7 @@ export const toView = (row: ViewRow, config: View["config"], typeState: View["ty
  */
 export const toDataSource = (
   row: DataSourceRow,
-  counts: { objects: number; pendingWrites: number },
+  counts: { objects: number },
   { connection }: { connection: boolean },
 ) => {
   const projected: DataSource = {
@@ -115,7 +115,6 @@ export const toDataSource = (
     lastError: row.lastError,
     name: row.name,
     objectCount: counts.objects,
-    pendingWrites: counts.pendingWrites,
     schemas: row.schemas,
     secretsSet: row.secrets !== null,
     status: row.status,
@@ -123,16 +122,43 @@ export const toDataSource = (
   return projected;
 };
 
-export const toRecordEvent = (row: RecordEventRow) => {
-  const projected: RecordEvent = {
+/**
+ * A record's activity entry as its timeline shows it: its kind and body parsed back together
+ * (`activityEntrySchema`), a create's values with no before.
+ */
+export const toRecordEvent = (
+  row: ActivityRow,
+  record: { objectId: string; recordId: string },
+): RecordEvent => {
+  const body = activityEntrySchema.parse({ ...row.payload, kind: row.kind });
+  const base = {
     actor: row.actor,
-    changes: row.changes,
     createdAt: row.createdAt.toISOString(),
     id: row.id,
-    kind: row.kind,
-    message: row.message,
-    objectId: row.objectId,
-    recordId: row.recordId,
+    kind: body.kind,
+    objectId: record.objectId,
+    recordId: record.recordId,
   };
-  return projected;
+  switch (body.kind) {
+    case "record_created": {
+      return {
+        ...base,
+        changes: body.changes.map((change) => ({ ...change, before: null })),
+        message: null,
+      };
+    }
+    case "record_updated": {
+      return { ...base, changes: body.changes, message: null };
+    }
+    case "record_deleted": {
+      return { ...base, changes: [], message: null };
+    }
+    case "comment": {
+      return { ...base, changes: [], message: body.message };
+    }
+    default: {
+      const unknownKind: never = body;
+      return unknownKind;
+    }
+  }
 };

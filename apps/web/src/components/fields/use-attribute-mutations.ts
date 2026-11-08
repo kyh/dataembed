@@ -43,7 +43,7 @@ export const useDeleteAttribute = () => {
   const { mutateAsync: remove } = useMutation(orpc.attributes.delete.mutationOptions());
   return useCallback(
     (attribute: Attribute, object: CrmObject) => {
-      const managed = object.origin === "managed" || attribute.storage === "overlay";
+      const managed = object.origin === "managed";
       alertDialog.open(`Delete “${attribute.label}”?`, {
         action: {
           label: "Delete field",

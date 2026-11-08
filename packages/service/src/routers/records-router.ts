@@ -3,14 +3,13 @@ import {
   createRecords,
   deleteRecords,
   getRecord,
-  listRecordEvents,
   listRecords,
   relatedRecords,
   searchRecords,
   updateRecord,
   updateRecords,
 } from "../crm/records";
-import { recentActivity } from "../crm/activity";
+import { listRecordEvents, recentActivity } from "../crm/activity";
 import { os, requireWorkspace } from "../orpc";
 
 const records = os.records.use(requireWorkspace);

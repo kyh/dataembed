@@ -10,19 +10,18 @@ import { FieldError } from "@repo/ui/components/field";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { orpc } from "@/orpc/client";
 import { readsRefreshed } from "@/orpc/mutation-effects";
 
-/** The columns a key can be made of: real columns of the connected table, not dataembed fields. */
+/** The columns a key can be made of: those the connected table still has. */
 const keyColumnsOf = (attributes: Attribute[]) =>
-  attributes
-    .filter((attribute) => attribute.storage === "column" && attribute.columnName !== null)
-    .toSorted((a, b) => a.position - b.position);
+  attributes.filter(hasLiveColumn).toSorted((a, b) => a.position - b.position);
 
 /**
  * Designates the record key of an imported table or view that has none. Until it has one its
- * records can't be opened, edited or given field values; the server checks the chosen columns
+ * records can't be opened or edited; the server checks the chosen columns
  * against the live data (unique together, never empty) and says which check failed.
  */
 export const RecordKeyForm = ({

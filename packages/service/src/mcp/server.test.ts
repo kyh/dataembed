@@ -346,7 +346,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       );
     assert.deepEqual(
       events.events.map((event) => [event.kind, event.actor]),
-      [["created", "Codex (api_key)"]],
+      [["record_created", "Codex (api_key)"]],
     );
     // A tool the key isn't listed still reaches the router, which says what it lacks.
     assert.equal(
