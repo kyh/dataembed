@@ -314,7 +314,7 @@ or, when the exchange carried a `DPoP` proof header (RFC 9449, `token_type: DPoP
 `Authorization: DPoP deo_…` with a fresh proof of the same key on each request (`dpopKey()` in
 that file signs one).
 
-**Every agent tool, end to end.** `apps/web/scripts/mcp-e2e.ts` drives all 68 tools against a
+**Every agent tool, end to end.** `apps/web/scripts/mcp-e2e.ts` drives all 69 tools against a
 running dev server the way agents reach it (`@modelcontextprotocol/client` over Streamable HTTP,
 and Playwright for the browser steps): keys at each level — the owner's (`K_owner`), an admin's
 (`K_admin`) and one that mints keys (`K_issuer`) with admin, the default (`K_default`, write) and
@@ -333,7 +333,7 @@ mock model — but the dev server must get both, so start it with `pnpm -F web d
 ANTHROPIC_BASE_URL=http://127.0.0.1:4318/v1 EVE_MOCK_AUTHORED_MODELS=1 \
   DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true pnpm -F web dev
 MCP_E2E_ORIGIN=http://localhost:3000 ANTHROPIC_BASE_URL=http://127.0.0.1:4318/v1 \
-  pnpm -F web mcp:e2e   # ✓ MCP e2e passed: all 68 tools called.
+  pnpm -F web mcp:e2e   # ✓ MCP e2e passed: all 69 tools called.
 ```
 
 It signs up five people (`e2e-<run>-…@dataembed.local`) from an address of its own: every
