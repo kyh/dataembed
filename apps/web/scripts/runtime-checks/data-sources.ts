@@ -1,4 +1,4 @@
-/** Data sources: the built-in one, and connecting, editing and importing from a Postgres database. */
+/** Data sources: the sample, and connecting and editing a Postgres database, whose tables it reads. */
 import assert from "node:assert/strict";
 
 import type { Locator, Page } from "playwright";
@@ -54,14 +54,8 @@ const editConnection = async (page: Page) => {
   await gone(again);
 };
 
-/** The table picker names source types; what it imports says where each field is stored. */
-const importTable = async (page: Page, slug: string) => {
-  await page.getByRole("button", { name: /^accounts/u }).click();
-  await shown(page.getByRole("cell", { exact: true, name: "int4" }));
-  await page.getByRole("checkbox", { name: "Import accounts" }).click();
-  await page.getByRole("button", { name: /^Import 1 table/u }).click();
-  await shown(toast(page, "Imported 1 table"));
-  await settled(page);
+/** Each table became an object as it connected; its fields say where each is stored. */
+const syncedTable = async (page: Page, slug: string) => {
   await page.goto(`/${slug}/settings/objects/accounts`);
   await settled(page);
   await shown(page.getByText("id · int4"));
@@ -73,17 +67,14 @@ export const dataSources: Check = {
     const { slug } = await ownWorkspace(run, "Sources");
     const list = `/${slug}/settings/data-sources`;
     const { page } = await open(run, run.owner, list);
-    const builtIn = page.getByRole("link").filter({ hasText: "Workspace database" });
-    await shown(builtIn.getByText("Built-in"));
+    const sample = page.getByRole("link").filter({ hasText: "Sales sample" });
+    await shown(sample.getByText("Sample", { exact: true }));
 
-    await builtIn.click();
+    await sample.click();
     await page.waitForURL(new RegExp(`${list}/`, "u"));
     await settled(page);
-    await shown(page.getByRole("heading", { name: "Workspace database" }));
-    for (const name of ["Edit", "Sync", "Disconnect"]) {
-      await absent(page.getByRole("button", { exact: true, name }));
-    }
-    await absent(page.getByRole("button", { name: /^Import/u }));
+    await shown(page.getByRole("heading", { name: "Sales sample" }));
+    await absent(page.getByRole("button", { exact: true, name: "Edit" }));
     run.visited.add(new URL(page.url()).pathname);
 
     await visit(run, page, list);
@@ -123,7 +114,7 @@ export const dataSources: Check = {
 
     await editConnection(page);
     await reload(page);
-    await importTable(page, slug);
+    await syncedTable(page, slug);
 
     const member = await open(run, run.member, source);
     await shown(member.page.getByRole("heading", { name: `${SOURCE} two` }));

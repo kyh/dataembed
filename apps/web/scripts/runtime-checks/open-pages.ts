@@ -56,11 +56,11 @@ const wireOf = z.object({ json: z.looseObject({ saveTurn: z.unknown() }) });
 const readDeals = (person: Person, slug: string) =>
   rpcOk(person, "objects/get", { object: "deals" }, dealsOf, slug);
 
-/** The deals view of `type` the template made. */
+/** The deals view of `type` the sample made. */
 const dealsView = async (person: Person, slug: string, type: string) => {
   const deals = await readDeals(person, slug);
   const view = deals.views.find((candidate) => candidate.type === type);
-  assert.ok(view, `the template made a ${type} view of deals`);
+  assert.ok(view, `the sample made a ${type} view of deals`);
   return { deals, view };
 };
 

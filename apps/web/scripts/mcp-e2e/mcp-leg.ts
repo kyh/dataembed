@@ -62,8 +62,6 @@ const expectedTools = (role: MemberRole, scope: Scope) =>
 const SOURCE = "E2E source";
 const SOURCE_RENAMED = "E2E source (renamed)";
 
-const objectOf = z.object({ object: z.object({ id: z.string(), slug: z.string() }) });
-const attributeOf = z.object({ attribute: z.object({ id: z.string(), slug: z.string() }) });
 const viewOf = z.object({ view: z.object({ id: z.string() }) });
 const recordRef = z.object({ id: z.string(), label: z.string().nullable(), url: z.string() });
 const createdManyOf = z.object({ count: z.number(), records: z.array(recordRef) });
@@ -89,12 +87,10 @@ const dataSourceOf = z.object({
     connection: z.object({ host: z.string() }).loose().nullable(),
     id: z.string(),
     name: z.string(),
+    objectCount: z.number(),
+    sample: z.object({ resetAt: z.string() }).nullable(),
   }),
 });
-const introspectOf = z.object({
-  tables: z.array(z.object({ table: z.string() }).loose()).min(1),
-});
-const importedOf = z.object({ imported: z.array(z.object({ slug: z.string() })).min(1) });
 const describedAttribute = z.object({ slug: z.string() }).loose();
 const presentedObjectOf = z.object({
   attributes: z.array(describedAttribute),
@@ -169,48 +165,37 @@ const readTheWorkspace = async (owner: Agent) => {
   await callOk(owner, "plugins_list_actions");
 };
 
-/** 2.2: connect the scratch database, import its tables, change and read the source. */
+/**
+ * 2.2: the sample the workspace already has, then the scratch database connected (its tables
+ * become objects), changed and read.
+ */
 const connectDataSource = async (owner: Agent, defaults: Agent) => {
+  const sample = dataSourceOf.parse(await callOk(owner, "data_sources_create_sample"));
+  assert.ok(sample.dataSource.sample, "asking again answers the workspace's sample");
   const connection = scratchConnection();
   connectionTestOf.parse(await callOk(owner, "data_sources_test_connection", { connection }));
-  dataSourceOf.parse(
+  const created = dataSourceOf.parse(
     await callOk(owner, "data_sources_create", {
       connection,
       name: SOURCE,
       schemas: [SCRATCH_SCHEMA],
     }),
   );
+  assert.equal(created.dataSource.objectCount, 4, "each of its tables is an object");
   await callOk(owner, "data_sources_update_connection", { connection, dataSource: SOURCE });
   connectionTestOf.parse(await callOk(owner, "data_sources_test", { dataSource: SOURCE }));
-  introspectOf.parse(await callOk(owner, "data_sources_introspect", { dataSource: SOURCE }));
-  const contacts = introspectOf.parse(
-    await callOk(owner, "data_sources_introspect", {
-      dataSource: SOURCE,
-      tables: [{ schema: SCRATCH_SCHEMA, table: "contacts" }],
-    }),
-  );
-  assert.equal(contacts.tables.length, 1, "introspect with tables returns only those");
-  const { imported } = importedOf.parse(
-    await callOk(owner, "data_sources_import_tables", {
-      dataSource: SOURCE,
-      tables: [
-        { schema: SCRATCH_SCHEMA, table: "accounts" },
-        { schema: SCRATCH_SCHEMA, table: "contacts" },
-      ],
-    }),
-  );
-  assert.equal(imported.length, 2, "both tables are imported");
   await callOk(owner, "data_sources_sync", { dataSource: SOURCE });
   await callOk(owner, "data_sources_update", { dataSource: SOURCE, name: SOURCE_RENAMED });
-  // The access mode changes with the connection: it takes the password.
+  // The access mode changes with the connection: it takes the password. The projects are
+  // written next, so it ends read-write.
   await callOk(owner, "data_sources_update_connection", {
-    accessMode: "read_write",
+    accessMode: "read_only",
     connection,
     dataSource: SOURCE_RENAMED,
     name: SOURCE,
   });
   await callOk(owner, "data_sources_update_connection", {
-    accessMode: "read_only",
+    accessMode: "read_write",
     connection,
     dataSource: SOURCE,
   });
@@ -288,56 +273,31 @@ const arrangeViews = async (owner: Agent, other: Agent, object: string) => {
   return "Pipeline";
 };
 
-/** 2.3: an object with fields of every kind the agent may need, its label, its views. */
+/**
+ * 2.3: the scratch database's projects, with fields of every kind the agent may need (a select,
+ * a reference, an AI prompt), its label, its views.
+ */
 const buildSchema = async (owner: Agent, other: Agent): Promise<MadeSchema> => {
-  const { object } = objectOf.parse(
-    await callOk(owner, "objects_create", {
-      labelPlural: "E2E projects",
-      labelSingular: "E2E project",
-    }),
-  );
-  const field = async (args: JsonObject) =>
-    attributeOf.parse(await callOk(owner, "attributes_create", { object: object.slug, ...args }))
-      .attribute.slug;
-  // A new object comes with its label field, Name (`name`).
-  await field({ label: "Notes", type: "long_text" });
-  await field({
-    config: {
-      options: [
-        { label: "Lead", value: "lead" },
-        { label: "Won", value: "won" },
-      ],
-    },
-    label: "Stage",
-    type: "select",
-  });
-  await field({ label: "Budget", type: "number" });
-  await field({
-    config: { reference: { targetObject: "companies" } },
-    label: "Company",
-    type: "record_reference",
-  });
-  await field({
-    config: { ai: { prompt: "How many people work at {{name}}?" } },
-    label: "Headcount",
-    type: "number",
-  });
+  const object = "projects";
   await callOk(owner, "objects_list");
-  await callOk(owner, "objects_update", { labelAttribute: "Name", object: object.slug });
+  await callOk(owner, "objects_update", { labelAttribute: "Name", object });
+  await callOk(owner, "attributes_update", {
+    attribute: "Headcount",
+    config: { ai: { prompt: "How many people work at {{name}}?" } },
+    object,
+  });
   // A config patch: the AI prompt changes, the type stays.
   await callOk(owner, "attributes_update", {
     attribute: "Headcount",
     config: { ai: { prompt: "How many employees does {{name}} have?" } },
-    object: object.slug,
+    object,
   });
   await callOk(owner, "attributes_update", {
     attribute: "budget",
     isHidden: true,
-    object: object.slug,
+    object,
   });
-  const described = presentedObjectOf.parse(
-    await callOk(owner, "objects_get", { object: object.slug }),
-  );
+  const described = presentedObjectOf.parse(await callOk(owner, "objects_get", { object }));
   const headcount = JSON.stringify(
     described.attributes.find((attribute) => attribute.slug === "headcount"),
   );
@@ -345,7 +305,7 @@ const buildSchema = async (owner: Agent, other: Agent): Promise<MadeSchema> => {
   assert.match(headcount, /employees/u, "and changes the prompt");
   await callOk(owner, "attributes_reorder", {
     attributes: described.attributes.map((attribute) => attribute.slug).toReversed(),
-    object: object.slug,
+    object,
   });
   const { view } = viewOf.parse(
     await callOk(owner, "views_create", {
@@ -354,24 +314,22 @@ const buildSchema = async (owner: Agent, other: Agent): Promise<MadeSchema> => {
         filter: { conditions: [{ attributeId: "stage", operator: "eq", value: "won" }] },
       },
       name: "Won projects",
-      object: object.slug,
+      object,
     }),
   );
   // A filter patch: the join changes, the conditions and columns stay.
   await callOk(owner, "views_update", {
     config: { filter: { join: "or" } },
-    object: object.slug,
+    object,
     view: "Won projects",
   });
-  const after = presentedObjectOf.parse(
-    await callOk(owner, "objects_get", { object: object.slug }),
-  );
+  const after = presentedObjectOf.parse(await callOk(owner, "objects_get", { object }));
   const config = JSON.stringify(after.views.find((candidate) => candidate.id === view.id)?.config);
   assert.match(config, /"join":"or"/u, "the view's filter join changed");
   assert.match(config, /"stage"/u, "its condition stayed");
   assert.match(config, /"name"/u, "and so did its columns");
-  const board = await arrangeViews(owner, other, object.slug);
-  return { board, object: object.slug, view: "Won projects" };
+  const board = await arrangeViews(owner, other, object);
+  return { board, object, view: "Won projects" };
 };
 
 const presentedLayoutOf = z.object({
@@ -535,9 +493,9 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
     "a board's Won column lists the won project",
   );
   const [company] = recordListOf.parse(
-    await callOk(owner, "records_list", { limit: 1, object: "companies" }),
+    await callOk(owner, "records_list", { limit: 1, object: "accounts" }),
   ).records;
-  assert.ok(company, "the workspace has sample companies");
+  assert.ok(company, "the scratch database has accounts");
   const updated = writtenOneOf.parse(
     await callOk(owner, "records_update", {
       object,
@@ -584,11 +542,11 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
     `the workspace's activity lists Alpha's changes: ${JSON.stringify(recent)}`,
   );
   const related = relatedOf.parse(
-    await callOk(owner, "records_related", { object: "companies", recordId: company.id }),
+    await callOk(owner, "records_related", { object: "accounts", recordId: company.id }),
   );
   assert.ok(
     related.related.some((group) => group.records.some((record) => record.id === alpha.id)),
-    "the company lists Alpha as related",
+    "the account lists Alpha as related",
   );
   await callOk(owner, "records_comment", {
     message: "Checked by the MCP e2e.",
@@ -687,13 +645,12 @@ const manageKeys = async (leg: McpLeg) => {
   assert.equal(await mcpStatus(leg.origin, child.token), 401, "and so is the key it issued");
 };
 
-/** 2.10: everything the scenario made, deleted in reverse. */
+/** 2.10: everything the scenario made, deleted in reverse; the source takes its objects. */
 const deleteWhatWasMade = async (owner: Agent, made: MadeSchema, records: string[]) => {
   await callOk(owner, "records_delete", { object: made.object, recordIds: records });
   await callOk(owner, "views_delete", { object: made.object, view: made.view });
   await callOk(owner, "views_delete", { object: made.object, view: made.board });
   await callOk(owner, "attributes_delete", { attribute: "budget", object: made.object });
-  await callOk(owner, "objects_delete", { object: made.object });
   await callOk(owner, "data_sources_delete", { dataSource: SOURCE });
 };
 
@@ -783,7 +740,7 @@ export const runNegatives = async (leg: McpLeg, everyAgent: readonly Agent[]) =>
   );
   const demoted = await leg.adminKey.agent.toolNames();
   assert.deepEqual(demoted, expectedTools("member", leg.adminKey.scope), "demoted: member tools");
-  assert.equal(demoted.length, 39);
+  assert.equal(demoted.length, 37);
   await rpcOk(
     leg.owner,
     "workspace/updateMemberRole",

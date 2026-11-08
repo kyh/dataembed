@@ -4,7 +4,8 @@
  * room for a re-run), and each check that changes the workspace's shape makes one of its own.
  *
  * Start a server (`next dev`, or `next build` then `next start`) with
- * `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`, then run this:
+ * `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true` and a sample server (`SAMPLE_DATABASE_URL`, which this
+ * run reads too), then run this:
  *
  *   RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web runtime:checks
  *   RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web runtime:checks --only=4,10
@@ -24,7 +25,7 @@ import { e2eFetch } from "./mcp-e2e/client-address";
 import { rpcOk, signUp } from "./mcp-e2e/people";
 import { CHECKS } from "./runtime-checks/checks";
 import type { Run } from "./runtime-checks/harness";
-import { join, open, settled } from "./runtime-checks/harness";
+import { join, open, settled, giveSample } from "./runtime-checks/harness";
 
 const origin = process.env.RUNTIME_ORIGIN ?? "http://localhost:3000";
 const artifacts = process.env.RUNTIME_ARTIFACTS;
@@ -90,6 +91,7 @@ const run: Run = {
 };
 run.mode = await modeOf(run);
 run.sessions.length = 0;
+await giveSample(owner, shared.slug);
 await join(owner, member, shared.slug);
 console.log(`Runtime checks against ${origin} (${run.mode}), workspace ${shared.slug}`);
 

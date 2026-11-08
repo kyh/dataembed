@@ -9,6 +9,7 @@ import type { Check } from "./harness";
 import {
   absent,
   assertNoSidewaysScroll,
+  changeSample,
   drag,
   eventually,
   focused,
@@ -106,7 +107,7 @@ export const board: Check = {
     const { slug } = await ownWorkspace(run, "Board");
     const path = `/${slug}/objects/deals`;
     const { close, page } = await open(run, run.owner, path);
-    assert.deepEqual(await tabNames(page), ["All deals", "Pipeline"], "the template's views");
+    assert.deepEqual(await tabNames(page), ["All deals", "Pipeline"], "the sample's views");
 
     await openTab(page, "Pipeline");
     await shown(card(page, GLOBEX));
@@ -203,7 +204,8 @@ const SELECT_FIELD = "Phase";
 export const groupByAndPlugin: Check = {
   id: 5,
   run: async (run) => {
-    const { slug } = await ownWorkspace(run, "Group by");
+    const workspace = await ownWorkspace(run, "Group by");
+    const { slug } = workspace;
     const path = `/${slug}/objects/deals`;
     const { close, page } = await open(run, run.owner, path);
 
@@ -243,16 +245,11 @@ export const groupByAndPlugin: Check = {
     await shown(page.getByText("Add a select field to group by."));
     await shown(page.getByRole("grid"));
 
-    await visit(run, page, `/${slug}/settings/objects/deals`);
-    await page.getByRole("button", { exact: true, name: "Add field" }).click();
-    await page.getByRole("button", { name: /^Select /u }).click();
-    await page.getByLabel("Name", { exact: true }).fill(SELECT_FIELD);
-    await page.getByRole("button", { name: "Add option" }).click();
-    await page.getByPlaceholder("Option name").last().fill("Early");
-    await page.getByRole("button", { name: "Add option" }).click();
-    await page.getByPlaceholder("Option name").last().fill("Lost");
-    await page.getByRole("button", { exact: true, name: "Create field" }).click();
-    await shown(page.getByRole("button", { exact: true, name: `Delete ${SELECT_FIELD}` }));
+    await changeSample(
+      run.owner,
+      workspace,
+      "ALTER TABLE deals ADD COLUMN phase text CHECK (phase IN ('Early', 'Lost'))",
+    );
 
     await page.goto(pipeline);
     await settled(page);

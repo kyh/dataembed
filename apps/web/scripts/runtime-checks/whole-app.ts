@@ -101,11 +101,6 @@ const buttonNamed = (name: string) => (page: Page) =>
 const GATED_ON_HOME: readonly GatedControl[] = [
   { html: ">Customize</button>", name: "Customize", shows: buttonNamed("Customize") },
   {
-    html: 'aria-label="New object"',
-    name: "New object",
-    shows: buttonNamed("New object"),
-  },
-  {
     html: "Connect your database",
     name: "the setup steps of Get started",
     shows: (page) => page.getByText("Connect your database", { exact: true }).isVisible(),

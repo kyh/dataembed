@@ -1,6 +1,6 @@
 /**
  * The customer database the e2e connects as a data source: a scratch schema `mcp_e2e` with two
- * tables, the second referencing the first, and one of numbers, in the dev Postgres
+ * tables, the second referencing the first, one of numbers and one of projects, in the dev Postgres
  * (`POSTGRES_URL`). The dev server must allow private hosts
  * (`DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`) to reach it.
  */
@@ -15,7 +15,6 @@ export const scratchConnection = () => {
   return {
     database: decodeURIComponent(url.pathname.slice(1)),
     host: url.hostname,
-    kind: "postgres",
     password: decodeURIComponent(url.password),
     port: Number(url.port || 5432),
     sslMode: "disable",
@@ -31,8 +30,9 @@ const dropSchema = () =>
   });
 
 /**
- * Creates the schema afresh, with a few rows: `accounts`, `contacts` (→ accounts), and `measures`,
- * whose numbers use every digit their columns hold.
+ * Creates the schema afresh, with a few rows: `accounts`, `contacts` (→ accounts), `measures`,
+ * whose numbers use every digit their columns hold, and an empty `projects` (→ accounts) with a
+ * column of each kind the agent works with.
  */
 export const createScratchDatabase = async () => {
   await dropSchema();
@@ -65,6 +65,11 @@ export const createScratchDatabase = async () => {
   await db.execute(
     sql.raw(
       `INSERT INTO ${SCRATCH_SCHEMA}.measures (count, ratio, amount) VALUES (1234567890123456, 123456789.1234567, 1234567890.123456), (9007199254740993, 1.2345678901234566e-07, 0.5), (1, 0.30000000000000004, 0.25)`,
+    ),
+  );
+  await db.execute(
+    sql.raw(
+      `CREATE TABLE ${SCRATCH_SCHEMA}.projects (id serial PRIMARY KEY, name text NOT NULL, notes text, stage text CHECK (stage IN ('lead', 'won')), budget numeric, company integer REFERENCES ${SCRATCH_SCHEMA}.accounts (id), headcount integer)`,
     ),
   );
 };

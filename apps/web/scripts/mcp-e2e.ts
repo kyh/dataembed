@@ -8,12 +8,13 @@
  * Start the dev server, then run this (`pnpm -F web dev` rather than `pnpm dev:web`: turbo passes
  * a task only the environment it declares):
  *
- *   DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true pnpm -F web dev
+ *   DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true SAMPLE_DATABASE_URL=… pnpm -F web dev
  *   pnpm -F web mcp:e2e
  *
  * `MCP_E2E_ORIGIN` names the dev server (default http://localhost:3000). The run signs up four
- * people from an address of its own (`mcp-e2e/client-address.ts`), connects a scratch schema of
- * the dev database (`mcp_e2e`, dropped at the end) and ends by deleting the workspace it built.
+ * people from an address of its own (`mcp-e2e/client-address.ts`), gives the workspace the sample
+ * database, connects a scratch schema of the dev database (`mcp_e2e`, dropped at the end) and
+ * ends by deleting the workspace it built.
  * It fails when any tool went uncalled.
  */
 import assert from "node:assert/strict";
@@ -45,6 +46,7 @@ const invitationOf = z.object({ invitation: z.object({ id: z.string() }) });
 const membershipsOf = z.object({
   workspaces: z.array(z.object({ id: z.string(), name: z.string(), slug: z.string() })),
 });
+const sampleOf = z.object({ dataSource: z.object({ sample: z.object({}).loose() }) });
 
 const step = (title: string) => console.log(`\n▸ ${title}`);
 
@@ -86,7 +88,7 @@ await createScratchDatabase();
 const browser = await chromium.launch();
 const keys: KeyAgent[] = [];
 try {
-  step("Sign up an owner, an admin, a member and one more, and build the team");
+  step("Sign up an owner, an admin, a member and one more, give them the sample, build the team");
   const owner = await signUp(origin, emailOf("owner"), "Olive Owner");
   const admin = await signUp(origin, emailOf("admin"), "Adam Admin");
   const member = await signUp(origin, emailOf("member"), "Mia Member");
@@ -98,6 +100,7 @@ try {
   assert.ok(first, "sign-up made the owner's workspace");
   const workspace = { id: first.id, name: `E2E ${run}`, slug: first.slug };
   await rpcOk(owner, "workspace/rename", { name: workspace.name }, workspaceOf, workspace.slug);
+  await rpcOk(owner, "dataSources/createSample", {}, sampleOf, workspace.slug);
   await join(owner, admin, "admin", workspace.slug);
   for (const person of [member, spare]) {
     await join(owner, person, "member", workspace.slug);
@@ -165,7 +168,7 @@ try {
       return names.length;
     }),
   );
-  assert.deepEqual(counts, [63, 62, 39, 18], "the counts the agents guide states");
+  assert.deepEqual(counts, [59, 58, 37, 18], "the counts the agents guide states");
 
   step("MCP: call every tool");
   await runScenario(leg, emailOf("invitee"));

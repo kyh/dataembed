@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 
+import { alterSample } from "@repo/service/testing/sample-schema";
 import { chromium } from "playwright";
 import type {
   Browser,
@@ -366,11 +367,33 @@ export const join = async (
   await rpcOk(person, "workspace/acceptInvitation", { id: invitation.id }, membershipOf);
 };
 
+const sampleOf = z.object({ dataSource: z.object({ sample: z.object({}).loose() }) });
+
 /**
- * A workspace of its own for a check that changes what others read (each is set up as sign-up's
- * is), with both of the run's people in it: the last check reads every page as each. New
- * workspaces are limited to 10 an hour per person, so a check one person drives alone makes its
- * own as the member (`owner`), leaving the owner's limit to the checks that need the two roles.
+ * Runs `sql` on the workspace's sample and syncs it, as a person changing their database would:
+ * a column it adds is a field, typed from the column.
+ */
+export const changeSample = async (person: Person, workspace: Workspace, sql: string) => {
+  await alterSample(workspace.id, sql);
+  await rpcOk(
+    person,
+    "dataSources/sync",
+    { dataSource: "Sales sample" },
+    z.unknown(),
+    workspace.slug,
+  );
+};
+
+/** Gives a workspace the sample database, which every check reads its records from. */
+export const giveSample = (person: Person, slug: string) =>
+  rpcOk(person, "dataSources/createSample", {}, sampleOf, slug);
+
+/**
+ * A workspace of its own for a check that changes what others read (each has the sample, as the
+ * run's shared one does), with both of the run's people in it: the last check reads every page as
+ * each. New workspaces are limited to 10 an hour per person, so a check one person drives alone
+ * makes its own as the member (`owner`), leaving the owner's limit to the checks that need the
+ * two roles.
  */
 export const ownWorkspace = async (
   run: Run,
@@ -378,6 +401,7 @@ export const ownWorkspace = async (
   owner = run.owner,
 ): Promise<Workspace> => {
   const { workspace } = await rpcOk(owner, "workspace/create", { name }, membershipOf);
+  await giveSample(owner, workspace.slug);
   await join(owner, owner === run.owner ? run.member : run.owner, workspace.slug);
   return workspace;
 };
