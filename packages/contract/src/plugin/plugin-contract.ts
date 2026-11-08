@@ -1,4 +1,3 @@
-import { type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
@@ -6,15 +5,13 @@ import type { AgentAccess } from "../access";
 import { access } from "../access";
 import { activityIdsSchema } from "../activity/activity-schema";
 import { workspaceBase } from "../base";
-import type {
-  ActionResult,
-  BundledPluginInfo,
-  PluginActionInfo,
-  PluginDetail,
-  PluginInfo,
-} from "./plugin-schema";
 import {
+  actionResultSchema,
+  bundledPluginInfoSchema,
   listActionsInput,
+  pluginActionInfoSchema,
+  pluginDetailSchema,
+  pluginInfoSchema,
   pluginRefInput,
   runActionInput,
   setPluginEnabledInput,
@@ -38,6 +35,9 @@ const writtenPlugin = z.object({
   activityIds: activityIdsSchema,
   plugin: workspacePluginInfoSchema,
 });
+
+/** A bundled plugin as a change to it leaves it. */
+const changedPlugin = z.object({ plugin: bundledPluginInfoSchema });
 
 export const pluginContract = {
   create: workspaceBase
@@ -87,7 +87,7 @@ export const pluginContract = {
       access(browse),
     )
     .input(pluginRefInput)
-    .output(type<{ plugin: PluginDetail }>()),
+    .output(z.object({ plugin: pluginDetailSchema })),
 
   list: workspaceBase
     .meta(
@@ -98,7 +98,7 @@ export const pluginContract = {
       }),
       access(browse),
     )
-    .output(type<{ plugins: PluginInfo[] }>()),
+    .output(z.object({ plugins: z.array(pluginInfoSchema) })),
 
   listActions: workspaceBase
     .meta(
@@ -110,7 +110,7 @@ export const pluginContract = {
       access(browse),
     )
     .input(listActionsInput)
-    .output(type<{ actions: PluginActionInfo[] }>()),
+    .output(z.object({ actions: z.array(pluginActionInfoSchema) })),
 
   reset: workspaceBase
     .meta(
@@ -155,7 +155,7 @@ export const pluginContract = {
       }),
     )
     .input(runActionInput)
-    .output(type<ActionResult>()),
+    .output(actionResultSchema),
 
   saveForEveryone: workspaceBase
     .meta(
@@ -193,7 +193,7 @@ export const pluginContract = {
       }),
     )
     .input(setPluginEnabledInput)
-    .output(type<{ plugin: BundledPluginInfo }>()),
+    .output(changedPlugin),
 
   setSecrets: workspaceBase
     .meta(
@@ -213,7 +213,7 @@ export const pluginContract = {
       }),
     )
     .input(setPluginSecretsInput)
-    .output(type<{ plugin: BundledPluginInfo }>()),
+    .output(changedPlugin),
 
   update: workspaceBase
     .meta(
@@ -249,5 +249,5 @@ export const pluginContract = {
       }),
     )
     .input(updatePluginSettingsInput)
-    .output(type<{ plugin: BundledPluginInfo }>()),
+    .output(changedPlugin),
 };

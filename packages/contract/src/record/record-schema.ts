@@ -2,10 +2,9 @@ import { z } from "zod";
 
 import { filterGroupSchema, sortListSchema } from "../crm/filter-schema";
 import { attributeRefSchema, objectRefSchema, recordIdSchema } from "../crm/ref-schema";
-import type { RecordRow } from "../crm/value-schema";
-import { provenanceSchema, recordValuesInput } from "../crm/value-schema";
-import type { Attribute } from "../crm/attribute-schema";
-import type { CrmObject } from "../object/object-schema";
+import { attributeSchema } from "../crm/attribute-schema";
+import { provenanceSchema, recordRowSchema, recordValuesInput } from "../crm/value-schema";
+import { crmObjectSchema } from "../object/object-schema";
 import { objectHref } from "../workspace/workspace-paths";
 
 /**
@@ -159,17 +158,18 @@ export const searchRecordsInput = z.object({
 export const referenceLabelsSchema = z.record(z.string(), z.record(z.string(), z.string()));
 export type ReferenceLabels = z.infer<typeof referenceLabelsSchema>;
 
-export interface RecordPage {
-  nextCursor: string | null;
-  referenceLabels: ReferenceLabels;
-  rows: RecordRow[];
+export const recordPageSchema = z.object({
+  nextCursor: z.string().nullable(),
+  referenceLabels: referenceLabelsSchema,
+  rows: z.array(recordRowSchema),
   /**
    * How many records the query matches, counted for the first page only (a call without a
    * cursor); null on the pages a cursor continues. `exact: false` means an estimate (no filter)
    * or a capped count (`count` is the cap).
    */
-  total: { count: number; exact: boolean } | null;
-}
+  total: z.object({ count: z.number(), exact: z.boolean() }).nullable(),
+});
+export type RecordPage = z.infer<typeof recordPageSchema>;
 
 /** The page with its total moved by `delta`, never below 0; a page with no total keeps none. */
 export const withTotal = (page: RecordPage, delta: number): RecordPage => ({
@@ -179,20 +179,19 @@ export const withTotal = (page: RecordPage, delta: number): RecordPage => ({
 });
 
 /** Records on other objects that reference this one (the inverse side of a reference). */
-export interface RelatedRecords {
+export const relatedRecordsSchema = z.object({
   /** The reference attribute that points at the record. */
-  attribute: Attribute;
+  attribute: attributeSchema,
   /** Every attribute of `object` (as `objects.get` has them), to show its rows by. */
-  attributes: Attribute[];
-  object: CrmObject;
-  rows: RecordRow[];
-  total: number;
-}
+  attributes: z.array(attributeSchema),
+  object: crmObjectSchema,
+  rows: z.array(recordRowSchema),
+  total: z.number(),
+});
+export type RelatedRecords = z.infer<typeof relatedRecordsSchema>;
 
-export interface RecordSearchResult {
-  id: string;
-  label: string;
-}
+export const recordSearchResultSchema = z.object({ id: z.string(), label: z.string() });
+export type RecordSearchResult = z.infer<typeof recordSearchResultSchema>;
 
 /** The label of a referenced record, falling back to its id. */
 export const referenceLabelOf = (

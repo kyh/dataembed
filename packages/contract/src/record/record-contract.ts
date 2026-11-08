@@ -1,18 +1,13 @@
-import { type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
+import { z } from "zod";
 
 import type { AgentAccess } from "../access";
 import { access } from "../access";
+import { activityIdsSchema } from "../activity/activity-schema";
 import { workspaceBase } from "../base";
-import type { RecordRow } from "../crm/value-schema";
+import { recordRowSchema } from "../crm/value-schema";
 import { aggregateRecordsInput, aggregateResultSchema } from "./aggregate-schema";
 import { importRecordsInput, importResultSchema, MAX_IMPORT_ROWS } from "./import-schema";
-import type {
-  RecordPage,
-  RecordSearchResult,
-  ReferenceLabels,
-  RelatedRecords,
-} from "./record-schema";
 import {
   createRecordsInput,
   deleteRecordsInput,
@@ -20,13 +15,23 @@ import {
   listRecordsInput,
   MAX_CREATE_RECORDS,
   MAX_RECORDS_PER_WRITE,
+  recordPageSchema,
   recordRefInput,
+  recordSearchResultSchema,
+  referenceLabelsSchema,
+  relatedRecordsSchema,
   searchRecordsInput,
   updateRecordInput,
   updateRecordsInput,
 } from "./record-schema";
 
 const reads: AgentAccess = { callers: "agents", idempotent: true, kind: "read", scope: "read" };
+
+/** Records a write saved, as stored, with the activity entries that undo it. */
+const writtenRecords = z.object({
+  activityIds: activityIdsSchema,
+  records: z.array(recordRowSchema),
+});
 
 /**
  * Updates: they overwrite what is stored, and repeat harmlessly; `activity.undo` undoes them by
@@ -68,7 +73,7 @@ export const recordContract = {
       }),
     )
     .input(createRecordsInput)
-    .output(type<{ activityIds: string[]; records: RecordRow[] }>()),
+    .output(writtenRecords),
 
   delete: workspaceBase
     .meta(
@@ -87,7 +92,7 @@ export const recordContract = {
       }),
     )
     .input(deleteRecordsInput)
-    .output(type<{ activityIds: string[]; deleted: number }>()),
+    .output(z.object({ activityIds: activityIdsSchema, deleted: z.number() })),
 
   get: workspaceBase
     .meta(
@@ -99,7 +104,7 @@ export const recordContract = {
       access(reads),
     )
     .input(getRecordInput)
-    .output(type<{ record: RecordRow; referenceLabels: ReferenceLabels }>()),
+    .output(z.object({ record: recordRowSchema, referenceLabels: referenceLabelsSchema })),
 
   import: workspaceBase
     .meta(
@@ -128,7 +133,7 @@ export const recordContract = {
       access(reads),
     )
     .input(listRecordsInput)
-    .output(type<RecordPage>()),
+    .output(recordPageSchema),
 
   related: workspaceBase
     .meta(
@@ -140,7 +145,7 @@ export const recordContract = {
       access(reads),
     )
     .input(recordRefInput)
-    .output(type<{ related: RelatedRecords[] }>()),
+    .output(z.object({ related: z.array(relatedRecordsSchema) })),
 
   search: workspaceBase
     .meta(
@@ -152,7 +157,7 @@ export const recordContract = {
       access(reads),
     )
     .input(searchRecordsInput)
-    .output(type<{ results: RecordSearchResult[] }>()),
+    .output(z.object({ results: z.array(recordSearchResultSchema) })),
 
   update: workspaceBase
     .meta(
@@ -164,7 +169,7 @@ export const recordContract = {
       access(changes),
     )
     .input(updateRecordInput)
-    .output(type<{ activityIds: string[]; record: RecordRow }>()),
+    .output(z.object({ activityIds: activityIdsSchema, record: recordRowSchema })),
 
   updateMany: workspaceBase
     .meta(
@@ -175,5 +180,5 @@ export const recordContract = {
       access(changes),
     )
     .input(updateRecordsInput)
-    .output(type<{ activityIds: string[]; records: RecordRow[] }>()),
+    .output(writtenRecords),
 };

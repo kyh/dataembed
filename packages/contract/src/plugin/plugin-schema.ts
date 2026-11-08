@@ -1,15 +1,13 @@
 import { z } from "zod";
 
 import { attributeRefSchema, objectRefSchema, recordIdSchema } from "../crm/ref-schema";
-import type { JsonObject, JsonValue } from "../crm/value-schema";
-import { jsonObjectSchema } from "../crm/value-schema";
-import type { IconName } from "../icon";
-import type { Job } from "../job/job-schema";
+import { jsonObjectSchema, jsonValueSchema } from "../crm/value-schema";
+import { iconNameSchema } from "../icon";
+import { jobSchema } from "../job/job-schema";
 import { MAX_RECORDS_PER_WRITE } from "../record/record-schema";
-import type { SlotId } from "./slots";
-import type { PluginTier } from "./type-id";
-import { pluginIdSchema, workspacePluginIdSchema } from "./type-id";
-import type { WorkspacePluginDetail, WorkspacePluginInfo } from "./workspace-plugin-schema";
+import { slotIdSchema } from "./slots";
+import { pluginIdSchema, pluginTierSchema, workspacePluginIdSchema } from "./type-id";
+import { workspacePluginDetailSchema, workspacePluginInfoSchema } from "./workspace-plugin-schema";
 
 /** What an action operates on, which decides where the UI offers it. */
 export const actionTargetKindSchema = z.enum(["workspace", "object", "records", "attribute"]);
@@ -64,41 +62,44 @@ export const listActionsInput = z.object({
     .describe("The actions for this object's records and attributes; omit for workspace actions"),
 });
 
-export interface PluginSecretInfo {
-  description: string | null;
+const pluginSecretInfoSchema = z.object({
+  description: z.string().nullable(),
   /** True when the deployment provides the value through an environment variable. */
-  envFallback: boolean;
+  envFallback: z.boolean(),
   /** True when the workspace stored its own value. */
-  isSet: boolean;
-  key: string;
-  label: string;
-}
+  isSet: z.boolean(),
+  key: z.string(),
+  label: z.string(),
+});
+export type PluginSecretInfo = z.infer<typeof pluginSecretInfoSchema>;
 
 /** What an object lets records do: be created, edited, deleted (`canInsert`/`canUpdate`/`canDelete`). */
-export type ObjectCapability = "insert" | "update" | "delete";
+const objectCapabilitySchema = z.enum(["insert", "update", "delete"]);
+export type ObjectCapability = z.infer<typeof objectCapabilitySchema>;
 
-export interface PluginActionInfo {
+export const pluginActionInfoSchema = z.object({
   /** For `attribute` actions: the attribute types it applies to (empty = any). */
-  attributeTypes: string[];
-  description: string;
-  destructive: boolean;
-  icon: string;
-  id: string;
+  attributeTypes: z.array(z.string()),
+  description: z.string(),
+  destructive: z.boolean(),
+  icon: z.string(),
+  id: z.string(),
   /** JSON Schema of the action's input. */
-  input: JsonObject;
-  pluginId: string;
+  input: jsonObjectSchema,
+  pluginId: z.string(),
   /**
    * Capabilities the target object must have (empty when it needs none): the action is hidden
    * on, and refused for, objects without them.
    */
-  requires: ObjectCapability[];
-  target: ActionTargetKind;
-  title: string;
-}
+  requires: z.array(objectCapabilitySchema),
+  target: actionTargetKindSchema,
+  title: z.string(),
+});
+export type PluginActionInfo = z.infer<typeof pluginActionInfoSchema>;
 
 /** Where a plugin is listed. */
-const PLUGIN_CATEGORIES = ["agents", "ai", "data", "views"] as const;
-export type PluginCategory = (typeof PLUGIN_CATEGORIES)[number];
+const pluginCategorySchema = z.enum(["agents", "ai", "data", "views"]);
+export type PluginCategory = z.infer<typeof pluginCategorySchema>;
 
 /**
  * Whether a plugin works in this workspace now: `disabled` is off (never for core);
@@ -106,77 +107,94 @@ export type PluginCategory = (typeof PLUGIN_CATEGORIES)[number];
  * nothing, but what it runs on can't be reached or its readiness check failed, which no setting
  * fixes (`stateMessage` says why, for both). On = not `disabled`.
  */
-export type PluginState = "enabled" | "disabled" | "needs_configuration" | "unavailable";
+const pluginStateSchema = z.enum(["enabled", "disabled", "needs_configuration", "unavailable"]);
+export type PluginState = z.infer<typeof pluginStateSchema>;
 
 /** Whether a plugin that is on can't work now, for either reason. */
 export const isNotReady = (state: PluginState) =>
   state === "needs_configuration" || state === "unavailable";
 
-interface ContributionInfoBase {
-  description: string | null;
-  icon: IconName;
+const contributionInfoBase = {
+  description: z.string().nullable(),
+  icon: iconNameSchema,
   /** Full id (`text`, `table`, `kanban/board`, `core-record/fields`). */
-  id: string;
-  title: string;
-}
+  id: z.string(),
+  title: z.string(),
+};
 
-export type PluginContributionInfo =
-  | (ContributionInfoBase & {
-      /** JSON Schema of the type's `config.plugin`; null when it takes none (every core type). */
-      config: JsonObject | null;
-      kind: "fieldTypes";
-    })
-  | (ContributionInfoBase & {
-      attributeTypes: string[];
-      kind: "viewTypes";
-      /** JSON Schema (input side) of the options a view of this type takes. */
-      options: JsonObject;
-    })
-  | (ContributionInfoBase & {
-      attributeTypes: string[];
-      /** Placed by default at this order; null: offered in "Add section", not placed. */
-      default: { order: number } | null;
-      kind: "panels";
-      /** JSON Schema (input side) of its options; null when it takes none. */
-      options: JsonObject | null;
-      slot: SlotId;
-    })
-  | (ContributionInfoBase & { kind: "connectionForms" })
-  | (ContributionInfoBase & { kind: "samples"; tables: string[] });
+const pluginContributionInfoSchema = z.discriminatedUnion("kind", [
+  z.object({
+    ...contributionInfoBase,
+    /** JSON Schema of the type's `config.plugin`; null when it takes none (every core type). */
+    config: jsonObjectSchema.nullable(),
+    kind: z.literal("fieldTypes"),
+  }),
+  z.object({
+    ...contributionInfoBase,
+    attributeTypes: z.array(z.string()),
+    kind: z.literal("viewTypes"),
+    /** JSON Schema (input side) of the options a view of this type takes. */
+    options: jsonObjectSchema,
+  }),
+  z.object({
+    ...contributionInfoBase,
+    attributeTypes: z.array(z.string()),
+    /** Placed by default at this order; null: offered in "Add section", not placed. */
+    default: z.object({ order: z.number() }).nullable(),
+    kind: z.literal("panels"),
+    /** JSON Schema (input side) of its options; null when it takes none. */
+    options: jsonObjectSchema.nullable(),
+    slot: slotIdSchema,
+  }),
+  z.object({ ...contributionInfoBase, kind: z.literal("connectionForms") }),
+  z.object({ ...contributionInfoBase, kind: z.literal("samples"), tables: z.array(z.string()) }),
+]);
+export type PluginContributionInfo = z.infer<typeof pluginContributionInfoSchema>;
 
 /** A plugin the app ships: on or off per workspace, with settings, secrets and actions. */
-export interface BundledPluginInfo {
-  actions: PluginActionInfo[];
-  category: PluginCategory;
+export const bundledPluginInfoSchema = z.object({
+  actions: z.array(pluginActionInfoSchema),
+  category: pluginCategorySchema,
   /** Everything it adds, field types included, in kind order then declaration order. */
-  contributions: PluginContributionInfo[];
-  description: string;
+  contributions: z.array(pluginContributionInfoSchema),
+  description: z.string(),
   /** True while its on/off is the tier's default (nobody turned it on or off here); always for core. */
-  followsDefault: boolean;
-  icon: IconName;
-  id: string;
-  name: string;
-  origin: "bundled";
-  secrets: PluginSecretInfo[];
+  followsDefault: z.boolean(),
+  icon: iconNameSchema,
+  id: z.string(),
+  name: z.string(),
+  origin: z.literal("bundled"),
+  secrets: z.array(pluginSecretInfoSchema),
   /** The settings form: its JSON Schema (input side, defaults) and the current values. */
-  settings: { schema: JsonObject; values: JsonObject };
+  settings: z.object({ schema: jsonObjectSchema, values: jsonObjectSchema }),
   /** The one source of truth for on/off: on is `state !== "disabled"`. */
-  state: PluginState;
+  state: pluginStateSchema,
   /** Why a plugin that is on isn't ready (`isNotReady`), as a sentence to show; null otherwise. */
-  stateMessage: string | null;
-  tier: PluginTier;
-}
+  stateMessage: z.string().nullable(),
+  tier: pluginTierSchema,
+});
+export type BundledPluginInfo = z.infer<typeof bundledPluginInfoSchema>;
 
 /** A plugin as listed: one the app ships, or one the workspace made (`./workspace-plugin-schema`). */
-export type PluginInfo = BundledPluginInfo | WorkspacePluginInfo;
+export const pluginInfoSchema = z.discriminatedUnion("origin", [
+  bundledPluginInfoSchema,
+  workspacePluginInfoSchema,
+]);
+export type PluginInfo = z.infer<typeof pluginInfoSchema>;
 
 /** One plugin read in full: a workspace plugin's panels come with their bodies. */
-export type PluginDetail = BundledPluginInfo | WorkspacePluginDetail;
+export const pluginDetailSchema = z.discriminatedUnion("origin", [
+  bundledPluginInfoSchema,
+  workspacePluginDetailSchema,
+]);
+export type PluginDetail = z.infer<typeof pluginDetailSchema>;
 
 export const isBundled = (plugin: PluginInfo): plugin is BundledPluginInfo =>
   plugin.origin === "bundled";
 
 /** What running an action answers: its result, or the job it started to do the work. */
-export type ActionResult =
-  | { data: JsonValue; kind: "result"; message: string | null }
-  | { job: Job; kind: "job"; message: string | null };
+export const actionResultSchema = z.discriminatedUnion("kind", [
+  z.object({ data: jsonValueSchema, kind: z.literal("result"), message: z.string().nullable() }),
+  z.object({ job: jobSchema, kind: z.literal("job"), message: z.string().nullable() }),
+]);
+export type ActionResult = z.infer<typeof actionResultSchema>;

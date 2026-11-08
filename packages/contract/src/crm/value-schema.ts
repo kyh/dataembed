@@ -74,10 +74,11 @@ export type Provenance = z.infer<typeof provenanceSchema>;
  * text of the primary key (a JSON array for composite keys). `values` holds every requested
  * attribute's value keyed by attribute id.
  */
-export interface RecordRow {
-  id: string;
-  values: Record<string, JsonValue>;
-}
+export const recordRowSchema = z.object({
+  id: z.string(),
+  values: z.record(z.string(), jsonValueSchema),
+});
+export type RecordRow = z.infer<typeof recordRowSchema>;
 
 /**
  * Record values written by a client, keyed by attribute (id, slug or label; one attribute named
