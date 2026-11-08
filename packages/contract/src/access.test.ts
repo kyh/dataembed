@@ -44,9 +44,13 @@ const UNDONE_DELETES = new Set(["views.delete"]);
 /** Schema changes: a new table or column in the database (none is a procedure yet). */
 const SCHEMA_CHANGES = new Set<string>();
 
+/** Letting someone in from the waitlist: nothing takes an account back. */
+const ACCESS_GRANTS = new Set(["waitlist.approve"]);
+
 /**
- * README "Undo first, approve what can't be undone": deletes, schema changes, credentials, team
- * and workspace are irreversible; record edits and view, layout and plugin changes are not.
+ * README "Undo first, approve what can't be undone": deletes, schema changes, credentials, team,
+ * workspace and letting someone in are irreversible; record edits and view, layout and plugin
+ * changes are not.
  */
 const irreversibleByRule = ({ access, path, takesSecret }: Declared) => {
   const [namespace = "", name = ""] = path.split(".");
@@ -55,6 +59,7 @@ const irreversibleByRule = ({ access, path, takesSecret }: Declared) => {
     (IRREVERSIBLE_NAMESPACES.has(namespace) ||
       (name === "delete" && !UNDONE_DELETES.has(path)) ||
       SCHEMA_CHANGES.has(path) ||
+      ACCESS_GRANTS.has(path) ||
       takesSecret)
   );
 };
@@ -109,9 +114,9 @@ describe("access", () => {
     ]);
   });
 
-  test("irreversible marks deletes, schema changes, credentials, team and workspace", () => {
+  test("irreversible marks deletes, schema changes, credentials, team, workspace and letting in", () => {
     const paths = new Set(declared.map(({ path }) => path));
-    for (const path of [...UNDONE_DELETES, ...SCHEMA_CHANGES]) {
+    for (const path of [...UNDONE_DELETES, ...SCHEMA_CHANGES, ...ACCESS_GRANTS]) {
       assert.ok(paths.has(path), `${path} is gone: update the rule`);
     }
     for (const entry of declared) {
@@ -153,7 +158,7 @@ describe("access", () => {
     assert.equal(leavesWorkspace(["not", "a_procedure"]), false);
   });
 
-  test("every procedure acts in the workspace its input names, but a person's own few", () => {
+  test("every procedure acts in the workspace its input names, but a person's own few and the waitlist's", () => {
     const outside = declared.filter(({ path }) => {
       const [namespace = "", procedure = ""] = path.split(".");
       return !actsInWorkspace(procedureAt([namespace, procedure]));
@@ -170,6 +175,9 @@ describe("access", () => {
       }
     }
     assert.deepEqual(outside.map(({ path }) => path).toSorted(), [
+      "waitlist.approve",
+      "waitlist.join",
+      "waitlist.list",
       "workspace.acceptInvitation",
       "workspace.create",
       "workspace.declineInvitation",

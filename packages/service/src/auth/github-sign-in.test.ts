@@ -2,15 +2,15 @@
 import "../testing/github-env";
 
 import assert from "node:assert/strict";
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { after, describe, test } from "node:test";
 import type { TestContext } from "node:test";
 
 import { db } from "@repo/db/drizzle-client";
-import { z } from "zod";
 
 import { dbSuiteSkip } from "../testing/db-suite";
-import { authFetch } from "../testing/oauth";
+import type { GitHubPerson } from "../testing/github";
+import { newGitHubPerson, signInWithGitHub } from "../testing/github";
 import { cookieOf, removePeople, sessionOf } from "../testing/people";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { getAuth } from "./auth";
@@ -21,65 +21,9 @@ import { getAuth } from "./auth";
  * the Privacy Policy says.
  */
 
-interface GitHubPerson {
-  email: string;
-  id: number;
-  name: string;
-}
-
-const newGitHubPerson = (name: string): GitHubPerson => ({
-  email: `${randomUUID()}@example.com`,
-  id: randomInt(1, 2 ** 31),
-  name,
-});
-
-/** Answers as GitHub does for `person`, with `token` as the access token it issues. */
-const standInForGitHub = (t: TestContext, person: GitHubPerson, token: string) =>
-  t.mock.method(globalThis, "fetch", (url: string | URL) => {
-    switch (String(url)) {
-      case "https://github.com/login/oauth/access_token": {
-        return Promise.resolve(
-          Response.json({
-            access_token: token,
-            scope: "read:user,user:email",
-            token_type: "bearer",
-          }),
-        );
-      }
-      case "https://api.github.com/user": {
-        return Promise.resolve(
-          Response.json({ email: person.email, id: person.id, login: "octo", name: person.name }),
-        );
-      }
-      case "https://api.github.com/user/emails": {
-        return Promise.resolve(
-          Response.json([{ email: person.email, primary: true, verified: true }]),
-        );
-      }
-      default: {
-        throw new Error(`A GitHub sign-in made an unexpected request: ${String(url)}`);
-      }
-    }
-  });
-
-const signInStartedSchema = z.object({ url: z.string() });
-
-/** The whole sign-in: the redirect to GitHub, then GitHub's redirect back. */
+/** The whole sign-in, which lands where it started: the redirect to GitHub, then back. */
 const continueWithGitHub = async (t: TestContext, person: GitHubPerson, token: string) => {
-  standInForGitHub(t, person, token);
-  const started = await authFetch("/sign-in/social", {
-    body: JSON.stringify({ callbackURL: "/workspaces", provider: "github" }),
-    headers: { "content-type": "application/json" },
-    method: "POST",
-  });
-  assert.equal(started.status, 200);
-  const { url } = signInStartedSchema.parse(await started.json());
-  const state = new URL(url).searchParams.get("state");
-  assert.ok(state);
-  const back = await authFetch(
-    `/callback/github?code=the-code&state=${encodeURIComponent(state)}`,
-    { headers: cookieOf(started) },
-  );
+  const back = await signInWithGitHub(t, person, token);
   assert.equal(back.status, 302);
   assert.equal(back.headers.get("location"), "/workspaces");
   return { headers: cookieOf(back) };

@@ -1,13 +1,14 @@
 /**
- * Idempotent local seed (`pnpm db:seed`): the dev user, signed up through better-auth so the
- * sign-up hook makes their workspace exactly as it makes anyone's, with the sample database when
- * the server has one (`SAMPLE_DATABASE_URL`).
+ * Idempotent local seed (`pnpm db:seed`): the dev user, let in from the waitlist and signed up
+ * through better-auth so the sign-up hook makes their workspace exactly as it makes anyone's,
+ * with the sample database when the server has one (`SAMPLE_DATABASE_URL`).
  */
 import { db } from "@repo/db/drizzle-client";
 
 import { getAuth } from "./auth/auth";
 import { createSample } from "./crm/data-sources";
 import { sampleAvailable } from "./sample/sample-database";
+import { approveAddress } from "./waitlist/waitlist";
 import { createWorkspaceContext } from "./workspace/workspace-context";
 
 const DEV_EMAIL = "dev@dataembed.local";
@@ -22,6 +23,8 @@ const seed = async () => {
     userId = existing.id;
     console.log(`  ✓ user ${DEV_EMAIL} already exists`);
   } else {
+    // Let in first: with operators listed locally, sign-up is invite-only.
+    await approveAddress(DEV_EMAIL, null);
     const { user } = await getAuth().api.signUpEmail({
       body: { email: DEV_EMAIL, name: DEV_NAME, password: DEV_PASSWORD },
     });

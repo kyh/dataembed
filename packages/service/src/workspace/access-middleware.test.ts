@@ -116,6 +116,7 @@ const CASES: {
     path: ["plugins", "get"],
   },
   { call: (client) => client.workspace.invitation({ id: "" }), path: ["workspace", "invitation"] },
+  { call: (client) => client.waitlist.join({ email: "" }), path: ["waitlist", "join"] },
   {
     call: (client, workspace) => client.workspace.delete({ confirmName: "", workspace }),
     path: ["workspace", "delete"],

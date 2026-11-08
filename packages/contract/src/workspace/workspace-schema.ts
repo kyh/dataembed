@@ -159,8 +159,8 @@ export const invitationIdInput = z.object({ id: z.string().trim().min(1).max(200
 /** Longest email address (RFC 5321's path limit). */
 export const EMAIL_MAX_LENGTH = 254;
 
-/** An address, trimmed and lowercased: how members and invitations are named. */
-const emailSchema = z
+/** An address, trimmed and lowercased: how members, invitations and the waitlist name people. */
+export const emailSchema = z
   .string()
   .trim()
   .toLowerCase()
