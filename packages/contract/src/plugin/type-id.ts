@@ -25,7 +25,10 @@ export const CONTRIBUTION_KINDS = [
 ] as const;
 export type ContributionKind = (typeof CONTRIBUTION_KINDS)[number];
 
-/** Kinds whose ids are product vocabulary (stored in typed columns, named by the host): a core plugin's are bare. */
+/**
+ * Kinds whose ids are product vocabulary (stored in typed columns, named by the host): a core
+ * plugin's are bare.
+ */
 export const TYPE_KINDS = [
   "connectionForms",
   "fieldTypes",

@@ -23,7 +23,8 @@ export const isSortable = (row: AttributeRow): boolean =>
   hasLiveColumn(row) && registeredFieldType(row.type)?.sortable === true;
 
 /**
- * Why a write can't set an attribute's value, whatever the object allows: a read-only column, a key column of an existing record, or a column gone from the table. Null when it can.
+ * Why a write can't set an attribute's value, whatever the object allows: a read-only column, a
+ * key column of an existing record, or a column gone from the table. Null when it can.
  */
 export const valueWriteRefusal = (row: AttributeRow, mode: WriteMode): string | null => {
   if (row.isReadOnly) {

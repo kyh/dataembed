@@ -33,9 +33,9 @@ eve copilot; external agents connect over MCP.
   slot catalog in `src/plugin/slots.ts` (client-safe)
 - `packages/service` - implements the contract: routers (`src/routers`), auth, OAuth for MCP
   clients (`src/oauth`), parsed `env.ts`, data sources (`src/datasource`: the Postgres reader
-  and writer), the sample database (`src/sample`), the record service and metadata (`src/crm`), the plugin runtime
-  (`src/plugins`), run engine (`src/runs`), AI model factory (`src/ai`), API keys, agent tools and
-  the MCP server
+  and writer), the sample database (`src/sample`), the record service and metadata (`src/crm`),
+  the plugin runtime (`src/plugins`), run engine (`src/runs`), AI model factory (`src/ai`), API
+  keys, agent tools and the MCP server
 - `packages/plugin-sdk` - the plugin API: `./manifest`, `./server`, `./app`, `./errors`,
   `./contributions/*`, plus shared helpers (`./model-error`, `./util`, `./testing`)
 - `packages/bundled-plugins` - the composition root: `BUNDLED_MANIFESTS` and the server and app

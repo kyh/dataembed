@@ -20,7 +20,7 @@ const keyColumnsOf = (attributes: Attribute[]) =>
   attributes.filter(hasLiveColumn).toSorted((a, b) => a.position - b.position);
 
 /**
- * Designates the record key of an imported table or view that has none. Until it has one its
+ * Designates the record key of a table or view that has none. Until it has one its
  * records can't be opened or edited; the server checks the chosen columns
  * against the live data (unique together, never empty) and says which check failed.
  */

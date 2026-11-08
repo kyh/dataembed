@@ -1,11 +1,11 @@
 /**
  * The in-process bus core announces workspace events on (`record.created`, `record.updated`,
- * `record.deleted`, `attribute.created`) after the write has committed. The record and metadata
- * services emit, at most once; each event goes to the plugin runtime's dispatch
- * (`event-dispatch.ts`), which fans it out to the enabled plugins' `api.events.on` handlers, and
- * to any observer (`onWorkspaceEvent`). The dispatch is the one late-bound edge: the services
- * emit here and can't import the runtime (it builds on them), yet every entry point that writes —
- * the API, MCP, the copilot's tools — must reach plugins.
+ * `record.deleted`) after the write has committed. The record service emits, at most once; each
+ * event goes to the plugin runtime's dispatch (`event-dispatch.ts`), which fans it out to the
+ * enabled plugins' `api.events.on` handlers, and to any observer (`onWorkspaceEvent`). The
+ * dispatch is the one late-bound edge: the services emit here and can't import the runtime (it
+ * builds on them), yet every entry point that writes — the API, MCP, the copilot's tools — must
+ * reach plugins.
  *
  * Events are announcements: listeners can't veto or change the write, and a listener that throws
  * is logged and ignored. `emitWorkspaceEvent` settles once every listener has, handlers included,
@@ -77,11 +77,6 @@ export const emitWorkspaceEvent = async (event: WorkspaceEvent) => {
   const plugins = await dispatch;
   const targets = plugins ? [plugins, ...listeners] : [...listeners];
   await Promise.all(targets.map((listener) => deliver(listener, event)));
-};
-
-/** Announces an event after the current response (`scheduleBackground`), at most once. */
-export const announceAfterResponse = (event: WorkspaceEvent) => {
-  scheduleBackground(() => emitWorkspaceEvent(event), `announce ${event.name}`);
 };
 
 /**

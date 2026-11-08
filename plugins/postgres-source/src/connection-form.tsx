@@ -18,6 +18,7 @@ import { Input } from "@repo/ui/components/input";
 import { Textarea } from "@repo/ui/components/textarea";
 import { cn } from "cn";
 
+import { canWriteRows } from "@repo/contract/data-source/data-source-schema";
 import type {
   AccessMode,
   DataSource,
@@ -182,7 +183,7 @@ const ConnectionFields = ({
         "schemas",
         "Schemas",
         <FieldDescription>
-          Comma-separated. Tables in these schemas can be imported.
+          Comma-separated. Every table in these schemas can be browsed.
         </FieldDescription>,
       )}
       <ChoiceGroup
@@ -222,10 +223,11 @@ const ConnectionFields = ({
         disabled={disabled}
         onChange={(accessMode) => onChange({ accessMode })}
       />
-      {draft.accessMode === "read_write" ? (
+      {canWriteRows(draft.accessMode) ? (
         <Warning>
-          Anyone in this workspace — and agents with write access — can change and delete rows in
-          this database. Use a role that can only touch the tables you import.
+          Anyone in this workspace — and agents with write access — can change and delete rows
+          {draft.accessMode === "schema_write" ? ", and add tables and columns," : null} in this
+          database. Use a role that can only touch the schemas you connect.
         </Warning>
       ) : null}
     </FieldGroup>

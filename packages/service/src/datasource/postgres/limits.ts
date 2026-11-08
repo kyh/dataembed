@@ -1,6 +1,7 @@
 /**
- * Time limits of the transactions we run on data sources. Every one is a validated integer: transactions set them in their first statement as
- * literals, never as parameters (see `transaction.ts`).
+ * Time limits of the transactions we run on data sources. Every one is a validated integer:
+ * transactions set them in their first statement as literals, never as parameters (see
+ * `transaction.ts`).
  */
 
 /** Extra time the client allows beyond `statement_timeout` (connect, queueing, round trips). */

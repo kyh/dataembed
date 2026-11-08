@@ -143,7 +143,6 @@ interface RecordEventBase {
 }
 
 export interface PluginEventMap {
-  "attribute.created": { attribute: Attribute; object: CrmObject };
   "record.created": RecordEventBase;
   "record.deleted": RecordEventBase;
   /** `attributeIds`: the fields the write changed on the record (not one set to its own value). */
@@ -165,11 +164,10 @@ export interface PluginServerApi<M extends PluginManifest = PluginManifest> {
   };
   events: {
     /**
-     * Announcements after a write's response, one per record (`record.*`) or field
-     * (`attribute.created`); errors are logged, not raised. Each is delivered **at most once**: a
-     * process that stops at that moment doesn't deliver it. Writes may be announced in another
-     * order than they were made, and an event may arrive after its record changed since: read the
-     * record for its current state.
+     * Announcements after a write's response, one per record; errors are logged, not raised.
+     * Each is delivered **at most once**: a process that stops at that moment doesn't deliver it.
+     * Writes may be announced in another order than they were made, and an event may arrive after
+     * its record changed since: read the record for its current state.
      */
     on: <TEvent extends PluginEventName>(
       event: TEvent,

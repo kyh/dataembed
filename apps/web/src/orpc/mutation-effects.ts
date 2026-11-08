@@ -159,11 +159,12 @@ const schemaReads = (lists: "refetch" | "stale" = "refetch"): readonly Refresh[]
   orpc.layouts.get.key({ input: { surface: "record" } }),
 ];
 
-/** The connected databases, and the objects made from them. */
+/** The connected databases, the objects made from them, and the home page's counts of both. */
 const DATA_SOURCE_READS: readonly Refresh[] = [
   orpc.dataSources.list.key(),
   orpc.dataSources.get.key(),
   ...schemaReads(),
+  orpc.workspace.get.key(),
 ];
 
 /** Plugins as the catalog, a plugin's page and the grids' actions show them. */
@@ -274,15 +275,11 @@ export const MUTATION_EFFECTS = {
     refused: () => [orpc.connectedApps.list.key()],
   },
   // A new source's tables become objects as it connects.
-  "dataSources.create": {
-    invalidate: () => [...DATA_SOURCE_READS, orpc.workspace.get.key()],
-  },
-  "dataSources.createSample": {
-    invalidate: () => [...DATA_SOURCE_READS, orpc.workspace.get.key()],
-  },
+  "dataSources.create": { invalidate: () => DATA_SOURCE_READS },
+  "dataSources.createSample": { invalidate: () => DATA_SOURCE_READS },
   // Its objects go with it, and their records' activity with them.
   "dataSources.delete": {
-    invalidate: () => [...DATA_SOURCE_READS, orpc.records.activity.key(), orpc.workspace.get.key()],
+    invalidate: () => [...DATA_SOURCE_READS, orpc.records.activity.key()],
     retire: ({ input }) => [orpc.dataSources.get.key({ input: { dataSource: input.dataSource } })],
   },
   "dataSources.sync": { invalidate: () => DATA_SOURCE_READS },

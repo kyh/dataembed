@@ -101,7 +101,10 @@ const useSourceActionAccess = (): SourceActionAccess => ({
   sync: useMayCall(["dataSources", "sync"]),
 });
 
-/** The actions the page offers: each the viewer may take (the sample's connection is dataembed's). */
+/**
+ * The actions the page offers: each the viewer may take (the sample's connection is
+ * dataembed's).
+ */
 interface OfferedActions {
   disconnect: boolean;
   edit: boolean;

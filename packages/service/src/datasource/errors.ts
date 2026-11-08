@@ -28,11 +28,6 @@ export type DataSourceErrorCode =
   | "schema_mismatch"
   /** The statement, lock wait or client-side deadline ran out. */
   | "timeout"
-  /**
-   * Our own database (behind the workspace database) couldn't be reached or refused to serve:
-   * an outage, not the source rejecting the operation.
-   */
-  | "unavailable"
   /** A value, filter, cursor or record id is not acceptable (`column` names the culprit). */
   | "validation";
 
@@ -104,13 +99,6 @@ export const conflictError = (conflict: IdConflict) =>
 
 export const timeoutError = (cause?: Error) =>
   new DataSourceError("timeout", "The database took too long to respond.", { cause });
-
-export const unavailableError = (cause?: Error) =>
-  new DataSourceError(
-    "unavailable",
-    "The database isn't available right now. Try again in a moment.",
-    { cause },
-  );
 
 export const readOnlyError = (cause?: Error) =>
   new DataSourceError("read_only", "This data source is read-only.", { cause });

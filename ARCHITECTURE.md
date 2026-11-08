@@ -733,8 +733,7 @@ workspace's scopes, whatever key or agent caused the event (a record created by 
 key still gets its AI attributes filled). A plugin never hears events its own writes caused.
 Record events come from the booking that recorded the write (see Records: at least once, one per
 record, with the activity event's id as `eventId`, never about a record that is gone), so a
-handler does its work once per `eventId` (ai-enrich's auto-run starts its run with that key);
-`attribute.created` is announced once, right after the field is created (at most once). A run
+handler does its work once per `eventId` (ai-enrich's auto-run starts its run with that key). A run
 releasing its cells names them by the ids it marked them with, looked up on the source when it
 answers.
 

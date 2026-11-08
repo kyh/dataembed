@@ -1,4 +1,7 @@
-/** Data sources: the sample, and connecting and editing a Postgres database, whose tables it reads. */
+/**
+ * Data sources: the sample, and connecting and editing a Postgres database, whose tables it
+ * reads.
+ */
 import assert from "node:assert/strict";
 
 import type { Locator, Page } from "playwright";

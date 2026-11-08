@@ -382,7 +382,6 @@ const checkListed = (
 /** The registry as it is built: each plugin's contributions resolved into it in bundled order. */
 class RegistryBuilder {
   readonly eventHandlers: CollectedHandlers = {
-    "attribute.created": [],
     "record.created": [],
     "record.deleted": [],
     "record.updated": [],
@@ -534,7 +533,6 @@ class RegistryBuilder {
     const handlers = this.eventHandlers;
     return Object.freeze({
       eventHandlers: Object.freeze({
-        "attribute.created": Object.freeze(handlers["attribute.created"]),
         "record.created": Object.freeze(handlers["record.created"]),
         "record.deleted": Object.freeze(handlers["record.deleted"]),
         "record.updated": Object.freeze(handlers["record.updated"]),

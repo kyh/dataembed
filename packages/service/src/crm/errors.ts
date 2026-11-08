@@ -101,7 +101,6 @@ const CODE_BY_DATA_SOURCE_ERROR: Record<DataSourceErrorCode, ClientErrorCode> = 
   read_only: "FORBIDDEN",
   schema_mismatch: "PRECONDITION_FAILED",
   timeout: "GATEWAY_TIMEOUT",
-  unavailable: "SERVICE_UNAVAILABLE",
   validation: "BAD_REQUEST",
 };
 
@@ -158,16 +157,4 @@ export const toClientError = (cause: unknown, attributeOf?: ColumnAttribute) => 
     });
   }
   return cause;
-};
-
-/** Runs data-source work, translating its failures with `toClientError`. */
-export const withClientErrors = async <T>(
-  work: () => Promise<T>,
-  attributeOf?: ColumnAttribute,
-): Promise<T> => {
-  try {
-    return await work();
-  } catch (error) {
-    throw toClientError(error, attributeOf);
-  }
 };

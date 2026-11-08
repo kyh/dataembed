@@ -29,9 +29,8 @@ export interface SetupFacts {
 /** An admin's setup steps: what to connect and turn on, and who to bring in. */
 export const setupSteps = (slug: string, facts: SetupFacts): Step[] => [
   {
-    description: "Work on records that live in your own Postgres, read-only by default.",
-    // The workspace database is the first.
-    done: facts.dataSourceCount > 1,
+    description: "Work on records that live in your own Postgres, right where they are.",
+    done: facts.dataSourceCount > 0,
     href: settingsHref(slug, "data-sources"),
     icon: "database",
     title: "Connect your database",

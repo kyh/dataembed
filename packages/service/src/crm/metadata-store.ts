@@ -1,6 +1,6 @@
-/** Low-level object and attribute row helpers shared by the metadata services, bootstrap and import. */
+/** Object and attribute row helpers shared by the metadata services and the table sync. */
 import { nameKey } from "@repo/contract/workspace/display-name";
-import { and, eq } from "@repo/db";
+import { eq } from "@repo/db";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
 
 import type { DbExecutor } from "./db-executor";
@@ -37,14 +37,6 @@ export const insertObjectRow = async (executor: DbExecutor, row: NewObjectRow) =
   return inserted;
 };
 
-export const insertAttributeRow = async (executor: DbExecutor, row: NewAttributeRow) => {
-  const [inserted] = await insertAttributeRows(executor, [row]);
-  if (!inserted) {
-    throw new Error("Inserting the attribute returned no row.");
-  }
-  return inserted;
-};
-
 /** The position after the last of these rows' (0 when there are none). */
 const nextPositionOf = (rows: readonly { position: number }[]) => {
   let last = -1;
@@ -62,23 +54,6 @@ export const objectNamesOf = async (executor: DbExecutor, organizationId: string
     .where(eq(crmObject.organizationId, organizationId));
   return {
     nameKeys: new Set(rows.map((row) => row.nameKey)),
-    nextPosition: nextPositionOf(rows),
-    slugs: new Set(rows.map((row) => row.slug)),
-  };
-};
-
-/** What an object's attributes take: label keys (`nameKey`), slugs and the next position. */
-export const attributeNamesOf = async (
-  executor: DbExecutor,
-  organizationId: string,
-  objectId: string,
-) => {
-  const rows = await executor
-    .select({ labelKey: attribute.labelKey, position: attribute.position, slug: attribute.slug })
-    .from(attribute)
-    .where(and(eq(attribute.organizationId, organizationId), eq(attribute.objectId, objectId)));
-  return {
-    labelKeys: new Set(rows.map((row) => row.labelKey)),
     nextPosition: nextPositionOf(rows),
     slugs: new Set(rows.map((row) => row.slug)),
   };

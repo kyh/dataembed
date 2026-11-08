@@ -95,7 +95,8 @@ export interface DataSource {
   objectCount: number;
   /**
    * The workspace's sample database (a schema of dataembed's sample server, rebuilt daily, its
-   * connection managed by dataembed): when it was last rebuilt. Null for a database people connected.
+   * connection managed by dataembed): when it was last rebuilt. Null for a database people
+   * connected.
    */
   sample: { resetAt: string } | null;
   schemas: string[];

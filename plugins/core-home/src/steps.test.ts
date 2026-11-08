@@ -9,7 +9,7 @@ import { memberSteps, SETUP_PROCEDURE, setupSteps } from "./steps";
 
 const SLUG = "acme-k3x9q0";
 const DEALS = { labelPlural: "Deals", slug: "deals" };
-const NOTHING_SET_UP: SetupFacts = { dataSourceCount: 1, pluginsOn: false };
+const NOTHING_SET_UP: SetupFacts = { dataSourceCount: 0, pluginsOn: false };
 
 /** The steps the panel shows a viewer with `role`, as it picks them. */
 const stepsOf = (role: MemberRole, facts = NOTHING_SET_UP) =>
@@ -71,7 +71,7 @@ describe("get started steps", () => {
       [false, false, false, false],
     );
     assert.deepEqual(
-      stepsOf("admin", { dataSourceCount: 2, pluginsOn: true }).map((step) => step.done),
+      stepsOf("admin", { dataSourceCount: 1, pluginsOn: true }).map((step) => step.done),
       [true, true, false, false],
     );
   });

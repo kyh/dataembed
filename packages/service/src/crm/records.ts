@@ -191,9 +191,8 @@ const selectColumns = (scope: RecordScope, rows: readonly AttributeRow[]) => [
 ];
 
 /**
- * A data-source failure as the caller sees it, as `toClientError` maps it (an outage of our own
- * database behind the workspace database is the source's `unavailable`: SERVICE_UNAVAILABLE). An
- * `ORPCError` (a create's CONFLICT) says what happened already and is kept.
+ * A data-source failure as the caller sees it, as `toClientError` maps it. An `ORPCError` (a
+ * create's CONFLICT) says what happened already and is kept.
  */
 const clientErrorOf = (scope: RecordScope, cause: unknown) =>
   toClientError(cause, scope.attributeOf);

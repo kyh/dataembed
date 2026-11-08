@@ -569,7 +569,8 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
         object: "deals",
         values: { [deal("name")]: "Gone", [deal("stage")]: "lost" },
       });
-      // The database drops the option (NOT VALID: rows keep the value); a sync drops it from the field.
+      // The database drops the option (NOT VALID: rows keep the value); a sync drops it from the
+      // field.
       await alterSalesSample(
         samples.organizationId,
         `ALTER TABLE deals DROP CONSTRAINT deals_stage_check;

@@ -198,14 +198,6 @@ export const toViews = (
   attributes: readonly AttributeRow[],
 ) => toViewsOf(organizationId, rows, () => attributes);
 
-/** An object's views `viewer` sees, in order, as clients see them. */
-export const listViews = async (
-  executor: DbExecutor,
-  viewer: Viewer,
-  objectId: string,
-  attributes: readonly AttributeRow[],
-) => toViews(viewer.organizationId, await loadViewRows(executor, viewer, [objectId]), attributes);
-
 const nextPosition = async (executor: DbExecutor, organizationId: string, objectId: string) => {
   const [row] = await executor
     .select({ position: max(view.position) })

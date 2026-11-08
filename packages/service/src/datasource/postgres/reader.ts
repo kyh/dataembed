@@ -1,7 +1,7 @@
 /**
- * The Postgres `SourceReader`, for connected databases and the workspace database alike. Every
- * call is one transaction (`transaction.ts`) running statements from `compile.ts`; rows come back
- * as text and are normalized by `normalize.ts`.
+ * The Postgres `SourceReader` of a connected database (the sample is one too). Every call is one
+ * transaction (`transaction.ts`) running statements from `compile.ts`; rows come back as text
+ * and are normalized by `normalize.ts`.
  */
 import type {
   ConnectionWarning,
