@@ -24,7 +24,7 @@ export const MCP_INSTRUCTIONS = [
   "In records_events, an edit's change marked setAgain set a value the field already held.",
   `Dates are calendar days. ${RELATIVE_DATE_HELP}`,
   "Scopes are read, write and admin, each including the one before; every tool's description ends with the scope it needs.",
-  "Writes are recorded under this credential's name in each record's activity. Deletes can't be undone: confirm with the user first. A write that fails saying the change may have been saved: read the records before writing again.",
+  "Writes are recorded under this credential's name in each record's activity. A change that can't be undone (a delete, a credential, the team, the workspace) doesn't run when called: it waits for an owner or admin to approve it in the app, and approvals_get says whether it ran, and what it answered. A write that fails saying the change may have been saved: read the records before writing again.",
   "The sidebar and side panel (surface shell), the home page and each object's record page are layouts of sections: layouts_get reads one, and layouts_update hides, shows, moves, configures or resets sections for the person you act for only, as views_update changes a view for them only. layouts_save_for_everyone and views_save_for_everyone change them for everyone: only when asked to.",
   "Records come with an absolute url: link them for the user.",
 ].join("\n");
@@ -38,10 +38,19 @@ const excludedSection = () =>
 const described = (scope: ScopeInfo) => `${scope.label} (${scope.id}): ${scope.description}`;
 
 /** How a credential and the person it acts for are named. */
-const credentialOf = ({ actor }: WorkspaceContext) =>
-  actor.type === "oauth"
-    ? { credential: "connection", person: "the person who connected it" }
-    : { credential: "API key", person: "its creator" };
+const credentialOf = ({ actor }: WorkspaceContext) => {
+  switch (actor.type) {
+    case "agent": {
+      return { credential: "agent session", person: "the person it acts for" };
+    }
+    case "oauth": {
+      return { credential: "connection", person: "the person who connected it" };
+    }
+    default: {
+      return { credential: "API key", person: "its creator" };
+    }
+  }
+};
 
 /** The scopes above the credential's, and how to get each (`missingScopeHint`). */
 const lackedSection = (workspace: WorkspaceContext) => {
@@ -81,8 +90,8 @@ const ownerOnlySection = (workspace: WorkspaceContext) => {
 };
 
 /**
- * Everything a client is told as it connects for a credential (an API key or a connected app)
- * acting as `workspace`.
+ * Everything a client is told as it connects for a credential (an API key, a connected app or an
+ * agent session) acting as `workspace`.
  */
 export const mcpInstructions = async (workspace: WorkspaceContext) => {
   const notes = await workspaceNotes(workspace);

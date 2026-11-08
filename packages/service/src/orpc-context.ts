@@ -6,7 +6,9 @@
  * @see https://orpc.dev/docs/context
  */
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
+import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 
+import { isAgentToken } from "./agent/agent-token";
 import type { ApiKeyPrincipal } from "./api-keys/api-key-auth";
 import { authenticateApiKey, bearerToken, isApiKeyToken } from "./api-keys/api-key-auth";
 import type { Session } from "./auth/auth";
@@ -18,9 +20,9 @@ import { isOAuthToken } from "./oauth/oauth-auth";
  * Who a request comes from. A bearer credential wins over a session cookie: a request with
  * `Authorization: Bearer` is never looked up as a session, so a script's key never inherits a
  * browser's cookie, and a bearer that isn't a valid API key is refused (`rejected`) rather than
- * falling back to the cookie. `copilot` and `oauth` never come from these requests: the copilot's
- * tools call the router in-process for the person it acts for, and the MCP server for the app an
- * OAuth access token names (OAuth tokens are for `/api/mcp` only).
+ * falling back to the cookie. `copilot` and `oauth` never come from these requests: the MCP
+ * server makes them for the agent session or the app its token names (agent tokens and OAuth
+ * tokens are for `/api/mcp` only).
  */
 export type RequestPrincipal =
   | { kind: "anonymous" }
@@ -30,20 +32,46 @@ export type RequestPrincipal =
   | { kind: "rejected"; message: string }
   | { kind: "session"; session: Session };
 
-/** The built-in copilot acting for a person in one workspace. */
+/**
+ * Our agent acting for a person in one workspace, in one of its sessions (a copilot thread or a
+ * job), with that person's role as it was checked for this request (`agent/session-principal.ts`).
+ */
 export interface CopilotRequestPrincipal {
+  agentSessionId: string;
   kind: "copilot";
   organizationId: string;
+  role: MemberRole;
   userId: string;
+}
+
+/**
+ * The one call an approval lets through the approvals gate (`agent/approval-requests.ts`): the
+ * procedure it holds (`records.delete`), with the input whose hash it stored.
+ */
+export interface ApprovedCall {
+  id: string;
+  inputHash: string;
+  procedure: string;
+}
+
+export interface ORPCContext {
+  /** Set only by an approved change as it runs (`agent/approvals.ts`), never from a request. */
+  approval?: ApprovedCall;
+  headers: Headers;
+  principal: RequestPrincipal;
 }
 
 const NOT_AN_API_KEY = `Authenticate with a dataembed API key: Authorization: Bearer de_… (create one in ${AI_SETTINGS_LOCATION}).`;
 
-const NOT_FOR_THIS_API = `This OAuth access token is for the MCP server (/api/mcp) only. This API takes a dataembed API key: Authorization: Bearer de_… (create one in ${AI_SETTINGS_LOCATION}).`;
+const notForThisApi = (token: string) =>
+  `This ${token} is for the MCP server (/api/mcp) only. This API takes a dataembed API key: Authorization: Bearer de_… (create one in ${AI_SETTINGS_LOCATION}).`;
 
 const bearerPrincipal = async (token: string): Promise<RequestPrincipal> => {
   if (isOAuthToken(token)) {
-    return { kind: "rejected", message: NOT_FOR_THIS_API };
+    return { kind: "rejected", message: notForThisApi("OAuth access token") };
+  }
+  if (isAgentToken(token)) {
+    return { kind: "rejected", message: notForThisApi("agent token") };
   }
   if (!isApiKeyToken(token)) {
     return { kind: "rejected", message: NOT_AN_API_KEY };
@@ -64,7 +92,7 @@ export const createORPCContext = async (opts: {
    * a lookup here.
    */
   session?: Session | null;
-}) => {
+}): Promise<ORPCContext> => {
   const token = bearerToken(opts.headers);
   let principal: RequestPrincipal;
   if (token) {
@@ -78,5 +106,3 @@ export const createORPCContext = async (opts: {
   }
   return { headers: opts.headers, principal };
 };
-
-export type ORPCContext = Awaited<ReturnType<typeof createORPCContext>>;

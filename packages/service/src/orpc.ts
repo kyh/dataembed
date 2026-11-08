@@ -5,6 +5,7 @@ import { actsInWorkspace, workspaceInput } from "@repo/contract/base";
 import type { AnyProcedure } from "@orpc/server";
 import { implement, ORPCError, os as builder } from "@orpc/server";
 
+import { holdForApproval } from "./agent/approval-requests";
 import { databaseUnavailable, isUniqueViolation, nameTaken, toClientError } from "./crm/errors";
 import { DataSourceError } from "./datasource/errors";
 import { isDatabaseUnavailable } from "./datasource/postgres/driver-error";
@@ -162,7 +163,8 @@ const workspaceOf = (context: ORPCContext, requested: string | null) => {
  * Resolves `context.workspace` (organization, the acted-for person and role, scope) for the
  * workspace the call's input names (`workspace`, its slug), from the session, API key, connected
  * app or copilot, once per request, and enforces the procedure's declared access
- * (`procedure-access.ts`): callers, the person's role now, then the scope. Apply it on the
+ * (`procedure-access.ts`): callers, the person's role now, then the scope; an irreversible call by
+ * anyone but a person signed in then waits for approval (`agent/approval-requests.ts`). Apply it on the
  * implementer — e.g. `os.records.use(requireWorkspace).list` — so it runs before input validation:
  * anonymous callers get UNAUTHORIZED and refused ones FORBIDDEN without learning anything about
  * the input. It reads the slug from the raw input for that reason.
@@ -180,5 +182,11 @@ export const requireWorkspace = base.middleware(async ({ context, next, procedur
   const requested = workspaceInput.safeParse(input).data?.workspace ?? null;
   const workspace = await workspaceOf(context, requested);
   assertProcedureAccess(workspace, declared);
+  await holdForApproval({
+    access: declared,
+    context,
+    input,
+    organizationId: workspace.organizationId,
+  });
   return next({ context: { workspace } });
 });

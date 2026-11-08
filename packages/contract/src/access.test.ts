@@ -44,6 +44,9 @@ const UNDONE_DELETES = new Set(["views.delete"]);
 /** Schema changes: a new table or column in the database (none is a procedure yet). */
 const SCHEMA_CHANGES = new Set<string>();
 
+/** Approving runs the irreversible change an approval holds. */
+const APPROVALS = new Set(["approvals.approve"]);
+
 /**
  * README "Undo first, approve what can't be undone": deletes, schema changes, credentials, team
  * and workspace are irreversible; record edits and view, layout and plugin changes are not.
@@ -55,6 +58,7 @@ const irreversibleByRule = ({ access, path, takesSecret }: Declared) => {
     (IRREVERSIBLE_NAMESPACES.has(namespace) ||
       (name === "delete" && !UNDONE_DELETES.has(path)) ||
       SCHEMA_CHANGES.has(path) ||
+      APPROVALS.has(path) ||
       takesSecret)
   );
 };
@@ -111,7 +115,7 @@ describe("access", () => {
 
   test("irreversible marks deletes, schema changes, credentials, team and workspace", () => {
     const paths = new Set(declared.map(({ path }) => path));
-    for (const path of [...UNDONE_DELETES, ...SCHEMA_CHANGES]) {
+    for (const path of [...UNDONE_DELETES, ...SCHEMA_CHANGES, ...APPROVALS]) {
       assert.ok(paths.has(path), `${path} is gone: update the rule`);
     }
     for (const entry of declared) {

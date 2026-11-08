@@ -12,3 +12,12 @@ export type AgentSessionKind = z.infer<typeof agentSessionKindSchema>;
 export const AGENT_SESSION_STATUSES = ["starting", "running", "idle", "ended", "failed"] as const;
 export const agentSessionStatusSchema = z.enum(AGENT_SESSION_STATUSES);
 export type AgentSessionStatus = z.infer<typeof agentSessionStatusSchema>;
+
+/**
+ * Who a session acts as, as `agent_session.principal` stores it (parsed on every read): the
+ * person it acts for, with their role as it is when it acts.
+ */
+export const agentSessionPrincipalSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("person"), userId: z.string().min(1) }),
+]);
+export type AgentSessionPrincipal = z.infer<typeof agentSessionPrincipalSchema>;

@@ -10,7 +10,6 @@
  * The session's active organization is only the workspace the person used last: it picks where
  * the app's entry opens (`landingWorkspace`), never where a call acts.
  */
-import type { BundledId } from "@repo/bundled-plugins/manifests";
 import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { member, organization, session as sessionTable } from "@repo/db/drizzle-schema-auth";
@@ -22,8 +21,6 @@ import type { ApiKeyPrincipal } from "../api-keys/api-key-auth";
 import type { Session } from "../auth/auth";
 import type { OAuthPrincipal } from "../oauth/oauth-auth";
 import type { CopilotRequestPrincipal, RequestPrincipal } from "../orpc-context";
-import { isPluginEnabled } from "../plugins/installation-store";
-import { standingRole } from "./membership";
 import type { WorkspaceContext } from "./workspace-context";
 import { createWorkspaceContext, strongestRole } from "./workspace-context";
 
@@ -61,45 +58,24 @@ export const oauthWorkspace = (grant: OAuthPrincipal): WorkspaceContext & { role
 /** Shown as the actor of every change the copilot makes. */
 const COPILOT_ACTOR_NAME = "Copilot";
 
-/** The plugin that is the copilot's UI: turning it off closes the copilot for the workspace. */
-const COPILOT_PLUGIN: BundledId = "copilot";
-
-const COPILOT_OFF_MESSAGE = "The copilot is turned off in this workspace.";
-
-/** What the copilot says when the person it acts for may no longer act in the workspace. */
-export const NO_LONGER_A_MEMBER_MESSAGE = "You no longer have access to this workspace.";
-
 /**
- * The copilot acting for its person, with their role now and its ceiling's scope, recorded as
- * the copilot. The person must still be a member and not banned, and the copilot on in the workspace
- * (both read on every call: an open conversation's next model step and tool call are refused
- * once its person is removed or the copilot is turned off); otherwise FORBIDDEN.
+ * Our agent acting for its person in one of its sessions, with the role its token was checked
+ * with for this request (`agent/session-principal.ts`: the session is live, the person still a
+ * member, its plugin on) and that role's ceiling, recorded as the copilot.
  */
-export const copilotWorkspace = async ({
+export const copilotWorkspace = ({
   organizationId,
+  role,
   userId,
-}: CopilotRequestPrincipal): Promise<WorkspaceContext & { role: MemberRole }> => {
-  const [stored, on] = await Promise.all([
-    standingRole(organizationId, userId),
-    isPluginEnabled(organizationId, COPILOT_PLUGIN),
-  ]);
-  if (stored === null) {
-    throw new ORPCError("FORBIDDEN", { message: NO_LONGER_A_MEMBER_MESSAGE });
-  }
-  if (!on) {
-    throw new ORPCError("FORBIDDEN", { message: COPILOT_OFF_MESSAGE });
-  }
-  const role = strongestRole(stored);
-  return {
-    ...createWorkspaceContext({
-      actor: { id: userId, name: COPILOT_ACTOR_NAME, type: "agent" },
-      organizationId,
-      role,
-      userId,
-    }),
+}: CopilotRequestPrincipal): WorkspaceContext & { role: MemberRole } => ({
+  ...createWorkspaceContext({
+    actor: { id: userId, name: COPILOT_ACTOR_NAME, type: "agent" },
+    organizationId,
     role,
-  };
-};
+    userId,
+  }),
+  role,
+});
 
 /**
  * What a signed-in person gets for a workspace they aren't a member of: one they were removed
@@ -218,8 +194,8 @@ const boundTo = async <TWorkspace extends WorkspaceContext>(
 /**
  * The workspace a call names (`requested`, a slug), for the caller. An API key acts in its own
  * workspace for its creator, with their role now and its scope capped by it; a connected app in
- * its grant's workspace for its grantor, likewise; the copilot for its person, with their role now
- * and its ceiling — each refused in any other workspace. A signed-in person acts in the workspace
+ * its grant's workspace for its grantor, likewise; an agent session for its person, with their
+ * role now and its ceiling — each refused in any other workspace. A signed-in person acts in the workspace
  * named, as a member, with their role there and its ceiling (`fromSession`). Anonymous and refused
  * credentials are UNAUTHORIZED, before anything about the call is looked at; a call that names no
  * workspace is BAD_REQUEST.
@@ -241,7 +217,7 @@ export const resolveWorkspace = async (
       return await boundTo(apiKeyWorkspace(principal.key), requested);
     }
     case "copilot": {
-      return await boundTo(await copilotWorkspace(principal), requested);
+      return await boundTo(copilotWorkspace(principal), requested);
     }
     case "oauth": {
       return await boundTo(oauthWorkspace(principal.grant), requested);

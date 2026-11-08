@@ -268,3 +268,46 @@ export const authenticateOAuthToken = async (token: string): Promise<OAuthAuthRe
     ok: true,
   };
 };
+
+/** A grant (by its consent's id) with what decides whether it may act, in one query. */
+const findGrant = async (consentId: string) => {
+  const [row] = await db
+    .select(grantColumns)
+    .from(oauthConsent)
+    .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
+    .leftJoin(member, grantorMembership)
+    .leftJoin(user, eq(user.id, oauthConsent.userId))
+    .where(eq(oauthConsent.id, consentId))
+    .limit(1);
+  return row;
+};
+
+/**
+ * The grant `consentId` of workspace `organizationId` as it may act now (`standingOf`), with the
+ * highest scope it holds: for what an app asked for earlier and runs later (a change it waited on
+ * approval for), when no token of its is at hand. Never throws for a grant that can't act.
+ */
+export const oauthPrincipalByConsent = async (
+  consentId: string,
+  organizationId: string,
+): Promise<{ grant: OAuthPrincipal; ok: true } | { message: string; ok: false }> => {
+  const grant = standingOf(await findGrant(consentId), new Date());
+  if (!grant.ok) {
+    return grant;
+  }
+  const scope = highestScope(grant.scopes);
+  if (grant.organizationId !== organizationId || scope === null) {
+    return { message: "This app's connection was revoked. Connect it again.", ok: false };
+  }
+  return {
+    grant: {
+      consentId: grant.consentId,
+      name: grant.name,
+      organizationId: grant.organizationId,
+      role: grant.role,
+      scope,
+      userId: grant.userId,
+    },
+    ok: true,
+  };
+};

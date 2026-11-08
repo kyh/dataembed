@@ -17,7 +17,7 @@ import { routerClientFor } from "../testing/router-client";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { resolveWorkspace } from "../workspace/resolve-workspace";
 import { createWorkspaceContext } from "../workspace/workspace-context";
-import { apiKeyStillValid } from "./api-key-auth";
+import { apiKeyPrincipalById } from "./api-key-auth";
 import { createApiKey } from "./api-keys";
 
 /**
@@ -155,7 +155,8 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
     // A key leaving missed is refused (and revoked) once Bob is back: a new membership.
     await db.update(apiKey).set({ revokedAt: null }).where(eq(apiKey.id, created.id));
     await invite("member");
-    assert.equal(await apiKeyStillValid(created.id, organizationId), false);
+    const fromBefore = await apiKeyPrincipalById(created.id, organizationId);
+    assert.equal(fromBefore.ok, false);
     assert.ok(await revokedAt(created.id), "a key from before the current membership is revoked");
     await assert.rejects(asKey(token, owner.slug), {
       code: "UNAUTHORIZED",
@@ -185,7 +186,8 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
 
     await db.update(user).set({ banExpires: null, banned: true }).where(eq(user.id, owner.id));
     await assert.rejects(asKey(token, owner.slug), { code: "UNAUTHORIZED", message: suspended });
-    assert.equal(await apiKeyStillValid(created.id, organizationId), false);
+    const whileBanned = await apiKeyPrincipalById(created.id, organizationId);
+    assert.equal(whileBanned.ok, false);
 
     const tomorrow = new Date(Date.now() + 86_400_000);
     await db.update(user).set({ banExpires: tomorrow }).where(eq(user.id, owner.id));
@@ -199,7 +201,8 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
     await db.update(user).set({ banExpires: null, banned: false }).where(eq(user.id, owner.id));
     const unbanned = await resolved(token, owner.slug);
     assert.equal(unbanned.organizationId, organizationId);
-    assert.equal(await apiKeyStillValid(created.id, organizationId), true);
+    const lifted = await apiKeyPrincipalById(created.id, organizationId);
+    assert.equal(lifted.ok, true);
     assert.equal(await revokedAt(created.id), null, "a ban doesn't revoke");
   });
 });

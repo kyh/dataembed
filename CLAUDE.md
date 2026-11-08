@@ -74,14 +74,18 @@ procedure starts from `workspaceBase` (or `sessionBase` / `publicBase`), declare
 undone, a write its `invalidates`, and a zod output.
 `@repo/service` implements the contract with `os = implement(contract)`; workspace procedures go
 through `os.<ns>.use(requireWorkspace)`, which resolves the workspace the input names for a
-session (once the person is checked to be a member), API key, connected app (OAuth) or copilot
-token (only its own) into `context.workspace` and enforces the declared access before input
-validation. Agent tools hide `workspace` and fill in the credential's. Every page of a workspace
+session (once the person is checked to be a member), API key, connected app (OAuth) or agent
+session token (`dea_`, only its own workspace, checked against its live `agent_session` row) into
+`context.workspace` and enforces the declared access before input validation. Agent tools hide
+`workspace` and fill in the credential's. An `irreversible` call by anything but a session is held
+there (`agent/approval-requests.ts`): a sealed `pending_approval` row and a `PENDING_APPROVAL`
+error; `approvals.approve` (any admin) replays it as the asker through `feature-routers.ts`. Every page of a workspace
 sits below its slug (`apps/web/src/app/(app)/[workspace]`): links are built with the slug
 (`@repo/contract/workspace/workspace-paths`), and every call passes it (`workspace` from the
 page's params, `useWorkspaceSlug()` in a component, `host.slug` in a plugin), a page's prefetch
 with the same input its components read. Pages gate themselves with `requireMember`. Mount routers
-in `root-router.ts`; `os.router` fails to compile if a procedure is missing or mistyped. Feature
+in `feature-routers.ts` (`root-router.ts` adds only approvals, which replays the others); `os.router`
+fails to compile if a procedure is missing or mistyped. Feature
 routers stay plain objects. An agent tool that shapes its result for a model has a presenter in its
 namespace's own file (`packages/service/src/agent-tools/presenters/<namespace>.ts`); one without
 passes its result through. Clients type against `ContractClient` and the schema files' DTOs; only

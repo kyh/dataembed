@@ -30,7 +30,7 @@ export const hkdfSecret = (rootSecret: string, purpose: string, length = DEFAULT
 
 /**
  * Derives a purpose-bound 32-byte secret from `BETTER_AUTH_SECRET`. Known purposes:
- * `data-encryption` (fallback key for the secret box).
+ * `data-encryption` (fallback key for the secret box), `agent-token` (agent session tokens).
  *
  * @example deriveSecret("data-encryption") // 32-byte Buffer, stable for a given BETTER_AUTH_SECRET
  */

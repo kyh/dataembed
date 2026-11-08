@@ -11,10 +11,12 @@ import { and, eq, isNull, like, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { apiKey } from "@repo/db/drizzle-schema";
 import { invitation, member, rateLimit } from "@repo/db/drizzle-schema-auth";
+import { z } from "zod";
 
 import { createApiKey } from "../api-keys/api-keys";
 import { DISABLED_ORGANIZATION_PATHS, getAuth } from "../auth/auth";
 import { RATE_LIMITS } from "../rate-limit";
+import { approvedRun } from "../testing/approvals";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { SignedUpPerson } from "../testing/people";
 import { asKey, asPerson, removePeople, sessionOf, signUp } from "../testing/people";
@@ -330,20 +332,25 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
         refused("FORBIDDEN", /their own role/u),
       );
     }
-    // Nor does an agent acting for them: a key can't raise or remove its own person.
+    // Nor does an agent acting for them, once its change is approved: a key can't raise or remove
+    // its own person.
     const { token } = await keyOf(admin, owner.organizationId, "admin", "admin");
-    await assert.rejects(
+    const raised = await approvedRun(
+      asOwner,
+      owner.slug,
       asKey(token).workspace.updateMemberRole({
         email: admin.email,
         role: "admin",
         workspace: owner.slug,
       }),
-      refused("FORBIDDEN", /their own role/u),
     );
-    await assert.rejects(
+    assert.match(raised.error ?? "", /their own role/u);
+    const removed = await approvedRun(
+      asOwner,
+      owner.slug,
       asKey(token).workspace.removeMember({ email: admin.email, workspace: owner.slug }),
-      refused("FORBIDDEN", /Nobody removes themselves/u),
     );
+    assert.match(removed.error ?? "", /Nobody removes themselves/u);
     await assert.rejects(
       asPerson(plain).workspace.updateMemberRole({
         email: admin.email,
@@ -441,11 +448,18 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     const leaver = await newPerson("Lee Leaver");
     await join(owner, leaver, "admin");
     const parent = await keyOf(leaver, owner.organizationId, "admin", "admin");
-    const { apiKey: child } = await asKey(parent.token).apiKeys.create({
-      name: "Issued",
-      scope: "read",
+    const issued = await approvedRun(
+      asPerson(owner),
+      owner.slug,
+      asKey(parent.token).apiKeys.create({ name: "Issued", scope: "read", workspace: owner.slug }),
+    );
+    const asked = await asKey(parent.token).approvals.get({
+      approval: issued.id,
       workspace: owner.slug,
     });
+    const { apiKey: child } = z
+      .object({ apiKey: z.object({ id: z.string() }) })
+      .parse(asked.approval.result);
     const ownersKey = await keyOf(owner, owner.organizationId, "owner", "read");
     const leftover = await insertInvitation(
       owner.organizationId,
@@ -463,12 +477,17 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     );
   });
 
-  test("leaving through a key revokes that key too: it gets its answer, then it is refused", async () => {
+  test("leaving through a key, once approved, revokes that key too: it is refused from then on", async () => {
     const leaver = await newPerson("Kay Keyleaver");
     await join(owner, leaver, "admin");
     const { token, apiKey: created } = await keyOf(leaver, owner.organizationId, "admin", "write");
     const leftover = await insertInvitation(owner.organizationId, owner.id, leaver.email);
-    assert.deepEqual(await asKey(token).workspace.leave({ workspace: owner.slug }), { left: true });
+    const left = await approvedRun(
+      asPerson(owner),
+      owner.slug,
+      asKey(token).workspace.leave({ workspace: owner.slug }),
+    );
+    assert.deepEqual([left.status, left.error], ["approved", null]);
     assert.equal(await isMemberOf(owner.organizationId, leaver.id), false);
     assert.equal(await isRevoked(created.id), true);
     assert.equal(await statusOf(leftover), "canceled");
@@ -567,7 +586,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     );
   });
 
-  test("deleting takes an owner and the workspace's name; an owner's key deletes it and is then refused", async () => {
+  test("deleting takes an owner and the workspace's name; an owner's key deletes it, once approved, and is then refused", async () => {
     const doomed = await newPerson("Dora Doomed");
     const helper = await newPerson("Hank Helper");
     await join(doomed, helper, "admin");
@@ -578,23 +597,23 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     );
     const { token } = await keyOf(doomed, doomed.organizationId, "owner", "admin");
     const asOwnersKey = asKey(token);
+    const approveAsDoomed = (pending: Promise<object>) =>
+      approvedRun(asPerson(doomed), doomed.slug, pending);
     for (const wrong of ["Dora Doomed", "dora doomed's workspace", " "]) {
-      await assert.rejects(
+      const mismatched = await approveAsDoomed(
         asOwnersKey.workspace.delete({ confirmName: wrong, workspace: doomed.slug }),
-        refused("BAD_REQUEST"),
       );
+      assert.match(mismatched.error ?? "", /^confirmName must be the workspace's name/u, wrong);
     }
     assert.equal(await isMemberOf(doomed.organizationId, doomed.id), true, "nothing was deleted");
     // As shown: whitespace a page collapses needn't be typed.
-    assert.deepEqual(
-      await asOwnersKey.workspace.delete({
+    const deleted = await approveAsDoomed(
+      asOwnersKey.workspace.delete({
         confirmName: `  Dora  Doomed's workspace `,
         workspace: doomed.slug,
       }),
-      {
-        deleted: true,
-      },
     );
+    assert.deepEqual([deleted.status, deleted.error], ["approved", null]);
     const gone = await db.query.organization.findFirst({ where: { id: doomed.organizationId } });
     assert.equal(gone, undefined);
     await assert.rejects(
@@ -692,32 +711,36 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
         new RegExp(`only in its own workspace: name it as "workspace": "${owner.slug}"`, "u"),
       ),
     );
-    await assert.rejects(
+    // Its changes, approved, act in its own workspace, where Zed and that invitation aren't.
+    const approved = (held: Promise<object>) => approvedRun(asPerson(owner), owner.slug, held);
+    const notHere = `${zed.email} isn't a member of this workspace.`;
+    const removal = await approved(
       asOwnersKey.workspace.removeMember({ email: zed.email, workspace: owner.slug }),
-      refused("NOT_FOUND"),
     );
-    await assert.rejects(
+    assert.equal(removal.error, notHere);
+    const promotion = await approved(
       asOwnersKey.workspace.updateMemberRole({
         email: zed.email,
         role: "admin",
         workspace: owner.slug,
       }),
-      refused("NOT_FOUND"),
     );
-    await assert.rejects(
+    assert.equal(promotion.error, notHere);
+    const revocation = await approved(
       asOwnersKey.workspace.revokeInvitation({ email: theirs, workspace: owner.slug }),
-      refused("NOT_FOUND"),
     );
+    assert.equal(revocation.error, `No invitation to ${theirs} is waiting for an answer.`);
     assert.equal(await roleIn(plain.organizationId, zed.id), "member");
     assert.equal(await statusOf(pending), "pending");
     // Their address isn't a member here, so inviting it makes an invitation to this workspace.
-    const { invitation: here } = await asOwnersKey.workspace.invite({
-      email: zed.email,
-      role: "member",
-      workspace: owner.slug,
+    const invited = await approved(
+      asOwnersKey.workspace.invite({ email: zed.email, role: "member", workspace: owner.slug }),
+    );
+    assert.equal(invited.error, null);
+    const row = await db.query.invitation.findFirst({
+      where: { email: zed.email.toLowerCase(), organizationId: owner.organizationId },
     });
-    const row = await db.query.invitation.findFirst({ where: { id: here.id } });
-    assert.equal(row?.organizationId, owner.organizationId);
+    assert.equal(row?.status, "pending");
   });
 
   test("invitations, new workspaces, API keys and connection attempts are limited per person", async () => {
