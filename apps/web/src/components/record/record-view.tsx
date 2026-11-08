@@ -157,6 +157,9 @@ const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => 
   const remove = useMutation(
     orpc.records.delete.mutationOptions({
       onSuccess: () => {
+        // The confirm dialog awaits the delete, which stays pending until its reads land: the
+        // page it confirmed on is gone now.
+        alertDialog.close();
         setDeleted(true);
         queryClient.removeQueries({
           queryKey: orpc.records.key({ input: { object: object.id, recordId } }),

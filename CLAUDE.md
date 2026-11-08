@@ -83,9 +83,11 @@ holds it to one), and `leavesWorkspace` marks a write that takes the person out 
 write without `invalidates` doesn't compile. The query client's MutationCache (`query-client.ts`)
 applies them once, for every mutation, by the mutation key oRPC sets, when it settles, failed or
 not (a refusal means the caller's reads are out of date), and returns the refetches' promise: the
-mutation's own `onSuccess` runs first, and the mutation stays pending until its reads land. Agent
-writes go through the same declarations (`applyAgentCalls`, `orpc/agent-calls.ts`, by procedure
-path). A failure is an error toast unless the mutation shows it itself
+mutation's own `onSuccess` runs first, and the mutation stays pending until its reads land (a
+confirm dialog awaiting it stays up meanwhile; a delete that leaves the page closes it in its
+`onSuccess`). The host's `applyAgentCalls` (`orpc/agent-calls.ts`, by procedure path) applies the
+same declarations to an agent's writes: the seam the copilot is to call when a tool call finishes
+(nothing calls it yet). A failure is an error toast unless the mutation shows it itself
 (`meta: { errorToast: false }`). So a mutation's own options declare only what is its own
 (navigation, its toast, an optimistic row with `meta.updated`, dropping a deleted entity's reads
 its page still shows) and never call `invalidateQueries`; only a refresh that no write causes is

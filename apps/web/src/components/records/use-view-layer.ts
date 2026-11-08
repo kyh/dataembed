@@ -185,7 +185,7 @@ export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions
  * and options the view shows, queries with and saves.
  */
 export const useViewLayer = (view: View, attributes: readonly Attribute[]) => {
-  // A mutation, so its effects apply (the saved view goes into the cached schema).
+  // A mutation, so its invalidations apply: a save resolves once the object's views were read again.
   const { mutateAsync: saveView } = useMutation(orpc.views.update.mutationOptions());
   // oxlint-disable-next-line react/hook-use-state -- made once for the view's life: nothing sets it
   const [store] = useState(() =>

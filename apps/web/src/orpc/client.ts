@@ -69,8 +69,7 @@ const link = new RPCLink<CallContext>({
 
 /**
  * The typed client the utils below are built from. Module-local: every read and write goes
- * through the utils, so the cache applies its effects; the one raw call (the copilot's stream
- * token, which mustn't be cached) is the utils' own `.call`, naming its workspace.
+ * through the utils, so the cache applies each write's invalidations.
  */
 const client: ContractClient<CallContext> = createORPCClient(link);
 

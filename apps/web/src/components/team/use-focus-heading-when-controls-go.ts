@@ -26,8 +26,8 @@ export const useFocusHeadingWhenControlsGo = (headingRef: HeadingRef, hasControl
 };
 
 /**
- * After a refused change's re-read settled (its effects, `settleTeamChange`), moves focus the
- * page dropped to its heading: the control that had it went or was disabled, though the viewer
+ * After a refused change's re-read settled (its invalidations, `settleTeamChange`), moves focus
+ * the page dropped to its heading: the control that had it went or was disabled, though the viewer
  * may still manage the page (a member made an owner meanwhile can't be changed by an admin; a
  * demoted second owner's delete dialog closes). Waits a task first: react-query hands the new
  * data to the page on the next one, and React renders it before that ends.

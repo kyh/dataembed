@@ -935,12 +935,12 @@ the `copilot` plugin (`plugins/copilot`), the side panel's section, loaded on it
   own below the fields around them (an attribute is a field), free-form JSON (`freeForm`) with its
   own keys and nulls, `writeOnly` fields masked; only `layouts_update` has a card of its own. At a
   session limit (`agent/agent.ts`) eve holds the conversation on a prompt of its own, no call: a
-  card with eve's words and eve's options. The page beside the chat invalidates what each finished
-  write declares, as the app's own mutations do (see [The web app's
-  cache](#the-web-apps-cache), through the host's `applyAgentCalls`), and opens the app's entry
-  (`/workspaces`) after the copilot leaves or deletes the workspace. eve's default harness
-  (shell, files, web, skills, the `agent` delegation tool) is off (`defaultTools: false` in
-  `agent/agent.ts`), so the CRM tools are its only tools. eve's self-modification subagent is a
+  card with eve's words and eve's options. The page beside the chat is to invalidate what each
+  finished write declares, as the app's own mutations do, through the host's `applyAgentCalls`
+  (see [The web app's cache](#the-web-apps-cache)), which opens the app's entry (`/workspaces`)
+  instead after the copilot leaves or deletes the workspace; the copilot doesn't call it yet.
+  eve's default harness (shell, files, web, skills, the `agent` delegation tool) is off
+  (`defaultTools: false` in `agent/agent.ts`), so the CRM tools are its only tools. eve's self-modification subagent is a
   development extension: `eve dev`, which `next dev` starts, mounts it, and no build carries it.
 - Auth: the server starts each thread's eve session itself with a creation token (no session yet,
   `operationId` = the thread); the browser then asks oRPC `agent.token` for a short-lived HMAC token
@@ -1257,9 +1257,10 @@ settles, failed or not: a refusal (CONFLICT, NOT_FOUND, FORBIDDEN, a list change
 caller's reads are out of date, and reading them again makes the page stop offering what fails.
 Targets become partial-match keys (`orpc.records.key()`, `orpc.records.get.key()`): what a page
 shows is refetched, the rest marked stale. TanStack Query awaits the cache's `onSettled`, after the
-mutation's own `onSuccess` (close a dialog, navigate): the mutation stays pending until its reads
-land, so a control showing the value asked for, or a form compared with what's stored, never flicks
-back. A write that left the workspace reads nothing of it again. Writes of one procedure that
+mutation's own `onSuccess` (navigate, a toast): the mutation stays pending until its reads land, so
+a control showing the value asked for, or a form compared with what's stored, never flicks back. A
+confirm dialog (`alertDialog`) awaiting it stays up, its button loading, until then; a delete that
+leaves the page closes it in its `onSuccess`. A write that left the workspace reads nothing of it again. Writes of one procedure that
 overlap refresh once, after the last call of them answers (a read between them would show the
 older values); a mutation queued behind another in a scope (the layout editor's) waits for that
 one's reads. Every failure is a toast unless the mutation shows it itself
@@ -1270,12 +1271,13 @@ an optimistic row, and dropping the reads of what it deleted that its page still
 page removes the record's reads in its `onSuccess`, before the delete invalidates the rest). A grid
 that wrote its answer into its rows lists them in `meta.updated`: they are marked stale, not
 refetched, unless an overlapping write of them failed. A board's move does the same with its loaded
-columns.
+columns, and itself reads only a column whose first load may predate a move that saved.
 
-The copilot applies the same declarations when a tool call finishes (`applyAgentCalls`,
-`orpc/agent-calls.ts`, through the host), by the tool's procedure; one that left the workspace opens
-the app's entry. The page beside it stays where it is, so a read of what a call deleted that the
-page still shows is read again (the record page then says "Not found").
+The host's `applyAgentCalls` (`orpc/agent-calls.ts`) applies the same declarations to an agent's
+finished calls, by the tool's procedure; one that left the workspace opens the app's entry. It is
+the seam the copilot is to call when a tool call finishes; nothing calls it yet. The page beside
+the chat stays where it is, so a read of what a call deleted that the page still shows is read
+again (the record page then says "Not found").
 
 ## Not in v1
 

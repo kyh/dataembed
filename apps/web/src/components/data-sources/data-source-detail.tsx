@@ -138,6 +138,9 @@ const SourceActions = ({ offered, onDisconnected, source }: SourceActionsProps) 
   const disconnect = useMutation(
     orpc.dataSources.delete.mutationOptions({
       onSuccess: () => {
+        // The confirm dialog awaits the delete, which stays pending until its reads land: the
+        // page it confirmed on is gone now.
+        alertDialog.close();
         onDisconnected();
         toast.success(`${source.name} disconnected`);
         router.push(settingsHref(workspace, "data-sources"));

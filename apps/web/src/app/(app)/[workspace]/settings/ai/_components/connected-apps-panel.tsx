@@ -76,8 +76,8 @@ const APP_COLUMNS = [
 export const ConnectedAppsPanel = () => {
   const { data } = useSuspenseQuery(orpc.connectedApps.list.queryOptions({ input: {} }));
   const { apps } = data;
-  // Its effects re-read the apps, and the keys an agent made through the app (revoked with it);
-  // refused (disconnected meanwhile, or the viewer's role changed), they re-read the list.
+  // Its invalidations re-read the apps, and the keys an agent made through the app (revoked with
+  // it), refused or not (disconnected meanwhile, or the viewer's role changed).
   const revoke = useMutation(
     orpc.connectedApps.revoke.mutationOptions({
       onSuccess: () => {
