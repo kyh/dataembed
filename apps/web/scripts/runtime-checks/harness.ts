@@ -36,22 +36,12 @@ export interface ConsoleProblem {
   url: string;
 }
 
-/** A failed response a check provokes on purpose (Chromium logs each one as a console error). */
-interface ExpectedFailure {
-  /** What the link logs in development for an answer that isn't the server's own. */
-  logged?: string;
-  path: string;
-  status: number;
-}
-
 export interface Run {
   /** What the run undoes after its last check. */
   atEnd: (() => Promise<void>)[];
   browser: Browser;
   /** The check running now, which console problems are charged to. */
   check: string;
-  /** Failed responses the running check provokes on purpose. */
-  expectedFailures: ExpectedFailure[];
   member: Person;
   /** What `next dev` and `next start` do differently: production refuses TLS Off. */
   mode: "development" | "production";
@@ -74,25 +64,13 @@ export interface Check {
 
 const invitationOf = z.object({ invitation: z.object({ id: z.string() }) });
 
-const isExpected = (run: Run, message: ConsoleMessage) => {
-  const { url } = message.location();
-  const text = message.text();
-  return run.expectedFailures.some(
-    ({ logged, path, status }) =>
-      (text.startsWith("Failed to load resource") &&
-        url.includes(path) &&
-        text.includes(`status of ${status}`)) ||
-      (logged !== undefined && text.includes(logged)),
-  );
-};
-
 const isProblem = (message: ConsoleMessage) =>
   message.type() === "error" || (message.type() === "warning" && /hydrat/iu.test(message.text()));
 
 /** Keeps what the context's pages log as errors and hydration warnings, and what they throw. */
 const watch = (run: Run, context: BrowserContext) => {
   context.on("console", (message) => {
-    if (isProblem(message) && !isExpected(run, message)) {
+    if (isProblem(message)) {
       run.problems.push({
         check: run.check,
         text: message.text(),
@@ -275,20 +253,6 @@ export const serverHtml = async (person: Person, path: string) => {
   assert.equal(answer.status, 200, `${path} answers`);
   const html = await answer.text();
   return html.replaceAll("<!-- -->", "");
-};
-
-/** Runs `steps` while the responses they provoke on purpose don't count as console errors. */
-export const expectingFailures = async <T>(
-  run: Run,
-  failures: readonly ExpectedFailure[],
-  steps: () => Promise<T>,
-): Promise<T> => {
-  run.expectedFailures.push(...failures);
-  try {
-    return await steps();
-  } finally {
-    run.expectedFailures.length = 0;
-  }
 };
 
 /** `inviter` invites `person` into the workspace as `role`, and they accept. */

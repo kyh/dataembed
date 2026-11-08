@@ -79,7 +79,6 @@ const run: Run = {
   atEnd: [],
   browser,
   check: "setup",
-  expectedFailures: [],
   member,
   mode: "development",
   origin,
