@@ -132,7 +132,7 @@ export const recordPage: Check = {
     const member = await open(run, run.member, path);
     await assertDefaultRecordPage(member.page);
 
-    const chip = page.getByText("Customized for you");
+    const chip = page.getByText("Just me");
     await shown(chip);
     await page.getByRole("button", { exact: true, name: "Reset" }).click();
     await gone(chip);

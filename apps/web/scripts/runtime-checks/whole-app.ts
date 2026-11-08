@@ -73,7 +73,7 @@ export const mobile: Check = {
     assert.equal(overflow, "auto", "the tabs scroll");
     await assertNoSidewaysScroll(page);
 
-    const chip = page.getByText("Customized for you");
+    const chip = page.getByText("Just me");
     await shown(chip);
     await page.getByRole("button", { exact: true, name: "Reset" }).click();
     await gone(chip);
