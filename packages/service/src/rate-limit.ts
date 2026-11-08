@@ -153,13 +153,13 @@ export const credentialLimitKey = (credentialId: string) =>
 export const countCredentialRequest = (credentialId: string, now = Date.now()) =>
   count(RATE_LIMITS.credential, credentialLimitKey(credentialId), now);
 
+/** The counter of an agent session's requests (`rate_limit.key`). */
+export const agentSessionLimitKey = (agentSessionId: string) =>
+  `agent-session:${agentSessionId}|${RATE_LIMITS.agentSession.id}`;
+
 /**
  * Counts one request made with agent session `agentSessionId`'s token: whether it is within
  * `RATE_LIMITS.agentSession`. `/api/mcp` answers 429 with its message when it isn't.
  */
 export const countAgentSessionRequest = (agentSessionId: string, now = Date.now()) =>
-  count(
-    RATE_LIMITS.agentSession,
-    `agent-session:${agentSessionId}|${RATE_LIMITS.agentSession.id}`,
-    now,
-  );
+  count(RATE_LIMITS.agentSession, agentSessionLimitKey(agentSessionId), now);

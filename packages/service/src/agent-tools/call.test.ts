@@ -14,9 +14,13 @@ import { db } from "@repo/db/drizzle-client";
 import { attribute as attributeTable } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
+import { hashApprovalInput } from "../agent/approval-requests";
 import { updateAttribute } from "../crm/attributes";
+import { copilotPrincipal } from "../testing/agent-sessions";
 import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
 import { dbSuiteSkip } from "../testing/db-suite";
+import { routerClientFor } from "../testing/router-client";
+import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
   addSalesColumn,
@@ -66,6 +70,10 @@ const domainMissing = (described: JsonValue) =>
     .parse(described)
     .attributes.find((one) => one.slug === "domain")?.missing;
 
+const approvalAnswer = z.object({
+  approval: z.object({ error: z.string().nullable(), result: z.json() }),
+});
+
 const outcomeOf = (principal: AgentPrincipal, name: string, args: JsonObject) => {
   const tool = findAgentTool(name);
   assert.ok(tool, `tool ${name}`);
@@ -86,9 +94,33 @@ const refused = async (principal: AgentPrincipal, name: string, args: JsonObject
   return outcome.ok ? "" : outcome.message;
 };
 
+/** An irreversible call the gate holds: the approval it waits as, which its tool error names. */
+const held = async (principal: AgentPrincipal, name: string, args: JsonObject) => {
+  const message = await refused(principal, name, args);
+  const approval = /\(approval (?<id>[\da-f-]{36}): /u.exec(message)?.groups?.id;
+  assert.ok(approval, message);
+  return approval;
+};
+
 describe("agent tool calls", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let copilot: AgentPrincipal;
+
+  /**
+   * An irreversible call made as the gate makes it: held, approved by the owner, and its answer
+   * read back by the agent that asked.
+   */
+  const approvedAnswer = async (principal: AgentPrincipal, name: string, args: JsonObject) => {
+    const approval = await held(principal, name, args);
+    const owner = routerClientFor({
+      kind: "session",
+      session: fakeSession({ userId: fixture.userId }),
+    });
+    await owner.approvals.approve({ approval, workspace: fixture.slug });
+    const read = approvalAnswer.parse(await ok(principal, "approvals_get", { approval }));
+    assert.equal(read.approval.error, null);
+    return read.approval.result;
+  };
 
   /** An API key of the fixture's owner with `scope`. */
   const keyWith = (name: string, scope: Scope): AgentPrincipal => ({
@@ -130,7 +162,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
   before(async () => {
     fixture = await createTestWorkspace("Dana");
     await connectSalesSample(fixture.organizationId);
-    copilot = { kind: "copilot", organizationId: fixture.organizationId, userId: fixture.userId };
+    copilot = await copilotPrincipal(fixture.organizationId, fixture.userId, "owner");
   });
 
   after(async () => {
@@ -509,7 +541,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
     const deleted = z
       .strictObject({ activityIds: z.array(z.string()), deleted: z.number() })
-      .parse(await ok(copilot, "records_delete", { object: "people", recordIds: [samId] }));
+      .parse(await approvedAnswer(copilot, "records_delete", { object: "people", recordIds: [samId] }));
     assert.equal(deleted.deleted, 1);
     assert.equal(deleted.activityIds.length, 1, "the delete logged its entry");
     assert.match(
@@ -582,7 +614,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     assert.equal(updated.records.length, 100);
     assert.equal(updated.more, "30 more records were saved too.");
     assert.ok(JSON.stringify(updated).length < MAX_READ_RESULT_CHARS);
-    await ok(copilot, "records_delete", { object: "deals", recordIds: ids });
+    await approvedAnswer(copilot, "records_delete", { object: "deals", recordIds: ids });
   });
 
   test("a read too large to return is a tool error asking for less, never cut JSON", async () => {
@@ -677,27 +709,63 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     );
   });
 
-  test("invitations come with their links, and a new key's token with a warning to store it", async () => {
+  test("invitations and new keys wait for approval; the agent that asked reads what they answered", async () => {
     const email = `${randomUUID()}@example.com`;
     const invited = z
-      .object({ invitation: z.object({ email: z.string(), id: z.string(), url: z.string() }) })
-      .parse(await ok(copilot, "workspace_invite", { email, role: "member" }));
-    assert.equal(invited.invitation.url, `${ORIGIN}/invite/${invited.invitation.id}`);
+      .object({ invitation: z.object({ email: z.string(), id: z.string() }) })
+      .parse(await approvedAnswer(copilot, "workspace_invite", { email, role: "member" }));
+    assert.equal(invited.invitation.email, email);
     const listed = z
       .object({ invitations: z.array(z.object({ email: z.string(), url: z.string() })) })
       .parse(await ok(copilot, "workspace_invitations"));
-    assert.ok(listed.invitations.some((invitation) => invitation.email === email));
-    await ok(copilot, "workspace_revoke_invitation", { email });
+    assert.equal(
+      listed.invitations.find((invitation) => invitation.email === email)?.url,
+      `${ORIGIN}/invite/${invited.invitation.id}`,
+    );
+    await approvedAnswer(copilot, "workspace_revoke_invitation", { email });
 
     const minted = z
       .object({
         apiKey: z.object({ id: z.string(), scope: z.literal("read") }),
-        note: z.string(),
         token: z.string().startsWith("de_"),
       })
-      .parse(await ok(copilot, "api_keys_create", { name: "Agent's key", scope: "read" }));
+      .parse(
+        await approvedAnswer(copilot, "api_keys_create", { name: "Agent's key", scope: "read" }),
+      );
+    assert.equal(minted.apiKey.scope, "read");
+    await approvedAnswer(copilot, "api_keys_revoke", { key: "Agent's key" });
+  });
+
+  test("an approved call presents its answer: an invitation with its link, a key with a note", async () => {
+    /** Presents `name`'s answer to `args` as the call an approval runs, which the gate lets by. */
+    const presentApproved = async (name: string, procedure: string, args: JsonObject) => {
+      const tool = findAgentTool(name);
+      assert.ok(tool, name);
+      const approval = { id: randomUUID(), inputHash: hashApprovalInput(args), procedure };
+      const presented = await tool.present(args, {
+        context: { approval, headers: new Headers(), principal: copilot },
+        view: { organizationId: fixture.organizationId, origin: ORIGIN, workspace: fixture.slug },
+      });
+      assert.ok(presented.ok, name);
+      return presented.value;
+    };
+    const email = `${randomUUID()}@example.com`;
+    const invited = z
+      .object({ invitation: z.object({ id: z.string(), url: z.string() }) })
+      .parse(
+        await presentApproved("workspace_invite", "workspace.invite", { email, role: "member" }),
+      );
+    assert.equal(invited.invitation.url, `${ORIGIN}/invite/${invited.invitation.id}`);
+    await approvedAnswer(copilot, "workspace_revoke_invitation", { email });
+
+    const minted = z.object({ note: z.string(), token: z.string().startsWith("de_") }).parse(
+      await presentApproved("api_keys_create", "apiKeys.create", {
+        name: "Presented key",
+        scope: "read",
+      }),
+    );
     assert.match(minted.note, /shown once/u);
-    await ok(copilot, "api_keys_revoke", { key: "Agent's key" });
+    await approvedAnswer(copilot, "api_keys_revoke", { key: "Presented key" });
   });
 
   test("objects_get names attributes like workspace_describe and view configs by slug", async () => {
@@ -931,7 +999,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       for (const name of ["records_update", "records_update_many"]) {
         assert.match(findAgentTool(name)?.description ?? "", /[Nn]ever write back/u, name);
       }
-      await ok(copilot, "records_delete", { object: "companies", recordIds: [id] });
+      await approvedAnswer(copilot, "records_delete", { object: "companies", recordIds: [id] });
     } finally {
       await dropSalesColumn(fixture.organizationId, "companies", "notes");
     }

@@ -12,6 +12,8 @@
  * - An archived session takes no events, a running one can't be deleted, and a vault holds one
  *   credential per MCP server.
  */
+import { randomBytes } from "node:crypto";
+
 import { AgentPlatformError, sessionBudgetCents } from "../agent/platform";
 import type {
   AgentEvent,
@@ -265,10 +267,13 @@ export const createFakeAgentPlatform = ({
   const vaults = new Map<string, FakeVault>();
   const deliveries = new Map<string, FakeDelivery>();
   let script: FakeAgentScript | null = null;
+  // Rows store a session's id under a unique key, and test files share a database: each fake's
+  // ids are its own, as the platform's are.
+  const instance = randomBytes(4).toString("hex");
   let lastId = 0;
   const nextId = (prefix: string) => {
     lastId += 1;
-    return `${prefix}_fake_${lastId}`;
+    return `${prefix}_fake${instance}_${lastId}`;
   };
 
   const sessionOf = (sessionId: string) => {

@@ -1,41 +1,235 @@
 "use client";
 
-import { XIcon } from "lucide-react";
+import { useState } from "react";
+import type { ReactNode } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { HistoryIcon, PlusIcon, XIcon } from "lucide-react";
+import { LoadingState } from "@repo/ui/components/ai/loading-state";
+import { Message, MessageContent } from "@repo/ui/components/ai/message";
 import { Button } from "@repo/ui/components/button";
 import { Kbd } from "@repo/ui/components/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 
+import type { AgentThread } from "@repo/contract/agent/agent-schema";
+import { useHost, usePageContext } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
 
+import { CopilotComposer } from "./copilot-composer";
+import { CopilotError } from "./copilot-error";
 import { CopilotWelcome } from "./copilot-welcome";
+import { ThreadConversation } from "./thread-conversation";
+import { ThreadList } from "./thread-list";
+import { toTurnContext } from "./turn-context";
+
+/** Where the conversation last open in `workspace` is remembered: each has its own threads. */
+const threadKeyOf = (workspace: string) => `dataembed:copilot-thread:${workspace}`;
+
+const readStoredThreadId = (workspace: string) => {
+  try {
+    return window.localStorage.getItem(threadKeyOf(workspace));
+  } catch {
+    return null;
+  }
+};
+
+const storeThreadId = (workspace: string, threadId: string | null) => {
+  try {
+    if (threadId) {
+      window.localStorage.setItem(threadKeyOf(workspace), threadId);
+    } else {
+      window.localStorage.removeItem(threadKeyOf(workspace));
+    }
+  } catch {
+    // Without storage the panel just opens on a new conversation next time.
+  }
+};
+
+const HeaderButton = ({
+  children,
+  label,
+  onClick,
+  pressed,
+  shortcut,
+}: {
+  children: ReactNode;
+  label: string;
+  onClick: () => void;
+  pressed?: boolean;
+  shortcut?: string;
+}) => (
+  <Tooltip>
+    <TooltipTrigger
+      render={
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={label}
+          aria-pressed={pressed}
+          className="aria-pressed:bg-muted"
+          onClick={onClick}
+        />
+      }
+    >
+      {children}
+    </TooltipTrigger>
+    <TooltipContent side="bottom">
+      {label}
+      {shortcut ? <Kbd>{shortcut}</Kbd> : null}
+    </TooltipContent>
+  </Tooltip>
+);
+
+/** A conversation with no thread yet: the first message starts one. */
+const NewConversation = ({
+  onStarted,
+  unavailable,
+}: {
+  onStarted: (thread: AgentThread) => void;
+  unavailable: string | null;
+}) => {
+  const pageContext = usePageContext();
+  const { orpc, slug } = useHost();
+  // A failure shows in the conversation, with a retry.
+  const starting = useMutation(
+    orpc.agent.start.mutationOptions({
+      meta: { errorToast: false },
+      onSuccess: ({ thread }) => onStarted(thread),
+    }),
+  );
+  const start = (message: string) => {
+    starting.mutate({
+      context: toTurnContext(pageContext, window.location.pathname),
+      message,
+      workspace: slug,
+    });
+  };
+  const sent = starting.isPending || starting.isError ? starting.variables.message : null;
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        {sent === null ? (
+          <CopilotWelcome unavailable={unavailable} />
+        ) : (
+          <div className="flex flex-col gap-5 px-3 py-4">
+            <Message from="user">
+              <MessageContent>{sent}</MessageContent>
+            </Message>
+            {starting.isPending ? <LoadingState label="Starting the conversation" /> : null}
+            {starting.error ? (
+              <CopilotError
+                message={starting.error.message}
+                retryLabel="Try again"
+                onRetry={() => start(sent)}
+              />
+            ) : null}
+          </div>
+        )}
+      </div>
+      <div className="shrink-0 p-3 pt-0">
+        <CopilotComposer
+          onSend={start}
+          disabled={unavailable !== null}
+          submitDisabled={starting.isPending}
+        />
+      </div>
+    </div>
+  );
+};
 
 /**
- * The copilot's dock, the side panel's section: a header that closes it, then the conversation.
- * Closing it closes the side panel (its slot's context).
+ * The copilot's dock, the side panel's section: a header (conversations, new conversation, close),
+ * then the conversation list, the open conversation or a new one. Closing it closes the side panel
+ * (its slot's context).
  */
-export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => (
-  <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
-    <header className="flex h-12 shrink-0 items-center gap-1 border-b px-2">
-      <h2 className="min-w-0 flex-1 truncate px-1 text-sm font-medium">Copilot</h2>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Close copilot"
-              onClick={() => context.close()}
-            />
-          }
+export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
+  const { orpc, slug } = useHost();
+  const [view, setView] = useState<"chat" | "history">("chat");
+  const [activeId, setActiveId] = useState<string | null>(() => readStoredThreadId(slug));
+  const [started, setStarted] = useState<AgentThread | null>(null);
+  const threads = useQuery(orpc.agent.list.queryOptions({ input: { workspace: slug } }));
+
+  const listed = threads.data?.threads ?? [];
+  // A thread just started shows before the list refetches with it.
+  const active =
+    listed.find((thread) => thread.id === activeId) ?? (started?.id === activeId ? started : null);
+
+  const openThread = (threadId: string | null) => {
+    setActiveId(threadId);
+    storeThreadId(slug, threadId);
+    setView("chat");
+  };
+
+  const renderChat = () => {
+    if (active) {
+      return <ThreadConversation key={active.id} thread={active} onNew={() => openThread(null)} />;
+    }
+    if (threads.isPending) {
+      return <LoadingState className="m-4" label="Loading conversations" />;
+    }
+    if (threads.error) {
+      return (
+        <div className="p-3">
+          <CopilotError
+            message="Couldn't load your conversations."
+            retryLabel="Try again"
+            onRetry={() => {
+              void threads.refetch();
+            }}
+          />
+        </div>
+      );
+    }
+    return (
+      <NewConversation
+        key={activeId}
+        unavailable={threads.data.unavailable}
+        onStarted={(thread) => {
+          setStarted(thread);
+          openThread(thread.id);
+        }}
+      />
+    );
+  };
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
+      <header className="flex h-12 shrink-0 items-center gap-1 border-b px-2">
+        <HeaderButton
+          label="Conversations"
+          pressed={view === "history"}
+          onClick={() => setView(view === "history" ? "chat" : "history")}
         >
+          <HistoryIcon />
+        </HeaderButton>
+        <h2 className="min-w-0 flex-1 truncate px-1 text-sm font-medium">
+          {view === "history" ? "Conversations" : (active?.title ?? "Copilot")}
+        </h2>
+        <HeaderButton label="New conversation" onClick={() => openThread(null)}>
+          <PlusIcon />
+        </HeaderButton>
+        <HeaderButton label="Close copilot" shortcut="⌘J" onClick={() => context.close()}>
           <XIcon />
-        </TooltipTrigger>
-        <TooltipContent side="bottom">
-          Close copilot
-          <Kbd>⌘J</Kbd>
-        </TooltipContent>
-      </Tooltip>
-    </header>
-    <CopilotWelcome />
-  </div>
-);
+        </HeaderButton>
+      </header>
+      {view === "history" ? (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <ThreadList
+            threads={listed}
+            activeId={activeId}
+            isPending={threads.isPending}
+            loadError={threads.error}
+            onOpen={(thread) => openThread(thread.id)}
+            onDeleted={(threadId) => {
+              if (threadId === activeId) {
+                openThread(null);
+              }
+            }}
+          />
+        </div>
+      ) : (
+        renderChat()
+      )}
+    </div>
+  );
+};

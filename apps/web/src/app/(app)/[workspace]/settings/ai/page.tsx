@@ -20,6 +20,7 @@ const Gated = async ({ params }: Pick<PageProps<"/[workspace]/settings/ai">, "pa
   const { workspace: slug } = await params;
   await requireMember(slug, settingsHref(slug, "ai"));
   prefetch(orpc.connectedApps.list.queryOptions({ input: { workspace: slug } }));
+  prefetch(orpc.approvals.list.queryOptions({ input: { workspace: slug } }));
   const [{ workspace }, origin] = await Promise.all([
     fetchQuery(orpc.workspace.get.queryOptions({ input: { workspace: slug } })),
     pageOrigin(),

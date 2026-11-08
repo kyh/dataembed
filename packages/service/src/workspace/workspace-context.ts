@@ -16,15 +16,27 @@ import {
   scopeInfo,
   scopeReaches,
 } from "@repo/contract/access";
+import type { AgentSessionKind } from "@repo/contract/agent/agent-schema";
 import type { Actor } from "@repo/contract/crm/value-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { memberRoleSchema } from "@repo/contract/workspace/workspace-schema";
 
 import { forbidden } from "../crm/errors";
 
+/** One of our agent's sessions (a copilot thread or a job), as a call made in it names it. */
+export interface AgentSessionRef {
+  id: string;
+  kind: AgentSessionKind;
+}
+
 export interface WorkspaceContext {
   /** Recorded on every write (`activity.actor`). */
   actor: Actor;
+  /**
+   * The agent session the call is made in, when our agent makes it: a job's progress counts the
+   * activity entries it logs, and a job may not start another. Null for everyone else.
+   */
+  agentSession: AgentSessionRef | null;
   organizationId: string;
   /**
    * The role, now, of the person the call acts for (`userId`). Null for plugins and system work,
@@ -45,6 +57,8 @@ export interface WorkspaceContext {
 
 interface CreateWorkspaceContextOptions {
   actor: Actor;
+  /** The agent session the call is made in (see `WorkspaceContext.agentSession`); defaults to null. */
+  agentSession?: AgentSessionRef | null;
   organizationId: string;
   /** The acted-for person's role (see `WorkspaceContext.role`); defaults to null. */
   role?: MemberRole | null;
@@ -64,6 +78,7 @@ export const createWorkspaceContext = (
   const ceiling = roleCeiling(role);
   return {
     actor: options.actor,
+    agentSession: options.agentSession ?? null,
     organizationId: options.organizationId,
     role,
     scope: options.scope === undefined ? ceiling : lowerScope(options.scope, ceiling),

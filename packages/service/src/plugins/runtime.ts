@@ -30,6 +30,7 @@ import { toCrmObject } from "../crm/dto";
 import { badRequest, forbidden, notFound } from "../crm/errors";
 import { loadObjectSchema } from "../crm/metadata";
 import { withDeadline } from "../deadline";
+import type { AgentRuntime } from "../agent/runtime";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { missingCapability, resolveActionTarget } from "./action-target";
 import { createPluginContext } from "./context";
@@ -78,8 +79,9 @@ interface RequestCall {
   workspace: WorkspaceContext;
 }
 
-const requestContext = (call: RequestCall, timeoutMs: number) =>
+const requestContext = (call: RequestCall, timeoutMs: number, agents?: AgentRuntime | null) =>
   createPluginContext({
+    agents,
     initiator: call.workspace,
     installation: call.installation,
     plugin: call.plugin,
@@ -250,11 +252,19 @@ const requireUsable = async (
   return call;
 };
 
-/** Runs a plugin action on its target and answers with its result; failures come back as safe messages. */
+/** How an action runs: its registry, and the runtime the jobs it starts get (the deployment's). */
+export interface ActionRunOptions extends RegistryOptions {
+  agents?: AgentRuntime | null;
+}
+
+/**
+ * Runs a plugin action on its target and answers with its result, or the job it started; failures
+ * come back as safe messages.
+ */
 export const runPluginAction = async (
   workspace: WorkspaceContext,
   input: RunActionInput,
-  options: RegistryOptions = {},
+  options: ActionRunOptions = {},
 ): Promise<ActionResult> => {
   const plugin = requirePlugin(registryOf(options), input.pluginId);
   const action = plugin.actions.get(input.actionId);
@@ -267,12 +277,14 @@ export const runPluginAction = async (
   const call = await requireUsable(workspace, plugin, options);
   const execute = action.prepare(input.input);
   const target = await resolveActionTarget(workspace, action, input.target);
-  const ctx = requestContext(call, ACTION_TIMEOUT_MS);
+  const ctx = requestContext(call, ACTION_TIMEOUT_MS, options.agents);
   try {
     const outcome = await withDeadline(execute({ ctx, target }), ctx.signal, {
       message: ACTION_TIMEOUT_MESSAGE,
     });
-    return { data: outcome.data ?? null, kind: "result", message: outcome.message ?? null };
+    return outcome.kind === "job"
+      ? { job: outcome.job, kind: "job", message: outcome.message ?? null }
+      : { data: outcome.data ?? null, kind: "result", message: outcome.message ?? null };
   } catch (error) {
     throw toPluginClientError(error, plugin.manifest.name);
   }

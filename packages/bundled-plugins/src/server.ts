@@ -3,15 +3,17 @@
  * service's registry is built from this and `BUNDLED_MANIFESTS` (`createPluginRegistry`). Server
  * only.
  */
+import aiEnrichServer from "@repo/plugin-ai-enrich/server";
 import copilotInstructionsServer from "@repo/plugin-copilot-instructions/server";
 import coreFieldsServer from "@repo/plugin-core-fields/server";
 import crmStarterServer from "@repo/plugin-crm-starter/server";
 import type { PluginServerDefinition } from "@repo/plugin-sdk/server";
+import webSearchServer from "@repo/plugin-web-search/server";
 
 import type { BundledId } from "./manifests";
 
 export const BUNDLED_SERVERS = {
-  "ai-enrich": null,
+  "ai-enrich": aiEnrichServer,
   copilot: null,
   "copilot-instructions": copilotInstructionsServer,
   "core-fields": coreFieldsServer,
@@ -22,5 +24,5 @@ export const BUNDLED_SERVERS = {
   "crm-starter": crmStarterServer,
   kanban: null,
   "postgres-source": null,
-  "web-search": null,
+  "web-search": webSearchServer,
 } as const satisfies Record<BundledId, PluginServerDefinition | null>;

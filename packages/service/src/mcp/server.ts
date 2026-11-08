@@ -4,9 +4,10 @@
  * copilot has, over stateless Streamable HTTP at `/api/mcp`.
  *
  * Each POST authenticates its credential — an app connected over OAuth (`Bearer deo_…`, or
- * `DPoP deo_…` with a proof of the key a token is bound to, RFC 9449) or a workspace API key
- * (`Bearer de_…`) — counts against the credential's request limit, and gets a fresh server
- * listing the tools the credential may call: its person's role now and its scope. A request
+ * `DPoP deo_…` with a proof of the key a token is bound to, RFC 9449), a workspace API key
+ * (`Bearer de_…`) or one of our agent's sessions (`Bearer dea_…`, `agent/session-principal.ts`)
+ * — counts against the credential's request limit (an agent session's own, higher one), and gets
+ * a fresh server listing the tools the credential may call: its person's role now and its scope. A request
  * without a valid credential gets 401 with a Bearer challenge naming the protected resource
  * metadata, which is how an MCP client finds where to sign in (a DPoP challenge when the request
  * or its token is DPoP's). Tool definitions are built once at module load; a call goes through
@@ -47,6 +48,8 @@ import {
 import type { AgentPrincipal } from "../agent-tools/call";
 import { callAgentTool } from "../agent-tools/call";
 import type { AgentTool } from "../agent-tools/registry";
+import { isAgentToken } from "../agent/agent-token";
+import { authenticateAgentToken } from "../agent/session-principal";
 import { agentToolsFor, findAgentTool, listedTool } from "../agent-tools/registry";
 import { authenticateApiKey, isApiKeyToken } from "../api-keys/api-key-auth";
 import { getAuth } from "../auth/auth";
@@ -57,8 +60,8 @@ import {
   MCP_RESOURCE_METADATA_URL,
   OAUTH_SCOPES,
 } from "../oauth/oauth-auth";
-import { countCredentialRequest, RATE_LIMITS } from "../rate-limit";
-import { apiKeyWorkspace, oauthWorkspace } from "../workspace/resolve-workspace";
+import { countAgentSessionRequest, countCredentialRequest, RATE_LIMITS } from "../rate-limit";
+import { apiKeyWorkspace, copilotWorkspace, oauthWorkspace } from "../workspace/resolve-workspace";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { mcpInstructions } from "./instructions";
 
@@ -73,15 +76,39 @@ const errorResult = (message: string): CallToolResult => ({
   isError: true,
 });
 
-/** The credentials MCP takes: a workspace API key, or an app connected over OAuth. */
-type McpPrincipal = Extract<AgentPrincipal, { kind: "api_key" | "oauth" }>;
-
 /**
  * The workspace a credential acts in, as the router resolves it: its person's role now, its
- * scope, and the credential itself as the actor (whose id its request limit counts).
+ * scope, and the credential itself as the actor.
  */
-const workspaceOf = (principal: McpPrincipal): WorkspaceContext =>
-  principal.kind === "api_key" ? apiKeyWorkspace(principal.key) : oauthWorkspace(principal.grant);
+const workspaceOf = (principal: AgentPrincipal): WorkspaceContext => {
+  switch (principal.kind) {
+    case "api_key": {
+      return apiKeyWorkspace(principal.key);
+    }
+    case "copilot": {
+      return copilotWorkspace(principal);
+    }
+    case "oauth": {
+      return oauthWorkspace(principal.grant);
+    }
+    default: {
+      throw principal satisfies never;
+    }
+  }
+};
+
+/**
+ * Counts the request against its credential's limit: an agent session's own (its workflows fan
+ * out), or the key's or grant's. The limit refused, or null when it is within it.
+ */
+const limitRefusing = async (principal: AgentPrincipal, workspace: WorkspaceContext) => {
+  if (principal.kind === "copilot") {
+    return (await countAgentSessionRequest(principal.agentSessionId))
+      ? null
+      : RATE_LIMITS.agentSession;
+  }
+  return (await countCredentialRequest(workspace.actor.id)) ? null : RATE_LIMITS.credential;
+};
 
 /** What a request's server is built from. */
 interface Serving {
@@ -89,7 +116,7 @@ interface Serving {
   instructions: string | undefined;
   /** The origin the request came in on, for links. */
   origin: string;
-  principal: McpPrincipal;
+  principal: AgentPrincipal;
   /** The tools the credential may call. */
   tools: readonly AgentTool[];
 }
@@ -209,7 +236,7 @@ const unauthorized = (message: string, refusal: Refusal | null) => {
 
 const NO_CREDENTIAL = `Sign in: add this server's URL to your MCP client and connect it (OAuth), or send a dataembed API key: Authorization: Bearer de_… (${AI_SETTINGS_LOCATION}).`;
 
-type Authenticated = { ok: true; principal: McpPrincipal } | ({ ok: false } & Refusal);
+type Authenticated = { ok: true; principal: AgentPrincipal } | ({ ok: false } & Refusal);
 
 const invalidToken = (message: string, { scheme }: AccessTokenAuthorization): Authenticated => ({
   error: "invalid_token",
@@ -248,7 +275,10 @@ const dpopRefusal = async (
   }
 };
 
-/** The credential a request presents: an OAuth access token or an API key (Bearer only). */
+/**
+ * The credential a request presents: an OAuth access token, or an API key or agent token (Bearer
+ * only).
+ */
 const authenticate = async (
   request: Request,
   authorization: AccessTokenAuthorization,
@@ -271,6 +301,15 @@ const authenticate = async (
     const result = await authenticateApiKey(token);
     return result.ok
       ? { ok: true, principal: { key: result.key, kind: "api_key" } }
+      : invalidToken(result.message, authorization);
+  }
+  if (isAgentToken(token)) {
+    if (scheme !== "Bearer") {
+      return invalidToken("An agent token is sent as Authorization: Bearer dea_….", authorization);
+    }
+    const result = await authenticateAgentToken(token);
+    return result.ok
+      ? { ok: true, principal: result.principal }
       : invalidToken(result.message, authorization);
   }
   return invalidToken("That isn't a dataembed access token or API key.", authorization);
@@ -318,8 +357,8 @@ const opensConnection = (body: JSONValue) =>
     );
 
 /**
- * Serves one `/api/mcp` request: authenticate the credential (an OAuth access token or an API
- * key), count it against the credential's limit, read the body, then hand the POST to a fresh
+ * Serves one `/api/mcp` request: authenticate the credential (an OAuth access token, an API key
+ * or an agent token), count it against the credential's limit, read the body, then hand the POST to a fresh
  * stateless server of its protocol era. Failures inside a tool are tool errors, not HTTP errors.
  */
 export const handleMcpRequest = async (request: Request): Promise<Response> => {
@@ -338,8 +377,9 @@ export const handleMcpRequest = async (request: Request): Promise<Response> => {
     });
   }
   const workspace = workspaceOf(principal);
-  if (!(await countCredentialRequest(workspace.actor.id))) {
-    return jsonRpcError(429, RATE_LIMITS.credential.message, { headers: { "retry-after": "60" } });
+  const limited = await limitRefusing(principal, workspace);
+  if (limited) {
+    return jsonRpcError(429, limited.message, { headers: { "retry-after": "60" } });
   }
   if (!isJsonContentType(request.headers.get("content-type"))) {
     return jsonRpcError(415, "Unsupported Media Type: Content-Type must be application/json");

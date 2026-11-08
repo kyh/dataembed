@@ -17,8 +17,8 @@ import type { AgentTool, AgentToolInput } from "./registry";
 import { agentToolErrorMessage, invalidInputMessage } from "./tool-errors";
 
 /**
- * The principals agent tools act as: a workspace API key or a connected app (over MCP), or the
- * copilot for its person.
+ * The principals agent tools act as, all over MCP: a workspace API key, a connected app, or one of
+ * our agent's sessions for its person.
  */
 export type AgentPrincipal = Extract<RequestPrincipal, { kind: "api_key" | "copilot" | "oauth" }>;
 

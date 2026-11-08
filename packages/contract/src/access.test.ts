@@ -47,6 +47,9 @@ const SCHEMA_CHANGES = new Set(["schema.change"]);
 /** Letting someone in from the waitlist: nothing takes an account back. */
 const ACCESS_GRANTS = new Set(["waitlist.approve"]);
 
+/** Approving runs the irreversible change an approval holds. */
+const APPROVALS = new Set(["approvals.approve"]);
+
 /**
  * README "Undo first, approve what can't be undone": deletes, schema changes, credentials, team,
  * workspace and letting someone in are irreversible; record edits and view, layout and plugin
@@ -60,6 +63,7 @@ const irreversibleByRule = ({ access, path, takesSecret }: Declared) => {
       (name === "delete" && !UNDONE_DELETES.has(path)) ||
       SCHEMA_CHANGES.has(path) ||
       ACCESS_GRANTS.has(path) ||
+      APPROVALS.has(path) ||
       takesSecret)
   );
 };
@@ -116,7 +120,7 @@ describe("access", () => {
 
   test("irreversible marks deletes, schema changes, credentials, team, workspace and letting in", () => {
     const paths = new Set(declared.map(({ path }) => path));
-    for (const path of [...UNDONE_DELETES, ...SCHEMA_CHANGES, ...ACCESS_GRANTS]) {
+    for (const path of [...UNDONE_DELETES, ...SCHEMA_CHANGES, ...ACCESS_GRANTS, ...APPROVALS]) {
       assert.ok(paths.has(path), `${path} is gone: update the rule`);
     }
     for (const entry of declared) {

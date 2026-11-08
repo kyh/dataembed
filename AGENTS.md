@@ -376,14 +376,41 @@ Before → After card), the same tool twice in one thread (the mock repeats a ca
 second never runs), an AI field's answers and their evidence. So two things only a person can run,
 with a key in a workspace (Settings → AI & agents), after a change that reaches them:
 
-1. **A copilot smoke.** Ask for a read, approve a write and a layout change, and check what was
-   stored.
+1. **A copilot smoke.** `pnpm agent:smoke` (below) runs a read and an approved write; approve a
+   layout change by hand and check what was stored.
 2. **A fill smoke.** Run an AI field over a few records and read its answers and evidence.
 
 Each is one model on one workspace: a look, not a gate, and it replaces none of the checks above.
 An agent session doesn't run either: they spend a real key.
 
 Don't stop at typecheck — open the flow and look at it.
+
+### The agent (Claude Managed Agents)
+
+Every AI job (a copilot thread, an AI fill, a Find records import) is a session of one agent on
+Claude Managed Agents, defined in `agents/dataembed/` and reached only through
+`packages/service/src/agent/platform.ts`. Tests use the fake platform
+(`src/testing/fake-agent-platform.ts`); nothing in CI calls Anthropic. To run it for real, the
+agent's owner:
+
+1. **Applies the agent.** `pnpm agents:plan` shows what `ant apply` would change, `pnpm
+   agents:apply` applies it. Never add `--force` or `--prune`: they replace or delete what the
+   platform holds. Its ids go in `ANTHROPIC_AGENT_ID` and `ANTHROPIC_ENVIRONMENT_ID`, beside
+   `ANTHROPIC_API_KEY`.
+2. **Gives MCP a public address.** Sessions call `<AGENT_MCP_ORIGIN>/api/mcp` from Anthropic's
+   side, so in development `AGENT_MCP_ORIGIN` is a tunnel to the dev server (`cloudflared tunnel
+   --url http://localhost:3000`, say). The browser stays on localhost.
+3. **Registers the webhook.** Agent session events go to `<origin>/api/agent/webhook`, its signing
+   key in `ANTHROPIC_WEBHOOK_SIGNING_KEY`. Without it the webhook is refused and jobs move on as
+   they're read (`jobs_get`, `jobs_list`) and by the cron.
+4. **Runs the cron.** `GET /api/cron/agent` with `Authorization: Bearer $CRON_SECRET`, every 15
+   minutes on Vercel (`apps/web/vercel.json`): it syncs sessions at work, expires approvals,
+   retires stranded starts and deletes finished jobs' sessions. Locally, `curl` it.
+
+Then `pnpm agent:smoke` (`apps/web/scripts/agent-smoke.ts`, against `AGENT_SMOKE_ORIGIN`, default
+`http://localhost:3000`) runs one thread end to end: a read over MCP, a rename that waits as an
+approval, the owner's approve, the rename stored. It spends real tokens, so the owner runs it by
+hand after a change to the agent, its tools or its sessions; CI and agent sessions never do.
 
 ### Social cards
 

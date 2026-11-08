@@ -145,16 +145,8 @@ const standingOf = async (found: LoadedKey, now: Date): Promise<KeyStanding> => 
   return { creatorId: key.createdBy, creatorRole: strongestRole(found.creatorRole), ok: true };
 };
 
-/**
- * Resolves a presented token. Never throws for a bad token; the result says why it failed (see
- * `standingOf` for what keeps a key working).
- */
-export const authenticateApiKey = async (token: string): Promise<ApiKeyAuthResult> => {
-  const found = await loadKey(eq(apiKey.hash, hashApiKey(token)));
-  if (!found) {
-    return { message: "Invalid API key.", ok: false };
-  }
-  const now = new Date();
+/** A stored key as it may act now (`standingOf`), with the highest scope it holds. */
+const resolvedKey = async (found: LoadedKey, now: Date): Promise<ApiKeyAuthResult> => {
   const standing = await standingOf(found, now);
   if (!standing.ok) {
     return standing;
@@ -163,9 +155,6 @@ export const authenticateApiKey = async (token: string): Promise<ApiKeyAuthResul
   const scope = highestScope(row.scopes);
   if (scope === null) {
     return { message: "This key has no scope it can act with. Create a new one.", ok: false };
-  }
-  if (!row.lastUsedAt || now.getTime() - row.lastUsedAt.getTime() >= LAST_USED_RESOLUTION_MS) {
-    await touchLastUsed(row.id, now);
   }
   return {
     key: {
@@ -182,17 +171,38 @@ export const authenticateApiKey = async (token: string): Promise<ApiKeyAuthResul
 };
 
 /**
- * Whether the key `keyId` may still act in `organizationId`, by the rules `authenticateApiKey`
- * applies to a presented token (for work a key started earlier, such as a run).
+ * Resolves a presented token. Never throws for a bad token; the result says why it failed (see
+ * `standingOf` for what keeps a key working).
  */
-export const apiKeyStillValid = async (keyId: string, organizationId: string) => {
-  if (!isUuid(keyId)) {
-    return false;
+export const authenticateApiKey = async (token: string): Promise<ApiKeyAuthResult> => {
+  const found = await loadKey(eq(apiKey.hash, hashApiKey(token)));
+  if (!found) {
+    return { message: "Invalid API key.", ok: false };
   }
-  const found = await loadKey(eq(apiKey.id, keyId));
+  const now = new Date();
+  const result = await resolvedKey(found, now);
+  const { lastUsedAt } = found.key;
+  if (
+    result.ok &&
+    (!lastUsedAt || now.getTime() - lastUsedAt.getTime() >= LAST_USED_RESOLUTION_MS)
+  ) {
+    await touchLastUsed(found.key.id, now);
+  }
+  return result;
+};
+
+/**
+ * The key `keyId` of workspace `organizationId` as it may act now, by the rules a presented token
+ * is held to: for what a key asked for earlier and runs later (a change it waited on approval
+ * for). Never throws for a key that can't.
+ */
+export const apiKeyPrincipalById = async (
+  keyId: string,
+  organizationId: string,
+): Promise<ApiKeyAuthResult> => {
+  const found = isUuid(keyId) ? await loadKey(eq(apiKey.id, keyId)) : null;
   if (found?.key.organizationId !== organizationId) {
-    return false;
+    return { message: "This API key no longer exists.", ok: false };
   }
-  const standing = await standingOf(found, new Date());
-  return standing.ok;
+  return await resolvedKey(found, new Date());
 };

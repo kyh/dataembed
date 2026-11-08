@@ -16,6 +16,7 @@ import {
   user,
   verification,
 } from "@repo/db/drizzle-schema-auth";
+import { call, getRouter, Procedure } from "@orpc/server";
 import { z } from "zod";
 
 import { agentToolsFor } from "../agent-tools/registry";
@@ -24,7 +25,10 @@ import { getAuth } from "../auth/auth";
 import { DISABLED_OAUTH_PATHS } from "../auth/oauth";
 import { handleMcpRequest } from "../mcp/server";
 import { mcpInstructions } from "../mcp/instructions";
+import { hashApprovalInput } from "../agent/approval-requests";
+import type { ORPCContext } from "../orpc-context";
 import { createORPCContext } from "../orpc-context";
+import { appRouter } from "../root-router";
 import { credentialLimitKey, RATE_LIMITS } from "../rate-limit";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { SignedUpPerson } from "../testing/people";
@@ -43,6 +47,7 @@ import {
   registerClient,
   resetOAuthRateLimits,
 } from "../testing/oauth";
+import { answerOnceApproved, approvedRun } from "../testing/approvals";
 import { routerClientFor } from "../testing/router-client";
 import { WORKSPACE_PARAM } from "./workspace-pick";
 import { closeTestPools, setMemberRole } from "../testing/workspace-fixture";
@@ -84,6 +89,12 @@ const joinAs = async (person: SignedUpPerson, organizationId: string, role: Memb
 
 /** A connected app, as the tool lists the registry builds for one see it. */
 const APP = { id: "app", name: "Test MCP client via someone", type: "oauth" } as const;
+
+/** A key `apiKeys.create` made, as the one that asked reads it once approved. */
+const createdKey = z.object({
+  apiKey: z.object({ id: z.string(), issuedByName: z.string().nullable() }),
+  token: z.string(),
+});
 
 /** The grant a token acts through, once authenticated (failing loudly when it isn't). */
 const grantOf = async (token: string): Promise<OAuthPrincipal> => {
@@ -364,7 +375,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       names.length,
       agentToolsFor({ actor: APP, role: "owner", scope: grant.scope }).length,
     );
-    assert.equal(names.length, 34);
+    assert.equal(names.length, 39);
     assert.equal(names.includes("workspace_rename"), false);
     // Changes are recorded as the app acting for the person.
     const app = await asApp(tokens.access_token);
@@ -606,21 +617,30 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       [theirs.id],
     );
 
-    // Keys made through the owner's grant: a child, and a grandchild made with the child.
-    const child = await ownerApp.apiKeys.create({
-      name: "Child",
-      scope: "admin",
-      workspace: owner.slug,
-    });
+    // Keys made through the owner's grant, once the owner approves: a child, and a grandchild
+    // made with the child.
+    const asOwner = asPerson(owner);
+    const child = createdKey.parse(
+      await answerOnceApproved(
+        ownerApp,
+        asOwner,
+        owner.slug,
+        ownerApp.apiKeys.create({ name: "Child", scope: "admin", workspace: owner.slug }),
+      ),
+    );
     const ownerGrant = await grantOf(ownerTokens.access_token);
     assert.equal(child.apiKey.issuedByName, ownerGrant.name);
     const stored = await db.query.apiKey.findFirst({ where: { id: child.apiKey.id } });
     assert.equal(stored?.issuedByConsentId, mine.id);
-    const grandchild = await asKey(child.token).apiKeys.create({
-      name: "Grandchild",
-      scope: "read",
-      workspace: owner.slug,
-    });
+    const childKey = asKey(child.token);
+    const grandchild = createdKey.parse(
+      await answerOnceApproved(
+        childKey,
+        asOwner,
+        owner.slug,
+        childKey.apiKeys.create({ name: "Grandchild", scope: "read", workspace: owner.slug }),
+      ),
+    );
     const unrelated = await createApiKey(
       createWorkspaceContext({
         actor: { id: owner.id, name: "Rosa", type: "user" },
@@ -661,24 +681,38 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       writeView.apps.map((app) => app.id),
       [mine.id],
     );
-    await assert.rejects(writeKey.connectedApps.revoke({ app: theirs.id, workspace: owner.slug }), {
-      code: "FORBIDDEN",
-      message: "This key doesn't have the Admin scope (admin). Create a key with it.",
-    });
-    // Both apps registered as "Test MCP client": by name, the owner must say which (its id).
-    await assert.rejects(
-      ownerApp.connectedApps.revoke({ app: "test mcp client", workspace: owner.slug }),
-      {
-        code: "BAD_REQUEST",
-        message: /2 connected apps are named/u,
-      },
+    const notTheirs = await approvedRun(
+      asOwner,
+      owner.slug,
+      writeKey.connectedApps.revoke({ app: theirs.id, workspace: owner.slug }),
     );
-    await ownerApp.connectedApps.revoke({ app: theirs.id, workspace: owner.slug });
+    assert.equal(
+      notTheirs.error,
+      "This key doesn't have the Admin scope (admin). Create a key with it.",
+    );
+    // Both apps registered as "Test MCP client": by name, the owner must say which (its id).
+    const ambiguous = await approvedRun(
+      asOwner,
+      owner.slug,
+      ownerApp.connectedApps.revoke({ app: "test mcp client", workspace: owner.slug }),
+    );
+    assert.match(ambiguous.error ?? "", /2 connected apps are named/u);
+    const disconnected = await approvedRun(
+      asOwner,
+      owner.slug,
+      ownerApp.connectedApps.revoke({ app: theirs.id, workspace: owner.slug }),
+    );
+    assert.equal(disconnected.error, null);
     assert.equal(await works(memberTokens.access_token), false);
 
     // Revoking its own grant (named by the app's name, now the only one) ends the calling app,
     // and the keys made through it; others stay.
-    await ownerApp.connectedApps.revoke({ app: "Test MCP client", workspace: owner.slug });
+    const ended = await approvedRun(
+      asOwner,
+      owner.slug,
+      ownerApp.connectedApps.revoke({ app: "Test MCP client", workspace: owner.slug }),
+    );
+    assert.equal(ended.error, null);
     assert.equal(await works(ownerTokens.access_token), false);
     assert.equal(await isRevoked(child.apiKey.id), true);
     assert.equal(await isRevoked(grandchild.apiKey.id), true);
@@ -720,27 +754,22 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       scope: ADMIN,
     });
     const app = await asApp(wide.access_token);
-    const admin = await app.apiKeys.create({
-      name: "Admin child",
-      scope: "admin",
-      workspace: owner.slug,
-    });
-    const adminGrandchild = await asKey(admin.token).apiKeys.create({
-      name: "Admin grandchild",
-      scope: "admin",
-      workspace: owner.slug,
-    });
-    const reader = await app.apiKeys.create({
-      name: "Reader child",
-      scope: "read",
-      workspace: owner.slug,
-    });
+    /** A key `asker` makes once the owner approves it. */
+    const keyMadeBy = async (asker: typeof app, name: string, scope: "admin" | "read") =>
+      createdKey.parse(
+        await answerOnceApproved(
+          asker,
+          asPerson(owner),
+          owner.slug,
+          asker.apiKeys.create({ name, scope, workspace: owner.slug }),
+        ),
+      );
+    const admin = await keyMadeBy(app, "Admin child", "admin");
+    const adminGrandchild = await keyMadeBy(asKey(admin.token), "Admin grandchild", "admin");
+    const reader = await keyMadeBy(app, "Reader child", "read");
 
-    // A call authenticated before the narrowing, making a key after it.
-    const authenticatedBefore = routerClientFor({
-      grant: await grantOf(wide.access_token),
-      kind: "oauth",
-    });
+    // The grant as a call authenticated before the narrowing holds it.
+    const grantBefore = await grantOf(wide.access_token);
 
     // The person reconnects the same app and allows only write: their admin consent covers all
     // the app asks for, so only a prompt for consent shows the page again.
@@ -754,14 +783,24 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     assert.equal(await isRevoked(reader.apiKey.id), false);
     const narrowed = await grantOf(wide.access_token);
     assert.equal(narrowed.scope, "write");
-    // A key is checked against the grant as it is when stored, not when the call came in.
-    await assert.rejects(
-      authenticatedBefore.apiKeys.create({ name: "Late", scope: "admin", workspace: owner.slug }),
-      {
-        code: "FORBIDDEN",
-        message: /doesn't have Admin \(admin\) any more/u,
+    // A key is checked against the grant as it is when stored, not when the call came in: an
+    // approved call whose grant narrowed while it ran.
+    const create = getRouter(appRouter, ["apiKeys", "create"]);
+    assert.ok(create instanceof Procedure);
+    const late = { name: "Late", scope: "admin" };
+    const racing: ORPCContext = {
+      approval: {
+        id: randomUUID(),
+        inputHash: hashApprovalInput(late),
+        procedure: "apiKeys.create",
       },
-    );
+      headers: new Headers(),
+      principal: { grant: grantBefore, kind: "oauth" },
+    };
+    await assert.rejects(call(create, { ...late, workspace: owner.slug }, { context: racing }), {
+      code: "FORBIDDEN",
+      message: /doesn't have Admin \(admin\) any more/u,
+    });
   });
 
   test("leaving, being removed and deleting the workspace end the person's grants", async () => {
@@ -775,9 +814,14 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       connectApp(who, { organizationId: owner.organizationId, scope });
     const leaving = await connect(leaver, STANDARD);
     const leavingKeyHolder = await connect(removed, READ);
-    // An app leaving for its person: it gets the answer, then its token is dead.
+    // An app leaving for its person, once the owner approves: its token is dead from then on.
     const leavingApp = await asApp(leaving.access_token);
-    await leavingApp.workspace.leave({ workspace: owner.slug });
+    const left = await approvedRun(
+      asPerson(owner),
+      owner.slug,
+      leavingApp.workspace.leave({ workspace: owner.slug }),
+    );
+    assert.equal(left.error, null);
     assert.equal(await works(leaving.access_token), false);
     assert.deepEqual(await grantsOf(leaver.id), []);
     await asPerson(owner).workspace.removeMember({ email: removed.email, workspace: owner.slug });
@@ -808,11 +852,14 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       scope: ADMIN,
     });
     const app = await asApp(tokens.access_token);
-    const issued = await app.apiKeys.create({
-      name: "Through the app",
-      scope: "read",
-      workspace: owner.slug,
-    });
+    const issued = createdKey.parse(
+      await answerOnceApproved(
+        app,
+        asPerson(owner),
+        owner.slug,
+        app.apiKeys.create({ name: "Through the app", scope: "read", workspace: owner.slug }),
+      ),
+    );
     const own = await createApiKey(
       createWorkspaceContext({
         actor: { id: owner.id, name: "Sam", type: "user" },

@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "postinstall": "fumadocs-mdx",
+    "agent:smoke": "pnpm with-env tsx scripts/agent-smoke.ts",
     "build": "pnpm with-env next build",
     "clean": "git clean -xdf .cache .next .source .turbo next-env.d.ts node_modules",
     "dev": "pnpm with-env next dev",

@@ -12,12 +12,14 @@
  * - a person is a member once; accepting an invitation is for its recipient, and cancels the
  *   workspace's other pending invitations to that address;
  * - when a membership ends (removed, or left), the person's API keys and connected apps' grants
- *   in the workspace are revoked with it, and its pending invitations to their address are
- *   cancelled, so they come back only through a new invitation;
+ *   in the workspace are revoked with it, their agent sessions there are retired
+ *   (`agent/retire.ts`), and its pending invitations to their address are cancelled, so they come
+ *   back only through a new invitation;
  * - a workspace is created with its owner's membership, atomically (`createWorkspace`), and its
  *   slug, which its pages' URLs name, never changes: renaming changes only its name;
- * - deleting a workspace needs its name typed back (`confirmsWorkspaceName`), and drops its
- *   sample once the rows are gone (customer databases are untouched).
+ * - deleting a workspace needs its name typed back (`confirmsWorkspaceName`), deletes its agent
+ *   sessions on the platform before its rows go, and drops its sample once they have (customer
+ *   databases are untouched).
  * Each change runs in a transaction that first locks the workspace's row (`lockTeam`), and reads
  * the acting person's role again under it, so concurrent changes can't leave a workspace without
  * an owner or act on a role that was just taken away. Every query names the caller's workspace:
@@ -57,6 +59,14 @@ import { and, asc, desc, eq, gt, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { invitation, member, organization, user } from "@repo/db/drizzle-schema-auth";
 
+import type { AgentRuntime } from "../agent/runtime";
+import { deploymentAgentRuntime } from "../agent/runtime";
+import {
+  assertWorkspaceSessionsGone,
+  purgeRetired,
+  purgeWorkspaceSessions,
+  tombstoneSessions,
+} from "../agent/retire";
 import { revokeKeysMadeBy } from "../api-keys/api-keys";
 import { APP_URL } from "../auth/app-url";
 import { INVITATION_EXPIRES_IN_SECONDS, sendInvitationEmail } from "../auth/invitation-email";
@@ -472,9 +482,10 @@ const pendingInvitationsTo = (organizationId: string, email: string) =>
 
 /**
  * Ends a membership (a removal, or leaving): the person's API keys and connected apps' grants in
- * the workspace are revoked with it, and its pending invitations to their address are cancelled,
- * so they come back only through a new one. Accepting cancels the others, but one left pending
- * would let them rejoin without anyone asking.
+ * the workspace are revoked with it, their agent sessions there are tombstoned, and its pending
+ * invitations to their address are cancelled, so they come back only through a new one.
+ * Accepting cancels the others, but one left pending would let them rejoin without anyone asking.
+ * Answers the tombstoned sessions, for `purgeRetired` once the transaction commits.
  */
 const endMembership = async (tx: DbTransaction, organizationId: string, ending: TeamMember) => {
   await tx
@@ -486,6 +497,7 @@ const endMembership = async (tx: DbTransaction, organizationId: string, ending: 
     .update(invitation)
     .set({ status: "canceled" })
     .where(pendingInvitationsTo(organizationId, ending.email));
+  return tombstoneSessions(tx, { organizationId, userId: ending.userId });
 };
 
 /**
@@ -528,8 +540,9 @@ export const updateMemberRole = async (
 export const removeMember = async (
   workspace: WorkspaceContext,
   email: string,
+  agents: AgentRuntime | null = deploymentAgentRuntime(),
 ): Promise<{ removed: true }> => {
-  await db.transaction(async (tx) => {
+  const retired = await db.transaction(async (tx) => {
     await lockTeam(tx, workspace.organizationId);
     const acting = await managingMember(tx, workspace);
     const target = await memberByEmail(tx, workspace.organizationId, email);
@@ -539,8 +552,9 @@ export const removeMember = async (
     if (target.role === "owner" && acting.role !== "owner") {
       throw forbidden("Only an owner removes an owner.");
     }
-    await endMembership(tx, workspace.organizationId, target);
+    return endMembership(tx, workspace.organizationId, target);
   });
+  purgeRetired(agents, retired);
   return { removed: true };
 };
 
@@ -549,8 +563,11 @@ export const removeMember = async (
  * (`endMembership`), the credential making the call included: it was authorized already, so it
  * gets this answer. The only owner can't leave.
  */
-export const leaveWorkspace = async (workspace: WorkspaceContext): Promise<{ left: true }> => {
-  await db.transaction(async (tx) => {
+export const leaveWorkspace = async (
+  workspace: WorkspaceContext,
+  agents: AgentRuntime | null = deploymentAgentRuntime(),
+): Promise<{ left: true }> => {
+  const retired = await db.transaction(async (tx) => {
     await lockTeam(tx, workspace.organizationId);
     const leaving = await actingMember(tx, workspace);
     if (leaving.role === "owner" && (await ownerCount(tx, workspace.organizationId)) <= 1) {
@@ -558,8 +575,9 @@ export const leaveWorkspace = async (workspace: WorkspaceContext): Promise<{ lef
         "You're the workspace's only owner. Make someone else an owner before you leave, or delete the workspace.",
       );
     }
-    await endMembership(tx, workspace.organizationId, leaving);
+    return endMembership(tx, workspace.organizationId, leaving);
   });
+  purgeRetired(agents, retired);
   return { left: true };
 };
 
@@ -711,30 +729,47 @@ const tearDownSources = (sources: readonly DataSourceRow[]) => {
   }
 };
 
+/** Refuses deleting the workspace unless the acting person is its owner and typed its name. */
+const assertMayDelete = async (
+  tx: DbTransaction,
+  workspace: WorkspaceContext,
+  confirmName: string,
+) => {
+  const team = await lockTeam(tx, workspace.organizationId);
+  const acting = await actingMember(tx, workspace);
+  if (acting.role !== "owner") {
+    throw forbidden("Only a workspace owner can delete it.");
+  }
+  if (!confirmsWorkspaceName(confirmName, team.name)) {
+    throw badRequest(
+      `confirmName must be the workspace's name, "${collapseDisplayText(team.name)}". Nothing was deleted.`,
+    );
+  }
+};
+
 /**
  * Deletes the workspace when `confirmName` is its name (`confirmsWorkspaceName`), and only by an
- * owner now: its rows go in one transaction (everything a workspace has cascades from it), then
- * its sample is dropped. Customer databases are untouched.
+ * owner now. Its agent sessions are retired first and purged while the delete waits
+ * (`agent/retire.ts`): the delete is refused while any is left, since its rows go with the
+ * workspace. Then its rows go in one transaction (everything a workspace has cascades from it),
+ * and its sample is dropped. Customer databases are untouched.
  */
 export const deleteWorkspace = async (
   workspace: WorkspaceContext,
   confirmName: string,
+  agents: AgentRuntime | null = deploymentAgentRuntime(),
 ): Promise<{ deleted: true }> => {
+  const { organizationId } = workspace;
+  await db.transaction(async (tx) => {
+    await assertMayDelete(tx, workspace, confirmName);
+    await tombstoneSessions(tx, { organizationId });
+  });
+  await purgeWorkspaceSessions(agents, organizationId);
   const sources = await db.transaction(async (tx) => {
-    const team = await lockTeam(tx, workspace.organizationId);
-    const acting = await actingMember(tx, workspace);
-    if (acting.role !== "owner") {
-      throw forbidden("Only a workspace owner can delete it.");
-    }
-    if (!confirmsWorkspaceName(confirmName, team.name)) {
-      throw badRequest(
-        `confirmName must be the workspace's name, "${collapseDisplayText(team.name)}". Nothing was deleted.`,
-      );
-    }
-    const rows = await tx.query.dataSource.findMany({
-      where: { organizationId: workspace.organizationId },
-    });
-    await tx.delete(organization).where(eq(organization.id, workspace.organizationId));
+    await assertMayDelete(tx, workspace, confirmName);
+    await assertWorkspaceSessionsGone(tx, agents, organizationId);
+    const rows = await tx.query.dataSource.findMany({ where: { organizationId } });
+    await tx.delete(organization).where(eq(organization.id, organizationId));
     return rows;
   });
   tearDownSources(sources);

@@ -4,6 +4,7 @@ import { attributeRefSchema, objectRefSchema, recordIdSchema } from "../crm/ref-
 import type { JsonObject, JsonValue } from "../crm/value-schema";
 import { jsonObjectSchema } from "../crm/value-schema";
 import type { IconName } from "../icon";
+import type { Job } from "../job/job-schema";
 import { MAX_RECORDS_PER_WRITE } from "../record/record-schema";
 import type { SlotId } from "./slots";
 import type { PluginTier } from "./type-id";
@@ -161,8 +162,7 @@ export interface PluginInfo {
   tier: PluginTier;
 }
 
-export interface ActionResult {
-  data: JsonValue;
-  kind: "result";
-  message: string | null;
-}
+/** What running an action answers: its result, or the job it started to do the work. */
+export type ActionResult =
+  | { data: JsonValue; kind: "result"; message: string | null }
+  | { job: Job; kind: "job"; message: string | null };

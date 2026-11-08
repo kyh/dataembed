@@ -3,6 +3,7 @@ import { after, before, describe, test } from "node:test";
 import { NextRequest } from "next/server";
 import type { Scope } from "@repo/contract/access";
 import { excludedOperations } from "@repo/contract/agent-catalog";
+import { PENDING_APPROVAL } from "@repo/contract/approval/approval-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { z } from "zod";
 
@@ -117,12 +118,15 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
         message: excluded.get(path)?.access.reason,
       });
     }
-    // The rest let the key past access (to input validation or a result). Empty bodies: no
-    // operation runs, beyond reads, a test of the (unconfigured) model and the sample database
-    // (the workspace's, where the server has one).
+    // The rest let the key past access (to input validation, a result, or an irreversible change
+    // held for approval). Empty bodies: no operation runs, beyond reads, a test of the
+    // (unconfigured) model and the sample database (the workspace's, where the server has one).
     for (const { path } of operations.filter(({ access }) => access.callers !== "people")) {
       const response = await post(path, token);
-      assert.ok(![401, 403].includes(response.status), `${path} refused the key`);
+      const held =
+        response.status === 403 &&
+        errorSchema.parse(await response.json()).code === PENDING_APPROVAL;
+      assert.ok(held || ![401, 403].includes(response.status), `${path} refused the key`);
     }
   });
 

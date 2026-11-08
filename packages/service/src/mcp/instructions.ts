@@ -25,8 +25,9 @@ export const MCP_INSTRUCTIONS = [
   "For counts, sums, joins and anything a filter can't say, sql_query runs one read-only statement (SELECT, WITH…) against a data source: each object is a table of its data source, its columns the attributes' columns.",
   `Dates are calendar days. ${RELATIVE_DATE_HELP}`,
   "Scopes are read, write and admin, each including the one before; every tool's description ends with the scope it needs.",
-  "Writes are recorded under this credential's name in the activity log, and return the activityIds that activity_undo takes to put an edit back. Record creates and deletes can't be undone: confirm deletes with the user first. A write that fails saying the change may have been saved: read the records before writing again.",
+  "Writes are recorded under this credential's name in the activity log, and return the activityIds that activity_undo takes to put an edit back; record creates can't be undone. A change that can't be undone at all (a delete, a schema change, a credential, the team, the workspace) doesn't run when called: it waits for an owner or admin to approve it in the app, and approvals_get says whether it ran, and what it answered. A write that fails saying the change may have been saved: read the records before writing again.",
   "The sidebar and side panel (surface shell), the home page and each object's record page are layouts of sections: layouts_get reads one, and layouts_update hides, shows, moves, configures or resets sections for the person you act for only, as views_update changes a view for them only. layouts_save_for_everyone and views_save_for_everyone change them for everyone: only when asked to.",
+  "Some plugin actions start a job (plugins_run_action answers with it): our agent does the work unattended after the call, within a budget of its own. jobs_get with waitSeconds follows one to its end; jobs_list shows what runs; jobs_cancel stops one.",
   "Records come with an absolute url: link them for the user.",
 ].join("\n");
 
@@ -39,10 +40,19 @@ const excludedSection = () =>
 const described = (scope: ScopeInfo) => `${scope.label} (${scope.id}): ${scope.description}`;
 
 /** How a credential and the person it acts for are named. */
-const credentialOf = ({ actor }: WorkspaceContext) =>
-  actor.type === "oauth"
-    ? { credential: "connection", person: "the person who connected it" }
-    : { credential: "API key", person: "its creator" };
+const credentialOf = ({ actor }: WorkspaceContext) => {
+  switch (actor.type) {
+    case "agent": {
+      return { credential: "agent session", person: "the person it acts for" };
+    }
+    case "oauth": {
+      return { credential: "connection", person: "the person who connected it" };
+    }
+    default: {
+      return { credential: "API key", person: "its creator" };
+    }
+  }
+};
 
 /** The scopes above the credential's, and how to get each (`missingScopeHint`). */
 const lackedSection = (workspace: WorkspaceContext) => {
@@ -82,8 +92,8 @@ const ownerOnlySection = (workspace: WorkspaceContext) => {
 };
 
 /**
- * Everything a client is told as it connects for a credential (an API key or a connected app)
- * acting as `workspace`.
+ * Everything a client is told as it connects for a credential (an API key, a connected app or an
+ * agent session) acting as `workspace`.
  */
 export const mcpInstructions = async (workspace: WorkspaceContext) => {
   const notes = await workspaceNotes(workspace);

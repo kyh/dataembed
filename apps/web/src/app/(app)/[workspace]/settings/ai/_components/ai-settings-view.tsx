@@ -6,6 +6,7 @@ import { useIsHydrated } from "@base-ui/utils/hydration";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { useMayCall } from "@repo/plugin-sdk/app";
 
+import { ApprovalsPanel } from "@/components/approvals/approvals-panel";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsPanel, SettingsSection } from "@/components/settings/settings-nav";
 
@@ -13,7 +14,10 @@ import { ApiKeysPanel } from "./api-keys-panel";
 import { ConnectAgent } from "./connect-agent";
 import { ConnectedAppsPanel } from "./connected-apps-panel";
 
-/** Settings → AI & agents: keys and setup for bring-your-own agents. */
+/**
+ * Settings → AI & agents: keys and setup for bring-your-own agents, and the changes agents asked
+ * for that wait for approval.
+ */
 export const AiSettingsView = ({ serverOrigin }: { serverOrigin: string }) => {
   // Where this app is served, for snippets: until hydrated, the origin the server rendered with
   // (from the request), so the server and the hydrating client render the same snippet.
@@ -42,6 +46,14 @@ export const AiSettingsView = ({ serverOrigin }: { serverOrigin: string }) => {
         <div className="border-t pt-5">
           <ConnectAgent origin={origin} />
         </div>
+      </SettingsPanel>
+      <SettingsPanel
+        title="Approvals"
+        description="A change an agent asks for that can’t be undone (a delete, a credential, the team, the workspace) waits here until an owner or admin approves it, and then runs as the agent that asked. Unanswered, it expires after 24 hours."
+      >
+        <Suspense fallback={<Skeleton className="h-24" />}>
+          <ApprovalsPanel />
+        </Suspense>
       </SettingsPanel>
     </SettingsSection>
   );

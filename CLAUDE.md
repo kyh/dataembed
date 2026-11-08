@@ -74,14 +74,18 @@ procedure starts from `workspaceBase` (or `sessionBase` / `publicBase`), declare
 undone, a write its `invalidates`, and a zod output.
 `@repo/service` implements the contract with `os = implement(contract)`; workspace procedures go
 through `os.<ns>.use(requireWorkspace)`, which resolves the workspace the input names for a
-session (once the person is checked to be a member), API key, connected app (OAuth) or copilot
-token (only its own) into `context.workspace` and enforces the declared access before input
-validation. Agent tools hide `workspace` and fill in the credential's. Every page of a workspace
+session (once the person is checked to be a member), API key, connected app (OAuth) or agent
+session token (`dea_`, only its own workspace, checked against its live `agent_session` row) into
+`context.workspace` and enforces the declared access before input validation. Agent tools hide
+`workspace` and fill in the credential's. An `irreversible` call by anything but a session is held
+there (`agent/approval-requests.ts`): a sealed `pending_approval` row and a `PENDING_APPROVAL`
+error; `approvals.approve` (any admin) replays it as the asker through `feature-routers.ts`. Every page of a workspace
 sits below its slug (`apps/web/src/app/(app)/[workspace]`): links are built with the slug
 (`@repo/contract/workspace/workspace-paths`), and every call passes it (`workspace` from the
 page's params, `useWorkspaceSlug()` in a component, `host.slug` in a plugin), a page's prefetch
 with the same input its components read. Pages gate themselves with `requireMember`. Mount routers
-in `root-router.ts`; `os.router` fails to compile if a procedure is missing or mistyped. Feature
+in `feature-routers.ts` (`root-router.ts` adds only approvals, which replays the others); `os.router`
+fails to compile if a procedure is missing or mistyped. Feature
 routers stay plain objects. An agent tool that shapes its result for a model has a presenter in its
 namespace's own file (`packages/service/src/agent-tools/presenters/<namespace>.ts`); one without
 passes its result through. Clients type against `ContractClient` and the schema files' DTOs; only
@@ -102,8 +106,8 @@ not (a refusal means the caller's reads are out of date), and returns the refetc
 mutation's own `onSuccess` runs first, and the mutation stays pending until its reads land (a
 confirm dialog awaiting it stays up meanwhile; a delete that leaves the page closes it in its
 `onSuccess`). The host's `applyAgentCalls` (`orpc/agent-calls.ts`, by procedure path) applies the
-same declarations to an agent's writes: the seam the copilot is to call when a tool call finishes
-(nothing calls it yet). A failure is an error toast unless the mutation shows it itself
+same declarations to an agent's writes: the copilot calls it when a dataembed tool call finishes
+(`plugins/copilot/src/copilot-writes.ts`). A failure is an error toast unless the mutation shows it itself
 (`meta: { errorToast: false }`). So a mutation's own options declare only what is its own
 (navigation, its toast, an optimistic row with `meta.updated`, dropping a deleted entity's reads
 its page still shows) and never call `invalidateQueries`; only a refresh that no write causes is
@@ -133,6 +137,27 @@ CONFLICT). It covers record, layer and view updates and a view's delete; record 
 deletes are final. A page offers it with `useUndo()`'s toast
 (`components/activity/use-undo.ts`), never a hand-rolled inverse write.
 
+### Copilot threads
+
+A thread is an agent session (`packages/service/src/agent/sessions.ts`): the `agent` namespace
+starts, steers and deletes it, for people only. The browser reads what it says only from the relay
+(`/api/agent/[workspace]/threads/[threadId]/events`, SSE of the contract's `ThreadEvent`, history
+then live, resumed by `Last-Event-ID`), never from the platform. Every session gets its MCP URL
+(`AGENT_MCP_ORIGIN` or the app's, + `/api/mcp`) and its token in its own vault at create; the token
+is rotated before every message, and a delete tombstones the row first and purges after the
+response.
+
+The agent reaches dataembed only through its MCP tools (`agents/dataembed/agent.md`, permission
+policy `always_allow`): dataembed is the gate, so an irreversible call waits as an approval
+(`agent/approval-requests.ts`) whoever asks. Every platform call goes through `agent/platform.ts`
+(tests: `testing/fake-agent-platform.ts`); `ant apply` never runs with `--force` or `--prune`. A
+plugin action starts a job with `ctx.agent.startJob` and answers `{ kind: "job" }`; the host sets
+its budget (`agent/budgets.ts`), it acts as the person who ran the action with that call's scope,
+and no automation starts one. Its progress is the records its session's activity entries name.
+The webhook and the agent cron trust no payload: they read the session from the platform and sync
+the row (`agent/session-state.ts`). A finished job's session is deleted; a removed member's and a
+leaver's are retired; a deleted workspace's are deleted before it is, or the delete is refused.
+
 ## Commands
 
 ```bash
@@ -144,6 +169,7 @@ pnpm lint             # oxlint (ultracite presets, every rule an error)
 pnpm typecheck        # tsc (apps/web generates Next's route types first: next typegen)
 pnpm test             # node:test
 pnpm format:fix       # oxfmt --write
+pnpm agent:smoke      # one real agent thread (owner only: real tokens, never CI or an agent)
 
 # DB (requires POSTGRES_URL pointing at a running Postgres — run your own)
 pnpm db:push          # push Drizzle schema

@@ -170,11 +170,21 @@ describe("the agent surface", () => {
       "workspace.list",
       "workspace.invitation",
       "waitlist.approve",
+      "approvals.approve",
+      "approvals.reject",
+      // An agent starting or steering copilot threads would act, and spend, beyond its own session.
+      "agent.confirmTool",
+      "agent.delete",
+      "agent.get",
+      "agent.interrupt",
+      "agent.list",
+      "agent.sendMessage",
+      "agent.start",
     ]) {
       assert.ok(excluded.has(path), path);
     }
-    assert.equal(excluded.size, 7);
-    assert.equal(AGENT_TOOLS.length, 62);
+    assert.equal(excluded.size, 16);
+    assert.equal(AGENT_TOOLS.length, 67);
     for (const operation of excludedOperations()) {
       assert.equal(operation.access.callers, "people", operation.path.join("."));
     }
@@ -357,7 +367,7 @@ describe("the agent surface", () => {
     const everything = agentToolsFor(caller("owner", "admin"));
     assert.ok(tokensOf(everything) <= 24_000, `every tool: ${tokensOf(everything)} tokens`);
     const defaults = agentToolsFor(caller("owner", DEFAULT_KEY_SCOPE));
-    assert.equal(defaults.length, 34);
+    assert.equal(defaults.length, 39);
     assert.ok(tokensOf(defaults) <= 15_500, `default key: ${tokensOf(defaults)} tokens`);
   });
 
@@ -373,7 +383,7 @@ describe("the agent surface", () => {
     assert.ok(owner.has("workspace_delete"));
     assert.equal(owner.size, AGENT_TOOLS.length);
     assert.equal(admin.size, AGENT_TOOLS.length - 1);
-    assert.equal(member.size, 34);
+    assert.equal(member.size, 39);
     assert.ok(member.has("connected_apps_list") && member.has("connected_apps_revoke"));
     // A member's key holding admin lists no more than their ceiling, write, reaches.
     assert.deepEqual(member, toolNames("member", "write"));

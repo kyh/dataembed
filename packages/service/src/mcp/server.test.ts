@@ -18,14 +18,18 @@ import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { rateLimit, user } from "@repo/db/drizzle-schema-auth";
+import { agentSession } from "@repo/db/drizzle-schema";
+import { member, rateLimit, user } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
+import { AGENT_TOKEN_TTL_MS, mintAgentToken } from "../agent/agent-token";
+import { NO_LONGER_A_MEMBER_MESSAGE } from "../agent/session-principal";
 import { agentToolsFor, findAgentTool } from "../agent-tools/registry";
 import { createApiKey, revokeApiKey } from "../api-keys/api-keys";
 import { MCP_RESOURCE_METADATA_URL, OAUTH_SCOPES } from "../oauth/oauth-auth";
 import { setPluginEnabled, updatePluginSettings } from "../plugins/runtime";
-import { credentialLimitKey, RATE_LIMITS } from "../rate-limit";
+import { agentSessionLimitKey, credentialLimitKey, RATE_LIMITS } from "../rate-limit";
+import { createAgentSession } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
@@ -132,6 +136,14 @@ const jsonRpcErrorOf = async (response: Response) => {
   return body.error;
 };
 
+/** What a ping with `token` is refused with. */
+const refusalOf = async (token: string, scheme = "Bearer") => {
+  const response = await ping({ authorization: `${scheme} ${token}` });
+  assert.equal(response.status, 401);
+  const body = z.object({ error: z.object({ message: z.string() }) }).parse(await response.json());
+  return body.error.message;
+};
+
 /** A bodyless request with another method. */
 const bodyless = (method: "DELETE" | "GET", headers: Record<string, string>) =>
   handleMcpRequest(new Request(ENDPOINT, { headers: { ...JSON_RPC_HEADERS, ...headers }, method }));
@@ -161,6 +173,13 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     const client = await connect(token, era);
     clients.push(client);
     return client;
+  };
+
+  /** A token for a new session acting for `userId`, and the session's id. */
+  const sessionToken = async (userId: string) => {
+    const agentSessionId = await createAgentSession(fixture.organizationId, userId);
+    const subject = { agentSessionId, organizationId: fixture.organizationId, userId };
+    return { agentSessionId, token: mintAgentToken(subject) };
   };
 
   before(async () => {
@@ -291,7 +310,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     for (const era of ERAS) {
       const defaults = await clientWith(`Cursor (${era})`, DEFAULT_KEY_SCOPE, { era });
       const { tools } = await defaults.listTools();
-      assert.equal(tools.length, 34, era);
+      assert.equal(tools.length, 39, era);
       assert.deepEqual(
         tools.map((tool) => tool.name),
         expected.map((tool) => tool.name),
@@ -503,5 +522,111 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     } finally {
       await db.delete(rateLimit).where(eq(rateLimit.key, key));
     }
+  });
+
+  describe("agent session tokens", () => {
+    test("a token acts for its session's person, with their role now", async () => {
+      const { token } = await sessionToken(adminId);
+      const listed = async () => {
+        const client = await connect(token);
+        clients.push(client);
+        const { tools } = await client.listTools();
+        return new Set(tools.map((tool) => tool.name));
+      };
+      const asAdmin = await listed();
+      assert.ok(asAdmin.has("workspace_invite") && asAdmin.has("approvals_get"));
+      assert.equal(asAdmin.has("workspace_delete"), false);
+      await setMemberRole(fixture.organizationId, adminId, "member");
+      try {
+        const asMember = await listed();
+        assert.equal(asMember.has("workspace_invite"), false);
+      } finally {
+        await setMemberRole(fixture.organizationId, adminId, "admin");
+      }
+    });
+
+    test("a token is refused once its session ends or stops, its person leaves, or its plugin is off", async () => {
+      const ended = "This agent session has ended.";
+      const { token: genuine } = await sessionToken(adminId);
+      const forged = genuine.replace(/^dea_./u, (head) => (head === "dea_A" ? "dea_B" : "dea_A"));
+      assert.equal(await refusalOf(forged), "Invalid agent token.");
+      const expired = mintAgentToken(
+        { agentSessionId: randomUUID(), organizationId: fixture.organizationId, userId: adminId },
+        Date.now() - 2 * AGENT_TOKEN_TTL_MS,
+      );
+      assert.equal(await refusalOf(expired), "This agent token has expired.");
+
+      const tombstoned = await sessionToken(adminId);
+      await db
+        .update(agentSession)
+        .set({ deletedAt: new Date() })
+        .where(eq(agentSession.id, tombstoned.agentSessionId));
+      assert.equal(await refusalOf(tombstoned.token), ended);
+
+      const deleted = await sessionToken(adminId);
+      await db.delete(agentSession).where(eq(agentSession.id, deleted.agentSessionId));
+      assert.equal(await refusalOf(deleted.token), ended);
+
+      const stopped = await sessionToken(adminId);
+      await db
+        .update(agentSession)
+        .set({ cancelRequestedAt: new Date() })
+        .where(eq(agentSession.id, stopped.agentSessionId));
+      assert.equal(await refusalOf(stopped.token), "This agent session was stopped.");
+
+      const leaverId = await addMember(fixture.organizationId, "member", "Lee");
+      try {
+        const leavers = await sessionToken(leaverId);
+        await db.delete(member).where(eq(member.userId, leaverId));
+        assert.equal(await refusalOf(leavers.token), NO_LONGER_A_MEMBER_MESSAGE);
+      } finally {
+        await db.delete(user).where(eq(user.id, leaverId));
+      }
+
+      const live = await sessionToken(adminId);
+      assert.equal(
+        await refusalOf(live.token, "DPoP"),
+        "An agent token is sent as Authorization: Bearer dea_….",
+      );
+      await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "copilot" });
+      try {
+        assert.match(await refusalOf(live.token), /plugin is turned off in this workspace\.$/u);
+      } finally {
+        await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "copilot" });
+      }
+      const allowed = await ping({ authorization: `Bearer ${live.token}` });
+      assert.equal(allowed.status, 200);
+    });
+
+    test("a session past its request limit gets 429 until the minute is over", async () => {
+      const { agentSessionId, token } = await sessionToken(adminId);
+      const key = agentSessionLimitKey(agentSessionId);
+      await db.insert(rateLimit).values({
+        count: RATE_LIMITS.agentSession.max,
+        id: randomUUID(),
+        key,
+        lastRequest: Date.now(),
+      });
+      try {
+        const limited = await ping({ authorization: `Bearer ${token}` });
+        assert.equal(limited.status, 429);
+        const { message } = await jsonRpcErrorOf(limited);
+        assert.equal(message, RATE_LIMITS.agentSession.message);
+      } finally {
+        await db.delete(rateLimit).where(eq(rateLimit.key, key));
+      }
+    });
+  });
+
+  test("an irreversible tool waits for approval: the tool error says so, and approvals_get tells", async () => {
+    const client = await clientWith("Cleaner", "admin");
+    const message = await callError(client, "workspace_rename", { name: "Renamed by an agent" });
+    const approval = /\(approval (?<id>[\da-f-]{36}): /u.exec(message)?.groups?.id;
+    assert.ok(approval, message);
+    assert.match(message, /^workspace_rename hasn't run: it can't be undone/u);
+    const waiting = z
+      .object({ approval: z.object({ result: z.null(), status: z.string() }) })
+      .parse(await callJson(client, "approvals_get", { approval }));
+    assert.equal(waiting.approval.status, "pending");
   });
 });

@@ -11,6 +11,7 @@ import type { z } from "zod";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
 import type { Actor, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
+import type { Job, PluginJobKind } from "@repo/contract/job/job-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ActionTargetKind, ObjectCapability } from "@repo/contract/plugin/plugin-schema";
 import type { RecordPage } from "@repo/contract/record/record-schema";
@@ -61,9 +62,31 @@ export interface ObjectsApi {
   list: () => Promise<CrmObject[]>;
 }
 
+/** A job a plugin asks our agent to do, unattended, for the person who ran its action. */
+export interface JobRequest {
+  kind: PluginJobKind;
+  /** The object it works on (id or slug): that object's records page lists it. */
+  objectId?: string;
+  /** Everything it is asked to do, as its first message: nobody answers its questions. */
+  task: string;
+  title: string;
+  /** How many records it works through: what its progress counts to, and its budget's measure. */
+  total?: number;
+}
+
+export interface AgentApi {
+  /**
+   * Starts a job (`JobRequest`) for the person whose call runs this code, with that call's rights,
+   * and answers it as started; its budget is the host's to set. Refused while AI is off here, for
+   * work no person started, and from inside another job.
+   */
+  startJob: (request: JobRequest) => Promise<Job>;
+}
+
 /** What plugin code acts with, in one workspace; `TSettings` is the manifest's settings, parsed. */
 export interface PluginContext<TSettings extends object = Readonly<Record<string, JsonValue>>> {
   actor: Actor;
+  agent: AgentApi;
   kv: {
     delete: (key: string) => Promise<void>;
     get: (key: string) => Promise<JsonValue | null>;
@@ -95,11 +118,10 @@ export interface ResolvedTarget {
   recordIds: string[];
 }
 
-export interface ActionOutcome {
-  data?: JsonValue;
-  kind: "result";
-  message?: string;
-}
+/** What an action did: a result now, or a job it started that works on after the call. */
+export type ActionOutcome =
+  | { data?: JsonValue; kind: "result"; message?: string }
+  | { job: Job; kind: "job"; message?: string };
 
 /** The settings of a plugin whose manifest the definition doesn't know: as stored, untyped. */
 type UntypedSettings = Readonly<Record<string, JsonValue>>;

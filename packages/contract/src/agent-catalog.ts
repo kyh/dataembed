@@ -254,6 +254,7 @@ export const SUBJECT_FIELDS = [
   "confirmName",
   "enabled",
   "recordId",
+  "job",
 ] as const;
 
 /** Inputs whose list length is the subject ("3 records"). */
