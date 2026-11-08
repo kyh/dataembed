@@ -907,7 +907,7 @@ person's role now and the scopes the caller holds. The catalog has 70 tools: an 
 the default scopes reaches 24 of them, an admin's with every standard scope 42. A call
 (`agent-tools/call.ts`) validates the input, calls the procedure through the app router as the caller (so auth, scopes, roles,
 validation and DTO projections are the router's own), and presents the result for a model
-(`agent-tools/presenters.ts`): record values by slug, absolute links, runs with their log tail,
+(`agent-tools/presenters/<namespace>.ts`): record values by slug, absolute links, runs with their log tail,
 invitations with their link, agent page sizes (`records_list` at most 50). Lists, activity and
 write results cut long values and name each one cut with its full length (`truncated`), so a
 model never writes a cut value back; `records_get` reads a record whole (with `attributeIds` for

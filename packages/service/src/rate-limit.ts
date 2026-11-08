@@ -5,9 +5,9 @@
  * session; and a per-client-IP limit on joining the waitlist, which anyone may. Counted in
  * Postgres, in the table better-auth keeps its own counters in (`rate_limit`, keyed `<ip>|<path>`
  * there and `person:<id>|<limit>`, `credential:<id>|<limit>`, `agent-session:<id>|<limit>` or
- * `ip:<ip>|<limit>` here), so every server instance shares them and a deploy doesn't reset them. Each limit is a fixed window from the first call it counts
- * (`last_request` holds when the window started); calls past the limit are refused with
- * TOO_MANY_REQUESTS until the window ends.
+ * `ip:<ip>|<limit>` here), so every server instance shares them and a deploy doesn't reset them.
+ * Each limit is a fixed window from the first call it counts (`last_request` holds when the
+ * window started); calls past the limit are refused with TOO_MANY_REQUESTS until the window ends.
  */
 import { randomUUID } from "node:crypto";
 
