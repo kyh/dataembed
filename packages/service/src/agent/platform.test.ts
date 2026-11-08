@@ -3,6 +3,7 @@
  * Managed Agents API, and how what it answers maps into our types.
  */
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
@@ -12,7 +13,7 @@ import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 
 import { AgentPlatformError, createAgentPlatform } from "./platform";
-import type { AgentEvent, AgentPlatformFailure } from "./platform";
+import type { AgentEvent, AgentPlatformFailure, AgentWebhookEvent } from "./platform";
 
 interface SentRequest {
   method: string;
@@ -37,8 +38,8 @@ const sse = (events: readonly JsonObject[]) =>
 const apiError = (status: number, type: string) =>
   Response.json({ error: { message: `${type} here`, type }, type: "error" }, { status });
 
-/** A platform whose every request is kept and answered by `answer`. */
-const stubbed = (answer: Answer) => {
+/** A platform whose every request is kept and answered by `answer`; the SDK retries none by default. */
+const stubbed = (answer: Answer, { maxRetries = 0 } = {}) => {
   const requests: SentRequest[] = [];
   const client = new Anthropic({
     apiKey: "sk-ant-test",
@@ -55,7 +56,7 @@ const stubbed = (answer: Answer) => {
       requests.push(request);
       return answer(request);
     },
-    maxRetries: 0,
+    maxRetries,
   });
   return {
     platform: createAgentPlatform({ agentId: "agent_1", client, environmentId: "env_1" }),
@@ -78,6 +79,54 @@ const SESSION = {
   vault_ids: ["vlt_1"],
 };
 
+const VAULT = {
+  archived_at: null,
+  created_at: "2026-11-08T10:00:00Z",
+  display_name: "Thread sesn_1",
+  id: "vlt_1",
+  metadata: { agent_session_id: "as_1" },
+  type: "vault",
+  updated_at: "2026-11-08T10:00:00Z",
+};
+
+const CREDENTIAL = {
+  archived_at: null,
+  auth: { mcp_server_url: "https://www.dataembed.test/api/mcp", type: "static_bearer" },
+  created_at: "2026-11-08T10:00:00Z",
+  id: "vcrd_1",
+  metadata: {},
+  type: "vault_credential",
+  updated_at: "2026-11-08T10:00:00Z",
+  vault_id: "vlt_1",
+};
+
+/** A webhook signing key, and a delivery signed with it as the platform signs one. */
+const SIGNING_KEY = `whsec_${Buffer.from("a signing key of thirty-two bytes").toString("base64")}`;
+
+const signed = (payload: JsonObject, key = SIGNING_KEY) => {
+  const body = JSON.stringify(payload);
+  const id = String(payload.id);
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const mac = createHmac("sha256", Buffer.from(key.slice("whsec_".length), "base64"))
+    .update(`${id}.${timestamp}.${body}`)
+    .digest("base64");
+  return {
+    body,
+    headers: new Headers({
+      "webhook-id": id,
+      "webhook-signature": `v1,${mac}`,
+      "webhook-timestamp": timestamp,
+    }),
+  };
+};
+
+const webhook = (id: string, type: string) => ({
+  created_at: "2026-11-08T10:00:02Z",
+  data: { id: "sesn_1", organization_id: "org_1", type, workspace_id: "wrkspc_1" },
+  id,
+  type: "event",
+});
+
 const failureOf = async (work: Promise<unknown>): Promise<AgentPlatformFailure | "other"> => {
   try {
     await work;
@@ -85,6 +134,18 @@ const failureOf = async (work: Promise<unknown>): Promise<AgentPlatformFailure |
     return error instanceof AgentPlatformError ? error.failure : "other";
   }
   return "other";
+};
+
+/** How unwrapping a webhook delivery fails, or "verified". */
+const unwrapFailure = (
+  unwrap: () => AgentWebhookEvent,
+): AgentPlatformFailure | "other" | "verified" => {
+  try {
+    unwrap();
+  } catch (error) {
+    return error instanceof AgentPlatformError ? error.failure : "other";
+  }
+  return "verified";
 };
 
 const collect = async (events: AsyncIterable<AgentEvent>) => {
@@ -416,10 +477,105 @@ describe("the agent platform", () => {
     assert.equal(requests.length, 0);
   });
 
-  test("a session that doesn't exist is null, and deleting it again is gone", async () => {
+  test("updates a session's title, metadata and budget, and leaves out what isn't changing", async () => {
+    const { platform, requests } = stubbed(() =>
+      Response.json({
+        ...SESSION,
+        budget: { max_list_cost: { amount: "900", currency: "USD" }, type: "limit" },
+      }),
+    );
+    const session = await platform.updateSession("sesn_1", {
+      budgetCents: 900,
+      metadata: { stale: null, workspace: "acme" },
+      title: "Renamed",
+    });
+    assert.equal(session.budgetCents, 900);
+    await platform.updateSession("sesn_1", { title: "Again" });
+    assert.deepEqual(
+      requests.map(({ body, method, url }) => [method, url.pathname, body]),
+      [
+        [
+          "POST",
+          "/v1/sessions/sesn_1",
+          {
+            budget: { max_list_cost: { amount: "900", currency: "USD" }, type: "limit" },
+            metadata: { stale: null, workspace: "acme" },
+            title: "Renamed",
+          },
+        ],
+        ["POST", "/v1/sessions/sesn_1", { title: "Again" }],
+      ],
+    );
+    await assert.rejects(platform.updateSession("sesn_1", { budgetCents: 0 }), RangeError);
+    assert.equal(requests.length, 2);
+  });
+
+  test("keeps a session's bearer in a vault: create, store, rotate, delete", async () => {
+    const { platform, requests } = stubbed(({ method, url }) => {
+      if (url.pathname.endsWith("/credentials") || url.pathname.endsWith("/vcrd_1")) {
+        return Response.json(CREDENTIAL);
+      }
+      return Response.json(method === "DELETE" ? { id: "vlt_1", type: "vault_deleted" } : VAULT);
+    });
+    assert.deepEqual(
+      await platform.createVault({
+        displayName: "Thread sesn_1",
+        metadata: { agent_session_id: "as_1" },
+      }),
+      {
+        createdAt: "2026-11-08T10:00:00Z",
+        displayName: "Thread sesn_1",
+        id: "vlt_1",
+        metadata: { agent_session_id: "as_1" },
+      },
+    );
+    assert.equal(
+      await platform.putCredential("vlt_1", {
+        mcpServerUrl: "https://www.dataembed.test/api/mcp",
+        token: "dea_one",
+      }),
+      "vcrd_1",
+    );
+    await platform.updateCredential("vlt_1", "vcrd_1", "dea_two");
+    assert.equal(await platform.deleteVault("vlt_1"), "deleted");
+    assert.deepEqual(
+      requests.map(({ body, method, url }) => [method, url.pathname, body]),
+      [
+        [
+          "POST",
+          "/v1/vaults",
+          { display_name: "Thread sesn_1", metadata: { agent_session_id: "as_1" } },
+        ],
+        [
+          "POST",
+          "/v1/vaults/vlt_1/credentials",
+          {
+            auth: {
+              mcp_server_url: "https://www.dataembed.test/api/mcp",
+              token: "dea_one",
+              type: "static_bearer",
+            },
+          },
+        ],
+        [
+          "POST",
+          "/v1/vaults/vlt_1/credentials/vcrd_1",
+          { auth: { token: "dea_two", type: "static_bearer" } },
+        ],
+        ["DELETE", "/v1/vaults/vlt_1", null],
+      ],
+    );
+  });
+
+  test("a session or vault that doesn't exist is null, and deleting it again is gone", async () => {
     const { platform } = stubbed(() => apiError(404, "not_found_error"));
     assert.equal(await platform.getSession("sesn_missing"), null);
     assert.equal(await platform.deleteSession("sesn_missing"), "gone");
+    assert.equal(await platform.deleteVault("vlt_missing"), "gone");
+    assert.equal(
+      await failureOf(platform.updateCredential("vlt_missing", "vcrd_1", "dea_two")),
+      "notFound",
+    );
   });
 
   test("a refusal is a failure of ours, by its status", async () => {
@@ -479,6 +635,15 @@ describe("the agent platform", () => {
         },
       ],
     });
+  });
+
+  test("a send that fails isn't resent: it could post the same message twice", async () => {
+    const { platform, requests } = stubbed(() => apiError(500, "api_error"), { maxRetries: 2 });
+    assert.equal(
+      await failureOf(platform.sendEvents("sesn_1", [{ kind: "message", text: "Once" }])),
+      "unavailable",
+    );
+    assert.equal(requests.length, 1);
   });
 
   test("maps every event of the history, page after page, in the order asked", async () => {
@@ -546,6 +711,78 @@ describe("the agent platform", () => {
     assert.deepEqual(
       await collect(await platform.streamEvents("sesn_1", { signal: aborted.signal })),
       [],
+    );
+  });
+
+  test("reads a webhook delivery it can verify, by the session it is about", () => {
+    const { platform, requests } = stubbed(() => Response.json({}));
+    const cases: [string, AgentWebhookEvent][] = [
+      [
+        "session.status_run_started",
+        {
+          change: "runStarted",
+          createdAt: "2026-11-08T10:00:02Z",
+          id: "whe_1",
+          kind: "session",
+          sessionId: "sesn_1",
+        },
+      ],
+      [
+        "session.status_idled",
+        {
+          change: "idled",
+          createdAt: "2026-11-08T10:00:02Z",
+          id: "whe_1",
+          kind: "session",
+          sessionId: "sesn_1",
+        },
+      ],
+      [
+        "session.deleted",
+        {
+          change: "deleted",
+          createdAt: "2026-11-08T10:00:02Z",
+          id: "whe_1",
+          kind: "session",
+          sessionId: "sesn_1",
+        },
+      ],
+      [
+        "session.thread_idled",
+        {
+          createdAt: "2026-11-08T10:00:02Z",
+          id: "whe_1",
+          kind: "other",
+          type: "session.thread_idled",
+        },
+      ],
+    ];
+    for (const [type, expected] of cases) {
+      const { body, headers } = signed(webhook("whe_1", type));
+      assert.deepEqual(platform.unwrapWebhook(body, headers, SIGNING_KEY), expected, type);
+    }
+    assert.equal(requests.length, 0);
+  });
+
+  test("a webhook delivery that doesn't verify is unauthorized", () => {
+    const { platform } = stubbed(() => Response.json({}));
+    const { body, headers } = signed(webhook("whe_2", "session.status_idled"));
+    const otherKey = `whsec_${Buffer.from("another key, also of 32 bytes!!!").toString("base64")}`;
+    assert.equal(
+      unwrapFailure(() => platform.unwrapWebhook(body, headers, SIGNING_KEY)),
+      "verified",
+    );
+    assert.equal(
+      unwrapFailure(() => platform.unwrapWebhook(`${body} `, headers, SIGNING_KEY)),
+      "unauthorized",
+    );
+    assert.equal(
+      unwrapFailure(() => platform.unwrapWebhook(body, headers, otherKey)),
+      "unauthorized",
+    );
+    assert.equal(
+      unwrapFailure(() => platform.unwrapWebhook(body, new Headers(), SIGNING_KEY)),
+      "unauthorized",
     );
   });
 });

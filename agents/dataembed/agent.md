@@ -12,6 +12,12 @@ tools:
       enabled: true
       permission_policy:
         type: auto
+    # Named, so a change to the toolset's defaults can't turn off what research and imports need.
+    configs:
+      - name: web_search
+        enabled: true
+      - name: web_fetch
+        enabled: true
   - type: mcp_toolset
     mcp_server_name: dataembed
     default_config:
@@ -42,9 +48,9 @@ which job it is, for which workspace and person, as system context.
 - **Only through the dataembed MCP server's tools.** They are the same tools every agent connected
   to dataembed has, and they act with the person's role and scopes as they are now. If a tool
   isn't listed, the person can't do it either, or does it in the app: say so and say where.
-- Your sandbox and your web tools can't reach dataembed or the workspace's database, and you
-  never try (no API calls, no database clients, no credentials in code). What the tools return is
-  all you know of the workspace.
+- Reach dataembed and the workspace's database only through those tools: never call its API, open
+  a database client or put credentials in code, from the sandbox or the web tools. What the tools
+  return is all you know of the workspace.
 - **Start with `workspace_describe`** the first time you need the workspace: its objects and their
   attributes, views, data sources and the actions you can run. Use the slugs it gives; don't guess.
 - **Never invent data.** Every record, value, count and link you mention comes from a tool result

@@ -1,8 +1,9 @@
 /**
  * Claude Managed Agents, as dataembed uses it: sessions of the deployment's one agent, the events
- * sent to them and the events they produce. The only module that imports the Anthropic SDK; the
- * rest of the app sees the types below, so no SDK shape reaches a router, the relay or the
- * browser, and tests swap in `testing/fake-agent-platform.ts`.
+ * sent to them and the events they produce, the vaults holding their MCP bearer, and the webhooks
+ * the platform posts. The only module that imports the Anthropic SDK; the rest of the app sees the
+ * types below, so no SDK shape reaches a router, the relay or the browser, and tests swap in
+ * `testing/fake-agent-platform.ts`.
  */
 import Anthropic, { APIError, APIUserAbortError } from "@anthropic-ai/sdk";
 import type { BetaMonetaryAmount } from "@anthropic-ai/sdk/resources/beta";
@@ -12,6 +13,11 @@ import type {
   BetaManagedAgentsStreamSessionEvents,
   SessionCreateParams,
 } from "@anthropic-ai/sdk/resources/beta/sessions";
+import type { BetaManagedAgentsVault } from "@anthropic-ai/sdk/resources/beta/vaults";
+import type {
+  BetaWebhookEvent,
+  BetaWebhookEventData,
+} from "@anthropic-ai/sdk/resources/beta/webhooks";
 
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
@@ -54,6 +60,61 @@ export interface CreateAgentSession {
   mcpServerUrl?: string;
   metadata?: Readonly<Record<string, string>>;
 }
+
+/** What can change on a session after create; every field left out stays as it is. */
+export interface UpdateAgentSession {
+  title?: string;
+  /**
+   * A new cap in whole US cents, above what it has spent. One paused at its budget resumes. A
+   * budget is never removed: every session keeps one.
+   */
+  budgetCents?: number;
+  /** Merged into its metadata: a string sets the key, null removes it. */
+  metadata?: Readonly<Record<string, string | null>>;
+}
+
+/** Where a session's credentials live; a session names its vaults at create. */
+export interface AgentVault {
+  id: string;
+  displayName: string;
+  metadata: Readonly<Record<string, string>>;
+  createdAt: string;
+}
+
+export interface CreateAgentVault {
+  displayName: string;
+  metadata?: Readonly<Record<string, string>>;
+}
+
+/** A bearer token the platform sends an MCP server; it is never read back. */
+export interface PutAgentCredential {
+  /** The server it is for, fixed once stored: the URL the session's agent calls. */
+  mcpServerUrl: string;
+  token: string;
+}
+
+/** A change to a session that a webhook announces. The payload is thin: fetch the rest. */
+export type AgentSessionChange =
+  | "archived"
+  | "budgetReached"
+  | "deleted"
+  | "idled"
+  | "rescheduled"
+  | "runStarted"
+  | "terminated"
+  | "updated";
+
+/** A webhook delivery, verified. Its id is the same on every retry of it: dedupe on it. */
+export type AgentWebhookEvent =
+  | {
+      id: string;
+      createdAt: string;
+      kind: "session";
+      change: AgentSessionChange;
+      sessionId: string;
+    }
+  /** Anything else the endpoint is subscribed to (threads, vaults, the agent). */
+  | { id: string; createdAt: string; kind: "other"; type: string };
 
 /** What we send a session. */
 export type AgentUserEvent =
@@ -145,7 +206,13 @@ export interface AgentPlatform {
   createSession: (input: CreateAgentSession) => Promise<AgentSession>;
   /** The session, or null when it doesn't exist (or no longer does). */
   getSession: (sessionId: string) => Promise<AgentSession | null>;
-  /** Sends events in order; answers the ids the platform gave them. */
+  /** Changes its title, budget or metadata; "rejected" for a budget at or below what it spent. */
+  updateSession: (sessionId: string, input: UpdateAgentSession) => Promise<AgentSession>;
+  /**
+   * Sends events in order; answers the ids the platform gave them. A session waiting on us
+   * (requiresAction) or paused at its budget refuses a message or system event as "rejected".
+   * Never retried here: the platform takes no idempotency key, so a resend may post twice.
+   */
   sendEvents: (sessionId: string, events: readonly AgentUserEvent[]) => Promise<string[]>;
   /**
    * Opens the live stream and resolves once it is open: it carries only what happens after, so
@@ -165,6 +232,18 @@ export interface AgentPlatform {
   archiveSession: (sessionId: string) => Promise<void>;
   /** Deletes it with its history and sandbox; "gone" when it already was. Refused while running. */
   deleteSession: (sessionId: string) => Promise<"deleted" | "gone">;
+  createVault: (input: CreateAgentVault) => Promise<AgentVault>;
+  /** Stores a bearer for an MCP server in the vault; answers the credential's id. */
+  putCredential: (vaultId: string, input: PutAgentCredential) => Promise<string>;
+  /** Replaces a credential's token, as a rotation does; its server stays. */
+  updateCredential: (vaultId: string, credentialId: string, token: string) => Promise<void>;
+  /** Deletes it with its credentials; "gone" when it already was. */
+  deleteVault: (vaultId: string) => Promise<"deleted" | "gone">;
+  /**
+   * Verifies a webhook delivery against the endpoint's signing key and reads it. `body` is the raw
+   * request body, unparsed. One that doesn't verify (forged, altered, stale) is "unauthorized".
+   */
+  unwrapWebhook: (body: string, headers: Headers, signingKey: string) => AgentWebhookEvent;
 }
 
 const failureOf = (status: number | undefined): AgentPlatformFailure => {
@@ -207,6 +286,19 @@ const call = async <T>(request: () => Promise<T>): Promise<T> => {
 const isNotFound = (cause: unknown): cause is APIError =>
   cause instanceof APIError && cause.status === 404;
 
+/** A delete, where one already gone is no failure: a delete is retried until it lands. */
+const deleted = async (request: () => Promise<{ id: string }>): Promise<"deleted" | "gone"> => {
+  try {
+    await request();
+    return "deleted";
+  } catch (error) {
+    if (isNotFound(error)) {
+      return "gone";
+    }
+    throw platformError(error);
+  }
+};
+
 /** A list price in US cents; null for any other currency or an amount that isn't whole cents. */
 const cents = (amount: BetaMonetaryAmount | null | undefined): number | null => {
   if (!amount || amount.currency !== "USD") {
@@ -247,6 +339,57 @@ const toSession = (session: BetaManagedAgentsSession): AgentSession => ({
   title: session.title,
   vaultIds: session.vault_ids,
 });
+
+const toVault = (vault: BetaManagedAgentsVault): AgentVault => ({
+  createdAt: vault.created_at,
+  displayName: vault.display_name,
+  id: vault.id,
+  metadata: vault.metadata,
+});
+
+const sessionChangeOf = (type: BetaWebhookEventData["type"]): AgentSessionChange | null => {
+  switch (type) {
+    case "session.archived": {
+      return "archived";
+    }
+    case "session.budget_reached": {
+      return "budgetReached";
+    }
+    case "session.deleted": {
+      return "deleted";
+    }
+    case "session.status_idled": {
+      return "idled";
+    }
+    case "session.status_rescheduled": {
+      return "rescheduled";
+    }
+    case "session.status_run_started": {
+      return "runStarted";
+    }
+    case "session.status_terminated": {
+      return "terminated";
+    }
+    case "session.updated": {
+      return "updated";
+    }
+    default: {
+      return null;
+    }
+  }
+};
+
+/** Maps one verified webhook payload into ours. */
+export const toAgentWebhookEvent = ({
+  created_at: createdAt,
+  data,
+  id,
+}: BetaWebhookEvent): AgentWebhookEvent => {
+  const change = sessionChangeOf(data.type);
+  return change === null
+    ? { createdAt, id, kind: "other", type: data.type }
+    : { change, createdAt, id, kind: "session", sessionId: data.id };
+};
 
 type SdkEvent = BetaManagedAgentsStreamSessionEvents;
 type SdkRecordedEvent = Exclude<SdkEvent, { type: "event_delta" | "event_start" }>;
@@ -485,7 +628,7 @@ export const createAgentPlatform = ({
   client,
   environmentId,
 }: AgentPlatformOptions): AgentPlatform => {
-  const { sessions } = client.beta;
+  const { sessions, vaults } = client.beta;
 
   const agentOf = (input: CreateAgentSession): SessionCreateParams["agent"] =>
     input.mcpServerUrl === undefined
@@ -516,17 +659,16 @@ export const createAgentPlatform = ({
         ),
       ),
 
-    deleteSession: async (sessionId) => {
-      try {
-        await sessions.delete(sessionId);
-        return "deleted";
-      } catch (error) {
-        if (isNotFound(error)) {
-          return "gone";
-        }
-        throw platformError(error);
-      }
-    },
+    createVault: async (input) =>
+      toVault(
+        await call(() =>
+          vaults.create({ display_name: input.displayName, metadata: input.metadata }),
+        ),
+      ),
+
+    deleteSession: (sessionId) => deleted(() => sessions.delete(sessionId)),
+
+    deleteVault: (vaultId) => deleted(() => vaults.delete(vaultId)),
 
     getSession: async (sessionId) => {
       try {
@@ -549,9 +691,24 @@ export const createAgentPlatform = ({
       }
     },
 
+    putCredential: async (vaultId, input) => {
+      const credential = await call(() =>
+        vaults.credentials.create(vaultId, {
+          auth: { mcp_server_url: input.mcpServerUrl, token: input.token, type: "static_bearer" },
+        }),
+      );
+      return credential.id;
+    },
+
     sendEvents: async (sessionId, events) => {
       const sent = await call(() =>
-        sessions.events.send(sessionId, { events: events.map(toEventParams) }),
+        sessions.events.send(
+          sessionId,
+          { events: events.map(toEventParams) },
+          // The SDK would resend one that timed out or hit a 409, 429 or 5xx, with no idempotency
+          // key, so a message could post twice: whether to resend is the caller's call.
+          { maxRetries: 0 },
+        ),
       );
       return (sent.data ?? []).map((event) => event.id);
     },
@@ -572,6 +729,44 @@ export const createAgentPlatform = ({
         throw platformError(error);
       }
     },
+
+    unwrapWebhook: (body, headers, signingKey) => {
+      let payload: BetaWebhookEvent;
+      try {
+        payload = client.beta.webhooks.unwrap(body, {
+          headers: Object.fromEntries(headers),
+          key: signingKey,
+        });
+      } catch (error) {
+        throw new AgentPlatformError("unauthorized", "The webhook delivery doesn't verify", {
+          cause: error,
+        });
+      }
+      return toAgentWebhookEvent(payload);
+    },
+
+    updateCredential: async (vaultId, credentialId, token) => {
+      await call(() =>
+        vaults.credentials.update(credentialId, {
+          auth: { token, type: "static_bearer" },
+          vault_id: vaultId,
+        }),
+      );
+    },
+
+    updateSession: async (sessionId, input) =>
+      toSession(
+        await call(() =>
+          sessions.update(sessionId, {
+            budget:
+              input.budgetCents === undefined
+                ? undefined
+                : { max_list_cost: budgetAmount(input.budgetCents), type: "limit" },
+            metadata: input.metadata,
+            title: input.title,
+          }),
+        ),
+      ),
   };
 };
 
