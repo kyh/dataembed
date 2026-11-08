@@ -76,7 +76,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Turns a plugin on or off for the workspace. An enabled plugin's automations act with every scope; turning one off hides its actions and field types. Built-in plugins are always on and refuse.",
+          "Turns a plugin on or off for the workspace. An enabled plugin's automations act with the write scope; turning one off hides its actions and field types. Built-in plugins are always on and refuse.",
         summary: "Enable or disable a plugin",
       }),
       access({

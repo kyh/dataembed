@@ -314,10 +314,11 @@ that file signs one).
 
 **Every agent tool, end to end.** `apps/web/scripts/mcp-e2e.ts` drives all 70 tools against a
 running dev server the way agents reach it (`@modelcontextprotocol/client` over Streamable HTTP,
-and Playwright for the browser steps): keys with every scope, an admin's, a credentials-only and a
-default one; an app connecting over OAuth (registration, the workspace picker, the consent page
-with its admin permissions unticked, PKCE, a Bearer token, then a token bound to the app's DPoP
-key, minting a key, disconnecting); `/api/v1` refusals; and the copilot in the browser (its
+and Playwright for the browser steps): keys at each level — the owner's (`K_owner`), an admin's
+(`K_admin`) and one that mints keys (`K_issuer`) with admin, the default (`K_default`, write) and
+`K_read`; an app connecting over OAuth (registration, the workspace picker, the consent page
+starting at write, PKCE, a Bearer token, then a token bound to the app's DPoP key, minting a
+key, disconnecting); `/api/v1` refusals; and the copilot in the browser (its
 approvals, a key typed to `ai_set_api_key` masked on the approval card, a session limit stopped
 and approved, the copilot turned off).
 Its clients speak both protocol eras: the default key and the app's first sign-in run the

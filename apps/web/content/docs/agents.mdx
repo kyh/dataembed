@@ -43,7 +43,7 @@ Claude, ChatGPT, Claude Code, Cursor and VS Code connect to `https://<your-datae
 - The app acts **as you**, with your role now and the scope you picked: any member can connect an app, and a member's app never has admin effect. Its changes show as "Claude via Ada" in record activity ("Claude (unverified) via Ada" for an unverified app).
 - An app that proves a key when it signs in ([DPoP](https://www.rfc-editor.org/rfc/rfc9449)) gets tokens bound to that key: the MCP server takes them only with a fresh proof of the key, so a copied token is useless on its own. Apps that don't use DPoP send their token as a plain bearer token.
 
-**Settings → AI & agents → Connected apps** lists the apps you connected (owners and admins see everyone's): what each may do, when it was connected and last used. **Disconnect** stops it at once, with any API keys it made. Leaving the workspace or being removed disconnects your apps there; resetting your password disconnects all of them. To give an app more, connect it again and tick more.
+**Settings → AI & agents → Connected apps** lists the apps you connected (owners and admins see everyone's): what each may do, when it was connected and last used. **Disconnect** stops it at once, with any API keys it made. Leaving the workspace or being removed disconnects your apps there; resetting your password disconnects all of them. To give an app more, connect it again and pick a higher scope. To give it less, disconnect it, then connect it again and pick the lower one.
 
 ### 2. Or create an API key
 
@@ -131,8 +131,8 @@ A few operations are for the person, in the app: an agent's credential is bound 
 ## No escalation
 
 - **An agent never grants more than it holds.** A key made by an agent (with `admin`) gets no higher scope than the agent's key or connection holds, and none above what its person's role may grant. The consent page offers only scopes your role may grant.
-- **Keys an agent makes never outgrow or outlive it.** They are listed with what issued them, expire no later than the key that made them, and are revoked with it — or with the app's connection. Connecting an app again with fewer scopes revokes the keys it made that hold more, and stops its plugin runs that do.
-- **Nobody changes their own role or access.** No one, person or agent, changes their own role or removes themselves (that is leaving); only an owner makes, changes or removes owners; an invitation grants admin or member, never owner, and never to someone already in the workspace. No tool changes a key's or a connection's scopes or workspace: to give an app more, connect it again and tick more.
+- **Keys an agent makes never outgrow or outlive it.** They are listed with what issued them, expire no later than the key that made them, and are revoked with it — or with the app's connection. Narrowing an app's connection revokes the keys it made that hold more.
+- **Nobody changes their own role or access.** No one, person or agent, changes their own role or removes themselves (that is leaving); only an owner makes, changes or removes owners; an invitation grants admin or member, never owner, and never to someone already in the workspace. No tool changes a key's or a connection's scopes or workspace: to give an app more, connect it again and pick a higher scope.
 - **The current role always applies.** When a key's creator or an app's person is demoted, their admin tools stop at once, whatever the key holds; promoting them back restores only what was granted.
 
 ## How access is checked

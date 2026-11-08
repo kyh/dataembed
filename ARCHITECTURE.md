@@ -1040,21 +1040,21 @@ the CRM:
   signed query can't take a parameter more, and `/oauth2/continue` takes none, so the pick
   enters as a new request the provider checks from the start). Nothing of it is stored on the
   session, and the workspace the person used last only preselects a choice. The grant holds the
-  scopes the person ticked on `/oauth/consent`: the standard ones as asked, the admin ones
-  unticked and offered only up to their role there. A guard on `/oauth2/consent` verifies the
-  signed query and refuses a consent that names no scopes, grants one above the person's role in
-  the workspace the query names, or is for a workspace they aren't a member of. A token acts
-  for its grantor with their role now and the token's scopes the grant still holds
-  (`oauth/oauth-auth.ts`); its changes are recorded as "<app> via <person>" ("(unverified)" for
-  an app that registered itself). The provider's own consent and client endpoints are disabled
+  level the person picked on `/oauth/consent` (with every level below it the app asked for): one
+  of those the app asked for, offered only up to their role's ceiling there and starting at the
+  highest below admin. A guard on `/oauth2/consent` verifies the signed query and refuses a
+  consent that names no scopes, grants one above the person's role in the workspace the query
+  names, or is for a workspace they aren't a member of. A token acts for its grantor with their
+  role now and the highest level of the token that the grant still holds (`oauth/oauth-auth.ts`);
+  its changes are recorded as "<app> via <person>" ("(unverified)" for an app that registered
+  itself). The provider's own consent and client endpoints are disabled
   (`OAUTH_PROVIDER_PATHS` classifies each of its endpoints, checked against its types, so an
   upgrade that adds or renames one fails typecheck until it is classified):
   `connectedApps.list/revoke` (Settings → AI & agents) is the one path, and revoking a grant
   deletes its tokens and revokes the keys made through it. Narrowing a grant on the consent page
-  revokes the keys made through it that hold a scope it no longer has, and stops its runs that
-  do. Leaving or removal revokes the
-  person's grants there, a password reset all of theirs, and deleting the workspace deletes its
-  grants. Registration is limited to 10 an hour and token requests to 60 a minute per address.
+  revokes the keys made through it that hold a scope it no longer has. Leaving or removal revokes
+  the person's grants there, a password reset all of theirs, and deleting the workspace deletes
+  its grants. Registration is limited to 10 an hour and token requests to 60 a minute per address.
 - `/api/v1` — the OpenAPI surface of the whole contract, with API keys; each operation carries
   its declared access (`x-dataembed-access`). `/api/orpc` is the web app's (session cookie only)
   and refuses any bearer.
@@ -1080,7 +1080,7 @@ may call what shows up in review.
 - **Scopes** (`SCOPES`): `read`, `write` and `admin`, each including the one before. A key stores
   one; an OAuth grant lists every level up to the one allowed (the provider grants only scopes
   the app asked for) and acts with the highest. New keys get `write`; `admin` is always opt-in.
-  A credential stored before the levels holds none and is refused.
+  A credential whose stored scopes name no level holds none and is refused.
 - **Irreversible** (`irreversible: true`, on writes): deletes (not a view's: the activity log
   undoes it), schema changes, credentials, the team and the workspace; record edits and view,
   layout and plugin changes are not. `destructive` stays an MCP hint. Nothing enforces approvals
@@ -1209,7 +1209,7 @@ views and the copilot.
 (auth)/auth/*                login · register · password reset
 (auth)/invite/[id]           accept or decline an invitation
 (auth)/oauth/workspace       an MCP client's sign-in: pick the workspace it connects to
-(auth)/oauth/consent         …and what it may do (admin permissions unticked)
+(auth)/oauth/consent         …and what it may do (one level, starting below admin)
 (auth)/workspaces            the app's entry: opens the workspace used last
 (auth)/workspaces/new        make a workspace (for someone in none)
 (app)/[workspace]            workspace home: home.main's sections

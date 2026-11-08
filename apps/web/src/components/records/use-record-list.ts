@@ -55,7 +55,7 @@ const mapPages = (
 const mapRows = (data: ListData | undefined, mapRow: (row: RecordRow) => RecordRow) =>
   mapPages(data, (page) => ({ ...page, rows: page.rows.map(mapRow) }));
 
-/** The written records in place of their rows (those not read back leave their row as is). */
+/** The written records, as stored, in place of their rows. */
 const replaceRows = (data: ListData | undefined, written: RecordRow[]) =>
   mapPages(data, (page) => ({ ...page, rows: withWrittenRecords(page.rows, written) }));
 

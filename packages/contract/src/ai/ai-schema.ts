@@ -18,7 +18,7 @@ export interface ApiKey {
   /** The key or connected app that created this key, when an agent made it ("Issued by"). */
   issuedByName: string | null;
   revokedAt: string | null;
-  /** Null for a key from before the read/write/admin scopes, which can't act. */
+  /** Null when its stored scope names no level (it can't act). */
   scope: Scope | null;
 }
 

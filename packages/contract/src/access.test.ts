@@ -67,7 +67,7 @@ describe("access", () => {
     assert.equal(roleCeiling(null), "write");
     assert.deepEqual(scopesUpTo("write"), ["read", "write"]);
     assert.equal(highestScope(["offline_access", "read", "write"]), "write");
-    // Grants from before the levels parse to nothing.
+    // Grants naming no level parse to nothing.
     assert.equal(highestScope(["records:read", "schema:write"]), null);
   });
 
