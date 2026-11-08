@@ -35,7 +35,10 @@ const getQueryClient = cache(() => createQueryClient("server"));
  * same input its client components read with, so the browser finds the prefetched queries.
  */
 export const orpc = createTanstackQueryUtils(
-  createRouterClient(appRouter, { context: createContext }),
+  // Not `context: createContext`: oRPC passes each call a fresh client context, and React's
+  // `cache` keys an object argument by identity, so every call would miss and resolve the viewer
+  // and their membership again.
+  createRouterClient(appRouter, { context: () => createContext() }),
 );
 
 /**
