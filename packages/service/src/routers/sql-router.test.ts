@@ -10,13 +10,15 @@ import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { sqlResultSchema } from "@repo/contract/sql/sql-schema";
 import { ORPCError } from "@orpc/server";
 import { db } from "@repo/db/drizzle-client";
-import { member } from "@repo/db/drizzle-schema-auth";
+import { member, rateLimit } from "@repo/db/drizzle-schema-auth";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 import type { AgentPrincipal } from "../agent-tools/call";
 import { callAgentTool } from "../agent-tools/call";
 import { LIST_TEXT_LIMIT, MAX_READ_RESULT_CHARS } from "../agent-tools/compact";
 import { findAgentTool } from "../agent-tools/registry";
+import { RATE_LIMITS } from "../rate-limit";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -171,6 +173,28 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
     assert.equal(presented.rows[0]?.[1]?.length, LIST_TEXT_LIMIT);
     assert.equal(presented.truncated, true);
     assert.ok(presented.note);
+  });
+
+  test("a person past the limit is refused until the minute is up", async () => {
+    const key = `person:${fixture.owner.userId}|${RATE_LIMITS.sqlQuery.id}`;
+    await db.insert(rateLimit).values({
+      count: RATE_LIMITS.sqlQuery.max,
+      id: randomUUID(),
+      key,
+      lastRequest: Date.now(),
+    });
+    try {
+      await assert.rejects(
+        clientOf(fixture.owner.userId).sql.query({
+          dataSource: fixture.dataSourceId,
+          sql: "SELECT 1",
+          workspace: fixture.owner.slug,
+        }),
+        (error: Error) => error instanceof ORPCError && error.code === "TOO_MANY_REQUESTS",
+      );
+    } finally {
+      await db.delete(rateLimit).where(eq(rateLimit.key, key));
+    }
   });
 
   test("as a tool, a refusal names the SQLSTATE and the position", async () => {

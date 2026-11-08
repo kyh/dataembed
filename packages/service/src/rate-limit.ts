@@ -1,6 +1,6 @@
 /**
  * Per-person limits on the procedures that send email, create workspaces, mint credentials, build
- * a sample or open a connection to a host the input names; a per-credential limit on the requests
+ * a sample, open a connection to a host the input names or run SQL; a per-credential limit on the requests
  * an API key or a connected app makes to `/api/mcp` and `/api/v1`, and a higher one per agent
  * session; and a per-client-IP limit on joining the waitlist, which anyone may. Counted in
  * Postgres, in the table better-auth keeps its own counters in (`rate_limit`, keyed `<ip>|<path>`
@@ -82,6 +82,16 @@ export const RATE_LIMITS = {
     max: 10,
     message: "Too many sample databases made in the last hour. Try again later.",
     windowMs: HOUR_MS,
+  },
+  /**
+   * `sql.query`, for the person a call acts for (signed in, or through any credential of theirs):
+   * each opens a connection of its own to the customer's database.
+   */
+  sqlQuery: {
+    id: "sql.query",
+    max: 60,
+    message: "Too many SQL queries in the last minute. Wait a minute and try again.",
+    windowMs: MINUTE_MS,
   },
   /** `waitlist.join`, per client IP: anyone may call it, and each row is an email kept. */
   waitlistJoin: {
