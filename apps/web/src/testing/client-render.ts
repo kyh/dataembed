@@ -34,8 +34,9 @@ export const settledUntil = async (
 
 /** Renders `ui` as a browser does, effects and all. Import this before anything else. */
 export const mount = async (ui: ReactNode) => {
-  const root = createRoot(document.createElement("div"));
+  const container = document.createElement("div");
+  const root = createRoot(container);
   const render = (next: ReactNode) => settled(() => root.render(next));
   await render(ui);
-  return { render, unmount: () => settled(() => root.unmount()) };
+  return { container, render, unmount: () => settled(() => root.unmount()) };
 };

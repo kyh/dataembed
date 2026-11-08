@@ -1,9 +1,13 @@
 /**
  * The frame escape hatch of a workspace plugin's panel: author HTML the host renders in a
- * sandboxed iframe (`FRAME_SANDBOX`, `frameDocument`), an opaque origin with no cookies, storage,
- * fetches or parent DOM. Its one way out is a MessagePort the host hands it on load: the frame
- * asks for calls, and the host runs the ones `frameCallAllowed` admits through the viewer's own
- * client. Client-safe and pure.
+ * sandboxed iframe (`FRAME_SANDBOX`, `frameDocument`), an opaque origin with no cookies, storage
+ * or parent DOM, whose policy refuses fetches. It reaches the app only through a MessagePort the
+ * host hands it on load: the frame asks for calls, and the host runs the ones `frameCallAllowed`
+ * admits through the viewer's own client.
+ *
+ * The frame's HTML is trusted code, not contained data: no sandbox flag or CSP directive stops a
+ * document navigating itself, so whatever its calls answer can leave in a URL. Client-safe and
+ * pure.
  */
 import { z } from "zod";
 
@@ -49,7 +53,10 @@ export const frameBodySchema = z.strictObject({
 });
 export type FrameBody = z.infer<typeof frameBodySchema>;
 
-/** The iframe's whole sandbox: scripts run, and nothing else is let through. */
+/**
+ * The iframe's whole sandbox: scripts run; no same origin, forms, popups or navigating the app's
+ * page. The frame can still navigate itself.
+ */
 export const FRAME_SANDBOX = "allow-scripts";
 
 // base-uri and form-action don't fall back to default-src.

@@ -31,24 +31,22 @@ describe("definePluginManifest", () => {
     );
   });
 
-  test("an empty when.attributeTypes is invalid_manifest", () => {
-    throwsCode("invalid_manifest", () =>
-      definePluginManifest({
-        ...base,
-        contributes: {
-          panels: [
-            {
-              icon: "table",
-              id: "tab",
-              slot: "record.tabs",
-              title: "Tab",
-              when: { attributeTypes: [] },
-            },
-          ],
-        },
-        id: "test",
-      }),
-    );
+  test("an empty when condition is invalid_manifest", () => {
+    for (const when of [{ attributeTypes: [] }, { objects: [] }]) {
+      throwsCode("invalid_manifest", () =>
+        definePluginManifest({
+          ...base,
+          contributes: {
+            panels: [{ icon: "table", id: "tab", slot: "record.tabs", title: "Tab", when }],
+          },
+          id: "test",
+        }),
+      );
+    }
+  });
+
+  test("a bundled plugin's id never takes a workspace plugin's ws- prefix", () => {
+    throwsCode("invalid_manifest", () => definePluginManifest({ ...base, id: "ws-pipeline" }));
   });
 
   test("a local id declared twice within a kind is duplicate_id; across kinds it isn't", () => {

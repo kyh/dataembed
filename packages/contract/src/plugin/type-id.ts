@@ -6,17 +6,20 @@
  */
 import { z } from "zod";
 
-/** A plugin id: kebab-case, at most 60 characters. */
+/** A bundled plugin's id: kebab-case, at most 60 characters, never a workspace plugin's `ws-`. */
 export const pluginIdSchema = z
   .string()
   .regex(/^[a-z][a-z0-9-]*$/u)
-  .max(60);
+  .max(60)
+  .refine((id) => !id.startsWith("ws-"), "ws- starts a workspace plugin's id");
 
 /**
  * A workspace plugin's id (one a workspace made, not bundled): `ws-` and kebab-case, at most 60
  * characters. The prefix keeps it apart from every bundled plugin's.
  */
-export const workspacePluginIdSchema = z.string().regex(/^ws-[a-z][a-z0-9-]{0,56}$/u);
+export const workspacePluginIdSchema = z
+  .string()
+  .regex(/^ws-[a-z][a-z0-9-]{0,56}$/u, "Expected ws- and kebab-case, at most 60 characters");
 
 export const pluginTierSchema = z.enum(["core", "default"]);
 export type PluginTier = z.infer<typeof pluginTierSchema>;

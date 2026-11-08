@@ -8,6 +8,7 @@ import {
   pluginIdSchema,
   qualifiedIdSchema,
   typeIdSchema,
+  workspacePluginIdSchema,
 } from "./type-id";
 
 describe("contribution ids", () => {
@@ -37,5 +38,21 @@ describe("contribution ids", () => {
     assert.equal(localIdSchema.safeParse("Board").success, false);
     assert.equal(pluginIdSchema.safeParse("web_search").success, false);
     assert.equal(pluginIdSchema.safeParse("web-search").success, true);
+  });
+
+  test("a workspace plugin's id starts with ws-, which no bundled plugin's may", () => {
+    assert.equal(workspacePluginIdSchema.safeParse("ws-pipeline").success, true);
+    assert.equal(workspacePluginIdSchema.safeParse(`ws-${"a".repeat(57)}`).success, true);
+    assert.equal(workspacePluginIdSchema.safeParse(`ws-${"a".repeat(58)}`).success, false);
+    for (const id of ["pipeline", "ws-", "ws-Pipeline", "ws-1st", "ws_pipeline"]) {
+      assert.equal(workspacePluginIdSchema.safeParse(id).success, false, id);
+    }
+    assert.equal(pluginIdSchema.safeParse("ws-pipeline").success, false);
+    assert.equal(pluginIdSchema.safeParse("wsx").success, true);
+    assert.deepEqual(parseContributionId("ws-pipeline/chart"), {
+      localId: "chart",
+      pluginId: "ws-pipeline",
+    });
+    assert.equal(qualifiedIdSchema.safeParse("ws-pipeline/chart").success, true);
   });
 });

@@ -1,0 +1,180 @@
+import { mount, settled, settledUntil } from "@/testing/client-render";
+
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import type { TestContext } from "node:test";
+import type { ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { FrameBody } from "@repo/contract/plugin/frame-bridge";
+import { FRAME_CONNECT, frameDocument } from "@repo/contract/plugin/frame-bridge";
+import type { SpecContext } from "@repo/contract/plugin/ui-spec";
+import { PluginHostContext } from "@repo/plugin-sdk/app";
+import { fakeHost } from "@repo/plugin-sdk/testing";
+
+import type { FrameWindow } from "./frame-bridge-host";
+import { FramePanel, themeTokensOf } from "./frame-panel";
+
+const WORKSPACE = "workspace";
+const BODY: FrameBody = { calls: [], html: "<p>Hi</p>", kind: "frame" };
+const COMPANY: SpecContext = { object: "companies", recordId: "7" };
+const PERSON: SpecContext = { object: "people", recordId: "9" };
+
+const mountPanel = async (t: TestContext, context: SpecContext | null) => {
+  const navigated: string[] = [];
+  const queryClient = new QueryClient();
+  const host = fakeHost({ navigate: (href) => navigated.push(href), slug: WORKSPACE });
+  const panel = (next: SpecContext | null, body: FrameBody = BODY): ReactNode => (
+    <QueryClientProvider client={queryClient}>
+      <PluginHostContext value={host}>
+        <FramePanel body={body} context={next} title="Pipeline" />
+      </PluginHostContext>
+    </QueryClientProvider>
+  );
+  const page = await mount(panel(context));
+  t.after(async () => {
+    await page.unmount();
+    queryClient.clear();
+  });
+  const iframeNow = () => {
+    const iframe = page.container.querySelector("iframe");
+    assert.ok(iframe);
+    return iframe;
+  };
+  return {
+    iframe: iframeNow(),
+    iframeNow,
+    navigated,
+    rerender: (next: SpecContext | null, body?: FrameBody) => page.render(panel(next, body)),
+  };
+};
+
+/** What the panel tells the frame of `context`, with the theme as the page has it now. */
+const contextMessage = (context: SpecContext) => ({
+  context,
+  themeTokens: themeTokensOf(getComputedStyle(document.documentElement)),
+  type: "context",
+});
+
+/** Loads the iframe as a browser does, with `frame` as its window: the frame's end of the bridge. */
+const connect = async (iframe: HTMLIFrameElement) => {
+  const ports: MessagePort[] = [];
+  const frame: FrameWindow = {
+    postMessage: (message, targetOrigin, transfer) => {
+      assert.deepEqual([message, targetOrigin], [{ type: FRAME_CONNECT }, "*"]);
+      ports.push(...transfer);
+    },
+  };
+  Object.defineProperty(iframe, "contentWindow", { configurable: true, value: frame });
+  await settled(() => iframe.dispatchEvent(new Event("load")));
+  const [port] = ports;
+  assert.ok(port, "the first load gets the port");
+  const inbox: JsonValue[] = [];
+  port.addEventListener("message", (event: MessageEvent<JsonValue>) => inbox.push(event.data));
+  port.start();
+  return { inbox, port };
+};
+
+describe("a frame panel", () => {
+  test("sandboxes the author's document to scripts alone, the policy first", async (t) => {
+    const { iframe } = await mountPanel(t, COMPANY);
+    assert.equal(iframe.getAttribute("sandbox"), "allow-scripts");
+    assert.equal(iframe.getAttribute("allow"), "");
+    assert.equal(iframe.getAttribute("srcdoc"), frameDocument(BODY.html));
+    assert.equal(iframe.getAttribute("referrerpolicy"), "no-referrer");
+    assert.equal(iframe.getAttribute("title"), "Pipeline");
+    assert.equal(iframe.getAttribute("src"), null);
+  });
+
+  test("connects on load, with the context, and keeps the frame on the panel's page", async (t) => {
+    const { iframe, navigated, rerender } = await mountPanel(t, COMPANY);
+    const { inbox, port } = await connect(iframe);
+    t.after(() => port.close());
+    await settledUntil(() => inbox.length > 0);
+    assert.deepEqual(inbox.splice(0), [contextMessage(COMPANY)]);
+
+    port.postMessage({ height: 321.4, type: "resize" });
+    port.postMessage({ to: { object: "deals", view: "Pipeline" }, type: "navigate" });
+    port.postMessage({ object: "people", recordId: "7", type: "openRecord" });
+    await settledUntil(() => iframe.style.height === "322px" && navigated.length === 2);
+    assert.deepEqual(navigated, [
+      `/${WORKSPACE}/objects/deals?view=Pipeline`,
+      `/${WORKSPACE}/objects/people/7`,
+    ]);
+
+    await rerender(PERSON);
+    await settledUntil(() => inbox.length > 0);
+    assert.deepEqual(inbox.splice(0), [contextMessage(PERSON)]);
+
+    await rerender({ ...PERSON });
+    await rerender(COMPANY);
+    await settledUntil(() => inbox.length > 0);
+    assert.deepEqual(inbox.splice(0), [contextMessage(COMPANY)], "an equal context isn't news");
+  });
+
+  test("keeps the bridge across a render of equal calls, and loads new calls afresh", async (t) => {
+    const { iframe, iframeNow, rerender } = await mountPanel(t, COMPANY);
+    const { inbox, port } = await connect(iframe);
+    t.after(() => port.close());
+    await settledUntil(() => inbox.length > 0);
+    inbox.splice(0);
+
+    await rerender(COMPANY, { ...BODY, calls: [...BODY.calls] });
+    port.postMessage({ id: 1, path: "records.list", type: "call" });
+    await settledUntil(() => inbox.length > 0);
+    assert.deepEqual(inbox.splice(0), [
+      {
+        error: {
+          code: "FORBIDDEN",
+          message: "records.list isn't among the calls this panel declares",
+        },
+        id: 1,
+        ok: false,
+        type: "result",
+      },
+    ]);
+    assert.equal(iframeNow(), iframe);
+
+    await rerender(COMPANY, { ...BODY, calls: ["records.list"] });
+    assert.notEqual(iframeNow(), iframe, "a document is loaded with the calls it may make");
+  });
+
+  test("tells the frame when the viewer's theme switches", async (t) => {
+    const { iframe } = await mountPanel(t, null);
+    const { inbox, port } = await connect(iframe);
+    t.after(() => {
+      port.close();
+      document.documentElement.className = "";
+    });
+    await settledUntil(() => inbox.length > 0);
+    inbox.splice(0);
+    await settled(() => {
+      document.documentElement.className = "dark";
+    });
+    await settledUntil(() => inbox.length > 0);
+    assert.equal(inbox.length, 1);
+  });
+
+  test("stops answering once the frame navigates itself away", async (t) => {
+    const { iframe } = await mountPanel(t, COMPANY);
+    const { inbox, port } = await connect(iframe);
+    t.after(() => port.close());
+    await settledUntil(() => inbox.length > 0);
+    inbox.splice(0);
+    await settled(() => iframe.dispatchEvent(new Event("load")));
+    port.postMessage({ height: 500, type: "resize" });
+    await settled();
+    assert.notEqual(iframe.style.height, "500px");
+  });
+});
+
+describe("themeTokensOf", () => {
+  test("reads the app's theme variables, leaving out those the page lacks", () => {
+    const style = {
+      getPropertyValue: (name: string) =>
+        ({ "--primary": " oklch(0.2 0 0) ", "--radius": "0.5rem" })[name] ?? "",
+    };
+    assert.deepEqual(themeTokensOf(style), { primary: "oklch(0.2 0 0)", radius: "0.5rem" });
+  });
+});

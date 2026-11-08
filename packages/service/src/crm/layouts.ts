@@ -124,7 +124,7 @@ const contributionsOf = async (
     return [];
   }
   const enabled = await enabledPluginIds(workspace.organizationId, registry);
-  const facts = whenFactsOf(target.attributes);
+  const facts = whenFactsOf(target.object, target.attributes);
   return panels.map((panel): LayoutContributionInfo => {
     const { declaration } = panel;
     const state = stateOf(panel, enabled, facts);
