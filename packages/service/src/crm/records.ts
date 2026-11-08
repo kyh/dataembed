@@ -58,6 +58,7 @@ import {
   databaseUnavailable,
   forbidden,
   notFound,
+  tableChanged,
   toClientError,
 } from "./errors";
 import type { RegisteredFieldType } from "./field-types";
@@ -74,6 +75,7 @@ import {
 } from "./metadata";
 import { openSource } from "./sources";
 import { toStorableJson, toStorableProvenance } from "./storable-text";
+import { MISMATCH_RESYNC_MS, syncInBackground } from "./table-sync";
 import { viewConfigFor } from "./views";
 import type { WriteLogEntry } from "./write-failures";
 import { logWriteFailure, objectLogName } from "./write-failures";
@@ -204,6 +206,19 @@ export const run = async <T>(scope: RecordScope, work: () => Promise<T>) => {
     return await work();
   } catch (error) {
     throw clientErrorOf(scope, error);
+  }
+};
+
+/**
+ * Refuses an object whose table a sync found gone, up front, rather than sending the database a
+ * query it can only refuse. A sync starts (unless one ran just now), in case the table is back.
+ */
+const assertTablePresent = (scope: RecordScope) => {
+  if (scope.object.drift === "missing") {
+    syncInBackground(scope.source, new Date(Date.now() - MISMATCH_RESYNC_MS));
+    throw tableChanged(
+      `The table ${scope.object.sourceSchema}.${scope.object.sourceTable} is gone from its database: ${scope.object.labelPlural.toLowerCase()} show again once a sync finds it.`,
+    );
   }
 };
 
@@ -460,6 +475,7 @@ export const listRecords = async (
   load?: LoadObjectRows,
 ): Promise<RecordPage> => {
   const scope = await openScope(workspace, input.object, load);
+  assertTablePresent(scope);
   const view = input.viewId
     ? await viewConfigFor(workspace, input.viewId, scope.object.id, scope.attributes)
     : null;
@@ -575,6 +591,7 @@ export const getRecord = async (
   load?: LoadObjectRows,
 ) => {
   const scope = await openScope(workspace, input.object, load);
+  assertTablePresent(scope);
   const requested = requestedAttributes(scope, input.attributeIds);
   const [record] = await fetchRecords(scope, [input.recordId], requested);
   if (!record) {

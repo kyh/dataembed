@@ -36,3 +36,12 @@ export const listChangedData = z.object({ reason: z.literal(LIST_CHANGED_REASON)
  */
 export const NOT_A_MEMBER_REASON = "not-a-member" as const;
 export const notAMemberData = z.object({ reason: z.literal(NOT_A_MEMBER_REASON) });
+
+/**
+ * `data.reason` of a PRECONDITION_FAILED for a table or column the database no longer has: the
+ * object's table is gone (a sync flagged it missing), or a statement found it or a column changed
+ * since the source was last read, which starts a sync. The objects the caller read are out of
+ * date.
+ */
+export const TABLE_CHANGED_REASON = "table-changed" as const;
+export const tableChangedData = z.object({ reason: z.literal(TABLE_CHANGED_REASON) });

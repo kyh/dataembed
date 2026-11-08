@@ -7,7 +7,11 @@
  * plugins call the services directly. A data source's stored credentials that no longer decrypt
  * are translated where they are opened (`openSource`).
  */
-import { LIST_CHANGED_REASON, NAME_TAKEN_REASON } from "@repo/contract/error-data";
+import {
+  LIST_CHANGED_REASON,
+  NAME_TAKEN_REASON,
+  TABLE_CHANGED_REASON,
+} from "@repo/contract/error-data";
 import { ORPCError } from "@orpc/server";
 import postgres from "postgres";
 import type { z } from "zod";
@@ -133,22 +137,40 @@ export const databaseUnavailable = (cause: unknown) =>
 export type ColumnAttribute = (column: string) => RefusedAttribute | null;
 
 /**
+ * The PRECONDITION_FAILED of a table or column the database no longer has (`data.reason`:
+ * `TABLE_CHANGED_REASON`), which tells a client to read the objects again.
+ */
+export const tableChanged = (message: string, cause?: unknown, attribute?: RefusedAttribute) =>
+  new ORPCError("PRECONDITION_FAILED", {
+    cause,
+    data: attribute
+      ? { attributeId: attribute.id, reason: TABLE_CHANGED_REASON }
+      : { reason: TABLE_CHANGED_REASON },
+    message,
+  });
+
+/**
  * The client-facing form of a failure: data-source errors become the matching ORPC code with
  * their (safe) message; when the column is known, prefixed by its attribute's label, with the
- * attribute's id in `data.attributeId` (`attributeErrorData`). A secret that no longer decrypts
- * asks for the password again. Anything else is returned unchanged.
+ * attribute's id in `data.attributeId` (`attributeErrorData`). A table that changed under its
+ * object says so (`tableChanged`). A secret that no longer decrypts asks for the password again.
+ * Anything else is returned unchanged.
  */
 export const toClientError = (cause: unknown, attributeOf?: ColumnAttribute) => {
   if (cause instanceof DataSourceError) {
+    const attribute = cause.column && attributeOf ? attributeOf(cause.column) : null;
+    const message = attribute ? `${attribute.label}: ${cause.message}` : cause.message;
+    if (cause.code === "schema_mismatch") {
+      return tableChanged(message, cause, attribute ?? undefined);
+    }
     const code =
       cause.code === "constraint" && isUniqueViolation(cause.cause)
         ? "CONFLICT"
         : CODE_BY_DATA_SOURCE_ERROR[cause.code];
-    const attribute = cause.column && attributeOf ? attributeOf(cause.column) : null;
     return new ORPCError(code, {
       cause,
       data: attribute ? { attributeId: attribute.id } : undefined,
-      message: attribute ? `${attribute.label}: ${cause.message}` : cause.message,
+      message,
     });
   }
   if (cause instanceof SecretBoxError) {

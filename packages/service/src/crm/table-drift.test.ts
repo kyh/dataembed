@@ -4,6 +4,8 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
+import { TABLE_CHANGED_REASON } from "@repo/contract/error-data";
+import { ORPCError } from "@orpc/server";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { dataSource } from "@repo/db/drizzle-schema";
@@ -15,7 +17,7 @@ import { hasCode } from "../testing/errors";
 import { until } from "../testing/timing";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { getObject, listObjects } from "./objects";
-import { listRecords } from "./records";
+import { getRecord, listRecords } from "./records";
 import { syncDataSourceRef } from "./data-sources";
 import { MISMATCH_RESYNC_MS, STALE_SYNC_MS } from "./table-sync";
 
@@ -30,6 +32,12 @@ CREATE TABLE ${S}.customers (id int PRIMARY KEY, name text NOT NULL);
 INSERT INTO ${S}.customers VALUES (1, 'Ann');
 CREATE TABLE ${S}.invoices (id int PRIMARY KEY, total numeric);
 `;
+
+/** PRECONDITION_FAILED telling the client its objects are out of date (`tableChangedData`). */
+const tableChanged = (message?: RegExp) => (error: Error) =>
+  hasCode("PRECONDITION_FAILED", message)(error) &&
+  error instanceof ORPCError &&
+  error.data?.reason === TABLE_CHANGED_REASON;
 
 describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
@@ -118,11 +126,20 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
     await readAgo(MISMATCH_RESYNC_MS + 10_000);
     await assert.rejects(
       listRecords(fixture.owner.workspace, { object: "customers" }),
-      hasCode("PRECONDITION_FAILED"),
+      tableChanged(),
     );
     await until(
       async () => (await missingNow("customers")) === true,
       "customers is flagged missing",
+    );
+    // Flagged missing, its records are refused before the source is asked.
+    await assert.rejects(
+      listRecords(fixture.owner.workspace, { object: "customers" }),
+      tableChanged(/is gone from its database/u),
+    );
+    await assert.rejects(
+      getRecord(fixture.owner.workspace, { object: "customers", recordId: "1" }),
+      tableChanged(/is gone from its database/u),
     );
   });
 });
