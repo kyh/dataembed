@@ -1,5 +1,5 @@
 /** Column types a field's new column can be given; the only types DDL ever interpolates. */
-export const MANAGED_DDL_TYPES = [
+export const DDL_COLUMN_TYPES = [
   "text",
   "numeric",
   "boolean",
@@ -10,4 +10,4 @@ export const MANAGED_DDL_TYPES = [
   "text[]",
   "uuid",
 ] as const;
-export type ManagedDdlType = (typeof MANAGED_DDL_TYPES)[number];
+export type DdlColumnType = (typeof DDL_COLUMN_TYPES)[number];

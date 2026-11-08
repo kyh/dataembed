@@ -136,7 +136,7 @@ export type AttributeConfig = z.infer<typeof attributeConfigSchema>;
  * The config an attribute is created with. A reference names only the object it points at (id or
  * slug); the server derives its columns.
  */
-const attributeConfigInputSchema = z.object({
+export const attributeConfigInputSchema = z.object({
   ...attributeConfigParts,
   reference: z
     .object({ targetObject: objectRefSchema.describe("The object the reference points at") })

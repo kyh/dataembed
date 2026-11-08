@@ -1,2 +1,43 @@
 /** Schema changes in a data source: new tables and columns, previewed then applied. */
-export const schemaContract = {};
+import { openapi } from "@orpc/openapi";
+
+import { access } from "../access";
+import { workspaceBase } from "../base";
+import { SCHEMA_READS } from "../object/object-contract";
+import {
+  schemaChangeResultSchema,
+  schemaChangeInput,
+  schemaPreviewSchema,
+} from "./schema-op-schema";
+
+export const schemaContract = {
+  change: workspaceBase
+    .meta(
+      openapi({
+        description:
+          "Adds columns to an object's table, or creates a table, in its data source (whose access must allow schema changes), then reads the source again: each column becomes a field of its type, a new table an object with its default view. Nothing undoes it: show the user schema_preview's SQL first.",
+        summary: "Change a data source's schema",
+      }),
+      access({
+        callers: "agents",
+        invalidates: ["dataSources", ...SCHEMA_READS, "views", "workspace.get"],
+        irreversible: true,
+        kind: "write",
+        scope: "admin",
+      }),
+    )
+    .input(schemaChangeInput)
+    .output(schemaChangeResultSchema),
+
+  preview: workspaceBase
+    .meta(
+      openapi({
+        description:
+          "The SQL schema_change would run for the same input, without running it; refusal says why it would be refused now (the data source doesn't allow schema changes), else null.",
+        summary: "Preview a schema change",
+      }),
+      access({ callers: "agents", idempotent: true, kind: "read", scope: "read" }),
+    )
+    .input(schemaChangeInput)
+    .output(schemaPreviewSchema),
+};

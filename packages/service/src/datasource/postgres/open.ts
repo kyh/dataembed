@@ -17,10 +17,12 @@ import type {
 
 import { validationError } from "../errors";
 import type { SourceHandle } from "../handle";
+import { runSchemaStatements } from "./ddl";
 import { operationsOf } from "./operation";
 import type { ExternalConnection, ExternalPoolOptions } from "./pool-cache";
-import { evictExternalPool, getExternalPool } from "./pool-cache";
+import { evictExternalPool, getExternalPool, withSideConnection } from "./pool-cache";
 import { createPostgresReader } from "./reader";
+import { assertSingleReadStatement, runReadOnlySql } from "./sql-console";
 import { createPostgresWriter } from "./writer";
 
 /** Connections per pool. Small: serverless instances each hold their own pools. */
@@ -53,7 +55,14 @@ export const createExternalSource = (
     },
   );
   return {
+    applySchema: (statements) => runSchemaStatements(operations, statements),
     reader: createPostgresReader(operations),
+    sql: async (text, sqlOptions) => {
+      assertSingleReadStatement(text);
+      return await withSideConnection({ connection, kind: "external", options }, (side) =>
+        runReadOnlySql(side, text, sqlOptions),
+      );
+    },
     writer: createPostgresWriter(operations),
   };
 };

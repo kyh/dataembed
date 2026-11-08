@@ -168,9 +168,26 @@ const readTheWorkspace = async (owner: Agent) => {
   await callOk(owner, "plugins_list_actions");
 };
 
+const sqlResultOf = z.object({
+  columns: z.array(z.object({ name: z.string(), type: z.string() })),
+  rows: z.array(z.array(z.string().nullable())),
+});
+const schemaPreviewOf = z.object({
+  refusal: z.string().nullable(),
+  statements: z.array(z.string()),
+});
+const schemaAppliedOf = z.object({ attributes: z.array(z.object({ label: z.string() }).loose()) });
+
+/** A column the projects' table gets once its source allows schema changes. */
+const PRIORITY_COLUMN = {
+  columns: [{ name: "priority", type: "number" }],
+  target: { kind: "object", object: "projects" },
+};
+
 /**
  * 2.2: the sample the workspace already has, then the scratch database connected (its tables
- * become objects), changed and read.
+ * become objects), changed and read: SQL reads it, and a column is added once its access allows
+ * schema changes (previewed, and refused before).
  */
 const connectDataSource = async (owner: Agent, defaults: Agent) => {
   const sample = dataSourceOf.parse(await callOk(owner, "data_sources_create_sample"));
@@ -190,18 +207,46 @@ const connectDataSource = async (owner: Agent, defaults: Agent) => {
   await callOk(owner, "data_sources_sync", { dataSource: SOURCE });
   await callOk(owner, "data_sources_update", { dataSource: SOURCE, name: SOURCE_RENAMED });
   // The access mode changes with the connection: it takes the password. The projects are
-  // written next, so it ends read-write.
+  // written next, so it ends allowing rows and schema changes.
   await callOk(owner, "data_sources_update_connection", {
     accessMode: "read_only",
     connection,
     dataSource: SOURCE_RENAMED,
     name: SOURCE,
   });
+  const counted = sqlResultOf.parse(
+    await callOk(owner, "sql_query", {
+      dataSource: SOURCE,
+      sql: `select count(*) as accounts from ${SCRATCH_SCHEMA}.accounts`,
+    }),
+  );
+  assert.deepEqual(
+    counted.columns.map((column) => column.name),
+    ["accounts"],
+  );
+  await callFails(
+    owner,
+    "sql_query",
+    { dataSource: SOURCE, sql: `delete from ${SCRATCH_SCHEMA}.accounts` },
+    /Only queries that read run here/u,
+  );
+  const refused = schemaPreviewOf.parse(await callOk(owner, "schema_preview", PRIORITY_COLUMN));
+  assert.match(refused.statements.join("\n"), /ADD COLUMN "priority" numeric/u);
+  assert.match(
+    refused.refusal ?? "",
+    /Rows & schema/u,
+    "a read-only source refuses schema changes",
+  );
   await callOk(owner, "data_sources_update_connection", {
-    accessMode: "read_write",
+    accessMode: "schema_write",
     connection,
     dataSource: SOURCE,
   });
+  const added = schemaAppliedOf.parse(await callOk(owner, "schema_change", PRIORITY_COLUMN));
+  assert.deepEqual(
+    added.attributes.map((attribute) => attribute.label),
+    ["Priority"],
+  );
   await callOk(owner, "data_sources_list");
   const read = dataSourceOf.parse(await callOk(owner, "data_sources_get", { dataSource: SOURCE }));
   assert.equal(
@@ -745,7 +790,7 @@ export const runNegatives = async (leg: McpLeg, everyAgent: readonly Agent[]) =>
   );
   const demoted = await leg.adminKey.agent.toolNames();
   assert.deepEqual(demoted, expectedTools("member", leg.adminKey.scope), "demoted: member tools");
-  assert.equal(demoted.length, 32);
+  assert.equal(demoted.length, 34);
   await rpcOk(
     leg.owner,
     "workspace/updateMemberRole",

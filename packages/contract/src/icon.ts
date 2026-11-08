@@ -72,6 +72,7 @@ export const ICON_NAMES = [
   "sparkles",
   "square-check",
   "square-kanban",
+  "square-terminal",
   "type",
   "wand-sparkles",
 ] as const satisfies readonly LucideIconName[];

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { InfoIcon, Trash2Icon } from "lucide-react";
 import { functionalUpdate } from "@tanstack/react-table";
@@ -22,6 +22,7 @@ import { DataGridRowCount } from "@repo/datagrid/components/data-grid/data-grid-
 import { DataGridRowHeightMenu } from "@repo/datagrid/components/data-grid/data-grid-row-height-menu";
 import { DataGridViewMenu } from "@repo/datagrid/components/data-grid/data-grid-view-menu";
 import { useDataGrid } from "@repo/datagrid/hooks/use-data-grid";
+import { getDisplayColumns } from "@repo/datagrid/lib/data-grid-columns";
 import type { GridColumnLayout } from "@repo/datagrid/lib/view-layout";
 import {
   getGridColumnLayout,
@@ -30,11 +31,14 @@ import {
   getViewColumns,
 } from "@repo/datagrid/lib/view-layout";
 import type { HostViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
+import { ExportMenu } from "@/components/app/export-menu";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { useElementHeight } from "@/hooks/use-element-height";
 
 import { RecordsGridProvider, useReferenceLabels } from "./records-context";
 import type { RecordsGridContextValue } from "./records-context";
 import { RecordsEmptyState } from "./records-empty-state";
+import { useExportRecords } from "./use-export-records";
 import { useRecordList } from "./use-record-list";
 import { useViewFrame } from "./view-frame";
 
@@ -43,26 +47,6 @@ const MAX_PASTE_ROWS = 50;
 /** What the table reads of a view type's props (it takes no options), and its notice. */
 type TableViewProps = Omit<HostViewTypeProps, "onOptionsChange" | "options"> & {
   notice?: ReactNode;
-};
-
-/** Measures an element's height so the grid can fill whatever space the page leaves it. */
-const useElementHeight = () => {
-  const ref = useRef<HTMLDivElement>(null);
-  const [height, setHeight] = useState(480);
-  useEffect(() => {
-    const element = ref.current;
-    if (!element) {
-      return;
-    }
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) {
-        setHeight(Math.max(240, Math.floor(entry.contentRect.height)));
-      }
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  return { height, ref };
 };
 
 /** A grid layout change, folded back into the view's columns. */
@@ -121,6 +105,20 @@ export const TableView = ({
     timeZone: query.timeZone,
   });
   const references = useReferenceLabels(list.referenceLabels);
+  const {
+    cancel: handleCancelExport,
+    progress: exportProgress,
+    start: startExport,
+  } = useExportRecords(
+    {
+      filter: query.filter,
+      object: object.id,
+      search: query.search,
+      sorts: query.sorts,
+      timeZone: query.timeZone,
+    },
+    object.labelPlural,
+  );
 
   const changeSelection = (updater: Updater<RowSelectionState>) => {
     const next = functionalUpdate(updater, rowSelection);
@@ -249,6 +247,20 @@ export const TableView = ({
             other: object.labelPlural.toLowerCase(),
           }}
           className="hidden text-xs sm:block"
+        />
+        <ExportMenu
+          disabled={list.total?.count === 0}
+          progress={exportProgress?.loaded ?? null}
+          onCancel={handleCancelExport}
+          onExport={(format) =>
+            startExport(
+              format,
+              getDisplayColumns(grid.table).flatMap((column) => {
+                const attribute = attributesById.get(column.id);
+                return attribute ? [attribute] : [];
+              }),
+            )
+          }
         />
       </Toolbar>
       {notice ? (

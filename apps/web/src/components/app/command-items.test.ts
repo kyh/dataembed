@@ -39,6 +39,7 @@ const webSearch: PluginActionInfo = {
 
 const sources = (overrides: Partial<CommandSources> = {}): CommandSources => ({
   actions: [webSearch],
+  mayQuery: true,
   mayRunActions: true,
   objects: [companies, deals],
   query: "",
@@ -67,6 +68,7 @@ test("the groups come in order: Records, Go to, Actions", () => {
     "Home",
     "Companies",
     "Deals",
+    "SQL console",
     ...SETTINGS_SECTIONS.map((section) => section.label),
   ]);
   assert.deepEqual(labels(blank, "Actions"), ["Web search"]);
@@ -108,6 +110,14 @@ test("actions appear only when the viewer may run them", () => {
   const groups = buildCommandGroups(sources({ mayRunActions: false }));
   assert.deepEqual(headings(groups), ["Go to"]);
   assert.deepEqual(headings(buildCommandGroups(sources({ actions: [] }))), ["Go to"]);
+});
+
+test("the SQL console shows only when the viewer may query", () => {
+  assert.ok(labels(buildCommandGroups(sources()), "Go to").includes("SQL console"));
+  assert.ok(
+    !labels(buildCommandGroups(sources({ mayQuery: false })), "Go to").includes("SQL console"),
+  );
+  assert.deepEqual(labels(buildCommandGroups(sources({ query: "sql" })), "Go to"), ["SQL console"]);
 });
 
 test("the query narrows every group but Records, by every word it has", () => {
@@ -154,6 +164,7 @@ test("every href carries the workspace's slug", () => {
       `/${SLUG}`,
       `/${SLUG}/objects/companies`,
       `/${SLUG}/objects/deals`,
+      `/${SLUG}/sql`,
       ...SETTINGS_SECTIONS.map((section) => `/${SLUG}/settings/${section.section}`),
     ],
   );

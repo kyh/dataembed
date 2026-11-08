@@ -23,6 +23,7 @@ import { introspectSchemas } from "./introspect";
 import type { Operations } from "./operation";
 import { firstNumber, firstRow, matchIn } from "./operation";
 import type { SqlQuery } from "./sql";
+import { arrayLiteral } from "./sql";
 
 const failedTest = (cause: unknown): TestConnectionResult => ({
   ok: false,
@@ -60,9 +61,9 @@ const OVERPRIVILEGED: ConnectionWarning = {
 
 /** Whether the role may create in every one of `schemas` that exists (none existing: no). */
 const schemaPrivilegeQuery = (schemas: readonly string[]): SqlQuery => ({
-  params: [JSON.stringify(schemas)],
+  params: [arrayLiteral(schemas)],
   text: `SELECT coalesce(bool_and(has_schema_privilege(nspname, 'CREATE')), false)::text AS "can_create"
-FROM pg_catalog.pg_namespace WHERE nspname IN (SELECT jsonb_array_elements_text($1::jsonb))`,
+FROM pg_catalog.pg_namespace WHERE nspname = ANY($1::text::text[])`,
 });
 
 const NO_SCHEMA_PRIVILEGE: ConnectionWarning = {

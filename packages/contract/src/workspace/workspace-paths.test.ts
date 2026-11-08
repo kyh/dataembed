@@ -6,6 +6,7 @@ import {
   objectHref,
   sameOriginPath,
   settingsHref,
+  sqlHref,
   workspaceOfPath,
   workspacePath,
 } from "./workspace-paths";
@@ -44,6 +45,7 @@ describe("workspace paths", () => {
       "/acme-k3x9q0/settings/members",
     );
     assert.equal(objectHref("acme-k3x9q0", "deals"), "/acme-k3x9q0/objects/deals");
+    assert.equal(sqlHref("acme-k3x9q0"), "/acme-k3x9q0/sql");
     assert.equal(settingsHref("acme-k3x9q0", "members"), "/acme-k3x9q0/settings/members");
     assert.equal(
       settingsHref("acme-k3x9q0", "objects/deals"),

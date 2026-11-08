@@ -2,6 +2,8 @@
 
 import { createElement, useId, useMemo, useState } from "react";
 import type { FormEvent } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { useStore } from "@tanstack/react-form";
 import { Button } from "@repo/ui/components/button";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@repo/ui/components/field";
 import { Icon } from "@repo/ui/components/icon";
@@ -14,7 +16,9 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@repo/ui/components/sheet";
+import { toast } from "@repo/ui/components/sonner";
 import { Textarea } from "@repo/ui/components/textarea";
+import { useAppForm } from "@repo/ui/lib/form";
 import { z } from "zod";
 
 import type {
@@ -24,10 +28,19 @@ import type {
 } from "@repo/contract/crm/attribute-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { NewColumn } from "@repo/contract/schema/schema-op-schema";
+import {
+  columnNameSchema,
+  newColumnSchema,
+  toSqlName,
+} from "@repo/contract/schema/schema-op-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { parseObjectSchema } from "@/components/forms/json-schema";
 import { SchemaFields } from "@/components/forms/json-schema-form";
+import type { SchemaChange } from "@/components/schema/sql-preview";
+import { SchemaPreviewPanel, useSchemaPreview } from "@/components/schema/sql-preview";
+import { orpc } from "@/orpc/client";
 import type { ClientFieldType } from "@/plugins/registry";
 import { appRegistry } from "@/plugins/registry";
 
@@ -54,11 +67,12 @@ const patchOf = (config: AttributeConfigInput): AttributeConfigPatch => ({
 const configError = (
   fieldType: ClientFieldType | null,
   config: AttributeConfigInput,
+  creating: boolean,
 ): string | null => {
   if (!fieldType) {
     return null;
   }
-  const own = fieldType.binding.validateConfig?.(config, { creating: false }) ?? null;
+  const own = fieldType.binding.validateConfig?.(config, { creating }) ?? null;
   if (own !== null || !fieldType.declaration.config) {
     return own;
   }
@@ -105,7 +119,8 @@ const TypeConfig = ({
   onChange,
   value,
 }: {
-  attribute: Attribute;
+  /** Null for a field being added. */
+  attribute: Attribute | null;
   attributes: Attribute[];
   disabled: boolean;
   fieldType: ClientFieldType | null;
@@ -129,18 +144,21 @@ const TypeConfig = ({
   ) : null;
 };
 
-/** Field names can't repeat in an object (whatever their case): said before the server does. */
+/**
+ * Field names can't repeat in an object (whatever their case): said before the server does.
+ * `attribute`: the field being renamed, null for one being added.
+ */
 const takenNameError = (
   object: CrmObject,
   attributes: readonly Attribute[],
-  attribute: Attribute,
+  attribute: Attribute | null,
   label: string,
 ): string | null => {
   const taken =
     label.trim() === ""
       ? undefined
       : attributes.find(
-          (other) => other.id !== attribute.id && nameKey(other.label) === nameKey(label),
+          (other) => other.id !== attribute?.id && nameKey(other.label) === nameKey(label),
         );
   return taken ? `${object.labelPlural} already has a field called “${taken.label}”.` : null;
 };
@@ -175,7 +193,8 @@ const FieldSettingsForm = ({ attribute, attributes, object, onDone }: FieldSetti
 
   const takenError = takenNameError(object, attributes, attribute, label);
   const error =
-    (label.trim() === "" ? "Give the field a name." : takenError) ?? configError(fieldType, config);
+    (label.trim() === "" ? "Give the field a name." : takenError) ??
+    configError(fieldType, config, false);
   // The draft's own problem once a save was attempted, else what the server said.
   const footerError =
     (attempted && error !== takenError ? error : null) ?? save.error?.message ?? null;
@@ -298,6 +317,178 @@ export const FieldEditorSheet = ({
           object={object}
           onDone={() => onOpenChange(false)}
         />
+      ) : null}
+    </SheetContent>
+  </Sheet>
+);
+
+/**
+ * A new field as its form drafts it, but its type's settings: those are the type's own form's
+ * (`TypeConfig`), and their JSON type is too deep for the form's field paths.
+ */
+interface NewFieldDraft {
+  label: string;
+  name: string;
+  type: string;
+}
+
+const NEW_FIELD: NewFieldDraft = { label: "", name: "", type: "text" };
+
+/** The parts of a draft's settings a new column is added with (`schema.change`). */
+const newColumnConfig = (config: AttributeConfigInput): NewColumn["config"] => ({
+  currency: config.currency,
+  max: config.max,
+  options: config.options,
+  reference: config.reference,
+});
+
+/** The column a draft adds, once its name, column and settings are complete; else null. */
+const newColumnOf = (
+  draft: NewFieldDraft,
+  config: AttributeConfigInput,
+  problem: string | null,
+) => {
+  const column = {
+    config: newColumnConfig(config),
+    label: draft.label.trim(),
+    name: draft.name,
+    type: draft.type,
+  };
+  return problem === null && newColumnSchema.safeParse(column).success ? column : null;
+};
+
+/**
+ * A new field: a column added to the object's table (`schema.change`), its name, column name
+ * (from the name until edited), type and the type's settings. It runs once the preview of its
+ * statement is in, so the person confirms what the database is asked to do.
+ */
+const AddFieldForm = ({
+  attributes,
+  object,
+  onDone,
+}: Omit<FieldSettingsFormProps, "attribute">) => {
+  const workspace = useWorkspaceSlug();
+  const typeOptions = appRegistry.fieldTypes
+    .filter((fieldType) => fieldType.declaration.offered !== false)
+    .map((fieldType) => ({ label: fieldType.declaration.label, value: fieldType.type }));
+  const apply = useMutation(orpc.schema.change.mutationOptions({ meta: { errorToast: false } }));
+  const [config, setConfig] = useState<AttributeConfigInput>({});
+  const form = useAppForm({
+    defaultValues: NEW_FIELD,
+    onSubmit: ({ value }) => {
+      const column = newColumnOf(value, config, null);
+      if (column === null) {
+        return;
+      }
+      apply.mutate(
+        { columns: [column], target: { kind: "object", object: object.id }, workspace },
+        {
+          onSuccess: () => {
+            toast.success(`${column.label} added to ${object.labelPlural}`);
+            onDone();
+          },
+        },
+      );
+    },
+  });
+  const draft = useStore(form.store, (state) => state.values);
+  const fieldType = appRegistry.fieldType(draft.type);
+  const problem =
+    takenNameError(object, attributes, null, draft.label) ?? configError(fieldType, config, true);
+  const column = newColumnOf(draft, config, problem);
+  const change: SchemaChange | null =
+    column === null ? null : { columns: [column], target: { kind: "object", object: object.id } };
+  const preview = useSchemaPreview(change);
+  const ready =
+    change !== null &&
+    !preview.isError &&
+    !preview.isPlaceholderData &&
+    preview.data?.refusal === null;
+
+  return (
+    <form
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
+    >
+      <SheetHeader>
+        <SheetTitle>New field</SheetTitle>
+        <SheetDescription>
+          A new column in {object.sourceSchema}.{object.sourceTable}.
+        </SheetDescription>
+      </SheetHeader>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+        <FieldGroup className="gap-5">
+          <form.AppField
+            name="label"
+            listeners={{
+              onChange: ({ value }) => {
+                if (form.getFieldMeta("name")?.isDirty !== true) {
+                  form.setFieldValue("name", toSqlName(value), { dontUpdateMeta: true });
+                }
+              },
+            }}
+            validators={{
+              onChange: ({ value }) => takenNameError(object, attributes, null, value) ?? undefined,
+            }}
+          >
+            {(field) => (
+              <field.TextField label="Name" autoFocus maxLength={80} placeholder="Deal stage" />
+            )}
+          </form.AppField>
+          <form.AppField name="name" validators={{ onChange: columnNameSchema }}>
+            {(field) => (
+              <field.TextField
+                label="Column"
+                description="Lowercase letters, digits and _: nobody has to quote it in SQL."
+                maxLength={63}
+                spellCheck={false}
+                autoCapitalize="off"
+                autoComplete="off"
+                className="[&_input]:font-mono"
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="type" listeners={{ onChange: () => setConfig({}) }}>
+            {(field) => <field.SelectField label="Type" options={typeOptions} />}
+          </form.AppField>
+          <TypeConfig
+            attribute={null}
+            attributes={attributes}
+            disabled={apply.isPending}
+            fieldType={fieldType}
+            object={object}
+            value={config}
+            onChange={setConfig}
+          />
+          {change === null ? null : <SchemaPreviewPanel preview={preview} />}
+        </FieldGroup>
+      </div>
+      <SheetFooter className="flex-row items-center justify-end border-t">
+        {apply.error ? <FieldError className="mr-auto">{apply.error.message}</FieldError> : null}
+        <Button type="submit" disabled={!ready} loading={apply.isPending}>
+          Add column
+        </Button>
+      </SheetFooter>
+    </form>
+  );
+};
+
+interface AddFieldSheetProps {
+  attributes: Attribute[];
+  object: CrmObject;
+  onOpenChange: (open: boolean) => void;
+  open: boolean;
+}
+
+/** Adds a field to an object: a new column in its table, previewed before it runs. */
+export const AddFieldSheet = ({ attributes, object, onOpenChange, open }: AddFieldSheetProps) => (
+  <Sheet open={open} onOpenChange={onOpenChange}>
+    <SheetContent className="w-full gap-0 sm:max-w-md">
+      {open ? (
+        <AddFieldForm attributes={attributes} object={object} onDone={() => onOpenChange(false)} />
       ) : null}
     </SheetContent>
   </Sheet>

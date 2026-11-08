@@ -3,7 +3,12 @@ import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import type { RecordSearchResult } from "@repo/contract/record/record-schema";
 import { recordHref } from "@repo/contract/record/record-schema";
 import type { SettingsSectionLink } from "@repo/contract/workspace/workspace-paths";
-import { objectHref, settingsHref, workspacePath } from "@repo/contract/workspace/workspace-paths";
+import {
+  objectHref,
+  settingsHref,
+  sqlHref,
+  workspacePath,
+} from "@repo/contract/workspace/workspace-paths";
 
 /** What picking a command does. */
 export type CommandRun =
@@ -41,6 +46,8 @@ export interface ObjectRecords {
 export interface CommandSources {
   /** The workspace-wide plugin actions (`plugins.listActions` without an object). */
   actions: readonly PluginActionInfo[];
+  /** Whether the viewer may query the data sources (the SQL console). */
+  mayQuery: boolean;
   /** Whether the viewer may run plugin actions. */
   mayRunActions: boolean;
   /** The workspace's objects, in `objects.list` order. */
@@ -64,12 +71,13 @@ const matches = (query: string, texts: readonly string[]) => {
 
 /**
  * The command menu's groups, in order: Records (only for a non-blank query), Go to (home, each
- * object, each settings page) and Actions (only when the viewer may run them). Every group but
- * Records lists only what matches the query (the server already searched the records); empty
- * groups are left out.
+ * object, the SQL console when the viewer may query, each settings page) and Actions (only when
+ * the viewer may run them). Every group but Records lists only what matches the query (the server
+ * already searched the records); empty groups are left out.
  */
 export const buildCommandGroups = ({
   actions,
+  mayQuery,
   mayRunActions,
   objects,
   query,
@@ -101,6 +109,13 @@ export const buildCommandGroups = ({
     label: "Home",
     run: { href: workspacePath(slug), kind: "navigate" },
   };
+  const sqlConsole: CommandMenuItem = {
+    hint: null,
+    icon: "square-terminal",
+    id: "sql",
+    label: "SQL console",
+    run: { href: sqlHref(slug), kind: "navigate" },
+  };
   const goTo: CommandMenuItem[] = [
     ...(shown(home) ? [home] : []),
     ...objects.flatMap((object) => {
@@ -113,6 +128,7 @@ export const buildCommandGroups = ({
       };
       return shown(item, [object.labelSingular, object.slug]) ? [item] : [];
     }),
+    ...(mayQuery && shown(sqlConsole, ["query"]) ? [sqlConsole] : []),
     ...settings.flatMap((section) => {
       const item: CommandMenuItem = {
         hint: "Settings",

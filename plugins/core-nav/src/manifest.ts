@@ -37,6 +37,15 @@ export const manifest = definePluginManifest({
         title: "Objects",
       },
       {
+        default: { order: 25 },
+        description:
+          "A link to the SQL console: read-only queries against the workspace's data sources.",
+        icon: "square-terminal",
+        id: "query",
+        slot: "shell.sidebar",
+        title: "SQL console",
+      },
+      {
         default: { order: 30 },
         description:
           "Links to the workspace's settings pages (the user menu keeps a Settings link when this is hidden).",
@@ -47,7 +56,7 @@ export const manifest = definePluginManifest({
       },
     ],
   },
-  description: "The workspace's sidebar: home, the objects and settings.",
+  description: "The workspace's sidebar: home, the objects, the SQL console and settings.",
   icon: "panel-left",
   id: "core-nav",
   name: "Sidebar",
