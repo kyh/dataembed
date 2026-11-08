@@ -31,6 +31,7 @@ import type { ClientViewType } from "@/plugins/registry";
 import { appRegistry } from "@/plugins/registry";
 
 import { groupCellUpdates, useGridFields } from "./grid-fields";
+import { ImportDialog } from "./import/import-dialog";
 import { buildRecordColumns, LEADING_COLUMN_IDS } from "./record-columns";
 import { TableView } from "./table-view";
 import { useColumnMenu } from "./use-column-menu";
@@ -226,6 +227,7 @@ export const ObjectView = ({
 
   const onEditField = useCallback((attribute: Attribute) => setEditing(attribute), []);
   const [addingField, setAddingField] = useState(false);
+  const [importing, setImporting] = useState(false);
   const mayAddField = useMayCall(["schema", "change"]);
   const onAddField = useMemo(
     () => (mayAddField ? () => setAddingField(true) : null),
@@ -319,6 +321,7 @@ export const ObjectView = ({
       header: {
         object,
         objectActions: actions.filter((action) => action.target === "object"),
+        onImport: object.canInsert && object.primaryKey !== null ? () => setImporting(true) : null,
         onRunAction: (action) => runAction(action, { object: object.id }),
         switcher: (
           <ViewSwitcher
@@ -390,6 +393,12 @@ export const ObjectView = ({
       <AddFieldSheet
         open={addingField}
         onOpenChange={setAddingField}
+        attributes={schema.attributes}
+        object={object}
+      />
+      <ImportDialog
+        open={importing}
+        onOpenChange={setImporting}
         attributes={schema.attributes}
         object={object}
       />

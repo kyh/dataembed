@@ -91,10 +91,13 @@ export const schemaTargetSchema = z.discriminatedUnion("kind", [
 ]);
 export type SchemaTarget = z.infer<typeof schemaTargetSchema>;
 
+/** Columns one change adds at most. */
+export const MAX_NEW_COLUMNS = 50;
+
 export const schemaChangeInput = z.object({
   columns: z
     .array(newColumnSchema)
-    .max(50)
+    .max(MAX_NEW_COLUMNS)
     .default([])
     .describe(
       "Nullable columns: at least one for an object; a new table has id and created_at too",
