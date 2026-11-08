@@ -31,18 +31,22 @@ const MAX_ERROR_MESSAGE = 2000;
 export interface FrameBridgeOptions {
   /** The procedures the panel declares it calls (its body's `calls`). */
   calls: readonly string[];
-  /** Asks the viewer before a write that may overwrite what's stored: true once they agree. */
-  confirm: (call: string) => Promise<boolean>;
   /**
-   * Whether the viewer has used the panel yet. Until then the frame may not take them elsewhere:
-   * a page that moves on its own, as it opens, is the frame's doing, not theirs.
+   * Asks the viewer before a write that may overwrite what's stored: true once they agree, false
+   * once they don't or the question goes away (`signal` aborts when the bridge closes).
    */
-  interacted: () => boolean;
+  confirm: (call: string, input: JsonObject, signal: AbortSignal) => Promise<boolean>;
   navigate: (to: FrameNavigateTarget) => void;
   openRecord: (object: string, recordId: string) => void;
   queryClient: QueryClient;
   resize: (height: number) => void;
   toast: (message: string, tone: FrameToastTone) => void;
+  /**
+   * Whether the viewer is using the panel this moment: they just clicked or typed in it. Only then
+   * may the frame write or take them elsewhere, so a frame that acts on its own as it opens, as
+   * each viewer, does nothing.
+   */
+  viewerActing: () => boolean;
   /** The workspace every call acts in: the viewer's, whatever the frame's input names. */
   workspace: string;
 }
@@ -76,8 +80,8 @@ const CONSENT_REFUSALS = {
 /** What the frame's call answers: the procedure's output, or why it was refused. */
 const answerOf = async (
   { id, input, path: name }: CallMessage,
-  { calls, queryClient, workspace }: FrameBridgeOptions,
-  askFirst: (call: string) => Promise<Consent>,
+  { calls, queryClient, viewerActing, workspace }: FrameBridgeOptions,
+  askFirst: (call: string, input: JsonObject) => Promise<Consent>,
 ): Promise<HostMessage> => {
   const verdict = frameCallAllowed(name, calls, accessAt);
   if (!verdict.allowed) {
@@ -87,7 +91,10 @@ const answerOf = async (
   if (!fields.success) {
     return refused(id, "BAD_REQUEST", "A call's input is an object");
   }
-  const consent = verdict.destructive ? await askFirst(name) : "yes";
+  if (verdict.kind === "write" && !viewerActing()) {
+    return refused(id, "FORBIDDEN", "A panel writes only while the viewer is using it");
+  }
+  const consent = verdict.destructive ? await askFirst(name, fields.data) : "yes";
   if (consent !== "yes") {
     const { code, message } = CONSENT_REFUSALS[consent];
     return refused(id, code, message);
@@ -126,23 +133,24 @@ const readKeysOf = (calls: readonly string[], workspace: string) =>
  * closed. A message that doesn't parse is dropped: the frame's own bootstrap never sends one.
  */
 export const openFrameBridge = (port: MessagePort, options: FrameBridgeOptions): FrameBridge => {
-  let open = true;
+  const closed = new AbortController();
   let inFlight = 0;
   let invalidating = false;
   let asking = false;
   const post = (message: HostMessage) => {
-    if (open) {
+    if (!closed.signal.aborted) {
       port.postMessage(message);
     }
   };
   // One question at a time: a frame can't stack dialogs over the page.
-  const askFirst = async (name: string): Promise<Consent> => {
+  const askFirst = async (name: string, input: JsonObject): Promise<Consent> => {
     if (asking) {
       return "busy";
     }
     asking = true;
     try {
-      return (await options.confirm(name)) ? "yes" : "no";
+      const agreed = await options.confirm(name, input, closed.signal);
+      return agreed && !closed.signal.aborted ? "yes" : "no";
     } finally {
       asking = false;
     }
@@ -175,13 +183,13 @@ export const openFrameBridge = (port: MessagePort, options: FrameBridgeOptions):
         return;
       }
       case "navigate": {
-        if (options.interacted()) {
+        if (options.viewerActing()) {
           options.navigate(message.to);
         }
         return;
       }
       case "openRecord": {
-        if (options.interacted()) {
+        if (options.viewerActing()) {
           options.openRecord(message.object, message.recordId);
         }
         return;
@@ -216,7 +224,7 @@ export const openFrameBridge = (port: MessagePort, options: FrameBridgeOptions):
   port.start();
   return {
     close: () => {
-      open = false;
+      closed.abort();
       unsubscribe();
       port.removeEventListener("message", receive);
       port.close();

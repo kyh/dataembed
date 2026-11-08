@@ -12,6 +12,7 @@ import { FRAME_CONNECT, frameDocument } from "@repo/contract/plugin/frame-bridge
 import type { SpecContext } from "@repo/contract/plugin/ui-spec";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
+import { alertDialog } from "@repo/ui/components/alert-dialog";
 
 import type { FrameWindow } from "./frame-bridge-host";
 import { FramePanel, themeTokensOf } from "./frame-panel";
@@ -21,14 +22,60 @@ const BODY: FrameBody = { calls: [], html: "<p>Hi</p>", kind: "frame" };
 const COMPANY: SpecContext = { object: "companies", recordId: "7" };
 const PERSON: SpecContext = { object: "people", recordId: "9" };
 
-const mountPanel = async (t: TestContext, context: SpecContext | null) => {
+/** The bridge's answer to a write the viewer didn't allow. */
+const declined = (id: number) => ({
+  error: { code: "FORBIDDEN", message: "The viewer declined" },
+  id,
+  ok: false,
+  type: "result",
+});
+
+/** What the page knows of the viewer: the element focused, and whether they just clicked or typed. */
+interface ViewerOnPage {
+  focused: Element | null;
+  isActive: boolean;
+}
+
+/**
+ * The page's `ViewerOnPage`, as the test sets it. In a browser a click in the frame does both, for
+ * a few seconds; a mounted iframe here is detached, so it can't take focus itself.
+ */
+const viewerOnPage = (t: TestContext) => {
+  const page: ViewerOnPage = { focused: null, isActive: false };
+  Object.defineProperty(navigator, "userActivation", {
+    configurable: true,
+    value: {
+      get hasBeenActive() {
+        return page.isActive;
+      },
+      get isActive() {
+        return page.isActive;
+      },
+    },
+  });
+  Object.defineProperty(document, "activeElement", {
+    configurable: true,
+    get: () => page.focused ?? document.body,
+  });
+  t.after(() => {
+    Reflect.deleteProperty(navigator, "userActivation");
+    Reflect.deleteProperty(document, "activeElement");
+  });
+  return page;
+};
+
+const mountPanel = async (t: TestContext, context: SpecContext | null, body: FrameBody = BODY) => {
   const navigated: string[] = [];
   const queryClient = new QueryClient();
   const host = fakeHost({ navigate: (href) => navigated.push(href), slug: WORKSPACE });
-  const panel = (next: SpecContext | null, body: FrameBody = BODY): ReactNode => (
+  const panel = (
+    next: SpecContext | null,
+    nextBody: FrameBody = body,
+    title = "Pipeline",
+  ): ReactNode => (
     <QueryClientProvider client={queryClient}>
       <PluginHostContext value={host}>
-        <FramePanel body={body} context={next} title="Pipeline" />
+        <FramePanel body={nextBody} context={next} title={title} />
       </PluginHostContext>
     </QueryClientProvider>
   );
@@ -47,7 +94,8 @@ const mountPanel = async (t: TestContext, context: SpecContext | null) => {
     iframe: iframeNow(),
     iframeNow,
     navigated,
-    rerender: (next: SpecContext | null, body?: FrameBody) => page.render(panel(next, body)),
+    rerender: (next: SpecContext | null, nextBody?: FrameBody, title?: string) =>
+      page.render(panel(next, nextBody, title)),
   };
 };
 
@@ -89,6 +137,7 @@ describe("a frame panel", () => {
   });
 
   test("connects on load, with the context, and keeps the frame on the panel's page", async (t) => {
+    const viewer = viewerOnPage(t);
     const { iframe, navigated, rerender } = await mountPanel(t, COMPANY);
     const { inbox, port } = await connect(iframe);
     t.after(() => port.close());
@@ -100,7 +149,8 @@ describe("a frame panel", () => {
     await settledUntil(() => iframe.style.height === "322px");
     assert.deepEqual(navigated, [], "not before the viewer has used the panel");
 
-    await settled(() => iframe.dispatchEvent(new Event("focus")));
+    viewer.focused = iframe;
+    viewer.isActive = true;
     port.postMessage({ to: { object: "deals", view: "Pipeline" }, type: "navigate" });
     port.postMessage({ object: "people", recordId: "7", type: "openRecord" });
     await settledUntil(() => navigated.length === 2);
@@ -117,6 +167,106 @@ describe("a frame panel", () => {
     await rerender(COMPANY);
     await settledUntil(() => inbox.length > 0);
     assert.deepEqual(inbox.splice(0), [contextMessage(COMPANY)], "an equal context isn't news");
+  });
+
+  test("takes the viewer elsewhere only while they use the panel, not when it focuses itself", async (t) => {
+    const viewer = viewerOnPage(t);
+    const { iframe, navigated } = await mountPanel(t, COMPANY);
+    const { inbox, port } = await connect(iframe);
+    t.after(() => port.close());
+    await settledUntil(() => inbox.length > 0);
+    inbox.splice(0);
+    // The host handles the frame's messages in order: once the call after it is answered, the
+    // navigate has been acted on, or not.
+    const goToDeals = async () => {
+      port.postMessage({ to: { object: "deals" }, type: "navigate" });
+      port.postMessage({ id: 0, path: "records.list", type: "call" });
+      await settledUntil(() => inbox.length > 0);
+      inbox.splice(0);
+    };
+
+    viewer.focused = iframe;
+    await goToDeals();
+    assert.deepEqual(navigated, [], "a frame focusing itself isn't the viewer using it");
+
+    viewer.isActive = true;
+    viewer.focused = null;
+    await goToDeals();
+    assert.deepEqual(navigated, [], "the viewer is using another part of the page");
+
+    viewer.focused = iframe;
+    await goToDeals();
+    assert.deepEqual(navigated, [`/${WORKSPACE}/objects/deals`]);
+  });
+
+  test("keeps the bridge when only the title changes", async (t) => {
+    const { iframe, iframeNow, rerender } = await mountPanel(t, COMPANY);
+    const { inbox, port } = await connect(iframe);
+    t.after(() => port.close());
+    await settledUntil(() => inbox.length > 0);
+    inbox.splice(0);
+
+    await rerender(COMPANY, BODY, "Pipeline renamed");
+    assert.equal(iframeNow(), iframe);
+    assert.equal(iframe.getAttribute("title"), "Pipeline renamed");
+    port.postMessage({ id: 1, path: "records.list", type: "call" });
+    await settledUntil(() => inbox.length > 0);
+    assert.deepEqual(inbox.splice(0), [
+      {
+        error: {
+          code: "FORBIDDEN",
+          message: "records.list isn't among the calls this panel declares",
+        },
+        id: 1,
+        ok: false,
+        type: "result",
+      },
+    ]);
+  });
+
+  test("asks before a write that may overwrite, and hears no once its question is gone", async (t) => {
+    const viewer = viewerOnPage(t);
+    t.mock.method(globalThis, "fetch", () => assert.fail("a declined write calls nothing"));
+    const asked: string[] = [];
+    const { open } = alertDialog;
+    t.mock.method(alertDialog, "open", (...args: Parameters<typeof alertDialog.open>) => {
+      const [title, { description }] = args;
+      asked.push(`${String(title)} ${String(description)}`);
+      open(...args);
+    });
+    const { iframe } = await mountPanel(t, COMPANY, { ...BODY, calls: ["records.update"] });
+    const { inbox, port } = await connect(iframe);
+    t.after(() => {
+      port.close();
+      alertDialog.close();
+    });
+    await settledUntil(() => inbox.length > 0);
+    inbox.splice(0);
+    viewer.focused = iframe;
+    viewer.isActive = true;
+    const update = async (id: number) => {
+      const before = asked.length;
+      port.postMessage({
+        id,
+        input: { object: "companies", recordId: "7", values: { tier: "key" } },
+        path: "records.update",
+        type: "call",
+      });
+      await settledUntil(() => asked.length > before);
+    };
+
+    await update(1);
+    assert.deepEqual(asked, [
+      "Let Pipeline make this change? Update a record: companies · 7. It may overwrite what's stored; undo it from the activity log.",
+    ]);
+    await settled(() => alertDialog.open("Something else?", {}));
+    await settledUntil(() => inbox.length > 0);
+    assert.deepEqual(inbox.splice(0), [declined(1)], "another dialog took its place");
+
+    await update(2);
+    await settled(() => alertDialog.close());
+    await settledUntil(() => inbox.length > 0);
+    assert.deepEqual(inbox.splice(0), [declined(2)], "asked again, not left waiting");
   });
 
   test("keeps the bridge across a render of equal calls, and loads new calls afresh", async (t) => {

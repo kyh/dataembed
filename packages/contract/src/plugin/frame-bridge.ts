@@ -7,8 +7,9 @@
  *
  * The frame's HTML is trusted code, not contained data: no sandbox flag or CSP directive stops a
  * document navigating itself, so whatever its calls answer can leave in a URL. The host narrows
- * what it answers (`frameCallProblem`), asks the viewer before a destructive write, and tears a
- * frame down once it navigates. Client-safe and pure.
+ * what it answers (`frameCallProblem`), runs a write only while the viewer uses the panel and asks
+ * them first before a destructive one, and tears a frame down once it navigates. Client-safe and
+ * pure.
  */
 import { z } from "zod";
 
@@ -41,7 +42,7 @@ export const frameBodySchema = z.strictObject({
     .max(MAX_FRAME_CALLS)
     .refine((calls) => new Set(calls).size === calls.length, "Each procedure is declared once")
     .describe(
-      "Every procedure the frame calls (records.list): an agent tool that can be undone, needs at most the write scope and stays in the workspace",
+      "Every procedure the frame calls (records.list): an agent tool that isn't irreversible, needs at most the write scope and stays in the workspace. Its writes run only while the viewer uses the panel",
     ),
   html: z
     .string()

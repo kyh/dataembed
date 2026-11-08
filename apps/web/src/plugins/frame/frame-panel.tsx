@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
+import { agentToolNamed, callTitle, toolNameOf } from "@repo/contract/agent-catalog";
+import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { FrameBody, FrameNavigateTarget } from "@repo/contract/plugin/frame-bridge";
-import { FRAME_SANDBOX, frameDocument } from "@repo/contract/plugin/frame-bridge";
+import { FRAME_SANDBOX, frameDocument, procedurePathOf } from "@repo/contract/plugin/frame-bridge";
 import type { SpecContext } from "@repo/contract/plugin/ui-spec";
 import { recordHref } from "@repo/contract/record/record-schema";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
@@ -64,14 +66,39 @@ const hrefOf = (workspace: string, to: FrameNavigateTarget): `/${string}` => {
 
 const clampHeight = (height: number) => Math.min(Math.ceil(height), MAX_HEIGHT);
 
-/** Asks the viewer whether the panel `title` may make a write that may overwrite what's stored. */
-const confirmWrite = (title: string, call: string) => {
+/** A call as the viewer reads it: "Update a record: deals · 7". */
+const callShown = (call: string, input: JsonObject) => {
+  const tool = agentToolNamed(toolNameOf(procedurePathOf(call)));
+  return tool === undefined ? call : callTitle(tool, input);
+};
+
+/**
+ * Asks the viewer whether the panel `title` may make a write that may overwrite what's stored:
+ * false once they decline, another dialog takes this one's place, or `signal` aborts.
+ */
+const confirmWrite = (title: string, call: string, input: JsonObject, signal: AbortSignal) => {
   const answer = Promise.withResolvers<boolean>();
+  if (signal.aborted) {
+    answer.resolve(false);
+    return answer.promise;
+  }
+  // `onClose` runs as soon as this dialog isn't the one shown, so until then closing is ours.
+  let shown = true;
+  const dismiss = () => {
+    if (shown) {
+      alertDialog.close();
+    }
+  };
   alertDialog.open(`Let ${title} make this change?`, {
     action: { label: "Allow", onClick: () => answer.resolve(true), variant: "destructive" },
-    cancel: { onClick: () => answer.resolve(false) },
-    description: `It asks to run ${call}, which may overwrite what's stored. Undo it from the activity log.`,
+    description: `${callShown(call, input)}. It may overwrite what's stored; undo it from the activity log.`,
+    onClose: () => {
+      shown = false;
+      signal.removeEventListener("abort", dismiss);
+      answer.resolve(false);
+    },
   });
+  signal.addEventListener("abort", dismiss, { once: true });
   return answer.promise;
 };
 
@@ -90,9 +117,11 @@ const FrameDocument = ({
   const queryClient = useQueryClient();
   const [height, setHeight] = useState(INITIAL_HEIGHT);
   const [stopped, setStopped] = useState(false);
-  // As of loading: a later render's equal list mustn't reopen the bridge, since the loaded
-  // document never connects again. A different list remounts this (FramePanel's key).
+  // Read through refs, so attaching depends only on what lasts as long as the document: running it
+  // again closes the bridge, and the loaded document never connects again. What does change it,
+  // its calls or workspace, remounts this (FramePanel's key).
   const declared = useRef(calls);
+  const latestTitle = useRef(title);
   const connection = useRef<FrameConnection | null>(null);
   const latestContext = useRef(context);
   const object = context?.object;
@@ -100,50 +129,44 @@ const FrameDocument = ({
 
   const attach = useCallback(
     (iframe: HTMLIFrameElement) => {
-      // Focus moves into the iframe when the viewer clicks or tabs into it; the page only sees
-      // the element focused, or its own window blurred with the iframe active.
-      let interacted = false;
-      const onFocus = () => {
-        interacted = true;
-      };
-      const onBlur = () => {
-        if (document.activeElement === iframe) {
-          interacted = true;
-        }
-      };
       const current = frameConnection(
         {
           calls: declared.current,
-          confirm: (call) => confirmWrite(title, call),
-          interacted: () => interacted,
+          confirm: (call, input, signal) => confirmWrite(latestTitle.current, call, input, signal),
           navigate: (to) => host.navigate(hrefOf(host.slug, to)),
           openRecord: (target, id) => host.navigate(recordHref(host.slug, target, id)),
           queryClient,
           resize: (next) => setHeight(clampHeight(next)),
           toast: (message, tone) => toast[tone](message),
+          // A click or key press in the frame activates the page too; focus alone doesn't, and a
+          // frame can focus itself.
+          viewerActing: () =>
+            navigator.userActivation.isActive && document.activeElement === iframe,
           workspace: host.slug,
         },
         () => contextMessageOf(latestContext.current),
         () => {
-          console.warn(`[plugins] ${title}'s frame loaded another page, so it was stopped`);
+          console.warn(
+            `[plugins] ${latestTitle.current}'s frame loaded another page, so it was stopped`,
+          );
           setStopped(true);
         },
       );
       connection.current = current;
       const onLoad = () => current.loaded(iframe.contentWindow);
       iframe.addEventListener("load", onLoad);
-      iframe.addEventListener("focus", onFocus);
-      window.addEventListener("blur", onBlur);
       return () => {
         iframe.removeEventListener("load", onLoad);
-        iframe.removeEventListener("focus", onFocus);
-        window.removeEventListener("blur", onBlur);
         current.close();
         connection.current = null;
       };
     },
-    [host, queryClient, title],
+    [host, queryClient],
   );
+
+  useEffect(() => {
+    latestTitle.current = title;
+  }, [title]);
 
   useEffect(() => {
     const now = object === undefined || recordId === undefined ? null : { object, recordId };
@@ -181,8 +204,8 @@ const FrameDocument = ({
  * A workspace plugin's frame panel: its HTML in a sandboxed iframe, reaching the app only through
  * the bridge, whose calls run as the viewer. The sandbox keeps the app's cookies, storage and DOM
  * from it and its policy refuses fetches, but it can navigate itself, taking along whatever its
- * calls answered: its HTML is trusted code. So a write that may overwrite data asks the viewer
- * first, the frame takes them elsewhere only once they've used it, and a frame that loads another
+ * calls answered: its HTML is trusted code. So it writes and takes the viewer elsewhere only while
+ * they're using it, a write that may overwrite data asks them first, and a frame that loads another
  * page is stopped. `context` is the record page it shows on (null on any other page).
  */
 export const FramePanel = ({
@@ -194,8 +217,10 @@ export const FramePanel = ({
   context: SpecContext | null;
   title: string;
 }) => {
-  // The document and the calls it may make go together: a change to either loads it anew.
-  const frameKey = JSON.stringify([body.html, body.calls]);
+  // The document, the calls it may make and the workspace they run in go together: a change to
+  // any loads it anew.
+  const { slug } = useHost();
+  const frameKey = JSON.stringify([slug, body.html, body.calls]);
   return (
     <FrameDocument
       key={frameKey}

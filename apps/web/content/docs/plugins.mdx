@@ -44,9 +44,9 @@ A plugin that can't work as written is refused when it's saved, with what to cha
 
 A frame runs as whoever views it, so the app holds it to less than a person:
 
-- It may make only the calls it declares, and only ones that can be undone, need no more than a write key, and stay in the workspace: never one for owners and admins, one that reaches outside it (testing a connection, running a plugin action) or one that changes plugins.
-- A write that may overwrite what's stored asks the viewer first.
-- It takes the viewer to another page only once they've used it.
+- It may make only the calls it declares, and only ones that wait for no approval, need no more than a write key, and stay in the workspace: never one for owners and admins, one that reaches outside it (testing a connection, running a plugin action) or one that changes plugins, which includes undoing from the activity log.
+- It writes, and takes the viewer to another page, only while they're using it: a click or key press in it just now. A frame that acts on its own as it opens does nothing.
+- A write that may overwrite what's stored asks the viewer first, naming what it changes.
 - A frame that loads another page in its place is stopped, and its section says so.
 
 Within those limits a frame's code is trusted: it sees what its calls answer for the viewer, and by loading another page it could carry some of that away before the app stops it. Save a plugin with frames for everyone only when you trust what it does.
