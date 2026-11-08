@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "agent:smoke": "pnpm -F @repo/web agent:smoke",
     "agents:plan": "ant apply --dry-run -v agents/dataembed/agent.md agents/dataembed/environment.yaml",
     "agents:apply": "ant apply agents/dataembed/agent.md agents/dataembed/environment.yaml",
     "build": "turbo run build",
