@@ -94,9 +94,8 @@ export const dataSourceSchema = z.object({
   name: z.string(),
   objectCount: z.number(),
   /**
-   * The workspace's sample database (a schema of dataembed's sample server, rebuilt daily, its
-   * connection managed by dataembed): when it was last rebuilt. Null for a database people
-   * connected.
+   * The workspace's sample database (a schema of dataembed's sample server, its connection
+   * managed by dataembed): when it was built. Null for a database people connected.
    */
   sample: z.object({ resetAt: z.string() }).nullable(),
   schemas: z.array(z.string()),
@@ -108,7 +107,7 @@ export type DataSource = z.infer<typeof dataSourceSchema>;
 
 /**
  * What reading a source's tables again changed: `tables` that became objects, columns `added` as
- * attributes of objects it had, and columns flagged `missing` (gone from their table).
+ * attributes of objects it had, and columns flagged `missing` (gone from their table, or with it).
  */
 export const dataSourceSyncSchema = z.object({
   added: z.number(),

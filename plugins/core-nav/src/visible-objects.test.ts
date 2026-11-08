@@ -4,7 +4,8 @@ import { describe, test } from "node:test";
 import { objectsOptions } from "./manifest";
 import { visibleObjects, withObjectShown } from "./visible-objects";
 
-const OBJECTS = [{ slug: "companies" }, { slug: "people" }, { slug: "deals" }];
+const listed = (slug: string) => ({ isHidden: false, missing: false, slug });
+const OBJECTS = [listed("companies"), listed("people"), listed("deals")];
 
 const slugs = (objects: readonly { slug: string }[]) => objects.map((object) => object.slug);
 
@@ -24,6 +25,15 @@ describe("sidebar objects", () => {
       "companies",
       "people",
     ]);
+  });
+
+  test("never lists a table an admin hid, or one gone from its database", () => {
+    const objects = [
+      listed("companies"),
+      { ...listed("payroll"), isHidden: true },
+      { ...listed("legacy"), missing: true },
+    ];
+    assert.deepEqual(slugs(visibleObjects(objects, [])), ["companies"]);
   });
 
   test("showing or leaving out one object keeps the others' choices", () => {

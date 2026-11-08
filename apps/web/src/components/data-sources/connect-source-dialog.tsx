@@ -12,6 +12,8 @@ import { ContributionBoundary, UnknownContribution } from "@/plugins/contributio
 import { appRegistry } from "@/plugins/registry";
 
 interface ConnectSourceDialogProps {
+  /** Where a new source goes once connected; by default, its page in settings. */
+  onConnected?: (dataSource: DataSource) => void;
   onOpenChange: (open: boolean) => void;
   open: boolean;
   /** The stored source to edit; omit to connect a new one. */
@@ -21,9 +23,14 @@ interface ConnectSourceDialogProps {
 /**
  * Connects a Postgres database, or edits a stored one. The dialog is the app's; its body
  * (description, fields, footer) is the `ConnectionForm` a plugin binds. A new source opens its
- * page once saved.
+ * page once saved, unless the caller takes it elsewhere (`onConnected`).
  */
-export const ConnectSourceDialog = ({ onOpenChange, open, source }: ConnectSourceDialogProps) => {
+export const ConnectSourceDialog = ({
+  onConnected,
+  onOpenChange,
+  open,
+  source,
+}: ConnectSourceDialogProps) => {
   const router = useRouter();
   const workspace = useWorkspaceSlug();
   const form = appRegistry.connectionForm;
@@ -33,7 +40,11 @@ export const ConnectSourceDialog = ({ onOpenChange, open, source }: ConnectSourc
     onOpenChange(false);
     if (created) {
       toast.success(`${dataSource.name} connected`);
-      router.push(settingsHref(workspace, `data-sources/${encodeURIComponent(dataSource.id)}`));
+      if (onConnected) {
+        onConnected(dataSource);
+      } else {
+        router.push(settingsHref(workspace, `data-sources/${encodeURIComponent(dataSource.id)}`));
+      }
     } else {
       toast.success("Connection saved");
     }

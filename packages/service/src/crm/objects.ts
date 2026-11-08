@@ -1,6 +1,7 @@
 /**
  * Object metadata: list, read (with attributes and views), update and reorder. An object is a
  * table of a data source: syncing the source makes it, and disconnecting the source removes it.
+ * Listing them syncs, after the response, the sources whose tables were read long ago.
  */
 import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import type {
@@ -34,9 +35,29 @@ import {
   sameColumns,
 } from "./metadata";
 import { openSource } from "./sources";
+import { STALE_SYNC_MS, syncInBackground } from "./table-sync";
 import { loadViewRows, toViews } from "./views";
 
-/** Every object of the workspace, in its order (`reorderObjects`), with how many fields it shows. */
+/**
+ * Syncs, after the response, each source whose tables were last read over `STALE_SYNC_MS` ago (or
+ * never): so tables made or dropped in the database show up without anyone syncing.
+ */
+const syncStaleSources = (
+  sources: readonly Pick<DataSourceRow, "id" | "introspectedAt" | "organizationId">[],
+) => {
+  const readBefore = new Date(Date.now() - STALE_SYNC_MS);
+  for (const source of sources) {
+    if (source.introspectedAt === null || source.introspectedAt < readBefore) {
+      syncInBackground(source, readBefore);
+    }
+  }
+};
+
+/**
+ * Every object of the workspace, in its order (`reorderObjects`), with how many fields it shows;
+ * hidden and missing ones too, flagged. Stale sources are synced after the response
+ * (`syncStaleSources`).
+ */
 export const listObjects = async (workspace: WorkspaceContext) => {
   const [rows, sources, fieldCounts] = await Promise.all([
     db
@@ -45,7 +66,12 @@ export const listObjects = async (workspace: WorkspaceContext) => {
       .where(eq(crmObject.organizationId, workspace.organizationId))
       .orderBy(asc(crmObject.position), asc(crmObject.createdAt)),
     db
-      .select({ accessMode: dataSource.accessMode, id: dataSource.id })
+      .select({
+        accessMode: dataSource.accessMode,
+        id: dataSource.id,
+        introspectedAt: dataSource.introspectedAt,
+        organizationId: dataSource.organizationId,
+      })
       .from(dataSource)
       .where(eq(dataSource.organizationId, workspace.organizationId)),
     db
@@ -56,6 +82,7 @@ export const listObjects = async (workspace: WorkspaceContext) => {
       )
       .groupBy(attribute.objectId),
   ]);
+  syncStaleSources(sources);
   const accessModes = new Map(sources.map((source) => [source.id, source]));
   const visibleFields = new Map(fieldCounts.map((row) => [row.objectId, row.count]));
   return {
@@ -185,7 +212,15 @@ const clearRecordActivity = (tx: DbTransaction, object: ObjectRow) =>
       and(eq(activity.organizationId, object.organizationId), eq(activity.objectId, object.id)),
     );
 
+/**
+ * Changes an object's labels, icon, description, record-name attribute, key (`designatedKey`) or
+ * whether it's hidden. Hiding is for owners and admins: it changes what everyone's sidebar lists
+ * (and only that: a hidden table is read and written as before).
+ */
 export const updateObject = async (workspace: WorkspaceContext, input: UpdateObjectInput) => {
+  if (input.isHidden !== undefined) {
+    assertAdmin(workspace, "hide or show a table");
+  }
   const schema = await loadObjectSchema(db, workspace.organizationId, input.object);
   const { attributes, dataSource: source, object } = schema;
   const labelAttribute =
@@ -221,6 +256,7 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
       .set({
         description: input.description === undefined ? object.description : input.description,
         icon: input.icon ?? object.icon,
+        isHidden: input.isHidden ?? object.isHidden,
         labelAttributeId:
           labelAttribute === undefined ? object.labelAttributeId : (labelAttribute?.id ?? null),
         labelPlural,

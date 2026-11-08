@@ -1,7 +1,7 @@
 /**
  * The Sales sample's body: Companies, People and Deals as ordinary Postgres tables, with a
- * Pipeline board grouped by stage. Ids are fixed, so a record keeps its id across the daily
- * rebuild, and they sort Acme, Globex and Initech (with their people and deals) first. Server
+ * Pipeline board grouped by stage. Ids are fixed, so every build has the same records, and they
+ * sort Acme, Globex and Initech (with their people and deals) first. Server
  * only: the manifest declares the sample, this binds what builds it.
  */
 import type { SelectOption, SelectOptionColor } from "@repo/contract/crm/attribute-schema";

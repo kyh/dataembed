@@ -5,7 +5,7 @@
  */
 import type { ContractPath } from "@repo/contract";
 import type { IconName } from "@repo/contract/icon";
-import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { objectHref, settingsHref, workspacePath } from "@repo/contract/workspace/workspace-paths";
 
 /** Who gets the setup steps: those who may call this (connect a database, the first step). */
 export const SETUP_PROCEDURE = ["dataSources", "create"] as const satisfies ContractPath;
@@ -19,9 +19,10 @@ export interface Step {
   title: string;
 }
 
-/** What the setup steps read to say they're done; undefined while it isn't known. */
+/** What the setup steps read to say they're done; false while it isn't known. */
 export interface SetupFacts {
-  dataSourceCount: number;
+  /** A database people connected (not the sample) is a source of the workspace. */
+  ownDatabase: boolean;
   /** A plugin that isn't built in is on. */
   pluginsOn: boolean;
 }
@@ -30,8 +31,8 @@ export interface SetupFacts {
 export const setupSteps = (slug: string, facts: SetupFacts): Step[] => [
   {
     description: "Work on records that live in your own Postgres, right where they are.",
-    done: facts.dataSourceCount > 0,
-    href: settingsHref(slug, "data-sources"),
+    done: facts.ownDatabase,
+    href: workspacePath(slug, "/connect"),
     icon: "database",
     title: "Connect your database",
   },

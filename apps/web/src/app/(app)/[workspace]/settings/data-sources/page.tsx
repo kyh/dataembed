@@ -17,6 +17,8 @@ const Gated = async ({
   const { workspace } = await params;
   await requireMember(workspace, settingsHref(workspace, "data-sources"));
   prefetch(orpc.dataSources.list.queryOptions({ input: { workspace } }));
+  // With no source the page offers the sample, opened at its first object once it exists.
+  prefetch(orpc.objects.list.queryOptions({ input: { workspace } }));
   // Settled before rendering: the admin-only controls render from it (useMayCall).
   await prefetchSettled(orpc.workspace.get.queryOptions({ input: { workspace } }));
   return (

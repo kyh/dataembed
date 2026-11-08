@@ -16,6 +16,7 @@ import { SettingsSection } from "@/components/settings/settings-nav";
 import { orpc } from "@/orpc/client";
 import { appRegistry } from "@/plugins/registry";
 
+import { ConnectChoice } from "./connect-choice";
 import { ConnectSourceDialog } from "./connect-source-dialog";
 import { AccessPill, SourcePill, StatusPill } from "./data-source-badges";
 
@@ -35,7 +36,9 @@ const SourceSummary = ({ source }: { source: DataSource }) => {
 
 /**
  * Every data source of the workspace: the databases people connected and the sample, with a
- * button to connect one. The page prefetches the list; its Suspense fallback is the skeleton.
+ * button to connect one; with none (a new workspace, or the last one disconnected), the choice
+ * between connecting a database and using the sample. The page prefetches the list and the
+ * objects; its Suspense fallback is the skeleton.
  */
 export const DataSourceList = () => {
   const workspace = useWorkspaceSlug();
@@ -43,13 +46,14 @@ export const DataSourceList = () => {
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
   const mayConnect = useMayCall(["dataSources", "create"]);
   const form = appRegistry.connectionForm;
+  const empty = sources.data.dataSources.length === 0;
 
   return (
     <SettingsSection
       title="Data sources"
       description="Where your records live: connect your own database to work on its tables in place — rows are read live, never copied."
       actions={
-        mayConnect && form ? (
+        mayConnect && form && !empty ? (
           <Button size="sm" onClick={() => setConnecting(true)}>
             <PlusIcon />
             Connect {form.title}
@@ -57,7 +61,8 @@ export const DataSourceList = () => {
         ) : null
       }
     >
-      {sources.data.dataSources.length > 0 ? (
+      {empty ? <ConnectChoice /> : null}
+      {empty ? null : (
         <ul className="divide-y rounded-lg border">
           {sources.data.dataSources.map((source) => (
             <li key={source.id}>
@@ -88,8 +93,8 @@ export const DataSourceList = () => {
             </li>
           ))}
         </ul>
-      ) : null}
-      {mayConnect && form ? (
+      )}
+      {mayConnect && form && !empty ? (
         <ConnectSourceDialog open={connecting} onOpenChange={setConnecting} />
       ) : null}
     </SettingsSection>

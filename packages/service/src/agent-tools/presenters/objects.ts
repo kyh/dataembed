@@ -30,8 +30,10 @@ const presentObject = async (
       canDelete: object.canDelete,
       canUpdate: object.canUpdate,
       description: object.description,
+      hidden: object.isHidden,
       icon: object.icon,
       labelAttribute: label?.slug ?? null,
+      missing: object.missing,
       name: object.labelPlural,
       primaryKey: object.primaryKey,
       singular: object.labelSingular,
@@ -57,11 +59,20 @@ export const objectPresenters = {
     ]);
     const sourceNames = new Map(dataSources.map((source) => [source.id, source.name]));
     return {
-      objects: objects.map((object) => ({
-        dataSource: sourceNames.get(object.dataSourceId) ?? object.dataSourceId,
-        name: object.labelPlural,
-        slug: object.slug,
-      })),
+      objects: objects.map((object) => {
+        const listed: JsonObject = {
+          dataSource: sourceNames.get(object.dataSourceId) ?? object.dataSourceId,
+          name: object.labelPlural,
+          slug: object.slug,
+        };
+        if (object.isHidden) {
+          listed.hidden = true;
+        }
+        if (object.missing) {
+          listed.missing = true;
+        }
+        return listed;
+      }),
     };
   }),
 } satisfies Presenters;

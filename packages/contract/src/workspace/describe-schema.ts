@@ -34,6 +34,11 @@ export type ShortenedPart = z.infer<typeof shortenedPartSchema>;
 const describedAttributeSchema = z.object({
   /** The prompt AI fill uses for this column, with `{{field}}` placeholders. */
   aiPrompt: z.string().optional(),
+  /**
+   * Its column's name in the object's table (in SQL, double-quote a name that isn't a plain
+   * lowercase identifier).
+   */
+  column: z.string(),
   /** A plugin type's own config. */
   config: jsonValueSchema.optional(),
   /**
@@ -98,8 +103,18 @@ const describedObjectSchema = z.object({
   /** The data source (by name) its table lives in. */
   dataSource: z.string(),
   description: z.string().optional(),
+  /**
+   * Left out of the sidebar, the home page and the command menu, to declutter them; still read
+   * and written like any other.
+   */
+  hidden: z.literal(true).optional(),
   /** The attribute (slug) whose value names a record, or null. */
   labelAttribute: z.string().nullable(),
+  /**
+   * Its table is gone from the database (a sync found it missing): its records can't be read
+   * until the table is back.
+   */
+  missing: z.literal(true).optional(),
   /** How many attributes were left out, and how to see them. */
   moreAttributes: z.string().optional(),
   name: z.string(),
@@ -107,6 +122,11 @@ const describedObjectSchema = z.object({
   note: z.string().optional(),
   singular: z.string(),
   slug: z.string(),
+  /**
+   * Its table, `schema.table` (in SQL, double-quote a part that isn't a plain lowercase
+   * identifier).
+   */
+  table: z.string(),
   /** Its views you see, in order; `typeState` only when the type can't show (it shows as a table). */
   views: z.array(describedViewSchema),
 });
@@ -127,7 +147,7 @@ const describedDataSourceSchema = z.object({
   name: z.string(),
   /** Slugs of the objects of its tables. */
   objects: z.array(z.string()),
-  /** The sample database: rebuilt every day, so changes to it don't last. */
+  /** The sample database: dataembed's, a schema of its own to try changes on. */
   sample: z.literal(true).optional(),
   status: dataSourceStatusSchema,
 });

@@ -14,6 +14,7 @@ import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
 
+import { postgresTypeMap } from "../datasource/postgres/type-map";
 import { registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { mergeConfigPatch } from "./config-patch";
@@ -60,24 +61,43 @@ const optionValues = (config: AttributeConfig) =>
     .join("\u0000");
 
 /**
- * The config an update stores: the patch merged into the stored config (see `mergeConfigPatch`),
- * validated as a whole. A reference keeps its target; a column's options from the database (enum
- * labels or CHECK values) can be relabelled and recoloured but not added or removed.
+ * Whether a column's options are the database's: an enum's labels, or a `CHECK … IN` list. Those
+ * are the only single selects a sync keeps (it turns one whose list is gone back into its
+ * column's type); a multi-select is the database's only over an enum array, while a text array's
+ * options are whatever people list.
  */
-const nextConfig = (row: AttributeRow, patch: UpdateAttributeInput["config"]) => {
+const optionsFromDatabase = (row: AttributeRow) =>
+  row.type === "select" ||
+  postgresTypeMap.bindColumn({
+    isArray: row.isArray,
+    name: row.columnName,
+    sourceType: row.sourceType,
+  }).kind === "enum";
+
+/**
+ * The config an update stores: the patch merged into the stored config (see `mergeConfigPatch`),
+ * validated as a whole. A reference keeps its target; a column's options from the database
+ * (`optionsFromDatabase`) can be relabelled and recoloured but not added or removed, and are
+ * kept as the sync read them, however many the database has (a country enum's 250 is past what
+ * an input may list).
+ */
+const nextConfig = (row: AttributeRow, patch: UpdateAttributeInput["config"] = {}) => {
+  const definition = requireFieldType(row.type);
   // The patch can't name a reference (its schema has none), so a reference keeps its target.
-  const parsed = parseAttributeConfig(
-    requireFieldType(row.type),
-    mergeConfigPatch(row.config, patch),
-  );
-  // Options read from the database (enum labels, CHECK lists); free-form columns have none.
-  const fixedOptions = (row.config.options?.length ?? 0) > 0;
-  if (fixedOptions && parsed.options && optionValues(parsed) !== optionValues(row.config)) {
+  if (!optionsFromDatabase(row)) {
+    return parseAttributeConfig(definition, mergeConfigPatch(row.config, patch));
+  }
+  const options = patch.options ?? row.config.options ?? [];
+  if (optionValues({ options }) !== optionValues(row.config)) {
     throw badRequest(
       "This column's options come from the database: rename or recolor them, but keep the same values.",
     );
   }
-  return parsed;
+  const parsed = parseAttributeConfig(
+    definition,
+    mergeConfigPatch({ ...row.config, options: undefined }, { ...patch, options: undefined }),
+  );
+  return { ...parsed, options };
 };
 
 /** Renames, describes, hides or reconfigures an attribute (its config by patch). */

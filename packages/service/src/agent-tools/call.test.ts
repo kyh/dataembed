@@ -329,7 +329,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         filter: { conditions: [{ attributeId: "revenue", operator: "gt", value: "1" }] },
         object: "companies",
       }),
-      /^Companies has no attribute "revenue"\. Its attributes: id, name,/u,
+      /^Companies has no attribute "revenue"\. Its attributes: name, id,/u,
     );
     assert.match(
       await refused(copilot, "records_list", {

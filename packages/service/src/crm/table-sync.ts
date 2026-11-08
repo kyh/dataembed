@@ -3,7 +3,9 @@
  * schemas is an object, so the whole database is browsable once connected. Nothing is copied: an
  * object is metadata over the customer's table — one column attribute per column, typed from
  * introspection, with keys, read-only flags, select options (enum labels, `CHECK … IN` lists) and
- * references (single-column foreign keys between its tables).
+ * references (single-column foreign keys between its tables). Besides syncs people ask for, a
+ * source is synced after the response (`syncInBackground`) when its tables were read long ago or
+ * a statement found one of them changed.
  */
 import { isDeepStrictEqual } from "node:util";
 
@@ -12,10 +14,11 @@ import { newOptionColor } from "@repo/contract/crm/attribute-schema";
 import { DEFAULT_CURRENCY } from "@repo/contract/crm/select-options";
 import type { DataSourceSync } from "@repo/contract/data-source/data-source-schema";
 import { humanize } from "@repo/contract/text";
-import { and, eq } from "@repo/db";
+import { and, eq, isNull, lt, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject, dataSource } from "@repo/db/drizzle-schema";
 
+import { scheduleBackground } from "../background";
 import { postgresTypeMap } from "../datasource/postgres/type-map";
 import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "../datasource/source";
 import type { DbExecutor, DbTransaction } from "./db-executor";
@@ -26,8 +29,17 @@ import type { NewAttributeRow } from "./metadata-store";
 import { insertAttributeRows, insertObjectRow, objectNamesOf } from "./metadata-store";
 import { freeName, withSuffix } from "./names";
 import { singularize, toSlug, uniqueSlug } from "./slugs";
-import { openSource } from "./sources";
+import { openSourceHandle } from "./source-handles";
 import { insertDefaultView } from "./views";
+
+/** How long a source's tables are taken as read: listing objects syncs a source read before. */
+export const STALE_SYNC_MS = 5 * 60 * 1000;
+
+/**
+ * After a statement found a table or column gone, how recently a source must have been read for
+ * it to be left alone: the sync that statement asks for is then already done, or under way.
+ */
+export const MISMATCH_RESYNC_MS = 30 * 1000;
 
 /** Column names that make a good record label, best first. */
 const LABEL_COLUMNS = [
@@ -56,7 +68,7 @@ export const tableKey = (schema: string, table: string) => `${schema}\u0000${tab
 /** A source's tables, read now, each column with its plain type from the type map. */
 const tableSnapshot = async (source: DataSourceRow): Promise<ImportTable[]> => {
   const { attributeType } = postgresTypeMap;
-  const tables = await openSource(source).reader.introspect(source.schemas);
+  const tables = await openSourceHandle(source).reader.introspect(source.schemas);
   await db
     .update(dataSource)
     .set({ introspectedAt: new Date() })
@@ -450,7 +462,8 @@ const matchesColumn = (row: AttributeRow, column: ImportColumn) =>
 
 /**
  * Brings one object's attributes (`attributes`, in display order) in line with its
- * table, writing only the rows that change; returns what changed.
+ * table, writing only the rows that change; returns what changed. An object whose table is gone
+ * is flagged `drift: missing`, with every attribute, and `ok` again once its table is back.
  */
 const syncObject = async (
   tx: DbTransaction,
@@ -489,6 +502,9 @@ const syncObject = async (
     }
   }
   if (!table) {
+    if (object.drift !== "missing") {
+      await tx.update(crmObject).set({ drift: "missing" }).where(eq(crmObject.id, object.id));
+    }
     return { added: 0, missing };
   }
   const known = new Set(attributes.map((row) => row.columnName));
@@ -508,6 +524,7 @@ const syncObject = async (
     .set({
       approxRows: table.approxRows,
       ...writeFlagsOf(table),
+      drift: "ok",
       relationKind: table.kind,
     })
     .where(eq(crmObject.id, object.id));
@@ -516,9 +533,10 @@ const syncObject = async (
 
 /**
  * Reads a source's tables again and brings its objects in line: a table without an object
- * becomes one (with an "All <plural>" table view), new columns become attributes, vanished ones
- * are flagged `drift: missing` (never deleted), changed column types re-type their attributes,
- * and references between its tables are re-checked and linked.
+ * becomes one (with an "All <plural>" table view), new columns become attributes, vanished
+ * tables and columns are flagged `drift: missing` (never deleted) until they're back, changed
+ * column types re-type their attributes, and references between its tables are re-checked and
+ * linked.
  */
 export const syncDataSource = async (source: DataSourceRow): Promise<DataSourceSync> => {
   const snapshot = await tableSnapshot(source);
@@ -557,4 +575,44 @@ export const syncDataSource = async (source: DataSourceRow): Promise<DataSourceS
     await relinkReferences(tx, source.organizationId, [...existing, ...created], tables);
     return { added, missing, tables: created.length };
   });
+};
+
+/**
+ * Claims a source's next background sync: stamps it read now if it was last read before
+ * `readBefore` (or never), in one conditional update, so of the requests that find it stale at
+ * once only one syncs it. Null when another claimed it first, or the source is gone.
+ */
+const claimSync = async (
+  source: Pick<DataSourceRow, "id" | "organizationId">,
+  readBefore: Date,
+) => {
+  const [claimed] = await db
+    .update(dataSource)
+    .set({ introspectedAt: new Date() })
+    .where(
+      and(
+        eq(dataSource.organizationId, source.organizationId),
+        eq(dataSource.id, source.id),
+        or(isNull(dataSource.introspectedAt), lt(dataSource.introspectedAt, readBefore)),
+      ),
+    )
+    .returning();
+  return claimed ?? null;
+};
+
+/**
+ * Syncs a source after the response, unless it was read since `readBefore` (`claimSync`): what
+ * reading its objects asks for when its tables may have changed. A failure is logged; the next
+ * stale read tries again.
+ */
+export const syncInBackground = (
+  source: Pick<DataSourceRow, "id" | "organizationId">,
+  readBefore: Date,
+) => {
+  scheduleBackground(async () => {
+    const claimed = await claimSync(source, readBefore);
+    if (claimed) {
+      await syncDataSource(claimed);
+    }
+  }, `sync data source ${source.id}`);
 };

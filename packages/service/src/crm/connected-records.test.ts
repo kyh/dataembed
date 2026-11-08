@@ -29,7 +29,7 @@ import {
   updateRecord,
   updateRecords,
 } from "./records";
-import { dataSourceSecretAad } from "./sources";
+import { dataSourceSecretAad } from "./source-handles";
 import { createView } from "./views";
 
 /**

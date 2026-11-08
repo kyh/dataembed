@@ -6,13 +6,17 @@ import { Checkbox } from "@repo/ui/components/checkbox";
 import { Field, FieldLabel, FieldLegend, FieldSet } from "@repo/ui/components/field";
 import { Icon } from "@repo/ui/components/icon";
 
+import { isListed } from "@repo/contract/object/object-schema";
 import { useHost } from "@repo/plugin-sdk/app";
 import type { PanelOptionsFormProps } from "@repo/plugin-sdk/contributions/panels";
 
 import type { ObjectsOptions } from "./manifest";
 import { withObjectShown } from "./visible-objects";
 
-/** The sidebar's objects as a checklist: those ticked show, the others are left out. */
+/**
+ * The sidebar's objects as a checklist: those ticked show, the others are left out. A table an
+ * admin hid, or one gone from its database, isn't offered: the sidebar never lists it.
+ */
 export const ObjectsOptionsForm = ({
   onChange,
   options,
@@ -26,7 +30,7 @@ export const ObjectsOptionsForm = ({
     <FieldSet>
       <FieldLegend variant="label">Show in sidebar</FieldLegend>
       <div className="flex flex-col gap-2">
-        {objects.map((object) => (
+        {objects.filter(isListed).map((object) => (
           <Field key={object.id} orientation="horizontal">
             <Checkbox
               id={`${id}-${object.slug}`}

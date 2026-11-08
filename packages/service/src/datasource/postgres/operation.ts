@@ -1,7 +1,8 @@
 /**
  * What the Postgres reader and writer share: where their transactions run (`SourceTarget`) and
  * how (`operationsOf`: under the source's access mode and statement timeout, forgetting the pool
- * once its connection failed), and the statements both read with.
+ * once its connection failed, telling the opener when a table or column a statement named is
+ * gone), and the statements both read with.
  */
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 
@@ -23,6 +24,11 @@ export interface SourceTarget {
 
 export interface OperationOptions {
   accessMode: AccessMode;
+  /**
+   * Called when a statement named a table, column or type the database no longer has
+   * (`schema_mismatch`): the source's tables changed since they were read.
+   */
+  onSchemaMismatch?: () => void;
   statementTimeoutMs: number;
 }
 
@@ -47,6 +53,9 @@ export const operationsOf = (target: SourceTarget, options: OperationOptions): O
       if (error instanceof DataSourceError && error.code === "connection") {
         // The pool is forgotten at once; the transactions in it drain to their own end.
         target.forget();
+      }
+      if (error instanceof DataSourceError && error.code === "schema_mismatch") {
+        options.onSchemaMismatch?.();
       }
       throw error;
     }

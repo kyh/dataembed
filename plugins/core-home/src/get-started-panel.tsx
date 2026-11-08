@@ -5,6 +5,7 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { useIsHydrated } from "@base-ui/utils/hydration";
 import { Icon } from "@repo/ui/components/icon";
 
+import { isListed } from "@repo/contract/object/object-schema";
 import { Link, useHost, useMayCall } from "@repo/plugin-sdk/app";
 
 import type { Step } from "./steps";
@@ -45,16 +46,19 @@ const StepCards = ({ steps }: { steps: readonly Step[] }) => (
 );
 
 /**
- * An admin's steps. Whether a plugin is on is an optional probe, not prefetched: other panels may
- * have it cached before this page hydrates, so it counts only once it has, or the hydrating render
- * would differ from the server's.
+ * An admin's steps. Whether a database of their own is connected (the sample doesn't count) and
+ * whether a plugin is on are optional probes, not prefetched: other pages may have them cached
+ * before this page hydrates, so they count only once it has, or the hydrating render would differ
+ * from the server's.
  */
 const SetupSteps = () => {
   const { orpc, slug } = useHost();
   const hydrated = useIsHydrated();
-  const { dataSourceCount } = useSuspenseQuery(
-    orpc.workspace.get.queryOptions({ input: { workspace: slug } }),
-  ).data;
+  const sources = useQuery({
+    ...orpc.dataSources.list.queryOptions({ input: { workspace: slug } }),
+    retry: false,
+  });
+  const ownDatabase = (sources.data?.dataSources ?? []).some((source) => source.sample === null);
   const plugins = useQuery({
     ...orpc.plugins.list.queryOptions({ input: { workspace: slug } }),
     retry: false,
@@ -65,7 +69,7 @@ const SetupSteps = () => {
   return (
     <StepCards
       steps={setupSteps(slug, {
-        dataSourceCount,
+        ownDatabase: hydrated && ownDatabase,
         pluginsOn: hydrated && pluginsOn,
       })}
     />
@@ -77,7 +81,7 @@ const MemberSteps = () => {
   const { objects } = useSuspenseQuery(
     orpc.objects.list.queryOptions({ input: { workspace: slug } }),
   ).data;
-  return <StepCards steps={memberSteps(slug, objects[0])} />;
+  return <StepCards steps={memberSteps(slug, objects.find(isListed))} />;
 };
 
 /**

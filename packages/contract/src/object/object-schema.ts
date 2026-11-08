@@ -16,9 +16,16 @@ export const crmObjectSchema = z.object({
   description: z.string().nullable(),
   icon: z.string(),
   id: z.string(),
+  /**
+   * Left out of the sidebar, the home page and the command menu to declutter them; still read and
+   * written like any other, by anyone who may.
+   */
+  isHidden: z.boolean(),
   labelAttributeId: z.string().nullable(),
   labelPlural: z.string(),
   labelSingular: z.string(),
+  /** Its table is gone from the database (a sync found it missing); back once a sync finds it. */
+  missing: z.boolean(),
   position: z.number(),
   /** Null when the table has no usable key: the object is read-only with no record pages. */
   primaryKey: z.array(z.string()).nullable(),
@@ -27,6 +34,13 @@ export const crmObjectSchema = z.object({
   sourceTable: z.string(),
 });
 export type CrmObject = z.infer<typeof crmObjectSchema>;
+
+/**
+ * Whether the sidebar, the home page and the command menu list an object: not when an admin hid
+ * it, nor while its table is missing (there's nothing to open). Settings list every object.
+ */
+export const isListed = (object: Pick<CrmObject, "isHidden" | "missing">) =>
+  !object.isHidden && !object.missing;
 
 /** A count of an object's records in its own words, lowercase: "1 company", "3 companies". */
 export const recordCount = (
@@ -61,6 +75,13 @@ export const objectRefInput = z.object({ object: objectRefSchema });
 export const updateObjectInput = z.object({
   description: z.string().max(500).nullable().optional(),
   icon: objectIconSchema.optional(),
+  /** Owners and admins only: hiding a table changes what everyone's sidebar lists. */
+  isHidden: z
+    .boolean()
+    .optional()
+    .describe(
+      "Hides the table from the sidebar, home page and command menu (it stays readable and writable)",
+    ),
   labelAttribute: attributeRefSchema
     .nullable()
     .optional()

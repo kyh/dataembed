@@ -12,7 +12,7 @@ import { db } from "@repo/db/drizzle-client";
 import { member } from "@repo/db/drizzle-schema-auth";
 
 import { openSecret } from "../crypto/secret-box";
-import { dataSourceSecretAad } from "../crm/sources";
+import { dataSourceSecretAad } from "../crm/source-handles";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { customerConnection } from "../testing/customer-database";

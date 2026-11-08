@@ -314,7 +314,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       (error: Error) =>
         hasCode("BAD_REQUEST")(error) &&
         error.message.startsWith(
-          'Companies has no attribute "00000000-0000-4000-8000-000000000000". Its attributes: id, name,',
+          'Companies has no attribute "00000000-0000-4000-8000-000000000000". Its attributes: name, id,',
         ),
     );
     await assert.rejects(
