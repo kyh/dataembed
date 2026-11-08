@@ -79,7 +79,7 @@ export const dataSourceContract = {
         destructive: true,
         idempotent: true,
         // Its objects' records' activity goes with them.
-        invalidates: [...SOURCE_READS, "records.activity"],
+        invalidates: [...SOURCE_READS, "activity"],
         irreversible: true,
         kind: "write",
         scope: "admin",

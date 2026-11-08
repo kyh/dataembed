@@ -35,6 +35,7 @@ import { buildRecordColumns, LEADING_COLUMN_IDS } from "./record-columns";
 import { TableView } from "./table-view";
 import { useColumnMenu } from "./use-column-menu";
 import { usePluginRunner } from "./use-plugin-runner";
+import { useViewCustomization } from "./use-view-customization";
 import { useViewLayer } from "./use-view-layer";
 import type { TableGrid, ViewFrame } from "./view-frame";
 import { useViewFrame, ViewFrameContext } from "./view-frame";
@@ -194,6 +195,7 @@ export const ObjectView = ({
   );
   // Sanitized against every attribute (hidden ones too), as the server reads a view.
   const { config, flush, setOptions, update } = useViewLayer(view, schema.attributes);
+  const customization = useViewCustomization(view, flush);
   // Search is this viewer's lookup: sent with the list, never saved into the shared view.
   const [searchText, setSearchText] = useState("");
   // Bumped to clear the search box (it keeps its own text while typing).
@@ -280,6 +282,7 @@ export const ObjectView = ({
   const renderColumnMenuItems = useColumnMenu({
     actions,
     attributesById,
+    customization,
     object,
     onEditField,
     onRunAction: runColumnAction,
@@ -328,6 +331,7 @@ export const ObjectView = ({
         ),
       },
       toolbar: {
+        customization,
         filter: config.filter,
         filterFields,
         onFilterChange: (filter) => update((previous) => ({ ...previous, filter })),
@@ -343,6 +347,7 @@ export const ObjectView = ({
     [
       actions,
       config,
+      customization,
       filterFields,
       flush,
       object,

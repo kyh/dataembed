@@ -123,6 +123,13 @@ object is flagged `missing`, never deleted. Only `table-sync.ts` opens sources w
 (`source-handles.ts`); everything else uses `openSource`. The sample is local, stays after the
 workspace connects its own database, and nothing rebuilds it.
 
+Record, view and layout writes return the `activityIds` they logged (`activity` table): config
+writes (views, layers) log in their own transaction, record writes best effort after commit. Undo
+is `activity.undo`: it writes each entry's `before` back, guarded by its `after` (changed since →
+CONFLICT). It covers record, layer and view updates and a view's delete; record creates and
+deletes are final. A page offers it with `useUndo()`'s toast
+(`components/activity/use-undo.ts`), never a hand-rolled inverse write.
+
 ## Commands
 
 ```bash

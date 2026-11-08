@@ -16,6 +16,7 @@ import { recordValuesInput } from "@repo/contract/crm/value-schema";
 import type { RecordPage, ReferenceLabels } from "@repo/contract/record/record-schema";
 import { withTotal } from "@repo/contract/record/record-schema";
 import { pluralize } from "@repo/contract/text";
+import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
@@ -77,7 +78,7 @@ const mergeLabels = (pages: RecordPage[]): ReferenceLabels => {
  * Its writes put their answers into the loaded rows, and invalidate every other read of records
  * (their `invalidates`). The list itself is only marked stale (`meta.updated`): the rows a person
  * just touched stay where they are (a re-sort would move them away mid-edit) until the next
- * natural refetch.
+ * natural refetch. An edit's toast offers its undo (`useUndo`).
  */
 export const useRecordList = (params: RecordListParams) => {
   const workspace = useWorkspaceSlug();
@@ -99,6 +100,7 @@ export const useRecordList = (params: RecordListParams) => {
   const { queryKey } = options;
   const query = useInfiniteQuery({ ...options, placeholderData: keepPreviousData });
   const meta = { updated: [queryKey] };
+  const offerUndo = useUndo();
 
   const pages = useMemo(() => query.data?.pages ?? [], [query.data]);
   const rows = useMemo(() => pages.flatMap((page) => page.rows), [pages]);
@@ -131,8 +133,9 @@ export const useRecordList = (params: RecordListParams) => {
         setList((data) => mapRows(data, (row) => withWrite(row, writes)));
         return writes;
       },
-      onSuccess: ({ records }) => {
+      onSuccess: ({ activityIds, records }) => {
         setList((data) => replaceRows(data, records));
+        offerUndo(`Updated ${pluralize(records.length, "record")}`, activityIds);
       },
     }),
   );

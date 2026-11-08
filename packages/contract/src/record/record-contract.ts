@@ -6,22 +6,18 @@ import { access } from "../access";
 import { workspaceBase } from "../base";
 import type { RecordRow } from "../crm/value-schema";
 import type {
-  ActivityEntry,
-  RecordEvent,
   RecordPage,
   RecordSearchResult,
   ReferenceLabels,
   RelatedRecords,
 } from "./record-schema";
 import {
-  commentInput,
   createRecordsInput,
   deleteRecordsInput,
   getRecordInput,
   listRecordsInput,
   MAX_CREATE_RECORDS,
   MAX_RECORDS_PER_WRITE,
-  recordEventsInput,
   recordRefInput,
   searchRecordsInput,
   updateRecordInput,
@@ -30,54 +26,35 @@ import {
 
 const reads: AgentAccess = { callers: "agents", idempotent: true, kind: "read", scope: "read" };
 
-/** Updates: they overwrite what is stored, and repeat harmlessly; the activity log undoes them. */
+/**
+ * Updates: they overwrite what is stored, and repeat harmlessly; `activity.undo` undoes them by
+ * the `activityIds` they return. Every write's entries change the activity log's reads.
+ */
 const changes: AgentAccess = {
   callers: "agents",
   destructive: true,
   idempotent: true,
-  invalidates: ["records"],
+  invalidates: ["records", "activity"],
   kind: "write",
   scope: "write",
 };
 
 export const recordContract = {
-  activity: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "The workspace's recent activity, newest first: the last 20 records created, changed, deleted or noted, across every object, each with who did it and when. records_events lists one record's activity in full.",
-        summary: "Recent activity",
-      }),
-      access(reads),
-    )
-    .output(type<{ activity: ActivityEntry[] }>()),
-
-  comment: workspaceBase
-    .meta(
-      openapi({
-        description: "Adds a note to a record's timeline, as the person this credential acts for.",
-        summary: "Add a note to a record's timeline",
-      }),
-      access({
-        callers: "agents",
-        invalidates: ["records.events", "records.activity"],
-        kind: "write",
-        scope: "write",
-      }),
-    )
-    .input(commentInput)
-    .output(type<{ event: RecordEvent }>()),
-
   create: workspaceBase
     .meta(
       openapi({
         description: `Creates 1–${MAX_CREATE_RECORDS} records of one object, all or none. Values are keyed by attribute slug (or id, or label); a select takes an option value, a reference the target record's id (records_search finds it), null leaves a value empty. Check workspace_describe for required attributes, and look for an existing record before creating a likely duplicate. When the connection broke while saving, the error says so: read the records before trying again.`,
         summary: "Create records",
       }),
-      access({ callers: "agents", invalidates: ["records"], kind: "write", scope: "write" }),
+      access({
+        callers: "agents",
+        invalidates: ["records", "activity"],
+        kind: "write",
+        scope: "write",
+      }),
     )
     .input(createRecordsInput)
-    .output(type<{ records: RecordRow[] }>()),
+    .output(type<{ activityIds: string[]; records: RecordRow[] }>()),
 
   delete: workspaceBase
     .meta(
@@ -89,26 +66,14 @@ export const recordContract = {
         callers: "agents",
         destructive: true,
         idempotent: true,
-        invalidates: ["records"],
+        invalidates: ["records", "activity"],
         irreversible: true,
         kind: "write",
         scope: "write",
       }),
     )
     .input(deleteRecordsInput)
-    .output(type<{ deleted: number }>()),
-
-  events: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "A record's activity, newest first: who created or changed it (each change with its value before and after, and the evidence given for it) and notes.",
-        summary: "Record timeline",
-      }),
-      access(reads),
-    )
-    .input(recordEventsInput)
-    .output(type<{ events: RecordEvent[] }>()),
+    .output(type<{ activityIds: string[]; deleted: number }>()),
 
   get: workspaceBase
     .meta(
@@ -162,22 +127,22 @@ export const recordContract = {
     .meta(
       openapi({
         description:
-          "Changes the values given on one record and keeps the rest; null clears a value. provenance keeps the evidence for a value with the change (its sources, reasoning). Never write back a value records_list or a write result shortened (it names those in truncated): read it whole with records_get first, or the rest of the text is lost.",
+          "Changes the values given on one record and keeps the rest; null clears a value. provenance keeps the evidence for a value with the change (its sources, reasoning). Never write back a value records_list or a write result shortened (it names those in truncated): read it whole with records_get first, or the rest of the text is lost. activity_undo with the activityIds it returns puts the values back.",
         summary: "Update a record",
       }),
       access(changes),
     )
     .input(updateRecordInput)
-    .output(type<{ record: RecordRow }>()),
+    .output(type<{ activityIds: string[]; record: RecordRow }>()),
 
   updateMany: workspaceBase
     .meta(
       openapi({
-        description: `Applies 1–${MAX_RECORDS_PER_WRITE} record updates of one object in one call, all or none (bulk edits, fixes across records): each changes the values it gives and keeps the rest. As with records_update, never write back a shortened value.`,
+        description: `Applies 1–${MAX_RECORDS_PER_WRITE} record updates of one object in one call, all or none (bulk edits, fixes across records): each changes the values it gives and keeps the rest. As with records_update, never write back a shortened value; activity_undo with the activityIds it returns undoes them all.`,
         summary: "Update records",
       }),
       access(changes),
     )
     .input(updateRecordsInput)
-    .output(type<{ records: RecordRow[] }>()),
+    .output(type<{ activityIds: string[]; records: RecordRow[] }>()),
 };

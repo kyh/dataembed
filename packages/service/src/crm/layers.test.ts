@@ -13,7 +13,9 @@ import { db } from "@repo/db/drizzle-client";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import { createWorkspaceContext } from "../workspace/workspace-context";
+import { listActivity, undoActivity } from "./activity";
 import { readLayers, writeLayers } from "./layers";
 
 describe("layers", { skip: dbSuiteSkip }, () => {
@@ -95,6 +97,63 @@ describe("layers", { skip: dbSuiteSkip }, () => {
     );
     const read = await readLayers(db, fixture.workspace, shell);
     assert.equal(Object.keys(read.me).length, 0);
+  });
+
+  test("a Just-me change is logged for its owner alone, and its undo puts the layer back", async () => {
+    const memberId = await addMember(fixture.organizationId, "member", "Mo");
+    const member = createWorkspaceContext({
+      actor: { id: memberId, name: "Mo", type: "user" },
+      organizationId: fixture.organizationId,
+      role: "member",
+      userId: memberId,
+    });
+    const home = { kind: "home" } as const;
+    const { activityIds } = await writeLayers(fixture.workspace, home, ["me"], (layers) => ({
+      ...layers,
+      me: withMine(layers, { set: { "section:undo/me": { hidden: true } } }),
+    }));
+    const [entryId = ""] = activityIds;
+    const owners = await listActivity(fixture.workspace, { kinds: ["layer_updated"], limit: 50 });
+    const entry = owners.entries.find((candidate) => candidate.id === entryId);
+    assert.ok(entry?.kind === "layer_updated");
+    assert.equal(entry.audience, "me");
+    assert.deepEqual(entry.after, { "section:undo/me": { value: { hidden: true } } });
+    const members = await listActivity(member, { kinds: ["layer_updated"], limit: 50 });
+    assert.equal(
+      members.entries.some((candidate) => candidate.id === entryId),
+      false,
+      "someone else's Just-me change isn't theirs to see",
+    );
+    await assert.rejects(undoActivity(member, { activityIds: [entryId] }), hasCode("NOT_FOUND"));
+
+    await undoActivity(fixture.workspace, { activityIds: [entryId] });
+    const read = await readLayers(db, fixture.workspace, home);
+    assert.equal(read.me["section:undo/me"], undefined);
+  });
+
+  test("an undo of everyone's layer is an admin's, and refused once its path changed again", async () => {
+    const memberId = await addMember(fixture.organizationId, "member", "Max");
+    const member = createWorkspaceContext({
+      actor: { id: memberId, name: "Max", type: "user" },
+      organizationId: fixture.organizationId,
+      role: "member",
+      userId: memberId,
+    });
+    const shell = { kind: "shell" } as const;
+    const first = await writeLayers(fixture.workspace, shell, ["everyone"], (layers) => ({
+      ...layers,
+      everyone: withEveryone(layers.everyone, { set: { "order:shell.sidebar": ["first"] } }),
+    }));
+    const [firstId = ""] = first.activityIds;
+    await assert.rejects(undoActivity(member, { activityIds: [firstId] }), hasCode("FORBIDDEN"));
+    await writeLayers(fixture.workspace, shell, ["everyone"], (layers) => ({
+      ...layers,
+      everyone: withEveryone(layers.everyone, { set: { "order:shell.sidebar": ["second"] } }),
+    }));
+    await assert.rejects(
+      undoActivity(fixture.workspace, { activityIds: [firstId] }),
+      hasCode("CONFLICT", /changed again since/u),
+    );
   });
 
   test("a write to a view or object that isn't there is NOT_FOUND", async () => {

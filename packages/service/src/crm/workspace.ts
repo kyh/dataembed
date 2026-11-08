@@ -1,6 +1,6 @@
 /**
  * The workspace a call acts in: who you are in it and what it holds. Its activity feed is
- * `records.activity` (`activity.ts`).
+ * `activity.list` (`activity.ts`).
  */
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { eq } from "@repo/db";

@@ -82,12 +82,12 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
       workspace: fixture.slug,
     });
     assert.ok(record);
-    const { events } = await client.records.events({
+    const { entries } = await client.activity.list({
       object: "companies",
       recordId: record.id,
       workspace: fixture.slug,
     });
-    assert.deepEqual(events[0]?.actor, { id: key.id, name: "Claude Code", type: "api_key" });
+    assert.deepEqual(entries[0]?.actor, { id: key.id, name: "Claude Code", type: "api_key" });
   });
 
   test("revoked, expired and unknown keys are refused", async () => {

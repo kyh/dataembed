@@ -258,6 +258,7 @@ export const SUBJECT_FIELDS = [
 
 /** Inputs whose list length is the subject ("3 records"). */
 const COUNTED_FIELDS = {
+  activityIds: "change",
   objects: "object",
   ops: "change",
   recordIds: "record",

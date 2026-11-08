@@ -47,6 +47,7 @@ import type { PluginInfo } from "@repo/contract/plugin/plugin-schema";
 import { whenFactsOf, whenHolds } from "@repo/contract/plugin/when";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
+import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import type { ClientViewType } from "@/plugins/registry";
@@ -172,6 +173,7 @@ export const ViewSwitcher = ({
   const mayShare = useMayCall(["views", "saveForEveryone"]);
   const mayTurnOn = useMayCall(["plugins", "setEnabled"]);
   const [dialog, setDialog] = useState<NewViewTarget | null>(null);
+  const offerUndo = useUndo();
   // Pending until the object's views are read again, so the new view's tab is there to open.
   const create = useMutation(orpc.views.create.mutationOptions());
   const update = useMutation(orpc.views.update.mutationOptions());
@@ -220,7 +222,13 @@ export const ViewSwitcher = ({
       return;
     }
     await flush();
-    update.mutate({ object: object.id, type: viewType.type, view: view.id, workspace: slug });
+    update.mutate(
+      { object: object.id, type: viewType.type, view: view.id, workspace: slug },
+      {
+        onSuccess: ({ activityIds }) =>
+          offerUndo(`Shown as ${viewType.declaration.title}`, activityIds),
+      },
+    );
   };
 
   const duplicate = (view: View) =>
@@ -244,13 +252,19 @@ export const ViewSwitcher = ({
   /** Makes the viewer's own changes to the view everyone's, pending ones included. */
   const share = async (view: View) => {
     await flush();
-    saveForEveryone.mutate({ object: object.id, promote: true, view: view.id, workspace: slug });
+    saveForEveryone.mutate(
+      { object: object.id, promote: true, view: view.id, workspace: slug },
+      { onSuccess: ({ activityIds }) => offerUndo("Saved for everyone", activityIds) },
+    );
   };
 
   /** Puts the view back to everyone's for the viewer. */
   const resetMine = async (view: View) => {
     await flush();
-    update.mutate({ object: object.id, reset: true, view: view.id, workspace: slug });
+    update.mutate(
+      { object: object.id, reset: true, view: view.id, workspace: slug },
+      { onSuccess: ({ activityIds }) => offerUndo("Back to everyone's", activityIds) },
+    );
   };
 
   const confirmDelete = (view: View) => {
@@ -258,7 +272,12 @@ export const ViewSwitcher = ({
       action: {
         label: "Delete view",
         onClick: async () => {
-          await remove.mutateAsync({ object: object.id, view: view.id, workspace: slug });
+          const { activityIds } = await remove.mutateAsync({
+            object: object.id,
+            view: view.id,
+            workspace: slug,
+          });
+          offerUndo(`“${view.name}” deleted`, activityIds);
           const next = shown.find((candidate) => candidate.id !== view.id);
           if (next && view.id === active.id) {
             onSelect(next.id);

@@ -2,6 +2,7 @@ import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
 import { access } from "../access";
+import { activityIdsSchema } from "../activity/activity-schema";
 import { workspaceBase } from "../base";
 import {
   layoutSchema,
@@ -38,13 +39,13 @@ export const layoutContract = {
       access({
         callers: "agents",
         idempotent: true,
-        invalidates: ["layouts"],
+        invalidates: ["layouts", "activity"],
         kind: "write",
         scope: "admin",
       }),
     )
     .input(saveLayoutForEveryoneInput)
-    .output(z.object({ layout: layoutSchema })),
+    .output(z.object({ activityIds: activityIdsSchema, layout: layoutSchema })),
 
   update: workspaceBase
     .meta(
@@ -56,11 +57,11 @@ export const layoutContract = {
       access({
         callers: "agents",
         idempotent: true,
-        invalidates: ["layouts"],
+        invalidates: ["layouts", "activity"],
         kind: "write",
         scope: "write",
       }),
     )
     .input(updateLayoutInput)
-    .output(z.object({ layout: layoutSchema })),
+    .output(z.object({ activityIds: activityIdsSchema, layout: layoutSchema })),
 };

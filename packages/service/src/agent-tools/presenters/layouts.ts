@@ -78,6 +78,15 @@ const presentLayoutOf = async (
   return presentLayout(layout, index.slugs);
 };
 
+/** A layout write's answer (`presentLayoutOf`) with the entries it logged, for activity_undo. */
+const presentLayoutWrite = async (
+  answer: { activityIds: string[]; layout: Layout },
+  presentFor: PresentView,
+): Promise<JsonObject> => ({
+  ...(await presentLayoutOf(answer, presentFor)),
+  activityIds: answer.activityIds,
+});
+
 export const layoutPresenters = {
   "layouts.get": presenter(layoutTargetInput, async (input, { context, view }) =>
     presentLayoutOf(await call(appRouter.layouts.get, input, { context }), view),
@@ -85,9 +94,9 @@ export const layoutPresenters = {
   "layouts.saveForEveryone": presenter(
     saveLayoutForEveryoneInput,
     async (input, { context, view }) =>
-      presentLayoutOf(await call(appRouter.layouts.saveForEveryone, input, { context }), view),
+      presentLayoutWrite(await call(appRouter.layouts.saveForEveryone, input, { context }), view),
   ),
   "layouts.update": presenter(updateLayoutInput, async (input, { context, view }) =>
-    presentLayoutOf(await call(appRouter.layouts.update, input, { context }), view),
+    presentLayoutWrite(await call(appRouter.layouts.update, input, { context }), view),
   ),
 } satisfies Presenters;

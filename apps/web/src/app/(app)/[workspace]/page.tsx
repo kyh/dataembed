@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { HOME_FEED_SIZE } from "@repo/contract/activity/activity-schema";
 import { workspacePath } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
@@ -16,7 +17,7 @@ const Gated = async ({ params }: Pick<PageProps<"/[workspace]">, "params">) => {
   const { workspace } = await params;
   await requireMember(workspace, workspacePath(workspace));
   prefetch(orpc.objects.list.queryOptions({ input: { workspace } }));
-  prefetch(orpc.records.activity.queryOptions({ input: { workspace } }));
+  prefetch(orpc.activity.list.queryOptions({ input: { limit: HOME_FEED_SIZE, workspace } }));
   // Settled before rendering: the page's sections come from its layout, and the Customize button
   // and the "Get started" steps depend on the viewer's role (useMayCall).
   await Promise.all([

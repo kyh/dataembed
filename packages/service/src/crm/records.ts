@@ -3,12 +3,13 @@
  *
  * It resolves attribute ids to columns, validates writes through the field-type registry, reads
  * and writes the object's data source, resolves reference labels, and logs every change to the
- * workspace's activity (`activity.ts`) with the acting principal once it committed. Customer rows
- * are never copied into our database.
+ * workspace's activity (`activity-log.ts`) with the acting principal once it committed. Customer
+ * rows are never copied into our database.
  */
 import { createHash, randomUUID } from "node:crypto";
 
 import { ORPCError } from "@orpc/server";
+import type { RecordChange } from "@repo/contract/activity/activity-schema";
 import type { FilterVariant } from "@repo/contract/crm/attribute-schema";
 import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
@@ -44,8 +45,8 @@ import type { WorkspaceEvent } from "../plugins/events";
 import { announceAllAfterResponse } from "../plugins/events";
 import { registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import type { NewActivity } from "./activity";
-import { insertComment, recordActivity } from "./activity";
+import type { NewRecordActivity } from "./activity-log";
+import { insertActivity, recordActivity } from "./activity-log";
 import type { WriteMode } from "./capabilities";
 import { isSortable, valueWriteRefusal } from "./capabilities";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
@@ -706,7 +707,7 @@ const sameValue = (a: JsonValue, b: JsonValue) => JSON.stringify(a) === JSON.str
 /** What plugins hear about a record's activity entry (`eventId`: the entry's id); null for none. */
 const announcementOf = (
   scope: RecordScope,
-  entry: NewActivity,
+  entry: NewRecordActivity,
   eventId: string,
 ): WorkspaceEvent | null => {
   const { workspace } = scope;
@@ -740,9 +741,10 @@ const announcementOf = (
  * Logs a committed write's activity (`recordActivity`: best effort, it never rejects), then tells
  * plugins after the response, record by record as one batch, at most once: each event names its
  * record's entry (`eventId`), or a fresh id when the entry couldn't be logged. An update is
- * announced only with a field it changed (`record.updated` `attributeIds`).
+ * announced only with a field it changed (`record.updated` `attributeIds`). Returns the entries'
+ * ids (none when they couldn't be logged), which the write returns as its `activityIds`.
  */
-const logAndAnnounce = async (scope: RecordScope, entries: readonly NewActivity[]) => {
+const logAndAnnounce = async (scope: RecordScope, entries: readonly NewRecordActivity[]) => {
   const ids = await recordActivity(scope.workspace, scope.object, entries);
   const batch = {};
   announceAllAfterResponse(
@@ -751,6 +753,7 @@ const logAndAnnounce = async (scope: RecordScope, entries: readonly NewActivity[
       return event ? [{ ...event, batch }] : [];
     }),
   );
+  return ids;
 };
 
 /**
@@ -794,7 +797,7 @@ export const createRecords = (
     const created = inserted.flatMap((row, index) =>
       row.id === null ? [] : [{ id: row.id, values: row.values, writes: writes[index] ?? [] }],
     );
-    await logAndAnnounce(
+    const activityIds = await logAndAnnounce(
       scope,
       created.map(({ id, values, writes: written }) => ({
         body: {
@@ -807,7 +810,7 @@ export const createRecords = (
         recordId: id,
       })),
     );
-    return { records: toRecordRows(scope, inserted, scope.attributes) };
+    return { activityIds, records: toRecordRows(scope, inserted, scope.attributes) };
   });
 
 /**
@@ -863,7 +866,7 @@ interface CanonicalUpdate {
 const updatedEntries = (
   updates: readonly CanonicalUpdate[],
   written: UpdatedRows,
-): NewActivity[] => {
+): NewRecordActivity[] => {
   const byRecord = new Map<
     string,
     {
@@ -882,7 +885,7 @@ const updatedEntries = (
     }
     byRecord.set(update.recordId, entry);
   }
-  return [...byRecord].flatMap(([recordId, { after, fields }]): NewActivity[] => {
+  return [...byRecord].flatMap(([recordId, { after, fields }]): NewRecordActivity[] => {
     const changes = [...fields].flatMap(([attributeId, { column, provenance }]) => {
       const change = {
         after: toStorableJson(after?.values[column] ?? null),
@@ -898,6 +901,29 @@ const updatedEntries = (
   });
 };
 
+/** Each updated record once, as its last update left it, in the order of the updates. */
+const lastRowsOf = (
+  scope: RecordScope,
+  updates: readonly Pick<CanonicalUpdate, "recordId">[],
+  written: UpdatedRows,
+) => {
+  const last = new Map<string, SourceRow>();
+  for (const [index, update] of updates.entries()) {
+    const row = written.rows[index];
+    if (row) {
+      last.set(update.recordId, row);
+    }
+  }
+  return toRecordRows(
+    scope,
+    updates.flatMap((update) => {
+      const row = last.get(update.recordId);
+      return row ? [row] : [];
+    }),
+    scope.attributes,
+  );
+};
+
 /**
  * Validates and applies updates of one object; returns each updated record as stored, in order
  * (a record updated twice as it ends up). Every value is checked and every record looked up
@@ -905,10 +931,13 @@ const updatedEntries = (
  * `updateMany` then updates every record in one transaction (each update must match one row, so
  * all apply or none), reading the rows before under a row lock, so each change's before is the
  * value it replaced, and returning them after. What changed is logged and announced after the
- * COMMIT (`updatedEntries`, `logAndAnnounce`). Updates that set no value only read their
- * records, and write nothing.
+ * COMMIT (`updatedEntries`, `logAndAnnounce`), and the entries' ids come back with the records.
+ * Updates that set no value only read their records, and write nothing.
  */
-const updateAll = async (scope: RecordScope, updates: readonly RecordUpdate[]) => {
+const updateAll = async (
+  scope: RecordScope,
+  updates: readonly RecordUpdate[],
+): Promise<{ activityIds: string[]; records: RecordRow[] }> => {
   const planned = updates.map((update) => {
     checkRecordId(scope, update.recordId);
     const writes = parseValues(scope, update.values, "update");
@@ -936,11 +965,14 @@ const updateAll = async (scope: RecordScope, updates: readonly RecordUpdate[]) =
   });
   const canonical = located.map(({ update }) => update);
   if (!writing) {
-    return toRecordRows(
-      scope,
-      located.map(({ row }) => row),
-      scope.attributes,
-    );
+    return {
+      activityIds: [],
+      records: toRecordRows(
+        scope,
+        located.map(({ row }) => row),
+        scope.attributes,
+      ),
+    };
   }
   const written = await run(scope, () =>
     scope.handle.writer.updateMany(
@@ -951,22 +983,8 @@ const updateAll = async (scope: RecordScope, updates: readonly RecordUpdate[]) =
       })),
     ),
   );
-  await logAndAnnounce(scope, updatedEntries(canonical, written));
-  const last = new Map<string, SourceRow>();
-  for (const [index, update] of canonical.entries()) {
-    const row = written.rows[index];
-    if (row) {
-      last.set(update.recordId, row);
-    }
-  }
-  return toRecordRows(
-    scope,
-    canonical.flatMap((update) => {
-      const row = last.get(update.recordId);
-      return row ? [row] : [];
-    }),
-    scope.attributes,
-  );
+  const activityIds = await logAndAnnounce(scope, updatedEntries(canonical, written));
+  return { activityIds, records: lastRowsOf(scope, canonical, written) };
 };
 
 /** Updates one record (by any id that matches it); returns it as stored. See `updateAll`. */
@@ -977,11 +995,14 @@ export const updateRecord = (
 ) =>
   loggedWrite("update", input.object, async (write) => {
     const scope = await openWrite(workspace, write, load);
-    const [record] = await updateAll(scope, [input]);
+    const {
+      activityIds,
+      records: [record],
+    } = await updateAll(scope, [input]);
     if (!record) {
       throw missingRecord(scope, input.recordId);
     }
-    return { record };
+    return { activityIds, record };
   });
 
 /**
@@ -996,7 +1017,80 @@ export const updateRecords = (
 ) =>
   loggedWrite("update", input.object, async (write) => {
     const scope = await openWrite(workspace, write);
-    return { records: await updateAll(scope, input.updates) };
+    return await updateAll(scope, input.updates);
+  });
+
+/** One `record_updated` entry to undo: which, of which record, and what it changed. */
+export interface RecordRevert {
+  changes: readonly RecordChange[];
+  entryId: string;
+  recordId: string;
+}
+
+/** The fields of an entry's changes the object still writes (BAD_REQUEST for one it doesn't). */
+const revertedFields = (scope: RecordScope, changes: readonly RecordChange[]) =>
+  changes.map((change) => {
+    const target = scope.byId.get(change.attributeId);
+    if (!target || !hasLiveColumn(target)) {
+      throw badRequest(
+        `A field this change wrote is gone from ${scope.object.labelPlural}, so it can't be undone.`,
+      );
+    }
+    const refusal = valueWriteRefusal(target, "update");
+    if (refusal !== null) {
+      throw badValue(target, refusal);
+    }
+    return { change, target };
+  });
+
+/**
+ * Undoes `record_updated` entries of one object (one per record): writes each change's value
+ * before back, guarded by the value it wrote (`RowUpdate.expect`), so a field changed since is
+ * CONFLICT naming it and nothing is written; a record gone is NOT_FOUND. All or none, in one
+ * source transaction, as a write. The values go back as the log holds them, as read from the
+ * source: they were the column's. Each record's undo is logged, after the COMMIT, as an update
+ * that reverts its entry (whose own undo redoes it), and announced; their ids are returned.
+ */
+export const revertRecordUpdates = (
+  workspace: WorkspaceContext,
+  objectId: string,
+  reverts: readonly RecordRevert[],
+) =>
+  loggedWrite("update", objectId, async (write) => {
+    const scope = await openWrite(workspace, write);
+    assertCan(scope, scope.dto.canUpdate, "edited");
+    const planned = reverts.map((revert) => ({
+      fields: revertedFields(scope, revert.changes),
+      revert,
+    }));
+    const written = await run(scope, () =>
+      scope.handle.writer.updateMany(
+        scope.binding,
+        planned.map(({ fields, revert }) => ({
+          expect: Object.fromEntries(
+            fields.map(({ change, target }) => [target.columnName, change.after]),
+          ),
+          recordId: revert.recordId,
+          values: Object.fromEntries(
+            fields.map(({ change, target }) => [target.columnName, change.before]),
+          ),
+        })),
+      ),
+    );
+    const updates = planned.map(({ fields, revert }) => ({
+      provenance: new Map<string, Provenance>(),
+      recordId: revert.recordId,
+      writes: fields.map(({ change, target }) => ({ target, value: change.before })),
+    }));
+    const reverted = new Map(reverts.map((revert) => [revert.recordId, revert.entryId]));
+    const activityIds = await logAndAnnounce(
+      scope,
+      updatedEntries(updates, written).map((entry) => {
+        const revertsId = reverted.get(entry.recordId);
+        return revertsId === undefined ? entry : { ...entry, revertsId };
+      }),
+    );
+    return { activityIds, records: lastRowsOf(scope, updates, written) };
   });
 
 /**
@@ -1021,14 +1115,14 @@ export const deleteRecords = (
     );
     const recordIds = existing.flatMap((row) => (row.id ? [row.id] : []));
     if (recordIds.length === 0) {
-      return { deleted: 0 };
+      return { activityIds: [], deleted: 0 };
     }
     const removed = await run(scope, () => scope.handle.writer.delete(scope.binding, recordIds));
-    await logAndAnnounce(
+    const activityIds = await logAndAnnounce(
       scope,
       removed.recordIds.map((recordId) => ({ body: { kind: "record_deleted" }, recordId })),
     );
-    return { deleted: removed.count };
+    return { activityIds, deleted: removed.count };
   });
 
 // ─── search, related, comments ──────────────────────────────────────────────
@@ -1174,7 +1268,7 @@ export const relatedRecords = async (
 /**
  * Adds a comment to a record's timeline, under its canonical id, once the source shows the record
  * is there (NOT_FOUND when it isn't). Unlike a write's activity, the comment is the write: when it
- * can't be saved, it fails.
+ * can't be saved, it fails. Returns its entry as stored.
  */
 export const commentOnRecord = (
   workspace: WorkspaceContext,
@@ -1188,5 +1282,15 @@ export const commentOnRecord = (
     if (!row) {
       throw missingRecord(scope, input.recordId);
     }
-    return { event: await insertComment(workspace, scope.object, row.id, input.message) };
+    const [entry] = await insertActivity(db, workspace, [
+      {
+        body: { kind: "comment", message: input.message },
+        objectId: scope.object.id,
+        recordId: row.id,
+      },
+    ]);
+    if (!entry) {
+      throw new Error("The comment's insert returned no row.");
+    }
+    return entry;
   });

@@ -82,7 +82,7 @@ export const objectContract = {
         callers: "agents",
         idempotent: true,
         // The activity names records by their object's label.
-        invalidates: [...SCHEMA_READS, "records.activity"],
+        invalidates: [...SCHEMA_READS, "activity"],
         kind: "write",
         scope: "write",
       }),

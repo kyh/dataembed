@@ -75,8 +75,11 @@ const searchOf = z.object({ results: z.array(z.object({ id: z.string(), label: z
 const relatedOf = z.object({
   related: z.array(z.object({ object: z.string(), records: z.array(recordRef), via: z.string() })),
 });
-const eventsOf = z.object({ events: z.array(z.record(z.string(), z.unknown())).min(1) });
-const activityOf = z.object({ activity: z.array(z.object({ recordId: z.string() }).loose()) });
+const entriesOf = z.object({ entries: z.array(z.record(z.string(), z.unknown())).min(1) });
+const activityOf = z.object({
+  entries: z.array(z.object({ recordId: z.string().optional() }).loose()),
+});
+const undoneOf = z.object({ activityIds: z.array(z.string()).min(1) });
 const connectionTestOf = z.object({
   ok: z.literal(true),
   server: z.string(),
@@ -520,10 +523,10 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
     read.record.url.includes(`/${workspace}/objects/`),
     `the link opens the record in its workspace: ${read.record.url}`,
   );
-  eventsOf.parse(await callOk(owner, "records_events", { object, recordId: alpha.id }));
-  const recent = activityOf.parse(await callOk(owner, "records_activity"));
+  entriesOf.parse(await callOk(owner, "activity_list", { object, recordId: alpha.id }));
+  const recent = activityOf.parse(await callOk(owner, "activity_list"));
   assert.ok(
-    recent.activity.some((entry) => entry.recordId === alpha.id),
+    recent.entries.some((entry) => entry.recordId === alpha.id),
     `the workspace's activity lists Alpha's changes: ${JSON.stringify(recent)}`,
   );
   const related = relatedOf.parse(
@@ -533,11 +536,24 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
     related.related.some((group) => group.records.some((record) => record.id === alpha.id)),
     "the account lists Alpha as related",
   );
-  await callOk(owner, "records_comment", {
+  await callOk(owner, "activity_comment", {
     message: "Checked by the MCP e2e.",
     object,
     recordId: alpha.id,
   });
+  const edit = undoneOf.parse(
+    await callOk(owner, "records_update", {
+      object,
+      recordId: alpha.id,
+      values: { notes: "Changed by the MCP e2e." },
+    }),
+  );
+  undoneOf.parse(await callOk(owner, "activity_undo", { activityIds: edit.activityIds }));
+  const restored = writtenOneOf.parse(
+    await callOk(owner, "records_get", { object, recordId: alpha.id }),
+  );
+  assert.equal(restored.record.values.notes, "Kick-off in May.", "the undo puts the notes back");
+  await callFails(owner, "activity_undo", { activityIds: edit.activityIds }, /undid it already/u);
   return [alpha.id, beta.id];
 };
 

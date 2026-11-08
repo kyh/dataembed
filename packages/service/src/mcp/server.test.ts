@@ -340,12 +340,12 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       created.record.url.startsWith(`http://localhost:3000/${fixture.slug}/objects/people/`),
     );
     const events = z
-      .object({ events: z.array(z.object({ actor: z.string(), kind: z.string() })) })
+      .object({ entries: z.array(z.object({ actor: z.string(), kind: z.string() })) })
       .parse(
-        await callJson(client, "records_events", { object: "people", recordId: created.record.id }),
+        await callJson(client, "activity_list", { object: "people", recordId: created.record.id }),
       );
     assert.deepEqual(
-      events.events.map((event) => [event.kind, event.actor]),
+      events.entries.map((event) => [event.kind, event.actor]),
       [["record_created", "Codex (api_key)"]],
     );
     // A tool the key isn't listed still reaches the router, which says what it lacks.

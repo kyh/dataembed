@@ -100,6 +100,7 @@ const CODE_BY_DATA_SOURCE_ERROR: Record<DataSourceErrorCode, ClientErrorCode> = 
   query: "BAD_GATEWAY",
   read_only: "FORBIDDEN",
   schema_mismatch: "PRECONDITION_FAILED",
+  stale: "CONFLICT",
   timeout: "GATEWAY_TIMEOUT",
   validation: "BAD_REQUEST",
 };

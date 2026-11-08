@@ -19,7 +19,7 @@ import {
   createTestWorkspace,
 } from "../testing/workspace-fixture";
 import { createWorkspaceContext } from "../workspace/workspace-context";
-import { listRecordEvents } from "./activity";
+import { commentOn } from "./activity";
 import { getObject } from "./objects";
 import { createPluginApis } from "./plugin-apis";
 import { createView, deleteView, saveViewForEveryone } from "./views";
@@ -33,7 +33,7 @@ import {
   updateRecord,
   updateRecords,
 } from "./records";
-import { createRecord } from "../testing/records";
+import { createRecord, recordTimeline } from "../testing/records";
 
 /**
  * The record service end to end on the Sales sample (real tables in a schema of the customer
@@ -93,7 +93,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
     // Its id is the column's default.
     assert.match(record.id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-/u);
 
-    const { events } = await listRecordEvents(fixture.workspace, {
+    const events = await recordTimeline(fixture.workspace, {
       limit: 10,
       object: "companies",
       recordId: zetaId,
@@ -217,7 +217,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       recordId: zetaId,
       values: companyValues({ employees: 50 }),
     });
-    const { events } = await listRecordEvents(fixture.workspace, {
+    const events = await recordTimeline(fixture.workspace, {
       limit: 10,
       object: "companies",
       recordId: zetaId,
@@ -244,7 +244,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       ],
     });
     assert.equal(records.length, 2);
-    const { events } = await listRecordEvents(fixture.workspace, {
+    const events = await recordTimeline(fixture.workspace, {
       limit: 10,
       object: "companies",
       recordId: record.id,
@@ -389,12 +389,10 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       deleteView(fixture.workspace, { object: "people", view: view.id }),
       hasCode("NOT_FOUND"),
     );
-    assert.deepEqual(await deleteView(fixture.workspace, { object: "companies", view: view.id }), {
-      deleted: true,
-    });
-    assert.deepEqual(await deleteView(fixture.workspace, { object: "companies", view: "Shops" }), {
-      deleted: true,
-    });
+    const byId = await deleteView(fixture.workspace, { object: "companies", view: view.id });
+    assert.equal(byId.deleted, true);
+    const byName = await deleteView(fixture.workspace, { object: "companies", view: "Shops" });
+    assert.equal(byName.deleted, true);
     const { views } = await getObject(fixture.workspace, "companies");
     const [defaultView] = views;
     assert.ok(defaultView);
@@ -412,20 +410,21 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
     });
     assert.deepEqual(results, [{ id: zetaId, label: "Zeta Labs" }]);
 
-    const { event } = await commentOnRecord(fixture.workspace, {
+    const { entry } = await commentOn(fixture.workspace, {
       message: "Met them at the conference.",
       object: "companies",
       recordId: zetaId,
     });
-    assert.equal(event.kind, "comment");
-    assert.equal(event.message, "Met them at the conference.");
-    const { events } = await listRecordEvents(fixture.workspace, {
+    assert.ok(entry.kind === "comment");
+    assert.equal(entry.message, "Met them at the conference.");
+    assert.deepEqual(entry.undo, { reason: "A note isn't a change to undo.", undoable: false });
+    const events = await recordTimeline(fixture.workspace, {
       limit: 10,
       object: "companies",
       recordId: zetaId,
     });
     assert.deepEqual(
-      events.map((entry) => entry.kind),
+      events.map((event) => event.kind),
       ["comment", "record_updated", "record_created"],
     );
     await assert.rejects(
@@ -448,7 +447,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       getRecord(fixture.workspace, { object: "companies", recordId: zetaId }),
       hasCode("NOT_FOUND"),
     );
-    const { events } = await listRecordEvents(fixture.workspace, {
+    const events = await recordTimeline(fixture.workspace, {
       limit: 1,
       object: "companies",
       recordId: zetaId,

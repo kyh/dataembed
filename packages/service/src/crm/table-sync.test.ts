@@ -26,9 +26,8 @@ import {
   updateConnection,
 } from "./data-sources";
 import { getObject, listObjects, updateObject } from "./objects";
-import { listRecordEvents } from "./activity";
 import { getRecord, listRecords, updateRecord } from "./records";
-import { createRecord } from "../testing/records";
+import { createRecord, recordTimeline } from "../testing/records";
 
 /**
  * A connected ("bring your own") Postgres end to end: connect (which browses every table), read
@@ -231,7 +230,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
       dana.id,
     ]);
     assert.equal(stored?.status, "churned");
-    const { events } = await listRecordEvents(fixture.workspace, {
+    const events = await recordTimeline(fixture.workspace, {
       limit: 5,
       object: "contacts",
       recordId: dana.id,

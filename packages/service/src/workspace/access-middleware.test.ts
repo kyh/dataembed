@@ -505,8 +505,8 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     const reader = routerClientFor(keyOf("owner", "read").principal);
     const summary = await reader.workspace.get({ workspace: fixture.slug });
     assert.equal(summary.workspace.role, "owner");
-    const { activity } = await reader.records.activity({ workspace: fixture.slug });
-    assert.ok(activity.length > 0);
+    const { entries } = await reader.activity.list({ workspace: fixture.slug });
+    assert.ok(entries.length > 0);
   });
 });
 

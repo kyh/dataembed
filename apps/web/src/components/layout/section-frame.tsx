@@ -19,6 +19,7 @@ import { cn } from "cn";
 import type { LayoutDoc, LayoutOp, ResolvedSection } from "@repo/contract/layout/layout-schema";
 import type { SlotId } from "@repo/contract/plugin/slots";
 import { slotsOf, SLOTS } from "@repo/contract/plugin/slots";
+import { useMayCall } from "@repo/plugin-sdk/app";
 
 import { appRegistry } from "@/plugins/registry";
 
@@ -69,10 +70,12 @@ interface SectionFrameProps {
 /**
  * A section in edit mode: a drag handle, its title and badges (Hidden · Plugin off · Doesn't
  * apply here · Set by Everyone/You), and a menu with every move the drag can make plus Hide or
- * Show, Configure… and Reset this section. Its content renders inert.
+ * Show, Configure… and Reset this section, and for owners and admins Save or Reset it for
+ * everyone. Its content renders inert.
  */
 export const SectionFrame = ({ children, index, section, siblings, slot }: SectionFrameProps) => {
-  const { dispatch, layout, moveFocus } = useLayoutEditorContext();
+  const { dispatch, layout, moveFocus, reset, saveForEveryone } = useLayoutEditorContext();
+  const mayShare = useMayCall(["layouts", "saveForEveryone"]);
   const menu = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     moveFocus.frameMounted(section.id, menu.current);
@@ -89,6 +92,8 @@ export const SectionFrame = ({ children, index, section, siblings, slot }: Secti
   const configurable =
     (contribution?.optionsSchema ?? null) !== null || (panel?.OptionsForm ?? null) !== null;
   const hidden = section.hiddenBy !== null;
+  const mine = layerNames(layout.layers.me.doc, section.id);
+  const everyones = layerNames(layout.layers.everyone.doc, section.id);
 
   return (
     <SortableItem
@@ -152,9 +157,20 @@ export const SectionFrame = ({ children, index, section, siblings, slot }: Secti
                 Configure…
               </DropdownMenuItem>
             ) : null}
-            {layerNames(layout.layers.me.doc, section.id) ? (
+            {mine ? (
               <DropdownMenuItem onClick={() => op({ id: section.id, op: "reset" })}>
                 Reset this section
+              </DropdownMenuItem>
+            ) : null}
+            {mayShare && (mine || everyones) ? <DropdownMenuSeparator /> : null}
+            {mayShare && mine ? (
+              <DropdownMenuItem onClick={() => saveForEveryone(section.id)}>
+                Save for everyone
+              </DropdownMenuItem>
+            ) : null}
+            {mayShare && everyones ? (
+              <DropdownMenuItem onClick={() => reset("everyone", section.id)}>
+                Reset for everyone
               </DropdownMenuItem>
             ) : null}
           </DropdownMenuContent>

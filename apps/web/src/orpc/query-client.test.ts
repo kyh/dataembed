@@ -182,7 +182,7 @@ describe("a mutation's invalidations", () => {
     const record = await showRead(queryClient, orpc.records.get.queryKey({ input: recordInput }));
     const activity = await showRead(
       queryClient,
-      orpc.records.activity.queryKey({ input: { workspace } }),
+      orpc.activity.list.queryKey({ input: { limit: 20, workspace } }),
     );
     const summary = await showRead(
       queryClient,
@@ -193,7 +193,7 @@ describe("a mutation's invalidations", () => {
       queryClient,
       orpc.records.updateMany.mutationOptions({
         meta: { updated: [gridKey] },
-        mutationFn: () => Promise.resolve({ records: [] }),
+        mutationFn: () => Promise.resolve({ activityIds: [], records: [] }),
       }),
       cellEdit,
     );
@@ -244,7 +244,7 @@ describe("a mutation's invalidations", () => {
   test("overlapping saves of one procedure read again once, after the last answers", async () => {
     const queryClient = createQueryClient();
     const record = await showRead(queryClient, orpc.records.get.queryKey({ input: recordInput }));
-    const saved = { record: { id: "7", values: { name: "Acme" } } };
+    const saved = { activityIds: [], record: { id: "7", values: { name: "Acme" } } };
     const save = (mutationFn: () => Promise<typeof saved>) =>
       run(queryClient, orpc.records.update.mutationOptions({ mutationFn }), {
         ...recordInput,
@@ -265,19 +265,23 @@ describe("a mutation's invalidations", () => {
   test("a grid's own rows are read again when an overlapping save of them failed", async () => {
     const queryClient = createQueryClient();
     const grid = await showRead(queryClient, gridKey);
-    const save = (mutationFn: () => Promise<{ records: [] }>) =>
+    const nothingWritten = { activityIds: [], records: [] };
+    const save = (mutationFn: () => Promise<typeof nothingWritten>) =>
       run(
         queryClient,
         orpc.records.updateMany.mutationOptions({ meta: { updated: [gridKey] }, mutationFn }),
         cellEdit,
       );
-    const [refusedCall, savedCall] = [heldCall<{ records: [] }>(), heldCall<{ records: [] }>()];
+    const [refusedCall, savedCall] = [
+      heldCall<typeof nothingWritten>(),
+      heldCall<typeof nothingWritten>(),
+    ];
     const refused = save(refusedCall.call);
     const saved = save(savedCall.call);
     await settle();
     refusedCall.refuse(new ORPCError("NOT_FOUND", { message: "That record is gone." }));
     await assert.rejects(refused);
-    savedCall.resolve({ records: [] });
+    savedCall.resolve(nothingWritten);
     await saved;
     assert.equal(grid.fetches(), 1, "the record that went leaves the grid");
   });
