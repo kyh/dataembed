@@ -774,7 +774,7 @@ export const runNegatives = async (leg: McpLeg, everyAgent: readonly Agent[]) =>
   );
   const demoted = await leg.adminKey.agent.toolNames();
   assert.deepEqual(demoted, expectedTools("member", leg.adminKey.scope), "demoted: member tools");
-  assert.equal(demoted.length, 32);
+  assert.equal(demoted.length, 34);
   await rpcOk(
     leg.owner,
     "workspace/updateMemberRole",
