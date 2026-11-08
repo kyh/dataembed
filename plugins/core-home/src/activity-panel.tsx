@@ -11,11 +11,15 @@ import type { LayerTarget } from "@repo/contract/layer/layer-schema";
 import { recordHref } from "@repo/contract/record/record-schema";
 import { Link, TimeAgo, useHost } from "@repo/plugin-sdk/app";
 
+/** The view an entry is about, by its name now; once it is gone, just "a view". */
+const viewOf = (entry: ActivityEntry) =>
+  entry.viewName === null ? "a view" : `the ${entry.viewName} view`;
+
 /** What a layer change was to, as the feed names it. */
 const targetName = (target: LayerTarget, entry: ActivityEntry) => {
   switch (target.kind) {
     case "view": {
-      return entry.viewName === null ? "a view" : `the ${entry.viewName} view`;
+      return viewOf(entry);
     }
     case "home": {
       return "the home page";
@@ -66,7 +70,7 @@ const describe = (entry: ActivityEntry): EntryPhrase => {
       return { subject: `the ${entry.name} view`, verb: "created" };
     }
     case "view_updated": {
-      return { subject: `the ${entry.viewName ?? "a"} view`, verb: "changed" };
+      return { subject: viewOf(entry), verb: "changed" };
     }
     case "view_deleted": {
       return { subject: `the ${entry.view.name} view`, verb: "deleted" };
