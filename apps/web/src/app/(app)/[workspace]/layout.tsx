@@ -9,6 +9,7 @@ import { PageContextProvider } from "@/components/app/page-context";
 import { UserMenu } from "@/components/app/user-menu";
 import { WorkspaceProvider } from "@/components/app/workspace-provider";
 import { ShellAside } from "@/components/layout/shell-aside";
+import { RecordPeekProvider } from "@/components/record/record-peek";
 import { getSession } from "@/lib/auth-server";
 import { noIndex } from "@/lib/page-metadata";
 import { HydrateClient, orpc, prefetchSettled } from "@/orpc/server";
@@ -26,7 +27,8 @@ export const metadata: Metadata = { robots: noIndex };
  * the role-gated controls among them, the side panel's occupant): a client fetch could answer
  * before the page's boundary hydrates, and the page (which prefetches the same queries in this
  * request's cache) would then hydrate with data the server never rendered. Signed in, plugin UI
- * reaches the app through the host (`PluginHostProvider`).
+ * reaches the app through the host (`PluginHostProvider`), and a link to a record peeks at it
+ * (`RecordPeekProvider`).
  */
 const WorkspaceFrame = async ({ children, params }: LayoutProps<"/[workspace]">) => {
   const { workspace } = await params;
@@ -44,28 +46,30 @@ const WorkspaceFrame = async ({ children, params }: LayoutProps<"/[workspace]">)
     <WorkspaceProvider slug={workspace}>
       <PageContextProvider>
         <PluginHostProvider>
-          <AppShell
-            aside={
-              <HydrateClient queries={snapshot}>
-                <ShellAside />
-              </HydrateClient>
-            }
-            sidebar={{
-              sections: (
+          <RecordPeekProvider>
+            <AppShell
+              aside={
                 <HydrateClient queries={snapshot}>
-                  <SidebarSections />
+                  <ShellAside />
                 </HydrateClient>
-              ),
-              user: <UserMenu email={session.user.email} name={session.user.name} />,
-              workspace: (
-                <HydrateClient queries={snapshot}>
-                  <WorkspaceName />
-                </HydrateClient>
-              ),
-            }}
-          >
-            {children}
-          </AppShell>
+              }
+              sidebar={{
+                sections: (
+                  <HydrateClient queries={snapshot}>
+                    <SidebarSections />
+                  </HydrateClient>
+                ),
+                user: <UserMenu email={session.user.email} name={session.user.name} />,
+                workspace: (
+                  <HydrateClient queries={snapshot}>
+                    <WorkspaceName />
+                  </HydrateClient>
+                ),
+              }}
+            >
+              {children}
+            </AppShell>
+          </RecordPeekProvider>
         </PluginHostProvider>
       </PageContextProvider>
     </WorkspaceProvider>

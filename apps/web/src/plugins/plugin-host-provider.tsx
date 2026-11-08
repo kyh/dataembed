@@ -6,7 +6,6 @@ import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { recordHref } from "@repo/contract/record/record-schema";
 import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 import type {
   HostComponents,
@@ -25,6 +24,7 @@ import { AggregateStat } from "@/components/charts/aggregate-stat";
 import { FieldInput } from "@/components/fields/field-input";
 import { FieldValue } from "@/components/fields/field-value";
 import { formatFieldValue } from "@/components/fields/format-field-value";
+import { RecordPeekLink } from "@/components/record/record-peek";
 import { showError } from "@/lib/show-error";
 import { applyAgentCalls } from "@/orpc/agent-calls";
 import { orpc } from "@/orpc/client";
@@ -45,9 +45,9 @@ const NavLink = ({ children, href, matchPrefix }: NavLinkProps) => (
 );
 
 const RecordLink = ({ children, className, object, recordId }: RecordLinkProps) => (
-  <Link href={recordHref(useWorkspaceSlug(), object.slug, recordId)} className={className}>
+  <RecordPeekLink object={object.slug} recordId={recordId} className={className}>
     {children}
-  </Link>
+  </RecordPeekLink>
 );
 
 const COMPONENTS: HostComponents = {

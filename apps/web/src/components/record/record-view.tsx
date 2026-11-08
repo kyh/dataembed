@@ -1,25 +1,18 @@
 "use client";
 
-import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Trash2Icon } from "lucide-react";
-import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { alertDialog } from "@repo/ui/components/alert-dialog";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
 import { Skeleton } from "@repo/ui/components/skeleton";
-import { toast } from "@repo/ui/components/sonner";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
-import { recordValuesInput } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { parseContributionId } from "@repo/contract/plugin/type-id";
-import type { ReferenceLabels } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import type { RecordSlotContext } from "@repo/plugin-sdk/contributions/panels";
-import { useUndo } from "@/components/activity/use-undo";
 import { ErrorState } from "@/components/app/error-state";
 import { routeErrorKind } from "@/components/app/route-error-kind";
 import { PageHeader } from "@/components/app/page-header";
@@ -37,11 +30,11 @@ import { panelOptionsParser } from "@/components/layout/panel-options";
 import { Slot, shownSectionIds } from "@/components/layout/slot";
 import { PluginSetupNotice } from "@/components/plugins/plugin-setup-notice";
 import { pluginsNeedingSetup } from "@/components/plugins/plugins-needing-setup";
-import { useReferenceLabels } from "@/components/records/records-context";
-import type { OptimisticWrite } from "@/components/records/optimistic-writes";
-import { applyWrite, revertWrite } from "@/components/records/optimistic-writes";
 import { usePluginRunner } from "@/components/records/use-plugin-runner";
 import { orpc } from "@/orpc/client";
+
+import { RecordTitleCard } from "./record-title-card";
+import { useRecordEditor } from "./use-record-editor";
 
 export const RecordViewSkeleton = () => (
   <>
@@ -55,21 +48,6 @@ export const RecordViewSkeleton = () => (
   </>
 );
 
-const NO_LABELS: ReferenceLabels = {};
-
-/** The record's title and its object, above the aside's sections. */
-const RecordTitleCard = ({ object, title }: { object: CrmObject; title: string }) => (
-  <div className="mb-4 flex items-center gap-3">
-    <span className="flex size-10 items-center justify-center rounded-lg border bg-muted/40">
-      <Icon name={object.icon} className="size-5 text-muted-foreground" />
-    </span>
-    <div className="min-w-0">
-      <h2 className="truncate text-lg font-semibold">{title}</h2>
-      <p className="text-xs text-muted-foreground">{object.labelSingular}</p>
-    </div>
-  </div>
-);
-
 interface RecordPageProps {
   attributes: Attribute[];
   object: CrmObject;
@@ -81,15 +59,12 @@ interface RecordPageProps {
 const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => {
   const workspace = useWorkspaceSlug();
   const router = useRouter();
-  const queryClient = useQueryClient();
-  // Set once the record is deleted: its reads stop (they'd 404) while the page navigates away.
-  const [deleted, setDeleted] = useState(false);
-  const recordOptions = orpc.records.get.queryOptions({
-    enabled: !deleted,
-    input: { object: object.id, recordId, workspace },
+  const { confirmDelete, deleted, deleting, record, referenceLabels, save } = useRecordEditor({
+    object,
+    // Replace: the deleted record's page leaves the history, so Back can't return to it.
+    onDeleted: () => router.replace(objectHref(workspace, object.slug)),
+    recordId,
   });
-  const record = useQuery(recordOptions);
-  const references = useReferenceLabels(record.data?.referenceLabels ?? NO_LABELS);
   const runner = usePluginRunner(object);
   const editor = useLayoutEditor(
     { object: slug, surface: "record" },
@@ -102,96 +77,6 @@ const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => 
     recordId,
     sections: shownSectionIds(editor.layout),
   });
-
-  const offerUndo = useUndo();
-  const updateKey = orpc.records.update.mutationKey();
-  /** Saves still running, this one included (a mutation counts until its callbacks finish). */
-  const savesInFlight = () => queryClient.isMutating({ mutationKey: updateKey });
-  const update = useMutation(
-    orpc.records.update.mutationOptions<OptimisticWrite>({
-      // Undo only this save's fields, and only where they still show its value: another save
-      // may have written other fields (or this one) since, and restoring the whole snapshot
-      // taken when this save started would wipe those edits.
-      // A failed save reads the record again as stored (its `invalidates`).
-      onError: (_error, _variables, write) => {
-        if (write) {
-          queryClient.setQueryData(recordOptions.queryKey, (current) =>
-            current
-              ? {
-                  ...current,
-                  record: { ...current.record, values: revertWrite(current.record.values, write) },
-                }
-              : current,
-          );
-        }
-      },
-      // Show the edit at once, so the next edit (another field, or the same one) builds on it.
-      onMutate: async (variables) => {
-        await queryClient.cancelQueries({ queryKey: recordOptions.queryKey });
-        const before = queryClient.getQueryData(recordOptions.queryKey)?.record.values;
-        const parsed = recordValuesInput.safeParse(variables.values);
-        const written = parsed.success ? parsed.data : {};
-        queryClient.setQueryData(recordOptions.queryKey, (current) =>
-          current
-            ? {
-                ...current,
-                record: { ...current.record, values: applyWrite(current.record.values, written) },
-              }
-            : current,
-        );
-        return { before, written };
-      },
-      // Only the last save to settle shows its answer (one settling while another runs would put
-      // back the other's old value); the record is read again once the last one has answered.
-      onSuccess: ({ activityIds, record: saved }) => {
-        offerUndo(`${object.labelSingular} updated`, activityIds);
-        if (savesInFlight() > 1) {
-          return;
-        }
-        queryClient.setQueryData(recordOptions.queryKey, (previous) =>
-          previous ? { ...previous, record: saved } : previous,
-        );
-      },
-    }),
-  );
-  // The record's own reads go before the delete invalidates the rest (the lists and other
-  // records' related lists that may still show it): read again on the way out, they would 404.
-  // Its query is disabled from the next render, and the panels reading the others are gone.
-  const remove = useMutation(
-    orpc.records.delete.mutationOptions({
-      onSuccess: () => {
-        // The confirm dialog awaits the delete, which stays pending until its reads land: the
-        // page it confirmed on is gone now.
-        alertDialog.close();
-        setDeleted(true);
-        queryClient.removeQueries({
-          queryKey: orpc.records.key({ input: { object: object.id, recordId } }),
-        });
-        toast.success(`${object.labelSingular} deleted`);
-        // Replace: the deleted record's page leaves the history, so Back can't return to it.
-        router.replace(objectHref(workspace, object.slug));
-      },
-    }),
-  );
-
-  const save = (attribute: Attribute, value: JsonValue, label?: string) => {
-    if (label !== undefined && attribute.config.reference) {
-      references.remember(attribute.config.reference.targetObjectId, String(value), label);
-    }
-    update.mutate({ object: object.id, recordId, values: { [attribute.id]: value }, workspace });
-  };
-
-  const confirmDelete = () =>
-    alertDialog.open(`Delete this ${object.labelSingular.toLowerCase()}?`, {
-      action: {
-        label: "Delete",
-        onClick: async () => {
-          await remove.mutateAsync({ object: object.id, recordIds: [recordId], workspace });
-        },
-        variant: "destructive",
-      },
-      description: "This can't be undone.",
-    });
 
   if (deleted) {
     // Shown until the list opens, and if this page is ever shown again (Next keeps page state).
@@ -232,7 +117,7 @@ const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => 
     object,
     record: row,
     recordId,
-    referenceLabels: references.labels,
+    referenceLabels,
     save,
   };
 
@@ -261,7 +146,7 @@ const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => 
               )}
             />
             {object.canDelete ? (
-              <Button variant="ghost" size="sm" onClick={confirmDelete} loading={remove.isPending}>
+              <Button variant="ghost" size="sm" onClick={confirmDelete} loading={deleting}>
                 <Trash2Icon />
                 <span className="hidden sm:inline">Delete</span>
               </Button>

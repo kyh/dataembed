@@ -187,7 +187,6 @@ export const ObjectView = ({
   views,
 }: ObjectViewProps) => {
   const { object } = schema;
-  const workspace = useWorkspaceSlug();
   const visible = useMemo(() => schema.attributes.filter(isVisibleAttribute), [schema.attributes]);
   const attributesById = useMemo(
     () => new Map(visible.map((attribute) => [attribute.id, attribute])),
@@ -277,8 +276,8 @@ export const ObjectView = ({
   );
 
   const columns = useMemo(
-    () => buildRecordColumns({ attributes: visible, object, onAddField, workspace }),
-    [object, onAddField, visible, workspace],
+    () => buildRecordColumns({ attributes: visible, object, onAddField }),
+    [object, onAddField, visible],
   );
   const runColumnAction = useCallback(
     (action: PluginActionInfo, attribute: Attribute) =>
