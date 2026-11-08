@@ -47,6 +47,9 @@ export const workspacePath = (workspace: string, path: `/${string}` | "" = ""): 
 export const objectHref = (workspace: string, objectSlug: string): `/${string}` =>
   workspacePath(workspace, `/objects/${objectSlug}`);
 
+/** The SQL console: read-only queries against the workspace's data sources. */
+export const sqlHref = (workspace: string): `/${string}` => workspacePath(workspace, "/sql");
+
 /**
  * One section of the workspace's settings (`members`, `objects/companies`). Nothing links to the
  * bare `/<slug>/settings`: `next.config.ts` redirects it to General (`workspace`).
