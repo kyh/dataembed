@@ -184,6 +184,13 @@ describe("OpenAPI spec", async () => {
       .map(({ path }) => path)
       .toSorted();
     assert.deepEqual(cookieOnly, [
+      "/agent/confirmTool",
+      "/agent/delete",
+      "/agent/get",
+      "/agent/interrupt",
+      "/agent/list",
+      "/agent/sendMessage",
+      "/agent/start",
       "/approvals/approve",
       "/approvals/reject",
       "/workspace/acceptInvitation",

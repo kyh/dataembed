@@ -54,8 +54,8 @@ export interface CreateAgentSession {
   /** Pins the agent's version; the latest when absent. */
   agentVersion?: number;
   /**
-   * Our MCP endpoint for this deployment, when it isn't the one agent.md names (a preview, a dev
-   * tunnel). The vault's credential must be for this same URL.
+   * Our MCP endpoint for this deployment: agent.md names only a placeholder, so a session without
+   * it can't reach dataembed. The vault's credential must be for this same URL.
    */
   mcpServerUrl?: string;
   metadata?: Readonly<Record<string, string>>;

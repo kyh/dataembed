@@ -168,10 +168,18 @@ describe("the agent surface", () => {
       "workspace.invitation",
       "approvals.approve",
       "approvals.reject",
+      // An agent starting or steering copilot threads would act, and spend, beyond its own session.
+      "agent.confirmTool",
+      "agent.delete",
+      "agent.get",
+      "agent.interrupt",
+      "agent.list",
+      "agent.sendMessage",
+      "agent.start",
     ]) {
       assert.ok(excluded.has(path), path);
     }
-    assert.equal(excluded.size, 7);
+    assert.equal(excluded.size, 14);
     assert.equal(AGENT_TOOLS.length, 61);
     for (const operation of excludedOperations()) {
       assert.equal(operation.access.callers, "people", operation.path.join("."));

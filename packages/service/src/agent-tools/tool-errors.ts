@@ -36,6 +36,16 @@ const APPROVALS_GET = toolNameOf(["approvals", "get"]);
 const pendingMessage = (toolName: string, { approval }: PendingApprovalData) =>
   `${toolName} hasn't run: it can't be undone, so it waits for an owner or admin of the workspace to approve it in dataembed (approval ${approval.id}: ${approval.summary}). Tell the person; don't call it again. ${APPROVALS_GET} with {"approval": "${approval.id}"} says whether it ran, and what it answered.`;
 
+const PENDING_APPROVAL_ID =
+  /^\w+ hasn't run: it can't be undone, so it waits for an owner or admin of the workspace to approve it in dataembed \(approval (?<id>[\da-f-]{36}): /u;
+
+/**
+ * The approval a tool's error says the call waits as (`pendingMessage`), or null: how the copilot
+ * panel tells a held call from a failed one in a thread's history, which keeps only the text.
+ */
+export const pendingApprovalIdIn = (message: string) =>
+  PENDING_APPROVAL_ID.exec(message)?.groups?.id ?? null;
+
 /**
  * What an agent is told when a tool fails. Service errors (`ORPCError`) carry messages written
  * for callers — a missing record, an invalid value, a missing scope — and pass through, with
