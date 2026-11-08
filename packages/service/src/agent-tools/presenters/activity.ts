@@ -100,12 +100,16 @@ const presentBody = (slugs: ReadonlyMap<string, string>, entry: ActivityEntry): 
       return { message: entry.message };
     }
     case "layer_updated": {
-      return {
+      const presented: JsonObject = {
         after: toJson(entry.after),
         audience: entry.audience,
         before: toJson(entry.before),
         target: toJson(entry.target),
       };
+      if (entry.cleared) {
+        presented.cleared = true;
+      }
+      return presented;
     }
     case "view_created": {
       return { name: entry.name, viewId: entry.viewId };

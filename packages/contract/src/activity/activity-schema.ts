@@ -46,13 +46,25 @@ export const recordChangeSchema = z.object({
 });
 export type RecordChange = z.infer<typeof recordChangeSchema>;
 
-/** How long a record entry keeps the values it logged: then they are cleared (`cleared`). */
+/**
+ * How long an entry keeps the values it logged: then they are cleared (`cleared`). A layer's
+ * settings and a deleted view's go too, since a filter can quote a customer's values.
+ */
 export const ACTIVITY_VALUES_KEPT_DAYS = 90;
+
+/** The kinds of entry whose values are cleared after `ACTIVITY_VALUES_KEPT_DAYS`. */
+export const CLEARED_ACTIVITY_KINDS = [
+  "record_created",
+  "record_updated",
+  "layer_updated",
+  "view_deleted",
+] as const satisfies readonly ActivityKind[];
 
 /**
  * Set once the entry's values (and the evidence for them) were cleared,
- * `ACTIVITY_VALUES_KEPT_DAYS` on: each change still names its field, its values null. Such an
- * entry can't be undone.
+ * `ACTIVITY_VALUES_KEPT_DAYS` on: a record entry's changes still name their fields, their values
+ * null; a layer entry keeps its target, not its settings; a view delete keeps the view, not its
+ * layers. Such an entry can't be undone.
  */
 const clearedSchema = z.literal(true).optional();
 
@@ -92,6 +104,7 @@ export const activityBodySchema = z.discriminatedUnion("kind", [
     after: layerFieldsSchema,
     audience: audienceSchema,
     before: layerFieldsSchema,
+    cleared: clearedSchema,
     kind: z.literal("layer_updated"),
     target: layerTargetSchema,
   }),
@@ -103,6 +116,7 @@ export const activityBodySchema = z.discriminatedUnion("kind", [
     viewId: z.uuid(),
   }),
   z.object({
+    cleared: clearedSchema,
     kind: z.literal("view_deleted"),
     layers: z.array(z.object({ fields: layerFieldsSchema, userId: z.string().nullable() })),
     view: z.object({

@@ -31,7 +31,7 @@ import {
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import { clearOldActivityValues, commentOn, listActivity, undoActivity } from "./activity";
 import { createRecords, deleteRecords, getRecord, updateRecord, updateRecords } from "./records";
-import { saveViewForEveryone } from "./views";
+import { createView, deleteView, saveViewForEveryone } from "./views";
 import { getObject } from "./objects";
 import { getWorkspaceSummary } from "./workspace";
 
@@ -456,5 +456,50 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(kept.find((entry) => entry.id === recent)?.changes, [
       { after: "Oldest", attributeId: nameId, before: "Older" },
     ]);
+  });
+
+  // A filter can quote a customer's values.
+  test("old layer settings and a deleted view's layers are cleared too", async () => {
+    const { view } = await createView(fixture.workspace, {
+      name: "Acme only",
+      object: "companies",
+      type: "table",
+    });
+    const filtered = await saveViewForEveryone(fixture.workspace, {
+      config: {
+        filter: { conditions: [{ attributeId: nameId, operator: "iLike", value: "Acme" }] },
+      },
+      object: "companies",
+      view: view.id,
+    });
+    const deleted = await deleteView(fixture.workspace, { object: "companies", view: view.id });
+    const old = [...filtered.activityIds, ...deleted.activityIds];
+    await db
+      .update(activity)
+      .set({ createdAt: new Date(Date.now() - 91 * DAY_MS) })
+      .where(inArray(activity.id, old));
+    assert.ok((await clearOldActivityValues()) >= old.length);
+    const { entries } = await listActivity(fixture.workspace, {
+      kinds: ["layer_updated", "view_deleted"],
+      limit: 50,
+    });
+    const cleared = entries.filter((entry) => old.includes(entry.id));
+    assert.deepEqual(cleared.map((entry) => entry.kind).toSorted(), [
+      "layer_updated",
+      "view_deleted",
+    ]);
+    for (const entry of cleared) {
+      assert.equal(entry.undo.undoable, false, entry.kind);
+      if (entry.kind === "layer_updated") {
+        assert.deepEqual([entry.cleared, entry.before, entry.after], [true, {}, {}]);
+      }
+      if (entry.kind === "view_deleted") {
+        assert.deepEqual([entry.cleared, entry.layers, entry.view.name], [true, [], "Acme only"]);
+      }
+    }
+    await assert.rejects(
+      undoActivity(fixture.workspace, { activityIds: deleted.activityIds }),
+      hasCode("BAD_REQUEST", /cleared/u),
+    );
   });
 });

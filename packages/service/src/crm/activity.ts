@@ -25,6 +25,7 @@ import type {
 import {
   ACTIVITY_VALUES_KEPT_DAYS,
   activityBodySchema,
+  CLEARED_ACTIVITY_KINDS,
 } from "@repo/contract/activity/activity-schema";
 import { canonicalJson } from "@repo/contract/layer/layers";
 import { and, desc, eq, inArray, lt, not, or, sql } from "@repo/db";
@@ -189,22 +190,26 @@ const realChanges = (changes: readonly RecordChange[]) =>
 
 const refused = (reason: string): Refusal => ({ code: "BAD_REQUEST", reason });
 
+const CLEARED = refused(
+  `Its values were cleared after ${ACTIVITY_VALUES_KEPT_DAYS} days, so it can't be undone.`,
+);
+
 /** Why an entry of its kind can't be undone; null when its kind can be. */
 const kindRefusal = (body: ActivityBody): Refusal | null => {
   switch (body.kind) {
     case "record_updated": {
       if (body.cleared === true) {
-        return refused(
-          `Its values were cleared after ${ACTIVITY_VALUES_KEPT_DAYS} days, so it can't be undone.`,
-        );
+        return CLEARED;
       }
       return realChanges(body.changes).length === 0
         ? refused("It set values the fields already held: there is nothing to undo.")
         : null;
     }
     case "layer_updated":
-    case "view_updated":
     case "view_deleted": {
+      return body.cleared === true ? CLEARED : null;
+    }
+    case "view_updated": {
       return null;
     }
     case "record_created": {
@@ -551,18 +556,35 @@ const PRUNE_BATCH = 1000;
 /** How long a run keeps clearing: inside its route's `maxDuration`, with room to answer. */
 const PRUNE_BUDGET_MS = 240_000;
 
-/** A record entry's payload with its values cleared: each change's field kept, values null. */
-const clearedPayload = sql`jsonb_set(${activity.payload}, '{changes}', coalesce((
-  select jsonb_agg(jsonb_build_object('attributeId', change->'attributeId', 'after', null) ||
-    case when ${activity.kind} = 'record_updated' then '{"before": null}'::jsonb else '{}'::jsonb end)
-  from jsonb_array_elements(${activity.payload}->'changes') as change
-), '[]'::jsonb)) || '{"cleared": true}'::jsonb`;
+/**
+ * An entry the prune has yet to clear. Its kinds are inlined, not bound, so the planner can match
+ * it to the partial index `activity_uncleared_idx`, whose predicate is this one.
+ */
+const uncleared = sql`${activity.kind} in (${sql.raw(
+  CLEARED_ACTIVITY_KINDS.map((kind) => `'${kind}'`).join(", "),
+)}) and not (${activity.payload} ? 'cleared')`;
 
 /**
- * Clears the values record entries logged (`ACTIVITY_VALUES_KEPT_DAYS` before `now`): each change
- * keeps its field and loses its values and evidence, and the entry is marked `cleared` (no longer
- * undoable). Customer data then stays in its own database only. A batch at a time until none are
- * due or `budgetMs` ran out; the next run carries on. Returns how many entries it cleared.
+ * An entry's payload with its values cleared: a record entry keeps each change's field, its values
+ * null; a layer entry keeps its target, its settings emptied; a view delete keeps the view, not
+ * its layers.
+ */
+const clearedPayload = sql`(case ${activity.kind}
+  when 'layer_updated' then ${activity.payload} || '{"after": {}, "before": {}}'::jsonb
+  when 'view_deleted' then ${activity.payload} || '{"layers": []}'::jsonb
+  else jsonb_set(${activity.payload}, '{changes}', coalesce((
+    select jsonb_agg(jsonb_build_object('attributeId', change->'attributeId', 'after', null) ||
+      case when ${activity.kind} = 'record_updated' then '{"before": null}'::jsonb else '{}'::jsonb end)
+    from jsonb_array_elements(${activity.payload}->'changes') as change
+  ), '[]'::jsonb))
+end) || '{"cleared": true}'::jsonb`;
+
+/**
+ * Clears the values entries logged (`ACTIVITY_VALUES_KEPT_DAYS` before `now`, `clearedPayload`):
+ * record values with their evidence, layer settings and deleted views' layers, since a filter can
+ * quote a customer's values. Each entry is marked `cleared` (no longer undoable), and customer
+ * data then stays in its own database only. A batch at a time until none are due or `budgetMs` ran
+ * out; the next run carries on. Returns how many entries it cleared.
  */
 export const clearOldActivityValues = async (
   now: Date = new Date(),
@@ -575,13 +597,7 @@ export const clearOldActivityValues = async (
     const due = db
       .select({ id: activity.id })
       .from(activity)
-      .where(
-        and(
-          inArray(activity.kind, ["record_created", "record_updated"]),
-          lt(activity.createdAt, cutoff),
-          sql`not (${activity.payload} ? 'cleared')`,
-        ),
-      )
+      .where(and(uncleared, lt(activity.createdAt, cutoff)))
       .limit(PRUNE_BATCH);
     const rows = await db
       .update(activity)
