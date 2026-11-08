@@ -10,12 +10,11 @@
  * Each step takes a bounded batch, and each item is tried alone: a failure is logged, and the next
  * run tries it again. With AI off here, only what needs no platform runs.
  */
-import { createHash, timingSafeEqual } from "node:crypto";
-
 import { and, asc, eq, inArray, isNotNull, isNull, lt, lte, ne, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSession, pendingApproval } from "@repo/db/drizzle-schema";
 
+import { serveCron } from "../cron";
 import { env } from "../env";
 import { purgeAgentSession, releaseJobSession } from "./retire";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
@@ -189,18 +188,6 @@ export const runAgentCron = async (
   };
 };
 
-const digest = (text: string) => createHash("sha256").update(text).digest();
-
-/** Whether `request` carries `Authorization: Bearer <secret>`, compared in constant time. */
-export const hasCronBearer = (request: Request, secret: string | undefined) => {
-  const presented = request.headers.get("authorization");
-  return (
-    secret !== undefined &&
-    presented !== null &&
-    timingSafeEqual(digest(presented), digest(`Bearer ${secret}`))
-  );
-};
-
 export interface AgentCronOptions {
   /** CRON_SECRET by default. */
   cronSecret?: string;
@@ -209,12 +196,7 @@ export interface AgentCronOptions {
 }
 
 /** The cron route: 401 without CRON_SECRET's bearer, else what one run did (`runAgentCron`). */
-export const serveAgentCron = async (
+export const serveAgentCron = (
   request: Request,
   { cronSecret = env.CRON_SECRET, runtime = deploymentAgentRuntime() }: AgentCronOptions = {},
-): Promise<Response> => {
-  if (!hasCronBearer(request, cronSecret)) {
-    return Response.json({ message: "Unauthorized." }, { status: 401 });
-  }
-  return Response.json(await runAgentCron(runtime));
-};
+): Promise<Response> => serveCron(request, () => runAgentCron(runtime), cronSecret);

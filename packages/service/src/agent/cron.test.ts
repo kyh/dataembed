@@ -15,7 +15,7 @@ import { createFakeAgentPlatform } from "../testing/fake-agent-platform";
 import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
-import { hasCronBearer, runAgentCron, serveAgentCron, STRANDED_START_MS } from "./cron";
+import { runAgentCron, serveAgentCron, STRANDED_START_MS } from "./cron";
 import { startJob } from "./jobs";
 import { retireSession } from "./retire";
 import type { AgentRuntime } from "./runtime";
@@ -39,18 +39,19 @@ const rowOf = async (id: string) => {
 };
 
 describe("agent cron bearer", () => {
-  test("only CRON_SECRET's bearer passes, and nothing while it is unset", () => {
-    assert.ok(hasCronBearer(cronRequest(`Bearer ${CRON_SECRET}`), CRON_SECRET));
-    assert.ok(!hasCronBearer(cronRequest(`Bearer ${CRON_SECRET}x`), CRON_SECRET));
-    assert.ok(!hasCronBearer(cronRequest(), CRON_SECRET));
-  });
-
   test("the route refuses a call without it, and every call while CRON_SECRET is unset", async () => {
-    const wrong = await serveAgentCron(cronRequest("Bearer nope"), {
-      cronSecret: CRON_SECRET,
-      runtime: null,
-    });
-    assert.equal(wrong.status, 401);
+    for (const authorization of ["Bearer nope", `Bearer ${CRON_SECRET}x`, undefined]) {
+      const refused = await serveAgentCron(cronRequest(authorization), {
+        cronSecret: CRON_SECRET,
+        runtime: null,
+      });
+      assert.equal(refused.status, 401, authorization);
+      assert.deepEqual(await refused.json(), {
+        code: "UNAUTHORIZED",
+        defined: false,
+        message: "Only the scheduled job may call this.",
+      });
+    }
     const unset = await serveAgentCron(cronRequest("Bearer "), { runtime: null });
     assert.equal(unset.status, 401);
   });
