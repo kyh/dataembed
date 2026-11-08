@@ -122,6 +122,17 @@ then live, resumed by `Last-Event-ID`), never from the platform. Every session g
 is rotated before every message, and a delete tombstones the row first and purges after the
 response.
 
+The agent reaches dataembed only through its MCP tools (`agents/dataembed/agent.md`, permission
+policy `always_allow`): dataembed is the gate, so an irreversible call waits as an approval
+(`agent/approval-requests.ts`) whoever asks. Every platform call goes through `agent/platform.ts`
+(tests: `testing/fake-agent-platform.ts`); `ant apply` never runs with `--force` or `--prune`. A
+plugin action starts a job with `ctx.agent.startJob` and answers `{ kind: "job" }`; the host sets
+its budget (`agent/budgets.ts`), it acts as the person who ran the action with that call's scope,
+and no automation starts one. Its progress is the records its session's activity entries name.
+The webhook and the agent cron trust no payload: they read the session from the platform and sync
+the row (`agent/session-state.ts`). A finished job's session is deleted; a removed member's, a
+leaver's and a deleted workspace's are retired.
+
 ## Commands
 
 ```bash
@@ -133,6 +144,7 @@ pnpm lint             # oxlint (ultracite presets, every rule an error)
 pnpm typecheck        # tsc (apps/web generates Next's route types first: next typegen)
 pnpm test             # node:test
 pnpm format:fix       # oxfmt --write
+pnpm agent:smoke      # one real agent thread (owner only: real tokens, never CI or an agent)
 
 # DB (requires POSTGRES_URL pointing at a running Postgres — run your own)
 pnpm db:push          # push Drizzle schema
