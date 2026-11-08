@@ -3,6 +3,7 @@ import type { WorkspaceInput } from "@repo/contract/base";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import { attributeErrorData } from "@repo/contract/error-data";
+import { aggregateRecordsInput } from "@repo/contract/record/aggregate-schema";
 import type { ListRecordsInput } from "@repo/contract/record/record-schema";
 import {
   createRecordsInput,
@@ -14,10 +15,17 @@ import {
 } from "@repo/contract/record/record-schema";
 import { call, ORPCError } from "@orpc/server";
 
-import { resolveAttributes } from "../../crm/metadata";
+import { resolveAttribute, resolveAttributes } from "../../crm/metadata";
 import type { ORPCContext } from "../../orpc-context";
 import { appRouter } from "../../root-router";
-import { compactRecord, compactWritten, LIST_TEXT_LIMIT, recordLabel, recordUrl } from "../compact";
+import {
+  compactRecord,
+  compactWritten,
+  LIST_TEXT_LIMIT,
+  recordLabel,
+  recordUrl,
+  referenceValue,
+} from "../compact";
 import type { ObjectIndex } from "../object-index";
 import { objectSlugs, openObjectIndex } from "../object-index";
 import type { CheckedInput, PresenterCall, Presenters, PresentView } from "./presenter";
@@ -123,6 +131,58 @@ const presentRelated = async (
   };
 };
 
+/** `name`, or `name_2`, `name_3`… once taken: each of a group's fields keeps its own. */
+const uniqueNames = (names: readonly string[]) => {
+  const taken = new Map<string, number>();
+  return names.map((name) => {
+    const count = (taken.get(name) ?? 0) + 1;
+    taken.set(name, count);
+    return count === 1 ? name : `${name}_${count}`;
+  });
+};
+
+/**
+ * Each group as one object: its groupings by slug (a bucket's as `slug_month`; a reference's as
+ * `{ id, label }`), then its measures as `count` or `fn_slug` (`sum_amount`).
+ */
+const presentAggregate = async (
+  input: CheckedInput<typeof aggregateRecordsInput>,
+  { context, view }: PresenterCall,
+): Promise<JsonValue> => {
+  const { index, result } = await answerWithIndex(
+    call(appRouter.records.aggregate, input, { context }),
+    view,
+    input.object,
+  );
+  const attributeOf = (ref: string) =>
+    resolveAttribute(index.object.labelPlural, index.attributes, ref);
+  const groupings = input.groupBy.map((grouping) => attributeOf(grouping.attributeId));
+  const names = uniqueNames([
+    ...input.groupBy.map((grouping, at) => {
+      const slug = groupings[at]?.slug ?? grouping.attributeId;
+      return grouping.bucket ? `${slug}_${grouping.bucket}` : slug;
+    }),
+    ...input.measures.map((measure) =>
+      measure.fn === "count" ? "count" : `${measure.fn}_${attributeOf(measure.attributeId).slug}`,
+    ),
+  ]);
+  return {
+    groups: result.groups.map((group): JsonObject => {
+      const keys = group.keys.map((key, at): JsonValue => {
+        const attribute = groupings[at];
+        return attribute?.type === "record_reference" && key !== null
+          ? referenceValue(attribute, key, result.referenceLabels)
+          : key;
+      });
+      return Object.fromEntries(
+        [...keys, ...group.values].map((value, at) => [names[at] ?? String(at), value]),
+      );
+    }),
+    object: index.object.slug,
+    truncated: result.truncated,
+  };
+};
+
 /**
  * A record write, whose refusal of a reference's value (a name where a record id belongs, the
  * usual slip) also says how to find the id.
@@ -208,6 +268,7 @@ const presentUpdatedMany = async (
   );
 
 export const recordPresenters = {
+  "records.aggregate": presenter(aggregateRecordsInput, presentAggregate),
   "records.create": presenter(createRecordsInput, presentCreated),
   "records.get": presenter(getRecordInput, presentRecord),
   "records.list": presenter(

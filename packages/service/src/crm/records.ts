@@ -106,7 +106,7 @@ interface RecordScope {
 }
 
 /** Every record read and write starts here. */
-const openScope = async (
+export const openScope = async (
   workspace: WorkspaceContext,
   ref: string,
   load?: LoadObjectRows,
@@ -155,7 +155,7 @@ const checkRecordId = (scope: RecordScope, recordId: string) => {
   }
 };
 
-const definitionOf = (row: AttributeRow): RegisteredFieldType => {
+export const definitionOf = (row: AttributeRow): RegisteredFieldType => {
   const definition = registeredFieldType(row.type);
   if (!definition) {
     throw badRequest(`${row.label} has an unknown type "${row.type}".`);
@@ -167,7 +167,7 @@ const definitionOf = (row: AttributeRow): RegisteredFieldType => {
 const liveAttributes = (rows: readonly AttributeRow[]) => rows.filter(hasLiveColumn);
 
 /** The attribute a reference (id, slug or label) names; BAD_REQUEST listing slugs otherwise. */
-const requireAttribute = (scope: RecordScope, ref: string) =>
+export const requireAttribute = (scope: RecordScope, ref: string) =>
   resolveAttribute(scope.object.labelPlural, scope.attributes, ref);
 
 /**
@@ -199,7 +199,7 @@ const clientErrorOf = (scope: RecordScope, cause: unknown) =>
   toClientError(cause, scope.attributeOf);
 
 /** Runs data-source work, its failures mapped by `clientErrorOf`. */
-const run = async <T>(scope: RecordScope, work: () => Promise<T>) => {
+export const run = async <T>(scope: RecordScope, work: () => Promise<T>) => {
   try {
     return await work();
   } catch (error) {
@@ -279,7 +279,7 @@ const labelsOf = async (target: RecordScope, recordIds: readonly string[]) => {
  * Labels for the records that reference attributes in `rows` point at: one batched lookup per
  * target object. References whose target columns aren't the target's key are skipped.
  */
-const referenceLabelsOf = async (
+export const referenceLabelsOf = async (
   scope: RecordScope,
   rows: readonly RecordRow[],
   requested: readonly AttributeRow[],
@@ -320,7 +320,10 @@ const referenceLabelsOf = async (
 };
 
 /** The source filter for a filter group: each condition on its attribute's column. */
-const sourceFilterOf = (scope: RecordScope, filter: FilterGroup | null): SourceFilter | null => {
+export const sourceFilterOf = (
+  scope: RecordScope,
+  filter: FilterGroup | null,
+): SourceFilter | null => {
   if (!filter || filter.conditions.length === 0) {
     return null;
   }
@@ -363,6 +366,24 @@ const searchColumnsOf = (scope: RecordScope) =>
 
 type RowsQuery = Pick<ListQuery, "filter" | "now" | "search" | "timeZone">;
 type PageQuery = Pick<ListQuery, "cursor" | "limit" | "select" | "sorts">;
+
+/**
+ * The rows a read matches: `filter`, a free-text `search` across the object's text attributes,
+ * and the moment and zone (default UTC) its dates mean, one moment for the whole call.
+ */
+export const rowsQueryOf = (
+  scope: RecordScope,
+  filter: SourceFilter | null,
+  input: { search?: string; timeZone?: string },
+): RowsQuery => {
+  const searchText = (input.search ?? "").trim();
+  return {
+    filter,
+    now: new Date(),
+    search: searchText ? { columns: searchColumnsOf(scope), text: searchText } : null,
+    timeZone: input.timeZone ?? DEFAULT_TIME_ZONE,
+  };
+};
 
 /** A page of the rows `query` matches, as `page` asks for it. */
 const pageOf = (scope: RecordScope, query: RowsQuery, page: PageQuery) =>
@@ -443,14 +464,11 @@ export const listRecords = async (
     ? await viewConfigFor(workspace, input.viewId, scope.object.id, scope.attributes)
     : null;
   const requested = requestedAttributes(scope, input.attributeIds);
-  const moment = { now: new Date(), timeZone: input.timeZone ?? DEFAULT_TIME_ZONE };
   const filter = bothFilters(
     sourceFilterOf(scope, input.filter ?? view?.filter ?? null),
     input.group ? sourceFilterOf(scope, groupConditionOf(scope, input.group)) : null,
   );
-  const searchText = (input.search ?? "").trim();
-  const search = searchText ? { columns: searchColumnsOf(scope), text: searchText } : null;
-  const query = { ...moment, filter, search };
+  const query = rowsQueryOf(scope, filter, input);
   const pageQuery = {
     cursor: input.cursor ?? null,
     limit: input.limit ?? DEFAULT_LIMIT,

@@ -8,7 +8,14 @@ import type {
   TestConnectionResult,
 } from "@repo/contract/data-source/data-source-schema";
 
-import type { CountQuery, KeyCheck, ListQuery, ObjectBinding, SourceReader } from "../source";
+import type {
+  AggregateQuery,
+  CountQuery,
+  KeyCheck,
+  ListQuery,
+  ObjectBinding,
+  SourceReader,
+} from "../source";
 import {
   compileCappedCount,
   compileGetMany,
@@ -18,6 +25,7 @@ import {
   nextCursorOf,
   readRow,
 } from "./compile";
+import { compileAggregate, readAggregate } from "./compile-aggregate";
 import { classifyConnectionError } from "./connect";
 import { introspectSchemas } from "./introspect";
 import type { Operations } from "./operation";
@@ -102,6 +110,15 @@ export const createPostgresReader = (operations: Operations): SourceReader => {
     );
   };
 
+  const aggregate = async (query: AggregateQuery) => {
+    const compiled = compileAggregate(withTimeZone(query));
+    const rows = await run({}, (scope) => scope.query(compiled), {
+      accessMode: "read_only",
+      statementTimeoutMs: options.statementTimeoutMs,
+    });
+    return readAggregate(compiled, rows);
+  };
+
   const checkKey = async (object: ObjectBinding, columns: string[]): Promise<KeyCheck> => {
     const compiled = compileKeyCheck(object, columns);
     const row = await run({}, (scope) => firstRow(scope, compiled), {
@@ -138,6 +155,7 @@ export const createPostgresReader = (operations: Operations): SourceReader => {
   };
 
   return {
+    aggregate,
     checkKey,
     count,
     getMany: async (object, recordIds, select) => {

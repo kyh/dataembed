@@ -117,7 +117,8 @@ export const readRow = (plan: RowPlan, row: TextRow): SourceRow => {
   return { id, values };
 };
 
-const whereClause = (parts: readonly (string | null)[]) => {
+/** ` WHERE a AND b` of the conditions that constrain anything; empty when none does. */
+export const whereClause = (parts: readonly (string | null)[]) => {
   const present = parts.filter((part) => part !== null);
   return present.length === 0 ? "" : ` WHERE ${present.join(" AND ")}`;
 };

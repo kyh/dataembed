@@ -5,6 +5,7 @@ import type { AgentAccess } from "../access";
 import { access } from "../access";
 import { workspaceBase } from "../base";
 import type { RecordRow } from "../crm/value-schema";
+import { aggregateRecordsInput, aggregateResultSchema } from "./aggregate-schema";
 import type {
   RecordPage,
   RecordSearchResult,
@@ -40,6 +41,18 @@ const changes: AgentAccess = {
 };
 
 export const recordContract = {
+  aggregate: workspaceBase
+    .meta(
+      openapi({
+        description:
+          'Counts records, or sums, averages or finds the least or most of an attribute, per group: deals by stage is { groupBy: [{ attributeId: "stage" }], measures: [{ fn: "count" }, { fn: "sum", attributeId: "amount" }] }; a date groups by a bucket (month). filter, search and viewId work as in records_list. Each group names its groupings by slug (a bucket as slug_month, its first day; a reference as { id, label }) and its measures count or fn_slug (sum_amount); truncated: more groups than limit. Use it rather than paging through records to count or total them.',
+        summary: "Aggregate records",
+      }),
+      access(reads),
+    )
+    .input(aggregateRecordsInput)
+    .output(aggregateResultSchema),
+
   create: workspaceBase
     .meta(
       openapi({

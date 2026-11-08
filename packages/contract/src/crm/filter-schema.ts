@@ -199,7 +199,7 @@ export const filterGroupSchema = z.object({
 });
 export type FilterGroup = z.infer<typeof filterGroupSchema>;
 
-const sortDirectionSchema = z.enum(["asc", "desc"]);
+export const sortDirectionSchema = z.enum(["asc", "desc"]);
 export type SortDirection = z.infer<typeof sortDirectionSchema>;
 
 const sortItemSchema = z.object({

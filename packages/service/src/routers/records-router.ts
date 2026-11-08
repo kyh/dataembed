@@ -1,3 +1,4 @@
+import { aggregateRecords } from "../crm/record-aggregate";
 import {
   createRecords,
   deleteRecords,
@@ -13,6 +14,9 @@ import { os, requireWorkspace } from "../orpc";
 const records = os.records.use(requireWorkspace);
 
 export const recordsRouter = {
+  aggregate: records.aggregate.handler(({ context, input }) =>
+    aggregateRecords(context.workspace, input),
+  ),
   create: records.create.handler(({ context, input }) => createRecords(context.workspace, input)),
   delete: records.delete.handler(({ context, input }) => deleteRecords(context.workspace, input)),
   get: records.get.handler(({ context, input }) => getRecord(context.workspace, input)),
