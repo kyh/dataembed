@@ -1,14 +1,13 @@
 /**
- * Work that outlives the request that started it (run steps, plugin event handlers). Inside a
- * Next.js request it goes through `after()`, which keeps the serverless function alive until the
- * work settles; anywhere else (scripts, tests, a timer) it runs detached. Either way a failure is
- * logged, never thrown at the caller.
+ * Work that outlives the request that started it (plugin event handlers, the bookkeeping sweep).
+ * Inside a Next.js request it goes through `after()`, which keeps the serverless function alive
+ * until the work settles; anywhere else (scripts, tests, a timer) it runs detached. Either way a
+ * failure is logged, never thrown at the caller.
  *
- * `after(fn)` calls `fn` only once the response has closed, so work the request itself may wait
- * on (a stale run its maintenance tick re-kicks while it polls the run) starts at once instead
- * (`startBackground`), and `after()` gets a callback awaiting it: the response's callbacks then
- * don't finish before it, so what it schedules with `after()` later is still kept alive
- * (`after(promise)` wouldn't do that).
+ * `after(fn)` calls `fn` only once the response has closed, so work that must start with the
+ * request (what better-auth hands off) starts at once instead (`startBackground`), and `after()`
+ * gets a callback awaiting it: the response's callbacks then don't finish before it, so what it
+ * schedules with `after()` later is still kept alive (`after(promise)` wouldn't do that).
  */
 import { after } from "next/server";
 

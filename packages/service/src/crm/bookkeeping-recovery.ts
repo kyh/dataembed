@@ -21,6 +21,12 @@
  * dies leaves its lease to run out), reads their outcomes on one dedicated connection per source,
  * and releases what it didn't reach by its deadline. Every statement of ours runs in an attempt.
  * A data source's settings page shows how many of its writes wait (`DataSource.pendingWrites`).
+ *
+ * It runs after the response of every request of the workspace (`sweepIntentsSoon`, from
+ * `requireWorkspace`, at most every 30 s per workspace and process): the app's pages, `/api/v1`
+ * and MCP. An intent matters while someone uses the workspace, and the first request after its
+ * lease ran out books it. No cron: a workspace nobody uses keeps its intents until it is used
+ * again.
  */
 import { and, asc, eq, lte, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -28,6 +34,7 @@ import { recordWriteIntent } from "@repo/db/drizzle-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { ORPCError } from "@orpc/server";
 
+import { scheduleBackground } from "../background";
 import type { CommitAnswer } from "../datasource/postgres/outcome";
 import { trustedStatus, utcMicros } from "../datasource/postgres/outcome";
 import { deliverBooked, sweepAnnouncements } from "./announcements";
@@ -48,6 +55,8 @@ const SWEEP_DEADLINE_MS = 20_000;
 const SWEEP_BOOKING_BUDGET_MS = 10_000;
 const BACKOFF_BASE_MS = 30_000;
 const BACKOFF_MAX_MS = 60 * 60_000;
+/** How often a process sweeps one workspace at most, however often it is used. */
+const SWEEP_INTERVAL_MS = 30_000;
 
 /** The pause before an intent's next try, after `tries` tries: 30 s, doubling, at most an hour. */
 export const intentBackoffMs = (tries: number) =>
@@ -373,4 +382,28 @@ export const sweepIntents = async (
     console.warn(`[records] couldn't sweep the record write intents of ${organizationId}`, error);
   }
   return sweep.counts;
+};
+
+/** When this process last swept each workspace. */
+const lastSweptAt = new Map<string, number>();
+
+/**
+ * Sweeps the workspace after the current response (`scheduleBackground`), unless this process
+ * swept it within `SWEEP_INTERVAL_MS`.
+ */
+export const sweepIntentsSoon = (organizationId: string) => {
+  const now = Date.now();
+  const last = lastSweptAt.get(organizationId);
+  if (last !== undefined && now - last < SWEEP_INTERVAL_MS) {
+    return;
+  }
+  for (const [workspace, at] of lastSweptAt) {
+    if (now - at >= SWEEP_INTERVAL_MS) {
+      lastSweptAt.delete(workspace);
+    }
+  }
+  lastSweptAt.set(organizationId, now);
+  scheduleBackground(async () => {
+    await sweepIntents(organizationId);
+  }, `sweep the record write intents of ${organizationId}`);
 };

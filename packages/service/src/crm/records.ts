@@ -146,8 +146,8 @@ interface RecordScope {
 }
 
 /**
- * Every record read and write starts here. Bookkeeping a write couldn't finish is swept by
- * `sweepIntents` (`bookkeeping-recovery.ts`).
+ * Every record read and write starts here. Bookkeeping a write couldn't finish is swept after
+ * the workspace's next request (`sweepIntentsSoon`, `bookkeeping-recovery.ts`).
  */
 const openScope = async (
   workspace: WorkspaceContext,

@@ -5,6 +5,7 @@ import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import type { AnyProcedure } from "@orpc/server";
 import { implement, ORPCError, os as builder } from "@orpc/server";
 
+import { sweepIntentsSoon } from "./crm/bookkeeping-recovery";
 import { databaseUnavailable, isUniqueViolation, nameTaken, toClientError } from "./crm/errors";
 import { DataSourceError } from "./datasource/errors";
 import { isDatabaseUnavailable } from "./datasource/postgres/driver-error";
@@ -141,7 +142,9 @@ const workspaceOf = (context: ORPCContext) => {
  * it on the implementer — e.g. `os.records.use(requireWorkspace).list` — so it runs before input
  * validation: anonymous callers get UNAUTHORIZED and refused ones FORBIDDEN without learning
  * anything about the input. A signed-in person's request names its workspace by slug
- * (`WORKSPACE_HEADER`: the page's URL), and acts there only as a member.
+ * (`WORKSPACE_HEADER`: the page's URL), and acts there only as a member. Every request of a
+ * workspace also sweeps the bookkeeping its writes couldn't finish (`sweepIntentsSoon`,
+ * throttled), after the response.
  */
 export const requireWorkspace = base.middleware(async ({ context, next, procedure }) => {
   const declared = accessOf(procedure);
@@ -152,5 +155,6 @@ export const requireWorkspace = base.middleware(async ({ context, next, procedur
   }
   const workspace = await workspaceOf(context);
   assertProcedureAccess(workspace, declared);
+  sweepIntentsSoon(workspace.organizationId);
   return next({ context: { workspace } });
 });

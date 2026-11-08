@@ -7,14 +7,19 @@ import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { after, afterEach, before, describe, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { createRouterClient } from "@orpc/server";
+import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import { and, eq, inArray, isNotNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { recordEvent, recordWriteIntent } from "@repo/db/drizzle-schema";
 
 import { createApiKey } from "../api-keys/api-keys";
 import { getManagedPool } from "../datasource/postgres/pool-cache";
+import { createORPCContext } from "../orpc-context";
+import { appRouter } from "../root-router";
 import { handleMcpRequest } from "../mcp/server";
 import { onWorkspaceEvent } from "../plugins/events";
 import { REFUSE, REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
@@ -31,7 +36,10 @@ import {
   intentsDueNow,
   intentsOf,
 } from "../testing/record-state";
+import { routerClientFor } from "../testing/router-client";
+import { fakeSession } from "../testing/session";
 import { timed, until } from "../testing/timing";
+import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { intentPlanSchema } from "./bookkeeping-plan";
 import { intentBackoffMs, sweepIntents } from "./bookkeeping-recovery";
@@ -47,6 +55,13 @@ import { createRecord } from "../testing/records";
  * does with each intent it claims (S1–S8). The customer database is reached through a proxy that
  * can refuse new connections.
  */
+
+/** A look at the workspace by its owner (a request of its own), which fires its sweep. */
+const lookAt = (owner: TestWorkspace) =>
+  routerClientFor(
+    { kind: "session", session: fakeSession({ userId: owner.userId }) },
+    new Headers({ [WORKSPACE_HEADER]: owner.slug }),
+  );
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.people (
@@ -122,7 +137,7 @@ const serviceUrl = (path: string) =>
   pathToFileURL(fileURLToPath(new URL(`../${path}`, import.meta.url))).href;
 
 /**
- * How long a child process (G2a, A1) may take to start and do its work: a fresh process
+ * How long a child process (G2a, A1, S10) may take to start and do its work: a fresh process
  * importing the service, slow on a loaded machine. Only a guard: the tests wait for what the
  * child did, not for a time.
  */
@@ -336,7 +351,7 @@ describe("the recovery sweep", { skip: dbSuiteSkip }, () => {
       assert.ok(sweep.claimed <= 2, `a sweep claimed ${sweep.claimed}`);
       assert.equal(sweep.booked, sweep.claimed, "every claimed intent booked");
     }
-    // All are booked in the end.
+    // A sweep a request of the workspace started may have taken some: all are booked in the end.
     await until(async () => (await intentCount(objectId)) === 0, "every intent booked");
     for (const id of ids) {
       const events = await eventsOf(objectId, id);
@@ -650,7 +665,7 @@ describe(
   "a process killed between the source COMMIT and its booking",
   { skip: dbSuiteSkip },
   () => {
-    test("G2a the write is booked by a sweep once its lease ended, as its writer at its seq, and announced", async () => {
+    test("G2a the write is booked by the next look's sweep, as its writer at its seq, and announced; S6 one sweep per 30 s", async () => {
       const fixture = await createConnectedFixture(FIXTURE, ["people"]);
       const hold = await createSwitch(true);
       const announced: string[] = [];
@@ -740,14 +755,17 @@ describe(
         assert.equal(await orphansCommitted(), 2, "the source has both rows");
         const [first, second] = await intentsOf(people.object.id);
         assert.ok(first && second);
-        // The first intent's lease ended: a sweep books it, and leaves the second, still leased.
+        // The first intent's lease ended: the next look at the workspace sweeps it after its
+        // response.
         await db
           .update(recordWriteIntent)
           .set({ nextAttemptAt: new Date() })
           .where(eq(recordWriteIntent.writeId, first.writeId));
-        const sweptFirst = await sweepIntents(fixture.owner.organizationId);
-        assert.equal(sweptFirst.booked, 1);
-        assert.equal(await intentCount(people.object.id), 1);
+        await lookAt(fixture.owner).records.list({ limit: 1, object: "people" });
+        await until(
+          async () => (await intentCount(people.object.id)) === 1,
+          "the sweep booked the first",
+        );
         const recordId = recordIdOf(first);
         const events = await eventsOf(people.object.id, recordId);
         assert.deepEqual(
@@ -760,10 +778,14 @@ describe(
           [["created", actor, first.seq, first.seqAt?.toISOString()]],
         );
         assert.deepEqual(announced, [recordId]);
+        // Within 30 s another look doesn't sweep: the second, due now, waits.
         await db
           .update(recordWriteIntent)
           .set({ nextAttemptAt: new Date() })
           .where(eq(recordWriteIntent.writeId, second.writeId));
+        await lookAt(fixture.owner).records.list({ limit: 1, object: "people" });
+        await sleep(1000);
+        assert.equal(await intentCount(people.object.id), 1);
         const swept = await sweepIntents(fixture.owner.organizationId);
         assert.equal(swept.booked, 1);
       } finally {
@@ -844,6 +866,84 @@ describe(
         assert.equal(heard.length, 1, "delivered once");
       } finally {
         stop();
+        await fixture.remove();
+      }
+    });
+
+    test("S10 any request of the workspace sweeps it, not only record reads and writes: listing its plugins books a delayed write", async () => {
+      const fixture = await createConnectedFixture(FIXTURE, ["people"]);
+      try {
+        const people = await getObject(fixture.owner.workspace, "people");
+        const nameId = people.attributes.find((row) => row.columnName === "name")?.id ?? "";
+        /** Whether the source committed the child's person. */
+        const committed = async () => {
+          const rows = await fixture.customer.unsafe(
+            `SELECT id FROM ${fixture.S}.people WHERE name = 'Delayed'`,
+          );
+          return rows.length === 1;
+        };
+        // Another process creates a person while our database refuses its event: the write is
+        // saved, its bookkeeping delayed (this process has never swept the workspace).
+        await withAppTrigger(
+          "record_event",
+          fixture.owner.organizationId,
+          REFUSE_FOR_GOOD,
+          async () => {
+            const child = spawn(
+              process.execPath,
+              [
+                "--import",
+                "tsx",
+                "--input-type=module",
+                "--eval",
+                childScript({
+                  actor: { id: "key-importer", name: "Importer", type: "api_key" },
+                  nameId,
+                  names: ["Delayed"],
+                  organizationId: fixture.owner.organizationId,
+                }),
+              ],
+              { env: process.env, stdio: "ignore" },
+            );
+            try {
+              // Its COMMIT went through on the source: its intent alone doesn't say so (it is
+              // recorded before the COMMIT, see G2a), and a kill between the two rolls it back.
+              await until(
+                async () => (await intentCount(people.object.id)) === 1 && (await committed()),
+                "the write committed on the source, with its intent",
+                CHILD_WORK_MS,
+              );
+            } finally {
+              child.kill("SIGKILL");
+              await once(child, "exit");
+            }
+          },
+        );
+        const [intent] = await intentsOf(people.object.id);
+        assert.ok(intent);
+        await intentsDueNow(people.object.id);
+        // Listing the workspace's plugins (no record read or write) sweeps it after its response.
+        const { token } = await createApiKey(fixture.owner.workspace, {
+          name: "Viewer",
+          scopes: ["records:read"],
+        });
+        const client = createRouterClient(appRouter, {
+          context: await createORPCContext({
+            headers: new Headers({ authorization: `Bearer ${token}` }),
+          }),
+        });
+        await client.plugins.list({});
+        await until(
+          async () => (await intentCount(people.object.id)) === 0,
+          "the plugin listing's sweep booked the write",
+        );
+        // Booked, not dropped as rolled back: its event is recorded.
+        const events = await eventsOf(people.object.id, recordIdOf(intent));
+        assert.deepEqual(
+          events.map((event) => event.kind),
+          ["created"],
+        );
+      } finally {
         await fixture.remove();
       }
     });
