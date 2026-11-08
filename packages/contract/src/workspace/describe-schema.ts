@@ -28,11 +28,13 @@ export type DescribeWorkspaceInput = z.infer<typeof describeWorkspaceInput>;
 type DescribedFilter = FilterVariant | "reference";
 
 /** The parts of an attribute the workspace overview shortens (describing its object doesn't). */
-export type ShortenedPart = "config" | "description" | "options";
+export type ShortenedPart = "aiPrompt" | "config" | "description" | "options";
 
 /** An attribute as agents name and use it. Flags are left out when they don't apply. */
 export interface DescribedAttribute {
-  /** A plugin type's own config (an AI field's prompt, …). */
+  /** The prompt AI fill uses for this column, with `{{field}}` placeholders. */
+  aiPrompt?: string;
+  /** A plugin type's own config. */
   config?: JsonValue;
   /**
    * Set when a record is created, never changed after: a key column, or a column the database
@@ -69,8 +71,8 @@ export interface DescribedAttribute {
   /** Records can't be sorted by it: it is stored in dataembed, or its column is gone. */
   sortable?: false;
   /**
-   * What the workspace overview shortened: its description or config cut at 300 characters, its
-   * options at 30. Describing its object (`object`) gives every part in full.
+   * What the workspace overview shortened: its description, AI prompt or config cut at 300
+   * characters, its options at 30. Describing its object (`object`) gives every part in full.
    */
   truncated?: ShortenedPart[];
   type: string;

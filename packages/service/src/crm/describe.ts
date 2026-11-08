@@ -99,8 +99,8 @@ const describedFilterOf = ({ filterVariant, type }: Attribute) => {
 };
 
 /**
- * The parts of an attribute that can be long (its description, options and plugin config),
- * whole or, for the overview, shortened with what was shortened named in `truncated`.
+ * The parts of an attribute that can be long (its description, options, AI prompt and plugin
+ * config), whole or, for the overview, shortened with what was shortened named in `truncated`.
  */
 const longPartsOf = (
   attribute: Attribute,
@@ -116,7 +116,13 @@ const longPartsOf = (
       shortened.push("description");
     }
   }
-  const { options, plugin } = attribute.config;
+  const { ai, options, plugin } = attribute.config;
+  if (ai) {
+    parts.aiPrompt = short ? truncate(ai.prompt, TEXT_LIMIT) : ai.prompt;
+    if (parts.aiPrompt !== ai.prompt) {
+      shortened.push("aiPrompt");
+    }
+  }
   if (options && options.length > 0) {
     const told = short ? options.slice(0, MAX_OPTIONS) : options;
     parts.options = told.map(selectOptionText);

@@ -1057,6 +1057,38 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     }
   });
 
+  test("a column's AI prompt is described: shortened in the overview, whole for its object", async () => {
+    const prompt = `How many people work at {{name}}? ${"Count contractors too. ".repeat(20)}`;
+    const { attribute } = await createAttribute(fixture.workspace, {
+      config: { ai: { prompt } },
+      label: "Headcount guess",
+      object: "deals",
+      type: "number",
+    });
+    const attributeSchema = z.object({
+      aiPrompt: z.string(),
+      slug: z.string(),
+      truncated: z.array(z.string()).optional(),
+    });
+    const guessOf = (described: JsonValue) =>
+      z
+        .object({ objects: z.array(z.object({ attributes: z.array(z.json()), slug: z.string() })) })
+        .parse(described)
+        .objects.find((object) => object.slug === "deals")
+        ?.attributes.map((one) => attributeSchema.safeParse(one).data)
+        .find((one) => one?.slug === "headcount_guess");
+    try {
+      const overview = guessOf(await ok(copilot, "workspace_describe"));
+      assert.ok(overview && overview.aiPrompt.length < prompt.trim().length);
+      assert.deepEqual(overview.truncated, ["aiPrompt"]);
+      const one = guessOf(await ok(copilot, "workspace_describe", { object: "deals" }));
+      assert.equal(one?.aiPrompt, prompt.trim());
+      assert.equal(one?.truncated, undefined);
+    } finally {
+      await deleteAttribute(fixture.workspace, { attribute: attribute.id, object: "deals" });
+    }
+  });
+
   test("an attribute whose column went missing is flagged", async () => {
     const attributes = await db.query.attribute.findMany({
       where: { organizationId: fixture.organizationId },
