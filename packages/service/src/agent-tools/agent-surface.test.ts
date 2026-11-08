@@ -28,8 +28,9 @@ import type { AgentTool } from "./registry";
 
 /**
  * The parity gate: every procedure of the contract is an agent tool — the same one over MCP and
- * in the copilot — or excluded with a reason, and the generated surface keeps its rules (names,
- * descriptions, inputs, secrets, scopes, approvals, size).
+ * in the copilot — or excluded with a reason (a public one, for visitors to the site, is
+ * neither), and the generated surface keeps its rules (names, descriptions, inputs, secrets,
+ * scopes, approvals, size).
  */
 
 type WalkedProcedure = Parameters<Parameters<typeof walkProcedureContractsSync>[1]>[0];
@@ -127,9 +128,10 @@ const toolNames = (role: MemberRole, scope: Scope) =>
   new Set(agentToolsFor(caller(role, scope)).map((tool) => tool.name));
 
 describe("the agent surface", () => {
-  test("every procedure is a tool or an exclusion with a reason, never both", () => {
+  test("every procedure but a public one is a tool or an exclusion with a reason, never both", () => {
     const tools = new Set(agentCatalog().map((tool) => tool.path.join(".")));
     const excluded = new Set(excludedOperations().map((operation) => operation.path.join(".")));
+    let open = 0;
     for (const { path, procedure } of procedures) {
       const where = path.join(".");
       const access = getAccess(procedure);
@@ -138,12 +140,15 @@ describe("the agent surface", () => {
         assert.ok(excluded.has(where), `${where} is people-only but not excluded`);
         assert.ok(access.reason.trim().length > 20, `${where} gives no reason`);
         assert.equal(tools.has(where), false, where);
-      } else {
+      } else if (access.callers === "agents") {
         assert.ok(tools.has(where), `${where} is for agents but has no tool`);
         assert.equal(excluded.has(where), false, where);
+      } else {
+        assert.equal(tools.has(where) || excluded.has(where), false, `${where} is public`);
+        open += 1;
       }
     }
-    assert.equal(tools.size + excluded.size, procedures.length);
+    assert.equal(tools.size + excluded.size + open, procedures.length);
   });
 
   test("MCP and the copilot serve the same tools: one registry, an owner's admin scope reaches all", () => {

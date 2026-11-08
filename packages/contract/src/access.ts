@@ -1,7 +1,7 @@
 /**
  * Who may call each procedure, declared once on the contract and read by everything that decides
- * or shows access: the router's middleware (`requireWorkspace` / `requireSession` in
- * `@repo/service`), the OpenAPI document, the web app (what a page offers) and the docs.
+ * or shows access: the router's middleware (`requireWorkspace` / `requireSession` / `allowAnyone`
+ * in `@repo/service`), the OpenAPI document, the web app (what a page offers) and the docs.
  * Client-safe.
  *
  * Three scopes, each including the one below: read < write < admin. A call is allowed when the
@@ -166,7 +166,16 @@ export type PeopleAccess = AccessHints &
     reason: string;
   };
 
-export type Access = AgentAccess | PeopleAccess;
+/**
+ * Anyone, signed in or not, outside any workspace (`publicBase` in `./base`): what a visitor to
+ * the site does, like joining the waitlist. Not an agent tool, since agents act in a workspace.
+ */
+export type PublicAccess = AccessHints &
+  AccessKind & {
+    callers: "anyone";
+  };
+
+export type Access = AgentAccess | PeopleAccess | PublicAccess;
 
 /** Whether `access` marks a write nothing undoes (`AccessKind`). */
 export const isIrreversible = (access: Access) =>

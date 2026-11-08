@@ -1062,9 +1062,10 @@ the CRM:
 **Access** — declared once per procedure, on the contract: `.meta(access({ callers, kind, scope,
 ownerOnly?, irreversible?, …hints }))` (`packages/contract/src/access.ts`). One middleware
 enforces it (`requireWorkspace`, or `requireSession` for the few procedures that act outside a
-workspace, in `packages/service/src/orpc.ts` → `workspace/procedure-access.ts`), before input
-validation: the procedure's `callers` must admit the principal (`people`: only someone signed
-in, with the `reason` an agent is told), an `ownerOnly` one must act for an owner, and the
+workspace and `allowAnyone` for the public ones, `callers: "anyone"`, in
+`packages/service/src/orpc.ts` → `workspace/procedure-access.ts`), before input validation: the
+procedure's `callers` must admit the principal (`people`: only someone signed in, with the
+`reason` an agent is told), an `ownerOnly` one must act for an owner, and the
 principal's scope must reach `scope`. A principal's scope is its credential's, capped by the
 acted-for person's role **now** (`roleCeiling`: members `write`, owners and admins `admin`);
 people signed in and the copilot hold the ceiling, plugins `write`. A procedure without `access`

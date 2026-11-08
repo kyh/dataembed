@@ -19,7 +19,7 @@ const DESCRIPTION = [
   "Every operation is a POST with a JSON body; errors are JSON with `code` and `message`.",
   "An operation in a workspace names it in its body: `workspace`, the workspace's slug (`acme-k3x9q0`, the first segment of its pages' URLs). A key names its own workspace; it is refused in any other.",
   `Authenticate scripts and agents with a workspace API key (\`Authorization: Bearer de_…\`, created in ${AI_SETTINGS_LOCATION}). A key acts in its own workspace for the person who made it, with the scope it was given (listed under the \`apiKey\` scheme), capped by their role now; changes are recorded under the key's name.`,
-  "Each operation's `x-dataembed-access` says who may call it: `callers` (`agents`: API keys too; `people`: only someone signed in), the `scope` a key needs, `ownerOnly` when only an owner's key may call it, and `irreversible` when nothing undoes it.",
+  "Each operation's `x-dataembed-access` says who may call it: `callers` (`agents`: API keys too; `people`: only someone signed in; `anyone`: no credential needed), the `scope` a key needs, `ownerOnly` when only an owner's key may call it, and `irreversible` when nothing undoes it.",
   "The few `people` operations — a person's workspaces, an invitation sent to them — need the session cookie (the `sessionCookie` scheme), refuse API keys and name no workspace.",
   "Agents that speak MCP can use the same API key at /api/mcp instead, or connect there by signing in (OAuth); the access tokens of apps connected that way work only at /api/mcp.",
 ].join("\n\n");
@@ -78,8 +78,9 @@ const generate = () =>
   });
 
 /**
- * The spec, each operation carrying its declared access (`x-dataembed-access`), and the
- * operations only people may call requiring the cookie instead of either credential.
+ * The spec, each operation carrying its declared access (`x-dataembed-access`), the operations
+ * only people may call requiring the cookie instead of either credential, and the public ones
+ * requiring none.
  */
 export const generateOpenAPISpec = async () => {
   const spec = await generate();
@@ -91,6 +92,10 @@ export const generateOpenAPISpec = async () => {
       if (declared.callers === "people") {
         operation["x-dataembed-access"] = { callers: "people", irreversible };
         operation.security = [{ sessionCookie: [] }];
+      } else if (declared.callers === "anyone") {
+        operation["x-dataembed-access"] = { callers: "anyone", irreversible };
+        // An empty list, unlike none, overrides the document's default: no credential at all.
+        operation.security = [];
       } else {
         const { ownerOnly = false, scope } = declared;
         operation["x-dataembed-access"] = { callers: "agents", irreversible, ownerOnly, scope };

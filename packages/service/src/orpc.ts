@@ -68,6 +68,32 @@ const accessOf = (procedure: AnyProcedure): Access => {
   return declared;
 };
 
+const servedByAllowAnyone = () =>
+  new ORPCError("INTERNAL_SERVER_ERROR", {
+    message: "This operation is open to anyone: it is served with allowAnyone.",
+  });
+
+/**
+ * For the procedures anyone may call, signed in or not (`publicBase`, `callers: "anyone"`): what a
+ * visitor to the site does. Nothing is resolved for the handler, which limits calls per client
+ * address itself; a call with a credential that was refused is still told so. Apply it on the
+ * implementer, like the others.
+ */
+export const allowAnyone = base.middleware(({ context, next, procedure }) => {
+  const declared = accessOf(procedure);
+  if (actsInWorkspace(procedure) || declared.callers !== "anyone") {
+    throw new ORPCError("INTERNAL_SERVER_ERROR", {
+      message:
+        "This operation isn't open to anyone: it is served with requireSession or requireWorkspace.",
+    });
+  }
+  const { principal } = context;
+  if (principal.kind === "rejected") {
+    throw unauthenticated(principal);
+  }
+  return next();
+});
+
 /**
  * For the procedures that act outside any one workspace (`sessionBase`, people only): requires a
  * signed-in person and narrows `context.session` for the handler. An API key, a connected app or
@@ -78,6 +104,9 @@ const accessOf = (procedure: AnyProcedure): Access => {
  */
 export const requireSession = base.middleware(({ context, next, procedure }) => {
   const declared = accessOf(procedure);
+  if (declared.callers === "anyone") {
+    throw servedByAllowAnyone();
+  }
   if (actsInWorkspace(procedure) || declared.callers !== "people") {
     throw new ORPCError("INTERNAL_SERVER_ERROR", {
       message: "This operation acts in a workspace: it is served with requireWorkspace.",
@@ -140,6 +169,9 @@ const workspaceOf = (context: ORPCContext, requested: string | null) => {
  */
 export const requireWorkspace = base.middleware(async ({ context, next, procedure }, input) => {
   const declared = accessOf(procedure);
+  if (declared.callers === "anyone") {
+    throw servedByAllowAnyone();
+  }
   if (!actsInWorkspace(procedure)) {
     throw new ORPCError("INTERNAL_SERVER_ERROR", {
       message: "This operation acts outside a workspace: it is served with requireSession.",

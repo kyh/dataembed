@@ -9,6 +9,7 @@ import { accessAt, contract } from "@repo/contract";
 import { excludedOperations, procedureAt, toolNameOf } from "@repo/contract/agent-catalog";
 import type { Access, Scope } from "@repo/contract/access";
 import {
+  access as declareAccess,
   DEFAULT_KEY_SCOPE,
   getAccess,
   roleCeiling,
@@ -31,7 +32,7 @@ import {
 } from "@orpc/server";
 
 import { findAgentTool } from "../agent-tools/registry";
-import { requireSession, requireWorkspace } from "../orpc";
+import { allowAnyone, requireSession, requireWorkspace } from "../orpc";
 import type { ORPCContext, RequestPrincipal } from "../orpc-context";
 import { appRouter } from "../root-router";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -140,6 +141,9 @@ const declared = (path: readonly string[]) => {
 const policyClass = (path: readonly string[]) => {
   const [namespace = "", name = ""] = path;
   const access = declared(path);
+  if (access.callers === "anyone") {
+    return "anyone";
+  }
   return access.callers === "people"
     ? [
         "people",
@@ -162,6 +166,9 @@ interface Principal {
 
 /** The FORBIDDEN message `principal` gets from a procedure with `access`, or null when allowed. */
 const refusal = (principal: Principal, access: Access): string | null => {
+  if (access.callers === "anyone") {
+    return null;
+  }
   if (access.callers === "people") {
     return principal.person ? null : access.reason;
   }
@@ -415,6 +422,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     for (const undeclared of [
       base.use(requireWorkspace).handler(() => "reached"),
       base.use(requireSession).handler(() => "reached"),
+      base.use(allowAnyone).handler(() => "reached"),
     ]) {
       await assert.rejects(call(undeclared, undefined, { context }), {
         code: "INTERNAL_SERVER_ERROR",
@@ -522,6 +530,46 @@ describe("callers without a credential, and scope refusals", () => {
       code: "UNAUTHORIZED",
       message: "You must be logged in to access this resource",
     });
+  });
+
+  test("a public procedure lets anyone through, and only a public one", async () => {
+    const base = os.$context<ORPCContext>();
+    const forAnyone = base.meta(declareAccess({ callers: "anyone", kind: "read" }));
+    const open = forAnyone.use(allowAnyone).handler(() => "reached");
+    const callers: RequestPrincipal[] = [
+      { kind: "anonymous" },
+      { kind: "session", session: fakeSession({ userId: randomUUID() }) },
+      { kind: "copilot", organizationId: randomUUID(), userId: randomUUID() },
+    ];
+    for (const principal of callers) {
+      const context: ORPCContext = { headers: new Headers(), principal };
+      assert.equal(await call(open, undefined, { context }), "reached", principal.kind);
+    }
+    const revoked: ORPCContext = {
+      headers: new Headers(),
+      principal: { kind: "rejected", message: "This API key has been revoked." },
+    };
+    await assert.rejects(call(open, undefined, { context: revoked }), {
+      code: "UNAUTHORIZED",
+      message: "This API key has been revoked.",
+    });
+    const context: ORPCContext = { headers: new Headers(), principal: { kind: "anonymous" } };
+    const forPeople = base
+      .meta(declareAccess({ callers: "people", kind: "read", reason: "Only in the app." }))
+      .use(allowAnyone)
+      .handler(() => "reached");
+    await assert.rejects(call(forPeople, undefined, { context }), {
+      code: "INTERNAL_SERVER_ERROR",
+    });
+    for (const misserved of [
+      forAnyone.use(requireSession).handler(() => "reached"),
+      forAnyone.use(requireWorkspace).handler(() => "reached"),
+    ]) {
+      await assert.rejects(call(misserved, undefined, { context }), {
+        code: "INTERNAL_SERVER_ERROR",
+        message: "This operation is open to anyone: it is served with allowAnyone.",
+      });
+    }
   });
 
   test("a refused credential hears why, whatever the procedure", async () => {

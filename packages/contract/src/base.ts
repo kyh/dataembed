@@ -13,6 +13,15 @@ import { workspaceSlugSchema } from "./workspace/workspace-paths";
 export const workspaceInput = z.object({ workspace: workspaceSlugSchema });
 export type WorkspaceInput = z.infer<typeof workspaceInput>;
 
+/**
+ * For anyone, signed in or not, outside any workspace (`allowAnyone` in `@repo/service`): what a
+ * visitor to the site does. It declares `callers: "anyone"` and is limited per client address.
+ */
+export const publicBase = oc.errors({
+  TOO_MANY_REQUESTS: { message: "Too many calls from this address; wait, then try again" },
+  UNAUTHORIZED: { message: "A credential that was refused" },
+});
+
 /** For a signed-in person outside any one workspace (`requireSession` in `@repo/service`). */
 export const sessionBase = oc.errors({
   UNAUTHORIZED: { message: "No signed-in session, or a credential that was refused" },

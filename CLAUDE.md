@@ -58,18 +58,20 @@ inputs, zod DTOs with their `z.infer` types) and a `<feature>-contract.ts` (proc
 who may call them in their `access` meta), registered in `src/index.ts`. A workspace procedure
 starts from `workspaceBase` (`src/base.ts`), whose input is the workspace's slug (`workspace`), then
 adds its own slug-free `.input()`; oRPC merges the two. The few that act outside any workspace (a
-person's workspaces, an invitation) start from `sessionBase`. A procedure agents may call
-(`callers: "agents"`) is an MCP and copilot tool by that alone, built from the contract
-(`src/agent-catalog.ts`); one only people may call is an excluded operation, with its `reason`.
+person's workspaces, an invitation) start from `sessionBase`; those anyone may call, signed in or
+not (joining the waitlist), from `publicBase` with `callers: "anyone"`, served with `allowAnyone`
+and limited per client address. A procedure agents may call (`callers: "agents"`) is an MCP and
+copilot tool by that alone, built from the contract (`src/agent-catalog.ts`); one only people may
+call is an excluded operation, with its `reason`; a public one is neither.
 Outputs are zod schemas (`.output(z.object({ view: viewSchema }))`): oRPC validates what a handler
 returns and strips undeclared keys, so an output is a runtime allow-list and a slip (null for an
 optional, a value outside an enum) is a 500 "Output validation failed". Handlers still return
 explicit projections (`packages/service/src/crm/dto.ts`) so secrets never leak. An output never
 reuses an input's limits for a shape stored unchecked (an attribute's synced enum options). Records
 and plugins still output `type<T>()`, which checks nothing (`src/index.test.ts` lists them). A new
-procedure starts from `workspaceBase` (or `sessionBase`), declares its callers (agents with a
-scope, or people only with a `reason`), `irreversible` when it can't be undone, a write its
-`invalidates`, and a zod output.
+procedure starts from `workspaceBase` (or `sessionBase` / `publicBase`), declares its callers
+(agents with a scope, people only with a `reason`, or anyone), `irreversible` when it can't be
+undone, a write its `invalidates`, and a zod output.
 `@repo/service` implements the contract with `os = implement(contract)`; workspace procedures go
 through `os.<ns>.use(requireWorkspace)`, which resolves the workspace the input names for a
 session (once the person is checked to be a member), API key, connected app (OAuth) or copilot

@@ -3,13 +3,7 @@ import { describe, test } from "node:test";
 
 import type { Access } from "./access";
 import { highestScope, isIrreversible, roleCeiling, scopeReaches, scopesUpTo } from "./access";
-import {
-  agentCatalog,
-  excludedOperations,
-  invalidationsOf,
-  leavesWorkspace,
-  procedureAt,
-} from "./agent-catalog";
+import { agentCatalog, invalidationsOf, leavesWorkspace, procedureAt } from "./agent-catalog";
 import { actsInWorkspace } from "./base";
 import { accessAt, contract } from "./index";
 
@@ -26,18 +20,20 @@ interface Declared {
   takesSecret: boolean;
 }
 
-const declared: Declared[] = [
-  ...agentCatalog().map((tool) => ({
-    access: tool.access,
-    path: tool.path.join("."),
-    takesSecret: tool.writeOnly.length > 0,
-  })),
-  ...excludedOperations().map((operation) => ({
-    access: operation.access,
-    path: operation.path.join("."),
-    takesSecret: false,
-  })),
-];
+const SECRET_TAKERS = new Set(
+  agentCatalog()
+    .filter((tool) => tool.writeOnly.length > 0)
+    .map((tool) => tool.path.join(".")),
+);
+
+const declared: Declared[] = Object.entries(contract).flatMap(([namespace, router]) =>
+  Object.keys(router).map((name) => {
+    const path = `${namespace}.${name}`;
+    const access = accessAt([namespace, name]);
+    assert.ok(access, `${path} declares no access`);
+    return { access, path, takesSecret: SECRET_TAKERS.has(path) };
+  }),
+);
 
 /** Every write in these is irreversible: credentials, the team and the workspace. */
 const IRREVERSIBLE_NAMESPACES = new Set(["apiKeys", "connectedApps", "workspace"]);
@@ -163,7 +159,15 @@ describe("access", () => {
       return !actsInWorkspace(procedureAt([namespace, procedure]));
     });
     for (const { access, path } of outside) {
-      assert.equal(access.callers, "people", path);
+      assert.notEqual(access.callers, "agents", path);
+    }
+    for (const { access, path } of declared) {
+      if (access.callers === "anyone") {
+        assert.ok(
+          outside.some((entry) => entry.path === path),
+          `${path} is public in a workspace`,
+        );
+      }
     }
     assert.deepEqual(outside.map(({ path }) => path).toSorted(), [
       "workspace.acceptInvitation",

@@ -42,6 +42,9 @@ export type ProcedureCaller = Pick<WorkspaceContext, "actor" | "role" | "scope">
  * nobody (no role): it may do what any member may, with the scope it acts with.
  */
 export const accessRefusal = (caller: ProcedureCaller, access: Access): string | null => {
+  if (access.callers === "anyone") {
+    return null;
+  }
   if (access.callers === "people") {
     return caller.actor.type === "user" ? null : access.reason;
   }

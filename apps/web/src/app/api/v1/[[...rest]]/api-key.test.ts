@@ -100,7 +100,7 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
     const spec = await generateOpenAPISpec();
     const operations = Object.entries(spec.paths ?? {}).map(([path, item]) => ({
       access: z
-        .object({ callers: z.enum(["agents", "people"]) })
+        .object({ callers: z.enum(["agents", "anyone", "people"]) })
         .parse(item?.post?.["x-dataembed-access"]),
       path,
     }));
@@ -120,7 +120,7 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
     // The rest let the key past access (to input validation or a result). Empty bodies: no
     // operation runs, beyond reads, a test of the (unconfigured) model and the sample database
     // (the workspace's, where the server has one).
-    for (const { path } of operations.filter(({ access }) => access.callers === "agents")) {
+    for (const { path } of operations.filter(({ access }) => access.callers !== "people")) {
       const response = await post(path, token);
       assert.ok(![401, 403].includes(response.status), `${path} refused the key`);
     }

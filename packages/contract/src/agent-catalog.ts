@@ -4,7 +4,8 @@
  * OpenAPI summary and described by its OpenAPI description (the agent description), with the
  * procedure's declared access, the input fields that carry secrets (`writeOnly`) and those that
  * hold free-form JSON (`freeForm`). The procedures only people may call are the excluded
- * operations, each with its `reason`.
+ * operations, each with its `reason`; the public ones (`callers: "anyone"`) are neither, since
+ * they act in no workspace.
  *
  * Client-safe: the MCP server and the copilot build their tools from it, the copilot's approval
  * cards and labels read it, and so do the docs; the web app reads what each write invalidates.
@@ -155,7 +156,7 @@ const buildCatalog = (): Catalog => {
     const summary = meta?.summary ?? path.join(".");
     if (access.callers === "people") {
       excluded.push({ access, path, summary });
-    } else {
+    } else if (access.callers === "agents") {
       const input = ownInputOf(procedure);
       tools.push({
         access,

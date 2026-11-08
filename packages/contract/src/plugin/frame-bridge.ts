@@ -270,7 +270,7 @@ export const frameCallAllowed = (
   if (access === undefined) {
     return { allowed: false, reason: `${name} isn't a procedure` };
   }
-  if (access.callers === "people") {
+  if (access.callers !== "agents") {
     return { allowed: false, reason: `${name} is for people only, in the app` };
   }
   if (access.irreversible) {

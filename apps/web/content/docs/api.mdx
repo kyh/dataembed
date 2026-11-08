@@ -52,7 +52,7 @@ Send a workspace API key as a bearer token:
 
 Create keys in **Settings → AI & agents** ([how](./agents.mdx#2-or-create-an-api-key)). The access tokens of apps connected by signing in (`deo_…`) are for the MCP server only: this API refuses them. A key acts in its own workspace for the person who created it — with that person's role **now** and the scopes it was given — and its changes are recorded under its name. Browser requests from another origin are refused.
 
-Each operation in [`/openapi.json`](/openapi.json) says what it needs in `x-dataembed-access`: `scope` (the scope a key must hold: `read`, `write` or `admin`, each including the one before), `ownerOnly` (for an owner's key only), `irreversible` (a write nothing undoes) and `callers` (`agents` when keys may call it, `people` when only someone signed in may). The [scopes](./agents.mdx#scopes) are the same for keys and connected apps; `admin` is off unless an owner or admin picks it, and a key's admin work stops when its creator stops being an owner or admin.
+Each operation in [`/openapi.json`](/openapi.json) says what it needs in `x-dataembed-access`: `scope` (the scope a key must hold: `read`, `write` or `admin`, each including the one before), `ownerOnly` (for an owner's key only), `irreversible` (a write nothing undoes) and `callers` (`agents` when keys may call it, `people` when only someone signed in may, `anyone` when it needs no credential). The [scopes](./agents.mdx#scopes) are the same for keys and connected apps; `admin` is off unless an owner or admin picks it, and a key's admin work stops when its creator stops being an owner or admin.
 
 Every operation a key may call, with the scope and role it needs:
 

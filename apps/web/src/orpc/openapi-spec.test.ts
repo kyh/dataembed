@@ -39,6 +39,7 @@ const operationSchema = z.object({
       scope: scopeSchema,
     }),
     z.strictObject({ callers: z.literal("people"), irreversible: z.boolean() }),
+    z.strictObject({ callers: z.literal("anyone"), irreversible: z.boolean() }),
   ]),
 });
 
@@ -179,7 +180,7 @@ describe("OpenAPI spec", async () => {
 
   test("only the operations for people signed in need the cookie", () => {
     const cookieOnly = operations
-      .filter(({ operation }) => operation.security !== undefined)
+      .filter(({ operation }) => operation.security?.some((scheme) => "sessionCookie" in scheme))
       .map(({ path }) => path)
       .toSorted();
     assert.deepEqual(cookieOnly, [
@@ -189,12 +190,9 @@ describe("OpenAPI spec", async () => {
       "/workspace/invitation",
       "/workspace/list",
     ]);
+    const security = { agents: undefined, anyone: [], people: [{ sessionCookie: [] }] };
     for (const { operation, path } of operations) {
-      const people = operation["x-dataembed-access"].callers === "people";
-      assert.equal(operation.security !== undefined, people, path);
-      if (people) {
-        assert.deepEqual(operation.security, [{ sessionCookie: [] }], path);
-      }
+      assert.deepEqual(operation.security, security[operation["x-dataembed-access"].callers], path);
     }
   });
 });
