@@ -740,9 +740,10 @@ const assertMayDelete = async (
   workspace: WorkspaceContext,
   confirmName: string,
 ) => {
-  // `update`: an agent session being provisioned meanwhile references the workspace's row, which
-  // `no key update` lets through. Under this lock it either committed (and is retired, or refuses
-  // the delete) or waits, and then fails on the workspace being gone; none outlives it unseen.
+  // `update`: an agent session row being inserted meanwhile key-share locks the workspace's row,
+  // which `no key update` lets through. Under this lock that insert either committed (its row is
+  // retired, or refuses the delete) or waits, and then fails on the workspace being gone. Its
+  // platform half, made after the insert, is guarded by `provisionSession` instead.
   const team = await lockTeam(tx, workspace.organizationId, "update");
   const acting = await actingMember(tx, workspace);
   if (acting.role !== "owner") {

@@ -6,13 +6,14 @@
  * rotated before we send a session work and while it runs (the webhook and the agent cron).
  */
 import { agentSessionPrincipalSchema } from "@repo/contract/agent/agent-schema";
-import { eq } from "@repo/db";
+import { and, eq, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSession } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 
 import { APP_URL } from "../auth/app-url";
 import { scheduleBackground } from "../background";
+import { conflict } from "../crm/errors";
 import { env } from "../env";
 import { mintAgentToken } from "./agent-token";
 import { AGENT_UNAVAILABLE_MESSAGE } from "./availability";
@@ -60,9 +61,30 @@ export const actingUserOf = (row: Pick<AgentSessionRow, "principal">) =>
   agentSessionPrincipalSchema.safeParse(row.principal).data?.userId ?? null;
 
 /**
+ * Records a part of the session's platform half on its row, unless the row was retired meanwhile
+ * (its thread deleted, its person or workspace gone): its purge may have read the row before this
+ * part existed, so the part is left for the caller to delete. False then.
+ */
+const recordOnLiveRow = async (
+  agentSessionId: string,
+  part: { vaultId: string } | { anthropicSessionId: string },
+) => {
+  const recorded = await db
+    .update(agentSession)
+    .set(part)
+    .where(and(eq(agentSession.id, agentSessionId), isNull(agentSession.deletedAt)))
+    .returning({ id: agentSession.id });
+  return recorded.length > 0;
+};
+
+const RETIRED_WHILE_STARTING =
+  "It was stopped as it started: the thread was deleted, or its person or workspace is gone.";
+
+/**
  * Gives the session `row` its platform half, recording each part on the row as it is made so a
  * failure can delete what was: a vault with a token for our MCP server, then the session, named in
- * the vault, with its budget and our endpoint. Answers the platform's id for the session.
+ * the vault, with its budget and our endpoint. A row retired meanwhile gets nothing: what was made
+ * for it is deleted here and the start fails (CONFLICT). Answers the platform's id for the session.
  */
 export const provisionSession = async (
   platform: AgentPlatform,
@@ -74,7 +96,10 @@ export const provisionSession = async (
     displayName: `dataembed ${row.kind} ${row.id}`,
     metadata,
   });
-  await db.update(agentSession).set({ vaultId: vault.id }).where(eq(agentSession.id, row.id));
+  if (!(await recordOnLiveRow(row.id, { vaultId: vault.id }))) {
+    await platform.deleteVault(vault.id);
+    throw conflict(RETIRED_WHILE_STARTING);
+  }
   const mcpServerUrl = agentMcpServerUrl();
   const credentialId = await platform.putCredential(vault.id, {
     mcpServerUrl,
@@ -87,10 +112,11 @@ export const provisionSession = async (
     title: row.title,
     vaultIds: [vault.id],
   });
-  await db
-    .update(agentSession)
-    .set({ anthropicSessionId: session.id })
-    .where(eq(agentSession.id, row.id));
+  if (!(await recordOnLiveRow(row.id, { anthropicSessionId: session.id }))) {
+    await platform.deleteSession(session.id);
+    await platform.deleteVault(vault.id);
+    throw conflict(RETIRED_WHILE_STARTING);
+  }
   return session.id;
 };
 
