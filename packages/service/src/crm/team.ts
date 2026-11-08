@@ -391,15 +391,20 @@ export const createOwnWorkspace = async (
 /**
  * Locks the workspace's row for the transaction, so team changes to one workspace (and renaming
  * or deleting it) run one at a time. `FOR NO KEY UPDATE`: rows that only reference the workspace
- * (records' activity, keys, members joining) are still written meanwhile. NOT_FOUND once the
- * workspace is gone.
+ * (records' activity, keys, members joining) are still written meanwhile, unless `strength` is
+ * `update`, which waits for those in flight and holds off new ones. NOT_FOUND once the workspace
+ * is gone.
  */
-const lockTeam = async (tx: DbTransaction, organizationId: string) => {
+const lockTeam = async (
+  tx: DbTransaction,
+  organizationId: string,
+  strength: "no key update" | "update" = "no key update",
+) => {
   const [locked] = await tx
     .select({ id: organization.id, name: organization.name, slug: organization.slug })
     .from(organization)
     .where(eq(organization.id, organizationId))
-    .for("no key update");
+    .for(strength);
   if (!locked) {
     throw notFound("This workspace no longer exists.");
   }
@@ -735,7 +740,10 @@ const assertMayDelete = async (
   workspace: WorkspaceContext,
   confirmName: string,
 ) => {
-  const team = await lockTeam(tx, workspace.organizationId);
+  // `update`: an agent session being provisioned meanwhile references the workspace's row, which
+  // `no key update` lets through. Under this lock it either committed (and is retired, or refuses
+  // the delete) or waits, and then fails on the workspace being gone; none outlives it unseen.
+  const team = await lockTeam(tx, workspace.organizationId, "update");
   const acting = await actingMember(tx, workspace);
   if (acting.role !== "owner") {
     throw forbidden("Only a workspace owner can delete it.");

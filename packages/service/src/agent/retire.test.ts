@@ -7,6 +7,7 @@ import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { organization, user } from "@repo/db/drizzle-schema-auth";
 
+import { getAuth } from "../auth/auth";
 import { deleteWorkspace, leaveWorkspace, removeMember } from "../crm/team";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
@@ -141,6 +142,18 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
     await leaveWorkspace(leaver, runtime);
     await afterResponse();
     assert.ok(await isGone(leaving));
+  });
+
+  test("closing an account retires the person's sessions", async () => {
+    const closingId = await memberNamed("Cal");
+    const closing = await jobOf(fixture.organizationId, closingId, "member");
+    const { internalAdapter } = await getAuth().$context;
+    await internalAdapter.deleteUser(closingId);
+    const refused = await authenticateAgentToken(closing.token);
+    assert.ok(!refused.ok, "their token is refused once the account is gone");
+    const tombstoned = await rowOf(closing.id);
+    assert.ok(tombstoned?.deletedAt, "tombstoned, for its platform half to be deleted");
+    assert.equal(tombstoned.userId, null);
   });
 
   test("a deleted workspace's sessions are deleted on the platform before its rows go", async () => {

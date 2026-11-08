@@ -500,9 +500,14 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     });
   });
 
-  // The workspace a call names is read first, to resolve whom the call acts as there.
   test("an excluded operation refuses every agent with its reason, before reading input", async () => {
-    const agents = [copilotOf("owner"), keyOf("owner", "admin")];
+    const agents = [copilotOf("owner"), keyOf("owner", "admin"), connectionOf("owner", "admin")];
+    // Whatever workspace the call names, or none: it isn't resolved for them at all.
+    const inputs = [
+      { malformed: true, workspace: fixture.slug },
+      { malformed: true },
+      { workspace: "nowhere-abcdef" },
+    ];
     const excluded = excludedOperations();
     assert.ok(excluded.length > 0);
     for (const operation of excluded) {
@@ -512,11 +517,13 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
       assert.ok(procedure instanceof Procedure, where);
       for (const agent of agents) {
         const context: ORPCContext = { headers: new Headers(), principal: agent.principal };
-        await assert.rejects(
-          call(procedure, { malformed: true, workspace: fixture.slug }, { context }),
-          { code: "FORBIDDEN", message: operation.access.reason },
-          `${agent.label} → ${where}`,
-        );
+        for (const input of inputs) {
+          await assert.rejects(
+            call(procedure, input, { context }),
+            { code: "FORBIDDEN", message: operation.access.reason },
+            `${agent.label} → ${where} with ${JSON.stringify(input)}`,
+          );
+        }
       }
     }
   });

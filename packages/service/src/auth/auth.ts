@@ -13,6 +13,8 @@ import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import { nextCookies } from "better-auth/next-js";
 import { admin, oAuthProxy, organization } from "better-auth/plugins";
 
+import { retireSessions } from "../agent/retire";
+import { deploymentAgentRuntime } from "../agent/runtime";
 import { createPersonalWorkspace } from "../crm/team";
 import { env } from "../env";
 import { revokePersonGrants } from "../oauth/connected-apps";
@@ -157,6 +159,14 @@ const createAuth = () =>
                   : displayName(emailLocalPart(user.email), PERSON_NAME_MAX_LENGTH),
               },
             };
+          },
+        },
+        // A closed account's agent sessions are retired with it, in every workspace: tombstoned
+        // while they still name the person (the delete nulls their `user_id`), then deleted on
+        // the platform after the response.
+        delete: {
+          before: async (user) => {
+            await retireSessions(deploymentAgentRuntime(), { userId: user.id });
           },
         },
         update: {
