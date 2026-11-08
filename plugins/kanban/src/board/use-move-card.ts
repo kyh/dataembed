@@ -20,8 +20,6 @@ export interface LoadedColumn {
 
 /** What one move did, for when it settles. */
 interface MoveInFlight {
-  /** The columns it touched: a failure reads them again. */
-  touched: readonly QueryKey[];
   /** What to undo if it fails; null when it changed nothing in the cache. */
   undo: { from: QueryKey; moved: CardMoved; to: QueryKey } | null;
   /** The touched columns that had no data: any read of them may be from before the write. */
@@ -88,8 +86,9 @@ export const columnWith = (
  * sorted place (`moveCardInPages`), and the answer replaces it with the record as stored. Moves
  * overlap, so a failure undoes its own card alone (`undoCardMove`). Every loaded column is in
  * `meta.updated`: a move changes only the two it wrote, so the record write's invalidation reads
- * none of them again. A failed move's would, but not while another move is in flight, so what a
- * failed move touched is read here once the last settles (`createMoveBatch`).
+ * none of them again, unless one of the overlapping writes failed: then the host reads every
+ * column again once the last answers. The board itself reads only a column whose first load may
+ * predate a move that saved, once the last move settles (`createMoveBatch`).
  */
 export const useMoveCard = ({
   columns,
@@ -149,7 +148,7 @@ export const useMoveCard = ({
         const row = from?.pages.flatMap((page) => page.rows).find((card) => card.id === recordId);
         if (!row || !source || !target || source === target) {
           onMoved(recordId, false);
-          return { touched, undo: null, unread };
+          return { undo: null, unread };
         }
         const moved = moveCardInPages({
           compare,
@@ -164,13 +163,13 @@ export const useMoveCard = ({
         queryClient.setQueryData(target.key, moved.to);
         onMoved(recordId, hasCard(moved.to, recordId));
         return {
-          touched,
           undo: moved.undo && { from: source.key, moved: moved.undo, to: target.key },
           unread,
         };
       },
+      // A move that failed wrote nothing a first load could predate.
       onSettled: (_answer, failure, _input, move) =>
-        readAgain(moves.settled((failure ? move?.touched : move?.unread) ?? [])),
+        readAgain(moves.settled(failure === null ? (move?.unread ?? []) : [])),
       onSuccess: ({ record }, { values }) => {
         const target = columnWith(columns, values, groupBy.id);
         if (target) {

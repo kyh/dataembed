@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { setImmediate as settled } from "node:timers/promises";
 import { renderToString } from "react-dom/server";
-import { InfiniteQueryObserver, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  InfiniteQueryObserver,
+  MutationCache,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import type { MutationOptions } from "@tanstack/react-query";
 
 import type { RecordRow } from "@repo/contract/crm/value-schema";
@@ -36,8 +41,32 @@ const ticks = async (left = 8): Promise<void> => {
 };
 
 /**
- * A board on a real query client: columns observed as the board observes them, reading a fake
- * server, and the real `useMoveCard` (captured through a render) writing to it.
+ * The host's mutation cache, as far as a board relies on it (`createMutationCache`,
+ * apps/web/src/orpc/query-client.ts): writes that all saved read no column again, every column
+ * being in `meta.updated`; once the last of overlapping writes answered, a failure among them
+ * reads every column again.
+ */
+const hostMutationCache = () => {
+  const answered = new WeakSet<object>();
+  let failedMeanwhile = false;
+  return new MutationCache({
+    onSettled: async (_answer, failure, _input, _move, mutation, { client }) => {
+      answered.add(mutation);
+      failedMeanwhile ||= failure !== null;
+      const overlapping = client.isMutating({ predicate: (other) => !answered.has(other) });
+      if (overlapping > 0 || !failedMeanwhile) {
+        return;
+      }
+      failedMeanwhile = false;
+      await client.invalidateQueries({ queryKey: ["records"] });
+    },
+  });
+};
+
+/**
+ * A board on a query client with the host's mutation cache: columns observed as the board
+ * observes them, reading a fake server, and the real `useMoveCard` (captured through a render)
+ * writing to it.
  */
 const openBoard = async (
   stored: Record<string, string[]>,
@@ -53,7 +82,10 @@ const openBoard = async (
     unread?: string[];
   } = {},
 ) => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+    mutationCache: hostMutationCache(),
+  });
   const state = { down: false };
   const fetches = new Map<string, number>();
   const firstReads = new Map<string, () => void>();
@@ -302,7 +334,7 @@ describe("a failed move", () => {
     board.close();
   });
 
-  test("reads the columns it touched again, once the last move has settled", async () => {
+  test("every column is read again once, after the last move answered", async () => {
     const board = await openBoard({ lead: ["c1", "c2"], lost: ["c3"], won: [] });
     await board.move("c1", "won");
     await board.move("c2", "won");
@@ -311,9 +343,11 @@ describe("a failed move", () => {
     assert.deepEqual(board.board(), { lead: ["c1"], lost: ["c3"], won: ["c2"] });
 
     await board.settle(answerOf(board, "c2").saved);
-    assert.equal(board.fetches("lead"), 2);
-    assert.equal(board.fetches("won"), 2);
-    assert.equal(board.fetches("lost"), 1, "a column it didn't touch stays");
+    assert.deepEqual(
+      ["lead", "lost", "won"].map((value) => board.fetches(value)),
+      [2, 2, 2],
+      "the host's read alone: the board reads none of them again",
+    );
     assert.deepEqual(board.board(), { lead: ["c1"], lost: ["c3"], won: ["c2"] });
     board.close();
   });
@@ -387,11 +421,13 @@ describe("a move onto a column still loading", () => {
     board.close();
   });
 
-  test("still loads it when the move fails", async () => {
+  test("still loads it when the move fails: its first load stands", async () => {
     const board = await openBoard({ lead: ["c1"], won: [] }, { unread: ["won"] });
     await board.move("c1", "won");
     await board.settle(answerOf(board, "c1").fail);
+    await board.finishFirstRead("won");
     assert.deepEqual(board.board(), { lead: ["c1"], won: [] });
+    assert.equal(board.fetches("won"), 1, "the move wrote nothing that load predates");
     board.close();
   });
 });
