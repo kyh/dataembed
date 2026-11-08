@@ -204,7 +204,14 @@ export const openBoardTakesChanges: Check = {
     });
     assert.deepEqual(
       saves,
-      [{ object: view.objectId, options: { hideEmptyGroups: true }, view: view.id }],
+      [
+        {
+          object: view.objectId,
+          options: { hideEmptyGroups: true },
+          view: view.id,
+          workspace: slug,
+        },
+      ],
       "a local tweak names only what it changed",
     );
     const { options } = await storedConfig(person, slug, view.id);

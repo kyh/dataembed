@@ -685,7 +685,10 @@ export const runNegatives = async (leg: McpLeg, everyAgent: readonly Agent[]) =>
   assert.ok(!defaultTools.some((name) => adminTools.has(name)), "K_default lists no admin tool");
   const refused = await defaults.call("workspace_rename", { name: "Nope" });
   assert.ok(refused.isError, "an unlisted tool is a tool error");
-  const viaV1 = await v1(leg.origin, leg.defaultKey.token, "workspace/rename", { name: "Nope" });
+  const viaV1 = await v1(leg.origin, leg.defaultKey.token, "workspace/rename", {
+    name: "Nope",
+    workspace: leg.workspace.slug,
+  });
   assert.equal(viaV1.status, 403);
   assert.match(viaV1.error?.message ?? "", /^This key doesn't have the Admin scope \(admin\)\./u);
 
@@ -696,6 +699,7 @@ export const runNegatives = async (leg: McpLeg, everyAgent: readonly Agent[]) =>
   const readWrites = await v1(leg.origin, leg.readKey.token, "records/create", {
     object: "companies",
     records: [{ values: { name: "Nope" } }],
+    workspace: leg.workspace.slug,
   });
   assert.equal(readWrites.status, 403);
   assert.match(
