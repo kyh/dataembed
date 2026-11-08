@@ -168,6 +168,30 @@ describe("applyLayoutOps", () => {
     assert.match(large.message, /over 16,000 characters/u);
   });
 
+  test("a workspace plugin's section takes no options, but moves and hides like any", () => {
+    const chart = "ws-pipeline/chart";
+    const contributions = [
+      ...RECORD_SECTIONS,
+      section(chart, { order: 30, rank: 20, slot: "record.aside", title: "Pipeline" }),
+    ];
+    const configure = refused(
+      apply([{ id: chart, op: "configure", options: {} }], { contributions }),
+    );
+    assert.match(configure.message, /^ops\[0\] \(configure\): Pipeline is a workspace plugin's/u);
+    assert.deepEqual(
+      applied(
+        apply(
+          [
+            { before: FIELDS, id: chart, op: "move" },
+            { id: chart, op: "hide" },
+          ],
+          { contributions },
+        ),
+      ),
+      { items: { [chart]: { hidden: true } }, order: { "record.aside": [chart, FIELDS, RELATED] } },
+    );
+  });
+
   test("a layer changes at most 100 sections", () => {
     const many = Array.from({ length: MAX_LAYOUT_SECTIONS + 1 }, (_, index) =>
       section(`bulk/s${index}`, { order: index, slot: "record.aside", title: `S${index}` }),

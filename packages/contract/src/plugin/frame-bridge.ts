@@ -6,12 +6,13 @@
  * admits through the viewer's own client.
  *
  * The frame's HTML is trusted code, not contained data: no sandbox flag or CSP directive stops a
- * document navigating itself, so whatever its calls answer can leave in a URL. Client-safe and
- * pure.
+ * document navigating itself, so whatever its calls answer can leave in a URL. The host narrows
+ * what it answers (`frameCallProblem`), asks the viewer before a destructive write, and tears a
+ * frame down once it navigates. Client-safe and pure.
  */
 import { z } from "zod";
 
-import type { Access } from "../access";
+import type { Access, Scope } from "../access";
 import type { ProcedurePath } from "../agent-catalog";
 import { objectRefSchema, recordIdSchema } from "../crm/ref-schema";
 import type { JsonObject, JsonValue } from "../crm/value-schema";
@@ -40,7 +41,7 @@ export const frameBodySchema = z.strictObject({
     .max(MAX_FRAME_CALLS)
     .refine((calls) => new Set(calls).size === calls.length, "Each procedure is declared once")
     .describe(
-      "Every procedure the frame calls (records.list); an agent-callable one that can be undone",
+      "Every procedure the frame calls (records.list): an agent tool that can be undone, needs at most the write scope and stays in the workspace",
     ),
   html: z
     .string()
@@ -250,38 +251,76 @@ export const frameDocument = (html: string) =>
 /** What admitting a frame's call reads of the procedure's declared access. */
 export interface FrameCallAccess {
   callers: Access["callers"];
+  /** May overwrite or delete stored data: the host asks the viewer before running it. */
+  destructive?: true;
+  /** A write's reads it may change: one that changes plugins is never a panel's. */
+  invalidates?: readonly string[];
   /** No Undo reverses it (a delete, a schema change): it waits for a person's approval. */
   irreversible?: true;
   kind: Access["kind"];
+  /** Reaches outside the workspace: another host, a model or search provider. */
+  openWorld?: true;
+  /** The scope it needs; a people-only procedure declares none. */
+  scope?: Scope;
 }
 
+type FrameAccessAt = (path: ProcedurePath) => FrameCallAccess | undefined;
+
+/**
+ * Whether a write changes plugins. A panel never does: a frame shared with everyone could
+ * otherwise give each viewer a plugin of its own, with calls no admin saw it declare.
+ */
+export const changesPlugins = (access: FrameCallAccess) =>
+  access.invalidates?.includes("plugins") === true;
+
+/**
+ * Why a frame may never call `name`, or null when it may: it isn't an agent tool (a frame does
+ * what an agent can, and nothing an agent can't), can't be undone, needs owners and admins,
+ * reaches outside the workspace or changes plugins. A panel any member may see holds no admin's
+ * reach and no other host's. Checked when a plugin is saved, and on every call.
+ */
+export const frameCallProblem = (name: string, accessAt: FrameAccessAt): string | null => {
+  const access = accessAt(procedurePathOf(name));
+  if (access === undefined) {
+    return `${name} isn't a procedure`;
+  }
+  if (access.callers !== "agents") {
+    return `${name} is for people only, in the app`;
+  }
+  if (access.irreversible) {
+    return `${name} can't be undone, so a panel may not call it`;
+  }
+  if (access.scope === "admin") {
+    return `${name} is for owners and admins, so a panel may not call it`;
+  }
+  if (access.openWorld) {
+    return `${name} reaches outside the workspace, so a panel may not call it`;
+  }
+  return changesPlugins(access) ? `${name} changes plugins, so a panel may not call it` : null;
+};
+
 export type FrameCallVerdict =
-  | { allowed: true; kind: Access["kind"]; path: ProcedurePath }
+  | { allowed: true; destructive: boolean; kind: Access["kind"]; path: ProcedurePath }
   | { allowed: false; reason: string };
 
 /**
- * Whether the host runs a frame's call of `name`: only a procedure its panel declared, that
- * agents may call (a frame can do what an agent can, and nothing an agent can't) and that can be
- * undone. The host then runs it as the viewer, who may still be refused.
+ * Whether the host runs a frame's call of `name`: only a procedure its panel declared that
+ * `frameCallProblem` admits. The host then runs it as the viewer, who may still be refused, and
+ * asks them first when it is `destructive`.
  */
 export const frameCallAllowed = (
   name: string,
   declared: readonly string[],
-  accessAt: (path: ProcedurePath) => FrameCallAccess | undefined,
+  accessAt: FrameAccessAt,
 ): FrameCallVerdict => {
   if (!declared.includes(name)) {
     return { allowed: false, reason: `${name} isn't among the calls this panel declares` };
   }
   const path = procedurePathOf(name);
   const access = accessAt(path);
-  if (access === undefined) {
-    return { allowed: false, reason: `${name} isn't a procedure` };
+  const problem = frameCallProblem(name, accessAt);
+  if (access === undefined || problem !== null) {
+    return { allowed: false, reason: problem ?? `${name} isn't a procedure` };
   }
-  if (access.callers !== "agents") {
-    return { allowed: false, reason: `${name} is for people only, in the app` };
-  }
-  if (access.irreversible) {
-    return { allowed: false, reason: `${name} can't be undone, so a panel may not call it` };
-  }
-  return { allowed: true, kind: access.kind, path };
+  return { allowed: true, destructive: access.destructive === true, kind: access.kind, path };
 };

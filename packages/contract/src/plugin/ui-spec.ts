@@ -14,7 +14,7 @@ import type { JsonObject, JsonValue } from "../crm/value-schema";
 import { isJsonObject, isText, jsonObjectSchema } from "../crm/value-schema";
 import { slugSchema } from "../object/object-schema";
 import type { FrameCallAccess } from "./frame-bridge";
-import { procedureNameSchema, procedurePathOf } from "./frame-bridge";
+import { changesPlugins, procedureNameSchema, procedurePathOf } from "./frame-bridge";
 import type { SlotId } from "./slots";
 
 export const UI_SPEC_LIMITS = {
@@ -263,11 +263,8 @@ export const uiSpecSchema = z
   });
 export type UiSpec = z.infer<typeof uiSpecSchema>;
 
-/** What checking a spec reads of a procedure's declared access. */
-export interface SpecAccess extends FrameCallAccess {
-  /** Reaches outside the workspace: another host, a model or search provider. */
-  openWorld?: true;
-}
+/** What checking a spec reads of a procedure's declared access: what a frame's call reads. */
+export type SpecAccess = FrameCallAccess;
 type AccessAt = (path: ProcedurePath) => SpecAccess | undefined;
 
 /** Why a spec may not read through `name`, or null when it may. */
@@ -300,7 +297,10 @@ export const actionProblem = (name: string, accessAt: AccessAt): string | null =
   if (access.callers !== "agents") {
     return `${name} is for people only, in the app`;
   }
-  return access.irreversible ? `${name} can't be undone, so a panel may not call it` : null;
+  if (access.irreversible) {
+    return `${name} can't be undone, so a panel may not call it`;
+  }
+  return changesPlugins(access) ? `${name} changes plugins, so a panel may not call it` : null;
 };
 
 const isContextKey = (value: JsonValue | undefined): value is SpecContextKey =>

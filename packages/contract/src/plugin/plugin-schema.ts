@@ -8,7 +8,8 @@ import type { Job } from "../job/job-schema";
 import { MAX_RECORDS_PER_WRITE } from "../record/record-schema";
 import type { SlotId } from "./slots";
 import type { PluginTier } from "./type-id";
-import { pluginIdSchema } from "./type-id";
+import { pluginIdSchema, workspacePluginIdSchema } from "./type-id";
+import type { WorkspacePluginDetail, WorkspacePluginInfo } from "./workspace-plugin-schema";
 
 /** What an action operates on, which decides where the UI offers it. */
 export const actionTargetKindSchema = z.enum(["workspace", "object", "records", "attribute"]);
@@ -34,7 +35,9 @@ export const runActionInput = z.object({
 });
 export type RunActionInput = z.infer<typeof runActionInput>;
 
-export const pluginRefInput = z.object({ pluginId: pluginIdSchema });
+export const pluginRefInput = z.object({
+  pluginId: z.union([pluginIdSchema, workspacePluginIdSchema]),
+});
 
 export const setPluginEnabledInput = z.object({ enabled: z.boolean(), pluginId: pluginIdSchema });
 
@@ -141,7 +144,8 @@ export type PluginContributionInfo =
   | (ContributionInfoBase & { kind: "connectionForms" })
   | (ContributionInfoBase & { kind: "samples"; tables: string[] });
 
-export interface PluginInfo {
+/** A plugin the app ships: on or off per workspace, with settings, secrets and actions. */
+export interface BundledPluginInfo {
   actions: PluginActionInfo[];
   category: PluginCategory;
   /** Everything it adds, field types included, in kind order then declaration order. */
@@ -152,6 +156,7 @@ export interface PluginInfo {
   icon: IconName;
   id: string;
   name: string;
+  origin: "bundled";
   secrets: PluginSecretInfo[];
   /** The settings form: its JSON Schema (input side, defaults) and the current values. */
   settings: { schema: JsonObject; values: JsonObject };
@@ -161,6 +166,15 @@ export interface PluginInfo {
   stateMessage: string | null;
   tier: PluginTier;
 }
+
+/** A plugin as listed: one the app ships, or one the workspace made (`./workspace-plugin-schema`). */
+export type PluginInfo = BundledPluginInfo | WorkspacePluginInfo;
+
+/** One plugin read in full: a workspace plugin's panels come with their bodies. */
+export type PluginDetail = BundledPluginInfo | WorkspacePluginDetail;
+
+export const isBundled = (plugin: PluginInfo): plugin is BundledPluginInfo =>
+  plugin.origin === "bundled";
 
 /** What running an action answers: its result, or the job it started to do the work. */
 export type ActionResult =

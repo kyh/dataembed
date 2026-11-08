@@ -24,6 +24,7 @@ const ACCESS = new Map<string, SpecAccess>([
   ["records.update", { callers: "agents", kind: "write" }],
   ["records.delete", { callers: "agents", irreversible: true, kind: "write" }],
   ["apiKeys.create", { callers: "people", kind: "write" }],
+  ["plugins.reset", { callers: "agents", invalidates: ["plugins", "layouts"], kind: "write" }],
 ]);
 const fakeAccessAt = (path: readonly string[]) => ACCESS.get(path.join("."));
 
@@ -196,6 +197,12 @@ describe("validateUiSpec", () => {
     assert.deepEqual(pressed("apiKeys.create"), [
       {
         message: "apiKeys.create is for people only, in the app",
+        path: "root.children[0].action.call",
+      },
+    ]);
+    assert.deepEqual(pressed("plugins.reset"), [
+      {
+        message: "plugins.reset changes plugins, so a panel may not call it",
         path: "root.children[0].action.call",
       },
     ]);

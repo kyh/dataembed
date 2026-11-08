@@ -94,5 +94,11 @@ describe("agent catalog", () => {
       callSubject({ object: "deals", views: ["Pipeline", "All deals", "Mine"] }),
       "deals · 3 views",
     );
+    assert.equal(
+      callTitle(toolNamed("plugins_create"), {
+        manifest: { id: "ws-pipeline", name: "Pipeline", panels: [{ id: "a" }, { id: "b" }] },
+      }),
+      "Build a plugin: Pipeline · 2 sections",
+    );
   });
 });

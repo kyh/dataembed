@@ -232,8 +232,8 @@ export const toolDescription = (tool: AgentToolInfo) =>
 /**
  * The input fields that name what a call acts on, in the order they are told: the human names
  * agent inputs take (an object's slug, a member's email, a data source's name). None of them is
- * ever a secret (`writeOnly`), which the catalog's tests check. A plugin action's `target` is read
- * the same way.
+ * ever a secret (`writeOnly`), which the catalog's tests check. The inputs in `NESTED_SUBJECTS`
+ * are read the same way.
  */
 export const SUBJECT_FIELDS = [
   "pluginId",
@@ -262,12 +262,16 @@ const COUNTED_FIELDS = {
   activityIds: "change",
   objects: "object",
   ops: "change",
+  panels: "section",
   recordIds: "record",
   records: "record",
   tables: "table",
   updates: "record",
   views: "view",
 };
+
+/** Objects inside an input that name what it acts on: a plugin action's, a workspace plugin. */
+const NESTED_SUBJECTS = ["target", "manifest"] as const;
 
 const MAX_SUBJECT_PART = 80;
 
@@ -318,8 +322,11 @@ export const callSubject = (input: JsonValue | undefined): string => {
   if (!fields) {
     return "";
   }
-  const target = jsonObjectSchema.safeParse(fields.target).data;
-  return [...subjectParts(fields), ...(target ? subjectParts(target) : [])].join(" · ");
+  const nested = NESTED_SUBJECTS.flatMap((field) => {
+    const inner = jsonObjectSchema.safeParse(fields[field]).data;
+    return inner ? subjectParts(inner) : [];
+  });
+  return [...subjectParts(fields), ...nested].join(" · ");
 };
 
 /** A call as one line: the tool's summary and its subject ("Remove a member: ada@acme.com"). */

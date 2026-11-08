@@ -1,0 +1,128 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+
+import type { JsonObject } from "../crm/value-schema";
+import { accessAt } from "../index";
+import { UI_SPEC_FIXTURE } from "./ui-spec.fixture";
+import {
+  isWorkspacePluginId,
+  MAX_WORKSPACE_PLUGIN_PANELS,
+  workspacePluginDiagnostics,
+  workspacePluginManifestSchema,
+} from "./workspace-plugin-schema";
+
+const SPEC_PANEL = {
+  body: { kind: "spec", spec: UI_SPEC_FIXTURE },
+  default: { order: 30 },
+  icon: "chart-line",
+  id: "deals",
+  slot: "record.aside",
+  title: "Open deals",
+  when: { objects: ["companies"] },
+};
+
+const FRAME_PANEL = {
+  body: { calls: ["records.list"], html: "<p>Hi</p>", kind: "frame" },
+  icon: "layers",
+  id: "board",
+  slot: "home.main",
+  title: "Board",
+};
+
+const manifestOf = (panels: readonly object[], overrides: JsonObject = {}) => ({
+  description: "A company's open deals.",
+  icon: "chart-line",
+  id: "ws-pipeline",
+  name: "Pipeline",
+  panels,
+  ...overrides,
+});
+
+const issuesOf = (manifest: ReturnType<typeof manifestOf>) => {
+  const parsed = workspacePluginManifestSchema.safeParse(manifest);
+  return parsed.success
+    ? []
+    : parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`);
+};
+
+describe("a workspace plugin's manifest", () => {
+  test("takes spec and frame panels in the additive slots", () => {
+    assert.deepEqual(issuesOf(manifestOf([SPEC_PANEL, FRAME_PANEL])), []);
+  });
+
+  test("is named ws-, holds 1 to 10 panels with unique ids, and no side panel", () => {
+    assert.equal(issuesOf(manifestOf([SPEC_PANEL], { id: "pipeline" })).length, 1);
+    assert.equal(issuesOf(manifestOf([])).length, 1);
+    const many = Array.from({ length: MAX_WORKSPACE_PLUGIN_PANELS + 1 }, (_, index) => ({
+      ...FRAME_PANEL,
+      id: `board${index}`,
+    }));
+    assert.equal(issuesOf(manifestOf(many)).length, 1);
+    assert.deepEqual(issuesOf(manifestOf([FRAME_PANEL, FRAME_PANEL])), [
+      "panels.1.id: Panel ids are unique: board is used twice",
+    ]);
+    assert.notDeepEqual(issuesOf(manifestOf([{ ...FRAME_PANEL, slot: "shell.aside" }])), []);
+  });
+
+  test("keeps when to a record page's panels, and a body to its kinds", () => {
+    assert.deepEqual(issuesOf(manifestOf([{ ...FRAME_PANEL, when: { objects: ["deals"] } }])), [
+      "panels.0.when: Only a record page's panels (record.aside, record.tabs) take a when",
+    ]);
+    assert.notDeepEqual(
+      issuesOf(manifestOf([{ ...FRAME_PANEL, body: { html: "<p></p>", kind: "script" } }])),
+      [],
+    );
+  });
+
+  test("tells a workspace plugin's id from a bundled one's", () => {
+    assert.equal(isWorkspacePluginId("ws-pipeline"), true);
+    assert.equal(isWorkspacePluginId("kanban"), false);
+    assert.equal(isWorkspacePluginId(null), false);
+  });
+});
+
+describe("workspacePluginDiagnostics", () => {
+  test("a manifest that works has none", () => {
+    const manifest = workspacePluginManifestSchema.parse(manifestOf([SPEC_PANEL, FRAME_PANEL]));
+    assert.deepEqual(workspacePluginDiagnostics(manifest.panels, accessAt), []);
+  });
+
+  test("names each call a frame may never make, by where it is declared", () => {
+    const calls = ["records.list", "dataSources.testConnection", "views.create", "plugins.create"];
+    const diagnostics = workspacePluginDiagnostics(
+      [{ body: { calls, html: "<p></p>", kind: "frame" }, slot: "home.main" }],
+      accessAt,
+    );
+    assert.deepEqual(
+      diagnostics.map(({ path }) => path),
+      ["panels[0].body.calls[1]", "panels[0].body.calls[2]", "panels[0].body.calls[3]"],
+    );
+    assert.match(diagnostics[0]?.message ?? "", /owners and admins/u);
+  });
+
+  test("names a spec's problems, and where a stored one no longer parses", () => {
+    const button = {
+      action: { call: "records.delete", input: { object: "deals", recordId: "1" } },
+      label: "Delete",
+      type: "button",
+    };
+    assert.deepEqual(
+      workspacePluginDiagnostics(
+        [{ body: { kind: "spec", spec: { root: button } }, slot: "home.main" }],
+        accessAt,
+      ),
+      [
+        {
+          message: "records.delete can't be undone, so a panel may not call it",
+          path: "panels[0].body.spec.root.action.call",
+        },
+      ],
+    );
+    const stored = workspacePluginDiagnostics(
+      [{ body: { kind: "spec", spec: { root: { type: "sparkline" } } }, slot: "home.main" }],
+      accessAt,
+    );
+    assert.equal(stored.length, 1);
+    assert.equal(stored[0]?.path, "panels[0].body.spec.root.type");
+  });
+});

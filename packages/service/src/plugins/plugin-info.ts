@@ -1,15 +1,15 @@
 /**
- * Plugin → `PluginInfo` DTO: manifest metadata, the workspace's state (on or off, and for one that
- * is on, ready or what it needs), the settings form (its JSON Schema and the current values),
- * secrets as set/unset flags only, its actions, and everything it contributes with the schemas
- * forms, the copilot and MCP render. Schemas are converted once and cached.
+ * Bundled plugin → `BundledPluginInfo` DTO: manifest metadata, the workspace's state (on or off,
+ * and for one that is on, ready or what it needs), the settings form (its JSON Schema and the
+ * current values), secrets as set/unset flags only, its actions, and everything it contributes
+ * with the schemas forms, the copilot and MCP render. Schemas are converted once and cached.
  */
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type {
+  BundledPluginInfo,
   PluginActionInfo,
   PluginContributionInfo,
-  PluginInfo,
 } from "@repo/contract/plugin/plugin-schema";
 import { contributionId } from "@repo/contract/plugin/type-id";
 import { z } from "zod";
@@ -133,7 +133,7 @@ const stateOf = ({ installation, plugin, readiness }: PluginInfoSource) => {
   } as const;
 };
 
-export const toPluginInfo = (source: PluginInfoSource): PluginInfo => {
+export const toPluginInfo = (source: PluginInfoSource): BundledPluginInfo => {
   const { installation, organizationId, plugin, registry } = source;
   const { manifest } = plugin;
   const secrets = openPluginSecrets(installation.secrets, organizationId, manifest.id);
@@ -146,6 +146,7 @@ export const toPluginInfo = (source: PluginInfoSource): PluginInfo => {
     icon: manifest.icon,
     id: manifest.id,
     name: manifest.name,
+    origin: "bundled",
     secrets: secretInfos(manifest, secrets),
     settings: {
       schema: settingsJsonSchema(manifest.settings),

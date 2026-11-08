@@ -1,10 +1,18 @@
 import { type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
+import { z } from "zod";
 
 import type { AgentAccess } from "../access";
 import { access } from "../access";
+import { activityIdsSchema } from "../activity/activity-schema";
 import { workspaceBase } from "../base";
-import type { ActionResult, PluginActionInfo, PluginInfo } from "./plugin-schema";
+import type {
+  ActionResult,
+  BundledPluginInfo,
+  PluginActionInfo,
+  PluginDetail,
+  PluginInfo,
+} from "./plugin-schema";
 import {
   listActionsInput,
   pluginRefInput,
@@ -13,28 +21,79 @@ import {
   setPluginSecretsInput,
   updatePluginSettingsInput,
 } from "./plugin-schema";
+import {
+  createWorkspacePluginInput,
+  updateWorkspacePluginInput,
+  workspacePluginInfoSchema,
+  workspacePluginRefInput,
+} from "./workspace-plugin-schema";
 
 /** What every member sees of plugins: no record data and no credentials. */
 const browse: AgentAccess = { callers: "agents", idempotent: true, kind: "read", scope: "read" };
 
+/** A workspace plugin's sections come and go from layouts with it, and each write is logged. */
+const WORKSPACE_PLUGIN_READS = ["plugins", "layouts", "activity"] as const;
+
+const writtenPlugin = z.object({
+  activityIds: activityIdsSchema,
+  plugin: workspacePluginInfoSchema,
+});
+
 export const pluginContract = {
+  create: workspaceBase
+    .meta(
+      openapi({
+        description:
+          "Builds a plugin whose panels add sections to pages: home.main, shell.sidebar, record.aside or record.tabs (record panels take when: { objects }). It is the person's own (Just me) until an owner or admin saves it for everyone. Prefer a spec body: nodes of the app's catalog showing data its bindings read through read tools (records.list), a node showing one with { $data: key, path }, a record panel's input naming its record with { $context: \"recordId\" } or \"object\". A frame body (HTML with inline scripts calling its declared procedures through window.dataembed) is only for what the catalog can't draw. Give default.order to place a panel. A manifest that can't work is refused with each problem and where it is: fix them and call again. Undo it from the activity log.",
+        summary: "Build a plugin",
+      }),
+      access({
+        callers: "agents",
+        invalidates: WORKSPACE_PLUGIN_READS,
+        kind: "write",
+        scope: "write",
+      }),
+    )
+    .input(createWorkspacePluginInput)
+    .output(writtenPlugin),
+
+  delete: workspaceBase
+    .meta(
+      openapi({
+        description:
+          "Deletes a workspace plugin for everyone, every member's own version of it included. Only when asked to delete it: plugins_reset drops the person's own version. Owners and admins only.",
+        summary: "Delete a workspace plugin",
+      }),
+      access({
+        callers: "agents",
+        destructive: true,
+        idempotent: true,
+        invalidates: WORKSPACE_PLUGIN_READS,
+        irreversible: true,
+        kind: "write",
+        scope: "admin",
+      }),
+    )
+    .input(workspacePluginRefInput)
+    .output(z.object({ deleted: z.boolean() })),
+
   get: workspaceBase
     .meta(
       openapi({
         description:
-          "One plugin with its tier (core: built in and always on; default: on until an admin turns it off) and its state in this workspace (enabled, disabled, needs_configuration: on but lacking something to set up, or unavailable: on, lacking nothing, but not working right now; stateMessage says why), its settings (their JSON Schema and values), which secrets are set (never their values), its actions, and what it contributes (field types, view types, page sections, connection forms, sample databases) with their config and option schemas.",
+          "One plugin. A bundled one (origin bundled) with its tier (core: built in and always on; default: on until an admin turns it off) and its state in this workspace (enabled, disabled, needs_configuration: on but lacking something to set up, or unavailable: on, lacking nothing, but not working right now; stateMessage says why), its settings (their JSON Schema and values), which secrets are set (never their values), its actions, and what it contributes (field types, view types, page sections, connection forms, sample databases) with their config and option schemas. A workspace plugin (origin workspace, id ws-…) with its panels' bodies, whose version it is (audience), and diagnostics: what of it doesn't work now.",
         summary: "Get a plugin",
       }),
       access(browse),
     )
     .input(pluginRefInput)
-    .output(type<{ plugin: PluginInfo }>()),
+    .output(type<{ plugin: PluginDetail }>()),
 
   list: workspaceBase
     .meta(
       openapi({
         description:
-          "Every plugin with its tier (core or default) and state in this workspace (enabled, disabled, needs_configuration: on but lacking something to set up, or unavailable: on, lacking nothing, but not working right now; stateMessage says why), settings (JSON Schema and values), which secrets are set (never their values), actions, and contributions with their config and option schemas: a field type's config schema is what attributes_update takes in config.plugin.",
+          "Every plugin: the bundled ones (origin bundled) with their tier (core or default) and state in this workspace (enabled, disabled, needs_configuration: on but lacking something to set up, or unavailable: on, lacking nothing, but not working right now; stateMessage says why), settings (JSON Schema and values), which secrets are set (never their values), actions, and contributions with their config and option schemas: a field type's config schema is what attributes_update takes in config.plugin. Then the workspace's own (origin workspace) the person sees, with their panels.",
         summary: "List plugins",
       }),
       access(browse),
@@ -52,6 +111,32 @@ export const pluginContract = {
     )
     .input(listActionsInput)
     .output(type<{ actions: PluginActionInfo[] }>()),
+
+  reset: workspaceBase
+    .meta(
+      openapi({
+        description:
+          "Drops the person's own version of a workspace plugin: everyone's shows again, or a plugin only they had is gone. Undo brings it back.",
+        summary: "Reset a workspace plugin",
+      }),
+      access({
+        callers: "agents",
+        destructive: true,
+        idempotent: true,
+        invalidates: WORKSPACE_PLUGIN_READS,
+        kind: "write",
+        scope: "write",
+      }),
+    )
+    .input(workspacePluginRefInput)
+    .output(
+      z.object({
+        activityIds: activityIdsSchema,
+        plugin: workspacePluginInfoSchema
+          .nullable()
+          .describe("The plugin as the person sees it now; null once it is gone"),
+      }),
+    ),
 
   runAction: workspaceBase
     .meta(
@@ -72,6 +157,24 @@ export const pluginContract = {
     .input(runActionInput)
     .output(type<ActionResult>()),
 
+  saveForEveryone: workspaceBase
+    .meta(
+      openapi({
+        description:
+          "Makes the person's own version of a workspace plugin everyone's: every member sees it, and theirs stops overriding it. Only when asked to share it. A frame's declared calls then run as whoever opens it. Owners and admins only.",
+        summary: "Save a workspace plugin for everyone",
+      }),
+      access({
+        callers: "agents",
+        idempotent: true,
+        invalidates: WORKSPACE_PLUGIN_READS,
+        kind: "write",
+        scope: "admin",
+      }),
+    )
+    .input(workspacePluginRefInput)
+    .output(writtenPlugin),
+
   setEnabled: workspaceBase
     .meta(
       openapi({
@@ -90,7 +193,7 @@ export const pluginContract = {
       }),
     )
     .input(setPluginEnabledInput)
-    .output(type<{ plugin: PluginInfo }>()),
+    .output(type<{ plugin: BundledPluginInfo }>()),
 
   setSecrets: workspaceBase
     .meta(
@@ -110,7 +213,25 @@ export const pluginContract = {
       }),
     )
     .input(setPluginSecretsInput)
-    .output(type<{ plugin: PluginInfo }>()),
+    .output(type<{ plugin: BundledPluginInfo }>()),
+
+  update: workspaceBase
+    .meta(
+      openapi({
+        description:
+          "Replaces a workspace plugin's whole manifest (plugins_get gives it) for the person only: over everyone's version, theirs shows instead until plugins_reset. Checked as plugins_create checks it.",
+        summary: "Change a workspace plugin",
+      }),
+      access({
+        callers: "agents",
+        idempotent: true,
+        invalidates: WORKSPACE_PLUGIN_READS,
+        kind: "write",
+        scope: "write",
+      }),
+    )
+    .input(updateWorkspacePluginInput)
+    .output(writtenPlugin),
 
   updateSettings: workspaceBase
     .meta(
@@ -128,5 +249,5 @@ export const pluginContract = {
       }),
     )
     .input(updatePluginSettingsInput)
-    .output(type<{ plugin: PluginInfo }>()),
+    .output(type<{ plugin: BundledPluginInfo }>()),
 };
