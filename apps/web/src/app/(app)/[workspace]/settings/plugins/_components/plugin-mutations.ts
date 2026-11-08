@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { BundledPluginInfo, PluginState } from "@repo/contract/plugin/plugin-schema";
+import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
@@ -41,15 +42,17 @@ export const useUpdatePluginSettings = () =>
 
 export const useSetPluginSecrets = () => useMutation(orpc.plugins.setSecrets.mutationOptions());
 
-/** Makes the viewer's own version of a workspace plugin everyone's. */
-export const useSaveWorkspacePluginForEveryone = () =>
-  useMutation(
+/** Makes the viewer's own version of a workspace plugin everyone's; its toast offers Undo. */
+export const useSaveWorkspacePluginForEveryone = () => {
+  const offerUndo = useUndo();
+  return useMutation(
     orpc.plugins.saveForEveryone.mutationOptions({
-      onSuccess: ({ plugin }) => {
-        toast.success(`${plugin.name} saved for everyone`);
+      onSuccess: ({ activityIds, plugin }) => {
+        offerUndo(`${plugin.name} saved for everyone`, activityIds);
       },
     }),
   );
+};
 
 /** A plugin's on/off state as the page shows it: the requested state while a change is on its way. */
 export interface PluginToggle {

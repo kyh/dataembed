@@ -21,6 +21,7 @@ import {
 import { toast } from "@repo/ui/components/sonner";
 import { Spinner } from "@repo/ui/components/spinner";
 
+import { MAX_UNDO_ENTRIES } from "@repo/contract/activity/activity-schema";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
@@ -28,11 +29,13 @@ import { recordCount } from "@repo/contract/object/object-schema";
 import type { ImportConflictPolicy } from "@repo/contract/record/import-schema";
 import { importConflictPolicySchema } from "@repo/contract/record/import-schema";
 import { formatCount, pluralNoun } from "@repo/contract/text";
+import { useUndo } from "@/components/activity/use-undo";
 
 import type { CsvFile } from "./csv-file-input";
 import { CsvFileInput } from "./csv-file-input";
 import type { ColumnMapping } from "./map-columns";
 import { autoMapColumns, importTargets, rowsOf } from "./map-columns";
+import { rowsLabel } from "./parse-csv";
 import type { ImportRowFailure, ImportRun, ImportTotals } from "./use-import-batches";
 import { useImportBatches } from "./use-import-batches";
 
@@ -256,8 +259,6 @@ const RunStatus = ({ object, run }: { object: CrmObject; run: ImportRun }) => {
   }
 };
 
-const rowsLabel = (count: number) => `${formatCount(count)} ${pluralNoun(count, "row")}`;
-
 /** The footer's next step for where a run is: check, import (maybe without the failing rows), stop. */
 const RunActions = ({
   canCheck,
@@ -327,6 +328,7 @@ const ImportFlow = ({
   const [onConflict, setOnConflict] = useState<ImportConflictPolicy>("skip");
   const [matchBy, setMatchBy] = useState(KEY);
   const batches = useImportBatches();
+  const offerUndo = useUndo();
   const { run } = batches;
   const rows = useMemo(() => rowsOf(file.table, mapping, targets), [file, mapping, targets]);
   const mapped = targets.filter((target) => mapping.includes(target.id));
@@ -342,7 +344,12 @@ const ImportFlow = ({
   const importRows = async (picked: readonly JsonObject[]) => {
     const done = await batches.importRows(object.id, picked, options);
     if (done.phase === "imported" && !done.stopped) {
-      toast.success(summaryOf(object, done.totals, false));
+      const summary = summaryOf(object, done.totals, false);
+      if (done.activityIds.length > 0 && done.activityIds.length <= MAX_UNDO_ENTRIES) {
+        offerUndo(summary, done.activityIds);
+      } else {
+        toast.success(summary);
+      }
       onDone();
     }
   };

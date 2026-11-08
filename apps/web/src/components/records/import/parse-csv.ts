@@ -5,6 +5,8 @@
 import Papa from "papaparse";
 import { z } from "zod";
 
+import { formatCount, pluralNoun } from "@repo/contract/text";
+
 /** Rows a file may hold: past it the import refuses it, as an export stops there. */
 export const MAX_IMPORT_FILE_ROWS = 50_000;
 
@@ -46,6 +48,9 @@ export const parseCsv = (text: string): CsvTable => {
     rows: rows.map((row) => header.map((_, index) => row[index] ?? "")),
   };
 };
+
+/** A count of rows in words: "1 row", "1,200 rows". */
+export const rowsLabel = (count: number) => `${formatCount(count)} ${pluralNoun(count, "row")}`;
 
 /** The table a chosen file holds (see `parseCsv`). */
 export const readCsvFile = async (file: File): Promise<CsvTable> => parseCsv(await file.text());

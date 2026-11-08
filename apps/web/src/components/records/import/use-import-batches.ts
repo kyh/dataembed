@@ -74,8 +74,11 @@ export type ImportRun =
   | { done: number; dryRun: boolean; phase: "running"; total: number }
   /** A dry run's answer; `listedAll` when every failing row is in `failures`. */
   | { failures: ImportRowFailure[]; listedAll: boolean; phase: "checked"; totals: ImportTotals }
-  /** Written, all of it or (`stopped`) the batches before Cancel. */
-  | { phase: "imported"; stopped: boolean; totals: ImportTotals }
+  /**
+   * Written, all of it or (`stopped`) the batches before Cancel; `activityIds` are the entries of
+   * the records it updated, what `activity.undo` takes.
+   */
+  | { activityIds: string[]; phase: "imported"; stopped: boolean; totals: ImportTotals }
   /**
    * A batch was refused: those before it are written (`totals`), it and those after it aren't.
    * `index` is the file's row it refused, when it named one.
@@ -105,6 +108,7 @@ export const useImportBatches = () => {
     cancelled.current = false;
     const totals = { ...NO_TOTALS };
     const failures: ImportRowFailure[] = [];
+    const activityIds: string[] = [];
     let unlisted = 0;
     let done = 0;
     const finish = (next: ImportRun) => {
@@ -114,7 +118,7 @@ export const useImportBatches = () => {
     setRun({ done, dryRun, phase: "running", total: rows.length });
     for (const batch of batchesOf(rows)) {
       if (cancelled.current) {
-        return finish({ phase: "imported", stopped: true, totals });
+        return finish({ activityIds, phase: "imported", stopped: true, totals });
       }
       try {
         const result = await (dryRun ? check : write).mutateAsync({
@@ -129,6 +133,7 @@ export const useImportBatches = () => {
         totals.inserted += result.inserted;
         totals.skipped += result.skipped;
         totals.updated += result.updated;
+        activityIds.push(...result.activityIds);
         unlisted += result.failed - result.failures.length;
         failures.push(
           ...result.failures.map((failure) => ({
@@ -151,7 +156,7 @@ export const useImportBatches = () => {
     return finish(
       dryRun
         ? { failures, listedAll: unlisted === 0, phase: "checked", totals }
-        : { phase: "imported", stopped: false, totals },
+        : { activityIds, phase: "imported", stopped: false, totals },
     );
   };
 

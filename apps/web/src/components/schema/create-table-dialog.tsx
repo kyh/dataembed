@@ -21,20 +21,19 @@ import { useAppForm } from "@repo/ui/lib/form";
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import type { NewColumn } from "@repo/contract/schema/schema-op-schema";
 import { MAX_NEW_COLUMNS, sqlNameSchema, toSqlName } from "@repo/contract/schema/schema-op-schema";
-import { formatCount, pluralNoun } from "@repo/contract/text";
+import { formatCount, humanize, pluralNoun } from "@repo/contract/text";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import type { CsvFile } from "@/components/records/import/csv-file-input";
 import { CsvFileInput } from "@/components/records/import/csv-file-input";
 import { inferColumns } from "@/components/records/import/infer-types";
 import { rowsOf } from "@/components/records/import/map-columns";
+import { rowsLabel } from "@/components/records/import/parse-csv";
 import { useImportBatches } from "@/components/records/import/use-import-batches";
 import { orpc } from "@/orpc/client";
 
 import type { SchemaChange } from "./sql-preview";
 import { SchemaPreviewPanel, useSchemaPreview } from "./sql-preview";
-
-const rowsLabel = (count: number) => `${formatCount(count)} ${pluralNoun(count, "row")}`;
 
 /** The column a new table starts with besides its key and `created_at`: the records' names. */
 const NAME_COLUMN: NewColumn = { config: {}, label: "Name", name: "name", type: "text" };
@@ -55,13 +54,7 @@ const columnsOf = (csv: CsvFile | null): readonly NewColumn[] =>
   csv ? inferColumns(csv.table) : [NAME_COLUMN];
 
 /** A file's name as a table's ("open-deals.csv" → "Open deals"). */
-const labelOfFile = (name: string) => {
-  const words = name
-    .replace(/\.[^.]*$/u, "")
-    .replaceAll(/[-_\s]+/gu, " ")
-    .trim();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-};
+const labelOfFile = (name: string) => humanize(name.replace(/\.[^.]*$/u, ""));
 
 /** The change a draft makes, once its name and table are complete; else null. */
 const changeOf = (draft: NewTableDraft, columns: readonly NewColumn[]): SchemaChange | null =>

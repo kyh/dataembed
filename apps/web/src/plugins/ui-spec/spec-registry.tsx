@@ -16,7 +16,6 @@ import {
   aggregateRecordsInput,
   aggregateResultSchema,
 } from "@repo/contract/record/aggregate-schema";
-import { recordHref } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
@@ -25,6 +24,7 @@ import { Badge } from "@repo/ui/components/badge";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { AggregateResultChart } from "@/components/charts/aggregate-chart";
 import { statValue } from "@/components/charts/aggregate-stat";
+import { NO_VALUE } from "@/components/charts/measure-text";
 import { StatCard } from "@/components/charts/stat-card";
 import type { Aggregate } from "@/components/charts/use-aggregate";
 import { orpc } from "@/orpc/client";
@@ -55,9 +55,6 @@ const useShown = (value: string | number | DataRef): Shown => {
     value: binding?.status === "success" ? valueAt(binding.data, value.path) : undefined,
   };
 };
-
-/** What shows where a value isn't, or isn't one a node lays out (a list, an object). */
-const NO_VALUE = "—";
 
 /** A shown value as text. */
 const textOf = (value: JsonValue | undefined): string => {
@@ -364,10 +361,15 @@ const SpecLink = ({ node }: { node: UiNodeOf<"link"> }) => {
       </a>
     );
   }
-  const href =
-    "recordId" in to ? recordHref(slug, to.object, to.recordId) : objectHref(slug, to.object);
+  if ("recordId" in to) {
+    return (
+      <RecordLink object={{ slug: to.object }} recordId={to.recordId} className={className}>
+        {node.label}
+      </RecordLink>
+    );
+  }
   return (
-    <Link href={href} className={className}>
+    <Link href={objectHref(slug, to.object)} className={className}>
       {node.label}
     </Link>
   );

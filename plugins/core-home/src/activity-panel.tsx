@@ -8,9 +8,8 @@ import { Icon } from "@repo/ui/components/icon";
 import type { ActivityEntry } from "@repo/contract/activity/activity-schema";
 import { HOME_FEED_SIZE } from "@repo/contract/activity/activity-schema";
 import type { LayerTarget } from "@repo/contract/layer/layer-schema";
-import { recordHref } from "@repo/contract/record/record-schema";
 import { formatCount, pluralNoun } from "@repo/contract/text";
-import { Link, TimeAgo, useHost } from "@repo/plugin-sdk/app";
+import { RecordLink, TimeAgo, useHost } from "@repo/plugin-sdk/app";
 
 /** The view an entry is about, by its name now; once it is gone, just "a view". */
 const viewOf = (entry: ActivityEntry) =>
@@ -153,12 +152,13 @@ export const ActivityPanel = () => {
             </span>
             <span className="min-w-0 flex-1 truncate">
               {object !== undefined && object.primaryKey !== null && recordId !== null ? (
-                <Link
-                  href={recordHref(slug, object.slug, recordId)}
+                <RecordLink
+                  object={object}
+                  recordId={recordId}
                   className="outline-none hover:underline focus-visible:underline"
                 >
                   {label}
-                </Link>
+                </RecordLink>
               ) : (
                 label
               )}

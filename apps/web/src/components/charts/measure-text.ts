@@ -4,7 +4,7 @@ import type { AggregateMeasure, AggregateValue } from "@repo/contract/record/agg
 import type { FormatValue } from "@repo/contract/record/aggregate-series";
 import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 
-/** What shows where a group has no value (a sum of nothing). */
+/** What shows where there is no value: a sum of nothing, or a list a spec node can't lay out. */
 export const NO_VALUE = "—";
 
 /** An average to two places: its field's format would show every digit the division left. */
