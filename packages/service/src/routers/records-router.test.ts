@@ -44,11 +44,12 @@ describe("record writes through the router, by scope", { skip: dbSuiteSkip }, ()
 
   test("a read key can read but not write", async () => {
     const client = await clientWithScope("read");
-    await client.records.list({ object: "companies" });
+    await client.records.list({ object: "companies", workspace: fixture.slug });
     await assert.rejects(
       client.records.create({
         object: "companies",
         records: [{ values: { [nameId]: "Read-only Co" } }],
+        workspace: fixture.slug,
       }),
       { code: "FORBIDDEN" },
     );
@@ -61,6 +62,7 @@ describe("record writes through the router, by scope", { skip: dbSuiteSkip }, ()
     } = await client.records.create({
       object: "companies",
       records: [{ values: { [nameId]: "Readable Co" } }],
+      workspace: fixture.slug,
     });
     assert.ok(created);
     assert.equal(created.values[nameId], "Readable Co");
@@ -68,6 +70,7 @@ describe("record writes through the router, by scope", { skip: dbSuiteSkip }, ()
       object: "companies",
       recordId: created.id,
       values: {},
+      workspace: fixture.slug,
     });
     assert.deepEqual(record, created);
     const { records } = await client.records.updateMany({
@@ -76,6 +79,7 @@ describe("record writes through the router, by scope", { skip: dbSuiteSkip }, ()
         { recordId: created.id, values: { [nameId]: "Read Co" } },
         { recordId: created.id, values: { [nameId]: "Renamed Co" } },
       ],
+      workspace: fixture.slug,
     });
     // A record updated twice answers as it ends up, for each of its updates.
     assert.deepEqual(
@@ -91,6 +95,7 @@ describe("record writes through the router, by scope", { skip: dbSuiteSkip }, ()
         object: "companies",
         recordId: "00000000-0000-4000-8000-000000000000",
         values: {},
+        workspace: fixture.slug,
       }),
       { code: "NOT_FOUND" },
     );

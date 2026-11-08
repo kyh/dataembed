@@ -24,10 +24,9 @@ This file is the map. `AGENTS.md` is the runnable guide; `CLAUDE.md` the Claude 
 4. **Missing configuration disables, never crashes.** No AI key → AI features say so. No search
    key (and no AI Gateway model) → the web-search plugin reports `needs_configuration`.
 5. **Workspace = better-auth organization.** Every app table carries `organization_id`, read from
-   the verified principal (for someone signed in, the workspace the request names by its slug —
-   the page's URL, or the header its calls carry — once they are checked to be a member of it; an
-   API key's or an OAuth grant's workspace, or the one the copilot's token names), never from an
-   id the client sends. See [Workspaces and members](#workspaces-and-members).
+   the verified principal (the workspace a call's input names by its slug, `workspace`: for
+   someone signed in once they are checked to be a member of it; for an API key, an OAuth grant
+   or the copilot's token only when it is their own), never from an id the client sends. See [Workspaces and members](#workspaces-and-members).
 
 The product follows Twenty: a CRM its users shape themselves. The plugin architecture is anchored
 on [bb](https://github.com/get-bb/bb), and layered defaults with provenance come from herdr: a
@@ -1115,14 +1114,15 @@ views and the copilot.
   (`WORKSPACE_SLUG_SOURCE`), which no top-level page of the app has (`/api`, `/auth`, `/docs`,
   `/workspaces`, `/.well-known`, `/_next`, `/eve`…), so no name is reserved:
   `app/app-segments.test.ts` reads the routes and pins it.
-- **Each request resolves its workspace** (`workspace/resolve-workspace.ts`): a page from its
-  `[workspace]` segment (the server calls procedures in it, `orpcIn(slug)`), and a browser's call
-  from the `x-dataembed-workspace` header its page sends (the query client of each workspace's
-  pages names it, `orpc/client.ts`). For someone signed in, the slug must be one of their
-  workspaces (a join on `member`, every request): otherwise FORBIDDEN with
-  `data.reason: "not-a-member"`, the same for a workspace that doesn't exist. A call that names
-  none is BAD_REQUEST. API keys, connected apps and the copilot are bound to their own workspace
-  and ignore the header. The pages gate themselves with the same check
+- **Each call names its workspace** in its input: `workspace`, the slug, which every workspace
+  procedure takes from `workspaceBase` (`packages/contract/src/base.ts`) beside its own input. A
+  page passes its `[workspace]` segment, a component `useWorkspaceSlug()`, a plugin `host.slug`;
+  agent tools never show it, and their calls name the credential's own. `requireWorkspace`
+  resolves it before input validation (`workspace/resolve-workspace.ts`), once per request and
+  workspace. For someone signed in, the slug must be one of their workspaces (a join on
+  `member`): otherwise FORBIDDEN with `data.reason: "not-a-member"`, the same for a workspace that
+  doesn't exist. A call that names none is BAD_REQUEST. API keys, connected apps and the copilot
+  are bound to their own workspace: naming another is FORBIDDEN. The pages gate themselves with the same check
   (`auth/require-member.ts`, `membershipBySlug`): a workspace the viewer isn't in is not found
   (`app/not-found.tsx`, with a link to their workspaces), and a call refused as not a member
   while a page is open (the person was removed) re-renders the page from the server, which then
@@ -1160,8 +1160,8 @@ views and the copilot.
   pending invitations to them cancelled; deleting a
   workspace takes its name typed back (`confirmsWorkspaceName`), then drops its managed schema
   and closes its connected sources' pools (customer databases are untouched). Listing one's
-  workspaces, creating, accepting and declining are for people signed in (`workspace: false`):
-  they act outside the credential's workspace.
+  workspaces, creating, accepting and declining are for people signed in (`sessionBase`, so
+  their input names no workspace): they act outside any one workspace.
 - **Invitations.** An invitation's link is `/invite/<id>`, valid 7 days; it is emailed when
   Resend is configured and shown on the members page either way. The email and the invite page
   name the inviter, with their address only once they verified it (anyone can sign up with
@@ -1225,8 +1225,7 @@ views and the copilot.
 
 `[workspace]` is the workspace's slug. Its layout gates every page (`requireMember`) and wraps
 them in `WorkspaceProvider` (`components/app/workspace-provider.tsx`): the slug, which every link
-within the workspace starts with (`useWorkspaceSlug`), and that workspace's own query client,
-whose calls name it. It settles one snapshot (`workspace.get`, `objects.list`, the shell layout)
+within the workspace starts with and every call in it names (`useWorkspaceSlug`). It settles one snapshot (`workspace.get`, `objects.list`, the shell layout)
 and hydrates the sidebar, the side panel and the workspace name from it, so the server renders
 their sections and role-gated controls as the hydrated page does.
 

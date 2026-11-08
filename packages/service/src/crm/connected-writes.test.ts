@@ -113,13 +113,19 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
     // A value refused, not a name taken (`nameTakenData`): no `data`, as Postgres doesn't name the
     // column of a unique violation.
     await assert.rejects(
-      client.records.update({ object: "people", recordId: "2", values: duplicate }),
+      client.records.update({
+        object: "people",
+        recordId: "2",
+        values: duplicate,
+        workspace: fixture.owner.slug,
+      }),
       { code: "CONFLICT", data: undefined, message: precise },
     );
     await assert.rejects(
       client.records.create({
         object: "people",
         records: [{ values: { ...duplicate, [nameId]: "Cara" } }],
+        workspace: fixture.owner.slug,
       }),
       hasCode("CONFLICT", precise),
     );

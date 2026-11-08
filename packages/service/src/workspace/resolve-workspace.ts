@@ -1,21 +1,20 @@
 /**
  * Turns a request's principal (a better-auth session, a workspace API key, a connected app or the
- * copilot) into the `WorkspaceContext` services run with: the workspace, the person the call acts
- * for and their role now, and the scope it holds. What each procedure requires is checked by the
- * router (`procedure-access.ts`).
+ * copilot) and the workspace a call names into the `WorkspaceContext` services run with: the
+ * workspace, the person the call acts for and their role now, and the scope it holds. What each
+ * procedure requires is checked by the router (`procedure-access.ts`).
  *
- * A signed-in person acts in the workspace the request names by its slug — a page's URL
- * (`/<slug>/…`), or the `WORKSPACE_HEADER` the browser's calls carry — once they are checked to be a
- * member of it. API keys, connected apps and the copilot are bound to their own workspace and
- * ignore the header. The session's active organization is only the workspace the person used last:
- * it picks where the app's entry opens (`landingWorkspace`), never where a call acts.
+ * Every call names its workspace by slug (its input's `workspace`; a page's calls name the
+ * page's). A signed-in person acts there once they are checked to be a member of it. API keys,
+ * connected apps and the copilot are bound to their own workspace, and are refused anywhere else.
+ * The session's active organization is only the workspace the person used last: it picks where
+ * the app's entry opens (`landingWorkspace`), never where a call acts.
  */
 import type { BundledId } from "@repo/bundled-plugins/manifests";
 import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { member, organization, session as sessionTable } from "@repo/db/drizzle-schema-auth";
 import { NOT_A_MEMBER_REASON } from "@repo/contract/error-data";
-import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { ORPCError } from "@orpc/server";
 
@@ -137,19 +136,11 @@ const rememberLastUsed = async (session: Session, organizationId: string) => {
 };
 
 /**
- * The workspace a signed-in person's request names (`requested`, a slug), with their role there:
- * BAD_REQUEST when it names none, FORBIDDEN when they aren't a member of it (removed from it, or
- * it doesn't exist). It becomes the session's last-used workspace.
+ * The workspace a signed-in person's call names (`requested`, a slug), with their role there:
+ * FORBIDDEN when they aren't a member of it (removed from it, or it doesn't exist). It becomes the
+ * session's last-used workspace.
  */
-const fromSession = async (
-  session: Session,
-  requested: string | null,
-): Promise<WorkspaceContext> => {
-  if (requested === null) {
-    throw new ORPCError("BAD_REQUEST", {
-      message: `Name the workspace this call is for: its slug in the ${WORKSPACE_HEADER} header.`,
-    });
-  }
+const fromSession = async (session: Session, requested: string): Promise<WorkspaceContext> => {
   const membership = await membershipBySlug(session.user.id, requested);
   if (membership === null) {
     throw new ORPCError("FORBIDDEN", {
@@ -195,31 +186,65 @@ export const unauthenticated = (
         : "You must be logged in to access this resource",
   });
 
+/** The slug of the workspace `organizationId`; NOT_FOUND once it is gone. */
+const slugOf = async (organizationId: string) => {
+  const row = await db.query.organization.findFirst({
+    columns: { slug: true },
+    where: { id: organizationId },
+  });
+  if (!row) {
+    throw new ORPCError("NOT_FOUND", { message: "This workspace no longer exists." });
+  }
+  return row.slug;
+};
+
 /**
- * The caller's workspace. An API key acts in its own workspace for its creator, with their role
- * now and its scope capped by it; a connected app in its grant's workspace for its grantor,
- * likewise; the copilot for its person, with their role now and its ceiling — all three whatever
- * workspace the request names. A signed-in person acts in the workspace the request names
- * (`requested`, the page's slug), as a member, with their role there and its ceiling
- * (`fromSession`). Anonymous and rejected credentials are UNAUTHORIZED.
+ * `workspace` once the call names it (`requested`), for a credential bound to it: FORBIDDEN, with
+ * the slug to name instead, when the call names another workspace.
+ */
+const boundTo = async <TWorkspace extends WorkspaceContext>(
+  workspace: TWorkspace,
+  requested: string,
+): Promise<TWorkspace> => {
+  const own = await slugOf(workspace.organizationId);
+  if (requested !== own) {
+    throw new ORPCError("FORBIDDEN", {
+      message: `This credential acts only in its own workspace: name it as "workspace": "${own}".`,
+    });
+  }
+  return workspace;
+};
+
+/**
+ * The workspace a call names (`requested`, a slug), for the caller. An API key acts in its own
+ * workspace for its creator, with their role now and its scope capped by it; a connected app in
+ * its grant's workspace for its grantor, likewise; the copilot for its person, with their role now
+ * and its ceiling — each refused in any other workspace. A signed-in person acts in the workspace
+ * named, as a member, with their role there and its ceiling (`fromSession`). Anonymous and refused
+ * credentials are UNAUTHORIZED, before anything about the call is looked at; a call that names no
+ * workspace is BAD_REQUEST.
  */
 export const resolveWorkspace = async (
   principal: RequestPrincipal,
   requested: string | null,
 ): Promise<WorkspaceContext> => {
+  if (principal.kind === "anonymous" || principal.kind === "rejected") {
+    throw unauthenticated(principal);
+  }
+  if (requested === null) {
+    throw new ORPCError("BAD_REQUEST", {
+      message: "Name the workspace this call is for: its slug, as the input's workspace.",
+    });
+  }
   switch (principal.kind) {
-    case "anonymous":
-    case "rejected": {
-      throw unauthenticated(principal);
-    }
     case "api_key": {
-      return apiKeyWorkspace(principal.key);
+      return await boundTo(apiKeyWorkspace(principal.key), requested);
     }
     case "copilot": {
-      return await copilotWorkspace(principal);
+      return await boundTo(await copilotWorkspace(principal), requested);
     }
     case "oauth": {
-      return oauthWorkspace(principal.grant);
+      return await boundTo(oauthWorkspace(principal.grant), requested);
     }
     case "session": {
       return await fromSession(principal.session, requested);

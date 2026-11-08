@@ -15,6 +15,7 @@ import { Input } from "@repo/ui/components/input";
 
 import { confirmsWorkspaceName } from "@repo/contract/workspace/display-name";
 import type { Workspace } from "@repo/contract/workspace/workspace-schema";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 
 import type { HeadingRef } from "./use-focus-heading-when-controls-go";
 import { useDeleteWorkspace } from "./use-workspace-mutations";
@@ -42,6 +43,7 @@ export const DeleteWorkspaceDialog = ({
   open,
   workspace,
 }: DeleteWorkspaceDialogProps) => {
+  const slug = useWorkspaceSlug();
   const confirmId = useId();
   const [typed, setTyped] = useState("");
   const remove = useDeleteWorkspace(headingRef);
@@ -69,7 +71,7 @@ export const DeleteWorkspaceDialog = ({
           onSubmit={(event) => {
             event.preventDefault();
             if (confirmed) {
-              remove.mutate({ confirmName: typed });
+              remove.mutate({ confirmName: typed, workspace: slug });
             }
           }}
         >

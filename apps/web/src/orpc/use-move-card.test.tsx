@@ -8,7 +8,7 @@ import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { InfiniteQueryObserver, QueryClientProvider } from "@tanstack/react-query";
 import { z } from "zod";
 
-import type { CallContext, ContractClient } from "@repo/contract";
+import type { ContractClient } from "@repo/contract";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
 import type { RecordPage } from "@repo/contract/record/record-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
@@ -64,7 +64,7 @@ const createServer = (stored: Record<string, string[]>) => {
     return answer.promise;
   };
 
-  const link: ClientLink<CallContext> = {
+  const link: ClientLink<object> = {
     call: (path, input) =>
       path.join(".") === "records.list"
         ? Promise.resolve(read(listInput.parse(input)))
@@ -77,7 +77,7 @@ const createServer = (stored: Record<string, string[]>) => {
       assert.ok(answer, `${recordId} was written`);
       return answer;
     },
-    orpc: createTanstackQueryUtils(createORPCClient<ContractClient<CallContext>>(link)),
+    orpc: createTanstackQueryUtils(createORPCClient<ContractClient>(link)),
   };
 };
 
@@ -116,7 +116,7 @@ const openBoards = (orpc: ReturnType<typeof createServer>["orpc"]) => {
     };
     renderToString(
       <QueryClientProvider client={queryClient}>
-        <PluginHostContext value={fakeHost({ orpc })}>
+        <PluginHostContext value={fakeHost({ orpc, slug: params.workspace })}>
           <Probe />
         </PluginHostContext>
       </QueryClientProvider>,
@@ -153,6 +153,7 @@ const PLAIN: ColumnListParams = {
   groupBy: { id: "stage" },
   object: { id: "deals" },
   query: { filter: { conditions: [], join: "and" }, search: "", sorts: [], timeZone: "UTC" },
+  workspace: "acme-k3x9q0",
 };
 
 const REFINED = {

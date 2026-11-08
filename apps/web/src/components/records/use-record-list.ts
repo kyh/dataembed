@@ -16,6 +16,7 @@ import { recordValuesInput } from "@repo/contract/crm/value-schema";
 import type { RecordPage, ReferenceLabels } from "@repo/contract/record/record-schema";
 import { withTotal } from "@repo/contract/record/record-schema";
 import { pluralize } from "@repo/contract/text";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
 import type { OptimisticWrite } from "./optimistic-writes";
@@ -79,6 +80,7 @@ const mergeLabels = (pages: RecordPage[]): ReferenceLabels => {
  * natural refetch.
  */
 export const useRecordList = (params: RecordListParams) => {
+  const workspace = useWorkspaceSlug();
   const queryClient = useQueryClient();
   const options = orpc.records.list.infiniteOptions({
     getNextPageParam: (last: RecordPage) => last.nextCursor ?? undefined,
@@ -91,6 +93,7 @@ export const useRecordList = (params: RecordListParams) => {
       search: params.search,
       sorts: params.sorts,
       timeZone: params.timeZone,
+      workspace,
     }),
   });
   const { queryKey } = options;
@@ -133,7 +136,8 @@ export const useRecordList = (params: RecordListParams) => {
       },
     }),
   );
-  const updateMany = (updates: RecordUpdate[]) => save.mutate({ object: params.object, updates });
+  const updateMany = (updates: RecordUpdate[]) =>
+    save.mutate({ object: params.object, updates, workspace });
 
   // A create puts its rows `at` the top or the end of the loaded ones in its own `onSuccess`, so
   // before the cache marks the list stale (rows set after that would make it fresh again).
@@ -154,7 +158,11 @@ export const useRecordList = (params: RecordListParams) => {
   const insertAtEnd = useMutation(insertAt("end"));
   /** Creates records, their rows shown `at` the top or the end of the loaded ones. */
   const create = ({ at, records }: RecordCreate) =>
-    (at === "top" ? insertOnTop : insertAtEnd).mutateAsync({ object: params.object, records });
+    (at === "top" ? insertOnTop : insertAtEnd).mutateAsync({
+      object: params.object,
+      records,
+      workspace,
+    });
 
   const remove = useMutation(
     orpc.records.delete.mutationOptions({

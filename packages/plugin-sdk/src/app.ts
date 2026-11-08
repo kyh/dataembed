@@ -15,7 +15,7 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import type { QueryKey } from "@tanstack/react-query";
 import type { RouterUtils } from "@orpc/tanstack-query";
 
-import type { CallContext, ContractClient, ContractPath } from "@repo/contract";
+import type { ContractClient, ContractPath } from "@repo/contract";
 import type { ProcedurePath } from "@repo/contract/agent-catalog";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
@@ -264,10 +264,10 @@ export interface PluginHost {
    * what each write declares).
    * `.call` only for a read that mustn't be cached (the copilot's token): boundaries.test.ts pins it.
    */
-  orpc: RouterUtils<ContractClient<CallContext>>;
+  orpc: RouterUtils<ContractClient>;
   /** The app's error toast (a write's refusal, a failed load). */
   showError: (problem: Error | string) => void;
-  /** The workspace's slug (the URL's), for hrefs and a raw call's context. */
+  /** The workspace's slug (the URL's), for hrefs and what every call names (`workspace`). */
   slug: string;
 }
 
@@ -285,9 +285,9 @@ const selectRole = (summary: WorkspaceSummary) => summary.workspace.role;
 
 /** The viewer's role, from workspace.get (suspends: the page prefetches it settled, so server and hydration agree). */
 export const useWorkspaceRole = (): MemberRole => {
-  const { orpc } = useHost();
+  const { orpc, slug } = useHost();
   return useSuspenseQuery({
-    ...orpc.workspace.get.queryOptions({ input: {} }),
+    ...orpc.workspace.get.queryOptions({ input: { workspace: slug } }),
     select: selectRole,
   }).data;
 };
@@ -297,9 +297,9 @@ export const useMayCall = (path: ContractPath): boolean => mayCall(path, useWork
 
 /** For what renders outside a page's prefetch (the copilot) or only after a click: false until the role is known. */
 export const useMayCallOnceKnown = (path: ContractPath): boolean => {
-  const { orpc } = useHost();
+  const { orpc, slug } = useHost();
   const role = useQuery({
-    ...orpc.workspace.get.queryOptions({ input: {} }),
+    ...orpc.workspace.get.queryOptions({ input: { workspace: slug } }),
     select: selectRole,
   }).data;
   return role !== undefined && mayCall(path, role);

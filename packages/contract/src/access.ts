@@ -150,15 +150,13 @@ export type AgentAccess = AccessHints &
 
 /**
  * People signed in only, because the operation is meaningless or self-escalating for anyone
- * else. `reason` says why, and where in the app a person does it. `workspace: false` marks the
- * procedures that act outside any one workspace (they need a signed-in person, not a workspace).
- * Any member may call the rest.
+ * else. `reason` says why, and where in the app a person does it. Any member may call those in a
+ * workspace; those outside any (`sessionBase` in `./base`) need only a signed-in person.
  */
 export type PeopleAccess = AccessHints &
   AccessKind & {
     callers: "people";
     reason: string;
-    workspace?: false;
   };
 
 export type Access = AgentAccess | PeopleAccess;

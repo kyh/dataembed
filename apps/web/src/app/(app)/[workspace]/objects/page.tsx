@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { objectHref, workspacePath } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
+import { orpc } from "@/orpc/server";
 import { RecordsViewSkeleton } from "@/components/records/records-view";
 
 export const metadata: Metadata = {
@@ -14,8 +15,8 @@ export const metadata: Metadata = {
 // home when there is none yet.
 const Gated = async ({ params }: Pick<PageProps<"/[workspace]/objects">, "params">) => {
   const { workspace } = await params;
-  const orpc = await requireMember(workspace, workspacePath(workspace, "/objects"));
-  const { objects } = await orpc.objects.list.call({});
+  await requireMember(workspace, workspacePath(workspace, "/objects"));
+  const { objects } = await orpc.objects.list.call({ workspace });
   const [first] = objects;
   redirect(first ? objectHref(workspace, first.slug) : workspacePath(workspace));
 };

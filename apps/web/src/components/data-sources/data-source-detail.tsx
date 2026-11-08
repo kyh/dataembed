@@ -152,7 +152,7 @@ const SourceActions = ({ offered, onDisconnected, source }: SourceActionsProps) 
       action: {
         label: "Disconnect",
         onClick: async () => {
-          await disconnect.mutateAsync({ dataSource: source.id });
+          await disconnect.mutateAsync({ dataSource: source.id, workspace });
         },
         variant: "destructive",
       },
@@ -178,7 +178,7 @@ const SourceActions = ({ offered, onDisconnected, source }: SourceActionsProps) 
           variant="outline"
           size="sm"
           loading={sync.isPending}
-          onClick={() => sync.mutate({ dataSource: source.id })}
+          onClick={() => sync.mutate({ dataSource: source.id, workspace })}
         >
           <RefreshCwIcon />
           Sync
@@ -203,8 +203,10 @@ const SourceActions = ({ offered, onDisconnected, source }: SourceActionsProps) 
  */
 const SourceDetail = ({ id, onDisconnected }: { id: string; onDisconnected: () => void }) => {
   const workspace = useWorkspaceSlug();
-  const source = useSuspenseQuery(orpc.dataSources.get.queryOptions({ input: { dataSource: id } }));
-  const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: {} }));
+  const source = useSuspenseQuery(
+    orpc.dataSources.get.queryOptions({ input: { dataSource: id, workspace } }),
+  );
+  const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: { workspace } }));
   const may = useSourceActionAccess();
 
   const { dataSource } = source.data;

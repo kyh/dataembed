@@ -1,13 +1,13 @@
-import { oc, type } from "@orpc/contract";
+import { type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
-import { z } from "zod";
 
 import { access } from "../access";
+import { workspaceBase } from "../base";
 import type { ApiKey } from "./ai-schema";
 import { apiKeyRefInput, createApiKeyInput } from "./ai-schema";
 
 export const apiKeyContract = {
-  create: oc
+  create: workspaceBase
     .meta(
       openapi({
         description:
@@ -25,7 +25,7 @@ export const apiKeyContract = {
     .input(createApiKeyInput)
     .output(type<{ apiKey: ApiKey; token: string }>()),
 
-  list: oc
+  list: workspaceBase
     .meta(
       openapi({
         description:
@@ -39,10 +39,9 @@ export const apiKeyContract = {
         scope: "admin",
       }),
     )
-    .input(z.object({}))
     .output(type<{ apiKeys: ApiKey[] }>()),
 
-  revoke: oc
+  revoke: workspaceBase
     .meta(
       openapi({
         description:

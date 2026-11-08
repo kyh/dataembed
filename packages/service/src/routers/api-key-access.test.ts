@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import type { Scope } from "@repo/contract/access";
-import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import { db } from "@repo/db/drizzle-client";
 import { createRouterClient } from "@orpc/server";
 
@@ -50,13 +49,17 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
   test("a read key lists records and objects but can't write", async () => {
     const key = await insertKey("read");
     const client = await clientFor({ headers: bearer(key.token) });
-    const page = await client.records.list({ object: "companies" });
+    const page = await client.records.list({ object: "companies", workspace: fixture.slug });
     assert.equal(page.rows.length, 20);
     await assert.rejects(
-      client.records.create({ object: "companies", records: [{ values: {} }] }),
+      client.records.create({
+        object: "companies",
+        records: [{ values: {} }],
+        workspace: fixture.slug,
+      }),
       { code: "FORBIDDEN" },
     );
-    const { objects } = await client.objects.list({});
+    const { objects } = await client.objects.list({ workspace: fixture.slug });
     assert.ok(objects.length > 0);
     const stored = await db.query.apiKey.findFirst({ where: { id: key.id } });
     assert.ok(stored?.lastUsedAt);
@@ -65,7 +68,10 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
   test("a write key's changes are attributed to the key", async () => {
     const key = await insertKey("write");
     const client = await clientFor({ headers: bearer(key.token) });
-    const { attributes } = await client.objects.get({ object: "companies" });
+    const { attributes } = await client.objects.get({
+      object: "companies",
+      workspace: fixture.slug,
+    });
     const name = attributes.find((candidate) => candidate.slug === "name");
     assert.ok(name);
     const {
@@ -73,9 +79,14 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
     } = await client.records.create({
       object: "companies",
       records: [{ values: { [name.id]: "Keyed Co" } }],
+      workspace: fixture.slug,
     });
     assert.ok(record);
-    const { events } = await client.records.events({ object: "companies", recordId: record.id });
+    const { events } = await client.records.events({
+      object: "companies",
+      recordId: record.id,
+      workspace: fixture.slug,
+    });
     assert.deepEqual(events[0]?.actor, { id: key.id, name: "Claude Code", type: "api_key" });
   });
 
@@ -84,7 +95,9 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
     const expired = await insertKey("read", { expiresAt: new Date(Date.now() - 1000) });
     for (const token of [revoked.token, expired.token, "de_not-a-real-key"]) {
       const client = await clientFor({ headers: bearer(token) });
-      await assert.rejects(client.records.list({ object: "companies" }), { code: "UNAUTHORIZED" });
+      await assert.rejects(client.records.list({ object: "companies", workspace: fixture.slug }), {
+        code: "UNAUTHORIZED",
+      });
     }
   });
 
@@ -95,35 +108,37 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
     });
     for (const token of ["de_not-a-real-key", "some-other-token", "deo_an-oauth-like-token"]) {
       const client = await clientFor({ headers: bearer(token), session });
-      await assert.rejects(client.workspace.get({}), { code: "UNAUTHORIZED" });
+      await assert.rejects(client.workspace.get({ workspace: fixture.slug }), {
+        code: "UNAUTHORIZED",
+      });
     }
   });
 
   test("admin work needs the admin scope, and data source DTOs carry no secrets", async () => {
     const key = await insertKey("write");
     const keyed = await clientFor({ headers: bearer(key.token) });
-    await assert.rejects(keyed.apiKeys.list({}), { code: "FORBIDDEN" });
-    await assert.rejects(keyed.dataSources.test({ dataSource: "Sales" }), {
+    await assert.rejects(keyed.apiKeys.list({ workspace: fixture.slug }), { code: "FORBIDDEN" });
+    await assert.rejects(keyed.dataSources.test({ dataSource: "Sales", workspace: fixture.slug }), {
       code: "FORBIDDEN",
     });
-    const sources = await keyed.dataSources.list({});
+    const sources = await keyed.dataSources.list({ workspace: fixture.slug });
     assert.deepEqual(
       sources.dataSources.map((source) => [source.name, "password" in (source.connection ?? {})]),
       [["Sales", false]],
     );
-    const summary = await keyed.workspace.get({});
+    const summary = await keyed.workspace.get({ workspace: fixture.slug });
     assert.equal(summary.workspace.role, "owner", "the key acts with its creator's role");
 
     const person = await clientFor({
-      headers: new Headers({ [WORKSPACE_HEADER]: fixture.slug }),
+      headers: new Headers(),
       session: fakeSession({ userId: fixture.userId }),
     });
-    const { dataSources } = await person.dataSources.list({});
+    const { dataSources } = await person.dataSources.list({ workspace: fixture.slug });
     assert.deepEqual(
       dataSources.map((source) => [source.name, "secrets" in source]),
       [["Sales", false]],
     );
-    const owner = await person.workspace.get({});
+    const owner = await person.workspace.get({ workspace: fixture.slug });
     assert.deepEqual([owner.workspace.role, owner.objectCount], ["owner", 3]);
   });
 
@@ -134,15 +149,12 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
         activeOrganizationId: fixture.organizationId,
         userId: stranger.userId,
       });
-      const pageOf = (slug: string) =>
-        clientFor({ headers: new Headers({ [WORKSPACE_HEADER]: slug }), session });
-      const intruding = await pageOf(fixture.slug);
-      await assert.rejects(intruding.objects.list({}), {
+      const client = await clientFor({ headers: new Headers(), session });
+      await assert.rejects(client.objects.list({ workspace: fixture.slug }), {
         code: "FORBIDDEN",
         message: NOT_A_MEMBER_MESSAGE,
       });
-      const own = await pageOf(stranger.slug);
-      const theirs = await own.workspace.get({});
+      const theirs = await client.workspace.get({ workspace: stranger.slug });
       assert.equal(theirs.workspace.id, stranger.organizationId);
     } finally {
       await stranger.remove();

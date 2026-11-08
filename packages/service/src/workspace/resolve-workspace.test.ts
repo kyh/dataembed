@@ -5,13 +5,13 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import { NOT_A_MEMBER_REASON } from "@repo/contract/error-data";
-import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import { sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { member } from "@repo/db/drizzle-schema-auth";
 import { RPCHandler } from "@orpc/server/fetch";
 import { z } from "zod";
 
+import type { ApiKeyPrincipal } from "../api-keys/api-key-auth";
 import { appRouter } from "../root-router";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { SignedUpPerson } from "../testing/people";
@@ -22,9 +22,10 @@ import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixtur
 import { NOT_A_MEMBER_MESSAGE, resolveWorkspace } from "./resolve-workspace";
 
 /**
- * A signed-in person's request acts in the workspace it names by slug (a page's URL, or the
- * header its calls carry), once the person is checked to be a member there: whichever workspace
- * they used last, and never another. One they aren't in is FORBIDDEN, whether it exists or not.
+ * A call acts in the workspace its input names by slug (`workspace`: a page's calls name the
+ * page's). A signed-in person acts there once they are checked to be a member: whichever workspace
+ * they used last, and never another. One they aren't in is FORBIDDEN, whether it exists or not. A
+ * credential bound to a workspace is refused in any other.
  */
 
 after(closeTestPools);
@@ -82,21 +83,39 @@ describe("the workspace a session's request names", { skip: dbSuiteSkip }, () =>
     }
     await assert.rejects(resolve(null), {
       code: "BAD_REQUEST",
-      message: `Name the workspace this call is for: its slug in the ${WORKSPACE_HEADER} header.`,
+      message: "Name the workspace this call is for: its slug, as the input's workspace.",
     });
   });
 
-  test("over RPC, the browser's header names the workspace", async () => {
+  test("a key acts only in its own workspace, and says which; no credential is refused first", async () => {
+    const key: ApiKeyPrincipal = {
+      creatorId: carol.userId,
+      creatorRole: "owner",
+      expiresAt: null,
+      id: randomUUID(),
+      name: "Script",
+      organizationId: carol.organizationId,
+      scope: "read",
+    };
+    const own = await resolveWorkspace({ key, kind: "api_key" }, carol.slug);
+    assert.equal(own.organizationId, carol.organizationId);
+    for (const slug of [team.slug, "nowhere-abcdef"]) {
+      await assert.rejects(resolveWorkspace({ key, kind: "api_key" }, slug), {
+        code: "FORBIDDEN",
+        message: `This credential acts only in its own workspace: name it as "workspace": "${carol.slug}".`,
+      });
+    }
+    await assert.rejects(resolveWorkspace({ kind: "anonymous" }, null), { code: "UNAUTHORIZED" });
+  });
+
+  test("over RPC, the input names the workspace", async () => {
     const handler = new RPCHandler(appRouter);
-    /** Calls `workspace.get` over RPC as Carol, from a page of `workspace` (none: no header). */
+    /** Calls `workspace.get` over RPC as Carol, naming `workspace` (none: an input without it). */
     const call = async (workspace: string | null) => {
       const headers = new Headers({ "content-type": "application/json" });
-      if (workspace !== null) {
-        headers.set(WORKSPACE_HEADER, workspace);
-      }
       const { response } = await handler.handle(
         new Request("http://localhost/api/orpc/workspace/get", {
-          body: JSON.stringify({ json: {} }),
+          body: JSON.stringify({ json: workspace === null ? {} : { workspace } }),
           headers,
           method: "POST",
         }),

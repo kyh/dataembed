@@ -8,6 +8,7 @@ import { Button } from "@repo/ui/components/button";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { WorkspaceMember, WorkspaceMembers } from "@repo/contract/workspace/workspace-schema";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsSection } from "@/components/settings/settings-nav";
 import { SettingsTable } from "@/components/settings/settings-table";
@@ -32,13 +33,14 @@ const RemoveButton = ({
   member: WorkspaceMember;
   workspaceName: string;
 }) => {
+  const workspace = useWorkspaceSlug();
   const remove = useRemoveMember(headingRef);
   const confirmRemove = () =>
     alertDialog.open(`Remove ${member.name} from ${workspaceName}?`, {
       action: {
         label: "Remove",
         onClick: async () => {
-          await remove.mutateAsync({ email: member.email });
+          await remove.mutateAsync({ email: member.email, workspace });
           toast.success(`${member.name} removed`);
         },
         variant: "destructive",
@@ -148,8 +150,13 @@ const MembersTable = ({
  * people, and invite (with the pending invitations); anyone but the last owner can leave.
  */
 export const MembersView = ({ origin }: { origin: string }) => {
-  const { workspace } = useSuspenseQuery(orpc.workspace.get.queryOptions({ input: {} })).data;
-  const team = useSuspenseQuery(orpc.workspace.members.queryOptions({ input: {} })).data;
+  const slug = useWorkspaceSlug();
+  const { workspace } = useSuspenseQuery(
+    orpc.workspace.get.queryOptions({ input: { workspace: slug } }),
+  ).data;
+  const team = useSuspenseQuery(
+    orpc.workspace.members.queryOptions({ input: { workspace: slug } }),
+  ).data;
   const [inviting, setInviting] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   useFocusHeadingWhenControlsGo(headingRef, team.canInvite);

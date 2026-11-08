@@ -10,6 +10,7 @@ Everything the app does goes through one typed API, and the same API is open to 
 
 - **Base URL:** `https://<your-dataembed>/api/v1`.
 - **Every operation is a `POST`** to `/api/v1/<namespace>/<operation>` with a JSON body, for example `/api/v1/records/list`.
+- **The body names the workspace:** `"workspace"` is its short name, the first part of its pages' URLs (`acme-k3x9q0` in `/acme-k3x9q0/objects/companies`). A key works only in its own workspace; naming another is `FORBIDDEN`, and the message names the right one.
 - **Errors are JSON**, with the HTTP status matching `code`:
 
 ```json
@@ -86,7 +87,7 @@ Read an object's fields first. Inputs name objects by id or slug, and fields by 
 curl -X POST https://<your-dataembed>/api/v1/objects/get \
   -H "Authorization: Bearer de_your_api_key" \
   -H "Content-Type: application/json" \
-  -d '{"object":"companies"}'
+  -d '{"workspace":"acme-k3x9q0","object":"companies"}'
 # → { "object": {...}, "attributes": [{ "id": "4d33…", "slug": "name", "type": "text", ... }], "views": [...] }
 ```
 
@@ -97,6 +98,7 @@ curl -X POST https://<your-dataembed>/api/v1/records/list \
   -H "Authorization: Bearer de_your_api_key" \
   -H "Content-Type: application/json" \
   -d '{
+    "workspace": "acme-k3x9q0",
     "object": "companies",
     "limit": 50,
     "filter": { "join": "and", "conditions": [
@@ -114,7 +116,7 @@ Create records — up to 100 in one call, all or none:
 curl -X POST https://<your-dataembed>/api/v1/records/create \
   -H "Authorization: Bearer de_your_api_key" \
   -H "Content-Type: application/json" \
-  -d '{"object":"companies","records":[{"values":{"name":"Acme Corp","domain":"acme.example"}}]}'
+  -d '{"workspace":"acme-k3x9q0","object":"companies","records":[{"values":{"name":"Acme Corp","domain":"acme.example"}}]}'
 ```
 
 Updates of a view's or a field's `config` are merged into what is stored: `{"filter":{"join":"or"}}` keeps the view's conditions and columns, and `{"plugin":{"prompt":"…"}}` keeps the rest of an AI field's settings. Lists replace as a whole. A view's `type` switches it, and `options` are its type's own, kept per type: a board needs `{"type":"kanban/board","options":{"groupBy":"stage"}}`. `workspace.describe` lists the view types the workspace has on, with their options.
@@ -125,7 +127,7 @@ Run a plugin action — `plugins.listActions` lists them, each with its input:
 curl -X POST https://<your-dataembed>/api/v1/plugins/runAction \
   -H "Authorization: Bearer de_your_api_key" \
   -H "Content-Type: application/json" \
-  -d '{"pluginId":"<plugin>","actionId":"<action>","input":{}}'
+  -d '{"workspace":"acme-k3x9q0","pluginId":"<plugin>","actionId":"<action>","input":{}}'
 # → { "kind": "result", "data": …, "message": "…" }
 ```
 

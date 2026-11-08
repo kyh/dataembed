@@ -25,6 +25,7 @@ import type {
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { parseObjectSchema } from "@/components/forms/json-schema";
 import { SchemaFields } from "@/components/forms/json-schema-form";
 import type { ClientFieldType } from "@/plugins/registry";
@@ -161,6 +162,7 @@ interface FieldSettingsFormProps {
 
 /** A field's name, description and its type's settings. */
 const FieldSettingsForm = ({ attribute, attributes, object, onDone }: FieldSettingsFormProps) => {
+  const workspace = useWorkspaceSlug();
   const labelId = useId();
   const descriptionId = useId();
   const save = useSaveAttribute();
@@ -208,6 +210,7 @@ const FieldSettingsForm = ({ attribute, attributes, object, onDone }: FieldSetti
         description: trimmed === "" ? null : trimmed,
         label: label.trim(),
         object: object.id,
+        workspace,
       },
       { onSuccess: onDone },
     );

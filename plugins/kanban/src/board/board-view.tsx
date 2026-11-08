@@ -348,8 +348,8 @@ const Board = ({
   ];
   const idsKey = attributeIds.join(",");
   const params = useMemo<ColumnListParams>(
-    () => ({ attributeIds: idsKey.split(","), groupBy, object, query }),
-    [groupBy, idsKey, object, query],
+    () => ({ attributeIds: idsKey.split(","), groupBy, object, query, workspace: host.slug }),
+    [groupBy, host.slug, idsKey, object, query],
   );
   const loaded: LoadedColumn[] = columns.map((column) => ({
     column,

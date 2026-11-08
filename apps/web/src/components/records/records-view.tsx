@@ -7,6 +7,7 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { PageHeader } from "@/components/app/page-header";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
 import { ObjectView } from "./object-view";
@@ -39,12 +40,15 @@ const selectView = (viewId: string) => {
  */
 export const RecordsView = ({ slug }: { slug: string }) => {
   const searchParams = useSearchParams();
+  const workspace = useWorkspaceSlug();
   // Above the view, which remounts per view: "New view" switches to the view, then renames it.
   const [renamingViewId, setRenamingViewId] = useState<string | null>(null);
   // Both are prefetched by the page; its Suspense fallback is the skeleton, an unknown slug
   // reaches the (app) error boundary.
-  const schema = useSuspenseQuery(orpc.objects.get.queryOptions({ input: { object: slug } }));
-  const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: {} }));
+  const schema = useSuspenseQuery(
+    orpc.objects.get.queryOptions({ input: { object: slug, workspace } }),
+  );
+  const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: { workspace } }));
 
   const objectsById = useMemo(() => {
     const map = new Map<string, CrmObject>(

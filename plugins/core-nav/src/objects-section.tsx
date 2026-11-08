@@ -18,7 +18,9 @@ import { visibleObjects } from "./visible-objects";
  */
 export const ObjectsSection = ({ options }: PanelProps<"shell.sidebar", ObjectsOptions>) => {
   const { orpc, slug } = useHost();
-  const { objects } = useSuspenseQuery(orpc.objects.list.queryOptions({ input: {} })).data;
+  const { objects } = useSuspenseQuery(
+    orpc.objects.list.queryOptions({ input: { workspace: slug } }),
+  ).data;
   return (
     <div className="flex flex-col gap-px">
       <SectionLabel>Objects</SectionLabel>

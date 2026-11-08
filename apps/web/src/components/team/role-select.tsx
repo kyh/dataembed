@@ -10,6 +10,7 @@ import {
 import { toast } from "@repo/ui/components/sonner";
 
 import type { MemberRole, WorkspaceMember } from "@repo/contract/workspace/workspace-schema";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import {
   MEMBER_ROLES,
   memberRoleSchema,
@@ -35,6 +36,7 @@ export const RoleSelect = ({
   headingRef: HeadingRef;
   member: WorkspaceMember;
 }) => {
+  const workspace = useWorkspaceSlug();
   const update = useUpdateMemberRole(headingRef);
   const shown = update.isPending ? (update.variables?.role ?? member.role) : member.role;
   const options = MEMBER_ROLES.filter(
@@ -46,7 +48,7 @@ export const RoleSelect = ({
       return;
     }
     update.mutate(
-      { email: member.email, role },
+      { email: member.email, role, workspace },
       {
         onSuccess: () => toast.success(`${member.name} is now ${roleInSentence(role)}`),
       },

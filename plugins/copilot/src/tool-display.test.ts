@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import {
   agentCatalog,
-  inputSchemaOf,
+  ownInputOf,
   procedureAt,
   SUBJECT_FIELDS,
   WRITE_ONLY_MASK,
@@ -155,7 +155,7 @@ describe("describeToolCall", () => {
       if (tool.access.kind !== "write") {
         continue;
       }
-      const fields = Object.keys(inputSchemaOf(procedureAt(tool.path)).shape);
+      const fields = Object.keys(ownInputOf(procedureAt(tool.path)).shape);
       if (fields.length === 0) {
         // workspace_leave acts on the caller alone, data_sources_create_sample on the workspace.
         assert.ok(["data_sources_create_sample", "workspace_leave"].includes(tool.name), tool.name);
@@ -698,7 +698,7 @@ describe("approvalGroups", () => {
 
   test("no field of any tool's input goes unshown", () => {
     for (const tool of agentCatalog()) {
-      const fields = Object.keys(inputSchemaOf(procedureAt(tool.path)).shape);
+      const fields = Object.keys(ownInputOf(procedureAt(tool.path)).shape);
       const input = Object.fromEntries(fields.map((field) => [field, `sent as ${field}`]));
       const shown = new Set(
         approvalGroups(tool.name, input).flatMap((group) =>

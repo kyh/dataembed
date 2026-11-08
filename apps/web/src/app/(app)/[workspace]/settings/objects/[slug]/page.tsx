@@ -6,7 +6,7 @@ import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { requireMember } from "@/auth/require-member";
 import { NotFoundState } from "@/components/app/error-state";
 import { ObjectSettings } from "@/components/objects/object-settings";
-import { fetchOrMissing, HydrateClient, prefetchSettled } from "@/orpc/server";
+import { fetchOrMissing, HydrateClient, orpc, prefetchSettled } from "@/orpc/server";
 
 export const metadata: Metadata = {
   title: "Object settings",
@@ -16,11 +16,11 @@ const Gated = async ({
   params,
 }: Pick<PageProps<"/[workspace]/settings/objects/[slug]">, "params">) => {
   const { slug, workspace } = await params;
-  const orpc = await requireMember(workspace, settingsHref(workspace, `objects/${slug}`));
+  await requireMember(workspace, settingsHref(workspace, `objects/${slug}`));
   // workspace.get settles first: the admin-only controls render from it (useMayCall).
   const [schema] = await Promise.all([
-    fetchOrMissing(orpc.objects.get.queryOptions({ input: { object: slug } })),
-    prefetchSettled(orpc.workspace.get.queryOptions({ input: {} })),
+    fetchOrMissing(orpc.objects.get.queryOptions({ input: { object: slug, workspace } })),
+    prefetchSettled(orpc.workspace.get.queryOptions({ input: { workspace } })),
   ]);
   if (schema.missing !== undefined) {
     return <NotFoundState message={schema.missing} withHeader={false} workspace={workspace} />;

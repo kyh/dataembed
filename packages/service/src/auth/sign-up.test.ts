@@ -64,7 +64,7 @@ describe("sign-up", { skip: dbSuiteSkip }, () => {
     assert.equal(membership?.role, "owner");
     assert.equal(await landingWorkspace(await sessionOf(person)), person.slug);
     // Set up already: nothing waits for a first visit.
-    const { objects } = await asPerson(person, person.slug).objects.list({});
+    const { objects } = await asPerson(person).objects.list({ workspace: person.slug });
     assert.deepEqual(objects.map((object) => object.slug).toSorted(), [
       "companies",
       "deals",
@@ -77,13 +77,13 @@ describe("sign-up", { skip: dbSuiteSkip }, () => {
     const { workspace: second } = await asPerson(person).workspace.create({ name: "Second" });
     // Creating one opens nothing by itself: the last-used workspace is the one a page names.
     assert.equal(await landingWorkspace(await sessionOf(person)), person.slug);
-    await asPerson(person, second.slug).workspace.get({});
+    await asPerson(person).workspace.get({ workspace: second.slug });
     assert.equal(await landingWorkspace(await sessionOf(person)), second.slug);
     // A new session has used none yet: the oldest membership.
     const again = await signIn(person);
     assert.equal(await landingWorkspace(await sessionOf(again)), person.slug);
     // Once the last-used one is gone, the oldest one the person still belongs to.
-    await asPerson(person, second.slug).workspace.delete({ confirmName: "Second" });
+    await asPerson(person).workspace.delete({ confirmName: "Second", workspace: second.slug });
     assert.equal(await landingWorkspace(await sessionOf(person)), person.slug);
   });
 

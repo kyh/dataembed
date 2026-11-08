@@ -21,6 +21,7 @@ import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { View, ViewSharedConfig } from "@repo/contract/crm/view-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { SchemaFields } from "@/components/forms/json-schema-form";
 import { fieldError, initialValuesOf, parseObjectSchema } from "@/components/forms/json-schema";
 import { orpc } from "@/orpc/client";
@@ -59,6 +60,7 @@ const DialogBody = ({
 }: NewViewDialogProps & { target: NewViewTarget }) => {
   const { viewType } = target;
   const nameId = useId();
+  const workspace = useWorkspaceSlug();
   const schema = useMemo(() => optionsSchemaOf(viewType), [viewType]);
   // Only what the type needs to work: its required options (a board's group-by field).
   const fields = useMemo(
@@ -86,6 +88,7 @@ const DialogBody = ({
         options,
         type: viewType.type,
         view: target.view.id,
+        workspace,
       });
     }
     return create.mutateAsync({
@@ -94,6 +97,7 @@ const DialogBody = ({
       object: object.id,
       options,
       type: viewType.type,
+      workspace,
     });
   };
 

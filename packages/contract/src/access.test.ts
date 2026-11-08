@@ -8,7 +8,9 @@ import {
   excludedOperations,
   invalidationsOf,
   leavesWorkspace,
+  procedureAt,
 } from "./agent-catalog";
+import { actsInWorkspace } from "./base";
 import { accessAt, contract } from "./index";
 
 /**
@@ -153,6 +155,23 @@ describe("access", () => {
       "workspace.leave",
     ]);
     assert.equal(leavesWorkspace(["not", "a_procedure"]), false);
+  });
+
+  test("every procedure acts in the workspace its input names, but a person's own few", () => {
+    const outside = declared.filter(({ path }) => {
+      const [namespace = "", procedure = ""] = path.split(".");
+      return !actsInWorkspace(procedureAt([namespace, procedure]));
+    });
+    for (const { access, path } of outside) {
+      assert.equal(access.callers, "people", path);
+    }
+    assert.deepEqual(outside.map(({ path }) => path).toSorted(), [
+      "workspace.acceptInvitation",
+      "workspace.create",
+      "workspace.declineInvitation",
+      "workspace.invitation",
+      "workspace.list",
+    ]);
   });
 
   test("destructive is a hint, not irreversible: a view delete is undone", () => {

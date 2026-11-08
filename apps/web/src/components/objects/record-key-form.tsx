@@ -12,6 +12,7 @@ import { toast } from "@repo/ui/components/sonner";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
 /** The columns a key can be made of: those the connected table still has. */
@@ -30,6 +31,7 @@ export const RecordKeyForm = ({
   attributes: Attribute[];
   object: CrmObject;
 }) => {
+  const workspace = useWorkspaceSlug();
   const id = useId();
   // Column names, in the order they were picked (a composite key's order).
   const [picked, setPicked] = useState<string[]>([]);
@@ -56,7 +58,7 @@ export const RecordKeyForm = ({
   };
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    designate.mutate({ object: object.id, primaryKey: picked });
+    designate.mutate({ object: object.id, primaryKey: picked, workspace });
   };
 
   return (

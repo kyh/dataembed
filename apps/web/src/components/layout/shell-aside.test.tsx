@@ -3,6 +3,8 @@ import { describe, test } from "node:test";
 import { prerender } from "react-dom/static";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
+import { WorkspaceSlug } from "@/components/app/workspace-provider";
+
 import { ShellAside } from "./shell-aside";
 
 /** The server's HTML of a page rendered beside the side panel, and the errors it reported. */
@@ -10,8 +12,10 @@ const renderBesidePage = async (queryClient: QueryClient) => {
   const errors: unknown[] = [];
   const { prelude } = await prerender(
     <QueryClientProvider client={queryClient}>
-      <main>The page</main>
-      <ShellAside />
+      <WorkspaceSlug value="acme-k3x9q0">
+        <main>The page</main>
+        <ShellAside />
+      </WorkspaceSlug>
     </QueryClientProvider>,
     {
       onError: (error) => {

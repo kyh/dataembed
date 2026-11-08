@@ -17,9 +17,11 @@ export const ObjectsOptionsForm = ({
   onChange,
   options,
 }: PanelOptionsFormProps<"shell.sidebar", ObjectsOptions>) => {
-  const { orpc } = useHost();
+  const { orpc, slug } = useHost();
   const id = useId();
-  const { objects } = useSuspenseQuery(orpc.objects.list.queryOptions({ input: {} })).data;
+  const { objects } = useSuspenseQuery(
+    orpc.objects.list.queryOptions({ input: { workspace: slug } }),
+  ).data;
   return (
     <FieldSet>
       <FieldLegend variant="label">Show in sidebar</FieldLegend>

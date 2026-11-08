@@ -7,6 +7,8 @@ import {
   callSubject,
   callTitle,
   maskWriteOnly,
+  ownInputOf,
+  procedureAt,
   SUBJECT_FIELDS,
   WRITE_ONLY_MASK,
 } from "./agent-catalog";
@@ -18,6 +20,12 @@ const toolNamed = (name: string) => {
 };
 
 describe("agent catalog", () => {
+  test("no tool takes the workspace: a call acts in its credential's", () => {
+    for (const tool of agentCatalog()) {
+      assert.equal("workspace" in ownInputOf(procedureAt(tool.path)).shape, false, tool.name);
+    }
+  });
+
   test("no subject field is ever a secret", () => {
     const subjects: ReadonlySet<string> = new Set(SUBJECT_FIELDS);
     for (const tool of agentCatalog()) {

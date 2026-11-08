@@ -9,6 +9,9 @@ import { applyAgentCalls } from "./agent-calls";
 import { orpc } from "./client";
 import { createQueryClient } from "./query-client";
 
+/** The workspace the page beside the copilot shows. */
+const workspace = "acme-k3x9q0";
+
 /** A read the page beside the copilot shows; `fetches` counts its requests after its load. */
 const showRead = async (queryClient: QueryClient, queryKey: QueryKey) => {
   let fetches = 0;
@@ -33,12 +36,15 @@ describe("applyAgentCalls", () => {
     const queryClient = createQueryClient();
     const list = await showRead(
       queryClient,
-      orpc.records.list.queryKey({ input: { object: "companies" } }),
+      orpc.records.list.queryKey({ input: { object: "companies", workspace } }),
     );
-    const summary = await showRead(queryClient, orpc.workspace.get.queryKey({ input: {} }));
+    const summary = await showRead(
+      queryClient,
+      orpc.workspace.get.queryKey({ input: { workspace } }),
+    );
     const schema = await showRead(
       queryClient,
-      orpc.objects.get.queryKey({ input: { object: "companies" } }),
+      orpc.objects.get.queryKey({ input: { object: "companies", workspace } }),
     );
 
     await applyAgentCalls(queryClient, [["records", "list"]], stay);
@@ -66,7 +72,7 @@ describe("applyAgentCalls", () => {
     const queryClient = createQueryClient();
     const list = await showRead(
       queryClient,
-      orpc.records.list.queryKey({ input: { object: "companies" } }),
+      orpc.records.list.queryKey({ input: { object: "companies", workspace } }),
     );
     let left = 0;
     await applyAgentCalls(

@@ -55,21 +55,25 @@ eve copilot; external agents connect over MCP.
 ### Contract-first API
 
 `@repo/contract` is the single source of truth: each feature has a `<feature>-schema.ts` (zod
-inputs, DTO interfaces) and a `<feature>-contract.ts` (procedures on `oc` from `@orpc/contract`,
-each declaring who may call it in its `access` meta), registered in `src/index.ts`. A procedure
+inputs, DTO interfaces) and a `<feature>-contract.ts` (procedures declaring who may call them in
+their `access` meta), registered in `src/index.ts`. A workspace procedure starts from
+`workspaceBase` (`src/base.ts`), whose input is the workspace's slug (`workspace`), then adds its
+own slug-free `.input()`; oRPC merges the two. The few that act outside any workspace (a person's
+workspaces, an invitation) start from `sessionBase`. A procedure
 agents may call (`callers: "agents"`) is an MCP and copilot tool by that alone, built from the
 contract (`src/agent-catalog.ts`); one only people may call is an excluded operation, with its
 `reason`. Outputs are `.output(type<T>())`: compile-time only, so nothing validates them at
 runtime — handlers must return explicit projections (see `packages/service/src/crm/dto.ts`) so
 secrets never leak.
 `@repo/service` implements the contract with `os = implement(contract)`; workspace procedures go
-through `os.<ns>.use(requireWorkspace)`, which resolves a session (in the workspace the request
-names by slug, `x-dataembed-workspace`, once the person is checked to be a member), API key,
-connected app (OAuth) or copilot token into `context.workspace` and enforces the declared access
-before input validation. Every page of a workspace sits below its slug
-(`apps/web/src/app/(app)/[workspace]`): links are built with the slug
-(`@repo/contract/workspace/workspace-paths`, `useWorkspaceSlug()`), and pages gate themselves
-with `requireMember`. Mount routers in `root-router.ts`; `os.router` fails to compile if a
+through `os.<ns>.use(requireWorkspace)`, which resolves the workspace the input names for a
+session (once the person is checked to be a member), API key, connected app (OAuth) or copilot
+token (only its own) into `context.workspace` and enforces the declared access before input
+validation. Agent tools hide `workspace` and fill in the credential's. Every page of a workspace
+sits below its slug (`apps/web/src/app/(app)/[workspace]`): links are built with the slug
+(`@repo/contract/workspace/workspace-paths`), and every call passes it (`workspace` from the
+page's params, `useWorkspaceSlug()` in a component, `host.slug` in a plugin), a page's prefetch
+with the same input its components read. Pages gate themselves with `requireMember`. Mount routers in `root-router.ts`; `os.router` fails to compile if a
 procedure is missing or mistyped. Feature routers stay plain objects. Clients type against
 `ContractClient` and the schema files' DTOs; only server code (route handlers, RSC, the eve
 copilot's tools, the MCP route) imports `@repo/service`.

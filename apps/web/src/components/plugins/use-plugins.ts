@@ -6,6 +6,7 @@ import { toast } from "@repo/ui/components/sonner";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
 /**
@@ -13,14 +14,22 @@ import { orpc } from "@/orpc/client";
  * fails, everything plugin-driven just hides instead of failing the page.
  */
 export const usePluginCatalog = () => {
-  const list = useQuery({ ...orpc.plugins.list.queryOptions({ input: {} }), staleTime: 60_000 });
+  const workspace = useWorkspaceSlug();
+  const list = useQuery({
+    ...orpc.plugins.list.queryOptions({ input: { workspace } }),
+    staleTime: 60_000,
+  });
   return useMemo(() => ({ plugins: list.data?.plugins ?? [] }), [list.data]);
 };
 
 /** Actions enabled plugins offer for an object (object, records and attribute targets). */
 export const useObjectActions = (objectId: string) => {
+  const workspace = useWorkspaceSlug();
   const query = useQuery(
-    orpc.plugins.listActions.queryOptions({ input: { object: objectId }, staleTime: 60_000 }),
+    orpc.plugins.listActions.queryOptions({
+      input: { object: objectId, workspace },
+      staleTime: 60_000,
+    }),
   );
   return useMemo(() => query.data?.actions ?? [], [query.data]);
 };

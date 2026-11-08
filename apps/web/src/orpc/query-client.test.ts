@@ -144,22 +144,28 @@ const toastsSince = (before: number) =>
 const refusedName = () =>
   Promise.reject(new ORPCError("BAD_REQUEST", { message: "Names can't be empty." }));
 
-const recordInput = { object: "companies", recordId: "7" };
-const gridKey = orpc.records.list.queryKey({ input: { object: "companies" } });
-const cellEdit = { object: "companies", updates: [{ recordId: "7", values: { name: "Acme" } }] };
+/** The workspace the reads and writes are in. */
+const workspace = "acme-k3x9q0";
+const recordInput = { object: "companies", recordId: "7", workspace };
+const gridKey = orpc.records.list.queryKey({ input: { object: "companies", workspace } });
+const cellEdit = {
+  object: "companies",
+  updates: [{ recordId: "7", values: { name: "Acme" } }],
+  workspace,
+};
 
 describe("a mutation's invalidations", () => {
   test("a write stays pending until the reads it invalidates were read again", async () => {
     const queryClient = createQueryClient();
     const schema = await showRead(
       queryClient,
-      orpc.objects.get.queryKey({ input: { object: "deals" } }),
+      orpc.objects.get.queryKey({ input: { object: "deals", workspace } }),
       true,
     );
     const saved = run(
       queryClient,
       orpc.attributes.reorder.mutationOptions({ mutationFn: () => Promise.resolve({ ok: true }) }),
-      { attributes: ["a1"], object: "deals" },
+      { attributes: ["a1"], object: "deals", workspace },
     );
     await settle();
     assert.equal(queryClient.isMutating(), 1, "pending: the new order isn't read yet");
@@ -174,8 +180,14 @@ describe("a mutation's invalidations", () => {
     const queryClient = createQueryClient();
     const grid = await showRead(queryClient, gridKey);
     const record = await showRead(queryClient, orpc.records.get.queryKey({ input: recordInput }));
-    const activity = await showRead(queryClient, orpc.records.activity.queryKey({ input: {} }));
-    const summary = await showRead(queryClient, orpc.workspace.get.queryKey({ input: {} }));
+    const activity = await showRead(
+      queryClient,
+      orpc.records.activity.queryKey({ input: { workspace } }),
+    );
+    const summary = await showRead(
+      queryClient,
+      orpc.workspace.get.queryKey({ input: { workspace } }),
+    );
 
     await run(
       queryClient,
@@ -193,16 +205,22 @@ describe("a mutation's invalidations", () => {
 
   test("a failed write reads what it invalidates again: the caller's reads may be out of date", async () => {
     const queryClient = createQueryClient();
-    const members = await showRead(queryClient, orpc.workspace.members.queryKey({ input: {} }));
-    const summary = await showRead(queryClient, orpc.workspace.get.queryKey({ input: {} }));
-    const keys = await showRead(queryClient, orpc.apiKeys.list.queryKey({ input: {} }));
+    const members = await showRead(
+      queryClient,
+      orpc.workspace.members.queryKey({ input: { workspace } }),
+    );
+    const summary = await showRead(
+      queryClient,
+      orpc.workspace.get.queryKey({ input: { workspace } }),
+    );
+    const keys = await showRead(queryClient, orpc.apiKeys.list.queryKey({ input: { workspace } }));
     await assert.rejects(
       run(
         queryClient,
         orpc.workspace.updateMemberRole.mutationOptions({
           mutationFn: () => Promise.reject(new ORPCError("FORBIDDEN")),
         }),
-        { email: "ada@acme.com", role: "admin" },
+        { email: "ada@acme.com", role: "admin", workspace },
       ),
     );
     assert.deepEqual([members.fetches(), summary.fetches(), keys.fetches()], [1, 1, 0]);
@@ -210,9 +228,12 @@ describe("a mutation's invalidations", () => {
 
   test("leaving the workspace reads nothing of it again, unless it was refused", async () => {
     const queryClient = createQueryClient();
-    const members = await showRead(queryClient, orpc.workspace.members.queryKey({ input: {} }));
+    const members = await showRead(
+      queryClient,
+      orpc.workspace.members.queryKey({ input: { workspace } }),
+    );
     const leave = (mutationFn: () => Promise<{ left: true }>) =>
-      run(queryClient, orpc.workspace.leave.mutationOptions({ mutationFn }), {});
+      run(queryClient, orpc.workspace.leave.mutationOptions({ mutationFn }), { workspace });
 
     await leave(() => Promise.resolve({ left: true }));
     assert.equal(members.fetches(), 0);
@@ -264,7 +285,7 @@ describe("a mutation's invalidations", () => {
   test("a failure is a toast, unless the caller shows it", async () => {
     const queryClient = createQueryClient();
     const before = toast.getHistory().length;
-    const input = { name: "x", object: "deals" };
+    const input = { name: "x", object: "deals", workspace };
     await assert.rejects(
       run(queryClient, orpc.views.create.mutationOptions({ mutationFn: refusedName }), input),
     );

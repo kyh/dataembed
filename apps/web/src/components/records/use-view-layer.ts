@@ -6,6 +6,7 @@ import { useMutation } from "@tanstack/react-query";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { View, ViewConfig, ViewSharedConfig } from "@repo/contract/crm/view-schema";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import { appRegistry } from "@/plugins/registry";
 
@@ -185,6 +186,7 @@ export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions
  * and options the view shows, queries with and saves.
  */
 export const useViewLayer = (view: View, attributes: readonly Attribute[]) => {
+  const workspace = useWorkspaceSlug();
   // A mutation, so its invalidations apply: a save resolves once the object's views were read again.
   const { mutateAsync: saveView } = useMutation(orpc.views.update.mutationOptions());
   // oxlint-disable-next-line react/hook-use-state -- made once for the view's life: nothing sets it
@@ -193,7 +195,12 @@ export const useViewLayer = (view: View, attributes: readonly Attribute[]) => {
       delayMs: SAVE_DELAY_MS,
       saved: view.config,
       send: async (changes) => {
-        const answer = await saveView({ ...changes, object: view.objectId, view: view.id });
+        const answer = await saveView({
+          ...changes,
+          object: view.objectId,
+          view: view.id,
+          workspace,
+        });
         return answer.view.config;
       },
       type: view.type,

@@ -23,15 +23,6 @@ export const invitationPath = (invitationId: string): `/${string}` =>
 export const invitationLink = (origin: string, invitationId: string) =>
   `${origin}${invitationPath(invitationId)}`;
 
-/**
- * Request header naming the workspace a signed-in person's call is for, by its slug: the browser
- * sends the workspace of the page making the call (its URL's `/<slug>/…`), and the server acts in
- * it only once it has checked that the person is a member. A session's call to a workspace
- * procedure without it is refused. API keys, connected apps and the copilot act in their own
- * workspace and ignore it.
- */
-export const WORKSPACE_HEADER = "x-dataembed-workspace";
-
 export interface Workspace {
   id: string;
   name: string;

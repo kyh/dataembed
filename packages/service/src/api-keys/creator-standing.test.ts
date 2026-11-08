@@ -34,8 +34,9 @@ const principalOf = async (token: string) => {
   return context.principal;
 };
 
-/** The workspace context a request with this key resolves to (throws as the API would). */
-const asKey = async (token: string) => await resolveWorkspace(await principalOf(token), null);
+/** What a request with this key, naming `workspace`, resolves to (throws as the API would). */
+const asKey = async (token: string, workspace: string) =>
+  await resolveWorkspace(await principalOf(token), workspace);
 
 /** The API as this key. */
 const clientOf = async (token: string) => routerClientFor(await principalOf(token));
@@ -46,8 +47,8 @@ const revokedAt = async (id: string) => {
 };
 
 /** The organization and role a key resolves with. */
-const resolved = async (token: string) => {
-  const workspace = await asKey(token);
+const resolved = async (token: string, slug: string) => {
+  const workspace = await asKey(token, slug);
   return { organizationId: workspace.organizationId, role: workspace.role };
 };
 
@@ -59,9 +60,10 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
 
   /** Owner invites Bob with `role`; Bob accepts. */
   const invite = async (role: "admin" | "member") => {
-    const { invitation } = await asPerson(owner, owner.slug).workspace.invite({
+    const { invitation } = await asPerson(owner).workspace.invite({
       email: bob.email,
       role,
+      workspace: owner.slug,
     });
     await asPerson(bob).workspace.acceptInvitation({ id: invitation.id });
   };
@@ -92,48 +94,60 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
   test("a demoted admin's key keeps member access but loses admin power", async () => {
     await invite("admin");
     const { apiKey: created, token } = await bobsKey("Bob's schema key");
-    const asAdmin = await resolved(token);
+    const asAdmin = await resolved(token, owner.slug);
     assert.equal(asAdmin.role, "admin");
     // An admin's write key does no admin work, the input-dependent kind included.
     const writeKey = await bobsKey("Bob's write key", "write");
     const writer = await clientOf(writeKey.token);
-    await assert.rejects(writer.objects.update({ object: "companies", primaryKey: ["name"] }), {
-      code: "FORBIDDEN",
-      message: "This key doesn't have the Admin scope (admin). Create a key with it.",
-    });
+    await assert.rejects(
+      writer.objects.update({ object: "companies", primaryKey: ["name"], workspace: owner.slug }),
+      {
+        code: "FORBIDDEN",
+        message: "This key doesn't have the Admin scope (admin). Create a key with it.",
+      },
+    );
 
-    await asPerson(owner, owner.slug).workspace.updateMemberRole({
+    await asPerson(owner).workspace.updateMemberRole({
       email: bob.email,
       role: "member",
+      workspace: owner.slug,
     });
 
-    const key = await asKey(token);
+    const key = await asKey(token, owner.slug);
     assert.equal(key.role, "member");
     const client = await clientOf(token);
     const askAdmin = "Only workspace owners and admins can do this. Ask an owner or admin.";
-    await assert.rejects(client.dataSources.sync({ dataSource: "Sales" }), {
+    await assert.rejects(client.dataSources.sync({ dataSource: "Sales", workspace: owner.slug }), {
       code: "FORBIDDEN",
       message: askAdmin,
     });
-    await assert.rejects(client.attributes.delete({ attribute: "amount", object: "deals" }), {
-      code: "FORBIDDEN",
-      message: askAdmin,
-    });
-    await assert.rejects(client.objects.update({ object: "companies", primaryKey: ["name"] }), {
-      code: "FORBIDDEN",
-      message:
-        "Only workspace owners and admins can change an object's key. Ask an owner or admin.",
-    });
-    const page = await client.records.list({ object: "companies" });
+    await assert.rejects(
+      client.attributes.delete({ attribute: "amount", object: "deals", workspace: owner.slug }),
+      {
+        code: "FORBIDDEN",
+        message: askAdmin,
+      },
+    );
+    await assert.rejects(
+      client.objects.update({ object: "companies", primaryKey: ["name"], workspace: owner.slug }),
+      {
+        code: "FORBIDDEN",
+        message:
+          "Only workspace owners and admins can change an object's key. Ask an owner or admin.",
+      },
+    );
+    const page = await client.records.list({ object: "companies", workspace: owner.slug });
     assert.ok(page.rows.length > 0);
     assert.equal(await revokedAt(created.id), null, "a demotion doesn't revoke");
   });
 
   test("leaving revokes the keys, and coming back doesn't revive them", async () => {
     const { apiKey: created, token } = await bobsKey("Bob's leaving key");
-    assert.deepEqual(await asPerson(bob, owner.slug).workspace.leave({}), { left: true });
+    assert.deepEqual(await asPerson(bob).workspace.leave({ workspace: owner.slug }), {
+      left: true,
+    });
     assert.ok(await revokedAt(created.id), "leaving revokes the key");
-    await assert.rejects(asKey(token), {
+    await assert.rejects(asKey(token, owner.slug), {
       code: "UNAUTHORIZED",
       message: "This API key has been revoked.",
     });
@@ -143,13 +157,13 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
     await invite("member");
     assert.equal(await apiKeyStillValid(created.id, organizationId), false);
     assert.ok(await revokedAt(created.id), "a key from before the current membership is revoked");
-    await assert.rejects(asKey(token), {
+    await assert.rejects(asKey(token, owner.slug), {
       code: "UNAUTHORIZED",
       message: "This API key has been revoked.",
     });
     // Presented first, such a key says why.
     await db.update(apiKey).set({ revokedAt: null }).where(eq(apiKey.id, created.id));
-    await assert.rejects(asKey(token), {
+    await assert.rejects(asKey(token, owner.slug), {
       code: "UNAUTHORIZED",
       message: "This API key's creator left the workspace. Create a new key.",
     });
@@ -170,20 +184,20 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
     const suspended = "This API key's creator is suspended.";
 
     await db.update(user).set({ banExpires: null, banned: true }).where(eq(user.id, owner.id));
-    await assert.rejects(asKey(token), { code: "UNAUTHORIZED", message: suspended });
+    await assert.rejects(asKey(token, owner.slug), { code: "UNAUTHORIZED", message: suspended });
     assert.equal(await apiKeyStillValid(created.id, organizationId), false);
 
     const tomorrow = new Date(Date.now() + 86_400_000);
     await db.update(user).set({ banExpires: tomorrow }).where(eq(user.id, owner.id));
-    await assert.rejects(asKey(token), { code: "UNAUTHORIZED", message: suspended });
+    await assert.rejects(asKey(token, owner.slug), { code: "UNAUTHORIZED", message: suspended });
 
     const yesterday = new Date(Date.now() - 86_400_000);
     await db.update(user).set({ banExpires: yesterday }).where(eq(user.id, owner.id));
-    const afterExpiry = await resolved(token);
+    const afterExpiry = await resolved(token, owner.slug);
     assert.equal(afterExpiry.role, "owner", "an expired ban is over");
 
     await db.update(user).set({ banExpires: null, banned: false }).where(eq(user.id, owner.id));
-    const unbanned = await resolved(token);
+    const unbanned = await resolved(token, owner.slug);
     assert.equal(unbanned.organizationId, organizationId);
     assert.equal(await apiKeyStillValid(created.id, organizationId), true);
     assert.equal(await revokedAt(created.id), null, "a ban doesn't revoke");

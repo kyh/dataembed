@@ -68,7 +68,7 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
       });
     const { objects } = await listObjects(fixture.owner.workspace);
     assert.deepEqual(objects.map((object) => object.slug).toSorted(), ["customers", "payroll"]);
-    const input = { dataSource: fixture.dataSourceId };
+    const input = { dataSource: fixture.dataSourceId, workspace: fixture.owner.slug };
     await assert.rejects(
       keyOf("member", "admin").dataSources.sync(input),
       hasCode("FORBIDDEN", "Only workspace owners and admins can do this. Ask an owner or admin."),
@@ -80,11 +80,17 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
     const admin = keyOf("admin", "admin");
     // Admin reaches what read does; the source is named by its name as well as its id.
     await admin.dataSources.get(input);
-    assert.deepEqual(await admin.dataSources.sync({ dataSource: `Fixture ${fixture.schema}` }), {
-      added: 0,
-      missing: 0,
-      tables: 0,
-    });
+    assert.deepEqual(
+      await admin.dataSources.sync({
+        dataSource: `Fixture ${fixture.schema}`,
+        workspace: fixture.owner.slug,
+      }),
+      {
+        added: 0,
+        missing: 0,
+        tables: 0,
+      },
+    );
   });
 
   test("a sync says when the source was last read for it", async () => {

@@ -256,15 +256,20 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
         kind: "api_key",
       });
     await assert.rejects(
-      keyOf(plain, "member", "admin").workspace.invitations({}),
+      keyOf(plain, "member", "admin").workspace.invitations({ workspace: owner.slug }),
       hasCode("FORBIDDEN"),
     );
     const reader = keyOf(owner, "owner", "write");
-    await assert.rejects(reader.workspace.invitations({}), hasCode("FORBIDDEN"));
-    const viaKey = await keyOf(owner, "owner", "admin").workspace.invitations({});
+    await assert.rejects(
+      reader.workspace.invitations({ workspace: owner.slug }),
+      hasCode("FORBIDDEN"),
+    );
+    const viaKey = await keyOf(owner, "owner", "admin").workspace.invitations({
+      workspace: owner.slug,
+    });
     assert.deepEqual(viaKey.invitations.map((row) => row.id).toSorted(), [live, stale].toSorted());
     // Members are what every member sees; the viewer is the key's creator.
-    const team = await reader.workspace.members({});
+    const team = await reader.workspace.members({ workspace: owner.slug });
     assert.equal(team.members.find((row) => row.isYou)?.userId, owner.userId);
   });
 
@@ -357,11 +362,7 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
       status: "pending",
     });
     const session = fakeSession({ name: "Ozzie Outsider", userId: other.userId });
-    // A header naming another workspace doesn't matter here.
-    const client = routerClientFor(
-      { kind: "session", session },
-      new Headers({ "x-dataembed-workspace": randomUUID() }),
-    );
+    const client = routerClientFor({ kind: "session", session });
     const details = await client.workspace.invitation({ id });
     assert.deepEqual([details.forYou, details.workspaceName], [true, "Olive Owner's workspace"]);
     const anonymous = routerClientFor({ kind: "anonymous" });

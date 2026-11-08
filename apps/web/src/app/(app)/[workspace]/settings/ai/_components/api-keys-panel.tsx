@@ -12,6 +12,7 @@ import { cn } from "cn";
 
 import type { ApiKey } from "@repo/contract/ai/ai-schema";
 import { TimeAgo } from "@/components/app/time-ago";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { ScopeBadge } from "@/components/scopes/scope-badge";
 import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";
 import { orpc } from "@/orpc/client";
@@ -92,8 +93,9 @@ const KEY_COLUMNS = [
 
 /** The workspace's API keys: who made them, what they may do, when they were last used. */
 export const ApiKeysPanel = ({ origin }: { origin: string }) => {
+  const workspace = useWorkspaceSlug();
   const [creating, setCreating] = useState(false);
-  const keys = useSuspenseQuery(orpc.apiKeys.list.queryOptions({ input: {} }));
+  const keys = useSuspenseQuery(orpc.apiKeys.list.queryOptions({ input: { workspace } }));
   // Expiry is judged as of when the list was loaded (expiry is in days; this keeps render pure).
   const now = keys.dataUpdatedAt;
   const revoke = useMutation(
@@ -109,7 +111,7 @@ export const ApiKeysPanel = ({ origin }: { origin: string }) => {
       action: {
         label: "Revoke",
         onClick: async () => {
-          await revoke.mutateAsync({ key: apiKey.id });
+          await revoke.mutateAsync({ key: apiKey.id, workspace });
         },
         variant: "destructive",
       },

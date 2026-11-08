@@ -48,7 +48,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
 
   /** An object's attribute ids by slug. */
   const idsOf = async (object: string) => {
-    const { attributes } = await client.objects.get({ object });
+    const { attributes } = await client.objects.get({ object, workspace: fixture.slug });
     return new Map(attributes.map((attribute) => [attribute.slug, attribute.id]));
   };
 
@@ -58,6 +58,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
       attributeIds: ["name"],
       limit: 200,
       object: "companies",
+      workspace: fixture.slug,
     });
     return rows.map((row) => nameOf(row, ids)).toSorted();
   };
@@ -91,6 +92,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
     } = await client.records.create({
       object: "companies",
       records: [{ values: { [idOf(ids, "employees")]: 300, Industry: "retail", name: "Initech" } }],
+      workspace: fixture.slug,
     });
     assert.ok(created);
     const page = await client.records.list({
@@ -99,6 +101,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
       filter: { conditions: [{ attributeId: "employees", operator: "gte", value: 300 }] },
       object: "companies",
       sorts: [{ attributeId: "Name", direction: "asc" }],
+      workspace: fixture.slug,
     });
     assert.ok(page.rows.length >= 2);
     assert.ok(page.rows.some((row) => row.id === created.id));
@@ -112,7 +115,11 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
       );
       assert.ok(Number(row.values[idOf(ids, "employees")]) >= 300);
     }
-    const { record } = await client.records.get({ object: "companies", recordId: created.id });
+    const { record } = await client.records.get({
+      object: "companies",
+      recordId: created.id,
+      workspace: fixture.slug,
+    });
     assert.equal(record.values[idOf(ids, "industry")], "retail");
   });
 
@@ -122,14 +129,22 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
       client.records.create({
         object: "companies",
         records: [{ values: { [idOf(ids, "name")]: "B", name: "A" } }],
+        workspace: fixture.slug,
       }),
       { code: "BAD_REQUEST", message: "Name is given more than once." },
     );
-    await assert.rejects(client.records.list({ attributeIds: ["revenue"], object: "companies" }), {
-      code: "BAD_REQUEST",
-      message:
-        /^Companies has no attribute "revenue"\. Its attributes: id, name, domain, description, industry, employees, annual_revenue/u,
-    });
+    await assert.rejects(
+      client.records.list({
+        attributeIds: ["revenue"],
+        object: "companies",
+        workspace: fixture.slug,
+      }),
+      {
+        code: "BAD_REQUEST",
+        message:
+          /^Companies has no attribute "revenue"\. Its attributes: id, name, domain, description, industry, employees, annual_revenue/u,
+      },
+    );
   });
 
   test("a batch create is all or nothing", async () => {
@@ -139,6 +154,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
       client.records.create({
         object: "companies",
         records: [{ values: { name: "Kept?" } }, { values: { employees: "lots", name: "Bad" } }],
+        workspace: fixture.slug,
       }),
       // The refused value's attribute, by id: what a client tells the field by.
       { code: "BAD_REQUEST", data: { attributeId: idOf(ids, "employees") } },
@@ -148,12 +164,14 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
       client.records.create({
         object: "companies",
         records: Array.from({ length: MAX_CREATE_RECORDS + 1 }, () => ({ values: {} })),
+        workspace: fixture.slug,
       }),
       { code: "BAD_REQUEST" },
     );
     const { records } = await client.records.create({
       object: "companies",
       records: [{ values: { name: "First" } }, { values: { name: "Second" } }],
+      workspace: fixture.slug,
     });
     assert.deepEqual(
       records.map((record) => nameOf(record, ids)),
@@ -168,6 +186,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
       config: { columns: [{ attributeId: "name" }, { attributeId: "Employees", width: 120 }] },
       name: "Big companies",
       object: "companies",
+      workspace: fixture.slug,
     });
     const { view: filtered } = await client.views.update({
       config: {
@@ -175,6 +194,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
       },
       object: "companies",
       view: "Big companies",
+      workspace: fixture.slug,
     });
     assert.deepEqual(filtered.config.columns, [
       { attributeId: idOf(ids, "name"), hidden: false },
@@ -188,16 +208,22 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
       config: { filter: { join: "or" } },
       object: "companies",
       view: view.id,
+      workspace: fixture.slug,
     });
     assert.equal(joined.config.filter.conditions.length, 1, "a join change keeps the conditions");
   });
 
   test("a view's change is the caller's own until a reset takes it back", async () => {
-    const { view } = await client.views.create({ name: "Own", object: "companies" });
+    const { view } = await client.views.create({
+      name: "Own",
+      object: "companies",
+      workspace: fixture.slug,
+    });
     const { view: changed } = await client.views.update({
       config: { rowHeight: "tall" },
       object: "companies",
       view: view.id,
+      workspace: fixture.slug,
     });
     assert.equal(changed.config.rowHeight, "tall");
     assert.deepEqual(changed.mine, ["rowHeight"]);
@@ -205,6 +231,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
       object: "companies",
       reset: ["rowHeight"],
       view: view.id,
+      workspace: fixture.slug,
     });
     assert.equal(reset.config.rowHeight, "short");
     assert.deepEqual(reset.mine, []);
@@ -222,6 +249,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
       attribute: "segment",
       config: { ai: { prompt: "Which segment?" } },
       object: "companies",
+      workspace: fixture.slug,
     });
     assert.deepEqual(attribute.config.ai, { prompt: "Which segment?" });
     assert.equal(attribute.config.options?.length, 2);
@@ -229,6 +257,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
       attribute: "segment",
       config: { ai: { prompt: "Which market segment?" } },
       object: "companies",
+      workspace: fixture.slug,
     });
     assert.equal(updated.id, attribute.id);
     assert.deepEqual(updated.config, {
@@ -238,12 +267,16 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
   });
 
   test("reordering names every attribute", async () => {
-    const { attributes } = await client.objects.get({ object: "people" });
+    const { attributes } = await client.objects.get({ object: "people", workspace: fixture.slug });
     const changed = { reason: LIST_CHANGED_REASON };
     // Not every attribute (one added since the list was read), or one the object doesn't have
     // (deleted since): the list is out of date.
     await assert.rejects(
-      client.attributes.reorder({ attributes: ["name", "email"], object: "people" }),
+      client.attributes.reorder({
+        attributes: ["name", "email"],
+        object: "people",
+        workspace: fixture.slug,
+      }),
       {
         code: "BAD_REQUEST",
         data: changed,
@@ -252,7 +285,11 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
     );
     const slugs = attributes.map((attribute) => attribute.slug);
     await assert.rejects(
-      client.attributes.reorder({ attributes: [...slugs.slice(1), "gone"], object: "people" }),
+      client.attributes.reorder({
+        attributes: [...slugs.slice(1), "gone"],
+        object: "people",
+        workspace: fixture.slug,
+      }),
       { code: "BAD_REQUEST", data: changed, message: /^People has no attribute "gone"\./u },
     );
     // One named twice is a mistake of the list's own, not a change, whatever the list's length.
@@ -260,16 +297,25 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
       client.attributes.reorder({
         attributes: [...slugs.slice(1), ...slugs.slice(1, 2)],
         object: "people",
+        workspace: fixture.slug,
       }),
       namedTwice,
     );
     await assert.rejects(
-      client.attributes.reorder({ attributes: ["name", "name"], object: "people" }),
+      client.attributes.reorder({
+        attributes: ["name", "name"],
+        object: "people",
+        workspace: fixture.slug,
+      }),
       namedTwice,
     );
     const reversed = slugs.toReversed();
-    await client.attributes.reorder({ attributes: reversed, object: "people" });
-    const reordered = await client.objects.get({ object: "people" });
+    await client.attributes.reorder({
+      attributes: reversed,
+      object: "people",
+      workspace: fixture.slug,
+    });
+    const reordered = await client.objects.get({ object: "people", workspace: fixture.slug });
     assert.deepEqual(
       reordered.attributes.map((attribute) => attribute.slug),
       reversed,
@@ -277,21 +323,30 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
   });
 
   test("reordering objects names every object once; the list follows the order", async () => {
-    const { objects } = await client.objects.list({});
+    const { objects } = await client.objects.list({ workspace: fixture.slug });
     const slugs = objects.map((object) => object.slug);
     const changed = { reason: LIST_CHANGED_REASON };
-    await assert.rejects(client.objects.reorder({ objects: slugs.slice(1) }), {
-      code: "BAD_REQUEST",
-      data: changed,
-      message: /^Name every object of the workspace in its new order:/u,
-    });
-    await assert.rejects(client.objects.reorder({ objects: [...slugs, "gone"] }), {
-      code: "BAD_REQUEST",
-      data: changed,
-      message: /^No object "gone" in this workspace\./u,
-    });
     await assert.rejects(
-      client.objects.reorder({ objects: [...slugs.slice(1), slugs[1] ?? ""] }),
+      client.objects.reorder({ objects: slugs.slice(1), workspace: fixture.slug }),
+      {
+        code: "BAD_REQUEST",
+        data: changed,
+        message: /^Name every object of the workspace in its new order:/u,
+      },
+    );
+    await assert.rejects(
+      client.objects.reorder({ objects: [...slugs, "gone"], workspace: fixture.slug }),
+      {
+        code: "BAD_REQUEST",
+        data: changed,
+        message: /^No object "gone" in this workspace\./u,
+      },
+    );
+    await assert.rejects(
+      client.objects.reorder({
+        objects: [...slugs.slice(1), slugs[1] ?? ""],
+        workspace: fixture.slug,
+      }),
       (error: Error) =>
         error instanceof ORPCError &&
         error.code === "BAD_REQUEST" &&
@@ -299,8 +354,8 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
         /given more than once/u.test(error.message),
     );
     const reversed = slugs.toReversed();
-    await client.objects.reorder({ objects: reversed });
-    const reordered = await client.objects.list({});
+    await client.objects.reorder({ objects: reversed, workspace: fixture.slug });
+    const reordered = await client.objects.list({ workspace: fixture.slug });
     assert.deepEqual(
       reordered.objects.map((object) => object.slug),
       reversed,
@@ -308,11 +363,20 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
   });
 
   test("a layout input names an object exactly when it is a record page's", async () => {
-    await assert.rejects(client.layouts.get({ surface: "record" }), { code: "BAD_REQUEST" });
-    await assert.rejects(client.layouts.get({ object: "people", surface: "home" }), {
+    await assert.rejects(client.layouts.get({ surface: "record", workspace: fixture.slug }), {
       code: "BAD_REQUEST",
     });
-    const { layout } = await client.layouts.get({ object: "people", surface: "record" });
+    await assert.rejects(
+      client.layouts.get({ object: "people", surface: "home", workspace: fixture.slug }),
+      {
+        code: "BAD_REQUEST",
+      },
+    );
+    const { layout } = await client.layouts.get({
+      object: "people",
+      surface: "record",
+      workspace: fixture.slug,
+    });
     assert.equal(layout.object?.slug, "people");
   });
 
@@ -321,11 +385,13 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
     const { object } = await client.objects.update({
       labelAttribute: "domain",
       object: "companies",
+      workspace: fixture.slug,
     });
     assert.equal(object.labelAttributeId, idOf(ids, "domain"));
     const { object: back } = await client.objects.update({
       labelAttribute: "Name",
       object: "companies",
+      workspace: fixture.slug,
     });
     assert.equal(back.labelAttributeId, idOf(ids, "name"));
   });

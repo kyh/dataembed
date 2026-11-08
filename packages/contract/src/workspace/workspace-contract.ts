@@ -1,9 +1,10 @@
-import { oc, type } from "@orpc/contract";
+import { type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
 import type { ReadTarget } from "../access";
 import { access } from "../access";
+import { sessionBase, workspaceBase } from "../base";
 import type { WorkspaceDescription } from "./describe-schema";
 import { describeWorkspaceInput } from "./describe-schema";
 import type {
@@ -48,7 +49,7 @@ const TEAM_READS = [
  * person's other workspaces, an invitation to one) are for people signed in.
  */
 export const workspaceContract = {
-  acceptInvitation: oc
+  acceptInvitation: sessionBase
     .meta(
       openapi({
         description:
@@ -62,13 +63,12 @@ export const workspaceContract = {
         kind: "write",
         reason:
           "It joins another workspace, which widens the person's own access: only they decide that, from the invitation's link.",
-        workspace: false,
       }),
     )
     .input(invitationIdInput)
     .output(type<{ workspace: WorkspaceMembership }>()),
 
-  create: oc
+  create: sessionBase
     .meta(
       openapi({
         description:
@@ -81,13 +81,12 @@ export const workspaceContract = {
         irreversible: true,
         kind: "write",
         reason: `It creates another workspace, which a credential bound to this one could never act in. ${SIDEBAR_MENU}`,
-        workspace: false,
       }),
     )
     .input(workspaceNameInput)
     .output(type<{ workspace: WorkspaceMembership }>()),
 
-  declineInvitation: oc
+  declineInvitation: sessionBase
     .meta(
       openapi({
         description:
@@ -101,13 +100,12 @@ export const workspaceContract = {
         kind: "write",
         reason:
           "It answers the person's own invitation to another workspace, outside the workspace a credential is bound to. People answer it from the invitation's link.",
-        workspace: false,
       }),
     )
     .input(invitationIdInput)
     .output(type<{ declined: true }>()),
 
-  delete: oc
+  delete: workspaceBase
     .meta(
       openapi({
         description:
@@ -128,7 +126,7 @@ export const workspaceContract = {
     .input(deleteWorkspaceInput)
     .output(type<{ deleted: true }>()),
 
-  describe: oc
+  describe: workspaceBase
     .meta(
       openapi({
         description:
@@ -145,7 +143,7 @@ export const workspaceContract = {
     .input(describeWorkspaceInput)
     .output(type<WorkspaceDescription>()),
 
-  get: oc
+  get: workspaceBase
     .meta(
       openapi({
         description:
@@ -154,10 +152,9 @@ export const workspaceContract = {
       }),
       access({ callers: "agents", idempotent: true, kind: "read", scope: "read" }),
     )
-    .input(z.object({}))
     .output(type<WorkspaceSummary>()),
 
-  invitation: oc
+  invitation: sessionBase
     .meta(
       openapi({
         description:
@@ -169,13 +166,12 @@ export const workspaceContract = {
         kind: "read",
         reason:
           "It is what an invite link shows its recipient, usually about another workspace than the one a credential is bound to. This workspace's invitations are listed by workspace_invitations.",
-        workspace: false,
       }),
     )
     .input(invitationIdInput)
     .output(type<InvitationDetails>()),
 
-  invitations: oc
+  invitations: workspaceBase
     .meta(
       openapi({
         description:
@@ -189,10 +185,9 @@ export const workspaceContract = {
         scope: "admin",
       }),
     )
-    .input(z.object({}))
     .output(type<PendingInvitations>()),
 
-  invite: oc
+  invite: workspaceBase
     .meta(
       openapi({
         description:
@@ -211,7 +206,7 @@ export const workspaceContract = {
     .input(inviteInput)
     .output(type<{ invitation: PendingInvitation }>()),
 
-  leave: oc
+  leave: workspaceBase
     .meta(
       openapi({
         description:
@@ -228,10 +223,9 @@ export const workspaceContract = {
         scope: "write",
       }),
     )
-    .input(z.object({}))
     .output(type<{ left: true }>()),
 
-  list: oc
+  list: sessionBase
     .meta(
       openapi({
         description: "The workspaces the signed-in person belongs to, with their role in each.",
@@ -241,13 +235,12 @@ export const workspaceContract = {
         callers: "people",
         kind: "read",
         reason: `It lists the person's other workspaces, which a credential bound to this one can't act in. ${SIDEBAR_MENU}`,
-        workspace: false,
       }),
     )
     .input(z.object({}))
     .output(type<WorkspaceList>()),
 
-  members: oc
+  members: workspaceBase
     .meta(
       openapi({
         description:
@@ -256,10 +249,9 @@ export const workspaceContract = {
       }),
       access({ callers: "agents", idempotent: true, kind: "read", scope: "read" }),
     )
-    .input(z.object({}))
     .output(type<WorkspaceMembers>()),
 
-  removeMember: oc
+  removeMember: workspaceBase
     .meta(
       openapi({
         description:
@@ -280,7 +272,7 @@ export const workspaceContract = {
     .input(memberEmailInput)
     .output(type<{ removed: true }>()),
 
-  rename: oc
+  rename: workspaceBase
     .meta(
       openapi({
         description: "Renames the workspace (one line of at most 60 characters).",
@@ -298,7 +290,7 @@ export const workspaceContract = {
     .input(workspaceNameInput)
     .output(type<{ workspace: Workspace }>()),
 
-  revokeInvitation: oc
+  revokeInvitation: workspaceBase
     .meta(
       openapi({
         description: "Revokes the pending invitation to an address: its link stops working.",
@@ -317,7 +309,7 @@ export const workspaceContract = {
     .input(memberEmailInput)
     .output(type<{ revoked: true }>()),
 
-  updateMemberRole: oc
+  updateMemberRole: workspaceBase
     .meta(
       openapi({
         description:

@@ -1,9 +1,9 @@
-import { oc, type } from "@orpc/contract";
+import { type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
-import { z } from "zod";
 
 import type { ReadTarget } from "../access";
 import { access } from "../access";
+import { workspaceBase } from "../base";
 import type { Attribute } from "../crm/attribute-schema";
 import type { CrmObject, ListedObject, ObjectWithSchema } from "./object-schema";
 import {
@@ -28,7 +28,7 @@ export const SCHEMA_READS = [
 ] as const satisfies readonly ReadTarget[];
 
 export const objectContract = {
-  get: oc
+  get: workspaceBase
     .meta(
       openapi({
         description:
@@ -40,7 +40,7 @@ export const objectContract = {
     .input(objectRefInput)
     .output(type<ObjectWithSchema>()),
 
-  list: oc
+  list: workspaceBase
     .meta(
       openapi({
         description:
@@ -49,10 +49,9 @@ export const objectContract = {
       }),
       access({ callers: "agents", idempotent: true, kind: "read", scope: "read" }),
     )
-    .input(z.object({}))
     .output(type<{ objects: ListedObject[] }>()),
 
-  reorder: oc
+  reorder: workspaceBase
     .meta(
       openapi({
         description:
@@ -70,7 +69,7 @@ export const objectContract = {
     .input(reorderObjectsInput)
     .output(type<{ ok: boolean }>()),
 
-  update: oc
+  update: workspaceBase
     .meta(
       openapi({
         description:
@@ -91,7 +90,7 @@ export const objectContract = {
 };
 
 export const attributeContract = {
-  delete: oc
+  delete: workspaceBase
     .meta(
       openapi({
         description:
@@ -114,7 +113,7 @@ export const attributeContract = {
     .input(attributeRefInput)
     .output(type<{ deleted: boolean }>()),
 
-  reorder: oc
+  reorder: workspaceBase
     .meta(
       openapi({
         description:
@@ -132,7 +131,7 @@ export const attributeContract = {
     .input(reorderAttributesInput)
     .output(type<{ ok: boolean }>()),
 
-  update: oc
+  update: workspaceBase
     .meta(
       openapi({
         description:

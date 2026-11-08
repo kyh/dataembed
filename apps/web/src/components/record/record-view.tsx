@@ -85,7 +85,7 @@ const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => 
   const [deleted, setDeleted] = useState(false);
   const recordOptions = orpc.records.get.queryOptions({
     enabled: !deleted,
-    input: { object: object.id, recordId },
+    input: { object: object.id, recordId, workspace },
   });
   const record = useQuery(recordOptions);
   const references = useReferenceLabels(record.data?.referenceLabels ?? NO_LABELS);
@@ -175,7 +175,7 @@ const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => 
     if (label !== undefined && attribute.config.reference) {
       references.remember(attribute.config.reference.targetObjectId, String(value), label);
     }
-    update.mutate({ object: object.id, recordId, values: { [attribute.id]: value } });
+    update.mutate({ object: object.id, recordId, values: { [attribute.id]: value }, workspace });
   };
 
   const confirmDelete = () =>
@@ -183,7 +183,7 @@ const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => 
       action: {
         label: "Delete",
         onClick: async () => {
-          await remove.mutateAsync({ object: object.id, recordIds: [recordId] });
+          await remove.mutateAsync({ object: object.id, recordIds: [recordId], workspace });
         },
         variant: "destructive",
       },
@@ -288,7 +288,10 @@ const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => 
  * related records in the aside, its activity as the one tab), customizable in edit mode.
  */
 export const RecordView = ({ recordId, slug }: { recordId: string; slug: string }) => {
-  const { data } = useSuspenseQuery(orpc.objects.get.queryOptions({ input: { object: slug } }));
+  const workspace = useWorkspaceSlug();
+  const { data } = useSuspenseQuery(
+    orpc.objects.get.queryOptions({ input: { object: slug, workspace } }),
+  );
   return (
     <RecordPage object={data.object} attributes={data.attributes} recordId={recordId} slug={slug} />
   );

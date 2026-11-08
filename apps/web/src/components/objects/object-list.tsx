@@ -22,8 +22,8 @@ import { orpc } from "@/orpc/client";
  */
 export const ObjectList = () => {
   const workspace = useWorkspaceSlug();
-  const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: {} }));
-  const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: {} }));
+  const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: { workspace } }));
+  const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
   const list = objects.data.objects;
   const sourceNames = new Map(sources.data.dataSources.map((source) => [source.id, source.name]));
 
@@ -50,7 +50,7 @@ export const ObjectList = () => {
       return;
     }
     ids.splice(target, 0, moved);
-    reorder.mutate({ objects: ids });
+    reorder.mutate({ objects: ids, workspace });
   };
 
   return (

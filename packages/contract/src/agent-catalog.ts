@@ -16,6 +16,7 @@ import { z } from "zod";
 
 import type { AgentAccess, PeopleAccess, ReadTarget } from "./access";
 import { getAccess } from "./access";
+import { workspaceInput } from "./base";
 import type { JsonObject, JsonValue } from "./crm/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "./crm/value-schema";
 import { accessAt, contract } from "./index";
@@ -106,11 +107,19 @@ const fieldPaths = (
   );
 };
 
-/** The one input schema of a procedure (every procedure declares exactly one `z.object`). */
-export const inputSchemaOf = (procedure: AnyProcedureContract): z.ZodObject => {
-  const [schema, ...more] = procedure["~orpc"].inputSchemas ?? [];
+const NO_INPUT = z.object({});
+
+/**
+ * A procedure's own input: its input schema besides `workspaceInput`, which an agent never sends
+ * (its tool call acts in its credential's workspace, filled in before the call). Every procedure
+ * declares at most one, a `z.object`; one that takes nothing else takes `{}`.
+ */
+export const ownInputOf = (procedure: AnyProcedureContract): z.ZodObject => {
+  const [schema = NO_INPUT, ...more] = (procedure["~orpc"].inputSchemas ?? []).filter(
+    (input) => input !== workspaceInput,
+  );
   if (!(schema instanceof z.ZodObject) || more.length > 0) {
-    throw new Error("Every procedure takes exactly one z.object input.");
+    throw new Error("Every procedure takes at most one z.object input of its own.");
   }
   return schema;
 };
@@ -147,7 +156,7 @@ const buildCatalog = (): Catalog => {
     if (access.callers === "people") {
       excluded.push({ access, path, summary });
     } else {
-      const input = inputSchemaOf(procedure);
+      const input = ownInputOf(procedure);
       tools.push({
         access,
         description: meta?.description ?? "",

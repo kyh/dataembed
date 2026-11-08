@@ -5,40 +5,31 @@
 import { createORPCClient, onError, ORPCError } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import type { QueryClient } from "@tanstack/react-query";
 
-import type { CallContext, ContractClient } from "@repo/contract";
+import type { ContractClient } from "@repo/contract";
 import { notAMemberData } from "@repo/contract/error-data";
-import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 
 /** Who hears that a call was refused because the person isn't a member of its workspace. */
-const notAMemberListeners = new Set<(workspace: string) => void>();
+const notAMemberListeners = new Set<() => void>();
 
 /**
- * Calls `listener` with the workspace of each call refused because the person isn't a member of
- * it (`notAMemberData`): removed while its page was open. Returns the unsubscribe.
+ * Calls `listener` whenever a call is refused because the person isn't a member of the workspace
+ * it names (`notAMemberData`): removed while its page was open. Returns the unsubscribe.
  */
-export const onNotAMember = (listener: (workspace: string) => void) => {
+export const onNotAMember = (listener: () => void) => {
   notAMemberListeners.add(listener);
   return () => {
     notAMemberListeners.delete(listener);
   };
 };
 
-const link = new RPCLink<CallContext>({
-  headers: ({ context }) =>
-    context.workspace === undefined ? {} : { [WORKSPACE_HEADER]: context.workspace },
+const link = new RPCLink({
   interceptors: [
     // oxlint-disable-next-line promise/prefer-await-to-callbacks -- an oRPC interceptor, not an error-first callback
-    onError((error, options) => {
-      const { workspace } = options.context;
-      if (
-        workspace !== undefined &&
-        error instanceof ORPCError &&
-        notAMemberData.safeParse(error.data).success
-      ) {
+    onError((error) => {
+      if (error instanceof ORPCError && notAMemberData.safeParse(error.data).success) {
         for (const listener of notAMemberListeners) {
-          listener(workspace);
+          listener();
         }
       }
       // An ORPCError is the server's deliberate answer, which its caller shows and the server
@@ -71,57 +62,14 @@ const link = new RPCLink<CallContext>({
  * The typed client the utils below are built from. Module-local: every read and write goes
  * through the utils, so the cache applies each write's invalidations.
  */
-const client: ContractClient<CallContext> = createORPCClient(link);
-
-/**
- * The workspace each query client serves. A tab keeps a query client per workspace it shows
- * (`useQueryClientFor`), so one workspace's answers never show on another's pages, whose query
- * keys are the same.
- */
-const workspaceOfQueryClient = new WeakMap<QueryClient, string>();
-
-/** Makes the queries and mutations run in `queryClient` act in `workspace`. */
-export const serveWorkspace = (queryClient: QueryClient, workspace: string) => {
-  workspaceOfQueryClient.set(queryClient, workspace);
-};
-
-/** A call's context, in the workspace of the query client it runs in unless it names one. */
-const inQueryClientWorkspace = <TContext extends CallContext>(
-  context: TContext,
-  queryClient: QueryClient,
-): TContext => ({
-  ...context,
-  workspace: context.workspace ?? workspaceOfQueryClient.get(queryClient),
-});
+const client: ContractClient = createORPCClient(link);
 
 /**
  * Typesafe query/mutation option builders — use with TanStack Query hooks:
- * `useQuery(orpc.objects.get.queryOptions({ input: { object: slug } }))`. Each call acts in the
- * workspace of the query client it runs in: the page's (`WorkspaceProvider`).
+ * `useQuery(orpc.objects.get.queryOptions({ input: { object: slug, workspace } }))`. Every call in
+ * a workspace names it (`useWorkspaceSlug()`), so its query keys never meet another workspace's.
  *
  * A plain module export rather than a React context: oRPC's utils are built
  * from the client, and the browser only ever has one.
  */
-export const orpc = createTanstackQueryUtils(client, {
-  infiniteInterceptors: [
-    ({ next, ...options }) =>
-      next({
-        ...options,
-        context: inQueryClientWorkspace(options.context, options.fnContext.client),
-      }),
-  ],
-  mutationInterceptors: [
-    ({ next, ...options }) =>
-      next({
-        ...options,
-        context: inQueryClientWorkspace(options.context, options.fnContext.client),
-      }),
-  ],
-  queryInterceptors: [
-    ({ next, ...options }) =>
-      next({
-        ...options,
-        context: inQueryClientWorkspace(options.context, options.fnContext.client),
-      }),
-  ],
-});
+export const orpc = createTanstackQueryUtils(client);

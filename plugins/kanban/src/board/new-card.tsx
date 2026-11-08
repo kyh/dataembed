@@ -18,7 +18,7 @@ import { columnWith } from "./use-move-card";
  * of its column; every loaded column is in `meta.updated`, so none of them is read again for it.
  */
 export const useAddCard = ({ columns, groupBy, object }: BoardWriteTargets) => {
-  const { orpc } = useHost();
+  const { orpc, slug } = useHost();
   const queryClient = useQueryClient();
   const mutation = useMutation(
     orpc.records.create.mutationOptions({
@@ -37,6 +37,7 @@ export const useAddCard = ({ columns, groupBy, object }: BoardWriteTargets) => {
       await mutation.mutateAsync({
         object: object.id,
         records: [{ values: { [groupBy.id]: column.value, [labelId]: label } }],
+        workspace: slug,
       });
     },
     pending: mutation.isPending,

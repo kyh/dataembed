@@ -5,7 +5,6 @@ import { notFound } from "next/navigation";
 import { membershipBySlug } from "@repo/service/workspace/resolve-workspace";
 
 import { isWorkspaceSlug } from "@repo/contract/workspace/workspace-paths";
-import { orpcIn } from "@/orpc/server";
 
 import { requireUser } from "./require-user";
 
@@ -20,9 +19,9 @@ const membershipOf = cache(membershipBySlug);
  * can't know the pathname, and isn't rendered again by a navigation within the workspace). A
  * first segment that isn't a slug is no page at all; signed out, the viewer signs in and comes
  * back to `next`; a workspace they aren't a member of — removed from it, or none has that slug —
- * is not found, the same either way. Returns the procedures in that workspace.
+ * is not found, the same either way.
  */
-export const requireMember = async (workspace: string, next: `/${string}`) => {
+export const requireMember = async (workspace: string, next: `/${string}`): Promise<void> => {
   if (!isWorkspaceSlug(workspace)) {
     notFound();
   }
@@ -30,5 +29,4 @@ export const requireMember = async (workspace: string, next: `/${string}`) => {
   if ((await membershipOf(session.user.id, workspace)) === null) {
     notFound();
   }
-  return orpcIn(workspace);
 };

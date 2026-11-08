@@ -25,6 +25,7 @@ import { orpc } from "@/orpc/client";
 
 import { useOpenCommandMenu } from "./command-menu";
 import { SidebarNavigate } from "./sidebar-navigate";
+import { useWorkspaceSlug } from "./workspace-provider";
 
 /** The workspace name before the layout's server snapshot streams in. */
 export const WorkspaceNameSkeleton = () => (
@@ -42,7 +43,8 @@ export const WorkspaceNameSkeleton = () => (
  */
 export const WorkspaceName = () => {
   const onNavigate = use(SidebarNavigate);
-  const workspace = useQuery(orpc.workspace.get.queryOptions({ input: {} }));
+  const slug = useWorkspaceSlug();
+  const workspace = useQuery(orpc.workspace.get.queryOptions({ input: { workspace: slug } }));
   const name = workspace.data?.workspace.name;
   return name === undefined ? (
     <WorkspaceNameSkeleton />

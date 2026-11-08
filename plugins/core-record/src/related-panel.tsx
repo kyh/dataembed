@@ -98,9 +98,9 @@ const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
  */
 export const RelatedPanel = ({ context }: PanelProps<"record.aside" | "record.tabs">) => {
   const { object, recordId } = context;
-  const { orpc } = useHost();
+  const { orpc, slug } = useHost();
   const related = useQuery(
-    orpc.records.related.queryOptions({ input: { object: object.id, recordId } }),
+    orpc.records.related.queryOptions({ input: { object: object.id, recordId, workspace: slug } }),
   );
 
   // A failed refetch keeps the related records loaded before it; only a first load shows its error.

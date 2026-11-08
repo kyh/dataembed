@@ -6,7 +6,7 @@ import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
 import { pageOrigin } from "@/lib/agent/page-origin";
-import { fetchQuery, HydrateClient, prefetch } from "@/orpc/server";
+import { fetchQuery, HydrateClient, orpc, prefetch } from "@/orpc/server";
 
 import { AiSettingsView } from "./_components/ai-settings-view";
 
@@ -18,14 +18,14 @@ export const metadata: Metadata = {
 // they may list (and everyone's connected apps).
 const Gated = async ({ params }: Pick<PageProps<"/[workspace]/settings/ai">, "params">) => {
   const { workspace: slug } = await params;
-  const orpc = await requireMember(slug, settingsHref(slug, "ai"));
-  prefetch(orpc.connectedApps.list.queryOptions({ input: {} }));
+  await requireMember(slug, settingsHref(slug, "ai"));
+  prefetch(orpc.connectedApps.list.queryOptions({ input: { workspace: slug } }));
   const [{ workspace }, origin] = await Promise.all([
-    fetchQuery(orpc.workspace.get.queryOptions({ input: {} })),
+    fetchQuery(orpc.workspace.get.queryOptions({ input: { workspace: slug } })),
     pageOrigin(),
   ]);
   if (mayCall(["apiKeys", "list"], workspace.role)) {
-    prefetch(orpc.apiKeys.list.queryOptions({ input: {} }));
+    prefetch(orpc.apiKeys.list.queryOptions({ input: { workspace: slug } }));
   }
   return (
     <HydrateClient>

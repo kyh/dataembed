@@ -1,7 +1,8 @@
-import { oc, type } from "@orpc/contract";
+import { type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
 
 import { access } from "../access";
+import { workspaceBase } from "../base";
 import type { View } from "../crm/view-schema";
 import {
   createViewInput,
@@ -13,7 +14,7 @@ import {
 
 /** Every view write invalidates `objects.get`: views are read with their object. */
 export const viewContract = {
-  create: oc
+  create: workspaceBase
     .meta(
       openapi({
         description:
@@ -30,7 +31,7 @@ export const viewContract = {
     .input(createViewInput)
     .output(type<{ view: View }>()),
 
-  delete: oc
+  delete: workspaceBase
     .meta(
       openapi({
         description:
@@ -49,7 +50,7 @@ export const viewContract = {
     .input(viewRefInput)
     .output(type<{ deleted: boolean }>()),
 
-  reorder: oc
+  reorder: workspaceBase
     .meta(
       openapi({
         description:
@@ -67,7 +68,7 @@ export const viewContract = {
     .input(reorderViewsInput)
     .output(type<{ ok: boolean }>()),
 
-  saveForEveryone: oc
+  saveForEveryone: workspaceBase
     .meta(
       openapi({
         description:
@@ -85,7 +86,7 @@ export const viewContract = {
     .input(saveViewForEveryoneInput)
     .output(type<{ view: View }>()),
 
-  update: oc
+  update: workspaceBase
     .meta(
       openapi({
         description:

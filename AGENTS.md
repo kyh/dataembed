@@ -110,19 +110,20 @@ answer 404. A second member, without a browser (every call is a
 `POST /api/orpc/workspace/<procedure>` with the cookie,
 `-H 'content-type: application/json' -H 'origin: http://localhost:3000'`, a `{"json": …}` body,
 `{"json":{}}` when there is no input, and — for a call in a workspace, as a page of it sends —
-`-H 'x-dataembed-workspace: <slug>'`; without it such a call is BAD_REQUEST, and with a
+its slug in the input, `"workspace":"<slug>"`; without it such a call is BAD_REQUEST, and with a
 workspace you aren't a member of FORBIDDEN):
 
-1. As an owner or admin, `invite` with `{"json":{"email":"…","role":"member"}}` (or `"admin"`).
+1. As an owner or admin, `invite` with `{"json":{"email":"…","role":"member","workspace":"<slug>"}}`
+   (or `"admin"`).
    The answer's `json.invitation.id` is the invitation id; its accept link is
    `<origin>/invite/<id>` (without `RESEND_API_KEY`, development logs the email).
 2. Sign up the invitee with that address, then, with their cookie, `acceptInvitation` with
-   `{"json":{"id":"<id>"}}` (no workspace header: it acts outside one). The answer's
+   `{"json":{"id":"<id>"}}` (no `workspace`: it acts outside one). The answer's
    `json.workspace.slug` is the workspace they joined.
-3. Act in either workspace by naming its slug in the header; `list` names them all.
+3. Act in either workspace by naming its slug as `workspace`; `list` names them all.
 4. Read the team with `members`, `invitations` (owners and admins) and `invitation`
    (`{"json":{"id":"<id>"}}`, as the invitee sees it). `updateMemberRole` and `removeMember` name
-   the member by email (`{"json":{"email":"…","role":"admin"}}`); `leave` ends your own
+   the member by email (`{"json":{"email":"…","role":"admin","workspace":"<slug>"}}`); `leave` ends your own
    membership.
 
 Who may call each procedure is declared on the contract (`access` meta,
@@ -133,9 +134,9 @@ procedure agents may call
 (`packages/contract/src/agent-catalog.ts`); one only people may call is excluded, with its
 `reason`. Scopes are `read`, `write` and `admin`, each including the one before. To exercise
 admin work with a key, create one at `/<slug>/settings/ai` as an owner or admin and pick `admin`
-(new keys start at `write`), or, with the cookie and the workspace header, `apiKeys/create` with
-`{"json":{"name":"Local agent","scope":"admin"}}`: the answer's `json.token` (`de_…`) is shown
-only there.
+(new keys start at `write`), or, with the cookie, `apiKeys/create` with
+`{"json":{"name":"Local agent","scope":"admin","workspace":"<slug>"}}`: the answer's `json.token`
+(`de_…`) is shown only there.
 
 ## Environment
 
@@ -412,17 +413,17 @@ an MCP client's workspace picker and consent) and the signed-in app (`(app)`) ar
   write records through `packages/service/src/crm/records.ts`, so scopes, validation, the overlay
   and the activity log apply to everyone. Never query a data source directly.
 - **Tenancy.** Every app table is keyed by `organization_id` with composite
-  `(organization_id, id)` foreign keys between workspace tables. Read the workspace from the
-  verified principal (`requireWorkspace`: for someone signed in, the slug the page's URL or its
-  calls' `x-dataembed-workspace` header names, once they are checked to be a member), never from
-  input.
+  `(organization_id, id)` foreign keys between workspace tables. A call acts in the workspace
+  `requireWorkspace` resolves from the slug its input names (`workspace`, from `workspaceBase`):
+  for someone signed in once they are checked to be a member, for a key, connected app or the
+  copilot only when it is their own. Never take an organization id from input.
 - **Plugins reach the app only through the SDK:** `PluginContext` on the server
   (`@repo/plugin-sdk/server`), the host API in the browser (`useHost`, `FieldValue`, `RecordLink`
   from `@repo/plugin-sdk/app`). Of our packages a plugin imports only `plugin-sdk`, `contract`,
   `ui` and `datagrid`: never `@repo/service`, `@repo/db`, `@repo/bundled-plugins`, another plugin,
   `@/…` or `next`. `oxlint.config.ts` fences those imports, and
   `packages/bundled-plugins/src/boundaries.test.ts` adds what lint can't see: a plugin's
-  dependencies, its exports, and that its only raw `.call(` is the copilot's token read. The core
+  dependencies, its exports, and that it makes no raw `.call(`. The core
   field types are a plugin too (`core-fields`), on the same registry as every other type.
 - **Customer databases.** No DDL against them, ever; read-only by default; every identifier comes
   from our metadata and every value is a bound parameter (`datasource/postgres/compile*.ts`).
@@ -434,14 +435,14 @@ an MCP client's workspace picker and consent) and the signed-in app (`(app)`) ar
   what is its own, never `invalidateQueries`. Nothing refreshes everything.
 - **Auth gating is per-page, on purpose.** Every page of a workspace calls
   `requireMember(workspace, path)` itself (behind `<Suspense>`: signed out it sends the viewer to
-  sign in, and a workspace they aren't a member of is not found), and returns the procedures in
-  that workspace (`orpcIn`); the other protected pages call `requireUser("/literal-path")`.
+  sign in, and a workspace they aren't a member of is not found); the other protected pages call
+  `requireUser("/literal-path")`.
   `apps/web/src/proxy.ts` only adds an optimistic 307 to login when no session cookie is present,
   for the paths in `src/auth/protected-routes.ts` (`/workspaces` and any `/<slug>/…`) and its
   literal matcher. Links within a workspace start with its slug (`useWorkspaceSlug()` and the
-  builders in `@repo/contract/workspace/workspace-paths`); queries and mutations act in the
-  workspace of their query client. The browser's one raw call is the copilot's stream token
-  (`host.orpc.agent.token.call`, which mustn't be cached), naming the workspace in its context.
+  builders in `@repo/contract/workspace/workspace-paths`), and so does every call in it
+  (`workspace: useWorkspaceSlug()`, `host.slug` in a plugin). A page prefetches with the very
+  input its components read with, so the browser doesn't read it again.
 - **Cache Components and Partial Prefetching are on** (`apps/web/next.config.ts`). Request data
   (`headers()`, the session, `params`, `searchParams`, `usePathname`) sits inside `<Suspense>`;
   route segment `dynamic`/`revalidate` exports are not allowed.

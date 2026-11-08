@@ -23,6 +23,7 @@ import type { SlotId } from "@repo/contract/plugin/slots";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
+import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import { createQueryClient } from "@/orpc/query-client";
 
@@ -74,6 +75,8 @@ const OWNER: WorkspaceSummary = {
 
 const MEMBER: WorkspaceSummary = { ...OWNER, workspace: { ...OWNER.workspace, role: "member" } };
 
+/** The workspace the page is of. */
+const workspace = "acme-k3x9q0";
 const HOME: LayoutTarget = { surface: "home" };
 const SHELL: LayoutTarget = { surface: "shell" };
 
@@ -163,13 +166,13 @@ const mountWorkspace = async (t: TestContext) => {
     mutations: { gcTime: Infinity, retry: false },
     queries: { ...defaults.queries, staleTime: Infinity },
   });
-  queryClient.setQueryData(orpc.layouts.get.queryKey({ input: HOME }), {
+  queryClient.setQueryData(orpc.layouts.get.queryKey({ input: { ...HOME, workspace } }), {
     layout: layoutOf("home", "home.main"),
   });
-  queryClient.setQueryData(orpc.layouts.get.queryKey({ input: SHELL }), {
+  queryClient.setQueryData(orpc.layouts.get.queryKey({ input: { ...SHELL, workspace } }), {
     layout: layoutOf("shell", "shell.sidebar"),
   });
-  queryClient.setQueryData(orpc.workspace.get.queryKey({ input: {} }), OWNER);
+  queryClient.setQueryData(orpc.workspace.get.queryKey({ input: { workspace } }), OWNER);
   const editors = new Map<LayoutTarget, LayoutEditor>();
   const editorOf = (target: LayoutTarget) => {
     const editor = editors.get(target);
@@ -178,12 +181,14 @@ const mountWorkspace = async (t: TestContext) => {
   };
   const tree = (mode: "hidden" | "visible") => (
     <QueryClientProvider client={queryClient}>
-      <PluginHostContext value={fakeHost({ orpc })}>
-        <Activity mode={mode}>
-          <Editor target={HOME} onEditor={(editor) => editors.set(HOME, editor)} />
-        </Activity>
-        <Editor target={SHELL} onEditor={(editor) => editors.set(SHELL, editor)} />
-      </PluginHostContext>
+      <WorkspaceSlug value={workspace}>
+        <PluginHostContext value={fakeHost({ orpc, slug: workspace })}>
+          <Activity mode={mode}>
+            <Editor target={HOME} onEditor={(editor) => editors.set(HOME, editor)} />
+          </Activity>
+          <Editor target={SHELL} onEditor={(editor) => editors.set(SHELL, editor)} />
+        </PluginHostContext>
+      </WorkspaceSlug>
     </QueryClientProvider>
   );
   const { render, unmount } = await mount(tree("visible"));
@@ -196,9 +201,11 @@ const mountWorkspace = async (t: TestContext) => {
     inPage: (ui: ReactNode) =>
       renderToStaticMarkup(
         <QueryClientProvider client={queryClient}>
-          <PluginHostContext value={fakeHost({ orpc })}>
-            <LayoutEditorProvider editor={editorOf(HOME)}>{ui}</LayoutEditorProvider>
-          </PluginHostContext>
+          <WorkspaceSlug value={workspace}>
+            <PluginHostContext value={fakeHost({ orpc, slug: workspace })}>
+              <LayoutEditorProvider editor={editorOf(HOME)}>{ui}</LayoutEditorProvider>
+            </PluginHostContext>
+          </WorkspaceSlug>
         </QueryClientProvider>,
       ),
     page: () => editorOf(HOME),
@@ -264,7 +271,7 @@ describe("a layout's edit mode", () => {
 
   test("a member's edit mode has no Save for everyone", async (t) => {
     const { inPage, page, queryClient } = await mountWorkspace(t);
-    queryClient.setQueryData(orpc.workspace.get.queryKey({ input: {} }), MEMBER);
+    queryClient.setQueryData(orpc.workspace.get.queryKey({ input: { workspace } }), MEMBER);
     await settled(() => page().dispatch({ type: "start" }));
     const toolbar = inPage(<LayoutEditorToolbar />);
     assert.match(toolbar, />Done</u);

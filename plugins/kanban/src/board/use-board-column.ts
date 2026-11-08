@@ -24,12 +24,14 @@ export interface ColumnListParams {
   groupBy: Pick<Attribute, "id">;
   object: Pick<CrmObject, "id">;
   query: ViewQuery;
+  /** The workspace the board is in (`host.slug`). */
+  workspace: string;
 }
 
 /** One column's records: the view's filter, sorts and search, narrowed to the column's option. */
 export const columnListOptions = (
   orpc: PluginHost["orpc"],
-  { attributeIds, groupBy, object, query }: ColumnListParams,
+  { attributeIds, groupBy, object, query, workspace }: ColumnListParams,
   column: Pick<BoardColumn, "value">,
 ) =>
   orpc.records.list.infiniteOptions({
@@ -45,6 +47,7 @@ export const columnListOptions = (
       search: query.search,
       sorts: [...query.sorts],
       timeZone: query.timeZone,
+      workspace,
     }),
   });
 

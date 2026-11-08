@@ -1,10 +1,11 @@
 /**
  * Where a workspace's pages live in the app: every one sits below the workspace's slug
- * (`/<workspace slug>/objects/companies`), so a link names the workspace it opens, and the URL is
- * what the server resolves the workspace from (a page's `[workspace]` segment, or the
- * `WORKSPACE_HEADER` the browser sends with its calls). Paths; prefix the app's origin for a link
- * that leaves the app. Client-safe.
+ * (`/<workspace slug>/objects/companies`), so a link names the workspace it opens, and the page's
+ * calls name it the same way (their input's `workspace`). Paths; prefix the app's origin for a
+ * link that leaves the app. Client-safe.
  */
+
+import { z } from "zod";
 
 import type { IconName } from "../icon";
 
@@ -23,6 +24,14 @@ const WORKSPACE_SLUG_PATTERN = new RegExp(`^${WORKSPACE_SLUG_SOURCE}$`, "u");
  * app), so `/<slug>` never names one of them.
  */
 export const isWorkspaceSlug = (segment: string) => WORKSPACE_SLUG_PATTERN.test(segment);
+
+/** A workspace's slug, as a call names the workspace it acts in. */
+export const workspaceSlugSchema = z
+  .string()
+  .regex(WORKSPACE_SLUG_PATTERN)
+  .describe(
+    "The workspace the call acts in, by its slug (acme-k3x9q0): the first segment of its pages' URLs. An API key or a connected app names its own.",
+  );
 
 /** Where a signed-in person enters the app: it opens the workspace they used last. */
 export const APP_ENTRY_PATH = "/workspaces";

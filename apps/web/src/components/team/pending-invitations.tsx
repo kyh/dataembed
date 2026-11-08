@@ -10,6 +10,7 @@ import { toast } from "@repo/ui/components/sonner";
 import type { PendingInvitation } from "@repo/contract/workspace/workspace-schema";
 import { invitationLink } from "@repo/contract/workspace/workspace-schema";
 import { CopyButton } from "@/components/app/code-snippet";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";
 import { orpc } from "@/orpc/client";
 
@@ -24,6 +25,7 @@ const InvitationRow = ({
   invitation: PendingInvitation;
   origin: string;
 }) => {
+  const workspace = useWorkspaceSlug();
   // Inviting the address again sends its invitation again, for another full term.
   const resend = useResendInvitation();
   const revoke = useRevokeInvitation();
@@ -58,7 +60,7 @@ const InvitationRow = ({
             loading={resend.isPending}
             onClick={() =>
               resend.mutate(
-                { email: invitation.email, role: invitation.role },
+                { email: invitation.email, role: invitation.role, workspace },
                 {
                   onSuccess: () =>
                     toast.success(`Invitation to ${invitation.email} sent again`, {
@@ -78,7 +80,7 @@ const InvitationRow = ({
             loading={revoke.isPending}
             onClick={() =>
               revoke.mutate(
-                { email: invitation.email },
+                { email: invitation.email, workspace },
                 {
                   onSuccess: () => toast.success(`Invitation to ${invitation.email} revoked`),
                 },
@@ -128,7 +130,8 @@ const InvitationsBody = ({
  * as the page stops showing it.
  */
 export const PendingInvitations = ({ origin }: { origin: string }) => {
-  const invitations = useQuery(orpc.workspace.invitations.queryOptions({ input: {} }));
+  const workspace = useWorkspaceSlug();
+  const invitations = useQuery(orpc.workspace.invitations.queryOptions({ input: { workspace } }));
   return (
     <section aria-labelledby="pending-invitations" className="flex flex-col gap-3">
       <h3 id="pending-invitations" className="font-medium">

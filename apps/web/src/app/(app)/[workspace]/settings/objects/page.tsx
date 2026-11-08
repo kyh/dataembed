@@ -5,7 +5,7 @@ import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
 import { ObjectList } from "@/components/objects/object-list";
-import { HydrateClient, prefetch } from "@/orpc/server";
+import { HydrateClient, orpc, prefetch } from "@/orpc/server";
 
 export const metadata: Metadata = {
   title: "Objects",
@@ -13,9 +13,9 @@ export const metadata: Metadata = {
 
 const Gated = async ({ params }: Pick<PageProps<"/[workspace]/settings/objects">, "params">) => {
   const { workspace } = await params;
-  const orpc = await requireMember(workspace, settingsHref(workspace, "objects"));
-  prefetch(orpc.objects.list.queryOptions({ input: {} }));
-  prefetch(orpc.dataSources.list.queryOptions({ input: {} }));
+  await requireMember(workspace, settingsHref(workspace, "objects"));
+  prefetch(orpc.objects.list.queryOptions({ input: { workspace } }));
+  prefetch(orpc.dataSources.list.queryOptions({ input: { workspace } }));
   return (
     <HydrateClient>
       <ObjectList />

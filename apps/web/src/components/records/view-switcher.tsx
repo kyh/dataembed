@@ -183,7 +183,7 @@ export const ViewSwitcher = ({
     reorder.isPending && reorder.variables ? inOrder(views, reorder.variables.views) : views;
   const ids = shown.map((view) => view.id);
   const sendOrder = (order: readonly string[]) =>
-    reorder.mutate({ object: object.id, views: [...order] });
+    reorder.mutate({ object: object.id, views: [...order], workspace: slug });
 
   const facts = whenFactsOf(attributes);
   const offIds = new Set(
@@ -203,6 +203,7 @@ export const ViewSwitcher = ({
         name: viewType.type === TABLE_VIEW_TYPE ? "New view" : viewType.declaration.title,
         object: object.id,
         type: viewType.type,
+        workspace: slug,
       },
       {
         onSuccess: ({ view }) => {
@@ -219,7 +220,7 @@ export const ViewSwitcher = ({
       return;
     }
     await flush();
-    update.mutate({ object: object.id, type: viewType.type, view: view.id });
+    update.mutate({ object: object.id, type: viewType.type, view: view.id, workspace: slug });
   };
 
   const duplicate = (view: View) =>
@@ -230,6 +231,7 @@ export const ViewSwitcher = ({
         object: object.id,
         options: config.options[view.type] ?? {},
         type: view.type,
+        workspace: slug,
       },
       {
         onSuccess: ({ view: copy }) => {
@@ -242,13 +244,13 @@ export const ViewSwitcher = ({
   /** Makes the viewer's own changes to the view everyone's, pending ones included. */
   const share = async (view: View) => {
     await flush();
-    saveForEveryone.mutate({ object: object.id, promote: true, view: view.id });
+    saveForEveryone.mutate({ object: object.id, promote: true, view: view.id, workspace: slug });
   };
 
   /** Puts the view back to everyone's for the viewer. */
   const resetMine = async (view: View) => {
     await flush();
-    update.mutate({ object: object.id, reset: true, view: view.id });
+    update.mutate({ object: object.id, reset: true, view: view.id, workspace: slug });
   };
 
   const confirmDelete = (view: View) => {
@@ -256,7 +258,7 @@ export const ViewSwitcher = ({
       action: {
         label: "Delete view",
         onClick: async () => {
-          await remove.mutateAsync({ object: object.id, view: view.id });
+          await remove.mutateAsync({ object: object.id, view: view.id, workspace: slug });
           const next = shown.find((candidate) => candidate.id !== view.id);
           if (next && view.id === active.id) {
             onSelect(next.id);
@@ -277,7 +279,7 @@ export const ViewSwitcher = ({
           onCancel={() => setRenamingId(null)}
           onCommit={(name) => {
             setRenamingId(null);
-            saveForEveryone.mutate({ name, object: object.id, view: view.id });
+            saveForEveryone.mutate({ name, object: object.id, view: view.id, workspace: slug });
           }}
         />
       );

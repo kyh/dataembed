@@ -7,7 +7,7 @@ import {
   agentCatalog,
   callSubject,
   excludedOperations,
-  inputSchemaOf,
+  ownInputOf,
   maskWriteOnly,
   procedureAt,
   SUBJECT_FIELDS,
@@ -193,9 +193,9 @@ describe("the agent surface", () => {
     }
   });
 
-  test("every input is one z.object whose JSON Schema is an object; none names a workspace", () => {
+  test("every own input is one z.object whose JSON Schema is an object; none names a workspace", () => {
     for (const { path, procedure } of procedures) {
-      const input = inputSchemaOf(procedure);
+      const input = ownInputOf(procedure);
       assert.ok(input instanceof z.ZodObject, path.join("."));
     }
     for (const tool of AGENT_TOOLS) {
@@ -302,9 +302,9 @@ describe("the agent surface", () => {
     }
   });
 
-  test("every tool takes its procedure's input: the same fields with the same schemas, but an agent limit", () => {
+  test("every tool takes its procedure's own input: the same fields with the same schemas, but an agent limit", () => {
     for (const tool of AGENT_TOOLS) {
-      const procedureInput = inputSchemaOf(procedureAt(tool.path)).shape;
+      const procedureInput = ownInputOf(procedureAt(tool.path)).shape;
       assert.deepEqual(
         Object.keys(tool.input.shape).toSorted(),
         Object.keys(procedureInput).toSorted(),

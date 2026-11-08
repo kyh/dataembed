@@ -83,9 +83,9 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
   const text = query.trim();
   const searched = useDebouncedValue(text, 200);
   const mayRunActions = useMayCallOnceKnown(["plugins", "runAction"]);
-  const objects = useQuery(orpc.objects.list.queryOptions({ input: {} }));
+  const objects = useQuery(orpc.objects.list.queryOptions({ input: { workspace: slug } }));
   const actions = useQuery(
-    orpc.plugins.listActions.queryOptions({ enabled: mayRunActions, input: {} }),
+    orpc.plugins.listActions.queryOptions({ enabled: mayRunActions, input: { workspace: slug } }),
   );
 
   // Objects without a key have no record pages, so their records aren't offered.
@@ -96,7 +96,7 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
     queries: searchable.map((object) =>
       orpc.records.search.queryOptions({
         enabled: searched !== "",
-        input: { limit: RECORDS_PER_OBJECT, object: object.id, query: searched },
+        input: { limit: RECORDS_PER_OBJECT, object: object.id, query: searched, workspace: slug },
         placeholderData: keepPreviousData,
       }),
     ),

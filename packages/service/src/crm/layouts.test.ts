@@ -399,11 +399,19 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
         kind: "api_key",
       });
     await assert.rejects(
-      keyClient("read").layouts.update({ ops: [{ op: "reset" }], surface: "home" }),
+      keyClient("read").layouts.update({
+        ops: [{ op: "reset" }],
+        surface: "home",
+        workspace: fixture.slug,
+      }),
       hasCode("FORBIDDEN", /\(write\)/u),
     );
     await assert.rejects(
-      keyClient("write").layouts.saveForEveryone({ ops: [{ op: "reset" }], surface: "home" }),
+      keyClient("write").layouts.saveForEveryone({
+        ops: [{ op: "reset" }],
+        surface: "home",
+        workspace: fixture.slug,
+      }),
       hasCode("FORBIDDEN", /\(admin\)/u),
     );
   });

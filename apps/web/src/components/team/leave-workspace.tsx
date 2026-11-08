@@ -4,6 +4,8 @@ import { LogOutIcon } from "lucide-react";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+
 import { useLeaveWorkspace } from "./use-team-mutations";
 
 /**
@@ -17,6 +19,7 @@ export const LeaveWorkspace = ({
   canLeave: boolean;
   workspaceName: string;
 }) => {
+  const workspace = useWorkspaceSlug();
   const leave = useLeaveWorkspace();
   // Stays busy after success: another workspace is opening.
   const leaving = leave.isPending || leave.isSuccess;
@@ -26,7 +29,7 @@ export const LeaveWorkspace = ({
       action: {
         label: "Leave workspace",
         onClick: async () => {
-          await leave.mutateAsync({});
+          await leave.mutateAsync({ workspace });
         },
         variant: "destructive",
       },

@@ -105,7 +105,7 @@ export const useMoveCard = ({
    */
   onMoved: (recordId: string, shown: boolean) => void;
 }) => {
-  const { orpc } = useHost();
+  const { orpc, slug } = useHost();
   const queryClient = useQueryClient();
   const moves = moveBatchOf(queryClient);
   const pagesOf = (key: QueryKey) => queryClient.getQueryData<ColumnPages>(key);
@@ -180,5 +180,10 @@ export const useMoveCard = ({
   );
 
   return (recordId: string, column: BoardColumn) =>
-    mutation.mutate({ object: object.id, recordId, values: { [groupBy.id]: column.value } });
+    mutation.mutate({
+      object: object.id,
+      recordId,
+      values: { [groupBy.id]: column.value },
+      workspace: slug,
+    });
 };

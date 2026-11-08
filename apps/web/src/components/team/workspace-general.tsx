@@ -17,6 +17,7 @@ import { toast } from "@repo/ui/components/sonner";
 import { collapseDisplayText, workspaceNameProblem } from "@repo/contract/workspace/display-name";
 import type { Workspace } from "@repo/contract/workspace/workspace-schema";
 import { mayCall } from "@repo/contract/procedure-access";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsSection } from "@/components/settings/settings-nav";
 import { orpc } from "@/orpc/client";
@@ -40,6 +41,7 @@ const RenameForm = ({
   workspace: Workspace;
 }) => {
   const id = useId();
+  const slug = useWorkspaceSlug();
   const inputRef = useRef<HTMLInputElement>(null);
   const [edited, setEdited] = useState<string | null>(null);
   const rename = useRenameWorkspace(headingRef);
@@ -54,7 +56,7 @@ const RenameForm = ({
       return;
     }
     rename.mutate(
-      { name: normalized },
+      { name: normalized, workspace: slug },
       {
         onSettled: () => {
           // Save is disabled while saving, which drops its focus; give it back to the field.
@@ -156,7 +158,10 @@ const DangerZone = ({
  * for owners only, deleting it.
  */
 export const WorkspaceGeneral = () => {
-  const { workspace } = useSuspenseQuery(orpc.workspace.get.queryOptions({ input: {} })).data;
+  const slug = useWorkspaceSlug();
+  const { workspace } = useSuspenseQuery(
+    orpc.workspace.get.queryOptions({ input: { workspace: slug } }),
+  ).data;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const mayRename = mayCall(["workspace", "rename"], workspace.role);
   const mayDelete = mayCall(["workspace", "delete"], workspace.role);

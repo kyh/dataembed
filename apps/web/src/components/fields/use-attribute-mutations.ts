@@ -7,6 +7,7 @@ import { toast } from "@repo/ui/components/sonner";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
 /*
@@ -24,6 +25,7 @@ export const useSaveAttribute = () =>
  * aren't read again before that (they may still name the field).
  */
 export const useDeleteAttribute = () => {
+  const workspace = useWorkspaceSlug();
   const { mutateAsync: remove } = useMutation(orpc.attributes.delete.mutationOptions());
   return useCallback(
     (attribute: Attribute, object: CrmObject) => {
@@ -31,7 +33,7 @@ export const useDeleteAttribute = () => {
         action: {
           label: "Delete field",
           onClick: async () => {
-            await remove({ attribute: attribute.id, object: object.id });
+            await remove({ attribute: attribute.id, object: object.id, workspace });
             toast.success(`Deleted ${attribute.label}`);
           },
           variant: "destructive",
@@ -39,6 +41,6 @@ export const useDeleteAttribute = () => {
         description: "The column stays in your database; dataembed stops showing it.",
       });
     },
-    [remove],
+    [remove, workspace],
   );
 };

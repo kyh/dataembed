@@ -14,6 +14,7 @@ import {
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ActionTarget, PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { parseObjectSchema } from "@/components/forms/json-schema";
 import { JsonSchemaForm } from "@/components/forms/json-schema-form";
 import { appRegistry } from "@/plugins/registry";
@@ -37,6 +38,7 @@ const needsNoInput = (action: PluginActionInfo) =>
  */
 export const useActionRunner = (object: CrmObject | null) => {
   const [pending, setPending] = useState<PendingAction | null>(null);
+  const workspace = useWorkspaceSlug();
   // `mutate` is stable across renders, so `run` (and everything keyed on it) is too.
   const { isPending, mutate } = useRunAction();
 
@@ -48,11 +50,12 @@ export const useActionRunner = (object: CrmObject | null) => {
           input,
           pluginId: request.action.pluginId,
           target: request.target,
+          workspace,
         },
         { onSuccess: () => setPending(null) },
       );
     },
-    [mutate],
+    [mutate, workspace],
   );
 
   const run = useCallback(

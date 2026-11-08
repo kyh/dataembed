@@ -4,7 +4,7 @@ import { workspacePath } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
 import { HomeView, HomeViewSkeleton } from "@/components/home/home-view";
-import { HydrateClient, prefetch, prefetchSettled } from "@/orpc/server";
+import { HydrateClient, orpc, prefetch, prefetchSettled } from "@/orpc/server";
 
 export const metadata: Metadata = {
   title: "Home",
@@ -14,14 +14,14 @@ export const metadata: Metadata = {
 // the skeleton prerenders.
 const Gated = async ({ params }: Pick<PageProps<"/[workspace]">, "params">) => {
   const { workspace } = await params;
-  const orpc = await requireMember(workspace, workspacePath(workspace));
-  prefetch(orpc.objects.list.queryOptions({ input: {} }));
-  prefetch(orpc.records.activity.queryOptions({ input: {} }));
+  await requireMember(workspace, workspacePath(workspace));
+  prefetch(orpc.objects.list.queryOptions({ input: { workspace } }));
+  prefetch(orpc.records.activity.queryOptions({ input: { workspace } }));
   // Settled before rendering: the page's sections come from its layout, and the Customize button
   // and the "Get started" steps depend on the viewer's role (useMayCall).
   await Promise.all([
-    prefetchSettled(orpc.workspace.get.queryOptions({ input: {} })),
-    prefetchSettled(orpc.layouts.get.queryOptions({ input: { surface: "home" } })),
+    prefetchSettled(orpc.workspace.get.queryOptions({ input: { workspace } })),
+    prefetchSettled(orpc.layouts.get.queryOptions({ input: { surface: "home", workspace } })),
   ]);
   return (
     <HydrateClient>

@@ -1,8 +1,8 @@
-import { oc, type } from "@orpc/contract";
+import { type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
-import { z } from "zod";
 
 import { access } from "../access";
+import { workspaceBase } from "../base";
 import type { ConnectedApps } from "./connected-apps-schema";
 import { connectedAppRefInput } from "./connected-apps-schema";
 
@@ -12,7 +12,7 @@ import { connectedAppRefInput } from "./connected-apps-schema";
  * procedures and the consent page.
  */
 export const connectedAppsContract = {
-  list: oc
+  list: workspaceBase
     .meta(
       openapi({
         description:
@@ -26,10 +26,9 @@ export const connectedAppsContract = {
         scope: "write",
       }),
     )
-    .input(z.object({}))
     .output(type<ConnectedApps>()),
 
-  revoke: oc
+  revoke: workspaceBase
     .meta(
       openapi({
         description:

@@ -9,6 +9,7 @@ import { Input } from "@repo/ui/components/input";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { PluginInfo, PluginSecretInfo } from "@repo/contract/plugin/plugin-schema";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 
 import { useSetPluginSecrets } from "./plugin-mutations";
 
@@ -35,12 +36,14 @@ const SecretBadge = ({ secret }: { secret: PluginSecretInfo }) => {
 
 /** Changes one secret: replace or remove it. Admins only. */
 const SecretForm = ({ plugin, secret }: { plugin: PluginInfo; secret: PluginSecretInfo }) => {
+  const workspace = useWorkspaceSlug();
   const update = useSetPluginSecrets();
   const [value, setValue] = useState("");
 
   const change = (next: string | null) => ({
     pluginId: plugin.id,
     secrets: { [secret.key]: next },
+    workspace,
   });
   const saved = (done: string) => () => {
     setValue("");

@@ -127,6 +127,7 @@ export const openViewTakesChanges: Check = {
       config: { rowHeight },
       object: view.objectId,
       view: view.id,
+      workspace: slug,
     });
 
     const { page } = await open(run, person, `/${slug}/objects/deals?view=${view.id}`);

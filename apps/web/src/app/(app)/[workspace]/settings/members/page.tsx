@@ -6,8 +6,7 @@ import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { requireMember } from "@/auth/require-member";
 import { MembersView } from "@/components/team/members-view";
 import { pageOrigin } from "@/lib/agent/page-origin";
-import type { orpcIn } from "@/orpc/server";
-import { fetchQuery, HydrateClient, prefetchSettled } from "@/orpc/server";
+import { fetchQuery, HydrateClient, orpc, prefetchSettled } from "@/orpc/server";
 
 export const metadata: Metadata = {
   title: "Members",
@@ -17,9 +16,9 @@ export const metadata: Metadata = {
  * Whether the viewer manages the team (owner or admin), from the members read already settled in
  * this request. False when that read failed: the view renders the failure itself.
  */
-const managesTeam = async (orpc: ReturnType<typeof orpcIn>) => {
+const managesTeam = async (workspace: string) => {
   try {
-    const team = await fetchQuery(orpc.workspace.members.queryOptions({ input: {} }));
+    const team = await fetchQuery(orpc.workspace.members.queryOptions({ input: { workspace } }));
     return team.canInvite;
   } catch {
     return false;
@@ -30,14 +29,14 @@ const managesTeam = async (orpc: ReturnType<typeof orpcIn>) => {
 // may list. Every read settles first, so the server and the browser render the same controls.
 const Gated = async ({ params }: Pick<PageProps<"/[workspace]/settings/members">, "params">) => {
   const { workspace } = await params;
-  const orpc = await requireMember(workspace, settingsHref(workspace, "members"));
+  await requireMember(workspace, settingsHref(workspace, "members"));
   const [origin] = await Promise.all([
     pageOrigin(),
-    prefetchSettled(orpc.workspace.get.queryOptions({ input: {} })),
-    prefetchSettled(orpc.workspace.members.queryOptions({ input: {} })),
+    prefetchSettled(orpc.workspace.get.queryOptions({ input: { workspace } })),
+    prefetchSettled(orpc.workspace.members.queryOptions({ input: { workspace } })),
   ]);
-  if (await managesTeam(orpc)) {
-    await prefetchSettled(orpc.workspace.invitations.queryOptions({ input: {} }));
+  if (await managesTeam(workspace)) {
+    await prefetchSettled(orpc.workspace.invitations.queryOptions({ input: { workspace } }));
   }
   return (
     <HydrateClient>

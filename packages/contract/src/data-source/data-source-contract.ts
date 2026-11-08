@@ -1,9 +1,9 @@
-import { oc, type } from "@orpc/contract";
+import { type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
-import { z } from "zod";
 
 import type { AgentAccess, ReadTarget } from "../access";
 import { access } from "../access";
+import { workspaceBase } from "../base";
 import { SCHEMA_READS } from "../object/object-contract";
 import type { DataSource, DataSourceSync, TestConnectionResult } from "./data-source-schema";
 import {
@@ -29,7 +29,7 @@ const SOURCE_READS = [
 ] as const satisfies readonly ReadTarget[];
 
 export const dataSourceContract = {
-  create: oc
+  create: workspaceBase
     .meta(
       openapi({
         description:
@@ -48,7 +48,7 @@ export const dataSourceContract = {
     .input(createDataSourceInput)
     .output(type<{ dataSource: DataSource }>()),
 
-  createSample: oc
+  createSample: workspaceBase
     .meta(
       openapi({
         description:
@@ -63,10 +63,9 @@ export const dataSourceContract = {
         scope: "admin",
       }),
     )
-    .input(z.object({}))
     .output(type<{ dataSource: DataSource }>()),
 
-  delete: oc
+  delete: workspaceBase
     .meta(
       openapi({
         description:
@@ -87,7 +86,7 @@ export const dataSourceContract = {
     .input(dataSourceRefInput)
     .output(type<{ deleted: boolean }>()),
 
-  get: oc
+  get: workspaceBase
     .meta(
       openapi({
         description: "One data source by name or id, as data_sources_list shows it.",
@@ -98,7 +97,7 @@ export const dataSourceContract = {
     .input(dataSourceRefInput)
     .output(type<{ dataSource: DataSource }>()),
 
-  list: oc
+  list: workspaceBase
     .meta(
       openapi({
         description:
@@ -107,10 +106,9 @@ export const dataSourceContract = {
       }),
       access(schemaReads),
     )
-    .input(z.object({}))
     .output(type<{ dataSources: DataSource[]; sample: { available: boolean } }>()),
 
-  sync: oc
+  sync: workspaceBase
     .meta(
       openapi({
         description:
@@ -128,7 +126,7 @@ export const dataSourceContract = {
     .input(dataSourceRefInput)
     .output(type<DataSourceSync>()),
 
-  test: oc
+  test: workspaceBase
     .meta(
       openapi({
         description:
@@ -147,7 +145,7 @@ export const dataSourceContract = {
     .input(dataSourceRefInput)
     .output(type<TestConnectionResult>()),
 
-  testConnection: oc
+  testConnection: workspaceBase
     .meta(
       openapi({
         description:
@@ -164,7 +162,7 @@ export const dataSourceContract = {
     .input(testConnectionInput)
     .output(type<TestConnectionResult>()),
 
-  update: oc
+  update: workspaceBase
     .meta(
       openapi({
         description:
@@ -182,7 +180,7 @@ export const dataSourceContract = {
     .input(updateDataSourceInput)
     .output(type<{ dataSource: DataSource }>()),
 
-  updateConnection: oc
+  updateConnection: workspaceBase
     .meta(
       openapi({
         description:

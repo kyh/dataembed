@@ -1,7 +1,7 @@
 import { contract } from "@repo/contract";
-import type { Access, PeopleAccess } from "@repo/contract/access";
+import type { Access } from "@repo/contract/access";
 import { getAccess } from "@repo/contract/access";
-import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
+import { actsInWorkspace, workspaceInput } from "@repo/contract/base";
 import type { AnyProcedure } from "@orpc/server";
 import { implement, ORPCError, os as builder } from "@orpc/server";
 
@@ -68,22 +68,17 @@ const accessOf = (procedure: AnyProcedure): Access => {
   return declared;
 };
 
-/** Whether a procedure acts outside any one workspace (`requireSession` serves it). */
-const actsOutsideWorkspace = (declared: Access): declared is PeopleAccess =>
-  declared.callers === "people" && declared.workspace === false;
-
 /**
- * For the procedures that act outside any one workspace (`workspace: false`, people only):
- * requires a signed-in person and narrows `context.session` for the handler. An API key, a
- * connected app or the copilot gets FORBIDDEN with the procedure's `reason`; anyone else
- * UNAUTHORIZED. Apply it on the
- * implementer (`os.<feature>.use(requireSession)`) so it runs before input validation.
+ * For the procedures that act outside any one workspace (`sessionBase`, people only): requires a
+ * signed-in person and narrows `context.session` for the handler. An API key, a connected app or
+ * the copilot gets FORBIDDEN with the procedure's `reason`; anyone else UNAUTHORIZED. Apply it on
+ * the implementer (`os.<feature>.use(requireSession)`) so it runs before input validation.
  *
  * @see https://orpc.dev/docs/middleware
  */
 export const requireSession = base.middleware(({ context, next, procedure }) => {
   const declared = accessOf(procedure);
-  if (!actsOutsideWorkspace(declared)) {
+  if (actsInWorkspace(procedure) || declared.callers !== "people") {
     throw new ORPCError("INTERNAL_SERVER_ERROR", {
       message: "This operation acts in a workspace: it is served with requireWorkspace.",
     });
@@ -108,49 +103,50 @@ export const requireSession = base.middleware(({ context, next, procedure }) => 
   }
 });
 
-/** A request's workspace, resolved for the workspace it names (`WORKSPACE_HEADER`). */
-interface ResolvedWorkspace {
-  requested: string | null;
-  workspace: Promise<WorkspaceContext>;
-}
-
 /**
- * Each request's workspace, by its principal: a context is created once per request (a route
- * handler's call, a server render, one agent tool call) and keeps its principal object, so a
- * render that prefetches several procedures resolves the membership once.
+ * Each request's workspaces, by its principal and the slug a call names: a context is created
+ * once per request (a route handler's call, a server render, one agent tool call) and keeps its
+ * principal object, so a render that prefetches several procedures resolves the membership once.
  */
-const resolvedWorkspaces = new WeakMap<RequestPrincipal, ResolvedWorkspace>();
+const resolvedWorkspaces = new WeakMap<RequestPrincipal, Map<string, Promise<WorkspaceContext>>>();
 
-/** The context's workspace (`resolveWorkspace`), resolved once per request, or its refusal. */
-const workspaceOf = (context: ORPCContext) => {
+/** The workspace `requested` names, for the principal (`resolveWorkspace`), once per request. */
+const workspaceOf = (context: ORPCContext, requested: string | null) => {
   const { principal } = context;
-  const requested = context.headers.get(WORKSPACE_HEADER);
-  const known = resolvedWorkspaces.get(principal);
-  if (known?.requested === requested) {
-    return known.workspace;
+  if (requested === null) {
+    return resolveWorkspace(principal, requested);
   }
-  const workspace = resolveWorkspace(principal, requested);
-  resolvedWorkspaces.set(principal, { requested, workspace });
+  let known = resolvedWorkspaces.get(principal);
+  if (known === undefined) {
+    known = new Map();
+    resolvedWorkspaces.set(principal, known);
+  }
+  let workspace = known.get(requested);
+  if (workspace === undefined) {
+    workspace = resolveWorkspace(principal, requested);
+    known.set(requested, workspace);
+  }
   return workspace;
 };
 
 /**
- * Resolves `context.workspace` (organization, the acted-for person and role, scopes) from the
- * session, API key, connected app or copilot, once per request, and enforces the procedure's
- * declared access (`procedure-access.ts`): callers, the person's role now, then the scope. Apply
- * it on the implementer — e.g. `os.records.use(requireWorkspace).list` — so it runs before input
- * validation: anonymous callers get UNAUTHORIZED and refused ones FORBIDDEN without learning
- * anything about the input. A signed-in person's request names its workspace by slug
- * (`WORKSPACE_HEADER`: the page's URL), and acts there only as a member.
+ * Resolves `context.workspace` (organization, the acted-for person and role, scope) for the
+ * workspace the call's input names (`workspace`, its slug), from the session, API key, connected
+ * app or copilot, once per request, and enforces the procedure's declared access
+ * (`procedure-access.ts`): callers, the person's role now, then the scope. Apply it on the
+ * implementer — e.g. `os.records.use(requireWorkspace).list` — so it runs before input validation:
+ * anonymous callers get UNAUTHORIZED and refused ones FORBIDDEN without learning anything about
+ * the input. It reads the slug from the raw input for that reason.
  */
-export const requireWorkspace = base.middleware(async ({ context, next, procedure }) => {
+export const requireWorkspace = base.middleware(async ({ context, next, procedure }, input) => {
   const declared = accessOf(procedure);
-  if (actsOutsideWorkspace(declared)) {
+  if (!actsInWorkspace(procedure)) {
     throw new ORPCError("INTERNAL_SERVER_ERROR", {
       message: "This operation acts outside a workspace: it is served with requireSession.",
     });
   }
-  const workspace = await workspaceOf(context);
+  const requested = workspaceInput.safeParse(input).data?.workspace ?? null;
+  const workspace = await workspaceOf(context, requested);
   assertProcedureAccess(workspace, declared);
   return next({ context: { workspace } });
 });

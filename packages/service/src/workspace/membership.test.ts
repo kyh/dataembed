@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
-import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { member, user as userTable } from "@repo/db/drizzle-schema-auth";
@@ -82,18 +81,19 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
 
   test("members read records but can't administer the workspace", async () => {
     const bobsTab = () =>
-      routerClientFor(
-        { kind: "session", session: fakeSession({ userId: bob.userId }) },
-        new Headers({ [WORKSPACE_HEADER]: alice.slug }),
-      );
-    const page = await bobsTab().records.list({ object: "companies" });
+      routerClientFor({ kind: "session", session: fakeSession({ userId: bob.userId }) });
+    const workspace = alice.slug;
+    const page = await bobsTab().records.list({ object: "companies", workspace });
     assert.ok(page.rows.length > 0);
     const refusals: [string, () => Promise<object>][] = [
-      ["create an API key", () => bobsTab().apiKeys.create({ name: "Mine", scope: "read" })],
-      ["sync a data source", () => bobsTab().dataSources.sync({ dataSource: "Sales" })],
+      [
+        "create an API key",
+        () => bobsTab().apiKeys.create({ name: "Mine", scope: "read", workspace }),
+      ],
+      ["sync a data source", () => bobsTab().dataSources.sync({ dataSource: "Sales", workspace })],
       [
         "delete a field",
-        () => bobsTab().attributes.delete({ attribute: "amount", object: "deals" }),
+        () => bobsTab().attributes.delete({ attribute: "amount", object: "deals", workspace }),
       ],
     ];
     for (const [action, attempt] of refusals) {
@@ -115,9 +115,10 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
       const { apiKey: created } = await bobsTab().apiKeys.create({
         name: "Admin's",
         scope: "read",
+        workspace,
       });
       assert.equal(created.name, "Admin's");
-      assert.deepEqual(await bobsTab().dataSources.sync({ dataSource: "Sales" }), {
+      assert.deepEqual(await bobsTab().dataSources.sync({ dataSource: "Sales", workspace }), {
         added: 0,
         missing: 0,
         tables: 0,
@@ -162,26 +163,23 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
     // Bob is no longer a member of Alice's workspace (see above); his tab still shows it.
     await connectSalesSample(bob.organizationId);
     const session = fakeSession({ activeOrganizationId: alice.organizationId, userId: bob.userId });
-    const pageOf = (slug: string | null) =>
-      routerClientFor(
-        { kind: "session", session },
-        new Headers(slug === null ? {} : { [WORKSPACE_HEADER]: slug }),
-      );
+    const tab = routerClientFor({ kind: "session", session });
     const [bobs, alices] = [await companiesOf(bob.workspace), await companiesOf(alice.workspace)];
 
+    const workspace = alice.slug;
     for (const attempt of [
-      () => pageOf(alice.slug).records.create({ object: "companies", records: [{ values: {} }] }),
-      () => pageOf(alice.slug).records.list({ object: "companies" }),
-      () => pageOf(alice.slug).workspace.get({}),
+      () => tab.records.create({ object: "companies", records: [{ values: {} }], workspace }),
+      () => tab.records.list({ object: "companies", workspace }),
+      () => tab.workspace.get({ workspace }),
     ]) {
       await assert.rejects(attempt(), { code: "FORBIDDEN", message: NOT_A_MEMBER_MESSAGE });
     }
     assert.equal(await companiesOf(alice.workspace), alices, "nothing was written there");
     assert.equal(await companiesOf(bob.workspace), bobs, "nor in his own workspace");
 
-    const own = await pageOf(bob.slug).workspace.get({});
+    const own = await tab.workspace.get({ workspace: bob.slug });
     assert.equal(own.workspace.id, bob.organizationId);
-    await assert.rejects(pageOf(null).workspace.get({}), { code: "BAD_REQUEST" });
+    await assert.rejects(tab.workspace.get({ workspace: "" }), { code: "BAD_REQUEST" });
   });
 
   test("deleting a workspace leaves the databases it connected as they are", async () => {

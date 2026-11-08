@@ -8,7 +8,6 @@ import { after, before, describe, test } from "node:test";
 import type { Scope } from "@repo/contract/access";
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
-import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import { db } from "@repo/db/drizzle-client";
 import { member } from "@repo/db/drizzle-schema-auth";
 
@@ -35,15 +34,13 @@ const FIXTURE = (S: string) => `CREATE TABLE ${S}.customers (id int PRIMARY KEY,
 const postgresOf = (source: DataSource) =>
   source.connection !== null && "host" in source.connection ? source.connection : null;
 
+/** The API as a person signed in. */
+const clientOf = (userId: string) =>
+  routerClientFor({ kind: "session", session: fakeSession({ name: "Someone", userId }) });
+
 describe("data sources through the router, by role", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
   let colleague: TestWorkspace;
-
-  const clientOf = (userId: string) =>
-    routerClientFor(
-      { kind: "session", session: fakeSession({ name: "Someone", userId }) },
-      new Headers({ [WORKSPACE_HEADER]: fixture.owner.slug }),
-    );
 
   /** The API as a key of the fixture's owner, with that creator role now and this scope. */
   const keyOf = (creatorRole: MemberRole, scope: Scope) =>
@@ -99,7 +96,7 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
 
   test("a member gets no connection details; the rest is intact", async () => {
     const client = clientOf(colleague.userId);
-    const { dataSources } = await client.dataSources.list({});
+    const { dataSources } = await client.dataSources.list({ workspace: fixture.owner.slug });
     const connected = dataSources.find((source) => source.id === fixture.dataSourceId);
     assert.ok(connected);
     assert.equal(connected.connection, null);
@@ -108,16 +105,22 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
     assert.equal(connected.status, "ok");
     assert.equal(connected.objectCount, 1);
     assert.deepEqual(connected.schemas, [fixture.schema]);
-    const { dataSource } = await client.dataSources.get({ dataSource: fixture.dataSourceId });
+    const { dataSource } = await client.dataSources.get({
+      dataSource: fixture.dataSourceId,
+      workspace: fixture.owner.slug,
+    });
     assert.equal(dataSource.connection, null);
     assert.equal(dataSource.name, connected.name);
     // By name too.
-    const byName = await client.dataSources.get({ dataSource: connected.name });
+    const byName = await client.dataSources.get({
+      dataSource: connected.name,
+      workspace: fixture.owner.slug,
+    });
     assert.equal(byName.dataSource.id, fixture.dataSourceId);
   });
 
   test("an admin's key gets them only with the admin scope", async () => {
-    const input = { dataSource: fixture.dataSourceId };
+    const input = { dataSource: fixture.dataSourceId, workspace: fixture.owner.slug };
     const writer = await keyOf("admin", "write").dataSources.get(input);
     assert.equal(writer.dataSource.connection, null);
     const manager = await keyOf("admin", "admin").dataSources.get(input);
@@ -138,6 +141,7 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
         // @ts-expect-error -- the password is required: this is what a caller without one sends.
         connection: withoutPassword,
         dataSource: fixture.dataSourceId,
+        workspace: fixture.owner.slug,
       }),
       { code: "BAD_REQUEST", message: /Input validation failed/u },
     );
@@ -146,6 +150,7 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
         // @ts-expect-error -- `require` is gone: verify-full (with a CA when needed) or disable.
         connection: { ...connection, sslMode: "require" },
         dataSource: fixture.dataSourceId,
+        workspace: fixture.owner.slug,
       }),
       { code: "BAD_REQUEST", message: /Input validation failed/u },
     );
@@ -162,12 +167,14 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
       // @ts-expect-error -- not an `update` field: dropped, as any unknown field is.
       connection: { ...connection, host: "203.0.113.9" },
       dataSource: fixture.dataSourceId,
+      workspace: fixture.owner.slug,
     });
     // A wrong password is a failed test, and nothing changes.
     await assert.rejects(
       client.dataSources.updateConnection({
         connection: { ...connection, password: "not-the-password" },
         dataSource: fixture.dataSourceId,
+        workspace: fixture.owner.slug,
       }),
       { code: "BAD_REQUEST" },
     );
@@ -183,6 +190,7 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
     const { dataSource } = await client.dataSources.updateConnection({
       connection,
       dataSource: fixture.dataSourceId,
+      workspace: fixture.owner.slug,
     });
     assert.equal(dataSource.status, "ok");
     const updated = await db.query.dataSource.findFirst({
@@ -190,7 +198,7 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
     });
     assert.equal(updated?.secretVersion, (stored?.secretVersion ?? 0) + 1);
     assert.notEqual(updated?.secrets, stored?.secrets, "sealed afresh");
-    const page = await client.records.list({ object: "customers" });
+    const page = await client.records.list({ object: "customers", workspace: fixture.owner.slug });
     assert.deepEqual(page.rows, []);
   });
 
@@ -198,18 +206,25 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
     const owner = clientOf(fixture.owner.userId);
     const { connection } = customerConnection(fixture.schema);
     const input = { connection, dataSource: fixture.dataSourceId };
-    const stored = await owner.dataSources.get({ dataSource: fixture.dataSourceId });
+    const stored = await owner.dataSources.get({
+      dataSource: fixture.dataSourceId,
+      workspace: fixture.owner.slug,
+    });
     const renamed = `Renamed ${fixture.schema}`;
     // A failed test saves none of it: not the name either.
     await assert.rejects(
       owner.dataSources.updateConnection({
+        workspace: fixture.owner.slug,
         ...input,
         connection: { ...connection, password: "not-the-password" },
         name: renamed,
       }),
       { code: "BAD_REQUEST" },
     );
-    const unchanged = await owner.dataSources.get({ dataSource: fixture.dataSourceId });
+    const unchanged = await owner.dataSources.get({
+      dataSource: fixture.dataSourceId,
+      workspace: fixture.owner.slug,
+    });
     assert.equal(unchanged.dataSource.name, stored.dataSource.name);
     // `update` doesn't take the access mode: changing it is a credential change.
     assert.equal(stored.dataSource.accessMode, "read_write");
@@ -217,11 +232,16 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
       // @ts-expect-error -- not an `update` field: dropped, as any unknown field is.
       accessMode: "read_only",
       dataSource: fixture.dataSourceId,
+      workspace: fixture.owner.slug,
     });
-    const kept = await owner.dataSources.get({ dataSource: fixture.dataSourceId });
+    const kept = await owner.dataSources.get({
+      dataSource: fixture.dataSourceId,
+      workspace: fixture.owner.slug,
+    });
     assert.equal(kept.dataSource.accessMode, "read_write");
     // All of it in one save.
     const { dataSource } = await owner.dataSources.updateConnection({
+      workspace: fixture.owner.slug,
       ...input,
       accessMode: "read_only",
       name: renamed,
@@ -231,6 +251,7 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
       [renamed, "read_only", "ok"],
     );
     await owner.dataSources.updateConnection({
+      workspace: fixture.owner.slug,
       ...input,
       accessMode: stored.dataSource.accessMode,
       name: stored.dataSource.name,
@@ -239,14 +260,17 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
 
   test("an owner gets them", async () => {
     const client = clientOf(fixture.owner.userId);
-    const { dataSources } = await client.dataSources.list({});
+    const { dataSources } = await client.dataSources.list({ workspace: fixture.owner.slug });
     const connected = dataSources.find((source) => source.id === fixture.dataSourceId);
     assert.ok(connected);
     const settings = postgresOf(connected);
     assert.ok(settings);
     assert.equal(settings.sslMode, "disable");
     assert.equal(settings.ca, null);
-    const { dataSource } = await client.dataSources.get({ dataSource: fixture.dataSourceId });
+    const { dataSource } = await client.dataSources.get({
+      dataSource: fixture.dataSourceId,
+      workspace: fixture.owner.slug,
+    });
     assert.deepEqual(dataSource.connection, connected.connection);
   });
 });

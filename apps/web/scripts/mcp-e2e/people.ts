@@ -7,7 +7,6 @@ import assert from "node:assert/strict";
 
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
-import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import { z } from "zod";
 
 import { e2eFetch } from "./client-address";
@@ -79,7 +78,7 @@ interface RpcAnswer {
 
 /**
  * Calls a procedure as the person's browser does. `workspace` names the workspace the call is
- * for, by slug (`x-dataembed-workspace`), as a page of it does; a call outside any workspace (the
+ * for, by slug (the input's `workspace`), as a page of it does; a call outside any workspace (the
  * person's workspaces, an invitation) names none.
  */
 export const rpc = async (
@@ -88,13 +87,9 @@ export const rpc = async (
   input: JsonObject,
   workspace?: string,
 ): Promise<RpcAnswer> => {
-  const headers = new Headers({ "content-type": "application/json" });
-  if (workspace) {
-    headers.set(WORKSPACE_HEADER, workspace);
-  }
   const response = await browserFetch(person, `/api/orpc/${procedure}`, {
-    body: JSON.stringify({ json: input }),
-    headers,
+    body: JSON.stringify({ json: workspace === undefined ? input : { ...input, workspace } }),
+    headers: { "content-type": "application/json" },
     method: "POST",
   });
   const answer = rpcBodySchema.safeParse(await response.json());

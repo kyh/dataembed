@@ -8,9 +8,18 @@ import { siteConfig } from "@/lib/site-config";
 
 import { generateOpenAPISpec } from "./openapi-spec";
 
+/** The fields a body must have, wherever its merged input schemas put them. */
+const bodySchema = z.object({
+  allOf: z.array(z.object({ required: z.array(z.string()).optional() })).optional(),
+  required: z.array(z.string()).optional(),
+});
+
 const operationSchema = z.object({
   description: z.string().min(1).optional(),
   operationId: z.string().min(1),
+  requestBody: z
+    .object({ content: z.object({ "application/json": z.object({ schema: bodySchema }) }) })
+    .optional(),
   security: z.array(z.record(z.string(), z.array(z.string()))).optional(),
   summary: z.string().min(1),
   "x-dataembed-access": z.discriminatedUnion("callers", [
@@ -72,6 +81,18 @@ describe("OpenAPI spec", async () => {
     }
   });
 
+  test("a body names the workspace it acts in, but for the operations of a person's own", () => {
+    for (const { operation, path } of operations) {
+      const body = operation.requestBody?.content["application/json"].schema;
+      const required = [
+        ...(body?.required ?? []),
+        ...(body?.allOf ?? []).flatMap((part) => part.required ?? []),
+      ];
+      const own = operation["x-dataembed-access"].callers === "people";
+      assert.equal(required.includes("workspace"), !own, path);
+    }
+  });
+
   test("gives every operation a unique id", () => {
     const ids = operations.map(({ operation }) => operation.operationId);
     assert.equal(new Set(ids).size, ids.length);
@@ -95,11 +116,12 @@ describe("OpenAPI spec", async () => {
     );
     assert.match(
       spec.components.securitySchemes.sessionCookie?.description ?? "",
-      /its slug in the `x-dataembed-workspace` header/u,
+      /each call names the one it is for \(the body's `workspace`\)/u,
     );
     assert.deepEqual(spec.security, [{ apiKey: [] }, { sessionCookie: [] }]);
     assert.match(spec.info.description, /Authorization: Bearer de_/u);
     assert.match(spec.info.description, /x-dataembed-access/u);
+    assert.match(spec.info.description, /names it in its body: `workspace`/u);
     assert.match(spec.components.securitySchemes.apiKey?.description ?? "", /`write` \(Write\)/u);
     assert.doesNotMatch(spec.info.description, /there are no API keys/u);
   });

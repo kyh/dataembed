@@ -147,7 +147,7 @@ const EventItem = ({
 };
 
 const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string }) => {
-  const { orpc } = useHost();
+  const { orpc, slug } = useHost();
   const [message, setMessage] = useState("");
   const comment = useMutation(
     orpc.records.comment.mutationOptions({
@@ -159,7 +159,7 @@ const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string 
   const submit = () => {
     const trimmed = message.trim();
     if (trimmed !== "" && !comment.isPending) {
-      comment.mutate({ message: trimmed, object: object.id, recordId });
+      comment.mutate({ message: trimmed, object: object.id, recordId, workspace: slug });
     }
   };
   return (
@@ -202,9 +202,11 @@ const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string 
 /** A record's timeline — creation, edits with before → after, notes — and a note box. */
 export const ActivityPanel = ({ context }: PanelProps<"record.aside" | "record.tabs">) => {
   const { attributes, object, recordId } = context;
-  const { orpc } = useHost();
+  const { orpc, slug } = useHost();
   const events = useQuery(
-    orpc.records.events.queryOptions({ input: { limit: 100, object: object.id, recordId } }),
+    orpc.records.events.queryOptions({
+      input: { limit: 100, object: object.id, recordId, workspace: slug },
+    }),
   );
   const attributesById = new Map(attributes.map((attribute) => [attribute.id, attribute]));
 

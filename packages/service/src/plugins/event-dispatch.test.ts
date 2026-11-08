@@ -107,6 +107,7 @@ describe("plugin event dispatch", { skip: dbSuiteSkip }, () => {
       } = await app.records.create({
         object: "companies",
         records: [{ values: { name: "Connected Co" } }],
+        workspace: owner.slug,
       });
       assert.ok(record);
       const kv = createPluginKv(owner.organizationId, "event-probe");

@@ -1,12 +1,13 @@
-import { oc, type } from "@orpc/contract";
+import { type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
 
 import { access } from "../access";
+import { workspaceBase } from "../base";
 import type { Layout } from "./layout-schema";
 import { layoutTargetInput, saveLayoutForEveryoneInput, updateLayoutInput } from "./layout-schema";
 
 export const layoutContract = {
-  get: oc
+  get: workspaceBase
     .meta(
       openapi({
         description:
@@ -23,7 +24,7 @@ export const layoutContract = {
     .input(layoutTargetInput)
     .output(type<{ layout: Layout }>()),
 
-  saveForEveryone: oc
+  saveForEveryone: workspaceBase
     .meta(
       openapi({
         description:
@@ -41,7 +42,7 @@ export const layoutContract = {
     .input(saveLayoutForEveryoneInput)
     .output(type<{ layout: Layout }>()),
 
-  update: oc
+  update: workspaceBase
     .meta(
       openapi({
         description:

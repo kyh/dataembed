@@ -32,10 +32,11 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
 
   let fixture: Awaited<ReturnType<typeof fixtures.createTestWorkspace>>;
 
+  /** A REST call with this key, its body naming the key's workspace. */
   const post = (path: string, token: string, body: JsonObject = {}) =>
     route.POST(
       new NextRequest(`${base}${path}`, {
-        body: JSON.stringify(body),
+        body: JSON.stringify({ ...body, workspace: fixture.slug }),
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
         method: "POST",
       }),

@@ -368,7 +368,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     assert.equal(names.includes("workspace_rename"), false);
     // Changes are recorded as the app acting for the person.
     const app = await asApp(tokens.access_token);
-    const { workspace } = await app.workspace.get({});
+    const { workspace } = await app.workspace.get({ workspace: ada.slug });
     assert.equal(workspace.id, ada.organizationId);
   });
 
@@ -469,7 +469,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       scope: ADMIN,
     });
     const app = await asApp(tokens.access_token);
-    await app.workspace.invitations({});
+    await app.workspace.invitations({ workspace: owner.slug });
     const granted = await toolNames(tokens.access_token);
     assert.ok(granted.includes("workspace_invite"));
 
@@ -479,7 +479,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       .set({ scopes: ["read", "write", "offline_access"] })
       .where(eq(oauthConsent.userId, adminPerson.id));
     const narrowed = await asApp(tokens.access_token);
-    await assert.rejects(narrowed.workspace.invitations({}), {
+    await assert.rejects(narrowed.workspace.invitations({ workspace: owner.slug }), {
       code: "FORBIDDEN",
       message:
         /^This connection doesn't have the Admin scope \(admin\)\. Reconnect the app and allow it\.$/u,
@@ -501,7 +501,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     // Demoted: the admin tools go, whatever the grant holds; promoted back, they return.
     await setMemberRole(owner.organizationId, adminPerson.id, "member");
     const demoted = await asApp(tokens.access_token);
-    await assert.rejects(demoted.workspace.invitations({}), {
+    await assert.rejects(demoted.workspace.invitations({ workspace: owner.slug }), {
       code: "FORBIDDEN",
       message: /Ask an owner or admin/u,
     });
@@ -569,7 +569,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     assert.match(text, /^- Admin \(admin\): .* Only owners and admins hold it\.$/mu);
     // Their app is refused leaving for them with the same words.
     const app = await asApp(tokens.access_token);
-    await assert.rejects(app.workspace.leave({}), {
+    await assert.rejects(app.workspace.leave({ workspace: owner.slug }), {
       code: "FORBIDDEN",
       message:
         /^This connection doesn't have the Write scope \(write\)\. Reconnect the app and allow it\.$/u,
@@ -591,7 +591,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       scope: ADMIN,
     });
     const ownerApp = await asApp(ownerTokens.access_token);
-    const listed = await ownerApp.connectedApps.list({});
+    const listed = await ownerApp.connectedApps.list({ workspace: owner.slug });
     assert.equal(listed.apps.length, 2);
     const mine = listed.apps.find((app) => app.isYours);
     assert.ok(mine?.lastUsedAt);
@@ -600,14 +600,18 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     assert.equal(theirs?.personEmail, memberPerson.email);
     assert.ok(theirs);
     // A member's session (in that workspace) sees only their own.
-    const memberView = await asPerson(memberPerson, owner.slug).connectedApps.list({});
+    const memberView = await asPerson(memberPerson).connectedApps.list({ workspace: owner.slug });
     assert.deepEqual(
       memberView.apps.map((app) => app.id),
       [theirs.id],
     );
 
     // Keys made through the owner's grant: a child, and a grandchild made with the child.
-    const child = await ownerApp.apiKeys.create({ name: "Child", scope: "admin" });
+    const child = await ownerApp.apiKeys.create({
+      name: "Child",
+      scope: "admin",
+      workspace: owner.slug,
+    });
     const ownerGrant = await grantOf(ownerTokens.access_token);
     assert.equal(child.apiKey.issuedByName, ownerGrant.name);
     const stored = await db.query.apiKey.findFirst({ where: { id: child.apiKey.id } });
@@ -615,6 +619,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     const grandchild = await asKey(child.token).apiKeys.create({
       name: "Grandchild",
       scope: "read",
+      workspace: owner.slug,
     });
     const unrelated = await createApiKey(
       createWorkspaceContext({
@@ -628,12 +633,12 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
 
     // A member can't revoke another person's grant; the owner can revoke theirs.
     const memberApp = await asApp(memberTokens.access_token);
-    await assert.rejects(memberApp.connectedApps.list({}), {
+    await assert.rejects(memberApp.connectedApps.list({ workspace: owner.slug }), {
       code: "FORBIDDEN",
       message: /\(write\)/u,
     });
     await assert.rejects(
-      asPerson(memberPerson, owner.slug).connectedApps.revoke({ app: mine.id }),
+      asPerson(memberPerson).connectedApps.revoke({ app: mine.id, workspace: owner.slug }),
       {
         code: "FORBIDDEN",
         message: /Only workspace owners and admins can disconnect another person's app/u,
@@ -651,26 +656,29 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       { name: "Writer", scope: "write" },
     );
     const writeKey = asKey(ownerWrite.token);
-    const writeView = await writeKey.connectedApps.list({});
+    const writeView = await writeKey.connectedApps.list({ workspace: owner.slug });
     assert.deepEqual(
       writeView.apps.map((app) => app.id),
       [mine.id],
     );
-    await assert.rejects(writeKey.connectedApps.revoke({ app: theirs.id }), {
+    await assert.rejects(writeKey.connectedApps.revoke({ app: theirs.id, workspace: owner.slug }), {
       code: "FORBIDDEN",
       message: "This key doesn't have the Admin scope (admin). Create a key with it.",
     });
     // Both apps registered as "Test MCP client": by name, the owner must say which (its id).
-    await assert.rejects(ownerApp.connectedApps.revoke({ app: "test mcp client" }), {
-      code: "BAD_REQUEST",
-      message: /2 connected apps are named/u,
-    });
-    await ownerApp.connectedApps.revoke({ app: theirs.id });
+    await assert.rejects(
+      ownerApp.connectedApps.revoke({ app: "test mcp client", workspace: owner.slug }),
+      {
+        code: "BAD_REQUEST",
+        message: /2 connected apps are named/u,
+      },
+    );
+    await ownerApp.connectedApps.revoke({ app: theirs.id, workspace: owner.slug });
     assert.equal(await works(memberTokens.access_token), false);
 
     // Revoking its own grant (named by the app's name, now the only one) ends the calling app,
     // and the keys made through it; others stay.
-    await ownerApp.connectedApps.revoke({ app: "Test MCP client" });
+    await ownerApp.connectedApps.revoke({ app: "Test MCP client", workspace: owner.slug });
     assert.equal(await works(ownerTokens.access_token), false);
     assert.equal(await isRevoked(child.apiKey.id), true);
     assert.equal(await isRevoked(grandchild.apiKey.id), true);
@@ -698,7 +706,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     await connectApp(b, { organizationId: b.organizationId, scope: READ });
     const [bGrant] = await grantsOf(b.id);
     assert.ok(bGrant);
-    await assert.rejects(asPerson(a, a.slug).connectedApps.revoke({ app: bGrant.id }), {
+    await assert.rejects(asPerson(a).connectedApps.revoke({ app: bGrant.id, workspace: a.slug }), {
       code: "NOT_FOUND",
     });
     const bGrants = await grantsOf(b.id);
@@ -712,12 +720,21 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       scope: ADMIN,
     });
     const app = await asApp(wide.access_token);
-    const admin = await app.apiKeys.create({ name: "Admin child", scope: "admin" });
+    const admin = await app.apiKeys.create({
+      name: "Admin child",
+      scope: "admin",
+      workspace: owner.slug,
+    });
     const adminGrandchild = await asKey(admin.token).apiKeys.create({
       name: "Admin grandchild",
       scope: "admin",
+      workspace: owner.slug,
     });
-    const reader = await app.apiKeys.create({ name: "Reader child", scope: "read" });
+    const reader = await app.apiKeys.create({
+      name: "Reader child",
+      scope: "read",
+      workspace: owner.slug,
+    });
 
     // A call authenticated before the narrowing, making a key after it.
     const authenticatedBefore = routerClientFor({
@@ -738,10 +755,13 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     const narrowed = await grantOf(wide.access_token);
     assert.equal(narrowed.scope, "write");
     // A key is checked against the grant as it is when stored, not when the call came in.
-    await assert.rejects(authenticatedBefore.apiKeys.create({ name: "Late", scope: "admin" }), {
-      code: "FORBIDDEN",
-      message: /doesn't have Admin \(admin\) any more/u,
-    });
+    await assert.rejects(
+      authenticatedBefore.apiKeys.create({ name: "Late", scope: "admin", workspace: owner.slug }),
+      {
+        code: "FORBIDDEN",
+        message: /doesn't have Admin \(admin\) any more/u,
+      },
+    );
   });
 
   test("leaving, being removed and deleting the workspace end the person's grants", async () => {
@@ -757,16 +777,19 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     const leavingKeyHolder = await connect(removed, READ);
     // An app leaving for its person: it gets the answer, then its token is dead.
     const leavingApp = await asApp(leaving.access_token);
-    await leavingApp.workspace.leave({});
+    await leavingApp.workspace.leave({ workspace: owner.slug });
     assert.equal(await works(leaving.access_token), false);
     assert.deepEqual(await grantsOf(leaver.id), []);
-    await asPerson(owner, owner.slug).workspace.removeMember({ email: removed.email });
+    await asPerson(owner).workspace.removeMember({ email: removed.email, workspace: owner.slug });
     assert.equal(await works(leavingKeyHolder.access_token), false);
     assert.deepEqual(await grantsOf(removed.id), []);
     // Deleting the workspace deletes the grants made for it, with their tokens.
     const ownerTokens = await connect(owner, READ);
     const team = await db.query.organization.findFirst({ where: { id: owner.organizationId } });
-    await asPerson(owner, owner.slug).workspace.delete({ confirmName: team?.name ?? "" });
+    await asPerson(owner).workspace.delete({
+      confirmName: team?.name ?? "",
+      workspace: owner.slug,
+    });
     assert.equal(await works(ownerTokens.access_token), false);
     assert.deepEqual(
       await db.query.oauthConsent.findMany({ where: { referenceId: owner.organizationId } }),
@@ -788,6 +811,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     const issued = await app.apiKeys.create({
       name: "Through the app",
       scope: "read",
+      workspace: owner.slug,
     });
     const own = await createApiKey(
       createWorkspaceContext({
@@ -878,9 +902,12 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       }),
     });
     assert.equal(context.principal.kind, "rejected");
-    await assert.rejects(routerClientFor(context.principal).workspace.get({}), {
-      code: "UNAUTHORIZED",
-      message: /for the MCP server \(\/api\/mcp\) only/u,
-    });
+    await assert.rejects(
+      routerClientFor(context.principal).workspace.get({ workspace: owner.slug }),
+      {
+        code: "UNAUTHORIZED",
+        message: /for the MCP server \(\/api\/mcp\) only/u,
+      },
+    );
   });
 });

@@ -137,7 +137,7 @@ A few operations are for the person, in the app: an agent's credential is bound 
 
 - The copilot talks to its agent runtime with a short-lived token minted for one conversation; it can't be used for anyone else's, and it stops working as soon as its owner is removed from the workspace or banned.
 - `/api/mcp` and `/api/v1` refuse browser requests from other sites (a foreign `Origin` header); MCP clients and scripts send none. Each key or connected app makes at most 300 requests a minute there.
-- The web app's own endpoint (`/api/orpc`) takes the session cookie only: it refuses API keys and access tokens. Each call names the workspace its page shows (its short name, in the `x-dataembed-workspace` header) and acts there only while you're a member of it.
+- The web app's own endpoint (`/api/orpc`) takes the session cookie only: it refuses API keys and access tokens. Each call names the workspace its page shows (its short name, as the input's `workspace`) and acts there only while you're a member of it.
 - API keys are stored as a one-way hash; the key itself exists only where you pasted it.
 - A connected app's access tokens last an hour, are stored as a one-way hash, and work on `/api/mcp` only; its refresh token lasts 30 days and changes on every use.
 - Every write — from you, the copilot, a plugin, an API key or a connected app — goes through the same checks and is logged with its actor.

@@ -25,6 +25,7 @@ import {
 import type { Scope } from "@repo/contract/access";
 import { DEFAULT_KEY_SCOPE, roleCeiling, SCOPE_INFOS, scopeReaches } from "@repo/contract/access";
 import { ScopePicker } from "@/components/scopes/scope-picker";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
 import { CodeSnippet } from "@/components/app/code-snippet";
@@ -66,12 +67,13 @@ interface CreateApiKeyDialogProps {
 
 /** Name a key, pick its scope and expiry; then show its token once. */
 export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyDialogProps) => {
+  const workspace = useWorkspaceSlug();
   const nameId = useId();
   const expiryId = useId();
   const [name, setName] = useState("");
   const [scope, setScope] = useState<Scope>(DEFAULT_KEY_SCOPE);
   const role = useSuspenseQuery({
-    ...orpc.workspace.get.queryOptions({ input: {} }),
+    ...orpc.workspace.get.queryOptions({ input: { workspace } }),
     select: (summary) => summary.workspace.role,
   }).data;
   const offered = SCOPE_INFOS.filter((info) => scopeReaches(roleCeiling(role), info.id));
@@ -116,7 +118,12 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
             className="flex min-h-0 min-w-0 flex-col gap-6"
             onSubmit={(event) => {
               event.preventDefault();
-              create.mutate({ expiresInDays: days ?? undefined, name: name.trim(), scope });
+              create.mutate({
+                expiresInDays: days ?? undefined,
+                name: name.trim(),
+                scope,
+                workspace,
+              });
             }}
           >
             <DialogHeader>

@@ -1,9 +1,9 @@
-import { oc, type } from "@orpc/contract";
+import { type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
-import { z } from "zod";
 
 import type { AgentAccess } from "../access";
 import { access } from "../access";
+import { workspaceBase } from "../base";
 import type { ActionResult, PluginActionInfo, PluginInfo } from "./plugin-schema";
 import {
   listActionsInput,
@@ -18,7 +18,7 @@ import {
 const browse: AgentAccess = { callers: "agents", idempotent: true, kind: "read", scope: "read" };
 
 export const pluginContract = {
-  get: oc
+  get: workspaceBase
     .meta(
       openapi({
         description:
@@ -30,7 +30,7 @@ export const pluginContract = {
     .input(pluginRefInput)
     .output(type<{ plugin: PluginInfo }>()),
 
-  list: oc
+  list: workspaceBase
     .meta(
       openapi({
         description:
@@ -39,10 +39,9 @@ export const pluginContract = {
       }),
       access(browse),
     )
-    .input(z.object({}))
     .output(type<{ plugins: PluginInfo[] }>()),
 
-  listActions: oc
+  listActions: workspaceBase
     .meta(
       openapi({
         description:
@@ -54,7 +53,7 @@ export const pluginContract = {
     .input(listActionsInput)
     .output(type<{ actions: PluginActionInfo[] }>()),
 
-  runAction: oc
+  runAction: workspaceBase
     .meta(
       openapi({
         description:
@@ -73,7 +72,7 @@ export const pluginContract = {
     .input(runActionInput)
     .output(type<ActionResult>()),
 
-  setEnabled: oc
+  setEnabled: workspaceBase
     .meta(
       openapi({
         description:
@@ -93,7 +92,7 @@ export const pluginContract = {
     .input(setPluginEnabledInput)
     .output(type<{ plugin: PluginInfo }>()),
 
-  setSecrets: oc
+  setSecrets: workspaceBase
     .meta(
       openapi({
         description:
@@ -113,7 +112,7 @@ export const pluginContract = {
     .input(setPluginSecretsInput)
     .output(type<{ plugin: PluginInfo }>()),
 
-  updateSettings: oc
+  updateSettings: workspaceBase
     .meta(
       openapi({
         description:

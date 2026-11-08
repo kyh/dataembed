@@ -7,6 +7,7 @@ import type { LayoutTarget } from "@repo/contract/layout/layout-schema";
 import { formatCount, pluralNoun } from "@repo/contract/text";
 import { PageHeader } from "@/components/app/page-header";
 import { useSetPageContext } from "@/components/app/page-context";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { CustomizeButton } from "@/components/layout/customize-button";
 import { CustomizedChip } from "@/components/layout/customized-chip";
 import {
@@ -53,7 +54,8 @@ export const HomeViewSkeleton = () => (
  * the sections read; its Suspense fallback is the skeleton.
  */
 export const HomeView = () => {
-  const summary = useSuspenseQuery(orpc.workspace.get.queryOptions({ input: {} }));
+  const slug = useWorkspaceSlug();
+  const summary = useSuspenseQuery(orpc.workspace.get.queryOptions({ input: { workspace: slug } }));
   const editor = useLayoutEditor(HOME, parseOptions);
   useSetPageContext({ page: "home", sections: shownSectionIds(editor.layout) });
   const { dataSourceCount, objectCount, workspace } = summary.data;

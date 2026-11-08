@@ -33,6 +33,7 @@ import {
   invitedRoleSchema,
   roleInSentence,
 } from "@repo/contract/workspace/workspace-schema";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { isRefusal } from "@/lib/show-error";
 
 import { InvitationLinkBox } from "./invitation-link-box";
@@ -118,6 +119,7 @@ export const InviteDialog = ({
   origin,
   workspaceName,
 }: InviteDialogProps) => {
+  const workspace = useWorkspaceSlug();
   const emailId = useId();
   const roleId = useId();
   const [email, setEmail] = useState("");
@@ -158,7 +160,7 @@ export const InviteDialog = ({
             onSubmit={(event) => {
               event.preventDefault();
               if (!refused) {
-                invite.mutate({ email: email.trim(), role });
+                invite.mutate({ email: email.trim(), role, workspace });
               }
             }}
           >

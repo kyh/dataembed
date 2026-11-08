@@ -9,6 +9,7 @@ import { toast } from "@repo/ui/components/sonner";
 
 import type { ConnectedApp } from "@repo/contract/oauth/connected-apps-schema";
 import { TimeAgo } from "@/components/app/time-ago";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { ScopeBadge } from "@/components/scopes/scope-badge";
 import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";
 import { orpc } from "@/orpc/client";
@@ -74,7 +75,8 @@ const APP_COLUMNS = [
  * API keys it made.
  */
 export const ConnectedAppsPanel = () => {
-  const { data } = useSuspenseQuery(orpc.connectedApps.list.queryOptions({ input: {} }));
+  const workspace = useWorkspaceSlug();
+  const { data } = useSuspenseQuery(orpc.connectedApps.list.queryOptions({ input: { workspace } }));
   const { apps } = data;
   // Its invalidations re-read the apps, and the keys an agent made through the app (revoked with
   // it), refused or not (disconnected meanwhile, or the viewer's role changed).
@@ -91,7 +93,7 @@ export const ConnectedAppsPanel = () => {
       action: {
         label: "Disconnect",
         onClick: async () => {
-          await revoke.mutateAsync({ app: app.id });
+          await revoke.mutateAsync({ app: app.id, workspace });
         },
         variant: "destructive",
       },

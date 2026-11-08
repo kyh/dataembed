@@ -28,6 +28,7 @@ import { updateLayoutInput } from "@repo/contract/layout/layout-schema";
 import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
 import { SLOTS } from "@repo/contract/plugin/slots";
 import { useMayCall } from "@repo/plugin-sdk/app";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
 import type { EditMode, EditModeAction } from "./draft";
@@ -38,8 +39,11 @@ import { createMoveFocus } from "./move-focus";
 import { useIsDesktop } from "./shell-aside-store";
 
 /** A page's stored layout, as the page prefetched it (record pages name their object by the URL's slug). */
-export const useSurfaceLayout = (target: LayoutTarget): Layout =>
-  useSuspenseQuery(orpc.layouts.get.queryOptions({ input: target })).data.layout;
+export const useSurfaceLayout = (target: LayoutTarget): Layout => {
+  const workspace = useWorkspaceSlug();
+  return useSuspenseQuery(orpc.layouts.get.queryOptions({ input: { ...target, workspace } })).data
+    .layout;
+};
 
 export interface LayoutEditor {
   /** Announced to screen readers: what the last change did. */
@@ -172,6 +176,7 @@ export const useLayoutEditor = (
   parseOptions: OptionsParser,
 ): LayoutEditor => {
   const stored = useSurfaceLayout(target);
+  const workspace = useWorkspaceSlug();
   const scope = { id: `layout:${target.surface}:${target.object ?? ""}` };
   const change = useMutation(orpc.layouts.update.mutationOptions({ scope }));
   const forEveryone = useMutation(orpc.layouts.saveForEveryone.mutationOptions({ scope }));
@@ -219,7 +224,7 @@ export const useLayoutEditor = (
       if (!editingNow.current) {
         return;
       }
-      change.mutate({ ...target, ops: [action.op] });
+      change.mutate({ ...target, ops: [action.op], workspace });
     }
     reduce({ action, parseOptions, shown: layout });
   };
@@ -236,12 +241,12 @@ export const useLayoutEditor = (
     reset: (audience) => {
       const ops: LayoutOp[] = [{ op: "reset" }];
       if (audience === "me") {
-        change.mutate({ ...target, ops });
+        change.mutate({ ...target, ops, workspace });
       } else {
-        forEveryone.mutate({ ...target, ops });
+        forEveryone.mutate({ ...target, ops, workspace });
       }
     },
-    saveForEveryone: () => forEveryone.mutate({ ...target, promote: true }),
+    saveForEveryone: () => forEveryone.mutate({ ...target, promote: true, workspace }),
     sharing: forEveryone.isPending,
     stored,
     target,

@@ -102,6 +102,7 @@ const hasSettings = (plugin: PluginInfo) => {
  * values, so the form starts afresh once the page has the saved ones.
  */
 const PluginSettings = ({ plugin, readOnly }: { plugin: PluginInfo; readOnly: boolean }) => {
+  const workspace = useWorkspaceSlug();
   const update = useUpdatePluginSettings();
   return (
     <JsonSchemaForm
@@ -113,7 +114,7 @@ const PluginSettings = ({ plugin, readOnly }: { plugin: PluginInfo; readOnly: bo
       submitLabel="Save"
       submitting={update.isPending}
       error={update.error?.message ?? null}
-      onSubmit={(settings) => update.mutate({ pluginId: plugin.id, settings })}
+      onSubmit={(settings) => update.mutate({ pluginId: plugin.id, settings, workspace })}
     />
   );
 };
@@ -135,7 +136,9 @@ const PluginHeaderControl = ({ plugin, toggle }: { plugin: PluginInfo; toggle: P
  */
 export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
   const workspace = useWorkspaceSlug();
-  const { plugin } = useSuspenseQuery(orpc.plugins.get.queryOptions({ input: { pluginId } })).data;
+  const { plugin } = useSuspenseQuery(
+    orpc.plugins.get.queryOptions({ input: { pluginId, workspace } }),
+  ).data;
   const mayToggle = useMayCall(["plugins", "setEnabled"]);
   const mayChangeSettings = useMayCall(["plugins", "updateSettings"]);
   const maySetSecrets = useMayCall(["plugins", "setSecrets"]);

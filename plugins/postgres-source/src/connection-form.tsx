@@ -261,7 +261,7 @@ const sameEndpoint = (connection: ConnectionInput, source: DataSource) => {
  * failure under the form rather than as a toast.
  */
 export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
-  const { orpc } = useHost();
+  const { orpc, slug } = useHost();
   const [draft, setDraft] = useState<ConnectionDraft>(() =>
     source ? draftOfSource(source) : EMPTY_CONNECTION,
   );
@@ -312,7 +312,7 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
     setResult(null);
     if (source && draft.password === "") {
       if (sameConnection(draft, source)) {
-        test.mutate({ dataSource: source.id });
+        test.mutate({ dataSource: source.id, workspace: slug });
       } else {
         setProblem("Enter the password to test the changed details.");
       }
@@ -321,7 +321,7 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
     const checked = connectionOf(draft);
     setErrors(checked.errors ?? {});
     if (checked.connection) {
-      testConnection.mutate(checked.connection);
+      testConnection.mutate({ ...checked.connection, workspace: slug });
     }
   };
 
@@ -343,14 +343,14 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
         setProblem("Enter the password to save the changed connection details or access.");
         return;
       }
-      const changes = { dataSource: source.id, name, schemas };
+      const changes = { dataSource: source.id, name, schemas, workspace: slug };
       if (moved) {
         updateConnection.mutate({ ...changes, accessMode, connection });
       } else {
         update.mutate(changes);
       }
     } else {
-      create.mutate(checked.connection);
+      create.mutate({ ...checked.connection, workspace: slug });
     }
   };
 

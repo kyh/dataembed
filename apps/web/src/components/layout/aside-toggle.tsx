@@ -7,6 +7,7 @@ import { Button } from "@repo/ui/components/button";
 import { Kbd } from "@repo/ui/components/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
 import { asideOccupantOf } from "./shell-aside";
@@ -20,10 +21,11 @@ import { toggleAside, useAsideOpen } from "./shell-aside-store";
  * known it names the occupant ("Copilot · ⌘J"), and with no occupant it renders nothing.
  */
 export const AsideToggle = () => {
+  const workspace = useWorkspaceSlug();
   const open = useAsideOpen();
   const hydrated = useIsHydrated();
-  const layout = useQuery(orpc.layouts.get.queryOptions({ input: { surface: "shell" } })).data
-    ?.layout;
+  const layout = useQuery(orpc.layouts.get.queryOptions({ input: { surface: "shell", workspace } }))
+    .data?.layout;
   const occupant = hydrated && layout ? asideOccupantOf(layout) : undefined;
   if (occupant === null) {
     return null;

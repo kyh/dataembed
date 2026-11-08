@@ -21,8 +21,12 @@ const EVENT_VERBS: Record<ActivityKind, string> = {
  */
 export const ActivityPanel = () => {
   const { orpc, slug } = useHost();
-  const { activity } = useSuspenseQuery(orpc.records.activity.queryOptions({ input: {} })).data;
-  const { objects } = useSuspenseQuery(orpc.objects.list.queryOptions({ input: {} })).data;
+  const { activity } = useSuspenseQuery(
+    orpc.records.activity.queryOptions({ input: { workspace: slug } }),
+  ).data;
+  const { objects } = useSuspenseQuery(
+    orpc.objects.list.queryOptions({ input: { workspace: slug } }),
+  ).data;
   const objectsById = new Map(objects.map((object) => [object.id, object]));
   if (activity.length === 0) {
     return (

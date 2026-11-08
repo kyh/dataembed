@@ -24,7 +24,9 @@ export const FieldsPanel = ({
 }: PanelProps<"record.aside" | "record.tabs", FieldsOptions>) => {
   const { attributes, object, record, recordId, referenceLabels, save } = context;
   const host = useHost();
-  const objects = useSuspenseQuery(host.orpc.objects.list.queryOptions({ input: {} })).data;
+  const objects = useSuspenseQuery(
+    host.orpc.objects.list.queryOptions({ input: { workspace: host.slug } }),
+  ).data;
   const fieldContext = useMemo<FieldValueContext>(
     () => ({
       labelOf: (targetObjectId, id) => referenceLabelOf(referenceLabels, targetObjectId, id),

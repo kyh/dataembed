@@ -78,10 +78,10 @@ const candidateLabel = (attribute: Attribute) =>
   attribute.isHidden ? `${attribute.label} (hidden)` : attribute.label;
 
 const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: CrmObject }) => {
-  const id = useId();
-  const objects = useQuery(orpc.objects.list.queryOptions({ input: {} }));
-  const router = useRouter();
   const workspace = useWorkspaceSlug();
+  const id = useId();
+  const objects = useQuery(orpc.objects.list.queryOptions({ input: { workspace } }));
+  const router = useRouter();
   const [plural, setPlural] = useState(object.labelPlural);
   const [singular, setSingular] = useState(object.labelSingular);
   // An icon picked here; until then the form shows the stored one.
@@ -128,6 +128,7 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
       labelPlural: plural.trim(),
       labelSingular: singular.trim(),
       object: object.id,
+      workspace,
     });
   };
 
@@ -229,6 +230,7 @@ const FieldsTable = ({
   object: CrmObject;
 }) => {
   const deleteAttribute = useDeleteAttribute();
+  const workspace = useWorkspaceSlug();
   const [editing, setEditing] = useState<Attribute | null>(null);
   const ordered = attributes.toSorted((a, b) => a.position - b.position);
 
@@ -255,11 +257,11 @@ const FieldsTable = ({
       return;
     }
     ids.splice(target, 0, moved);
-    reorder.mutate({ attributes: ids, object: object.id });
+    reorder.mutate({ attributes: ids, object: object.id, workspace });
   };
   const updateAttribute = useMutation(orpc.attributes.update.mutationOptions());
   const setHidden = (attribute: Attribute, isHidden: boolean) =>
-    updateAttribute.mutate({ attribute: attribute.id, isHidden, object: object.id });
+    updateAttribute.mutate({ attribute: attribute.id, isHidden, object: object.id, workspace });
   const toggleHidden = (attribute: Attribute) => {
     if (attribute.isHidden || attribute.id !== object.labelAttributeId) {
       setHidden(attribute, !attribute.isHidden);
@@ -431,7 +433,9 @@ const FieldsTable = ({
  */
 export const ObjectSettings = ({ slug }: { slug: string }) => {
   const workspace = useWorkspaceSlug();
-  const schema = useSuspenseQuery(orpc.objects.get.queryOptions({ input: { object: slug } }));
+  const schema = useSuspenseQuery(
+    orpc.objects.get.queryOptions({ input: { object: slug, workspace } }),
+  );
   const mayDeleteFields = useMayCall(["attributes", "delete"]);
   const maySetKey = useIsWorkspaceAdmin();
   const { attributes, object } = schema.data;

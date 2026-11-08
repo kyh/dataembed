@@ -30,6 +30,7 @@ import {
   getViewColumns,
 } from "@repo/datagrid/lib/view-layout";
 import type { HostViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 
 import { RecordsGridProvider, useReferenceLabels } from "./records-context";
 import type { RecordsGridContextValue } from "./records-context";
@@ -98,6 +99,7 @@ export const TableView = ({
   query,
   Toolbar,
 }: TableViewProps) => {
+  const workspace = useWorkspaceSlug();
   const { clearSearch, grid: frameGrid, runner } = useViewFrame();
   const { run: runAction } = runner;
   const { columns, groupCellUpdates, leadingColumnIds, recordActions } = frameGrid;
@@ -159,7 +161,7 @@ export const TableView = ({
       action: {
         label: "Delete",
         onClick: async () => {
-          await list.remove.mutateAsync({ object: object.id, recordIds });
+          await list.remove.mutateAsync({ object: object.id, recordIds, workspace });
           setRowSelection({});
           onSelectionChange([]);
         },

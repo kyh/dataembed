@@ -15,7 +15,9 @@ const objectSubtitle = (object: CrmObject): string =>
 /** The workspace's objects at a glance, in the workspace's order, each opening its records. */
 export const ObjectsPanel = () => {
   const { orpc, slug } = useHost();
-  const { objects } = useSuspenseQuery(orpc.objects.list.queryOptions({ input: {} })).data;
+  const { objects } = useSuspenseQuery(
+    orpc.objects.list.queryOptions({ input: { workspace: slug } }),
+  ).data;
   return (
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
       {objects.map((object) => (

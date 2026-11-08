@@ -52,8 +52,13 @@ const StepCards = ({ steps }: { steps: readonly Step[] }) => (
 const SetupSteps = () => {
   const { orpc, slug } = useHost();
   const hydrated = useIsHydrated();
-  const { dataSourceCount } = useSuspenseQuery(orpc.workspace.get.queryOptions({ input: {} })).data;
-  const plugins = useQuery({ ...orpc.plugins.list.queryOptions({ input: {} }), retry: false });
+  const { dataSourceCount } = useSuspenseQuery(
+    orpc.workspace.get.queryOptions({ input: { workspace: slug } }),
+  ).data;
+  const plugins = useQuery({
+    ...orpc.plugins.list.queryOptions({ input: { workspace: slug } }),
+    retry: false,
+  });
   const pluginsOn = (plugins.data?.plugins ?? []).some(
     (plugin) => plugin.tier !== "core" && plugin.state !== "disabled",
   );
@@ -69,7 +74,9 @@ const SetupSteps = () => {
 
 const MemberSteps = () => {
   const { orpc, slug } = useHost();
-  const { objects } = useSuspenseQuery(orpc.objects.list.queryOptions({ input: {} })).data;
+  const { objects } = useSuspenseQuery(
+    orpc.objects.list.queryOptions({ input: { workspace: slug } }),
+  ).data;
   return <StepCards steps={memberSteps(slug, objects[0])} />;
 };
 

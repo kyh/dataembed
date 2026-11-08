@@ -5,7 +5,7 @@ import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
 import { NotFoundState } from "@/components/app/error-state";
-import { fetchOrMissing, HydrateClient, prefetchSettled } from "@/orpc/server";
+import { fetchOrMissing, HydrateClient, orpc, prefetchSettled } from "@/orpc/server";
 
 import { PluginDetail } from "../_components/plugin-detail";
 
@@ -17,11 +17,11 @@ const Gated = async ({
   params,
 }: Pick<PageProps<"/[workspace]/settings/plugins/[pluginId]">, "params">) => {
   const { pluginId, workspace } = await params;
-  const orpc = await requireMember(workspace, settingsHref(workspace, `plugins/${pluginId}`));
+  await requireMember(workspace, settingsHref(workspace, `plugins/${pluginId}`));
   // workspace.get settles first: the admin-only controls render from it (useMayCall).
   const [plugin] = await Promise.all([
-    fetchOrMissing(orpc.plugins.get.queryOptions({ input: { pluginId } })),
-    prefetchSettled(orpc.workspace.get.queryOptions({ input: {} })),
+    fetchOrMissing(orpc.plugins.get.queryOptions({ input: { pluginId, workspace } })),
+    prefetchSettled(orpc.workspace.get.queryOptions({ input: { workspace } })),
   ]);
   if (plugin.missing !== undefined) {
     return <NotFoundState message={plugin.missing} withHeader={false} workspace={workspace} />;

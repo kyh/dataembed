@@ -5,7 +5,7 @@ import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
 import { WorkspaceGeneral } from "@/components/team/workspace-general";
-import { HydrateClient, prefetchSettled } from "@/orpc/server";
+import { HydrateClient, orpc, prefetchSettled } from "@/orpc/server";
 
 export const metadata: Metadata = {
   title: "General",
@@ -13,9 +13,9 @@ export const metadata: Metadata = {
 
 const Gated = async ({ params }: Pick<PageProps<"/[workspace]/settings/workspace">, "params">) => {
   const { workspace } = await params;
-  const orpc = await requireMember(workspace, settingsHref(workspace, "workspace"));
+  await requireMember(workspace, settingsHref(workspace, "workspace"));
   // Settled before rendering: who may rename or delete renders from it.
-  await prefetchSettled(orpc.workspace.get.queryOptions({ input: {} }));
+  await prefetchSettled(orpc.workspace.get.queryOptions({ input: { workspace } }));
   return (
     <HydrateClient>
       <WorkspaceGeneral />

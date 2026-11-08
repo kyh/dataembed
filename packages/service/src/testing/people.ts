@@ -6,7 +6,6 @@
  */
 import { randomUUID } from "node:crypto";
 
-import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import { inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { member, organization, user } from "@repo/db/drizzle-schema-auth";
@@ -90,15 +89,11 @@ export const sessionOf = async (person: { headers: Headers }) => {
   return session;
 };
 
-/**
- * The app router as the person's browser calls it from a page of `workspace` (its slug, sent as
- * `WORKSPACE_HEADER`), or from a page of no workspace (an invitation's, say) without one, with
- * their session as it is at each call.
- */
-export const asPerson = (person: { headers: Headers }, workspace?: string) =>
+/** The app router as the person's browser calls it, with their session as it is at each call. */
+export const asPerson = (person: { headers: Headers }) =>
   createRouterClient(appRouter, {
     context: async () => ({
-      headers: new Headers(workspace === undefined ? {} : { [WORKSPACE_HEADER]: workspace }),
+      headers: new Headers(),
       principal: { kind: "session" as const, session: await sessionOf(person) },
     }),
   });

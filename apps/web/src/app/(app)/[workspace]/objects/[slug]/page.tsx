@@ -5,7 +5,7 @@ import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { requireMember } from "@/auth/require-member";
 import { NotFoundState } from "@/components/app/error-state";
 import { RecordsView, RecordsViewSkeleton } from "@/components/records/records-view";
-import { fetchOrMissing, HydrateClient, prefetch, prefetchSettled } from "@/orpc/server";
+import { fetchOrMissing, HydrateClient, orpc, prefetch, prefetchSettled } from "@/orpc/server";
 
 export const metadata: Metadata = {
   title: "Records",
@@ -16,13 +16,13 @@ export const metadata: Metadata = {
 // state here, on the server, rather than failing the grid's read during SSR.
 const Gated = async ({ params }: Pick<PageProps<"/[workspace]/objects/[slug]">, "params">) => {
   const { slug, workspace } = await params;
-  const orpc = await requireMember(workspace, objectHref(workspace, slug));
-  prefetch(orpc.objects.list.queryOptions({ input: {} }));
+  await requireMember(workspace, objectHref(workspace, slug));
+  prefetch(orpc.objects.list.queryOptions({ input: { workspace } }));
   // workspace.get settles first: the admin-only column menu items render from it
   // (useMayCall).
   const [schema] = await Promise.all([
-    fetchOrMissing(orpc.objects.get.queryOptions({ input: { object: slug } })),
-    prefetchSettled(orpc.workspace.get.queryOptions({ input: {} })),
+    fetchOrMissing(orpc.objects.get.queryOptions({ input: { object: slug, workspace } })),
+    prefetchSettled(orpc.workspace.get.queryOptions({ input: { workspace } })),
   ]);
   if (schema.missing !== undefined) {
     return <NotFoundState message={schema.missing} withHeader workspace={workspace} />;

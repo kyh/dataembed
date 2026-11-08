@@ -3,7 +3,6 @@ import "server-only";
 import { cache } from "react";
 import { headers } from "next/headers";
 import { appRouter, createORPCContext } from "@repo/service";
-import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import { missingMessage } from "@/components/app/route-error-kind";
 import { getSession } from "@/lib/auth-server";
 import { ORPCError } from "@orpc/client";
@@ -17,37 +16,27 @@ import { createQueryClient } from "./query-client";
 
 /**
  * Wraps `createORPCContext` and provides the required context when a React Server Component
- * calls a procedure: as the viewer, in `workspace` (the page's URL names it) or in none. The
- * workspace comes from the URL alone, never from a header the request itself sent.
+ * calls a procedure: as the viewer, once per request.
  */
-const createContext = cache(async (workspace: string | null) => {
-  const requestHeaders = new Headers(await headers());
-  requestHeaders.delete(WORKSPACE_HEADER);
-  if (workspace !== null) {
-    requestHeaders.set(WORKSPACE_HEADER, workspace);
-  }
-  return createORPCContext({
-    headers: requestHeaders,
+const createContext = cache(async () =>
+  createORPCContext({
+    headers: new Headers(await headers()),
     // Pages call getSession() to gate the route before they prefetch. Reuse that cached result —
     // resolving it again here would be a second session lookup per render.
     session: await getSession(),
-  });
-});
+  }),
+);
 
 const getQueryClient = cache(() => createQueryClient("server"));
 
-// Calls procedures in-process, with no HTTP round trip — so SSR never asks the server to fetch
-// from itself.
-const utilsIn = (workspace: string | null) =>
-  createTanstackQueryUtils(
-    createRouterClient(appRouter, { context: () => createContext(workspace) }),
-  );
-
-/** Procedures outside any workspace: the person's workspaces, an invitation sent to them. */
-export const orpc = utilsIn(null);
-
-/** Procedures in the workspace a page's URL names (its `[workspace]` segment). */
-export const orpcIn = cache((workspace: string) => utilsIn(workspace));
+/**
+ * Calls procedures in-process, with no HTTP round trip — so SSR never asks the server to fetch
+ * from itself. A page passes its URL's workspace (`[workspace]`) as each call's `workspace`, the
+ * same input its client components read with, so the browser finds the prefetched queries.
+ */
+export const orpc = createTanstackQueryUtils(
+  createRouterClient(appRouter, { context: createContext }),
+);
 
 /**
  * Hands the client components below this request's prefetched queries. `queries` limits it to

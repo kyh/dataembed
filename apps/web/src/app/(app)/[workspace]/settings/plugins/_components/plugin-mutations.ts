@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { PluginInfo, PluginState } from "@repo/contract/plugin/plugin-schema";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
 /*
@@ -59,12 +60,13 @@ const requestedState = (plugin: PluginInfo, enabled: boolean): PluginState => {
 
 /** Turns `plugin` on or off; `enabled` already shows the requested state while the change saves. */
 export const usePluginToggle = (plugin: PluginInfo): PluginToggle => {
+  const workspace = useWorkspaceSlug();
   const mutation = useSetPluginEnabled();
   const requested = mutation.isPending ? mutation.variables?.enabled : undefined;
   return {
     enabled: requested ?? plugin.state !== "disabled",
     pending: mutation.isPending,
-    setEnabled: (enabled) => mutation.mutate({ enabled, pluginId: plugin.id }),
+    setEnabled: (enabled) => mutation.mutate({ enabled, pluginId: plugin.id, workspace }),
     state: requested === undefined ? plugin.state : requestedState(plugin, requested),
   };
 };

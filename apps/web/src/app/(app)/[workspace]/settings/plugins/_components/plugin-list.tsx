@@ -115,7 +115,8 @@ const SwitchedPluginCard = ({ plugin }: { plugin: PluginInfo }) => {
  * then what the app is made of ("Built-in", always on), each linking to its page.
  */
 export const PluginList = () => {
-  const { data } = useSuspenseQuery(orpc.plugins.list.queryOptions({ input: {} }));
+  const workspace = useWorkspaceSlug();
+  const { data } = useSuspenseQuery(orpc.plugins.list.queryOptions({ input: { workspace } }));
   const mayToggle = useMayCall(["plugins", "setEnabled"]);
   const switched = data.plugins.filter((plugin) => plugin.tier !== "core");
   const builtIn = data.plugins.filter((plugin) => plugin.tier === "core");

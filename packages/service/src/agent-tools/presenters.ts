@@ -12,7 +12,8 @@
  * entries).
  */
 import type { ProcedurePath } from "@repo/contract/agent-catalog";
-import { inputSchemaOf, procedureAt } from "@repo/contract/agent-catalog";
+import { ownInputOf, procedureAt } from "@repo/contract/agent-catalog";
+import type { WorkspaceInput } from "@repo/contract/base";
 import {
   attributeRefFieldsOfJsonSchema,
   presentAttributeRefs,
@@ -107,6 +108,9 @@ export interface Presenter {
   present: (args: z.output<z.ZodObject>, call: PresenterCall) => Promise<Presented>;
 }
 
+/** The input of a tool that takes nothing but its workspace. */
+const NO_INPUT = z.object({});
+
 /** A multi-record write lists at most this many records. */
 const MAX_WRITE_ENTRIES = 100;
 
@@ -117,19 +121,29 @@ const MAX_WRITE_ENTRIES = 100;
 const agentLimit = (pageDefault: number, max: number) =>
   z.number().int().min(1).max(max).default(pageDefault).describe(`Page size (at most ${max})`);
 
+/** A tool's input once checked: what the agent sent, in the workspace its credential acts in. */
+type CheckedInput<TInput extends z.ZodObject> = z.output<TInput> & WorkspaceInput;
+
 /**
  * A presenter that checks the agent's input against `input`, the one check before the router's,
- * and has `answer` call the procedure with what that made of it and present the result.
+ * and has `answer` call the procedure with what that made of it and present the result. The
+ * workspace is the credential's (`view.workspace`), never the agent's to name.
  */
 const checked = <TInput extends z.ZodObject>(
   input: TInput,
-  answer: (input: z.output<TInput>, call: PresenterCall) => Promise<PresentedJson>,
+  answer: (input: CheckedInput<TInput>, call: PresenterCall) => Promise<PresentedJson>,
 ): Presenter => ({
   input,
   present: async (args, presenterCall) => {
     const parsed = input.safeParse(args);
     return parsed.success
-      ? { ok: true, ...(await answer(parsed.data, presenterCall)) }
+      ? {
+          ok: true,
+          ...(await answer(
+            { ...parsed.data, workspace: presenterCall.view.workspace },
+            presenterCall,
+          )),
+        }
       : { issues: parsed.error.issues, ok: false };
   },
 });
@@ -137,7 +151,7 @@ const checked = <TInput extends z.ZodObject>(
 /** A presenter that turns the procedure's answer into the JSON `present` makes of it. */
 const presenter = <TInput extends z.ZodObject>(
   input: TInput,
-  present: (input: z.output<TInput>, call: PresenterCall) => Promise<JsonValue>,
+  present: (input: CheckedInput<TInput>, call: PresenterCall) => Promise<JsonValue>,
 ): Presenter =>
   checked(input, async (parsed, presenterCall) => {
     const value = await present(parsed, presenterCall);
@@ -163,7 +177,7 @@ const passThrough = (path: ProcedurePath): Presenter => {
   if (!(procedure instanceof Procedure)) {
     throw new TypeError(`No procedure at ${path.join(".")}.`);
   }
-  return checked(inputSchemaOf(procedureAt(path)), async (input, { context }) =>
+  return checked(ownInputOf(procedureAt(path)), async (input, { context }) =>
     jsonOf(await call(procedure, input, { context })),
   );
 };
@@ -413,7 +427,7 @@ const presentAnsweredView = async (
 };
 
 const presentRecordList = async (
-  input: ListRecordsInput,
+  input: ListRecordsInput & WorkspaceInput,
   { context, view }: PresenterCall,
 ): Promise<JsonValue> => {
   const { index, result: page } = await answerWithIndex(
@@ -438,7 +452,7 @@ const presentRecordList = async (
 };
 
 const presentRecord = async (
-  input: z.output<typeof getRecordInput>,
+  input: CheckedInput<typeof getRecordInput>,
   { context, view }: PresenterCall,
 ): Promise<JsonValue> => {
   const {
@@ -459,7 +473,7 @@ const presentRecord = async (
 };
 
 const presentRelated = async (
-  input: z.output<typeof recordRefInput>,
+  input: CheckedInput<typeof recordRefInput>,
   { context, view }: PresenterCall,
 ): Promise<JsonValue> => {
   const { related } = await call(appRouter.records.related, input, { context });
@@ -478,7 +492,7 @@ const presentRelated = async (
 };
 
 const presentEvents = async (
-  input: z.output<typeof recordEventsInput>,
+  input: CheckedInput<typeof recordEventsInput>,
   { context, view }: PresenterCall,
 ): Promise<JsonValue> => {
   const {
@@ -543,7 +557,7 @@ const presentWrite = async (
 };
 
 const presentCreated = async (
-  input: z.output<typeof createRecordsInput>,
+  input: CheckedInput<typeof createRecordsInput>,
   presenterCall: PresenterCall,
 ): Promise<JsonValue> =>
   await presentWrite(input.object, presenterCall, (context) =>
@@ -551,7 +565,7 @@ const presentCreated = async (
   );
 
 const presentUpdated = async (
-  input: z.output<typeof updateRecordInput>,
+  input: CheckedInput<typeof updateRecordInput>,
   presenterCall: PresenterCall,
 ): Promise<JsonValue> =>
   await presentWrite(input.object, presenterCall, async (context) => {
@@ -560,7 +574,7 @@ const presentUpdated = async (
   });
 
 const presentUpdatedMany = async (
-  input: z.output<typeof updateRecordsInput>,
+  input: CheckedInput<typeof updateRecordsInput>,
   presenterCall: PresenterCall,
 ): Promise<JsonValue> =>
   await presentWrite(input.object, presenterCall, (context) =>
@@ -653,10 +667,10 @@ const presenters = {
     async (input, { context, view }) =>
       await presentObject(await call(appRouter.objects.get, input, { context }), view),
   ),
-  "objects.list": presenter(z.object({}), async (_input, { context }) => {
+  "objects.list": presenter(NO_INPUT, async (input, { context }) => {
     const [{ objects }, { dataSources }] = await Promise.all([
-      call(appRouter.objects.list, {}, { context }),
-      call(appRouter.dataSources.list, {}, { context }),
+      call(appRouter.objects.list, input, { context }),
+      call(appRouter.dataSources.list, input, { context }),
     ]);
     const sourceNames = new Map(dataSources.map((source) => [source.id, source.name]));
     return {
@@ -701,8 +715,8 @@ const presenters = {
   "views.update": presenter(updateViewInput, (input, { context, view }) =>
     presentAnsweredView(call(appRouter.views.update, input, { context }), view, input.object),
   ),
-  "workspace.invitations": presenter(z.object({}), async (_input, { context, view }) => {
-    const { invitations } = await call(appRouter.workspace.invitations, {}, { context });
+  "workspace.invitations": presenter(NO_INPUT, async (input, { context, view }) => {
+    const { invitations } = await call(appRouter.workspace.invitations, input, { context });
     return {
       invitations: invitations.map((invitation) => ({
         ...invitation,

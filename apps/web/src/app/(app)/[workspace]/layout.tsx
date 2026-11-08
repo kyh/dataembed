@@ -11,7 +11,7 @@ import { WorkspaceProvider } from "@/components/app/workspace-provider";
 import { ShellAside } from "@/components/layout/shell-aside";
 import { getSession } from "@/lib/auth-server";
 import { noIndex } from "@/lib/page-metadata";
-import { HydrateClient, prefetchSettled } from "@/orpc/server";
+import { HydrateClient, orpc, prefetchSettled } from "@/orpc/server";
 import { PluginHostProvider } from "@/plugins/plugin-host-provider";
 
 /** Per-viewer pages: never in a search index. */
@@ -34,10 +34,10 @@ const WorkspaceFrame = async ({ children, params }: LayoutProps<"/[workspace]">)
   if (!session?.user) {
     return <WorkspaceProvider slug={workspace}>{children}</WorkspaceProvider>;
   }
-  const orpc = await requireMember(workspace, workspacePath(workspace));
-  const summary = orpc.workspace.get.queryOptions({ input: {} });
-  const objects = orpc.objects.list.queryOptions({ input: {} });
-  const shell = orpc.layouts.get.queryOptions({ input: { surface: "shell" } });
+  await requireMember(workspace, workspacePath(workspace));
+  const summary = orpc.workspace.get.queryOptions({ input: { workspace } });
+  const objects = orpc.objects.list.queryOptions({ input: { workspace } });
+  const shell = orpc.layouts.get.queryOptions({ input: { surface: "shell", workspace } });
   await Promise.all([prefetchSettled(summary), prefetchSettled(objects), prefetchSettled(shell)]);
   const snapshot = [summary.queryKey, objects.queryKey, shell.queryKey];
   return (

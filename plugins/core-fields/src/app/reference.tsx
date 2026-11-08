@@ -82,12 +82,12 @@ const RecordPicker = ({
   /** The object whose records are offered. */
   target: CrmObject;
 }) => {
-  const { orpc } = useHost();
+  const { orpc, slug } = useHost();
   const [query, setQuery] = useState("");
   const debounced = useDebouncedValue(query, 200);
   const results = useQuery({
     ...orpc.records.search.queryOptions({
-      input: { limit: 20, object: target.id, query: debounced },
+      input: { limit: 20, object: target.id, query: debounced, workspace: slug },
     }),
     placeholderData: keepPreviousData,
   });

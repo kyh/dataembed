@@ -90,8 +90,8 @@ export const ReferenceTargetConfig = ({
   value,
 }: FieldConfigFormProps) => {
   const id = useId();
-  const { orpc } = useHost();
-  const objects = useQuery(orpc.objects.list.queryOptions({ input: {} }));
+  const { orpc, slug } = useHost();
+  const objects = useQuery(orpc.objects.list.queryOptions({ input: { workspace: slug } }));
   const targets = objects.data?.objects ?? [];
   const targetId = value.reference?.targetObject ?? null;
   const current = targets.find(

@@ -1,9 +1,9 @@
-import { oc, type } from "@orpc/contract";
+import { type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
-import { z } from "zod";
 
 import type { AgentAccess } from "../access";
 import { access } from "../access";
+import { workspaceBase } from "../base";
 import type { RecordRow } from "../crm/value-schema";
 import type {
   ActivityEntry,
@@ -41,7 +41,7 @@ const changes: AgentAccess = {
 };
 
 export const recordContract = {
-  activity: oc
+  activity: workspaceBase
     .meta(
       openapi({
         description:
@@ -50,10 +50,9 @@ export const recordContract = {
       }),
       access(reads),
     )
-    .input(z.object({}))
     .output(type<{ activity: ActivityEntry[] }>()),
 
-  comment: oc
+  comment: workspaceBase
     .meta(
       openapi({
         description: "Adds a note to a record's timeline, as the person this credential acts for.",
@@ -69,7 +68,7 @@ export const recordContract = {
     .input(commentInput)
     .output(type<{ event: RecordEvent }>()),
 
-  create: oc
+  create: workspaceBase
     .meta(
       openapi({
         description: `Creates 1–${MAX_CREATE_RECORDS} records of one object, all or none. Values are keyed by attribute slug (or id, or label); a select takes an option value, a reference the target record's id (records_search finds it), null leaves a value empty. Check workspace_describe for required attributes, and look for an existing record before creating a likely duplicate. When the connection broke while saving, the error says so: read the records before trying again.`,
@@ -80,7 +79,7 @@ export const recordContract = {
     .input(createRecordsInput)
     .output(type<{ records: RecordRow[] }>()),
 
-  delete: oc
+  delete: workspaceBase
     .meta(
       openapi({
         description: `Deletes 1–${MAX_RECORDS_PER_WRITE} records of one object, all or none: from its table, a connected database's included. It can't be undone: confirm with the user first.`,
@@ -99,7 +98,7 @@ export const recordContract = {
     .input(deleteRecordsInput)
     .output(type<{ deleted: number }>()),
 
-  events: oc
+  events: workspaceBase
     .meta(
       openapi({
         description:
@@ -111,7 +110,7 @@ export const recordContract = {
     .input(recordEventsInput)
     .output(type<{ events: RecordEvent[] }>()),
 
-  get: oc
+  get: workspaceBase
     .meta(
       openapi({
         description:
@@ -123,7 +122,7 @@ export const recordContract = {
     .input(getRecordInput)
     .output(type<{ record: RecordRow; referenceLabels: ReferenceLabels }>()),
 
-  list: oc
+  list: workspaceBase
     .meta(
       openapi({
         description:
@@ -135,7 +134,7 @@ export const recordContract = {
     .input(listRecordsInput)
     .output(type<RecordPage>()),
 
-  related: oc
+  related: workspaceBase
     .meta(
       openapi({
         description:
@@ -147,7 +146,7 @@ export const recordContract = {
     .input(recordRefInput)
     .output(type<{ related: RelatedRecords[] }>()),
 
-  search: oc
+  search: workspaceBase
     .meta(
       openapi({
         description:
@@ -159,7 +158,7 @@ export const recordContract = {
     .input(searchRecordsInput)
     .output(type<{ results: RecordSearchResult[] }>()),
 
-  update: oc
+  update: workspaceBase
     .meta(
       openapi({
         description:
@@ -171,7 +170,7 @@ export const recordContract = {
     .input(updateRecordInput)
     .output(type<{ record: RecordRow }>()),
 
-  updateMany: oc
+  updateMany: workspaceBase
     .meta(
       openapi({
         description: `Applies 1–${MAX_RECORDS_PER_WRITE} record updates of one object in one call, all or none (bulk edits, fixes across records): each changes the values it gives and keeps the rest. As with records_update, never write back a shortened value.`,
