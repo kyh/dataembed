@@ -1,27 +1,34 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, PlusIcon } from "lucide-react";
 import { ORPCError } from "@orpc/client";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
 
+import { CreateTableDialog } from "@/components/schema/create-table-dialog";
 import { SettingsSection } from "@/components/settings/settings-nav";
+import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import { listChangedData } from "@repo/contract/error-data";
 import { formatCount } from "@repo/contract/text";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { useMayCall } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/client";
 
 import { ObjectFlags } from "./object-flags";
 
+const allowsSchemaChanges = (source: DataSource) => source.accessMode === "schema_write";
+
 /**
  * The workspace's objects in their order (the sidebar and home follow it), with the table each
  * reads, how many fields they have, and whether an admin hid them or their table is gone; Move up
- * / Move down change the order. The page prefetches the objects and data sources; its Suspense
- * fallback is the skeleton.
+ * / Move down change the order. New table creates one in a source that allows schema changes, for
+ * owners and admins. The page prefetches the objects and data sources; its Suspense fallback is
+ * the skeleton.
  */
 export const ObjectList = () => {
   const workspace = useWorkspaceSlug();
@@ -29,6 +36,8 @@ export const ObjectList = () => {
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
   const list = objects.data.objects;
   const sourceNames = new Map(sources.data.dataSources.map((source) => [source.id, source.name]));
+  const mayCreateTable = useMayCall(["schema", "change"]);
+  const [creatingTable, setCreatingTable] = useState(false);
 
   const reorder = useMutation(
     orpc.objects.reorder.mutationOptions({
@@ -60,6 +69,14 @@ export const ObjectList = () => {
     <SettingsSection
       title="Objects"
       description="Every table of your connected databases, in the order the sidebar and home show them. A sync of a data source adds the tables made since."
+      actions={
+        mayCreateTable && sources.data.dataSources.some(allowsSchemaChanges) ? (
+          <Button size="sm" onClick={() => setCreatingTable(true)}>
+            <PlusIcon />
+            New table
+          </Button>
+        ) : null
+      }
     >
       {list.length > 0 ? (
         <div className="relative min-w-0 overflow-x-auto rounded-lg border">
@@ -134,6 +151,7 @@ export const ObjectList = () => {
           </table>
         </div>
       ) : null}
+      <CreateTableDialog open={creatingTable} onOpenChange={setCreatingTable} />
     </SettingsSection>
   );
 };

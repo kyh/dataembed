@@ -41,6 +41,7 @@ import { RecordsEmptyState } from "./records-empty-state";
 import { useExportRecords } from "./use-export-records";
 import { useRecordList } from "./use-record-list";
 import { useViewFrame } from "./view-frame";
+import { YoursPart } from "./view-toolbar";
 
 const MAX_PASTE_ROWS = 50;
 
@@ -66,10 +67,11 @@ const withLayout = <K extends keyof GridColumnLayout>(
 
 /**
  * The table view: the object's records as an editable grid, with its header (count, "Add"), the
- * toolbar's row height, columns and row count, and the selection's action bar. Every layout and
- * sort change goes to the view (`onConfigChange`). It is the host's own view type and every
- * other type's `Original`, which shows `notice` above it ("this board shows as a table"). Its
- * columns, column menus and record actions come from the page (`useViewFrame().grid`).
+ * toolbar's row height (marked "Yours" while the viewer's own), columns and row count, and the
+ * selection's action bar. Every layout and sort change goes to the view (`onConfigChange`). It is
+ * the host's own view type and every other type's `Original`, which shows `notice` above it ("this
+ * board shows as a table"). Its columns, column menus and record actions come from the page
+ * (`useViewFrame().grid`).
  */
 export const TableView = ({
   attributes: allAttributes,
@@ -236,6 +238,7 @@ export const TableView = ({
       />
       <Toolbar>
         <DataGridRowHeightMenu table={grid.table} />
+        <YoursPart part="row height" path="rowHeight" />
         <DataGridViewMenu table={grid.table} />
         <DataGridRowCount
           table={grid.table}
