@@ -1,8 +1,8 @@
 /**
- * Per-person limits on the procedures that send email, create workspaces, mint credentials or
- * open a connection to a host the input names, and a per-credential limit on the requests an API
- * key or a connected app makes to `/api/mcp` and `/api/v1`. Counted in Postgres, in the table
- * better-auth keeps its own counters in (`rate_limit`, keyed `<ip>|<path>` there and
+ * Per-person limits on the procedures that send email, create workspaces, mint credentials, build
+ * a sample or open a connection to a host the input names, and a per-credential limit on the
+ * requests an API key or a connected app makes to `/api/mcp` and `/api/v1`. Counted in Postgres,
+ * in the table better-auth keeps its own counters in (`rate_limit`, keyed `<ip>|<path>` there and
  * `person:<id>|<limit>` or `credential:<id>|<limit>` here), so every server instance shares them
  * and a deploy doesn't reset them. Each limit is a fixed window from the first call it counts
  * (`last_request` holds when the window started); calls past the limit are refused with
@@ -61,6 +61,16 @@ export const RATE_LIMITS = {
     max: 20,
     message: "Too many invitations sent in the last minute. Wait a minute and try again.",
     windowMs: MINUTE_MS,
+  },
+  /**
+   * `dataSources.createSample`: each can rebuild a schema on the sample server every workspace
+   * shares.
+   */
+  sample: {
+    id: "data-sources.sample",
+    max: 10,
+    message: "Too many sample databases made in the last hour. Try again later.",
+    windowMs: HOUR_MS,
   },
   /** `workspace.create`. */
   workspaceCreate: {

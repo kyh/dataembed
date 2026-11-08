@@ -94,7 +94,10 @@ export const getDataSource = async (workspace: WorkspaceContext, ref: string) =>
   return { dataSource: await dto(row, workspace) };
 };
 
-/** A source people connected (by id or name); BAD_REQUEST for the sample, which dataembed manages. */
+/**
+ * A source people connected (by id or name); BAD_REQUEST for the sample, which dataembed
+ * manages.
+ */
 const requireConnected = async (workspace: WorkspaceContext, ref: string) => {
   const row = await requireDataSourceRef(db, workspace.organizationId, ref);
   if (row.sampleResetAt !== null) {
@@ -362,13 +365,15 @@ export const updateConnection = async (
 
 /**
  * Lets go of a deleted source: its pool, and for the sample its schema and role, dropped after
- * the response (a drop that fails leaves them for the next build, which replaces them).
+ * the response unless a sample was built since (a drop that fails leaves them for the next build,
+ * which replaces them).
  */
 export const releaseSource = (row: DataSourceRow) => {
   evictSource(row);
-  if (row.sampleResetAt !== null) {
+  const builtBy = row.sampleResetAt;
+  if (builtBy !== null) {
     scheduleBackground(
-      () => dropSample(row.organizationId),
+      () => dropSample(row.organizationId, builtBy),
       `drop the sample of workspace ${row.organizationId}`,
     );
   }

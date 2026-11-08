@@ -26,7 +26,10 @@ export const dataSourcesRouter = {
     await takeConnectionAttempt(context.workspace);
     return await createDataSource(context.workspace, input);
   }),
-  createSample: dataSources.createSample.handler(({ context }) => createSample(context.workspace)),
+  createSample: dataSources.createSample.handler(async ({ context }) => {
+    await takeRateLimit(RATE_LIMITS.sample, actingPersonId(context.workspace));
+    return await createSample(context.workspace);
+  }),
   delete: dataSources.delete.handler(({ context, input }) =>
     deleteDataSource(context.workspace, input.dataSource),
   ),

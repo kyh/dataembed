@@ -82,17 +82,24 @@ END $$`,
   ];
 };
 
-/** Drops a sample's schema with everything in it, then its role (what it owns or was granted first). */
-export const dropSampleStatements = (sampleName: string) => {
+/**
+ * Drops a sample's schema with everything in it, then its role (what it owns or was granted
+ * first), unless its schema says it was built after `builtBy`: a drop that runs late (after the
+ * response) must not take a sample built since for the same workspace.
+ */
+export const dropSampleStatements = (sampleName: string, builtBy: Date) => {
   const name = checkedName(sampleName);
   const role = quoteIdent(name);
+  const builtAt = `substring(obj_description(oid, 'pg_namespace') FROM ${quoteLiteral(`^${SAMPLE_COMMENT_PREFIX} ([0-9]+)$`)})::int8`;
   return [
     ...lockStatements(name),
-    `DROP SCHEMA IF EXISTS ${role} CASCADE`,
     `DO $$ BEGIN
-  IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = ${quoteLiteral(name)}) THEN
-    DROP OWNED BY ${role};
-    DROP ROLE ${role};
+  IF COALESCE((SELECT ${builtAt} FROM pg_catalog.pg_namespace WHERE nspname = ${quoteLiteral(name)}), 0) <= ${String(builtBy.getTime())} THEN
+    DROP SCHEMA IF EXISTS ${role} CASCADE;
+    IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = ${quoteLiteral(name)}) THEN
+      DROP OWNED BY ${role};
+      DROP ROLE ${role};
+    END IF;
   END IF;
 END $$`,
   ];

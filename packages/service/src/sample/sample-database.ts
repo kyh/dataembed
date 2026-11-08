@@ -73,6 +73,13 @@ let admin: postgres.Sql | null = null;
 /** The admin connection (two at most: builds are rare and short). */
 const adminOf = (server: SampleServer) => {
   if (admin === null) {
+    if (server.sslMode === "disable" && process.env.NODE_ENV === "production") {
+      // Allowed (a local or CI server needs it), but a hosted one would then see the admin's and
+      // every sample role's password in plaintext.
+      console.warn(
+        "[sample] The sample server is reached without TLS: set SAMPLE_DATABASE_CA, or sslmode in SAMPLE_DATABASE_URL, unless it is local.",
+      );
+    }
     const servername = isIP(server.host) === 0 ? server.host : null;
     admin = postgres({
       connect_timeout: 10,
@@ -147,10 +154,13 @@ export const buildSample = async (organizationId: string, sql: string) => {
   return { connection, password, schema: name };
 };
 
-/** Drops a workspace's sample (its schema, then its role); nothing to do without a server. */
-export const dropSample = async (organizationId: string) => {
+/**
+ * Drops a workspace's sample (its schema, then its role) if it was built by `builtBy`; nothing to
+ * do without a server.
+ */
+export const dropSample = async (organizationId: string, builtBy = new Date()) => {
   const server = configuredServer();
   if (server !== null) {
-    await runAll(server, dropSampleStatements(sampleName(organizationId)));
+    await runAll(server, dropSampleStatements(sampleName(organizationId), builtBy));
   }
 };

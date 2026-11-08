@@ -16,6 +16,7 @@ import {
 } from "../crm/data-sources";
 import { getObject, listObjects } from "../crm/objects";
 import { listRecords } from "../crm/records";
+import { deleteWorkspace } from "../crm/team";
 import { env } from "../env";
 import { sampleSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
@@ -62,7 +63,7 @@ describe("a sample's statements", () => {
       () => buildSampleStatements({ ...build, password: "x' OR '1", sql: "" }),
       /base64url/u,
     );
-    assert.throws(() => dropSampleStatements("public"), /not a sample name/u);
+    assert.throws(() => dropSampleStatements("public", new Date()), /not a sample name/u);
   });
 
   test("wait for the sample's lock, then run its SQL as its role on its schema", () => {
@@ -76,6 +77,13 @@ describe("a sample's statements", () => {
     ]);
   });
 });
+
+/** Whether a sample's schema and role are both gone from the sample server. */
+const dropped = async (admin: postgres.Sql, name: string) => {
+  const [left] = await admin`SELECT to_regnamespace(${name})::text AS schema,
+    (SELECT count(*)::int FROM pg_roles WHERE rolname = ${name}) AS roles`;
+  return left?.schema === null && left.roles === 0;
+};
 
 describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
   const server = sampleServerOf(env.SAMPLE_DATABASE_URL ?? "postgresql://unset", null);
@@ -196,15 +204,45 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
         refused,
       );
       await deleteDataSource(owner.workspace, dataSource.id);
-      await until(async () => {
-        const [left] = await admin`SELECT to_regnamespace(${name})::text AS schema,
-          (SELECT count(*)::int FROM pg_roles WHERE rolname = ${name}) AS roles`;
-        return left?.schema === null && left.roles === 0;
-      }, "the sample's schema and role are dropped");
+      await until(() => dropped(admin, name), "the sample's schema and role are dropped");
     } finally {
       await admin.end({ timeout: 1 });
       await dropSample(owner.organizationId);
       await owner.remove();
+    }
+  });
+
+  test("deleting the workspace drops its sample's schema and role", async () => {
+    const owner = await createTestWorkspace("Sampled");
+    const admin = loginAs(server.admin.username, server.admin.password);
+    try {
+      await createSample(owner.workspace);
+      await deleteWorkspace(owner.workspace, "Sampled's workspace");
+      await until(
+        () => dropped(admin, sampleName(owner.organizationId)),
+        "the sample's schema and role are dropped",
+      );
+    } finally {
+      await admin.end({ timeout: 1 });
+      await dropSample(owner.organizationId);
+      await owner.remove();
+    }
+  });
+
+  test("a drop for a deleted sample leaves the one built since", async () => {
+    const organizationId = randomUUID();
+    const name = sampleName(organizationId);
+    const admin = loginAs(server.admin.username, server.admin.password);
+    try {
+      const deletedAt = new Date(Date.now() - 1000);
+      await buildSample(organizationId, "CREATE TABLE notes (id int PRIMARY KEY)");
+      await dropSample(organizationId, deletedAt);
+      assert.equal(await dropped(admin, name), false);
+      await dropSample(organizationId);
+      assert.equal(await dropped(admin, name), true);
+    } finally {
+      await admin.end({ timeout: 1 });
+      await dropSample(organizationId);
     }
   });
 });
