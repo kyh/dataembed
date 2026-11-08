@@ -107,6 +107,9 @@ its page still shows) and never call `invalidateQueries`; only a refresh that no
 made where it happens. Keys are always the partial-match `.key()` (a family, or one entity's
 reads: `.key({ input: { dataSource } })`), never `queryKey({ input })` and never everything. Every
 write is a mutation (`orpc.<ns>.<proc>.mutationOptions()`): a raw `.call()` would bypass the cache.
+A workspace plugin's spec or frame names procedures as data: the app calls them only through
+`procedureUtilsAt` (`@/orpc/client`, the same keys as `orpc`), always with the host's workspace,
+and only those the access meta admits (`bindingProblem`, `actionProblem`, `frameCallAllowed`).
 
 ## Commands
 
