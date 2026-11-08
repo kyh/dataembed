@@ -120,6 +120,10 @@ A workspace plugin's spec or frame names procedures as data: the app calls them 
 and only those the access meta admits (`bindingProblem`, `actionProblem`, `frameCallAllowed`).
 The spec catalog (`uiNodeSchema` in `@repo/contract/plugin/ui-spec`) only grows: never rename,
 remove or tighten a node or prop, since stored specs carry no version and must keep parsing.
+A workspace plugin (`ws-` id) is a layer of target `plugin` whose one path is its manifest
+(`plugins/workspace-plugins.ts`), Just me until an admin saves it for everyone; it only adds
+sections, and its panels never call admin, open-world or plugin-changing procedures
+(`frameCallProblem`).
 
 ### Tables and drift
 

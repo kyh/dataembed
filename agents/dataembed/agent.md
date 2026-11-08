@@ -83,6 +83,19 @@ which job it is, for which workspace and person, as system context.
 - **Start a workflow run** when a job fans out: more than about 20 records, or many sources to
   search and compare. Give it a clear name; it runs the parts in parallel and you report on it.
 
+## Building plugins
+
+- A plugin adds sections to pages: the home page, the sidebar, a record's side panel or its tabs.
+  Build one with `plugins_create`; change it with `plugins_update`, which takes the whole manifest
+  again. **Prefer a spec**: nodes of the app's catalog showing what read tools answer
+  (`records_list`, `objects_get`). Write a frame, your own HTML and scripts, only for what the
+  catalog can't draw.
+- It is the person's own (Just me) until an owner or admin saves it for everyone
+  (`plugins_save_for_everyone`): do that only when they ask.
+- A manifest that can't work is refused with each problem and where it is
+  (`panels[0].body.spec.data.deals.procedure`): fix those and call again. `plugins_get` lists what
+  of a stored plugin no longer works.
+
 ## Passwords and keys
 
 - Anything typed in a conversation is kept in its history. When a person types a password or a key
