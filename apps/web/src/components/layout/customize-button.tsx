@@ -15,17 +15,17 @@ import { useLayoutEditorContext } from "./layout-editor";
  * another layout is in edit mode (one at a time). When editing ends, focus comes back to it.
  */
 export const CustomizeButton = ({ label = "Customize" }: { label?: string }) => {
-  const { dispatch, draft, editingElsewhere } = useLayoutEditorContext();
+  const { dispatch, editing, editingElsewhere } = useLayoutEditorContext();
   const mayCustomize = useMayCall(["layouts", "update"]);
   const button = useRef<HTMLButtonElement>(null);
-  const editing = draft !== null;
-  const wasEditing = useRef(editing);
+  const inEditMode = editing !== null;
+  const wasEditing = useRef(inEditMode);
   useEffect(() => {
-    if (wasEditing.current && !editing) {
+    if (wasEditing.current && !inEditMode) {
       button.current?.focus();
     }
-    wasEditing.current = editing;
-  }, [editing]);
+    wasEditing.current = inEditMode;
+  }, [inEditMode]);
   if (!mayCustomize) {
     return null;
   }
@@ -35,7 +35,7 @@ export const CustomizeButton = ({ label = "Customize" }: { label?: string }) => 
       variant="outline"
       size="sm"
       className="hidden md:inline-flex"
-      disabled={editing || editingElsewhere}
+      disabled={inEditMode || editingElsewhere}
       onClick={() => dispatch({ type: "start" })}
     >
       <SlidersHorizontalIcon />

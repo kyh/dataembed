@@ -47,11 +47,17 @@ export interface ViewTypeProps<O extends z.ZodObject = z.ZodObject> {
   Header: ComponentType<ViewHeaderProps>;
   object: CrmObject;
   objects: ReadonlyMap<string, CrmObject>;
-  /** Changes the parts every type shares (columns, filter, sorts, row height). */
+  /**
+   * Changes the parts every type shares (columns, filter, sorts, row height). It shows at once and
+   * saves to the viewer's own layer of the view (Just me) after a short pause, best effort.
+   */
   onConfigChange: (change: (previous: ViewSharedConfig) => ViewSharedConfig) => void;
   /** Opens the field editor on a field. */
   onEditField: (attribute: Attribute) => void;
-  /** Replaces this type's options (merged into the stored ones by the save). */
+  /**
+   * Replaces this type's options (merged into the stored ones by the save), saved like
+   * `onConfigChange` to the viewer's own layer of the view.
+   */
   onOptionsChange: (options: z.input<O>) => void;
   onSelectionChange: (recordIds: readonly string[]) => void;
   /** This type's options parsed; null when the stored ones no longer parse (e.g. their field is gone). */

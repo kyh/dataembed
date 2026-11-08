@@ -72,6 +72,8 @@ const OWNER: WorkspaceSummary = {
   workspace: { id: "w1", name: "Acme", role: "owner", slug: "acme" },
 };
 
+const MEMBER: WorkspaceSummary = { ...OWNER, workspace: { ...OWNER.workspace, role: "member" } };
+
 const HOME: LayoutTarget = { surface: "home" };
 const SHELL: LayoutTarget = { surface: "shell" };
 
@@ -203,7 +205,7 @@ describe("a layout's edit mode", () => {
     assert.equal(sidebar().editingElsewhere, false, "a hidden page holds nothing");
 
     await showPage(true);
-    assert.notEqual(page().draft, null);
+    assert.notEqual(page().editing, null);
     assert.equal(page().editingElsewhere, false);
     assert.equal(sidebar().editingElsewhere, true, "the sidebar's Customize is disabled again");
   });
@@ -215,12 +217,12 @@ describe("a layout's edit mode", () => {
     await settled(() => sidebar().dispatch({ type: "start" }));
 
     await showPage(true);
-    assert.notEqual(page().draft, null);
+    assert.notEqual(page().editing, null);
     assert.equal(page().editingElsewhere, true);
     assert.equal(sidebar().editingElsewhere, false, "the sidebar keeps what it claimed");
 
     await settled(() => sidebar().leave());
-    assert.equal(sidebar().draft, null);
+    assert.equal(sidebar().editing, null);
     assert.equal(page().editingElsewhere, false);
     assert.equal(sidebar().editingElsewhere, true, "the page holds edit mode again");
   });
@@ -247,6 +249,16 @@ describe("a layout's edit mode", () => {
     assert.doesNotMatch(slot, /One options/u);
   });
 
+  test("a member's edit mode has no Save for everyone", async (t) => {
+    const { inPage, page, queryClient } = await mountWorkspace(t);
+    queryClient.setQueryData(orpc.workspace.get.queryKey({ input: {} }), MEMBER);
+    await settled(() => page().dispatch({ type: "start" }));
+    const toolbar = inPage(<LayoutEditorToolbar />);
+    assert.match(toolbar, />Done</u);
+    assert.match(toolbar, />Reset</u);
+    assert.doesNotMatch(toolbar, /Save for everyone/u);
+  });
+
   test("Escape leaves the layout in edit mode, not one waiting for it", async (t) => {
     const { page, showPage, sidebar } = await mountWorkspace(t);
     await settled(() => page().dispatch({ type: "start" }));
@@ -257,8 +269,8 @@ describe("a layout's edit mode", () => {
     await settled(() =>
       document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Escape" })),
     );
-    assert.equal(sidebar().draft, null);
-    assert.notEqual(page().draft, null);
+    assert.equal(sidebar().editing, null);
+    assert.notEqual(page().editing, null);
   });
 
   test("a change is saved for the viewer at once, and shows until its answer lands", async (t) => {
@@ -306,7 +318,7 @@ describe("a layout's edit mode", () => {
       leave();
       dispatch({ op: HIDE_ONE, type: "op" });
     });
-    assert.equal(page().draft, null);
+    assert.equal(page().editing, null);
     assert.equal(queryClient.isMutating(), 0, "nothing is saved");
   });
 

@@ -4,8 +4,8 @@ import { describe, test } from "node:test";
 import type { Layout, LayoutContributionInfo } from "@repo/contract/layout/layout-schema";
 import { keepOptions } from "@repo/contract/layout/resolve-layout";
 
-import type { DraftAction, LayoutDraft } from "./draft";
-import { draftReducer, NEW_DRAFT, previewLayout, titleIn } from "./draft";
+import type { EditMode, EditModeAction } from "./draft";
+import { editModeReducer, NEW_EDIT_MODE, previewLayout, titleIn } from "./draft";
 
 const section = (id: string, title: string, order: number): LayoutContributionInfo => ({
   default: { order, placed: true, slot: "home.main" },
@@ -37,12 +37,12 @@ const LAYOUT: Layout = {
 };
 
 /** Edit mode after `actions`, from not editing. */
-const run = (...actions: DraftAction[]) => {
-  let draft: LayoutDraft | null = null;
+const run = (...actions: EditModeAction[]) => {
+  let editing: EditMode | null = null;
   for (const action of actions) {
-    draft = draftReducer(draft, action);
+    editing = editModeReducer(editing, action);
   }
-  return draft;
+  return editing;
 };
 
 const shownIn = (layout: Layout) =>
@@ -51,12 +51,12 @@ const shownIn = (layout: Layout) =>
 describe("the layout's edit mode", () => {
   test("starts with no sheet open; a change closes one; stop ends it; nothing happens outside it", () => {
     assert.equal(run({ op: { op: "reset" }, type: "op" }), null);
-    assert.deepEqual(run({ type: "start" }), NEW_DRAFT);
+    assert.deepEqual(run({ type: "start" }), NEW_EDIT_MODE);
     const configuring = run({ type: "start" }, { id: OBJECTS, type: "configure" });
     assert.equal(configuring?.configuring, OBJECTS);
-    const changed = draftReducer(configuring, { op: { id: OBJECTS, op: "hide" }, type: "op" });
+    const changed = editModeReducer(configuring, { op: { id: OBJECTS, op: "hide" }, type: "op" });
     assert.equal(changed?.configuring, null);
-    assert.equal(draftReducer(changed, { type: "stop" }), null);
+    assert.equal(editModeReducer(changed, { type: "stop" }), null);
   });
 
   test("changes on their way apply to the viewer's own layer, over everyone's", () => {

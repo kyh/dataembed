@@ -10,8 +10,8 @@ import { useLayoutEditorContext } from "./layout-editor";
  * layout again.
  */
 export const CustomizedChip = () => {
-  const { draft, layout, reset } = useLayoutEditorContext();
-  if (draft !== null || !layout.layers.me.customized) {
+  const { editing, layout, reset } = useLayoutEditorContext();
+  if (editing !== null || !layout.layers.me.customized) {
     return null;
   }
   return (

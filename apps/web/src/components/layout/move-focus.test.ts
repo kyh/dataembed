@@ -31,7 +31,7 @@ describe("focus after Move to", () => {
     assert.equal(other.focused.length, 0);
   });
 
-  test("takes no focus from a frame that mounts after the page showed the draft", () => {
+  test("takes no focus from a frame that mounts after the page showed the change", () => {
     const moveFocus = createMoveFocus();
     const later = menu();
     moveFocus.follow("core-record/related");

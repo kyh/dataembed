@@ -21,7 +21,7 @@ export const createMoveFocus = () => {
         menu?.focus();
       }
     },
-    /** The page shows the draft: a move that mounted no frame (no preview) follows no more. */
+    /** The page shows the changes on their way: a move that mounted no frame (no preview) follows no more. */
     settled: () => {
       following = null;
     },

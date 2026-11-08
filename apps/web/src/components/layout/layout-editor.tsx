@@ -30,8 +30,8 @@ import { SLOTS } from "@repo/contract/plugin/slots";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { orpc } from "@/orpc/client";
 
-import type { DraftAction, LayoutDraft } from "./draft";
-import { draftReducer, previewLayout, titleIn } from "./draft";
+import type { EditMode, EditModeAction } from "./draft";
+import { editModeReducer, previewLayout, titleIn } from "./draft";
 import { claimEditMode, releaseEditMode, useEditModeHolder } from "./edit-mode-store";
 import type { MoveFocus } from "./move-focus";
 import { createMoveFocus } from "./move-focus";
@@ -45,9 +45,9 @@ export interface LayoutEditor {
   /** Announced to screen readers: what the last change did. */
   announcement: string;
   /** In edit mode, a change (`op`) is saved to the viewer's own layer at once. */
-  dispatch: (action: DraftAction) => void;
+  dispatch: (action: EditModeAction) => void;
   /** Edit mode; null while not editing. */
-  draft: LayoutDraft | null;
+  editing: EditMode | null;
   /**
    * Another layout is in edit mode (the sidebar's or the page's): this one can't start meanwhile,
    * and edit mode it is already in waits for that one to finish, offering only Done.
@@ -68,7 +68,7 @@ export interface LayoutEditor {
   sharing: boolean;
   stored: Layout;
   target: LayoutTarget;
-  /** The window is wide enough to edit (md); below it, edit mode only offers Cancel. */
+  /** The window is wide enough to edit (md); below it, edit mode only offers Done. */
   wide: boolean;
 }
 
@@ -130,7 +130,7 @@ const announcementOf = (op: LayoutOp, layout: Layout): string => {
 
 interface EditorState {
   announcement: string;
-  draft: LayoutDraft | null;
+  editing: EditMode | null;
 }
 
 /** Edit mode after `action`, and what it did when it is a change, read from the layout it makes. */
@@ -140,14 +140,14 @@ const editorReducer = (
     action,
     parseOptions,
     shown,
-  }: { action: DraftAction; parseOptions: OptionsParser; shown: Layout },
+  }: { action: EditModeAction; parseOptions: OptionsParser; shown: Layout },
 ): EditorState => {
-  const draft = draftReducer(state.draft, action);
-  if (action.type !== "op" || !draft) {
-    return { ...state, draft };
+  const editing = editModeReducer(state.editing, action);
+  if (action.type !== "op" || !editing) {
+    return { ...state, editing };
   }
   const next = previewLayout(shown, [action.op], parseOptions);
-  return { announcement: announcementOf(action.op, next.ok ? next.layout : shown), draft };
+  return { announcement: announcementOf(action.op, next.ok ? next.layout : shown), editing };
 };
 
 /** Whether a layout write's input is of `target`'s page. */
@@ -177,21 +177,21 @@ export const useLayoutEditor = (
     filters: { mutationKey: orpc.layouts.update.mutationKey(), status: "pending" },
     select: (mutation) => updateLayoutInput.safeParse(mutation.state.variables),
   }).flatMap((input) => (input.success && isOf(target, input.data) ? input.data.ops : []));
-  const [{ announcement, draft }, reduce] = useReducer(editorReducer, {
+  const [{ announcement, editing }, reduce] = useReducer(editorReducer, {
     announcement: "",
-    draft: null,
+    editing: null,
   });
   const wide = useIsDesktop();
   const editorId = useId();
   const holder = useEditModeHolder();
-  const editing = draft !== null;
+  const inEditMode = editing !== null;
   const editingElsewhere = holder !== null && holder !== editorId;
   useEffect(() => {
-    if (!editing || editingElsewhere || !claimEditMode(editorId)) {
+    if (!inEditMode || editingElsewhere || !claimEditMode(editorId)) {
       return;
     }
     return () => releaseEditMode(editorId);
-  }, [editing, editingElsewhere, editorId]);
+  }, [inEditMode, editingElsewhere, editorId]);
 
   // oxlint-disable-next-line react/hook-use-state -- made once for the editor's life: nothing sets it
   const [moveFocus] = useState(createMoveFocus);
@@ -205,7 +205,7 @@ export const useLayoutEditor = (
 
   // Edit mode as of the last action, for one that follows in the same event (Done, then a drop).
   const editingNow = useRef(false);
-  const dispatch = (action: DraftAction) => {
+  const dispatch = (action: EditModeAction) => {
     if (action.type === "start") {
       if (!claimEditMode(editorId)) {
         return;
@@ -225,7 +225,7 @@ export const useLayoutEditor = (
   return {
     announcement,
     dispatch,
-    draft,
+    editing,
     editingElsewhere,
     layout,
     leave: () => dispatch({ type: "stop" }),
@@ -310,7 +310,7 @@ const ResetForEveryoneItem = () => {
           },
           cancel: { label: "Keep it" },
           description:
-            "Everyone's layout goes back to the default. What each person changed for themselves stays theirs.",
+            "Everyone's layout goes back to the default. Changes people made over everyone's layout go back to it; what they changed elsewhere stays theirs.",
         })
       }
     >
@@ -364,10 +364,10 @@ const SaveForEveryoneButton = () => {
  * Done; then Escape belongs to that layout.
  */
 export const LayoutEditorToolbar = () => {
-  const { announcement, draft, editingElsewhere, layout, leave, previewError, wide } =
+  const { announcement, editing, editingElsewhere, layout, leave, previewError, wide } =
     useLayoutEditorContext();
-  useEscapeToLeave(draft !== null && !editingElsewhere, leave);
-  if (!draft) {
+  useEscapeToLeave(editing !== null && !editingElsewhere, leave);
+  if (!editing) {
     return null;
   }
   const editable = wide && !editingElsewhere;

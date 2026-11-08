@@ -117,9 +117,9 @@ const EditSlot = <S extends PageSlot>({
   resolved: ResolvedSlot;
   slot: S;
 }) => {
-  const { dispatch, draft } = useLayoutEditorContext();
+  const { dispatch, editing } = useLayoutEditorContext();
   const ids = resolved.sections.map((section) => section.id);
-  const configuring = resolved.sections.find((section) => section.id === draft?.configuring);
+  const configuring = resolved.sections.find((section) => section.id === editing?.configuring);
   const { className, orientation } = editLayoutOf(slot);
   return (
     <div className="flex flex-col gap-2">
@@ -203,16 +203,16 @@ const SlotTabs = <S extends PageSlot>({ context, slot }: SlotProps<S>) => {
 
 /**
  * A slot of the page: its shown sections in order, each in its boundary, framed as the slot
- * frames them (`SLOT_FRAMES`). In edit mode (from `md` up, and unless the draft waits for another
+ * frames them (`SLOT_FRAMES`). In edit mode (from `md` up, and unless edit mode waits for another
  * layout) it shows every placed section as a frame instead, sortable, with Add section.
  */
 export const Slot = <S extends PageSlot>({ context, slot }: SlotProps<S>) => {
-  const { draft, editingElsewhere, layout, wide } = useLayoutEditorContext();
+  const { editing, editingElsewhere, layout, wide } = useLayoutEditorContext();
   const resolved = slotIn(layout.slots, slot);
   if (!resolved) {
     return null;
   }
-  if (draft && wide && !editingElsewhere) {
+  if (editing && wide && !editingElsewhere) {
     return <EditSlot context={context} resolved={resolved} slot={slot} />;
   }
   if (SLOT_FRAMES[slot] === "tabs") {

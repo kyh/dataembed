@@ -80,10 +80,10 @@ const asideCandidates = (layout: Layout) =>
  * workspace has nothing it could show there.
  */
 const SidePanelSwitch = () => {
-  const { dispatch, draft, layout, wide } = useLayoutEditorContext();
+  const { dispatch, editing, layout, wide } = useLayoutEditorContext();
   const id = useId();
   const [first] = asideCandidates(layout);
-  if (!draft || !wide || !first) {
+  if (!editing || !wide || !first) {
     return null;
   }
   const aside = layout.slots.find((slot) => slot.slot === "shell.aside");

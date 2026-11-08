@@ -10,37 +10,37 @@ import { isCustomized } from "@repo/contract/layout/layout-schema";
 import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
 import { resolveLayout } from "@repo/contract/layout/resolve-layout";
 
-export interface LayoutDraft {
+export interface EditMode {
   /** The section whose Configure sheet is open; null when none is. */
   configuring: string | null;
 }
 
-export type DraftAction =
+export type EditModeAction =
   | { type: "configure"; id: string | null }
   | { type: "op"; op: LayoutOp }
   | { type: "start" }
   | { type: "stop" };
 
 /** What edit mode starts from: no sheet open. */
-export const NEW_DRAFT: LayoutDraft = { configuring: null };
+export const NEW_EDIT_MODE: EditMode = { configuring: null };
 
 /** Edit mode after `action`; null while not editing. */
-export const draftReducer = (
-  draft: LayoutDraft | null,
-  action: DraftAction,
-): LayoutDraft | null => {
+export const editModeReducer = (
+  editing: EditMode | null,
+  action: EditModeAction,
+): EditMode | null => {
   switch (action.type) {
     case "start": {
-      return NEW_DRAFT;
+      return NEW_EDIT_MODE;
     }
     case "stop": {
       return null;
     }
     case "configure": {
-      return draft && { ...draft, configuring: action.id };
+      return editing && { ...editing, configuring: action.id };
     }
     case "op": {
-      return draft && { ...draft, configuring: null };
+      return editing && { ...editing, configuring: null };
     }
     default: {
       return action satisfies never;
