@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
 import { Button } from "@repo/ui/components/button";
 import {
@@ -11,26 +11,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@repo/ui/components/dialog";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-} from "@repo/ui/components/field";
-import { Input } from "@repo/ui/components/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@repo/ui/components/select";
+import { FieldError, FieldGroup } from "@repo/ui/components/field";
+import { useAppForm } from "@repo/ui/lib/form";
 
-import type { InvitedRole, PendingInvitation } from "@repo/contract/workspace/workspace-schema";
+import type { InviteInput, PendingInvitation } from "@repo/contract/workspace/workspace-schema";
 import {
   invitationLink,
-  invitedRoleSchema,
+  inviteInput,
   roleInSentence,
 } from "@repo/contract/workspace/workspace-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -96,6 +83,8 @@ const InvitationReady = ({
   );
 };
 
+const NO_INVITE: InviteInput = { email: "", role: "member" };
+
 interface InviteDialogProps {
   /** Where focus goes once the dialog closes: the button that opened it may be gone by then. */
   finalFocus?: RefObject<HTMLElement | null>;
@@ -120,16 +109,18 @@ export const InviteDialog = ({
   workspaceName,
 }: InviteDialogProps) => {
   const workspace = useWorkspaceSlug();
-  const emailId = useId();
-  const roleId = useId();
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState<InvitedRole>("member");
   const invite = useInviteMember();
   const refused = invite.error !== null && isRefusal(invite.error);
+  const form = useAppForm({
+    defaultValues: NO_INVITE,
+    onSubmit: ({ value }) => {
+      invite.mutate({ email: value.email.trim(), role: value.role, workspace });
+    },
+    validators: { onSubmit: inviteInput },
+  });
 
   const reset = () => {
-    setEmail("");
-    setRole("member");
+    form.reset();
     invite.reset();
   };
 
@@ -160,7 +151,7 @@ export const InviteDialog = ({
             onSubmit={(event) => {
               event.preventDefault();
               if (!refused) {
-                invite.mutate({ email: email.trim(), role, workspace });
+                void form.handleSubmit();
               }
             }}
           >
@@ -172,45 +163,32 @@ export const InviteDialog = ({
               </DialogDescription>
             </DialogHeader>
             <FieldGroup>
-              <Field>
-                <FieldLabel htmlFor={emailId}>Email</FieldLabel>
-                <Input
-                  id={emailId}
-                  type="email"
-                  value={email}
-                  disabled={refused}
-                  required
-                  maxLength={254}
-                  autoComplete="off"
-                  placeholder="ada@example.com"
-                  onChange={(event) => setEmail(event.target.value)}
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor={roleId}>Role</FieldLabel>
-                <Select
-                  value={role}
-                  disabled={refused}
-                  onValueChange={(next) => {
-                    const chosen = invitedRoleSchema.safeParse(next);
-                    if (chosen.success) {
-                      setRole(chosen.data);
-                    }
-                  }}
-                >
-                  <SelectTrigger id={roleId} className="w-40">
-                    <SelectValue>{ROLE_LABELS[role]}</SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {INVITED_ROLES.map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {ROLE_LABELS[option]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <FieldDescription>{ROLE_DESCRIPTIONS[role]}</FieldDescription>
-              </Field>
+              <form.AppField name="email" validators={{ onBlur: inviteInput.shape.email }}>
+                {(field) => (
+                  <field.TextField
+                    label="Email"
+                    type="email"
+                    disabled={refused}
+                    required
+                    maxLength={254}
+                    autoComplete="off"
+                    placeholder="ada@example.com"
+                  />
+                )}
+              </form.AppField>
+              <form.AppField name="role">
+                {(field) => (
+                  <field.SelectField
+                    label="Role"
+                    disabled={refused}
+                    options={INVITED_ROLES.map((option) => ({
+                      label: ROLE_LABELS[option],
+                      value: option,
+                    }))}
+                    description={ROLE_DESCRIPTIONS[field.state.value]}
+                  />
+                )}
+              </form.AppField>
               {invite.error ? <FieldError>{invite.error.message}</FieldError> : null}
             </FieldGroup>
             <DialogFooter>
@@ -224,13 +202,15 @@ export const InviteDialog = ({
                   <Button type="button" variant="ghost" onClick={() => close(false)}>
                     Cancel
                   </Button>
-                  <Button
-                    type="submit"
-                    disabled={email.trim().length === 0}
-                    loading={invite.isPending}
+                  <form.Subscribe
+                    selector={(state) => state.canSubmit && state.values.email.trim().length > 0}
                   >
-                    Send invitation
-                  </Button>
+                    {(canSend) => (
+                      <Button type="submit" disabled={!canSend} loading={invite.isPending}>
+                        Send invitation
+                      </Button>
+                    )}
+                  </form.Subscribe>
                 </>
               )}
             </DialogFooter>

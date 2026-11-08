@@ -1,7 +1,6 @@
 "use client";
 
 import { useId, useState } from "react";
-import type { FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -13,6 +12,7 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import { ORPCError } from "@orpc/client";
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button, buttonVariants } from "@repo/ui/components/button";
@@ -25,15 +25,9 @@ import {
 } from "@repo/ui/components/field";
 import { Icon } from "@repo/ui/components/icon";
 import { Input } from "@repo/ui/components/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@repo/ui/components/select";
 import { toast } from "@repo/ui/components/sonner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
+import { useAppForm } from "@repo/ui/lib/form";
 import { cn } from "cn";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
@@ -66,17 +60,20 @@ const LABEL_TYPES = new Set(["text", "email", "url", "phone", "number"]);
 const candidateLabel = (attribute: Attribute) =>
   attribute.isHidden ? `${attribute.label} (hidden)` : attribute.label;
 
+interface ObjectDraft {
+  description: string;
+  /** An icon picked here; until then the form shows the stored one. */
+  icon: ObjectIconName | undefined;
+  labelAttributeId: string | null;
+  plural: string;
+  singular: string;
+}
+
 const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: CrmObject }) => {
   const workspace = useWorkspaceSlug();
   const id = useId();
   const objects = useQuery(orpc.objects.list.queryOptions({ input: { workspace } }));
   const router = useRouter();
-  const [plural, setPlural] = useState(object.labelPlural);
-  const [singular, setSingular] = useState(object.labelSingular);
-  // An icon picked here; until then the form shows the stored one.
-  const [icon, setIcon] = useState<ObjectIconName>();
-  const [description, setDescription] = useState(object.description ?? "");
-  const [labelAttributeId, setLabelAttributeId] = useState(object.labelAttributeId);
   // Pending until the page reads the saved object, which the form compares its fields with.
   const update = useMutation(
     orpc.objects.update.mutationOptions({
@@ -89,52 +86,77 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
       },
     }),
   );
+  const defaultValues: ObjectDraft = {
+    description: object.description ?? "",
+    icon: undefined,
+    labelAttributeId: object.labelAttributeId,
+    plural: object.labelPlural,
+    singular: object.labelSingular,
+  };
+  const form = useAppForm({
+    defaultValues,
+    onSubmit: ({ value }) => {
+      update.mutate({
+        description: value.description.trim() === "" ? null : value.description.trim(),
+        icon: value.icon,
+        labelAttribute: value.labelAttributeId,
+        labelPlural: value.plural.trim(),
+        labelSingular: value.singular.trim(),
+        object: object.id,
+        workspace,
+      });
+    },
+  });
   // The current record-name field always stays listed (marked when hidden), so the select never
   // falls back to showing its raw id.
-  const labelCandidates = attributes.filter(
-    (attribute) =>
-      LABEL_TYPES.has(attribute.type) &&
-      (!attribute.isHidden || attribute.id === object.labelAttributeId),
-  );
-  const chosenLabel = labelCandidates.find((attribute) => attribute.id === labelAttributeId);
-  // Object names can't repeat in a workspace (whatever their case): said before the server does.
+  const labelCandidates = attributes
+    .filter(
+      (attribute) =>
+        LABEL_TYPES.has(attribute.type) &&
+        (!attribute.isHidden || attribute.id === object.labelAttributeId),
+    )
+    .map((attribute) => ({ label: candidateLabel(attribute), value: attribute.id }));
+  // Object names can't repeat in a workspace (whatever their case): said before the server does,
+  // and again once a refused save has read the name that took it.
+  const plural = useStore(form.store, (state) => state.values.plural);
   const taken = objects.data?.objects.find(
     (other) => other.id !== object.id && nameKey(other.labelPlural) === nameKey(plural),
   );
-  const dirty =
-    plural !== object.labelPlural ||
-    singular !== object.labelSingular ||
-    (icon !== undefined && icon !== object.icon) ||
-    description !== (object.description ?? "") ||
-    labelAttributeId !== object.labelAttributeId;
-
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    update.mutate({
-      description: description.trim() === "" ? null : description.trim(),
-      icon,
-      labelAttribute: labelAttributeId,
-      labelPlural: plural.trim(),
-      labelSingular: singular.trim(),
-      object: object.id,
-      workspace,
-    });
-  };
 
   return (
-    <form className="flex flex-col gap-4 rounded-lg border p-4" onSubmit={handleSubmit}>
+    <form
+      className="flex flex-col gap-4 rounded-lg border p-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
+    >
       <FieldGroup className="gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field data-invalid={taken !== undefined}>
             <FieldLabel htmlFor={`${id}-plural`}>Name (plural)</FieldLabel>
             <div className="flex gap-2">
-              <IconPicker value={icon ?? object.icon} onChange={setIcon} />
-              <Input
-                id={`${id}-plural`}
-                value={plural}
-                maxLength={80}
-                onChange={(event) => setPlural(event.target.value)}
-              />
+              <form.Field name="icon">
+                {(field) => (
+                  <IconPicker
+                    value={field.state.value ?? object.icon}
+                    onChange={(icon) => field.handleChange(icon === object.icon ? undefined : icon)}
+                  />
+                )}
+              </form.Field>
+              <form.Field name="plural">
+                {(field) => (
+                  <Input
+                    id={`${id}-plural`}
+                    name={field.name}
+                    value={field.state.value}
+                    maxLength={80}
+                    aria-invalid={taken !== undefined}
+                    onBlur={field.handleBlur}
+                    onChange={(event) => field.handleChange(event.target.value)}
+                  />
+                )}
+              </form.Field>
             </div>
             {taken ? (
               <FieldError>
@@ -142,56 +164,43 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
               </FieldError>
             ) : null}
           </Field>
-          <Field>
-            <FieldLabel htmlFor={`${id}-singular`}>One record is a…</FieldLabel>
-            <Input
-              id={`${id}-singular`}
-              value={singular}
-              maxLength={80}
-              onChange={(event) => setSingular(event.target.value)}
-            />
-          </Field>
+          <form.AppField name="singular">
+            {(field) => <field.TextField label="One record is a…" maxLength={80} />}
+          </form.AppField>
         </div>
-        <Field>
-          <FieldLabel htmlFor={`${id}-description`}>Description</FieldLabel>
-          <Input
-            id={`${id}-description`}
-            value={description}
-            maxLength={500}
-            placeholder="What these records are, for teammates and agents"
-            onChange={(event) => setDescription(event.target.value)}
-          />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor={`${id}-label`}>Record name</FieldLabel>
-          <Select value={labelAttributeId} onValueChange={setLabelAttributeId}>
-            <SelectTrigger id={`${id}-label`} className="w-full sm:w-72">
-              <SelectValue placeholder="Choose a field">
-                {chosenLabel ? candidateLabel(chosenLabel) : null}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {labelCandidates.map((attribute) => (
-                <SelectItem key={attribute.id} value={attribute.id}>
-                  {candidateLabel(attribute)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <FieldDescription>
-            The field that names a record on its page, in links and in pickers.
-          </FieldDescription>
-        </Field>
+        <form.AppField name="description">
+          {(field) => (
+            <field.TextField
+              label="Description"
+              maxLength={500}
+              placeholder="What these records are, for teammates and agents"
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="labelAttributeId">
+          {(field) => (
+            <field.SelectField
+              label="Record name"
+              options={labelCandidates}
+              placeholder="Choose a field"
+              description="The field that names a record on its page, in links and in pickers."
+            />
+          )}
+        </form.AppField>
       </FieldGroup>
       <div className="flex justify-end">
-        <Button
-          type="submit"
-          size="sm"
-          disabled={!dirty || taken !== undefined}
-          loading={update.isPending}
-        >
-          Save changes
-        </Button>
+        <form.Subscribe selector={(state) => state.isDefaultValue}>
+          {(unchanged) => (
+            <Button
+              type="submit"
+              size="sm"
+              disabled={unchanged || taken !== undefined}
+              loading={update.isPending}
+            >
+              Save changes
+            </Button>
+          )}
+        </form.Subscribe>
       </div>
     </form>
   );

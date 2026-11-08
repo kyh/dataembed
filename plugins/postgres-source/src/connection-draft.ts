@@ -81,6 +81,9 @@ const draftFieldSchema = z.enum([
   "username",
 ]);
 
+/** Every field of a draft. */
+export const DRAFT_FIELDS = draftFieldSchema.options;
+
 /**
  * What a field takes, said when the contract refuses what it holds. The host's own messages
  * (`hostSchema`) already say what is wrong with it, so they are shown as they are.

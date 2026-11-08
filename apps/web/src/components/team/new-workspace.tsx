@@ -1,37 +1,36 @@
 "use client";
 
-import { useId, useState } from "react";
 import { Button } from "@repo/ui/components/button";
-import { Field, FieldError, FieldGroup, FieldLabel } from "@repo/ui/components/field";
-import { Input } from "@repo/ui/components/input";
+import { FieldError, FieldGroup } from "@repo/ui/components/field";
+import { useAppForm } from "@repo/ui/lib/form";
 
-import { collapseDisplayText, workspaceNameProblem } from "@repo/contract/workspace/display-name";
+import { collapseDisplayText } from "@repo/contract/workspace/display-name";
 
 import { useCreateWorkspace } from "./use-workspace-mutations";
-import { WORKSPACE_NAME_TOO_LONG } from "./workspace-name";
+import { typedWorkspaceName } from "./workspace-name";
 
 /**
  * The page a person without a workspace lands on (sign-up couldn't make theirs, or they left or
  * deleted every one): name one, and it opens, with People, Companies and Deals to start.
  */
 export const NewWorkspace = () => {
-  const nameId = useId();
-  const [name, setName] = useState("");
   const create = useCreateWorkspace();
   // Stays busy after success: the new workspace is opening.
   const busy = create.isPending || create.isSuccess;
-  // Saved as the server stores it: whitespace runs collapsed, ends trimmed.
-  const normalized = collapseDisplayText(name);
-  const problem = workspaceNameProblem(normalized);
+  const form = useAppForm({
+    defaultValues: { name: "" },
+    // Saved as the server stores it: whitespace runs collapsed, ends trimmed.
+    onSubmit: ({ value }) => {
+      create.mutate({ name: collapseDisplayText(value.name) });
+    },
+  });
 
   return (
     <form
       className="flex flex-col gap-6"
       onSubmit={(event) => {
         event.preventDefault();
-        if (problem === null) {
-          create.mutate({ name: normalized });
-        }
+        void form.handleSubmit();
       }}
     >
       <div className="flex flex-col gap-2 text-center">
@@ -42,24 +41,20 @@ export const NewWorkspace = () => {
         </p>
       </div>
       <FieldGroup>
-        <Field data-invalid={problem === "too-long"}>
-          <FieldLabel htmlFor={nameId}>Name</FieldLabel>
-          <Input
-            id={nameId}
-            value={name}
-            required
-            aria-invalid={problem === "too-long"}
-            placeholder="Acme"
-            autoComplete="off"
-            onChange={(event) => setName(event.target.value)}
-          />
-          {problem === "too-long" ? <FieldError>{WORKSPACE_NAME_TOO_LONG}</FieldError> : null}
-        </Field>
+        <form.AppField name="name" validators={{ onChange: typedWorkspaceName }}>
+          {(field) => (
+            <field.TextField label="Name" required placeholder="Acme" autoComplete="off" />
+          )}
+        </form.AppField>
         {create.error ? <FieldError>{create.error.message}</FieldError> : null}
       </FieldGroup>
-      <Button type="submit" disabled={problem !== null} loading={busy}>
-        Create workspace
-      </Button>
+      <form.Subscribe selector={(state) => state.canSubmit && !state.isDefaultValue}>
+        {(canCreate) => (
+          <Button type="submit" disabled={!canCreate} loading={busy}>
+            Create workspace
+          </Button>
+        )}
+      </form.Subscribe>
     </form>
   );
 };

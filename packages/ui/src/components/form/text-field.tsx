@@ -15,7 +15,7 @@ import { toFieldErrors } from "@repo/ui/lib/field-errors";
 import { useFieldContext } from "@repo/ui/lib/form-context";
 
 type TextFieldProps = {
-  label: string;
+  label: React.ReactNode;
   /** e.g. "sr-only", when the placeholder already names the field. */
   labelClassName?: string;
   /** Shown under the input while it isn't showing an error. */

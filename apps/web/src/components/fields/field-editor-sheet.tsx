@@ -1,13 +1,11 @@
 "use client";
 
 import { createElement, useId, useMemo, useState } from "react";
-import type { FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useStore } from "@tanstack/react-form";
 import { Button } from "@repo/ui/components/button";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@repo/ui/components/field";
 import { Icon } from "@repo/ui/components/icon";
-import { Input } from "@repo/ui/components/input";
 import {
   Sheet,
   SheetContent,
@@ -181,91 +179,89 @@ interface FieldSettingsFormProps {
 /** A field's name, description and its type's settings. */
 const FieldSettingsForm = ({ attribute, attributes, object, onDone }: FieldSettingsFormProps) => {
   const workspace = useWorkspaceSlug();
-  const labelId = useId();
   const descriptionId = useId();
   const save = useSaveAttribute();
-  const [label, setLabel] = useState(attribute.label);
-  const [description, setDescription] = useState(attribute.description ?? "");
   const [config, setConfig] = useState<AttributeConfigInput>(() => draftConfigOf(attribute));
-  const [attempted, setAttempted] = useState(false);
   const { type } = attribute;
   const fieldType = appRegistry.fieldType(type);
-
-  const takenError = takenNameError(object, attributes, attribute, label);
-  const error =
-    (label.trim() === "" ? "Give the field a name." : takenError) ??
-    configError(fieldType, config, false);
-  // The draft's own problem once a save was attempted, else what the server said.
-  const footerError =
-    (attempted && error !== takenError ? error : null) ?? save.error?.message ?? null;
-  // A server error was about the draft as it was.
-  const changeLabel = (next: string) => {
-    save.reset();
-    setLabel(next);
-  };
-  const changeDescription = (next: string) => {
-    save.reset();
-    setDescription(next);
-  };
+  const configProblem = configError(fieldType, config, false);
+  const form = useAppForm({
+    defaultValues: { description: attribute.description ?? "", label: attribute.label },
+    // A server error was about the draft as it was.
+    listeners: { onChange: () => save.reset() },
+    onSubmit: ({ value }) => {
+      if (configProblem !== null) {
+        return;
+      }
+      const trimmed = value.description.trim();
+      // The settings only when they changed: a rename alone sends none.
+      const patch = patchOf(config);
+      const changed = JSON.stringify(patch) !== JSON.stringify(patchOf(draftConfigOf(attribute)));
+      save.mutate(
+        {
+          attribute: attribute.id,
+          config: changed ? patch : undefined,
+          description: trimmed === "" ? null : trimmed,
+          label: value.label.trim(),
+          object: object.id,
+          workspace,
+        },
+        { onSuccess: onDone },
+      );
+    },
+  });
+  const attempted = useStore(form.store, (state) => state.submissionAttempts > 0);
+  // The settings' own problem once a save was attempted, else what the server said.
+  const footerError = (attempted ? configProblem : null) ?? save.error?.message ?? null;
   const changeConfig = (next: AttributeConfigInput) => {
     save.reset();
     setConfig(next);
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setAttempted(true);
-    if (error !== null || save.isPending) {
-      return;
-    }
-    const trimmed = description.trim();
-    // The settings only when they changed: a rename alone sends none.
-    const patch = patchOf(config);
-    const changed = JSON.stringify(patch) !== JSON.stringify(patchOf(draftConfigOf(attribute)));
-    save.mutate(
-      {
-        attribute: attribute.id,
-        config: changed ? patch : undefined,
-        description: trimmed === "" ? null : trimmed,
-        label: label.trim(),
-        object: object.id,
-        workspace,
-      },
-      { onSuccess: onDone },
-    );
-  };
-
   return (
-    <form className="flex min-h-0 flex-1 flex-col" onSubmit={handleSubmit}>
+    <form
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
+    >
       <SheetHeader>
         <SheetTitle>Edit {attribute.label}</SheetTitle>
         <TypeHeading fieldType={fieldType} type={type} />
       </SheetHeader>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
         <FieldGroup className="gap-5">
-          <Field data-invalid={takenError !== null || (attempted && label.trim() === "")}>
-            <FieldLabel htmlFor={labelId}>Name</FieldLabel>
-            <Input
-              id={labelId}
-              autoFocus
-              value={label}
-              maxLength={80}
-              disabled={save.isPending}
-              onChange={(event) => changeLabel(event.target.value)}
-            />
-            {takenError ? <FieldError>{takenError}</FieldError> : null}
-          </Field>
-          <Field>
-            <FieldLabel htmlFor={descriptionId}>Description</FieldLabel>
-            <Textarea
-              id={descriptionId}
-              value={description}
-              maxLength={500}
-              placeholder="Optional. Helps teammates and agents fill it in."
-              disabled={save.isPending}
-              onChange={(event) => changeDescription(event.target.value)}
-            />
-          </Field>
+          <form.AppField
+            name="label"
+            validators={{
+              onChange: ({ value }) =>
+                (value.trim() === ""
+                  ? "Give the field a name."
+                  : takenNameError(object, attributes, attribute, value)) ?? undefined,
+            }}
+          >
+            {(field) => (
+              <field.TextField label="Name" autoFocus maxLength={80} disabled={save.isPending} />
+            )}
+          </form.AppField>
+          <form.Field name="description">
+            {(field) => (
+              <Field>
+                <FieldLabel htmlFor={descriptionId}>Description</FieldLabel>
+                <Textarea
+                  id={descriptionId}
+                  name={field.name}
+                  value={field.state.value}
+                  maxLength={500}
+                  placeholder="Optional. Helps teammates and agents fill it in."
+                  disabled={save.isPending}
+                  onBlur={field.handleBlur}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                />
+              </Field>
+            )}
+          </form.Field>
           <TypeConfig
             attribute={attribute}
             attributes={attributes}

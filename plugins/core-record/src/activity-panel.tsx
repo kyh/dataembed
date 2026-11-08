@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   ArrowRightIcon,
@@ -15,6 +14,7 @@ import { useIsHydrated } from "@base-ui/utils/hydration";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { Textarea } from "@repo/ui/components/textarea";
+import { useAppForm } from "@repo/ui/lib/form";
 import { getIsSameJsonValue } from "@repo/datagrid/lib/data-grid-values";
 
 import type {
@@ -23,7 +23,7 @@ import type {
   RecordActivityKind,
   RecordChange,
 } from "@repo/contract/activity/activity-schema";
-import { RECORD_ACTIVITY_KINDS } from "@repo/contract/activity/activity-schema";
+import { commentInput, RECORD_ACTIVITY_KINDS } from "@repo/contract/activity/activity-schema";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import { valueText } from "@repo/contract/crm/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
@@ -200,18 +200,20 @@ const EntryItem = ({
 
 const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string }) => {
   const { orpc, slug } = useHost();
-  const [message, setMessage] = useState("");
-  const comment = useMutation(
-    orpc.activity.comment.mutationOptions({
-      onSuccess: () => {
-        setMessage("");
-      },
-    }),
-  );
+  const comment = useMutation(orpc.activity.comment.mutationOptions());
+  const form = useAppForm({
+    defaultValues: { message: "" },
+    onSubmit: ({ formApi, value }) => {
+      comment.mutate(
+        { message: value.message.trim(), object: object.id, recordId, workspace: slug },
+        { onSuccess: () => formApi.reset() },
+      );
+    },
+    validators: { onSubmit: commentInput.pick({ message: true }) },
+  });
   const submit = () => {
-    const trimmed = message.trim();
-    if (trimmed !== "" && !comment.isPending) {
-      comment.mutate({ message: trimmed, object: object.id, recordId, workspace: slug });
+    if (!comment.isPending) {
+      void form.handleSubmit();
     }
   };
   return (
@@ -222,30 +224,35 @@ const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string 
         submit();
       }}
     >
-      <Textarea
-        aria-label="Add a note"
-        className="min-h-14 border-none shadow-none focus-visible:ring-0 dark:bg-transparent"
-        placeholder={`Add a note about this ${object.labelSingular.toLowerCase()}…`}
-        value={message}
-        maxLength={10_000}
-        onChange={(event) => setMessage(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-            event.preventDefault();
-            submit();
-          }
-        }}
-      />
+      <form.Field name="message">
+        {(field) => (
+          <Textarea
+            aria-label="Add a note"
+            className="min-h-14 border-none shadow-none focus-visible:ring-0 dark:bg-transparent"
+            placeholder={`Add a note about this ${object.labelSingular.toLowerCase()}…`}
+            name={field.name}
+            value={field.state.value}
+            maxLength={10_000}
+            onBlur={field.handleBlur}
+            onChange={(event) => field.handleChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                event.preventDefault();
+                submit();
+              }
+            }}
+          />
+        )}
+      </form.Field>
       <div className="flex items-center justify-between">
         <span className="px-1 text-xs text-muted-foreground">⌘ Enter to post</span>
-        <Button
-          type="submit"
-          size="sm"
-          disabled={message.trim() === ""}
-          loading={comment.isPending}
-        >
-          Post note
-        </Button>
+        <form.Subscribe selector={(state) => state.values.message.trim() !== ""}>
+          {(written) => (
+            <Button type="submit" size="sm" disabled={!written} loading={comment.isPending}>
+              Post note
+            </Button>
+          )}
+        </form.Subscribe>
       </div>
     </form>
   );

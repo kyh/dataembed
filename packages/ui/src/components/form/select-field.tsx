@@ -26,6 +26,7 @@ interface SelectFieldProps<Value extends string> {
   placeholder?: string;
   /** Shown under the select while it isn't showing an error. */
   description?: string;
+  disabled?: boolean;
   className?: string;
 }
 
@@ -38,6 +39,7 @@ export const SelectField = <Value extends string>({
   options,
   placeholder,
   description,
+  disabled,
   className,
 }: SelectFieldProps<Value>) => {
   const field = useFieldContext<Value>();
@@ -56,6 +58,7 @@ export const SelectField = <Value extends string>({
           items={options}
           name={field.name}
           value={field.state.value}
+          disabled={disabled}
           onValueChange={(next) => {
             const option = options.find((candidate) => candidate.value === next);
             if (option === undefined) {

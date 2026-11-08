@@ -1,20 +1,13 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import { useRef, useState } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-} from "@repo/ui/components/field";
-import { Input } from "@repo/ui/components/input";
+import { FieldGroup } from "@repo/ui/components/field";
 import { toast } from "@repo/ui/components/sonner";
+import { useAppForm } from "@repo/ui/lib/form";
 
-import { collapseDisplayText, workspaceNameProblem } from "@repo/contract/workspace/display-name";
+import { collapseDisplayText } from "@repo/contract/workspace/display-name";
 import type { Workspace } from "@repo/contract/workspace/workspace-schema";
 import { mayCall } from "@repo/contract/procedure-access";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -26,12 +19,12 @@ import { DeleteWorkspaceDialog } from "./delete-workspace-dialog";
 import { useFocusHeadingWhenControlsGo } from "./use-focus-heading-when-controls-go";
 import type { HeadingRef } from "./use-focus-heading-when-controls-go";
 import { useRenameWorkspace } from "./use-workspace-mutations";
-import { WORKSPACE_NAME_TOO_LONG } from "./workspace-name";
+import { typedWorkspaceName } from "./workspace-name";
 
 /**
  * Renames the workspace. The field holds the saved name until the person edits it (and again
- * once their edit is saved), so a rename from elsewhere shows up without remounting the form,
- * which would drop focus.
+ * once their edit is saved: the form resets to it), so a rename from elsewhere shows up without
+ * remounting the form, which would drop focus.
  */
 const RenameForm = ({
   headingRef,
@@ -40,69 +33,65 @@ const RenameForm = ({
   headingRef: HeadingRef;
   workspace: Workspace;
 }) => {
-  const id = useId();
   const slug = useWorkspaceSlug();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [edited, setEdited] = useState<string | null>(null);
   const rename = useRenameWorkspace(headingRef);
-  const name = edited ?? workspace.name;
-  // Saved as the server stores it: whitespace runs collapsed, ends trimmed.
-  const normalized = collapseDisplayText(name);
-  const problem = workspaceNameProblem(normalized);
-
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (problem !== null) {
-      return;
-    }
-    rename.mutate(
-      { name: normalized, workspace: slug },
-      {
-        onSettled: () => {
-          // Save is disabled while saving, which drops its focus; give it back to the field.
-          if (document.activeElement === null || document.activeElement === document.body) {
-            inputRef.current?.focus();
-          }
+  const form = useAppForm({
+    defaultValues: { name: workspace.name },
+    onSubmit: ({ value }) => {
+      rename.mutate(
+        // Saved as the server stores it: whitespace runs collapsed, ends trimmed.
+        { name: collapseDisplayText(value.name), workspace: slug },
+        {
+          onSettled: () => {
+            // Save is disabled while saving, which drops its focus; give it back to the field.
+            if (document.activeElement === null || document.activeElement === document.body) {
+              inputRef.current?.focus();
+            }
+          },
+          onSuccess: () => {
+            form.reset();
+            toast.success("Workspace renamed");
+          },
         },
-        onSuccess: () => {
-          setEdited(null);
-          toast.success("Workspace renamed");
-        },
-      },
-    );
-  };
+      );
+    },
+  });
 
   return (
-    <form className="flex flex-col gap-4 rounded-lg border p-4" onSubmit={handleSubmit}>
+    <form
+      className="flex flex-col gap-4 rounded-lg border p-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
+    >
       <FieldGroup className="gap-4">
-        <Field data-invalid={problem === "too-long"}>
-          <FieldLabel htmlFor={id}>Workspace name</FieldLabel>
-          <Input
-            ref={inputRef}
-            id={id}
-            value={name}
-            required
-            aria-invalid={problem === "too-long"}
-            autoComplete="off"
-            className="max-w-sm"
-            onChange={(event) => setEdited(event.target.value)}
-          />
-          {problem === "too-long" ? (
-            <FieldError>{WORKSPACE_NAME_TOO_LONG}</FieldError>
-          ) : (
-            <FieldDescription>Shown in the sidebar and in invitations.</FieldDescription>
+        <form.AppField name="name" validators={{ onChange: typedWorkspaceName }}>
+          {(field) => (
+            <field.TextField
+              ref={inputRef}
+              label="Workspace name"
+              description="Shown in the sidebar and in invitations."
+              required
+              autoComplete="off"
+              className="[&_input]:max-w-sm"
+            />
           )}
-        </Field>
+        </form.AppField>
       </FieldGroup>
       <div>
-        <Button
-          type="submit"
-          size="sm"
-          disabled={problem !== null || normalized === workspace.name}
-          loading={rename.isPending}
+        <form.Subscribe
+          selector={(state) =>
+            state.canSubmit && collapseDisplayText(state.values.name) !== workspace.name
+          }
         >
-          Save
-        </Button>
+          {(changed) => (
+            <Button type="submit" size="sm" disabled={!changed} loading={rename.isPending}>
+              Save
+            </Button>
+          )}
+        </form.Subscribe>
       </div>
     </form>
   );

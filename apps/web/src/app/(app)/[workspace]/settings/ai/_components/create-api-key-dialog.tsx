@@ -1,6 +1,5 @@
 "use client";
 
-import { useId, useState } from "react";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { TriangleAlertIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
@@ -12,15 +11,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@repo/ui/components/dialog";
-import { Field, FieldError, FieldGroup, FieldLabel } from "@repo/ui/components/field";
-import { Input } from "@repo/ui/components/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@repo/ui/components/select";
+import { FieldError, FieldGroup } from "@repo/ui/components/field";
+import { useAppForm } from "@repo/ui/lib/form";
 
 import type { Scope } from "@repo/contract/access";
 import { DEFAULT_KEY_SCOPE, roleCeiling, SCOPE_INFOS, scopeReaches } from "@repo/contract/access";
@@ -40,6 +32,19 @@ const EXPIRY_OPTIONS = [
 ] as const;
 
 type ExpiryLabel = (typeof EXPIRY_OPTIONS)[number]["label"];
+
+const EXPIRY_CHOICES = EXPIRY_OPTIONS.map((option) => ({
+  label: option.label,
+  value: option.label,
+}));
+
+interface ApiKeyDraft {
+  expiry: ExpiryLabel;
+  name: string;
+  scope: Scope;
+}
+
+const NO_KEY: ApiKeyDraft = { expiry: "Never", name: "", scope: DEFAULT_KEY_SCOPE };
 
 /** The token, shown once, with the Claude Code command already filled in. */
 const CreatedKey = ({ origin, token }: { origin: string; token: string }) => (
@@ -68,30 +73,34 @@ interface CreateApiKeyDialogProps {
 /** Name a key, pick its scope and expiry; then show its token once. */
 export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyDialogProps) => {
   const workspace = useWorkspaceSlug();
-  const nameId = useId();
-  const expiryId = useId();
-  const [name, setName] = useState("");
-  const [scope, setScope] = useState<Scope>(DEFAULT_KEY_SCOPE);
   const role = useSuspenseQuery({
     ...orpc.workspace.get.queryOptions({ input: { workspace } }),
     select: (summary) => summary.workspace.role,
   }).data;
   const offered = SCOPE_INFOS.filter((info) => scopeReaches(roleCeiling(role), info.id));
-  const [expiry, setExpiry] = useState<ExpiryLabel>("Never");
   // The dialog shows a failure next to its button.
   const create = useMutation(orpc.apiKeys.create.mutationOptions({ meta: { errorToast: false } }));
+  const form = useAppForm({
+    defaultValues: NO_KEY,
+    onSubmit: ({ value }) => {
+      const days = EXPIRY_OPTIONS.find((option) => option.label === value.expiry)?.days ?? null;
+      create.mutate({
+        expiresInDays: days ?? undefined,
+        name: value.name.trim(),
+        scope: value.scope,
+        workspace,
+      });
+    },
+  });
 
   const close = (next: boolean) => {
     onOpenChange(next);
     if (!next) {
-      setName("");
-      setScope(DEFAULT_KEY_SCOPE);
-      setExpiry("Never");
+      form.reset();
       create.reset();
     }
   };
 
-  const days = EXPIRY_OPTIONS.find((option) => option.label === expiry)?.days ?? null;
   const token = create.data?.token ?? null;
 
   return (
@@ -118,12 +127,7 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
             className="flex min-h-0 min-w-0 flex-col gap-6"
             onSubmit={(event) => {
               event.preventDefault();
-              create.mutate({
-                expiresInDays: days ?? undefined,
-                name: name.trim(),
-                scope,
-                workspace,
-              });
+              void form.handleSubmit();
             }}
           >
             <DialogHeader>
@@ -135,45 +139,24 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
             </DialogHeader>
             <div className="-mx-6 min-h-0 overflow-y-auto px-6">
               <FieldGroup>
-                <Field>
-                  <FieldLabel htmlFor={nameId}>Name</FieldLabel>
-                  <Input
-                    id={nameId}
-                    value={name}
-                    maxLength={80}
-                    placeholder="Claude Code"
-                    onChange={(event) => setName(event.target.value)}
-                  />
-                </Field>
-                <ScopePicker
-                  legend="What it can do"
-                  offered={offered}
-                  scope={scope}
-                  onChange={setScope}
-                />
-                <Field>
-                  <FieldLabel htmlFor={expiryId}>Expires</FieldLabel>
-                  <Select
-                    value={expiry}
-                    onValueChange={(next) => {
-                      const option = EXPIRY_OPTIONS.find((candidate) => candidate.label === next);
-                      if (option) {
-                        setExpiry(option.label);
-                      }
-                    }}
-                  >
-                    <SelectTrigger id={expiryId} className="w-48">
-                      <SelectValue>{expiry}</SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {EXPIRY_OPTIONS.map((option) => (
-                        <SelectItem key={option.label} value={option.label}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
+                <form.AppField name="name">
+                  {(field) => (
+                    <field.TextField label="Name" maxLength={80} placeholder="Claude Code" />
+                  )}
+                </form.AppField>
+                <form.Field name="scope">
+                  {(field) => (
+                    <ScopePicker
+                      legend="What it can do"
+                      offered={offered}
+                      scope={field.state.value}
+                      onChange={field.handleChange}
+                    />
+                  )}
+                </form.Field>
+                <form.AppField name="expiry">
+                  {(field) => <field.SelectField label="Expires" options={EXPIRY_CHOICES} />}
+                </form.AppField>
                 {create.error ? <FieldError>{create.error.message}</FieldError> : null}
               </FieldGroup>
             </div>
@@ -181,9 +164,13 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
               <Button type="button" variant="ghost" onClick={() => close(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={name.trim().length === 0} loading={create.isPending}>
-                Create key
-              </Button>
+              <form.Subscribe selector={(state) => state.values.name.trim().length > 0}>
+                {(named) => (
+                  <Button type="submit" disabled={!named} loading={create.isPending}>
+                    Create key
+                  </Button>
+                )}
+              </form.Subscribe>
             </DialogFooter>
           </form>
         )}

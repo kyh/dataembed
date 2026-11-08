@@ -1,7 +1,6 @@
 "use client";
 
 import { useId, useState } from "react";
-import type { FormEvent, ReactNode } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import { DialogDescription, DialogFooter } from "@repo/ui/components/dialog";
@@ -14,8 +13,9 @@ import {
   FieldLegend,
   FieldSet,
 } from "@repo/ui/components/field";
-import { Input } from "@repo/ui/components/input";
 import { Textarea } from "@repo/ui/components/textarea";
+import { toFieldErrors } from "@repo/ui/lib/field-errors";
+import { useAppForm, withForm } from "@repo/ui/lib/form";
 import { cn } from "cn";
 
 import { canWriteRows } from "@repo/contract/data-source/data-source-schema";
@@ -31,9 +31,10 @@ import type {
 import { useHost } from "@repo/plugin-sdk/app";
 import type { ConnectionFormProps } from "@repo/plugin-sdk/contributions/connection-forms";
 
-import type { ConnectionDraft, ConnectionErrors } from "./connection-draft";
+import type { ConnectionDraft } from "./connection-draft";
 import {
   connectionOf,
+  DRAFT_FIELDS,
   draftOfSource,
   EMPTY_CONNECTION,
   namedConnectionOf,
@@ -116,123 +117,144 @@ const ChoiceGroup = <T extends string>({
   </FieldSet>
 );
 
-interface ConnectionFieldsProps {
-  disabled: boolean;
-  draft: ConnectionDraft;
-  /** What is wrong with each field (`connectionOf`), shown under it. */
-  errors: ConnectionErrors;
-  onChange: (patch: Partial<ConnectionDraft>) => void;
-  /** Editing a source whose credentials are stored: blank keeps them, on the same endpoint. */
-  secretsSet: boolean;
-}
-
-/** The connection details of a Postgres data source. */
-const ConnectionFields = ({
-  disabled,
-  draft,
-  errors,
-  onChange,
-  secretsSet,
-}: ConnectionFieldsProps) => {
-  const id = useId();
-  const input = (
-    key: keyof ConnectionDraft,
-    label: string,
-    extra: ReactNode = null,
-    props = {},
-  ) => (
-    <Field data-invalid={errors[key] !== undefined}>
-      <FieldLabel htmlFor={`${id}-${key}`}>{label}</FieldLabel>
-      <Input
-        id={`${id}-${key}`}
-        value={draft[key]}
-        disabled={disabled}
-        autoComplete="off"
-        spellCheck={false}
-        aria-invalid={errors[key] !== undefined}
-        onChange={(event) => onChange({ [key]: event.target.value })}
-        {...props}
-      />
-      {extra}
-      {errors[key] === undefined ? null : <FieldError>{errors[key]}</FieldError>}
-    </Field>
-  );
-  return (
-    <FieldGroup className="gap-4">
-      {input("name", "Name", null, { placeholder: "Production CRM" })}
-      <div className="grid grid-cols-[1fr_6rem] gap-3">
-        {input("host", "Host", null, { placeholder: "db.example.com" })}
-        {input("port", "Port", null, { inputMode: "numeric" })}
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {input("database", "Database", null, { placeholder: "postgres" })}
-        {input("username", "User", null, { placeholder: "dataembed_reader" })}
-      </div>
-      {input(
-        "password",
-        "Password",
-        secretsSet ? (
-          <FieldDescription>
-            Leave blank to keep the saved password. A new host, port, database, user, encryption or
-            CA needs it again.
-          </FieldDescription>
-        ) : null,
-        { placeholder: secretsSet ? "••••••••" : "", type: "password" },
-      )}
-      {input(
-        "schemas",
-        "Schemas",
-        <FieldDescription>
-          Comma-separated. Every table in these schemas can be browsed.
-        </FieldDescription>,
-      )}
-      <ChoiceGroup
-        legend="Encryption (TLS)"
-        name={`${id}-ssl`}
-        choices={SSL_MODES}
-        value={draft.sslMode}
-        disabled={disabled}
-        onChange={(sslMode) => onChange({ sslMode })}
-      />
-      {draft.sslMode === "verify-full" ? (
-        <Field data-invalid={errors.ca !== undefined}>
-          <FieldLabel htmlFor={`${id}-ca`}>CA certificate (optional)</FieldLabel>
-          <Textarea
-            id={`${id}-ca`}
-            value={draft.ca}
-            rows={4}
-            disabled={disabled}
-            spellCheck={false}
-            placeholder="-----BEGIN CERTIFICATE-----"
-            className="field-sizing-fixed font-mono text-xs md:text-xs"
-            aria-invalid={errors.ca !== undefined}
-            onChange={(event) => onChange({ ca: event.target.value })}
-          />
-          <FieldDescription>
-            For a server whose certificate comes from its own CA (managed providers publish theirs).
-            When set, only this CA is trusted.
-          </FieldDescription>
-          {errors.ca === undefined ? null : <FieldError>{errors.ca}</FieldError>}
-        </Field>
-      ) : null}
-      <ChoiceGroup
-        legend="Access"
-        name={`${id}-access`}
-        choices={ACCESS_MODES}
-        value={draft.accessMode}
-        disabled={disabled}
-        onChange={(accessMode) => onChange({ accessMode })}
-      />
-      {canWriteRows(draft.accessMode) ? (
-        <Warning>
-          Anyone in this workspace — and agents with write access — can change and delete rows
-          {draft.accessMode === "schema_write" ? ", and add tables and columns," : null} in this
-          database. Use a role that can only touch the schemas you connect.
-        </Warning>
-      ) : null}
-    </FieldGroup>
-  );
-};
+/**
+ * The connection details of a Postgres data source. A field shows what is wrong with it
+ * (`namedConnectionOf`) once it was edited, tested or saved.
+ */
+const ConnectionFields = withForm({
+  defaultValues: EMPTY_CONNECTION,
+  props: {
+    disabled: false,
+    /** What the radio groups' names and the CA's input id start with (a `useId`). */
+    id: "",
+    /** Editing a source whose credentials are stored: blank keeps them, on the same endpoint. */
+    secretsSet: false,
+  },
+  render: ({ disabled, form, id, secretsSet }) => {
+    const textProps = { autoComplete: "off", disabled, spellCheck: false };
+    return (
+      <FieldGroup className="gap-4">
+        <form.AppField name="name">
+          {(field) => <field.TextField label="Name" placeholder="Production CRM" {...textProps} />}
+        </form.AppField>
+        <div className="grid grid-cols-[1fr_6rem] gap-3">
+          <form.AppField name="host">
+            {(field) => (
+              <field.TextField label="Host" placeholder="db.example.com" {...textProps} />
+            )}
+          </form.AppField>
+          <form.AppField name="port">
+            {(field) => <field.TextField label="Port" inputMode="numeric" {...textProps} />}
+          </form.AppField>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <form.AppField name="database">
+            {(field) => <field.TextField label="Database" placeholder="postgres" {...textProps} />}
+          </form.AppField>
+          <form.AppField name="username">
+            {(field) => (
+              <field.TextField label="User" placeholder="dataembed_reader" {...textProps} />
+            )}
+          </form.AppField>
+        </div>
+        <form.AppField name="password">
+          {(field) => (
+            <field.TextField
+              label="Password"
+              type="password"
+              placeholder={secretsSet ? "••••••••" : ""}
+              description={
+                secretsSet
+                  ? "Leave blank to keep the saved password. A new host, port, database, user, encryption or CA needs it again."
+                  : undefined
+              }
+              {...textProps}
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="schemas">
+          {(field) => (
+            <field.TextField
+              label="Schemas"
+              description="Comma-separated. Every table in these schemas can be browsed."
+              {...textProps}
+            />
+          )}
+        </form.AppField>
+        <form.Field name="sslMode">
+          {(field) => (
+            <ChoiceGroup
+              legend="Encryption (TLS)"
+              name={`${id}-ssl`}
+              choices={SSL_MODES}
+              value={field.state.value}
+              disabled={disabled}
+              onChange={field.handleChange}
+            />
+          )}
+        </form.Field>
+        <form.Subscribe selector={(state) => state.values.sslMode === "verify-full"}>
+          {(verifies) =>
+            verifies ? (
+              <form.Field name="ca">
+                {(field) => {
+                  const invalid = field.state.meta.isTouched && !field.state.meta.isValid;
+                  return (
+                    <Field data-invalid={invalid}>
+                      <FieldLabel htmlFor={`${id}-ca`}>CA certificate (optional)</FieldLabel>
+                      <Textarea
+                        id={`${id}-ca`}
+                        name={field.name}
+                        value={field.state.value}
+                        rows={4}
+                        disabled={disabled}
+                        spellCheck={false}
+                        placeholder="-----BEGIN CERTIFICATE-----"
+                        className="field-sizing-fixed font-mono text-xs md:text-xs"
+                        aria-invalid={invalid}
+                        onBlur={field.handleBlur}
+                        onChange={(event) => field.handleChange(event.target.value)}
+                      />
+                      <FieldDescription>
+                        For a server whose certificate comes from its own CA (managed providers
+                        publish theirs). When set, only this CA is trusted.
+                      </FieldDescription>
+                      {invalid ? (
+                        <FieldError errors={toFieldErrors(field.state.meta.errors)} />
+                      ) : null}
+                    </Field>
+                  );
+                }}
+              </form.Field>
+            ) : null
+          }
+        </form.Subscribe>
+        <form.Field name="accessMode">
+          {(field) => (
+            <>
+              <ChoiceGroup
+                legend="Access"
+                name={`${id}-access`}
+                choices={ACCESS_MODES}
+                value={field.state.value}
+                disabled={disabled}
+                onChange={field.handleChange}
+              />
+              {canWriteRows(field.state.value) ? (
+                <Warning>
+                  Anyone in this workspace — and agents with write access — can change and delete
+                  rows
+                  {field.state.value === "schema_write" ? ", and add tables and columns," : null} in
+                  this database. Use a role that can only touch the schemas you connect.
+                </Warning>
+              ) : null}
+            </>
+          )}
+        </form.Field>
+      </FieldGroup>
+    );
+  },
+});
 
 const sameConnection = (draft: ConnectionDraft, source: DataSource) =>
   JSON.stringify({ ...draft, name: "", password: "" }) ===
@@ -262,10 +284,7 @@ const sameEndpoint = (connection: ConnectionInput, source: DataSource) => {
  */
 export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
   const { orpc, slug } = useHost();
-  const [draft, setDraft] = useState<ConnectionDraft>(() =>
-    source ? draftOfSource(source) : EMPTY_CONNECTION,
-  );
-  const [errors, setErrors] = useState<ConnectionErrors>({});
+  const id = useId();
   const [problem, setProblem] = useState<string | null>(null);
   const [result, setResult] = useState<TestConnectionResult | null>(null);
 
@@ -300,41 +319,27 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
   const testing = test.isPending || testConnection.isPending;
   const busy = testing || create.isPending || update.isPending || updateConnection.isPending;
 
-  const change = (patch: Partial<ConnectionDraft>) => {
-    setDraft((previous) => ({ ...previous, ...patch }));
-    setErrors({});
-    setResult(null);
-    setProblem(null);
-  };
-
-  const runTest = () => {
-    setProblem(null);
-    setResult(null);
-    if (source && draft.password === "") {
-      if (sameConnection(draft, source)) {
-        test.mutate({ dataSource: source.id, workspace: slug });
-      } else {
-        setProblem("Enter the password to test the changed details.");
+  const form = useAppForm({
+    // A save checks every field, edited or not: its errors show once it is pressed.
+    canSubmitWhenInvalid: true,
+    defaultValues: source ? draftOfSource(source) : EMPTY_CONNECTION,
+    listeners: {
+      onChange: () => {
+        setResult(null);
+        setProblem(null);
+      },
+    },
+    onSubmit: ({ value: draft }) => {
+      setProblem(null);
+      const checked = namedConnectionOf(draft);
+      if (!checked.connection) {
+        return;
       }
-      return;
-    }
-    const checked = connectionOf(draft);
-    setErrors(checked.errors ?? {});
-    if (checked.connection) {
-      testConnection.mutate({ ...checked.connection, workspace: slug });
-    }
-  };
-
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setProblem(null);
-    const checked = namedConnectionOf(draft);
-    setErrors(checked.errors ?? {});
-    if (!checked.connection) {
-      return;
-    }
-    const { accessMode, connection, name, schemas } = checked.connection;
-    if (source) {
+      const { accessMode, connection, name, schemas } = checked.connection;
+      if (!source) {
+        create.mutate({ ...checked.connection, workspace: slug });
+        return;
+      }
       const moved =
         draft.password !== "" ||
         !sameEndpoint(connection, source) ||
@@ -349,22 +354,57 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
       } else {
         update.mutate(changes);
       }
-    } else {
-      create.mutate({ ...checked.connection, workspace: slug });
+    },
+    validators: {
+      onChange: ({ value }) => {
+        const { errors } = namedConnectionOf(value);
+        return errors === null ? undefined : { fields: errors };
+      },
+    },
+  });
+
+  const runTest = () => {
+    setProblem(null);
+    setResult(null);
+    const draft = form.state.values;
+    if (source && draft.password === "") {
+      if (sameConnection(draft, source)) {
+        test.mutate({ dataSource: source.id, workspace: slug });
+      } else {
+        setProblem("Enter the password to test the changed details.");
+      }
+      return;
+    }
+    const checked = connectionOf(draft);
+    if (checked.connection) {
+      testConnection.mutate({ ...checked.connection, workspace: slug });
+      return;
+    }
+    // A test checks the connection's own fields: their errors show, as a save's would.
+    void form.validate("change");
+    for (const field of DRAFT_FIELDS) {
+      if (checked.errors[field] !== undefined) {
+        form.setFieldMeta(field, (meta) => ({ ...meta, isTouched: true }));
+      }
     }
   };
 
   return (
-    <form className="flex min-h-0 flex-col gap-5" onSubmit={handleSubmit}>
+    <form
+      className="flex min-h-0 flex-col gap-5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
+    >
       <DialogDescription>
         Records stay in your database; dataembed reads them live and never copies rows. Use a
         dedicated role with access to only the tables you want here.
       </DialogDescription>
       <div className="-mx-6 min-h-0 overflow-y-auto px-6">
         <ConnectionFields
-          draft={draft}
-          errors={errors}
-          onChange={change}
+          form={form}
+          id={id}
           disabled={busy}
           secretsSet={source?.secretsSet ?? false}
         />
