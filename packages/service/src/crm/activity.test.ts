@@ -238,10 +238,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     });
     assert.equal(activityIds.length, 2);
     await renameElsewhere(second.id, "Two elsewhere");
-    await assert.rejects(
-      undoActivity(fixture.workspace, { activityIds }),
-      hasCode("CONFLICT"),
-    );
+    await assert.rejects(undoActivity(fixture.workspace, { activityIds }), hasCode("CONFLICT"));
     assert.equal(await nameOf(first.id), "One edited");
 
     await renameElsewhere(second.id, "Two edited");
