@@ -1,6 +1,6 @@
 /**
  * `workspace.describe`: the workspace as an agent starts from it. Objects with their attributes
- * by slug (hidden and missing ones flagged), views, the data sources, the plugin actions the
+ * by slug (hidden and missing ones flagged, each with its table or column for SQL), views, the data sources, the plugin actions the
  * caller may run, and the filter help (operators per variant, references by record id, what
  * relative dates match) every filter-taking tool relies on, so that help is served once here
  * instead of in each tool's schema. The overview shortens long parts and says so; one object
@@ -154,6 +154,7 @@ export const describeAttribute = (
   detail: AttributeDetail,
 ): DescribedAttribute => {
   const described: DescribedAttribute = {
+    column: attribute.columnName,
     label: attribute.label,
     slug: attribute.slug,
     type: attribute.type,
@@ -215,10 +216,17 @@ const describeObject = (
     name: object.labelPlural,
     singular: object.labelSingular,
     slug: object.slug,
+    table: `${object.sourceSchema}.${object.sourceTable}`,
     views: views.map(describeView),
   };
   if (object.description) {
     described.description = object.description;
+  }
+  if (object.isHidden) {
+    described.hidden = true;
+  }
+  if (object.missing) {
+    described.missing = true;
   }
   if (object.approxRows !== null) {
     described.approxRecords = object.approxRows;

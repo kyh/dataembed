@@ -46,7 +46,7 @@ export const objectContract = {
     .meta(
       openapi({
         description:
-          "The objects in the workspace's order (objects_reorder), with their labels, data source, row estimate, how many fields show (visibleFieldCount) and what their records allow (create, update, delete); for an agent each object's slug, name and data source. workspace_describe (object) and objects_get have their attributes.",
+          "The objects in the workspace's order (objects_reorder), with their labels, data source, row estimate, how many fields show (visibleFieldCount), whether an admin hid them (isHidden) or their table is gone (missing), and what their records allow (create, update, delete); for an agent each object's slug, name and data source. workspace_describe (object) and objects_get have their attributes.",
         summary: "List objects",
       }),
       access({ callers: "agents", idempotent: true, kind: "read", scope: "read" }),
@@ -75,7 +75,7 @@ export const objectContract = {
     .meta(
       openapi({
         description:
-          "Changes an object's labels, icon, description or labelAttribute (the attribute that names its records). primaryKey gives a table or view without a key one so its records can be opened and changed; only owners and admins set it.",
+          "Changes an object's labels, icon, description or labelAttribute (the attribute that names its records). primaryKey gives a table or view without a key one so its records can be opened and changed. isHidden hides the table from the sidebar, the home page and the command menu, for everyone: it stays readable and writable. Only owners and admins set primaryKey or isHidden.",
         summary: "Update an object",
       }),
       access({

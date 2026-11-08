@@ -38,7 +38,8 @@ import { badRequest, conflict, toClientError } from "./errors";
 import { requireDataSourceRef } from "./metadata";
 import { dataSourceNameTaken, freeName, NAME_INDEXES, violatesIndex } from "./names";
 import { applySamplePresets } from "./sample-presets";
-import { canOpenSecrets, evictSource, openSource, sealSecrets, testConnection } from "./sources";
+import { canOpenSecrets } from "./source-handles";
+import { evictSource, openSource, sealSecrets, testConnection } from "./sources";
 import { syncDataSource } from "./table-sync";
 
 /** One sample per workspace: the partial unique index on `data_source.sample_reset_at`. */

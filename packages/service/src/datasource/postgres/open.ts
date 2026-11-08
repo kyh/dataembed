@@ -37,6 +37,7 @@ export const STATEMENT_TIMEOUT_MS = 15_000;
 export const createExternalSource = (
   connection: ExternalConnection,
   options: ExternalPoolOptions = {},
+  onSchemaMismatch?: () => void,
 ): SourceHandle => {
   const operations = operationsOf(
     {
@@ -45,7 +46,11 @@ export const createExternalSource = (
       },
       pool: () => getExternalPool(connection, options),
     },
-    { accessMode: connection.accessMode, statementTimeoutMs: connection.statementTimeoutMs },
+    {
+      accessMode: connection.accessMode,
+      onSchemaMismatch,
+      statementTimeoutMs: connection.statementTimeoutMs,
+    },
   );
   return {
     reader: createPostgresReader(operations),
@@ -105,6 +110,8 @@ export interface StoredSource {
   connection: PostgresConnection;
   /** Connections its pool may hold (`MAX_CONNECTIONS` unless the source asks for fewer). */
   maxConnections?: number;
+  /** See `OperationOptions.onSchemaMismatch`. */
+  onSchemaMismatch?: () => void;
   /** How its host is checked (the sample's, which the operator configured, may be private). */
   pool?: ExternalPoolOptions;
   password: string;
@@ -119,6 +126,7 @@ export const openStoredSource = (source: StoredSource): SourceHandle =>
       maxConnections: source.maxConnections ?? MAX_CONNECTIONS,
     }),
     source.pool,
+    source.onSchemaMismatch,
   );
 
 /**

@@ -1,83 +1,32 @@
 /**
- * Stored data sources, opened: the record service's one way to a source's records. A source is
- * opened from its stored settings (`data_source.connection`) and credentials
- * (`data_source.secrets`, a sealed JSON map opened per call: cheap, and a key problem surfaces as a
- * clear error).
+ * Stored data sources, opened: the record service's one way to a source's records
+ * (`openSource`), which reads the source's tables again soon after a statement finds one of them
+ * changed. Sealing new credentials, testing details before they're saved, and letting go of what
+ * a source opened.
  */
 import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { TestConnectionInput } from "@repo/contract/data-source/data-source-schema";
-import {
-  connectionOfStored,
-  postgresCredentials,
-} from "@repo/contract/data-source/postgres-connection";
 import { ORPCError } from "@orpc/server";
 
 import { scheduleBackground } from "../background";
-import { openSecret, SecretBoxError, sealSecret } from "../crypto/secret-box";
+import { sealSecret } from "../crypto/secret-box";
 import type { SourceHandle } from "../datasource/handle";
-import type { StoredSource } from "../datasource/postgres/open";
-import { openStoredSource, testConnectionDetails } from "../datasource/postgres/open";
+import { testConnectionDetails } from "../datasource/postgres/open";
 import { evictExternalPool } from "../datasource/postgres/pool-cache";
 import type { DataSourceRow } from "./dto";
-import { toClientError } from "./errors";
-
-/** Connections the sample's pool may hold: the sample server serves every workspace's. */
-const SAMPLE_MAX_CONNECTIONS = 2;
-
-/** Additional authenticated data binding a stored secret to its row and workspace. */
-export const dataSourceSecretAad = (organizationId: string, dataSourceId: string) =>
-  `${organizationId}:data_source:${dataSourceId}`;
-
-/** The pool-cache key of a stored source's current settings and credentials. */
-const cacheKeyOf = (row: DataSourceRow) => `${row.id}:${row.secretVersion}`;
-
-/** A source's opened credentials (`{}` when none); throws `SecretBoxError` when they don't open. */
-const credentialsOf = (row: DataSourceRow): JsonObject =>
-  row.secrets === null
-    ? {}
-    : jsonObjectSchema.parse(
-        JSON.parse(openSecret(row.secrets, dataSourceSecretAad(row.organizationId, row.id))),
-      );
+import { cacheKeyOf, dataSourceSecretAad, openSourceHandle } from "./source-handles";
+import { MISMATCH_RESYNC_MS, syncInBackground } from "./table-sync";
 
 /**
- * Opens a stored source for record work; cheap per call. Credentials that no longer open (the
- * encryption key changed) are PRECONDITION_FAILED, asking for them again. The sample's server is
- * the deployment's own (`trusted`), and serves every workspace's sample, so its pool is smaller.
+ * Opens a stored source for record work; cheap per call (see `openSourceHandle`). A statement
+ * that names a table or column the database no longer has syncs the source after the response,
+ * unless it was read in the last `MISMATCH_RESYNC_MS`: so its objects catch up without anyone
+ * syncing, and a page that keeps asking for a dropped table doesn't read the tables each time.
  */
-export const openSource = (row: DataSourceRow): SourceHandle => {
-  let credentials: JsonObject;
-  try {
-    credentials = credentialsOf(row);
-  } catch (error) {
-    throw toClientError(error);
-  }
-  const { password = "" } = postgresCredentials.partial().parse(credentials);
-  const stored: StoredSource = {
-    accessMode: row.accessMode,
-    cacheKey: cacheKeyOf(row),
-    connection: connectionOfStored(row.connection),
-    password,
-  };
-  if (row.sampleResetAt !== null) {
-    stored.maxConnections = SAMPLE_MAX_CONNECTIONS;
-    stored.pool = { trusted: true };
-  }
-  return openStoredSource(stored);
-};
-
-/** Whether a source's stored credentials still open (false after the encryption key changed). */
-export const canOpenSecrets = (row: DataSourceRow) => {
-  try {
-    credentialsOf(row);
-    return true;
-  } catch (error) {
-    if (error instanceof SecretBoxError) {
-      return false;
-    }
-    throw error;
-  }
-};
+export const openSource = (row: DataSourceRow): SourceHandle =>
+  openSourceHandle(row, () => {
+    syncInBackground(row, new Date(Date.now() - MISMATCH_RESYNC_MS));
+  });
 
 /**
  * Seals a source's credentials for `data_source.secrets`, bound to its row; null when there are
