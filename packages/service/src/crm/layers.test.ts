@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
+import { MAX_LAYER_PATHS } from "@repo/contract/layer/layer-schema";
 import { withEveryone, withMine } from "@repo/contract/layer/layers";
 import { sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -75,6 +76,25 @@ describe("layers", { skip: dbSuiteSkip }, () => {
     );
     const read = await readLayers(db, fixture.workspace, { kind: "home" });
     assert.deepEqual(read.everyone, {});
+  });
+
+  test("a write past the paths a layer keeps is refused, and nothing is stored", async () => {
+    const shell = { kind: "shell" } as const;
+    const set = Object.fromEntries(
+      Array.from({ length: MAX_LAYER_PATHS + 1 }, (_, index) => [`section:s${index}`, {}]),
+    );
+    await assert.rejects(
+      writeLayers(fixture.workspace, shell, ["me"], (layers) => ({
+        ...layers,
+        me: withMine(layers, { set }),
+      })),
+      hasCode(
+        "BAD_REQUEST",
+        `This change can't be kept: A layer sets at most ${MAX_LAYER_PATHS} paths`,
+      ),
+    );
+    const read = await readLayers(db, fixture.workspace, shell);
+    assert.equal(Object.keys(read.me).length, 0);
   });
 
   test("a write to a view or object that isn't there is NOT_FOUND", async () => {

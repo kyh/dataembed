@@ -41,11 +41,16 @@ const columnsSchema = viewSharedConfigSchema.shape.columns;
 const columnSchema = columnsSchema.unwrap().element;
 const columnOrderSchema = z.array(attributeRefSchema);
 
-const columnValueOf = ({ hidden, pinned, width }: ViewColumn): JsonObject => ({
+/** A column's `column:` field: its props without its id. */
+export const columnValueOf = ({ hidden, pinned, width }: ViewColumn): JsonObject => ({
   hidden,
   ...(pinned !== undefined && { pinned }),
   ...(width !== undefined && { width }),
 });
+
+/** Visible, unpinned, at its natural width: a column at the default shows as one not listed. */
+const isDefaultColumn = ({ hidden, pinned, width }: ViewColumn) =>
+  !hidden && pinned === undefined && width === undefined;
 
 /** The fields of the parts `view` names, every value as given (none dropped as a default). */
 export const viewFieldsOf = ({ config = {}, type }: ViewLayerInput): LayerValues => {
@@ -91,18 +96,23 @@ const keyedUnder = (fields: Readonly<LayerValues>, name: string) =>
 
 /**
  * Listed columns in `columnOrder`, then those with a `column:` field it doesn't list (one person's
- * width over everyone's order), by id.
+ * width over everyone's order), by id; one of those at the default reads as not listed.
  */
 const columnsOf = (fields: Readonly<LayerValues>): ViewColumn[] => {
   const byId = keyedUnder(fields, "column");
   const order = parsedOr(columnOrderSchema, fields.columnOrder, []);
-  const ids = new Set([...order, ...[...byId.keys()].toSorted()]);
-  const columns = [...ids].map((attributeId): ViewColumn => {
+  const listed = new Set(order);
+  const columnOf = (attributeId: string): ViewColumn => {
     const stored = byId.get(attributeId);
     const props = stored !== undefined && isJsonObject(stored) ? stored : {};
     return parsedOr(columnSchema, { ...props, attributeId }, { attributeId, hidden: false });
-  });
-  return parsedOr(columnsSchema, columns, []);
+  };
+  const unlisted = [...byId.keys()]
+    .filter((attributeId) => !listed.has(attributeId))
+    .toSorted()
+    .map(columnOf)
+    .filter((column) => !isDefaultColumn(column));
+  return parsedOr(columnsSchema, [...[...listed].map(columnOf), ...unlisted], []);
 };
 
 const optionsOf = (fields: Readonly<LayerValues>): ViewConfig["options"] => {

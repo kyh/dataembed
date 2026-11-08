@@ -10,6 +10,7 @@ import { emptyViewConfig } from "./view-schema";
 const NAME = "00000000-0000-4000-8000-000000000001";
 const STAGE = "00000000-0000-4000-8000-000000000002";
 const OWNER = "00000000-0000-4000-8000-000000000003";
+const UNLISTED = "00000000-0000-4000-8000-000000000004";
 
 const BOARD: LayeredView = {
   config: {
@@ -101,10 +102,11 @@ describe("view layer fields", () => {
     assert.deepEqual(viewOf(resolveFields({ everyone, me: {} }).fields), BOARD);
   });
 
-  test("columns with props but not in the order follow the listed ones, by id", () => {
+  test("columns with props but not in the order follow the listed ones, by id, unless default", () => {
     const fields: LayerValues = {
       [columnPath(OWNER)]: { hidden: true },
       [columnPath(NAME)]: { hidden: false, width: 90 },
+      [columnPath(UNLISTED)]: { hidden: false },
       columnOrder: [STAGE],
     };
     assert.deepEqual(viewOf(fields).config.columns, [

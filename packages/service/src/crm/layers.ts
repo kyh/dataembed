@@ -24,7 +24,7 @@ import { z } from "zod";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { actingPersonId } from "../workspace/workspace-context";
 import type { DbExecutor } from "./db-executor";
-import { notFound } from "./errors";
+import { badRequest, firstIssueText, notFound } from "./errors";
 
 type LayerRow = typeof layer.$inferSelect;
 
@@ -211,8 +211,9 @@ export interface LayersWritten {
 
 /**
  * Writes a target's layers inside `tx`: locks what they hang off, then the ones `writes` names
- * (everyone's first, then the acted-for person's), and stores what `edit` makes of both. `edit` may throw a BAD_REQUEST to
- * refuse; a layer it leaves as it was isn't written.
+ * (everyone's first, then the acted-for person's), and stores what `edit` makes of both. `edit`
+ * may throw a BAD_REQUEST to refuse; a layer that would no longer parse (past `MAX_LAYER_PATHS`)
+ * is refused too, as it would read as empty; a layer `edit` leaves as it was isn't written.
  */
 export const writeLayersIn = async (
   tx: DbExecutor,
@@ -240,6 +241,10 @@ export const writeLayersIn = async (
   };
   const deltas: LayersWritten["deltas"] = {};
   for (const audience of writes) {
+    const parsed = layerFieldsSchema.safeParse(after[audience]);
+    if (!parsed.success) {
+      throw badRequest(`This change can't be kept: ${firstIssueText(parsed.error)}`);
+    }
     const delta = layerDelta(before[audience], after[audience]);
     if (Object.keys(delta.before).length > 0 || Object.keys(delta.after).length > 0) {
       deltas[audience] = delta;

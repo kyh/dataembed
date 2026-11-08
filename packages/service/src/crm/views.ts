@@ -18,16 +18,23 @@
  * it can't be made or switched to.
  */
 import { resolveAttributeRefs } from "@repo/contract/crm/attribute-ref";
+import { isVisibleAttribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
-import type { LayeredView } from "@repo/contract/crm/view-layer";
-import { columnPath, optionsPath, viewFieldsOf, viewOf } from "@repo/contract/crm/view-layer";
+import {
+  columnPath,
+  columnValueOf,
+  optionsPath,
+  viewFieldsOf,
+  viewOf,
+} from "@repo/contract/crm/view-layer";
 import type {
   CreateViewInput,
   ReorderViewsInput,
   SaveViewForEveryoneInput,
   UpdateViewInput,
   View,
+  ViewColumn,
   ViewConfig,
   ViewRefInput,
   ViewSharedConfig,
@@ -40,6 +47,8 @@ import {
 } from "@repo/contract/crm/view-schema";
 import type {
   Audience,
+  LayerChange,
+  LayerDelta,
   LayerFields,
   Layers,
   LayerTarget,
@@ -138,6 +147,7 @@ const resolvedView = (layers: Layers, attributes: readonly AttributeRow[]) => {
   const { config, type } = viewOf(fields);
   return { config: sanitized(config, attributes), mine, type };
 };
+type ResolvedView = ReturnType<typeof resolvedView>;
 
 /** Everyone's view, without anyone's own changes. */
 const everyonesView = (everyone: LayerFields, attributes: readonly AttributeRow[]) =>
@@ -481,11 +491,8 @@ const lockObjectViews = async (tx: DbExecutor, organizationId: string, objectId:
 };
 
 /** The view as `toView` takes it, with its type's state here now. */
-const toViewOf = async (
-  organizationId: string,
-  row: ViewRow,
-  resolved: ReturnType<typeof resolvedView>,
-) => toView(row, resolved, await viewTypeStates(organizationId)(resolved.type));
+const toViewOf = async (organizationId: string, row: ViewRow, resolved: ResolvedView) =>
+  toView(row, resolved, await viewTypeStates(organizationId)(resolved.type));
 
 export const createView = async (workspace: WorkspaceContext, input: CreateViewInput) => {
   const object = await requireObjectRow(db, workspace.organizationId, input.object);
@@ -525,13 +532,91 @@ const pathsOf = (
           : columnPath(resolveAttribute(object.labelPlural, attributes, column).id);
       });
 
-/** What changing a view as `view` resolves now makes of its fields: only the parts named. */
+/**
+ * One layer of a view as a write sees it: the view as it resolves once `change` is made to that
+ * layer, and as it resolves without the layer (what a path reset there reads).
+ */
+interface LayerWrite {
+  below: ResolvedView;
+  resolveWith: (change: LayerChange) => ResolvedView;
+}
+
+/** What a write makes of one layer's fields. */
+interface ViewLayerChange {
+  reset: string[];
+  set: LayerValues;
+}
+
+const columnsById = (columns: readonly ViewColumn[]) =>
+  new Map(columns.map((column) => [column.attributeId, column]));
+
+/** Whether two columns show the same: one absent shows visible, unpinned, at its natural width. */
+const sameColumn = (a: ViewColumn | undefined, b: ViewColumn | undefined) =>
+  (a?.hidden ?? false) === (b?.hidden ?? false) && a?.pinned === b?.pinned && a?.width === b?.width;
+
+/**
+ * The order the grid shows an object's columns in: those listed, then the rest in definition
+ * order. Hidden attributes don't show, so their place doesn't count.
+ */
+const shownOrder = (columns: readonly ViewColumn[], attributes: readonly AttributeRow[]) => {
+  const shown = attributes.filter(isVisibleAttribute).map((row) => row.id);
+  const isShown = new Set(shown);
+  const listed = new Set(
+    columns.map((column) => column.attributeId).filter((id) => isShown.has(id)),
+  );
+  return [...listed, ...shown.filter((id) => !listed.has(id))].join(" ");
+};
+
+/**
+ * What writing `columns` makes of one layer. Only a column that would show otherwise changes:
+ * reset when the layer below shows it as asked, else set; a column left out shows as one not
+ * listed (visible, after those listed). The order changes only when it would show otherwise. So
+ * a person's width on one column outlasts everyone's later change to another.
+ */
+const columnsChange = (
+  attributes: readonly AttributeRow[],
+  write: LayerWrite,
+  columns: readonly ViewColumn[],
+): ViewLayerChange => {
+  const asked = columnsById(columns);
+  const current = columnsById(write.resolveWith({}).config.columns);
+  const below = columnsById(write.below.config.columns);
+  const change: ViewLayerChange = { reset: [], set: {} };
+  for (const attributeId of new Set([...asked.keys(), ...current.keys()])) {
+    const column = asked.get(attributeId) ?? { attributeId, hidden: false };
+    if (sameColumn(column, current.get(attributeId))) {
+      continue;
+    }
+    if (sameColumn(column, below.get(attributeId))) {
+      change.reset.push(columnPath(attributeId));
+    } else {
+      change.set[columnPath(attributeId)] = columnValueOf(column);
+    }
+  }
+  const order = shownOrder(columns, attributes);
+  const showsInOrder = (candidate: LayerChange) =>
+    shownOrder(write.resolveWith(candidate).config.columns, attributes) === order;
+  if (showsInOrder(change)) {
+    return change;
+  }
+  const inherited = { ...change, reset: [...change.reset, "columnOrder"] };
+  if (showsInOrder(inherited)) {
+    return inherited;
+  }
+  return {
+    ...change,
+    set: { ...change.set, columnOrder: columns.map((column) => column.attributeId) },
+  };
+};
+
+/** What changing a view makes of the layer `write` writes: only the parts named. */
 const viewChange = (
   object: Pick<ObjectRow, "labelPlural">,
   attributes: readonly AttributeRow[],
-  current: LayeredView,
+  write: LayerWrite,
   change: Pick<UpdateViewInput, "config" | "options" | "type">,
-): LayerValues => {
+): ViewLayerChange => {
+  const current = write.resolveWith({});
   const nextType = change.type ?? current.type;
   const set: LayerValues = {};
   if (change.type !== undefined) {
@@ -548,31 +633,49 @@ const viewChange = (
       merged,
     );
   }
-  if (change.config !== undefined) {
-    const shared = withAttributeIds(
-      object,
-      attributes,
-      parseOrBadRequest(
-        viewSharedConfigSchema,
-        mergeConfigPatch(sharedOf(current.config), change.config),
-        "view config",
-      ),
-    );
-    const next = sanitized({ ...shared, options: current.config.options }, attributes);
-    const { columns, filter, rowHeight, sorts } = change.config;
-    Object.assign(
-      set,
-      viewFieldsOf({
-        config: {
-          ...(columns !== undefined && { columns: next.columns }),
-          ...(filter !== undefined && { filter: next.filter }),
-          ...(rowHeight !== undefined && { rowHeight: next.rowHeight }),
-          ...(sorts !== undefined && { sorts: next.sorts }),
-        },
-      }),
-    );
+  if (change.config === undefined) {
+    return { reset: [], set };
   }
-  return set;
+  const shared = withAttributeIds(
+    object,
+    attributes,
+    parseOrBadRequest(
+      viewSharedConfigSchema,
+      mergeConfigPatch(sharedOf(current.config), change.config),
+      "view config",
+    ),
+  );
+  const next = sanitized({ ...shared, options: current.config.options }, attributes);
+  const { columns, filter, rowHeight, sorts } = change.config;
+  Object.assign(
+    set,
+    viewFieldsOf({
+      config: {
+        ...(filter !== undefined && { filter: next.filter }),
+        ...(rowHeight !== undefined && { rowHeight: next.rowHeight }),
+        ...(sorts !== undefined && { sorts: next.sorts }),
+      },
+    }),
+  );
+  if (columns === undefined) {
+    return { reset: [], set };
+  }
+  const written = columnsChange(attributes, write, next.columns);
+  return { reset: written.reset, set: { ...set, ...written.set } };
+};
+
+/** `fields` without the `column:` paths of attributes the object no longer has. */
+const withoutGoneColumns = (
+  fields: LayerFields,
+  attributes: readonly AttributeRow[],
+): LayerFields => {
+  const ids = new Set(attributes.map((row) => row.id));
+  return Object.fromEntries(
+    Object.entries(fields).filter(([path]) => {
+      const attributeId = keyOf(path, "column");
+      return attributeId === null || ids.has(attributeId);
+    }),
+  );
 };
 
 /**
@@ -586,6 +689,24 @@ const assertSwitchable = async (
 ) => {
   if (type !== undefined && type !== current) {
     await assertViewTypeOn(db, organizationId, requireViewType(type));
+  }
+};
+
+/**
+ * BAD_REQUEST, rolling the write back, when it changed everyone's type (`delta`) to one whose
+ * plugin is off: a type promoted from someone's own view is checked only once it is promoted.
+ */
+const assertTypeWritten = async (
+  tx: DbExecutor,
+  organizationId: string,
+  delta: LayerDelta | undefined,
+  type: string,
+) => {
+  if (
+    delta !== undefined &&
+    (Object.hasOwn(delta.after, "type") || Object.hasOwn(delta.before, "type"))
+  ) {
+    await assertViewTypeOn(tx, organizationId, requireViewType(type));
   }
 };
 
@@ -606,8 +727,13 @@ export const updateView = async (workspace: WorkspaceContext, input: UpdateViewI
     const reset =
       input.reset === undefined ? [] : pathsOf(input.reset, liveMine(layers), object, attributes);
     const cleared = { ...layers, me: withMine(layers, { reset }) };
-    const set = viewChange(object, attributes, resolvedView(cleared, attributes), input);
-    return { ...cleared, me: withMine(cleared, { set }) };
+    const write: LayerWrite = {
+      below: everyonesView(layers.everyone, attributes),
+      resolveWith: (change) =>
+        resolvedView({ ...cleared, me: withMine(cleared, change) }, attributes),
+    };
+    const change = viewChange(object, attributes, write, input);
+    return { ...cleared, me: withoutGoneColumns(withMine(cleared, change), attributes) };
   });
   return { view: await toViewOf(workspace.organizationId, row, resolvedView(after, attributes)) };
 };
@@ -625,11 +751,14 @@ export const saveViewForEveryone = async (
   const { object, row } = await resolveViewRow(workspace, input);
   const attributes = await loadAttributeRows(db, workspace.organizationId, row.objectId);
   const target = viewTarget(row.id);
-  const stored = await readLayers(db, workspace, target);
-  const promoting = input.promote !== undefined && workspace.userId !== null;
-  const current = everyonesView(promoting ? promote(stored).everyone : stored.everyone, attributes);
-  await assertSwitchable(workspace.organizationId, current.type, input.type);
-  const writes: Audience[] = promoting ? ["everyone", "me"] : ["everyone"];
+  const { everyone } = await readLayers(db, workspace, target);
+  await assertSwitchable(
+    workspace.organizationId,
+    everyonesView(everyone, attributes).type,
+    input.type,
+  );
+  const writes: Audience[] =
+    input.promote !== undefined && workspace.userId !== null ? ["everyone", "me"] : ["everyone"];
   const { after, renamed } = await db.transaction(async (tx) => {
     const written = await writeLayersIn(tx, workspace, target, writes, (layers) => {
       const promoted =
@@ -646,9 +775,22 @@ export const saveViewForEveryone = async (
           ? []
           : pathsOf(input.reset, promoted.everyone, object, attributes);
       const cleared = withEveryone(promoted.everyone, { reset });
-      const set = viewChange(object, attributes, everyonesView(cleared, attributes), input);
-      return { everyone: withEveryone(cleared, { set }), me: promoted.me };
+      const write: LayerWrite = {
+        below: everyonesView({}, attributes),
+        resolveWith: (change) => everyonesView(withEveryone(cleared, change), attributes),
+      };
+      const change = viewChange(object, attributes, write, input);
+      return {
+        everyone: withoutGoneColumns(withEveryone(cleared, change), attributes),
+        me: withoutGoneColumns(promoted.me, attributes),
+      };
     });
+    await assertTypeWritten(
+      tx,
+      workspace.organizationId,
+      written.deltas.everyone,
+      everyonesView(written.after.everyone, attributes).type,
+    );
     if (input.name === undefined || input.name === row.name) {
       return { after: written.after, renamed: row };
     }
