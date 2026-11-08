@@ -81,14 +81,18 @@ export const presentView = (
   return presented;
 };
 
-/** A view a views tool answered, presented with its object's slugs. */
+/**
+ * A view a views write answered, presented with its object's slugs, and the entries it logged
+ * (`activityIds`, what activity_undo takes).
+ */
 const presentAnsweredView = async (
-  answer: Promise<{ view: View }>,
+  answer: Promise<{ activityIds: string[]; view: View }>,
   presentFor: PresentView,
   object: string,
 ): Promise<JsonValue> => {
   const { index, result } = await answerWithIndex(answer, presentFor, object);
   return {
+    activityIds: result.activityIds,
     view: presentView(result.view, { links: presentFor, object: index.object, slugs: index.slugs }),
   };
 };

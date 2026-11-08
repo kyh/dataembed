@@ -507,11 +507,11 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       ["Importer (api_key)"],
     );
 
-    const deleted = await ok(copilot, "records_delete", {
-      object: "people",
-      recordIds: [samId],
-    });
-    assert.equal(z.object({ deleted: z.number() }).parse(deleted).deleted, 1);
+    const deleted = z
+      .strictObject({ activityIds: z.array(z.string()), deleted: z.number() })
+      .parse(await ok(copilot, "records_delete", { object: "people", recordIds: [samId] }));
+    assert.equal(deleted.deleted, 1);
+    assert.equal(deleted.activityIds.length, 1, "the delete logged its entry");
     assert.match(
       await refused(copilot, "records_get", { object: "people", recordId: samId }),
       /^No person with id /u,
@@ -817,6 +817,54 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     });
     assert.match(notSelect, /stage/u);
     await ok(copilot, "views_delete", { object: "deals", view: "Stages" });
+  });
+
+  test("view and layout writes return the activityIds activity_undo takes", async () => {
+    const written = z.object({ activityIds: z.array(z.string()).min(1) });
+    const undone = z.strictObject({ activityIds: z.array(z.string()).min(1) });
+    const created = written
+      .extend({ view: z.object({ id: z.string() }) })
+      .parse(await ok(copilot, "views_create", { name: "Undoable", object: "people" }));
+    const tall = written
+      .extend({ view: z.object({ config: z.object({ rowHeight: z.string() }) }) })
+      .parse(
+        await ok(copilot, "views_update", {
+          config: { rowHeight: "tall" },
+          object: "people",
+          view: "Undoable",
+        }),
+      );
+    assert.equal(tall.view.config.rowHeight, "tall");
+    undone.parse(await ok(copilot, "activity_undo", { activityIds: tall.activityIds }));
+    const views = z
+      .object({
+        views: z.array(z.object({ config: z.object({ rowHeight: z.string() }), id: z.string() })),
+      })
+      .parse(await ok(copilot, "objects_get", { object: "people" }));
+    assert.equal(
+      views.views.find((candidate) => candidate.id === created.view.id)?.config.rowHeight,
+      "short",
+      "the undo put everyone's row height back",
+    );
+    await ok(copilot, "views_delete", { object: "people", view: "Undoable" });
+
+    const home = z
+      .object({ slots: z.record(z.string(), z.array(z.object({ id: z.string() }))) })
+      .parse(await ok(copilot, "layouts_get", { surface: "home" }));
+    const [first] = Object.values(home.slots).flat();
+    assert.ok(first, "the home page has a section");
+    const hidden = written.extend({ customized: z.object({ me: z.boolean() }) }).parse(
+      await ok(copilot, "layouts_update", {
+        ops: [{ id: first.id, op: "hide" }],
+        surface: "home",
+      }),
+    );
+    assert.equal(hidden.customized.me, true);
+    undone.parse(await ok(copilot, "activity_undo", { activityIds: hidden.activityIds }));
+    const restored = z
+      .object({ customized: z.object({ me: z.boolean() }) })
+      .parse(await ok(copilot, "layouts_get", { surface: "home" }));
+    assert.equal(restored.customized.me, false, "the undo put the section back");
   });
 
   test("long text: lists and write results cut it and say so; records_get reads it whole", async () => {
