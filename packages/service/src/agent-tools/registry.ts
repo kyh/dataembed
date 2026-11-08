@@ -14,8 +14,8 @@ import { z } from "zod";
 
 import type { ProcedureCaller } from "../workspace/procedure-access";
 import { accessRefusal } from "../workspace/procedure-access";
-import type { Presenter } from "./presenters";
-import { presenterOf } from "./presenters";
+import { presenterOf } from "./presenters/index";
+import type { Presenter } from "./presenters/presenter";
 
 /** A tool's input as JSON Schema, as MCP `tools/list` sends it. */
 type ToolInputJsonSchema = Tool["inputSchema"];

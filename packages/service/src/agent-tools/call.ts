@@ -2,7 +2,7 @@
  * One agent tool call, the same for MCP and the copilot: validate the input with the tool's
  * schema, call the procedure through the app router as the caller's principal (so auth, scopes,
  * roles, validation and DTO projections are the router's own), and present the result for a
- * model (`presenters.ts`). Every failure is a tool error with a message for the model, never an
+ * model (`presenters/`). Every failure is a tool error with a message for the model, never an
  * exception.
  */
 import type { JsonValue } from "@repo/contract/crm/value-schema";
@@ -12,7 +12,7 @@ import { databaseUnavailable, notFound } from "../crm/errors";
 import { isDatabaseUnavailable } from "../datasource/postgres/driver-error";
 import type { ORPCContext, RequestPrincipal } from "../orpc-context";
 import { MAX_READ_RESULT_CHARS } from "./compact";
-import type { PresentView } from "./presenters";
+import type { PresentView } from "./presenters/presenter";
 import type { AgentTool, AgentToolInput } from "./registry";
 import { agentToolErrorMessage, invalidInputMessage } from "./tool-errors";
 

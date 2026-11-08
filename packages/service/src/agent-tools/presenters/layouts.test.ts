@@ -1,5 +1,5 @@
 // Must stay the first import: env.ts reads the environment once, when first loaded.
-import "../testing/test-env";
+import "../../testing/test-env";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -9,7 +9,7 @@ import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { Layout, LayoutContributionInfo } from "@repo/contract/layout/layout-schema";
 import { z } from "zod";
 
-import { presentLayout } from "./presenters";
+import { presentLayout } from "./layouts";
 
 /** How agents read results, without a database. */
 

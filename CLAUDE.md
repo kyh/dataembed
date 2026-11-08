@@ -80,7 +80,9 @@ sits below its slug (`apps/web/src/app/(app)/[workspace]`): links are built with
 page's params, `useWorkspaceSlug()` in a component, `host.slug` in a plugin), a page's prefetch
 with the same input its components read. Pages gate themselves with `requireMember`. Mount routers
 in `root-router.ts`; `os.router` fails to compile if a procedure is missing or mistyped. Feature
-routers stay plain objects. Clients type against `ContractClient` and the schema files' DTOs; only
+routers stay plain objects. An agent tool that shapes its result for a model has a presenter in its
+namespace's own file (`packages/service/src/agent-tools/presenters/<namespace>.ts`); one without
+passes its result through. Clients type against `ContractClient` and the schema files' DTOs; only
 server code (route handlers, RSC, the MCP route) imports `@repo/service`.
 
 ### Mutation path
