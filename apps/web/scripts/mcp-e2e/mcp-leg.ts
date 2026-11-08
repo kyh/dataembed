@@ -2,7 +2,8 @@
  * The MCP leg: API keys drive every tool against the dev server. The owner's admin key walks
  * through credentials and data sources, the schema, page layouts, records, plugins, the team, keys
  * and the workspace's name, then deletes what it made; the admin's key, an admin key that issues
- * keys, a key with the default scope (write) and a read key cover what only they can show.
+ * keys, a key with the default scope (write) and a read key cover what only they can show. What
+ * can't be undone waits for the owner, who approves it in the app (`./approvals`).
  * Expected tool lists come from the registry, so a change of access shows up here as a failure.
  */
 import assert from "node:assert/strict";
@@ -16,6 +17,8 @@ import { z } from "zod";
 
 import type { Agent } from "./agents";
 import { callFails, callOk, connectAgent, mcpStatus, v1 } from "./agents";
+import type { Approver } from "./approvals";
+import { approve, callApproved, callApprovedFails, callHeld } from "./approvals";
 import type { Person } from "./people";
 import { rpcOk } from "./people";
 import { SCRATCH_SCHEMA, scratchConnection } from "./scratch-database";
@@ -49,6 +52,12 @@ export interface McpLeg {
   spare: Person;
   workspace: { id: string; name: string; slug: string };
 }
+
+/** The leg's irreversible calls wait for the owner, who approves them in the app. */
+const approverOf = (leg: McpLeg): Approver => ({
+  person: leg.owner,
+  workspace: leg.workspace.slug,
+});
 
 /** An API key, as the tool lists the registry builds for one see it. */
 const KEY_ACTOR = { id: "key", name: "Key", type: "api_key" } as const;
@@ -122,9 +131,8 @@ const presentedViewOf = z.object({
     url: z.string(),
   }),
 });
-const invitationOf = z.object({
-  invitation: z.object({ email: z.string(), id: z.string(), url: z.string() }),
-});
+/** An invitation as `workspace_invite` answers it once approved: the procedure's own output. */
+const invitationOf = z.object({ invitation: z.object({ email: z.string(), id: z.string() }) });
 const invitationsOf = z.object({
   invitations: z.array(z.object({ email: z.string(), url: z.string() }).loose()),
 });
@@ -133,6 +141,9 @@ const keysOf = z.object({
   apiKeys: z.array(
     z.object({ id: z.string(), issuedByName: z.string().nullable(), name: z.string() }).loose(),
   ),
+});
+const approvalsOf = z.object({
+  approvals: z.array(z.object({ procedure: z.string(), status: z.string() }).loose()),
 });
 
 /** Every key lists exactly the tools the registry gives its scope and its creator's role. */
@@ -166,6 +177,10 @@ const readTheWorkspace = async (owner: Agent) => {
   assert.deepEqual(boardOptions.properties.groupBy["x-dataembed-attribute"].types, ["select"]);
   assert.ok(boardOptions.required.includes("groupBy"), "a board needs its group-by field");
   await callOk(owner, "plugins_list_actions");
+  await callOk(owner, "jobs_list");
+  const noJob = { job: "00000000-0000-4000-8000-000000000000" };
+  await callFails(owner, "jobs_get", noJob, /no such job/u);
+  await callFails(owner, "jobs_cancel", noJob, /no such job/u);
 };
 
 const sqlResultOf = z.object({
@@ -189,26 +204,35 @@ const PRIORITY_COLUMN = {
  * become objects), changed and read: SQL reads it, and a column is added once its access allows
  * schema changes (previewed, and refused before).
  */
-const connectDataSource = async (owner: Agent, defaults: Agent) => {
+const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approver) => {
   const sample = dataSourceOf.parse(await callOk(owner, "data_sources_create_sample"));
   assert.ok(sample.dataSource.sample, "asking again answers the workspace's sample");
   const connection = scratchConnection();
   connectionTestOf.parse(await callOk(owner, "data_sources_test_connection", { connection }));
   const created = dataSourceOf.parse(
-    await callOk(owner, "data_sources_create", {
+    await callApproved(approver, owner, "data_sources_create", {
       connection,
       name: SOURCE,
       schemas: [SCRATCH_SCHEMA],
     }),
   );
   assert.equal(created.dataSource.objectCount, 4, "each of its tables is an object");
-  await callOk(owner, "data_sources_update_connection", { connection, dataSource: SOURCE });
+  const [latest] = approvalsOf.parse(await callOk(owner, "approvals_list")).approvals;
+  assert.deepEqual(
+    [latest?.procedure, latest?.status],
+    ["dataSources.create", "approved"],
+    "the newest approval: the connection waited for the owner",
+  );
+  await callApproved(approver, owner, "data_sources_update_connection", {
+    connection,
+    dataSource: SOURCE,
+  });
   connectionTestOf.parse(await callOk(owner, "data_sources_test", { dataSource: SOURCE }));
   await callOk(owner, "data_sources_sync", { dataSource: SOURCE });
   await callOk(owner, "data_sources_update", { dataSource: SOURCE, name: SOURCE_RENAMED });
   // The access mode changes with the connection: it takes the password. The projects are
   // written next, so it ends allowing rows and schema changes.
-  await callOk(owner, "data_sources_update_connection", {
+  await callApproved(approver, owner, "data_sources_update_connection", {
     accessMode: "read_only",
     connection,
     dataSource: SOURCE_RENAMED,
@@ -237,12 +261,14 @@ const connectDataSource = async (owner: Agent, defaults: Agent) => {
     /Rows & schema/u,
     "a read-only source refuses schema changes",
   );
-  await callOk(owner, "data_sources_update_connection", {
+  await callApproved(approver, owner, "data_sources_update_connection", {
     accessMode: "schema_write",
     connection,
     dataSource: SOURCE,
   });
-  const added = schemaAppliedOf.parse(await callOk(owner, "schema_change", PRIORITY_COLUMN));
+  const added = schemaAppliedOf.parse(
+    await callApproved(approver, owner, "schema_change", PRIORITY_COLUMN),
+  );
   assert.deepEqual(
     added.attributes.map((attribute) => attribute.label),
     ["Priority"],
@@ -603,7 +629,7 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
 };
 
 /** 2.5: plugins on and off, their settings and secrets, and an action. */
-const runPlugins = async (owner: Agent, object: string) => {
+const runPlugins = async (owner: Agent, object: string, approver: Approver) => {
   await callOk(owner, "plugins_set_enabled", { enabled: false, pluginId: "web-search" });
   await callOk(owner, "plugins_set_enabled", { enabled: true, pluginId: "web-search" });
   await callFails(
@@ -630,7 +656,8 @@ const runPlugins = async (owner: Agent, object: string) => {
     pluginId: "copilot-instructions",
     settings: { instructions: "Projects are tracked in E2E projects." },
   });
-  await callFails(
+  await callApprovedFails(
+    approver,
     owner,
     "plugins_set_secrets",
     { pluginId: "web-search", secrets: { exaApiKey: "exa-e2e-dummy" } },
@@ -640,28 +667,36 @@ const runPlugins = async (owner: Agent, object: string) => {
     owner,
     "plugins_run_action",
     { actionId: "find-records", input: {}, pluginId: "web-search", target: { object } },
-    /has no action/u,
+    /AI isn't available/u,
   );
 };
 
 /** 2.7: invitations, roles and a removal, by email. */
 const manageTeam = async (owner: Agent, leg: McpLeg, invitee: string) => {
-  const first = invitationOf.parse(
-    await callOk(owner, "workspace_invite", { email: invitee, role: "member" }),
-  );
-  assert.ok(first.invitation.url.endsWith(`/invite/${first.invitation.id}`), "the link");
-  invitationOf.parse(await callOk(owner, "workspace_invite", { email: invitee, role: "member" }));
+  const approver = approverOf(leg);
+  const invite = async () =>
+    invitationOf.parse(
+      await callApproved(approver, owner, "workspace_invite", { email: invitee, role: "member" }),
+    );
+  await invite();
+  const renewed = await invite();
   const { invitations } = invitationsOf.parse(await callOk(owner, "workspace_invitations"));
   const pending = invitations.filter((invitation) => invitation.email === invitee);
   assert.equal(pending.length, 1, "inviting again renews the one invitation");
-  assert.match(pending[0]?.url ?? "", /\/invite\//u, "with its link");
-  await callOk(owner, "workspace_revoke_invitation", { email: invitee });
+  assert.ok(pending[0]?.url.endsWith(`/invite/${renewed.invitation.id}`), "with its link");
+  await callApproved(approver, owner, "workspace_revoke_invitation", { email: invitee });
   const promoted = memberOf.parse(
-    await callOk(owner, "workspace_update_member_role", { email: leg.member.email, role: "admin" }),
+    await callApproved(approver, owner, "workspace_update_member_role", {
+      email: leg.member.email,
+      role: "admin",
+    }),
   );
   assert.equal(promoted.member.role, "admin");
-  await callOk(owner, "workspace_update_member_role", { email: leg.member.email, role: "member" });
-  await callOk(owner, "workspace_remove_member", { email: leg.spare.email });
+  await callApproved(approver, owner, "workspace_update_member_role", {
+    email: leg.member.email,
+    role: "member",
+  });
+  await callApproved(approver, owner, "workspace_remove_member", { email: leg.spare.email });
   const { members } = membersOf.parse(await callOk(owner, "workspace_members"));
   assert.ok(!members.some((member) => member.email === leg.spare.email), "the spare is gone");
 };
@@ -669,8 +704,12 @@ const manageTeam = async (owner: Agent, leg: McpLeg, invitee: string) => {
 /** 2.8: a key a key issues acts with its own scope, and goes with its issuer. */
 const manageKeys = async (leg: McpLeg) => {
   const { issuerKey, ownerKey } = leg;
+  const approver = approverOf(leg);
   const child = keyTokenOf.parse(
-    await callOk(issuerKey.agent, "api_keys_create", { name: "Minted by K_issuer", scope: "read" }),
+    await callApproved(approver, issuerKey.agent, "api_keys_create", {
+      name: "Minted by K_issuer",
+      scope: "read",
+    }),
   );
   const childAgent = await connectAgent(leg.origin, "key minted by K_issuer", {
     bearer: child.token,
@@ -686,27 +725,39 @@ const manageKeys = async (leg: McpLeg) => {
   const { apiKeys } = keysOf.parse(await callOk(ownerKey.agent, "api_keys_list"));
   const listed = apiKeys.find((key) => key.id === child.apiKey.id);
   assert.equal(listed?.issuedByName, "K_issuer", "the list says which key issued it");
-  await callOk(ownerKey.agent, "api_keys_revoke", { key: "K_issuer" });
+  await callApproved(approver, ownerKey.agent, "api_keys_revoke", { key: "K_issuer" });
   assert.equal(await mcpStatus(leg.origin, issuerKey.token), 401, "K_issuer is revoked");
   assert.equal(await mcpStatus(leg.origin, child.token), 401, "and so is the key it issued");
 };
 
 /** 2.10: everything the scenario made, deleted in reverse; the source takes its objects. */
-const deleteWhatWasMade = async (owner: Agent, made: MadeSchema, records: string[]) => {
-  await callOk(owner, "records_delete", { object: made.object, recordIds: records });
+const deleteWhatWasMade = async (
+  owner: Agent,
+  made: MadeSchema,
+  records: string[],
+  approver: Approver,
+) => {
+  await callApproved(approver, owner, "records_delete", {
+    object: made.object,
+    recordIds: records,
+  });
   await callOk(owner, "views_delete", { object: made.object, view: made.view });
   await callOk(owner, "views_delete", { object: made.object, view: made.board });
-  await callOk(owner, "attributes_delete", { attribute: "budget", object: made.object });
-  await callOk(owner, "data_sources_delete", { dataSource: SOURCE });
+  await callApproved(approver, owner, "attributes_delete", {
+    attribute: "budget",
+    object: made.object,
+  });
+  await callApproved(approver, owner, "data_sources_delete", { dataSource: SOURCE });
 };
 
 /** Step 2 of the MCP leg, up to the deletes (the leaves and the workspace's deletion come last). */
 export const runScenario = async (leg: McpLeg, invitee: string) => {
   const owner = leg.ownerKey.agent;
+  const approver = approverOf(leg);
   console.log("  read the workspace");
   await readTheWorkspace(owner);
   console.log("  connect a data source");
-  await connectDataSource(owner, leg.defaultKey.agent);
+  await connectDataSource(owner, leg.defaultKey.agent, approver);
   console.log("  build a schema");
   const made = await buildSchema(owner, leg.adminKey.agent);
   console.log("  customize layouts and the object order");
@@ -714,16 +765,18 @@ export const runScenario = async (leg: McpLeg, invitee: string) => {
   console.log("  work with records");
   const records = await workWithRecords(owner, made.object, leg.workspace.slug);
   console.log("  use plugins");
-  await runPlugins(owner, made.object);
+  await runPlugins(owner, made.object, approver);
   console.log("  manage the team");
   await manageTeam(owner, leg, invitee);
   console.log("  manage keys");
   await manageKeys(leg);
   console.log("  rename the workspace");
-  await callOk(owner, "workspace_rename", { name: `${leg.workspace.name} (renamed)` });
-  await callOk(owner, "workspace_rename", { name: leg.workspace.name });
+  await callApproved(approver, owner, "workspace_rename", {
+    name: `${leg.workspace.name} (renamed)`,
+  });
+  await callApproved(approver, owner, "workspace_rename", { name: leg.workspace.name });
   console.log("  delete what was made");
-  await deleteWhatWasMade(owner, made, records);
+  await deleteWhatWasMade(owner, made, records, approver);
 };
 
 /** The tools that need more than `scope`. */
@@ -776,7 +829,9 @@ export const runNegatives = async (leg: McpLeg, everyAgent: readonly Agent[]) =>
   }
   for (const operation of excludedOperations()) {
     assert.ok(!listed.has(toolNameOf(operation.path)), `${operation.path.join(".")} is no tool`);
-    const answer = await v1(leg.origin, leg.ownerKey.token, operation.path.join("/"), {});
+    const answer = await v1(leg.origin, leg.ownerKey.token, operation.path.join("/"), {
+      workspace: leg.workspace.slug,
+    });
     assert.equal(answer.status, 403, `${operation.path.join(".")} refuses a key`);
     assert.equal(answer.error?.message, operation.access.reason, "with its reason");
   }
@@ -790,7 +845,7 @@ export const runNegatives = async (leg: McpLeg, everyAgent: readonly Agent[]) =>
   );
   const demoted = await leg.adminKey.agent.toolNames();
   assert.deepEqual(demoted, expectedTools("member", leg.adminKey.scope), "demoted: member tools");
-  assert.equal(demoted.length, 34);
+  assert.equal(demoted.length, 39);
   await rpcOk(
     leg.owner,
     "workspace/updateMemberRole",
@@ -807,15 +862,23 @@ export const runNegatives = async (leg: McpLeg, everyAgent: readonly Agent[]) =>
 
 /** Step 11: the last owner can't leave, the admin's key leaves, the workspace is deleted. */
 export const leaveAndDelete = async (leg: McpLeg) => {
-  await callFails(leg.ownerKey.agent, "workspace_leave", {}, /owner/iu);
-  await callOk(leg.adminKey.agent, "workspace_leave");
+  const approver = approverOf(leg);
+  await callApprovedFails(approver, leg.ownerKey.agent, "workspace_leave", {}, /owner/iu);
+  // Once approved, the key that asked is gone with its admin: it can't read the answer back.
+  const left = await approve(approver, await callHeld(leg.adminKey.agent, "workspace_leave"));
+  assert.equal(left, null, `K_admin's leave, approved: ${left}`);
   assert.equal(await mcpStatus(leg.origin, leg.adminKey.token), 401, "K_admin left with its admin");
-  await callFails(
+  await callApprovedFails(
+    approver,
     leg.ownerKey.agent,
     "workspace_delete",
     { confirmName: `${leg.workspace.name} (not quite)` },
     /name/iu,
   );
-  await callOk(leg.ownerKey.agent, "workspace_delete", { confirmName: leg.workspace.name });
+  const deleted = await approve(
+    approver,
+    await callHeld(leg.ownerKey.agent, "workspace_delete", { confirmName: leg.workspace.name }),
+  );
+  assert.equal(deleted, null, `the workspace's deletion, approved: ${deleted}`);
   assert.equal(await mcpStatus(leg.origin, leg.ownerKey.token), 401, "K_owner went with it");
 };

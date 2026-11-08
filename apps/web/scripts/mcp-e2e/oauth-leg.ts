@@ -28,6 +28,7 @@ import { z } from "zod";
 
 import type { Agent, Era } from "./agents";
 import { callOk, connectAgent, mcpStatus } from "./agents";
+import { callApproved } from "./approvals";
 import { browserFor } from "./browser";
 import { e2eFetch } from "./client-address";
 import type { Person } from "./people";
@@ -271,6 +272,7 @@ export const runOAuthLeg = async ({
   // The owner used the other workspace last (the picker preselects it): the grant still goes
   // where they pick.
   await rpcOk(owner, "workspace/get", {}, workspaceOf, second.slug);
+  const approver = { person: owner, workspace: workspace.slug };
 
   const client = memoryOAuthClient();
   const sign = (pick: Scope) => (url: URL) =>
@@ -301,7 +303,10 @@ export const runOAuthLeg = async ({
   );
   assert.deepEqual(await app.toolNames(), toolSet("admin"), "every tool an owner's admin reaches");
   const minted = keyTokenOf.parse(
-    await callOk(app, "api_keys_create", { name: "Minted by the e2e app", scope: "read" }),
+    await callApproved(approver, app, "api_keys_create", {
+      name: "Minted by the e2e app",
+      scope: "read",
+    }),
   );
   const child = await connectAgent(origin, "key minted by the app", { bearer: minted.token });
   await callOk(child, "records_list", { limit: 1, object: "companies" });
@@ -322,7 +327,7 @@ export const runOAuthLeg = async ({
   const grant = apps.find((candidate) => candidate.appName === APP_NAME);
   assert.ok(grant, "connected_apps_list shows the app");
   assert.equal(grant.scope, "admin");
-  await callOk(ownerKey, "connected_apps_revoke", { app: APP_NAME });
+  await callApproved(approver, ownerKey, "connected_apps_revoke", { app: APP_NAME });
   assert.equal(await mcpStatus(origin, appToken, dpop), 401, "the app's token stops at once");
   assert.equal(await mcpStatus(origin, minted.token), 401, "and so does the key it minted");
 };
