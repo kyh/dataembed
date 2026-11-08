@@ -24,8 +24,8 @@ cutover from the old websets product. Parts below are still being built.
   never a copy of your rows.
 - **Postgres only.** Connect any database reachable over the internet, with verified TLS.
   Connections are read-write by default; schema changes need their own grant.
-- **A sample database** for anyone who hasn't connected one: a single Supabase database where each
-  workspace gets its own schema and role, seeded with a sales sample and reset daily.
+- **A sample database** for anyone who hasn't connected one: each workspace gets its own schema
+  and role on the sample server, seeded with a sales sample.
 - **Every table is browsable on connect.** Admins hide tables instead of importing them.
 - **Edit like a database client:** inline cell edits, a foreign-key side panel that stacks related
   records, CSV/JSON export, CSV import with mapping and a dry run.
