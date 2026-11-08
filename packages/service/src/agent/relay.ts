@@ -178,7 +178,7 @@ export const serveThreadEvents = async (
     }
     const sessionId = platformSessionOf(await ownThread(workspace, ref.data.thread));
     if (platform === null) {
-      return refusal(503, "PRECONDITION_FAILED", AGENT_UNAVAILABLE_MESSAGE);
+      throw new ORPCError("PRECONDITION_FAILED", { message: AGENT_UNAVAILABLE_MESSAGE });
     }
     const body = await openThreadRelay(platform, sessionId, {
       lastEventId: request.headers.get("last-event-id"),

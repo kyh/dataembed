@@ -258,7 +258,7 @@ describe("serving the relay", { skip: dbSuiteSkip }, () => {
   });
 
   test("a thread deleted, or AI turned off, isn't streamed", async () => {
-    assert.equal(await statusOf(ida, threadId, ida.slug, null), 503);
+    assert.equal(await statusOf(ida, threadId, ida.slug, null), 412);
     await db
       .update(agentSession)
       .set({ deletedAt: new Date() })
