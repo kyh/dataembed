@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PencilIcon, RefreshCwIcon, UnplugIcon } from "lucide-react";
-import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
@@ -16,6 +16,7 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import { pluralize } from "@repo/contract/text";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
+import { ErrorState } from "@/components/app/error-state";
 import { TimeAgo } from "@/components/app/time-ago";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
@@ -111,8 +112,15 @@ interface OfferedActions {
   sync: boolean;
 }
 
+interface SourceActionsProps {
+  offered: OfferedActions;
+  /** The source is gone: called before its reads are refreshed. */
+  onDisconnected: () => void;
+  source: DataSource;
+}
+
 /** Edit, sync and disconnect a source, as offered. */
-const SourceActions = ({ offered, source }: { offered: OfferedActions; source: DataSource }) => {
+const SourceActions = ({ offered, onDisconnected, source }: SourceActionsProps) => {
   const router = useRouter();
   const workspace = useWorkspaceSlug();
   const [editing, setEditing] = useState(false);
@@ -127,12 +135,10 @@ const SourceActions = ({ offered, source }: { offered: OfferedActions; source: D
       },
     }),
   );
-  // The source's own read is read again with the rest and answers NOT_FOUND, over which this
-  // page keeps showing the source until the list opens. Not removed: a re-render on the way out
-  // (its objects' list landing) would suspend on it and show the error.
   const disconnect = useMutation(
     orpc.dataSources.delete.mutationOptions({
       onSuccess: () => {
+        onDisconnected();
         toast.success(`${source.name} disconnected`);
         router.push(settingsHref(workspace, "data-sources"));
       },
@@ -192,7 +198,7 @@ const SourceActions = ({ offered, source }: { offered: OfferedActions; source: D
  * syncing and disconnecting are for admins; members see the source's status, access mode and
  * objects.
  */
-export const DataSourceDetail = ({ id }: { id: string }) => {
+const SourceDetail = ({ id, onDisconnected }: { id: string; onDisconnected: () => void }) => {
   const workspace = useWorkspaceSlug();
   const source = useSuspenseQuery(orpc.dataSources.get.queryOptions({ input: { dataSource: id } }));
   const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: {} }));
@@ -228,7 +234,7 @@ export const DataSourceDetail = ({ id }: { id: string }) => {
       }
       actions={
         offered.edit || offered.sync || offered.disconnect ? (
-          <SourceActions offered={offered} source={dataSource} />
+          <SourceActions offered={offered} onDisconnected={onDisconnected} source={dataSource} />
         ) : null
       }
     >
@@ -245,4 +251,30 @@ export const DataSourceDetail = ({ id }: { id: string }) => {
       )}
     </SettingsSection>
   );
+};
+
+/**
+ * Once disconnected, the source's own read goes and the page says so until the list opens: read
+ * again with the rest, it would answer NOT_FOUND, and the source's page, rendered again on the
+ * way out, would suspend on it.
+ */
+export const DataSourceDetail = ({ id }: { id: string }) => {
+  const workspace = useWorkspaceSlug();
+  const queryClient = useQueryClient();
+  const [disconnected, setDisconnected] = useState(false);
+  const onDisconnected = () => {
+    setDisconnected(true);
+    queryClient.removeQueries({ queryKey: orpc.dataSources.key({ input: { dataSource: id } }) });
+  };
+  if (disconnected) {
+    return (
+      <ErrorState
+        title="Data source disconnected"
+        message="Its objects, views and activity were removed from dataembed."
+        back={{ href: settingsHref(workspace, "data-sources"), label: "All data sources" }}
+        withHeader={false}
+      />
+    );
+  }
+  return <SourceDetail id={id} onDisconnected={onDisconnected} />;
 };
