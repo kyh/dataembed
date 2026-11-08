@@ -4,7 +4,7 @@ import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import { attributeErrorData } from "@repo/contract/error-data";
 import { aggregateRecordsInput } from "@repo/contract/record/aggregate-schema";
-import { importRecordsInput } from "@repo/contract/record/import-schema";
+import { importRecordsInput, importRefusedData } from "@repo/contract/record/import-schema";
 import type { ListRecordsInput } from "@repo/contract/record/record-schema";
 import {
   createRecordsInput,
@@ -268,9 +268,27 @@ const presentUpdatedMany = async (
     call(appRouter.records.updateMany, input, { context }),
   );
 
+/** A refused batch's message, naming its first failing row from 1 (`importRefusedData`). */
+const numberRefusedRow = async <TResult>(answer: Promise<TResult>): Promise<TResult> => {
+  try {
+    return await answer;
+  } catch (error) {
+    const refused = error instanceof ORPCError ? importRefusedData.safeParse(error.data) : null;
+    if (!(error instanceof ORPCError) || !refused?.success) {
+      throw error;
+    }
+    throw new ORPCError("BAD_REQUEST", {
+      cause: error,
+      data: refused.data,
+      message: `Row ${refused.data.index + 1}: ${error.message}`,
+    });
+  }
+};
+
 /**
- * An import's counts, and the rows that fail, numbered from 1 as their messages count rows, with
- * their fields by slug. A refused batch says how to find a reference's record id (`writeRecords`).
+ * An import's counts, and the rows that fail, numbered from 1, with their fields by slug. A
+ * refused batch names its row the same way, and says how to find a reference's record id
+ * (`writeRecords`).
  */
 const presentImport = async (
   input: CheckedInput<typeof importRecordsInput>,
@@ -278,7 +296,7 @@ const presentImport = async (
 ): Promise<JsonValue> => {
   const { index, result } = await answerWithIndex(
     writeRecords({ object: input.object, organizationId: view.organizationId }, () =>
-      call(appRouter.records.import, input, { context }),
+      numberRefusedRow(call(appRouter.records.import, input, { context })),
     ),
     view,
     input.object,

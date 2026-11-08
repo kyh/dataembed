@@ -114,10 +114,12 @@ const CreateTableForm = ({
       }
       const { attributes, object } = created;
       if (csv) {
-        // The new fields are the file's columns, in its order.
         const rows = rowsOf(
           csv.table,
-          attributes.map((attribute) => attribute.id),
+          columns.map(
+            (column) =>
+              attributes.find((attribute) => attribute.columnName === column.name)?.id ?? null,
+          ),
           attributes,
         );
         const run = await batches.importRows(object.id, rows, { onConflict: "error" });

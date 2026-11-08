@@ -104,7 +104,7 @@ export const recordContract = {
   import: workspaceBase
     .meta(
       openapi({
-        description: `Imports 1–${MAX_IMPORT_ROWS} rows into an object's table, all or none (one call per batch of a larger file). A row matching a record by match is skipped, updated or failed as onConflict says; one matching several records fails. dryRun: true writes nothing and answers the counts and the failing rows: run it first. An import can't be undone.`,
+        description: `Imports 1–${MAX_IMPORT_ROWS} rows into an object's table, all or none (one call per batch of a larger file). A row matching a record by match is skipped, updated or failed as onConflict says; one matching several records fails. dryRun: true writes nothing and answers the counts and the failing rows: run it first. activity_undo with the activityIds it returns puts back the values of the records it updated; the records it added stay.`,
         summary: "Import records",
       }),
       access({

@@ -244,6 +244,7 @@ const RunStatus = ({ object, run }: { object: CrmObject; run: ImportRun }) => {
       const wrote = run.totals.inserted + run.totals.updated > 0;
       return (
         <FieldError>
+          {run.index === null ? "" : `Line ${lineOf(run.index)}: `}
           {run.message}{" "}
           {wrote ? `Before it stopped, ${summaryOf(object, run.totals, false).toLowerCase()}` : ""}
         </FieldError>
@@ -352,7 +353,8 @@ const ImportFlow = ({
         <DialogTitle>Import {object.labelPlural.toLowerCase()}</DialogTitle>
         <DialogDescription>
           {rowsLabel(file.table.rows.length)} from {file.name}. Pick the field each column fills;
-          check the rows, then import them. An import can&apos;t be undone.
+          check the rows, then import them. A record it updates can be undone from its activity; the
+          records it adds stay.
         </DialogDescription>
       </DialogHeader>
       <FieldGroup className="gap-4">

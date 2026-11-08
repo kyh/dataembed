@@ -82,7 +82,9 @@ const describe = (entry: ActivityEntry): EntryPhrase => {
     case "records_imported": {
       const count = entry.inserted + entry.updated;
       return {
-        subject: `${formatCount(count)} ${pluralNoun(count, entry.objectLabel?.toLowerCase() ?? "record")}`,
+        subject: [formatCount(count), entry.objectLabel?.toLowerCase(), pluralNoun(count, "record")]
+          .filter((word) => word !== undefined)
+          .join(" "),
         verb: "imported",
       };
     }

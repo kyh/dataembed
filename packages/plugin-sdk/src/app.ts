@@ -150,6 +150,11 @@ export type MutationMeta = {
    * are.
    */
   updated?: readonly QueryKey[];
+  /**
+   * The call writes nothing (a dry run): nothing its procedure invalidates is read again when it
+   * succeeds, and it doesn't wait for reads.
+   */
+  writesNothing?: true;
 };
 
 declare module "@tanstack/react-query" {

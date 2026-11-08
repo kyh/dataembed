@@ -50,11 +50,24 @@ export const importFailureSchema = z.object({
 export type ImportFailure = z.infer<typeof importFailureSchema>;
 
 /**
+ * The data of a batch's BAD_REQUEST for its failing rows: the first one's place in `rows` (its
+ * message doesn't number it: a caller numbers rows as it counts them), and its field when it has one.
+ */
+export const importRefusedData = z.object({
+  attributeId: z.string().optional(),
+  index: z.number().int().nonnegative(),
+});
+export type ImportRefusedData = z.infer<typeof importRefusedData>;
+
+/**
  * What a batch did, or in a dry run would do: rows inserted, records updated, rows skipped. A
  * batch with a failed row writes nothing, so only a dry run answers with failures.
  */
 export const importResultSchema = z.object({
-  /** The batch's activity entry, once it was written and logged. */
+  /**
+   * One entry per record the batch changed, what `activity.undo` takes to put its values back.
+   * The batch's own entry (its counts) is in the activity log, not here: it isn't undone.
+   */
   activityIds: z.array(z.string()),
   dryRun: z.boolean(),
   /** How many rows fail. */

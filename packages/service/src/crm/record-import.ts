@@ -4,8 +4,10 @@
  * checked as a create's are. A row that matches a record (by the object's key, or by one other
  * attribute) is skipped, updated or failed as the call says; one that matches several records, or
  * the same as an earlier row, fails. A batch with a failing row writes nothing, and a dry run lists
- * them. One activity entry logs the batch (`records_imported`: counts, no values, never undone),
- * and plugins hear of each record it inserted or changed.
+ * them. Each record it changed is logged as an edit (`record_updated`, which `activity.undo` puts
+ * back, so an import overwrites nothing for good), and one entry logs the batch's counts
+ * (`records_imported`, never undone: its inserts are final, as a create's are). Plugins hear of
+ * each record it inserted or changed.
  */
 import { ORPCError } from "@orpc/server";
 import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
@@ -15,6 +17,7 @@ import { canonicalJson } from "@repo/contract/layer/layers";
 import type {
   ImportFailure,
   ImportRecordsInput,
+  ImportRefusedData,
   ImportResult,
 } from "@repo/contract/record/import-schema";
 import { MAX_IMPORT_FAILURES } from "@repo/contract/record/import-schema";
@@ -22,7 +25,7 @@ import { MAX_IMPORT_FAILURES } from "@repo/contract/record/import-schema";
 import { explicitIdOf } from "../datasource/postgres/compile";
 import type { SourceRow } from "../datasource/source";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import type { NewRecordActivity } from "./activity-log";
+import type { NewObjectActivity, NewRecordActivity } from "./activity-log";
 import { recordActivity } from "./activity-log";
 import type { AttributeRow } from "./dto";
 import { badRequest, badValue, toClientError } from "./errors";
@@ -245,7 +248,7 @@ const planOf = async (
     const found = matched.get(row.index);
     const earlier = found ? firstAt.get(found.text) : undefined;
     if (found && earlier !== undefined) {
-      fail(row.index, `It matches the same record as row ${earlier + 1}.`, matchAttribute);
+      fail(row.index, "It matches the same record as an earlier row.", matchAttribute);
       continue;
     }
     if (found) {
@@ -281,13 +284,20 @@ const planOf = async (
   return plan;
 };
 
-/** A batch with failing rows, refused whole: the first row's failure, and how many more. */
-const refusedBatch = (failures: readonly ImportFailure[]) => {
+/**
+ * A batch with failing rows, refused whole: the first row's failure (where it is in `data`,
+ * `importRefusedData`), and how many more.
+ */
+const refusedBatch = (failures: readonly [ImportFailure, ...ImportFailure[]]) => {
   const [first] = failures;
   const more = failures.length - 1;
+  const data: ImportRefusedData = { index: first.index };
+  if (first.attributeId !== null) {
+    data.attributeId = first.attributeId;
+  }
   return new ORPCError("BAD_REQUEST", {
-    data: first?.attributeId ? { attributeId: first.attributeId } : undefined,
-    message: `Row ${(first?.index ?? 0) + 1}: ${first?.message ?? "it can't be imported."}${more > 0 ? ` ${more} more rows fail too.` : ""} Nothing was imported: a dry run lists every row that fails.`,
+    data,
+    message: `${first.message}${more > 0 ? ` ${more} more rows fail too.` : ""} The batch wrote nothing: a dry run lists every row that fails.`,
   });
 };
 
@@ -324,8 +334,9 @@ export const importRecords = (
         failures: plan.failures.slice(0, MAX_IMPORT_FAILURES),
       };
     }
-    if (plan.failures.length > 0) {
-      throw refusedBatch(plan.failures);
+    const [failure, ...more] = plan.failures;
+    if (failure) {
+      throw refusedBatch([failure, ...more]);
     }
     const written = await run(scope, async () => {
       try {
@@ -340,17 +351,22 @@ export const importRecords = (
         throw createConflictOf(scope, error);
       }
     });
-    const activityIds = await recordActivity(workspace, scope.object, [
-      { body: { kind: "records_imported", ...counts }, recordId: null },
-    ]);
     const updates: CanonicalUpdate[] = plan.updates.map((row) => ({
       provenance: new Map(),
       recordId: row.recordId,
       writes: row.writes,
     }));
+    const edits = updatedEntries(updates, written.updated);
+    const batch: NewObjectActivity[] =
+      counts.inserted + counts.updated > 0
+        ? [{ body: { kind: "records_imported", ...counts }, recordId: null }]
+        : [];
+    const logged = await recordActivity(workspace, scope.object, [...edits, ...batch]);
+    // Only the edits: activity.undo refuses the batch's entry, and these ids are what it takes.
+    const activityIds = logged.slice(0, edits.length);
     const created: NewRecordActivity[] = written.inserted.flatMap((row) =>
       row.id === null ? [] : [{ body: { changes: [], kind: "record_created" }, recordId: row.id }],
     );
-    announceWrites(scope, [...created, ...updatedEntries(updates, written.updated)], []);
+    announceWrites(scope, [...edits, ...created], activityIds);
     return { ...counts, activityIds, dryRun: false, failed: 0, failures: [] };
   });

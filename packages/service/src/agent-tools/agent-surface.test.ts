@@ -343,6 +343,8 @@ describe("the agent surface", () => {
     assert.deepEqual(limitOf("activity_list"), { default: 20, maximum: 100 });
     // A query's rows are cut to fit as they're presented, so its limit is the API's own.
     assert.deepEqual(limitOf("sql_query"), { default: 50, maximum: 1000 });
+    // A chart's groups, each a few numbers: the API's own.
+    assert.deepEqual(limitOf("records_aggregate"), { default: 100, maximum: 500 });
   });
 
   test("every tool name the instructions and docs mention exists", () => {
@@ -389,5 +391,7 @@ describe("the agent surface", () => {
     assert.deepEqual(member, toolNames("member", "write"));
     const read = toolNames("owner", "read");
     assert.ok(read.has("records_list") && !read.has("records_update"));
+    assert.ok(read.has("records_aggregate") && !read.has("records_import"));
+    assert.ok(member.has("records_import"));
   });
 });

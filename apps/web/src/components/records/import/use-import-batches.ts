@@ -1,11 +1,12 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { ORPCError } from "@orpc/client";
 import { useMutation } from "@tanstack/react-query";
 
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { ImportConflictPolicy } from "@repo/contract/record/import-schema";
-import { MAX_IMPORT_ROWS } from "@repo/contract/record/import-schema";
+import { importRefusedData, MAX_IMPORT_ROWS } from "@repo/contract/record/import-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
@@ -75,8 +76,11 @@ export type ImportRun =
   | { failures: ImportRowFailure[]; listedAll: boolean; phase: "checked"; totals: ImportTotals }
   /** Written, all of it or (`stopped`) the batches before Cancel. */
   | { phase: "imported"; stopped: boolean; totals: ImportTotals }
-  /** A batch was refused: those before it are written (`totals`), it and those after it aren't. */
-  | { message: string; phase: "failed"; totals: ImportTotals };
+  /**
+   * A batch was refused: those before it are written (`totals`), it and those after it aren't.
+   * `index` is the file's row it refused, when it named one.
+   */
+  | { index: number | null; message: string; phase: "failed"; totals: ImportTotals };
 
 /**
  * Runs an import batch by batch (`batchesOf`), one `records.import` call at a time: `check` as a
@@ -85,7 +89,10 @@ export type ImportRun =
  */
 export const useImportBatches = () => {
   const workspace = useWorkspaceSlug();
-  const call = useMutation(orpc.records.import.mutationOptions({ meta: { errorToast: false } }));
+  const write = useMutation(orpc.records.import.mutationOptions({ meta: { errorToast: false } }));
+  const check = useMutation(
+    orpc.records.import.mutationOptions({ meta: { errorToast: false, writesNothing: true } }),
+  );
   const [run, setRun] = useState<ImportRun>({ phase: "idle" });
   const cancelled = useRef(false);
 
@@ -110,7 +117,7 @@ export const useImportBatches = () => {
         return finish({ phase: "imported", stopped: true, totals });
       }
       try {
-        const result = await call.mutateAsync({
+        const result = await (dryRun ? check : write).mutateAsync({
           dryRun,
           match: options.match,
           object,
@@ -130,7 +137,9 @@ export const useImportBatches = () => {
           })),
         );
       } catch (error) {
+        const refused = error instanceof ORPCError ? importRefusedData.safeParse(error.data) : null;
         return finish({
+          index: refused?.success ? batch.offset + refused.data.index : null,
           message: error instanceof Error ? error.message : "The import failed.",
           phase: "failed",
           totals,

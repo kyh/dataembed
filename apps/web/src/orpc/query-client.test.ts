@@ -242,6 +242,31 @@ describe("a mutation's invalidations", () => {
     assert.equal(members.fetches(), 1);
   });
 
+  test("a dry run reads nothing again, unless it was refused", async () => {
+    const queryClient = createQueryClient();
+    const grid = await showRead(queryClient, gridKey);
+    const counted = {
+      activityIds: [],
+      dryRun: true,
+      failed: 0,
+      failures: [],
+      inserted: 1,
+      skipped: 0,
+      updated: 0,
+    };
+    const check = (mutationFn: () => Promise<typeof counted>) =>
+      run(
+        queryClient,
+        orpc.records.import.mutationOptions({ meta: { writesNothing: true }, mutationFn }),
+        { dryRun: true, object: "companies", rows: [{ name: "Acme" }], workspace },
+      );
+
+    await check(() => Promise.resolve(counted));
+    assert.equal(grid.fetches(), 0);
+    await assert.rejects(check(() => Promise.reject(new ORPCError("FORBIDDEN"))));
+    assert.equal(grid.fetches(), 1);
+  });
+
   test("overlapping saves of one procedure read again once, after the last answers", async () => {
     const queryClient = createQueryClient();
     const record = await showRead(queryClient, orpc.records.get.queryKey({ input: recordInput }));

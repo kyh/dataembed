@@ -223,7 +223,9 @@ const kindRefusal = (body: ActivityBody): Refusal | null => {
       return refused("A schema change can't be undone.");
     }
     case "records_imported": {
-      return refused("An import isn't undone: delete or edit its records instead.");
+      return refused(
+        "An import isn't undone as a whole: undo the edits it returned, delete the records it added.",
+      );
     }
     default: {
       throw body satisfies never;

@@ -100,7 +100,9 @@ const orpcMutationKey = z.tuple([z.array(z.string()), z.object({ type: z.literal
  * a mutation scope is paused, and waits for this one's reads. When one of them failed, what the
  * callers wrote into (`meta.updated`) is read again too: the failure puts it in doubt.
  *
- * A failure is an error toast unless the mutation shows it itself (`meta.errorToast: false`).
+ * A call that writes nothing (`meta.writesNothing`, a dry run) reads nothing again, unless it
+ * failed. A failure is an error toast unless the mutation shows it itself (`meta.errorToast:
+ * false`).
  */
 const createMutationCache = () => {
   // Pending mutations whose call has answered: they only wait for their reads now.
@@ -116,6 +118,9 @@ const createMutationCache = () => {
     },
     onSettled: async (_data, error, _variables, _onMutateResult, mutation, { client }) => {
       answered.add(mutation);
+      if (error === null && mutation.meta?.writesNothing === true) {
+        return;
+      }
       const { mutationKey } = mutation.options;
       const key = orpcMutationKey.safeParse(mutationKey);
       if (!key.success) {

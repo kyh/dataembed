@@ -109,7 +109,8 @@ confirm dialog awaiting it stays up meanwhile; a delete that leaves the page clo
 `onSuccess`). The host's `applyAgentCalls` (`orpc/agent-calls.ts`, by procedure path) applies the
 same declarations to an agent's writes: the copilot calls it when a dataembed tool call finishes
 (`plugins/copilot/src/copilot-writes.ts`). A failure is an error toast unless the mutation shows it itself
-(`meta: { errorToast: false }`). So a mutation's own options declare only what is its own
+(`meta: { errorToast: false }`). A dry run says it writes nothing (`meta: { writesNothing: true }`)
+and reads nothing again. So a mutation's own options declare only what is its own
 (navigation, its toast, an optimistic row with `meta.updated`, dropping a deleted entity's reads
 its page still shows) and never call `invalidateQueries`; only a refresh that no write causes is
 made where it happens. Keys are always the partial-match `.key()` (a family, or one entity's
@@ -137,9 +138,10 @@ Record, view and layout writes return the `activityIds` they logged (`activity` 
 writes (views, layers) log in their own transaction, record writes best effort after commit. Undo
 is `activity.undo`: it writes each entry's `before` back, guarded by its `after` (changed since →
 CONFLICT). It covers record, layer and view updates and a view's delete; record creates and
-deletes are final, and so are imports: `records.import` writes a batch (≤500 rows, matched by the
-key or one attribute; a row matching several records fails) all or none and logs one
-`records_imported` entry of counts for it. A page offers it with `useUndo()`'s toast
+deletes are final, and so are an import's inserts: `records.import` writes a batch (≤500 rows,
+matched by the key or one attribute; a row matching several records fails) all or none, logs each
+record it updated as a `record_updated` (the `activityIds` it returns, undoable) and one
+`records_imported` entry of counts. A page offers it with `useUndo()`'s toast
 (`components/activity/use-undo.ts`), never a hand-rolled inverse write. A plain click on a link to
 a record (`RecordPeekLink`: `RecordLink`, the grid's open column) peeks at it in a sheet over the
 page (`record-peek.tsx`, a stack of ≤10); ⌘, Ctrl, Shift or middle click opens its page.
