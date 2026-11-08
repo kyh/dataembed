@@ -19,6 +19,8 @@ export const metadata: Metadata = {
 const Gated = async ({ params }: Pick<PageProps<"/[workspace]">, "params">) => {
   const { workspace } = await params;
   await requireMember(workspace, workspacePath(workspace));
+  prefetch(orpc.objects.list.queryOptions({ input: { workspace } }));
+  prefetch(orpc.activity.list.queryOptions({ input: { limit: HOME_FEED_SIZE, workspace } }));
   // Settled before rendering: the page's sections come from its layout, and the Customize button
   // and the "Get started" steps depend on the viewer's role (useMayCall).
   const [summary] = await Promise.all([
@@ -28,8 +30,6 @@ const Gated = async ({ params }: Pick<PageProps<"/[workspace]">, "params">) => {
   if (summary.dataSourceCount === 0 && mayCall(["dataSources", "create"], summary.workspace.role)) {
     redirect(workspacePath(workspace, "/connect"));
   }
-  prefetch(orpc.objects.list.queryOptions({ input: { workspace } }));
-  prefetch(orpc.activity.list.queryOptions({ input: { limit: HOME_FEED_SIZE, workspace } }));
   return (
     <HydrateClient>
       <HomeView />

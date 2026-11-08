@@ -27,17 +27,20 @@ import { Icon } from "@repo/ui/components/icon";
 import { Input } from "@repo/ui/components/input";
 import { toast } from "@repo/ui/components/sonner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
+import { toFieldErrors } from "@repo/ui/lib/field-errors";
 import { useAppForm } from "@repo/ui/lib/form";
 import { cn } from "cn";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import { listChangedData } from "@repo/contract/error-data";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { updateObjectInput } from "@repo/contract/object/object-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import type { ObjectIconName } from "@repo/contract/icon";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { contractRule } from "@/components/forms/contract-rule";
 import { FieldEditorSheet } from "@/components/fields/field-editor-sheet";
 import { useDeleteAttribute } from "@/components/fields/use-attribute-mutations";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
@@ -59,6 +62,9 @@ const LABEL_TYPES = new Set(["text", "email", "url", "phone", "number"]);
 /** A record-name choice; a hidden field (still the name) says so. */
 const candidateLabel = (attribute: Attribute) =>
   attribute.isHidden ? `${attribute.label} (hidden)` : attribute.label;
+
+const pluralName = contractRule(updateObjectInput.shape.labelPlural, "Enter a name.");
+const singularName = contractRule(updateObjectInput.shape.labelSingular, "Enter a name.");
 
 interface ObjectDraft {
   description: string;
@@ -133,38 +139,46 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
     >
       <FieldGroup className="gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field data-invalid={taken !== undefined}>
-            <FieldLabel htmlFor={`${id}-plural`}>Name (plural)</FieldLabel>
-            <div className="flex gap-2">
-              <form.Field name="icon">
-                {(field) => (
-                  <IconPicker
-                    value={field.state.value ?? object.icon}
-                    onChange={(icon) => field.handleChange(icon === object.icon ? undefined : icon)}
-                  />
-                )}
-              </form.Field>
-              <form.Field name="plural">
-                {(field) => (
-                  <Input
-                    id={`${id}-plural`}
-                    name={field.name}
-                    value={field.state.value}
-                    maxLength={80}
-                    aria-invalid={taken !== undefined}
-                    onBlur={field.handleBlur}
-                    onChange={(event) => field.handleChange(event.target.value)}
-                  />
-                )}
-              </form.Field>
-            </div>
-            {taken ? (
-              <FieldError>
-                This workspace already has an object called “{taken.labelPlural}”.
-              </FieldError>
-            ) : null}
-          </Field>
-          <form.AppField name="singular">
+          <form.Field name="plural" validators={{ onChange: pluralName }}>
+            {(field) => {
+              const isInvalid =
+                taken !== undefined || (field.state.meta.isTouched && !field.state.meta.isValid);
+              return (
+                <Field data-invalid={isInvalid}>
+                  <FieldLabel htmlFor={`${id}-plural`}>Name (plural)</FieldLabel>
+                  <div className="flex gap-2">
+                    <form.Field name="icon">
+                      {(iconField) => (
+                        <IconPicker
+                          value={iconField.state.value ?? object.icon}
+                          onChange={(icon) =>
+                            iconField.handleChange(icon === object.icon ? undefined : icon)
+                          }
+                        />
+                      )}
+                    </form.Field>
+                    <Input
+                      id={`${id}-plural`}
+                      name={field.name}
+                      value={field.state.value}
+                      maxLength={80}
+                      aria-invalid={isInvalid}
+                      onBlur={field.handleBlur}
+                      onChange={(event) => field.handleChange(event.target.value)}
+                    />
+                  </div>
+                  {taken ? (
+                    <FieldError>
+                      This workspace already has an object called “{taken.labelPlural}”.
+                    </FieldError>
+                  ) : (
+                    <FieldError errors={toFieldErrors(field.state.meta.errors)} />
+                  )}
+                </Field>
+              );
+            }}
+          </form.Field>
+          <form.AppField name="singular" validators={{ onChange: singularName }}>
             {(field) => <field.TextField label="One record is a…" maxLength={80} />}
           </form.AppField>
         </div>
@@ -184,17 +198,18 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
               options={labelCandidates}
               placeholder="Choose a field"
               description="The field that names a record on its page, in links and in pickers."
+              triggerClassName="sm:w-72"
             />
           )}
         </form.AppField>
       </FieldGroup>
       <div className="flex justify-end">
-        <form.Subscribe selector={(state) => state.isDefaultValue}>
-          {(unchanged) => (
+        <form.Subscribe selector={(state) => state.isDefaultValue || !state.canSubmit}>
+          {(unsaveable) => (
             <Button
               type="submit"
               size="sm"
-              disabled={unchanged || taken !== undefined}
+              disabled={unsaveable || taken !== undefined}
               loading={update.isPending}
             >
               Save changes

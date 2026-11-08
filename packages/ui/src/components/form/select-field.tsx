@@ -28,6 +28,8 @@ interface SelectFieldProps<Value extends string> {
   description?: string;
   disabled?: boolean;
   className?: string;
+  /** The select's width when it shouldn't fill the field, e.g. "w-40". */
+  triggerClassName?: string;
 }
 
 /**
@@ -41,6 +43,7 @@ export const SelectField = <Value extends string>({
   description,
   disabled,
   className,
+  triggerClassName,
 }: SelectFieldProps<Value>) => {
   const field = useFieldContext<Value>();
   const id = useId();
@@ -70,7 +73,7 @@ export const SelectField = <Value extends string>({
         >
           <SelectTrigger
             id={id}
-            className="w-full"
+            className={cn("w-full", triggerClassName)}
             aria-describedby={isInvalid ? errorId : hintId}
             aria-invalid={isInvalid}
           >

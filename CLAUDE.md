@@ -122,9 +122,10 @@ The spec catalog (`uiNodeSchema` in `@repo/contract/plugin/ui-spec`) only grows:
 remove or tighten a node or prop, since stored specs carry no version and must keep parsing.
 
 A form is `useAppForm` (`@repo/ui/lib/form`, plugins too): `form.AppField` with the kit's fields,
-validators from the contract (an input schema, or its rule such as `workspaceNameProblem`), and an
-`onSubmit` that calls `mutation.mutate` (`handleSubmit` rethrows). A JSON-valued draft (view
-options, a field's config) stays in `useState` beside it: form paths can't be typed over `JsonValue`.
+validators from the contract (an input schema, or its rule such as `workspaceNameProblem`; in the
+app `contractRule` words an input's field for a form, never a re-stated rule), and an `onSubmit`
+that calls `mutation.mutate` (`handleSubmit` rethrows). A JSON-valued draft (view options, a
+field's config) stays in `useState` beside it: form paths can't be typed over `JsonValue`.
 
 ### Tables and drift
 

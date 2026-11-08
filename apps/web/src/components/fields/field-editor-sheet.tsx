@@ -26,6 +26,7 @@ import type {
 } from "@repo/contract/crm/attribute-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { updateAttributeInput } from "@repo/contract/object/object-schema";
 import type { NewColumn } from "@repo/contract/schema/schema-op-schema";
 import {
   columnNameSchema,
@@ -142,6 +143,8 @@ const TypeConfig = ({
   ) : null;
 };
 
+const fieldLabel = updateAttributeInput.shape.label;
+
 /**
  * Field names can't repeat in an object (whatever their case): said before the server does.
  * `attribute`: the field being renamed, null for one being added.
@@ -236,9 +239,9 @@ const FieldSettingsForm = ({ attribute, attributes, object, onDone }: FieldSetti
             name="label"
             validators={{
               onChange: ({ value }) =>
-                (value.trim() === ""
-                  ? "Give the field a name."
-                  : takenNameError(object, attributes, attribute, value)) ?? undefined,
+                (fieldLabel.safeParse(value).success
+                  ? takenNameError(object, attributes, attribute, value)
+                  : "Give the field a name.") ?? undefined,
             }}
           >
             {(field) => (

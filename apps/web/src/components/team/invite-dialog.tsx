@@ -116,6 +116,8 @@ export const InviteDialog = ({
     onSubmit: ({ value }) => {
       invite.mutate({ email: value.email.trim(), role: value.role, workspace });
     },
+    // On submit only, so a flagged address is cleared by the next keystroke: a blur check would
+    // keep Send disabled while the address is being fixed.
     validators: { onSubmit: inviteInput },
   });
 
@@ -163,7 +165,7 @@ export const InviteDialog = ({
               </DialogDescription>
             </DialogHeader>
             <FieldGroup>
-              <form.AppField name="email" validators={{ onBlur: inviteInput.shape.email }}>
+              <form.AppField name="email">
                 {(field) => (
                   <field.TextField
                     label="Email"
@@ -185,6 +187,7 @@ export const InviteDialog = ({
                       label: ROLE_LABELS[option],
                       value: option,
                     }))}
+                    triggerClassName="w-40"
                     description={ROLE_DESCRIPTIONS[field.state.value]}
                   />
                 )}

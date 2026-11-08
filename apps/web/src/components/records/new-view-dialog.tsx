@@ -20,8 +20,10 @@ import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { View, ViewSharedConfig } from "@repo/contract/crm/view-schema";
+import { createViewInput } from "@repo/contract/crm/view-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { contractRule } from "@/components/forms/contract-rule";
 import { SchemaFields } from "@/components/forms/json-schema-form";
 import { fieldError, initialValuesOf, parseObjectSchema } from "@/components/forms/json-schema";
 import { orpc } from "@/orpc/client";
@@ -37,7 +39,7 @@ const optionsSchemaOf = (viewType: ClientViewType): JsonObject =>
   jsonObjectSchema.parse(z.toJSONSchema(viewType.declaration.options, { io: "input" }));
 
 /** A new view's name: what `views.create` takes, said in the form's words. */
-const viewName = z.string().trim().min(1, "Enter a name.");
+const viewName = contractRule(createViewInput.shape.name, "Enter a name.");
 
 interface NewViewDialogProps {
   attributes: readonly Attribute[];

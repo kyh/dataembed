@@ -16,6 +16,8 @@ import { useAppForm } from "@repo/ui/lib/form";
 
 import type { Scope } from "@repo/contract/access";
 import { DEFAULT_KEY_SCOPE, roleCeiling, SCOPE_INFOS, scopeReaches } from "@repo/contract/access";
+import { createApiKeyInput } from "@repo/contract/ai/ai-schema";
+import { contractRule } from "@/components/forms/contract-rule";
 import { ScopePicker } from "@/components/scopes/scope-picker";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
@@ -45,6 +47,8 @@ interface ApiKeyDraft {
 }
 
 const NO_KEY: ApiKeyDraft = { expiry: "Never", name: "", scope: DEFAULT_KEY_SCOPE };
+
+const keyName = contractRule(createApiKeyInput.shape.name, "Enter a name.");
 
 /** The token, shown once, with the Claude Code command already filled in. */
 const CreatedKey = ({ origin, token }: { origin: string; token: string }) => (
@@ -139,7 +143,7 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
             </DialogHeader>
             <div className="-mx-6 min-h-0 overflow-y-auto px-6">
               <FieldGroup>
-                <form.AppField name="name">
+                <form.AppField name="name" validators={{ onChange: keyName }}>
                   {(field) => (
                     <field.TextField label="Name" maxLength={80} placeholder="Claude Code" />
                   )}
@@ -155,7 +159,13 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
                   )}
                 </form.Field>
                 <form.AppField name="expiry">
-                  {(field) => <field.SelectField label="Expires" options={EXPIRY_CHOICES} />}
+                  {(field) => (
+                    <field.SelectField
+                      label="Expires"
+                      options={EXPIRY_CHOICES}
+                      triggerClassName="w-48"
+                    />
+                  )}
                 </form.AppField>
                 {create.error ? <FieldError>{create.error.message}</FieldError> : null}
               </FieldGroup>
