@@ -25,7 +25,7 @@ export const importTask = ({ limit, object, query }: ImportRequest): string => {
       `- Add at most ${limit}. Fewer is fine: only real matches that a page you read confirms.`,
       `- Read the object's fields first (workspace_describe), and fill those a page states, in values their types take; leave the rest empty. Never guess a value.`,
       `- Skip one that is already there: search the ${plural} (records_search) by its name, and by its website or domain when there is such a field.`,
-      `- Add them with records_create, many at once, then comment on each one (records_comment) with the page or pages it came from.`,
+      `- Add them with records_create, many at once, then add a note to each one (activity_comment) with the page or pages it came from.`,
     ].join("\n"),
     `Change nothing else: no existing record and no other object.`,
   ];
