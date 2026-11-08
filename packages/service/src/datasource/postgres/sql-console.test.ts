@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
+import { MAX_SQL_ROWS } from "@repo/contract/sql/sql-schema";
 import type postgres from "postgres";
 
 import {
@@ -25,7 +26,9 @@ import type { SqlRunOptions } from "./sql-console";
 import {
   assertSingleReadStatement,
   MAX_SQL_CELL_CHARS,
+  MAX_SQL_RESULT_CHARS,
   runReadOnlySql,
+  SQL_BATCH_ROWS,
   SqlError,
 } from "./sql-console";
 
@@ -199,6 +202,21 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
   test("a long value is cut, and the result says so", async () => {
     const result = await raw(`SELECT repeat('x', ${MAX_SQL_CELL_CHARS + 5}) AS long`);
     assert.equal(result.rows[0]?.[0]?.length, MAX_SQL_CELL_CHARS);
+    assert.equal(result.truncated, true);
+  });
+
+  test("rows past the character budget are never read", async () => {
+    const fit = MAX_SQL_RESULT_CHARS / MAX_SQL_CELL_CHARS;
+    // A row past the batch that crossed the budget would sleep past the timeout.
+    const result = await raw(
+      `SELECT repeat('x', ${MAX_SQL_CELL_CHARS}) AS wide, pg_sleep(CASE WHEN g > ${fit + SQL_BATCH_ROWS} THEN 30 ELSE 0 END) AS slow FROM generate_series(1, ${MAX_SQL_ROWS}) AS g`,
+      { rowCap: MAX_SQL_ROWS, timeoutMs: 5000 },
+    );
+    assert.deepEqual(result.columns, [
+      { name: "wide", type: "text" },
+      { name: "slow", type: "void" },
+    ]);
+    assert.equal(result.rows.length, fit);
     assert.equal(result.truncated, true);
   });
 

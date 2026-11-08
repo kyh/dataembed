@@ -13,8 +13,9 @@
  * statement timeout and the result caps.
  *
  * Values come back as their text, never parsed by the driver (`raw`), and each column's type as
- * Postgres names it (`format_type`). Rows are read through a portal limited to the cap plus one,
- * so a huge result is never fetched to learn that it was more.
+ * Postgres names it (`format_type`). Rows are read through a portal in small batches, closed once
+ * the row past the cap or past the character budget arrives, so a huge result is never fetched to
+ * learn that it was more.
  */
 import type { SqlResult } from "@repo/contract/sql/sql-schema";
 import { MAX_SQL_ROWS } from "@repo/contract/sql/sql-schema";
@@ -31,6 +32,13 @@ import type { DataSourceSql } from "./pool-cache";
 export const MAX_SQL_CELL_CHARS = 10_000;
 /** The characters of every cell together: a response stays well within a serverless body limit. */
 export const MAX_SQL_RESULT_CHARS = 2_000_000;
+/**
+ * Rows fetched per round trip: the driver holds a whole batch before it is cut, so a batch of
+ * wide rows must stay small.
+ */
+export const SQL_BATCH_ROWS = 100;
+/** The bytes of a cell decoded at most: a UTF-16 unit is at most three bytes of UTF-8. */
+const MAX_SQL_CELL_BYTES = MAX_SQL_CELL_CHARS * 3;
 /** How long the statement may run. */
 export const SQL_STATEMENT_TIMEOUT_MS = 30_000;
 /** How long it may wait for a lock. */
@@ -279,29 +287,37 @@ const cellText = (value: Buffer | null) => {
   if (value === null) {
     return { cut: false, text: null };
   }
-  const text = value.toString("utf-8");
-  return text.length > MAX_SQL_CELL_CHARS
+  const text = value.toString("utf-8", 0, MAX_SQL_CELL_BYTES);
+  return text.length > MAX_SQL_CELL_CHARS || value.length > MAX_SQL_CELL_BYTES
     ? { cut: true, text: text.slice(0, MAX_SQL_CELL_CHARS) }
     : { cut: false, text };
 };
 
-/** Rows as text, cut to `rowCap` rows and `MAX_SQL_RESULT_CHARS` characters. */
-const textRows = (fetched: readonly RawRow[], rowCap: number) => {
+/**
+ * Rows as text, at most `rowCap` rows and `MAX_SQL_RESULT_CHARS` characters: `add` takes each
+ * row as it arrives and says whether to read on.
+ */
+const textRows = (rowCap: number) => {
   const rows: (string | null)[][] = [];
-  let truncated = fetched.length > rowCap;
+  let full = false;
+  let truncated = false;
   let size = 0;
-  for (const raw of fetched.slice(0, rowCap)) {
-    const cells = raw.map(cellText);
-    const width = cells.reduce((total, cell) => total + (cell.text?.length ?? 0), 0);
-    if (size + width > MAX_SQL_RESULT_CHARS) {
-      truncated = true;
-      break;
+  const add = (raw: RawRow) => {
+    if (!full && rows.length < rowCap) {
+      const cells = raw.map(cellText);
+      const width = cells.reduce((total, cell) => total + (cell.text?.length ?? 0), 0);
+      if (size + width <= MAX_SQL_RESULT_CHARS) {
+        size += width;
+        truncated ||= cells.some((cell) => cell.cut);
+        rows.push(cells.map((cell) => cell.text));
+        return true;
+      }
     }
-    size += width;
-    truncated ||= cells.some((cell) => cell.cut);
-    rows.push(cells.map((cell) => cell.text));
-  }
-  return { rows, truncated };
+    full = true;
+    truncated = true;
+    return false;
+  };
+  return { add, result: () => ({ rows, truncated }) };
 };
 
 /** Each type OID's name as Postgres spells it (`format_type`). */
@@ -344,28 +360,29 @@ export const runReadOnlySql = async (
     try {
       await sql.unsafe("BEGIN READ ONLY");
       await sql.unsafe(openingStatement(timeout));
-      const fetched: RawRow[] = [];
+      // Described apart: a cursor's result names no columns once it has read more than a batch.
+      const { columns } = await sql.unsafe(text).describe();
+      const collected = textRows(cap);
       const started = performance.now();
-      // A cursor goes over the extended protocol, and its first batch is all that is read.
-      const done = await sql
+      // A cursor goes over the extended protocol; each batch is cut to text before the next.
+      await sql
         .unsafe(text)
         .raw()
-        .cursor(cap + 1, (batch: readonly RawRow[]) => {
-          fetched.push(...batch);
-          return sql.CLOSE;
-        });
+        .cursor(Math.min(cap + 1, SQL_BATCH_ROWS), (batch: readonly RawRow[]) =>
+          batch.every((row) => collected.add(row)) ? undefined : sql.CLOSE,
+        );
       const durationMs = Math.round(performance.now() - started);
       const names = await typeNames(
         sql,
-        done.columns.map((column) => column.type),
+        columns.map((column) => column.type),
       );
       return {
-        columns: done.columns.map((column) => ({
+        columns: columns.map((column) => ({
           name: column.name,
           type: names.get(column.type) ?? "unknown",
         })),
         durationMs,
-        ...textRows(fetched, cap),
+        ...collected.result(),
       };
     } finally {
       // The connection ends after this anyway: a ROLLBACK that fails leaves nothing behind.
