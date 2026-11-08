@@ -92,8 +92,8 @@ namespace's own file (`packages/service/src/agent-tools/presenters/<namespace>.t
 passes its result through. Clients type against `ContractClient` and the schema files' DTOs; only
 server code (route handlers, RSC, the MCP route) imports `@repo/service`. No procedure is named
 `apply`, `bind`, `call`, `then`, `toJSON`, `toString` or `valueOf` (the oRPC client's proxy owns
-them). Customer SQL runs only through `sql.query` (`sql-console.ts`), DDL only through
-`schema.change`.
+them). Customer SQL runs only through `sql.query` (`sql-console.ts`, counted per person:
+`RATE_LIMITS.sqlQuery`), DDL only through `schema.change`.
 
 ### Mutation path
 
@@ -127,16 +127,22 @@ An object is its table: hiding one (`isHidden`, owners and admins) only declutte
 home and command menu (`isListed`); it stays readable, writable and in `describe`. A source
 re-reads its tables in the background (`syncInBackground`, one claim on `introspected_at`) when
 listed over 5 minutes stale or when a query hits a vanished table or column; a vanished table's
-object is flagged `missing`, never deleted. Only `table-sync.ts` opens sources without that hook
-(`source-handles.ts`); everything else uses `openSource`. The sample is local, stays after the
-workspace connects its own database, and nothing rebuilds it.
+object is flagged `missing`, never deleted. Its records are refused up front, and a vanished table
+or column is PRECONDITION_FAILED with `tableChangedData` (`tableChanged`), on which the web client
+reads `objects` again, now and once the sync had time (`query-client.ts`). Only `table-sync.ts`
+opens sources without that hook (`source-handles.ts`); everything else uses `openSource`. The
+sample is local, stays after the workspace connects its own database, and nothing rebuilds it.
 
 Record, view and layout writes return the `activityIds` they logged (`activity` table): config
 writes (views, layers) log in their own transaction, record writes best effort after commit. Undo
 is `activity.undo`: it writes each entry's `before` back, guarded by its `after` (changed since →
 CONFLICT). It covers record, layer and view updates and a view's delete; record creates and
-deletes are final. A page offers it with `useUndo()`'s toast
-(`components/activity/use-undo.ts`), never a hand-rolled inverse write.
+deletes are final, and so are imports: `records.import` writes a batch (≤500 rows, matched by the
+key or one attribute; a row matching several records fails) all or none and logs one
+`records_imported` entry of counts for it. A page offers it with `useUndo()`'s toast
+(`components/activity/use-undo.ts`), never a hand-rolled inverse write. A plain click on a link to
+a record (`RecordPeekLink`: `RecordLink`, the grid's open column) peeks at it in a sheet over the
+page (`record-peek.tsx`, a stack of ≤10); ⌘, Ctrl, Shift or middle click opens its page.
 
 Counts and totals are the source's: `records.aggregate` groups and measures in one read-only
 statement (`postgres/compile-aggregate.ts`), and every chart or stat reads it (the chart view, the
