@@ -30,15 +30,16 @@ export const ApprovalsPanel = () => {
   const approve = useMutation(
     orpc.approvals.approve.mutationOptions({
       onSuccess: async ({ approval }) => {
-        if (approval.error !== null) {
+        if (approval.error === null) {
+          toast.success("Approved: the change ran");
+        } else {
           toast.error(`Approved, but the change failed: ${approval.error}`);
-          return;
         }
-        toast.success("Approved: the change ran");
         const path = toolPathOf(approval.procedure);
         if (path) {
-          // A change that took someone out of the workspace may have taken the viewer: the page,
-          // rendered again, says whether they still belong.
+          // A failed change may have run partway or met changes made meanwhile, so its reads are
+          // stale either way. One that took someone out of the workspace may have taken the
+          // viewer: the page, rendered again, says whether they still belong.
           await applyAgentCalls(queryClient, [path], () => router.refresh());
         }
       },

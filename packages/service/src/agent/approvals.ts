@@ -11,7 +11,7 @@
 import type { AgentToolInfo } from "@repo/contract/agent-catalog";
 import { agentCatalog, maskWriteOnly } from "@repo/contract/agent-catalog";
 import type { Approval, ApprovalStatus } from "@repo/contract/approval/approval-schema";
-import type { Actor, JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { isText, jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { SQL } from "@repo/db";
 import { and, desc, eq, gt, lte, or } from "@repo/db";
@@ -81,14 +81,26 @@ const storedInput = (row: Pick<ApprovalRow, "id" | "input" | "organizationId">) 
   }
 };
 
-/** Whether `actor` is the credential that asked: only it sees what the change answered. */
-const askedBy = (actor: Actor, row: Pick<ApprovalRow, "requesterId" | "requesterKind">) => {
+/**
+ * Whether `workspace` acts as the credential that asked: only it sees what the change answered.
+ * For our agent that is the session, not its person: every session of theirs acts as them, and a
+ * job reading web pages must not read a key minted in a thread.
+ */
+const askedBy = (
+  { actor, agentSession }: WorkspaceContext,
+  row: Pick<ApprovalRow, "agentSessionId" | "requesterId" | "requesterKind">,
+) => {
   switch (row.requesterKind) {
     case "api_key": {
       return actor.type === "api_key" && actor.id === row.requesterId;
     }
     case "copilot": {
-      return actor.type === "agent" && actor.id === row.requesterId;
+      return (
+        actor.type === "agent" &&
+        actor.id === row.requesterId &&
+        row.agentSessionId !== null &&
+        agentSession?.id === row.agentSessionId
+      );
     }
     case "oauth": {
       return actor.type === "oauth" && actor.id === row.requesterId;
@@ -101,7 +113,7 @@ const askedBy = (actor: Actor, row: Pick<ApprovalRow, "requesterId" | "requester
 
 /** What the change answered, for the credential that asked; null for anyone else. */
 const resultFor = (workspace: WorkspaceContext, row: ApprovalRow): JsonValue => {
-  if (!isText(row.result) || !askedBy(workspace.actor, row)) {
+  if (!isText(row.result) || !askedBy(workspace, row)) {
     return null;
   }
   try {

@@ -12,7 +12,7 @@ const STATUS_BADGE = {
   rejected: { label: "Rejected", variant: "outline" },
 } as const satisfies Record<ApprovalStatus, { label: string; variant: string }>;
 
-const REQUESTER_KIND = { api_key: "API key", copilot: "Copilot", oauth: "Connected app" };
+const REQUESTER_KIND = { api_key: "API key", copilot: "Agent", oauth: "Connected app" };
 
 /** Who decided it and when, or when it stops waiting. */
 const Decision = ({ approval }: { approval: Approval }) => {

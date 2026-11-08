@@ -24,14 +24,16 @@ import type {
   PendingApprovalData,
 } from "@repo/contract/approval/approval-schema";
 import { APPROVAL_TTL_MS, PENDING_APPROVAL } from "@repo/contract/approval/approval-schema";
-import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
-import { isJsonObject, jsonObjectSchema } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
+import { canonicalJson } from "@repo/contract/layer/layers";
 import { db } from "@repo/db/drizzle-client";
 import { pendingApproval } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 
 import { sealSecret } from "../crypto/secret-box";
 import type { ORPCContext, RequestPrincipal } from "../orpc-context";
+import { AGENT_ACTOR_NAMES } from "../workspace/resolve-workspace";
 
 /** The principals the gate holds: everyone who acts in a workspace but a person signed in. */
 export type GatedPrincipal = Extract<RequestPrincipal, { kind: "api_key" | "copilot" | "oauth" }>;
@@ -61,21 +63,10 @@ export const approvalInputAad = (organizationId: string, id: string) =>
 export const approvalResultAad = (organizationId: string, id: string) =>
   `${organizationId}:pending_approval:${id}:result`;
 
-/** JSON with every object's keys in order, so equal inputs hash alike however they were built. */
-const canonicalJson = (value: JsonValue): string => {
-  if (Array.isArray(value)) {
-    return `[${value.map(canonicalJson).join(",")}]`;
-  }
-  if (isJsonObject(value)) {
-    const fields = Object.keys(value)
-      .toSorted()
-      .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key] ?? null)}`);
-    return `{${fields.join(",")}}`;
-  }
-  return JSON.stringify(value);
-};
-
-/** The sha256 of a call's own input, hex: what an approval stores and its replay must match. */
+/**
+ * The sha256 of a call's own input, hex: what an approval stores and its replay must match. Its
+ * keys are sorted first, so equal inputs hash alike however they were built.
+ */
 export const hashApprovalInput = (input: JsonObject) =>
   createHash("sha256").update(canonicalJson(input)).digest("hex");
 
@@ -101,12 +92,13 @@ const requesterOf = async (principal: GatedPrincipal): Promise<Requester> => {
       return { agentSessionId: null, id, kind: "api_key", label: name };
     }
     case "copilot": {
-      const { agentSessionId, userId } = principal;
+      const { agentSessionId, sessionKind, userId } = principal;
       const person = await db.query.user.findFirst({
         columns: { name: true },
         where: { id: userId },
       });
-      const label = person ? `Copilot via ${person.name}` : "Copilot";
+      const name = AGENT_ACTOR_NAMES[sessionKind];
+      const label = person ? `${name} via ${person.name}` : name;
       return { agentSessionId, id: userId, kind: "copilot", label };
     }
     case "oauth": {

@@ -53,7 +53,7 @@ export const approvalSchema = z.object({
   procedure: z.string(),
   requester: z.object({
     kind: approvalRequesterKindSchema,
-    /** As people are shown it: an API key's name, "Claude via Ada", "Copilot via Ada". */
+    /** As people are shown it: an API key's name, "Claude via Ada", "AI fill via Ada". */
     label: z.string(),
   }),
   /** What the change answered once it ran: only for the credential that asked, else null. */

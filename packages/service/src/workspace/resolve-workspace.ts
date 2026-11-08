@@ -56,8 +56,11 @@ export const oauthWorkspace = (grant: OAuthPrincipal): WorkspaceContext & { role
   role: grant.role,
 });
 
-/** Shown as the actor of every change our agent makes, by the kind of session it makes it in. */
-const AGENT_ACTOR_NAMES: Record<AgentSessionKind, string> = {
+/**
+ * Shown as the actor of every change our agent makes, and in the approvals it asks for, by the
+ * kind of session it makes it in.
+ */
+export const AGENT_ACTOR_NAMES: Record<AgentSessionKind, string> = {
   fill: "AI fill",
   import: "Web search",
   plugin_build: "Copilot",

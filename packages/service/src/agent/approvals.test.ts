@@ -255,6 +255,32 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
     );
   });
 
+  test("an agent's approved change answers only the session that asked, not another of its person's", async () => {
+    const asking = await copilotPrincipal(fixture.organizationId, fixture.userId, "owner");
+    const other = await copilotPrincipal(fixture.organizationId, fixture.userId, "owner");
+    const held = await heldAs(
+      routerClientFor(asking).workspace.rename({ name: "Session name", workspace: fixture.slug }),
+    );
+    await as(fixture.userId).approvals.approve({ approval: held.id, workspace: fixture.slug });
+    const resultAs = async (principal: RequestPrincipal) => {
+      const client = routerClientFor(principal);
+      const { approval } = await client.approvals.get({
+        approval: held.id,
+        workspace: fixture.slug,
+      });
+      const { approvals } = await client.approvals.list({ workspace: fixture.slug });
+      return [approval.result, approvals.find((one) => one.id === held.id)?.result];
+    };
+    const [got, listed] = await resultAs(asking);
+    assert.notEqual(got, null, "the session that asked reads the answer");
+    assert.deepEqual(listed, got);
+    assert.deepEqual(
+      await resultAs(other),
+      [null, null],
+      "another session of the same person doesn't",
+    );
+  });
+
   test("an owner-only change waits for an owner; a rejected one never runs", async () => {
     const { principal } = await ownersKey("Doomsday script");
     const held = await heldAs(
