@@ -12,6 +12,12 @@ export const pluginIdSchema = z
   .regex(/^[a-z][a-z0-9-]*$/u)
   .max(60);
 
+/**
+ * A workspace plugin's id (one a workspace made, not bundled): `ws-` and kebab-case, at most 60
+ * characters. The prefix keeps it apart from every bundled plugin's.
+ */
+export const workspacePluginIdSchema = z.string().regex(/^ws-[a-z][a-z0-9-]{0,56}$/u);
+
 export const pluginTierSchema = z.enum(["core", "default"]);
 export type PluginTier = z.infer<typeof pluginTierSchema>;
 

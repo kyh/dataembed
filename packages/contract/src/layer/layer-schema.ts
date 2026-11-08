@@ -1,15 +1,16 @@
 /**
  * Layers: how a configurable surface (a view, the shell, the home page, an object's record page,
- * a workspace plugin) is set for whoever looks at it. It resolves as its defaults, then the Everyone layer, then the
- * viewer's Just-me layer. A layer is a sparse map from a field path (`sorts`, `column:<id>`,
- * `section:<id>`) to its value; a path a layer leaves out inherits the one below. Client-safe:
- * the service, the web and agents resolve layers with the same code (`./layers`).
+ * a workspace plugin) is set for whoever looks at it. It resolves as its defaults, then the
+ * Everyone layer, then the viewer's Just-me layer. A layer is a sparse map from a field path
+ * (`sorts`, `column:<id>`, `section:<id>`) to its value; a path a layer leaves out inherits the
+ * one below. Client-safe: the service, the web and agents resolve layers with the same code
+ * (`./layers`).
  */
 import { z } from "zod";
 
 import type { JsonValue } from "../crm/value-schema";
 import { jsonValueSchema } from "../crm/value-schema";
-import { pluginIdSchema } from "../plugin/type-id";
+import { workspacePluginIdSchema } from "../plugin/type-id";
 
 /** Whom a layer is for: every member, or only the person viewing (Just me). */
 export const AUDIENCES = ["everyone", "me"] as const;
@@ -28,7 +29,7 @@ export const layerTargetSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("shell") }),
   z.strictObject({ kind: z.literal("home") }),
   z.strictObject({ kind: z.literal("record"), objectId: z.uuid() }),
-  z.strictObject({ kind: z.literal("plugin"), pluginId: pluginIdSchema }),
+  z.strictObject({ kind: z.literal("plugin"), pluginId: workspacePluginIdSchema }),
 ]);
 export type LayerTarget = z.infer<typeof layerTargetSchema>;
 
