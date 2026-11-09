@@ -5,8 +5,9 @@ import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
 /**
  * Which of a thread's events finish a dataembed tool call that may have changed what the page
  * beside the copilot shows: the agent calls the app's procedures over MCP, so nothing on the page
- * knows of them otherwise (`useHost().applyAgentCalls` invalidates what each declares). A call
- * counts once per tab, and only when it finished since the tab first looked at the thread: the
+ * knows of them otherwise (`useHost().applyAgentCalls` invalidates what each declares). A failed
+ * call counts too, as a failed mutation does: a refusal can mean the page's reads are out of
+ * date. A call counts once per tab, and only when it finished since the tab first looked at the thread: the
  * history a first look replays changed nothing now.
  */
 
@@ -48,7 +49,7 @@ export const followFinishedCalls = (threadId: string): FinishedCalls => {
         }
         return null;
       }
-      if (event.kind !== "toolResult" || event.isError) {
+      if (event.kind !== "toolResult") {
         return null;
       }
       const path = tools.get(event.toolUseId);

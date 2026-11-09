@@ -71,7 +71,7 @@ describe("the copilot's writes reach the page", () => {
     assert.deepEqual(pathsOf(thread, history, history.length), []);
   });
 
-  test("failures, the sandbox's calls and tools it doesn't know count for nothing", () => {
+  test("a failed call counts, as a failed mutation does; the sandbox's calls and tools it doesn't know count for nothing", () => {
     const thread = randomUUID();
     const events: ThreadEvent[] = [
       use("a", ["records", "update"]),
@@ -81,6 +81,6 @@ describe("the copilot's writes reach the page", () => {
       { ...use("c", ["records", "update"]), name: "not_a_tool" },
       result("c"),
     ];
-    assert.deepEqual(pathsOf(thread, events), []);
+    assert.deepEqual(pathsOf(thread, events), ["records.update"]);
   });
 });
