@@ -6,6 +6,7 @@ import { after, before, beforeEach, describe, test } from "node:test";
 
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
+import { agentSession } from "@repo/db/drizzle-schema";
 import { user } from "@repo/db/drizzle-schema-auth";
 
 import { authenticateApiKey } from "../api-keys/api-key-auth";
@@ -196,6 +197,38 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     assert.equal(fake.credentials(vaultId).length, 1);
     await afterResponse();
     assert.throws(() => fake.credentials(vaultId), { name: "AgentPlatformError" });
+  });
+
+  test("a thread deleted as it starts gets nothing: what was made is deleted, and a delete that fails is logged by id", async (t) => {
+    const logged = t.mock.method(console, "error", () => {});
+    let made = { sessionId: "", vaultId: "" };
+    runtime = {
+      ...runtime,
+      platform: {
+        ...runtime.platform,
+        createSession: async (input) => {
+          const session = await fake.createSession(input);
+          made = { sessionId: session.id, vaultId: input.vaultIds[0] ?? "" };
+          const rowId = input.metadata?.agent_session_id ?? "";
+          await db
+            .update(agentSession)
+            .set({ deletedAt: new Date() })
+            .where(eq(agentSession.id, rowId));
+          return session;
+        },
+        deleteSession: () => Promise.reject(new AgentPlatformError("unavailable", "timed out")),
+      },
+    };
+    assert.equal(
+      await codeOf(startThread(runtime, fixture.workspace, fixture.slug, { message: "Hi" })),
+      "CONFLICT",
+    );
+    assert.throws(() => fake.credentials(made.vaultId), { name: "AgentPlatformError" });
+    const lines = logged.mock.calls.map(({ arguments: [line] }) => String(line));
+    assert.ok(
+      lines.some((line) => line.includes(`session ${made.sessionId}`)),
+      "the session left behind is logged by its id",
+    );
   });
 
   test("a message rotates the session's token, then sends with the page; paused, it waits", async () => {

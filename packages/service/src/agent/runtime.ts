@@ -81,6 +81,25 @@ const RETIRED_WHILE_STARTING =
   "It was stopped as it started: the thread was deleted, or its person or workspace is gone.";
 
 /**
+ * Deletes a part made for a row retired meanwhile. Nothing else names it, so a delete that fails
+ * logs its id for someone to delete by hand, and the start still fails with its CONFLICT.
+ */
+const deleteUnrecorded = async (
+  part: "session" | "vault",
+  id: string,
+  remove: () => Promise<"deleted" | "gone">,
+) => {
+  try {
+    await remove();
+  } catch (error) {
+    console.error(
+      `[agent] couldn't delete the ${part} ${id} of a session stopped as it started`,
+      error,
+    );
+  }
+};
+
+/**
  * Gives the session `row` its platform half, recording each part on the row as it is made so a
  * failure can delete what was: a vault with a token for our MCP server, then the session, named in
  * the vault, with its budget and our endpoint. A row retired meanwhile gets nothing: what was made
@@ -97,7 +116,7 @@ export const provisionSession = async (
     metadata,
   });
   if (!(await recordOnLiveRow(row.id, { vaultId: vault.id }))) {
-    await platform.deleteVault(vault.id);
+    await deleteUnrecorded("vault", vault.id, () => platform.deleteVault(vault.id));
     throw conflict(RETIRED_WHILE_STARTING);
   }
   const mcpServerUrl = agentMcpServerUrl();
@@ -113,8 +132,8 @@ export const provisionSession = async (
     vaultIds: [vault.id],
   });
   if (!(await recordOnLiveRow(row.id, { anthropicSessionId: session.id }))) {
-    await platform.deleteSession(session.id);
-    await platform.deleteVault(vault.id);
+    await deleteUnrecorded("session", session.id, () => platform.deleteSession(session.id));
+    await deleteUnrecorded("vault", vault.id, () => platform.deleteVault(vault.id));
     throw conflict(RETIRED_WHILE_STARTING);
   }
   return session.id;
