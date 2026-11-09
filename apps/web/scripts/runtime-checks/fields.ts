@@ -86,6 +86,7 @@ export const fieldEditor: Check = {
     await sheet.getByLabel("Currency", { exact: true }).fill("EUR");
     await sheet.getByRole("button", { exact: true, name: "Save" }).click();
     await gone(sheet);
+    await shown(toast(page, "Revenue saved").getByRole("button", { exact: true, name: "Undo" }));
 
     const { attributes } = await objectBySlug(run.owner, slug, "companies");
     const idOf = (label: string) => {
