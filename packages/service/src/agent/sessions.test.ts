@@ -154,6 +154,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(session.vaultIds, [row.vaultId]);
     assert.equal(session.budgetCents, THREAD_BUDGET_CENTS);
     assert.equal(session.metadata.agent_session_id, row.id);
+    assert.equal(session.metadata.kind, "thread");
     const [credential] = fake.credentials(row.vaultId);
     assert.ok(credential);
     assert.equal(credential.mcpServerUrl, agentMcpServerUrl());

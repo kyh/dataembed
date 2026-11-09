@@ -29,7 +29,7 @@ describe("the in-memory agent (AGENT_PLATFORM_FAKE)", () => {
     });
   });
 
-  test("next dev runs AI on it, and it answers each message", async () => {
+  test("next dev runs AI on it, and it answers each message of a thread", async () => {
     await asServer("development", async () => {
       assert.equal(agentUnavailableReason(), null);
       const platform = devAgentPlatform();
@@ -38,6 +38,7 @@ describe("the in-memory agent (AGENT_PLATFORM_FAKE)", () => {
       const vault = await platform.createVault({ displayName: "test", metadata: {} });
       const session = await platform.createSession({
         budgetCents: 100,
+        metadata: { kind: "thread" },
         title: "Thread",
         vaultIds: [vault.id],
       });
@@ -51,6 +52,37 @@ describe("the in-memory agent (AGENT_PLATFORM_FAKE)", () => {
       assert.deepEqual(said, [`${DEV_AGENT_REPLY}Hello`]);
       const answered = await platform.getSession(session.id);
       assert.equal(answered?.status, "idle");
+    });
+  });
+
+  test("a job works until a cancel interrupts it and tells it to stop", async () => {
+    await asServer("development", async () => {
+      const platform = devAgentPlatform();
+      assert.ok(platform);
+      const session = await platform.createSession({
+        budgetCents: 100,
+        metadata: { kind: "fill" },
+        title: "Fill Domain",
+        vaultIds: [],
+      });
+      await platform.sendEvents(session.id, [
+        { kind: "system", text: "This session is a job." },
+        { kind: "message", text: "Fill Domain" },
+      ]);
+      const working = await platform.getSession(session.id);
+      assert.equal(working?.status, "running");
+      await platform.sendEvents(session.id, [
+        { kind: "interrupt" },
+        { kind: "message", text: "This job was cancelled." },
+      ]);
+      const stopped = await platform.getSession(session.id);
+      assert.equal(stopped?.status, "idle");
+      const kinds: string[] = [];
+      for await (const event of platform.listEvents(session.id)) {
+        kinds.push(event.kind);
+      }
+      assert.equal(kinds.at(-1), "idle", "it ends its turn");
+      assert.ok(!kinds.includes("agentMessage"), "it says nothing");
     });
   });
 });

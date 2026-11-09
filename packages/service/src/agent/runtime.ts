@@ -111,7 +111,11 @@ export const provisionSession = async (
   row: AgentSessionRow,
   userId: string,
 ) => {
-  const metadata = { agent_session_id: row.id, organization_id: row.organizationId };
+  const metadata = {
+    agent_session_id: row.id,
+    kind: row.kind,
+    organization_id: row.organizationId,
+  };
   const vault = await platform.createVault({
     displayName: `dataembed ${row.kind} ${row.id}`,
     metadata,
