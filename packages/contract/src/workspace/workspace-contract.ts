@@ -105,7 +105,7 @@ export const workspaceContract = {
     .meta(
       openapi({
         description:
-          "Deletes the workspace for everyone, with its members, invitations, API keys, views, settings and the records stored in its managed tables (connected databases aren't touched). confirmName must be the workspace's name as workspace_get shows it; otherwise nothing happens. The credential making the call stops working with it.",
+          "Deletes the workspace for everyone, with its members, invitations, API keys, objects, views and settings, and drops its sample database; connected databases aren't touched. confirmName must be the workspace's name as workspace_get shows it; otherwise nothing happens. The credential making the call stops working with it.",
         summary: "Delete the workspace",
       }),
       access({
@@ -126,7 +126,7 @@ export const workspaceContract = {
     .meta(
       openapi({
         description:
-          "Call this first. Describes the workspace as agents use it: every object with its attributes (slug, type, filter, select options, the object a reference points at; hidden ones and ones whose column went missing flagged), its saved views and the data source it lives in; the data sources; the plugin actions you can run; the filter operators each attribute's filter takes, with what relative dates match; and the view types views_create takes. Name objects and attributes by these slugs everywhere. This overview shortens long descriptions, configs and option lists (each attribute names what in truncated): pass object for one object told in full, with all of its attributes. Not the workspace's name or members (workspace_get, workspace_members), nor its activity (activity_list).",
+          "Call this first. Every object with its attributes (slug, type, filter, select options, the object a reference points at; hidden ones and ones whose column went missing flagged), its saved views and data source; the data sources; the plugin actions you can run; each filter's operators and what relative dates match; the view types views_create takes. Name objects and attributes by these slugs. Long descriptions, configs and option lists are shortened (named in truncated): pass object for one object in full. Not the workspace's name or members (workspace_get, workspace_members), nor its activity (activity_list).",
         summary: "Describe the workspace",
       }),
       access({

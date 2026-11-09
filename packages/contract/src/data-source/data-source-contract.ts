@@ -35,7 +35,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          "Connects a Postgres database, its details given as connection: { host, port, database, username, password, sslMode, ca }: they are tested first, then saved, the password encrypted and never returned. sslMode is verify-full (the default: the certificate chain and host name are checked, against ca when given, the PEM CA certificate of a server whose certificate comes from its own CA) or disable (development only). Every table of its schemas then becomes an object. accessMode is read_write by default (read_only: no row changes; schema_write: schema changes too). A password typed in a conversation passes through it: offer Settings → Data sources too.",
+          "Connects a Postgres database: connection is tested first, then saved, the password encrypted and never returned. sslMode verify-full (the default) checks the certificate chain and host name, against ca (a PEM CA certificate) when given; disable is for development only. Every table of its schemas becomes an object. accessMode is read_write by default (read_only: no row changes; schema_write: schema changes too). A password typed in a conversation passes through it: offer Settings → Data sources too.",
         summary: "Connect a data source",
       }),
       access({
@@ -156,7 +156,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          "Tests connection details you pass, as connection: { host, port, database, username, password, sslMode, ca }, before saving them; nothing is stored. It answers the server and any warnings (an overprivileged user, schema_write asked of a user that can't create in the schemas); failures say why (auth, tls, unreachable, timeout, …). To test a saved data source, use data_sources_test.",
+          "Tests connection details before saving them; nothing is stored. It answers the server and any warnings (an overprivileged user, schema_write asked of a user that can't create in the schemas); failures say why (auth, tls, unreachable, timeout, …). data_sources_test tests a saved one.",
         summary: "Test connection details",
       }),
       access({
@@ -191,7 +191,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          "Points a connected data source at another host, database or user, or changes its TLS or its access mode (read_only: no row changes; read_write: rows; schema_write: rows and schema), as connection: { host, port, database, username, password, sslMode, ca } with accessMode, and renames it or changes its schemas in the same save when given those too. The password is always required, even to change only the access mode, and the new connection is tested with it before anything is saved. The sample database can't be changed.",
+          "Points a connected data source at another host, database or user, or changes its TLS or access mode (read_only: no row changes; read_write: rows; schema_write: rows and schema), and renames it or changes its schemas in the same save when given those. The password is always required, even for the access mode alone, and the connection is tested before anything is saved. The sample database can't be changed.",
         summary: "Change a data source's connection",
       }),
       access({

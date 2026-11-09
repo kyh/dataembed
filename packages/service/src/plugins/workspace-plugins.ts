@@ -24,6 +24,7 @@ import {
   parseWorkspacePluginManifest,
   storedPanelSchema,
   workspacePluginDiagnostics,
+  workspacePluginManifestSchema,
 } from "@repo/contract/plugin/workspace-plugin-schema";
 import { db } from "@repo/db/drizzle-client";
 import { ORPCError } from "@orpc/server";
@@ -236,47 +237,59 @@ const writtenInfo = async (workspace: WorkspaceContext, pluginId: string) => {
 };
 
 /**
+ * A manifest an agent sent as plain JSON, parsed and checked (`workableJson`): BAD_REQUEST listing
+ * what doesn't parse or can't work.
+ */
+const parsedManifest = (manifest: JsonObject) => {
+  const parsed = parseWorkspacePluginManifest(manifest);
+  if (!parsed.ok) {
+    const name = z.string().safeParse(manifest.name).data ?? "The plugin";
+    throw unworkable(name, parsed.diagnostics);
+  }
+  return { id: parsed.manifest.id, value: workableJson(parsed.manifest) };
+};
+
+/**
  * Makes a workspace plugin, as the acted-for person's own (Just me): CONFLICT when they already
  * see one by its id.
  */
 export const createWorkspacePlugin = async (
   workspace: WorkspaceContext,
-  { manifest }: { manifest: WorkspacePluginManifest },
+  input: { manifest: JsonObject },
 ): Promise<{ activityIds: string[]; plugin: WorkspacePluginInfo }> => {
-  const value = workableJson(manifest);
-  const { activityIds } = await writeLayers(workspace, targetOf(manifest.id), ["me"], (layers) => {
+  const { id, value } = parsedManifest(input.manifest);
+  const { activityIds } = await writeLayers(workspace, targetOf(id), ["me"], (layers) => {
     if (shown(layers) !== undefined) {
-      throw conflict(`There is a plugin ${manifest.id} already: plugins_update changes it.`);
+      throw conflict(`There is a plugin ${id} already: plugins_update changes it.`);
     }
     return { ...layers, me: withMine(layers, { set: { [MANIFEST]: value } }) };
   });
-  return { activityIds, plugin: await writtenInfo(workspace, manifest.id) };
+  return { activityIds, plugin: await writtenInfo(workspace, id) };
 };
 
 /**
  * Replaces a workspace plugin's manifest in the acted-for person's own version: over everyone's,
- * theirs shows instead (one equal to everyone's follows it again). The manifest comes as plain
- * JSON, parsed here: BAD_REQUEST listing what doesn't parse. NOT_FOUND for one they don't see.
+ * theirs shows instead (one equal to everyone's follows it again). NOT_FOUND for one they don't
+ * see.
  */
 export const updateWorkspacePlugin = async (
   workspace: WorkspaceContext,
   input: { manifest: JsonObject },
 ): Promise<{ activityIds: string[]; plugin: WorkspacePluginInfo }> => {
-  const parsed = parseWorkspacePluginManifest(input.manifest);
-  if (!parsed.ok) {
-    const name = z.string().safeParse(input.manifest.name).data ?? "The plugin";
-    throw unworkable(name, parsed.diagnostics);
-  }
-  const { manifest } = parsed;
-  const value = workableJson(manifest);
-  const { activityIds } = await writeLayers(workspace, targetOf(manifest.id), ["me"], (layers) => {
+  const { id, value } = parsedManifest(input.manifest);
+  const { activityIds } = await writeLayers(workspace, targetOf(id), ["me"], (layers) => {
     if (shown(layers) === undefined) {
-      throw missing(manifest.id);
+      throw missing(id);
     }
     return { ...layers, me: withMine(layers, { set: { [MANIFEST]: value } }) };
   });
-  return { activityIds, plugin: await writtenInfo(workspace, manifest.id) };
+  return { activityIds, plugin: await writtenInfo(workspace, id) };
 };
+
+/** A manifest's JSON Schema, the spec catalog's included, as agents read it before writing one. */
+export const WORKSPACE_PLUGIN_MANIFEST_JSON_SCHEMA: JsonObject = jsonObjectSchema.parse(
+  z.toJSONSchema(workspacePluginManifestSchema, { io: "input" }),
+);
 
 /**
  * Makes the acted-for person's own version of a plugin everyone's, checked again first: the

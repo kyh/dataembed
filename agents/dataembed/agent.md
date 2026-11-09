@@ -86,8 +86,8 @@ which job it is, for which workspace and person, as system context.
 ## Building plugins
 
 - A plugin adds sections to pages: the home page, the sidebar, a record's side panel or its tabs.
-  Build one with `plugins_create`; change it with `plugins_update`, which takes the whole manifest
-  again. **Prefer a spec**: nodes of the app's catalog showing what read tools answer
+  Build one with `plugins_create`, from the manifest schema `plugins_manifest_schema` gives; change
+  it with `plugins_update`, which takes the whole manifest again. **Prefer a spec**: nodes of the app's catalog showing what read tools answer
   (`records_list`, `objects_get`, and `records_aggregate` for a chart or a total). Write a frame,
   your own HTML and scripts, only for what the catalog can't draw.
 - It is the person's own (Just me) until an owner or admin saves it for everyone

@@ -209,7 +209,15 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       assert.match(instructions, /isRelativeToToday takes/u);
       assert.match(
         instructions,
-        /are layouts of sections: layouts_get reads one, and layouts_update hides, shows, moves, configures or resets sections for the person you act for only/u,
+        /views_update and layouts_update change a view or a page's sections \([^)]*\) for the person you act for only/u,
+      );
+      assert.match(instructions, /dryRun: true first/u);
+      assert.match(instructions, /PENDING_APPROVAL/u);
+      assert.match(instructions, /from a manifest following plugins_manifest_schema/u);
+      assert.match(
+        instructions,
+        /^- Answer a copilot step; Delete a copilot thread; [^:]+: A copilot conversation is the person's own/mu,
+        "operations sharing a reason share a line",
       );
       assert.match(
         instructions,
@@ -310,7 +318,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     for (const era of ERAS) {
       const defaults = await clientWith(`Cursor (${era})`, DEFAULT_KEY_SCOPE, { era });
       const { tools } = await defaults.listTools();
-      assert.equal(tools.length, 44, era);
+      assert.equal(tools.length, 45, era);
       assert.deepEqual(
         tools.map((tool) => tool.name),
         expected.map((tool) => tool.name),

@@ -184,7 +184,7 @@ describe("the agent surface", () => {
       assert.ok(excluded.has(path), path);
     }
     assert.equal(excluded.size, 16);
-    assert.equal(AGENT_TOOLS.length, 74);
+    assert.equal(AGENT_TOOLS.length, 75);
     for (const operation of excludedOperations()) {
       assert.equal(operation.access.callers, "people", operation.path.join("."));
     }
@@ -366,13 +366,20 @@ describe("the agent surface", () => {
   });
 
   test("tool lists stay within their token budgets", () => {
-    // plugins_create carries the spec catalog (about 4,000 tokens), the one tool that does:
-    // plugins_update takes the same manifest as plain JSON, which the server parses.
+    // The spec catalog (about 4,000 tokens) is in no tool's input: plugins_create and
+    // plugins_update take the manifest as plain JSON, and plugins_manifest_schema reads its schema.
     const everything = agentToolsFor(caller("owner", "admin"));
-    assert.ok(tokensOf(everything) <= 32_500, `every tool: ${tokensOf(everything)} tokens`);
+    assert.ok(tokensOf(everything) <= 27_000, `every tool: ${tokensOf(everything)} tokens`);
     const defaults = agentToolsFor(caller("owner", DEFAULT_KEY_SCOPE));
-    assert.equal(defaults.length, 44);
-    assert.ok(tokensOf(defaults) <= 21_000, `default key: ${tokensOf(defaults)} tokens`);
+    assert.equal(defaults.length, 45);
+    assert.ok(tokensOf(defaults) <= 16_000, `default key: ${tokensOf(defaults)} tokens`);
+    for (const tool of everything) {
+      assert.doesNotMatch(
+        JSON.stringify(tool.inputJsonSchema),
+        /"uiNode|"heading"/u,
+        `${tool.name} carries the spec catalog`,
+      );
+    }
   });
 
   test("a caller gets the tools its role and scope reach, and the role first", () => {
@@ -387,7 +394,7 @@ describe("the agent surface", () => {
     assert.ok(owner.has("workspace_delete"));
     assert.equal(owner.size, AGENT_TOOLS.length);
     assert.equal(admin.size, AGENT_TOOLS.length - 1);
-    assert.equal(member.size, 44);
+    assert.equal(member.size, 45);
     assert.ok(member.has("connected_apps_list") && member.has("connected_apps_revoke"));
     // A member's key holding admin lists no more than their ceiling, write, reaches.
     assert.deepEqual(member, toolNames("member", "write"));

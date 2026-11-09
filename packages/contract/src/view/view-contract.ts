@@ -22,7 +22,7 @@ export const viewContract = {
     .meta(
       openapi({
         description:
-          "Saves a view of an object's records for everyone: its type (table, the default, or a plugin's such as kanban/board, a board grouped by a select field: options { groupBy: \"stage\" }), columns, filter, sorts and row height, naming attributes by slug. One call makes a board of Deals by stage. workspace_describe lists the view types and their options. records_list takes its id as viewId. Owners and admins only.",
+          "Saves a view of an object's records for everyone: its type (table, the default, or a plugin's such as kanban/board, a board grouped by a select field: options { groupBy: \"stage\" }), columns, filter, sorts and row height, naming attributes by slug. One call makes a board of Deals by stage. workspace_describe lists the view types and their options. records_list takes its id as viewId.",
         summary: "Create a view",
       }),
       access({
@@ -39,7 +39,7 @@ export const viewContract = {
     .meta(
       openapi({
         description:
-          "Deletes a saved view of an object for everyone, named by its name (objects_get lists them). An object's last view can't be deleted. Owners and admins only.",
+          "Deletes a saved view of an object for everyone, named by its name (objects_get lists them). An object's last view can't be deleted.",
         summary: "Delete a view",
       }),
       access({
@@ -58,7 +58,7 @@ export const viewContract = {
     .meta(
       openapi({
         description:
-          "Sets the order of an object's views (the tabs above its records) for everyone, naming every view once. Owners and admins only.",
+          "Sets the order of an object's views (the tabs above its records) for everyone, naming every view once.",
         summary: "Reorder views",
       }),
       access({
@@ -76,7 +76,7 @@ export const viewContract = {
     .meta(
       openapi({
         description:
-          "Changes a view for everyone in the workspace: promote makes the person's own changes to it everyone's (true: all of them, or the parts named), then reset puts parts of everyone's view back to the defaults, then config, options and type change it as views_update would, and name renames it. Only when asked to change it for everyone: views_update is the default. Owners and admins only.",
+          "Changes a view for everyone, only when asked to: promote makes the person's own changes everyone's (true: all, or the parts named), then reset puts parts of everyone's view back to the defaults, then config, options and type change it as views_update would, and name renames it.",
         summary: "Save a view for everyone",
       }),
       access({
@@ -94,7 +94,7 @@ export const viewContract = {
     .meta(
       openapi({
         description:
-          "Changes a view for the person you act for only: part of its shared config (the parts given replace theirs), its type (each type keeps its options, so switching back restores them), or its type's options (merged); reset puts parts back to everyone's. The default for any change a person asks for; views_save_for_everyone changes it for everyone. objects_get shows a view's type, config, options and which parts are the person's own (mine).",
+          "Changes a view for the person you act for only, the default for a change they ask for: parts of its config (each given part replaces theirs), its type (each keeps its options, so switching back restores them) or its type's options (merged); reset puts parts back to everyone's. objects_get shows which parts are the person's own (mine).",
         summary: "Update a view",
       }),
       access({

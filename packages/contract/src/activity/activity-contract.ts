@@ -30,7 +30,7 @@ export const activityContract = {
     .meta(
       openapi({
         description:
-          "The workspace's activity, newest first: records created, changed (each change with its value before and after, and the evidence given for it) and deleted, notes on records, changes to views and page layouts, and schema changes, each with who made it and whether you may undo it (undo). Narrow it to an object, one record of it (object and recordId), some kinds, or one agent session. Changes people made only for themselves are listed to them alone.",
+          "The workspace's activity, newest first: records created, changed (each change with its values before and after, and the evidence given) and deleted, imports, notes, changes to views, page layouts and workspace plugins, plugin deletes and schema changes, each with who made it and whether you may undo it (undo). Narrow it to an object, one record (object and recordId), some kinds, or one agent session. A change someone made only for themselves is listed to them alone.",
         summary: "List activity",
       }),
       access({ callers: "agents", idempotent: true, kind: "read", scope: "read" }),
@@ -41,7 +41,7 @@ export const activityContract = {
   undo: workspaceBase
     .meta(
       openapi({
-        description: `Undoes 1–${MAX_UNDO_ENTRIES} entries of the activity log, all or none: record edits (of one object at a time) get their values from before back, and view, page layout and workspace plugin changes are put back. Pass the activityIds a write returned, or entries activity_list marks undoable. A value changed again since is CONFLICT, naming it: nothing is undone. Record creates and deletes, view creates and schema changes can't be undone; a view's delete can. Undoing an undo redoes the change; a deleted view an undo brought back is deleted again with views_delete. Your own entries; owners and admins anyone's.`,
+        description: `Undoes 1–${MAX_UNDO_ENTRIES} entries of the activity log, all or none: record edits (of one object at a time) get their values from before back; view, page layout and workspace plugin changes are put back. Pass the activityIds a write returned, or entries activity_list marks undoable. A value changed since is CONFLICT, naming it, and nothing is undone. Record creates and deletes, imports' added records, view creates, schema changes and plugin deletes are final (a deleted plugin's earlier changes too); a view's delete isn't. Undoing an undo redoes it. Your own entries; owners and admins anyone's.`,
         summary: "Undo activity",
       }),
       access({

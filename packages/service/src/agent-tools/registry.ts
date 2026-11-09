@@ -57,9 +57,24 @@ const annotationsOf = (tool: AgentToolInfo): ToolAnnotations => {
   };
 };
 
+/**
+ * Drops the pattern zod writes beside `format: "uuid"`: about 180 characters that repeat what the
+ * format says, on every id a tool takes, and the router checks the id anyway.
+ */
+const withoutFormatPatterns: NonNullable<z.core.ToJSONSchemaParams["override"]> = ({
+  jsonSchema,
+}) => {
+  if (jsonSchema.format === "uuid") {
+    delete jsonSchema.pattern;
+  }
+};
+
 /** The input as JSON Schema, checked against what MCP accepts as a tool's (the spec's `Tool`). */
 const jsonSchemaOf = (name: string, input: z.ZodObject): ToolInputJsonSchema => {
-  const { $schema: _dialect, ...inputSchema } = z.toJSONSchema(input, { io: "input" });
+  const { $schema: _dialect, ...inputSchema } = z.toJSONSchema(input, {
+    io: "input",
+    override: withoutFormatPatterns,
+  });
   const checked = specTypeSchemas.Tool["~standard"].validate({ inputSchema, name });
   if (checked.issues) {
     throw new Error(

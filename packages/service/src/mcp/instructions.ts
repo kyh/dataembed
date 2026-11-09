@@ -17,25 +17,32 @@ import { hasScope, missingScopeHint } from "../workspace/workspace-context";
 
 /** How to work with this server, for every credential. */
 export const MCP_INSTRUCTIONS = [
-  "dataembed is a CRM over Postgres: every table of a connected database is an object whose rows are records. A workspace with none can take the sample database (data_sources_create_sample): companies, people and deals in a schema of its own, safe to change.",
-  "Start with workspace_describe: every object with its attributes (slug, type, select options, the object a reference points at), saved views, data sources, the plugin actions you can run, and the filter operators each attribute takes.",
-  "Name objects and attributes by the slugs it lists (ids and attribute labels work too). Find a record by its label with records_search; list with a precise records_list filter rather than paging through everything.",
-  "Lists, activity and write results shorten long values and name each in truncated with its full length. Never write a shortened value back: read the record whole with records_get first, or the rest is lost.",
-  "In activity_list, an edit's change marked setAgain set a value the field already held.",
-  "For counts, sums and averages of an object's records, overall or per group (deals by stage, by month), records_aggregate takes records_list's filters. For joins and anything a filter can't say, sql_query runs one read-only statement (SELECT, WITH…) against a data source: each object is a table of its data source, its columns the attributes' columns.",
+  "dataembed is a CRM over Postgres: each table of a connected database is an object, its rows records. A workspace without one can take the sample database (data_sources_create_sample): companies, people and deals in a schema of its own, safe to change.",
+  "Start with workspace_describe: the objects with their attributes (slug, type, select options, the object a reference points at), views, data sources, the plugin actions you can run and each attribute's filter operators. Name objects and attributes by its slugs.",
+  "Records: records_search turns a label into a record id; records_list pages through an object with a precise filter, not through everything; records_get reads one whole. Lists, activity and write results shorten long values and name each in truncated: never write a shortened value back.",
+  "Numbers: records_aggregate counts, sums and averages records, overall or per group (deals by stage, by month), with records_list's filters. sql_query runs one read-only statement (SELECT, WITH…) against a data source, for joins and what a filter can't say: each object is a table of it, its attributes columns.",
   `Dates are calendar days. ${RELATIVE_DATE_HELP}`,
+  "Imports: records_import takes up to 500 rows a call. Run it with dryRun: true first: it writes nothing and answers what it would insert, update and fail.",
+  "Schema: schema_preview shows the SQL schema_change would run to add columns or a table, or why it would be refused (the data source's access must allow schema changes): show it to the person first.",
   "Scopes are read, write and admin, each including the one before; every tool's description ends with the scope it needs.",
-  "Writes are recorded in the activity log under this credential's name, or an agent session's kind (Copilot, AI fill, Web search), and return the activityIds that activity_undo takes to put a change back; record creates and deletes, view creates and schema changes can't be undone, a view's delete can. A change that can't be undone at all (deleting records, fields, data sources or the workspace, a schema change, a credential, the team) doesn't run when called: it waits for an owner or admin to approve it in the app, and approvals_get says whether it ran, and what it answered. A write that fails saying the change may have been saved: read the records before writing again.",
-  "The sidebar and side panel (surface shell), the home page and each object's record page are layouts of sections: layouts_get reads one, and layouts_update hides, shows, moves, configures or resets sections for the person you act for only, as views_update changes a view for them only. layouts_save_for_everyone and views_save_for_everyone change them for everyone: only when asked to.",
-  "Some plugin actions start a job (plugins_run_action answers with it): our agent does the work unattended after the call, within a budget of its own. jobs_get with waitSeconds follows one to its end; jobs_list shows what runs; jobs_cancel stops one.",
+  "Activity and undo: writes are logged under this credential's name, or an agent session's kind (Copilot, AI fill, Web search), and return the activityIds that activity_undo takes to put a change back: record edits, view, layout and plugin changes, a view's delete. Creates, deletes, the records an import added and schema changes are final. activity_list says what each entry changed and whether you may undo it; a change marked setAgain set a value the field already held. A write that fails saying it may have been saved: read the records before writing again.",
+  "Approvals: a change that can't be undone (deleting records, fields, plugins, data sources or the workspace, a schema change, a connection, credentials, the team, the workspace's name) doesn't run when called. It answers PENDING_APPROVAL with an approval id and waits for an owner or admin to approve it in the app: tell the person, don't call it again; approvals_get says whether it ran, and what it answered.",
+  "Just me or everyone: views_update and layouts_update change a view or a page's sections (the sidebar and side panel, the home page, a record page) for the person you act for only, the default. views_save_for_everyone and layouts_save_for_everyone change them for everyone: only when asked to.",
+  "Plugins: plugins_create builds a workspace plugin, sections for pages, from a manifest following plugins_manifest_schema (read it first; prefer a spec of the catalog's nodes to a frame). It is the person's own until plugins_save_for_everyone; a manifest that can't work is refused with each problem and where it is. plugins_run_action runs a bundled plugin's action; one that starts a job answers with it: our agent works on it unattended, within its own budget. jobs_get with waitSeconds follows it, jobs_list shows what runs, jobs_cancel stops one.",
   "Records come with an absolute url: link them for the user.",
 ].join("\n");
 
-const excludedSection = () =>
-  [
+/** What agents can't do, one line per reason: the copilot's seven procedures share theirs. */
+const excludedSection = () => {
+  const byReason = Map.groupBy(excludedOperations(), ({ access }) => access.reason);
+  return [
     "Agents can't do these; a person does them in the app:",
-    ...excludedOperations().map(({ access, summary }) => `- ${summary}: ${access.reason}`),
+    ...[...byReason].map(
+      ([reason, operations]) =>
+        `- ${operations.map(({ summary }) => summary).join("; ")}: ${reason}`,
+    ),
   ].join("\n");
+};
 
 const described = (scope: ScopeInfo) => `${scope.label} (${scope.id}): ${scope.description}`;
 

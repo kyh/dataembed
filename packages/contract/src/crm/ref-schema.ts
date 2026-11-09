@@ -6,12 +6,7 @@
 import { z } from "zod";
 
 /** An object of the workspace: its id or its slug (e.g. `"people"`, in any case). */
-export const objectRefSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(100)
-  .describe('Object id or slug (e.g. "people")');
+export const objectRefSchema = z.string().trim().min(1).max(100).describe("Object slug or id");
 
 /**
  * An attribute of the object being read or written: its id, its slug (e.g. `"email"`) or its
@@ -24,7 +19,7 @@ export const attributeRefSchema = z
   .trim()
   .min(1)
   .max(200)
-  .describe('Attribute id, slug (e.g. "email") or label');
+  .describe("Attribute slug, id or label");
 
 const uuidSchema = z.uuid();
 
@@ -36,4 +31,4 @@ export const recordIdSchema = z
   .string()
   .min(1)
   .max(1000)
-  .describe("Record id: its key's value (a JSON array of the values for a composite key)");
+  .describe("Record id: its key's value (a JSON array for a composite key)");

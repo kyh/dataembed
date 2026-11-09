@@ -5,6 +5,7 @@ import type { AgentAccess } from "../access";
 import { access } from "../access";
 import { activityIdsSchema } from "../activity/activity-schema";
 import { workspaceBase } from "../base";
+import { jsonObjectSchema } from "../crm/value-schema";
 import {
   actionResultSchema,
   bundledPluginInfoSchema,
@@ -19,9 +20,8 @@ import {
   updatePluginSettingsInput,
 } from "./plugin-schema";
 import {
-  createWorkspacePluginInput,
-  updateWorkspacePluginInput,
   workspacePluginInfoSchema,
+  workspacePluginManifestInput,
   workspacePluginRefInput,
 } from "./workspace-plugin-schema";
 
@@ -44,7 +44,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Builds a plugin whose panels add sections to pages: home.main, shell.sidebar, record.aside or record.tabs (record panels take when: { objects }). It is the person's own (Just me) until an owner or admin saves it for everyone. Prefer a spec body: nodes of the app's catalog showing data its bindings read through read tools (records.list), a node showing one with { $data: key, path }, a record panel's input naming its record with { $context: \"recordId\" } or \"object\". A frame body (HTML with inline scripts calling its declared procedures through window.dataembed) is only for what the catalog can't draw. Give default.order to place a panel. A manifest that can't work is refused with each problem and where it is: fix them and call again. Undo it from the activity log.",
+          "Builds a plugin whose panels add sections to pages: home.main, shell.sidebar, record.aside or record.tabs (record panels take when: { objects }). The manifest follows plugins_manifest_schema: read it first. It is the person's own (Just me) until an owner or admin saves it for everyone. Prefer a spec body: nodes of the app's catalog showing data its bindings read through read tools (records.list), a node showing one with { $data: key, path }, a record panel's input naming its record with { $context: \"recordId\" } or \"object\". A frame body (HTML with inline scripts calling its declared procedures through window.dataembed) is only for what the catalog can't draw. Give default.order to place a panel. A manifest that can't work is refused with each problem and where it is: fix them and call again.",
         summary: "Build a plugin",
       }),
       access({
@@ -54,14 +54,14 @@ export const pluginContract = {
         scope: "write",
       }),
     )
-    .input(createWorkspacePluginInput)
+    .input(workspacePluginManifestInput)
     .output(writtenPlugin),
 
   delete: workspaceBase
     .meta(
       openapi({
         description:
-          "Deletes a workspace plugin for everyone, every member's own version of it included. Only when asked to delete it: plugins_reset drops the person's own version. Owners and admins only.",
+          "Deletes a workspace plugin for everyone, every member's own version of it included. Only when asked to delete it: plugins_reset drops the person's own version.",
         summary: "Delete a workspace plugin",
       }),
       access({
@@ -81,7 +81,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "One plugin. A bundled one (origin bundled) with its tier (core: built in and always on; default: on until an admin turns it off) and its state in this workspace (enabled, disabled, needs_configuration: on but lacking something to set up, or unavailable: on, lacking nothing, but not working right now; stateMessage says why), its settings (their JSON Schema and values), which secrets are set (never their values), its actions, and what it contributes (field types, view types, page sections, connection forms, sample databases) with their config and option schemas. A workspace plugin (origin workspace, id ws-…) with its panels' bodies, whose version it is (audience), and diagnostics: what of it doesn't work now.",
+          "One plugin. A bundled one (origin bundled): its tier (core: always on; default: on until an admin turns it off), its state here (enabled, disabled, needs_configuration: on but lacking setup, or unavailable: on but not working now; stateMessage says why), settings (JSON Schema and values), which secrets are set (never their values), actions, and contributions (field types, view types, page sections, connection forms, sample databases) with their config and option schemas. A workspace plugin (origin workspace, id ws-…): its panels' bodies, whose version it is (audience), and diagnostics: what of it doesn't work now.",
         summary: "Get a plugin",
       }),
       access(browse),
@@ -93,7 +93,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Every plugin: the bundled ones (origin bundled) with their tier (core or default) and state in this workspace (enabled, disabled, needs_configuration: on but lacking something to set up, or unavailable: on, lacking nothing, but not working right now; stateMessage says why), settings (JSON Schema and values), which secrets are set (never their values), actions, and contributions with their config and option schemas: a field type's config schema is what attributes_update takes in config.plugin. Then the workspace's own (origin workspace) the person sees, with their panels.",
+          "Every plugin: the bundled ones (origin bundled) with tier, state (enabled, disabled, needs_configuration or unavailable; stateMessage says why), settings, which secrets are set, actions and contributions, as plugins_get gives them (a field type's config schema is what attributes_update takes in config.plugin); then the workspace's own (origin workspace) the person sees, with their panels.",
         summary: "List plugins",
       }),
       access(browse),
@@ -111,6 +111,17 @@ export const pluginContract = {
     )
     .input(listActionsInput)
     .output(z.object({ actions: z.array(pluginActionInfoSchema) })),
+
+  manifestSchema: workspaceBase
+    .meta(
+      openapi({
+        description:
+          "The JSON Schema of a workspace plugin's manifest, which plugins_create and plugins_update take: its identity, panels and their slots, and bodies, a spec's catalog of nodes with their props, bindings and actions included.",
+        summary: "Get the plugin manifest schema",
+      }),
+      access(browse),
+    )
+    .output(z.object({ schema: jsonObjectSchema })),
 
   reset: workspaceBase
     .meta(
@@ -161,7 +172,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Makes the person's own version of a workspace plugin everyone's: every member sees it, and theirs stops overriding it. Only when asked to share it. A frame's declared calls then run as whoever opens it. Owners and admins only.",
+          "Makes the person's own version of a workspace plugin everyone's: every member sees it, and theirs stops overriding it. Only when asked to share it. A frame's declared calls then run as whoever opens it.",
         summary: "Save a workspace plugin for everyone",
       }),
       access({
@@ -219,7 +230,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Replaces a workspace plugin's whole manifest, in the shape plugins_create takes (plugins_get gives it), for the person only: over everyone's version, theirs shows instead until plugins_reset. Checked as plugins_create checks it: a manifest that can't work is refused with each problem and where it is.",
+          "Replaces a workspace plugin's whole manifest (plugins_get gives it) for the person only: over everyone's version, theirs shows instead until plugins_reset. Checked as plugins_create checks it.",
         summary: "Change a workspace plugin",
       }),
       access({
@@ -230,7 +241,7 @@ export const pluginContract = {
         scope: "write",
       }),
     )
-    .input(updateWorkspacePluginInput)
+    .input(workspacePluginManifestInput)
     .output(writtenPlugin),
 
   updateSettings: workspaceBase

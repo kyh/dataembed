@@ -16,7 +16,7 @@ export const layoutContract = {
     .meta(
       openapi({
         description:
-          "Reads how a page's sections are arranged for the person you act for: surface shell (the sidebar and the side panel), home (the home page) or record (an object's record page: give object). Each slot lists its sections in order (id, title, options with attributes by slug, hidden and hiddenBy, optionsFrom: whose options apply, everyone's or theirs); offered lists sections that can be added, optionsSchemas what each one's options take, and diagnostics what a stored change no longer applies to.",
+          "How a page's sections are arranged for the person you act for. Each slot lists its sections in order (id, title, options with attributes by slug, hidden and hiddenBy, optionsFrom: whose options apply); offered lists sections that can be added, optionsSchemas what each one's options take, diagnostics what a stored change no longer applies to.",
         summary: "Get a page layout",
       }),
       access({
@@ -33,7 +33,7 @@ export const layoutContract = {
     .meta(
       openapi({
         description:
-          "Changes a page layout for everyone in the workspace: promote makes the changes the person you act for made to it everyone's (all of them, or those of the sections named), and ops hide, show, move, configure or reset sections in everyone's layout. Only when asked to change it for everyone: layouts_update is the default. Owners and admins only.",
+          "Changes a page layout for everyone, only when asked to: promote makes the person's own changes to it everyone's (all, or those of the sections named), and ops hide, show, move, configure or reset sections in everyone's layout.",
         summary: "Save a page layout for everyone",
       }),
       access({
@@ -51,7 +51,7 @@ export const layoutContract = {
     .meta(
       openapi({
         description:
-          "Changes a page layout for the person you act for only, at once: ops hide, show, move, configure or reset sections, named by id as layouts_get lists them (a reset puts back everyone's layout). The default for any change a person asks for; layouts_save_for_everyone changes it for everyone. Options name attributes by slug.",
+          "Changes a page layout for the person you act for only, the default for a change they ask for: ops hide, show, move, configure or reset sections, named by id as layouts_get lists them (a reset puts back everyone's layout). Options name attributes by slug.",
         summary: "Change a page layout",
       }),
       access({

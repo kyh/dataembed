@@ -8,6 +8,7 @@ import { after, before, describe, test } from "node:test";
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 import { BUNDLED_SERVERS } from "@repo/bundled-plugins/server";
 import { attributeRef } from "@repo/contract/crm/attribute-ref";
+import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type {
   Layout,
   ResolvedSection,
@@ -15,7 +16,6 @@ import type {
   UpdateLayoutInput,
 } from "@repo/contract/layout/layout-schema";
 import { LAYOUT_SURFACES } from "@repo/contract/plugin/slots";
-import { workspacePluginManifestSchema } from "@repo/contract/plugin/workspace-plugin-schema";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { crmObject, layer } from "@repo/db/drizzle-schema";
@@ -210,7 +210,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
   });
 
   test("a workspace plugin's panels are sections only for those who see it, and take no options", async () => {
-    const manifest = workspacePluginManifestSchema.parse({
+    const manifest: JsonObject = {
       description: "Deals at a glance.",
       icon: "chart-line",
       id: "ws-glance",
@@ -227,7 +227,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
         },
         { body: heading("Later"), icon: "star", id: "later", slot: "record.tabs", title: "Later" },
       ],
-    });
+    };
     await createWorkspacePlugin(member, { manifest });
     const GLANCE = "ws-glance/glance";
     const mine = await read(member);

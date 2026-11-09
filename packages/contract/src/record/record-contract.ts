@@ -51,7 +51,7 @@ export const recordContract = {
     .meta(
       openapi({
         description:
-          'Counts records, or sums, averages or finds the least or most of an attribute, per group: deals by stage is { groupBy: [{ attributeId: "stage" }], measures: [{ fn: "count" }, { fn: "sum", attributeId: "amount" }] }; a date groups by a bucket (month). filter, search and viewId work as in records_list. Each group names its groupings by slug (a bucket as slug_month, its first day; a reference as { id, label }) and its measures count or fn_slug (sum_amount); truncated: more groups than limit. Use it rather than paging through records to count or total them.',
+          'Counts records, or sums, averages or finds the least or most of an attribute, per group: deals by stage is { groupBy: [{ attributeId: "stage" }], measures: [{ fn: "count" }, { fn: "sum", attributeId: "amount" }] }; a date groups by a bucket (month). filter, search and viewId work as in records_list. A group names its groupings by slug (a bucket as slug_month, its first day; a reference as { id, label }) and its measures count or fn_slug (sum_amount); truncated: more groups than limit.',
         summary: "Aggregate records",
       }),
       access(reads),
@@ -62,7 +62,7 @@ export const recordContract = {
   create: workspaceBase
     .meta(
       openapi({
-        description: `Creates 1–${MAX_CREATE_RECORDS} records of one object, all or none. Values are keyed by attribute slug (or id, or label); a select takes an option value, a reference the target record's id (records_search finds it), null leaves a value empty. Check workspace_describe for required attributes, and look for an existing record before creating a likely duplicate. When the connection broke while saving, the error says so: read the records before trying again.`,
+        description: `Creates 1–${MAX_CREATE_RECORDS} records of one object, all or none (records_search turns a name into a reference's id). workspace_describe says which attributes are required; look for an existing record before creating a likely duplicate.`,
         summary: "Create records",
       }),
       access({
@@ -127,7 +127,7 @@ export const recordContract = {
     .meta(
       openapi({
         description:
-          'Lists an object\'s records a page at a time, filtered, sorted and searched (search: free text across its text attributes; records_search finds a record by its label instead). Filter conditions name an attribute by slug with an operator from workspace_describe\'s filterOperators, e.g. { attributeId: "industry", operator: "inArray", value: ["software"] }: a select by its option values, a reference by the ids of records it points at (a company\'s people: { attributeId: "company", operator: "eq", value: "<the company\'s id>" }). viewId starts from a saved view; group lists one column of a board. Returns each record\'s id, label, url and non-empty values by slug (text over 300 characters shortened, and named with its full length in truncated: records_get reads it whole), the total on the first page (an estimate when exact is false; null on the pages a cursor continues) and nextCursor for the next page. Prefer a precise filter over paging through everything.',
+          'An object\'s records a page at a time, filtered, sorted and searched (search: free text across its text attributes). A condition names an attribute by slug with an operator from workspace_describe\'s filterOperators: { attributeId: "industry", operator: "inArray", value: ["software"] }; a select takes option values, a reference the ids of records it points at. viewId starts from a saved view; group lists one column of a board. Each record has its id, label, url and non-empty values by slug; the first page has the total (an estimate when exact is false), nextCursor the next page.',
         summary: "List records",
       }),
       access(reads),
@@ -163,7 +163,7 @@ export const recordContract = {
     .meta(
       openapi({
         description:
-          "Changes the values given on one record and keeps the rest; null clears a value. provenance keeps the evidence for a value with the change (its sources, reasoning). Never write back a value records_list or a write result shortened (it names those in truncated): read it whole with records_get first, or the rest of the text is lost. activity_undo with the activityIds it returns puts the values back.",
+          "Changes the values given on one record and keeps the rest. provenance keeps the evidence for a value with the change. Never write back a value a list or a write result shortened (named in truncated): read it whole with records_get first. activity_undo with the activityIds it returns puts the values back.",
         summary: "Update a record",
       }),
       access(changes),

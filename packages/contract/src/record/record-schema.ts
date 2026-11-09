@@ -74,9 +74,7 @@ export const listRecordsInput = z.object({
     .max(64)
     .refine(isKnownTimeZone, "Unknown time zone")
     .optional()
-    .describe(
-      'IANA time zone date filters are read in, e.g. "Europe/Berlin": which day "today" or "2026-10-25" is (default UTC)',
-    ),
+    .describe('IANA time zone date filters are read in, e.g. "Europe/Berlin" (default UTC)'),
   /** Start from a saved view's filter and sorts. */
   viewId: z.uuid().optional(),
 });
@@ -118,9 +116,7 @@ const provenanceInput = z
   .record(attributeRefSchema, provenanceSchema.omit({ actor: true }))
   .refine((provenance) => Object.keys(provenance).length <= 500, "At most 500 at once")
   .optional()
-  .describe(
-    "Evidence for values written, keyed like values: the sources, model and reasoning behind each",
-  );
+  .describe("Evidence for values written, keyed like values: sources, model, reasoning");
 
 export const updateRecordInput = z.object({
   object: objectRefSchema,

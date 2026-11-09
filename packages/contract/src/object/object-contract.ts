@@ -46,7 +46,7 @@ export const objectContract = {
     .meta(
       openapi({
         description:
-          "The objects in the workspace's order (objects_reorder), with their labels, data source, row estimate, how many fields show (visibleFieldCount), whether an admin hid them (isHidden) or their table is gone (missing), and what their records allow (create, update, delete); for an agent each object's slug, name and data source. workspace_describe (object) and objects_get have their attributes.",
+          "The objects in the workspace's order (objects_reorder): each one's slug, name and data source, and whether an admin hid it (hidden) or its table is gone (missing). workspace_describe (object) and objects_get have their attributes.",
         summary: "List objects",
       }),
       access({ callers: "agents", idempotent: true, kind: "read", scope: "read" }),

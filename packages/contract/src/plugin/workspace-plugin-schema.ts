@@ -172,23 +172,17 @@ export const workspacePluginDetailSchema = workspacePluginInfoSchema.extend({
 });
 export type WorkspacePluginDetail = z.infer<typeof workspacePluginDetailSchema>;
 
-const manifestField = workspacePluginManifestSchema.describe(
-  "The whole plugin: identity, and panels with their bodies",
-);
-
-export const createWorkspacePluginInput = z.object({ manifest: manifestField });
-export type CreateWorkspacePluginInput = z.infer<typeof createWorkspacePluginInput>;
-
 /**
- * A change takes the same manifest, parsed by the server (`parseWorkspacePluginManifest`): its
- * schema, the spec catalog's, is an agent's to read once, in plugins_create's.
+ * A manifest as plugins_create and plugins_update take it: plain JSON, parsed by the server
+ * (`parseWorkspacePluginManifest`). Its schema, the spec catalog's, is an agent's to read once
+ * (plugins.manifestSchema), not in every tool list.
  */
-export const updateWorkspacePluginInput = z.object({
+export const workspacePluginManifestInput = z.object({
   manifest: jsonObjectSchema.describe(
-    "The whole plugin, as plugins_create takes it (plugins_get gives it): identity, and panels with their bodies",
+    "The whole plugin, as plugins_manifest_schema gives its schema: identity, and panels with their bodies",
   ),
 });
-export type UpdateWorkspacePluginInput = z.infer<typeof updateWorkspacePluginInput>;
+export type WorkspacePluginManifestInput = z.infer<typeof workspacePluginManifestInput>;
 
 export const workspacePluginRefInput = z.object({ pluginId: workspacePluginIdSchema });
 
@@ -218,7 +212,7 @@ const issueDiagnostics = (error: z.ZodError, at: string): WorkspacePluginDiagnos
   error.issues.map((issue) => ({ message: issue.message, path: pathText(at, issue.path) }));
 
 /**
- * A manifest an agent sent as plain JSON (plugins_update's), parsed: its shape's problems as
+ * A manifest an agent sent as plain JSON, parsed: its shape's problems as
  * diagnostics otherwise, each where it is.
  */
 export const parseWorkspacePluginManifest = (

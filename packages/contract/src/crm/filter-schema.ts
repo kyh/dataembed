@@ -145,7 +145,7 @@ export const filterConditionSchema = z
     value: filterValueSchema
       .default("")
       .describe(
-        'Text, a number or a boolean; a list for inArray/notInArray; [from, to] for isBetween (both ends included); none for isEmpty/isNotEmpty. Dates are YYYY-MM-DD; isRelativeToToday takes "<n> days|weeks|months" (workspace_describe\'s dateFilters says what it matches).',
+        'A list for inArray/notInArray, [from, to] for isBetween (both included), none for isEmpty/isNotEmpty. Dates YYYY-MM-DD; isRelativeToToday takes "<n> days|weeks|months"',
       ),
   })
   .superRefine((condition, ctx) => {

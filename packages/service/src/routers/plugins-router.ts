@@ -23,6 +23,7 @@ import {
   resetWorkspacePlugin,
   saveWorkspacePluginForEveryone,
   updateWorkspacePlugin,
+  WORKSPACE_PLUGIN_MANIFEST_JSON_SCHEMA,
 } from "../plugins/workspace-plugins";
 
 const plugins = os.plugins.use(requireWorkspace);
@@ -48,6 +49,9 @@ export const pluginsRouter = {
   }),
   listActions: plugins.listActions.handler(async ({ context, input }) => ({
     actions: await listPluginActions(context.workspace, input),
+  })),
+  manifestSchema: plugins.manifestSchema.handler(() => ({
+    schema: WORKSPACE_PLUGIN_MANIFEST_JSON_SCHEMA,
   })),
   reset: plugins.reset.handler(({ context, input }) =>
     resetWorkspacePlugin(context.workspace, input),
