@@ -15,8 +15,11 @@ export const waitlist: Check = {
   id: 31,
   run: async (run) => {
     if (run.operator === null) {
+      // Its not-found streams in after the page's 200, so the page says it, not the status.
       const answer = await browserFetch(run.owner, OPERATOR_PATH);
-      assert.equal(answer.status, 404, "only an operator finds the operator page");
+      const html = await answer.text();
+      assert.ok(html.includes("This page doesn"), "only an operator finds the operator page");
+      assert.ok(!html.includes("Nobody is waiting"), "and nobody else sees the waitlist");
       return;
     }
     const email = `runtime-${Date.now().toString(36)}-applicant@dataembed.local`;

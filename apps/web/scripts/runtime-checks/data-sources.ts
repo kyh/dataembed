@@ -116,16 +116,14 @@ const hideATable = async (page: Page, slug: string) => {
 export const dataSources: Check = {
   id: 12,
   run: async (run) => {
-    const { workspace } = await rpcOk(
-      run.owner,
-      "workspace/create",
-      { name: "Sources" },
-      membershipOf,
-    );
+    // The member makes this one: by now the owner has made the 10 samples an hour allows.
+    const admin = run.member;
+    const viewer = run.owner;
+    const { workspace } = await rpcOk(admin, "workspace/create", { name: "Sources" }, membershipOf);
     const { slug } = workspace;
-    const { page } = await open(run, run.owner, `/${slug}`);
+    const { page } = await open(run, admin, `/${slug}`);
     await connectTheSample(page, slug);
-    await join(run.owner, run.member, slug);
+    await join(admin, viewer, slug);
 
     const list = `/${slug}/settings/data-sources`;
     await visit(run, page, list);
@@ -179,7 +177,7 @@ export const dataSources: Check = {
     await reload(page);
     await syncedTable(page, slug);
 
-    const member = await open(run, run.member, source);
+    const member = await open(run, viewer, source);
     await shown(member.page.getByRole("heading", { name: `${SOURCE} two` }));
     await shown(member.page.getByText("Only workspace admins can edit"));
     for (const label of ["Password", "Encryption", "Host", "User"]) {
