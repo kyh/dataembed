@@ -1,7 +1,3 @@
-/**
- * What every declared contribution shares, and how a contribution's UI is bound in the app.
- * Options live on the kinds that take them (panels, view types), each with its own rule.
- */
 import type { ComponentType } from "react";
 
 import type { IconName } from "@repo/contract/icon";

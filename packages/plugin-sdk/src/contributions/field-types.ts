@@ -1,9 +1,3 @@
-/**
- * Field types: declared in the manifest (`contributes.fieldTypes`) and bound on the server
- * (`api.fieldTypes.bind`: config normalizing and value validation). The app half (grid cell,
- * editor, config form, plain text) is `field-type-app.ts`, which only app code imports, so what
- * the manifest and server entries reach stays free of browser modules.
- */
 import type { z } from "zod";
 
 import type { AttributeConfig, FilterVariant } from "@repo/contract/crm/attribute-schema";
@@ -11,13 +5,10 @@ import type { DdlColumnType } from "@repo/contract/crm/field-type-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { IconName } from "@repo/contract/icon";
 
-/**
- * The column type a new field of the type is added as (`schema.change`); `only`: its values are
- * the column alone, never stored in dataembed (a reference is its column and the column's foreign
- * key, typed as the key it points at).
- */
 export interface FieldStorage {
+  /** What a new field of the type is added as (`schema.change`). */
   column: DdlColumnType;
+  /** Its values are the column alone, never stored in dataembed (a reference: column and FK). */
   only?: true;
 }
 
@@ -41,10 +32,7 @@ export interface FieldTypeContribution {
 export interface FieldTypeServerBinding {
   /** A written "" is a value (text types), not a clear. */
   blankIsValue?: true;
-  /**
-   * Normalizes attribute.config after attributeConfigSchema parsed it (defaults, refusals).
-   * Default: `{ plugin }` parsed with `config`.
-   */
+  /** Normalizes the parsed attribute.config (defaults, refusals); default: `{ plugin }` by `config`. */
   config?: z.ZodType<AttributeConfig>;
   /** Validates one written non-null value from the field's config; its output is stored. Default: any JSON. */
   value?: (config: AttributeConfig) => z.ZodType<JsonValue>;

@@ -1,20 +1,10 @@
-/**
- * Why a plugin failed to load: what the compiler can't see in a manifest or its bindings. Slots,
- * icons, where a `when` may go and which secrets `requiresAnySecret` names are typed, so they are
- * type errors, not load errors. Client-safe: the manifest checks run in the browser too.
- */
+// Client-safe: the manifest checks run in the browser too.
 const PLUGIN_LOAD_ERROR_CODES = [
-  /**
-   * A plugin or local id that isn't kebab/snake case, an empty when.attributeTypes, or a server
-   * entry whose manifest isn't the one listed.
-   */
+  /** A bad plugin or local id, an empty `when` list, or a server entry with another manifest. */
   "invalid_manifest",
   /** Settings don't parse {} or have no JSON Schema. */
   "bad_settings_schema",
-  /**
-   * Panel options don't parse {}; any options have no JSON Schema or misuse attributeRef (nested;
-   * a single ref defaulted).
-   */
+  /** Panel options don't parse {}; options lack JSON Schema or nest or default an attributeRef. */
   "bad_options_schema",
   /** A plugin id; a local id within its kind; a full id across plugins; a bind; an action id. */
   "duplicate_id",

@@ -1,8 +1,3 @@
-/**
- * Panels: the sections a slot of a page shows (the sidebar's, the home page's, a record page's
- * aside and tabs, the side panel). Declared in the manifest with their slot, default place and
- * options; the app binds the component, which gets its slot's context and its options.
- */
 import type { ComponentType } from "react";
 import type { z } from "zod";
 
@@ -15,11 +10,7 @@ import type { ReferenceLabels } from "@repo/contract/record/record-schema";
 
 import type { ComponentBinding } from "./base";
 
-/**
- * A panel: its declaration, shared with workspace plugins' (`when` exists only on record-slot
- * panels: a type error, not a load error), and its options. Unplaced (no `default`), it sorts at
- * 100.
- */
+/** Shares its declaration with workspace plugins'; without a `default` place it sorts at 100. */
 export type PanelContribution<O extends z.ZodObject = z.ZodObject> = PanelDeclaration & {
   /** Must parse {} (a section is placed without options) and convert to JSON Schema. */
   options?: O;
@@ -63,7 +54,6 @@ export type PanelAppBinding<S extends SlotId, O extends JsonObject> = ComponentB
   readonly OptionsForm?: ComponentType<PanelOptionsFormProps<S, O>>;
 };
 
-/** What the host renders a panel with (the erased form): its slot's context, its options as parsed. */
 export type HostPanelProps = { [S in SlotId]: PanelProps<S> }[SlotId];
 export type HostPanelOptionsFormProps = {
   [S in SlotId]: PanelOptionsFormProps<S, JsonObject>;

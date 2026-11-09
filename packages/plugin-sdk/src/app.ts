@@ -1,14 +1,5 @@
 "use client";
 
-/**
- * Client-side plugin API. A plugin's `src/app.tsx` exports `definePluginApp(manifest, bindings)`:
- * one binding for each UI id its manifest declares (field types, view types, panels, the kinds
- * people connect), checked by the compiler both ways, plus optional action forms.
- *
- * Plugin UI reaches the app only through the host API below: `useHost()` (a stable value per
- * workspace: the oRPC utils, host components, field formatting, navigation) and the hooks that
- * read what changes where it renders (`useMayCall`, `usePageContext`).
- */
 import { createContext, createElement, use } from "react";
 import type { ComponentType, Context, ReactNode } from "react";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
@@ -54,8 +45,6 @@ export interface ActionFormProps {
   target: ActionTarget;
 }
 
-// ─── bindings ─────────────────────────────────────────────────────────────────
-
 type FieldTypeBindings<M> = [LocalIdsOf<M, "fieldTypes">] extends [never]
   ? { readonly fieldTypes?: never }
   : { readonly fieldTypes: { readonly [I in LocalIdsOf<M, "fieldTypes">]: FieldTypeAppBinding } };
@@ -99,10 +88,7 @@ export type AppBindings<M extends PluginManifest> = FieldTypeBindings<M> &
     readonly actionForms?: Readonly<Record<string, ComponentType<ActionFormProps>>>;
   };
 
-/**
- * Erased form the web registry stores, typed by what the host actually passes (HostPanelProps,
- * HostViewTypeProps), so render sites need no cast.
- */
+/** The erased form the app's registry stores, typed by what the host passes so render sites need no cast. */
 export interface PluginAppDefinition {
   readonly bindings: {
     readonly actionForms?: Readonly<Record<string, ComponentType<ActionFormProps>>>;
@@ -121,11 +107,6 @@ export interface PluginAppDefinition {
   readonly manifest: PluginManifest;
 }
 
-/**
- * The plugin's app entry. The one app-side erasure: the host passes each panel its own slot's
- * context (a section moves only between slots sharing a context type) and options parsed by that
- * contribution's schema, and each view type options parsed by its own schema.
- */
 export const definePluginApp = <const M extends PluginManifest>(
   manifest: M,
   bindings: AppBindings<M>,
@@ -137,23 +118,13 @@ export const definePluginApp = <const M extends PluginManifest>(
   manifest,
 });
 
-// ─── mutations ──────────────────────────────────────────────────────────────
-
-/** What a mutation may say about itself (`meta`), on top of what its procedure invalidates. */
 // oxlint-disable-next-line typescript/consistent-type-definitions -- TanStack's `Register` takes a meta type assignable to Record<string, unknown>, which an interface isn't
 export type MutationMeta = {
   /** The caller shows the failure itself (next to a form's button, in a dialog): no error toast. */
   errorToast?: false;
-  /**
-   * Queries the caller already wrote the answer into (a grid's own rows): marked stale but not
-   * refetched when the write invalidates them, so the rows a person just touched stay where they
-   * are.
-   */
+  /** Queries the caller already wrote into (a grid's rows): marked stale, not refetched, so rows stay put. */
   updated?: readonly QueryKey[];
-  /**
-   * The call writes nothing (a dry run): nothing its procedure invalidates is read again when it
-   * succeeds, and it doesn't wait for reads.
-   */
+  /** A dry run: what its procedure invalidates isn't read again on success, nor waited for. */
   writesNothing?: true;
 };
 
@@ -162,8 +133,6 @@ declare module "@tanstack/react-query" {
     mutationMeta: MutationMeta;
   }
 }
-
-// ─── host API: the only way plugin UI reaches the app ─────────────────────────
 
 /** The kind of page the viewer is on (not a layout surface: an object's records page has no layout). */
 export type PageKind = "home" | "object" | "record";
@@ -174,7 +143,6 @@ export interface PageContext {
   objectSlug: string | null;
   page: PageKind | null;
   recordId: string | null;
-  /** Ids of the sections the page shows, in order. */
   sections: readonly string[];
   selectedRecordIds: readonly string[];
   viewId: string | null;
@@ -190,7 +158,6 @@ export const EMPTY_PAGE_CONTEXT: PageContext = {
   viewId: null,
 };
 
-/** The page context the app's PageContextProvider publishes (apps/web/src/components/app/page-context.tsx). */
 export const PageContextValue: Context<PageContext> = createContext(EMPTY_PAGE_CONTEXT);
 
 /** The current page context (empty outside a page that publishes one). */
@@ -237,10 +204,7 @@ export interface AggregateChartProps {
   className?: string;
   /** Shown when no record matches. */
   empty?: string;
-  /**
-   * What it charts: `records.aggregate`'s input (the host names the workspace). Its first
-   * grouping is the axis or the slices; a second splits the first measure into stacked series.
-   */
+  /** The first grouping is the axis or the slices; a second stacks the first measure into series. */
   input: AggregateRecordsQuery;
   /** Default bar. */
   kind?: ChartKind;
@@ -248,36 +212,31 @@ export interface AggregateChartProps {
 
 export interface AggregateStatProps {
   className?: string;
-  /** What it counts or totals: `records.aggregate`'s input without groupings; it shows the first measure. */
+  /** Shows the first measure. */
   input: Omit<AggregateRecordsQuery, "groupBy">;
   label: string;
 }
 
 export interface HostComponents {
-  /** Records grouped and measured by the source (`records.aggregate`), as a chart. */
   AggregateChart: ComponentType<AggregateChartProps>;
-  /** One measure of the records a filter matches (a count, a sum), as a number with its label. */
   AggregateStat: ComponentType<AggregateStatProps>;
   /** The record page's editable field: writable → the type's Editor; else FieldValue (locked). */
   FieldInput: ComponentType<FieldInputProps>;
   FieldValue: ComponentType<FieldValueProps>;
   /** Closes the mobile sidebar sheet when it navigates from inside it. */
   Link: ComponentType<LinkProps>;
-  /** The sidebar's link: active state, and closes the mobile sheet (the sidebar's onNavigate). */
+  /** The sidebar's link: shows its active state and closes the mobile sheet. */
   NavLink: ComponentType<NavLinkProps>;
   RecordLink: ComponentType<RecordLinkProps>;
   TimeAgo: ComponentType<TimeAgoProps>;
 }
 
 /**
- * What the app gives plugin UI: only members fixed for the workspace, so the value never
- * changes while a workspace's pages are open and no consumer re-renders because of it.
+ * Plugin UI's only way into the app. Every member is fixed for the workspace, so the value never
+ * changes while its pages are open and no consumer re-renders because of it.
  */
 export interface PluginHost {
-  /**
-   * Invalidates what the procedures of an agent's finished calls declare (`invalidates`), failed
-   * or not, leaving the workspace when one that ran did.
-   */
+  /** Applies an agent's finished calls' `invalidates`, failed or not; leaves the workspace if one did. */
   applyAgentCalls: (calls: readonly AgentCall[]) => Promise<void>;
   components: HostComponents;
   fields: {
@@ -290,13 +249,8 @@ export interface PluginHost {
     type: (type: string) => { icon: IconName; label: string; multiline: boolean } | null;
   };
   navigate: (href: `/${string}`, options?: { replace?: boolean }) => void;
-  /**
-   * Reads (`queryOptions`) and writes (`mutationOptions()`, so the app's query client invalidates
-   * what each write declares), each naming the workspace (`slug`). Never a raw `.call`:
-   * boundaries.test.ts pins it.
-   */
+  /** Writes go through `mutationOptions()`, never a raw `.call`, so their invalidations apply. */
   orpc: RouterUtils<ContractClient>;
-  /** The app's error toast (a write's refusal, a failed load). */
   showError: (problem: Error | string) => void;
   /** The workspace's slug (the URL's), for hrefs and what every call names (`workspace`). */
   slug: string;
@@ -323,7 +277,7 @@ export const useWorkspaceRole = (): MemberRole => {
   }).data;
 };
 
-/** Whether the viewer may call `path` (`mayCall` from @repo/contract/procedure-access); suspends like useWorkspaceRole. */
+/** Suspends like useWorkspaceRole. */
 export const useMayCall = (path: ContractPath): boolean => mayCall(path, useWorkspaceRole());
 
 /** For what renders outside a page's prefetch (the copilot) or only after a click: false until the role is known. */

@@ -1,11 +1,3 @@
-/**
- * Server-side plugin API. A plugin's `src/server.ts` default-exports `definePluginServer(manifest,
- * (api) => { ... })`; the registry runs `setup` once and every registration goes live for
- * workspaces that turn the plugin on. `api.fieldTypes.bind` and `api.samples.bind` take only the
- * ids the manifest declares, and `ctx.settings` is typed by the manifest's settings schema.
- * Plugins never import `@repo/service` or `@repo/db`: every capability arrives through
- * `PluginContext`, the same services core routers use.
- */
 import type { z } from "zod";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
@@ -35,10 +27,7 @@ interface ListRecordsOptions {
   sorts?: SortItem[];
 }
 
-/**
- * The record service, scoped to the caller's workspace and actor. Same code path as the API. A
- * create or update returns its record as stored.
- */
+/** The API's record service, scoped to the caller's workspace and actor; writes return the record as stored. */
 export interface RecordsApi {
   create: (options: { object: string; values: Record<string, JsonValue> }) => Promise<RecordRow>;
   get: (options: { object: string; recordId: string }) => Promise<RecordRow | null>;
@@ -76,14 +65,13 @@ export interface JobRequest {
 
 export interface AgentApi {
   /**
-   * Starts a job (`JobRequest`) for the person whose call runs this code, with that call's rights,
-   * and answers it as started; its budget is the host's to set. Refused while AI is off here, for
-   * work no person started, and from inside another job.
+   * Starts a job as the person whose call runs this code, with that call's rights; the host sets its
+   * budget. Refused while AI is off, for work no person started, and from inside another job.
    */
   startJob: (request: JobRequest) => Promise<Job>;
 }
 
-/** What plugin code acts with, in one workspace; `TSettings` is the manifest's settings, parsed. */
+/** Plugin code's only capabilities, in one workspace: the same services core routers use. */
 export interface PluginContext<TSettings extends object = Readonly<Record<string, JsonValue>>> {
   actor: Actor;
   agent: AgentApi;
@@ -118,12 +106,10 @@ export interface ResolvedTarget {
   recordIds: string[];
 }
 
-/** What an action did: a result now, or a job it started that works on after the call. */
 export type ActionOutcome =
   | { data?: JsonValue; kind: "result"; message?: string }
   | { job: Job; kind: "job"; message?: string };
 
-/** The settings of a plugin whose manifest the definition doesn't know: as stored, untyped. */
 type UntypedSettings = Readonly<Record<string, JsonValue>>;
 
 export interface ActionDefinition<
@@ -145,21 +131,14 @@ export interface ActionDefinition<
   icon: string;
   id: string;
   input: TInput;
-  /**
-   * Capabilities the target object must have (canInsert/canUpdate/canDelete). Actions are not
-   * listed for an object without them and are refused before execute.
-   */
+  /** Without these the action isn't listed for the object and is refused before `execute`. */
   requires?: readonly ObjectCapability[];
   target: ActionTargetKind;
   title: string;
 }
 
-/**
- * What a record event carries besides its record: `eventId` is the write's activity entry on that
- * record (its timeline event), or a fresh id when it has none (an import logs its batch, not each
- * record) or the entry couldn't be logged.
- */
 interface RecordEventBase {
+  /** The write's activity entry on the record, or a fresh id when none was logged (an import's). */
   eventId: string;
   object: CrmObject;
   recordId: string;
@@ -187,10 +166,8 @@ export interface PluginServerApi<M extends PluginManifest = PluginManifest> {
   };
   events: {
     /**
-     * Announcements after a write's response, one per record; errors are logged, not raised.
-     * Each is delivered **at most once**: a process that stops at that moment doesn't deliver it.
-     * Writes may be announced in another order than they were made, and an event may arrive after
-     * its record changed since: read the record for its current state.
+     * After a write's response, one per record, **at most once**, maybe out of order and after the
+     * record changed again: read the record for its current state. Handler errors are logged.
      */
     on: <TEvent extends PluginEventName>(
       event: TEvent,
@@ -201,7 +178,7 @@ export interface PluginServerApi<M extends PluginManifest = PluginManifest> {
     ) => void;
   };
   fieldTypes: {
-    /** The server half of a field type the manifest declares (each declared one exactly once). */
+    /** Each declared field type exactly once. */
     bind: (id: LocalIdsOf<M, "fieldTypes">, binding: FieldTypeServerBinding) => void;
   };
   instructions: {
@@ -216,12 +193,11 @@ export interface PluginServerApi<M extends PluginManifest = PluginManifest> {
     check: (fn: (args: { ctx: PluginContext<SettingsOf<M>> }) => Promise<PluginReadiness>) => void;
   };
   samples: {
-    /** The body of a sample the manifest declares (each declared one exactly once). */
+    /** Each declared sample exactly once. */
     bind: (id: LocalIdsOf<M, "samples">, binding: SampleServerBinding) => void;
   };
 }
 
-/** Erased form the registry stores. */
 export interface PluginServerDefinition {
   readonly manifest: PluginManifest;
   readonly setup: (api: PluginServerApi) => void;

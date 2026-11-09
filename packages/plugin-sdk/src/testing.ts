@@ -1,9 +1,3 @@
-/**
- * Fixtures for plugins' unit tests: an attribute, an object, a `PluginContext` whose services
- * reject unless the test overrides them, and a `PluginHost` for rendering plugin components
- * (`renderToString` inside `<PluginHostContext value={fakeHost(…)}>`). Tests only; no runtime code
- * imports this.
- */
 import { createElement, Fragment } from "react";
 import { z } from "zod";
 
@@ -41,10 +35,7 @@ export const makeAttribute = (overrides: Partial<Attribute> & { slug: string }):
   ...overrides,
 });
 
-/**
- * An object with a key (`object-1`, Companies), labelled by its `name` attribute (the id
- * `makeAttribute({ slug: "name" })` gets); override what the test is about.
- */
+/** `object-1` (Companies), labelled by `makeAttribute({ slug: "name" })`; override what the test needs. */
 export const makeObject = (overrides: Partial<CrmObject> = {}): CrmObject => ({
   approxRows: null,
   canDelete: true,
@@ -68,11 +59,7 @@ export const makeObject = (overrides: Partial<CrmObject> = {}): CrmObject => ({
   ...overrides,
 });
 
-/**
- * A `PluginContext` for unit tests: a fixed actor and workspace, no secrets, and every other
- * service (kv and records included) rejecting. Override the parts a test exercises; a plugin with
- * settings passes them (`settings`, typed by its manifest).
- */
+/** A fixed actor and workspace, no secrets, every other service rejecting; override what the test uses. */
 export const makePluginContext = <S extends object = Record<never, never>>(
   overrides: Partial<PluginContext<S>> & (keyof S extends never ? object : { settings: S }),
 ): PluginContext<S> => ({
@@ -98,7 +85,6 @@ export const makePluginContext = <S extends object = Record<never, never>>(
   ...overrides,
 });
 
-/** A value as plain text, the way the fake host's components show it. */
 const plainText = (value: JsonValue | undefined) => {
   const text = z.string().safeParse(value);
   return text.success ? text.data : JSON.stringify(value ?? null);
@@ -115,7 +101,6 @@ const FAKE_COMPONENTS: HostComponents = {
   TimeAgo: ({ value }) => createElement(Fragment, null, value),
 };
 
-/** Every member access throws: a test that reads or writes passes its own oRPC utils. */
 const noOrpc = new Proxy(
   {},
   {
@@ -125,10 +110,7 @@ const noOrpc = new Proxy(
   },
 );
 
-/**
- * A `PluginHost` for plugin component tests: components that render their children or a plain
- * text value, no oRPC (any use throws), and no-op actions. Override the parts a test exercises.
- */
+/** Components render children or plain text, `orpc` throws on use, actions are no-ops. */
 export const fakeHost = (overrides: Partial<PluginHost> = {}): PluginHost => ({
   applyAgentCalls: () => Promise.resolve(),
   components: FAKE_COMPONENTS,

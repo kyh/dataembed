@@ -1,9 +1,5 @@
-/**
- * A field type's app half, bound for each declared id through `definePluginApp`'s `fieldTypes`:
- * grid cell, editor, config form, plain text. Only app code imports it: its grid binding reaches
- * the data grid, a browser module, which the manifest and server entries must not (the service
- * compiles them without the DOM library).
- */
+// Only app code imports this: the grid binding reaches the data grid, a browser module, and the
+// service compiles the manifest and server entries without the DOM library.
 import type { ComponentType } from "react";
 
 import type { CellOpts } from "@repo/datagrid/lib/data-grid-types";
@@ -59,8 +55,8 @@ export interface FieldTypeAppBinding {
   ConfigForm?: ComponentType<FieldConfigFormProps>;
   Editor?: ComponentType<FieldEditorProps>;
   /**
-   * Plain text of a value, never an empty one (null or ""): the host reads those as "" first.
-   * `viewer`: once hydrated, the viewer's locale and zone. Default: valueText.
+   * Never given an empty value (the host shows ""). `viewer`: once hydrated, so the viewer's locale
+   * and zone apply. Default: valueText.
    */
   format?: (attribute: Attribute, value: JsonValue, options: { viewer: boolean }) => string;
   grid: FieldGridBinding;

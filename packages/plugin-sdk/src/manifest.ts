@@ -1,12 +1,3 @@
-/**
- * Plugin manifests (v2): client-safe data every surface reads — the settings form, the plugins
- * page, readiness checks, the server registry, the app's bindings. A plugin's `src/manifest.ts`
- * exports one as `manifest`; its server and app entries pass it to `definePluginServer` /
- * `definePluginApp`, whose types require a binding for exactly the ids it declares.
- *
- * What it adds is declared as data (`contributes`): field types, view types, panels, connection
- * forms and sample databases, so the server and agents resolve them without running UI code.
- */
 import { z } from "zod";
 
 import type { PluginIdentity } from "@repo/contract/plugin/manifest-schema";
@@ -24,10 +15,7 @@ import { PluginLoadError } from "./errors";
 
 export interface SecretDescriptor {
   description?: string;
-  /**
-   * Deployment-wide fallback: when the workspace stores no value, the runtime reads this
-   * environment variable. Lets a self-hoster configure a key once for every workspace.
-   */
+  /** Read when the workspace stores no value, so a self-hoster sets a key once for every workspace. */
   env?: string;
   label: string;
 }
@@ -49,6 +37,7 @@ export interface PluginManifest<
   K extends Secrets = Secrets,
 > extends PluginIdentity {
   category: PluginCategory;
+  /** Declared as data so the server and agents resolve contributions without running UI code. */
   contributes: C;
   /** Reports needs_configuration while the deployment's agent isn't available. */
   requiresAi?: boolean;
@@ -61,11 +50,7 @@ export interface PluginManifest<
   tier: PluginTier;
 }
 
-/**
- * What `definePluginManifest` takes: the manifest, with no contributions, secrets or settings
- * when none are given. `requiresAnySecret` is checked here against the declared secrets (on the
- * manifest itself it is a plain list, so every manifest is a `PluginManifest`).
- */
+/** Only here is `requiresAnySecret` typed by `K`, so every manifest is still a `PluginManifest`. */
 type ManifestInput<S extends z.ZodObject, C extends Contributes, K extends Secrets> = Omit<
   PluginManifest<S, C, K>,
   "contributes" | "requiresAnySecret" | "secrets" | "settings"
@@ -76,17 +61,14 @@ type ManifestInput<S extends z.ZodObject, C extends Contributes, K extends Secre
   settings?: S;
 };
 
-/** Each kind's declarations, as the id checks read them. */
 const declarationsOf = (
   contributes: Contributes,
 ): readonly [ContributionKind, readonly { id: string; when?: ContributionWhen }[]][] =>
   CONTRIBUTION_KINDS.map((kind) => [kind, contributes[kind] ?? []]);
 
 /**
- * Declares a manifest, strictly for what types can't say: throws PluginLoadError
- * invalid_manifest (an id's format, an empty when.attributeTypes) or duplicate_id (a local id twice
- * within a kind). Checks that need z.toJSONSchema run in the server registry, keeping this cheap in
- * the browser. Returns it shallowly frozen (never its zod schemas).
+ * Checks only what types can't (id formats, empty `when` lists, duplicate ids) and freezes it
+ * shallowly. Checks that need z.toJSONSchema run in the server registry, keeping the browser's cheap.
  */
 export const definePluginManifest = <
   const S extends z.ZodObject = z.ZodObject<Record<never, never>>,
@@ -128,17 +110,13 @@ export const definePluginManifest = <
   }) as PluginManifest<S, C, K>;
 };
 
-/**
- * The declarations of one kind, as a union; never when the manifest declares none (the key is
- * required here: an absent optional key would infer an empty element type, not none).
- */
+/** The key is required here: an absent optional key would infer an empty element type, not never. */
 type Declared<M, Kind extends ContributionKind> = M extends { contributes: infer C }
   ? C extends { readonly [P in Kind]: readonly (infer E)[] }
     ? E
     : never
   : never;
 
-/** The local ids a manifest declares of one kind (never when it declares none). */
 export type LocalIdsOf<M, Kind extends ContributionKind> = [Declared<M, Kind>] extends [never]
   ? never
   : Declared<M, Kind> extends { id: infer I extends string }

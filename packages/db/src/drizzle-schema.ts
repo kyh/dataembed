@@ -1,11 +1,5 @@
-/**
- * Application schema: CRM metadata, the activity log, plugins, API keys, layers, agent sessions,
- * approvals and the waitlist. Every table but `waitlist` (people waiting for an account, in no
- * workspace yet) is keyed by `organization_id` (the workspace). References between workspace
- * tables are composite `(organization_id, <id>)` foreign keys, so a row can never point at another
- * workspace's row, except the few single-column ones that set only their own column null.
- * Customer records are never stored here: they live in the data source's tables.
- */
+// Workspace tables reference each other by composite `(organization_id, id)` foreign keys, so a row
+// never points into another workspace; the few single-column ones only null their own column.
 import type { ActivityPayload } from "@repo/contract/activity/activity-schema";
 import { ACTIVITY_KINDS, CLEARED_ACTIVITY_KINDS } from "@repo/contract/activity/activity-schema";
 import { AGENT_SESSION_KINDS, AGENT_SESSION_STATUSES } from "@repo/contract/agent/agent-schema";
@@ -80,40 +74,24 @@ export const dataSource = pgTable.withRLS(
   {
     accessMode: accessModeEnum("access_mode").default(DEFAULT_ACCESS_MODE).notNull(),
     checkedAt: timestamp("checked_at", { withTimezone: true }),
-    /**
-     * Its Postgres settings (where it is and how to reach it, never a secret), parsed on every
-     * read (`connectionOfStored`).
-     */
+    /** Never a secret; parsed on every read (`connectionOfStored`). */
     connection: jsonb("connection").$type<JsonObject>().notNull(),
     createdAt: createdAt(),
     id: uuid("id").defaultRandom().primaryKey(),
     introspectedAt: timestamp("introspected_at", { withTimezone: true }),
     lastError: text("last_error"),
     name: text("name").notNull(),
-    /**
-     * The name as names compare (`nameKey`: case, width and invisible characters aside): one per
-     * workspace, so a reference by name finds one source.
-     */
     nameKey: text("name_key").notNull(),
     organizationId: organizationId(),
-    /**
-     * Set on the workspace's sample database (a schema and role of dataembed's sample server,
-     * `sample/*`): when it was built. Null for a database people connected.
-     */
+    /** When the sample was built (nothing resets it); null for a database people connected. */
     sampleResetAt: timestamp("sample_reset_at", { withTimezone: true }),
     schemas: text("schemas")
       .array()
       .default(sql`'{public}'::text[]`)
       .notNull(),
-    /**
-     * Bumped on every connection change (its settings or credentials); part of the
-     * connection-pool cache key, so an edit never reuses a stale pool.
-     */
+    /** Bumped on every connection change and part of the pool cache key, so no edit reuses a pool. */
     secretVersion: integer("secret_version").default(1).notNull(),
-    /**
-     * AES-256-GCM envelope of the JSON map of its credentials (a password), bound to the row
-     * (`dataSourceSecretAad`). Never projected to clients; null when there are none.
-     */
+    /** AES-256-GCM envelope of its credentials, bound to the row (`dataSourceSecretAad`). */
     secrets: text("secrets"),
     status: dataSourceStatusEnum("status").default("ok").notNull(),
     updatedAt: updatedAt(),
@@ -121,7 +99,6 @@ export const dataSource = pgTable.withRLS(
   (table) => [
     uniqueIndex("data_source_org_name_key_idx").on(table.organizationId, table.nameKey),
     uniqueIndex("data_source_org_id_idx").on(table.organizationId, table.id),
-    // One sample per workspace.
     uniqueIndex("data_source_org_sample_idx")
       .on(table.organizationId)
       .where(sql`${table.sampleResetAt} IS NOT NULL`),
@@ -139,23 +116,17 @@ export const crmObject = pgTable.withRLS(
     createdAt: createdAt(),
     dataSourceId: uuid("data_source_id").notNull(),
     description: text("description"),
-    /** `missing` once its table is gone from the source; `ok` again when it comes back. */
     drift: attributeDriftEnum("drift").default("ok").notNull(),
     icon: text("icon").default("box").notNull(),
     id: uuid("id").defaultRandom().primaryKey(),
     /** Left out of the sidebar and lists to declutter them; still readable by anyone. */
     isHidden: boolean("is_hidden").default(false).notNull(),
-    /** The attribute shown as the record's name. Single-column FK so deletion can null just it. */
     // oxlint-disable-next-line no-use-before-define -- object ↔ attribute is a deliberate cycle; drizzle calls this lazily
     labelAttributeId: uuid("label_attribute_id").references((): AnyPgColumn => attribute.id, {
       onDelete: "set null",
     }),
     labelPlural: text("label_plural").notNull(),
     labelSingular: text("label_singular").notNull(),
-    /**
-     * The plural label (the object's name) as names compare (`nameKey`: case and invisible
-     * characters aside): one per workspace, so no two objects look alike in the sidebar.
-     */
     nameKey: text("name_key").notNull(),
     organizationId: organizationId(),
     position: integer("position").default(0).notNull(),
@@ -201,13 +172,11 @@ export const attribute = pgTable.withRLS(
     isPrimaryKey: boolean("is_primary_key").default(false).notNull(),
     isReadOnly: boolean("is_read_only").default(false).notNull(),
     label: text("label").notNull(),
-    /** The label as names compare (`nameKey`): one per object, so no two fields look alike. */
     labelKey: text("label_key").notNull(),
     objectId: uuid("object_id").notNull(),
     organizationId: organizationId(),
     position: integer("position").default(0).notNull(),
     slug: text("slug").notNull(),
-    /** The column's type as Postgres spells it. */
     sourceType: text("source_type").notNull(),
     /** A core field type (`text`, `select`, …): field types are core's. */
     type: text("type").notNull(),
@@ -226,15 +195,10 @@ export const attribute = pgTable.withRLS(
   ],
 );
 
-/**
- * A Claude Managed Agents session: one per copilot thread or job (an AI fill, an import, a plugin
- * build). The session itself lives at Anthropic; this row is what we know of it, and whose it is.
- * A retired session is tombstoned (`deleted_at`) until Anthropic confirms its delete.
- */
+/** A Managed Agents session (a thread or a job), tombstoned (`deleted_at`) until Anthropic deletes it. */
 export const agentSession = pgTable.withRLS(
   "agent_session",
   {
-    /** Set once Anthropic made the session; null while it is starting. */
     anthropicSessionId: text("anthropic_session_id").unique(),
     budgetCents: integer("budget_cents").notNull(),
     /** A job a person cancelled: its token is refused from then on. */
@@ -245,25 +209,17 @@ export const agentSession = pgTable.withRLS(
     endedAt: timestamp("ended_at", { withTimezone: true }),
     id: uuid("id").defaultRandom().primaryKey(),
     kind: agentSessionKindEnum("kind").notNull(),
-    /** The object a job works on. Single-column FK so deleting the object nulls just it. */
     objectId: uuid("object_id").references(() => crmObject.id, { onDelete: "set null" }),
     organizationId: organizationId(),
-    /**
-     * Who the session acts as (a person, an API key or a connected app), parsed on every read: a
-     * job an external client started acts as that client.
-     */
+    /** Parsed on every read: a job an external client started acts as that client. */
     principal: jsonb("principal").$type<JsonObject>().notNull(),
-    /** A job's record count, the denominator of its progress. */
     progressTotal: integer("progress_total"),
-    /** What the job was asked to do, by kind; parsed on every read. Null for a thread. */
     spec: jsonb("spec").$type<JsonObject>(),
     status: agentSessionStatusEnum("status").default("starting").notNull(),
     stopReason: text("stop_reason"),
     title: text("title").notNull(),
     updatedAt: updatedAt(),
-    /** The person who started it; null once they're gone (the session is retired then). */
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
-    /** The vault holding the session's MCP credential. */
     vaultId: text("vault_id"),
   },
   (table) => [
@@ -273,40 +229,31 @@ export const agentSession = pgTable.withRLS(
   ],
 );
 
-/**
- * An irreversible write an agent asked for (`irreversible` in the procedure's access), held until
- * a person approves it (then it runs as the requester) or rejects it, or it expires. The input is
- * sealed: it may carry customer data; `summary` is what people are shown, secrets masked.
- */
+/** An `irreversible` call by a key, app or agent, held for a person's approval, replayed as the asker. */
 export const pendingApproval = pgTable.withRLS(
   "pending_approval",
   {
-    /** The session that asked, when an agent session did; null for a client's own call. */
     agentSessionId: uuid("agent_session_id").references(() => agentSession.id, {
       onDelete: "set null",
     }),
     createdAt: createdAt(),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
     decidedBy: text("decided_by").references(() => user.id, { onDelete: "set null" }),
-    /** What running the approved write failed with; null otherwise. */
     error: text("error"),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     id: uuid("id").defaultRandom().primaryKey(),
-    /** AES-256-GCM envelope of the procedure's JSON input, bound to the row. */
+    /** Sealed (AES-256-GCM, bound to the row): it may carry customer data. */
     input: text("input").notNull(),
     /** sha256 of the input, hex: an approved replay must carry the same input. */
     inputHash: text("input_hash").notNull(),
     organizationId: organizationId(),
-    /** The contract path of the write (`objects.delete`). */
     procedure: text("procedure").notNull(),
-    /** The API key's, the consent's or the copilot's person's id, by `requester_kind`. */
     requesterId: text("requester_id").notNull(),
     requesterKind: approvalRequesterKindEnum("requester_kind").notNull(),
-    /** The requester's name as people are shown it ("Claude Desktop", a key's name). */
     requesterLabel: text("requester_label").notNull(),
-    /** The approved write's answer, as the requester gets it. */
     result: jsonb("result").$type<JsonValue>(),
     status: approvalStatusEnum("status").default("pending").notNull(),
+    /** What people are shown, secrets masked. */
     summary: text("summary").notNull(),
     updatedAt: updatedAt(),
   },
@@ -321,11 +268,7 @@ export const pendingApproval = pgTable.withRLS(
   ],
 );
 
-/**
- * The workspace's activity: who changed what, before → after, and notes on records
- * (`@repo/contract/activity`). Written after the change committed in its source, best effort: an
- * entry may be missing, never a change. Newest first is `created_at desc, id desc`.
- */
+/** Written best effort after the source committed: an entry may be missing, never a change. */
 export const activity = pgTable.withRLS(
   "activity",
   {
@@ -337,16 +280,12 @@ export const activity = pgTable.withRLS(
     createdAt: createdAt(),
     id: uuid("id").defaultRandom().primaryKey(),
     kind: activityKindEnum("kind").notNull(),
-    /** Null for an entry about no object. */
     objectId: uuid("object_id"),
     organizationId: organizationId(),
-    /** What the kind records (`ActivityPayload`), parsed with its kind when read. */
     payload: jsonb("payload").$type<ActivityPayload>().notNull(),
-    /** Null for an entry about no record. */
     recordId: text("record_id"),
-    /** The entry this one undid: each is undone at most once. */
     revertsId: uuid("reverts_id"),
-    /** The person the change was made for (the actor may be their agent); null once they're gone. */
+    /** The person the change was made for; the actor may be their agent. */
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
   },
   (table) => [
@@ -359,8 +298,7 @@ export const activity = pgTable.withRLS(
     ),
     index("activity_user_idx").on(table.userId),
     index("activity_agent_session_idx").on(table.agentSessionId),
-    // The entries the 90-day prune has yet to clear, so its batches never rescan cleared ones.
-    // Inlined: drizzle-kit writes an index's predicate as is, without binding parameters.
+    // Inlined because drizzle-kit writes a predicate unbound. Lets the 90-day prune skip cleared rows.
     index("activity_uncleared_idx")
       .on(table.createdAt)
       .where(
@@ -378,7 +316,7 @@ export const activity = pgTable.withRLS(
   ],
 );
 
-/** A saved view of an object's records. Its type and config are layered (`layer`, target view). */
+/** Its type and config live in its layers (`layer`, target `view`). */
 export const view = pgTable.withRLS(
   "view",
   {
@@ -408,14 +346,11 @@ export const pluginInstallation = pgTable.withRLS(
   "plugin_installation",
   {
     createdAt: createdAt(),
-    /**
-     * Turned on or off by an admin; null until then: the plugin follows its tier (a `default`
-     * plugin is on). Core plugins are always on and never get a value.
-     */
+    /** Null until an admin sets it: the plugin follows its tier. Core plugins never get a value. */
     enabled: boolean("enabled"),
     organizationId: organizationId(),
     pluginId: text("plugin_id").notNull(),
-    /** AES-256-GCM envelope of a JSON object of secret values. Write-only over the API. */
+    /** AES-256-GCM envelope; write-only over the API. */
     secrets: text("secrets"),
     settings: jsonb("settings").$type<JsonObject>().default({}).notNull(),
     updatedAt: updatedAt(),
@@ -440,31 +375,20 @@ export const apiKey = pgTable.withRLS(
   {
     createdAt: createdAt(),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
-    /**
-     * The creator's `member.id` when the key was made. No foreign key on purpose: once that
-     * membership row is gone the creator left, and a re-invitation creates a new one, so the key
-     * stays dead.
-     */
+    /** No FK on purpose: a creator who left and is re-invited gets a new `member.id`; the key stays dead. */
     creatorMemberId: text("creator_member_id").notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true }),
-    /** sha256 of the full token, hex. The token itself is never stored. */
+    /** sha256 of the token, hex; the token itself is never stored. */
     hash: text("hash").notNull(),
     id: uuid("id").defaultRandom().primaryKey(),
-    /**
-     * The connected app's grant an agent made this key through (`apiKeys.create` called with an
-     * OAuth token): revoking the grant revokes this key too.
-     */
+    /** The OAuth grant an agent made this key with: revoking the grant revokes this key. */
     issuedByConsentId: text("issued_by_consent_id").references(() => oauthConsent.id, {
       onDelete: "set null",
     }),
-    /**
-     * The key an agent made this one with (`apiKeys.create` called with a key): revoking it
-     * revokes this one too, and this one expires no later than it.
-     */
+    /** The key an agent made this one with: revoking it revokes this one, which expires no later. */
     issuedByKeyId: uuid("issued_by_key_id").references((): AnyPgColumn => apiKey.id, {
       onDelete: "set null",
     }),
-    /** The issuing credential's name when it was made ("Issued by"); null for keys people made. */
     issuedByName: text("issued_by_name"),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
     name: text("name").notNull(),
@@ -482,32 +406,25 @@ export const apiKey = pgTable.withRLS(
   ],
 );
 
-/**
- * One layer of a configurable surface (`@repo/contract/layer`): everyone's (`user_id` null) or one
- * member's own (Just me), of a view (`view_id`), the shell, home, an object's record page
- * (`object_id`) or a workspace plugin (`plugin_id`, its one path the manifest). `fields` is
- * sparse: a path it leaves out inherits the layer below. A layer names its view exactly when its
- * target is `view`, its object exactly when it is `record` and its plugin exactly when it is
- * `plugin`: the service enforces it, there is no CHECK.
- */
 export const layer = pgTable.withRLS(
   "layer",
   {
     createdAt: createdAt(),
+    /** Sparse: a path it leaves out inherits the layer below. */
     fields: jsonb("fields").$type<LayerFields>().notNull(),
     id: uuid("id").defaultRandom().primaryKey(),
     objectId: uuid("object_id"),
     organizationId: organizationId(),
     pluginId: text("plugin_id"),
+    /** Picks which of `view_id`, `object_id`, `plugin_id` is set: the service enforces it, no CHECK. */
     target: layerTargetEnum("target").notNull(),
     updatedAt: updatedAt(),
-    /** The member whose own layer it is; null for everyone's. */
+    /** The member whose own (Just me) layer it is; null for everyone's. */
     userId: text("user_id"),
     viewId: uuid("view_id"),
   },
   (table) => [
-    // One layer per target and audience: NULLS NOT DISTINCT makes the null view, object and plugin
-    // (a page's layout) and the null user (everyone) count as values (PostgreSQL 15+).
+    // NULLS NOT DISTINCT (PostgreSQL 15+): one layer per target and audience, nulls included.
     unique("layer_target_key")
       .on(
         table.organizationId,
@@ -531,8 +448,7 @@ export const layer = pgTable.withRLS(
       foreignColumns: [crmObject.organizationId, crmObject.id],
       name: "layer_object_fk",
     }).onDelete("cascade"),
-    // Removing the member (or their leaving) deletes their layers. It references the hand-added
-    // `member_org_user_uidx` (drizzle-schema-auth.ts): keep that index.
+    // References the hand-added `member_org_user_uidx` in drizzle-schema-auth.ts: keep that index.
     foreignKey({
       columns: [table.organizationId, table.userId],
       foreignColumns: [member.organizationId, member.userId],
@@ -541,10 +457,6 @@ export const layer = pgTable.withRLS(
   ],
 );
 
-/**
- * People asking for an account while sign-up is invite-only. An operator (`OPERATOR_EMAILS`)
- * approves them; an approved email may sign up. One row per email, as emails compare (case aside).
- */
 export const waitlist = pgTable.withRLS(
   "waitlist",
   {

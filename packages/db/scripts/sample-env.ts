@@ -1,10 +1,4 @@
-/**
- * After `db:start` wrote `.env.local` (the Supabase CLI's `status --env`, which replaces the
- * file): creates a `sample` database on the same local server, for the sample engine
- * (`@repo/service/sample`), and points `SAMPLE_DATABASE_URL` at it. A database of its own, never
- * POSTGRES_URL's: every workspace's sample gets a schema and a role on it. TLS is off, as the
- * local server has none.
- */
+// Never POSTGRES_URL's database: every workspace's sample gets a schema and a role on this one.
 import { appendFileSync, readFileSync } from "node:fs";
 
 import postgres from "postgres";

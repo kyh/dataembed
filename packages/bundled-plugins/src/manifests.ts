@@ -1,8 +1,3 @@
-/**
- * The composition root's one list: every first-party plugin's manifest, compiled in, in display
- * order (core first). Client-safe: manifests are data. The server entries are in `./server`, the
- * app entries in `./app`; each workspace turns the `default` plugins on or off.
- */
 import { manifest as aiEnrich } from "@repo/plugin-ai-enrich/manifest";
 import { manifest as copilot } from "@repo/plugin-copilot/manifest";
 import { manifest as copilotInstructions } from "@repo/plugin-copilot-instructions/manifest";
@@ -17,7 +12,7 @@ import { manifest as webSearch } from "@repo/plugin-web-search/manifest";
 
 import { manifest as coreViews } from "./core/core-views";
 
-/** Every first-party plugin in display order (core first). The one list. */
+/** In display order, core first. */
 export const BUNDLED_MANIFESTS = [
   coreFields,
   coreViews,
@@ -36,6 +31,6 @@ export const BUNDLED_MANIFESTS = [
 type BundledManifest = (typeof BUNDLED_MANIFESTS)[number];
 export type BundledId = BundledManifest["id"];
 
-/** Plugins whose app half lives in apps/web: the table is the host's own grid and every view type's Original. Pinned by test. */
+/** Bound in apps/web: the table is the host's own grid and every view type's `Original`. */
 export const IN_APP_PLUGIN_IDS = ["core-views"] as const satisfies readonly BundledId[];
 export type InAppPluginId = (typeof IN_APP_PLUGIN_IDS)[number];

@@ -1,14 +1,5 @@
-/**
- * Fails when `drizzle-kit push` would change the database POSTGRES_URL points at. CI runs it right
- * after pushing the schema to a fresh database, so a schema whose second push isn't a no-op is
- * caught before a database that is pushed again breaks: drizzle-kit can misread what it created
- * (it reads a `nextval(…)` column default as a serial column, plans to drop a sequence that
- * doesn't exist, and fails halfway, after dropping the default).
- *
- * It runs push's dry run, `drizzle-kit push --explain --output json`, which prints one JSON line:
- * `{"status":"no_changes"}` passes; planned statements (`"ok"`), unanswered prompts
- * (`"missing_hints"`), a failed run or output that isn't that line fail, with what was planned.
- */
+// CI runs this after a first push: drizzle-kit can misread what it created (a `nextval(…)` default
+// as serial) and fail halfway through the next push. Only the dry run's `no_changes` passes.
 import { spawnSync } from "node:child_process";
 
 import { z } from "zod";
@@ -21,7 +12,6 @@ const run = spawnSync("drizzle-kit", ["push", "--explain", "--output", "json"], 
 });
 const output = (run.stdout ?? "").trim();
 
-/** What the dry run reported: its last line that is a JSON object (null when there is none). */
 const report = (() => {
   const line = output
     .split("\n")

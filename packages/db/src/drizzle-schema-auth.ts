@@ -10,14 +10,8 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 
-// NOTE: maintained by hand: @better-auth/cli (stuck at 1.4.21) drops the
-// hand-added RLS, indexes and rate_limit table. The CLI emits none of the
-// following, so keep them when reconciling against its output:
-//   1. `pgTable.withRLS(...)` for every table — the public schema can be exposed
-//      through PostgREST with the anon key, and without RLS these tables
-//      (sessions, oauth tokens, password hashes) are world-readable.
-//   2. The `index(...)` callbacks — every foreign key and every column
-//      better-auth filters on is indexed here, not by the generator.
+// Hand-maintained: @better-auth/cli emits no RLS, indexes or rate_limit, so keep them. Without RLS,
+// PostgREST's anon key could read sessions, OAuth tokens and password hashes.
 
 export const user = pgTable.withRLS("user", {
   banExpires: timestamp("ban_expires"),
@@ -51,10 +45,7 @@ export const organization = pgTable.withRLS("organization", {
 export const session = pgTable.withRLS(
   "session",
   {
-    /**
-     * The workspace the person used last (the organization plugin's field). It only picks where
-     * the app's entry (`/workspaces`) opens: every page and call names its workspace in the URL.
-     */
+    /** Only picks where `/workspaces` opens: every page and call names its workspace itself. */
     activeOrganizationId: text("active_organization_id"),
     createdAt: timestamp("created_at").notNull(),
     expiresAt: timestamp("expires_at").notNull(),
@@ -125,11 +116,7 @@ export const member = pgTable.withRLS(
   },
   (table) => [
     index("member_userId_idx").on(table.userId),
-    // One membership per person and workspace: better-auth's invitation checks aren't atomic, so
-    // two accepted invitations could otherwise add someone twice (and removing one would leave
-    // them in). Hand-added, like every index here; it also serves lookups by workspace.
-    // `layout_member_fk` and `view_owner_member_fk` reference this index: keep it when
-    // regenerating.
+    // better-auth's invitation acceptance isn't atomic; `layer_member_fk` also references this.
     uniqueIndex("member_org_user_uidx").on(table.organizationId, table.userId),
   ],
 );
@@ -157,10 +144,6 @@ export const invitation = pgTable.withRLS(
   ],
 );
 
-// better-auth's database rate-limit store (rateLimit.storage = "database" in
-// auth.ts). Keyed by IP+path; `key` is unique so the counter upsert is a single
-// indexed lookup. Hand-added — the CLI regen emits this table without RLS, so
-// keep it on `pgTable.withRLS` if you regenerate.
 export const rateLimit = pgTable.withRLS("rate_limit", {
   count: integer("count").notNull(),
   id: text("id").primaryKey(),
@@ -168,12 +151,9 @@ export const rateLimit = pgTable.withRLS("rate_limit", {
   lastRequest: bigint("last_request", { mode: "number" }).notNull(),
 });
 
-// ─── OAuth for MCP clients (@better-auth/oauth-provider, @better-auth/cimd) ─────────────────────
-// Mirrors the plugin's schema (`getAuthTables`, checked by the service's auth-tables test). Hand
-// additions: RLS, the indexes, and `reference_id` → `organization.id` (ON DELETE CASCADE) on
-// grants and tokens, so deleting a workspace deletes every grant made for it and its tokens.
+// Mirrors @better-auth/oauth-provider's `getAuthTables` (the service's auth-tables test checks it),
+// plus `reference_id` cascades so a deleted workspace takes its grants and tokens.
 
-/** An app registered dynamically (RFC 7591) or discovered from its client id metadata document. */
 export const oauthClient = pgTable.withRLS(
   "oauth_client",
   {
@@ -218,7 +198,6 @@ export const oauthClient = pgTable.withRLS(
   (table) => [index("oauth_client_userId_idx").on(table.userId)],
 );
 
-/** A protected resource tokens are issued for: `<origin>/api/mcp`. */
 export const oauthResource = pgTable.withRLS("oauth_resource", {
   accessTokenTtl: integer("access_token_ttl"),
   allowedScopes: text("allowed_scopes").array(),
@@ -237,7 +216,6 @@ export const oauthResource = pgTable.withRLS("oauth_resource", {
   updatedAt: timestamp("updated_at"),
 });
 
-/** Which resources a client may request tokens for. */
 export const oauthClientResource = pgTable.withRLS(
   "oauth_client_resource",
   {
@@ -257,10 +235,7 @@ export const oauthClientResource = pgTable.withRLS(
   ],
 );
 
-/**
- * A person's grant to an app in one workspace (`reference_id`): the scopes they allowed. The
- * connected apps list; revoking one deletes it with its tokens.
- */
+/** A person's grant to an app in one workspace (`reference_id`); revoking it deletes its tokens. */
 export const oauthConsent = pgTable.withRLS(
   "oauth_consent",
   {
@@ -283,7 +258,6 @@ export const oauthConsent = pgTable.withRLS(
   ],
 );
 
-/** Opaque refresh tokens (hashed), rotated on use. */
 export const oauthRefreshToken = pgTable.withRLS(
   "oauth_refresh_token",
   {
@@ -319,7 +293,7 @@ export const oauthRefreshToken = pgTable.withRLS(
   ],
 );
 
-/** Opaque access tokens (hashed, `deo_` prefix not stored), each for one hour. */
+/** Hashed without their `deo_` prefix. */
 export const oauthAccessToken = pgTable.withRLS(
   "oauth_access_token",
   {
