@@ -17,7 +17,6 @@ type DataGridCellWrapperProps<TData extends RowData> = DataGridCellProps<TData> 
 export const getIsPrintableKey = (event: React.KeyboardEvent): boolean =>
   event.key.length === 1 && !event.ctrlKey && !event.metaKey;
 
-/** Whether a key press on a focused cell should start editing it. */
 export const getIsEditKey = (event: React.KeyboardEvent): boolean =>
   event.key === "F2" || event.key === "Enter" || event.key === " " || getIsPrintableKey(event);
 

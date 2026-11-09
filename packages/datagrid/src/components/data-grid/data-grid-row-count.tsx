@@ -17,7 +17,6 @@ interface DataGridRowCountProps<TData extends RowData> extends React.ComponentPr
   isLoading?: boolean;
   /** Whether `total` is an estimate (shown as "~1,200"). */
   isTotalEstimate?: boolean;
-  /** Label for one row / many rows. Defaults to "row" / "rows". */
   noun?: { one: string; other: string };
   table: Table<DataGridFeatures, TData>;
   /** The server's total row count, when known. */

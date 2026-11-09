@@ -83,8 +83,7 @@ import {
  */
 
 const DEFAULT_ROW_HEIGHT: RowHeight = "short";
-/** Undo steps kept per grid. */
-const MAX_HISTORY = 100;
+const MAX_UNDO_STEPS = 100;
 const DEFAULT_PAGE_SIZE = 10;
 const HORIZONTAL_PAGE_SIZE = 5;
 const ROWS_ADD_POLL_INTERVAL_MS = 100;
@@ -230,7 +229,6 @@ interface TableState_DataGridClipboard {
 }
 
 interface TableOptions_DataGridClipboard {
-  /** Paste from the clipboard with Ctrl+V. */
   enablePaste?: boolean;
   onCutCellGridChange?: OnChangeFn<(CellPosition | null)[][]>;
   onPasteDialogChange?: OnChangeFn<PasteDialogState>;
@@ -390,8 +388,6 @@ const getCanEditCell = (table: DataGridTable, columnId: string): boolean => {
   return column ? getCanEditColumn(column) : false;
 };
 
-// --- Row height -------------------------------------------------------------------------------
-
 const dataGridRowHeightFeature: TableFeature = {
   constructTableAPIs: (table) => {
     const instance = asDataGrid(table);
@@ -411,8 +407,6 @@ const dataGridRowHeightFeature: TableFeature = {
   },
   getInitialState: (initialState) => ({ rowHeight: DEFAULT_ROW_HEIGHT, ...initialState }),
 };
-
-// --- Cell editing -----------------------------------------------------------------------------
 
 const dataGridCellEditingFeature: TableFeature = {
   assignCellPrototype: (prototype, table) => {
@@ -486,8 +480,6 @@ const dataGridColumnOrderingFeature: TableFeature = {
   },
 };
 
-// --- Data: writes, undo/redo, row deletion ----------------------------------------------------
-
 const notify = (table: DataGridTable, notice: DataGridNotice) => {
   table.options.onNotice?.(notice);
 };
@@ -495,7 +487,7 @@ const notify = (table: DataGridTable, notice: DataGridNotice) => {
 const recordHistory = (table: DataGridTable, changes: CellChange[]) => {
   setStateSlice(table, "cellHistory", (history) => ({
     redo: [],
-    undo: [...history.undo, changes].slice(-MAX_HISTORY),
+    undo: [...history.undo, changes].slice(-MAX_UNDO_STEPS),
   }));
 };
 
@@ -660,8 +652,6 @@ const dataGridDataFeature: TableFeature = {
   },
   getInitialState: (initialState) => ({ cellHistory: EMPTY_HISTORY, ...initialState }),
 };
-
-// --- Keyboard navigation ----------------------------------------------------------------------
 
 const getHorizontalTarget = (
   from: CellPosition,
@@ -857,8 +847,6 @@ const dataGridNavigationFeature: TableFeature = {
   },
   getInitialState: (initialState) => ({ focusedHeaderColumnId: null, ...initialState }),
 };
-
-// --- Clipboard ----------------------------------------------------------------------------------
 
 const getSelectedCells = (table: DataGridTable): CellPosition[] => {
   const bounds = table.getCellSelectionBounds();
@@ -1249,8 +1237,6 @@ const dataGridClipboardFeature: TableFeature = {
     ...initialState,
   }),
 };
-
-// --- Cell/row selection, drag selection, context menu -----------------------------------------
 
 const clearRowSelection = (table: DataGridTable) => {
   if (table.getIsSomeRowsSelected()) {

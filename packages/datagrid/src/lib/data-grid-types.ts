@@ -91,7 +91,6 @@ export type CellOpts =
 
 export type CellVariant = CellOpts["variant"];
 
-/** `columnDef.meta` for grid columns. */
 export interface DataGridColumnMeta {
   /** Core cell variant. Omit it and set `columnDef.cell` to render a custom cell instead. */
   cell?: CellOpts;

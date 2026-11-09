@@ -20,6 +20,8 @@ export const NumberCell = <TData extends RowData>(props: DataGridCellProps<TData
   const value = getNumberCellValue(cell.getValue<CellValue>());
   const cellOpts = cell.column.columnDef.meta?.cell;
   const numberOpts = cellOpts?.variant === "number" ? cellOpts : undefined;
+  // A text input, not type="number": browsers sanitize an invalid number input to "", which
+  // would read as "cleared" on commit. parseNumberCellText rejects junk (the value stays).
   const inputRef = React.useRef<HTMLInputElement>(null);
 
   const commit = useEditSessionCommit(
@@ -72,8 +74,6 @@ export const NumberCell = <TData extends RowData>(props: DataGridCellProps<TData
   return (
     <DataGridCellWrapper<TData> {...props} onKeyDown={onWrapperKeyDown}>
       {isEditing ? (
-        // A text input, not type="number": browsers sanitize an invalid number input to "", which
-        // would read as "cleared" on commit. parseNumberCellText rejects junk (the value stays).
         <input
           aria-label={getColumnLabel(cell.column)}
           type="text"

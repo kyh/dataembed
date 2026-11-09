@@ -10,12 +10,6 @@ import type {
 
 import { SELECT_COLUMN_ID } from "./data-grid-columns";
 
-/**
- * Converts between a saved view (`ViewConfig.columns` / `sorts`) and the grid's controlled
- * TanStack state, so a records page can hydrate the grid from a view and persist edits back.
- * Column ids are attribute ids.
- */
-
 const MIN_VIEW_COLUMN_WIDTH = 40;
 const MAX_VIEW_COLUMN_WIDTH = 1200;
 

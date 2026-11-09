@@ -379,7 +379,6 @@ const getHorizontalDirection = (event: KeyboardEvent, isLeft: boolean): Navigati
   return isLeft ? "home" : "end";
 };
 
-/** The navigation a key asks for, or `null` when it is not a navigation key. */
 const getNavigationDirection = (event: KeyboardEvent): NavigationDirection | null => {
   const isModifierPressed = getIsModifierPressed(event);
   switch (event.key) {
