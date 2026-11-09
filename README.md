@@ -12,8 +12,9 @@ Dataembed is a hosted, AI-native CRM built in three layers:
 3. **A view layer you shape.** Tables, boards, record pages, the sidebar and plugins are config
    that you (or the agent, when you ask it) change live, for yourself or for everyone.
 
-**Status:** this is the spec [#48](https://github.com/kyh/dataembed/pull/48) builds toward, as a hard
-cutover from the old websets product. Parts below are still being built.
+**Status:** this is the spec [#48](https://github.com/kyh/dataembed/pull/48) builds, as a hard cutover
+from the old websets product. All of it is built except a hosted sample server: the sample database
+runs locally for now.
 
 ## What we're building
 
