@@ -56,7 +56,6 @@ const useShown = (value: string | number | DataRef): Shown => {
   };
 };
 
-/** A shown value as text. */
 const textOf = (value: JsonValue | undefined): string => {
   if (value === undefined) {
     return NO_VALUE;
@@ -156,7 +155,6 @@ const numberFormatOf = (node: UiNodeOf<"stat">): Intl.NumberFormatOptions => {
   }
 };
 
-/** A stat's value as text; null while its binding reads. */
 const statText = (node: UiNodeOf<"stat">, shown: Shown) => {
   if (shown.status === "pending") {
     return null;
@@ -184,7 +182,6 @@ type Records =
       status: "ready";
     };
 
-/** The object a binding's input names (the slug, once its context is resolved), with its fields. */
 const useBoundObject = (binding: BindingState | undefined) => {
   const { slug } = useHost();
   const objectRef = binding && binding.status !== "unavailable" ? binding.input.object : undefined;
@@ -198,7 +195,6 @@ const useBoundObject = (binding: BindingState | undefined) => {
   );
 };
 
-/** The records a `records.list` binding read, with the object they're of (its fields, titles). */
 const useRecords = (key: string): Records => {
   const binding = useSpecScope().bindings.get(key);
   const schema = useBoundObject(binding);
@@ -292,7 +288,6 @@ const RecordTable = ({ node }: { node: UiNodeOf<"recordTable"> }) => {
   );
 };
 
-/** What a `records.aggregate` binding answered, with the fields of its object that label it. */
 const useAggregateBinding = (key: string): Aggregate => {
   const binding = useSpecScope().bindings.get(key);
   const schema = useBoundObject(binding);

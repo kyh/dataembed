@@ -44,7 +44,6 @@ const textValue = (value: JsonValue | undefined): string => {
 const idsSchema = z.array(z.string());
 
 interface SchemaFieldInputProps {
-  /** The object's attributes, for fields that name one. */
   attributes: readonly Attribute[];
   disabled: boolean;
   error: string | null;
@@ -60,7 +59,6 @@ const eligibleFor = (field: AttributeField, attributes: readonly Attribute[]) =>
     (attribute) => field.types.length === 0 || field.types.includes(attribute.type),
   );
 
-/** Field description and error, linked to the input by `describedBy`. */
 const FieldNotes = ({
   describedBy,
   error,
@@ -78,7 +76,6 @@ const FieldNotes = ({
   </>
 );
 
-/** A list of attributes, as a checklist in the object's order. */
 const AttributeChecklist = ({
   attributes,
   disabled,
@@ -123,7 +120,6 @@ const AttributeChecklist = ({
   );
 };
 
-/** One attribute of the object, picked from those of the types the field takes. */
 const AttributeSelect = ({
   attributes,
   disabled,
@@ -328,10 +324,8 @@ const SchemaFieldInput = (props: SchemaFieldInputProps) => {
 };
 
 interface SchemaFieldsProps {
-  /** The object's attributes, for fields that name one (`attributeRef`). */
   attributes?: readonly Attribute[];
   disabled?: boolean;
-  /** Show validation messages (after a submit attempt). */
   showErrors?: boolean;
   fields: SchemaField[];
   onChange: (next: JsonObject) => void;
@@ -340,7 +334,6 @@ interface SchemaFieldsProps {
 
 const NO_ATTRIBUTES: readonly Attribute[] = [];
 
-/** Controlled inputs for parsed schema fields; use it to embed schema fields in another form. */
 export const SchemaFields = ({
   attributes = NO_ATTRIBUTES,
   disabled = false,
@@ -365,24 +358,18 @@ export const SchemaFields = ({
 );
 
 interface JsonSchemaFormProps {
-  /** The object's attributes, for fields that name one (`attributeRef`). */
   attributes?: readonly Attribute[];
   /** What a cleared field submits (`json-schema.ts`); `omit` by default. */
   blank?: BlankValues;
-  /** Why the last submit failed, shown beside the button (the caller turned its toast off). */
+  /** Shown beside the button, for a caller that turned its toast off. */
   error?: string | null;
   onCancel?: () => void;
   onSubmit: (values: JsonObject) => void;
-  /** Shows the values without letting them change (no buttons). */
   readOnly?: boolean;
-  /** A JSON Schema object (a plugin action's `input`, a plugin's settings, a view's options). */
   schema: JsonObject;
   submitLabel: string;
   submitting?: boolean;
-  /**
-   * What is stored: the form starts from it and submits only what changed (with Discard to go
-   * back). Without it the form starts from the schema's defaults and submits every value.
-   */
+  /** Given, only what changed is submitted; else the schema's defaults and every value. */
   values?: JsonObject;
 }
 
@@ -403,12 +390,6 @@ const FormButtons = ({
   </div>
 );
 
-/**
- * A form generated from a JSON Schema: string (textarea when longer than 200 characters, the
- * first example as placeholder), number/integer, boolean, enum and attribute properties,
- * validated before submit. Plugin actions without a custom form, plugin settings and contribution
- * options use it.
- */
 export const JsonSchemaForm = ({
   attributes,
   blank = "omit",

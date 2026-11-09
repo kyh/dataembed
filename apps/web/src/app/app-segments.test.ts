@@ -7,11 +7,8 @@ import { describe, test } from "node:test";
 import { isWorkspaceSlug } from "@repo/contract/workspace/workspace-paths";
 
 /**
- * Every page of a workspace sits below its slug (`/acme-k3x9q0/objects/companies`), beside the
- * app's other top-level pages (`/docs`, `/auth/login`, `/workspaces`, `/.well-known/…`, the files
- * in `public/`, Next's `/_next`). A slug never has the name of one of those: every slug ends in a
- * hyphen and six characters (`isWorkspaceSlug`), which none of them does, so no reserved list is
- * needed. This pins it, reading the routes from the file system as Next does.
+ * Every slug ends in a hyphen and six characters (`isWorkspaceSlug`), which no top-level route
+ * does, so no reserved list is needed. Pinned by reading routes from disk as Next does.
  */
 
 const APP_DIR = import.meta.dirname;
@@ -29,20 +26,15 @@ const NOT_ROUTES = new Set([
   "template",
 ]);
 
-/** A route folder that adds no segment: a route group, `(app)`. */
 const isRouteGroup = (name: string) => /^\(.+\)$/u.test(name);
 
-/** Folders Next routes nothing to: private ones (`_components`). */
 const isPrivate = (name: string) => name.startsWith("_");
 
-/** The first segments of a folder's routes. */
 interface FirstSegments {
-  /** Dynamic ones (`[workspace]`). */
   dynamic: string[];
   static: string[];
 }
 
-/** The first segments the app's own files make, through route groups. */
 const firstSegmentsIn = (dir: string): FirstSegments => {
   const found: FirstSegments = { dynamic: [], static: [] };
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

@@ -34,10 +34,7 @@ type PeekDispatch = ActionDispatch<[action: PeekAction]>;
 const opensNatively = (event: MouseEvent) =>
   event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
 
-/**
- * A link to a record's page that, on a plain click inside the peek's provider, peeks at the record
- * instead: ⌘, Ctrl, Shift, Alt or middle click still does what a link does.
- */
+/** A plain click peeks; ⌘, Ctrl, Shift, Alt or middle click still does what a link does. */
 export const RecordPeekLink = ({
   "aria-label": ariaLabel,
   children,
@@ -48,7 +45,6 @@ export const RecordPeekLink = ({
   "aria-label"?: string;
   children: ReactNode;
   className?: string;
-  /** The record's object by slug. */
   object: string;
   recordId: string;
 }) => {
@@ -71,7 +67,7 @@ export const RecordPeekLink = ({
   );
 };
 
-/** A record's title as its object's reads have it (cached while it was peeked); null till then. */
+/** From the object's cached reads; null till then. */
 const usePeekedTitle = ({ object, recordId }: PeekedRecord) => {
   const workspace = useWorkspaceSlug();
   const described = useQuery(orpc.objects.get.queryOptions({ input: { object, workspace } }));
@@ -122,7 +118,6 @@ const PeekFailed = ({ error, resetErrorBoundary }: FallbackProps) => (
   </div>
 );
 
-/** The record on top of the stack: its title, then its `record.aside` sections as its page lays them out. */
 const PeekedRecordView = ({
   dispatch,
   entry,
@@ -269,11 +264,7 @@ const RecordPeekSheet = ({
   );
 };
 
-/**
- * The peek: a plain click on a link to a record (`RecordPeekLink`) opens the record in a sheet over
- * the page instead of leaving it, and links inside the sheet stack the records they open (back,
- * breadcrumb, Escape pops). Going to another page leaves the peek behind.
- */
+/** Links inside the sheet stack the records they open; going to another page leaves the peek. */
 export const RecordPeekProvider = ({ children }: { children: ReactNode }) => {
   const pathname = usePathname();
   const [stack, dispatch] = useReducer(peekStackReducer, []);

@@ -30,12 +30,11 @@ import { appRegistry } from "@/plugins/registry";
 
 import { useLayoutEditorContext } from "./layout-editor";
 
-/** A slot the page arranges (the side panel is the shell's `ShellAside`: it frames nothing). */
+/** The side panel is the shell's `ShellAside`: it frames nothing. */
 export type PageSlot = Exclude<SlotId, "shell.aside">;
 
 const isPageSlot = (slot: SlotId): slot is PageSlot => slot !== "shell.aside";
 
-/** How a slot reads in a "Move to …" item. */
 const SLOT_NAMES: Record<PageSlot, string> = {
   "home.main": "the home page",
   "record.aside": "sidebar",
@@ -47,7 +46,6 @@ const SLOT_NAMES: Record<PageSlot, string> = {
 const layerNames = (doc: LayoutDoc, id: string) =>
   doc.items[id] !== undefined || Object.values(doc.order).some((ids) => ids?.includes(id));
 
-/** The badges of a section in edit mode: why it doesn't show, and which layer set it. */
 const SectionBadges = ({ section }: { section: ResolvedSection }) => (
   <span className="flex flex-wrap items-center gap-1">
     {section.hiddenBy === null ? null : <Badge variant="secondary">Hidden</Badge>}
@@ -64,18 +62,13 @@ const SectionBadges = ({ section }: { section: ResolvedSection }) => (
 interface SectionFrameProps {
   /** The section's content, shown inert (none for a tab: its frame is a chip). */
   children?: ReactNode;
-  /** Its place in the slot's placed sections. */
   index: number;
   section: ResolvedSection;
-  /** The placed sections of its slot, in order. */
   siblings: readonly ResolvedSection[];
   slot: PageSlot;
 }
 
-/**
- * Whether a section has options to configure: a schema of them, or a form its plugin draws. A
- * workspace plugin's has none: what it shows changes with the plugin itself.
- */
+/** A workspace plugin's section has none: what it shows changes with the plugin itself. */
 export const isConfigurable = (contribution: LayoutContributionInfo | undefined) => {
   if (contribution === undefined || contribution.plugin.origin === "workspace") {
     return false;
@@ -86,12 +79,6 @@ export const isConfigurable = (contribution: LayoutContributionInfo | undefined)
   );
 };
 
-/**
- * A section in edit mode: a drag handle, its title and badges (Hidden · Plugin off · Doesn't
- * apply here · Set by Everyone/You), and a menu with every move the drag can make plus Hide or
- * Show, Configure… and Reset this section, and for owners and admins Save or Reset it for
- * everyone. Its content renders inert.
- */
 export const SectionFrame = ({ children, index, section, siblings, slot }: SectionFrameProps) => {
   const { dispatch, layout, moveFocus, reset, saveForEveryone } = useLayoutEditorContext();
   const mayShare = useMayCall(["layouts", "saveForEveryone"]);

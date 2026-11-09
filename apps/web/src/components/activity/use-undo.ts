@@ -7,10 +7,6 @@ import { toast } from "@repo/ui/components/sonner";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
-/**
- * The toast offering a write's undo: its message, with an Undo action handing every entry the
- * write logged to `undo`; null when it logged nothing, so there is nothing to offer.
- */
 export const undoToast = (
   message: string,
   activityIds: readonly string[],

@@ -15,20 +15,12 @@ import { noIndex } from "@/lib/page-metadata";
 import { HydrateClient, orpc, prefetchLayoutSettled, prefetchSettled } from "@/orpc/server";
 import { PluginHostProvider } from "@/plugins/plugin-host-provider";
 
-/** Per-viewer pages: never in a search index. */
 export const metadata: Metadata = { robots: noIndex };
 
 /**
- * The workspace's frame, for a member of the workspace the URL names (`requireMember`: anyone
- * else finds no such page). Signed out, it frames nothing: the page below sends the viewer to
- * sign in and back to that page (a layout can't know its path, so its own redirect would land
- * them on the workspace's home instead). The sidebar and the side panel hydrate from the server's
- * own snapshot of `workspace.get`, `objects.list` and the shell layout with its workspace plugins
- * (the sidebar's sections and the role-gated controls among them, the side panel's occupant): a
- * client fetch could answer before the page's boundary hydrates, and the page (which prefetches
- * the same queries in this request's cache) would then hydrate with data the server never
- * rendered. Signed in, plugin UI reaches the app through the host (`PluginHostProvider`), and a
- * link to a record peeks at it (`RecordPeekProvider`).
+ * Signed out, it frames nothing: a layout can't know its path, so the page below redirects to sign
+ * in and back. The sidebar and side panel hydrate from the server's snapshot: a client fetch could
+ * answer before the page's boundary hydrates, which would then show data the server never rendered.
  */
 const WorkspaceFrame = async ({ children, params }: LayoutProps<"/[workspace]">) => {
   const { workspace } = await params;

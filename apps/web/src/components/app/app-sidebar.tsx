@@ -27,7 +27,6 @@ import { useOpenCommandMenu } from "./command-menu";
 import { SidebarNavigate } from "./sidebar-navigate";
 import { useWorkspaceSlug } from "./workspace-provider";
 
-/** The workspace name before the layout's server snapshot streams in. */
 export const WorkspaceNameSkeleton = () => (
   <div className="flex h-12 items-center gap-2 px-3">
     <span className="size-6 shrink-0 rounded-md bg-primary" />
@@ -35,12 +34,7 @@ export const WorkspaceNameSkeleton = () => (
   </div>
 );
 
-/**
- * The workspace's name, opening the workspace switcher. The layout renders it inside
- * `HydrateClient` with `workspace.get` already fetched, so it hydrates from the server's snapshot
- * rather than fetching again — the page's own reads of that query then hydrate against the same
- * data.
- */
+/** Rendered inside `HydrateClient` with `workspace.get` fetched, so it never fetches again. */
 export const WorkspaceName = () => {
   const onNavigate = use(SidebarNavigate);
   const slug = useWorkspaceSlug();
@@ -53,7 +47,6 @@ export const WorkspaceName = () => {
   );
 };
 
-/** The sidebar's sections before the shell layout is read. */
 export const SidebarSectionsSkeleton = () => (
   <div className="flex flex-col gap-1.5 px-2 py-1">
     <Skeleton className="h-5 w-32" />
@@ -67,7 +60,6 @@ const SHELL: LayoutTarget = { surface: "shell" };
 /** The shell names no object: its sections' options take no fields. */
 const parseOptions = panelOptionsParser([]);
 
-/** The side panel's candidates this workspace can show, in their default order (the resolver's). */
 const asideCandidates = (layout: Layout) =>
   layout.contributions
     .filter(
@@ -77,9 +69,8 @@ const asideCandidates = (layout: Layout) =>
     .toSorted(byDefaultPlace);
 
 /**
- * Edit mode's "Show side panel": the side panel shows its first shown section, so off hides
- * every section placed in it, and on shows the first candidate by default order. Absent when the
- * workspace has nothing it could show there.
+ * The side panel shows its first shown section, so off hides every section in it, and on shows the
+ * first candidate by default order.
  */
 const SidePanelSwitch = () => {
   const { dispatch, editing, layout, wide } = useLayoutEditorContext();
@@ -114,13 +105,7 @@ const SidePanelSwitch = () => {
   );
 };
 
-/**
- * The shell layout's sidebar sections (`shell.sidebar`: home, the objects and settings by
- * default) and their edit mode: the toolbar, the side-panel switch and, at the bottom, "Customize
- * sidebar". Read from the layout's server snapshot (the shell layout, `objects.list` and
- * `workspace.get`), so the server renders the sections, and the role-gated controls among them,
- * as the hydrated sidebar does.
- */
+/** From the layout's server snapshot, so the server renders role-gated controls as hydrated. */
 const ShellSections = () => {
   const editor = useLayoutEditor(SHELL, parseOptions);
   return (
@@ -135,14 +120,13 @@ const ShellSections = () => {
   );
 };
 
-/** The sidebar's sections, with their skeleton while the shell layout loads. */
 export const SidebarSections = () => (
   <Suspense fallback={<SidebarSectionsSkeleton />}>
     <ShellSections />
   </Suspense>
 );
 
-/** Opens the command menu (⌘K); in the mobile sheet, it closes the sheet first. */
+/** In the mobile sheet, closes the sheet first. */
 const SearchButton = ({ onNavigate }: { onNavigate?: () => void }) => {
   const openCommandMenu = useOpenCommandMenu();
   return (
@@ -161,23 +145,18 @@ const SearchButton = ({ onNavigate }: { onNavigate?: () => void }) => {
   );
 };
 
-/** The sidebar's request-time parts, streamed in by the layout. */
 export interface SidebarSlots {
-  /** The sections (`SidebarSections` with the layout's snapshot). */
   sections: ReactNode;
-  /** The signed-in person's menu, rendered at the bottom. */
   user: ReactNode;
-  /** The workspace name (`WorkspaceName` with the layout's snapshot). */
   workspace: ReactNode;
 }
 
 interface AppSidebarProps {
-  /** Runs as one of its links navigates in this tab (closes the mobile sheet). */
+  /** Closes the mobile sheet as a link navigates. */
   onNavigate?: () => void;
   slots: SidebarSlots;
 }
 
-/** Workspace navigation: search, the shell layout's sections, and the user menu. */
 export const AppSidebar = ({ onNavigate, slots }: AppSidebarProps) => (
   <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
     <SidebarNavigate value={onNavigate}>{slots.workspace}</SidebarNavigate>

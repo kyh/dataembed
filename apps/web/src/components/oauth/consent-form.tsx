@@ -20,19 +20,13 @@ interface ConsentFormProps {
   /** Whether the app asked to stay connected (refresh tokens). */
   offlineAccess: boolean;
   redirectTo: string;
-  /** The workspace scopes the app asked for, lowest first. */
   requested: readonly Scope[];
-  /** The workspace the grant is for, and the person's role there. */
   workspace: { id: string; name: string; role: MemberRole };
 }
 
 /**
- * What the app may do in the workspace: one of the scopes it asked for, within the person's role
- * there (a member never sees admin). The highest it asked for below admin is picked to start;
- * admin is opt-in. Allow sends the picked scope with the ones it includes that the app asked for
- * (the provider grants only what was asked), with the page's signed query, which names the
- * workspace: the server refuses a scope above the person's role there, or a consent for a
- * workspace they aren't a member of.
+ * Admin is opt-in. Allow also sends the asked-for scopes the picked one includes: the provider
+ * grants only what was asked. The server refuses a scope above the person's role.
  */
 export const ConsentForm = ({
   app,

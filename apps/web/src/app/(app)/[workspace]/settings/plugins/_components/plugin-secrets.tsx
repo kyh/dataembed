@@ -13,7 +13,6 @@ import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 
 import { useSetPluginSecrets } from "./plugin-mutations";
 
-/** Where the value the plugin uses comes from: the workspace, the deployment, or nowhere. */
 const SecretBadge = ({ secret }: { secret: PluginSecretInfo }) => {
   if (secret.isSet) {
     return (
@@ -36,7 +35,6 @@ const SecretBadge = ({ secret }: { secret: PluginSecretInfo }) => {
 
 const secretValueInput = z.object({ value: z.string().trim().min(1, "Paste the key first") });
 
-/** Changes one secret: replace or remove it. Admins only. */
 const SecretForm = ({
   plugin,
   secret,
@@ -123,7 +121,6 @@ const SecretForm = ({
   );
 };
 
-/** One secret: whether it's set (and where from), and for admins the form to change it. */
 const SecretRow = ({
   plugin,
   readOnly,

@@ -26,10 +26,8 @@ const Form = async ({ searchParams, type }: AuthPageProps & { type: AuthFormType
 };
 
 /**
- * The login or register form. `?next=` (and `?error=`, a sign-in better-auth sent back) is read on
- * the server rather than with useSearchParams in the form, so the whole form, "Continue with
- * GitHub" included, arrives in one piece. It is URL data, so the form streams in behind Suspense
- * while the heading and links stay in the prerendered shell.
+ * `?next=` and `?error=` are read on the server, not with useSearchParams, so the whole form
+ * arrives in one piece, streamed behind Suspense while the heading stays in the prerendered shell.
  */
 export const AuthFormSlot = ({ searchParams, type }: AuthPageProps & { type: AuthFormType }) => (
   <Suspense fallback={<div className="min-h-64" />}>
@@ -39,7 +37,6 @@ export const AuthFormSlot = ({ searchParams, type }: AuthPageProps & { type: Aut
 
 interface SwitchFormLinkProps extends AuthPageProps {
   label: string;
-  /** The other auth page. */
   page: "/auth/login" | "/auth/register";
 }
 
@@ -52,11 +49,7 @@ const SwitchLink = async ({ label, page, searchParams }: SwitchFormLinkProps) =>
   );
 };
 
-/**
- * The link to the other auth page. It keeps `?next=`, so someone who opens an invite link signed
- * out and then registers (or signs in) still lands back on it; likewise an app's OAuth sign-in.
- * The plain link is the prerendered fallback.
- */
+/** Keeps `?next=`, so an invite link opened signed out still lands back on it. */
 export const SwitchFormLink = ({ label, page, searchParams }: SwitchFormLinkProps) => (
   <Suspense
     fallback={

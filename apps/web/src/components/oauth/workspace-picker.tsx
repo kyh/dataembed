@@ -14,7 +14,6 @@ import { ROLE_LABELS } from "@/components/team/team-labels";
 import { AppIdentity } from "./app-identity";
 import { denyConnection } from "./oauth-steps";
 
-/** One of the person's workspaces, with the authorization started again for it. */
 interface WorkspaceChoice extends WorkspaceMembership {
   /** The authorization request naming this workspace (`authorizeWithWorkspace`). */
   href: string;

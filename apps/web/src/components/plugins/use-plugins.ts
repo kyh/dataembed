@@ -10,11 +10,7 @@ import { isBundled } from "@repo/contract/plugin/plugin-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
-/**
- * The bundled plugins as the app needs them: what turns view types and actions on or off (a
- * workspace plugin only adds sections). A page doesn't depend on them: while the read fails,
- * everything plugin-driven just hides instead of failing the page.
- */
+/** While the read fails, everything plugin-driven hides instead of failing the page. */
 export const usePluginCatalog = () => {
   const workspace = useWorkspaceSlug();
   const list = useQuery({
@@ -24,7 +20,6 @@ export const usePluginCatalog = () => {
   return useMemo(() => ({ plugins: list.data?.plugins.filter(isBundled) ?? [] }), [list.data]);
 };
 
-/** Actions enabled plugins offer for an object (object, records and attribute targets). */
 export const useObjectActions = (objectId: string) => {
   const workspace = useWorkspaceSlug();
   const query = useQuery(
@@ -45,7 +40,6 @@ export const attributeActionsFor = (actions: PluginActionInfo[], attribute: Attr
     (action) => action.target === "attribute" && actionAppliesTo(action, [attribute.type]),
   );
 
-/** Runs a plugin action and toasts its message. */
 export const useRunAction = () =>
   useMutation(
     orpc.plugins.runAction.mutationOptions({

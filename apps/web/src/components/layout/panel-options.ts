@@ -1,8 +1,4 @@
-/**
- * How the web reads a section's options for the edit mode's preview: the bundled panel's own
- * schema, after dropping the attributes it names that the object no longer has, as the server
- * does (`crm/layouts.ts`). The server parses again on every save, so this only shapes the preview.
- */
+// Only shapes edit mode's preview: the server (`crm/layouts.ts`) parses again on every save.
 import type { AttributeRefField, RefAttribute } from "@repo/contract/crm/attribute-ref";
 import { attributeRefFields, sanitizeAttributeRefs } from "@repo/contract/crm/attribute-ref";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
@@ -11,7 +7,6 @@ import type { z } from "zod";
 
 import { appRegistry } from "@/plugins/registry";
 
-/** Each options schema's attribute-naming fields, read once. */
 const refFields = new WeakMap<z.ZodObject, ReadonlyMap<string, AttributeRefField>>();
 
 const refFieldsOf = (schema: z.ZodObject) => {
@@ -24,10 +19,7 @@ const refFieldsOf = (schema: z.ZodObject) => {
   return fields;
 };
 
-/**
- * The options parser of a page whose object has `attributes` (none for the shell and home). A
- * section this version of the app doesn't ship keeps its options as stored (deploy skew).
- */
+/** A section this build doesn't ship keeps its options as stored (deploy skew). */
 export const panelOptionsParser =
   (attributes: readonly RefAttribute[]): OptionsParser =>
   (id, options) => {

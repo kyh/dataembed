@@ -5,10 +5,8 @@ import type { ProseBlock, ProseListItem, ProsePage } from "./site-pages";
 import { parseInline, prosePages } from "./site-pages";
 
 /**
- * Agent-facing documents (`/llms.txt`, Markdown pages) link to the deployment that serves them,
- * so every builder takes that `origin` (`https://crm.example.com`, no trailing slash): a
- * self-hosted or preview deployment must not send agents, and their API keys, elsewhere.
- * In-page anchors (`#…`) stay relative: they point into the document they sit in.
+ * Agent-facing documents link to the deployment serving them: a preview must not send agents, and
+ * their API keys, elsewhere. `origin` has no trailing slash; in-page anchors stay relative.
  */
 export const absoluteUrl = (path: string, origin: string): string =>
   path.startsWith("http") || path.startsWith("mailto:") || path.startsWith("#")
@@ -45,7 +43,6 @@ export const renderList = (items: ProseListItem[], origin: string): string =>
 const tableRow = (cells: string[], origin: string): string =>
   `| ${cells.map((cell) => renderInline(cell, origin).replaceAll("|", "\\|")).join(" | ")} |`;
 
-/** A GFM pipe table: header row, delimiter row, then one row per entry. */
 const renderTable = (columns: string[], rows: string[][], origin: string): string =>
   [
     tableRow(columns, origin),
@@ -143,10 +140,7 @@ export const renderHomeMarkdown = (docs: DocPage[], origin: string): string =>
     ].join("\n"),
   );
 
-/**
- * Same links in both representations: the HTML `not-found` page renders this
- * list too, so a dead URL leads to the same recovery paths either way.
- */
+/** The HTML `not-found` page renders this list too, so both representations recover alike. */
 export const notFoundRecoveryLinks = [
   { href: "/", label: "Home", text: "what the CRM is and how to start" },
   { href: "/docs", label: "Docs", text: "data sources, objects, plugins, agents and the API" },

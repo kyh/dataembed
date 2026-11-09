@@ -17,17 +17,12 @@ interface ErrorStateProps {
   withHeader: boolean;
 }
 
-/** The way out to the home of the workspace with this slug. */
 export const backHome = (workspace: string) => ({
   href: workspacePath(workspace),
   label: "Back to home",
 });
 
-/**
- * A page that can't show what it was asked for: what happened, why, and a way out. Server-safe,
- * so a page renders it itself when its primary read finds nothing, and `RouteError` renders it
- * for errors a page throws.
- */
+/** Server-safe, so a page renders it itself when its primary read finds nothing. */
 export const ErrorState = ({ actions, back, message, title, withHeader }: ErrorStateProps) => (
   <>
     {withHeader ? <PageHeader title={title} /> : null}
@@ -44,7 +39,6 @@ export const ErrorState = ({ actions, back, message, title, withHeader }: ErrorS
   </>
 );
 
-/** An unknown or malformed id or slug in `workspace` (its slug): nothing to retry. */
 export const NotFoundState = ({
   message,
   withHeader,

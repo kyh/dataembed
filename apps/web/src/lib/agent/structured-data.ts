@@ -4,10 +4,7 @@ import { absoluteUrl } from "./markdown";
 import { siteSummary } from "./site-overview";
 import type { ProsePage } from "./site-pages";
 
-/**
- * A JSON-LD document: plain JSON. `undefined` is allowed because
- * `JSON.stringify` drops it, which is how an optional field is left out.
- */
+/** `undefined` because `JSON.stringify` drops it: that's how an optional field is left out. */
 type JsonLdValue =
   | string
   | number
@@ -29,9 +26,8 @@ const CONTACT_URL = absoluteUrl("/contact", siteConfig.url);
 const sameAs = [siteConfig.authorGithub, siteConfig.x];
 
 /**
- * No `address` or `telephone`: this is a one-person project with
- * no premises or phone line, and inventing either to satisfy a validator would
- * be worse than leaving them out.
+ * No `address` or `telephone`: a one-person project has neither, and inventing them to satisfy a
+ * validator would be worse than leaving them out.
  */
 export const ORGANIZATION = {
   "@id": ORGANIZATION_ID,
@@ -123,11 +119,9 @@ export const buildProsePageGraph = (page: ProsePage) => {
 interface DocPageInput {
   title: string;
   description?: string;
-  /** Route path, e.g. `/docs/api`. */
   url: string;
-  /** Path of the page's own social card. */
   image: string;
-  /** The `lastModified` date hand-set in the page's frontmatter. */
+  /** Hand-set in the page's frontmatter. */
   lastModified: Date;
 }
 
@@ -174,7 +168,6 @@ export const buildTechArticle = (page: DocPageInput) => {
   } satisfies JsonLdNode;
 };
 
-/** A docs page: a TechArticle with its breadcrumb trail. */
 export const buildDocPageGraph = (page: DocPageInput) =>
   ({
     "@context": "https://schema.org",

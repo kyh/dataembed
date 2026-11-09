@@ -52,7 +52,6 @@ const keyName = contractRule(createApiKeyInput.shape.name, "Enter a name.");
 
 /** The token, shown once, with the Claude Code command already filled in. */
 const CreatedKey = ({ origin, token }: { origin: string; token: string }) => (
-  // `min-w-0`: the dialog is a grid, and a long token must scroll rather than widen it.
   <div className="flex min-w-0 flex-col gap-4">
     <p className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
       <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden="true" />
@@ -109,7 +108,6 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
 
   return (
     <Dialog open={open} onOpenChange={close}>
-      {/* Capped to the viewport: the fields scroll, the title and buttons stay in view. */}
       <DialogContent className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)] sm:max-w-lg">
         {token ? (
           <div className="flex min-h-0 min-w-0 flex-col gap-6">

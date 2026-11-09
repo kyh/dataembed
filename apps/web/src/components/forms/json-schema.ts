@@ -1,9 +1,5 @@
-/**
- * The JSON Schema subset the schema-driven form renders: an object of string, number, integer,
- * boolean and enum properties, plus options that name attributes (`ATTRIBUTE_REF_KEY`, one or a
- * list). That is what plugin action inputs, plugin settings and contribution options use. Anything
- * else is reported as unsupported so the caller can say so instead of rendering a broken form.
- */
+// A JSON Schema subset; anything else is reported as unsupported so the caller can say so instead
+// of rendering a broken form.
 import { z } from "zod";
 
 import { attributeRefFieldsOfJsonSchema } from "@repo/contract/crm/attribute-ref";
@@ -32,16 +28,13 @@ const objectSchema = z.object({
   required: z.array(z.string()).default([]),
 });
 
-/** Text longer than this renders as a textarea. */
 const TEXTAREA_THRESHOLD = 200;
 
 interface FieldBase {
-  /** The property's `default`, the value the form starts with. */
   defaultValue: JsonValue | undefined;
   description: string | null;
   key: string;
   label: string;
-  /** The property's first example, shown while the field is empty. */
   placeholder: string | null;
   required: boolean;
 }
@@ -61,12 +54,11 @@ export type SchemaField =
     })
   | (FieldBase & { kind: "boolean" })
   | (FieldBase & { kind: "enum"; options: (string | number | boolean)[] })
-  /** Names attributes of the object (by id): one, or a list (`many`); `types` empty takes any. */
+  /** By attribute id; `types` empty takes any. */
   | (FieldBase & { kind: "attribute"; many: boolean; types: readonly string[] });
 
 interface ParsedSchema {
   fields: SchemaField[];
-  /** Property keys the form can't render (nested objects, arrays, …). */
   unsupported: string[];
 }
 
@@ -128,7 +120,7 @@ const toField = (base: FieldBase, property: PropertySchema): SchemaField | null 
   }
 };
 
-/** Reads a JSON Schema object into renderable fields; invalid schemas yield no fields. */
+/** An invalid schema yields no fields. */
 export const parseObjectSchema = (schema: JsonObject): ParsedSchema => {
   const parsed = objectSchema.safeParse(schema);
   if (!parsed.success) {
@@ -162,7 +154,6 @@ const startingValue = (field: SchemaField): JsonValue | undefined => {
   return field.kind === "attribute" && field.many ? [] : undefined;
 };
 
-/** Starting values: `values` where it has one (what is stored), else each field's default. */
 export const initialValuesOf = (fields: SchemaField[], values: JsonObject = {}): JsonObject =>
   Object.fromEntries(
     fields.flatMap((field): [string, JsonValue][] => {
@@ -174,7 +165,6 @@ export const initialValuesOf = (fields: SchemaField[], values: JsonObject = {}):
 const isBlank = (value: JsonValue | undefined) =>
   value === undefined || value === null || value === "";
 
-/** The first problem with one field's value, or null when it's acceptable. */
 export const fieldError = (field: SchemaField, value: JsonValue | undefined): string | null => {
   if (isBlank(value)) {
     return field.required && field.kind !== "boolean" ? `${field.label} is required.` : null;
@@ -209,13 +199,9 @@ export const fieldError = (field: SchemaField, value: JsonValue | undefined): st
   return null;
 };
 
-/**
- * What a cleared field submits: `omit` drops it (the server applies its default; action inputs),
- * `reset` sends null (stored settings, where null resets one to its default).
- */
+/** `omit`: the server applies its default (action inputs); `reset`: null resets stored settings. */
 export type BlankValues = "omit" | "reset";
 
-/** Values ready to submit, cleared fields as `blank` says. */
 export const submittableValues = (
   fields: SchemaField[],
   values: JsonObject,
@@ -231,7 +217,6 @@ export const submittableValues = (
     }),
   );
 
-/** The submitted values that differ from `stored` (a form over stored values saves only those). */
 export const changedValues = (submitted: JsonObject, stored: JsonObject): JsonObject =>
   Object.fromEntries(
     Object.entries(submitted).filter(

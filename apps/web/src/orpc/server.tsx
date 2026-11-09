@@ -16,15 +16,10 @@ import type { QueryExecuteOptions, QueryKey } from "@tanstack/react-query";
 import { HydrateQueries } from "./hydrate-queries";
 import { createQueryClient } from "./query-client";
 
-/**
- * Wraps `createORPCContext` and provides the required context when a React Server Component
- * calls a procedure: as the viewer, once per request.
- */
 const createContext = cache(async () =>
   createORPCContext({
     headers: new Headers(await headers()),
-    // Pages call getSession() to gate the route before they prefetch. Reuse that cached result —
-    // resolving it again here would be a second session lookup per render.
+    // The page's gate already resolved it (cached): no second session lookup per render.
     session: await getSession(),
   }),
 );
@@ -32,22 +27,18 @@ const createContext = cache(async () =>
 const getQueryClient = cache(() => createQueryClient("server"));
 
 /**
- * Calls procedures in-process, with no HTTP round trip — so SSR never asks the server to fetch
- * from itself. A page passes its URL's workspace (`[workspace]`) as each call's `workspace`, the
- * same input its client components read with, so the browser finds the prefetched queries.
+ * In-process, so SSR never fetches from itself. A page passes the same `workspace` input its client
+ * components read with, so the browser finds the prefetched queries.
  */
 export const orpc = createTanstackQueryUtils(
-  // Not `context: createContext`: oRPC passes each call a fresh client context, and React's
-  // `cache` keys an object argument by identity, so every call would miss and resolve the viewer
-  // and their membership again.
+  // Not `context: createContext`: each call gets a fresh context object, and `cache` keys objects
+  // by identity, so every call would miss and resolve the viewer again.
   createRouterClient(appRouter, { context: () => createContext() }),
 );
 
 /**
- * Hands the client components below this request's prefetched queries. `queries` limits it to
- * those, once settled: a boundary that awaited its own reads (the sidebar) would otherwise also
- * carry the page's reads, the pending ones among them, whose failures — a "Not found" the page
- * renders itself — would then reject inside the stream and be logged as render errors.
+ * `queries` limits it to those: a boundary that awaited its own reads would otherwise also carry
+ * the page's pending ones, whose "Not found" would reject in the stream as a render error.
  */
 export const HydrateClient = ({
   children,
@@ -69,10 +60,6 @@ export const HydrateClient = ({
   return <HydrateQueries state={state}>{children}</HydrateQueries>;
 };
 
-/**
- * Waits for a query to settle, whatever its outcome: a failed query isn't dehydrated, and the
- * browser asks again.
- */
 const settled = async (pending: Promise<unknown>): Promise<void> => {
   try {
     await pending;
@@ -81,36 +68,30 @@ const settled = async (pending: Promise<unknown>): Promise<void> => {
   }
 };
 
-/** Starts a query in this request's cache; `HydrateClient` hands it over pending or settled. */
+/** `HydrateClient` hands it over pending or settled. */
 export const prefetch = <TQueryFnData, TError, TData, TQueryKey extends QueryKey>(
   queryOptions: QueryExecuteOptions<TQueryFnData, TError, TData, TQueryFnData, TQueryKey>,
 ) => {
   void settled(getQueryClient().query(queryOptions));
 };
 
-/**
- * Waits for a query to settle in this request's cache, so `HydrateClient` hands over its data and
- * the server and the browser render the same thing. Never throws: a failed query isn't
- * dehydrated, and the browser asks again.
- */
+/** Settled, so server and browser render the same thing. Never throws. */
 export const prefetchSettled = <TQueryFnData, TError, TData, TQueryKey extends QueryKey>(
   queryOptions: QueryExecuteOptions<TQueryFnData, TError, TData, TQueryFnData, TQueryKey>,
 ) => settled(getQueryClient().query(queryOptions));
 
-/** Fetches a query into this request's cache and returns its data; throws what the call throws. */
 export const fetchQuery = <TQueryFnData, TError, TQueryKey extends QueryKey>(
   queryOptions: QueryExecuteOptions<TQueryFnData, TError, TQueryFnData, TQueryFnData, TQueryKey>,
 ): Promise<TQueryFnData> => getQueryClient().query(queryOptions);
 
-/** The answers that mean "there is no such thing here": an unknown id or slug, or a malformed one. */
+/** BAD_REQUEST too: a malformed id or slug is as missing as an unknown one. */
 const MISSING_CODES: ReadonlySet<string> = new Set(["BAD_REQUEST", "NOT_FOUND"]);
 
 export type Fetched<TData> = { data: TData; missing?: never } | { data?: never; missing: string };
 
 /**
- * Fetches a page's primary read. An unknown id or slug comes back as `{ missing: message }`, so the
- * page renders its not-found state on the server instead of handing the client view a query that
- * throws during SSR. Any other failure is rethrown, for the route's error boundary.
+ * A page's primary read: missing comes back as `{ missing }` so the page renders not-found on the
+ * server instead of handing the client a query that throws during SSR.
  */
 export const fetchOrMissing = async <TQueryFnData, TError, TQueryKey extends QueryKey>(
   queryOptions: QueryExecuteOptions<TQueryFnData, TError, TQueryFnData, TQueryFnData, TQueryKey>,
@@ -126,10 +107,8 @@ export const fetchOrMissing = async <TQueryFnData, TError, TQueryKey extends Que
 };
 
 /**
- * Settles a page's layout (`layouts.get`) and the plugin each of its workspace plugins' sections
- * reads as it renders (`plugins.get`, a suspending read), so the server draws those sections as
- * the browser hydrates them. Never throws, like `prefetchSettled`. Returns the queries' keys, for
- * a `HydrateClient` that hands over only some.
+ * Also settles each workspace plugin section's `plugins.get` (a suspending read), so the server
+ * draws those sections as the browser hydrates them. Never throws.
  */
 export const prefetchLayoutSettled = async (
   input: LayoutTarget & { workspace: string },

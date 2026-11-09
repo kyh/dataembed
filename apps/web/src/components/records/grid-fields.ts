@@ -12,14 +12,9 @@ import { appRegistry } from "@/plugins/registry";
 
 import type { RecordUpdate } from "./use-record-list";
 
-/** An attribute's icon in the grid's menus: its type's, or a box for a type this build lacks. */
 const iconOf = (attribute: Attribute) =>
   iconComponent(appRegistry.fieldType(attribute.type)?.declaration.icon);
 
-/**
- * The filter and sort menus' fields for an object's visible attributes: those the server filters
- * (`filterVariant`) and sorts (`sortable`) by.
- */
 export const gridFieldsOf = (attributes: readonly Attribute[]) => {
   const filterFields: FilterField[] = attributes.flatMap((attribute) =>
     attribute.filterVariant === null
@@ -43,7 +38,6 @@ export const gridFieldsOf = (attributes: readonly Attribute[]) => {
 export const useGridFields = (attributes: readonly Attribute[]) =>
   useMemo(() => gridFieldsOf(attributes), [attributes]);
 
-/** What a cell couldn't be read as: its field, and what the field takes. */
 export interface UnreadableCell {
   attribute: Attribute;
   expected: NonNullable<FieldGridBinding["codec"]>["expected"];

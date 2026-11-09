@@ -96,7 +96,6 @@ export const SettingsSection = ({
           {title}
         </h2>
         {description ? (
-          // A long unbroken name (a workspace's) wraps instead of overflowing the page.
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground [overflow-wrap:anywhere]">
             {description}
           </p>

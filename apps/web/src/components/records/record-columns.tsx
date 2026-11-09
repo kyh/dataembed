@@ -24,10 +24,9 @@ type RecordColumn = ColumnDef<DataGridFeatures, RecordRow>;
 const OPEN_COLUMN_ID = "open";
 const ADD_FIELD_COLUMN_ID = "add-field";
 
-/** Utility columns pinned before the attribute columns. */
 export const LEADING_COLUMN_IDS = [SELECT_COLUMN_ID, OPEN_COLUMN_ID];
 
-/** A column's width before anyone resizes it, for a type this build lacks. */
+/** For a type this build lacks. */
 const UNKNOWN_TYPE_WIDTH = 180;
 
 const openColumn = (object: CrmObject): RecordColumn => ({
@@ -53,7 +52,6 @@ const openColumn = (object: CrmObject): RecordColumn => ({
   size: 32,
 });
 
-/** The header's "+" after the last field: adds a column to the object's table. */
 const addFieldColumn = (onAddField: () => void): RecordColumn => ({
   cell: () => null,
   enableCellSelection: false,
@@ -80,11 +78,7 @@ const addFieldColumn = (onAddField: () => void): RecordColumn => ({
   size: 44,
 });
 
-/**
- * One attribute's column, by its type's grid binding: the grid's built-in cell (editable where
- * the viewer may write the field), the type's own cell (editable in place when the type says so),
- * else the value's text. Values pass through the type's codec (JSON as text).
- */
+/** Values pass through the type's codec (JSON as text). */
 const attributeColumn = (attribute: Attribute): RecordColumn => {
   const fieldType = appRegistry.fieldType(attribute.type);
   const grid = fieldType?.binding.grid;
@@ -131,14 +125,10 @@ const attributeColumn = (attribute: Attribute): RecordColumn => {
 interface RecordColumnsOptions {
   attributes: readonly Attribute[];
   object: CrmObject;
-  /** Opens the new-field sheet; null when the viewer may not add columns (`schema.change`). */
+  /** Null when the viewer may not add columns (`schema.change`). */
   onAddField: (() => void) | null;
 }
 
-/**
- * Grid columns for an object: select, open, one per attribute (a table's fields are its
- * columns), then "add field" for a viewer who may add a column to its table.
- */
 export const buildRecordColumns = ({
   attributes,
   object,

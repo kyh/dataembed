@@ -9,21 +9,15 @@ import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
-/** What the viewer changed of a view for themselves, and how to put it back or share it. */
 export interface ViewCustomization {
-  /** The parts that are the viewer's own, as layer paths (`View.mine`). */
   mine: readonly string[];
-  /** Puts parts (all of them when none are named) back to everyone's. */
+  /** All parts when none are named. */
   reset: (paths?: readonly string[]) => void;
-  /** Makes the viewer's parts everyone's; absent for whoever may not (owners and admins may). */
+  /** Absent for whoever may not. */
   saveForEveryone?: () => void;
 }
 
-/**
- * A view's Just-me parts (`View.mine`), with Reset (`views.update` reset) and Save for everyone
- * (`views.saveForEveryone` promote). Each saves the draft's pending changes first (`flush`), and
- * its toast offers the undo.
- */
+/** Each saves the draft's pending changes first (`flush`). */
 export const useViewCustomization = (
   view: Pick<View, "id" | "mine" | "objectId">,
   flush: () => Promise<void>,

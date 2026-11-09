@@ -15,10 +15,6 @@ export interface RouteErrorProps {
   retry: () => void;
 }
 
-/**
- * A page whose data failed to load. Answers that won't change (an unknown id, no access) say so
- * with nothing to retry; anything else offers a retry.
- */
 export const RouteError = ({
   error,
   retry,

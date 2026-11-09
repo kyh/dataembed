@@ -20,7 +20,6 @@ const STATUS_BADGE = {
 
 const REQUESTER_KIND = { agent: "Agent", api_key: "API key", oauth: "Connected app" };
 
-/** Who decided it and when, or when it stops waiting. */
 const Decision = ({ approval }: { approval: Approval }) => {
   if (approval.status === "pending") {
     return (
@@ -41,13 +40,11 @@ const Decision = ({ approval }: { approval: Approval }) => {
   );
 };
 
-/** What a schema change waiting for approval would run on the database now (`schema.preview`). */
 const SchemaChangePreview = ({ change }: { change: SchemaChange }) => {
   const preview = useSchemaPreview(change);
   return <SchemaPreviewPanel preview={preview} />;
 };
 
-/** The call's input as JSON, folded under its procedure. */
 const InputDetails = ({ input, procedure }: { input: JsonValue; procedure: string }) => (
   <details className="text-sm">
     <summary className="cursor-pointer text-muted-foreground">
@@ -59,10 +56,7 @@ const InputDetails = ({ input, procedure }: { input: JsonValue; procedure: strin
   </details>
 );
 
-/**
- * What the call does: a schema change the viewer may approve as the SQL it would run, then its
- * input. Once decided, only the input: a preview reads the database as it is now, not as it was.
- */
+/** Once decided, no SQL preview: it would read the database as it is now, not as it was. */
 const CallDetails = ({ approval }: { approval: Approval }) => {
   if (approval.input === null) {
     return null;
@@ -79,10 +73,6 @@ const CallDetails = ({ approval }: { approval: Approval }) => {
   );
 };
 
-/**
- * A change an agent asked for that can't be undone: what it does (its secrets masked; a schema
- * change's SQL), who asked, and where it stands. Approve and reject show only to the people who may.
- */
 export const ApprovalCard = ({
   approval,
   busy,
@@ -90,7 +80,6 @@ export const ApprovalCard = ({
   onReject,
 }: {
   approval: Approval;
-  /** A decision on it is on its way. */
   busy: boolean;
   onApprove: () => void;
   onReject: () => void;

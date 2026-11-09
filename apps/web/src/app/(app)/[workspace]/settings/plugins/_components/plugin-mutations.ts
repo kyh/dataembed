@@ -8,15 +8,7 @@ import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
-/*
- * Plugin state shows up in the catalog, each plugin's page and the actions grids offer: each
- * change invalidates all three (its access's `invalidates`).
- */
-
-/**
- * Turns a plugin on or off. Pending until the page shows the new state, so the switch never
- * flips back in between (`usePluginToggle`).
- */
+/** Pending until the page shows the new state, so the switch never flips back in between. */
 const useSetPluginEnabled = () =>
   useMutation(
     orpc.plugins.setEnabled.mutationOptions({
@@ -26,10 +18,7 @@ const useSetPluginEnabled = () =>
     }),
   );
 
-/**
- * Saves a plugin's settings. The form shows a failure next to its button, and compares its draft
- * with the stored settings: pending until its page has them.
- */
+/** Pending until the page has the stored settings, which the form compares its draft with. */
 export const useUpdatePluginSettings = () =>
   useMutation(
     orpc.plugins.updateSettings.mutationOptions({
@@ -42,7 +31,6 @@ export const useUpdatePluginSettings = () =>
 
 export const useSetPluginSecrets = () => useMutation(orpc.plugins.setSecrets.mutationOptions());
 
-/** Makes the viewer's own version of a workspace plugin everyone's; its toast offers Undo. */
 export const useSaveWorkspacePluginForEveryone = () => {
   const offerUndo = useUndo();
   return useMutation(
@@ -54,16 +42,14 @@ export const useSaveWorkspacePluginForEveryone = () => {
   );
 };
 
-/** A plugin's on/off state as the page shows it: the requested state while a change is on its way. */
 export interface PluginToggle {
   enabled: boolean;
   pending: boolean;
   setEnabled: (enabled: boolean) => void;
-  /** The plugin's state as shown: on (ready as far as the page knows) while turning on. */
+  /** The requested state while a change saves. */
   state: PluginState;
 }
 
-/** The state shown while a change to `enabled` saves. */
 const requestedState = (plugin: BundledPluginInfo, enabled: boolean): PluginState => {
   if (!enabled) {
     return "disabled";
@@ -71,7 +57,6 @@ const requestedState = (plugin: BundledPluginInfo, enabled: boolean): PluginStat
   return plugin.state === "disabled" ? "enabled" : plugin.state;
 };
 
-/** Turns `plugin` on or off; `enabled` already shows the requested state while the change saves. */
 export const usePluginToggle = (plugin: BundledPluginInfo): PluginToggle => {
   const workspace = useWorkspaceSlug();
   const mutation = useSetPluginEnabled();

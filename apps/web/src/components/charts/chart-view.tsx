@@ -76,7 +76,6 @@ interface Choice<T extends string> {
   value: T;
 }
 
-/** A toolbar picker: "Label: choice". */
 const Picker = <T extends string>({
   choices,
   label,
@@ -115,7 +114,6 @@ const Picker = <T extends string>({
 const fieldChoices = (attributes: readonly Attribute[]) =>
   attributes.map((attribute) => ({ label: attribute.label, value: attribute.id }));
 
-/** What a chart whose group-by field is gone shows above the table: a picker for another. */
 const MissingGroupBy = ({
   attributes,
   onPick,
@@ -224,11 +222,6 @@ const Chart = ({
   );
 };
 
-/**
- * The chart view: the records the view's filters and search match, counted or measured by the
- * source per value of a field (a date's per period), as a bar, line, area or pie chart. Without
- * its group-by field it shows the table, with a picker for another.
- */
 export const ChartView = (props: ChartViewProps) => {
   const { attributes, onOptionsChange, options, Original } = props;
   const groupBy =

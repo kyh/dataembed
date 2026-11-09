@@ -45,12 +45,10 @@ import { YoursPart } from "./view-toolbar";
 
 const MAX_PASTE_ROWS = 50;
 
-/** What the table reads of a view type's props (it takes no options), and its notice. */
 type TableViewProps = Omit<HostViewTypeProps, "onOptionsChange" | "options"> & {
   notice?: ReactNode;
 };
 
-/** A grid layout change, folded back into the view's columns. */
 const withLayout = <K extends keyof GridColumnLayout>(
   config: ViewSharedConfig,
   key: K,
@@ -66,12 +64,8 @@ const withLayout = <K extends keyof GridColumnLayout>(
 };
 
 /**
- * The table view: the object's records as an editable grid, with its header (count, "Add"), the
- * toolbar's row height (marked "Yours" while the viewer's own), columns and row count, and the
- * selection's action bar. Every layout and sort change goes to the view (`onConfigChange`). It is
- * the host's own view type and every other type's `Original`, which shows `notice` above it ("this
- * board shows as a table"). Its columns, column menus and record actions come from the page
- * (`useViewFrame().grid`).
+ * The host's own view type and every other type's `Original`, which shows `notice` above it ("this
+ * board shows as a table"). Columns, column menus and record actions come from the page.
  */
 export const TableView = ({
   attributes: allAttributes,

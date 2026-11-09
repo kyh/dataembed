@@ -10,16 +10,14 @@ import {
   workspacePath,
 } from "@repo/contract/workspace/workspace-paths";
 
-/** What picking a command does. */
 export type CommandRun =
   | { href: `/${string}`; kind: "navigate" }
   | { action: PluginActionInfo; kind: "runAction" };
 
-/** One command the menu lists. */
 export interface CommandMenuItem {
   /** Muted text after the label: a record's object, "Settings". */
   hint: string | null;
-  /** An icon name (an object's or an action's stored one; an unknown name shows a box). */
+  /** An unknown name shows a box. */
   icon: string;
   /** Unique within the menu: cmdk's value for the item. */
   id: string;
@@ -37,24 +35,19 @@ export type CommandObject = Pick<
   "icon" | "id" | "labelPlural" | "labelSingular" | "slug"
 >;
 
-/** One object's answer to the record search. */
 export interface ObjectRecords {
   object: CommandObject;
   records: readonly RecordSearchResult[];
 }
 
 export interface CommandSources {
-  /** The workspace-wide plugin actions (`plugins.listActions` without an object). */
   actions: readonly PluginActionInfo[];
-  /** Whether the viewer may query the data sources (the SQL console). */
   mayQuery: boolean;
-  /** Whether the viewer may run plugin actions. */
   mayRunActions: boolean;
-  /** The workspace's objects, in `objects.list` order. */
   objects: readonly CommandObject[];
   /** The text typed: it narrows every group but Records, which shows only while it isn't blank. */
   query: string;
-  /** The record search's answers, an object's at a time, for the typed text (or the text before it). */
+  /** For the typed text, or the text before it while the search catches up. */
   results: readonly ObjectRecords[];
   settings: readonly SettingsSectionLink[];
   slug: string;
@@ -69,12 +62,7 @@ const matches = (query: string, texts: readonly string[]) => {
     .every((word) => haystack.includes(word));
 };
 
-/**
- * The command menu's groups, in order: Records (only for a non-blank query), Go to (home, each
- * object, the SQL console when the viewer may query, each settings page) and Actions (only when
- * the viewer may run them). Every group but Records lists only what matches the query (the server
- * already searched the records); empty groups are left out.
- */
+/** Records aren't filtered here: the server already searched them. */
 export const buildCommandGroups = ({
   actions,
   mayQuery,

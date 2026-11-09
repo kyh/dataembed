@@ -1,11 +1,6 @@
 /**
- * RFC 9110 §12.5.1 Accept negotiation, narrowed to the two representations this
- * site produces. Implements the acceptmarkdown.com contract:
- * <https://acceptmarkdown.com/recipes/nextjs>
- *
- * Pure and framework-free on purpose: `src/proxy.ts` negotiates with it, and
- * proxy code cannot be exercised in a unit test. The Markdown routes reuse its
- * content type.
+ * RFC 9110 §12.5.1 negotiation (https://acceptmarkdown.com/recipes/nextjs). Framework-free on
+ * purpose: proxy code can't be exercised in a unit test.
  */
 
 const PRODUCED_MEDIA_TYPES = ["text/html", "text/markdown"] as const;
@@ -15,13 +10,11 @@ type ProducedMediaType = (typeof PRODUCED_MEDIA_TYPES)[number];
 export const MARKDOWN_CONTENT_TYPE = "text/markdown; charset=utf-8";
 
 interface AcceptEntry {
-  /** Lowercased media range, e.g. `text/markdown`, `text/*`, or the full wildcard. */
   range: string;
   /** Quality factor, clamped to [0, 1]. `0` is an explicit rejection. */
   quality: number;
   /** Full wildcard = 0, `type/*` = 1, `type/subtype` = 2. Higher wins regardless of q. */
   specificity: number;
-  /** Position in the client's header, used to break ties. */
   position: number;
 }
 
@@ -78,11 +71,7 @@ const rangeMatches = (range: string, candidate: string): boolean => {
   return range === candidate;
 };
 
-/**
- * The most specific range matching `candidate`; ties break on the client's own
- * ordering. Specificity outranks quality so a full wildcard after `text/html;q=0` still rejects
- * HTML instead of letting the wildcard resurrect it.
- */
+/** Specificity outranks quality, so a wildcard after `text/html;q=0` can't resurrect HTML. */
 const bestMatchFor = (entries: AcceptEntry[], candidate: string): AcceptEntry | null => {
   let best: AcceptEntry | null = null;
   for (const entry of entries) {
@@ -101,10 +90,8 @@ const bestMatchFor = (entries: AcceptEntry[], candidate: string): AcceptEntry | 
 };
 
 /**
- * Picks the representation to serve, or `null` when the client accepts nothing
- * this site produces — the one case that warrants a 406. A missing, empty or
- * unparseable header means "no constraint", not "nothing works", so it falls
- * back to HTML rather than erroring.
+ * `null` (a 406) only when the client accepts nothing we produce; a missing or unparseable header
+ * means "no constraint", so HTML.
  */
 export const negotiateMediaType = (header: string | null): ProducedMediaType | null => {
   if (!header?.trim()) {
@@ -138,11 +125,7 @@ export const negotiateMediaType = (header: string | null): ProducedMediaType | n
   return chosen;
 };
 
-/**
- * Adds `Accept` to an existing `Vary` without clobbering it. Next.js already
- * varies on its RSC headers, so a plain `set` would drop them and let a CDN
- * hand a flight payload to a document request.
- */
+/** A plain `set` would drop Next's RSC vary tokens and let a CDN serve a flight payload as HTML. */
 export const withVaryAccept = (existing: string | null): string => {
   if (!existing?.trim()) {
     return "Accept";

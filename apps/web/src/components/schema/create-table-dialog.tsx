@@ -35,7 +35,7 @@ import { orpc } from "@/orpc/client";
 import type { SchemaChange } from "./sql-preview";
 import { SchemaPreviewPanel, useSchemaPreview } from "./sql-preview";
 
-/** The column a new table starts with besides its key and `created_at`: the records' names. */
+/** Besides its key and `created_at`. */
 const NAME_COLUMN: NewColumn = { config: {}, label: "Name", name: "name", type: "text" };
 
 interface NewTableDraft {
@@ -49,14 +49,11 @@ interface NewTableDraft {
 const defaultSchemaOf = (source: DataSource | undefined) =>
   source?.schemas.includes("public") ? "public" : (source?.schemas[0] ?? "public");
 
-/** The columns besides `id` and `created_at`: a CSV file's, or Name. */
 const columnsOf = (csv: CsvFile | null): readonly NewColumn[] =>
   csv ? inferColumns(csv.table) : [NAME_COLUMN];
 
-/** A file's name as a table's ("open-deals.csv" → "Open deals"). */
 const labelOfFile = (name: string) => humanize(name.replace(/\.[^.]*$/u, ""));
 
-/** The change a draft makes, once its name and table are complete; else null. */
 const changeOf = (draft: NewTableDraft, columns: readonly NewColumn[]): SchemaChange | null =>
   draft.label.trim() === "" ||
   !sqlNameSchema.safeParse(draft.table).success ||
@@ -272,7 +269,6 @@ const CreateTableForm = ({
   );
 };
 
-/** The form once the data sources are read; until then a placeholder, or a word without any. */
 const CreateTableBody = ({ onDone }: { onDone: () => void }) => {
   const workspace = useWorkspaceSlug();
   const sources = useQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
@@ -295,12 +291,7 @@ interface CreateTableDialogProps {
   open: boolean;
 }
 
-/**
- * Creates a table in one of the workspace's data sources (`schema.change`), previewed before it
- * runs, then opens its records. Started from a CSV file, its columns are the file's (types
- * inferred from their values) and the file's rows are imported into it. A source that doesn't
- * allow schema changes says so in the preview.
- */
+/** A source that doesn't allow schema changes says so in the preview. */
 export const CreateTableDialog = ({ onOpenChange, open }: CreateTableDialogProps) => (
   <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent>

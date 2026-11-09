@@ -43,7 +43,6 @@ export interface RecordUpdate {
   values: Record<string, JsonValue>;
 }
 
-/** New records of the list's object, and where their rows show (`NewRowsAt`). */
 interface RecordCreate {
   at: NewRowsAt;
   records: { values: Record<string, JsonValue> }[];
@@ -57,7 +56,6 @@ const mapPages = (
 const mapRows = (data: ListData | undefined, mapRow: (row: RecordRow) => RecordRow) =>
   mapPages(data, (page) => ({ ...page, rows: page.rows.map(mapRow) }));
 
-/** The written records, as stored, in place of their rows. */
 const replaceRows = (data: ListData | undefined, written: RecordRow[]) =>
   mapPages(data, (page) => ({ ...page, rows: withWrittenRecords(page.rows, written) }));
 
@@ -72,13 +70,8 @@ const mergeLabels = (pages: RecordPage[]): ReferenceLabels => {
 };
 
 /**
- * One object's records for the grid: keyset pages loaded as the grid scrolls, with the view's
- * filter, sorts and search applied server-side, plus optimistic writes against the loaded pages.
- *
- * Its writes put their answers into the loaded rows, and invalidate every other read of records
- * (their `invalidates`). The list itself is only marked stale (`meta.updated`): the rows a person
- * just touched stay where they are (a re-sort would move them away mid-edit) until the next
- * natural refetch. An edit's toast offers its undo (`useUndo`).
+ * Writes put their answers into the loaded rows and only mark the list stale (`meta.updated`): a
+ * re-sort would move the rows a person just touched away mid-edit.
  */
 export const useRecordList = (params: RecordListParams) => {
   const workspace = useWorkspaceSlug();
@@ -110,8 +103,7 @@ export const useRecordList = (params: RecordListParams) => {
   const setList = (update: (data: ListData | undefined) => ListData | undefined) =>
     queryClient.setQueryData(queryKey, update);
 
-  // The context is what this save wrote to each loaded record, undone field by field when it
-  // fails: other edits made while it was in flight stay (`revertWrite`).
+  // Undone field by field on failure, so edits made while it was in flight stay (`revertWrite`).
   const save = useMutation(
     orpc.records.updateMany.mutationOptions<ReadonlyMap<string, OptimisticWrite>>({
       meta,
@@ -159,7 +151,6 @@ export const useRecordList = (params: RecordListParams) => {
     });
   const insertOnTop = useMutation(insertAt("top"));
   const insertAtEnd = useMutation(insertAt("end"));
-  /** Creates records, their rows shown `at` the top or the end of the loaded ones. */
   const create = ({ at, records }: RecordCreate) =>
     (at === "top" ? insertOnTop : insertAtEnd).mutateAsync({
       object: params.object,

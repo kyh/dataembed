@@ -49,12 +49,6 @@ export const HomeViewSkeleton = () => (
   </>
 );
 
-/**
- * The workspace home: its name and size, then the sections of its layout (`home.main`: objects,
- * getting-started steps and recent activity by default), which people customize for themselves
- * or for everyone. The page settles the summary and the layout on the server and prefetches what
- * the sections read; its Suspense fallback is the skeleton.
- */
 export const HomeView = () => {
   const slug = useWorkspaceSlug();
   const summary = useSuspenseQuery(orpc.workspace.get.queryOptions({ input: { workspace: slug } }));

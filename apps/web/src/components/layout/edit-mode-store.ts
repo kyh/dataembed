@@ -3,12 +3,8 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * Which layout editor is in edit mode: one at a time across the app, though the sidebar and the
- * page each have their own, so only one toolbar and one Escape handler are ever live. A
- * tiny external store, like the side panel's, so the sidebar's editor and the page's share it
- * without a provider around both. An editor claims edit mode when it starts, and again when its
- * page shows in edit mode; it releases it when it stops, hides or unmounts. While another holds
- * it, Customize is disabled and edit mode waits.
+ * One editor at a time across the app (the sidebar and the page each have one), so only one
+ * toolbar and one Escape handler are live. An external store, so both share it without a provider.
  */
 
 type Listener = () => void;
@@ -29,7 +25,7 @@ const subscribe = (listener: Listener) => {
   };
 };
 
-/** Takes edit mode for `editor` unless another editor holds it; whether `editor` now holds it. */
+/** Whether `editor` now holds edit mode. */
 export const claimEditMode = (editor: string) => {
   if (holder !== null && holder !== editor) {
     return false;
@@ -39,7 +35,6 @@ export const claimEditMode = (editor: string) => {
   return true;
 };
 
-/** Gives edit mode back, when `editor` holds it. */
 export const releaseEditMode = (editor: string) => {
   if (holder === editor) {
     holder = null;
@@ -52,6 +47,5 @@ const getSnapshot = () => holder;
 // Nothing edits on the server: edit mode starts with a click.
 const getServerSnapshot = () => null;
 
-/** The editor in edit mode, or null. */
 export const useEditModeHolder = () =>
   useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);

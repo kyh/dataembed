@@ -21,10 +21,7 @@ import { appRegistry } from "@/plugins/registry";
 
 import { ConnectSourceDialog } from "./connect-source-dialog";
 
-/**
- * Where a source's records are: its first object the sidebar lists, else its page in settings (a
- * database without tables, or one whose tables couldn't be read).
- */
+/** Its settings page when no object is listed (no tables, or unreadable ones). */
 const sourceHref = (workspace: string, objects: readonly CrmObject[], source: DataSource) => {
   const first = objects.find((object) => object.dataSourceId === source.id && isListed(object));
   return first
@@ -32,10 +29,7 @@ const sourceHref = (workspace: string, objects: readonly CrmObject[], source: Da
     : settingsHref(workspace, `data-sources/${encodeURIComponent(source.id)}`);
 };
 
-/**
- * Opens a source just connected where its records are (`sourceHref`). The objects are read
- * afresh: the write that made them may still be refreshing the cached list.
- */
+/** Objects read afresh: the write that made them may still be refreshing the cached list. */
 const useOpenConnectedSource = () => {
   const workspace = useWorkspaceSlug();
   const router = useRouter();
@@ -77,7 +71,6 @@ const ChoiceCard = ({
   </div>
 );
 
-/** Gives the workspace the sample, then opens it at its first object; off for who may not. */
 export const UseSampleButton = ({ size }: Pick<React.ComponentProps<typeof Button>, "size">) => {
   const workspace = useWorkspaceSlug();
   const mayUse = useMayCall(["dataSources", "createSample"]);
@@ -101,7 +94,6 @@ export const UseSampleButton = ({ size }: Pick<React.ComponentProps<typeof Butto
   );
 };
 
-/** Uses the sample, or opens it when the workspace has it; says why when it can't. */
 const SampleAction = ({ available, sample }: { available: boolean; sample: DataSource | null }) => {
   const workspace = useWorkspaceSlug();
   const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: { workspace } }));
@@ -121,12 +113,7 @@ const SampleAction = ({ available, sample }: { available: boolean; sample: DataS
   return <UseSampleButton />;
 };
 
-/**
- * The two ways a workspace gets data: connect its own Postgres (the connection form, in a
- * dialog), or use dataembed's sample, which stays when a database of its own is connected later.
- * Either way the new source opens at its first object. Only owners and admins connect; members
- * are told so. The page prefetches the data sources and objects, and settles the role.
- */
+/** The sample stays when a database of the workspace's own is connected later. */
 export const ConnectChoice = () => {
   const workspace = useWorkspaceSlug();
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));

@@ -49,7 +49,6 @@ import { ViewToolbar } from "./view-toolbar";
 /** The viewer's IANA zone, which date filters ("is today", "on 2026-10-25") are meant in. */
 const viewerTimeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-/** The page's header and toolbar, as the bound `Header` and `Toolbar` render them. */
 interface Chrome {
   header: Omit<ViewHeaderProps, "add" | "count">;
   toolbar: Omit<ViewToolbarProps, "children">;
@@ -65,22 +64,18 @@ const useChrome = (): Chrome => {
   return chrome;
 };
 
-/** The page header and view switcher, with what the view type adds (its count, "Add"). */
 const FrameHeader = ({ add, count }: ViewTypeHeaderProps) => (
   <ViewHeader {...useChrome().header} add={add} count={count} />
 );
 
-/** The toolbar row, with what the view type adds at its end. */
 const FrameToolbar = ({ children }: { children?: ReactNode }) => (
   <ViewToolbar {...useChrome().toolbar}>{children}</ViewToolbar>
 );
 
-/** The table, bound to the view type's own props, with a notice above it. */
 const OriginalTable = ({ notice }: { notice?: ReactNode }) => (
   <TableView {...useViewFrame().props} notice={notice} />
 );
 
-/** A view type's stored options parsed by its schema; null when they don't parse. */
 const optionsOf = (viewType: ClientViewType | null, stored: JsonObject | undefined) => {
   if (!viewType) {
     return null;
@@ -90,7 +85,6 @@ const optionsOf = (viewType: ClientViewType | null, stored: JsonObject | undefin
   return json?.success ? json.data : null;
 };
 
-/** "Board views are turned off, so this board shows as a table", and for admins a link to turn them on. */
 const PluginOffNotice = ({ viewType }: { viewType: ClientViewType }) => {
   const slug = useWorkspaceSlug();
   const mayTurnOn = useMayCall(["plugins", "setEnabled"]);
@@ -112,7 +106,6 @@ const PluginOffNotice = ({ viewType }: { viewType: ClientViewType }) => {
   );
 };
 
-/** What shows when a view type crashes: the table, saying so. */
 const CrashedViewType = ({ error }: { error: Error }) => {
   const { props } = useViewFrame();
   const title = appRegistry.viewType(props.view.type)?.declaration.title.toLowerCase() ?? "view";
@@ -126,7 +119,6 @@ const CrashedViewType = ({ error }: { error: Error }) => {
 
 const renderCrashed = ({ error }: { error: Error }) => <CrashedViewType error={error} />;
 
-/** The view's type, as this bundle and the workspace let it show: else the table, with why. */
 const ViewBody = ({
   props,
   viewType,
@@ -161,22 +153,17 @@ interface ObjectViewProps {
   objectsById: ReadonlyMap<string, CrmObject>;
   onRenamingViewChange: (viewId: string | null) => void;
   onSelectView: (viewId: string) => void;
-  /** The view whose tab is in rename mode (kept by the page across view switches). */
+  /** Kept by the page across view switches. */
   renamingViewId: string | null;
   schema: ObjectWithSchema;
   view: View;
-  /** The object's views the viewer sees, in order. */
   views: readonly View[];
 }
 
 /**
- * One object's records through one saved view: the frame every view type renders in. It holds
- * the view's draft (shared config and the type's options, saved as they change), the search, the
- * field settings sheet, the plugin runner and the page context, and renders the view's type with
- * the bound `Header` and `Toolbar` and the table as its `Original`. Which type renders is the
- * server's (`view.typeState`) and this bundle's to say, so the server render and hydration agree;
- * a type that is off, unknown or crashes shows the table, with a notice. Mount it per view and
- * type (`key`): the draft starts from that view.
+ * The frame every view type renders in. Which type renders is `view.typeState` and this bundle's
+ * to say, so server render and hydration agree; one off, unknown or crashed shows the table. Mount
+ * per view and type (`key`): the draft starts from that view.
  */
 export const ObjectView = ({
   objectsById,

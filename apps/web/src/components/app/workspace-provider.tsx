@@ -6,14 +6,8 @@ import { useRouter } from "next/navigation";
 
 import { onNotAMember } from "@/orpc/client";
 
-/** The workspace the pages below show, by slug: `WorkspaceProvider` provides it. */
 export const WorkspaceSlug = createContext<string | null>(null);
 
-/**
- * The slug of the workspace the page shows: its URL's first segment, which every link within
- * the workspace starts with (`objectHref(workspace, "deals")`) and every call in it names
- * (`workspace`). Only for a workspace's pages.
- */
 export const useWorkspaceSlug = () => {
   const slug = use(WorkspaceSlug);
   if (slug === null) {
@@ -22,11 +16,7 @@ export const useWorkspaceSlug = () => {
   return slug;
 };
 
-/**
- * Wraps a workspace's pages: which workspace they show. A call refused because the person is no
- * longer a member of its workspace (removed while the page was open) re-renders the page on the
- * server, which then finds no such workspace for them.
- */
+/** A not-a-member refusal re-renders on the server, which then finds no such workspace. */
 export const WorkspaceProvider = ({ children, slug }: { children: ReactNode; slug: string }) => {
   const router = useRouter();
   useEffect(

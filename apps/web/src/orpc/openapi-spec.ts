@@ -30,7 +30,6 @@ const API_KEY_DESCRIPTION = [
   "A key's scope is never above what its creator's role holds now: members reach `write`, owners and admins `admin`.",
 ].join("\n\n");
 
-/** What the operation at `path` (`/records/list`) declares, for its `x-dataembed-access`. */
 const accessOf = (path: string) => {
   const declared = accessAt(path.split("/").filter((segment) => segment !== ""));
   if (!declared) {
@@ -68,20 +67,14 @@ const generate = () =>
       },
       // Either credential, except where an operation requires the session cookie.
       security: [{ apiKey: [] }, { sessionCookie: [] }],
-      // Relative to wherever the document is served, so self-hosted and preview deployments
-      // point at themselves rather than at the hosted app.
+      // Relative, so preview deployments point at themselves rather than at the hosted app.
       servers: [{ url: OPENAPI_PREFIX }],
     },
     errorStatusMap: ERROR_STATUS_MAP,
-    // The generator builds 3.2 and downgrades; 3.1.2 is what this document has always declared.
+    // The generator builds 3.2 and downgrades to this.
     version: "3.1.2",
   });
 
-/**
- * The spec, each operation carrying its declared access (`x-dataembed-access`), the operations
- * only people may call requiring the cookie instead of either credential, and the public ones
- * requiring none.
- */
 export const generateOpenAPISpec = async () => {
   const spec = await generate();
   for (const [path, item] of Object.entries(spec.paths ?? {})) {

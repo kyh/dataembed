@@ -1,4 +1,3 @@
-/** What can take focus. */
 type Focusable = Pick<HTMLElement, "focus">;
 
 /**
@@ -10,11 +9,9 @@ export const createMoveFocus = () => {
   let following: string | null = null;
 
   return {
-    /** "Move to …" is moving the section to another slot. */
     follow: (sectionId: string) => {
       following = sectionId;
     },
-    /** A frame mounted, with its menu: the moved section's takes focus. */
     frameMounted: (sectionId: string, menu: Focusable | null) => {
       if (following === sectionId) {
         following = null;

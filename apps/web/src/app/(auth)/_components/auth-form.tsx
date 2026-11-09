@@ -17,23 +17,17 @@ import { DEFAULT_NEXT_PATH, safeNextPath } from "@/app/(auth)/_components/next-p
 import { authClient } from "@/auth/auth-client";
 import { WaitlistForm } from "@/components/waitlist/waitlist-form";
 
-/** The password policy, as the new-password fields state it. */
 const NEW_PASSWORD_HINT = `At least ${PASSWORD_MIN_LENGTH} characters.`;
 
-/** A password being chosen: as long as an account takes (`PASSWORD_MIN_LENGTH`). */
 const newPasswordSchema = z
   .string()
   .min(PASSWORD_MIN_LENGTH, `Password must be at least ${PASSWORD_MIN_LENGTH} characters`);
 
-/** The password of an account signing in. */
 const currentPasswordSchema = z.string().min(1, "Password is required");
 
 const emailSchema = z.email("Invalid email address");
 
-/**
- * What every auth input shares: required, and taken as typed (an email or a password isn't
- * prose). The label is for screen readers; the placeholder shows the field.
- */
+/** Taken as typed: an email or a password isn't prose. */
 const AUTH_INPUT_PROPS = {
   autoCapitalize: "none",
   autoCorrect: "off",
@@ -41,16 +35,9 @@ const AUTH_INPUT_PROPS = {
   required: true,
 };
 
-/**
- * A sign-in or sign-up that continued an app's OAuth authorization (the page carried its signed
- * query): it answers where to go next — the workspace picker, the consent page or back to the app.
- */
+/** A sign-in that continued an app's OAuth authorization answers where it goes next. */
 const continuedAuthorizationSchema = z.object({ redirect: z.literal(true), url: z.string() });
 
-/**
- * What the form says above itself: nothing, that sign-up is invite-only and the address (empty
- * when GitHub's was refused) isn't let in yet, or that a sign-in better-auth sent back failed.
- */
 type Notice =
   | { kind: "failed"; code: string }
   | { kind: "none" }
@@ -100,9 +87,7 @@ const NoticeView = ({ notice }: { notice: Notice }) => {
 type AuthFormProps = {
   type: "login" | "register";
   githubEnabled: boolean;
-  /** Resolved server-side by the page from `?next=` — see next-path.ts. */
   nextPath: string;
-  /** A sign-in better-auth sent back to the page (`?error=`), read by the page — auth-error.ts. */
   errorCode?: string | null;
 } & React.HTMLAttributes<HTMLDivElement>;
 
@@ -118,13 +103,9 @@ export const AuthForm = ({
   const [notice, setNotice] = useState<Notice>(() => noticeOf(errorCode));
   const passwordSchema = type === "register" ? newPasswordSchema : currentPasswordSchema;
 
-  // A page load, not a client navigation: the router may hold a redirect to this login page for
-  // `nextPath` (a session that expired mid-visit), and the router and query caches may hold
-  // another account's pages and data. A load starts all of them afresh as the new session.
-  // Replace, so Back doesn't return to the form. The page already narrowed `nextPath` with
-  // safeNextPath; it is resolved again against this origin so nothing off it is ever loaded.
-  // Signing in during an app's OAuth sign-in answers where the authorization goes next instead,
-  // and better-auth's client goes there itself.
+  // A page load, not a client navigation: the router may cache a redirect to this login page, and
+  // the caches may hold another account's data. Replace, so Back skips the form; resolved against
+  // this origin again so nothing off it loads. During OAuth, better-auth's client navigates itself.
   const handleAuthSuccess = ({ data }: { data: unknown }) => {
     if (continuedAuthorizationSchema.safeParse(data).success) {
       return;
@@ -343,7 +324,6 @@ export const RequestPasswordResetForm = () => {
 };
 
 interface UpdatePasswordFormProps {
-  /** Read server-side by the page from `?token=`. */
   token?: string;
 }
 

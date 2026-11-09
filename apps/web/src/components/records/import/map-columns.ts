@@ -1,18 +1,13 @@
-/**
- * Which field each column of an imported CSV fills, and the rows it makes: values keyed by
- * attribute id, as `records.import` takes them. Cells stay text the server parses by field type
- * (numbers, checkboxes and dates too); only lists and JSON are read here, as an export writes them.
- */
+// Cells stay text the server parses by field type; only lists and JSON are read here, as an export
+// writes them.
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 
 import type { CsvTable } from "./parse-csv";
 
-/** For each column of the file, the attribute it fills, or null when it isn't imported. */
 export type ColumnMapping = readonly (string | null)[];
 
-/** The fields a column can fill: those a new record may be given (its key's among them). */
 export const importTargets = (attributes: readonly Attribute[]) =>
   attributes.filter((attribute) => attribute.writable.create);
 
@@ -24,7 +19,7 @@ const comparable = (name: string) =>
     .toLowerCase()
     .replaceAll(/[^\p{L}\p{N}]+/gu, "");
 
-/** Each column to the field its header names (by label, slug or column), each field at most once. */
+/** By label, slug or column name; each field at most once. */
 export const autoMapColumns = (
   headers: readonly string[],
   targets: readonly Attribute[],
@@ -62,11 +57,7 @@ const parsedJson = (text: string): JsonValue | undefined => {
 const isJsonColumn = (attribute: Pick<Attribute, "sourceType">) =>
   attribute.sourceType === "json" || attribute.sourceType === "jsonb";
 
-/**
- * A cell as the value its field is written with, or undefined for a blank cell (left out, so an
- * update keeps the value and a new record gets its default). A list is a JSON array or
- * comma-separated; a JSON column's cell is JSON when it parses.
- */
+/** A blank cell is left out, so an update keeps the value and a new record gets its default. */
 export const cellValue = (
   attribute: Pick<Attribute, "isArray" | "sourceType">,
   cell: string,
@@ -90,7 +81,6 @@ export const cellValue = (
   return text;
 };
 
-/** The file's rows as `records.import` takes them: each mapped, non-blank cell by attribute id. */
 export const rowsOf = (
   table: CsvTable,
   mapping: ColumnMapping,

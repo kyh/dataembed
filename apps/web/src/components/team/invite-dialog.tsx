@@ -28,10 +28,7 @@ import { LocalDate } from "./local-date";
 import { INVITED_ROLES, ROLE_DESCRIPTIONS, ROLE_LABELS } from "./team-labels";
 import { useInviteMember } from "./use-team-mutations";
 
-/**
- * What replaces the form once the invitation exists: its link to copy. Focus moves to its title,
- * since the form's controls that held it are gone, so a screen reader announces the result.
- */
+/** Focus moves to the title, since the controls that held it are gone. */
 const InvitationReady = ({
   invitation,
   onDone,
@@ -51,7 +48,6 @@ const InvitationReady = ({
   }, []);
   return (
     <>
-      {/* `min-w-0` and wrapping anywhere: a long email or name mustn't widen the dialog. */}
       <DialogHeader className="min-w-0">
         <DialogTitle ref={titleRef} tabIndex={-1} className="outline-none">
           Invitation ready
@@ -61,7 +57,6 @@ const InvitationReady = ({
           link. Share this link if the email doesn&apos;t arrive.
         </DialogDescription>
       </DialogHeader>
-      {/* `min-w-0`: the dialog is a grid, and a long link must scroll rather than widen it. */}
       <div className="flex min-w-0 flex-col gap-2">
         <InvitationLinkBox
           link={invitationLink(origin, invitation.id)}
@@ -90,16 +85,13 @@ interface InviteDialogProps {
   finalFocus?: RefObject<HTMLElement | null>;
   onOpenChange: (open: boolean) => void;
   open: boolean;
-  /** The app's origin, for the invitation's link. */
   origin: string;
   workspaceName: string;
 }
 
 /**
- * Invite someone by email as a member or an admin, then show the invitation's link to copy. The
- * link is shown whether or not an email went out: this page can't know that delivery worked. A
- * refusal because the viewer may no longer invite (`isRefusal`) keeps its message and
- * leaves only Close: sending again would be refused again.
+ * The link shows whether or not an email went out: this page can't know delivery worked. A refusal
+ * of the viewer's standing (`isRefusal`) leaves only Close: sending again would be refused again.
  */
 export const InviteDialog = ({
   finalFocus,
@@ -147,7 +139,6 @@ export const InviteDialog = ({
             workspaceName={workspaceName}
           />
         ) : (
-          // `min-w-0` down the grid: a long workspace name wraps instead of widening the dialog.
           <form
             className="grid min-w-0 gap-6 *:min-w-0"
             onSubmit={(event) => {
@@ -196,7 +187,6 @@ export const InviteDialog = ({
             </FieldGroup>
             <DialogFooter>
               {refused ? (
-                // Send held focus, and is gone: Close takes it.
                 <Button autoFocus type="button" onClick={() => close(false)}>
                   Close
                 </Button>

@@ -8,18 +8,12 @@ import { isWorkspaceSlug } from "@repo/contract/workspace/workspace-paths";
 
 import { requireUser } from "./require-user";
 
-/**
- * The person's membership of the workspace with this slug (null: none), as every call in it
- * checks it (`membershipBySlug`). Once per request: the layout and the page both gate.
- */
+/** Once per request: the layout and the page both gate. */
 const membershipOf = cache(membershipBySlug);
 
 /**
- * The gate of a workspace's pages, which each page and the workspace's layout call (a layout
- * can't know the pathname, and isn't rendered again by a navigation within the workspace). A
- * first segment that isn't a slug is no page at all; signed out, the viewer signs in and comes
- * back to `next`; a workspace they aren't a member of — removed from it, or none has that slug —
- * is not found, the same either way.
+ * Each page calls it too: a layout can't know the pathname and isn't rendered again within the
+ * workspace. Not a member and no such slug are the same not-found.
  */
 export const requireMember = async (workspace: string, next: `/${string}`): Promise<void> => {
   if (!isWorkspaceSlug(workspace)) {

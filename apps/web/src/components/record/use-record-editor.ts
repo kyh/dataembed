@@ -19,10 +19,6 @@ import { orpc } from "@/orpc/client";
 
 const NO_LABELS: ReferenceLabels = {};
 
-/**
- * One record, read and edited where it shows (its page, the peek sheet): `save` writes a field
- * optimistically and offers its undo; `confirmDelete` asks, deletes, then calls `onDeleted`.
- */
 export const useRecordEditor = ({
   object,
   onDeleted,
@@ -50,10 +46,8 @@ export const useRecordEditor = ({
   const savesInFlight = () => queryClient.isMutating({ mutationKey: updateKey });
   const update = useMutation(
     orpc.records.update.mutationOptions<OptimisticWrite>({
-      // Undo only this save's fields, and only where they still show its value: another save
-      // may have written other fields (or this one) since, and restoring the whole snapshot
-      // taken when this save started would wipe those edits.
-      // A failed save reads the record again as stored (its `invalidates`).
+      // Only this save's fields, where they still show its value: restoring the whole snapshot
+      // would wipe edits other saves made since.
       onError: (_error, _variables, write) => {
         if (write) {
           queryClient.setQueryData(recordOptions.queryKey, (current) =>
@@ -95,9 +89,8 @@ export const useRecordEditor = ({
       },
     }),
   );
-  // The record's own reads go before the delete invalidates the rest (the lists and other
-  // records' related lists that may still show it): read again on the way out, they would 404.
-  // Its query is disabled from the next render.
+  // The record's own reads go before the delete invalidates the rest: read again on the way out,
+  // they would 404.
   const remove = useMutation(
     orpc.records.delete.mutationOptions({
       onSuccess: () => {

@@ -36,7 +36,6 @@ import { useSqlDraft } from "./use-sql-draft";
 const TITLE = "SQL console";
 const ICON = <SquareTerminalIcon />;
 
-/** Where a refused query went wrong, when the database said: its position in the text. */
 const locationOf = (error: Error, sql: string): ErrorLocation | null => {
   const data = error instanceof ORPCError ? sqlErrorData.safeParse(error.data) : null;
   return data?.success && data.data.position !== null
@@ -44,7 +43,6 @@ const locationOf = (error: Error, sql: string): ErrorLocation | null => {
     : null;
 };
 
-/** A refused query: the database's message, and the line it points at with a caret. */
 const SqlErrorNotice = ({ error, location }: { error: Error; location: ErrorLocation | null }) => (
   <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2">
     <p className="text-sm text-destructive">{error.message}</p>
@@ -64,7 +62,6 @@ const ResultSummary = ({ result }: { result: SqlResult }) => (
   </p>
 );
 
-/** No source to query: connect one first. */
 const NoSources = ({ workspace }: { workspace: string }) => (
   <div className="flex flex-col items-start gap-3 p-8 text-sm">
     <p className="text-muted-foreground">Connect a database to query it here.</p>
@@ -77,11 +74,7 @@ const NoSources = ({ workspace }: { workspace: string }) => (
   </div>
 );
 
-/**
- * Read-only SQL against one of the workspace's data sources (`sql.query`): one statement that
- * reads, run with ⌘↵, its rows below. A run is a mutation so nothing retries or refetches it;
- * a refused query shows where it went wrong instead of a toast.
- */
+/** A run is a mutation so nothing retries or refetches it. */
 export const SqlConsole = () => {
   const workspace = useWorkspaceSlug();
   const editorId = useId();
@@ -201,7 +194,6 @@ export const SqlConsole = () => {
   );
 };
 
-/** The console's frame while its data sources load. */
 export const SqlConsoleSkeleton = () => (
   <>
     <PageHeader icon={ICON} title={TITLE} />

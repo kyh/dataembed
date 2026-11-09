@@ -62,7 +62,6 @@ const subscribe = (onChange: () => void) => {
 
 const serverTheme = (): Theme => "system";
 
-/** The viewer's theme choice (persisted per browser) and the palette it resolves to. */
 export const useTheme = () => {
   const theme = useSyncExternalStore(subscribe, readStoredTheme, serverTheme);
   const resolved = useSyncExternalStore<"dark" | "light">(

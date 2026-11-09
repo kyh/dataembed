@@ -95,7 +95,6 @@ export const Header = () => {
                 ))}
               </nav>
               <div>
-                {/* Closed before it navigates: the route is kept for Back, menu state included. */}
                 <SessionCta variant="muted" {...APP_CTA} onNavigate={() => setMenuOpen(false)} />
               </div>
             </SheetContent>
