@@ -148,8 +148,8 @@ const LOOKUP = new Map<string, LucideIcon>(Object.entries(ICONS));
 
 /**
  * The component of a stored icon name (from the database, a plugin or an agent); an unknown name is
- * a box. One stable component per name, so the datagrid's column and filter APIs (which take a
- * component type: data-grid-types.ts:55,99) never remount.
+ * a box. One stable component per name, so the datagrid's column and filter `icon` props (a
+ * component type, `SvgIcon`) never remount.
  */
 export const iconComponent = (name: string | null | undefined): LucideIcon =>
   (name ? LOOKUP.get(name) : undefined) ?? BoxIcon;

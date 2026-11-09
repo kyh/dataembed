@@ -9,14 +9,8 @@ import { Spinner } from "@repo/ui/components/spinner";
 import { ShimmerText } from "@repo/ui/components/ai/shimmer-text";
 
 /**
- * A trace: one row per step an agent took (a tool call, a reasoning block, a plan step), with
- * its status. Rows are controlled — status comes from data, never from a timer — and a row with
- * detail expands to show it. Status reads as:
- * - `pending`: not started yet (dimmed, hollow circle);
- * - `running`: in progress (spinner, shimmering label);
- * - `done`: finished (the row's own icon);
- * - `error`: failed (red);
- * - `denied`: a person refused it (struck through).
+ * The status of one step an agent took (a tool call, a reasoning block, a plan step). It comes
+ * from data, never from a timer; `denied` is a step a person refused.
  */
 export type TraceStatus = "pending" | "running" | "done" | "error" | "denied";
 

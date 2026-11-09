@@ -165,7 +165,6 @@ type KanbanProps<T> = Omit<DndContextProps, "collisionDetection"> & {
   /** A drop that reorders a column's cards or the columns; without it, `onValueChange` gets it. */
   onMove?: (event: DragEndEvent & { activeIndex: number; overIndex: number }) => void;
   onValueChange?: (columns: Record<UniqueIdentifier, T[]>) => void;
-  /** How the columns are laid out. */
   orientation?: Orientation;
   /** How cards sort within a column. */
   strategy?: SortableContextProps["strategy"];
@@ -560,7 +559,6 @@ const KanbanColumn = (props: KanbanColumnProps) => {
 
 type KanbanItemProps = DraggableProps;
 
-/** One card. */
 const KanbanItem = (props: KanbanItemProps) => {
   const { element, handle } = useDraggableElement(props, {
     baseClassName:
