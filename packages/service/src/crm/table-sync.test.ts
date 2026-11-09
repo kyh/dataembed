@@ -383,6 +383,34 @@ ALTER TABLE ${S}.contacts ADD COLUMN region_id int REFERENCES ${S}.regions (id);
     }
   });
 
+  test("sync records a key a keyless table gained, and links references to it; a key stays", async () => {
+    await customer.unsafe(
+      `CREATE TABLE ${S}.plans (code text NOT NULL, name text); INSERT INTO ${S}.plans VALUES ('pro', 'Pro')`,
+    );
+    await syncDataSourceRef(fixture.workspace, dataSourceId);
+    const keyless = await getObject(fixture.workspace, "plans");
+    assert.equal(keyless.object.primaryKey, null);
+    await customer.unsafe(
+      `ALTER TABLE ${S}.plans ADD PRIMARY KEY (code);
+ALTER TABLE ${S}.accounts ADD COLUMN plan_code text REFERENCES ${S}.plans (code);
+ALTER TABLE ${S}.audit_log ADD COLUMN id serial PRIMARY KEY;`,
+    );
+    await syncDataSourceRef(fixture.workspace, dataSourceId);
+    const plans = await getObject(fixture.workspace, "plans");
+    assert.deepEqual(plans.object.primaryKey, ["code"]);
+    assert.deepEqual(
+      plans.attributes.filter((row) => row.isPrimaryKey).map((row) => row.columnName),
+      ["code"],
+    );
+    const { record } = await getRecord(fixture.workspace, { object: "plans", recordId: "pro" });
+    assert.equal(record.values[attributeOf(plans, "name").id], "Pro");
+    const planCode = attributeOf(await getObject(fixture.workspace, "accounts"), "plan_code");
+    assert.equal(planCode.type, "record_reference");
+    assert.equal(planCode.config.reference?.targetObjectId, plans.object.id);
+    const auditLog = await getObject(fixture.workspace, "audit_log");
+    assert.deepEqual(auditLog.object.primaryKey, ["at", "message"], "the designated key stays");
+  });
+
   test("disconnecting removes the metadata, never the data", async () => {
     await deleteDataSource(fixture.workspace, dataSourceId);
     const { objects } = await listObjects(fixture.workspace);

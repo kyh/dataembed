@@ -56,6 +56,7 @@ Dataembed reads the role's privileges, so an object offers only the edits the ro
 Dataembed re-reads a source's tables in the background: when it's listed more than 5 minutes after the last read, and at once when a query hits a table or column that's gone. **Sync** on the source's page does it now.
 
 - New tables become objects, new columns fields.
+- A key a keyless table gains is picked up, which makes it editable. A key already set never changes.
 - A table or column that's gone is flagged **Missing in source**, never deleted, so its views and history stay if it comes back.
 - **Hide** a table you don't need: owners and admins turn off **Show in the sidebar, home and search** in **Settings → Objects**. It only declutters: a hidden table stays readable and writable, by people and agents.
 

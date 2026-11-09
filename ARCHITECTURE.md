@@ -136,8 +136,9 @@ a `writer`, `sql` and `applySchema`:
 `crm/data-sources.ts` connects (test, seal the credentials, sync) and changes a connection, access
 mode included, only through the irreversible `dataSources.updateConnection`.
 `crm/table-sync.ts` makes every table of the source's schemas an object and each column an
-attribute (keys, enum and `CHECK … IN` options, single-column foreign keys as references), and
-flags a vanished one `missing`, never deleting it. The record service opens sources with
+attribute (keys, enum and `CHECK … IN` options, single-column foreign keys as references),
+records a key a keyless table gained (never changing one), and flags a vanished one `missing`,
+never deleting it. The record service opens sources with
 `openSource` (`crm/sources.ts`), which resyncs in the background (`syncInBackground`, one claim on
 `introspected_at`) after a statement hits a vanished table; listing objects resyncs sources over
 five minutes stale. Hiding an object only declutters the sidebar, home and command menu.

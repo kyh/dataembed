@@ -6,7 +6,7 @@ import { newOptionColor } from "@repo/contract/crm/attribute-schema";
 import { DEFAULT_CURRENCY } from "@repo/contract/crm/select-options";
 import type { DataSourceSync } from "@repo/contract/data-source/data-source-schema";
 import { humanize } from "@repo/contract/text";
-import { and, eq, isNull, lt, or } from "@repo/db";
+import { and, eq, inArray, isNull, lt, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject, dataSource } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
@@ -397,7 +397,29 @@ const matchesColumn = (row: AttributeRow, column: ImportColumn) =>
   row.isReadOnly === !column.isUpdatable &&
   row.sourceType === column.sourceType;
 
-/** A gone table's object is flagged `missing`, never deleted, and `ok` again once it's back. */
+/** Only while none is recorded: a key designated meanwhile (`setObjectKey`) stands. */
+const recordFoundKey = async (tx: DbTransaction, object: ObjectRow, primaryKey: string[]) => {
+  const [keyed] = await tx
+    .update(crmObject)
+    .set({ primaryKey })
+    .where(and(eq(crmObject.id, object.id), isNull(crmObject.primaryKey)))
+    .returning();
+  if (!keyed) {
+    return object;
+  }
+  await tx
+    .update(attribute)
+    .set({ isPrimaryKey: inArray(attribute.columnName, primaryKey) })
+    .where(
+      and(eq(attribute.organizationId, object.organizationId), eq(attribute.objectId, object.id)),
+    );
+  return keyed;
+};
+
+/**
+ * A gone table's object is flagged `missing`, never deleted, and `ok` again once it's back. A key
+ * the table gained is recorded on an object that has none; a recorded key never changes.
+ */
 const syncObject = async (
   tx: DbTransaction,
   object: ObjectRow,
@@ -438,7 +460,7 @@ const syncObject = async (
     if (object.drift !== "missing") {
       await tx.update(crmObject).set({ drift: "missing" }).where(eq(crmObject.id, object.id));
     }
-    return { added: 0, missing };
+    return { added: 0, missing, object };
   }
   const known = new Set(attributes.map((row) => row.columnName));
   const added = table.columns.filter((column) => !known.has(column.name));
@@ -461,7 +483,11 @@ const syncObject = async (
       relationKind: table.kind,
     })
     .where(eq(crmObject.id, object.id));
-  return { added: added.length, missing };
+  const keyed =
+    object.primaryKey === null && table.primaryKey !== null
+      ? await recordFoundKey(tx, object, table.primaryKey)
+      : object;
+  return { added: added.length, missing, object: keyed };
 };
 
 export const syncDataSource = async (source: DataSourceRow): Promise<DataSourceSync> => {
@@ -476,6 +502,7 @@ export const syncDataSource = async (source: DataSourceRow): Promise<DataSourceS
     );
     let added = 0;
     let missing = 0;
+    const synced: ObjectRow[] = [];
     for (const object of existing) {
       const result = await syncObject(
         tx,
@@ -485,6 +512,7 @@ export const syncDataSource = async (source: DataSourceRow): Promise<DataSourceS
       );
       added += result.added;
       missing += result.missing;
+      synced.push(result.object);
     }
     const known = new Set(
       existing.map((object) => tableKey(object.sourceSchema, object.sourceTable)),
@@ -498,7 +526,7 @@ export const syncDataSource = async (source: DataSourceRow): Promise<DataSourceS
       }
     }
     // Read again: the sync re-typed attributes and added new columns' and tables' ones.
-    await relinkReferences(tx, source.organizationId, [...existing, ...created], tables);
+    await relinkReferences(tx, source.organizationId, [...synced, ...created], tables);
     return { added, missing, tables: created.length };
   });
 };
