@@ -80,7 +80,6 @@ const MemberRow = ({
 }) => (
   <tr className="border-b last:border-0">
     <td className="py-3 pr-3 align-middle">
-      {/* Capped and wrapping: a long name would otherwise squeeze Email and push Role off-screen. */}
       <div className="max-w-[16rem] [overflow-wrap:anywhere]">
         <span className="font-medium">{member.name}</span>
         {member.isYou ? <span className="text-muted-foreground"> (you)</span> : null}
@@ -146,8 +145,8 @@ const MembersTable = ({
 };
 
 /**
- * The workspace's team. Everyone sees who is in it; owners and admins also change roles, remove
- * people, and invite (with the pending invitations); anyone but the last owner can leave.
+ * The invite dialog mounts whatever the viewer's role: an invitation refused because they're no
+ * longer an admin stays on screen with its reason until closed, then focus goes to the heading.
  */
 export const MembersView = ({ origin }: { origin: string }) => {
   const slug = useWorkspaceSlug();
@@ -182,11 +181,6 @@ export const MembersView = ({ origin }: { origin: string }) => {
         <AdminOnlyNote>Only owners and admins can invite people or change roles.</AdminOnlyNote>
       )}
       <LeaveWorkspace canLeave={team.canLeave} workspaceName={workspace.name} />
-      {/*
-        Mounted whatever the viewer's role: a refused invitation (they're no longer an admin)
-        stays on screen with its reason until they close it, and focus then goes to the heading,
-        since the Invite button is gone.
-      */}
       <InviteDialog
         finalFocus={headingRef}
         open={inviting}

@@ -11,10 +11,8 @@ import type { schemaChangeInput } from "@repo/contract/schema/schema-op-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
-/** A schema change as a form drafts it: `schema.preview`'s and `schema.change`'s input. */
 export type SchemaChange = z.input<typeof schemaChangeInput>;
 
-/** The statements a schema change runs, in order, each ending in `;`. */
 export const SqlPreview = ({
   className,
   statements,
@@ -32,11 +30,7 @@ export const SqlPreview = ({
   </pre>
 );
 
-/**
- * What applying `change` would run, once the draft stopped changing for a moment, and why it
- * would be refused (`refusal`: the source doesn't allow schema changes). `change` is null while
- * the draft isn't a change yet.
- */
+/** Debounced. `refusal`: the source doesn't allow schema changes. */
 export const useSchemaPreview = (change: SchemaChange | null) => {
   const workspace = useWorkspaceSlug();
   // Compared as text: a form builds a new object on every render.
@@ -51,10 +45,6 @@ export const useSchemaPreview = (change: SchemaChange | null) => {
   });
 };
 
-/**
- * A schema change's preview, as a form shows it under its fields: the statements, or why they
- * can't run (the draft's problem, or the source's refusal).
- */
 export const SchemaPreviewPanel = ({
   preview,
 }: {

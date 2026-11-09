@@ -1,11 +1,6 @@
 import { ORPCError } from "@orpc/client";
 
-/**
- * How a page's failed read is shown:
- * - `missing`: an unknown or malformed id or slug — "Not found", nothing to retry.
- * - `forbidden`: the person may not see this — "Not allowed", nothing to retry.
- * - `unexpected`: anything else — a retry usually fixes it.
- */
+/** Only `unexpected` offers a retry. */
 type RouteErrorKind = "forbidden" | "missing" | "unexpected";
 
 const KINDS: ReadonlyMap<string, RouteErrorKind> = new Map([
@@ -20,10 +15,7 @@ export const routeErrorKind = (error: Error): RouteErrorKind =>
 /** What a malformed id or slug shows: the input validation details mean nothing to a person. */
 export const MALFORMED_LINK_MESSAGE = "This page doesn't exist. Check the link and try again.";
 
-/**
- * The message of a "Not found" page: the service's own for an unknown id or slug (it is already
- * plain), the fixed copy for a malformed one (BAD_REQUEST).
- */
+/** The service's own message for an unknown id is already plain; a malformed one's isn't. */
 export const missingMessage = (error: Error): string =>
   error instanceof ORPCError && error.code === "BAD_REQUEST"
     ? MALFORMED_LINK_MESSAGE

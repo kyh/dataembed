@@ -9,16 +9,11 @@ import { sanitizeViewConfig, viewSharedConfigSchema } from "@repo/contract/crm/v
 import { canonicalJson } from "@repo/contract/layer/layers";
 import { getActiveFilterGroup } from "@repo/datagrid/lib/filter-utils";
 
-/** What a view type's options read of its declaration (the app registry's spec of the type). */
 export type ViewTypeOf = SanitizeViewContext<Attribute>["viewTypeOf"];
 
 /**
- * A draft as the object's attributes now stand, as the server reads a view: what names a field
- * since deleted, filters its current type doesn't take and the values of options since removed
- * are gone (`sanitizeViewConfig`, with the filter variant and sortability the server gives each
- * attribute, as the grid's menus offer them; a field it can't filter by keeps no filter, one it
- * can't sort by no sort), and each view type's
- * options lose their references to fields gone or retyped (`viewTypeOf`).
+ * As the server reads a view: references to fields deleted or retyped, filters or sorts a field no
+ * longer takes, and removed options' values drop out.
  */
 export const sanitizeDraft = (
   draft: ViewConfig,
@@ -37,7 +32,6 @@ export const savableConfig = (config: ViewConfig): ViewConfig => ({
   filter: getActiveFilterGroup(config.filter),
 });
 
-/** The parts every view type shares (what `views.update`'s `config` takes). */
 export const sharedConfigOf = ({
   columns,
   filter,
@@ -45,22 +39,16 @@ export const sharedConfigOf = ({
   sorts,
 }: ViewSharedConfig): ViewSharedConfig => ({ columns, filter, rowHeight, sorts });
 
-/** JSON with every object's keys sorted, absent as null. */
 const canonical = (value: JsonValue | undefined) => canonicalJson(value ?? null);
 
 type SharedPart = keyof ViewSharedConfig;
 
-/**
- * A shared part as the server stores it, as JSON: parsing with the schema drops what isn't saved
- * and fixes the key order. A part that doesn't parse can't be compared; it counts as changed, for
- * the server to judge.
- */
+/** A part that doesn't parse can't be compared: it counts as changed, for the server to judge. */
 const storedPart = (config: ViewConfig, part: SharedPart) => {
   const parsed = viewSharedConfigSchema.shape[part].safeParse(savableConfig(config)[part]);
   return parsed.success ? JSON.stringify(parsed.data) : null;
 };
 
-/** The savable shared parts of `next` that the view stores differently in `saved`, by name. */
 export const sharedConfigChanges = (
   saved: ViewConfig,
   next: ViewConfig,
@@ -78,11 +66,9 @@ export const sharedConfigChanges = (
   };
 };
 
-/** Whether `next` holds other options for `type` than `saved` does (key order aside). */
 export const changesOptions = (saved: ViewConfig, next: ViewConfig, type: string) =>
   canonical(saved.options[type] ?? {}) !== canonical(next.options[type] ?? {});
 
-/** The options of `type` that `next` holds differently from `saved`, by name. */
 export const optionChanges = (saved: ViewConfig, next: ViewConfig, type: string): JsonObject => {
   const stored = saved.options[type] ?? {};
   return Object.fromEntries(

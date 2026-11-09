@@ -10,7 +10,6 @@ import { AppSidebar, SidebarSectionsSkeleton, WorkspaceNameSkeleton } from "./ap
 import type { SidebarSlots } from "./app-sidebar";
 import { CommandMenu, CommandMenuProvider, useOpenCommandMenu } from "./command-menu";
 
-/** The frame while a workspace's own streams in: its sidebar's place, the page's empty. */
 export const AppShellSkeleton = () => (
   <div className="flex h-dvh overflow-hidden bg-background">
     <aside className="hidden w-60 shrink-0 border-r border-sidebar-border bg-sidebar md:block">
@@ -21,7 +20,6 @@ export const AppShellSkeleton = () => (
   </div>
 );
 
-/** The small screens' header button that opens the command menu. */
 const SearchButton = () => {
   const openCommandMenu = useOpenCommandMenu();
   return (
@@ -38,24 +36,11 @@ const SearchButton = () => {
 };
 
 interface AppShellProps {
-  /**
-   * The side panel docked on the right (`ShellAside`: the shell layout's `shell.aside` occupant,
-   * with the layout's snapshot), streamed in by the layout.
-   */
   aside: ReactNode;
   children: ReactNode;
-  /**
-   * The sidebar's workspace name, its sections (the shell layout) and the user menu, streamed in
-   * by the layout.
-   */
   sidebar: SidebarSlots;
 }
 
-/**
- * The app frame: the sidebar on the left (a sheet on small screens), the page in the middle, and
- * the side panel docked on the right (the copilot, unless it is off or hidden); the command menu
- * (⌘K) opens over it.
- */
 export const AppShell = ({ aside, children, sidebar }: AppShellProps) => {
   const [menuOpen, setMenuOpen] = useState(false);
 

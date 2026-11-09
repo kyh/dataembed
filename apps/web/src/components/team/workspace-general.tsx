@@ -22,8 +22,7 @@ import { useRenameWorkspace } from "./use-workspace-mutations";
 import { typedWorkspaceName } from "./workspace-name";
 
 /**
- * Renames the workspace. The field holds the saved name until the person edits it (and again
- * once their edit is saved: the form resets to it), so a rename from elsewhere shows up without
+ * The field holds the saved name until edited, so a rename from elsewhere shows without
  * remounting the form, which would drop focus.
  */
 const RenameForm = ({
@@ -142,10 +141,6 @@ const DangerZone = ({
   );
 };
 
-/**
- * The workspace's general settings: its name (owners and admins rename it; members read it) and,
- * for owners only, deleting it.
- */
 export const WorkspaceGeneral = () => {
   const slug = useWorkspaceSlug();
   const { workspace } = useSuspenseQuery(

@@ -13,7 +13,6 @@ import { orpc } from "@/orpc/client";
 /** A batch's rows as JSON stay under this, well within what a request may carry. */
 export const MAX_BATCH_BYTES = 1_000_000;
 
-/** A run of the file's rows in one call: where it starts in the file, and its rows. */
 export interface ImportBatch {
   offset: number;
   rows: readonly JsonObject[];
@@ -21,7 +20,6 @@ export interface ImportBatch {
 
 const encoder = new TextEncoder();
 
-/** The rows in batches of at most `MAX_IMPORT_ROWS` rows and `maxBytes` of JSON, in order. */
 export const batchesOf = (
   rows: readonly JsonObject[],
   maxBytes: number = MAX_BATCH_BYTES,
@@ -60,7 +58,6 @@ export interface ImportTotals {
   updated: number;
 }
 
-/** A row that fails, by its index among the file's rows. */
 export interface ImportRowFailure {
   attributeId: string | null;
   index: number;
@@ -74,22 +71,12 @@ export type ImportRun =
   | { done: number; dryRun: boolean; phase: "running"; total: number }
   /** A dry run's answer; `listedAll` when every failing row is in `failures`. */
   | { failures: ImportRowFailure[]; listedAll: boolean; phase: "checked"; totals: ImportTotals }
-  /**
-   * Written, all of it or (`stopped`) the batches before Cancel; `activityIds` are the entries of
-   * the records it updated, what `activity.undo` takes.
-   */
+  /** `stopped`: only the batches before Cancel. `activityIds` are what `activity.undo` takes. */
   | { activityIds: string[]; phase: "imported"; stopped: boolean; totals: ImportTotals }
-  /**
-   * A batch was refused: those before it are written (`totals`), it and those after it aren't.
-   * `index` is the file's row it refused, when it named one.
-   */
+  /** The batches before the refused one are written (`totals`). */
   | { index: number | null; message: string; phase: "failed"; totals: ImportTotals };
 
-/**
- * Runs an import batch by batch (`batchesOf`), one `records.import` call at a time: `check` as a
- * dry run of every batch, `run` for real. Each batch is all or none; Cancel stops before the next
- * one. A batch refused mid-run leaves the ones before it written: check first.
- */
+/** Each batch is all or none: one refused mid-run leaves those before it written. Check first. */
 export const useImportBatches = () => {
   const workspace = useWorkspaceSlug();
   const write = useMutation(orpc.records.import.mutationOptions({ meta: { errorToast: false } }));

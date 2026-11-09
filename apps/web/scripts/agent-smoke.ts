@@ -1,17 +1,10 @@
 /**
- * The agent smoke run: one copilot thread against the real Claude Managed Agents, end to end. The
- * agent reads the workspace over our MCP server, asks for a change that can't be undone, which
- * waits as an approval, and the owner approves it. It spends real tokens and needs the agent set
- * up (AGENTS.md "The agent"), so only the agent's owner runs it, by hand, and CI never does.
- *
- * The platform calls our MCP server from Anthropic's side, so the dev server needs a public
- * address: a tunnel to it in `AGENT_MCP_ORIGIN`. Start it, then run this:
+ * One real copilot thread, through an approval. Spends real tokens and needs the agent set up
+ * (AGENTS.md "The agent"), so only its owner runs it, by hand; never CI. The platform calls our
+ * MCP server from Anthropic's side: `AGENT_MCP_ORIGIN` must be a public tunnel to the dev server.
  *
  *   pnpm -F web dev
  *   pnpm agent:smoke
- *
- * `AGENT_SMOKE_ORIGIN` names the dev server (default http://localhost:3000). The run signs up one
- * person and ends by deleting the workspace it built, which ends its thread with it.
  */
 import assert from "node:assert/strict";
 
@@ -30,7 +23,6 @@ import { workspaceOf } from "./mcp-e2e/shapes";
 const origin = process.env.AGENT_SMOKE_ORIGIN ?? "http://localhost:3000";
 const run = Date.now().toString(36);
 
-/** How long the agent gets to finish a turn. */
 const TURN_MS = 300_000;
 
 const membershipsOf = z.object({
@@ -112,10 +104,7 @@ const endsTurn = (turn: readonly ThreadEvent[], event: ThreadEvent) =>
   event.status !== "running" &&
   ofKind(turn, "status").some((status) => status.status === "running");
 
-/**
- * The thread's events from its cursor until the agent's turn ends; when the relay closes first
- * (it does every few minutes), again from where it stopped.
- */
+/** The relay closes every few minutes: resumes from the cursor until the turn ends. */
 const listen = async (
   thread: FollowedThread,
   turn: ThreadEvent[],
@@ -148,7 +137,6 @@ const listen = async (
   return listen(thread, turn, signal);
 };
 
-/** The events of the agent's turn after a message, each reported as it comes. */
 const followTurn = (thread: FollowedThread) => listen(thread, [], AbortSignal.timeout(TURN_MS));
 
 const workspaceName = async (person: Person, workspace: string) => {

@@ -1,8 +1,3 @@
-/*
- * The host's side of a frame panel's bridge (`@repo/contract/plugin/frame-bridge`): it answers
- * what the frame posts on its port, running only the calls `frameCallAllowed` admits, as the
- * viewer, through the app's own client and query cache. React-free.
- */
 import { ORPCError } from "@orpc/client";
 import { matchQuery, MutationObserver } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
@@ -29,12 +24,8 @@ const MAX_CALLS_IN_FLIGHT = 8;
 const MAX_ERROR_MESSAGE = 2000;
 
 export interface FrameBridgeOptions {
-  /** The procedures the panel declares it calls (its body's `calls`). */
   calls: readonly string[];
-  /**
-   * Asks the viewer before a write that may overwrite what's stored: true once they agree, false
-   * once they don't or the question goes away (`signal` aborts when the bridge closes).
-   */
+  /** False too when the question goes away (`signal` aborts when the bridge closes). */
   confirm: (call: string, input: JsonObject, signal: AbortSignal) => Promise<boolean>;
   navigate: (to: FrameNavigateTarget) => void;
   openRecord: (object: string, recordId: string) => void;
@@ -42,17 +33,15 @@ export interface FrameBridgeOptions {
   resize: (height: number) => void;
   toast: (message: string, tone: FrameToastTone) => void;
   /**
-   * Whether the viewer is using the panel this moment: they just clicked or typed in it. Only then
-   * may the frame write or take them elsewhere, so a frame that acts on its own as it opens, as
-   * each viewer, does nothing.
+   * Only then may the frame write or navigate, so a frame acting on its own as it opens, as each
+   * viewer, does nothing.
    */
   viewerActing: () => boolean;
-  /** The workspace every call acts in: the viewer's, whatever the frame's input names. */
+  /** Every call's, whatever the frame's input names. */
   workspace: string;
 }
 
 export interface FrameBridge {
-  /** Closes the port: the frame's pending calls never answer. */
   close: () => void;
   post: (message: HostMessage) => void;
 }
@@ -77,7 +66,6 @@ const CONSENT_REFUSALS = {
   no: { code: "FORBIDDEN", message: "The viewer declined" },
 } as const satisfies Record<Exclude<Consent, "yes">, { code: string; message: string }>;
 
-/** What the frame's call answers: the procedure's output, or why it was refused. */
 const answerOf = async (
   { id, input, path: name }: CallMessage,
   { calls, queryClient, viewerActing, workspace }: FrameBridgeOptions,
@@ -102,8 +90,7 @@ const answerOf = async (
   const variables: JsonObject = { ...fields.data, workspace };
   const utils = procedureUtilsAt(verdict.path);
   try {
-    // Through the query client, so a read shares the app's cache and a write applies its
-    // invalidations (and toasts its refusal) as the app's own mutations do.
+    // Through the query client: reads share the app's cache, writes apply their invalidations.
     const data =
       verdict.kind === "read"
         ? await queryClient.fetchQuery(utils.queryOptions({ input: variables }))
@@ -116,10 +103,7 @@ const answerOf = async (
   }
 };
 
-/**
- * The reads among `calls` the frame may make, in its workspace: their invalidation is its cue to
- * call again.
- */
+/** Their invalidation is the frame's cue to call again. */
 const readKeysOf = (calls: readonly string[], workspace: string) =>
   calls.flatMap((name) => {
     const verdict = frameCallAllowed(name, calls, accessAt);
@@ -128,10 +112,7 @@ const readKeysOf = (calls: readonly string[], workspace: string) =>
       : [];
   });
 
-/**
- * Answers what the frame posts on `port`, its end of the channel the host made for it, until
- * closed. A message that doesn't parse is dropped: the frame's own bootstrap never sends one.
- */
+/** A message that doesn't parse is dropped: the frame's own bootstrap never sends one. */
 export const openFrameBridge = (port: MessagePort, options: FrameBridgeOptions): FrameBridge => {
   const closed = new AbortController();
   let inFlight = 0;
@@ -233,7 +214,6 @@ export const openFrameBridge = (port: MessagePort, options: FrameBridgeOptions):
   };
 };
 
-/** Where the host's connect message goes: the iframe's window, as its first load left it. */
 export interface FrameWindow {
   postMessage: (
     message: { type: typeof FRAME_CONNECT },
@@ -246,21 +226,18 @@ export type FrameContextMessage = Extract<HostMessage, { type: "context" }>;
 
 export interface FrameConnection {
   close: () => void;
-  /** The iframe loaded a document: `frame` is its window. */
   loaded: (frame: FrameWindow | null) => void;
-  /** Sends `message` to the frame, when connected (dropped before, and after closing). */
+  /** Dropped unless connected. */
   post: (message: HostMessage) => void;
 }
 
 /**
- * A frame panel's connection, across its iframe's loads. The first load is the document the host
- * wrote, and it gets the port; any later one is the frame having navigated itself, which closes
- * the bridge for good and tells the panel (`navigatedAway`): that document isn't the one the host
- * vouched for. Messages on the window are never read, so the port is the only way in.
+ * Only the first load (the document the host wrote) gets the port; a later one is the frame having
+ * navigated itself to a document the host never vouched for, so the bridge closes for good.
+ * Messages on the window are never read: the port is the only way in.
  */
 export const frameConnection = (
   options: FrameBridgeOptions,
-  /** The panel's context (and the viewer's theme) as of connecting, the frame's first message. */
   contextNow: () => FrameContextMessage,
   navigatedAway: () => void,
 ): FrameConnection => {

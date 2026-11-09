@@ -1,7 +1,3 @@
-/**
- * A CSV file as the import reads it, in the browser: its header row and its rows, every cell as
- * text. The delimiter is detected; blank lines are left out.
- */
 import Papa from "papaparse";
 import { z } from "zod";
 
@@ -22,7 +18,6 @@ const rowSchema = z.array(z.string());
 /** Spreadsheets save UTF-8 with a byte order mark, which would join the first header's name. */
 const BOM = String.fromCodePoint(0xfe_ff);
 
-/** The table `text` holds; an Error saying what is wrong with it otherwise. */
 export const parseCsv = (text: string): CsvTable => {
   const parsed = Papa.parse<unknown>(text.startsWith(BOM) ? text.slice(BOM.length) : text, {
     skipEmptyLines: "greedy",
@@ -49,8 +44,6 @@ export const parseCsv = (text: string): CsvTable => {
   };
 };
 
-/** A count of rows in words: "1 row", "1,200 rows". */
 export const rowsLabel = (count: number) => `${formatCount(count)} ${pluralNoun(count, "row")}`;
 
-/** The table a chosen file holds (see `parseCsv`). */
 export const readCsvFile = async (file: File): Promise<CsvTable> => parseCsv(await file.text());

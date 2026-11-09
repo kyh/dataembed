@@ -26,7 +26,6 @@ import { orpc } from "@/orpc/client";
 import { CreateWorkspaceDialog } from "./create-workspace-dialog";
 import { ROLE_LABELS } from "./team-labels";
 
-/** A workspace's initial in a small square, as the sidebar shows it. */
 const WorkspaceInitial = ({ className, name }: { className?: string; name: string }) => (
   <span
     aria-hidden="true"
@@ -97,18 +96,12 @@ const WorkspaceItems = ({
 };
 
 interface WorkspaceSwitcherProps {
-  /** The workspace this page shows. */
   name: string;
-  /** Runs as one of its links navigates in this tab (closes the mobile navigation sheet). */
+  /** Closes the mobile navigation sheet as a link navigates. */
   onNavigate?: () => void;
 }
 
-/**
- * The sidebar's workspace name as a menu: the person's workspaces, each a link to its home (every
- * page names its workspace in its URL, so opening another is plain navigation, and other tabs
- * keep theirs), creating one, and links to the team and the workspace's settings. The list is
- * read again each time the menu opens, so it never offers a stale choice.
- */
+/** The list is read again each time the menu opens, so it never offers a stale choice. */
 export const WorkspaceSwitcher = ({ name, onNavigate }: WorkspaceSwitcherProps) => {
   const queryClient = useQueryClient();
   const workspace = useWorkspaceSlug();
@@ -132,7 +125,6 @@ export const WorkspaceSwitcher = ({ name, onNavigate }: WorkspaceSwitcherProps) 
             <span className="min-w-0 flex-1 truncate text-sm font-semibold">{name}</span>
             <ChevronsUpDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
           </DropdownMenuTrigger>
-          {/* Wider than the trigger, so workspace names have room. */}
           <DropdownMenuContent className="w-72 max-w-[calc(100vw-1rem)]">
             <DropdownMenuGroup>
               <DropdownMenuLabel>Workspaces</DropdownMenuLabel>

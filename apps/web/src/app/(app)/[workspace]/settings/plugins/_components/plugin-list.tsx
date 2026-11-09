@@ -23,7 +23,6 @@ import { addsLine } from "./plugin-contributions";
 import { usePluginToggle } from "./plugin-mutations";
 import type { PluginToggle } from "./plugin-mutations";
 
-/** The plugin's switch. Everyone sees it; it's disabled for those who may not turn plugins on. */
 export const PluginEnabledSwitch = ({
   plugin,
   toggle,
@@ -42,11 +41,9 @@ export const PluginEnabledSwitch = ({
   );
 };
 
-/** What the card's link says: a plugin a workspace configures, or one it only reads about. */
 const linkLabelOf = (plugin: PluginInfo) =>
   plugin.origin === "bundled" && plugin.tier !== "core" ? "Configure" : "Details";
 
-/** A plugin's card: icon, name, category and description, with `control` beside them. */
 const PluginCard = ({
   children,
   control,
@@ -96,10 +93,7 @@ const PluginCard = ({
   );
 };
 
-/**
- * A plugin a workspace turns on or off: its switch, state, and whether it follows its default. A
- * plugin that's off needs nothing yet; its readiness shows once it's turned on.
- */
+/** A plugin that's off needs nothing yet; its readiness shows once it's turned on. */
 const SwitchedPluginCard = ({ plugin }: { plugin: BundledPluginInfo }) => {
   const toggle = usePluginToggle(plugin);
   return (
@@ -118,7 +112,6 @@ const SwitchedPluginCard = ({ plugin }: { plugin: BundledPluginInfo }) => {
   );
 };
 
-/** A plugin the workspace made: whose version the viewer sees. */
 const WorkspacePluginCard = ({ plugin }: { plugin: WorkspacePluginInfo }) => (
   <PluginCard
     plugin={plugin}
@@ -135,11 +128,6 @@ const WorkspacePluginCard = ({ plugin }: { plugin: WorkspacePluginInfo }) => (
   />
 );
 
-/**
- * Every plugin: those a workspace turns on or off ("Plugins", with their switches and readiness),
- * those it made ("Made in this workspace"), then what the app is made of ("Built-in", always on),
- * each linking to its page.
- */
 export const PluginList = () => {
   const workspace = useWorkspaceSlug();
   const { data } = useSuspenseQuery(orpc.plugins.list.queryOptions({ input: { workspace } }));

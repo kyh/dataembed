@@ -1,18 +1,9 @@
 import { siteConfig } from "@/lib/site-config";
 
 /**
- * robots.txt as a route handler (instead of Next's MetadataRoute.Robots) so we
- * can emit Content-Signal directives — preferences for how AI systems may use
- * this content. See https://contentsignals.org.
- *
- * search    = appear in search results
- * ai-input  = use as grounding for AI answers (RAG / agent retrieval)
- * ai-train  = use to train generative models
- *
- * The auth and invite pages and the signed-in app are kept out of search with
- * meta noindex (`noIndex` in their layouts), not Disallow: a disallowed path
- * can still be indexed from external links, since crawlers never fetch the
- * page to see the noindex.
+ * A route handler, not MetadataRoute.Robots, to emit Content-Signal (https://contentsignals.org).
+ * App pages use meta noindex, not Disallow: a disallowed path can still be indexed from external
+ * links, since crawlers never fetch it to see the noindex.
  */
 export const GET = () => {
   const body = [

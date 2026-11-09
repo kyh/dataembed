@@ -48,7 +48,6 @@ const POLICIES: readonly { label: string; value: ImportConflictPolicy }[] = [
   { label: "Stop the import", value: "error" },
 ];
 
-/** What a run did, or a dry run would do, in a sentence. */
 const summaryOf = (object: CrmObject, totals: ImportTotals, dryRun: boolean) => {
   const parts = [
     totals.inserted > 0 && `${dryRun ? "adds" : "added"} ${recordCount(object, totals.inserted)}`,
@@ -61,7 +60,6 @@ const summaryOf = (object: CrmObject, totals: ImportTotals, dryRun: boolean) => 
 /** A row's line in the file, whose first line is the header. */
 const lineOf = (index: number) => index + 2;
 
-/** The first value of each column, so a person sees what they are mapping. */
 const sampleOf = (file: CsvFile, index: number) =>
   file.table.rows.find((row) => (row[index] ?? "").trim() !== "")?.[index] ?? "";
 
@@ -149,7 +147,6 @@ const Progress = ({ run }: { run: Extract<ImportRun, { phase: "running" }> }) =>
   </output>
 );
 
-/** How rows find their records, and what a row that finds one does. */
 const MatchFields = ({
   keyLabel,
   matchBy,
@@ -217,7 +214,6 @@ const MatchFields = ({
   );
 };
 
-/** Where a run is: its progress, what the check found, or what it wrote. */
 const RunStatus = ({ object, run }: { object: CrmObject; run: ImportRun }) => {
   switch (run.phase) {
     case "idle": {
@@ -259,7 +255,6 @@ const RunStatus = ({ object, run }: { object: CrmObject; run: ImportRun }) => {
   }
 };
 
-/** The footer's next step for where a run is: check, import (maybe without the failing rows), stop. */
 const RunActions = ({
   canCheck,
   onCheck,
@@ -430,10 +425,6 @@ interface ImportDialogProps {
   open: boolean;
 }
 
-/**
- * Imports a CSV file into an object's table (`records.import`): each column mapped to a field,
- * every row checked first (a dry run), then written batch by batch.
- */
 export const ImportDialog = ({ attributes, object, onOpenChange, open }: ImportDialogProps) => {
   const [file, setFile] = useState<CsvFile | null>(null);
   return (

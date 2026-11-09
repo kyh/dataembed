@@ -40,7 +40,6 @@ import type { MoveFocus } from "./move-focus";
 import { createMoveFocus } from "./move-focus";
 import { useIsDesktop } from "./shell-aside-store";
 
-/** A page's stored layout, as the page prefetched it (record pages name their object by the URL's slug). */
 export const useSurfaceLayout = (target: LayoutTarget): Layout => {
   const workspace = useWorkspaceSlug();
   return useSuspenseQuery(orpc.layouts.get.queryOptions({ input: { ...target, workspace } })).data
@@ -50,43 +49,28 @@ export const useSurfaceLayout = (target: LayoutTarget): Layout => {
 export interface LayoutEditor {
   /** Announced to screen readers: what the last change did. */
   announcement: string;
-  /** In edit mode, a change (`op`) is saved to the viewer's own layer at once. */
   dispatch: (action: EditModeAction) => void;
-  /** Edit mode; null while not editing. */
   editing: EditMode | null;
-  /**
-   * Another layout is in edit mode (the sidebar's or the page's): this one can't start meanwhile,
-   * and edit mode it is already in waits for that one to finish, offering only Done.
-   */
+  /** Another layout holds edit mode: this one can't start, and offers only Done. */
   editingElsewhere: boolean;
-  /** What the page shows: the stored layout with the viewer's changes on their way applied. */
+  /** The stored layout with the viewer's in-flight changes applied. */
   layout: Layout;
-  /** Leaves edit mode: its changes are saved already. */
   leave: () => void;
   moveFocus: MoveFocus;
-  /** Why the changes on their way can't be shown (they no longer apply to the stored layout). */
+  /** In-flight changes that no longer apply to the stored layout. */
   previewError: string | null;
-  /**
-   * Resets a whole layer (the toolbar's Reset menu, the Customized chip), or one section of
-   * everyone's (its frame's menu). Its toast offers the undo.
-   */
+  /** A whole layer, or one section of everyone's. */
   reset: (audience: Audience, sectionId?: string) => void;
-  /**
-   * Makes the viewer's own changes to the page, or to one section, everyone's (owners and admins).
-   * Its toast offers the undo.
-   */
   saveForEveryone: (sectionId?: string) => void;
-  /** A change for everyone is on its way. */
   sharing: boolean;
   stored: Layout;
   target: LayoutTarget;
-  /** The window is wide enough to edit (md); below it, edit mode only offers Done. */
+  /** At least `md`; below it, edit mode only offers Done. */
   wide: boolean;
 }
 
 const LayoutEditorContext = createContext<LayoutEditor | null>(null);
 
-/** The editor of the page's layout, for the Slot, the toolbar and the buttons inside the provider. */
 export const useLayoutEditorContext = (): LayoutEditor => {
   const editor = use(LayoutEditorContext);
   if (!editor) {
@@ -103,7 +87,6 @@ export const LayoutEditorProvider = ({
   editor: LayoutEditor;
 }) => <LayoutEditorContext value={editor}>{children}</LayoutEditorContext>;
 
-/** What a change did, in a few words, read from the preview it made. */
 const announcementOf = (op: LayoutOp, layout: Layout): string => {
   if (op.op === "reset") {
     return op.id === undefined ? "Layout reset" : `${titleIn(layout)(op.id)} reset`;
@@ -145,7 +128,6 @@ interface EditorState {
   editing: EditMode | null;
 }
 
-/** Edit mode after `action`, and what it did when it is a change, read from the layout it makes. */
 const editorReducer = (
   state: EditorState,
   {
@@ -162,22 +144,15 @@ const editorReducer = (
   return { announcement: announcementOf(action.op, next.ok ? next.layout : shown), editing };
 };
 
-/** Whether a layout write's input is of `target`'s page. */
 const isOf = (target: LayoutTarget, input: LayoutTarget) =>
   input.surface === target.surface && input.object === target.object;
 
 /**
- * A page's layout and its edit mode: the stored layout (`layouts.get`, read by the target the
- * page prefetched), and the viewer's changes to it, each saved to their own layer as it is made.
- * The page shows the changes on their way (`useMutationState`) through the contract's own
- * resolver; each is on its way until the layout was read again (its `invalidates`), so the page
- * goes straight on to the saved layout (an op that briefly applies twice meanwhile changes
- * nothing more: each sets a state). They go one at a time, in order (`scope`), with a save for
- * everyone after them.
- * `parseOptions` reads sections' options (`panelOptionsParser`). One layout is in edit mode at a
- * time (`edit-mode-store.ts`): starting claims it, and stopping, hiding or unmounting gives it
- * back. A page hidden in edit mode stays in it (Next keeps a left route in a hidden `Activity`),
- * so showing it claims again, or waits for the holder.
+ * Each change saves to the viewer's own layer as it is made, one at a time (`scope`). The page
+ * shows in-flight changes (`useMutationState`) until the layout is read again, so it goes straight
+ * on to the saved one (an op applied twice meanwhile is harmless: each sets a state). One layout
+ * holds edit mode at a time (`edit-mode-store.ts`); a hidden page stays in it (Next keeps a left
+ * route in a hidden `Activity`), so showing it claims again, or waits for the holder.
  */
 export const useLayoutEditor = (
   target: LayoutTarget,
@@ -274,7 +249,6 @@ export const useLayoutEditor = (
   };
 };
 
-/** How the toolbar names the page it customizes. */
 const pageNameOf = (layout: Layout) => {
   switch (layout.surface) {
     case "home": {
@@ -292,10 +266,7 @@ const pageNameOf = (layout: Layout) => {
   }
 };
 
-/**
- * Escape leaves edit mode, unless a dialog, sheet or menu of it has the key, or the side panel
- * does (`ShellAside`: a conversation beside the page isn't part of what is being customized).
- */
+/** Not while a dialog, sheet or menu has the key, nor the side panel: it isn't being customized. */
 const useEscapeToLeave = (editing: boolean, leave: () => void) => {
   const onEscape = useEffectEvent(leave);
   useEffect(() => {
@@ -364,7 +335,6 @@ const ResetMenu = () => {
   );
 };
 
-/** Whether an entry is a change of the viewer's own to this page's layout, theirs to undo now. */
 const isMyUndoableChange = (entry: ActivityEntry, layout: Layout) =>
   entry.kind === "layer_updated" &&
   entry.audience === "me" &&
@@ -373,10 +343,7 @@ const isMyUndoableChange = (entry: ActivityEntry, layout: Layout) =>
   entry.revertsId === null &&
   entry.undo.undoable;
 
-/**
- * Undoes the viewer's latest change to the page (`activity.undo`). An undo's own entry is passed
- * over, so pressing it again goes further back.
- */
+/** An undo's own entry is passed over, so pressing it again goes further back. */
 const UndoButton = () => {
   const { layout } = useLayoutEditorContext();
   const workspace = useWorkspaceSlug();
@@ -425,12 +392,7 @@ const SaveForEveryoneButton = () => {
   );
 };
 
-/**
- * Edit mode's toolbar, sticky under the page header: Reset, Save for everyone (owners and admins)
- * and Done, and a live region announcing each change. Every change is saved for the viewer as it
- * is made. Escape leaves. Below `md`, or while another layout holds edit mode, it only offers
- * Done; then Escape belongs to that layout.
- */
+/** While another layout holds edit mode, Escape belongs to that one. */
 export const LayoutEditorToolbar = () => {
   const { announcement, editing, editingElsewhere, layout, leave, previewError, wide } =
     useLayoutEditorContext();

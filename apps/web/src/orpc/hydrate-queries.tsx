@@ -5,23 +5,13 @@ import { hydrate, HydrationBoundary, useQueryClient } from "@tanstack/react-quer
 import type { DehydratedState, QueryClient } from "@tanstack/react-query";
 
 /**
- * Hands the page its prefetched data even when a component outside the page rendered the same
- * key first (the sidebar reads `objects.list` and `workspace.get`). `HydrationBoundary` skips a
- * query that already exists while it is pending, so the page would otherwise read something else:
- *
- * - A placeholder (pending, never fetched, nobody subscribed — on the server nothing ever
- *   subscribes) is dropped, so the prefetched state and its promise hydrate as new. Without this
- *   the server render would read it again through the browser link, which fails on the server.
- * - A query another component is already fetching gets the server's data if it has arrived, so
- *   the hydrating render shows what the server rendered rather than a newer answer that would
- *   no longer match the HTML.
- * - A failed query nobody is watching (a "Not found" from before the object was created, a
- *   transient error) is dropped, so the server's fresh prefetch hydrates in its place. Left in
- *   the cache, a suspense read would throw the old error again before `HydrationBoundary` got
- *   to it (it updates existing queries only after render).
- *
- * Successful queries are left to `HydrationBoundary`. Idempotent, so it runs during render, as
- * `HydrationBoundary` hydrates new queries: before the children read the cache.
+ * `HydrationBoundary` skips a query that already exists while pending (the sidebar reads some of
+ * the page's keys first), so:
+ * - an unsubscribed placeholder is dropped, else SSR reads it through the browser link and fails;
+ * - an in-flight query takes the server's data if arrived, so hydration matches the HTML;
+ * - an unwatched failure is dropped, else a suspense read rethrows it before `HydrationBoundary`
+ *   updates existing queries (after render).
+ * Idempotent, so it runs during render, before the children read the cache.
  */
 export const adoptPrefetched = (queryClient: QueryClient, state: DehydratedState) => {
   const cache = queryClient.getQueryCache();

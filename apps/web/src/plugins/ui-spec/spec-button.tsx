@@ -21,11 +21,7 @@ const isContractPath = (path: ProcedurePath): path is ContractPath => accessAt(p
 
 const roleOf = (summary: WorkspaceSummary) => summary.workspace.role;
 
-/**
- * Why the viewer can't press the button now, or null when they can: the write isn't one a panel
- * may make, the panel isn't on a record's page its input needs, or their role can't call it (or
- * isn't known yet).
- */
+/** Why the viewer can't press it now; null when they can. */
 const useBlocked = (call: string, path: ProcedurePath, ready: boolean): string | null => {
   const { slug } = useHost();
   const role = useQuery({
@@ -45,11 +41,7 @@ const useBlocked = (call: string, path: ProcedurePath, ready: boolean): string |
   return isContractPath(path) && mayCall(path, role) ? null : "Your role can't do this";
 };
 
-/**
- * A spec's button: its write through the viewer's own client, as the app's mutations are made
- * (the query client applies what the write invalidates, and toasts a refusal). One that may
- * overwrite stored data (`destructive`) asks first; the activity log can still undo it.
- */
+/** A `destructive` write asks first, though the activity log can still undo it. */
 export const SpecButton = ({ node }: { node: UiNodeOf<"button"> }) => {
   const { slug } = useHost();
   const { context } = useSpecScope();

@@ -1,8 +1,4 @@
-/**
- * The field editor: what each kind of field shows and edits, in the grid and on the record page,
- * a field added from the grid, and the values only a real browser reaches: an input left
- * part-typed, a menu's stale value, a time in the viewer's zone.
- */
+// Includes values only a real browser reaches: a part-typed input, a stale menu, a time zone.
 import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 
@@ -53,7 +49,6 @@ const objectBySlug = (person: Person, slug: string, object: string) =>
 const fieldRow = (page: Page, label: string): Locator =>
   page.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) });
 
-/** A field added from the grid: a column in the table, its statement shown before it runs. */
 const addFieldFromGrid = async (page: Page) => {
   await page.getByRole("button", { exact: true, name: "Add field" }).click();
   const sheet = page.getByRole("dialog", { name: "New field" });
@@ -154,7 +149,6 @@ export const fieldEditor: Check = {
   title: "Field editor",
 };
 
-/** A check's own workspace of the sample's records, with what it adds to them. */
 const fieldWorkspace = async (run: Run, name: string) => {
   const person = run.member;
   const workspace = await ownWorkspace(run, name, person);
@@ -182,10 +176,8 @@ const fieldWorkspace = async (run: Run, name: string) => {
 const isPartTyped = (input: Locator) =>
   input.evaluate((element) => element instanceof HTMLInputElement && element.validity.badInput);
 
-/** A multi-select's option. */
 const option = (value: string) => ({ color: "blue", label: value.toUpperCase(), value });
 
-/** Clicks away from the focused input, and gives what that saves time to land. */
 const leaveInput = async (page: Page) => {
   await page.getByRole("heading").first().click();
   await setTimeout(LEFT_MS, 0);
@@ -385,7 +377,6 @@ const GRID_WRITE = "/api/orpc/records/updateMany";
 const gridCell = (page: Page, recordId: string, attribute: string) =>
   page.locator(`[role="gridcell"][data-row-id="${recordId}"][data-column-id="${attribute}"]`);
 
-/** What the page sends to write the grid's cells, from now on. */
 const gridWrites = (page: Page) => {
   const writes: string[] = [];
   page.on("request", (request) => {
@@ -396,7 +387,6 @@ const gridWrites = (page: Page) => {
   return writes;
 };
 
-/** Copies the cells from `first` to `last` and pastes them over themselves. */
 const pasteOverItself = async (page: Page, first: Locator, last: Locator) => {
   await first.click();
   await last.click({ modifiers: ["Shift"] });
@@ -407,10 +397,7 @@ const pasteOverItself = async (page: Page, first: Locator, last: Locator) => {
   await setTimeout(LEFT_MS, 0);
 };
 
-/**
- * A connected table's numbers: a bigint, a float8 and a numeric column. Only `next dev` gets
- * here: production refuses TLS Off, the one way to a local Postgres.
- */
+/** `next dev` only: production refuses TLS Off, the one way to a local Postgres. */
 const connectedNumbers = async (
   run: Run,
   { call, person, slug }: Awaited<ReturnType<typeof fieldWorkspace>>,

@@ -16,7 +16,6 @@ import { orpc } from "@/orpc/client";
 /** The largest page `records.list` answers. */
 const EXPORT_PAGE_SIZE = 200;
 
-/** The records a view shows: its object, filter, search and sorts. */
 export interface ExportQuery {
   filter: FilterGroup;
   /** Object id. */
@@ -26,7 +25,6 @@ export interface ExportQuery {
   timeZone: string;
 }
 
-/** An export under way: its format and the rows read so far. */
 export interface ExportProgress {
   format: ExportFormat;
   loaded: number;
@@ -40,10 +38,7 @@ interface ReadOptions {
   workspace: string;
 }
 
-/**
- * The query's records, page after page, until the last or `MAX_EXPORT_ROWS`; `more` when rows
- * were left. Through the client rather than the query cache, which would keep every page.
- */
+/** Through the client, not the query cache, which would keep every page. */
 const readRows = async ({ attributes, onPage, query, signal, workspace }: ReadOptions) => {
   const rows: JsonValue[][] = [];
   let cursor: string | undefined;
@@ -71,10 +66,7 @@ const readRows = async ({ attributes, onPage, query, signal, workspace }: ReadOp
   return { more: cursor !== undefined, rows };
 };
 
-/**
- * Exports the records a view shows, the columns given, to a file named after `name`. Leaving the
- * page or `cancel` stops it.
- */
+/** Leaving the page or `cancel` stops it. */
 export const useExportRecords = (query: ExportQuery, name: string) => {
   const workspace = useWorkspaceSlug();
   const [progress, setProgress] = useState<ExportProgress | null>(null);

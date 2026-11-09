@@ -60,7 +60,6 @@ const column = (page: Page, label: string) =>
 export const card = (scope: Page | Locator, title: string) =>
   scope.getByRole("button", { exact: true, name: `Move ${title}` });
 
-/** A record's Stage, in its page's or its peek's fields. */
 const stageOf = (scope: Page | Locator) => scope.locator("dl > div").filter({ hasText: "Stage" });
 
 /** Does `steps`, then waits for the view's save: the page saves a pause after the last change. */
@@ -73,10 +72,7 @@ export const viewSaved = async (page: Page, steps: () => Promise<void>) => {
   await settled(page);
 };
 
-/**
- * Reloads the board and answers for its code only after the page could have hydrated without it:
- * the tabs are the view type's `Header`, so the server's HTML has to stay until that code is here.
- */
+/** The tabs are the view type's `Header`: the server's HTML must stay until board code loads. */
 const reloadWithBoardCodeHeld = async (page: Page) => {
   const tabs = await tabNames(page);
   const answer = Promise.withResolvers<null>();
@@ -351,12 +347,10 @@ const rowHeightIs = (page: Page, height: string) =>
     assert.match(trigger ?? "", new RegExp(`^${height}\\W*$`, "u"), "the row height");
   });
 
-/** The Just-me chip: "Just me", then what the viewer may do about it. */
 const justMe = (page: Page) => page.getByRole("main").getByText(/^Just me/u);
 
 const idColumn = (page: Page) => page.getByRole("columnheader", { name: /^Id /u });
 
-/** The viewer's own changes, made everyone's from the Just-me chip. */
 const saveViewForEveryone = async (page: Page) => {
   await page.getByRole("button", { exact: true, name: "Save for everyone" }).click();
   await shown(toast(page, "Saved for everyone"));

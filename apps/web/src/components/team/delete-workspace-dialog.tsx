@@ -73,7 +73,6 @@ export const DeleteWorkspaceDialog = ({
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="sm:max-w-md" finalFocus={headingRef}>
-        {/* `min-w-0` down the grid: a long unbroken name wraps instead of widening the dialog. */}
         <form
           className="grid min-w-0 gap-6 *:min-w-0"
           onSubmit={(event) => {
@@ -82,7 +81,6 @@ export const DeleteWorkspaceDialog = ({
           }}
         >
           <DialogHeader>
-            {/* Clear of the close button in the corner when the name wraps. */}
             <DialogTitle className="pr-6 [overflow-wrap:anywhere]">
               Delete {workspace.name}?
             </DialogTitle>

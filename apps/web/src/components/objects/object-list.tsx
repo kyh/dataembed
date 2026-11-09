@@ -23,13 +23,6 @@ import { ObjectFlags } from "./object-flags";
 
 const allowsSchemaChanges = (source: DataSource) => source.accessMode === "schema_write";
 
-/**
- * The workspace's objects in their order (the sidebar and home follow it), with the table each
- * reads, how many fields they have, and whether an admin hid them or their table is gone; Move up
- * / Move down change the order. New table creates one in a source that allows schema changes, for
- * owners and admins. The page prefetches the objects and data sources; its Suspense fallback is
- * the skeleton.
- */
 export const ObjectList = () => {
   const workspace = useWorkspaceSlug();
   const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: { workspace } }));

@@ -43,7 +43,6 @@ export const THEME_TOKENS = [
   "radius",
 ] as const;
 
-/** The theme's tokens as the page has them now (none it lacks). */
 export const themeTokensOf = (style: Pick<CSSStyleDeclaration, "getPropertyValue">) =>
   Object.fromEntries(
     THEME_TOKENS.flatMap((name) => {
@@ -74,10 +73,7 @@ const callShown = (call: string, input: JsonObject) => {
   return tool === undefined ? call : callTitle(tool, input);
 };
 
-/**
- * Asks the viewer whether the panel `title` may make a write that may overwrite what's stored:
- * false once they decline, another dialog takes this one's place, or `signal` aborts.
- */
+/** False too when another dialog takes this one's place, or `signal` aborts. */
 const confirmWrite = (title: string, call: string, input: JsonObject, signal: AbortSignal) => {
   const answer = Promise.withResolvers<boolean>();
   if (signal.aborted) {
@@ -119,9 +115,8 @@ const FrameDocument = ({
   const queryClient = useQueryClient();
   const [height, setHeight] = useState(INITIAL_HEIGHT);
   const [stopped, setStopped] = useState(false);
-  // Read through refs, so attaching depends only on what lasts as long as the document: running it
-  // again closes the bridge, and the loaded document never connects again. What does change it,
-  // its calls or workspace, remounts this (FramePanel's key).
+  // Refs, so attaching never reruns: that would close the bridge, and the loaded document never
+  // connects again. A change of calls or workspace remounts this instead (FramePanel's key).
   const declared = useRef(calls);
   const latestTitle = useRef(title);
   const connection = useRef<FrameConnection | null>(null);
@@ -223,12 +218,9 @@ const FrameDocument = ({
 };
 
 /**
- * A workspace plugin's frame panel: its HTML in a sandboxed iframe, reaching the app only through
- * the bridge, whose calls run as the viewer. The sandbox keeps the app's cookies, storage and DOM
- * from it and its policy refuses fetches, but it can navigate itself, taking along whatever its
- * calls answered: its HTML is trusted code. So it writes and takes the viewer elsewhere only while
- * they're using it, a write that may overwrite data asks them first, and a frame that loads another
- * page is stopped. `context` is the record page it shows on (null on any other page).
+ * The sandbox keeps cookies, storage and DOM from the frame and its policy refuses fetches, but it
+ * can still navigate itself carrying whatever its calls answered. So it writes or navigates only
+ * while the viewer is using it, an overwrite asks first, and a frame that loads another page stops.
  */
 export const FramePanel = ({
   body,

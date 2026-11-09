@@ -221,7 +221,6 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
   );
 };
 
-/** Whether the sidebar, the home page and the command menu list the table (owners and admins). */
 const VisibilityForm = ({ object }: { object: CrmObject }) => {
   const id = useId();
   return (
@@ -254,7 +253,6 @@ const FieldsTable = ({
   object,
 }: {
   attributes: Attribute[];
-  /** The viewer may delete fields (`attributes.delete`). */
   mayDelete: boolean;
   object: CrmObject;
 }) => {
@@ -455,11 +453,6 @@ const FieldsTable = ({
   );
 };
 
-/**
- * One object's settings: names and icon, the record-name field and its fields. The page prefetches
- * the object; its Suspense fallback is the skeleton. Deleting a field, choosing a record key and
- * hiding the table are offered to those who may do it (owners and admins).
- */
 export const ObjectSettings = ({ slug }: { slug: string }) => {
   const workspace = useWorkspaceSlug();
   const schema = useSuspenseQuery(

@@ -34,7 +34,6 @@ const TARGET_LABELS: Record<ActionTargetKind, string> = {
   workspace: "Workspace",
 };
 
-/** What the plugin contributes: its actions (and where they appear), then everything else it adds. */
 const PluginContributions = ({ plugin }: { plugin: BundledPluginInfo }) => {
   if (plugin.actions.length === 0 && plugin.contributions.length === 0) {
     return null;
@@ -93,17 +92,13 @@ const BackLink = ({ workspace }: { workspace: string }) => (
   </Link>
 );
 
-/** Whether a plugin has settings to show (one without them has an empty object schema). */
+/** One without settings has an empty object schema. */
 const hasSettings = (plugin: BundledPluginInfo) => {
   const { fields, unsupported } = parseObjectSchema(plugin.settings.schema);
   return fields.length > 0 || unsupported.length > 0;
 };
 
-/**
- * The plugin's settings, from its zod schema (as JSON Schema with its current values): read-only
- * for members. A cleared field resets to its default; only what changed is saved. Keyed by the
- * values, so the form starts afresh once the page has the saved ones.
- */
+/** Keyed by the values, so the form starts afresh once the page has the saved ones. */
 const PluginSettings = ({ plugin, readOnly }: { plugin: BundledPluginInfo; readOnly: boolean }) => {
   const workspace = useWorkspaceSlug();
   const update = useUpdatePluginSettings();
@@ -122,7 +117,6 @@ const PluginSettings = ({ plugin, readOnly }: { plugin: BundledPluginInfo; readO
   );
 };
 
-/** On/off beside the title: a switch, or "Built-in · always on" for a core plugin. */
 const PluginHeaderControl = ({
   plugin,
   toggle,
@@ -139,10 +133,7 @@ const PluginHeaderControl = ({
     </label>
   );
 
-/**
- * A bundled plugin's page: switch, readiness, settings, secrets and what it adds. A plugin that's
- * off needs nothing yet: its readiness shows once it's turned on.
- */
+/** A plugin that's off needs nothing yet: its readiness shows once it's turned on. */
 const BundledPluginPage = ({ plugin }: { plugin: BundledPluginInfo }) => {
   const mayToggle = useMayCall(["plugins", "setEnabled"]);
   const mayChangeSettings = useMayCall(["plugins", "updateSettings"]);
@@ -215,9 +206,8 @@ const PluginPage = ({
 };
 
 /**
- * Bundled or made in the workspace, a plugin's page. Once a workspace plugin is gone for the
- * viewer (deleted, or their own version reset), its read goes and the page says so: read again
- * with the rest, it would answer NOT_FOUND and the page would suspend on it.
+ * Once a workspace plugin is gone for the viewer, its read is dropped: read again it would answer
+ * NOT_FOUND and the page would suspend on it.
  */
 export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
   const workspace = useWorkspaceSlug();

@@ -24,7 +24,6 @@ import { useLayoutEditorContext } from "./layout-editor";
 import type { PageSlot } from "./section-frame";
 import { SectionFrame } from "./section-frame";
 
-/** How each slot frames its sections: as they are, under a title, or as tabs. */
 const SLOT_FRAMES = {
   "home.main": "titled",
   "record.aside": "bare",
@@ -33,11 +32,7 @@ const SLOT_FRAMES = {
   "shell.sidebar": "bare",
 } as const satisfies Record<SlotId, "bare" | "tabs" | "titled">;
 
-/**
- * How edit mode lays out a slot's frames: a tab bar's as a row of chips that move left and right
- * (a single row, like the tabs, so a drag and the arrow keys move along it), the others as a
- * column.
- */
+/** A tab bar edits as a single row, like the tabs, so a drag and the arrow keys move along it. */
 const EDIT_LAYOUTS = {
   bare: { className: "flex flex-col gap-2", orientation: "vertical" },
   tabs: { className: "flex gap-2 overflow-x-auto *:shrink-0", orientation: "horizontal" },
@@ -47,16 +42,13 @@ const EDIT_LAYOUTS = {
   { className: string; orientation: "horizontal" | "vertical" }
 >;
 
-/** How edit mode lays out the frames of `slot` (`EDIT_LAYOUTS`). */
 export const editLayoutOf = (slot: SlotId) => EDIT_LAYOUTS[SLOT_FRAMES[slot]];
 
 interface SlotProps<S extends PageSlot> {
-  /** What its sections get from the page (a record's, for a record page's slots). */
   context: SlotContexts[S];
   slot: S;
 }
 
-/** The attributes a slot's context names (a record page's), for options that name them. */
 const attributesOf = (context: SlotContexts[PageSlot]): readonly Attribute[] =>
   "attributes" in context ? context.attributes : [];
 
@@ -65,10 +57,6 @@ const WorkspacePanel = lazy(async () => {
   return { default: Panel };
 });
 
-/**
- * One section's panel, inside its boundary: a bundled plugin's from the app's registry, a
- * workspace plugin's from its stored manifest; a section this version doesn't ship says so.
- */
 const SectionPanel = <S extends PageSlot>({
   context,
   section,
@@ -102,7 +90,6 @@ const SectionPanel = <S extends PageSlot>({
 const slotIn = (slots: readonly ResolvedSlot[], slot: SlotId) =>
   slots.find((candidate) => candidate.slot === slot);
 
-/** The sections a layout shows, in page order (the page context's `sections`). */
 export const shownSectionIds = ({ slots }: Pick<Layout, "slots">) =>
   slots.flatMap((slot) =>
     slot.sections.filter((section) => section.shown).map((section) => section.id),
@@ -129,7 +116,6 @@ const moveOf = (before: readonly string[], after: readonly string[]): LayoutOp |
   return previous === undefined ? null : { after: previous, id, op: "move" };
 };
 
-/** Edit mode: every placed section as a frame, sortable by drag or by its menu, and Add section. */
 const EditSlot = <S extends PageSlot>({
   context,
   resolved,
@@ -188,14 +174,13 @@ const EditSlot = <S extends PageSlot>({
   );
 };
 
-/** The `?tab=` the page was opened with, kept with `history.replaceState` like a view. */
+/** `replaceState`, like a view: a tab switch isn't a history entry. */
 const selectTab = (id: string) => {
   const params = new URLSearchParams(window.location.search);
   params.set("tab", id);
   window.history.replaceState(null, "", `?${params.toString()}`);
 };
 
-/** A tabs slot: one tab per shown section; the first opens unless `?tab=` names another. */
 const SlotTabs = <S extends PageSlot>({ context, slot }: SlotProps<S>) => {
   const { layout } = useLayoutEditorContext();
   const tab = useSearchParams().get("tab");
@@ -223,11 +208,6 @@ const SlotTabs = <S extends PageSlot>({ context, slot }: SlotProps<S>) => {
   );
 };
 
-/**
- * A slot of the page: its shown sections in order, each in its boundary, framed as the slot
- * frames them (`SLOT_FRAMES`). In edit mode (from `md` up, and unless edit mode waits for another
- * layout) it shows every placed section as a frame instead, sortable, with Add section.
- */
 export const Slot = <S extends PageSlot>({ context, slot }: SlotProps<S>) => {
   const { editing, editingElsewhere, layout, wide } = useLayoutEditorContext();
   const resolved = slotIn(layout.slots, slot);

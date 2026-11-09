@@ -35,7 +35,6 @@ const PUBLIC_PAGES = [
   "/workspaces/new",
 ];
 
-/** The shared workspace's pages, read by everyone. */
 const pagesOf = (slug: string) => [
   `/${slug}`,
   `/${slug}/objects`,
@@ -107,7 +106,6 @@ const GATED_ON_HOME: readonly GatedControl[] = [
   },
 ];
 
-/** Compares what the server rendered with the hydrated page, on a first and a second request. */
 const assertGatedControls = async (run: Run, person: Person) => {
   const path = `/${run.shared.slug}`;
   const { close, page } = await open(run, person, path);

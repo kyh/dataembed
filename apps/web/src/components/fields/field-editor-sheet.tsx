@@ -44,13 +44,12 @@ import { appRegistry } from "@/plugins/registry";
 
 import { useSaveAttribute } from "./use-attribute-mutations";
 
-/** An attribute's config as the editor drafts it: the input form (a reference names its target). */
 const draftConfigOf = (attribute: Attribute): AttributeConfigInput => {
   const { reference, ...parts } = attribute.config;
   return reference ? { ...parts, reference: { targetObject: reference.targetObjectId } } : parts;
 };
 
-/** The parts of a draft an update may change: all but the reference, whose target never does. */
+/** All but the reference: its target never changes. */
 const patchOf = (config: AttributeConfigInput): AttributeConfigPatch => ({
   currency: config.currency,
   max: config.max,
@@ -58,10 +57,6 @@ const patchOf = (config: AttributeConfigInput): AttributeConfigPatch => ({
   plugin: config.plugin,
 });
 
-/**
- * The first problem with a draft's settings: the type's own check (a currency code, a prompt),
- * then its declared config's.
- */
 const configError = (
   fieldType: ClientFieldType | null,
   config: AttributeConfigInput,
@@ -78,7 +73,6 @@ const configError = (
   return parsed.success ? null : (parsed.error.issues[0]?.message ?? "Check the field's settings.");
 };
 
-/** A plugin type's settings with no form of its own: fields generated from its declared config. */
 const DeclaredConfigFields = ({
   attributes,
   disabled,
@@ -107,7 +101,6 @@ const DeclaredConfigFields = ({
   ) : null;
 };
 
-/** The type's settings: its own form, else one generated from its declared config, else none. */
 const TypeConfig = ({
   attribute,
   attributes,
@@ -144,10 +137,7 @@ const TypeConfig = ({
 
 const fieldLabel = updateAttributeInput.shape.label;
 
-/**
- * Field names can't repeat in an object (whatever their case): said before the server does.
- * `attribute`: the field being renamed, null for one being added.
- */
+/** Case-insensitive, said before the server does. `attribute` is null for a new field. */
 const takenNameError = (
   object: CrmObject,
   attributes: readonly Attribute[],
@@ -178,7 +168,6 @@ interface FieldSettingsFormProps {
   onDone: () => void;
 }
 
-/** A field's name, description and its type's settings. */
 const FieldSettingsForm = ({ attribute, attributes, object, onDone }: FieldSettingsFormProps) => {
   const workspace = useWorkspaceSlug();
   const save = useSaveAttribute();
@@ -278,7 +267,6 @@ const FieldSettingsForm = ({ attribute, attributes, object, onDone }: FieldSetti
 };
 
 interface FieldEditorSheetProps {
-  /** The field to edit; the sheet shows nothing without one. */
   attribute: Attribute | null;
   attributes: Attribute[];
   object: CrmObject;
@@ -286,10 +274,6 @@ interface FieldEditorSheetProps {
   open: boolean;
 }
 
-/**
- * Edits a field: name, description and its type's settings (the type's own form, or one generated
- * from its declared config). Shared by the records grid and the object settings page.
- */
 export const FieldEditorSheet = ({
   attribute,
   attributes,
@@ -312,10 +296,7 @@ export const FieldEditorSheet = ({
   </Sheet>
 );
 
-/**
- * A new field as its form drafts it, but its type's settings: those are the type's own form's
- * (`TypeConfig`), and their JSON type is too deep for the form's field paths.
- */
+/** Settings live outside the form (`TypeConfig`): their JSON type is too deep for field paths. */
 interface NewFieldDraft {
   label: string;
   name: string;
@@ -324,7 +305,6 @@ interface NewFieldDraft {
 
 const NEW_FIELD: NewFieldDraft = { label: "", name: "", type: "text" };
 
-/** The parts of a draft's settings a new column is added with (`schema.change`). */
 const newColumnConfig = (config: AttributeConfigInput): NewColumn["config"] => ({
   currency: config.currency,
   max: config.max,
@@ -332,7 +312,6 @@ const newColumnConfig = (config: AttributeConfigInput): NewColumn["config"] => (
   reference: config.reference,
 });
 
-/** The column a draft adds, once its name, column and settings are complete; else null. */
 const newColumnOf = (
   draft: NewFieldDraft,
   config: AttributeConfigInput,
@@ -347,11 +326,7 @@ const newColumnOf = (
   return problem === null && newColumnSchema.safeParse(column).success ? column : null;
 };
 
-/**
- * A new field: a column added to the object's table (`schema.change`), its name, column name
- * (from the name until edited), type and the type's settings. It runs once the preview of its
- * statement is in, so the person confirms what the database is asked to do.
- */
+/** Runs only once the statement's preview is in, so the person confirms what the database does. */
 const AddFieldForm = ({
   attributes,
   object,
@@ -473,7 +448,6 @@ interface AddFieldSheetProps {
   open: boolean;
 }
 
-/** Adds a field to an object: a new column in its table, previewed before it runs. */
 export const AddFieldSheet = ({ attributes, object, onOpenChange, open }: AddFieldSheetProps) => (
   <Sheet open={open} onOpenChange={onOpenChange}>
     <SheetContent className="w-full gap-0 sm:max-w-md">

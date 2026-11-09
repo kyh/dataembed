@@ -6,18 +6,12 @@ import type { ReactNode } from "react";
 import type { PageContext } from "@repo/plugin-sdk/app";
 import { EMPTY_PAGE_CONTEXT, PageContextValue } from "@repo/plugin-sdk/app";
 
-/*
- * What the viewer is looking at, for the copilot: the kind of page, the object and view of a
- * records grid (and the rows selected in it), the record of a record page, and the sections the
- * page shows. Pages publish it with `useSetPageContext`; plugin UI reads it with the SDK's
- * `usePageContext`.
- */
+// Pages publish with `useSetPageContext`; plugin UI reads it with the SDK's `usePageContext`.
 
 type SetPageContext = (update: (previous: PageContext) => PageContext) => void;
 
 const PageContextSetter = createContext<SetPageContext | null>(null);
 
-/** Provides the SDK's page context (`PageContextValue`) and lets pages publish into it. */
 export const PageContextProvider = ({ children }: { children: ReactNode }) => {
   const [context, setContext] = useState<PageContext>(EMPTY_PAGE_CONTEXT);
   return (
@@ -30,12 +24,10 @@ export const PageContextProvider = ({ children }: { children: ReactNode }) => {
 // Record and section ids never contain NUL, so it can join them into one comparable dependency.
 const ID_SEPARATOR = "\u0000";
 
-/** A list of ids as one comparable value (undefined stays undefined), and back. */
 export const joinIds = (ids?: readonly string[]) => ids?.join(ID_SEPARATOR);
 export const splitIds = (joined: string): string[] =>
   joined === "" ? [] : joined.split(ID_SEPARATOR);
 
-/** The part of the context one call publishes, and what it puts back when it stops. */
 const ownedParts = (patch: {
   objectId?: string | null;
   objectSlug?: string | null;
@@ -79,9 +71,8 @@ const ownedParts = (patch: {
 };
 
 /**
- * Publishes part of the page context while the calling component is mounted. Fields left
- * `undefined` are not touched, so a grid and its selection bar can each publish their own part;
- * on unmount (or when a field changes) the fields this call set are reset.
+ * `undefined` fields are left alone, so a grid and its selection bar each publish their own part;
+ * on unmount (or a change) the fields this call set are reset.
  */
 export const useSetPageContext = (patch: Partial<PageContext>) => {
   const setContext = useContext(PageContextSetter);

@@ -28,6 +28,11 @@ const AcceptInvitation = ({
   const decline = useDeclineInvitation();
   // Stays busy after accepting: the workspace is opening.
   const joining = accept.isPending || accept.isSuccess;
+  // With the address when the server shares it (the inviter verified it): a name is easy to borrow.
+  const inviter =
+    invitation.inviterEmail === null
+      ? invitation.inviterName
+      : `${invitation.inviterName} (${invitation.inviterEmail})`;
   return (
     <InvitationPanel
       title={`Join ${invitation.workspaceName}`}
@@ -51,15 +56,8 @@ const AcceptInvitation = ({
         </>
       }
     >
-      {/*
-        The address too when the server shares it (an inviter who verified it), as the email
-        shows it: a name alone is easy to borrow.
-      */}
       <p className="[overflow-wrap:anywhere]">
-        {invitation.inviterEmail === null
-          ? invitation.inviterName
-          : `${invitation.inviterName} (${invitation.inviterEmail})`}{" "}
-        invited you to join as {roleInSentence(invitation.role)}.
+        {inviter} invited you to join as {roleInSentence(invitation.role)}.
       </p>
     </InvitationPanel>
   );

@@ -10,19 +10,12 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
-/*
- * A field's change reaches every read of its object's schema, and every record read that carries
- * its values: the writes invalidate them (their `invalidates`).
- */
-
-/** Updating an attribute. Its error stays on the mutation for the form to show by its button. */
 export const useSaveAttribute = () =>
   useMutation(orpc.attributes.update.mutationOptions({ meta: { errorToast: false } }));
 
 /**
- * Asks, then deletes a field: dataembed forgets it, and its column stays in the database. An open
- * grid stops showing, filtering and sorting by it once the schema refetches: its record lists
- * aren't read again before that (they may still name the field).
+ * dataembed forgets the field; its column stays in the database. Record lists aren't read again
+ * before the schema refetches: they may still name the field.
  */
 export const useDeleteAttribute = () => {
   const workspace = useWorkspaceSlug();

@@ -7,15 +7,13 @@ const HOST = /^(?:[a-z0-9-]+(?:\.[a-z0-9-]+)*|\[[0-9a-f:.]+\])(?::\d{1,5})?$/iu;
 const firstValue = (value: string | null): string | undefined =>
   value?.split(",")[0]?.trim() || undefined;
 
-/** What decides which origin to trust; the deployment's in the app, a plain object in tests. */
 interface OriginEnvironment {
-  /** The deployment's configured origin (better-auth's base URL; `env.ts` keeps only its origin). */
+  /** `env.ts` keeps only its origin. */
   BETTER_AUTH_URL?: string;
   /** Set on Vercel, whose edge sets the forwarding headers itself. */
   VERCEL?: string;
 }
 
-/** What `requestOrigin` reads of a request: a `Request`, or a page render's URL and headers. */
 interface RequestLike {
   url: string;
   headers: Headers;
@@ -37,11 +35,9 @@ const deploymentEnvironment = (): OriginEnvironment => ({
 });
 
 /**
- * The origin a request was made to, for documents that tell agents where this deployment's API
- * lives (`llms.txt`, the Markdown pages — both publicly cacheable). On Vercel its edge's
- * `X-Forwarded-Host`/`-Proto` win over the internal URL the server saw; anywhere else those
- * headers are whatever the client sent, so the configured `BETTER_AUTH_URL` is used, else the
- * request URL. Malformed values are ignored rather than echoed into the document.
+ * For publicly cached documents that tell agents where the API lives. Forwarding headers are
+ * trusted on Vercel only; elsewhere `BETTER_AUTH_URL`, else the request URL. Malformed values are
+ * ignored rather than echoed into the document.
  */
 export const requestOrigin = (
   { url, headers }: RequestLike,

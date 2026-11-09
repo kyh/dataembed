@@ -20,10 +20,6 @@ import { ConnectChoice, UseSampleButton } from "./connect-choice";
 import { ConnectSourceDialog } from "./connect-source-dialog";
 import { AccessPill, SourcePill, StatusPill } from "./data-source-badges";
 
-/**
- * Where the source is, under its name, in the connection form's words (`summarize`), when the
- * viewer is shown its connection (those who may manage credentials).
- */
 const SourceSummary = ({ source }: { source: DataSource }) => {
   const summary =
     source.connection === null
@@ -34,12 +30,6 @@ const SourceSummary = ({ source }: { source: DataSource }) => {
   );
 };
 
-/**
- * Every data source of the workspace: the databases people connected and the sample, with a
- * button to connect one, and one to use the sample while the workspace hasn't; with none (a new
- * workspace, or the last one disconnected), the choice between connecting a database and using
- * the sample. The page prefetches the list and the objects; its Suspense fallback is the skeleton.
- */
 export const DataSourceList = () => {
   const workspace = useWorkspaceSlug();
   const [connecting, setConnecting] = useState(false);

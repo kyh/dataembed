@@ -11,11 +11,8 @@ import { renderCatalogPlaceholders } from "@/lib/docs/catalog-tables";
 import { getDocPages, source } from "@/lib/source";
 
 /**
- * The Markdown half of every page's content negotiation. `src/proxy.ts`
- * rewrites here when a client prefers `text/markdown`; nothing links to
- * `/api/markdown/*` and it is not a public contract. The proxy only sends the
- * paths `hasMarkdownVersion` names; an unknown doc or page under them answers
- * 404 with recovery links.
+ * `src/proxy.ts` rewrites here when a client prefers `text/markdown`; nothing links to
+ * `/api/markdown/*` and it is not a public contract. An unknown page is a 404 with recovery links.
  */
 const buildBody = async (
   segments: string[],

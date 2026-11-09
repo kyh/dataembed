@@ -15,7 +15,6 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
-/** The columns a key can be made of: those the connected table still has. */
 const keyColumnsOf = (attributes: Attribute[]) =>
   attributes.filter(hasLiveColumn).toSorted((a, b) => a.position - b.position);
 
@@ -33,9 +32,6 @@ export const RecordKeyForm = ({
 }) => {
   const workspace = useWorkspaceSlug();
   const id = useId();
-  // Its records can be opened now: every read of them is read again (its `invalidates`). The form shows a
-  // failure (which check the data failed) next to its button, and stays busy until the page reads
-  // the key, which takes the form away.
   const designate = useMutation(
     orpc.objects.update.mutationOptions({
       meta: { errorToast: false },

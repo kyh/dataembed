@@ -27,7 +27,6 @@ export const startCustomizing = async (page: Page, button = "Customize") => {
   await shown(toolbarOf(page));
 };
 
-/** Makes the viewer's own changes to the page everyone's. */
 const saveForEveryone = async (page: Page) => {
   await toolbarOf(page).getByRole("button", { exact: true, name: "Save for everyone" }).click();
   await settled(page);
@@ -174,7 +173,6 @@ const assertHomeSections = async (page: Page, sections: string[]) => {
   });
 };
 
-/** The home page's objects, in order. */
 export const homeObjects = async (page: Page) => {
   const region = page.getByRole("main").getByRole("region", { name: "Objects" });
   const links = await region.getByRole("link").allInnerTexts();
@@ -183,7 +181,6 @@ export const homeObjects = async (page: Page) => {
 
 const nav = (page: Page) => page.getByRole("navigation", { name: "Workspace" });
 
-/** The sidebar's objects: the links to `/objects/…`, in order. */
 export const sidebarObjects = (page: Page) =>
   nav(page)
     .getByRole("link")

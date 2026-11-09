@@ -1,21 +1,12 @@
 /**
- * The agent-parity end-to-end run: every agent tool, driven against a running dev server the way
- * agents reach it, by keys with each scope (the owner's and an admin's with admin, one with the
- * default, write, and one with read) and an app connected over OAuth. The agents speak both protocol
- * eras: the default key and the app's first sign-in run the 2025 `initialize` handshake, the rest
- * negotiate the 2026-07-28 revision, and the app's last sign-in holds a DPoP key.
- *
- * Start the dev server, then run this (`pnpm -F web dev` rather than `pnpm dev:web`: turbo passes
- * a task only the environment it declares):
+ * Every agent tool, by keys of each scope and an app connected over OAuth (write, read, then a
+ * DPoP-bound admin sign-in), in both protocol eras. Fails when any tool went uncalled. Use
+ * `pnpm -F web dev`, not `pnpm dev:web`: turbo passes a task only the environment it declares.
  *
  *   DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true SAMPLE_DATABASE_URL=… pnpm -F web dev
  *   pnpm -F web mcp:e2e
  *
- * `MCP_E2E_ORIGIN` names the dev server (default http://localhost:3000). The run signs up four
- * people from an address of its own (`mcp-e2e/client-address.ts`), gives the workspace the sample
- * database, connects a scratch schema of the dev database (`mcp_e2e`, dropped at the end) and
- * ends by deleting the workspace it built.
- * It fails when any tool went uncalled.
+ * Sign-ups come from an address of its own (`mcp-e2e/client-address.ts`): sign-up is rate-limited.
  */
 import assert from "node:assert/strict";
 
@@ -50,7 +41,6 @@ const sampleOf = z.object({ dataSource: z.object({ sample: z.object({}).loose() 
 
 const step = (title: string) => console.log(`\n▸ ${title}`);
 
-/** Invites `person` into the owner's workspace (by slug) and accepts as them. */
 const join = async (owner: Person, person: Person, role: "admin" | "member", workspace: string) => {
   const { invitation } = await rpcOk(
     owner,
@@ -62,7 +52,6 @@ const join = async (owner: Person, person: Person, role: "admin" | "member", wor
   await rpcOk(person, "workspace/acceptInvitation", { id: invitation.id }, membershipOf);
 };
 
-/** An API key made in the browser by `creator`, connected over MCP in `era`. */
 const makeKey = async (
   creator: Person,
   role: MemberRole,

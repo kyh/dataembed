@@ -1,15 +1,9 @@
-/**
- * The customer database the e2e connects as a data source: a scratch schema `mcp_e2e` with two
- * tables, the second referencing the first, one of numbers and one of projects, in the dev Postgres
- * (`POSTGRES_URL`). The dev server must allow private hosts
- * (`DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`) to reach it.
- */
+// A scratch schema in the dev Postgres: the dev server needs DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true.
 import { sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 
 export const SCRATCH_SCHEMA = "mcp_e2e";
 
-/** How a data source signs in to the dev Postgres: the `connection` its procedures take. */
 export const scratchConnection = () => {
   const url = new URL(process.env.POSTGRES_URL ?? "");
   return {
@@ -22,18 +16,13 @@ export const scratchConnection = () => {
   } as const;
 };
 
-/** Drops the schema if it is there, without Postgres's notices about what went with it. */
 const dropSchema = () =>
   db.transaction(async (tx) => {
     await tx.execute(sql.raw("SET LOCAL client_min_messages TO warning"));
     await tx.execute(sql.raw(`DROP SCHEMA IF EXISTS ${SCRATCH_SCHEMA} CASCADE`));
   });
 
-/**
- * Creates the schema afresh, with a few rows: `accounts`, `contacts` (→ accounts), `measures`,
- * whose numbers use every digit their columns hold, and an empty `projects` (→ accounts) with a
- * column of each kind the agent works with.
- */
+/** `measures` uses every digit its columns hold; `projects` has each column kind the agent uses. */
 export const createScratchDatabase = async () => {
   await dropSchema();
   await db.execute(sql.raw(`CREATE SCHEMA ${SCRATCH_SCHEMA}`));

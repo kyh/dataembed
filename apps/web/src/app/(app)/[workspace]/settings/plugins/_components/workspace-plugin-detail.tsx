@@ -28,12 +28,10 @@ import { orpc } from "@/orpc/client";
 import { panelLabel } from "./plugin-contributions";
 import { useSaveWorkspacePluginForEveryone } from "./plugin-mutations";
 
-/** Every procedure the plugin's frames declare, once each: what they may call for whoever views them. */
 const frameCallsOf = (plugin: WorkspacePluginDetail) => [
   ...new Set(plugin.panels.flatMap(({ body }) => (body.kind === "frame" ? body.calls : []))),
 ];
 
-/** Whose version the viewer sees: everyone's, or their own (with Save for everyone and Reset). */
 const AudienceControl = ({
   onReset,
   onSaveForEveryone,
@@ -54,7 +52,6 @@ const AudienceControl = ({
   );
 };
 
-/** What a stored panel can't do now, listed where it is in the manifest. */
 const Diagnostics = ({ plugin }: { plugin: WorkspacePluginDetail }) =>
   plugin.diagnostics.length === 0 ? null : (
     <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
@@ -72,7 +69,6 @@ const Diagnostics = ({ plugin }: { plugin: WorkspacePluginDetail }) =>
     </div>
   );
 
-/** A panel: where it goes, what draws it, and its spec or its frame's calls. */
 const PanelRow = ({ panel }: { panel: StoredPanel }) => (
   <li className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
     <Icon name={panel.icon} className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
@@ -114,11 +110,7 @@ const PanelRow = ({ panel }: { panel: StoredPanel }) => (
   </li>
 );
 
-/**
- * A plugin the workspace made: whose version the viewer sees, its panels, and what of them can't
- * work now. Its maker saves it for everyone (owners and admins), resets their own version, and an
- * admin deletes it. `onGone` takes over the page once it no longer exists for the viewer.
- */
+/** `onGone` takes over the page once the plugin no longer exists for the viewer. */
 export const WorkspacePluginPage = ({
   onGone,
   plugin,

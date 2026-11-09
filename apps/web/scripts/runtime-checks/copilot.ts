@@ -1,8 +1,4 @@
-/**
- * AI: where `next dev` runs on the in-memory agent (`AGENT_PLATFORM_FAKE`), a copilot
- * conversation and a fill job; elsewhere the deployment's word that AI is off. Then the copilot
- * turned off.
- */
+// Real conversations only where `next dev` runs the in-memory agent (`AGENT_PLATFORM_FAKE`).
 import assert from "node:assert/strict";
 
 import { jobSchema } from "@repo/contract/job/job-schema";
@@ -24,10 +20,7 @@ const jobsOf = z.object({ jobs: z.array(jobSchema) });
 const devAgentOn = (run: Run) =>
   run.mode === "development" && process.env.AGENT_PLATFORM_FAKE === "true";
 
-/**
- * Each message streams its answer into the thread: the first's may come with the history the
- * thread opens with, the second's only live. The conversations list then opens the thread again.
- */
+/** The first answer may come with the history the thread opens with; the second only live. */
 const converse = async (dock: Locator) => {
   const message = dock.getByRole("textbox", { name: "Message the copilot" });
   for (const text of [QUESTION, FOLLOW_UP]) {
@@ -47,10 +40,7 @@ const converse = async (dock: Locator) => {
   await shown(dock.getByText(answerTo(FOLLOW_UP), { exact: true }));
 };
 
-/**
- * Fill with AI starts a job, which the in-memory agent works on until it is cancelled: the records
- * page shows it running, then stopping, until it ends as cancelled.
- */
+/** The in-memory agent works on a job until it is cancelled. */
 const fillJob = async (run: Run, page: Page, slug: string) => {
   await visit(run, page, `/${slug}/objects/companies`);
   await page.getByRole("columnheader", { name: /^Domain/u }).click();

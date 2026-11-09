@@ -22,24 +22,21 @@ import { useViewFrame } from "./view-frame";
 
 export interface ViewToolbarProps {
   children?: ReactNode;
-  /** The viewer's own parts of the view, and how to reset or share them. */
   customization: ViewCustomization;
-  /** The view's filter as drafted (unfinished conditions included). */
+  /** Unfinished conditions included. */
   filter: FilterGroup;
   filterFields: DataGridFilterMenuProps["fields"];
   onFilterChange: (filter: FilterGroup) => void;
   onSearch: (text: string) => void;
   onSortsChange: (sorts: SortItem[]) => void;
   searchPlaceholder: string;
-  /** Bumped to clear the search box. */
   searchResetKey: number;
-  /** Plugins the object's fields need that lack their setup. */
   setupPlugins: BundledPluginInfo[];
   sortFields: DataGridSortMenuProps["fields"];
   sorts: SortItem[];
 }
 
-/** "Yours" beside a control whose part of the view is the viewer's own: it resets that part. */
+/** Beside a control whose part of the view is the viewer's own; it resets that part. */
 export const YoursMarker = ({ onReset, part }: { onReset: () => void; part: string }) => (
   <Tooltip>
     <TooltipTrigger
@@ -54,13 +51,9 @@ export const YoursMarker = ({ onReset, part }: { onReset: () => void; part: stri
   </Tooltip>
 );
 
-/** The customization of the view whose toolbar a view type's controls render in. */
 const CustomizationContext = createContext<ViewCustomization | null>(null);
 
-/**
- * `YoursMarker` for a control a view type adds to the toolbar (its `children`): shown while the
- * part at `path` (a layer path, e.g. `rowHeight`) is the viewer's own.
- */
+/** For a control a view type adds; `path` is a layer path, e.g. `rowHeight`. */
 export const YoursPart = ({ part, path }: { part: string; path: string }) => {
   const customization = use(CustomizationContext);
   if (!customization?.mine.includes(path)) {
@@ -69,15 +62,8 @@ export const YoursPart = ({ part, path }: { part: string; path: string }) => {
   return <YoursMarker part={part} onReset={() => customization.reset([path])} />;
 };
 
-/** The jobs at work on the page's object. */
 const ObjectJobs = () => <ActiveJobs object={useViewFrame().props.object.id} />;
 
-/**
- * The row under a view's header: search, filter and sort (every view type's), each marked
- * "Yours" while the viewer's own, then what the view type adds (`children`, which mark theirs
- * with `YoursPart`), the jobs at work on the object, the plugins that need setting up, and the
- * Just-me chip while the viewer changed the view for themselves.
- */
 export const ViewToolbar = ({
   children,
   customization,

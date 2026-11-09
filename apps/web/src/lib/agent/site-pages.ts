@@ -5,44 +5,29 @@ import { siteConfig } from "@/lib/site-config";
 import type { ProsePagePath } from "./prose-paths";
 
 /**
- * The prose pages, authored once and rendered twice: as JSX by
- * `(marketing)/<page>/page.tsx` and as Markdown by the content-negotiated
- * `/api/markdown` handler, so the two representations cannot drift.
- *
- * Text may carry two inline constructs, `**strong**` and `[label](href)`. The
- * Markdown handler emits them as written (making on-site hrefs absolute) and the
- * JSX renderer turns them into elements, both through `parseInline`.
+ * Authored once, rendered as JSX and as Markdown (`/api/markdown`), so the two can't drift. Text
+ * carries only `**strong**` and `[label](href)`, which both renderers read through `parseInline`.
  */
 
-/**
- * A bullet: a highlighted label (a link when `href` is set) with optional
- * trailing text, or plain text alone.
- */
 export type ProseListItem =
   | { label: string; href?: string; text?: string }
   | { label?: undefined; href?: undefined; text: string };
 
 export type ProseBlock =
   | { kind: "paragraph"; text: string }
-  /** A section heading; `level: 3` is a subsection within one. */
   | { kind: "heading"; level?: 3; text: string }
   | { kind: "list"; items: ProseListItem[] }
-  /** Every row holds one cell per column. */
   | { kind: "table"; columns: string[]; rows: string[][] }
   | { kind: "divider" };
 
 export interface ProsePage {
   /** Route path, also the canonical URL suffix and the sitemap entry. */
   path: ProsePagePath;
-  /** The page's single `<h1>` and the Markdown `#` heading. */
   heading: string;
   /** `<title>`; the layout appends the site name. */
   title: string;
-  /** `<meta name="description">` and the Markdown summary. */
   description: string;
-  /** The dated line under the heading of a policy; omitted for undated pages. */
   dateline?: string;
-  /** The schema.org page type in the page's JSON-LD. */
   schemaType: "AboutPage" | "ContactPage" | "WebPage";
   blocks: ProseBlock[];
 }
@@ -54,10 +39,7 @@ type InlineSpan =
 
 const INLINE_MARKUP = /\*\*(?<strong>[^*]+)\*\*|\[(?<label>[^\]]+)\]\((?<href>[^)\s]+)\)/gu;
 
-/**
- * Splits text on its inline markup. `start` is the span's offset in `text`,
- * which keeps sibling spans distinct even when two read the same.
- */
+/** `start` keeps sibling spans distinct even when two read the same. */
 export const parseInline = (text: string): InlineSpan[] => {
   const spans: InlineSpan[] = [];
   let cursor = 0;
@@ -82,10 +64,8 @@ export const parseInline = (text: string): InlineSpan[] => {
 };
 
 /**
- * Every heading's anchor, in document order: the one GitHub-flavoured Markdown
- * gives it (github-slugger, as fumadocs does for the docs), repeats suffixed
- * `-1`, `-2`. The HTML page uses it as the heading's `id`, so an in-page link
- * works in both representations.
+ * GitHub-flavoured anchors (github-slugger, as fumadocs does), used as the HTML heading `id` too,
+ * so an in-page link works in both representations.
  */
 export const headingAnchors = (blocks: ProseBlock[]): Map<ProseBlock, string> => {
   const slugger = new GithubSlugger();
@@ -101,7 +81,6 @@ export const headingAnchors = (blocks: ProseBlock[]): Map<ProseBlock, string> =>
 export const listItemKey = (item: ProseListItem): string =>
   item.label === undefined ? item.text : item.label;
 
-/** A React key for a block, unique within its page. */
 export const blockKey = (block: ProseBlock, anchors: Map<ProseBlock, string>): string => {
   if (block.kind === "heading") {
     return anchors.get(block) ?? block.text;
@@ -131,7 +110,6 @@ const table = (columns: string[], rows: string[][]): ProseBlock => ({
 });
 const divider: ProseBlock = { kind: "divider" };
 
-/** Links each top-level heading of `sections`, by the anchor the page gives it. */
 const sectionIndex = (sections: ProseBlock[]): ProseBlock =>
   list(
     [...headingAnchors(sections)].flatMap(([block, anchor]) =>
@@ -228,12 +206,8 @@ export const contactPage: ProsePage = {
   title: "Contact",
 };
 
-/*
- * The Privacy Policy and Terms of Use follow General Legal's templates
- * (the GDPR-enhanced Privacy Policy and the Terms of Use with JAMS
- * arbitration), adapted so every sentence describes what this codebase
- * actually does. Re-check a claim against the code before changing it.
- */
+// Privacy and Terms follow General Legal's templates (GDPR-enhanced; JAMS arbitration), adapted
+// so every sentence describes what this code does. Re-check a claim against the code first.
 
 const NAME = siteConfig.name;
 const NAME_CAPS = NAME.toUpperCase();

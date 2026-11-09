@@ -9,7 +9,6 @@ import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
-/** A status chip: "{title} couldn't load · Retry". */
 const ContributionCrashed = ({ onRetry, title }: { onRetry: () => void; title: string }) => (
   <output className="flex flex-wrap items-center gap-2 rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
     <TriangleAlertIcon className="size-4 shrink-0 text-amber-500" aria-hidden="true" />
@@ -31,7 +30,6 @@ export const UnknownContribution = ({ title }: { title: string }) => (
 
 type CrashFallback = (args: { error: Error; retry: () => void }) => ReactNode;
 
-/** What the crash fallback of the boundary around it shows. */
 const BoundaryContext = createContext<{ fallback: CrashFallback | null; title: string }>({
   fallback: null,
   title: "This section",
@@ -54,11 +52,7 @@ const logCrash =
     console.error(`[plugins] ${id} failed`, error);
   };
 
-/**
- * What a plugin's UI renders inside: a crash stays in its section (the
- * chip, or the caller's `fallback`, offers a retry) and a lazy one shows a skeleton while it
- * loads. Keyed by the contribution's full id, so moving to another one starts afresh.
- */
+/** A crash stays in its section. Keyed by the full id, so another contribution starts afresh. */
 export const ContributionBoundary = ({
   children,
   fallback,

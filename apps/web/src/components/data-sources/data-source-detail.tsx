@@ -38,10 +38,6 @@ const Detail = ({ label, children }: { children: ReactNode; label: string }) => 
   </div>
 );
 
-/**
- * The source's tables, each opening its records, with a switch (for those who may hide them) that
- * leaves one out of the sidebar, the home page and the command menu.
- */
 const SourceObjects = ({ mayHide, objects }: { mayHide: boolean; objects: CrmObject[] }) => {
   const workspace = useWorkspaceSlug();
   return (
@@ -81,7 +77,6 @@ const SourceObjects = ({ mayHide, objects }: { mayHide: boolean; objects: CrmObj
   );
 };
 
-/** What any source shows: its schemas, when it was last checked and synced, its last error. */
 const SourceFacts = ({ source }: { source: DataSource }) => (
   <dl className="grid grid-cols-2 gap-4 rounded-lg border p-4 sm:grid-cols-3">
     <Detail label="Schemas">
@@ -101,10 +96,6 @@ const SourceFacts = ({ source }: { source: DataSource }) => (
   </dl>
 );
 
-/**
- * Where a connected source lives and how dataembed signs in to it, in the connection form's words
- * (its plugin's `ConnectionDetails`), for those the server shows the connection to.
- */
 const SourceConnection = ({ source }: { source: DataSource }) => {
   const form = appRegistry.connectionForm;
   const title = form?.title ?? "Connection details";
@@ -116,11 +107,9 @@ const SourceConnection = ({ source }: { source: DataSource }) => {
   );
 };
 
-/** What the viewer may do to a source and its tables. */
 interface SourceActionAccess {
   disconnect: boolean;
   edit: boolean;
-  /** Hide its tables (`objects.update` with `isHidden`: owners and admins). */
   hide: boolean;
   sync: boolean;
 }
@@ -132,10 +121,6 @@ const useSourceActionAccess = (): SourceActionAccess => ({
   sync: useMayCall(["dataSources", "sync"]),
 });
 
-/**
- * The actions the page offers: each the viewer may take (the sample's connection is
- * dataembed's).
- */
 interface OfferedActions {
   disconnect: boolean;
   edit: boolean;
@@ -149,7 +134,6 @@ interface SourceActionsProps {
   source: DataSource;
 }
 
-/** Edit, sync and disconnect a source, as offered. */
 const SourceActions = ({ offered, onDisconnected, source }: SourceActionsProps) => {
   const router = useRouter();
   const workspace = useWorkspaceSlug();
@@ -224,13 +208,7 @@ const SourceActions = ({ offered, onDisconnected, source }: SourceActionsProps) 
   );
 };
 
-/**
- * One data source: its facts, its connection and its objects. The sample's connection is
- * dataembed's, so it isn't shown or edited; any source is synced and disconnected. The page
- * prefetches the source and objects; its Suspense fallback is the skeleton. The connection
- * details, editing, syncing, disconnecting and hiding tables are for admins; members see the
- * source's status, access mode and objects.
- */
+/** The sample's connection is dataembed's, so it isn't shown or edited. */
 const SourceDetail = ({ id, onDisconnected }: { id: string; onDisconnected: () => void }) => {
   const workspace = useWorkspaceSlug();
   const source = useSuspenseQuery(
@@ -286,9 +264,8 @@ const SourceDetail = ({ id, onDisconnected }: { id: string; onDisconnected: () =
 };
 
 /**
- * Once disconnected, the source's own read goes and the page says so until the list opens: read
- * again with the rest, it would answer NOT_FOUND, and the source's page, rendered again on the
- * way out, would suspend on it.
+ * Once disconnected, the source's read is dropped: read again it would answer NOT_FOUND, and the
+ * page, rendered again on the way out, would suspend on it.
  */
 export const DataSourceDetail = ({ id }: { id: string }) => {
   const workspace = useWorkspaceSlug();

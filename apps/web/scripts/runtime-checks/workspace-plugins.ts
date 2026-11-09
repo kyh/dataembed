@@ -1,8 +1,3 @@
-/**
- * Workspace plugins: one an agent builds over MCP, its author's alone until an admin saves it for
- * everyone, undone from the activity log; and a frame panel, sandboxed, reaching the app only
- * through its bridge.
- */
 import assert from "node:assert/strict";
 
 import type { JsonObject } from "@repo/contract/crm/value-schema";
@@ -28,7 +23,6 @@ import {
 
 const GLOBEX_ID = "10000000-0000-4000-8000-000000000002";
 
-/** A plugin of one home section, `title`, showing `body`. */
 const homePlugin = (id: string, title: string, body: JsonObject): JsonObject => ({
   description: `${title}, on the home page.`,
   icon: "chart-line",
@@ -120,7 +114,6 @@ export const workspacePlugins: Check = {
   title: "A workspace plugin built over MCP",
 };
 
-/** What the frame shows of what it tried, by the id of the element it writes it in. */
 const FRAME_HTML = `<p><span id="fetch">fetch pending</span> · <span id="parent">parent pending</span> · <span id="records">records pending</span></p>
 <button id="open" type="button">Open Globex</button>
 <button id="leave" type="button">Leave</button>

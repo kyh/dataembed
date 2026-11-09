@@ -5,11 +5,7 @@ import { siteConfig } from "@/lib/site-config";
 
 import type { ProseListItem } from "./site-pages";
 
-/**
- * The single description of what the product is and when an agent should
- * reach for it. `/llms.txt`, the Markdown home page and the JSON-LD graph all
- * read from here, so none of them drift from the others.
- */
+/** `/llms.txt`, the Markdown home page and the JSON-LD graph all read this, so none drift. */
 
 export const siteSummary = `${siteConfig.name} is an AI-native CRM that is a view on your Postgres: every table is browsable, editable and queryable in place, one agent can do anything a person can (the side-panel copilot, AI fill, web-search imports, building plugins), and views, layouts and plugins are config that people, or the agent when asked, change for themselves or for everyone. External agents get the same tools over MCP.`;
 
@@ -19,11 +15,7 @@ export const siteIntroParagraphs: string[] = [
   "The core ships as plugins on the same API, and plugins built inside the app are a UI spec rendered with the app's own components, with a sandboxed frame as the escape hatch. Every view and page layout has an Everyone layer and a Just-me layer: a person's tweaks, and the agent's changes when asked, save to Just me until an owner or admin saves them for everyone.",
 ];
 
-/**
- * Concrete jobs this is right for — and the ones it is not, so an agent can
- * rule it out fast. `origin` is the deployment serving the document, so the
- * MCP and API URLs point at it.
- */
+/** The jobs it's not right for too, so an agent can rule it out fast. */
 export const whenToUse = (origin: string): ProseListItem[] => [
   {
     label: "Running customer data an agent can work on",
@@ -47,7 +39,6 @@ export const whenToUse = (origin: string): ProseListItem[] => [
   },
 ];
 
-/** Machine-readable surfaces, with what each one returns. */
 export const agentEndpoints: ProseListItem[] = [
   {
     label: "/api/mcp",

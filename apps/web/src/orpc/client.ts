@@ -1,7 +1,3 @@
-/*
- * The browser's oRPC client: the link to `/api/orpc` and the TanStack Query utils (`orpc`) every
- * query and mutation is built from. React-free.
- */
 import { createORPCClient, onError, ORPCError } from "@orpc/client";
 import type { Client } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
@@ -13,13 +9,9 @@ import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { notAMemberData } from "@repo/contract/error-data";
 
-/** Who hears that a call was refused because the person isn't a member of its workspace. */
 const notAMemberListeners = new Set<() => void>();
 
-/**
- * Calls `listener` whenever a call is refused because the person isn't a member of the workspace
- * it names (`notAMemberData`): removed while its page was open. Returns the unsubscribe.
- */
+/** Fires when a call is refused with `notAMemberData`: removed while the page was open. */
 export const onNotAMember = (listener: () => void) => {
   notAMemberListeners.add(listener);
   return () => {
@@ -36,8 +28,7 @@ const link = new RPCLink({
           listener();
         }
       }
-      // An ORPCError is the server's deliberate answer, which its caller shows and the server
-      // logs when unexpected; an AbortError is react-query cancelling.
+      // Not ORPCError (the caller shows it) or AbortError (react-query cancelling).
       if (
         process.env.NODE_ENV === "development" &&
         error instanceof Error &&
@@ -48,9 +39,8 @@ const link = new RPCLink({
       }
     }),
   ],
-  // Resolved per call, not at module load: this module is evaluated during SSR too. There it
-  // refuses: a call to the server's own origin would carry none of the viewer's cookies, so it
-  // could only be refused. The server reads in-process instead (`@/orpc/server`).
+  // Per call, not at module load: SSR evaluates this module too, and refuses there, since a call
+  // to its own origin carries none of the viewer's cookies. The server reads via `@/orpc/server`.
   origin: () => {
     if (typeof window !== "undefined") {
       return window.location.origin;
@@ -62,27 +52,15 @@ const link = new RPCLink({
   url: "/api/orpc",
 });
 
-/**
- * The typed client the utils below are built from. Module-local: every read and write goes
- * through the utils, so the cache applies each write's invalidations.
- */
+// Module-local: a raw call would bypass the cache that applies each write's invalidations.
 const client: ContractClient = createORPCClient(link);
 
-/**
- * Typesafe query/mutation option builders — use with TanStack Query hooks:
- * `useQuery(orpc.objects.get.queryOptions({ input: { object: slug, workspace } }))`. Every call in
- * a workspace names it (`useWorkspaceSlug()`), so its query keys never meet another workspace's.
- *
- * A plain module export rather than a React context: oRPC's utils are built
- * from the client, and the browser only ever has one.
- */
+/** A module export, not a React context: the browser only ever has one client. */
 export const orpc = createTanstackQueryUtils(client);
 
 /**
- * The utils of the procedure at `path`, for a call the code doesn't name (a workspace plugin's
- * panel names it as data). Their keys are those `orpc` builds for the path, so they share its
- * cached reads and the query client applies their writes' invalidations; what they answer is
- * parsed as the JSON every procedure answers with.
+ * For a procedure named as data (a workspace plugin's panel). Same keys as `orpc`, so cached reads
+ * and write invalidations are shared.
  */
 export const procedureUtilsAt = ([namespace, procedure]: ProcedurePath) => {
   const path = [namespace, procedure];

@@ -58,7 +58,6 @@ import { NewViewDialog } from "./new-view-dialog";
 import { sharedConfigOf } from "./view-config";
 
 interface ViewSwitcherProps {
-  /** The view open now. */
   active: View;
   attributes: readonly Attribute[];
   /** The open view's draft: "Duplicate" and "New view" copy it. */
@@ -66,17 +65,12 @@ interface ViewSwitcherProps {
   /** Saves the open view's pending changes (before its type is switched). */
   flush: () => Promise<void>;
   object: CrmObject;
-  /** Starts or ends renaming a view; null ends it. */
   onRenamingChange: (viewId: string | null) => void;
   onSelect: (viewId: string) => void;
-  /** The workspace's plugins (empty until read): a view type whose plugin is off isn't offered. */
+  /** Empty until read: a view type whose plugin is off isn't offered. */
   plugins: readonly BundledPluginInfo[];
-  /**
-   * The view whose name is being edited. Held by the records page, above the view that remounts,
-   * so a new view opens with its name ready to type.
-   */
+  /** Held above the view that remounts, so a new view opens with its name ready to type. */
   renamingId: string | null;
-  /** The object's views the viewer sees, in order. */
   views: readonly View[];
 }
 
@@ -121,13 +115,12 @@ const RenameInput = ({
   );
 };
 
-/** `views` in the order `ids` names them (any it doesn't name after, as they were). */
+/** Views `ids` doesn't name go after, as they were. */
 const inOrder = (views: readonly View[], ids: readonly string[]) => {
   const rank = new Map(ids.map((id, index) => [id, index]));
   return views.toSorted((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity));
 };
 
-/** `ids` with the one at `from` moved to `to`. */
 const moved = (ids: readonly string[], from: number, to: number) => {
   const next = [...ids];
   const [id] = next.splice(from, 1);
@@ -141,19 +134,11 @@ const moved = (ids: readonly string[], from: number, to: number) => {
 const hasOptionsFor = (config: ViewConfig, viewType: ClientViewType) =>
   viewType.declaration.options.safeParse(config.options[viewType.type] ?? {}).success;
 
-/** Why a view type can't be offered on this object: the field types its `when` names. */
 const missingFieldsOf = (viewType: ClientViewType) =>
   (viewType.declaration.when?.attributeTypes ?? [])
     .map((type) => appRegistry.fieldType(type)?.declaration.label.toLowerCase() ?? type)
     .join(" or ");
 
-/**
- * The object's views as tabs, in their shared order: open, change type, and the viewer's own
- * changes to the open view saved for everyone or reset; for owners and admins, create (a table at
- * once, a type that needs options through `NewViewDialog`), rename, duplicate, reorder (drag a
- * tab's handle, or Move left/right) and delete. Each tab shows its type's icon; a view the viewer
- * has changed for themselves is marked.
- */
 export const ViewSwitcher = ({
   active,
   attributes,
@@ -193,7 +178,7 @@ export const ViewSwitcher = ({
   );
   const lastView = views.length <= 1;
 
-  /** Makes a view of `viewType`: a table at once (named, then renamed), else through the dialog. */
+  /** A table at once (named, then renamed); a type that needs options through the dialog. */
   const newView = (viewType: ClientViewType) => {
     if (!viewType.declaration.options.safeParse({}).success) {
       setDialog({ kind: "create", viewType });
@@ -249,7 +234,6 @@ export const ViewSwitcher = ({
       },
     );
 
-  /** Makes the viewer's own changes to the view everyone's, pending ones included. */
   const share = async (view: View) => {
     await flush();
     saveForEveryone.mutate(
@@ -258,7 +242,6 @@ export const ViewSwitcher = ({
     );
   };
 
-  /** Puts the view back to everyone's for the viewer. */
   const resetMine = async (view: View) => {
     await flush();
     update.mutate(

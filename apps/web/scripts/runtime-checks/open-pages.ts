@@ -15,7 +15,6 @@ import { card, viewSaved } from "./views";
 const ACME = "Acme annual plan";
 const GLOBEX = "Globex pilot";
 const INITECH = "Initech expansion";
-/** The deals the checks follow: the sample's first three. */
 const FOLLOWED: ReadonlySet<string> = new Set([ACME, GLOBEX, INITECH]);
 
 /** Past the 30 s a read stays fresh (`query-client.ts`). */
@@ -58,7 +57,6 @@ const wireOf = z.object({ json: z.unknown() });
 const readDeals = (person: Person, slug: string) =>
   rpcOk(person, "objects/get", { object: "deals" }, dealsOf, slug);
 
-/** The deals view of `type` the sample made. */
 const dealsView = async (person: Person, slug: string, type: string) => {
   const deals = await readDeals(person, slug);
   const view = deals.views.find((candidate) => candidate.type === type);
@@ -66,7 +64,6 @@ const dealsView = async (person: Person, slug: string, type: string) => {
   return { deals, view };
 };
 
-/** A view's config as stored now. */
 const storedConfig = async (person: Person, slug: string, id: string) => {
   const { views } = await readDeals(person, slug);
   const view = views.find((candidate) => candidate.id === id);
@@ -78,7 +75,6 @@ const storedConfig = async (person: Person, slug: string, id: string) => {
 const changeView = (person: Person, slug: string, id: string, change: JsonObject) =>
   rpcOk(person, "views/update", { ...change, object: "deals", view: id }, z.unknown(), slug);
 
-/** What the page sends to save its view from now on. */
 const savesOf = (page: Page) => {
   const saves: unknown[] = [];
   page.on("request", (request) => {

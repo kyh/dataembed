@@ -17,10 +17,7 @@ const SECURITY_HEADERS = [
 ];
 
 const config: NextConfig = {
-  /**
-   * `next dev` would add a block pointing agents at Next's bundled docs to `apps/web/AGENTS.md`, a
-   * file of its own; this repo's agent guidance is the root `AGENTS.md` and `CLAUDE.md`.
-   */
+  // Else `next dev` writes its own `apps/web/AGENTS.md`; the guidance is the root's.
   agentRules: false,
   cacheComponents: true,
   headers: () => Promise.resolve([{ headers: SECURITY_HEADERS, source: "/:path*" }]),

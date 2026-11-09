@@ -3,17 +3,14 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * Whether the side panel (`shell.aside`: the panel docked on the right of every page) is open. A
- * tiny external store rather than React context, so the header toggle (inside each page) and the
- * panel (beside the page, in the app shell) share it without a provider around both. Host chrome
- * only: no plugin reads it (the panel closes itself through its slot context). The choice is
- * remembered per browser, on desktop only: on a small screen the panel is a full-screen sheet,
- * and reopening it on every load would cover the page.
+ * An external store, not context: the header toggle (in each page) and the panel (in the shell)
+ * share it without a provider around both. Remembered on desktop only: on a small screen the panel
+ * is a full-screen sheet, and reopening it on every load would cover the page.
  */
 
 const STORAGE_KEY = "dataembed:aside-open";
 
-/** Where the side panel docks beside the page (and where pages can be customized); below it, it's a sheet. */
+/** The side panel docks and pages can be customized; below it, the panel is a sheet. */
 const DESKTOP_QUERY = "(min-width: 768px)";
 
 const isDesktop = () => window.matchMedia(DESKTOP_QUERY).matches;
@@ -74,8 +71,5 @@ const subscribeToViewport = (onChange: () => void) => {
   return () => query.removeEventListener("change", onChange);
 };
 
-/**
- * Whether the window is at least `md` wide: the side panel docks beside the page, and pages can
- * be customized. The server renders as desktop.
- */
+/** The server renders as desktop. */
 export const useIsDesktop = () => useSyncExternalStore(subscribeToViewport, isDesktop, () => true);

@@ -7,11 +7,10 @@ import { RPCHandler } from "@orpc/server/fetch";
 
 import { crossOriginBlocked, isCrossOrigin, jsonError, reportUnexpectedError } from "@/orpc/http";
 
-// No CORS headers, and none belong here: the web app is the only client and it
-// reaches this route same-origin with its session cookie. Credentialed CORS headers would hand a
-// cross-origin page authenticated access. GET, the one method a cookie-bearing
-// navigation can reach, is refused by the handler's default `allowMethods`. A bearer credential
-// is refused: API keys work on `/api/v1` and `/api/mcp`, where each is held to its request limit.
+// No CORS headers: the web app reaches this same-origin with its cookie, and credentialed CORS
+// would hand a cross-origin page authenticated access. GET, the one method a cookie-bearing
+// navigation can reach, is refused by the default `allowMethods`. A bearer is refused: API keys
+// work on `/api/v1` and `/api/mcp`, where each is held to its request limit.
 const handler = new RPCHandler(appRouter, {
   clientInterceptors: [onError(reportUnexpectedError)],
   errorStatusMap: ERROR_STATUS_MAP,

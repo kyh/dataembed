@@ -29,26 +29,21 @@ import { fieldError, initialValuesOf, parseObjectSchema } from "@/components/for
 import { orpc } from "@/orpc/client";
 import type { ClientViewType } from "@/plugins/registry";
 
-/** What the dialog makes: a new view of a type, or an existing view switched to another type. */
 export type NewViewTarget =
   | { kind: "create"; viewType: ClientViewType }
   | { kind: "change"; view: View; viewType: ClientViewType };
 
-/** The JSON Schema (input side) of a view type's options. */
 const optionsSchemaOf = (viewType: ClientViewType): JsonObject =>
   jsonObjectSchema.parse(z.toJSONSchema(viewType.declaration.options, { io: "input" }));
 
-/** A new view's name: what `views.create` takes, said in the form's words. */
 const viewName = contractRule(createViewInput.shape.name, "Enter a name.");
 
 interface NewViewDialogProps {
   attributes: readonly Attribute[];
   /** The shared parts a new view starts from (the view open now). */
   config: ViewSharedConfig;
-  /** Saves the open view's pending changes, before its type is switched. */
   flush: () => Promise<void>;
   object: CrmObject;
-  /** The view made or switched, to open. */
   onDone: (viewId: string) => void;
   onOpenChange: (open: boolean) => void;
   target: NewViewTarget | null;
@@ -79,7 +74,6 @@ const DialogBody = ({
   const change = useMutation(orpc.views.update.mutationOptions());
   const pending = create.isPending || change.isPending;
 
-  /** Makes the view, or switches the open one (after saving what it has pending). */
   const save = async (name: string) => {
     if (target.kind === "change") {
       await flush();
@@ -176,11 +170,7 @@ const DialogBody = ({
   );
 };
 
-/**
- * Asks what a view of a type needs before it is made: its name and its required options (a
- * board's group-by field, picked among the object's select fields). Also asks a view's options
- * when it switches to a type it has none stored for ("Change to → Board").
- */
+/** Also for a view switching to a type it has no options stored for ("Change to → Board"). */
 export const NewViewDialog = (props: NewViewDialogProps) => {
   const { onOpenChange, target } = props;
   return (

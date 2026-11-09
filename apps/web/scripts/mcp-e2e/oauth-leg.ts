@@ -1,13 +1,7 @@
 /**
- * The OAuth leg: an MCP client signs in the way Claude or Cursor does. It registers itself, sends
- * the owner's browser to authorize, the owner picks the workspace on `/oauth/workspace` (which
- * starts the authorization again naming it) and a scope on `/oauth/consent` (write to start, admin
- * opt-in), and the client exchanges the code (PKCE) for a token that lists only what was allowed:
- * a Bearer token, used as a 2025-era client. A second sign-in, as a 2026-07-28 client, picks read:
- * its writes are refused. A third, holding a DPoP key (RFC 9449), picks admin and gets a token
- * bound to that key, taken only with a fresh proof of it; the grant then mints a key. A member can't grant admin, the provider's own consent
- * endpoints are gone, and revoking the grant from Settings' tools (a key's
- * `connected_apps_revoke`) ends both the token and the key it minted.
+ * An MCP client signs in as Claude or Cursor does: registration, workspace picker, consent, PKCE.
+ * Three sign-ins: a 2025-era Bearer client (write), a 2026-07-28 client (read: writes refused), and
+ * a DPoP-bound one (RFC 9449, admin) whose grant mints a key. Revoking the grant ends both.
  */
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
@@ -39,20 +33,16 @@ import { keyTokenOf, workspaceOf } from "./shapes";
 const REDIRECT_URI = "http://127.0.0.1:53682/callback";
 const APP_NAME = "Dataembed e2e app";
 
-/** What an MCP client keeps of its sign-in (Claude Code keeps it in the keychain). */
 interface OAuthClientState {
-  /** Where the client last sent the person's browser. */
   authorizationUrl: URL | null;
   client: StoredOAuthClientInformation | undefined;
   /** Where it found the authorization server, kept across the browser's round trip. */
   discovery: OAuthDiscoveryState | undefined;
-  /** The key it proves when it asks for tokens and uses them, once it holds one (RFC 9449). */
   dpop: DpopSession | undefined;
   tokens: StoredOAuthTokens | undefined;
   verifier: string;
 }
 
-/** An MCP client's OAuth state, in memory. */
 const memoryOAuthClient = () => {
   const state: OAuthClientState = {
     authorizationUrl: null,
@@ -102,16 +92,13 @@ const memoryOAuthClient = () => {
       assert.ok(state.client, "the app isn't registered");
       return state.client.client_id;
     },
-    /** The app's DPoP key. */
     dpopKey: () => {
       assert.ok(state.dpop, "the app holds no DPoP key");
       return state.dpop;
     },
-    /** Forgets the tokens, so the next connection signs in again. */
     forgetTokens: () => {
       state.tokens = undefined;
     },
-    /** From now on the app asks for tokens bound to a key of its own, and proves it on each use. */
     holdDpopKey: async () => {
       state.dpop = await DpopSession.create();
     },
@@ -122,11 +109,7 @@ const memoryOAuthClient = () => {
 
 type MemoryOAuthClient = ReturnType<typeof memoryOAuthClient>;
 
-/**
- * The owner's browser through the sign-in: the picker (pick `workspaceName`), then the consent
- * page, which must start at write; `pick` is the scope chosen before Allow. Returns what the app's callback receives: the code, and the
- * issuer when the authorization server names it (RFC 9207).
- */
+/** Consent must start at write; `pick` is the scope chosen before Allow. */
 const authorizeInBrowser = async (
   browser: Browser,
   owner: Person,
@@ -170,7 +153,6 @@ const authorizeInBrowser = async (
   }
 };
 
-/** Connects the app in `era`; with no valid token, the owner signs it in through the browser. */
 const signIn = async (
   origin: string,
   app: MemoryOAuthClient,
@@ -208,11 +190,7 @@ const appsOf = z.object({
 });
 const redirectOf = z.object({ url: z.string() });
 
-/**
- * A member's consent that allows admin, posted as a hand-made browser request (the page never
- * offers it), for the workspace the authorization names (`workspace`, its slug): the
- * guard on `/oauth2/consent` refuses it.
- */
+/** Hand-made: the page never offers a member admin. The `/oauth2/consent` guard refuses it. */
 const memberConsentIsRefused = async (member: Person, clientId: string, workspace: string) => {
   const verifier = randomBytes(32).toString("base64url");
   const params = new URLSearchParams({

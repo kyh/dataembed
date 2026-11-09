@@ -171,10 +171,6 @@ const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => 
   );
 };
 
-/**
- * A record's page: its title, then the sections its layout places (by default its fields and
- * related records in the aside, its activity as the one tab), customizable in edit mode.
- */
 export const RecordView = ({ recordId, slug }: { recordId: string; slug: string }) => {
   const workspace = useWorkspaceSlug();
   const { data } = useSuspenseQuery(

@@ -1,8 +1,4 @@
-/**
- * The columns a new table from a CSV file gets: a field type each column's values all fit, and a
- * column name from its header. The types are the ones the server reads such text as, so the rows
- * import into the table as they are.
- */
+// Types the server reads such text as, so the rows import into the new table as they are.
 import type { CoreAttributeType } from "@repo/contract/crm/attribute-schema";
 import { isCalendarDate } from "@repo/contract/crm/value-schema";
 import { isIsoTimestamp, isNumericText } from "@repo/contract/crm/value-text";
@@ -32,7 +28,6 @@ const CANDIDATES: readonly [CoreAttributeType, (value: string) => boolean][] = [
   ["text", (value) => value.length <= SHORT_TEXT_CHARS && !/[\r\n]/u.test(value)],
 ];
 
-/** The type every non-blank value fits (text for a column of blanks), else long text. */
 export const inferType = (values: readonly string[]): CoreAttributeType => {
   const filled = values.map((value) => value.trim()).filter((value) => value !== "");
   if (filled.length === 0) {
@@ -45,10 +40,7 @@ export const inferType = (values: readonly string[]): CoreAttributeType => {
 const MAX_LABEL_CHARS = 80;
 const MAX_NAME_CHARS = 63;
 
-/**
- * A column name for each header: its SQL form (`toSqlName`), `column_N` when that is empty; one a
- * new table has already (`id`, `created_at`) is `source_<name>`; a repeat gets `_2`, `_3`, …
- */
+/** One a new table has already (`id`, `created_at`) is `source_<name>`; a repeat gets `_2`, … */
 const columnNamesOf = (headers: readonly string[]) => {
   const reserved: ReadonlySet<string> = new Set(NEW_TABLE_COLUMNS);
   const taken = new Set(reserved);
@@ -68,7 +60,6 @@ const columnNamesOf = (headers: readonly string[]) => {
   });
 };
 
-/** The new table's columns, one per header, in order: its name, its header as label, its type. */
 export const inferColumns = (table: CsvTable): NewColumn[] => {
   const names = columnNamesOf(table.headers);
   return table.headers.map((header, index) => {

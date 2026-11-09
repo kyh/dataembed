@@ -51,7 +51,6 @@ const useCommandMenuState = () => {
   return state;
 };
 
-/** Whether the command menu is open. ⌘K / Ctrl+K opens and closes it from anywhere in the app. */
 export const CommandMenuProvider = ({ children }: { children: ReactNode }) => {
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -68,16 +67,12 @@ export const CommandMenuProvider = ({ children }: { children: ReactNode }) => {
   return <CommandMenuContext value={state}>{children}</CommandMenuContext>;
 };
 
-/** Opens the command menu (the sidebar's Search button, the mobile header's); stable. */
 export const useOpenCommandMenu = (): (() => void) => {
   const { setOpen } = useCommandMenuState();
   return useCallback(() => setOpen(true), [setOpen]);
 };
 
-/**
- * The menu's body, mounted only while it is open (and afresh at each opening): the record
- * search, the actions and the role are read then, and the typed text starts blank.
- */
+/** Mounted afresh at each opening, so reads happen then and the typed text starts blank. */
 const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
   const slug = useWorkspaceSlug();
   const [query, setQuery] = useState("");
@@ -184,10 +179,7 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
   );
 };
 
-/**
- * The command menu (⌘K), host chrome: go to a record or a page, or run a workspace action.
- * Picking an item closes the menu first; an action that takes input then opens its form.
- */
+/** Picking an item closes the menu first; an action that takes input then opens its form. */
 export const CommandMenu = () => {
   const { open, setOpen } = useCommandMenuState();
   const router = useRouter();

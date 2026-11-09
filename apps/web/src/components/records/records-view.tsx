@@ -26,25 +26,16 @@ export const RecordsViewSkeleton = () => (
   </>
 );
 
-/**
- * Switches the view: replaces the URL's `?view=`, so a view can be linked to. Only this page
- * reads it (`useSearchParams`, which the history API updates), so it asks nothing of the server.
- */
+/** Only this page reads `?view=`, so the history API asks nothing of the server. */
 const selectView = (viewId: string) => {
   window.history.replaceState(null, "", `?view=${viewId}`);
 };
 
-/**
- * The records page of one object: picks the view from `?view=` (else the first in the object's
- * order) and renders it, remounting when the view or its type changes.
- */
 export const RecordsView = ({ slug }: { slug: string }) => {
   const searchParams = useSearchParams();
   const workspace = useWorkspaceSlug();
   // Above the view, which remounts per view: "New view" switches to the view, then renames it.
   const [renamingViewId, setRenamingViewId] = useState<string | null>(null);
-  // Both are prefetched by the page; its Suspense fallback is the skeleton, an unknown slug
-  // reaches the (app) error boundary.
   const schema = useSuspenseQuery(
     orpc.objects.get.queryOptions({ input: { object: slug, workspace } }),
   );

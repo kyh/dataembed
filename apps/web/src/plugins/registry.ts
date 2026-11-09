@@ -1,9 +1,4 @@
-/**
- * The app-side plugin registry: every bundled plugin's app bindings (`@repo/bundled-plugins/app`,
- * plus the in-app table, `core-views.tsx`), indexed by the full ids their manifests declare.
- * Whether a plugin is on in the workspace is server state (`plugins.list`); this only says what
- * UI a plugin ships for each of its contributions and actions.
- */
+// What UI each bundled plugin ships; whether it's on is server state (`plugins.list`).
 import { lazy } from "react";
 import type { ComponentType } from "react";
 
@@ -72,7 +67,6 @@ export interface ClientPanel {
   pluginId: string;
 }
 
-/** The UI people connect a Postgres database with, and see where one connects. */
 export interface ClientConnectionForm {
   binding: ConnectionFormAppBinding;
   id: string;
@@ -81,7 +75,6 @@ export interface ClientConnectionForm {
 
 export interface AppRegistry {
   actionForm: (pluginId: string, actionId: string) => ComponentType<ActionFormProps> | null;
-  /** The first bound connection form; null when no bundled plugin binds one. */
   connectionForm: ClientConnectionForm | null;
   fieldType: (type: string) => ClientFieldType | null;
   /** In bundled order (the field picker). */
@@ -91,7 +84,6 @@ export interface AppRegistry {
   viewTypes: readonly ClientViewType[];
 }
 
-/** A binding's component: an eager one as is; a lazy one made once (`React.lazy`), when indexed. */
 const componentOf = <P extends object>(binding: ComponentBinding<P>): ComponentType<P> => {
   if ("Component" in binding) {
     return binding.Component;
@@ -170,9 +162,8 @@ const connectionFormsOf = (
   });
 
 /**
- * Pure and total: indexes the bindings, making each `load` binding's React.lazy once per id (an
- * eager `Component` is used as is). It never throws: a module-scope throw would fail every page's
- * hydration. registry.test.ts holds the bindings to the manifests (the runtime twin of AppBindings).
+ * Never throws: a module-scope throw would fail every page's hydration. Each `load` binding's
+ * React.lazy is made once per id. registry.test.ts holds the bindings to the manifests.
  */
 export const createAppRegistry = (
   manifests: readonly PluginManifest[],

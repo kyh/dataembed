@@ -5,11 +5,7 @@ import { createContext, useCallback, useContext, useMemo, useState } from "react
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
 
-/**
- * What the grid's custom cells need beyond the row: other objects (for reference links) and the
- * labels of referenced records. Kept in context so the column definitions don't change whenever
- * data does.
- */
+/** In context so the column definitions don't change whenever data does. */
 export interface RecordsGridContextValue {
   object: CrmObject;
   objectsById: ReadonlyMap<string, CrmObject>;
@@ -30,10 +26,7 @@ export const useRecordsGrid = (): RecordsGridContextValue => {
   return value;
 };
 
-/**
- * Reference labels as loaded plus labels picked in reference pickers since, so a newly linked
- * record shows its name before the next refetch brings it.
- */
+/** Plus labels picked since, so a newly linked record shows its name before the refetch. */
 export const useReferenceLabels = (loaded: ReferenceLabels) => {
   const [picked, setPicked] = useState<ReferenceLabels>({});
   const labels = useMemo(() => {
