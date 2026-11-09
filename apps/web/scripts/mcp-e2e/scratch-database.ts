@@ -22,7 +22,10 @@ const dropSchema = () =>
     await tx.execute(sql.raw(`DROP SCHEMA IF EXISTS ${SCRATCH_SCHEMA} CASCADE`));
   });
 
-/** `measures` uses every digit its columns hold; `projects` has each column kind the agent uses. */
+/**
+ * `measures` uses every digit its columns hold; `projects` has each column kind the agent uses;
+ * `visits` has no key until the agent sets one.
+ */
 export const createScratchDatabase = async () => {
   await dropSchema();
   await db.execute(sql.raw(`CREATE SCHEMA ${SCRATCH_SCHEMA}`));
@@ -59,6 +62,14 @@ export const createScratchDatabase = async () => {
   await db.execute(
     sql.raw(
       `CREATE TABLE ${SCRATCH_SCHEMA}.projects (id serial PRIMARY KEY, name text NOT NULL, notes text, stage text CHECK (stage IN ('lead', 'won')), budget numeric, company integer REFERENCES ${SCRATCH_SCHEMA}.accounts (id), headcount integer)`,
+    ),
+  );
+  await db.execute(
+    sql.raw(`CREATE TABLE ${SCRATCH_SCHEMA}.visits (code text NOT NULL, note text)`),
+  );
+  await db.execute(
+    sql.raw(
+      `INSERT INTO ${SCRATCH_SCHEMA}.visits (code, note) VALUES ('v-1', 'first'), ('v-2', NULL)`,
     ),
   );
 };

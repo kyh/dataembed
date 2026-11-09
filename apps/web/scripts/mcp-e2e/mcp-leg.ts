@@ -199,6 +199,9 @@ const schemaPreviewOf = z.object({
   statements: z.array(z.string()),
 });
 const schemaAppliedOf = z.object({ attributes: z.array(z.object({ label: z.string() }).loose()) });
+const keyedObjectOf = z.object({
+  object: z.object({ primaryKey: z.array(z.string()).nullable() }),
+});
 
 const PRIORITY_COLUMN = {
   columns: [{ name: "priority", type: "number" }],
@@ -218,13 +221,20 @@ const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approv
       schemas: [SCRATCH_SCHEMA],
     }),
   );
-  assert.equal(created.dataSource.objectCount, 4, "each of its tables is an object");
+  assert.equal(created.dataSource.objectCount, 5, "each of its tables is an object");
   const [latest] = approvalsOf.parse(await callOk(owner, "approvals_list")).approvals;
   assert.deepEqual(
     [latest?.procedure, latest?.status],
     ["dataSources.create", "approved"],
     "the newest approval: the connection waited for the owner",
   );
+  const keyed = keyedObjectOf.parse(
+    await callApproved(approver, owner, "objects_set_key", {
+      object: "visits",
+      primaryKey: ["code"],
+    }),
+  );
+  assert.deepEqual(keyed.object.primaryKey, ["code"], "a key, which can't be changed, waited too");
   await callApproved(approver, owner, "data_sources_update_connection", {
     connection,
     dataSource: SOURCE,
