@@ -164,6 +164,8 @@ export const oauthPlugins = () =>
       },
       prefix: { opaqueAccessToken: OAUTH_TOKEN_PREFIX },
       rateLimit: {
+        // Also better-auth's longest window, below which it prunes `rate_limit`, where our own
+        // hourly counters live (rate-limit.ts): shorter, and they would reset early.
         register: { max: 10, window: 3600 },
         token: { max: 60, window: 60 },
       },

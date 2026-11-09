@@ -1,16 +1,20 @@
-import "./testing/test-env";
+// Must stay the first import: env.ts reads the environment once, when first loaded.
+import "./testing/trusted-proxy-env";
 
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { after, describe, test } from "node:test";
 
-import { like } from "@repo/db";
+import { eq, inArray, like } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { rateLimit } from "@repo/db/drizzle-schema-auth";
 
+import { APP_URL } from "./auth/app-url";
+import { getAuth } from "./auth/auth";
 import type { RateLimit } from "./rate-limit";
-import { takeClientRateLimit, takeRateLimit } from "./rate-limit";
+import { RATE_LIMITS, takeClientRateLimit, takeRateLimit } from "./rate-limit";
 import { dbSuiteSkip } from "./testing/db-suite";
+import { until } from "./testing/timing";
 
 const limit: RateLimit = {
   id: `test-${randomUUID()}`,
@@ -58,5 +62,39 @@ describe("rate limits", { skip: dbSuiteSkip }, () => {
     }
     await assert.rejects(takeClientRateLimit(limit, ip, now), tooMany);
     await takeRateLimit(limit, ip, now);
+  });
+
+  test("our longest window outlives better-auth pruning its own counters", async () => {
+    const longest: RateLimit = {
+      ...limit,
+      max: 1,
+      windowMs: Math.max(...Object.values(RATE_LIMITS).map(({ windowMs }) => windowMs)),
+    };
+    const person = randomUUID();
+    await takeRateLimit(longest, person, Date.now() - longest.windowMs + 60_000);
+    // Better-auth prunes whenever one of its windows starts afresh: here, this address's sign-in.
+    const pruned = `stale|${randomUUID()}`;
+    const ip = `198.18.${randomInt(256)}.${randomInt(1, 255)}`;
+    const signIn = `${ip}|/sign-in/email`;
+    await db.insert(rateLimit).values([
+      { count: 1, id: randomUUID(), key: pruned, lastRequest: 0 },
+      { count: 1, id: randomUUID(), key: signIn, lastRequest: Date.now() - 61_000 },
+    ]);
+    try {
+      await getAuth().handler(
+        new Request(`${APP_URL}/api/auth/sign-in/email`, {
+          body: JSON.stringify({ email: `${randomUUID()}@example.com`, password: "wrong" }),
+          headers: { "content-type": "application/json", origin: APP_URL, "x-forwarded-for": ip },
+          method: "POST",
+        }),
+      );
+      await until(async () => {
+        const rows = await db.select().from(rateLimit).where(eq(rateLimit.key, pruned));
+        return rows.length === 0;
+      }, "better-auth pruned its rows");
+      await assert.rejects(takeRateLimit(longest, person), tooMany);
+    } finally {
+      await db.delete(rateLimit).where(inArray(rateLimit.key, [pruned, signIn]));
+    }
   });
 });

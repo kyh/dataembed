@@ -1,6 +1,7 @@
 // Counted in Postgres, in better-auth's own `rate_limit` table, so every server instance shares the
 // counters and a deploy doesn't reset them. Each limit is a fixed window from the first call it
-// counts (`last_request` holds when the window started).
+// counts (`last_request` holds when the window started). Better-auth prunes rows older than its
+// longest window, an hour (OAuth client registration): no window here may be longer.
 import { randomUUID } from "node:crypto";
 
 import { sql } from "@repo/db";
