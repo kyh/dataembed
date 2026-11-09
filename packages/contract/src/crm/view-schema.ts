@@ -1,9 +1,4 @@
-/**
- * Saved views of an object's records. A view has a type (the table, or a plugin's, such as a
- * board) and a config: the parts every type shares (columns, filter, sorts, row height) and each
- * type's own options, kept by type so switching a view's type and back restores them. Its type
- * and config are layered (`./view-layer`): everyone's, then each person's own (Just me).
- */
+// Each type's options are kept by type, so switching a view's type and back restores them.
 import { z } from "zod";
 
 import { layerPathSchema, MAX_LAYER_PATHS } from "../layer/layer-schema";
@@ -38,17 +33,12 @@ const viewColumnsSchema = z
     "Each attribute can appear in a view once",
   );
 
-/** The table: what a view shows unless a plugin's view type says otherwise. */
 export const TABLE_VIEW_TYPE = "table";
 const viewTypeIdSchema = typeIdSchema.describe(
   "table, or a plugin's view type such as kanban/board",
 );
 
-/**
- * What every view type shares, persisted with attribute ids (a view's input may name attributes
- * by slug or label; the service stores their ids). Column order is array order; attributes not
- * listed render after the listed ones, visible. Unknown attribute ids are dropped on read.
- */
+/** Stored with attribute ids; attributes `columns` doesn't list render after it, visible. */
 export const viewSharedConfigSchema = z.object({
   columns: viewColumnsSchema.default([]),
   filter: filterGroupSchema.default({ conditions: [], join: "and" }),
@@ -57,10 +47,6 @@ export const viewSharedConfigSchema = z.object({
 });
 export type ViewSharedConfig = z.infer<typeof viewSharedConfigSchema>;
 
-/**
- * A view as stored, whole, as jsonb: the shared parts plus each type's own options
- * (`options[type]`), kept across type switches (no version: a missing one reads as the first).
- */
 export const viewConfigSchema = viewSharedConfigSchema.extend({
   options: z
     .record(viewTypeIdSchema, jsonObjectSchema)
@@ -70,10 +56,8 @@ export const viewConfigSchema = viewSharedConfigSchema.extend({
 export type ViewConfig = z.infer<typeof viewConfigSchema>;
 
 /**
- * A change to a view's shared config: what it names replaces the stored part, and the rest stays
- * (`filter.join` alone keeps the conditions; columns, sorts and lists replace as a whole). No
- * part has a default, so a patch never resets what it leaves out. A type's options change on
- * their own (`updateViewInput.options`).
+ * No part has a default, so a patch never resets what it leaves out: `filter.join` alone keeps
+ * the conditions.
  */
 export const viewConfigPatchSchema = z.object({
   columns: viewColumnsSchema.optional(),
@@ -95,34 +79,22 @@ export const emptyViewConfig = (): ViewConfig => ({
   sorts: [],
 });
 
-/** What sanitizing a view reads of an attribute (the attribute DTO and the service's row fit). */
 export type ViewAttribute = Pick<Attribute, "config" | "drift" | "id" | "label" | "slug" | "type">;
 
-/** What sanitizing reads of a view type (the registries derive it from its declaration). */
 export interface ViewTypeSpec {
-  /** Its options that name attributes (`attributeRef`). */
   attributeRefs: ReadonlyMap<string, AttributeRefField>;
 }
 
 export interface SanitizeViewContext<T extends ViewAttribute> {
-  /** An attribute's filter variant; undefined for a type no longer known. */
   filterVariantOf: (attribute: T) => FilterVariant | undefined;
-  /** Whether records sort by an attribute: json and references don't, nor a type no longer known. */
   isSortable: (attribute: T) => boolean;
   /** Undefined: a type this build lacks; its options are kept as stored. */
   viewTypeOf: (type: string) => ViewTypeSpec | undefined;
 }
 
 /**
- * A view's config as the object's attributes now stand: references to attributes it no longer
- * has dropped, filters that can no longer run dropped (on vanished columns, or with an operator
- * or value the attribute's current type doesn't take — its column type changed upstream), the
- * values of select options since removed dropped (`keptCondition`), and sorts on anything but
- * live columns of a type that sorts dropped (`isSortable`). Each known type's options lose
- * their references to attributes gone or no longer of a type they take
- * (`sanitizeAttributeRefs`); a type this build doesn't know keeps its options as stored. What the
- * service stores and reads back, and what the grid queries with, so a view keeps loading
- * whatever happened to its fields.
+ * Drops what the attributes no longer support (a column gone, its type changed upstream), so a
+ * view keeps loading whatever happened to its fields.
  */
 export const sanitizeViewConfig = <T extends ViewAttribute>(
   config: ViewConfig,
@@ -161,26 +133,19 @@ export const sanitizeViewConfig = <T extends ViewAttribute>(
   };
 };
 
-/** Whether this build can show a view's type here now: else the view shows as the table. */
+/** Anything but `available` shows the view as the table. */
 export const viewTypeStateSchema = z.enum(["available", "plugin_off", "unknown"]);
 export type ViewTypeState = z.infer<typeof viewTypeStateSchema>;
 
 export const viewSchema = z.object({
-  /** As it resolves for the viewer: everyone's, then their own changes. */
   config: viewConfigSchema,
   id: z.string(),
-  /**
-   * The parts that are the viewer's own (Just me) rather than everyone's, as layer paths:
-   * `type`, `columnOrder`, `column:<attributeId>`, `filter`, `sorts`, `rowHeight`,
-   * `options:<viewType>`.
-   */
+  /** Layer paths of the viewer's own parts: `type`, `column:<attributeId>`, `options:<viewType>`… */
   mine: z.array(z.string()),
   name: z.string(),
   objectId: z.string(),
   position: z.number(),
-  /** "table", or a plugin's view type ("kanban/board"), as it resolves for the viewer. */
   type: z.string(),
-  /** `plugin_off`: its plugin is off in this workspace; `unknown`: no bundled plugin declares it. */
   typeState: viewTypeStateSchema,
 });
 export type View = z.infer<typeof viewSchema>;
@@ -206,7 +171,6 @@ export const createViewInput = z.object({
 });
 export type CreateViewInput = z.infer<typeof createViewInput>;
 
-/** A saved view of an object, by its id or its name there. */
 const viewRefSchema = z
   .string()
   .trim()
@@ -214,14 +178,12 @@ const viewRefSchema = z
   .max(100)
   .describe("The view's name (or its id, when two of the object's views share a name)");
 
-/** A saved view of an object: the object, and the view's id or its name there. */
 export const viewRefInput = z.object({
   object: objectRefSchema,
   view: viewRefSchema,
 });
 export type ViewRefInput = z.infer<typeof viewRefInput>;
 
-/** Parts of a view by their layer paths, or all of them (`true`). */
 const viewPathsSchema = z.union([
   z.literal(true),
   z
@@ -234,7 +196,6 @@ const viewPathsSchema = z.union([
     .max(MAX_LAYER_PATHS),
 ]);
 
-/** A change to a view's type and config: each part named replaces it; the others stay. */
 const viewChangeInput = viewRefInput.extend({
   config: viewConfigPatchSchema
     .optional()

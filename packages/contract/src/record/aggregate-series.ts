@@ -1,9 +1,3 @@
-/**
- * An aggregate's groups as a chart draws them: a row per value of its first grouping (the axis,
- * or the slices), and a series per measure, or per value of a second grouping (its first measure
- * split by it, as stacked bars). Labels come from the groupings' fields: option labels, the
- * referenced records' labels, a bucket's period. Client-safe and pure.
- */
 import { z } from "zod";
 
 import { findRef } from "../crm/attribute-ref";
@@ -30,7 +24,6 @@ export interface SeriesEntry {
 }
 
 export interface SeriesRow extends SeriesEntry {
-  /** One per series, in its order; null where the group has none. */
   values: (number | null)[];
 }
 
@@ -40,7 +33,6 @@ export interface AggregateSeries {
   truncated: boolean;
 }
 
-/** A value of a field as text: the host's formatting (`useHost().fields.format`). */
 export type FormatValue = (attribute: Attribute, value: JsonValue) => string;
 
 const DAY_FORMAT = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
@@ -51,9 +43,8 @@ const MONTH_FORMAT = new Intl.DateTimeFormat("en-US", {
 });
 
 /**
- * A bucket's period, from its first day (`YYYY-MM-DD`): "Mar 2024", "Q1 2024". Read in UTC, since
- * the day is a calendar date the source already bucketed in the query's zone; another zone would
- * move it to the day before.
+ * Read in UTC: the day is a calendar date the source already bucketed in the query's zone, and
+ * another zone would move it to the day before.
  */
 export const bucketLabel = (day: string, bucket: TimeBucket): string => {
   const date = new Date(`${day}T00:00:00Z`);
@@ -84,7 +75,6 @@ export const bucketLabel = (day: string, bucket: TimeBucket): string => {
 
 const MEASURE_NAMES = { avg: "Average", max: "Max", min: "Min", sum: "Sum" } as const;
 
-/** What a measure is called: "Count", "Sum of Amount". */
 export const measureLabel = (
   measure: AggregateMeasure,
   attributes: readonly Attribute[],
@@ -93,7 +83,6 @@ export const measureLabel = (
     ? "Count"
     : `${MEASURE_NAMES[measure.fn]} of ${findRef(attributes, measure.attributeId)?.label ?? measure.attributeId}`;
 
-/** What an aggregate shows, as a chart's name: "Count by Stage", "Sum of Amount by Closed". */
 export const aggregateTitle = (
   {
     groupBy,
@@ -154,7 +143,6 @@ interface SeriesInput {
   measures: readonly AggregateMeasure[];
 }
 
-/** The groups `records.aggregate` answered for `groupBy` and `measures`, as rows and series. */
 export const aggregateSeries = (
   result: AggregateResult,
   { attributes, format, groupBy, measures }: SeriesInput,

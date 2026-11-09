@@ -53,7 +53,7 @@ const attributes: ViewAttribute[] = [
   column(META, "json"),
 ];
 
-/** The filter variants of the types these attributes use; plugin types filter as text. */
+/** Plugin types filter as text. */
 const VARIANTS = new Map<string, FilterVariant>([
   ["number", "number"],
   ["select", "select"],
@@ -61,10 +61,8 @@ const VARIANTS = new Map<string, FilterVariant>([
 ]);
 const variantOf = (attribute: ViewAttribute): FilterVariant =>
   VARIANTS.get(attribute.type) ?? "text";
-/** JSON values don't sort; every other type here does. */
 const isSortable = (attribute: ViewAttribute) => attribute.type !== "json";
 
-/** A board's options, as the kanban plugin declares them. */
 const BOARD: ViewTypeSpec = {
   attributeRefs: attributeRefFields(
     z.object({

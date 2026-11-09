@@ -1,7 +1,3 @@
-/**
- * Applies layout ops (hide, show, move, configure, reset) to one layer's document. Pure: the
- * service applies them on write, the edit mode to preview ops on their way.
- */
 import type { Audience } from "../layer/layer-schema";
 import type { SlotId } from "../plugin/slots";
 import { isAdditiveSlot, SLOT_IDS, SLOTS, slotsOf } from "../plugin/slots";
@@ -11,7 +7,6 @@ import type { ResolveLayoutInput } from "./resolve-layout";
 import { arrangeSections, placementsIn, SURFACE_NAMES } from "./resolve-layout";
 
 export interface ApplyLayoutOpsInput extends Omit<ResolveLayoutInput, "through"> {
-  /** The layer the ops change (the layers below it are read to know where sections are). */
   audience: Audience;
   ops: readonly LayoutOp[];
 }
@@ -24,7 +19,6 @@ type Step = { doc: LayoutDoc; ok: true } | { message: string; ok: false };
 
 const refused = (message: string): Step => ({ message, ok: false });
 
-/** How a slot reads in a sentence ("Move Activity to the sidebar"). */
 const SLOT_PHRASES: Record<SlotId, string> = {
   "home.main": "the home page",
   "record.aside": "the sidebar",
@@ -33,7 +27,7 @@ const SLOT_PHRASES: Record<SlotId, string> = {
   "shell.sidebar": "the sidebar",
 };
 
-/** An item without its unset keys, so documents compare equal whatever wrote them. */
+/** Unset keys dropped, so documents compare equal whatever wrote them. */
 const cleanItem = ({ hidden, options, slot }: LayoutItem): LayoutItem => {
   const clean: LayoutItem = {};
   if (hidden !== undefined) {
@@ -48,7 +42,6 @@ const cleanItem = ({ hidden, options, slot }: LayoutItem): LayoutItem => {
   return clean;
 };
 
-/** A document without empty items or empty order lists (what is stored and compared). */
 const normalized = (doc: LayoutDoc): LayoutDoc => {
   const items: LayoutDoc["items"] = {};
   for (const [id, item] of Object.entries(doc.items)) {
@@ -67,7 +60,6 @@ const normalized = (doc: LayoutDoc): LayoutDoc => {
   return { items, order };
 };
 
-/** `doc` with no trace of section `id`: its item and its places in every pinned order. */
 export const withoutSection = (doc: LayoutDoc, id: string): LayoutDoc => {
   const order: LayoutDoc["order"] = {};
   for (const slot of SLOT_IDS) {
@@ -86,7 +78,7 @@ const withItem = (doc: LayoutDoc, id: string, change: LayoutItem): LayoutDoc => 
 
 type Position = Extract<LayoutOp, { op: "move" }>;
 
-/** A move (or a show with a place): the target slot's whole new sequence goes into `order`. */
+/** The target slot's whole new sequence goes into `order`. */
 const moveSection = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: Position): Step => {
   const { audience, layers, surface } = input;
   const arrangement = arrangeSections({
@@ -171,7 +163,6 @@ const configureSection = (
   return { doc: withItem(doc, op.id, { options: op.options }), ok: true };
 };
 
-/** The surface's sections, as an unknown id's message lists them: slot by slot, in default order. */
 const sectionIdsOf = (contributions: readonly LayoutContributionInfo[]) =>
   contributions
     .toSorted(
@@ -225,12 +216,6 @@ const applyOp = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: LayoutOp): Step
   }
 };
 
-/**
- * The layer's document with `ops` applied in order, normalized (no empty items or order lists),
- * or the first op that can't apply: its index and why, naming the op (`ops[2] (move): …`). Every
- * op's id must be a section declared for the surface (in any state); a reset may also name one the
- * layer still holds that no plugin declares any more.
- */
 export const applyLayoutOps = (input: ApplyLayoutOpsInput): AppliedOps => {
   let doc = input.layers[input.audience];
   for (const [index, op] of input.ops.entries()) {
@@ -248,7 +233,6 @@ export const applyLayoutOps = (input: ApplyLayoutOpsInput): AppliedOps => {
   return { doc, ok: true };
 };
 
-/** Where a show or move puts the section, as words. */
 const placeText = (
   op: Position | Extract<LayoutOp, { op: "show" }>,
   titleOf: (id: string) => string,
@@ -261,7 +245,6 @@ const placeText = (
   return parts.join(", ");
 };
 
-/** One op as a line: "Hide Related records", "Move Activity to the sidebar, after Fields". */
 export const describeLayoutOp = (op: LayoutOp, titleOf: (id: string) => string): string => {
   switch (op.op) {
     case "configure": {

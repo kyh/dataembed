@@ -23,13 +23,11 @@ import {
   workspaceSummarySchema,
 } from "./workspace-schema";
 
-/** Where people act on their own account's workspaces, for the reasons the exclusions give. */
 const SIDEBAR_MENU = "People do it from the sidebar's workspace menu.";
 
 /**
- * The team as its pages show it, the viewer's role in it and their workspaces: what every team
- * change invalidates. A change refused because the viewer's standing changed meanwhile (demoted,
- * removed) has the page read them again, so it stops offering what they can't do.
+ * Every team change invalidates these: one refused because the viewer's standing changed meanwhile
+ * has the page read them again, so it stops offering what they can't do.
  */
 const TEAM_READS = [
   "workspace.get",
@@ -38,12 +36,6 @@ const TEAM_READS = [
   "workspace.list",
 ] as const satisfies readonly ReadTarget[];
 
-/**
- * The workspace and its team. Who may call each procedure is its `access`: the team changes act
- * for the person the call is for (an API key's creator, an app's grantor), with their role now,
- * and name members and invitations by email. The procedures that act outside this workspace (the
- * person's other workspaces, an invitation to one) are for people signed in.
- */
 export const workspaceContract = {
   acceptInvitation: sessionBase
     .meta(

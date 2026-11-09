@@ -1,15 +1,5 @@
-/**
- * The agent tools, derived from the contract: one per procedure agents may call (`callers:
- * "agents"`), named after its path (`records.updateMany` → `records_update_many`), titled by its
- * OpenAPI summary and described by its OpenAPI description (the agent description), with the
- * procedure's declared access, the input fields that carry secrets (`writeOnly`) and those that
- * hold free-form JSON (`freeForm`). The procedures only people may call are the excluded
- * operations, each with its `reason`; the public ones (`callers: "anyone"`) are neither, since
- * they act in no workspace.
- *
- * Client-safe: the MCP server and the copilot build their tools from it, the copilot's approval
- * cards and labels read it, and so do the docs; the web app reads what each write invalidates.
- */
+// Client-safe: the web app reads it too (approval cards, call labels, invalidations, the docs).
+// Public procedures (`callers: "anyone"`) are neither tools nor excluded: they act in no workspace.
 import { getRouterContract, ProcedureContract } from "@orpc/contract";
 import type { AnyProcedureContract } from "@orpc/contract";
 import { getOpenAPIMeta } from "@orpc/openapi";
@@ -23,13 +13,9 @@ import { jsonObjectSchema, jsonValueSchema } from "./crm/value-schema";
 import { accessAt, contract } from "./index";
 import { pluralize, truncate } from "./text";
 
-/** A procedure's place in the contract: `["records", "updateMany"]`. */
 export type ProcedurePath = readonly [namespace: string, procedure: string];
 
-/**
- * An agent's call of the procedure at `path` that has answered, and whether it failed (refused,
- * or held for approval).
- */
+/** `failed`: refused, or held for approval. */
 export interface AgentCall {
   failed: boolean;
   path: ProcedurePath;
@@ -37,20 +23,16 @@ export interface AgentCall {
 
 export interface AgentToolInfo {
   access: AgentAccess;
-  /** What the tool does and when to use it, for a model (the procedure's OpenAPI description). */
   description: string;
-  /** Input fields (dotted paths) holding free-form JSON: what's in them isn't the tool's own. */
+  /** Dotted input paths holding free-form JSON: what's in them isn't the tool's own. */
   freeForm: readonly string[];
-  /** `records_update_many`: what MCP clients and the copilot call. */
   name: string;
   path: ProcedurePath;
-  /** One line: the tool's title and the start of its approval card ("Remove a member"). */
   summary: string;
-  /** Input fields (dotted paths) that carry a secret: masked wherever a call is shown. */
+  /** Dotted input paths that carry a secret: masked wherever a call is shown. */
   writeOnly: readonly string[];
 }
 
-/** A procedure agents can't call, and why: what `instructions` and the docs tell them. */
 interface ExcludedOperation {
   access: PeopleAccess;
   path: ProcedurePath;
@@ -59,11 +41,9 @@ interface ExcludedOperation {
 
 const snake = (name: string) => name.replaceAll(/[A-Z]/gu, (letter) => `_${letter.toLowerCase()}`);
 
-/** The tool name of the procedure at `path`. */
 export const toolNameOf = ([namespace, procedure]: ProcedurePath) =>
   `${snake(namespace)}_${snake(procedure)}`;
 
-/** The schema inside optional, nullable and default wrappers. */
 const unwrapped = (schema: z.ZodType): z.ZodType => {
   if (
     schema instanceof z.ZodOptional ||
@@ -84,16 +64,11 @@ const isWriteOnly = (schema: z.ZodType): boolean => {
   return inner !== schema && isWriteOnly(inner);
 };
 
-/** A map of any JSON (`jsonObjectSchema`, record values), which a map of secrets isn't. */
 const isFreeForm = (schema: z.ZodType) => {
   const inner = unwrapped(schema);
   return inner instanceof z.ZodRecord && inner.valueType === jsonValueSchema;
 };
 
-/**
- * Dotted paths of an object schema's fields that `matches`, through nested objects and the options
- * of unions (a discriminated union's: a connection's credentials), each path once.
- */
 const fieldPaths = (
   schema: z.ZodType,
   matches: (field: z.ZodType) => boolean,
@@ -119,11 +94,7 @@ const fieldPaths = (
 
 const NO_INPUT = z.object({});
 
-/**
- * A procedure's own input: its input schema besides `workspaceInput`, which an agent never sends
- * (its tool call acts in its credential's workspace, filled in before the call). Every procedure
- * declares at most one, a `z.object`; one that takes nothing else takes `{}`.
- */
+/** Without `workspaceInput`: an agent's call acts in its credential's workspace. */
 export const ownInputOf = (procedure: AnyProcedureContract): z.ZodObject => {
   const [schema = NO_INPUT, ...more] = (procedure["~orpc"].inputSchemas ?? []).filter(
     (input) => input !== workspaceInput,
@@ -183,23 +154,18 @@ const buildCatalog = (): Catalog => {
 
 let built: Catalog | null = null;
 
-/** Built on first use, once per process (or page). */
 const catalog = () => {
   built ??= buildCatalog();
   return built;
 };
 
-/** Every agent tool, in contract order. */
 export const agentCatalog = (): readonly AgentToolInfo[] => catalog().tools;
 
-/** The procedures only people may call, each with its `reason`. */
 export const excludedOperations = (): readonly ExcludedOperation[] => catalog().excluded;
 
-/** The agent tool named `name`, if there is one. */
 export const agentToolNamed = (name: string): AgentToolInfo | undefined =>
   catalog().tools.find((tool) => tool.name === name);
 
-/** The procedure contract at `path`. */
 export const procedureAt = (path: ProcedurePath): AnyProcedureContract => {
   const procedure = getRouterContract(contract, path);
   if (!(procedure instanceof ProcedureContract)) {
@@ -208,42 +174,28 @@ export const procedureAt = (path: ProcedurePath): AnyProcedureContract => {
   return procedure;
 };
 
-/**
- * The reads a finished call of the procedure at `path` may have changed (its access's
- * `invalidates`): none for a read, or a path that names no procedure.
- */
 export const invalidationsOf = (path: readonly string[]): readonly ReadTarget[] => {
   const declared = accessAt(path);
   return declared?.kind === "write" ? declared.invalidates : [];
 };
 
-/** Whether a finished call of the procedure at `path` took the person out of the workspace. */
 export const leavesWorkspace = (path: readonly string[]): boolean => {
   const declared = accessAt(path);
   return declared?.kind === "write" && declared.leavesWorkspace === true;
 };
 
-/** Who holds each scope: a member's role reaches write. */
+/** Read and write need no note: every member's role reaches them. */
 const HOLDERS_NOTE = { admin: "Owners and admins only.", read: "", write: "" } as const;
 
-/** The line every tool description ends with: the scope a credential needs and who may call it. */
 const accessNote = ({ ownerOnly, scope }: AgentAccess) =>
   [`Scope: ${scope}.`, ownerOnly === true ? "Owners only." : HOLDERS_NOTE[scope]]
     .filter(Boolean)
     .join(" ");
 
-/** What an agent reads as the tool's description: the agent description and the access line. */
 export const toolDescription = (tool: AgentToolInfo) =>
   [tool.description, accessNote(tool.access)].filter(Boolean).join("\n\n");
 
-// ─── how a call reads ───────────────────────────────────────────────────────
-
-/**
- * The input fields that name what a call acts on, in the order they are told: the human names
- * agent inputs take (an object's slug, a member's email, a data source's name). None of them is
- * ever a secret (`writeOnly`), which the catalog's tests check. The inputs in `NESTED_SUBJECTS`
- * are read the same way.
- */
+/** In the order a call tells them; never a `writeOnly` field (the catalog's tests check). */
 export const SUBJECT_FIELDS = [
   "pluginId",
   "actionId",
@@ -266,7 +218,6 @@ export const SUBJECT_FIELDS = [
   "job",
 ] as const;
 
-/** Inputs whose list length is the subject ("3 records"). */
 const COUNTED_FIELDS = {
   activityIds: "change",
   objects: "object",
@@ -279,7 +230,6 @@ const COUNTED_FIELDS = {
   views: "view",
 };
 
-/** Objects inside an input that name what it acts on: a plugin action's, a workspace plugin. */
 const NESTED_SUBJECTS = ["target", "manifest"] as const;
 
 const MAX_SUBJECT_PART = 80;
@@ -288,7 +238,6 @@ const textSchema = z.string().trim().min(1);
 const flagSchema = z.boolean();
 const listSchema = z.array(jsonValueSchema);
 
-/** One subject field as told: its text, `on`/`off` for `enabled`, or nothing. */
 const subjectPart = (field: (typeof SUBJECT_FIELDS)[number], value: JsonValue | undefined) => {
   const text = textSchema.safeParse(value);
   if (text.success) {
@@ -321,11 +270,6 @@ const subjectParts = (fields: Readonly<JsonObject>): string[] => {
   return parts;
 };
 
-/**
- * What a call acts on, in a few words, from its (possibly partial) input: the object, attribute,
- * member, plugin, data source or name it gives, and how many records. Empty when the input names
- * nothing. Never a `writeOnly` field.
- */
 export const callSubject = (input: JsonValue | undefined): string => {
   const fields = jsonObjectSchema.safeParse(input).data;
   if (!fields) {
@@ -338,16 +282,14 @@ export const callSubject = (input: JsonValue | undefined): string => {
   return [...subjectParts(fields), ...nested].join(" · ");
 };
 
-/** A call as one line: the tool's summary and its subject ("Remove a member: ada@acme.com"). */
 export const callTitle = (tool: Pick<AgentToolInfo, "summary">, input: JsonValue | undefined) => {
   const subject = callSubject(input);
   return subject ? `${tool.summary}: ${subject}` : tool.summary;
 };
 
-/** The mask a `writeOnly` value shows as. */
 export const WRITE_ONLY_MASK = "••••••";
 
-/** A secret as shown: a value masked, a map of them masked value by value, null (a clear) kept. */
+/** null clears a secret, so it shows as is. */
 const masked = (value: JsonValue): JsonValue => {
   if (value === null) {
     return null;
@@ -358,10 +300,6 @@ const masked = (value: JsonValue): JsonValue => {
     : WRITE_ONLY_MASK;
 };
 
-/**
- * An input as it may be shown (approval cards, traces, labels): every `writeOnly` field of the
- * tool masked. Other values pass through.
- */
 export const maskWriteOnly = (
   tool: Pick<AgentToolInfo, "writeOnly">,
   input: JsonValue | undefined,

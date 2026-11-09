@@ -17,10 +17,7 @@ import {
   updateObjectInput,
 } from "./object-schema";
 
-/**
- * An object's schema, and every read that shows its records by it. Record pages' layouts follow its
- * fields too: which sections apply (`when`) and the fields their options name.
- */
+/** Record pages' layouts follow an object's fields too: `when`, and the fields options name. */
 export const SCHEMA_READS = [
   "objects",
   "records.list",

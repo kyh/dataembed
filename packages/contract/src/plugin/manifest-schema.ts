@@ -1,8 +1,3 @@
-/**
- * What every plugin's manifest shares, bundled or made by a workspace: who it is, and the panels
- * it declares. The layout resolver, edit mode, the settings list and agents read both kinds by
- * these alone. Client-safe.
- */
 import { z } from "zod";
 
 import { iconNameSchema } from "../icon";
@@ -37,14 +32,12 @@ const panelFields = {
   title: z.string().trim().min(1).max(60),
 };
 
-/** A panel of a record page's slot: it takes the record's context, and may say where it shows. */
 export const recordPanelDeclarationSchema = z.strictObject({
   ...panelFields,
   slot: recordSlotIdSchema,
   when: contributionWhenSchema.optional(),
 });
 
-/** A panel of any other slot: no record, so no `when`. */
 export const pagePanelDeclarationSchema = z.strictObject(
   { ...panelFields, slot: slotIdSchema.exclude(recordSlotIdSchema.options) },
   {
@@ -55,7 +48,6 @@ export const pagePanelDeclarationSchema = z.strictObject(
   },
 );
 
-/** A panel: the section a slot of a page shows, by its plugin's declaration. */
 export const panelDeclarationSchema = z.discriminatedUnion("slot", [
   recordPanelDeclarationSchema,
   pagePanelDeclarationSchema,

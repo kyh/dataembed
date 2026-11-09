@@ -1,7 +1,7 @@
 import type { IconName as LucideIconName } from "lucide-react/dynamic";
 import { z } from "zod";
 
-/** Icons an object can pick, in the picker's order. */
+/** In the picker's order. */
 export const OBJECT_ICON_NAMES = [
   "box",
   "briefcase",
@@ -45,7 +45,6 @@ export const OBJECT_ICON_NAMES = [
   "zap",
 ] as const satisfies readonly LucideIconName[];
 
-/** Every icon the app ships: objects' and its own (field types, plugins, sections, settings). */
 export const ICON_NAMES = [
   ...OBJECT_ICON_NAMES,
   "activity",
@@ -80,5 +79,4 @@ export const iconNameSchema = z.enum(ICON_NAMES);
 export type IconName = z.infer<typeof iconNameSchema>;
 export type ObjectIconName = (typeof OBJECT_ICON_NAMES)[number];
 
-/** An object's icon: agents see the list. */
 export const objectIconSchema = z.enum(OBJECT_ICON_NAMES);

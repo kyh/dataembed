@@ -1,9 +1,5 @@
-/**
- * A view as layer fields (`../layer/layer-schema`) and back. Each part of a view is a path: its
- * `type`, `columnOrder` with a `column:<attributeId>` per column, `filter`, `sorts`, `rowHeight`
- * and `options:<viewType>` (a type's options whole, as a board's are coupled). A view's name and
- * place among its object's views aren't layered.
- */
+// A type's options are one path (`options:<viewType>`), since a board's are coupled. A view's name
+// and place among its object's views aren't layered.
 import { z } from "zod";
 
 import type { LayerValues } from "../layer/layer-schema";
@@ -22,13 +18,11 @@ import {
   viewSharedConfigSchema,
 } from "./view-schema";
 
-/** A view's parts to write as fields; the parts left out aren't touched. */
 export interface ViewLayerInput {
   config?: Partial<ViewConfig>;
   type?: string;
 }
 
-/** A view's type and config, as its fields resolve. */
 export interface LayeredView {
   config: ViewConfig;
   type: string;
@@ -41,18 +35,15 @@ const columnsSchema = viewSharedConfigSchema.shape.columns;
 const columnSchema = columnsSchema.unwrap().element;
 const columnOrderSchema = z.array(attributeRefSchema);
 
-/** A column's `column:` field: its props without its id. */
 export const columnValueOf = ({ hidden, pinned, width }: ViewColumn): JsonObject => ({
   hidden,
   ...(pinned !== undefined && { pinned }),
   ...(width !== undefined && { width }),
 });
 
-/** Visible, unpinned, at its natural width: a column at the default shows as one not listed. */
 const isDefaultColumn = ({ hidden, pinned, width }: ViewColumn) =>
   !hidden && pinned === undefined && width === undefined;
 
-/** The fields of the parts `view` names, every value as given (none dropped as a default). */
 export const viewFieldsOf = ({ config = {}, type }: ViewLayerInput): LayerValues => {
   const { columns, filter, options, rowHeight, sorts } = config;
   const fields: [string, JsonValue][] = [];
@@ -85,7 +76,6 @@ const parsedOr = <T>(schema: z.ZodType<T>, value: JsonValue | undefined, fallbac
   return parsed.success ? parsed.data : fallback;
 };
 
-/** The fields kept under `name`, by key. */
 const keyedUnder = (fields: Readonly<LayerValues>, name: string) =>
   new Map(
     Object.entries(fields).flatMap(([path, value]): [string, JsonValue][] => {
@@ -95,8 +85,8 @@ const keyedUnder = (fields: Readonly<LayerValues>, name: string) =>
   );
 
 /**
- * Listed columns in `columnOrder`, then those with a `column:` field it doesn't list (one person's
- * width over everyone's order), by id; one of those at the default reads as not listed.
+ * Columns with a `column:` field that `columnOrder` doesn't list (one person's width over
+ * everyone's order) come after the listed ones, by id.
  */
 const columnsOf = (fields: Readonly<LayerValues>): ViewColumn[] => {
   const byId = keyedUnder(fields, "column");
@@ -122,10 +112,7 @@ const optionsOf = (fields: Readonly<LayerValues>): ViewConfig["options"] => {
   return parsedOr(viewConfigSchema.shape.options, Object.fromEntries(byType), {});
 };
 
-/**
- * A view from its resolved fields: a part no field sets is the empty view's (the table, no filter,
- * no sorts), and so is a part whose stored value no longer parses.
- */
+/** A part no field sets, or whose stored value no longer parses, is the empty view's. */
 export const viewOf = (fields: Readonly<LayerValues>): LayeredView => {
   const empty = emptyViewConfig();
   return {

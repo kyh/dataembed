@@ -1,8 +1,3 @@
-/**
- * Where a contribution is offered: a record-slot panel or a view type that only makes sense for
- * some objects (an AI evidence tab, a board grouped by a select field, a workspace's pipeline
- * chart on its deals).
- */
 import { z } from "zod";
 
 import { slugSchema } from "../object/object-schema";
@@ -10,9 +5,9 @@ import { typeIdSchema } from "./type-id";
 
 /** UI availability only: authorization stays in access meta and PluginContext. */
 export interface ContributionWhen {
-  /** Full field-type ids (non-empty); offered only on objects with an attribute of one of them. */
+  /** Full field-type ids (non-empty): offered only on objects with an attribute of one of them. */
   attributeTypes?: readonly string[];
-  /** Object slugs (non-empty); offered only on those objects. */
+  /** Object slugs (non-empty): offered only on those objects. */
   objects?: readonly string[];
 }
 
@@ -35,9 +30,8 @@ export const contributionWhenSchema: z.ZodType<ContributionWhen, ContributionWhe
   .describe("Where the panel shows: every condition given must hold");
 
 export interface WhenFacts {
-  /** Every attribute type the object has, hidden ones included. */
+  /** Hidden ones included. */
   attributeTypes: ReadonlySet<string>;
-  /** The object's slug; null off a record page. */
   objectSlug: string | null;
 }
 

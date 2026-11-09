@@ -1,16 +1,7 @@
-/**
- * The frame escape hatch of a workspace plugin's panel: author HTML the host renders in a
- * sandboxed iframe (`FRAME_SANDBOX`, `frameDocument`), an opaque origin with no cookies, storage
- * or parent DOM, whose policy refuses fetches. It reaches the app only through a MessagePort the
- * host hands it on load: the frame asks for calls, and the host runs the ones `frameCallAllowed`
- * admits through the viewer's own client.
- *
- * The frame's HTML is trusted code, not contained data: no sandbox flag or CSP directive stops a
- * document navigating itself, so whatever its calls answer can leave in a URL. The host narrows
- * what it answers (`frameCallProblem`), runs a write only while the viewer uses the panel and asks
- * them first before a destructive one, and tears a frame down once it navigates. Client-safe and
- * pure.
- */
+// A frame's HTML is trusted code, not contained data: no sandbox flag or CSP directive stops a
+// document navigating itself, so whatever its calls answer can leave in a URL. Hence the host
+// narrows what it answers (`frameCallProblem`), runs writes only while the viewer uses the panel,
+// confirms destructive ones, and tears a frame down once it navigates.
 import { z } from "zod";
 
 import type { Access, Scope } from "../access";
@@ -19,7 +10,6 @@ import { objectRefSchema, recordIdSchema } from "../crm/ref-schema";
 import type { JsonObject, JsonValue } from "../crm/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "../crm/value-schema";
 
-/** A procedure by its dotted path, as specs and frames name one: `records.list`. */
 export const procedureNameSchema = z
   .string()
   .max(121)
@@ -35,7 +25,6 @@ const MAX_FRAME_CALLS = 20;
 
 const byteLength = (text: string) => new TextEncoder().encode(text).length;
 
-/** A frame panel's body, as a workspace plugin's manifest stores it. */
 export const frameBodySchema = z.strictObject({
   calls: z
     .array(procedureNameSchema)
@@ -55,10 +44,6 @@ export const frameBodySchema = z.strictObject({
 });
 export type FrameBody = z.infer<typeof frameBodySchema>;
 
-/**
- * The iframe's whole sandbox: scripts run; no same origin, forms, popups or navigating the app's
- * page. The frame can still navigate itself.
- */
 export const FRAME_SANDBOX = "allow-scripts";
 
 // base-uri and form-action don't fall back to default-src.
@@ -71,7 +56,6 @@ export const FRAME_CSP = [
   "form-action 'none'",
 ].join("; ");
 
-/** The host's first message, on the window, carrying the port. */
 export const FRAME_CONNECT = "dataembed:connect";
 
 const callIdSchema = z.number().int().min(0);
@@ -85,7 +69,6 @@ export type FrameNavigateTarget = z.infer<typeof navigateTargetSchema>;
 const toastToneSchema = z.enum(["info", "success", "error"]);
 export type FrameToastTone = z.infer<typeof toastToneSchema>;
 
-/** What a frame posts on its port. */
 export const frameMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({
     id: callIdSchema,
@@ -113,7 +96,6 @@ const callErrorSchema = z.strictObject({
   message: z.string().max(2000),
 });
 
-/** What the host posts on the port. */
 export const hostMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({
     context: jsonObjectSchema,
@@ -144,22 +126,15 @@ export const hostMessageSchema = z.discriminatedUnion("type", [
 ]);
 export type HostMessage = z.infer<typeof hostMessageSchema>;
 
-/** What the frame's events hand their handlers. */
 export interface FrameEvents {
-  /** The panel's context changed (another record, the viewer's theme). */
   context: JsonObject;
-  /** What the frame showed may have changed: call again. */
   invalidate: null;
 }
 
-/** What `frameDocument`'s bootstrap gives the frame's scripts, as `window.dataembed`. */
 export interface FrameApi {
-  /** Rejects with an Error whose `code` is the refusal's (FORBIDDEN, NOT_FOUND…). */
   call: (path: string, input?: JsonValue) => Promise<JsonValue | undefined>;
-  /** The latest context; null until the host sent one. */
   readonly context: JsonObject | null;
   navigate: (to: FrameNavigateTarget) => void;
-  /** Returns the function that unsubscribes. */
   on: <E extends keyof FrameEvents>(
     event: E,
     handler: (value: FrameEvents[E]) => void,
@@ -243,42 +218,34 @@ const FRAME_BOOTSTRAP = `(() => {
 })();`;
 
 /**
- * The iframe's `srcdoc`: the CSP meta first, so it holds before any author markup is parsed (a
- * policy an author adds can only narrow it), then the bootstrap, then the author's HTML.
+ * The CSP meta goes first so it holds before any author markup is parsed (a policy an author adds
+ * can only narrow it).
  */
 export const frameDocument = (html: string) =>
   `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}"><script>${FRAME_BOOTSTRAP}</script></head><body>${html}</body></html>`;
 
-/** What admitting a frame's call reads of the procedure's declared access. */
 export interface FrameCallAccess {
   callers: Access["callers"];
-  /** May overwrite or delete stored data: the host asks the viewer before running it. */
   destructive?: true;
-  /** A write's reads it may change: one that changes plugins is never a panel's. */
   invalidates?: readonly string[];
-  /** No Undo reverses it (a delete, a schema change): it waits for a person's approval. */
   irreversible?: true;
   kind: Access["kind"];
-  /** Reaches outside the workspace: another host, a model or search provider. */
   openWorld?: true;
-  /** The scope it needs; a people-only procedure declares none. */
   scope?: Scope;
 }
 
 type FrameAccessAt = (path: ProcedurePath) => FrameCallAccess | undefined;
 
 /**
- * Whether a write changes plugins. A panel never does: a frame shared with everyone could
- * otherwise give each viewer a plugin of its own, with calls no admin saw it declare.
+ * A panel never changes plugins: a frame shared with everyone could otherwise give each viewer a
+ * plugin of its own, with calls no admin saw it declare.
  */
 const changesPlugins = (access: FrameCallAccess) =>
   access.invalidates?.includes("plugins") === true;
 
 /**
- * Why a frame may never call `name`, or null when it may: it isn't an agent tool (a frame does
- * what an agent can, and nothing an agent can't), can't be undone, needs owners and admins,
- * reaches outside the workspace or changes plugins. A panel any member may see holds no admin's
- * reach and no other host's. Checked when a plugin is saved, and on every call.
+ * A frame does what an agent can and nothing more, and a panel any member may see holds no admin's
+ * reach and no other host's. Checked when a plugin is saved and on every call.
  */
 export const frameCallProblem = (name: string, accessAt: FrameAccessAt): string | null => {
   const access = accessAt(procedurePathOf(name));
@@ -304,11 +271,6 @@ export type FrameCallVerdict =
   | { allowed: true; destructive: boolean; kind: Access["kind"]; path: ProcedurePath }
   | { allowed: false; reason: string };
 
-/**
- * Whether the host runs a frame's call of `name`: only a procedure its panel declared that
- * `frameCallProblem` admits. The host then runs it as the viewer, who may still be refused, and
- * asks them first when it is `destructive`.
- */
 export const frameCallAllowed = (
   name: string,
   declared: readonly string[],

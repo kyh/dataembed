@@ -3,10 +3,7 @@ import { z } from "zod";
 import type { FilterVariant } from "./attribute-schema";
 import { attributeRefSchema } from "./ref-schema";
 
-/**
- * The one filter vocabulary: tablecn's data-table operators plus startsWith/endsWith. The grid's
- * menus emit it, the Postgres compiler consumes it, agents and MCP send it.
- */
+/** tablecn's data-table operators plus startsWith/endsWith. */
 const FILTER_OPERATORS = [
   "iLike",
   "notILike",
@@ -29,7 +26,7 @@ const FILTER_OPERATORS = [
 export const filterOperatorSchema = z.enum(FILTER_OPERATORS);
 export type FilterOperator = z.infer<typeof filterOperatorSchema>;
 
-/** Operators offered per variant; the first is the default. */
+/** The first is the default. */
 export const OPERATORS_BY_VARIANT: Record<FilterVariant, readonly FilterOperator[]> = {
   boolean: ["eq", "ne"],
   date: [
@@ -51,10 +48,6 @@ export const OPERATORS_BY_VARIANT: Record<FilterVariant, readonly FilterOperator
   text: ["iLike", "notILike", "startsWith", "endsWith", "eq", "ne", "isEmpty", "isNotEmpty"],
 };
 
-/**
- * What a reference attribute's filter takes: whether it is empty, and equality with the id of a
- * record it points at (one, or a list).
- */
 export const REFERENCE_OPERATORS: readonly FilterOperator[] = [
   "eq",
   "ne",
@@ -64,7 +57,6 @@ export const REFERENCE_OPERATORS: readonly FilterOperator[] = [
   "isNotEmpty",
 ];
 
-/** The operators an attribute of `type` with filter `variant` takes. */
 export const operatorsFor = (type: string, variant: FilterVariant): readonly FilterOperator[] =>
   type === "record_reference" ? REFERENCE_OPERATORS : OPERATORS_BY_VARIANT[variant];
 
@@ -87,17 +79,11 @@ export const FILTER_OPERATOR_LABELS: Record<FilterOperator, string> = {
   startsWith: "starts with",
 };
 
-/** The units of an `isRelativeToToday` value (`"-7 days"`), each also read in the singular. */
 export const RELATIVE_DATE_UNITS = ["days", "weeks", "months"] as const;
 export type RelativeDateUnit = (typeof RELATIVE_DATE_UNITS)[number];
 
 const RELATIVE_DATE_PATTERN = /^(?<amount>[+-]?\d{1,4})\s+(?<unit>day|week|month)s?$/u;
 
-/**
- * An `isRelativeToToday` value as the grid edits it and the compiler reads it: `"-7 days"`,
- * `"+2 weeks"`, `"1 month"` (a signed count of at most four digits, then a unit, singular or
- * plural). Null for anything else.
- */
 export const parseRelativeDate = (
   text: string,
 ): { amount: number; unit: RelativeDateUnit } | null => {
@@ -106,38 +92,24 @@ export const parseRelativeDate = (
   return groups && unit ? { amount: Number(groups.amount), unit } : null;
 };
 
-/** The value `parseRelativeDate` reads back as `amount` `unit`s (`"-7 days"`). */
 export const formatRelativeDate = (amount: number, unit: RelativeDateUnit): string =>
   `${Math.trunc(amount)} ${unit}`;
 
-/**
- * What `isRelativeToToday` matches, exactly as the compiler does it (`relativeCondition` in the
- * service's `compile-filter.ts`): one window of the unit, starting n units from today.
- */
+/** Must match the compiler: `relativeCondition` in the service's `compile-filter.ts`. */
 export const RELATIVE_DATE_HELP =
   'isRelativeToToday takes "<n> days|weeks|months" (n may be negative) and matches one window of that unit starting n units from today: "-7 days" is the single day 7 days ago (not the last 7 days), "0 days" is today, "1 week" is the 7 days starting a week from today, "-1 month" is the month before today. For a range such as "the last 7 days", use isBetween with explicit dates [from, to].';
 
-/** A filter value as sent: text, or a number or boolean, which is read as its text. */
 const scalarText = z.union([z.string().max(1000), z.number(), z.boolean()]).transform(String);
 
-/** A condition's value: one scalar, or a list of them; always text once parsed. */
 const filterValueSchema = z.union([scalarText, z.array(scalarText).max(100)]);
 
 const LIST_OPERATORS: ReadonlySet<FilterOperator> = new Set(["inArray", "notInArray"]);
 const VALUELESS_OPERATORS: ReadonlySet<FilterOperator> = new Set(["isEmpty", "isNotEmpty"]);
 
-/** `isEmpty` / `isNotEmpty` take no value. */
 export const isValuelessOperator = (operator: FilterOperator) => VALUELESS_OPERATORS.has(operator);
 
-/** `inArray` / `notInArray` take a list of values. */
 export const isListOperator = (operator: FilterOperator) => LIST_OPERATORS.has(operator);
 
-/**
- * One condition. `value` is text once parsed (numbers and booleans become their text; dates
- * `YYYY-MM-DD`, booleans `"true"`/`"false"`, relative dates `"<n> days|weeks|months"` with a sign
- * for the past, e.g. `"-7 days"`); `isBetween` takes a two-element array, `inArray`/`notInArray`
- * a list.
- */
 export const filterConditionSchema = z
   .object({
     attributeId: attributeRefSchema,
@@ -190,7 +162,6 @@ export type FilterCondition = z.infer<typeof filterConditionSchema>;
 export const filterJoinSchema = z.enum(["and", "or"]);
 export type FilterJoin = z.infer<typeof filterJoinSchema>;
 
-/** At most this many conditions in one filter. */
 export const MAX_FILTER_CONDITIONS = 50;
 
 export const filterGroupSchema = z.object({
@@ -208,7 +179,6 @@ const sortItemSchema = z.object({
 });
 export type SortItem = z.infer<typeof sortItemSchema>;
 
-/** At most this many sorts at once. */
 export const MAX_SORTS = 5;
 
 export const sortListSchema = z.array(sortItemSchema).max(MAX_SORTS);

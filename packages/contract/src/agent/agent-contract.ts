@@ -15,7 +15,6 @@ import {
 const REASON =
   "A copilot conversation is the person's own: they start, follow and delete it in the copilot panel. Agents reach dataembed through these tools instead.";
 
-/** The person's own threads; a write changes what they list. */
 const threads = (kind: "read" | "write"): PeopleAccess =>
   kind === "read"
     ? { callers: "people", idempotent: true, kind, reason: REASON }
@@ -23,10 +22,7 @@ const threads = (kind: "read" | "write"): PeopleAccess =>
 
 const threadOutput = z.object({ thread: agentThreadSchema });
 
-/**
- * Copilot threads (`./agent-schema`), each an agent session acting for the person who started it.
- * What a thread says streams from the relay (`./thread-event-schema`), not from here.
- */
+/** What a thread says streams from the relay (`./thread-event-schema`), not from here. */
 export const agentContract = {
   confirmTool: workspaceBase
     .meta(
@@ -87,7 +83,6 @@ export const agentContract = {
     .output(
       z.object({
         threads: z.array(agentThreadSchema),
-        /** Why no conversation can start on this deployment; null when one can. */
         unavailable: z.string().nullable(),
       }),
     ),

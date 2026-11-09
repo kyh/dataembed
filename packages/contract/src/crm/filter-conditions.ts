@@ -1,18 +1,11 @@
-/**
- * Which filter conditions an attribute accepts: its field type's filter variant decides the
- * operators (references take record-id equality instead, `operatorsFor`), number, boolean and
- * date variants decide which values make sense, and a select with options takes only their
- * values. The record service refuses any other condition with what the attribute does take;
- * saved views and the grid's draft drop what an attribute no longer supports (its type changed
- * upstream, an option was removed) rather than fail.
- */
+// The record service refuses a condition its attribute doesn't take; saved views and the grid's
+// draft drop it instead, so they keep loading after a type changes upstream or an option goes.
 import type { AttributeConfig, FilterVariant } from "./attribute-schema";
 import type { FilterCondition } from "./filter-schema";
 import { operatorsFor } from "./filter-schema";
 import { isCalendarDate } from "./value-schema";
 import { isIsoTimestamp, isNumericText } from "./value-text";
 
-/** What a filter is checked against: the attribute's type and config. */
 export interface FilterTarget {
   config: AttributeConfig;
   type: string;
@@ -27,7 +20,6 @@ const VALUE_CHECKS: Partial<Record<FilterVariant, (text: string) => boolean>> = 
 const valuesOf = (condition: FilterCondition) =>
   Array.isArray(condition.value) ? condition.value : [condition.value];
 
-/** The values a select or multi-select with options takes; null when any value is (free-form). */
 const optionValuesOf = (target: FilterTarget, variant: FilterVariant) => {
   const options = target.config.options ?? [];
   return (variant === "select" || variant === "multiSelect") && options.length > 0
@@ -41,11 +33,7 @@ export const isOperatorAllowed = (
   condition: FilterCondition,
 ) => operatorsFor(target.type, variant).includes(condition.operator);
 
-/**
- * Whether a condition's values fit the variant: numbers for number filters, `true`/`false` for
- * booleans, ISO dates for date comparisons (relative dates are checked when compiled). Empty
- * values always fit (the condition is ignored).
- */
+/** Relative dates are checked when compiled; empty values always fit (the condition is ignored). */
 const isValueAllowed = (variant: FilterVariant, condition: FilterCondition) => {
   const check = VALUE_CHECKS[variant];
   if (!check || condition.operator === "isRelativeToToday") {
@@ -54,7 +42,6 @@ const isValueAllowed = (variant: FilterVariant, condition: FilterCondition) => {
   return valuesOf(condition).every((value) => value.trim() === "" || check(value));
 };
 
-/** The condition's values a select with options doesn't have (none for any other attribute). */
 export const unknownOptions = (
   target: FilterTarget,
   variant: FilterVariant,
@@ -66,10 +53,6 @@ export const unknownOptions = (
     : [];
 };
 
-/**
- * The condition as a saved view keeps it: null when the attribute no longer takes its operator
- * or its values, without the values of options since removed (null when none is left).
- */
 export const keptCondition = (
   target: FilterTarget,
   variant: FilterVariant,

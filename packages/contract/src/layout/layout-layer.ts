@@ -1,9 +1,5 @@
-/**
- * A layout layer's document (`LayoutDoc`) as layer fields (`../layer/layer-schema`) and back:
- * `section:<sectionId>` holds a section's item, `order:<slotId>` a slot's pinned order. Resolving
- * a layout still runs on documents (`resolveLayout`, `applyLayoutOps`); the me document it takes
- * is `layoutDocOf(valuesOf(liveMine(layers)))`.
- */
+// `section:<sectionId>` holds a section's item, `order:<slotId>` a slot's pinned order. Resolving
+// still runs on documents (`resolveLayout`, `applyLayoutOps`).
 import type { JsonObject, JsonValue } from "../crm/value-schema";
 import { isText } from "../crm/value-schema";
 import type { LayerFields, LayerValues } from "../layer/layer-schema";
@@ -38,7 +34,7 @@ export const layoutFieldsOf = (doc: LayoutDoc): LayerValues => {
   return Object.fromEntries(fields);
 };
 
-/** A layer's document from its fields; a field whose key or value no longer parses is left out. */
+/** A field whose key or value no longer parses is left out. */
 export const layoutDocOf = (fields: Readonly<LayerValues>): LayoutDoc => {
   const doc: LayoutDoc = { items: {}, order: {} };
   for (const [path, value] of Object.entries(fields)) {
@@ -61,10 +57,7 @@ export const layoutDocOf = (fields: Readonly<LayerValues>): LayoutDoc => {
   return doc;
 };
 
-/**
- * The Just-me paths that "Save for everyone" of `sectionIds` promotes: their items, and every
- * pinned order that names one of them (an order is promoted whole).
- */
+/** A pinned order that names one of them is promoted whole. */
 export const promotablePaths = (me: LayerFields, sectionIds: readonly string[]): string[] => {
   const ids = new Set(sectionIds);
   return Object.entries(me)

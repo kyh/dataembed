@@ -1,8 +1,3 @@
-/**
- * Resolves a layout: the surface's declared panels in their default places, then the `everyone`
- * layer, then the `me` layer. Pure, so the server and the edit mode's preview compute the same
- * arrangement.
- */
 import type { JsonObject } from "../crm/value-schema";
 import type { Audience, LayerSource } from "../layer/layer-schema";
 import { AUDIENCES } from "../layer/layer-schema";
@@ -18,7 +13,6 @@ import type {
   ResolvedSection,
 } from "./layout-schema";
 
-/** Parses a section's stored options with its schema (defaults filled), or says why not. */
 export type OptionsParser = (
   id: string,
   options?: JsonObject,
@@ -29,19 +23,17 @@ export interface ResolveLayoutInput {
   layers: Readonly<Record<Audience, LayoutDoc>>;
   parseOptions: OptionsParser;
   surface: LayoutSurface;
-  /** Apply the layers up to this one (the "Everyone" preview leaves "me" out). Default: all. */
   through?: Audience;
 }
 
 export type ResolvedLayout = Pick<Layout, "diagnostics" | "offered" | "slots">;
 
 /**
- * For a diff of placement only (the copilot's approval card): options pass as given. The server
- * parses them on write, so nothing trusts this parser's answer.
+ * For a diff of placement only (the copilot's approval card). The server parses options on write,
+ * so nothing trusts this parser's answer.
  */
 export const keepOptions: OptionsParser = (_id, options) => ({ ok: true, options: options ?? {} });
 
-/** Where a section stands once some layers applied. */
 export interface Placement {
   contribution: LayoutContributionInfo;
   hidden: boolean;
@@ -53,18 +45,14 @@ export interface Placement {
   slot: SlotId;
 }
 
-/** Every declared section of the surface and each slot's order, placed or not. */
 export interface Arrangement {
   diagnostics: LayoutDiagnostic[];
-  /** Each slot of the surface: its sections' ids in order, placed or not. */
   order: ReadonlyMap<SlotId, readonly string[]>;
   sections: ReadonlyMap<string, Readonly<Placement>>;
 }
 
-/** An unplaced section sorts as if declared at this order (the DTO's `default.order` for one). */
 export const UNPLACED_ORDER = 100;
 
-/** How a surface reads in messages. */
 export const SURFACE_NAMES: Record<LayoutSurface, string> = {
   home: "the home page",
   record: "the record page",
@@ -77,7 +65,6 @@ const layersThrough = (through: Audience | undefined): readonly Audience[] =>
 const defaultOrderOf = (contribution: LayoutContributionInfo) =>
   contribution.default.placed ? contribution.default.order : UNPLACED_ORDER;
 
-/** Sections in their default order: by declared order (unplaced last), then by bundled rank. */
 export const byDefaultPlace = (a: LayoutContributionInfo, b: LayoutContributionInfo) =>
   defaultOrderOf(a) - defaultOrderOf(b) || a.rank - b.rank;
 
@@ -91,13 +78,11 @@ const stateMessage = (contribution: LayoutContributionInfo) =>
     ? `${contribution.title} is from ${contribution.plugin.name}, which is off: it shows again once the plugin is on.`
     : `${contribution.title} doesn't apply here: this object has no field it shows.`;
 
-/** Whether a stored slot may hold this section on this surface (both slots additive). */
 const mayMoveTo = (placement: Placement, slot: SlotId, surface: LayoutSurface) =>
   SLOTS[slot].surface === surface &&
   isAdditiveSlot(slot) &&
   isAdditiveSlot(placement.contribution.default.slot);
 
-/** The arrangement being built, one layer at a time. */
 const arranger = (input: ResolveLayoutInput) => {
   const { contributions, parseOptions, surface } = input;
   const slots = slotsOf(surface);
@@ -128,7 +113,6 @@ const arranger = (input: ResolveLayoutInput) => {
     }
   };
 
-  /** The section a layer names, reporting one that is unknown or can't show. */
   const referenced = (layer: Audience, id: string) => {
     const placement = sections.get(id);
     if (!placement) {
@@ -199,7 +183,6 @@ const arranger = (input: ResolveLayoutInput) => {
     }
   };
 
-  /** A layer's pinned order: the ids it names that are in the slot now go first, in its order. */
   const applyOrder = (layer: Audience, slot: SlotId, pinned: readonly string[]) => {
     const current = order.get(slot) ?? [];
     const first = [...new Set(pinned)].filter(
@@ -229,11 +212,6 @@ const arranger = (input: ResolveLayoutInput) => {
   return { applyLayer, arrangement: (): Arrangement => ({ diagnostics, order, sections }) };
 };
 
-/**
- * The surface's sections after the layers up to `through`, every one of them (placed or not),
- * with each slot's order and what couldn't be applied. `resolveLayout` presents it; applying ops
- * reads it to know where a section is now.
- */
 export const arrangeSections = (input: ResolveLayoutInput): Arrangement => {
   const { applyLayer, arrangement } = arranger(input);
   for (const layer of layersThrough(input.through)) {
@@ -242,11 +220,9 @@ export const arrangeSections = (input: ResolveLayoutInput): Arrangement => {
   return arrangement();
 };
 
-/** Placed, not hidden, its plugin on and its `when` holding. */
 const isShown = (placement: Readonly<Placement>) =>
   placement.placed && !placement.hidden && placement.contribution.state === "available";
 
-/** A slot's sections in order, placed or not. */
 export const placementsIn = (arrangement: Arrangement, slot: SlotId): Readonly<Placement>[] =>
   (arrangement.order.get(slot) ?? []).flatMap((id) => {
     const placement = arrangement.sections.get(id);
@@ -266,11 +242,6 @@ const toResolvedSection = (placement: Readonly<Placement>): ResolvedSection => (
   title: placement.contribution.title,
 });
 
-/**
- * The layout as it shows: each slot of the surface in catalog order with its placed sections in
- * order (an exclusive slot's occupant is its first shown section; hiding it leaves none), the
- * sections offered to add (placed nowhere and able to apply here), and the diagnostics.
- */
 export const resolveLayout = (input: ResolveLayoutInput): ResolvedLayout => {
   const arrangement = arrangeSections(input);
   const slotIds = slotsOf(input.surface);
