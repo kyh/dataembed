@@ -49,9 +49,9 @@ export const useThreadEvents = (threadId: string) => {
           return;
         }
         dispatch(event);
-        const path = finished.next(event);
-        if (path !== null) {
-          void applyAgentCalls([path]);
+        const call = finished.next(event);
+        if (call !== null) {
+          void applyAgentCalls([call]);
         }
       });
       opened.addEventListener(THREAD_EVENTS_READY, () => {

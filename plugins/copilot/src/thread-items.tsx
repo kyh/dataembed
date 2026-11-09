@@ -8,7 +8,7 @@ import { ApprovalCard } from "@repo/ui/components/ai/approval-card";
 import { TraceCode, TraceItem } from "@repo/ui/components/ai/trace";
 import type { TraceStatus } from "@repo/ui/components/ai/trace";
 
-import { agentToolNamed, leavesWorkspace } from "@repo/contract/agent-catalog";
+import { agentToolNamed } from "@repo/contract/agent-catalog";
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { Approval } from "@repo/contract/approval/approval-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
@@ -189,10 +189,8 @@ export const HeldChange = ({ approvalId, call }: { approvalId: string; call: Too
           showError(`Approved, but the change failed: ${approval.error}`);
         }
         const path = agentToolNamed(call.name)?.path;
-        // A failed change may have run partway or met changes made meanwhile, so its reads are
-        // stale either way; only one that ran can have taken the viewer out of the workspace.
-        if (path && (approval.error === null || !leavesWorkspace(path))) {
-          await applyAgentCalls([path]);
+        if (path) {
+          await applyAgentCalls([{ failed: approval.error !== null, path }]);
         }
       },
     }),

@@ -16,7 +16,7 @@ import type { QueryKey } from "@tanstack/react-query";
 import type { RouterUtils } from "@orpc/tanstack-query";
 
 import type { ContractClient, ContractPath } from "@repo/contract";
-import type { ProcedurePath } from "@repo/contract/agent-catalog";
+import type { AgentCall } from "@repo/contract/agent-catalog";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import type { IconName } from "@repo/contract/icon";
@@ -275,10 +275,10 @@ export interface HostComponents {
  */
 export interface PluginHost {
   /**
-   * Invalidates what the procedures an agent finished calling declare (`invalidates`), leaving
-   * the workspace when one did.
+   * Invalidates what the procedures of an agent's finished calls declare (`invalidates`), failed
+   * or not, leaving the workspace when one that ran did.
    */
-  applyAgentCalls: (paths: readonly ProcedurePath[]) => Promise<void>;
+  applyAgentCalls: (calls: readonly AgentCall[]) => Promise<void>;
   components: HostComponents;
   fields: {
     format: (

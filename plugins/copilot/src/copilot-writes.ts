@@ -1,4 +1,4 @@
-import type { ProcedurePath } from "@repo/contract/agent-catalog";
+import type { AgentCall, ProcedurePath } from "@repo/contract/agent-catalog";
 import { agentToolNamed } from "@repo/contract/agent-catalog";
 import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
 
@@ -6,17 +6,18 @@ import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
  * Which of a thread's events finish a dataembed tool call that may have changed what the page
  * beside the copilot shows: the agent calls the app's procedures over MCP, so nothing on the page
  * knows of them otherwise (`useHost().applyAgentCalls` invalidates what each declares). A failed
- * call counts too, as a failed mutation does: a refusal can mean the page's reads are out of
- * date. A call counts once per tab, and only when it finished since the tab first looked at the thread: the
- * history a first look replays changed nothing now.
+ * call counts too, marked failed, as a failed mutation does: a refusal can mean the page's reads
+ * are out of date, though only a call that ran can have left the workspace. A call counts once
+ * per tab, and only when it finished since the tab first looked at the thread: the history a first
+ * look replays changed nothing now.
  */
 
 /** Each thread's finished calls this tab has counted, for the tab's life. */
 const counted = new Map<string, Set<string>>();
 
 export interface FinishedCalls {
-  /** The procedure a call `event` finishes ran, when it is one not counted before; else null. */
-  next: (event: ThreadEvent) => ProcedurePath | null;
+  /** The call `event` finishes, when it is one not counted before; else null. */
+  next: (event: ThreadEvent) => AgentCall | null;
   /** The history is in: what finishes from now on, or after a reconnect, counts. */
   caughtUp: () => void;
 }
@@ -61,7 +62,7 @@ export const followFinishedCalls = (threadId: string): FinishedCalls => {
         return null;
       }
       seen.add(event.toolUseId);
-      return path;
+      return { failed: event.isError, path };
     },
   };
 };

@@ -38,9 +38,11 @@ export const ApprovalsPanel = () => {
         const path = toolPathOf(approval.procedure);
         if (path) {
           // A failed change may have run partway or met changes made meanwhile, so its reads are
-          // stale either way. One that took someone out of the workspace may have taken the
-          // viewer: the page, rendered again, says whether they still belong.
-          await applyAgentCalls(queryClient, [path], () => router.refresh());
+          // stale either way. One that ran and took someone out of the workspace may have taken
+          // the viewer: the page, rendered again, says whether they still belong.
+          await applyAgentCalls(queryClient, [{ failed: approval.error !== null, path }], () =>
+            router.refresh(),
+          );
         }
       },
     }),

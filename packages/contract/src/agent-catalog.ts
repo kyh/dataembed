@@ -26,6 +26,15 @@ import { pluralize, truncate } from "./text";
 /** A procedure's place in the contract: `["records", "updateMany"]`. */
 export type ProcedurePath = readonly [namespace: string, procedure: string];
 
+/**
+ * An agent's call of the procedure at `path` that has answered, and whether it failed (refused,
+ * or held for approval).
+ */
+export interface AgentCall {
+  failed: boolean;
+  path: ProcedurePath;
+}
+
 export interface AgentToolInfo {
   access: AgentAccess;
   /** What the tool does and when to use it, for a model (the procedure's OpenAPI description). */
