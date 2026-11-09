@@ -11,6 +11,7 @@ import {
 import type { Person } from "../mcp-e2e/people";
 import { rpcOk } from "../mcp-e2e/people";
 import { membershipOf } from "../mcp-e2e/shapes";
+import { openCommandMenu } from "./command-menu";
 import type { Check, Run } from "./harness";
 import {
   absent,
@@ -91,10 +92,7 @@ const hiddenFrom = async (run: Run, person: Person, slug: string) => {
   const { close, page } = await open(run, person, `/${slug}`);
   assert.deepEqual(await sidebarObjects(page), ["Companies", "Deals"], "the sidebar drops it");
   assert.deepEqual(await homeObjects(page), ["Companies", "Deals"], "and so does home");
-  await page.keyboard.press("Meta+K");
-  const goTo = page
-    .getByRole("dialog", { name: "Command menu" })
-    .getByRole("group", { name: "Go to" });
+  const goTo = (await openCommandMenu(page)).getByRole("group", { name: "Go to" });
   await shown(goTo.getByRole("option", { exact: true, name: "Companies" }));
   await absent(goTo.getByRole("option", { exact: true, name: "People" }));
   await close();

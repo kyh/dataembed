@@ -1,8 +1,25 @@
 /** The command menu (⌘K). */
 import assert from "node:assert/strict";
 
+import type { Page } from "playwright";
+
 import type { Check } from "./harness";
 import { eventually, gone, open, PHONE, shown, visit } from "./harness";
+
+/** Ample for a heard ⌘K to show the menu, even in `next dev`. */
+const SHOWS_MS = 5000;
+
+/** Nothing hears ⌘K until the page has hydrated, so it is pressed again until the menu shows. */
+export const openCommandMenu = async (page: Page) => {
+  const dialog = page.getByRole("dialog", { name: "Command menu" });
+  await eventually(async () => {
+    if (!(await dialog.isVisible())) {
+      await page.keyboard.press("Meta+K");
+    }
+    await dialog.waitFor({ timeout: SHOWS_MS });
+  });
+  return dialog;
+};
 
 export const commandMenu: Check = {
   id: 3,
@@ -12,7 +29,7 @@ export const commandMenu: Check = {
     const dialog = page.getByRole("dialog", { name: "Command menu" });
     const input = page.getByPlaceholder("Search records, pages and actions…");
 
-    await page.keyboard.press("Meta+K");
+    await openCommandMenu(page);
     await shown(input);
     await input.fill("Globex");
     const records = dialog.getByRole("group", { name: "Records" });
