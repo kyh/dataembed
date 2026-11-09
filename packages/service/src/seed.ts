@@ -1,8 +1,4 @@
-/**
- * Idempotent local seed (`pnpm db:seed`): the dev user, let in from the waitlist and signed up
- * through better-auth so the sign-up hook makes their workspace exactly as it makes anyone's,
- * with the sample database when the server has one (`SAMPLE_DATABASE_URL`).
- */
+// Signs up through better-auth, so the sign-up hook makes the dev workspace exactly as anyone's.
 import { db } from "@repo/db/drizzle-client";
 
 import { getAuth } from "./auth/auth";

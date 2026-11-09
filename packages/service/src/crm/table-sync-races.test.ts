@@ -16,15 +16,10 @@ import { updateAttribute } from "./attributes";
 import { syncDataSourceRef } from "./data-sources";
 import { getObject, updateObject } from "./objects";
 
-/**
- * A sync picks free names (`table-sync.ts`) from what is taken when it starts; a rename to the
- * same name committing while it runs takes it first. Each such write is held open here by a
- * trigger on our database (sleeping after its row's update, for this workspace only), so the
- * sync meets its row in the unique index, waits, and loses the race.
- */
+// Each racing write is held open by a trigger on our database, so the sync meets its row in the
+// unique index, waits, and loses the race.
 const HOLD_S = 1.5;
 
-/** Waits until a `statement` of our `table` sleeps in its trigger (the write is held open). */
 const heldWrite = (table: "attribute" | "object") =>
   until(async () => {
     const sleeping = await db.$client.unsafe(

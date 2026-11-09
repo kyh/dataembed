@@ -19,7 +19,6 @@ after(async () => {
   await closeTestPools();
 });
 
-/** A failure as our database reports it, through drizzle (which wraps the driver's). */
 const raised = async (sqlstate: string) => {
   const failure = await db
     .execute(
@@ -82,10 +81,6 @@ describe("an unavailable database", { skip: dbSuiteSkip }, () => {
   });
 });
 
-/**
- * Failures are recognized however they arrive: raw, wrapped by drizzle or by a source
- * (`DataSourceError`): unique violations, a database that is unavailable.
- */
 describe("unique violations", { skip: dbSuiteSkip }, () => {
   test("are recognized raw, wrapped by drizzle, and wrapped by a source", async () => {
     const slug = `unique-${randomUUID()}`;

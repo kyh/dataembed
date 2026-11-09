@@ -1,4 +1,3 @@
-/** The records tools' presenters: values by attribute slug, links, writes kept small. */
 import type { WorkspaceInput } from "@repo/contract/base";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
@@ -32,13 +31,8 @@ import { objectSlugs, openObjectIndex } from "../object-index";
 import type { CheckedInput, PresenterCall, Presenters, PresentView } from "./presenter";
 import { agentLimit, answerWithIndex, presenter } from "./presenter";
 
-/** A multi-record write lists at most this many records. */
 const MAX_WRITE_ENTRIES = 100;
 
-/**
- * Records a write saved, for a model. One record comes back whole (`compactWritten`); several as
- * `{ id, label, url }` each, at most `MAX_WRITE_ENTRIES` of them with a count of the rest.
- */
 const writtenRecords = (
   index: ObjectIndex,
   records: readonly RecordRow[],
@@ -100,7 +94,6 @@ const presentRecord = async (
     index,
     result: { record, referenceLabels },
   } = await answerWithIndex(call(appRouter.records.get, input, { context }), view, input.object);
-  // The attributes asked for, or every visible one.
   const shown =
     listedAttributes(index, input.attributeIds) ??
     index.attributes.filter((attribute) => !attribute.isHidden);
@@ -132,7 +125,6 @@ const presentRelated = async (
   };
 };
 
-/** `name`, or `name_2`, `name_3`… once taken: each of a group's fields keeps its own. */
 const uniqueNames = (names: readonly string[]) => {
   const taken = new Map<string, number>();
   return names.map((name) => {
@@ -142,10 +134,6 @@ const uniqueNames = (names: readonly string[]) => {
   });
 };
 
-/**
- * Each group as one object: its groupings by slug (a bucket's as `slug_month`; a reference's as
- * `{ id, label }`), then its measures as `count` or `fn_slug` (`sum_amount`).
- */
 const presentAggregate = async (
   input: CheckedInput<typeof aggregateRecordsInput>,
   { context, view }: PresenterCall,
@@ -184,10 +172,7 @@ const presentAggregate = async (
   };
 };
 
-/**
- * A record write, whose refusal of a reference's value (a name where a record id belongs, the
- * usual slip) also says how to find the id.
- */
+/** A refused reference (a name where a record id belongs, the usual slip) says how to find the id. */
 const writeRecords = async <TResult>(
   { object, organizationId }: { object: string; organizationId: string },
   write: () => Promise<TResult>,
@@ -221,10 +206,6 @@ const writeRecords = async <TResult>(
   }
 };
 
-/**
- * A record write of `object` (`writeRecords`), presented with the records it saved and the entries
- * it logged (`activityIds`, what activity_undo takes).
- */
 const presentWrite = async (
   object: string,
   { context, view }: PresenterCall,
@@ -268,7 +249,6 @@ const presentUpdatedMany = async (
     call(appRouter.records.updateMany, input, { context }),
   );
 
-/** A refused batch's message, naming its first failing row from 1 (`importRefusedData`). */
 const numberRefusedRow = async <TResult>(answer: Promise<TResult>): Promise<TResult> => {
   try {
     return await answer;
@@ -285,11 +265,6 @@ const numberRefusedRow = async <TResult>(answer: Promise<TResult>): Promise<TRes
   }
 };
 
-/**
- * An import's counts, and the rows that fail, numbered from 1, with their fields by slug. A
- * refused batch names its row the same way, and says how to find a reference's record id
- * (`writeRecords`).
- */
 const presentImport = async (
   input: CheckedInput<typeof importRecordsInput>,
   { context, view }: PresenterCall,

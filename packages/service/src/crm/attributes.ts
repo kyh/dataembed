@@ -1,8 +1,4 @@
-/**
- * Attribute metadata. Every attribute is a column of its table: the columns come from its
- * database (a sync), and deleting an attribute only removes the metadata — no DDL runs here.
- * Attributes are named by id, slug or label, on an object named by id or slug.
- */
+// Every attribute is a column a sync found: deleting one only removes its metadata, no DDL.
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
 import type {
   AttributeRefInput,
@@ -31,7 +27,6 @@ import {
 } from "./metadata";
 import { fieldLabelTaken, NAME_INDEXES, storableLabel, violatesIndex } from "./names";
 
-/** A field type by id; BAD_REQUEST for types nothing registered. */
 const requireFieldType = (type: string) => {
   const definition = registeredFieldType(type);
   if (!definition) {
@@ -40,7 +35,6 @@ const requireFieldType = (type: string) => {
   return definition;
 };
 
-/** An attribute of an object, both named as an input names them; NOT_FOUND / BAD_REQUEST. */
 const requireAttributeOf = async (organizationId: string, input: AttributeRefInput) => {
   const { attributes, dataSource, object } = await loadObjectSchema(
     db,
@@ -60,12 +54,7 @@ const optionValues = (config: AttributeConfig) =>
     .toSorted()
     .join("\u0000");
 
-/**
- * Whether a column's options are the database's: an enum's labels, or a `CHECK … IN` list. Those
- * are the only single selects a sync keeps (it turns one whose list is gone back into its
- * column's type); a multi-select is the database's only over an enum array, while a text array's
- * options are whatever people list.
- */
+/** The only single selects a sync keeps; a text array's options are whatever people list. */
 const optionsFromDatabase = (row: AttributeRow) =>
   row.type === "select" ||
   postgresTypeMap.bindColumn({
@@ -74,13 +63,8 @@ const optionsFromDatabase = (row: AttributeRow) =>
     sourceType: row.sourceType,
   }).kind === "enum";
 
-/**
- * The config an update stores: the patch merged into the stored config (see `mergeConfigPatch`),
- * validated as a whole. A reference keeps its target; a column's options from the database
- * (`optionsFromDatabase`) can be relabelled and recoloured but not added or removed, and are
- * kept as the sync read them, however many the database has (a country enum's 250 is past what
- * an input may list).
- */
+// A column's database options can be relabelled and recoloured, not added or removed, and are kept
+// as the sync read them, however many (a country enum's 250 is past what an input may list).
 const nextConfig = (row: AttributeRow, patch: UpdateAttributeInput["config"] = {}) => {
   const definition = requireFieldType(row.type);
   // The patch can't name a reference (its schema has none), so a reference keeps its target.
@@ -100,7 +84,6 @@ const nextConfig = (row: AttributeRow, patch: UpdateAttributeInput["config"] = {
   return { ...parsed, options };
 };
 
-/** Renames, describes, hides or reconfigures an attribute (its config by patch). */
 export const updateAttribute = async (workspace: WorkspaceContext, input: UpdateAttributeInput) => {
   const { dataSource, object, row } = await requireAttributeOf(workspace.organizationId, input);
   const label =
@@ -129,10 +112,6 @@ export const updateAttribute = async (workspace: WorkspaceContext, input: Update
   return { attribute: toAttribute(updated, toCrmObject(object, dataSource)) };
 };
 
-/**
- * CONFLICT when reference attributes (on any object) target this attribute's column: deleting it
- * would leave them pointing at nothing. Names each one.
- */
 const assertNotReferenced = async (organizationId: string, row: AttributeRow) => {
   const referencing = await db
     .select({ label: attribute.label, objectLabel: crmObject.labelPlural })
@@ -162,10 +141,6 @@ const assertNotReferenced = async (organizationId: string, row: AttributeRow) =>
   }
 };
 
-/**
- * Forgets an attribute (its column stays in the database). Key attributes can't be deleted, nor a
- * column other objects' references point at.
- */
 export const deleteAttribute = async (workspace: WorkspaceContext, input: AttributeRefInput) => {
   const { row } = await requireAttributeOf(workspace.organizationId, input);
   if (row.isPrimaryKey) {
@@ -178,13 +153,8 @@ export const deleteAttribute = async (workspace: WorkspaceContext, input: Attrib
   return { deleted: true };
 };
 
-/**
- * Sets an object's attribute order: the `i`-th attribute named gets position `i`. Every attribute
- * of the object must be named, each once. A list that names an attribute twice is BAD_REQUEST
- * (the list's own mistake, whatever its length). One that names an attribute the object doesn't
- * have, or not as many as it has (one was deleted or added since the caller read them), is
- * BAD_REQUEST with `data.reason` `LIST_CHANGED_REASON` (`listChanged`).
- */
+// A duplicate is the list's own mistake; an unknown or missing attribute means the list changed
+// since the caller read it (`LIST_CHANGED_REASON`).
 export const reorderAttributes = async (
   workspace: WorkspaceContext,
   input: ReorderAttributesInput,

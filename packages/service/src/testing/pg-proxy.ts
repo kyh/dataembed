@@ -1,82 +1,52 @@
-/**
- * A TCP proxy in front of a Postgres server, for tests that break connections on purpose. Rules
- * match what a client sends (statements arrive as text inside protocol messages) and delay it, or
- * cut the connection: both sides (a lost connection), or only the client's (a NAT or load balancer
- * dropping it: the server's backend lives on, idle, until its own timeout ends it). A connection
- * can also stall (the server's replies stop being read, so a backend sending a large reply
- * blocks writing it) or fall into a black hole (nothing passes either way, and neither side is
- * told: both sockets stay open).
- */
+// Rules match what a client sends: statements arrive as text inside protocol messages.
 import { once } from "node:events";
 import type { AddressInfo, Socket } from "node:net";
 import { connect, createServer } from "node:net";
 
 export interface PgProxyConnection {
   client: Socket;
-  /**
-   * `stalled`: the server's replies are no longer read. `blackholed`: nothing is passed on
-   * either way, and the server closing its side doesn't close the client's.
-   */
   state: "open" | "stalled" | "blackholed";
-  /** What the client sent since its last COMMIT or ROLLBACK (latin1 text). */
   transaction: string;
   upstream: Socket;
 }
 
 type PgProxyAction =
-  /** Holds what the client sent for `ms` before passing it on (later messages queue behind it). */
   | { kind: "delay"; ms: number }
-  /** Cuts both sides: the server sees the client go, the client sees its connection reset. */
   | { kind: "kill" }
-  /** Resets the client's side only: the server's backend keeps its session and transaction. */
+  /** The server's backend keeps its session, as when a NAT or load balancer drops the client. */
   | { kind: "killClient" }
-  /** Passes it on; for `onFire` to see the connection. */
   | { kind: "observe" }
-  /**
-   * Passes it on, then stops reading what the server sends: once the socket buffers fill, the
-   * server's backend blocks writing its reply (wait event ClientWrite).
-   */
+  /** Once the socket buffers fill, the server's backend blocks writing its reply (ClientWrite). */
   | { kind: "stall" }
-  /** Drops it and everything after, both ways, keeping both sockets open. */
+  /** Both sockets stay open, so neither side learns the other is gone. */
   | { kind: "blackhole" };
 
 interface PgProxyRule {
   action: PgProxyAction;
-  /** Also requires the connection's current transaction to match (see `transaction`). */
   inTransaction?: RegExp;
-  /** Matches a chunk the client sends (latin1 text). */
   match: RegExp;
-  /** Called with the connection each time the rule fires. */
   onFire?: (connection: PgProxyConnection) => void;
-  /** Removes the rule once it fired. */
   once?: boolean;
 }
 
 export interface PgProxy {
   addRule: (rule: PgProxyRule) => void;
   clearRules: () => void;
-  /** Closes every connection and stops listening. */
   close: () => Promise<void>;
   port: number;
-  /**
-   * Closes the sockets of stalled and black-holed connections, so both ends finally learn they
-   * are gone.
-   */
+  /** So both ends finally learn they are gone. */
   releaseStuck: () => void;
-  /** `url` with its host and port pointing at the proxy. */
   urlFor: (url: string) => string;
 }
 
-/** A COMMIT, for rules to match (as a word: "read committed" and values like "committed" don't count). */
+/** As a word: "read committed" and values like "committed" don't count. */
 export const COMMIT = /\bcommit\b/iu;
 
 const ENDS_TRANSACTION = /\b(?:commit|rollback)\b/iu;
 
-/** Starts a proxy on a free local port that forwards to `target` (a postgres:// URL's host). */
 export const startPgProxy = async (target: { host: string; port: number }): Promise<PgProxy> => {
   const rules: PgProxyRule[] = [];
   const connections = new Set<PgProxyConnection>();
-  /** Black-holed connections, kept until released or closed (whatever either side does). */
   const blackholed = new Set<PgProxyConnection>();
 
   const server = createServer((client) => {
@@ -204,7 +174,6 @@ export const startPgProxy = async (target: { host: string; port: number }): Prom
   };
 };
 
-/** Host and port of a postgres:// URL, for `startPgProxy`. */
 export const targetOf = (url: string) => {
   const parsed = new URL(url);
   return { host: parsed.hostname, port: Number(parsed.port || "5432") };

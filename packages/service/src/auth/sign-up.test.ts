@@ -18,23 +18,11 @@ import { closeTestPools } from "../testing/workspace-fixture";
 import { landingWorkspace } from "../workspace/resolve-workspace";
 import { getAuth } from "./auth";
 
-/**
- * Sign-up makes the person's own workspace, set up and named after them (when that fails, they
- * are left to make one), the app's entry opens the workspace they used last, and names keep to
- * one line with something visible in them, through better-auth's own sign-up, sign-in and profile
- * endpoints.
- */
-
-/**
- * Runs `work` while our database refuses to make workspaces whose name starts with `prefix`
- * (other suites' are made as usual).
- */
 const refusingWorkspaces = <T>(prefix: string, work: () => Promise<T>) =>
   withTrigger("organization", { body: REFUSE_FOR_GOOD, when: `NEW.name LIKE '${prefix}%'` }, work);
 
 describe("sign-up", { skip: dbSuiteSkip }, () => {
   const people: SignedUpPerson[] = [];
-  /** Addresses signed up without the `signUp` helper (cleaned up by address). */
   const addresses: string[] = [];
 
   const newPerson = async (name: string) => {
@@ -123,7 +111,6 @@ describe("sign-up", { skip: dbSuiteSkip }, () => {
     assert.ok(workspace);
     assert.ok(workspace.name.length <= 60, workspace.name);
     assert.ok(workspace.name.endsWith("…'s workspace"), workspace.name);
-    // Renaming oneself is cut the same way.
     await getAuth().api.updateUser({
       body: { name: `Bart\r\n${"Z".repeat(100)}` },
       headers: person.headers,
@@ -133,7 +120,6 @@ describe("sign-up", { skip: dbSuiteSkip }, () => {
   });
 
   test("a person's name has something visible in it", async () => {
-    // Signing up with a blank name takes the address's local part instead.
     const blank = await newPerson("‍️");
     const stored = await db.query.user.findFirst({ where: { id: blank.id } });
     assert.equal(stored?.name, blank.email.slice(0, blank.email.indexOf("@")));
@@ -141,7 +127,6 @@ describe("sign-up", { skip: dbSuiteSkip }, () => {
       where: { id: blank.organizationId },
     });
     assert.equal(workspace?.name, `${stored?.name}'s workspace`);
-    // Renaming oneself to a blank name is refused; a name with a joiner in it isn't.
     await assert.rejects(
       getAuth().api.updateUser({ body: { name: "\u{E0041}‍" }, headers: blank.headers }),
       { message: /at least one visible character/u, status: "BAD_REQUEST" },

@@ -17,10 +17,7 @@ import {
   insertTestKey,
 } from "../testing/workspace-fixture";
 
-/**
- * Writes answer their records as stored (the write's `RETURNING`), so the write scope reads too;
- * the read scope can't write.
- */
+// Writes answer their records as stored, so the write scope reads too; the read scope can't write.
 describe("record writes through the router, by scope", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let nameId = "";

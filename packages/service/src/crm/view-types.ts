@@ -1,7 +1,3 @@
-/**
- * View types as the service resolves them (`registry.viewTypes`): a plugin's declaration with its
- * options' JSON Schema and the options that name attributes, read once when the registry loads.
- */
 import { attributeRefFields } from "@repo/contract/crm/attribute-ref";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
@@ -16,12 +12,10 @@ import type { LoadedPlugin, RegisteredContributionBase } from "../plugins/regist
 
 export interface RegisteredViewType extends RegisteredContributionBase, ViewTypeSpec {
   declaration: ViewTypeContribution;
-  /** JSON Schema (input side) of the options a view of this type takes. */
   optionsSchema: JsonObject;
   when: ContributionWhen | null;
 }
 
-/** A declared view type, resolved: throws when its options have no JSON Schema (the registry says why). */
 export const toRegisteredViewType = (
   plugin: LoadedPlugin,
   declaration: ViewTypeContribution,
@@ -41,7 +35,6 @@ export const toRegisteredViewType = (
   };
 };
 
-/** A view type as `workspace_describe` tells agents: what `views_create` takes as `type` and `options`. */
 export const describeViewType = (viewType: RegisteredViewType): DescribedViewType => ({
   description: viewType.declaration.description,
   options: viewType.optionsSchema,

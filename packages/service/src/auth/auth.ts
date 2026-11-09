@@ -29,10 +29,7 @@ import { assertSignUpAllowed } from "./sign-up-gate";
 // production URL — never fall back to a foreign domain.
 const oAuthProxyProductionUrl = process.env.VERCEL ? VERCEL_PRODUCTION_URL : null;
 
-/**
- * Whether "Continue with GitHub" is on: both halves of its credentials are set. Off, the provider
- * map stays undefined, so better-auth doesn't advertise the provider at all.
- */
+/** Off, the provider map stays undefined, so better-auth doesn't advertise GitHub at all. */
 export const githubSignInEnabled = Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET);
 
 const socialProviders = githubSignInEnabled
@@ -56,41 +53,25 @@ if (process.env.VERCEL && env.OPERATOR_EMAILS.size === 0) {
   );
 }
 
-/**
- * The address a request comes from, as better-auth's own rate limits read it (`client-ip.ts`);
- * null when none can be trusted.
- */
 export const clientAddressOf = (headers: Headers) =>
   getIP(headers, { advanced: { ipAddress: clientIp.ipAddress } });
 
-/**
- * The organization plugin keeps the workspace tables (`organization`, `member`, `invitation`) and
- * the session's active workspace (`activeOrganizationId`), which here is only the workspace the
- * person used last, where the app's entry opens (`resolve-workspace.ts`). Its endpoints are all
- * disabled: the workspace and its team change through the `workspace.*` procedures
- * (`crm/team.ts`), which people, the copilot and API keys alike call.
- */
+// Its endpoints are all disabled: the workspace and its team change through `workspace.*`
+// (`crm/team.ts`), which people, the copilot and API keys alike call.
 const workspaces = organization();
 
-/** Every `/organization/*` endpoint: they answer 404. */
 export const DISABLED_ORGANIZATION_PATHS = Object.values(workspaces.endpoints).map(
   (endpoint) => endpoint.path,
 );
 
-/**
- * The admin plugin keeps the person's `banned` columns and refuses a banned person a session. Its
- * endpoints are all disabled: nothing here works across workspaces, and the Privacy Policy says a
- * workspace is visible only to its members, its API keys and its connected apps, which
- * `/admin/impersonate-user` would break.
- */
+// Keeps the `banned` columns and refuses a banned person a session. Its endpoints are disabled:
+// `/admin/impersonate-user` would break the Privacy Policy, where only members see a workspace.
 const operators = admin();
 
-/** Every `/admin/*` endpoint: they answer 404. */
 export const DISABLED_ADMIN_PATHS = Object.values(operators.endpoints).map(
   (endpoint) => endpoint.path,
 );
 
-/** better-auth for this app; made once, on first use (`getAuth`). */
 const createAuth = () =>
   betterAuth({
     account: {
@@ -99,10 +80,8 @@ const createAuth = () =>
       encryptOAuthTokens: true,
     },
     advanced: {
-      // What better-auth hands off (the reset email, pruning the rate-limit table, revoking the
-      // OAuth tokens tied to a session that ends) starts at once but isn't awaited by the response:
-      // `startBackground` keeps it alive past it (`after()`). So a reset request's time doesn't
-      // tell whether the account exists.
+      // Started at once but not awaited by the response (`startBackground`), so a reset request's time
+      // doesn't tell whether the account exists.
       backgroundTasks: {
         handler: (task) => {
           startBackground(async () => {
@@ -111,16 +90,10 @@ const createAuth = () =>
         },
       },
       defaultCookieAttributes: {
-        // Stated rather than left to better-auth's default because it is half of
-        // the RPC endpoint's cross-site defense: a forged cross-SITE POST arrives
-        // with no session and does nothing, and the origin check on the RPC route
-        // covers the same-site cross-origin case `SameSite` keys past. Loosening
-        // this to "none" re-opens CSRF for every mutation in the app. `secure`
-        // stays unset so better-auth can keep deriving it from baseURL — pinning
-        // it true would stop the cookie being set over http://localhost.
+        // Half of the RPC route's CSRF defense (its origin check is the other): "none" re-opens CSRF for
+        // every mutation. `secure` stays derived from baseURL, so the cookie still sets on http://localhost.
         sameSite: "lax",
       },
-      // The client IP rate limits are keyed on (see client-ip.ts).
       ipAddress: clientIp.ipAddress,
     },
     baseURL: APP_URL,
@@ -128,15 +101,12 @@ const createAuth = () =>
       provider: "pg",
     }),
     databaseHooks: {
-      // Names are one line of at most 80 characters (they appear in invitation emails), with
-      // something visible in it. Cut rather than refused on sign-up, and a blank one replaced by the
-      // address's local part: GitHub sign-in supplies a name the person can't edit first. A rename
-      // to a blank name is refused.
+      // Names show in invitation emails: one line, at most 80 characters. Cut rather than refused on
+      // sign-up, since GitHub supplies a name the person can't edit first; a blank one takes the
+      // address's local part.
       user: {
         create: {
-          // Sign-up makes the person their first workspace, set up and ready (`createWorkspace`).
-          // Its failure doesn't fail the sign-up, whose account stands: the app's entry then
-          // opens the page where they make one, as for anyone left without a workspace.
+          // Its failure doesn't fail the sign-up: the app's entry then asks the person to make a workspace.
           after: async (user) => {
             try {
               await createPersonalWorkspace(user);
@@ -161,9 +131,7 @@ const createAuth = () =>
             };
           },
         },
-        // A closed account's agent sessions are retired with it, in every workspace: tombstoned
-        // while they still name the person (the delete nulls their `user_id`), then deleted on
-        // the platform after the response.
+        // Tombstoned while the sessions still name the person: the delete nulls their `user_id`.
         delete: {
           before: async (user) => {
             await retireSessions(deploymentAgentRuntime(), { userId: user.id });
@@ -193,9 +161,8 @@ const createAuth = () =>
     emailAndPassword: {
       enabled: true,
       minPasswordLength: PASSWORD_MIN_LENGTH,
-      // Whoever reset the password shouldn't inherit what the account had connected: its sessions
-      // end, and so do its apps' grants (with the keys made through them). Its other API keys stay:
-      // they are the workspace's credentials, which an admin manages in Settings.
+      // Whoever reset the password shouldn't inherit what the account connected: sessions and app grants
+      // end. Other API keys stay: they're the workspace's credentials, which an admin manages.
       onPasswordReset: async ({ user }) => {
         await revokePersonGrants(user.id);
       },
@@ -232,15 +199,9 @@ const createAuth = () =>
       ...oauthPlugins(),
       nextCookies(),
     ],
-    // Counters live in Postgres: the default in-memory store keeps per-instance counters, so on
-    // serverless (Vercel) the effective limit multiplies across cold-started instances and resets
-    // on every deploy. Each counter is per client IP and path. Every /api/auth path gets a generous
-    // 100 requests/60 s; the paths that check credentials or send email get explicit, strict limits
-    // against credential stuffing and mail bombing; session reads aren't counted at all (no write
-    // per read). Rules resolve by the first matching key, so no broad wildcard sits next to
-    // specific paths. The procedures that send email, create workspaces, mint keys or connect to a
-    // host are limited per person, and each credential's requests per minute, on the same counters
-    // (`rate-limit.ts`).
+    // Counters live in Postgres: in memory they'd be per instance, so on Vercel the limit multiplies
+    // across cold starts and resets on every deploy. Rules resolve by the first matching key, so no
+    // broad wildcard sits next to specific paths; session reads aren't counted (no write per read).
     rateLimit: {
       customRules: {
         "/change-email": { max: 3, window: 300 },
@@ -251,7 +212,6 @@ const createAuth = () =>
         "/send-verification-email": { max: 3, window: 300 },
         "/sign-in/*": { max: 10, window: 60 },
         "/sign-up/*": { max: 5, window: 60 },
-        // Checks the signed-in person's password.
         "/verify-password": { max: 5, window: 60 },
       },
       enabled: true,
@@ -267,11 +227,8 @@ export type Session = Auth["$Infer"]["Session"];
 
 let made: Auth | null = null;
 
-/**
- * The app's better-auth, made on first use. Making it starts its plugins, and the OAuth provider
- * then seeds its protected resource's row (`oauth.ts`): so a build, which loads every route's
- * modules, touches no database, and the row is seeded by a server, for the origin it serves.
- */
+// Made on first use: the OAuth provider seeds its resource's row on start, so a build (which loads
+// every route's modules) touches no database.
 export const getAuth = (): Auth => {
   made ??= createAuth();
   return made;

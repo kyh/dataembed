@@ -1,7 +1,3 @@
-/**
- * The approvals tools' presenters: what an approved call answered, as its own tool presents it
- * (a new key's note, an invitation's link), and none of what only people deciding read.
- */
 import { createdApiKeySchema } from "@repo/contract/ai/ai-schema";
 import type { Approval } from "@repo/contract/approval/approval-schema";
 import { approvalRefInput, listApprovalsInput } from "@repo/contract/approval/approval-schema";
@@ -15,10 +11,6 @@ import type { Presenters, PresentView } from "./presenter";
 import { presenter, toJson } from "./presenter";
 import { presentSentInvitation } from "./workspace";
 
-/**
- * How the tools that shape their answer present one an approval stored, by procedure: parsed back
- * to the procedure's output first. The others' answers pass through as their tools' do.
- */
 const RESULT_PRESENTERS = new Map<
   string,
   (result: JsonValue, view: PresentView) => JsonValue | undefined
@@ -39,13 +31,9 @@ const RESULT_PRESENTERS = new Map<
   ],
 ]);
 
-/** Whether an approval of `procedure` presents what it answered as that procedure's tool does. */
 export const presentsApprovedResult = (procedure: string) => RESULT_PRESENTERS.has(procedure);
 
-/**
- * An approval as agents read it: what the change answered as its tool presents it, without
- * whether the reader may approve or reject it (people decide, never a credential).
- */
+/** Leaves out whether the reader may decide: people decide, never a credential. */
 const presentApproval = (
   { canApprove: _approve, canReject: _reject, result, ...approval }: Approval,
   view: PresentView,

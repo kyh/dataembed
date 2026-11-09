@@ -1,13 +1,4 @@
-/**
- * Resolves what an action runs on (`{ object, attributeId, recordIds }` from the caller) into the
- * `ResolvedTarget` plugins receive: the object and all its attributes, the attribute (by id, slug
- * or label; it must belong to the object and, for typed actions, be of a type the action applies
- * to) and the
- * record ids — canonical ("01" → "1"), de-duplicated, NOT_FOUND for one with no record. An
- * object without a capability the action requires (`requires`) is refused first. Metadata
- * is read directly. Running an action needs the write scope, which reads too: whether an id
- * exists is record data.
- */
+// Running an action needs the write scope, which reads too: whether an id exists is record data.
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ActionTarget, ObjectCapability } from "@repo/contract/plugin/plugin-schema";
@@ -21,7 +12,6 @@ import { canonicalRecordIds } from "../crm/records";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { RegisteredAction } from "./registry";
 
-/** For actions declaring attribute types: whether `attribute` is one of them. */
 const appliesToAttribute = (action: RegisteredAction, attribute: Attribute) =>
   action.attributeTypes.length === 0 || action.attributeTypes.includes(attribute.type);
 
@@ -45,11 +35,9 @@ const CAPABILITIES: Record<
   },
 };
 
-/** The first capability `action` requires (`requires`) that `object` lacks, or null. */
 export const missingCapability = (action: RegisteredAction, object: Capabilities) =>
   action.requires.find((capability) => !CAPABILITIES[capability].allowed(object)) ?? null;
 
-/** BAD_REQUEST unless `object` has every capability `action` requires. */
 const assertCapabilities = (action: RegisteredAction, object: CrmObject) => {
   const missing = missingCapability(action, object);
   if (missing) {

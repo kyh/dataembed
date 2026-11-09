@@ -20,13 +20,6 @@ import { createWorkspaceContext } from "../workspace/workspace-context";
 import { apiKeyPrincipalById } from "./api-key-auth";
 import { createApiKey } from "./api-keys";
 
-/**
- * A key acts with its creator's standing as it is now, through the team procedures: a demoted
- * admin's key loses admin power, leaving revokes it for good (also when the person is invited
- * back), and a ban pauses it until it is lifted.
- */
-
-/** The principal a request with this key carries. */
 const principalOf = async (token: string) => {
   const context = await createORPCContext({
     headers: new Headers({ authorization: `Bearer ${token}` }),
@@ -34,11 +27,9 @@ const principalOf = async (token: string) => {
   return context.principal;
 };
 
-/** What a request with this key, naming `workspace`, resolves to (throws as the API would). */
 const asKey = async (token: string, workspace: string) =>
   await resolveWorkspace(await principalOf(token), workspace);
 
-/** The API as this key. */
 const clientOf = async (token: string) => routerClientFor(await principalOf(token));
 
 const revokedAt = async (id: string) => {
@@ -46,7 +37,6 @@ const revokedAt = async (id: string) => {
   return row?.revokedAt ?? null;
 };
 
-/** The organization and role a key resolves with. */
 const resolved = async (token: string, slug: string) => {
   const workspace = await asKey(token, slug);
   return { organizationId: workspace.organizationId, role: workspace.role };
@@ -58,7 +48,6 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
   let organizationId = "";
   const people: string[] = [];
 
-  /** Owner invites Bob with `role`; Bob accepts. */
   const invite = async (role: "admin" | "member") => {
     const { invitation } = await asPerson(owner).workspace.invite({
       email: bob.email,
@@ -68,7 +57,6 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
     await asPerson(bob).workspace.acceptInvitation({ id: invitation.id });
   };
 
-  /** A key Bob creates while an admin. */
   const bobsKey = async (name: string, scope: Scope = "admin") => {
     const bobAdmin = createWorkspaceContext({
       actor: { id: bob.id, name: "Bob", type: "user" },

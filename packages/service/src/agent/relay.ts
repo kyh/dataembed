@@ -1,12 +1,6 @@
-/**
- * The relay: a copilot thread's events as server-sent events for its person's panel
- * (`GET /api/agent/<workspace>/threads/<thread>/events`). It opens the session's live stream
- * first, since it carries only what happens after it opens, then sends the history (after the
- * `Last-Event-ID` a reconnect names), `THREAD_EVENTS_READY`, and the live events, each event once
- * though the two overlap. Every event is a `ThreadEvent` (`thread-events.ts`), with the platform's
- * id as its SSE id. Comments keep the connection open while nothing happens, and it closes before
- * the route's time runs out, so the browser reconnects where it left off.
- */
+// Opens the live stream before reading the history, since it carries only what happens after it
+// opens; an event in both is sent once. It closes before the route's time runs out, so the browser
+// reconnects where it left off (`Last-Event-ID`).
 import { THREAD_EVENTS_READY } from "@repo/contract/agent/thread-event-schema";
 import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
 import { threadRefInput } from "@repo/contract/agent/agent-schema";
@@ -28,7 +22,6 @@ const HEARTBEAT_MS = 15_000;
 /** Closed this long after it opens, inside the route's `maxDuration` (300 s), to be reopened. */
 export const RELAY_MAX_MS = 280_000;
 
-/** How soon the browser reconnects once the relay closes. */
 const RECONNECT_MS = 1000;
 
 const SSE_HEADERS = {
@@ -39,29 +32,21 @@ const SSE_HEADERS = {
 
 const encoder = new TextEncoder();
 
-/** An event as an SSE frame; a recorded one carries its id, which a reconnect resumes after. */
 const frame = (event: ThreadEvent) =>
   `${"id" in event ? `id: ${event.id}\n` : ""}data: ${JSON.stringify(event)}\n\n`;
 
 const recordedId = (event: AgentEvent) => ("id" in event ? event.id : null);
 
-/** Where the history resumes: after `lastEventId`, or from the start when it isn't in it. */
 const resumeIndex = (history: readonly AgentEvent[], lastEventId: string | null) =>
   lastEventId === null ? 0 : history.findIndex((event) => recordedId(event) === lastEventId) + 1;
 
 export interface RelayOptions {
-  /** The id of the last event the browser got (`Last-Event-ID`). */
   lastEventId?: string | null;
-  /** When the relay closes on its own, in ms. */
   maxMs?: number;
-  /** The request's: the browser left. */
   signal?: AbortSignal;
 }
 
-/**
- * The session's events as an SSE body. Resolves once the live stream is open, so a session the
- * platform can't stream fails here, before anything is sent.
- */
+/** Resolves once the live stream is open: a session that can't stream fails before any byte. */
 export const openThreadRelay = async (
   platform: AgentPlatform,
   sessionId: string,
@@ -144,7 +129,6 @@ const STATUS_BY_CODE = new Map<string, number>(Object.entries(ERROR_STATUS_MAP))
 const refusal = (status: number, code: string, message: string) =>
   Response.json({ code, defined: false, message }, { status });
 
-/** A failure before the stream opened, as the response the browser gets instead. */
 const refusalOf = (cause: unknown) => {
   if (cause instanceof ORPCError) {
     return refusal(STATUS_BY_CODE.get(cause.code) ?? 500, cause.code, cause.message);
@@ -157,11 +141,7 @@ const refusalOf = (cause: unknown) => {
   throw cause;
 };
 
-/**
- * Serves the relay of thread `thread` in workspace `workspace` (a slug) to the person who started
- * it, signed in with their session cookie and still a member; anyone else is refused before the
- * thread is looked up.
- */
+/** Anyone but the thread's person, still a member, is refused before the thread is looked up. */
 export const serveThreadEvents = async (
   request: Request,
   params: { thread: string; workspace: string },

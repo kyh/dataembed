@@ -2,10 +2,8 @@ import { PENDING_APPROVAL } from "@repo/contract/approval/approval-schema";
 import { COMMON_ERROR_STATUS_MAP } from "@orpc/server";
 
 /**
- * The HTTP status of each error code: oRPC's common codes, and a call held for a person's
- * approval (refused until then). oRPC's errors carry no status, so this one map is the handlers'
- * `errorStatusMap`, the OpenAPI document's, and what the record writes' log reads to tell a
- * failure on our side (5xx) from a refusal. A leaf module: it imports nothing of the service.
+ * oRPC's errors carry no status, so this one map serves the handlers, the OpenAPI document and the
+ * write log (5xx: our side). A leaf: it imports nothing of the service.
  */
 export const ERROR_STATUS_MAP = {
   ...COMMON_ERROR_STATUS_MAP,

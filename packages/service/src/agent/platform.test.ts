@@ -1,7 +1,3 @@
-/**
- * The platform over a real SDK client whose fetch answers from here: what each call sends the
- * Managed Agents API, and how what it answers maps into our types.
- */
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -38,7 +34,6 @@ const sse = (events: readonly JsonObject[]) =>
 const apiError = (status: number, type: string) =>
   Response.json({ error: { message: `${type} here`, type }, type: "error" }, { status });
 
-/** A platform whose every request is kept and answered by `answer`; the SDK retries none by default. */
 const stubbed = (answer: Answer, { maxRetries = 0 } = {}) => {
   const requests: SentRequest[] = [];
   const client = new Anthropic({
@@ -100,7 +95,6 @@ const CREDENTIAL = {
   vault_id: "vlt_1",
 };
 
-/** A webhook signing key, and a delivery signed with it as the platform signs one. */
 const SIGNING_KEY = `whsec_${Buffer.from("a signing key of thirty-two bytes").toString("base64")}`;
 
 const signed = (payload: JsonObject, key = SIGNING_KEY) => {
@@ -136,7 +130,6 @@ const failureOf = async (work: Promise<unknown>): Promise<AgentPlatformFailure |
   return "other";
 };
 
-/** How unwrapping a webhook delivery fails, or "verified". */
 const unwrapFailure = (
   unwrap: () => AgentWebhookEvent,
 ): AgentPlatformFailure | "other" | "verified" => {
@@ -159,7 +152,6 @@ const collect = async (events: AsyncIterable<AgentEvent>) => {
 const at = "2026-11-08T10:00:01Z";
 const text = (value: string) => [{ text: value, type: "text" }];
 
-/** Each event the API sends, and what it is to us. */
 const MAPPED: readonly [JsonObject, AgentEvent][] = [
   [
     { content: text("Hi"), id: "sevt_1", processed_at: null, type: "user.message" },
@@ -789,7 +781,6 @@ describe("the agent platform", () => {
 
 const REPO = new URL("../../../../", import.meta.url);
 
-/** Every source file under each workspace package's `src/`. */
 const workspaceSources = () =>
   ["apps", "packages", "plugins"].flatMap((group) =>
     readdirSync(new URL(`${group}/`, REPO), { withFileTypes: true })

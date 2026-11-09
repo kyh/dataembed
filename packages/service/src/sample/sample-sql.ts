@@ -1,19 +1,13 @@
-/**
- * The statements that build and drop a workspace's sample on the sample server, as text: DDL
- * takes no parameters, so every name and the password are checked before they are inlined.
- * Pure: `sample-database.ts` runs them, each list in one transaction.
- */
+// DDL takes no parameters, so every name and the password are checked before they are inlined.
 import { quoteIdent, quoteLiteral } from "../datasource/sql";
 
-/** The schema and the login role of one workspace's sample share this name. */
 const SAMPLE_NAME = /^sample_[0-9a-f]{16}$/u;
 /** A base64url HMAC (`samplePassword`): nothing a literal needs escaped. */
 const PASSWORD = /^[\w-]{32,}$/u;
 
-/** How a sample's schema comment starts; the rest is when it was built (epoch milliseconds). */
+/** The rest is when it was built (epoch milliseconds). */
 export const SAMPLE_COMMENT_PREFIX = "dataembed sample";
 
-/** Connections a sample's role may hold at once, whatever its pools ask for. */
 export const SAMPLE_CONNECTION_LIMIT = 4;
 
 const checkedName = (name: string) => {
@@ -23,10 +17,7 @@ const checkedName = (name: string) => {
   return name;
 };
 
-/**
- * Waits (5 s at most) for any other build or drop of this sample to finish: they hold the same
- * lock until their transaction ends.
- */
+/** 5 s at most: other builds and drops of this sample hold the same lock until they end. */
 const lockStatements = (name: string) => [
   "SET LOCAL lock_timeout = '5s'",
   `SELECT pg_advisory_xact_lock(hashtext(${quoteLiteral(name)}))`,
@@ -34,20 +25,15 @@ const lockStatements = (name: string) => [
 
 export interface SampleBuild {
   database: string;
-  /** When it is built: its schema's comment says so. */
   builtAt: Date;
   name: string;
   password: string;
-  /** The sample's own statements, run as its role on its schema's search path. */
   sql: string;
 }
 
 /**
- * Creates the sample's role, or brings it in line (its password, its limits), then builds its
- * schema afresh: the role owns it and runs the sample's SQL in it, so its tables are its own.
- * Other workspaces' samples stay out of reach: nobody but their owner has the public schema or
- * may create in the database. The admin is granted the role, which Postgres 16 requires of a
- * non-superuser before it may create a schema for it or act as it.
+ * The role owns the schema and runs the sample's SQL in it, so its tables are its own. The admin is
+ * granted the role, which Postgres 16 requires of a non-superuser to create a schema for it.
  */
 export const buildSampleStatements = (build: SampleBuild) => {
   const name = checkedName(build.name);
@@ -82,11 +68,7 @@ END $$`,
   ];
 };
 
-/**
- * Drops a sample's schema with everything in it, then its role (what it owns or was granted
- * first), unless its schema says it was built after `builtBy`: a drop that runs late (after the
- * response) must not take a sample built since for the same workspace.
- */
+/** Unless built after `builtBy`: a late drop must not take a sample built since. */
 export const dropSampleStatements = (sampleName: string, builtBy: Date) => {
   const name = checkedName(sampleName);
   const role = quoteIdent(name);

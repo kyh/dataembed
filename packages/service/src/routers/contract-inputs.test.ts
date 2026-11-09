@@ -20,22 +20,14 @@ import {
   createTestWorkspace,
 } from "../testing/workspace-fixture";
 
-/**
- * The model-friendly inputs, through the router (so the contract parses them first): attributes
- * named by id, slug or label and stored by id; filter values coerced; the label attribute always
- * returned; config updates merged into what is stored; whole-list reorders; references by target
- * object; all-or-nothing batch creates.
- */
 const idOf = (ids: Map<string, string>, slug: string) => {
   const id = ids.get(slug);
   assert.ok(id, slug);
   return id;
 };
 
-/** A row's value of the companies' name attribute. */
 const nameOf = (row: RecordRow, ids: Map<string, string>) => String(row.values[idOf(ids, "name")]);
 
-/** A reorder refused for naming an attribute twice: a plain BAD_REQUEST, no `data`. */
 const namedTwice = (error: Error) =>
   error instanceof ORPCError &&
   error.code === "BAD_REQUEST" &&
@@ -46,7 +38,6 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
   let fixture: TestWorkspace;
   let client: ReturnType<typeof routerClientFor>;
 
-  /** An object's attribute ids by slug. */
   const idsOf = async (object: string) => {
     const { attributes } = await client.objects.get({ object, workspace: fixture.slug });
     return new Map(attributes.map((attribute) => [attribute.slug, attribute.id]));

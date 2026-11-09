@@ -1,24 +1,6 @@
-/**
- * OAuth 2.1 for MCP clients (Claude, ChatGPT, Claude Code, Cursor, VS Code): the provider that
- * issues the tokens `/api/mcp` accepts (`oauth/oauth-auth.ts`), configured for this app.
- *
- * - Clients register themselves (RFC 7591, PKCE required; loopback and custom-scheme callbacks
- *   are native apps) or identify with a client id metadata document (`@better-auth/cimd`, which
- *   verifies the app's domain).
- * - Tokens are opaque and hashed: access tokens (`deo_…`) last an hour, refresh tokens 30 days
- *   and rotate. Their audience is the MCP server only. A client that proves a key at the token
- *   endpoint (DPoP, RFC 9449) gets tokens bound to it, which the MCP server takes only with a
- *   proof of that key (`mcp/server.ts`).
- * - The resource's row (`oauth_resource`) is seeded when the auth instance is made, on its first
- *   request (`getAuth`), never at build time.
- * - A grant is for one workspace, picked per authorization and named in the authorization request
- *   itself (`oauth/workspace-pick.ts`), never the person's last-used one. The consent page offers
- *   scopes only up to the person's role there, and `consentGuard` refuses a consent that grants
- *   more or names no scope (`oauth/consent-guard.ts`).
- * - The provider's own consent and client management endpoints are disabled: connected apps are
- *   listed and revoked through `connectedApps.*`, and nothing widens a grant past the consent page.
- *   A consent that narrows a grant revokes the keys made through it that hold more.
- */
+// OAuth 2.1 for MCP clients. A grant is for one workspace, picked per authorization and named in
+// the request itself (`oauth/workspace-pick.ts`). The provider's consent and client endpoints are
+// disabled: `connectedApps.*` lists and revokes, and nothing widens a grant past the consent page.
 import { cimd } from "@better-auth/cimd";
 import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import { oauthProvider, verifyOAuthQueryParams } from "@better-auth/oauth-provider";
@@ -42,7 +24,6 @@ import {
   requestedWorkspaceOf,
 } from "../oauth/workspace-pick";
 
-/** The pages of the flow: sign-in, the workspace picker and the consent page. */
 const OAUTH_PAGES = {
   consent: "/oauth/consent",
   login: "/auth/login",
@@ -50,19 +31,11 @@ const OAUTH_PAGES = {
 } as const;
 
 type OAuthProviderEndpoints = ReturnType<typeof oauthProvider>["endpoints"];
-/** The path of each of the provider's endpoints, as its own types declare them. */
 type OAuthProviderPath = OAuthProviderEndpoints[keyof OAuthProviderEndpoints]["path"];
 
-/**
- * Each of the provider's endpoints and what becomes of it: served over HTTP, server-only (the
- * provider refuses it over HTTP; `auth.api` calls it, as the discovery routes do), or disabled
- * (404). Disabled are reading, changing and deleting consents and clients with a session:
- * `connectedApps` lists and revokes grants, and `update-consent` would widen a grant past the
- * consent page's checks. So is OpenID's `end-session`: `openid` isn't offered, so no app holds the
- * id token it takes or finds it in any metadata, and its confirmation would be a third cookie the
- * Privacy Policy doesn't list. The keys are checked against the provider's types, so an upgrade
- * that adds, renames or drops an endpoint fails typecheck here until it is classified.
- */
+// Each endpoint is served, server-only (`auth.api` calls it) or disabled (404). Keyed by the
+// provider's types, so an upgrade that adds, renames or drops one fails typecheck until classified.
+// `end-session` is off: `openid` isn't offered, and its confirmation would set an unlisted cookie.
 const OAUTH_PROVIDER_PATHS = {
   // The endpoint is server-only (the path-inserted discovery route calls it), but the provider's
   // request hook answers this path with the same metadata: the issuer's path-appended form.
@@ -100,7 +73,6 @@ const OAUTH_PROVIDER_PATHS = {
   "/oauth2/userinfo": "served",
 } satisfies Record<OAuthProviderPath, "disabled" | "served" | "server-only">;
 
-/** The provider's endpoints that are disabled (they answer 404; see `OAUTH_PROVIDER_PATHS`). */
 export const DISABLED_OAUTH_PATHS = Object.entries(OAUTH_PROVIDER_PATHS).flatMap(([path, use]) =>
   use === "disabled" ? [path] : [],
 );
@@ -113,11 +85,8 @@ const consentBodySchema = z.object({
   scope: z.string().optional(),
 });
 
-/**
- * Guards the consent step (`consentRefusal`), for the workspace its signed query names; after it,
- * revokes the keys made through the person's grants whose scope is above their grant's now (a
- * consent may narrow one).
- */
+// After the consent step, revokes keys made through the person's grants whose scope is now above
+// the grant: a consent may narrow one.
 const consentGuard = {
   hooks: {
     after: [
@@ -161,11 +130,8 @@ const consentGuard = {
   id: "dataembed-oauth-consent",
 } satisfies BetterAuthPlugin;
 
-/**
- * The OAuth provider with client id metadata documents, and the consent guard: made for each auth
- * instance, since the provider keeps the extensions registered with it (a dev server that
- * re-evaluates `auth.ts` alone would otherwise register cimd twice).
- */
+// Made per auth instance: the provider keeps the extensions registered with it, and a dev server
+// re-evaluating `auth.ts` alone would otherwise register cimd twice.
 export const oauthPlugins = () =>
   [
     oauthProvider({

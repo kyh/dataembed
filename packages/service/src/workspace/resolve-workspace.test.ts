@@ -21,16 +21,8 @@ import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { NOT_A_MEMBER_MESSAGE, resolveWorkspace } from "./resolve-workspace";
 
-/**
- * A call acts in the workspace its input names by slug (`workspace`: a page's calls name the
- * page's). A signed-in person acts there once they are checked to be a member: whichever workspace
- * they used last, and never another. One they aren't in is FORBIDDEN, whether it exists or not. A
- * credential bound to a workspace is refused in any other.
- */
-
 after(closeTestPools);
 
-/** An error as the RPC protocol serializes it. */
 const rpcErrorSchema = z.object({ json: z.object({ code: z.string(), message: z.string() }) });
 
 describe("the workspace a session's request names", { skip: dbSuiteSkip }, () => {
@@ -38,7 +30,6 @@ describe("the workspace a session's request names", { skip: dbSuiteSkip }, () =>
   let team: TestWorkspace;
   let stranger: TestWorkspace;
 
-  /** Carol's session, which used `lastUsed` last. */
   const carolsSession = (lastUsed: string | null = carol.organizationId) =>
     fakeSession({ activeOrganizationId: lastUsed, name: "Carol", userId: carol.userId });
 
@@ -110,7 +101,6 @@ describe("the workspace a session's request names", { skip: dbSuiteSkip }, () =>
 
   test("over RPC, the input names the workspace", async () => {
     const handler = new RPCHandler(appRouter);
-    /** Calls `workspace.get` over RPC as Carol, naming `workspace` (none: an input without it). */
     const call = async (workspace: string | null) => {
       const headers = new Headers({ "content-type": "application/json" });
       const { response } = await handler.handle(

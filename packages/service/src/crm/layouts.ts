@@ -1,9 +1,3 @@
-/**
- * Page layouts: reading one (the surface's declared panels, bundled plugins' and the workspace
- * plugins' the reader sees, their states here, and its two layers resolved by the contract's
- * `resolveLayout`), changing the acted-for person's own layer with ops, and saving changes for
- * everyone. Layers are stored as fields (`./layers`), read as documents (`layoutDocOf`).
- */
 import { resolveAttributeRefs, sanitizeAttributeRefs } from "@repo/contract/crm/attribute-ref";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { Audience, LayerFields, Layers, LayerTarget } from "@repo/contract/layer/layer-schema";
@@ -44,18 +38,15 @@ import { readLayers, writeLayers } from "./layers";
 import { loadAttributeRows, requireObjectRow } from "./metadata";
 
 interface LayoutOptions {
-  /** The plugins whose panels make the layouts (tests pass their own); default the app's. */
   registry?: PluginRegistry;
 }
 
-/** What a layout is of: its surface, and for a record page the object with its attributes. */
 interface Target {
   attributes: readonly AttributeRow[];
   object: ObjectRow | null;
   surface: LayoutSurface;
 }
 
-/** A section's options as the record page's attributes allow them, then by its schema. */
 const panelOptionsParser =
   (registry: PluginRegistry, attributes: readonly AttributeRow[]): OptionsParser =>
   (id, options) => {
@@ -76,11 +67,7 @@ const panelOptionsParser =
     return { ok: true, options: jsonObjectSchema.parse(parsed.data) };
   };
 
-/**
- * The surface and, for a record page, its object (by id or slug) and attributes. A record page
- * names its object and the others don't (the input checks it; in-process callers are checked
- * again), and an object without a key has no record pages.
- */
+/** In-process callers are checked again; an object without a key has no record pages. */
 const targetOf = async (
   workspace: WorkspaceContext,
   { object, surface }: LayoutTarget,
@@ -102,7 +89,6 @@ const targetOf = async (
   };
 };
 
-/** Whether a panel can show here: its plugin on, and its `when` holding for the object. */
 const stateOf = (
   panel: RegisteredPanel,
   enabled: ReadonlySet<string>,
@@ -114,14 +100,12 @@ const stateOf = (
   return whenHolds(panel.declaration.when, facts) ? "available" : "not_applicable";
 };
 
-/** A panel's default place, as a contribution states it. */
 const defaultOf = (declaration: Pick<PanelDeclaration, "default" | "slot">) => ({
   order: declaration.default?.order ?? UNPLACED_ORDER,
   placed: declaration.default !== undefined,
   slot: declaration.slot,
 });
 
-/** The bundled panels declared for the surface's slots, with whether each can show here. */
 const bundledContributionsOf = async (
   workspace: WorkspaceContext,
   slots: ReadonlySet<string>,
@@ -146,11 +130,7 @@ const bundledContributionsOf = async (
   }));
 };
 
-/**
- * The workspace plugins' panels for the surface's slots, as the reader sees each plugin (their
- * own version, else everyone's): ranked after every bundled plugin, oldest first. A workspace
- * plugin is never off, and takes no options.
- */
+/** Ranked after bundled plugins, oldest first; never off, and takes no options. */
 const workspaceContributionsOf = async (
   workspace: WorkspaceContext,
   slots: ReadonlySet<string>,
@@ -180,7 +160,6 @@ const workspaceContributionsOf = async (
   );
 };
 
-/** The panels declared for the surface's slots, bundled then the workspace's, with their states. */
 const contributionsOf = async (
   workspace: WorkspaceContext,
   target: Target,
@@ -195,7 +174,6 @@ const contributionsOf = async (
   return [...bundled, ...own];
 };
 
-/** A target as layers store it. */
 const layerTargetOf = ({ object, surface }: Target): LayerTarget => {
   if (object !== null) {
     return { kind: "record", objectId: object.id };
@@ -206,13 +184,11 @@ const layerTargetOf = ({ object, surface }: Target): LayerTarget => {
   return { kind: surface };
 };
 
-/** Each layer's document: everyone's, and the viewer's own changes still in force. */
 const docsOf = (layers: Layers): Record<Audience, LayoutDoc> => ({
   everyone: layoutDocOf(valuesOf(layers.everyone)),
   me: layoutDocOf(valuesOf(liveMine(layers))),
 });
 
-/** The layout as clients see it: an explicit projection, like `crm/dto.ts`'s. */
 const toLayout = (
   target: Target,
   contributions: LayoutContributionInfo[],
@@ -248,7 +224,6 @@ const toLayout = (
   };
 };
 
-/** What reading or changing a target needs: the target, its contributions, and its parser. */
 const openTarget = async (
   workspace: WorkspaceContext,
   input: LayoutTarget,
@@ -266,7 +241,6 @@ const openTarget = async (
 
 type OpenTarget = Awaited<ReturnType<typeof openTarget>>;
 
-/** A page's layout: its declared sections, both layers the caller reads, resolved. */
 export const getLayout = async (
   workspace: WorkspaceContext,
   input: LayoutTarget,
@@ -277,10 +251,6 @@ export const getLayout = async (
   return { layout: toLayout(target, contributions, layers, parseOptions) };
 };
 
-/**
- * `configure` ops with the attributes their options name (by id, slug or label) given by id, as
- * they are stored; BAD_REQUEST naming the op for a reference to no attribute it may name.
- */
 const withAttributeIds = (
   ops: readonly LayoutOp[],
   target: Target,
@@ -303,10 +273,7 @@ const withAttributeIds = (
     return { ...op, options: resolved.options };
   });
 
-/**
- * `layer`'s fields after `ops`, applied to its document over the layers below: BAD_REQUEST naming
- * an op that can't apply. As a change, so a path it leaves alone keeps what it holds.
- */
+/** As a change, so a path the ops leave alone keeps what it holds. */
 const opsChange = (
   { contributions, parseOptions, target }: OpenTarget,
   layers: Layers,
@@ -333,10 +300,6 @@ const opsChange = (
   };
 };
 
-/**
- * Applies ops to the acted-for person's own layer (FORBIDDEN for nobody). Attribute references
- * in `configure` options are stored by id. An op that can't apply is BAD_REQUEST naming it.
- */
 export const updateLayout = async (
   workspace: WorkspaceContext,
   input: UpdateLayoutInput,
@@ -357,14 +320,9 @@ export const updateLayout = async (
   };
 };
 
-/** The paths of `me` that "Save for everyone" of `promoted` moves. */
 const promotedPaths = (layers: Layers, promoted: true | readonly string[]) =>
   promoted === true ? undefined : promotablePaths(liveMine(layers), promoted);
 
-/**
- * Saves a page's layout for everyone: the acted-for person's own changes (all, or those of the
- * sections named) become everyone's, then `ops` apply to everyone's layer.
- */
 export const saveLayoutForEveryone = async (
   workspace: WorkspaceContext,
   input: SaveLayoutForEveryoneInput,

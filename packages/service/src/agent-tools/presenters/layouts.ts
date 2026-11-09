@@ -1,4 +1,3 @@
-/** The layouts tools' presenters: a page layout's slots and sections, attributes by slug. */
 import {
   attributeRefFieldsOfJsonSchema,
   presentAttributeRefs,
@@ -17,12 +16,6 @@ import { openObjectIndex } from "../object-index";
 import type { Presenters, PresentView } from "./presenter";
 import { presenter, toJson } from "./presenter";
 
-/**
- * A page layout as an agent reads it: each slot's sections in order (id, title, options with
- * attributes by slug, whose options apply, and when not shown, who hid it or why it can't show),
- * the sections that can be added, each section's options schema, whether each layer changes
- * anything (`customized`) and the diagnostics. `slugs` names a record page's attributes by id.
- */
 export const presentLayout = (layout: Layout, slugs: ReadonlyMap<string, string>): JsonObject => {
   const slugOf = (id: string) => slugs.get(id);
   const contributions = new Map(
@@ -66,7 +59,6 @@ export const presentLayout = (layout: Layout, slugs: ReadonlyMap<string, string>
   };
 };
 
-/** A layout procedure's answer, presented, with a record page's attributes by slug. */
 const presentLayoutOf = async (
   { layout }: { layout: Layout },
   { organizationId }: PresentView,
@@ -78,7 +70,6 @@ const presentLayoutOf = async (
   return presentLayout(layout, index.slugs);
 };
 
-/** A layout write's answer (`presentLayoutOf`) with the entries it logged, for activity_undo. */
 const presentLayoutWrite = async (
   answer: { activityIds: string[]; layout: Layout },
   presentFor: PresentView,

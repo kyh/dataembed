@@ -15,10 +15,7 @@ import { removePeople, sessionOf, signIn, signUp } from "../testing/people";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { DISABLED_ADMIN_PATHS } from "./auth";
 
-/**
- * The admin plugin's endpoints are off, for a global admin too: nobody reads another person's
- * workspace by impersonating them, as the Privacy Policy says. Its ban still holds.
- */
+// Off for a global admin too: nobody reads another's workspace by impersonating them (Privacy Policy).
 describe("the admin plugin", { skip: dbSuiteSkip }, () => {
   const people: SignedUpPerson[] = [];
 

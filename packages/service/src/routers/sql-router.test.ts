@@ -27,11 +27,7 @@ import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 
-/**
- * `sql.query` through the router and as the `sql_query` tool: any member reads with it, a key
- * with the read scope too, and what the database refuses comes back as SQL_ERROR with its
- * SQLSTATE and position. The boundary itself is `datasource/sql-console.test.ts`'s.
- */
+// The boundary itself is `datasource/sql-console.test.ts`'s.
 const ROWS = 300;
 const FIXTURE = (S: string) => `
   CREATE TABLE ${S}.deals (id int PRIMARY KEY, name text, notes text);
@@ -41,7 +37,6 @@ const FIXTURE = (S: string) => `
 const clientOf = (userId: string) =>
   routerClientFor({ kind: "session", session: fakeSession({ name: "Someone", userId }) });
 
-/** The SQL_ERROR a call is refused with: its data and message. */
 const sqlRefusal = async (call: Promise<unknown>) => {
   try {
     await call;

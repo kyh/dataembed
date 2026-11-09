@@ -29,12 +29,8 @@ import { getObject, listObjects, updateObject } from "./objects";
 import { getRecord, listRecords, updateRecord } from "./records";
 import { createRecord, recordTimeline } from "../testing/records";
 
-/**
- * A connected ("bring your own") Postgres end to end: connect (which browses every table), read
- * and write through the record service, read-only mode, sync and disconnect.
- * The customer database is TEST_DATASOURCE_URL (e.g. a scratch `crm_demo`) or, failing that,
- * TEST_POSTGRES_URL; the fixture lives in a throwaway schema dropped afterwards.
- */
+// The customer database is TEST_DATASOURCE_URL or, failing that, TEST_POSTGRES_URL; the fixture
+// lives in a throwaway schema.
 const schema = `crm_it_${randomBytes(4).toString("hex")}`;
 const S = `"${schema}"`;
 

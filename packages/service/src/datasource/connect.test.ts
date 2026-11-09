@@ -26,7 +26,6 @@ const refusedAsPrivate = () => resolveHost(loginTo("127.0.0.1"), { allowPrivate:
 
 const hasMessage = (pattern: RegExp) => (thrown: Error) => pattern.test(thrown.message);
 
-/** Runs `work` with `name` set to `value`, then puts it back. */
 const withEnvironment = async (
   name: "NODE_ENV" | "POSTGRES_URL",
   value: string,

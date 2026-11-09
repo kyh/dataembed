@@ -1,13 +1,6 @@
-/**
- * Opaque paging cursors. A keyset cursor carries the last row's sort values and key, as the
- * texts Postgres printed for them, so binding them back (`$n::text::<cast>`) is exact; an offset
- * cursor is the fallback for objects without a key. Cursors are base64url JSON, bound only as
- * parameters, and carry a signature of the sorts they were made for — a cursor replayed against
- * different sorts is rejected rather than silently skipping rows.
- *
- * Ordering treats NULL as the largest value in every direction (Postgres' default: ASC NULLS
- * LAST, DESC NULLS FIRST), so plain b-tree indexes serve both directions.
- */
+// A keyset cursor carries the last row's sort values and key as the texts Postgres printed, so
+// binding them back is exact. It's signed with the sorts it was made for: replayed against others
+// it's refused rather than skipping rows. NULL sorts largest, so b-tree indexes serve both ways.
 import { createHash } from "node:crypto";
 
 import type { SortDirection } from "@repo/contract/crm/filter-schema";
@@ -18,7 +11,6 @@ import type { Comparable } from "./binding";
 import type { ParamList } from "./sql";
 
 const MAX_CURSOR_LENGTH = 8192;
-/** Deepest offset an offset cursor may reach (keyless objects only). */
 export const MAX_CURSOR_OFFSET = 100_000;
 
 export type CursorPosition =
@@ -43,7 +35,6 @@ const cursorSchema = z.union([
   }),
 ]);
 
-/** Identifies the ordering a cursor belongs to (sort expressions, directions and key). */
 export const cursorSignature = (sorts: readonly SortTerm[], key: readonly Comparable[]) =>
   createHash("sha256")
     .update(
@@ -74,10 +65,6 @@ const parseCursorJson = (cursor: string) => {
   }
 };
 
-/**
- * Decodes a cursor made for this ordering. `keyCount` is null for keyless objects (which page by
- * offset); `sortCount` is the number of sort terms.
- */
 export const decodeCursor = (
   cursor: string,
   expected: { keyCount: number | null; signature: string; sortCount: number },
@@ -104,14 +91,8 @@ export const decodeCursor = (
 const bindComparable = (params: ParamList, comparable: Comparable, text: string) =>
   params.bind(text, comparable.cast, comparable.isArray);
 
-/**
- * Rows strictly after the cursor position in `ORDER BY sorts…, key…` order. Builds the OR chain
- * `(s1 after v1) OR (s1 = v1 AND s2 after v2) OR … OR (all equal AND key > cursor key)`, where
- * "after" respects each direction and NULL-as-largest:
- * - ASC, v NULL: nothing sorts after NULL; v set: `s > v OR s IS NULL`.
- * - DESC, v NULL: every non-NULL value; v set: `s < v`.
- * Key columns are never NULL and always ascending, so the last term is a row comparison.
- */
+// `(s1 after v1) OR (s1 = v1 AND s2 after v2) OR … OR (all equal AND key > cursor key)`, "after"
+// honouring each direction with NULL largest. Keys are never NULL and always ascend.
 export const keysetPredicate = (
   params: ParamList,
   sorts: readonly SortTerm[],

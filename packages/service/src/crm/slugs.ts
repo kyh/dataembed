@@ -1,17 +1,10 @@
-/**
- * Slugs for objects and attributes: lowercase identifiers (`^[a-z][a-z0-9_]*$`, ≤ 63), the shape
- * of an unquoted Postgres identifier.
- */
+// The shape of an unquoted Postgres identifier.
 
 const MAX_SLUG_LENGTH = 63;
 /** Room left for a `_<n>` suffix when de-duplicating. */
 const MAX_BASE_LENGTH = 56;
 
-/**
- * `text` in lowercase ASCII letters and digits, each run of anything else one `separator`, none
- * at either end ("Café Ünited!" → `cafe_united`). Decomposing to NFKD first separates a letter
- * from its diacritics, so the base letter stays ("café" → "cafe") instead of the pair going.
- */
+/** NFKD first separates a letter from its diacritics, so the base letter stays ("café" → "cafe"). */
 export const asciiSlug = (text: string, separator: "_" | "-") =>
   text
     .normalize("NFKD")
@@ -20,10 +13,6 @@ export const asciiSlug = (text: string, separator: "_" | "-") =>
     .replaceAll(/[^a-z0-9]+/gu, separator)
     .replaceAll(separator === "_" ? /^_+|_+$/gu : /^-+|-+$/gu, "");
 
-/**
- * Turns a label into an identifier slug: "Annual revenue" → `annual_revenue`, "Café #1" →
- * `cafe_1`. A label that leaves nothing (or starts with a digit) gets `fallback` as a prefix.
- */
 export const toSlug = (label: string, fallback: string) => {
   const slug = asciiSlug(label, "_").slice(0, MAX_BASE_LENGTH).replace(/_+$/u, "");
   if (slug === "") {
@@ -32,7 +21,6 @@ export const toSlug = (label: string, fallback: string) => {
   return /^[a-z]/u.test(slug) ? slug : `${fallback}_${slug}`.slice(0, MAX_BASE_LENGTH);
 };
 
-/** `base`, else `base_2`, `base_3`, … — the first not in `taken`. */
 export const uniqueSlug = (base: string, taken: ReadonlySet<string>) => {
   if (!taken.has(base)) {
     return base;
@@ -45,7 +33,6 @@ export const uniqueSlug = (base: string, taken: ReadonlySet<string>) => {
   }
 };
 
-/** Plurals the suffix rules below get wrong. */
 const IRREGULAR_PLURALS = new Map([
   ["children", "child"],
   ["men", "man"],

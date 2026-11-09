@@ -1,12 +1,6 @@
-/**
- * Workspace plugins as stored: each a layer of target `plugin` whose one path is its manifest
- * (`@repo/contract/plugin/workspace-plugin-schema`), written, logged and undone as any layer is
- * (`../crm/layers`). The person reading one sees their own version (Just me), else everyone's;
- * another member's own versions are theirs alone. Making and changing one writes the acted-for
- * person's own version (write scope); saving it for everyone and deleting it is for owners and
- * admins (the procedures' access). A manifest is checked when written, and again before everyone
- * gets it: what a panel may read and call is refused up front, with where and why.
- */
+// Each plugin is a layer of target `plugin`, written, logged and undone as any layer is. A manifest
+// is checked when written, and again before everyone gets it: the procedures a panel may call can
+// change after it was written.
 import { accessAt } from "@repo/contract";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/crm/value-schema";
@@ -40,7 +34,7 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 
 const targetOf = (pluginId: string): LayerTarget => ({ kind: "plugin", pluginId });
 
-/** A manifest as stored and read back: each panel parsed alone, so one out of date drops alone. */
+/** Each panel parsed alone, so one out of date drops alone. */
 interface StoredManifest {
   description: string;
   icon: WorkspacePluginInfo["icon"];
@@ -55,7 +49,6 @@ const storedIdentitySchema = z.object({
   panels: z.array(jsonValueSchema),
 });
 
-/** Stored manifests and panels that failed to parse, already logged (once per process). */
 const unreadable = new Set<string>();
 
 const warnOnce = (key: string, error: z.ZodError) => {
@@ -85,14 +78,11 @@ const storedManifestOf = (pluginId: string, value: JsonValue): StoredManifest | 
   return { ...identity.data, panels };
 };
 
-/** A workspace plugin as one person reads it. */
 export interface ResolvedWorkspacePlugin {
-  /** Whose version it is: their own, or everyone's. */
   audience: Audience;
   createdAt: Date;
   id: string;
   manifest: StoredManifest;
-  /** Their own version, over one everyone has. */
   overridesEveryone: boolean;
   updatedAt: Date;
 }
@@ -119,10 +109,6 @@ const resolvedOf = (
   };
 };
 
-/**
- * The workspace plugins `reader` sees, oldest first: their own version of each, else everyone's.
- * What makes a layout's sections of them (`../crm/layouts`).
- */
 export const resolveWorkspacePlugins = async (
   reader: Pick<WorkspaceContext, "organizationId" | "userId">,
   executor: DbExecutor = db,
@@ -168,7 +154,6 @@ const infoOf = ({
   updatedAt: updatedAt.toISOString(),
 });
 
-/** Every workspace plugin the caller sees, oldest first, without its panels' bodies. */
 export const listWorkspacePlugins = async (
   workspace: WorkspaceContext,
 ): Promise<WorkspacePluginInfo[]> => {
@@ -176,7 +161,6 @@ export const listWorkspacePlugins = async (
   return plugins.map(infoOf);
 };
 
-/** One workspace plugin as the caller sees it, its panels' bodies and what of them fails now. */
 export const getWorkspacePlugin = async (
   workspace: WorkspaceContext,
   pluginId: string,
@@ -192,7 +176,6 @@ export const getWorkspacePlugin = async (
   };
 };
 
-/** The BAD_REQUEST of a manifest that can't work as written: each problem, where it is. */
 const unworkable = (name: string, diagnostics: readonly WorkspacePluginDiagnostic[]) =>
   new ORPCError("BAD_REQUEST", {
     data: { diagnostics },
@@ -202,10 +185,6 @@ const unworkable = (name: string, diagnostics: readonly WorkspacePluginDiagnosti
     ].join("\n"),
   });
 
-/**
- * A manifest as stored, once it holds up: a panel may read and call only what
- * `workspacePluginDiagnostics` admits. BAD_REQUEST listing each problem otherwise.
- */
 const workableJson = (manifest: WorkspacePluginManifest) => {
   const diagnostics = workspacePluginDiagnostics(manifest.panels, accessAt);
   if (diagnostics.length > 0) {
@@ -215,10 +194,6 @@ const workableJson = (manifest: WorkspacePluginManifest) => {
   return jsonObjectSchema.parse(manifest);
 };
 
-/**
- * Refuses a stored manifest that no longer works (BAD_REQUEST, as `workableJson`): the procedures
- * a panel may call can change after it was written.
- */
 const assertStillWorkable = (pluginId: string, value: JsonValue) => {
   const manifest = storedManifestOf(pluginId, value);
   const diagnostics =
@@ -230,7 +205,6 @@ const assertStillWorkable = (pluginId: string, value: JsonValue) => {
 
 const shown = (layers: Layers) => resolveFields(layers).fields[WORKSPACE_PLUGIN_LAYER_PATH];
 
-/** The plugin as the caller sees it after a write; NOT_FOUND once a delete took it meanwhile. */
 const writtenInfo = async (workspace: WorkspaceContext, pluginId: string) => {
   const resolved = await resolveOne(workspace, pluginId);
   if (resolved === null) {
@@ -239,10 +213,6 @@ const writtenInfo = async (workspace: WorkspaceContext, pluginId: string) => {
   return infoOf(resolved);
 };
 
-/**
- * A manifest an agent sent as plain JSON, parsed and checked (`workableJson`): BAD_REQUEST listing
- * what doesn't parse or can't work.
- */
 const parsedManifest = (manifest: JsonObject) => {
   const parsed = parseWorkspacePluginManifest(manifest);
   if (!parsed.ok) {
@@ -252,10 +222,6 @@ const parsedManifest = (manifest: JsonObject) => {
   return { id: parsed.manifest.id, value: workableJson(parsed.manifest) };
 };
 
-/**
- * Makes a workspace plugin, as the acted-for person's own (Just me): CONFLICT when they already
- * see one by its id.
- */
 export const createWorkspacePlugin = async (
   workspace: WorkspaceContext,
   input: { manifest: JsonObject },
@@ -270,11 +236,7 @@ export const createWorkspacePlugin = async (
   return { activityIds, plugin: await writtenInfo(workspace, id) };
 };
 
-/**
- * Replaces a workspace plugin's manifest in the acted-for person's own version: over everyone's,
- * theirs shows instead (one equal to everyone's follows it again). NOT_FOUND for one they don't
- * see.
- */
+/** Over everyone's, theirs shows instead; one equal to everyone's follows it again. */
 export const updateWorkspacePlugin = async (
   workspace: WorkspaceContext,
   input: { manifest: JsonObject },
@@ -289,15 +251,10 @@ export const updateWorkspacePlugin = async (
   return { activityIds, plugin: await writtenInfo(workspace, id) };
 };
 
-/** A manifest's JSON Schema, the spec catalog's included, as agents read it before writing one. */
 export const WORKSPACE_PLUGIN_MANIFEST_JSON_SCHEMA: JsonObject = jsonObjectSchema.parse(
   z.toJSONSchema(workspacePluginManifestSchema, { io: "input" }),
 );
 
-/**
- * Makes the acted-for person's own version of a plugin everyone's, checked again first: the
- * procedures a panel may call can change after it was written.
- */
 export const saveWorkspacePluginForEveryone = async (
   workspace: WorkspaceContext,
   { pluginId }: { pluginId: string },
@@ -320,10 +277,6 @@ export const saveWorkspacePluginForEveryone = async (
   return { activityIds, plugin: await writtenInfo(workspace, pluginId) };
 };
 
-/**
- * Drops the acted-for person's own version of a plugin: everyone's shows again, or one only they
- * had is gone (null). Nothing to drop changes nothing.
- */
 export const resetWorkspacePlugin = async (
   workspace: WorkspaceContext,
   { pluginId }: { pluginId: string },
@@ -338,11 +291,7 @@ export const resetWorkspacePlugin = async (
   return { activityIds, plugin: resolved === null ? null : infoOf(resolved) };
 };
 
-/**
- * Undoes a change to a workspace plugin inside `tx` (`undoLayerChange`), checking a manifest it
- * brings back as `saveWorkspacePluginForEveryone` does. Whether the plugin is still there is the
- * activity log's to check (`../crm/activity`).
- */
+/** Whether the plugin is still there is the activity log's to check. */
 export const undoWorkspacePluginChange = async (
   tx: DbExecutor,
   workspace: WorkspaceContext,
@@ -356,12 +305,7 @@ export const undoWorkspacePluginChange = async (
   return written.activityIds;
 };
 
-/**
- * Deletes a plugin the caller sees for everyone, every member's own version included, and logs it
- * (`plugin_deleted`) by everyone's name for it, or, when only the caller had it, by theirs and for
- * them alone. Final: undo refuses the entry and every change made to the plugin before
- * (`../crm/activity`).
- */
+/** Final: undo refuses the entry and every change made to the plugin before. */
 export const deleteWorkspacePlugin = async (
   workspace: WorkspaceContext,
   { pluginId }: { pluginId: string },

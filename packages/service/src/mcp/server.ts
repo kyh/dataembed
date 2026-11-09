@@ -1,28 +1,9 @@
-/**
- * The MCP server for bring-your-own agents (Claude, ChatGPT, Claude Code, Cursor, custom ones):
- * every agent tool of the contract (`agent-tools/registry.ts`), the same ones the built-in
- * copilot has, over stateless Streamable HTTP at `/api/mcp`.
- *
- * Each POST authenticates its credential — an app connected over OAuth (`Bearer deo_…`, or
- * `DPoP deo_…` with a proof of the key a token is bound to, RFC 9449), a workspace API key
- * (`Bearer de_…`) or one of our agent's sessions (`Bearer dea_…`, `agent/session-principal.ts`)
- * — counts against the credential's request limit (an agent session's own, higher one), and gets
- * a fresh server listing the tools the credential may call: its person's role now and its scope. A request
- * without a valid credential gets 401 with a Bearer challenge naming the protected resource
- * metadata, which is how an MCP client finds where to sign in (a DPoP challenge when the request
- * or its token is DPoP's). Tool definitions are built once at module load; a call goes through
- * the app router as the credential (`callAgentTool`), so it is authorized, validated and
- * recorded under the credential's name exactly as on `/api/v1`.
- *
- * Both protocol eras are served, each answered with JSON. The 2026-07-28 revision (each request
- * carries its own `_meta` envelope; `server/discover` opens a connection) goes through the SDK's
- * entry, `createMcpHandler`. A 2025-era request (the `initialize` handshake, what most clients
- * speak today) goes to a stateless transport of our own: the entry's fallback for them answers
- * with event streams. There are no MCP sessions and no server-to-client stream: GET and DELETE
- * are 405, and a 2026-07-28 `subscriptions/listen` (which the SDK always answers as an event
- * stream, as the spec says) ends right after it is acknowledged, with nothing honored: the server
- * sends no change notifications (`listChanged: false`).
- */
+// Each request gets a fresh server listing the tools its credential may call now; a call goes
+// through the app router as the credential, so it is authorized and recorded exactly as on
+// `/api/v1`. 2026-07-28 requests go through the SDK's `createMcpHandler`; 2025-era ones to a
+// stateless transport of our own, since the entry's fallback answers with event streams. No MCP
+// sessions or server-to-client stream: GET and DELETE are 405, and `subscriptions/listen` ends once
+// acknowledged (`listChanged: false`).
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { CallToolResult, JSONValue } from "@modelcontextprotocol/server";
 import {
@@ -76,10 +57,6 @@ const errorResult = (message: string): CallToolResult => ({
   isError: true,
 });
 
-/**
- * The workspace a credential acts in, as the router resolves it: its person's role now, its
- * scope, and the credential itself as the actor.
- */
 const workspaceOf = (principal: AgentPrincipal): WorkspaceContext => {
   switch (principal.kind) {
     case "api_key": {
@@ -97,10 +74,7 @@ const workspaceOf = (principal: AgentPrincipal): WorkspaceContext => {
   }
 };
 
-/**
- * Counts the request against its credential's limit: an agent session's own (its workflows fan
- * out), or the key's or grant's. The limit refused, or null when it is within it.
- */
+/** An agent session has its own, higher limit: its workflows fan out. */
 const limitRefusing = async (principal: AgentPrincipal, workspace: WorkspaceContext) => {
   if (principal.kind === "agent") {
     return (await countAgentSessionRequest(principal.agentSessionId))
@@ -110,24 +84,16 @@ const limitRefusing = async (principal: AgentPrincipal, workspace: WorkspaceCont
   return (await countCredentialRequest(workspace.actor.id)) ? null : RATE_LIMITS.credential;
 };
 
-/** What a request's server is built from. */
 interface Serving {
-  /** For a request that opens a connection: the instructions generated for the credential. */
   instructions: string | undefined;
-  /** The origin the request came in on, for links. */
   origin: string;
   principal: AgentPrincipal;
-  /** The tools the credential may call. */
   tools: readonly AgentTool[];
 }
 
-/**
- * A server for one request. The SDK's low-level `Server`, on purpose: the high-level `McpServer`
- * registers every tool on each instance and converts each input schema again on every
- * `tools/list`, validates input with its own messages, and refuses a tool it doesn't list. Here
- * the definitions are built once, the list is the credential's, and a call to a tool it isn't
- * listed still reaches the router, which says what the credential lacks.
- */
+// The SDK's low-level `Server` on purpose: `McpServer` registers every tool per instance, converts
+// schemas on every list, validates with its own messages and refuses an unlisted tool. Here a call
+// to an unlisted tool still reaches the router, which says what the credential lacks.
 const createMcpServer = ({ instructions, origin, principal, tools }: Serving) => {
   const server = new Server(
     { name: MCP_SERVER_NAME, title: "dataembed CRM", version: MCP_SERVER_VERSION },
@@ -145,18 +111,9 @@ const createMcpServer = ({ instructions, origin, principal, tools }: Serving) =>
   return server;
 };
 
-/**
- * A 2026-07-28 request, through the SDK's entry, strict: no 2025-era request reaches it. Its
- * default response mode answers with one JSON body unless a handler sends something before its
- * result, which none here does (`responseMode: "json"` would say so too, and warn each time).
- *
- * An entry of its own, as a 2025-era request gets a transport of its own, so that the entry's
- * `onerror` hears this request alone. It hears every request the SDK refuses as the client's
- * mistake (an unsupported revision, headers that contradict the body, a missing capability:
- * answered 4xx) and every failure of the SDK or of the factory (answered 500), with nothing in
- * the error to tell them apart. The answer does: what it reported for a request it answered 5xx
- * is logged; a refusal is the client's to read in its answer.
- */
+// An entry per request, so its `onerror` hears this request alone. It can't tell the client's
+// mistakes (4xx) from SDK failures (500), so only a 5xx answer is logged. The default response
+// mode already answers with one JSON body here (`responseMode: "json"` would warn each time).
 const serveModern = async (request: Request, body: JSONValue, serving: Serving) => {
   const reported: Error[] = [];
   const entry = createMcpHandler(() => createMcpServer(serving), {
@@ -172,7 +129,6 @@ const serveModern = async (request: Request, body: JSONValue, serving: Serving) 
   return response;
 };
 
-/** A 2025-era request, on a fresh stateless transport that answers with JSON. */
 const serveLegacy = async (request: Request, body: JSONValue, serving: Serving) => {
   const server = createMcpServer(serving);
   const transport = new WebStandardStreamableHTTPServerTransport({
@@ -204,20 +160,13 @@ const jsonRpcError = (
 /** An auth-param value as RFC 6750 quotes it: printable ASCII without quotes or backslashes. */
 const quotable = (text: string) => text.replaceAll(/[^\u0020-\u007E]|["\\]/gu, "");
 
-/** Why a credential was refused, as the challenge says it (RFC 6750, RFC 9449). */
 interface Refusal {
   error: "invalid_dpop_proof" | "invalid_token";
   message: string;
-  /** The scheme challenged: DPoP's when the request or its token is DPoP's. */
   scheme: "Bearer" | "DPoP";
 }
 
-/**
- * 401 with a challenge. Bearer's (RFC 6750) names the protected resource metadata (RFC 9728) and
- * every scope an app may ask for: an MCP client signs in from there. Consent narrows what it
- * gets: the consent page starts at write, and admin only when the person picks it. DPoP's (RFC
- * 9449) names the proof algorithms the server verifies.
- */
+/** Lists every scope; consent narrows it (write by default, admin only when picked). */
 const unauthorized = (message: string, refusal: Refusal | null) => {
   const error = refusal
     ? [`error="${refusal.error}"`, `error_description="${quotable(refusal.message)}"`]
@@ -246,10 +195,8 @@ const invalidToken = (message: string, { scheme }: AccessTokenAuthorization): Au
 });
 
 /**
- * Whether the request presents its OAuth token as the token's binding requires (RFC 9449): a
- * token bound to a DPoP key with the DPoP scheme and a fresh proof of that key, for this method
- * and URL and this token, used once (the auth database keeps each proof's id until it expires);
- * a token bound to none with the Bearer scheme. Null when it does; otherwise why not.
+ * RFC 9449: a DPoP-bound token needs the DPoP scheme and a fresh, single-use proof for this method,
+ * URL and token (the auth database keeps each proof's id until it expires); others, Bearer.
  */
 const dpopRefusal = async (
   request: Request,
@@ -275,10 +222,6 @@ const dpopRefusal = async (
   }
 };
 
-/**
- * The credential a request presents: an OAuth access token, or an API key or agent token (Bearer
- * only).
- */
 const authenticate = async (
   request: Request,
   authorization: AccessTokenAuthorization,
@@ -315,11 +258,7 @@ const authenticate = async (
   return invalidToken("That isn't a dataembed access token or API key.", authorization);
 };
 
-/**
- * A POST's JSON-RPC body (one message or a batch), read once under the SDK's bound (4 MiB) and
- * parsed once: both eras' servers take it parsed, so nothing reads the request again. Otherwise
- * the refusal the SDK's transports give.
- */
+/** Read once under the SDK's bound (4 MiB): both eras' servers take it parsed. */
 const readJsonRpcBody = async (
   request: Request,
 ): Promise<{ body: JSONValue } | { refusal: Response }> => {
@@ -342,10 +281,8 @@ const readJsonRpcBody = async (
 };
 
 /**
- * Whether a body opens a connection, so its answer carries the instructions: `initialize`
- * (2025-era) or `server/discover` (2026-07-28). Not from `mcp-protocol-version`: the 2025 spec
- * requires it after `initialize` without ruling it out on it, and some clients (the Java SDK)
- * send it on every request.
+ * Not from `mcp-protocol-version`: the 2025 spec doesn't rule it out on `initialize`, and some
+ * clients (the Java SDK) send it on every request.
  */
 const opensConnection = (body: JSONValue) =>
   [body]
@@ -356,11 +293,6 @@ const opensConnection = (body: JSONValue) =>
         (message.method === "initialize" || message.method === "server/discover"),
     );
 
-/**
- * Serves one `/api/mcp` request: authenticate the credential (an OAuth access token, an API key
- * or an agent token), count it against the credential's limit, read the body, then hand the POST to a fresh
- * stateless server of its protocol era. Failures inside a tool are tool errors, not HTTP errors.
- */
 export const handleMcpRequest = async (request: Request): Promise<Response> => {
   const authorization = parseAccessTokenAuthorization(request.headers.get("authorization"));
   if (!authorization || authorization.scheme === "Unknown") {

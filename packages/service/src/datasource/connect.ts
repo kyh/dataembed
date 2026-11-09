@@ -1,10 +1,6 @@
-/**
- * Where and how we connect to a customer database. The host is parsed by us (never handed to
- * postgres.js as a URL, whose query parameters become startup options), resolved once, checked
- * against the SSRF blocklist, and the driver is pointed at the pinned IP — so a DNS answer that
- * changes between check and connect cannot redirect us. TLS still verifies (and SNI still sends)
- * the original host name.
- */
+// The host is parsed by us (a postgres.js URL's query parameters become startup options), resolved
+// once, checked against the SSRF blocklist, and the driver pointed at the pinned IP, so a DNS answer
+// that changes between check and connect can't redirect us. TLS still verifies the host name.
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
@@ -39,7 +35,6 @@ const OWN_DATABASE_MESSAGE =
 const PRIVATE_HOST_HINT =
   "To connect one in development, set DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true and restart the server.";
 
-/** What a connection logs in to, and as whom. */
 interface HostLogin {
   database: string;
   host: string;
@@ -49,26 +44,19 @@ interface HostLogin {
 export interface ResolvedHost {
   /** The IP literal the driver connects to; DNS is not consulted again. */
   address: string;
-  /** Every address the host resolved to (all of them passed the blocklist). */
   addresses: string[];
-  /** Name for SNI and certificate verification; null when the host is an IP literal. */
   servername: string | null;
 }
 
-/** Resolves a host name to IP literals (all of them, in resolver order). */
 type HostLookup = (hostname: string) => Promise<string[]>;
 
 interface ResolveHostOptions {
-  /** `DATA_SOURCE_ALLOW_PRIVATE_HOSTS`: skip both checks (local development only). */
   allowPrivate: boolean;
   lookup?: HostLookup;
 }
 
-/**
- * postgres.js TLS options: `false` for plaintext, else merged into `tls.connect`. Exactly one of
- * `servername` (a DNS name: SNI + certificate check) or `host` (an IP literal: certificate check
- * against its IP SANs) names the identity to verify; `ca`, when given, is the only trust anchor.
- */
+// `servername` (a DNS name: SNI and certificate check) or `host` (an IP literal: its IP SANs) names
+// the identity to verify; `ca`, when given, is the only trust anchor.
 type TlsOptions =
   | false
   | { ca?: string; host: string; rejectUnauthorized: true }
@@ -88,10 +76,6 @@ const privateHostMessage = () =>
 
 const blockedHost = (message = privateHostMessage()) => connectionError("blocked_host", message);
 
-/**
- * Validates a user-supplied host and returns it lowercased, with IPv6 brackets removed. Throws a
- * `blocked_host` connection error for anything that is not a bare host name or IP literal.
- */
 export const normalizeHost = (host: string) => {
   const trimmed = host.trim();
   const bracketed = trimmed.startsWith("[") && trimmed.endsWith("]");
@@ -109,7 +93,6 @@ export const normalizeHost = (host: string) => {
   return candidate.toLowerCase();
 };
 
-/** Where `POSTGRES_URL` logs in; null when it can't be read. */
 const ownLogin = (): HostLogin | null => {
   try {
     const url = new URL(process.env.POSTGRES_URL ?? "");
@@ -123,15 +106,8 @@ const ownLogin = (): HostLogin | null => {
   }
 };
 
-/**
- * Whether a login is our own. The host alone can't say: a shared pooler's serves every tenant,
- * told apart by the user and database (Supabase's: `postgres.<project>`, database `postgres`). The
- * port doesn't count, as a pooler and the server behind it answer on different ones. A part the
- * URL leaves out matches anything: the driver fills it in from elsewhere.
- *
- * This catches a mistake. It compares names, so an IP literal gets past it: what keeps people out
- * of our database is its credentials.
- */
+// The host alone can't say: a shared pooler serves every tenant, told apart by user and database.
+// This catches a mistake; an IP literal gets past it. Our database's credentials keep people out.
 const isOwnLogin = ({ database, host, username }: HostLogin) => {
   const own = ownLogin();
   return (
@@ -141,10 +117,6 @@ const isOwnLogin = ({ database, host, username }: HostLogin) => {
   );
 };
 
-/**
- * Resolves and vets a connection's host. Unless `allowPrivate`, every resolved address must be
- * public and the login must not be our own; the first address is pinned.
- */
 export const resolveHost = async (login: HostLogin, options: ResolveHostOptions) => {
   const hostname = normalizeHost(login.host);
   const literal = isIP(hostname) !== 0;
@@ -174,13 +146,8 @@ export const resolveHost = async (login: HostLogin, options: ResolveHostOptions)
   return resolved;
 };
 
-/**
- * TLS options per SSL mode. `verify-full` checks the chain and the host's identity: against `ca`
- * alone when given (it replaces the system CAs, as libpq's `sslrootcert` does), else the system
- * CAs; `disable` is refused in production. Because we connect to a pinned IP, the identity is
- * passed explicitly: the host name (also sent as SNI), or the IP itself when the user gave an IP
- * literal — never Node's `localhost` fallback.
- */
+// `ca` replaces the system CAs, as libpq's `sslrootcert` does. Because we connect to a pinned IP,
+// the identity is passed explicitly, never Node's `localhost` fallback.
 export const tlsOptionsFor = (
   sslMode: PostgresSslMode,
   target: Pick<ResolvedHost, "address" | "servername">,
@@ -210,7 +177,6 @@ export const tlsOptionsFor = (
   }
 };
 
-/** True for errors carrying a Node/postgres.js string `code` (ECONNREFUSED, CONNECT_TIMEOUT, …). */
 export const hasErrorCode = (error: Error): error is Error & { code: string } =>
   "code" in error && typeof error.code === "string";
 
@@ -281,14 +247,11 @@ const kindOfCode = (code: string): ConnectionErrorKind => {
   return "unknown";
 };
 
-/**
- * A server that doesn't speak SSL answers our SSLRequest with "N"; the TLS handshake then dies
- * with a plain socket reset. That's a TLS-mode problem, not an unreachable host.
- */
+// A server that doesn't speak SSL answers our SSLRequest with "N", and the handshake dies with a
+// plain socket reset: a TLS-mode problem, not an unreachable host.
 const isTlsHandshakeReset = (error: Error & { code: string }) =>
   error.code === "ECONNRESET" && /secure TLS connection/u.test(error.message);
 
-/** Maps any failure while connecting to a normalized kind and a user-safe message. */
 export const classifyConnectionError = (error: Error) => {
   if (error instanceof DataSourceError && error.connectionKind !== null) {
     return { kind: error.connectionKind, message: error.message };
@@ -302,7 +265,6 @@ export const classifyConnectionError = (error: Error) => {
   return { kind, message: CONNECTION_ERROR_MESSAGES[kind] };
 };
 
-/** True when `error` means the connection itself failed (as opposed to a query error). */
 export const isConnectionFailure = (error: Error) =>
   !(error instanceof postgres.PostgresError) &&
   hasErrorCode(error) &&

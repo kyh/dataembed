@@ -43,12 +43,6 @@ import { getLayout, saveLayoutForEveryone, updateLayout } from "./layouts";
 import { getObject } from "./objects";
 import { leaveWorkspace, removeMember } from "./team";
 
-/**
- * Layouts against a real database, with a registry of test panels: a core plugin's record, home
- * and shell sections, and an optional plugin's two record sections (one only where an object has
- * a currency field).
- */
-
 const coreFields = BUNDLED_MANIFESTS.find((manifest) => manifest.id === "core-fields");
 assert.ok(coreFields);
 
@@ -151,7 +145,6 @@ const update = (workspace: WorkspaceContext, input: UpdateLayoutInput) =>
 const saveForEveryone = (workspace: WorkspaceContext, input: SaveLayoutForEveryoneInput) =>
   saveLayoutForEveryone(workspace, input, options);
 
-/** A record page's layout as `workspace` reads it. */
 const read = async (workspace: WorkspaceContext, object = "companies") => {
   const answer = await getLayout(workspace, record(object), options);
   return answer.layout;
@@ -159,7 +152,6 @@ const read = async (workspace: WorkspaceContext, object = "companies") => {
 
 const empty = { customized: false, doc: { items: {}, order: {} } };
 
-/** A workspace plugin panel's body: one heading. */
 const heading = (text: string) => ({ kind: "spec", spec: { root: { text, type: "heading" } } });
 
 describe("layouts", { skip: dbSuiteSkip }, () => {
@@ -335,7 +327,6 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     const all = await saveForEveryone(fixture.workspace, { ...record("people"), promote: true });
     assert.equal(sectionOf(all.layout, RELATED).hiddenBy, "everyone");
     assert.deepEqual(all.layout.layers.me, empty);
-    // Another member sees it too.
     const members = await read(member, "people");
     assert.equal(sectionOf(members, FIELDS).hiddenBy, "everyone");
     assert.equal(sectionOf(members, RELATED).hiddenBy, "everyone");

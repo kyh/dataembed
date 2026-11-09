@@ -1,4 +1,3 @@
-/** The workspace tools' presenters: invitations with their link. */
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { SentInvitation } from "@repo/contract/workspace/workspace-schema";
 import { invitationLink, inviteInput } from "@repo/contract/workspace/workspace-schema";
@@ -8,7 +7,6 @@ import { appRouter } from "../../root-router";
 import type { Presenters, PresentView } from "./presenter";
 import { NO_INPUT, presenter, toJson } from "./presenter";
 
-/** An invitation sent, as agents read it: with its link. */
 export const presentSentInvitation = (
   { invitation }: SentInvitation,
   { origin }: PresentView,

@@ -14,11 +14,6 @@ import { describeWorkspace } from "./describe";
 import { getObject, listObjects, updateObject } from "./objects";
 import { listRecords } from "./records";
 
-/**
- * Hiding a table declutters the app, nothing more: only owners and admins hide one, a hidden
- * table is still read like any other, and agents are told it's hidden — with every table's and
- * column's real name, so they can write SQL against them.
- */
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.customers (id int PRIMARY KEY, "Full Name" text NOT NULL);
 INSERT INTO ${S}.customers VALUES (1, 'Ann');

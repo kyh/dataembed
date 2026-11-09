@@ -1,9 +1,5 @@
-/**
- * Opening a Postgres source: a stored one (`openStoredSource`), or connection details being tried
- * before they're saved (`testConnectionDetails`). Cheap to open per call: the pool behind a source
- * is shared through the pool cache by `<dataSourceId>:<secretVersion>`, so changed credentials
- * never reuse one, resolved (DNS, SSRF check, pinning) on first use.
- */
+// Cheap to open per call: pools are shared by `<dataSourceId>:<secretVersion>`, so changed
+// credentials never reuse one.
 import { randomUUID, X509Certificate } from "node:crypto";
 
 import type {
@@ -27,15 +23,9 @@ import { createPostgresWriter } from "./writer";
 
 /** Connections per pool. Small: serverless instances each hold their own pools. */
 export const MAX_CONNECTIONS = 3;
-/** Statement timeout for queries against customer databases. */
 export const STATEMENT_TIMEOUT_MS = 15_000;
 
-/**
- * A customer database. Its pool is resolved lazily (DNS, SSRF check, pinning) and shared through
- * the pool cache by `connection.cacheKey`; a connection failure, or any failed `test`, forgets
- * that pool so the next call starts fresh. Evict it (`evictExternalPool`) when the source is
- * deleted or its credentials change, not after each request.
- */
+/** A connection failure, or any failed `test`, forgets the pool so the next call starts fresh. */
 export const createExternalSource = (
   connection: ExternalConnection,
   options: ExternalPoolOptions = {},
@@ -69,10 +59,7 @@ export const createExternalSource = (
 
 const PEM_BLOCK = /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/gu;
 
-/**
- * Checks that every certificate of a CA (one PEM block or a chain) parses, before any connection
- * is made with it: one that doesn't would fail every TLS handshake with a less helpful error.
- */
+/** A certificate that doesn't parse would fail every TLS handshake with a less helpful error. */
 export const assertReadableCa = (ca: string | null) => {
   if (ca === null) {
     return;
@@ -95,7 +82,6 @@ export const assertReadableCa = (ca: string | null) => {
   }
 };
 
-/** A source's settings and password as the pool cache takes them. */
 const externalConnectionOf = (
   settings: PostgresConnection,
   password: string,
@@ -114,19 +100,15 @@ const externalConnectionOf = (
 
 export interface StoredSource {
   accessMode: AccessMode;
-  /** `<dataSourceId>:<secretVersion>`: what its pool is cached by. */
   cacheKey: string;
   connection: PostgresConnection;
-  /** Connections its pool may hold (`MAX_CONNECTIONS` unless the source asks for fewer). */
   maxConnections?: number;
-  /** See `OperationOptions.onSchemaMismatch`. */
   onSchemaMismatch?: () => void;
   /** How its host is checked (the sample's, which the operator configured, may be private). */
   pool?: ExternalPoolOptions;
   password: string;
 }
 
-/** Opens a stored source; cheap per call. */
 export const openStoredSource = (source: StoredSource): SourceHandle =>
   createExternalSource(
     externalConnectionOf(source.connection, source.password, {
@@ -138,10 +120,6 @@ export const openStoredSource = (source: StoredSource): SourceHandle =>
     source.onSchemaMismatch,
   );
 
-/**
- * Tests connection details before they're saved, with the access and schemas they would have, on
- * a one-off pool released after.
- */
 export const testConnectionDetails = async (input: {
   accessMode: AccessMode;
   connection: ConnectionInput;

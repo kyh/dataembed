@@ -1,7 +1,4 @@
-/**
- * The SQL tools' presenters: `sql_query`'s rows as arrays in column order, values cut to a
- * model's length and rows left out to fit the read limit, rather than refused by it.
- */
+// sql_query's rows are cut to fit the read limit rather than refused by it.
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { MAX_SQL_ROWS, sqlQueryInput } from "@repo/contract/sql/sql-schema";
 import { truncate } from "@repo/contract/text";
@@ -13,7 +10,6 @@ import { LIST_TEXT_LIMIT, MAX_READ_RESULT_CHARS } from "../compact";
 import type { Presenters } from "./presenter";
 import { presenter, toJson } from "./presenter";
 
-/** Rows an agent's query returns unless it asks for more. */
 const AGENT_SQL_ROWS = 50;
 /** Room the columns and the rest of the result keep under the read limit. */
 const RESULT_FRAME_CHARS = 10_000;
@@ -28,7 +24,6 @@ const agentSqlInput = sqlQueryInput.extend({
     .describe(`Rows to return at most (at most ${MAX_SQL_ROWS})`),
 });
 
-/** The rows that fit the read limit, each value cut to `LIST_TEXT_LIMIT`; whether any was cut. */
 const fitRows = (rows: readonly (readonly (string | null)[])[]) => {
   const kept: (string | null)[][] = [];
   let length = 0;

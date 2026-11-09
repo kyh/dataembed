@@ -22,13 +22,6 @@ import {
 } from "./data-sources";
 import { getObject, listObjects, updateObject } from "./objects";
 
-/**
- * Names people tell things apart by (`names.ts`): an object's and a data source's name are unique
- * in their workspace and a field's label in its object, as names compare (case, width and
- * invisible characters aside), refused with a CONFLICT that names the taken name; a reference by
- * name finds the one thing so named; a race of two renames makes one; and a sync picks a free
- * name itself. Real Postgres: our database and a customer's (a throwaway schema).
- */
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.people (id int PRIMARY KEY, name text, notes text, "NOTES" text);
 CREATE TABLE ${S}.deals (id int PRIMARY KEY, title text);
@@ -37,7 +30,6 @@ CREATE TABLE ${S}.deals (id int PRIMARY KEY, title text);
 /** Joins characters, and is seen by nobody (escaped: a formatter keeps it out of the source). */
 const ZERO_WIDTH_JOINER = String.fromCodePoint(0x20_0d);
 
-/** Matches a name-taken CONFLICT (`nameTakenData`) whose message says `text`. */
 const conflictSaying = (text: string) => (error: Error) =>
   error instanceof ORPCError &&
   error.code === "CONFLICT" &&

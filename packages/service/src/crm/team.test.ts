@@ -33,11 +33,6 @@ import {
   listWorkspaces,
 } from "./team";
 
-/**
- * The team page's reads: members with what the viewer may do to each (what the team procedures
- * allow), pending invitations for admins only, the caller's workspaces, and an invitation as its
- * link shows it to whoever opens it.
- */
 interface Person {
   email: string;
   memberId: string;
@@ -47,7 +42,6 @@ interface Person {
 
 const DAY = 86_400_000;
 
-/** The inviter's address as an invitation's link shows it to `viewer`. */
 const inviterEmailOf = async (viewer: { email: string; id: string }, invitationId: string) => {
   const details = await getInvitation(viewer, invitationId);
   return details.inviterEmail;
@@ -375,7 +369,6 @@ describe("deleting a workspace", { skip: dbSuiteSkip }, () => {
   const hex = randomBytes(4).toString("hex");
   const schema = `crm_rel_${hex}`;
   const S = `"${schema}"`;
-  /** The role the connected source logs in as, so its sessions can be counted apart. */
   const role = `de_rel_${hex}`;
 
   const sessionsOf = async (name: string) => {

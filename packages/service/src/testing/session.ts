@@ -1,7 +1,3 @@
-/**
- * Test-only: a better-auth session as `getSession` returns it, without signing anyone in (no row
- * is stored unless a test stores one). Not imported by application code.
- */
 import { randomUUID } from "node:crypto";
 
 import type { Session } from "../auth/auth";
@@ -12,7 +8,6 @@ export const fakeSession = ({
   name = "Test User",
   userId,
 }: {
-  /** The workspace the session used last (the organization plugin's field); null for none yet. */
   activeOrganizationId?: string | null;
   id?: string;
   name?: string;

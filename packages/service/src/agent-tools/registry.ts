@@ -1,10 +1,5 @@
-/**
- * The agent tools as MCP and the copilot serve them: one per agent-callable procedure of the
- * contract (`agentCatalog`), with its presenter and input schema (the procedure's own, with the
- * agent page size a presenter sets), that schema as JSON Schema, MCP annotations from its access,
- * and whether the copilot asks the person first. Built once at module load; a caller gets the
- * tools its role and scopes allow (`agentToolsFor`), the same set on both surfaces.
- */
+// One tool per agent-callable procedure, built once at module load: MCP and the copilot serve a
+// caller the same set for its role and scopes.
 import type { AgentToolInfo } from "@repo/contract/agent-catalog";
 import { agentCatalog, toolDescription } from "@repo/contract/agent-catalog";
 import type { AgentAccess } from "@repo/contract/access";
@@ -17,34 +12,23 @@ import { accessRefusal } from "../workspace/procedure-access";
 import { presenterOf } from "./presenters/index";
 import type { Presenter } from "./presenters/presenter";
 
-/** A tool's input as JSON Schema, as MCP `tools/list` sends it. */
 type ToolInputJsonSchema = Tool["inputSchema"];
 
-/** A tool's input as an agent sends it, or once its schema validated it. */
 export type AgentToolInput = z.output<z.ZodObject>;
 
 export interface AgentTool extends AgentToolInfo {
   annotations: ToolAnnotations;
-  /** Validates (and defaults) an agent's input before the router sees it (`present` checks it). */
   input: z.ZodObject;
   inputJsonSchema: ToolInputJsonSchema;
-  /** The description a model reads: the agent description and the access line. */
   modelDescription: string;
-  /** The copilot asks the person before every call: writes, and calls that reach outside. */
   needsApproval: boolean;
   present: Presenter["present"];
 }
 
-/**
- * The copilot's approval rule: every write and every open-world call (a typed host, a model or
- * search provider, an email) waits for the person; reads inside the workspace don't.
- */
+// Writes and open-world calls (a typed host, a model, search, an email) wait for the person.
 const needsApproval = (access: AgentAccess) => access.kind === "write" || access.openWorld === true;
 
-/**
- * MCP annotations from the access hints. MCP's defaults assume the worst (destructive, open
- * world), so every hint is stated, `destructiveHint: false` included on writes that only add.
- */
+// MCP's defaults assume the worst (destructive, open world), so every hint is stated.
 const annotationsOf = (tool: AgentToolInfo): ToolAnnotations => {
   const { destructive, idempotent, kind, openWorld } = tool.access;
   const reads = kind === "read";
@@ -57,10 +41,7 @@ const annotationsOf = (tool: AgentToolInfo): ToolAnnotations => {
   };
 };
 
-/**
- * Drops the pattern zod writes beside `format: "uuid"`: about 180 characters that repeat what the
- * format says, on every id a tool takes, and the router checks the id anyway.
- */
+// zod writes a ~180-char pattern beside `format: "uuid"` on every id; the router checks ids anyway.
 const withoutFormatPatterns: NonNullable<z.core.ToJSONSchemaParams["override"]> = ({
   jsonSchema,
 }) => {
@@ -69,7 +50,6 @@ const withoutFormatPatterns: NonNullable<z.core.ToJSONSchemaParams["override"]> 
   }
 };
 
-/** The input as JSON Schema, checked against what MCP accepts as a tool's (the spec's `Tool`). */
 const jsonSchemaOf = (name: string, input: z.ZodObject): ToolInputJsonSchema => {
   const { $schema: _dialect, ...inputSchema } = z.toJSONSchema(input, {
     io: "input",
@@ -97,15 +77,12 @@ const buildTool = (tool: AgentToolInfo): AgentTool => {
   };
 };
 
-/** Every agent tool, in contract order. */
 export const AGENT_TOOLS: readonly AgentTool[] = agentCatalog().map(buildTool);
 
 const TOOLS_BY_NAME = new Map(AGENT_TOOLS.map((tool) => [tool.name, tool]));
 
-/** The tool named `name`, if there is one. */
 export const findAgentTool = (name: string) => TOOLS_BY_NAME.get(name);
 
-/** A tool as MCP `tools/list` sends it. */
 export const listedTool = (tool: AgentTool): Tool => ({
   annotations: tool.annotations,
   description: tool.modelDescription,
@@ -114,6 +91,5 @@ export const listedTool = (tool: AgentTool): Tool => ({
   title: tool.summary,
 });
 
-/** The tools `caller` may call, in contract order: those the router would let it call. */
 export const agentToolsFor = (caller: ProcedureCaller) =>
   AGENT_TOOLS.filter((tool) => accessRefusal(caller, tool.access) === null);

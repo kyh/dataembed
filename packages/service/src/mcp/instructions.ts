@@ -1,10 +1,4 @@
-/**
- * What the MCP server tells a client as it connects (`initialize`, or `server/discover` on the
- * 2026-07-28 revision), generated for the credential: how to work with the tools, what agents
- * can't do and where a person does it, the scopes above this credential's and how to get them, the
- * tools only an owner holds, and the notes this workspace's people wrote for agents, framed as
- * context rather than policy.
- */
+// Generated per credential. The workspace's notes for agents are framed as context, not policy.
 import { excludedOperations } from "@repo/contract/agent-catalog";
 import type { ScopeInfo } from "@repo/contract/access";
 import { SCOPE_INFOS, scopeInfo } from "@repo/contract/access";
@@ -16,7 +10,6 @@ import { workspaceNotes } from "../agent-tools/workspace-notes";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { hasScope, missingScopeHint } from "../workspace/workspace-context";
 
-/** How to work with this server, for every credential. */
 export const MCP_INSTRUCTIONS = [
   "dataembed is a CRM over Postgres: each table of a connected database is an object, its rows records. A workspace without one can take the sample database (data_sources_create_sample): companies, people and deals in a schema of its own, safe to change.",
   "Start with workspace_describe: the objects with their attributes (slug, type, select options, the object a reference points at), views, data sources, the plugin actions you can run and each attribute's filter operators. Name objects and attributes by its slugs.",
@@ -33,7 +26,6 @@ export const MCP_INSTRUCTIONS = [
   "Records come with an absolute url: link them for the user.",
 ].join("\n");
 
-/** What agents can't do, one line per reason: the copilot's seven procedures share theirs. */
 const excludedSection = () => {
   const byReason = Map.groupBy(excludedOperations(), ({ access }) => access.reason);
   return [
@@ -47,7 +39,6 @@ const excludedSection = () => {
 
 const described = (scope: ScopeInfo) => `${scope.label} (${scope.id}): ${scope.description}`;
 
-/** How a credential and the person it acts for are named. */
 const credentialOf = ({ actor }: WorkspaceContext) => {
   switch (actor.type) {
     case "agent": {
@@ -62,7 +53,6 @@ const credentialOf = ({ actor }: WorkspaceContext) => {
   }
 };
 
-/** The scopes above the credential's, and how to get each (`missingScopeHint`). */
 const lackedSection = (workspace: WorkspaceContext) => {
   const above = SCOPE_INFOS.filter((scope) => !hasScope(workspace, scope.id));
   if (above.length === 0) {
@@ -77,10 +67,7 @@ const lackedSection = (workspace: WorkspaceContext) => {
 
 const ROLE_NAME = { admin: "an admin", member: "a member", owner: "an owner" } as const;
 
-/**
- * The tools for owners only, which the credential's scope covers but its person's role doesn't:
- * the role, not the credential, holds them back, so a new credential wouldn't list them either.
- */
+/** Held back by the role, not the credential: a new credential wouldn't list them either. */
 const ownerOnlySection = (workspace: WorkspaceContext) => {
   const { role } = workspace;
   if (role === null || role === "owner") {
@@ -99,10 +86,6 @@ const ownerOnlySection = (workspace: WorkspaceContext) => {
   ].join("\n");
 };
 
-/**
- * Everything a client is told as it connects for a credential (an API key, a connected app or an
- * agent session) acting as `workspace`.
- */
 export const mcpInstructions = async (workspace: WorkspaceContext) => {
   const notes = await workspaceNotes(workspace);
   return [

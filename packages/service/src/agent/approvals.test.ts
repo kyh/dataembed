@@ -28,12 +28,6 @@ import type { TestWorkspace } from "../testing/workspace-fixture";
 import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { approvalInputAad, hashApprovalInput, toolDeclaring } from "./approval-requests";
 
-/**
- * The approvals gate and namespace: who is held and who runs, what an approval stores (sealed,
- * hashed, its secrets masked for people), who may approve, the replay as the one that asked with
- * exactly the input it stored, and expiry.
- */
-
 describe("the approvals gate's lookups", () => {
   test("each irreversible agent tool is found by the access its router procedure declares, and can be replayed", () => {
     const irreversible = agentCatalog().filter((tool) => isIrreversible(tool.access));
@@ -79,7 +73,6 @@ const sessionOf = (userId: string): RequestPrincipal => ({
   session: fakeSession({ userId }),
 });
 
-/** The API as the person `userId`, signed in. */
 const as = (userId: string) => routerClientFor(sessionOf(userId));
 
 const storedRow = async (id: string) => {
@@ -93,7 +86,6 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
   let adminId = "";
   let memberId = "";
 
-  /** A new admin key of the owner, as a request with it carries it. */
   const ownersKey = async (name: string) => {
     const { apiKey, token } = await createApiKey(fixture.workspace, { name, scope: "admin" });
     const found = await authenticateApiKey(token);
@@ -102,7 +94,6 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
     return { id: apiKey.id, principal };
   };
 
-  /** A rename the owner's new key `name` asked for, held. */
   const heldRename = async (keyName: string, name: string) => {
     const key = await ownersKey(keyName);
     const approval = await heldAs(

@@ -63,7 +63,6 @@ const notes: ObjectBinding = {
 
 const VALIDATION_ERROR = { code: "validation", name: "DataSourceError" };
 
-/** The moment every query of these tests runs at. */
 const NOW = new Date("2024-03-09T12:00:00Z");
 
 const where = (
@@ -725,7 +724,6 @@ describe("other statements", () => {
       { id: "1", values: { id: 1, title: "Acme" } },
     );
 
-    // Composite ids are split into one text array per key column.
     const composite = compileMatchIds(notes, ['["01","2024-01-01"]'], []);
     assert.equal(
       composite.text,
@@ -737,7 +735,6 @@ describe("other statements", () => {
       '{"2024-01-01"}',
     ]);
 
-    // Ids are validated per key column before anything is cast.
     assert.throws(() => compileMatchIds(deals, ["abc"], []), VALIDATION_ERROR);
     assert.throws(() => compileMatchIds(notes, ["1"], []), VALIDATION_ERROR);
   });

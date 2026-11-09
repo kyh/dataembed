@@ -1,12 +1,5 @@
-/**
- * The approvals gate (README "Undo first, approve what can't be undone"): any principal but a
- * person signed in to the app (an API key, a connected app, one of our agent's sessions) that
- * calls an `irreversible` procedure gets an approval instead of a run. Its input is sealed, since
- * it may carry customer data and secrets, and hashed; people see a summary with its secrets
- * masked; and the call fails with PENDING_APPROVAL naming the approval. Once an owner or admin
- * approves it (`approvals.ts`), it runs through the router as the one that asked, and the gate lets
- * exactly that call through: the procedure it holds, with the input whose hash it stored.
- */
+// The approvals gate. A held input is sealed (it may carry customer data and secrets) and hashed,
+// so an approval's replay runs exactly the call that was asked for.
 import { createHash, randomUUID } from "node:crypto";
 
 import type { Access } from "@repo/contract/access";
@@ -35,17 +28,12 @@ import { sealSecret } from "../crypto/secret-box";
 import type { ORPCContext, RequestPrincipal } from "../orpc-context";
 import { AGENT_ACTOR_NAMES } from "../workspace/resolve-workspace";
 
-/** The principals the gate holds: everyone who acts in a workspace but a person signed in. */
 export type GatedPrincipal = Extract<RequestPrincipal, { kind: "agent" | "api_key" | "oauth" }>;
 
 let toolsByAccess: ReadonlyMap<Access, AgentToolInfo> | null = null;
 
-/**
- * The irreversible agent tool a procedure is, by its declared access: the router's middleware has
- * no path for a call made in-process. oRPC gives a router's procedures their contract's own meta,
- * so the access a procedure declares is the very object its catalog entry holds; reads may share
- * one, but each irreversible procedure declares its own (`approvals.test.ts` checks each).
- */
+// By declared access: the middleware has no path for an in-process call. oRPC hands a procedure its
+// contract's own meta object, and each irreversible procedure declares its own (`approvals.test.ts`).
 export const toolDeclaring = (access: Access) => {
   toolsByAccess ??= new Map(
     agentCatalog()
@@ -59,21 +47,14 @@ export const toolDeclaring = (access: Access) => {
 export const approvalInputAad = (organizationId: string, id: string) =>
   `${organizationId}:pending_approval:${id}:input`;
 
-/** Where an approval's sealed result is bound. */
 export const approvalResultAad = (organizationId: string, id: string) =>
   `${organizationId}:pending_approval:${id}:result`;
 
-/**
- * The sha256 of a call's own input, hex: what an approval stores and its replay must match. Its
- * keys are sorted first, so equal inputs hash alike however they were built.
- */
+/** Keys are sorted first, so equal inputs hash alike however they were built. */
 export const hashApprovalInput = (input: JsonObject) =>
   createHash("sha256").update(canonicalJson(input)).digest("hex");
 
-/**
- * A call's own input, as an approval keeps it: its fields but the workspace it names (an approved
- * change runs in its workspace under the slug it has then).
- */
+/** Leaves out the workspace: an approved change runs under the slug it has then. */
 const ownFields = (fields: JsonObject): JsonObject =>
   Object.fromEntries(Object.entries(fields).filter(([key]) => key !== "workspace"));
 
@@ -84,7 +65,6 @@ interface Requester {
   label: string;
 }
 
-/** Who asked, as the approval records them: the key, the grant, or the agent and its person. */
 const requesterOf = async (principal: GatedPrincipal): Promise<Requester> => {
   switch (principal.kind) {
     case "api_key": {
@@ -111,11 +91,7 @@ const requesterOf = async (principal: GatedPrincipal): Promise<Requester> => {
   }
 };
 
-/**
- * The principal as the gate holds it, or null for a person signed in to the app, who approves
- * their own changes by making them. The anonymous and the refused never get this far: resolving
- * the workspace refuses them first.
- */
+/** Null for a person signed in, who approves their own changes by making them. */
 const gatedPrincipal = (principal: RequestPrincipal): GatedPrincipal | null => {
   switch (principal.kind) {
     case "api_key":
@@ -141,23 +117,14 @@ const pendingApprovalError = (approval: PendingApprovalData["approval"]) =>
   });
 
 interface Call {
-  /** What the procedure declares; the gate holds it only when it is irreversible. */
   access: Access;
   context: ORPCContext;
-  /**
-   * The call's input as the router got it, before validation. Agents' calls are JSON; the gate
-   * refuses anything else, which it could neither store nor replay.
-   */
+  /** Agents' calls are JSON; anything else could be neither stored nor replayed, so it's refused. */
   input: unknown;
   organizationId: string;
 }
 
-/**
- * The approvals gate: holds an irreversible call by anyone but a person signed in for an owner's
- * or admin's approval, recording it and throwing PENDING_APPROVAL. It lets through the call an
- * approval runs (`context.approval`), and input the procedure refuses (the router's validation
- * answers that, as for anyone).
- */
+/** Input the procedure refuses passes: the router's validation answers it, as for anyone. */
 export const holdForApproval = async ({ access, context, input, organizationId }: Call) => {
   const principal = gatedPrincipal(context.principal);
   if (principal === null || !isIrreversible(access)) {

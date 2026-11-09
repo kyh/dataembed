@@ -14,12 +14,6 @@ import type { TlsServer } from "../testing/tls-server";
 import { OTHER_CA, startTlsServer, TEST_CA } from "../testing/tls-server";
 import { testConnectionDetails } from "./open";
 
-/**
- * TLS against a real handshake: the test database behind a TLS-only front (`testing/tls-server`)
- * whose certificate a test CA signed. `verify-full` with that CA connects (by name and by IP); with
- * another CA, or the system's, it fails as `tls`; and `require` (encrypted but unverified) isn't
- * a mode anymore.
- */
 describe("TLS to a connected database", { skip: dbSuiteSkip }, () => {
   let server: TlsServer;
 

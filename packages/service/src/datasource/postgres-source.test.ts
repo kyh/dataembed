@@ -1,10 +1,4 @@
-/**
- * Integration tests for a Postgres source (its reader and writer) against a real database, in a throwaway schema of
- * the customer database (`testing/connected-source.ts`: TEST_DATASOURCE_URL, e.g. a scratch
- * `crm_demo` database standing in for a customer's, else TEST_POSTGRES_URL); skipped without
- * TEST_POSTGRES_URL. Expected results come from hand-written SQL run directly, never from the
- * compiler under test.
- */
+// Expected results come from hand-written SQL run directly, never from the compiler under test.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -40,7 +34,6 @@ import { postgresTypeMap } from "./type-map";
 const schema = `ds_it_${randomBytes(4).toString("hex")}`;
 const S = `"${schema}"`;
 
-/** The moment the queries of these tests run at (relative dates count from it). */
 const NOW = new Date();
 
 const connection = (overrides: Partial<ExternalConnection> = {}): ExternalConnection => {
@@ -60,11 +53,9 @@ const connection = (overrides: Partial<ExternalConnection> = {}): ExternalConnec
 
 const bindColumn = (column: StoredColumn) => postgresTypeMap.bindColumn(column);
 
-/** Whether a failure is a deadlock (40P01), wherever it sits in the error's chain. */
 const isDeadlock = (error: Error) =>
   causesOf(error).some((cause) => "code" in cause && cause.code === "40P01");
 
-/** A source on the customer database; `close` evicts its pool, as deleting a source does. */
 const sourceFor = (overrides: Partial<ExternalConnection> = {}, allowPrivateHosts = true) => {
   const settings = connection(overrides);
   return {
@@ -73,7 +64,6 @@ const sourceFor = (overrides: Partial<ExternalConnection> = {}, allowPrivateHost
   };
 };
 
-/** One row updated through `updateMany`: the row after. */
 const updateOne = async (
   target: SourceHandle,
   object: ObjectBinding,
@@ -87,7 +77,6 @@ const updateOne = async (
   return row;
 };
 
-/** One row inserted through `insert` (which takes rows): the row written. */
 const insertOne = async (
   target: SourceHandle,
   object: ObjectBinding,
@@ -107,7 +96,6 @@ const condition = (
 const hasCode = (code: DataSourceErrorCode) => (thrown: Error) =>
   thrown instanceof DataSourceError && thrown.code === code;
 
-/** A two-column `(id int, name text)` binding of a table in the test schema. */
 const idName = (table: string): ObjectBinding => ({
   columns: [
     bindColumn({ isArray: false, name: "id", sourceType: "int4" }),
@@ -196,7 +184,6 @@ FROM generate_series(1, 9) AS i;
 describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
   const admin = postgres(customerDatabaseUrl(), { max: 2, onnotice: () => null });
 
-  /** Resolves once a session waits on a lock in a statement whose text is like `like`. */
   const lockWait = (like: string) =>
     until(
       async () => {
@@ -211,7 +198,6 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       10_000,
     );
   const source = sourceFor();
-  /** A count under the usual budget. */
   const counted = (query: CountQuery, cap: number) =>
     source.reader.count(query, { cap, timeoutMs: 5000 });
   let tables: IntrospectedTableDetail[] = [];
@@ -266,13 +252,11 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
 
   const dealsBinding = () => bindingOf("deals");
 
-  /** How many rows the fixture's deals table holds. */
   const dealCount = async () => {
     const [row] = await admin.unsafe(`SELECT count(*)::int AS n FROM ${S}.deals`);
     return Number(row?.n);
   };
 
-  /** Adds a citext column when the extension exists or can be installed (into this schema). */
   const addCitextColumn = async () => {
     try {
       await admin.unsafe(`CREATE EXTENSION IF NOT EXISTS citext SCHEMA ${S}`);

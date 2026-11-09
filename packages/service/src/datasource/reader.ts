@@ -1,8 +1,3 @@
-/**
- * The Postgres `SourceReader` of a connected database (the sample is one too). Every call is one
- * transaction (`transaction.ts`) running statements from `compile.ts`; rows come back as text
- * and are normalized by `normalize.ts`.
- */
 import type {
   ConnectionWarning,
   TestConnectionResult,
@@ -52,10 +47,6 @@ const versionOf = (serverVersionNum: string) => {
     : `${major}.${Math.floor(number / 100) % 100}.${number % 100}`;
 };
 
-/**
- * What a connection test reads: the server's version, whether it only allows reads, and whether
- * the role is overprivileged.
- */
 const TEST_QUERY: SqlQuery = {
   params: [],
   text: `SELECT current_setting('server_version_num') AS "version",
@@ -69,7 +60,6 @@ const OVERPRIVILEGED: ConnectionWarning = {
     "This user is a superuser or bypasses row-level security. Create a dedicated role with access to just the tables you want in dataembed.",
 };
 
-/** Whether the role may create in every one of `schemas` that exists (none existing: no). */
 const schemaPrivilegeQuery = (schemas: readonly string[]): SqlQuery => ({
   params: [arrayLiteral(schemas)],
   text: `SELECT coalesce(bool_and(has_schema_privilege(nspname, 'CREATE')), false)::text AS "can_create"
@@ -82,7 +72,6 @@ const NO_SCHEMA_PRIVILEGE: ConnectionWarning = {
     "Schema changes are allowed, but this user can't create in these schemas: grant it CREATE on them, or choose read & write.",
 };
 
-/** A query in its own time zone, or in UTC when it names none. */
 const withTimeZone = <T extends { timeZone: string }>(query: T): T =>
   query.timeZone ? query : { ...query, timeZone: "UTC" };
 

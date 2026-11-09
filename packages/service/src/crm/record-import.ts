@@ -1,14 +1,6 @@
-/**
- * Importing rows into an object's table (`records.import`): a batch of at most `MAX_IMPORT_ROWS`,
- * written all or none in one source transaction (`writer.importRows`). Each row's values are
- * checked as a create's are. A row that matches a record (by the object's key, or by one other
- * attribute) is skipped, updated or failed as the call says; one that matches several records, or
- * the same as an earlier row, fails. A batch with a failing row writes nothing, and a dry run lists
- * them. Each record it changed is logged as an edit (`record_updated`, which `activity.undo` puts
- * back, so an import overwrites nothing for good), and one entry logs the batch's counts
- * (`records_imported`, never undone: its inserts are final, as a create's are). Plugins hear of
- * each record it inserted or changed.
- */
+// A batch is written all or none in one source transaction. Each record it changed is logged as an
+// edit undo puts back, so an import overwrites nothing for good; its inserts are final, as a
+// create's are.
 import { ORPCError } from "@orpc/server";
 import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
@@ -46,18 +38,15 @@ import {
   updatedEntries,
 } from "./records";
 
-/** How rows find the records they are already: by the object's key, or by one other attribute. */
 type Match =
   | { attributes: AttributeRow[]; kind: "key" }
   | { attribute: AttributeRow; kind: "value" };
 
-/** A row whose values checked out, by its place in the batch. */
 interface ParsedRow {
   index: number;
   writes: ValueWrite[];
 }
 
-/** What a batch does with its rows. */
 interface Plan {
   failures: ImportFailure[];
   inserts: ParsedRow[];
@@ -65,14 +54,12 @@ interface Plan {
   updates: (ParsedRow & { recordId: string })[];
 }
 
-/** The live attribute of each of the object's key columns; null for one no attribute stands for. */
 const keyAttributesOf = (scope: RecordScope) =>
   keyOf(scope).map(
     (column) =>
       scope.attributes.find((row) => row.columnName === column && hasLiveColumn(row)) ?? null,
   );
 
-/** What the call matches rows by (`match`): the key by default, or one other attribute. */
 const matchOf = (scope: RecordScope, refs: readonly string[] | undefined): Match => {
   const key = keyAttributesOf(scope);
   const named = refs ? resolveAttributes(scope.object.labelPlural, scope.attributes, refs) : null;
@@ -102,7 +89,6 @@ const matchOf = (scope: RecordScope, refs: readonly string[] | undefined): Match
   return { attribute: only, kind: "value" };
 };
 
-/** A refusal of one row (a value that doesn't fit, say), as the batch lists it; else rethrown. */
 const failureOf = (scope: RecordScope, index: number, cause: unknown): ImportFailure => {
   const refusal = toClientError(cause, scope.attributeOf);
   if (!(refusal instanceof ORPCError) || refusal.code !== "BAD_REQUEST") {
@@ -119,16 +105,11 @@ const failureOf = (scope: RecordScope, index: number, cause: unknown): ImportFai
 const valueOf = (writes: readonly ValueWrite[], target: AttributeRow): JsonValue =>
   writes.find((write) => write.target.id === target.id)?.value ?? null;
 
-/** The attributes a new record must be given a value: no NULL, no default. */
 const requiredOf = (scope: RecordScope) =>
   scope.attributes.filter(
     (row) => hasLiveColumn(row) && !row.isNullable && !row.hasDefault && !row.isReadOnly,
   );
 
-/**
- * Each row's match: what it is matched by (as text, for spotting rows that repeat one), and the
- * stored rows it matches (none, one, or two for several). Null for a row giving no value to match.
- */
 const lookUp = async (
   scope: RecordScope,
   match: Match,
@@ -177,13 +158,9 @@ const lookUp = async (
   return matched;
 };
 
-/** What `match` is, for messages: "Email", "the key". */
 const matchName = (match: Match) => (match.kind === "value" ? match.attribute.label : "the key");
 
-/**
- * Settles a row that matched one record as `onConflict` says: skipped, an update of the record
- * (without the key, which the match found it by), or "conflict" for the caller to fail.
- */
+/** An update drops the key, which the match found the record by. */
 const settleMatch = (
   plan: Plan,
   onConflict: ImportRecordsInput["onConflict"],
@@ -216,7 +193,6 @@ const settleMatch = (
   }
 };
 
-/** The batch's plan: each row inserted, updated, skipped or failed, in order. */
 const planOf = async (
   scope: RecordScope,
   input: ImportRecordsInput,
@@ -284,10 +260,6 @@ const planOf = async (
   return plan;
 };
 
-/**
- * A batch with failing rows, refused whole: the first row's failure (where it is in `data`,
- * `importRefusedData`), and how many more.
- */
 const refusedBatch = (failures: readonly [ImportFailure, ...ImportFailure[]]) => {
   const [first] = failures;
   const more = failures.length - 1;
@@ -301,10 +273,6 @@ const refusedBatch = (failures: readonly [ImportFailure, ...ImportFailure[]]) =>
   });
 };
 
-/**
- * Imports one batch (see the module comment). A dry run answers what the batch would do and
- * writes nothing; otherwise a batch with any failing row is BAD_REQUEST, naming the first.
- */
 export const importRecords = (
   workspace: WorkspaceContext,
   input: ImportRecordsInput,

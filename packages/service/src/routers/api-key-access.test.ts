@@ -21,10 +21,6 @@ import {
   insertTestKey,
 } from "../testing/workspace-fixture";
 
-/**
- * Principals through the real router and context: workspace API keys (hash lookup, scope,
- * revocation, expiry, attribution) and sessions (membership, session-only procedures).
- */
 const bearer = (token: string) => new Headers({ authorization: `Bearer ${token}` });
 
 const clientFor = async (options: Parameters<typeof createORPCContext>[0]) =>

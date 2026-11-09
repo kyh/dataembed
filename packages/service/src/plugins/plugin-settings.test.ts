@@ -6,10 +6,7 @@ import { z } from "zod";
 
 import { applySettingsUpdate, effectiveSettings, settingsJsonSchema } from "./plugin-settings";
 
-/**
- * What a plugin reads as `ctx.settings`: every key of its schema, a stored value only while it
- * fits, key by key. Plugins rely on this and don't re-check their settings.
- */
+// Plugins rely on this and don't re-check their settings.
 const manifest = definePluginManifest({
   category: "data",
   description: "Declares a few settings.",

@@ -1,16 +1,10 @@
-/**
- * Text our database can't store. Postgres refuses a NUL character in text and jsonb, and jsonb
- * refuses a lone UTF-16 surrogate (`JSON.stringify` writes it as an escape like `"\ud800"`,
- * which jsonb rejects). Values a caller writes are refused when they hold either (see
- * `parseFieldValue`); what a write's activity logs beside them (values read back from the source,
- * provenance quoting model or web text) is cleaned instead.
- */
+// Postgres refuses a NUL in text and jsonb, and jsonb a lone UTF-16 surrogate. Written values are
+// refused when they hold either; what an activity entry logs beside them is cleaned instead.
 import type { JsonValue, Provenance } from "@repo/contract/crm/value-schema";
 import { isJsonObject, isText } from "@repo/contract/crm/value-schema";
 
 const NUL = "\u0000";
 
-/** Why a piece of text can't be stored: a NUL character, or text that isn't well-formed UTF-16. */
 type UnstorableText = "nul" | "malformed";
 
 const textProblem = (text: string): UnstorableText | null => {
@@ -20,7 +14,6 @@ const textProblem = (text: string): UnstorableText | null => {
   return text.isWellFormed() ? null : "malformed";
 };
 
-/** The first problem with any string in a value, json object keys included; null when none. */
 export const findUnstorableText = (value: JsonValue): UnstorableText | null => {
   if (isText(value)) {
     return textProblem(value);
@@ -45,13 +38,9 @@ export const findUnstorableText = (value: JsonValue): UnstorableText | null => {
   return null;
 };
 
-/** Text made storable: NUL characters dropped, lone surrogates replaced by U+FFFD. */
 export const toStorableText = (text: string) => text.replaceAll(NUL, "").toWellFormed();
 
-/**
- * A JSON value made storable: every string in it, object keys included, through `toStorableText`.
- * For values read from a source, which nothing validated (a `json` column can hold `\u0000`).
- */
+/** For values read from a source, which nothing validated (a `json` column can hold `\u0000`). */
 export const toStorableJson = (value: JsonValue): JsonValue => {
   if (isText(value)) {
     return toStorableText(value);
@@ -70,7 +59,6 @@ export const toStorableJson = (value: JsonValue): JsonValue => {
 const optionalText = (text: string | undefined) =>
   text === undefined ? undefined : toStorableText(text);
 
-/** A provenance with every string in it made storable. */
 export const toStorableProvenance = (provenance: Provenance): Provenance => ({
   ...provenance,
   actor: provenance.actor && {

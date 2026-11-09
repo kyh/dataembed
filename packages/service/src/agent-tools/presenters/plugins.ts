@@ -1,7 +1,3 @@
-/**
- * The plugins tools' presenters: an action's outcome, its data cut to a list's length, or the job
- * it started (`./jobs`).
- */
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { runActionInput } from "@repo/contract/plugin/plugin-schema";
 import { call } from "@orpc/server";

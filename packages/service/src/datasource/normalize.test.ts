@@ -6,11 +6,9 @@ import type { PgColumn } from "./binding";
 import { pgColumnOf } from "./binding";
 import { numberFromText, timestampFromText, valueFromText, valueToParam } from "./normalize";
 
-/** A column `c` of `kind`, of the source type `sourceType` (which names its cast). */
 const column = (kind: ColumnKind, sourceType: string, isArray = false): PgColumn =>
   pgColumnOf({ column: "c", isArray, kind, sourceType });
 
-/** A validation error naming the column `c`. */
 const VALIDATION_ERROR = { code: "validation", column: "c", name: "DataSourceError" };
 
 describe("reading values", () => {

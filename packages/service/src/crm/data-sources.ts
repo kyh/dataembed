@@ -1,12 +1,6 @@
-/**
- * Data sources: the Postgres databases a workspace connects, and its sample. Connecting tests
- * first, stores the settings (`connection`) apart from the credentials, which are sealed
- * (AES-256-GCM, bound to the row) and never leave the server — every response goes through
- * `toDataSource`, which reports only `secretsSet` — then reads its tables, each one an object.
- * A new connection always comes with its credentials (`updateConnection`): stored ones are never
- * sent to a host other than the one they were entered for. Changing the connection bumps
- * `secret_version`, retiring the old pool. Sources are named by id or name.
- */
+// Credentials are sealed apart from the settings and never leave the server (`toDataSource` reports
+// only `secretsSet`). A new connection always comes with its credentials: stored ones are never sent
+// to a host other than the one they were entered for.
 import { randomUUID } from "node:crypto";
 
 import type {
@@ -45,7 +39,6 @@ import { syncRecorded } from "./table-sync";
 /** One sample per workspace: the partial unique index on `data_source.sample_reset_at`. */
 const SAMPLE_INDEX = "data_source_org_sample_idx";
 
-/** Per data source of the workspace (or only the source `only`): how many objects it has. */
 const countsOf = async (organizationId: string, only?: string) => {
   const objects = await db
     .select({ dataSourceId: crmObject.dataSourceId, total: count() })
@@ -61,10 +54,6 @@ const countsOf = async (organizationId: string, only?: string) => {
   return (dataSourceId: string) => ({ objects: objectCounts.get(dataSourceId) ?? 0 });
 };
 
-/**
- * Whether the caller may see where data sources connect: whoever may replace a connection, a call
- * with the admin scope (only owners and admins reach it).
- */
 const seesConnection = (workspace: WorkspaceContext) => ({
   connection: hasScope(workspace, "admin"),
 });
@@ -74,7 +63,6 @@ const dto = async (row: DataSourceRow, workspace: WorkspaceContext): Promise<Dat
   return toDataSource(row, counts(row.id), seesConnection(workspace));
 };
 
-/** The workspace's data sources; connection fields as `seesConnection` allows. */
 export const listDataSources = async (workspace: WorkspaceContext) => {
   const [rows, counts] = await Promise.all([
     db.query.dataSource.findMany({
@@ -89,16 +77,11 @@ export const listDataSources = async (workspace: WorkspaceContext) => {
   };
 };
 
-/** One data source (by id or name); connection fields as `seesConnection` allows. */
 export const getDataSource = async (workspace: WorkspaceContext, ref: string) => {
   const row = await requireDataSourceRef(db, workspace.organizationId, ref);
   return { dataSource: await dto(row, workspace) };
 };
 
-/**
- * A source people connected (by id or name); BAD_REQUEST for the sample, which dataembed
- * manages.
- */
 const requireConnected = async (workspace: WorkspaceContext, ref: string) => {
   const row = await requireDataSourceRef(db, workspace.organizationId, ref);
   if (row.sampleResetAt !== null) {
@@ -115,11 +98,7 @@ const assertConnects = (result: TestConnectionResult) => {
   }
 };
 
-/**
- * CONFLICT when another source of the workspace has the name (as names compare, `names.ts`):
- * checked before the connection is tested, and enforced against a concurrent writer by the
- * unique index on `name_key` (`storingName`).
- */
+/** Checked before the connection is tested; a concurrent writer meets the unique `name_key` index. */
 const assertNameFree = async (organizationId: string, name: string, exceptId?: string) => {
   const existing = await db.query.dataSource.findFirst({
     columns: { id: true },
@@ -130,7 +109,6 @@ const assertNameFree = async (organizationId: string, name: string, exceptId?: s
   }
 };
 
-/** Runs a write that stores `name`, turning a concurrent writer's taking it into CONFLICT. */
 const storingName = async <T>(name: string, write: () => Promise<T>) => {
   try {
     return await write();
@@ -139,7 +117,6 @@ const storingName = async <T>(name: string, write: () => Promise<T>) => {
   }
 };
 
-/** What `insertSource` stores: a tested connection, and for the sample when it was built. */
 interface NewSource {
   accessMode: AccessMode;
   connection: ConnectionInput;
@@ -173,11 +150,7 @@ const insertSource = async (organizationId: string, source: NewSource) => {
   return row;
 };
 
-/**
- * Reads a source's tables, each one an object (`syncRecorded`), and answers its row after. A sync
- * that fails leaves the source connected, with what went wrong as its last error, so the person
- * can sync it again.
- */
+/** A failed sync leaves the source connected, with its last error, so the person can sync again. */
 const browse = async (row: DataSourceRow): Promise<DataSourceRow> => {
   try {
     await syncRecorded(row);
@@ -189,7 +162,6 @@ const browse = async (row: DataSourceRow): Promise<DataSourceRow> => {
   return (await db.query.dataSource.findFirst({ where: { id: row.id } })) ?? row;
 };
 
-/** Connects a database: test, store its settings with its credentials sealed, read its tables. */
 export const createDataSource = async (
   workspace: WorkspaceContext,
   input: CreateDataSourceInput,
@@ -205,12 +177,7 @@ const sampleRowOf = (organizationId: string) =>
     where: { organizationId, sampleResetAt: { isNotNull: true } },
   });
 
-/**
- * Gives the workspace the sample database: builds it on the sample server (a schema and a role of
- * its own, from the first registered sample's SQL) and connects it as a source with schema
- * access, its tables browsed and presented as the sample says. A workspace has one: asking again,
- * or racing another call, returns the one it has. PRECONDITION_FAILED without a sample server.
- */
+/** One per workspace: asking again, or racing another call, returns the one it has. */
 export const createSample = async (workspace: WorkspaceContext, options: RegistryOptions = {}) => {
   const { organizationId } = workspace;
   const existing = await sampleRowOf(organizationId);
@@ -253,10 +220,6 @@ export const createSample = async (workspace: WorkspaceContext, options: Registr
   return { dataSource: await dto(browsed, workspace) };
 };
 
-/**
- * The name, schemas and access mode an update leaves a source with: each one `input` gives, else
- * the stored one. A new name another source has is CONFLICT (`assertNameFree`).
- */
 const settingsAfter = async (
   row: DataSourceRow,
   input: UpdateDataSourceInput & Pick<UpdateConnectionInput, "accessMode">,
@@ -273,11 +236,8 @@ const settingsAfter = async (
   };
 };
 
-/**
- * Saves `changes` on a connected source, a concurrent writer taking its name being CONFLICT. So is
- * a connection saved since `row` was read: writing the version it wrote would keep alive the pool
- * opened under that version, on the settings this save replaces.
- */
+// A connection saved since `row` was read is CONFLICT too: writing its version would keep alive the
+// pool opened under it, on the settings this save replaces.
 const saveSource = async (
   workspace: WorkspaceContext,
   row: DataSourceRow,
@@ -302,14 +262,9 @@ const saveSource = async (
   return updated;
 };
 
-/** A saved source, its tables read again when the save changed which schemas it browses. */
 const resyncedAfter = async (before: DataSourceRow, after: DataSourceRow) =>
   before.schemas.join("\u0000") === after.schemas.join("\u0000") ? after : await browse(after);
 
-/**
- * Renames a connected source or changes its schemas (each call opens the source from the row).
- * The connection and its access mode change with `updateConnection`.
- */
 export const updateDataSource = async (
   workspace: WorkspaceContext,
   input: UpdateDataSourceInput,
@@ -319,13 +274,8 @@ export const updateDataSource = async (
   return { dataSource: await dto(await resyncedAfter(row, updated), workspace) };
 };
 
-/**
- * Points a connected source at a new connection (its settings, its credentials) or access mode,
- * with any of `updateDataSource`'s settings in the same save: all of it or nothing. The
- * credentials always come with it — stored ones are never sent to another host — and the new
- * connection is tested, with the access it will have, before anything is saved; then the
- * credentials are sealed, the secret version bumped and the old pool evicted.
- */
+// All or nothing. The new connection is tested, with the access it will have, before anything is
+// saved; credentials always come with it, as stored ones never go to another host.
 export const updateConnection = async (
   workspace: WorkspaceContext,
   input: UpdateConnectionInput,
@@ -354,11 +304,7 @@ export const updateConnection = async (
   return { dataSource: await dto(await resyncedAfter(row, updated), workspace) };
 };
 
-/**
- * Lets go of a deleted source: its pool, and for the sample its schema and role, dropped after
- * the response unless a sample was built since (a drop that fails leaves them for the next build,
- * which replaces them).
- */
+/** A failed drop leaves the sample's schema and role for the next build, which replaces them. */
 export const releaseSource = (row: DataSourceRow) => {
   evictSource(row);
   const builtBy = row.sampleResetAt;
@@ -370,10 +316,7 @@ export const releaseSource = (row: DataSourceRow) => {
   }
 };
 
-/**
- * Disconnects a source: its objects, views and activity go; a database people connected is
- * untouched, and the sample is dropped.
- */
+/** A database people connected is untouched; the sample is dropped. */
 export const deleteDataSource = async (workspace: WorkspaceContext, ref: string) => {
   const row = await requireDataSourceRef(db, workspace.organizationId, ref);
   await db
@@ -394,7 +337,6 @@ const recordCheck = async (row: DataSourceRow, result: TestConnectionResult) => 
     .where(eq(dataSource.id, row.id));
 };
 
-/** Tests a stored source's connection; credentials that no longer open are a failed test. */
 const testStored = async (row: DataSourceRow): Promise<TestConnectionResult> => {
   if (!canOpenSecrets(row)) {
     return {
@@ -406,7 +348,6 @@ const testStored = async (row: DataSourceRow): Promise<TestConnectionResult> => 
   return await openSource(row).reader.test(row.schemas);
 };
 
-/** Tests a stored source's connection (by id or name), recording the outcome on it. */
 export const testDataSource = async (
   workspace: WorkspaceContext,
   ref: string,
@@ -417,7 +358,6 @@ export const testDataSource = async (
   return result;
 };
 
-/** Reads a source's tables again (by id or name), recording how it went: see `syncRecorded`. */
 export const syncDataSourceRef = async (
   workspace: WorkspaceContext,
   ref: string,

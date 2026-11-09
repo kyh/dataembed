@@ -1,11 +1,6 @@
-/**
- * Schema changes (`schema.preview`, `schema.change`): columns added to an object's table, or a new
- * table in a data source, compiled by `datasource/ddl.ts`. Applying runs the change in
- * the source, then syncs the source (`syncRecorded`), so each column becomes a field and a new
- * table an object with its default view; those then take the types, settings and names asked
- * for. Only a source whose access is `schema_write` takes changes. Each is logged as
- * `schema_changed`, which nothing undoes.
- */
+// Applying runs the change in the source, then syncs it, so each column becomes a field and a new
+// table an object; those then take the types, settings and names asked for. Logged as
+// `schema_changed`, which nothing undoes.
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
 import type {
   NewColumn,
@@ -46,7 +41,6 @@ import { singularize } from "./slugs";
 import { openSource } from "./sources";
 import { syncRecorded } from "./table-sync";
 
-/** A column to add, checked: its field type, settings and name, and the column to make. */
 interface PlannedColumn {
   config: AttributeConfig;
   ddl: DdlColumn;
@@ -56,12 +50,9 @@ interface PlannedColumn {
   name: string;
 }
 
-/** A change, checked and compiled: what it runs, and what to finish once the sync read it. */
 interface Plan {
   columns: PlannedColumn[];
-  /** The object's name asked for a new table. */
   label: string | null;
-  /** Why it can't be applied (the source's access), or null. */
   refusal: string | null;
   source: DataSourceRow;
   statements: SqlQuery[];
@@ -69,7 +60,6 @@ interface Plan {
   table: DdlTable;
 }
 
-/** A field type a person may add a column of; BAD_REQUEST otherwise. */
 const offeredFieldType = async (organizationId: string, type: string) => {
   const definition = registeredFieldType(type);
   if (!definition?.offered) {
@@ -83,10 +73,6 @@ const offeredFieldType = async (organizationId: string, type: string) => {
   return definition;
 };
 
-/**
- * The foreign key a reference column is: to the target object's single key column, in the same
- * data source, of a key type a reference may point at.
- */
 const referenceColumn = async (
   workspace: WorkspaceContext,
   source: DataSourceRow,
@@ -122,7 +108,6 @@ const referenceColumn = async (
   };
 };
 
-/** The column a field of `definition` is: a CHECK list for a select, a key for a reference. */
 const ddlColumnOf = async (
   workspace: WorkspaceContext,
   source: DataSourceRow,
@@ -169,10 +154,6 @@ const planColumn = async (
   };
 };
 
-/**
- * Every column checked, in order; BAD_REQUEST for a name twice (or one `taken` already) and
- * CONFLICT for a field name twice or `labels` has (keys, see `nameKey`).
- */
 const planColumns = async (
   workspace: WorkspaceContext,
   source: DataSourceRow,
@@ -198,13 +179,11 @@ const planColumns = async (
   return planned;
 };
 
-/** Why `source` takes no schema change, or null when it does. */
 const refusalOf = (source: DataSourceRow) =>
   source.accessMode === "schema_write"
     ? null
     : `${source.name} doesn't allow schema changes: an admin sets its access to "Rows & schema" in Settings → Data sources.`;
 
-/** A relation the sync made an object of that can take a column: a table. */
 const isTable = (object: ObjectRow) =>
   object.relationKind === "table" || object.relationKind === "partitioned_table";
 
@@ -308,17 +287,15 @@ export const previewSchemaChange = async (
 
 const DUPLICATES: ReadonlySet<string> = new Set(["42701", "42P07"]);
 
-/** Whether a failure is the database having the column or table already. */
 const isDuplicate = (causes: readonly Error[]) =>
   causes.some((cause) => cause instanceof postgres.PostgresError && DUPLICATES.has(cause.code));
 
-/** The CONFLICT of a column or table the database has already, though no field or object is it. */
 const alreadyThere = (plan: Plan) =>
   conflict(
     `${plan.table.schema}.${plan.table.table} has that already: sync ${plan.source.name} to see it.`,
   );
 
-/** Logs the change (best effort: it stands whether or not its entry is written). */
+/** Best effort: the change stands whether or not its entry is written. */
 const logSchemaChange = async (
   workspace: WorkspaceContext,
   plan: Plan,
@@ -341,10 +318,7 @@ const logSchemaChange = async (
   }
 };
 
-/**
- * Gives a synced column's field the type, settings and name asked for. A reference keeps what the
- * sync linked: its foreign key is the reference.
- */
+/** A reference keeps what the sync linked: its foreign key is the reference. */
 const finishColumn = async (
   workspace: WorkspaceContext,
   row: AttributeRow,
@@ -365,7 +339,6 @@ const finishColumn = async (
   return updated ?? row;
 };
 
-/** Names a new table's object (and its default view) as asked. */
 const nameObject = async (workspace: WorkspaceContext, object: ObjectRow, label: string) => {
   const [named] = await db
     .update(crmObject)
@@ -379,7 +352,6 @@ const nameObject = async (workspace: WorkspaceContext, object: ObjectRow, label:
   return named ?? object;
 };
 
-/** The object the sync made of (or keeps for) the plan's table. */
 const syncedObject = (workspace: WorkspaceContext, plan: Plan) =>
   db.query.crmObject.findFirst({
     where: {

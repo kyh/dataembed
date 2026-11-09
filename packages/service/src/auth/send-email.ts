@@ -9,20 +9,13 @@ interface SendEmailInput {
 export const TEST_SENDER_WARNING =
   "EMAIL_FROM is on resend.dev, which only delivers to the Resend account's own address: password resets and invitations won't reach anyone else. Set it to an address on a domain verified in Resend";
 
-/** Whether email goes out from Resend's shared test domain (`EMAIL_FROM`'s default). */
 export const sendsFromTestSender = ({
   EMAIL_FROM,
   RESEND_API_KEY,
 }: Pick<typeof env, "EMAIL_FROM" | "RESEND_API_KEY">) =>
   Boolean(RESEND_API_KEY) && EMAIL_FROM.includes("@resend.dev");
 
-/**
- * Minimal transactional email helper. Sends via Resend's HTTP API when
- * RESEND_API_KEY is set. Outside production, an unset key logs the message
- * server-side so local dev flows (e.g. password reset) stay usable without an
- * email provider. In production an unset key throws — the body can contain a
- * live reset token, so it must never be written to logs there.
- */
+// In production an unset key throws: the body can hold a live reset token, which must never be logged.
 export const sendEmail = async ({ to, subject, text }: SendEmailInput): Promise<void> => {
   const apiKey = env.RESEND_API_KEY;
 

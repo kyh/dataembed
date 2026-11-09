@@ -1,4 +1,3 @@
-/** The jobs tools' presenters: each job with what an agent does next about it. */
 import { toolNameOf } from "@repo/contract/agent-catalog";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { Job } from "@repo/contract/job/job-schema";
@@ -24,7 +23,6 @@ const NOTES: Record<Job["status"], string | null> = {
   running: WAIT_HINT,
 };
 
-/** A job for a model: its DTO, with a note on what it means or how to follow it. */
 export const presentJob = (job: Job): JsonObject => {
   const note =
     job.cancelRequested && job.status === "running" ? "It is stopping." : NOTES[job.status];

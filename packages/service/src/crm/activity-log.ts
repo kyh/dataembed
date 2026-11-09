@@ -1,11 +1,6 @@
-/**
- * Writing the workspace's activity (`activity`, `@repo/contract/activity`). A record write's
- * entries are logged after its source committed, best effort (`recordActivity`): the change stands
- * whether or not its entry was written, so an entry may be missing, never a change. A config
- * change (a view, a layer) lives in our own database, so its entry is written in the change's own
- * transaction (`insertActivity`): the two stand or fall together. Reading and undoing entries is
- * `./activity`'s.
- */
+// A record write's entries are logged after its source committed, best effort: an entry may be
+// missing, never a change. A config change is in our own database, so its entries share its
+// transaction.
 import { randomUUID } from "node:crypto";
 
 import type {
@@ -22,10 +17,8 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { DbExecutor } from "./db-executor";
 import { causeOf, objectLogName } from "./write-failures";
 
-/** How long logging a write's activity may take before the write returns without it. */
 const RECORD_ACTIVITY_DEADLINE_MS = 3000;
 
-/** One entry to log: what happened (`body`), about what, and the entry it undoes, if it does. */
 export interface NewActivity<TBody extends ActivityBody = ActivityBody> {
   body: TBody;
   objectId: string | null;
@@ -33,12 +26,10 @@ export interface NewActivity<TBody extends ActivityBody = ActivityBody> {
   revertsId?: string;
 }
 
-/** An entry about one record of an object the write opened. */
 export type NewRecordActivity = Omit<NewActivity<RecordActivityBody>, "objectId"> & {
   recordId: string;
 };
 
-/** An entry about records of an object the write opened: one of them, or an import's batch. */
 export type NewObjectActivity =
   | NewRecordActivity
   | Omit<NewActivity<ImportActivityBody>, "objectId">;
@@ -65,10 +56,7 @@ const rowOf = (
   };
 };
 
-/**
- * Inserts entries as `workspace` made them, inside `executor` (a config change's transaction);
- * their rows, in order. A second undo of one entry fails the unique `reverts_id`.
- */
+/** A second undo of one entry fails the unique `reverts_id`. */
 export const insertActivity = async (
   executor: DbExecutor,
   workspace: WorkspaceContext,
@@ -86,7 +74,6 @@ export const insertActivity = async (
   });
 };
 
-/** A config change's entries, logged inside its transaction (`insertActivity`); their ids. */
 export const logConfigActivity = async (
   executor: DbExecutor,
   workspace: WorkspaceContext,
@@ -96,11 +83,7 @@ export const logConfigActivity = async (
   return rows.map((row) => row.id);
 };
 
-/**
- * Logs a committed record write's entries (see the module comment): their ids, or none when the
- * insert failed or took longer than `RECORD_ACTIVITY_DEADLINE_MS`. Never rejects: the write
- * stands.
- */
+/** Never rejects: the write stands. */
 export const recordActivity = async (
   workspace: WorkspaceContext,
   object: { id: string; labelPlural: string },

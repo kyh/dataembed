@@ -1,8 +1,3 @@
-/**
- * Object metadata: list, read (with attributes and views), update and reorder. An object is a
- * table of a data source: syncing the source makes it, and disconnecting the source removes it.
- * Listing them syncs, after the response, the sources whose tables were read long ago.
- */
 import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import type {
   ListedObject,
@@ -38,10 +33,7 @@ import { openSource } from "./sources";
 import { STALE_SYNC_MS, syncInBackground } from "./table-sync";
 import { loadViewRows, toViews } from "./views";
 
-/**
- * Syncs, after the response, each source whose tables were last read over `STALE_SYNC_MS` ago (or
- * never): so tables made or dropped in the database show up without anyone syncing.
- */
+/** So tables made or dropped in the database show up without anyone syncing. */
 const syncStaleSources = (
   sources: readonly Pick<DataSourceRow, "id" | "introspectedAt" | "organizationId">[],
 ) => {
@@ -53,11 +45,6 @@ const syncStaleSources = (
   }
 };
 
-/**
- * Every object of the workspace, in its order (`reorderObjects`), with how many fields it shows;
- * hidden and missing ones too, flagged. Stale sources are synced after the response
- * (`syncStaleSources`).
- */
 export const listObjects = async (workspace: WorkspaceContext) => {
   const [rows, sources, fieldCounts] = await Promise.all([
     db
@@ -100,7 +87,6 @@ export const listObjects = async (workspace: WorkspaceContext) => {
   };
 };
 
-/** An object (by id or slug) with its attributes and its views as the caller sees them, in order. */
 export const getObject = async (
   workspace: WorkspaceContext,
   ref: string,
@@ -119,7 +105,6 @@ export const getObject = async (
   };
 };
 
-/** Validates a designated key: live columns of the object, by column name. */
 const keyAttributes = (attributes: readonly AttributeRow[], primaryKey: readonly string[]) => {
   if (new Set(primaryKey).size !== primaryKey.length) {
     throw badRequest("Each key column can appear once.");
@@ -134,7 +119,6 @@ const keyAttributes = (attributes: readonly AttributeRow[], primaryKey: readonly
   });
 };
 
-/** The source's key check, with a timeout reported as `timeoutMessage()`. */
 const scanKey = async (
   source: DataSourceRow,
   binding: ObjectBinding,
@@ -151,11 +135,6 @@ const scanKey = async (
   }
 };
 
-/**
- * Checks a designated key against the live table: every row needs a value in each key column,
- * and no two rows may share one. BAD_REQUEST names the problem; a scan that runs out of time
- * says so instead of a bare timeout.
- */
 const verifyKey = async (
   source: DataSourceRow,
   object: ObjectRow,
@@ -182,10 +161,6 @@ const verifyKey = async (
   }
 };
 
-/**
- * The key an update designates, after its checks: it must be unique and non-null in the live
- * table. Null when the update leaves the key as it is.
- */
 const designatedKey = async (
   workspace: WorkspaceContext,
   schema: { attributes: AttributeRow[]; dataSource: DataSourceRow; object: ObjectRow },
@@ -201,10 +176,7 @@ const designatedKey = async (
   return key;
 };
 
-/**
- * Clears the object's record activity: logged under the record ids of the key it had, it would
- * attach to other records under a new one.
- */
+/** Logged under the old key's record ids, it would attach to other records under a new one. */
 const clearRecordActivity = (tx: DbTransaction, object: ObjectRow) =>
   tx
     .delete(activity)
@@ -212,11 +184,7 @@ const clearRecordActivity = (tx: DbTransaction, object: ObjectRow) =>
       and(eq(activity.organizationId, object.organizationId), eq(activity.objectId, object.id)),
     );
 
-/**
- * Changes an object's labels, icon, description, record-name attribute, key (`designatedKey`) or
- * whether it's hidden. Hiding is for owners and admins: it changes what everyone's sidebar lists
- * (and only that: a hidden table is read and written as before).
- */
+/** Hiding only changes what everyone's sidebar lists: a hidden table is read and written as before. */
 export const updateObject = async (workspace: WorkspaceContext, input: UpdateObjectInput) => {
   if (input.isHidden !== undefined) {
     assertAdmin(workspace, "hide or show a table");
@@ -282,13 +250,8 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
   return { object: toCrmObject(updated, source) };
 };
 
-/**
- * Sets the workspace's object order (the sidebar, the home page and lists follow it): the `i`-th
- * object named gets position `i`. Every object must be named, each once, by id or slug. A list
- * that names an object twice is BAD_REQUEST (the list's own mistake); one that names an object the
- * workspace doesn't have, or not as many as it has (one came or went since the caller read them),
- * is BAD_REQUEST `listChanged`.
- */
+// A duplicate is the list's own mistake; an unknown or missing object means the list changed since
+// the caller read it (`listChanged`).
 export const reorderObjects = async (workspace: WorkspaceContext, input: ReorderObjectsInput) => {
   const rows = await db
     .select({ id: crmObject.id, labelPlural: crmObject.labelPlural, slug: crmObject.slug })

@@ -1,15 +1,6 @@
-/**
- * AES-256-GCM envelopes for credentials we must be able to read back (data-source passwords,
- * plugin secrets, BYO model keys). An envelope is `v1.<kid>.<iv>.<tag>.<ciphertext>`, each part
- * base64url. The caller binds it to where it is stored with additional authenticated data
- * (e.g. `${organizationId}:data_source:${id}`), so a ciphertext copied into another row or
- * workspace fails to open.
- *
- * One key: `DATA_ENCRYPTION_KEY` (32 bytes, base64) when set, else HKDF(BETTER_AUTH_SECRET).
- * `kid` names the key that sealed an envelope, so one sealed with any other key (the derived one,
- * after `DATA_ENCRYPTION_KEY` was set; an old one, after it changed) is refused as sealed with a
- * key that is no longer configured, and its secret has to be entered again.
- */
+// The caller binds an envelope to where it's stored (additional authenticated data), so a
+// ciphertext copied into another row or workspace fails to open. `kid` names the sealing key: one
+// sealed with a key no longer configured is refused, and its secret has to be entered again.
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
 import { env } from "../env";
@@ -23,21 +14,17 @@ const TAG_BYTES = 16;
 const BASE64URL = /^[A-Za-z0-9_-]*$/u;
 const BASE64 = /^[A-Za-z0-9+/_-]+={0,2}$/u;
 
-/** Thrown for a missing or malformed key, or an envelope that does not open. */
 export class SecretBoxError extends Error {
   override name = "SecretBoxError";
 }
 
 interface SecretBox {
-  /** Decrypts an envelope sealed with the same `aad`; throws `SecretBoxError` otherwise. */
   open: (envelope: string, aad: string) => string;
   seal: (plaintext: string, aad: string) => string;
 }
 
 interface SecretBoxKeys {
-  /** `BETTER_AUTH_SECRET`: the key is derived from it when `dataEncryptionKey` is unset. */
   authSecret: string | undefined;
-  /** `DATA_ENCRYPTION_KEY`: 32 bytes, base64. The key, when set. */
   dataEncryptionKey: string | undefined;
 }
 
@@ -55,7 +42,6 @@ const parseExplicitKey = (encoded: string) => {
   return key;
 };
 
-/** The one key (see the module comment), or null when neither source is set. */
 const keyOf = (keys: SecretBoxKeys) => {
   if (keys.dataEncryptionKey) {
     return parseExplicitKey(keys.dataEncryptionKey);
@@ -77,7 +63,6 @@ const requireAad = (aad: string) => {
   return Buffer.from(aad, "utf-8");
 };
 
-/** Builds a secret box over explicit key material (the deployment's, tests'). */
 export const createSecretBox = (keys: SecretBoxKeys): SecretBox => {
   const key = keyOf(keys);
   if (!key) {
@@ -154,8 +139,6 @@ const getDefaultBox = () => {
   return defaultBox;
 };
 
-/** Encrypts `plaintext` bound to `aad` with the deployment key. */
 export const sealSecret = (plaintext: string, aad: string) => getDefaultBox().seal(plaintext, aad);
 
-/** Decrypts an envelope produced by `sealSecret` with the same `aad`. */
 export const openSecret = (envelope: string, aad: string) => getDefaultBox().open(envelope, aad);

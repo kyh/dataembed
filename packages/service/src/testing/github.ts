@@ -1,8 +1,4 @@
-/**
- * Test-only: "Continue with GitHub" through better-auth's real routes, with GitHub's three
- * endpoints stood in for (`fetch` mocked for the test). The environment needs GitHub's client
- * credentials (`./github-env`). Not imported by application code.
- */
+// GitHub's three endpoints are stood in for (`fetch` mocked); import `./github-env` first.
 import { randomInt, randomUUID } from "node:crypto";
 import type { TestContext } from "node:test";
 
@@ -22,7 +18,6 @@ export const newGitHubPerson = (
   email = `${randomUUID()}@example.com`,
 ): GitHubPerson => ({ email, id: randomInt(1, 2 ** 31), name });
 
-/** Answers as GitHub does for `person`, with `token` as the access token it issues. */
 const standInForGitHub = (t: TestContext, person: GitHubPerson, token: string) =>
   t.mock.method(globalThis, "fetch", (url: string | URL) => {
     switch (String(url)) {
@@ -53,10 +48,6 @@ const standInForGitHub = (t: TestContext, person: GitHubPerson, token: string) =
 
 const signInStartedSchema = z.object({ url: z.string() });
 
-/**
- * The whole sign-in as `person`, GitHub issuing `token`: the redirect to GitHub, then GitHub's
- * redirect back, whose answer this is (a redirect, with the session's cookie when it succeeded).
- */
 export const signInWithGitHub = async (t: TestContext, person: GitHubPerson, token: string) => {
   standInForGitHub(t, person, token);
   const started = await authFetch("/sign-in/social", {

@@ -35,17 +35,12 @@ import {
 } from "./records";
 import { createRecord, recordTimeline } from "../testing/records";
 
-/**
- * The record service end to end on the Sales sample (real tables in a schema of the customer
- * database): validation, filters, sorting, keyset paging, references and the timeline.
- */
 const attributeId = (schema: ObjectWithSchema, slug: string) => {
   const found = schema.attributes.find((candidate) => candidate.slug === slug);
   assert.ok(found, `attribute ${slug}`);
   return found.id;
 };
 
-/** The refusal of plugin code whose starter lacks `scope` (labelled `label`). */
 const pluginLacks = (scope: string, label: string) =>
   hasCode(
     "FORBIDDEN",

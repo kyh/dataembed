@@ -24,13 +24,6 @@ import { fakeSession } from "../testing/session";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { getObject } from "./objects";
 
-/**
- * `records.import` through the router and as the `records_import` tool: a dry run counts what a
- * batch would do and lists the rows that fail, writing nothing; a matching row is skipped, updated
- * or fails the batch as asked; a row matching several records fails; a batch is written all or
- * none, even when the database refuses a row the plan let through; one activity entry logs its
- * counts, and each record it changed an edit that undo puts back.
- */
 const FIXTURE = (S: string) => `
   CREATE TABLE ${S}.people (
     id serial PRIMARY KEY,
@@ -69,7 +62,6 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
   const importRows = (rows: JsonObject[], options: JsonObject = {}) =>
     owner().records.import({ object: "people", rows, workspace: fixture.owner.slug, ...options });
 
-  /** The table as the database has it, by id. */
   const people = async () =>
     peopleSchema.parse(
       await fixture.customer.unsafe(

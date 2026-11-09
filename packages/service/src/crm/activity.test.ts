@@ -37,14 +37,12 @@ import { getWorkspaceSummary } from "./workspace";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** The feed, the record timeline and undo, on the Sales sample's companies. */
 describe("activity", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let memberId = "";
   let nameId = "";
   let domainId = "";
 
-  /** A member of the workspace, acting for themselves. */
   const member = () =>
     createWorkspaceContext({
       actor: { id: memberId, name: "Mia", type: "user" },
@@ -66,7 +64,6 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     return record.values[nameId];
   };
 
-  /** Renames a company, as `workspace`; the entry the edit logged. */
   const rename = async (
     workspace: ReturnType<typeof member>,
     recordId: string,
@@ -82,7 +79,6 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     return entryId;
   };
 
-  /** Changes a company's name in its database, as someone outside the app would. */
   const renameElsewhere = async (recordId: string, name: string) => {
     await customerAdmin().unsafe(
       `UPDATE "${salesSchemaOf(fixture.organizationId)}".companies SET name = $1 WHERE id = $2`,
@@ -90,7 +86,6 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     );
   };
 
-  /** One entry as the owner reads it. */
   const entryOf = async (recordId: string, id: string): Promise<ActivityEntry> => {
     const { entries } = await listActivity(fixture.workspace, {
       limit: 50,

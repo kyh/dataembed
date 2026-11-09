@@ -12,7 +12,6 @@ import {
 } from "../agent/sessions";
 import { os, requireWorkspace } from "../orpc";
 
-/** The workspace the call acts in. */
 const inWorkspace = os.agent.use(requireWorkspace);
 
 export const agentRouter = {

@@ -1,12 +1,5 @@
-/**
- * An object's attributes indexed for presenting records to agents: values keyed by slug, the
- * label attribute, reference targets by slug.
- *
- * Opening an index reads the object's metadata without checking a scope: a record's field names
- * are part of reading or writing it, which the router allows. Presenters read it alongside the
- * procedure's call, and only use it once the call answered (or refused a record's values), so
- * nothing of it reaches a caller the router refused.
- */
+// Opening an index checks no scope: a record's field names are part of reading or writing it, and
+// presenters use the index only once the router answered the call.
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { eq } from "@repo/db";
@@ -18,14 +11,11 @@ import { loadObjectSchema } from "../crm/metadata";
 
 export interface ObjectIndex {
   attributes: readonly Attribute[];
-  /** The attribute whose value names a record, if any. */
   labelAttribute: Attribute | null;
   object: CrmObject;
-  /** Each attribute's slug by id. */
   slugs: ReadonlyMap<string, string>;
 }
 
-/** The index of one object (by id or slug, in any case) of the workspace; NOT_FOUND otherwise. */
 export const openObjectIndex = async (
   organizationId: string,
   reference: string,
@@ -42,7 +32,6 @@ export const openObjectIndex = async (
   };
 };
 
-/** Every object's slug by id, for naming what references point at. */
 export const objectSlugs = async (organizationId: string): Promise<ReadonlyMap<string, string>> => {
   const rows = await db
     .select({ id: crmObject.id, slug: crmObject.slug })

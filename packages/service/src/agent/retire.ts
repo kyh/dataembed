@@ -1,13 +1,6 @@
-/**
- * Ending agent sessions for good. A session that must stop (a thread its person deleted, the
- * sessions of someone who left the workspace or whose account went) is retired: its row is
- * tombstoned first (`deleted_at`), so its token is refused and it leaves every list at once, then
- * its platform half (the session, with its history and sandbox, and its vault) is deleted after
- * the response, and then its row. A purge that fails keeps the tombstone, and the agent cron
- * retries it. A deleted workspace's sessions are retired the same way, but purged while its delete
- * waits, which is refused while any is left: their rows go with the workspace. A job that ended is
- * released instead: its platform half goes, its row stays with its outcome and progress.
- */
+// A retired session's row is tombstoned first, so its token is refused at once; its platform half
+// is deleted after the response, then its row. A failed purge keeps the tombstone for the agent
+// cron. An ended job is released instead: its platform half goes, its row stays.
 import { setTimeout as sleep } from "node:timers/promises";
 
 import type { SQL } from "@repo/db";
@@ -22,14 +15,9 @@ import { DeadlineError, withDeadline } from "../deadline";
 import type { AgentPlatform } from "./platform";
 import type { AgentRuntime } from "./runtime";
 
-/** How long a retired session that is still working gets to stop before its delete is retried. */
 const STOP_POLL_MS = 2000;
 const STOP_POLLS = 10;
 
-/**
- * Deletes the platform's session once it stops working: one still running is interrupted first.
- * Throws when it doesn't stop in time, for a retry; one already gone counts as deleted.
- */
 const deleteOnceStopped = async (platform: AgentPlatform, sessionId: string) => {
   let interrupted = false;
   for (let polls = 0; polls <= STOP_POLLS; polls += 1) {
@@ -51,7 +39,6 @@ const deleteOnceStopped = async (platform: AgentPlatform, sessionId: string) => 
   throw new Error(`Agent session ${sessionId} didn't stop, so it wasn't deleted`);
 };
 
-/** A session's platform half: what deleting it on the platform takes. */
 interface PlatformHalf {
   anthropicSessionId: string | null;
   vaultId: string | null;
@@ -66,10 +53,7 @@ const deletePlatformHalf = async (platform: AgentPlatform, half: PlatformHalf) =
   }
 };
 
-/**
- * Deletes a retired session's platform half and then its row; anything already gone counts as
- * deleted, so a failed purge is retried whole. A session that isn't retired is left alone.
- */
+/** Anything already gone counts as deleted, so a failed purge is retried whole. */
 export const purgeAgentSession = async (platform: AgentPlatform, agentSessionId: string) => {
   const row = await db.query.agentSession.findFirst({ where: { id: agentSessionId } });
   if (!row || row.deletedAt === null) {
@@ -79,11 +63,7 @@ export const purgeAgentSession = async (platform: AgentPlatform, agentSessionId:
   await db.delete(agentSession).where(eq(agentSession.id, agentSessionId));
 };
 
-/**
- * Deletes an ended job's platform half, so no transcript of the customer data it read outlives
- * it, keeping its row: what it did and spent stays listed. A job still running is left alone; one
- * retired since is purged whole.
- */
+/** No transcript of the customer data it read outlives it; the row keeps what it did and spent. */
 export const releaseJobSession = async (platform: AgentPlatform, agentSessionId: string) => {
   const row = await db.query.agentSession.findFirst({ where: { id: agentSessionId } });
   if (!row || row.kind === "thread") {
@@ -103,7 +83,6 @@ export const releaseJobSession = async (platform: AgentPlatform, agentSessionId:
     .where(eq(agentSession.id, agentSessionId));
 };
 
-/** Which live sessions to retire: a workspace's (one person's there), or a person's anywhere. */
 export type RetiredSessions = { organizationId: string; userId?: string } | { userId: string };
 
 const matching = (filter: RetiredSessions): SQL | undefined =>
@@ -113,11 +92,7 @@ const matching = (filter: RetiredSessions): SQL | undefined =>
     isNull(agentSession.deletedAt),
   );
 
-/**
- * Tombstones the live sessions `filter` names, in `executor` (a transaction ending a membership):
- * their tokens are refused from the moment it commits. Answers their ids, for `purgeRetired` once
- * it has.
- */
+/** In `executor`, so the tokens are refused from the moment the membership's end commits. */
 export const tombstoneSessions = async (executor: DbExecutor, filter: RetiredSessions) => {
   const rows = await executor
     .update(agentSession)
@@ -137,14 +112,12 @@ export const purgeRetired = (runtime: AgentRuntime | null, agentSessionIds: read
   }
 };
 
-/** Retires the sessions `filter` names (`tombstoneSessions`, then `purgeRetired`); their ids. */
 export const retireSessions = async (runtime: AgentRuntime | null, filter: RetiredSessions) => {
   const ids = await tombstoneSessions(db, filter);
   purgeRetired(runtime, ids);
   return ids;
 };
 
-/** Retires one session (see `retireSessions`); its row as tombstoned, or none when it was already. */
 export const retireSession = async (runtime: AgentRuntime | null, agentSessionId: string) => {
   const [retired] = await db
     .update(agentSession)
@@ -157,17 +130,11 @@ export const retireSession = async (runtime: AgentRuntime | null, agentSessionId
   return retired;
 };
 
-/** Retired sessions purged at once while a workspace delete waits on them. */
 const WORKSPACE_PURGE_CONCURRENCY = 8;
-/** How long a workspace delete waits on its sessions' purge before it is refused. */
 const WORKSPACE_PURGE_MS = 30_000;
 
-/**
- * Purges a workspace's retired sessions while its delete waits (at most `WORKSPACE_PURGE_MS`), a
- * few at a time: its rows would go with the workspace, leaving nothing to retry a purge from. A
- * purge that fails, or is still at work then, is logged and left to the agent cron. With AI off
- * here, none can run.
- */
+// Purged while the delete waits: the rows go with the workspace, leaving nothing to retry a purge
+// from. What fails, or is still at work then, is logged and left to the agent cron.
 export const purgeWorkspaceSessions = async (
   runtime: AgentRuntime | null,
   organizationId: string,
@@ -201,12 +168,8 @@ export const purgeWorkspaceSessions = async (
   }
 };
 
-/**
- * Refuses deleting a workspace while any of its sessions is left (a purge failed, or one started
- * since they were retired): the delete would take its row, and with it the only way to retry its
- * platform half's delete. With AI off here nothing can delete them, so they are logged and the
- * delete goes on.
- */
+// The delete would take the row, the only way to retry its platform half's delete. With AI off
+// nothing can delete them, so they are logged and the delete goes on.
 export const assertWorkspaceSessionsGone = async (
   executor: DbExecutor,
   runtime: AgentRuntime | null,

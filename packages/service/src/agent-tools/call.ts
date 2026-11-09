@@ -1,10 +1,5 @@
-/**
- * One agent tool call, the same for MCP and the copilot: validate the input with the tool's
- * schema, call the procedure through the app router as the caller's principal (so auth, scopes,
- * roles, validation and DTO projections are the router's own), and present the result for a
- * model (`presenters/`). Every failure is a tool error with a message for the model, never an
- * exception.
- */
+// One agent tool call, for MCP and the copilot alike: through the app router as the caller, so
+// auth, scopes and DTO projections are the router's own. Every failure is a tool error.
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { db } from "@repo/db/drizzle-client";
 
@@ -16,18 +11,12 @@ import type { PresentView } from "./presenters/presenter";
 import type { AgentTool, AgentToolInput } from "./registry";
 import { agentToolErrorMessage, invalidInputMessage } from "./tool-errors";
 
-/**
- * The principals agent tools act as, all over MCP: a workspace API key, a connected app, or one of
- * our agent's sessions for its person.
- */
 export type AgentPrincipal = Extract<RequestPrincipal, { kind: "agent" | "api_key" | "oauth" }>;
 
-/** A call's result as JSON for a model (its text, as MCP sends it, and its value), or why not. */
 type AgentCallOutcome =
   | { ok: true; text: string; value: JsonValue }
   | { message: string; ok: false };
 
-/** The principal's workspace. */
 const organizationOf = (principal: AgentPrincipal) => {
   switch (principal.kind) {
     case "api_key": {
@@ -45,10 +34,7 @@ const organizationOf = (principal: AgentPrincipal) => {
   }
 };
 
-/**
- * The workspace's row; an outage of our database is SERVICE_UNAVAILABLE, its cause logged, as the
- * router's backstop does (this runs before the call reaches the router).
- */
+// This runs before the router, so an outage is mapped here as the router's backstop maps it.
 const workspaceRowOf = async (organizationId: string) => {
   try {
     return await db.query.organization.findFirst({
@@ -64,10 +50,6 @@ const workspaceRowOf = async (organizationId: string) => {
   }
 };
 
-/**
- * Who a result is for: the principal's workspace, with its slug, which every record link names
- * (`/<slug>/objects/…`). NOT_FOUND once the workspace is gone.
- */
 const viewOf = async (principal: AgentPrincipal, origin: string): Promise<PresentView> => {
   const organizationId = organizationOf(principal);
   const workspace = await workspaceRowOf(organizationId);
@@ -77,7 +59,6 @@ const viewOf = async (principal: AgentPrincipal, origin: string): Promise<Presen
   return { organizationId, origin, workspace: workspace.slug };
 };
 
-/** The optional inputs that make a read smaller, and how a refusal names them. */
 const NARROWING_INPUTS = new Map([
   ["attributeIds", "fewer attributes (attributeIds)"],
   ["filter", "a filter"],
@@ -87,7 +68,6 @@ const NARROWING_INPUTS = new Map([
   ["tables", "fewer tables (tables)"],
 ]);
 
-/** A read refused for its size, naming the inputs of this tool that would make it smaller. */
 const tooLarge = (tool: AgentTool, length: number) => {
   const required = new Set(tool.inputJsonSchema.required);
   const ways = Object.keys(tool.input.shape).flatMap((field) => {
@@ -101,11 +81,6 @@ const tooLarge = (tool: AgentTool, length: number) => {
   return `The result of ${tool.name} is too large to return (${length.toLocaleString("en-US")} characters). ${ask} Nothing was cut or skipped.`;
 };
 
-/**
- * Calls `tool` with `args` (the agent's arguments, which its schema validates) as `principal`.
- * Links in the result point at `origin`, the origin the principal came in on (the app's for the
- * copilot).
- */
 export const callAgentTool = async (
   principal: AgentPrincipal,
   tool: AgentTool,

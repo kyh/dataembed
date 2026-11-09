@@ -1,15 +1,6 @@
-/**
- * Jobs: agent sessions that work unattended, started by a plugin action (`ctx.agent.startJob`) for
- * the person whose call ran it, with that call's scope. A job is provisioned as a thread is
- * (`runtime.ts`), with a budget by its kind (`budgets.ts`), then given its context (it is a job,
- * for whom, the workspace's notes) and its task. A job session can't start another.
- *
- * Its row is kept in step by the webhook and the agent cron (`session-state.ts`); on a deployment
- * without webhooks (a preview), reading a job syncs it. Its progress is the activity entries its
- * session logged, of the total it set out to work through. Cancelling it refuses its token at once
- * (`session-principal.ts`), interrupts it and tells it to stop its workflow runs; it ends at its
- * next rest.
- */
+// A job is an unattended agent session a plugin action starts, with that call's scope. Without
+// webhooks (a preview) reading a job syncs it. Cancelling refuses its token at once, then
+// interrupts it; it ends at its next rest.
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { roleReaches } from "@repo/contract/access";
@@ -38,25 +29,19 @@ import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { provisionSession, requireRuntime } from "./runtime";
 import { finishJob, syncAgentSession } from "./session-state";
 
-/** The activity entries that are a job's progress: a record it created or changed. */
 const PROGRESS_KINDS: ActivityKind[] = ["record_created", "record_updated"];
 
-/** A job's title, on one line, at most this long. */
 const MAX_TITLE_CHARS = 120;
 const MAX_JOBS_LISTED = 50;
-/** How often `getJob` reads a job again while it waits for it to end. */
 const WAIT_POLL_MS = 1000;
 /** A list syncs a running job's row once it is this old, without webhooks; a wait, every poll. */
 const LIST_SYNC_AFTER_MS = 10_000;
-/** At most this many jobs are synced per list. */
 const MAX_SYNCS_PER_LIST = 5;
 
-/** What a job is told once someone stops it. */
 const CANCEL_MESSAGE =
   "This job was cancelled. Stop now: stop every workflow run you started, change nothing more, and end your turn with what you did and what you left undone.";
 
 export interface JobReadOptions {
-  /** Sync a running job from the platform as it is read: a deployment without webhooks does. */
   sync?: boolean;
 }
 
@@ -66,7 +51,6 @@ const syncsOnRead = () => env.ANTHROPIC_WEBHOOK_SIGNING_KEY === undefined;
 const isRunning = (row: Pick<AgentSessionRow, "status">) =>
   row.status !== "ended" && row.status !== "failed";
 
-/** A job's status as people see it (`JobStatus`), from its row's state and why it stopped. */
 const statusOf = (row: Pick<AgentSessionRow, "status" | "stopReason">): JobStatus => {
   if (isRunning(row)) {
     return "running";
@@ -87,7 +71,6 @@ const statusOf = (row: Pick<AgentSessionRow, "status" | "stopReason">): JobStatu
   }
 };
 
-/** Whoever started a job, or an owner or admin, stops it while it runs. */
 const mayCancel = (workspace: WorkspaceContext, row: AgentSessionRow) =>
   (workspace.userId !== null && workspace.userId === row.userId) ||
   (workspace.role !== null && roleReaches(workspace.role, "admin"));
@@ -115,10 +98,6 @@ const toJob = (workspace: WorkspaceContext, row: AgentSessionRow, facts: JobFact
   title: row.title,
 });
 
-/**
- * Each job's progress (the records its session created or changed, by its activity entries: a
- * comment is no progress) and who started it, read together.
- */
 const factsOf = async (rows: readonly AgentSessionRow[]) => {
   const ids = rows.map((row) => row.id);
   const people = [...new Set(rows.flatMap((row) => (row.userId === null ? [] : [row.userId])))];
@@ -168,7 +147,6 @@ const loadJob = async (workspace: WorkspaceContext, jobId: string) => {
   return row;
 };
 
-/** The row as the platform has it now, when reads sync and it is running and `staleAfterMs` old. */
 const synced = async (
   runtime: AgentRuntime | null,
   row: AgentSessionRow,
@@ -190,7 +168,6 @@ const synced = async (
   }
 };
 
-/** The workspace's jobs (on one object), newest first. */
 export const listJobs = async (
   runtime: AgentRuntime | null,
   workspace: WorkspaceContext,
@@ -225,7 +202,6 @@ export const listJobs = async (
   return presented(workspace, current);
 };
 
-/** One job, once it ends or `waitSeconds` pass, whichever is first. */
 export const getJob = async (
   runtime: AgentRuntime | null,
   workspace: WorkspaceContext,
@@ -247,10 +223,6 @@ export const getJob = async (
   return job;
 };
 
-/**
- * Stops a job (see the module comment): one at rest ends at once; one at work is interrupted and
- * told to stop, and ends at its next rest. A job that ended already stays as it ended.
- */
 export const cancelJob = async (
   runtime: AgentRuntime | null,
   workspace: WorkspaceContext,
@@ -297,7 +269,6 @@ export const cancelJob = async (
   return job ?? toJob(workspace, cancelled, { done: 0, startedBy: null });
 };
 
-/** A failure to start, in words for whoever ran the action; a bug of ours stays as it was. */
 const startFailure = (cause: unknown) => {
   if (!(cause instanceof AgentPlatformError)) {
     return cause;
@@ -315,16 +286,12 @@ const startFailure = (cause: unknown) => {
   );
 };
 
-/**
- * The workspace's notes for agents. Imported when a job starts: the notes are what plugins
- * contribute, read through plugin contexts, and a plugin context is what starts a job.
- */
+// Imported on use: the notes are read through plugin contexts, and a plugin context starts a job.
 const notesFor = async (workspace: WorkspaceContext) => {
   const { workspaceNotes } = await import("../agent-tools/workspace-notes");
   return workspaceNotes(workspace);
 };
 
-/** What a job is told before its task: that it is one, for whom and where, and the date. */
 const jobContext = async (
   workspace: WorkspaceContext,
   { role, title, userId }: { role: MemberRole; title: string; userId: string },
@@ -347,10 +314,6 @@ const jobContext = async (
     .join("\n\n");
 };
 
-/**
- * Starts a job for the person `initiator` acts for, with its scope (see the module comment). A
- * failure retires whatever was made, and the caller gets why.
- */
 export const startJob = async (
   runtime: AgentRuntime | null,
   initiator: WorkspaceContext,

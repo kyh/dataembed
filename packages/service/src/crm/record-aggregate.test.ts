@@ -20,12 +20,6 @@ import { fakeSession } from "../testing/session";
 import { closeTestPools, createTestWorkspace, insertTestKey } from "../testing/workspace-fixture";
 import { getObject } from "./objects";
 
-/**
- * `records.aggregate` through the router and as the `records_aggregate` tool: the source groups
- * and measures what the filter, search or view match (ground truth: hand-written SQL), reference
- * groupings come with their records' labels, and what can't be grouped or measured is refused.
- * The compiler's own cases are `datasource/aggregate.test.ts`'s.
- */
 const FIXTURE = (S: string) => `
   CREATE TYPE ${S}.stage AS ENUM ('lead', 'won', 'lost');
   CREATE TABLE ${S}.companies (id int PRIMARY KEY, name text NOT NULL);
@@ -65,7 +59,6 @@ describe("records.aggregate", { skip: dbSuiteSkip }, () => {
       session: fakeSession({ userId: fixture.owner.userId }),
     });
 
-  /** An aggregate refused as BAD_REQUEST, with a message saying why. */
   const refused = async (input: JsonObject, message: RegExp) => {
     await assert.rejects(
       owner().records.aggregate({ object: "deals", workspace: fixture.owner.slug, ...input }),
@@ -74,7 +67,6 @@ describe("records.aggregate", { skip: dbSuiteSkip }, () => {
     );
   };
 
-  /** Hand-written SQL's rows, every value as text. */
   const truth = async (sql: string) => {
     const rows = await fixture.customer.unsafe(sql);
     return rows.map((row) => z.record(z.string(), z.string().nullable()).parse({ ...row }));

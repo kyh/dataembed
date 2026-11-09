@@ -11,10 +11,7 @@ import {
   workspaceNameProblem,
 } from "@repo/contract/workspace/display-name";
 
-/**
- * Names are one line without invisible tricks, but whatever a script or an emoji needs to be
- * spelled stays: joiners, variation selectors and tag characters.
- */
+// Joiners, variation selectors and tag characters stay: a script or an emoji needs them.
 describe("collapseDisplayText", () => {
   test("keeps the joiners scripts and emoji sequences are spelled with", () => {
     for (const name of [

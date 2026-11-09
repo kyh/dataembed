@@ -1,14 +1,5 @@
-/**
- * Value conversion at the database boundary.
- *
- * Reads: the compiler selects every column as text (`col::text`, arrays as
- * `array_to_json(col::text[])::text`) under fixed session settings (TimeZone UTC, ISO DateStyle,
- * full float precision), so normalization is a pure function of that text and the column kind —
- * independent of driver type parsers and of the server's locale settings.
- *
- * Writes: inbound JSON values are validated per column kind and turned into the text form the
- * statement casts back (`$n::text::<cast>`); arrays become array literals.
- */
+// Reads select every column as text under fixed session settings, so normalization is a pure
+// function of that text and the column kind, independent of driver parsers and server locale.
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { isCalendarDate, isText, jsonValueSchema } from "@repo/contract/crm/value-schema";
 import {
@@ -34,10 +25,7 @@ const isBoolean = (value: JsonValue): value is boolean => typeof value === "bool
 
 export const isUuidText = (text: string) => UUID_TEXT.test(text);
 
-/**
- * Numeric text → number when it converts without losing precision (safe integers; decimals with
- * ≤ 15 significant digits; any finite float), else the text itself. `NaN`/`Infinity` stay text.
- */
+/** Only when it converts without losing precision; `NaN` and `Infinity` stay text. */
 export const numberFromText = (text: string, cast: string): JsonValue => {
   const value = Number(text);
   if (!Number.isFinite(value) || !isNumericText(text)) {
@@ -52,11 +40,7 @@ export const numberFromText = (text: string, cast: string): JsonValue => {
   return significantDigits(text) <= MAX_EXACT_DIGITS ? value : text;
 };
 
-/**
- * Postgres timestamp text (ISO DateStyle) → ISO 8601. `timestamptz` arrives in UTC (`+00`) and
- * becomes `…Z`; `timestamp` without zone is treated as UTC wall time and also gets `Z`.
- * `infinity` and BC values are returned unchanged.
- */
+/** `timestamp` without zone is taken as UTC wall time; `infinity` and BC values pass unchanged. */
 export const timestampFromText = (text: string) => {
   const parts = PG_TIMESTAMP_TEXT.exec(text)?.groups;
   if (!parts) {
@@ -106,10 +90,6 @@ const elementsFromJson = (column: PgColumn, value: JsonValue): JsonValue => {
   return isText(value) ? scalarFromText(column, value) : value;
 };
 
-/**
- * Normalizes one selected value. `text` is the column's text form (arrays: JSON text of an array
- * of element texts) or null.
- */
 export const valueFromText = (column: PgColumn, text: string | null): JsonValue => {
   if (text === null) {
     return null;
@@ -209,10 +189,6 @@ const scalarToText = (column: PgColumn, value: JsonValue): string => {
   }
 };
 
-/**
- * Converts an inbound value into the text parameter for `$n::text::<cast>` (or `<cast>[]`).
- * Throws a validation error naming the column when the value does not fit.
- */
 export const valueToParam = (column: PgColumn, value: JsonValue): SqlParam => {
   if (value === null) {
     return null;

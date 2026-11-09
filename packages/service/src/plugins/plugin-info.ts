@@ -1,9 +1,4 @@
-/**
- * Bundled plugin → `BundledPluginInfo` DTO: manifest metadata, the workspace's state (on or off,
- * and for one that is on, ready or what it needs), the settings form (its JSON Schema and the
- * current values), secrets as set/unset flags only, its actions, and everything it contributes
- * with the schemas forms, the copilot and MCP render. Schemas are converted once and cached.
- */
+// Secrets show only as set/unset flags. Schemas are converted once and cached.
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type {
@@ -23,10 +18,7 @@ import type { LoadedPlugin, PluginRegistry, RegisteredAction } from "./registry"
 
 const schemaCache = new WeakMap<z.ZodType, JsonObject>();
 
-/**
- * A zod schema as plain JSON Schema (the input side: defaults make fields optional). Types JSON
- * Schema can't express become `{}` rather than failing the listing.
- */
+/** Types JSON Schema can't express become `{}` rather than failing the listing. */
 const toJsonSchema = (schema: z.ZodType): JsonObject => {
   const cached = schemaCache.get(schema);
   if (cached) {
@@ -51,7 +43,6 @@ export const toActionInfo = (action: RegisteredAction): PluginActionInfo => ({
   title: action.title,
 });
 
-/** Everything a plugin adds, in kind order (CONTRIBUTION_KINDS) then declaration order. */
 const contributionsOf = (
   plugin: LoadedPlugin,
   registry: PluginRegistry,
@@ -110,7 +101,6 @@ const contributionsOf = (
   ];
 };
 
-/** What `toPluginInfo` reads: a plugin's installation, and its readiness when it is on. */
 export interface PluginInfoSource {
   installation: InstallationState;
   organizationId: string;

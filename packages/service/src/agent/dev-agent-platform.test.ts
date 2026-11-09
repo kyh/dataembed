@@ -6,7 +6,6 @@ import { describe, test } from "node:test";
 import { agentUnavailableReason } from "./availability";
 import { DEV_AGENT_REPLY, devAgentPlatform } from "./dev-agent-platform";
 
-/** Runs `work` as a server whose NODE_ENV is `value`, then puts it back. */
 const asServer = async (value: string, work: () => Promise<void> | void) => {
   const previous = process.env.NODE_ENV;
   process.env.NODE_ENV = value;

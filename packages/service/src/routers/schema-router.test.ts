@@ -24,12 +24,6 @@ import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 
-/**
- * Schema changes through the router: a preview says what would run and why it would be refused,
- * an apply runs it in the data source and syncs it, so each new column is a field of the type and
- * name asked for and a new table an object with its default view. Refused without the source's
- * schema_write access, and for members, whose role stops at write.
- */
 const FIXTURE = (S: string) => `
   CREATE TABLE ${S}.companies (id int4 PRIMARY KEY, name text);
   CREATE TABLE ${S}.deals (id int4 PRIMARY KEY, name text);
@@ -51,7 +45,6 @@ const refusedWith = async (call: Promise<unknown>, code: string) => {
   });
 };
 
-/** Columns added to the deals table. */
 const toDeals = (...columns: Column[]): Change => ({
   columns,
   target: { kind: "object", object: "deals" },
@@ -65,7 +58,6 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
   const workspace = () => fixture.owner.slug;
   const apply = (change: Change) => owner().schema.change({ ...change, workspace: workspace() });
 
-  /** The one field `change` adds. */
   const added = async (change: Change) => {
     const { attributes, object } = await apply(change);
     const [field, ...more] = attributes;

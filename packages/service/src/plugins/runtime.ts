@@ -1,18 +1,3 @@
-/**
- * The plugin runtime: what the plugins API and MCP call to browse, configure and run plugins in a
- * workspace.
- *
- * - Browsing (`listPlugins`, `getPluginInfo`, `listPluginActions`) needs the read scope.
- * - Running (`runPluginAction`) needs write (the procedure's access, checked by the router); the
- *   plugin must be enabled and ready, the input valid for the action's schema, the action offered
- *   to the caller (agents only run the actions their plugin offers to agents), and plugin code
- *   then acts with the caller's scope (see `context.ts`).
- * - Configuring (`setPluginEnabled`, `updatePluginSettings`, `setPluginSecrets`) is for owners and
- *   admins (the procedures' access).
- *
- * Every function takes an optional registry (tests run their own plugins); the default is the
- * app's first-party plugins.
- */
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type {
   ActionResult,
@@ -51,16 +36,12 @@ import { pluginReadiness } from "./readiness";
 import type { LoadedPlugin, PluginRegistry, RegisteredAction, RegistryOptions } from "./registry";
 import { registryOf } from "./registry";
 
-/**
- * Time budgets of plugin code called from a request. An action gets 40 s, inside the 60 s an MCP
- * client waits for a call by default, so it fails here before a client gives up and retries it.
- */
+/** Inside the 60 s an MCP client waits by default, so it fails here before a client retries it. */
 const ACTION_TIMEOUT_MS = 40_000;
 const ACTION_TIMEOUT_MESSAGE =
   "It took longer than 40 seconds and was stopped. It may have partly run: check what it changed before running it again.";
 const STATUS_TIMEOUT_MS = 10_000;
 const INSTRUCTIONS_TIMEOUT_MS = 5000;
-/** Each plugin's contribution to the copilot's instructions is cut to this length. */
 const MAX_INSTRUCTION_CHARS = 4000;
 
 const requirePlugin = (registry: PluginRegistry, pluginId: string) => {
@@ -71,7 +52,6 @@ const requirePlugin = (registry: PluginRegistry, pluginId: string) => {
   return plugin;
 };
 
-/** What request-time plugin code runs as: the caller is the initiator. */
 interface RequestCall {
   installation: InstallationState;
   options: RegistryOptions;
@@ -91,7 +71,6 @@ const requestContext = (call: RequestCall, timeoutMs: number, agents?: AgentRunt
 const readinessOf = (call: RequestCall) =>
   pluginReadiness(call.plugin, requestContext(call, STATUS_TIMEOUT_MS));
 
-/** The plugin as the API shows it; one that is off gets no readiness check. */
 const infoOf = async (call: RequestCall) =>
   toPluginInfo({
     installation: call.installation,
@@ -101,9 +80,6 @@ const infoOf = async (call: RequestCall) =>
     registry: registryOf(call.options),
   });
 
-// ─── browsing ───────────────────────────────────────────────────────────────
-
-/** Every plugin with the workspace's state (secrets only as set/unset flags). */
 export const listPlugins = async (
   workspace: WorkspaceContext,
   options: RegistryOptions = {},
@@ -126,24 +102,15 @@ export const getPluginInfo = async (
   return infoOf({ installation, options, plugin, workspace });
 };
 
-/** An object as action listing sees it: its attributes' types and what its records allow. */
 interface OfferedOn {
   attributes: readonly { type: string }[];
   object: CrmObject;
 }
 
-/**
- * Whether the caller may run an action: a person signed in runs any; every other principal (the
- * copilot, an API key) only those the plugin offers to agents (`agent`).
- */
+/** Anyone but a person signed in runs only the actions offered to agents. */
 const offeredTo = (workspace: WorkspaceContext, action: RegisteredAction) =>
   workspace.actor.type === "user" || action.agent;
 
-/**
- * Which of a plugin's actions apply where for the caller (`offeredTo`): on an object (of an
- * attribute type it has, and with every capability the action requires), or workspace-wide
- * (`null`).
- */
 const offeredActions = (workspace: WorkspaceContext, plugin: LoadedPlugin, on: OfferedOn | null) =>
   [...plugin.actions.values()].filter((action) => {
     if (!offeredTo(workspace, action)) {
@@ -161,13 +128,8 @@ const offeredActions = (workspace: WorkspaceContext, plugin: LoadedPlugin, on: O
   });
 
 /**
- * Actions of enabled, ready plugins for several targets at once, in the order given (a plugin
- * whose readiness check failed keeps its actions: nothing is known to be missing): for an
- * object (with its attributes, as the caller loaded them), its object/records/attribute actions
- * (typed ones only when the object has an attribute of their type, and none whose required
- * capabilities it lacks); for `null`, workspace actions. Only the actions the caller may run
- * (`offeredTo`). Installations and each plugin's readiness (which may call the plugin's status
- * checks) are read once per call, however many targets.
+ * A plugin whose readiness check failed keeps its actions: nothing is known to be missing.
+ * Installations and readiness are read once per call, however many targets.
  */
 export const listPluginActionsByTarget = async (
   workspace: WorkspaceContext,
@@ -207,7 +169,6 @@ export const listPluginActionsByTarget = async (
   );
 };
 
-/** Actions of enabled, ready plugins for one object, or workspace-wide without one. */
 export const listPluginActions = async (
   workspace: WorkspaceContext,
   input: { object?: string },
@@ -224,12 +185,6 @@ export const listPluginActions = async (
   return actions;
 };
 
-// ─── running ────────────────────────────────────────────────────────────────
-
-/**
- * The plugin's call in the workspace, once it is enabled and ready there: PRECONDITION_FAILED
- * otherwise, or SERVICE_UNAVAILABLE when its readiness check failed.
- */
 const requireUsable = async (
   workspace: WorkspaceContext,
   plugin: LoadedPlugin,
@@ -252,15 +207,10 @@ const requireUsable = async (
   return call;
 };
 
-/** How an action runs: its registry, and the runtime the jobs it starts get (the deployment's). */
 export interface ActionRunOptions extends RegistryOptions {
   agents?: AgentRuntime | null;
 }
 
-/**
- * Runs a plugin action on its target and answers with its result, or the job it started; failures
- * come back as safe messages.
- */
 export const runPluginAction = async (
   workspace: WorkspaceContext,
   input: RunActionInput,
@@ -290,12 +240,7 @@ export const runPluginAction = async (
   }
 };
 
-// ─── configuring ────────────────────────────────────────────────────────────
-
-/**
- * Turns a plugin on or off for the workspace, storing the choice (from then on it no longer
- * follows its tier's default). A core plugin is always on and refuses.
- */
+/** Stored, so from then on it no longer follows its tier's default. A core plugin refuses. */
 export const setPluginEnabled = async (
   workspace: WorkspaceContext,
   input: { enabled: boolean; pluginId: string },
@@ -314,7 +259,6 @@ export const setPluginEnabled = async (
   return infoOf({ installation, options, plugin, workspace });
 };
 
-/** Updates settings (validated against the manifest; `null` resets one, omitted ones are kept). */
 export const updatePluginSettings = async (
   workspace: WorkspaceContext,
   input: UpdatePluginSettingsInput,
@@ -335,10 +279,6 @@ export const updatePluginSettings = async (
   return infoOf({ installation, options, plugin, workspace });
 };
 
-/**
- * Sets write-only secrets (a value sets one, `null` or blank clears it, omitted ones are kept),
- * sealed per workspace and plugin.
- */
 export const setPluginSecrets = async (
   workspace: WorkspaceContext,
   input: SetPluginSecretsInput,
@@ -365,12 +305,7 @@ export const setPluginSecrets = async (
   return infoOf({ installation, options, plugin, workspace });
 };
 
-// ─── copilot ────────────────────────────────────────────────────────────────
-
-/**
- * What enabled plugins add to the built-in copilot's instructions, one section per plugin
- * (each cut to 4,000 characters), or "" when none contribute. A failing contribution is skipped.
- */
+/** A failing contribution is skipped. */
 export const collectPluginInstructions = async (
   workspace: WorkspaceContext,
   options: RegistryOptions = {},

@@ -1,13 +1,4 @@
-/**
- * Field types as the record service uses them: every type, the core ones (the `core-fields`
- * plugin's) and other plugins' alike, in one registered form (`RegisteredFieldType`), resolved
- * through the plugin registry (`registeredFieldType`). A plugin declares a type in its manifest
- * and binds its server half (`api.fieldTypes.bind`); `toRegisteredFieldType` joins the two.
- *
- * A type decides the column type a new field of it is added as (`ddlColumn`), which filter menu it
- * gets, whether records sort by it, how `attribute.config` is normalized, and how written values
- * are validated.
- */
+// Core and plugin field types alike, in one registered form resolved through the plugin registry.
 import type { AttributeConfig, FilterVariant } from "@repo/contract/crm/attribute-schema";
 import { attributeConfigSchema } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
@@ -29,43 +20,30 @@ import { findUnstorableText } from "./storable-text";
 export interface RegisteredFieldType {
   /** A written "" is a value (text types), not a clear. */
   blankIsValue: boolean;
-  /** Normalizes `attribute.config` once the contract's shape parsed it (defaults, refusals). */
   config: z.ZodType<AttributeConfig>;
-  /** Its plugin is core: always available. */
   core: boolean;
   description: string;
   filterVariant: FilterVariant;
   icon: IconName;
   label: string;
-  /** The column type a new field of this type is added as (`schema.change`). */
   ddlColumn: DdlColumnType;
   /** Offered when a person adds a field (json is import-only). */
   offered: boolean;
   /** Validates `config.plugin` for plugin types: plugins_list's config JSON Schema source. */
   pluginConfig: z.ZodObject | null;
   pluginId: string;
-  /** Its plugin's name, for messages ("Turn on the AI fields plugin…"). */
   pluginName: string;
-  /** Records sort by it when its values are a live column. */
   sortable: boolean;
-  /** Full id: a core type (`text`) or `<pluginId>/<type>`. */
   type: string;
-  /** Validator for a written, non-null value; its output is what gets stored. */
   value: (config: AttributeConfig) => z.ZodType<JsonValue>;
 }
 
-/** What a type's plugin is, as its registered form needs it. */
 interface FieldTypePlugin {
   id: string;
   name: string;
   tier: PluginTier;
 }
 
-/**
- * The default config of a plugin type: `{ plugin }`, parsed with the declared schema. A refusal
- * is the schema's own message, in the words the plugin wrote for people ("AI settings: Write a
- * prompt.").
- */
 const pluginConfigOf = (label: string, schema: z.ZodObject | undefined) =>
   attributeConfigSchema.transform((config, ctx): AttributeConfig => {
     if (!schema) {
@@ -85,7 +63,6 @@ const pluginConfigOf = (label: string, schema: z.ZodObject | undefined) =>
 
 const anyValue = () => jsonValueSchema;
 
-/** A declared field type joined with its server binding. */
 export const toRegisteredFieldType = (
   plugin: FieldTypePlugin,
   declaration: FieldTypeContribution,
@@ -111,10 +88,7 @@ export const toRegisteredFieldType = (
   };
 };
 
-/**
- * Normalizes a full config object (contract shape first, then the type's own rules); BAD_REQUEST
- * naming what is wrong. Its AI fill prompt (`ai`) is every type's, so no type's rules drop it.
- */
+/** Its AI fill prompt (`ai`) is every type's, so no type's rules drop it. */
 export const parseAttributeConfig = (
   definition: RegisteredFieldType,
   config: ConfigValue,
@@ -127,10 +101,6 @@ export const parseAttributeConfig = (
   return parsed.ai ? { ...normalized.data, ai: parsed.ai } : normalized.data;
 };
 
-/**
- * What a value is validated against: the attribute's type, config and nullability, and its id and
- * label, which a refusal names.
- */
 interface ValueTarget {
   config: AttributeConfig;
   id: string;
@@ -138,11 +108,7 @@ interface ValueTarget {
   label: string;
 }
 
-/**
- * Validates one written value for an attribute and returns what to store. `""` clears non-text
- * fields (the grid sends it when a cell is emptied). Throws BAD_REQUEST naming the attribute
- * (`badValue`).
- */
+/** `""` clears non-text fields: the grid sends it when a cell is emptied. */
 export const parseFieldValue = (
   definition: RegisteredFieldType,
   target: ValueTarget,

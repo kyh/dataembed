@@ -18,15 +18,8 @@ import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 
-/**
- * Workspace plugins through the router: each the maker's own (Just me) until an owner or admin
- * saves it for everyone, a member's own version over everyone's until they reset it, changes
- * undone from the activity log, and a manifest that can't work refused with where and why.
- */
-
 type Manifest = z.input<typeof workspacePluginManifestSchema>;
 
-/** A plugin with one home section, a heading titled `title`. */
 const manifestOf = (title: string, id = "ws-pipeline"): Manifest => ({
   description: "Open deals at a glance.",
   icon: "chart-line",
@@ -44,7 +37,6 @@ const manifestOf = (title: string, id = "ws-pipeline"): Manifest => ({
   ],
 });
 
-/** How the activity log lists `manifestOf(title)`. */
 const summaryOf = (title: string) => ({
   name: "Pipeline",
   panels: [{ id: "board", kind: "spec", slot: "home.main", title }],
@@ -61,7 +53,6 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
   const member = () => clientOf(memberId);
   const ws = () => ({ workspace: fixture.slug });
 
-  /** The title of the plugin's one panel as `client` reads it. */
   const titleFor = async (client: ReturnType<typeof clientOf>, pluginId = "ws-pipeline") => {
     const { plugin } = await client.plugins.get({ ...ws(), pluginId });
     assert.equal(plugin.origin, "workspace");

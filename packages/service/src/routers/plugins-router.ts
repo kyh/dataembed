@@ -1,8 +1,4 @@
-/**
- * Plugins: browsing, running and configuring the bundled ones, and making the workspace's own
- * (`plugins/workspace-plugins.ts`). The runtime (`plugins/runtime.ts`) checks the scopes again
- * for in-process callers.
- */
+// The runtime checks the scopes again for in-process callers.
 import { isWorkspacePluginId } from "@repo/contract/plugin/workspace-plugin-schema";
 
 import { os, requireWorkspace } from "../orpc";

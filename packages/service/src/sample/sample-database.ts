@@ -1,10 +1,6 @@
-/**
- * The sample server (`SAMPLE_DATABASE_URL`): a Postgres the deployment runs for samples, where
- * each workspace's sample is a schema and a login role of its own, both `sample_<hash>`, built
- * from a plugin's SQL. Only this module holds its admin connection; a workspace reaches its
- * sample as an ordinary data source, logging in as its role. The role's password is derived from
- * the workspace's id, so two builds racing each other agree on it.
- */
+// Only this module holds the sample server's admin connection; a workspace reaches its sample as an
+// ordinary data source, logging in as its role. The role's password is derived from the
+// workspace's id, so two builds racing each other agree on it.
 import { createHash, createHmac } from "node:crypto";
 import { isIP } from "node:net";
 
@@ -20,7 +16,6 @@ import { tlsOptionsFor } from "../datasource/connect";
 import { env } from "../env";
 import { buildSampleStatements, dropSampleStatements } from "./sample-sql";
 
-/** Where the sample server is, and who administers it, read from its URL. */
 export interface SampleServer {
   admin: { password: string; username: string };
   ca: string | null;
@@ -32,10 +27,7 @@ export interface SampleServer {
   tenant: string | null;
 }
 
-/**
- * Reads the sample server from its URL and CA: TLS as the URL's `sslmode` says (`disable`, else
- * verify-full), or, when it says nothing, verify-full with a CA and off without one.
- */
+/** TLS as `sslmode` says; when it says nothing, verify-full with a CA and off without one. */
 export const sampleServerOf = (url: string, ca: string | null): SampleServer => {
   const parsed = new URL(url);
   const username = decodeURIComponent(parsed.username);
@@ -58,10 +50,8 @@ const configuredServer = () =>
     ? null
     : sampleServerOf(env.SAMPLE_DATABASE_URL, env.SAMPLE_DATABASE_CA ?? null);
 
-/** Whether this deployment has a sample server. */
 export const sampleAvailable = () => env.SAMPLE_DATABASE_URL !== undefined;
 
-/** The schema and role of a workspace's sample. */
 export const sampleName = (organizationId: string) =>
   `sample_${createHash("sha256").update(organizationId).digest("hex").slice(0, 16)}`;
 
@@ -70,7 +60,7 @@ const samplePassword = (organizationId: string) =>
 
 let admin: postgres.Sql | null = null;
 
-/** The admin connection (two at most: builds are rare and short). */
+/** Two connections at most: builds are rare and short. */
 const adminOf = (server: SampleServer) => {
   if (admin === null) {
     if (server.sslMode === "disable" && process.env.NODE_ENV === "production") {
@@ -100,7 +90,6 @@ const adminOf = (server: SampleServer) => {
   return admin;
 };
 
-/** Closes the admin connection (tests; the next build opens it again). */
 export const closeSampleAdmin = async () => {
   const open = admin;
   admin = null;
@@ -127,11 +116,6 @@ const runAll = async (server: SampleServer, statements: readonly string[]) => {
   }
 };
 
-/**
- * Builds a workspace's sample afresh from `sql` (its role kept, its schema rebuilt) and returns
- * how the workspace connects to it: as its role, on its schema. PRECONDITION_FAILED without a
- * sample server.
- */
 export const buildSample = async (organizationId: string, sql: string) => {
   const server = configuredServer();
   if (server === null) {
@@ -154,10 +138,6 @@ export const buildSample = async (organizationId: string, sql: string) => {
   return { connection, password, schema: name };
 };
 
-/**
- * Drops a workspace's sample (its schema, then its role) if it was built by `builtBy`; nothing to
- * do without a server.
- */
 export const dropSample = async (organizationId: string, builtBy = new Date()) => {
   const server = configuredServer();
   if (server !== null) {

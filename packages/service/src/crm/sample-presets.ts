@@ -1,11 +1,4 @@
-/**
- * How a sample's tables first look, once the sync made them objects: what its binding sets
- * (`SampleServerBinding`) — icons, the sidebar order its manifest declares, columns shown as
- * money, links or long text, select labels — and its views, which everyone sees. Each table leads
- * with its record name, ahead of its key: a uuid makes a poor first column, filter or sort. The
- * sync keeps these on later reads (option labels by value, a currency code), as it does a
- * person's edits.
- */
+// A uuid makes a poor first column, filter or sort, so each table leads with its record name.
 import type { AttributeConfig, AttributeType } from "@repo/contract/crm/attribute-schema";
 import { DEFAULT_CURRENCY } from "@repo/contract/crm/select-options";
 import { viewSharedConfigSchema } from "@repo/contract/crm/view-schema";
@@ -20,7 +13,6 @@ import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { loadAttributeRowsByObject } from "./metadata";
 import { insertViewFromInput } from "./views";
 
-/** What an attribute shows as: its type and the config that goes with it. */
 interface FieldDisplay {
   config: AttributeConfig;
   type: AttributeType;
@@ -51,7 +43,6 @@ const objectsOf = (executor: DbExecutor, source: DataSourceRow) =>
       ),
     );
 
-/** Shows columns of `source`'s tables (by `table.column`) as `fields` says. */
 export const applyFieldDisplays = async (
   executor: DbExecutor,
   source: DataSourceRow,
@@ -74,7 +65,6 @@ export const applyFieldDisplays = async (
   }
 };
 
-/** Moves each object's record-name attribute first, the others keeping their order after it. */
 const leadWithLabels = async (
   executor: DbExecutor,
   objects: readonly ObjectRow[],
@@ -95,7 +85,6 @@ const leadWithLabels = async (
   }
 };
 
-/** Applies `sample`'s presets to the objects of `source`, its sample data source, in one go. */
 export const applySamplePresets = async (source: DataSourceRow, sample: RegisteredSample) => {
   const { binding, declaration } = sample;
   await db.transaction(async (tx) => {

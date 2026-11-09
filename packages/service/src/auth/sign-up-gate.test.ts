@@ -30,16 +30,10 @@ import {
   signUpGateOf,
 } from "./sign-up-gate";
 
-/**
- * Invite-only sign-up: when the gate is on, who gets past it (operators, addresses let in from
- * the waitlist, addresses with a pending invitation), and that better-auth refuses everyone else
- * with a password or with GitHub alike, making no account. This file's environment lists
- * operators, so the deployment's own gate is on.
- */
+// This file's environment lists operators, so the deployment's own gate is on.
 
 const run = promisify(execFile);
 
-/** What a server's first load of auth logs, with these settings over this file's. */
 const bootLog = async (settings: Record<string, string>) => {
   const { stderr } = await run(
     process.execPath,
@@ -59,7 +53,6 @@ const UNLISTED_ON_VERCEL = "OPERATOR_EMAILS is unset";
 
 const refusalSchema = z.object({ code: z.string(), message: z.string() });
 
-/** The ids of the accounts made with these addresses. */
 const accountsOf = async (emails: readonly string[]) => {
   const rows = await db
     .select({ id: user.id })
@@ -119,7 +112,6 @@ describe("who gets past an invite-only gate", { skip: dbSuiteSkip }, () => {
     return address;
   };
 
-  /** An invitation to the fixture's workspace for a new address, as `term` sets it. */
   const invited = async (term: { expiresAt: Date; status: string }) => {
     fixture ??= await createTestWorkspace("Inviter");
     const address = newAddress();
@@ -153,7 +145,6 @@ describe("who gets past an invite-only gate", { skip: dbSuiteSkip }, () => {
     assert.equal(await signUpAllowed(address), false);
     await approveAddress(address, null);
     assert.equal(await signUpAllowed(address.toUpperCase()), true);
-    // An open gate asks nothing.
     assert.equal(await signUpAllowed(newAddress(), { kind: "open" }), true);
   });
 

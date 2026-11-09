@@ -9,15 +9,9 @@ import type { PgProxy } from "./pg-proxy";
 import { startPgProxy, targetOf } from "./pg-proxy";
 import { until } from "./timing";
 
-/**
- * The proxy's two quiet failures: a stall (the server's replies stop being read, so a backend
- * sending a large reply blocks in ClientWrite until `tcp_user_timeout` gives up on the peer) and
- * a black hole (nothing passes either way, and neither side learns the other is gone).
- */
 const databaseUrl = process.env.TEST_POSTGRES_URL;
 const skip = databaseUrl ? false : "TEST_POSTGRES_URL is unset";
 
-/** How a promise settled so far: still pending, or how it ended. */
 interface Watched {
   error: Error | null;
   settled: boolean;
@@ -52,7 +46,6 @@ describe("pg-proxy stall and blackhole", { skip }, () => {
     await proxy.close();
   });
 
-  /** The backend serving the session named `name`, as the server sees it (null once it's gone). */
   const backendOf = async (name: string) => {
     const [row] = await direct.unsafe(
       `SELECT pid, state, wait_event FROM pg_stat_activity WHERE application_name = $1`,

@@ -10,7 +10,6 @@ const subject = { agentSessionId: randomUUID(), organizationId: randomUUID(), us
 const NOW = Date.UTC(2026, 10, 8, 12);
 const invalid = { message: "Invalid agent token.", ok: false };
 
-/** A token with `payload` (raw text) signed with the codec's own key. */
 const signed = (payload: string) => {
   const encoded = Buffer.from(payload).toString("base64url");
   return `dea_${encoded}.${createHmac("sha256", key).update(encoded).digest("base64url")}`;

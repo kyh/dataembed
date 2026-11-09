@@ -32,11 +32,7 @@ import { onWorkspaceEvent } from "./events";
 import { createPluginKv } from "./plugin-kv";
 import { createPluginRegistry } from "./registry";
 
-/**
- * Event handlers act with a member's scope (write), not that of whatever made the change: enabling
- * a plugin authorizes its automations, so a record a connected app created still gets its
- * handlers' work done, as the plugin.
- */
+// Enabling a plugin authorizes its automations: a record a connected app made still gets handled.
 const manifest = definePluginManifest({
   category: "data",
   description: "Listens to record events.",

@@ -1,42 +1,23 @@
-/**
- * Typed failures of the data-source layer. Every message is safe to show the workspace user:
- * raw driver errors (which can carry query text, parameters or network details) stay in `cause`
- * for server logs and never become a message. One class with a `code` keeps `instanceof` checks
- * simple; the factories below are how errors are made.
- */
+// Every message is safe to show the workspace's people: raw driver errors (query text, parameters,
+// network details) stay in `cause` for server logs.
 import type { ConnectionErrorKind } from "@repo/contract/data-source/data-source-schema";
 
 export type DataSourceErrorCode =
-  /** A create named the id of a record that already exists. */
   | "conflict"
-  /**
-   * Could not connect, or the connection broke (`connectionKind` says why); a write whose COMMIT
-   * got no answer may have been saved (`lostCommitError`).
-   */
+  /** A write whose COMMIT got no answer may have been saved (`lostCommitError`). */
   | "connection"
-  /** A unique, foreign-key, not-null or check constraint rejected a write. */
   | "constraint"
-  /** The record to update does not exist (or matched more than one row and was rolled back). */
+  /** Or it matched more than one row and was rolled back. */
   | "not_found"
-  /** The database role lacks a privilege for this operation. */
   | "permission"
-  /** Any other database failure. */
   | "query"
-  /** A write against a read-only source, transaction or replica. */
   | "read_only"
   /** A table, column or type our metadata names no longer exists: the object needs a sync. */
   | "schema_mismatch"
-  /**
-   * A guarded update found a value other than the one it expected (`RowUpdate.expect`): the row
-   * changed since (`column` names the culprit).
-   */
   | "stale"
-  /** The statement, lock wait or client-side deadline ran out. */
   | "timeout"
-  /** A value, filter, cursor or record id is not acceptable (`column` names the culprit). */
   | "validation";
 
-/** The id a create named that is taken: by a record (`repeated: false`), or by another of its rows. */
 interface IdConflict {
   id: string;
   repeated: boolean;
@@ -53,15 +34,10 @@ interface DataSourceErrorDetails {
 
 export class DataSourceError extends Error {
   readonly code: DataSourceErrorCode;
-  /** The column a validation or constraint error is about, when known. */
   readonly column: string | null;
-  /** Set for `code: "conflict"`. */
   readonly conflict: IdConflict | null;
-  /** Set for `code: "connection"`. */
   readonly connectionKind: ConnectionErrorKind | null;
-  /** The violated constraint's name, for `code: "constraint"`. */
   readonly constraint: string | null;
-  /** A write whose COMMIT got no answer: it may have been saved (`lostCommitError`). */
   readonly mayHaveSaved: boolean;
 
   constructor(code: DataSourceErrorCode, message: string, details: DataSourceErrorDetails = {}) {
@@ -79,7 +55,6 @@ export class DataSourceError extends Error {
 export const connectionError = (kind: ConnectionErrorKind, message: string, cause?: Error) =>
   new DataSourceError("connection", message, { cause, connectionKind: kind });
 
-/** A write whose COMMIT got no answer (the connection broke, or it ran out of time, on the way). */
 export const lostCommitError = (kind: ConnectionErrorKind, cause?: Error) =>
   new DataSourceError(
     "connection",

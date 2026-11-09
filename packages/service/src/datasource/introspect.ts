@@ -1,14 +1,6 @@
-/**
- * Catalog introspection (pg_catalog, not information_schema: faster, and it exposes reltuples,
- * identity/generated columns and type categories). Produces one `IntrospectedTableDetail` per
- * table, view, materialized view, foreign table or partitioned table the role can see, with
- * columns resolved through domains to their base types, keys, foreign keys, enum labels and
- * `CHECK (col IN (…))` lists. Capped at `MAX_RELATIONS` relations and `MAX_COLUMNS` columns
- * each. Requires PostgreSQL 12+.
- *
- * Every query returns its rows as one JSON text value, parsed with zod: the shape is checked at
- * the boundary and no driver type parser is involved.
- */
+// pg_catalog, not information_schema: faster, and it exposes reltuples, identity and generated
+// columns and type categories. Every query returns its rows as one JSON text parsed with zod, so no
+// driver type parser is involved. Requires PostgreSQL 12+.
 import type { AttributeType } from "@repo/contract/crm/attribute-schema";
 import type { IntrospectedTable } from "@repo/contract/data-source/data-source-schema";
 import { z } from "zod";
@@ -243,15 +235,11 @@ const checksQuery = (relids: readonly number[]): SqlQuery => ({
     ORDER BY con.conname`),
 });
 
-/** The relations' row estimates (`rowEstimatesSql`). */
 const rowEstimatesQuery = (relids: readonly number[]): SqlQuery => ({
   params: [oidList(relids)],
   text: jsonRows(rowEstimatesSql("SELECT unnest($1::text::oid[])")),
 });
 
-// ─── types ──────────────────────────────────────────────────────────────────
-
-/** Fetches type rows for `oids` plus every domain base and array element they lead to. */
 const fetchTypeClosure = async (scope: TransactionScope, oids: readonly number[]) => {
   const types = new Map<number, TypeRow>();
   let pending = [...new Set(oids)];
@@ -274,7 +262,6 @@ const fetchTypeClosure = async (scope: TransactionScope, oids: readonly number[]
   return types;
 };
 
-/** Follows a domain chain to its base type. */
 const baseTypeOf = (types: ReadonlyMap<number, TypeRow>, oid: number) => {
   let current = types.get(oid);
   for (let depth = 0; current?.typtype === "d" && depth < MAX_DOMAIN_DEPTH; depth += 1) {
@@ -283,7 +270,6 @@ const baseTypeOf = (types: ReadonlyMap<number, TypeRow>, oid: number) => {
   return current;
 };
 
-/** Canonical `sourceType` of a (non-array, non-domain) type: see type-map.ts. */
 const sourceTypeNameOf = (type: TypeRow) => {
   if (type.typtype === "e") {
     return enumSourceType(type.schema, type.name);
@@ -295,7 +281,6 @@ const sourceTypeNameOf = (type: TypeRow) => {
 };
 
 interface ResolvedType {
-  /** Enum type oid, for its labels. */
   enumOid: number | null;
   isArray: boolean;
   sourceType: string;
@@ -318,12 +303,9 @@ const resolveType = (types: ReadonlyMap<number, TypeRow>, oid: number): Resolved
   };
 };
 
-// ─── CHECK (col IN (…)) ─────────────────────────────────────────────────────
-
 const CHECK_LITERAL = /'(?<text>(?:[^']|'')*)'::[a-z][a-z0-9_ ."]*(?:\[\])?/gu;
 const CHECK_SEPARATOR = /^[\s,]*$/u;
 
-/** Index of the `]` closing an array opened just before `from`, skipping quoted literals. */
 const closingBracketOf = (text: string, from: number) => {
   let quoted = false;
   for (let index = from; index < text.length; index += 1) {
@@ -337,11 +319,7 @@ const closingBracketOf = (text: string, from: number) => {
   return -1;
 };
 
-/**
- * Parses `CHECK ((col = ANY (ARRAY['a'::text, 'b'::text])))` (and the varchar variant with
- * casts) into its values. Returns null for any other check — combined conditions, non-literal
- * elements, or no `= ANY (ARRAY[…])` at all.
- */
+/** Null for any other check (combined conditions, non-literal elements). */
 export const parseCheckInValues = (definition: string) => {
   if (
     !definition.startsWith("CHECK (") ||
@@ -363,13 +341,10 @@ export const parseCheckInValues = (definition: string) => {
   return values.length > 0 && CHECK_SEPARATOR.test(rest) ? values : null;
 };
 
-// ─── assembly ───────────────────────────────────────────────────────────────
-
 const hasBit = (mask: number, bit: number) => Math.floor(mask / bit) % 2 === 1;
 
 type KeyRow = z.infer<typeof keySchema>;
 
-/** The primary key, else the narrowest unique index over NOT NULL columns. */
 const chooseKey = (keys: readonly KeyRow[]) => {
   const primary = keys.find((key) => key.is_primary);
   if (primary) {
@@ -493,7 +468,6 @@ const checksOf = (checks: readonly z.infer<typeof checkSchema>[]) => {
   return values;
 };
 
-/** Introspects the given schemas. */
 export const introspectSchemas = async (
   scope: TransactionScope,
   schemas: readonly string[],

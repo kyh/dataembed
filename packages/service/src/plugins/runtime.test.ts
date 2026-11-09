@@ -49,15 +49,9 @@ import {
 } from "./runtime";
 import { createRecord } from "../testing/records";
 
-/** A BAD_REQUEST whose message names the setting by its title. */
 const refusedAs = (title: string) => (error: Error) =>
   hasCode("BAD_REQUEST")(error) && error.message.startsWith(`${title}: `);
 
-/**
- * The plugin runtime against a real workspace, with a test-only plugin: registry projection
- * (PluginInfo, JSON Schemas, no secrets), readiness, settings validation, secret encryption and
- * env fallback, action authorization and validation, method calls, instructions, kv and events.
- */
 /** Of the starter objects only companies has a long text field, so typed actions show there alone. */
 const SCORED_TYPE = "long_text";
 const SECRET = "sk-test-do-not-leak-1234";
@@ -202,7 +196,6 @@ const typesOptions = {
   }),
 };
 
-/** The refusal of plugin code whose starter lacks `scope`. */
 const pluginLacks = (scope: Scope) =>
   hasCode(
     "FORBIDDEN",
@@ -212,11 +205,9 @@ const pluginLacks = (scope: Scope) =>
     ),
   );
 
-/** Each action a workspace description tells, with the objects (slugs) it is offered on. */
 const offeredOn = (actions: readonly DescribedAction[] | undefined) =>
   new Map((actions ?? []).map((action) => [action.actionId, action.objects ?? []]));
 
-/** Objects a `requires: ["insert"]` action ran on. */
 const insertedInto: string[] = [];
 
 const capabilityManifest = definePluginManifest({
@@ -247,7 +238,6 @@ const capabilityOptions = {
   registry: createPluginRegistry([capabilityManifest], { "capability-kit": capabilityKit }),
 };
 
-/** How often the status kit's readiness check ran; it throws when it does. */
 let statusChecks = 0;
 const statusManifest = definePluginManifest({
   category: "data",

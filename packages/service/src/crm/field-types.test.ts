@@ -14,8 +14,6 @@ import { createPluginRegistry, getPluginRegistry, registeredFieldType } from "..
 import { parseAttributeConfig, parseFieldValue } from "./field-types";
 import { findUnstorableText, toStorableProvenance, toStorableText } from "./storable-text";
 
-/** Core field types: registration, managed column types, config defaults and write validation. */
-
 const fieldType = (type: string) => {
   const definition = registeredFieldType(type);
   assert.ok(definition, `${type} is registered`);
@@ -32,7 +30,6 @@ const options = (...values: string[]): AttributeConfig => ({
   options: values.map((value) => ({ color: "gray", label: value, value })),
 });
 
-/** The BAD_REQUEST message a value gets, or null when it is accepted. */
 const message = (type: string, value: JsonValue, config: AttributeConfig = {}) => {
   try {
     parseFieldValue(

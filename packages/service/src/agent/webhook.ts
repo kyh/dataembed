@@ -1,13 +1,6 @@
-/**
- * Anthropic's agent session webhook (`/api/agent/webhook`): a notice that a session changed. A
- * delivery is verified with ANTHROPIC_WEBHOOK_SIGNING_KEY and only names the session, whose row is
- * then synced from the platform (`syncAgentSession`), so a retried, repeated or late delivery
- * changes nothing. A run starting rotates the session's token, since it may outlive the one it has.
- *
- * Answers 204 for a delivery handled or not ours (a session we don't know, an event we don't
- * follow), 401 for one that doesn't verify, 503 while AI is off here, and 500 for a failure
- * Anthropic should retry.
- */
+// A delivery only names the session, whose row is then synced from the platform, so a retried or
+// late delivery changes nothing. A run starting rotates the token: it may outlive the one it has.
+// 204 for a delivery that isn't ours too; 500 only for a failure Anthropic should retry.
 import { db } from "@repo/db/drizzle-client";
 
 import { env } from "../env";
@@ -18,16 +11,13 @@ import { deploymentAgentRuntime } from "./runtime";
 import { syncAgentSession } from "./session-state";
 
 export interface AgentWebhookOptions {
-  /** The deployment's by default. */
   runtime?: AgentRuntime | null;
-  /** ANTHROPIC_WEBHOOK_SIGNING_KEY by default. */
   signingKey?: string;
 }
 
 const answer = (status: number, message?: string) =>
   message === undefined ? new Response(null, { status }) : Response.json({ message }, { status });
 
-/** The verified delivery, or null when it doesn't verify. */
 const unwrapped = (runtime: AgentRuntime, body: string, headers: Headers, signingKey: string) => {
   try {
     return runtime.platform.unwrapWebhook(body, headers, signingKey);
@@ -51,7 +41,6 @@ const syncSession = async (runtime: AgentRuntime, event: AgentWebhookEvent) => {
   }
 };
 
-/** Handles one webhook delivery (see the module comment). */
 export const serveAgentWebhook = async (
   request: Request,
   {

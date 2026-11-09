@@ -12,11 +12,6 @@ import type { RateLimit } from "./rate-limit";
 import { takeClientRateLimit, takeRateLimit } from "./rate-limit";
 import { dbSuiteSkip } from "./testing/db-suite";
 
-/**
- * Per-person and per-IP limits on the Postgres counters: a window from the first counted call,
- * every call counted once even when they race, refusals until the window ends, and one count per
- * person or IP.
- */
 const limit: RateLimit = {
   id: `test-${randomUUID()}`,
   max: 3,

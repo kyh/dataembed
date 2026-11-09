@@ -17,12 +17,6 @@ import { retireSession } from "./retire";
 import type { AgentRuntime } from "./runtime";
 import { serveAgentWebhook } from "./webhook";
 
-/**
- * The agent session webhook on the fake platform: only verified deliveries are read, a delivery
- * syncs the session it names whatever it says (so a repeat changes nothing), a run starting
- * rotates the token, and a deleted session's tombstoned row goes.
- */
-
 const SIGNING_KEY = "whsec_test";
 
 const sessionEvent = (sessionId: string, change: AgentSessionChange): AgentWebhookEvent => ({
@@ -50,7 +44,6 @@ describe("agent webhook", { skip: dbSuiteSkip }, () => {
     await Promise.all(tasks.map((task) => task()));
   };
 
-  /** Posts `event` to the webhook as the platform would, signed with `key`. */
   const deliver = (event: AgentWebhookEvent, key = SIGNING_KEY) => {
     const { body, headers } = fake.signWebhook(event, key);
     return serveAgentWebhook(
@@ -59,7 +52,6 @@ describe("agent webhook", { skip: dbSuiteSkip }, () => {
     );
   };
 
-  /** The status the webhook answers `event` with. */
   const statusOf = async (event: AgentWebhookEvent) => {
     const response = await deliver(event);
     return response.status;

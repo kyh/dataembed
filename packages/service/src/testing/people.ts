@@ -1,9 +1,3 @@
-/**
- * Test-only: people signed up through better-auth (each with the workspace sign-up makes, given
- * the Sales sample: `connectSalesSample`), and the app router called as their browser would call
- * it, with their session as it is now, or as a request bearing an API key. Not imported by
- * application code.
- */
 import { randomUUID } from "node:crypto";
 
 import { inArray } from "@repo/db";
@@ -19,16 +13,12 @@ import { connectSalesSample, dropSalesSample } from "./workspace-fixture";
 
 export interface SignedUpPerson {
   email: string;
-  /** Their session cookie. */
   headers: Headers;
   id: string;
-  /** Their personal workspace, made at sign-up. */
   organizationId: string;
-  /** That workspace's slug: its pages' URLs, and what their calls in it name. */
   slug: string;
 }
 
-/** The `cookie` header for a response's `set-cookie` headers. */
 export const cookieOf = (response: Response) =>
   new Headers({
     cookie: response.headers
@@ -37,7 +27,6 @@ export const cookieOf = (response: Response) =>
       .join("; "),
   });
 
-/** Signs a new person up (a unique address unless one is given). */
 export const signUp = async (name: string, email = `${randomUUID()}@example.com`) => {
   const response = await getAuth().api.signUpEmail({
     asResponse: true,
@@ -68,7 +57,6 @@ export const signUp = async (name: string, email = `${randomUUID()}@example.com`
   } satisfies SignedUpPerson;
 };
 
-/** Signs `person` in again: a new session of theirs. */
 export const signIn = async (person: { email: string }) => {
   const response = await getAuth().api.signInEmail({
     asResponse: true,
@@ -80,7 +68,6 @@ export const signIn = async (person: { email: string }) => {
   return { headers: cookieOf(response) };
 };
 
-/** The person's session as it is stored now. */
 export const sessionOf = async (person: { headers: Headers }) => {
   const session = await getAuth().api.getSession({ headers: person.headers });
   if (!session) {
@@ -89,7 +76,6 @@ export const sessionOf = async (person: { headers: Headers }) => {
   return session;
 };
 
-/** The app router as the person's browser calls it, with their session as it is at each call. */
 export const asPerson = (person: { headers: Headers }) =>
   createRouterClient(appRouter, {
     context: async () => ({
@@ -98,10 +84,6 @@ export const asPerson = (person: { headers: Headers }) =>
     }),
   });
 
-/**
- * Removes these people and every workspace any of them belongs to, each with its Sales schema
- * (signing up connected one).
- */
 export const removePeople = async (userIds: readonly string[]) => {
   if (userIds.length === 0) {
     return;
@@ -120,7 +102,6 @@ export const removePeople = async (userIds: readonly string[]) => {
   await db.delete(user).where(inArray(user.id, [...userIds]));
 };
 
-/** The app router as a request bearing this API key, authenticated afresh at each call. */
 export const asKey = (token: string) =>
   createRouterClient(appRouter, {
     context: () =>
