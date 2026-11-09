@@ -33,8 +33,8 @@ import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
-import type { EditMode, EditModeAction } from "./draft";
-import { editModeReducer, previewLayout, titleIn } from "./draft";
+import type { EditMode, EditModeAction } from "./edit-mode";
+import { editModeReducer, previewLayout, titleIn } from "./edit-mode";
 import { claimEditMode, releaseEditMode, useEditModeHolder } from "./edit-mode-store";
 import type { MoveFocus } from "./move-focus";
 import { createMoveFocus } from "./move-focus";

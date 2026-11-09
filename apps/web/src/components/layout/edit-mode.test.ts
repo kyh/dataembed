@@ -4,8 +4,8 @@ import { describe, test } from "node:test";
 import type { Layout, LayoutContributionInfo } from "@repo/contract/layout/layout-schema";
 import { keepOptions } from "@repo/contract/layout/resolve-layout";
 
-import type { EditMode, EditModeAction } from "./draft";
-import { editModeReducer, NEW_EDIT_MODE, previewLayout, titleIn } from "./draft";
+import type { EditMode, EditModeAction } from "./edit-mode";
+import { editModeReducer, NEW_EDIT_MODE, previewLayout, titleIn } from "./edit-mode";
 
 const section = (id: string, title: string, order: number): LayoutContributionInfo => ({
   default: { order, placed: true, slot: "home.main" },
