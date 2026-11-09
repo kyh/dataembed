@@ -22,7 +22,6 @@ const column = (pages: RecordRow[][], total: number | null, more = false): Colum
   })),
 });
 
-/** The column with the server's next page loaded ("Load more"). */
 const withNextPage = (data: ColumnPages | undefined, rows: RecordRow[]): ColumnPages | undefined =>
   data && {
     pageParams: [...data.pageParams, `cursor-${data.pages.length}`],

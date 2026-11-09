@@ -2,7 +2,6 @@
 
 import { SparklesIcon, TriangleAlertIcon } from "lucide-react";
 
-/** What the copilot does, and why it can't start a conversation here when it can't. */
 export const CopilotWelcome = ({ unavailable }: { unavailable: string | null }) => (
   <div className="flex flex-1 flex-col justify-end gap-5 px-3 py-6">
     <div className="flex flex-col gap-2">

@@ -15,20 +15,16 @@ import type { BoardColumn } from "./columns";
 import { groupOf } from "./columns";
 import type { ColumnPages } from "./move";
 
-/** Cards a column loads at a time. */
 const PAGE_SIZE = 25;
 
 export interface ColumnListParams {
-  /** The fields its cards show (title, group-by field, card fields, the sorts' fields). */
   attributeIds: readonly string[];
   groupBy: Pick<Attribute, "id">;
   object: Pick<CrmObject, "id">;
   query: ViewQuery;
-  /** The workspace the board is in (`host.slug`). */
   workspace: string;
 }
 
-/** One column's records: the view's filter, sorts and search, narrowed to the column's option. */
 export const columnListOptions = (
   orpc: PluginHost["orpc"],
   { attributeIds, groupBy, object, query, workspace }: ColumnListParams,
@@ -51,7 +47,6 @@ export const columnListOptions = (
     }),
   });
 
-/** One column's records, loaded once it is `near` the viewport. */
 export const useBoardColumn = (
   orpc: PluginHost["orpc"],
   params: ColumnListParams,
@@ -59,10 +54,7 @@ export const useBoardColumn = (
   near: boolean,
 ) => useInfiniteQuery({ ...columnListOptions(orpc, params, column), enabled: near });
 
-/**
- * Whether the element has come near the viewport (within a screen's width of it), once: a board's
- * columns each read their records only when they could be scrolled to.
- */
+// Latches: a column reads its records once it is within a screen's width of the viewport.
 export const useNearViewport = (ref: RefObject<HTMLElement | null>) => {
   const [near, setNear] = useState(false);
   useEffect(() => {
@@ -87,10 +79,8 @@ export const useNearViewport = (ref: RefObject<HTMLElement | null>) => {
 const sameData = (a: readonly unknown[], b: readonly unknown[]) =>
   a.length === b.length && a.every((data, index) => data === b[index]);
 
-/**
- * Every column's loaded pages, read from the query cache as the columns' own queries fill it (the
- * board drags cards between them, so it holds them all). The same array while nothing changed.
- */
+// The board drags cards between columns, so it reads every column's pages. `read` returns the
+// same array while nothing changed, as useSyncExternalStore requires.
 export const useColumnsData = (keys: readonly QueryKey[]): readonly (ColumnPages | undefined)[] => {
   const queryClient = useQueryClient();
   const latest = useRef<readonly (ColumnPages | undefined)[]>([]);

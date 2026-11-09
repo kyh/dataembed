@@ -64,7 +64,6 @@ import { useMoveCard } from "./use-move-card";
 
 type BoardViewProps = ViewTypeProps<typeof boardOptions>;
 
-/** Cards by column key, as the kanban holds them. */
 type Cards = Record<string, RecordRow[]>;
 
 const NO_CARDS: RecordRow[] = [];
@@ -98,7 +97,6 @@ const keepOrder = () => {
   // Nothing to reorder.
 };
 
-/** Every column's reference labels, merged (what card fields that point at records show). */
 const mergedLabels = (data: readonly (ColumnPages | undefined)[]): ReferenceLabels => {
   const merged: ReferenceLabels = {};
   for (const page of data.flatMap((pages) => pages?.pages ?? [])) {
@@ -109,7 +107,6 @@ const mergedLabels = (data: readonly (ColumnPages | undefined)[]): ReferenceLabe
   return merged;
 };
 
-/** The select fields a board can group by, as a picker. */
 const GroupBySelect = ({
   attributes,
   label = "Group by",
@@ -146,7 +143,6 @@ const GroupBySelect = ({
   );
 };
 
-/** What a board whose group-by field is gone shows above the table: a picker for another. */
 const MissingGroupBy = ({
   attributes,
   onPick,
@@ -166,7 +162,6 @@ const MissingGroupBy = ({
 
 interface ColumnProps {
   adding: boolean;
-  /** Every column of the board (where a card can be moved to). */
   columns: readonly BoardColumn[];
   context: FieldValueContext;
   cards: readonly RecordRow[];
@@ -174,7 +169,6 @@ interface ColumnProps {
   fields: readonly Attribute[];
   movable: boolean;
   moveFocus: MoveFocus;
-  /** Adding a card here (the title is the object's label field); null when cards can't be added. */
   newCard: { add: (label: string) => Promise<void>; pending: boolean } | null;
   onAddingChange: (adding: boolean) => void;
   onHide: () => void;
@@ -183,7 +177,6 @@ interface ColumnProps {
   titleOf: (card: RecordRow) => string;
 }
 
-/** One column: its header, its cards (read once it nears the viewport), and a new card's input. */
 const Column = ({
   adding,
   cards,
@@ -310,7 +303,6 @@ const HiddenEmptyColumn = ({ column, params }: Pick<ColumnProps, "column" | "par
   return null;
 };
 
-/** The board of a view whose options name its group-by field. */
 const Board = ({
   attributes,
   config,
@@ -607,11 +599,6 @@ const Board = ({
   );
 };
 
-/**
- * A board view: the records as cards in a column per option of a select field (`groupBy`). A
- * board whose group-by field is gone (deleted, or no longer a select) shows the table, with a
- * picker for another field; hiding the field leaves it there, so the board stays.
- */
 export const BoardView = (props: BoardViewProps) => {
   const { attributes, onOptionsChange, options, Original } = props;
   const groupBy =

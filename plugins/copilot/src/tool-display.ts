@@ -4,29 +4,15 @@ import { isJsonObject, isText, jsonObjectSchema } from "@repo/contract/crm/value
 import { humanize } from "@repo/contract/text";
 import { z } from "zod";
 
-/**
- * How a copilot tool call reads in the conversation, built from the contract's agent catalog
- * (`agentCatalog`) and the call's (possibly still streaming) input: the tool's summary and what
- * the call acts on ("Remove a member: ada@acme.com"), in each state of the call, the caution style
- * of a destructive tool, and the input with every secret (`writeOnly`) masked, which its approval
- * card lays out field by field (`approvalGroups`). A tool the catalog doesn't know reads as its
- * humanized name.
- */
 interface ToolDisplay {
-  /** The approval card's title. */
   approval: string;
-  /** The person said no. */
   denied: string;
-  /** May overwrite or delete what is stored: the approval card asks with caution. */
   destructive: boolean;
-  /** Finished. */
   done: string;
-  /** Failed. */
   failed: string;
   icon: ToolIcon;
-  /** The input as it may be shown: secrets masked. */
+  /** Secrets masked. */
   input: JsonValue | undefined;
-  /** In progress. */
   running: string;
 }
 
@@ -70,11 +56,8 @@ export const describeToolCall = (toolName: string, input?: JsonValue): ToolDispl
   };
 };
 
-/** The values a record write proposes, for its approval card. */
 interface ProposedRecord {
-  /** "Record 2 of 3"; null for a single record. */
   heading: string | null;
-  /** The record an update among others changes. */
   recordId?: string;
   values: JsonObject;
 }
@@ -86,11 +69,7 @@ const proposedInput = z.union([
   valuesOf,
 ]);
 
-/**
- * The records a call's input would write, value by value (`records_create`'s records,
- * `records_update_many`'s updates, `records_update`'s values), or null when it writes no record
- * values. Pass the input as shown (`ToolDisplay.input`: secrets masked).
- */
+/** Pass the input as shown (`ToolDisplay.input`): secrets masked. */
 export const proposedRecords = (input?: JsonValue): ProposedRecord[] | null => {
   const parsed = proposedInput.safeParse(input);
   if (!parsed.success) {
@@ -107,22 +86,18 @@ export const proposedRecords = (input?: JsonValue): ProposedRecord[] | null => {
   }));
 };
 
-/** A value of a call's input as its approval card lays it out. */
 export type ApprovalValue =
   | { fields: readonly ApprovalField[]; kind: "fields" }
   | { items: readonly ApprovalValue[]; kind: "list" }
   | { kind: "none"; text: string }
   | { kind: "text"; text: string };
 
-/** A row of an approval card: one field of the input, by a label a person reads. */
 export interface ApprovalField {
-  /** The field as the input names it. */
   key: string;
   label: string;
   value: ApprovalValue;
 }
 
-/** Rows an approval card shows together; `heading` names their record (`ProposedRecord`). */
 interface ApprovalGroup {
   fields: readonly ApprovalField[];
   heading: string | null;
@@ -137,7 +112,7 @@ const INITIALISMS = /(?<![\p{L}\p{M}\p{N}])(?:api|ca|id|ssl|url)(?=s?(?![\p{L}\p
 const fieldLabel = (key: string) =>
   humanize(key).replaceAll(INITIALISMS, (word) => word.toUpperCase());
 
-/** A row per field; keys that would read alike keep their spelling, or nothing tells them apart. */
+/** Keys that would read alike keep their spelling, or nothing tells them apart. */
 const labelled = (
   fields: readonly (readonly [key: string, value: JsonValue])[],
   read: (key: string, value: JsonValue) => ApprovalValue,
@@ -157,9 +132,8 @@ const CLEAR: ApprovalValue = { kind: "none", text: "(clear)" };
 const NONE: ApprovalValue = { kind: "none", text: "(none)" };
 
 /**
- * A value as it sits at `path` of the input, or at null inside free-form JSON (`freeForm` names
- * where that starts). A field's name reads as words and a null clears the field; JSON's keys are
- * data, spelled as written, and its null is stored as one.
+ * `path` null is inside free-form JSON (`freeForm` names where that starts): its keys are data,
+ * spelled as written, and its null is stored, where a field's null clears it.
  */
 const approvalValue = (
   value: JsonValue,
@@ -196,7 +170,6 @@ const approvalValue = (
   return { kind: "text", text: String(value) };
 };
 
-/** An input's fields; `{}` has none, and input that isn't an object is one field of its own. */
 const fieldsOf = (
   input: JsonValue | undefined,
   freeForm: readonly string[],
@@ -223,14 +196,11 @@ const recordFields = ({ recordId, values }: ProposedRecord): readonly ApprovalFi
     : [...fields, { key: "values", label: "Values", value: NONE }];
 };
 
-/** The input fields that hold a record write's records; the rest say what they're written to. */
 const RECORD_FIELDS: ReadonlySet<string> = new Set(["records", "updates", "values"]);
 
 /**
- * What a call's approval card lists: the whole input, a row per field and every value whole, as
- * the person approves exactly these, with a write's records each on their own below the fields
- * around them. Empty when there is nothing to show. Pass the input as shown (`ToolDisplay.input`:
- * secrets masked).
+ * Every value whole, since the person approves exactly these. Pass the input as shown
+ * (`ToolDisplay.input`): secrets masked.
  */
 export const approvalGroups = (toolName: string, input?: JsonValue): ApprovalGroup[] => {
   const freeForm = agentToolNamed(toolName)?.freeForm ?? [];

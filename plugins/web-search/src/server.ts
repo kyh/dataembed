@@ -1,8 +1,3 @@
-/**
- * Find records: an action that starts an import job (`ctx.agent.startJob`), our agent searching
- * the web for what the person described and adding each match as a new record, up to the
- * request's limit, itself capped by the Max results setting.
- */
 import { definePluginServer } from "@repo/plugin-sdk/server";
 
 import { findRecordsActionInput } from "./find-records/input";

@@ -12,24 +12,18 @@ import { useHost } from "@repo/plugin-sdk/app";
 import { followFinishedCalls } from "./copilot-writes";
 import { EMPTY_THREAD, threadReducer } from "./thread-state";
 
-/** Where the stream stands: its history loading, live, or refused (it won't reconnect itself). */
 export type ThreadConnection = "failed" | "live" | "loading";
 
 const parsedEvent = (data: string) => {
   try {
     return threadEventSchema.safeParse(JSON.parse(data)).data ?? null;
   } catch {
-    // Not an event of ours: nothing to show.
     return null;
   }
 };
 
-/**
- * A thread's events from the relay (`threadEventsPath`), folded into what the panel shows. The
- * browser reconnects by itself where it left off; a refusal (the thread ended, the person left the
- * workspace) stops it, and `retry` opens it afresh. Writes the agent finishes reach the page
- * beside it (`copilot-writes.ts`).
- */
+// The browser reconnects by itself where it left off. A refusal (the thread ended, the person left
+// the workspace) stops it, and `retry` opens it afresh.
 export const useThreadEvents = (threadId: string) => {
   const { applyAgentCalls, slug } = useHost();
   const [state, dispatch] = useReducer(threadReducer, EMPTY_THREAD);

@@ -17,10 +17,7 @@ const parseLimit = (text: string): number | null | undefined => {
 
 const LIMIT_RULE = `Enter a whole number from 1 to ${MAX_LIMIT}.`;
 
-/**
- * The Find records form: what to look for, in plain words, and optionally how many. Submits
- * `{ query, limit? }`; an empty limit lets the server apply the Max results setting.
- */
+// An empty limit lets the server apply the Max results setting.
 export const FindRecordsForm = ({ object, onCancel, onSubmit, submitting }: ActionFormProps) => {
   const plural = object?.labelPlural.toLowerCase() ?? "records";
   const singular = object?.labelSingular.toLowerCase() ?? "record";

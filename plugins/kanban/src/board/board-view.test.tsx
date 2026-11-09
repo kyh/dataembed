@@ -34,7 +34,6 @@ const makeSelect = (overrides: Partial<Attribute> = {}) =>
 
 const NAME = makeAttribute({ slug: "name" });
 
-/** The cache key of a column: its `records.list` group's value. */
 const columnKey = (value: string | null): QueryKey => ["records", "list", value];
 
 const columnPages = (rows: RecordRow[]): ColumnPages => ({

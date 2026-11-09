@@ -1,7 +1,3 @@
-/**
- * A board's layout, pure: its columns (the group-by field's options, then the records holding
- * none of them), the fields its cards show, and what hiding a column or a field changes.
- */
 import type { Attribute, SelectOptionColor } from "@repo/contract/crm/attribute-schema";
 import type { ViewColumn, ViewSharedConfig } from "@repo/contract/crm/view-schema";
 
@@ -11,16 +7,13 @@ import type { BoardOptions } from "../manifest";
 export interface BoardColumn {
   color: SelectOptionColor | null;
   label: string;
-  /** Unique on the board: the option's value, or null. */
   value: string | null;
 }
 
-/** At most this many option columns are shown (each pages its own records). */
+/** Each column pages its own records. */
 export const MAX_BOARD_COLUMNS = 50;
-/** A card shows at most this many fields besides its title. */
 export const MAX_CARD_FIELDS = 6;
 
-/** Every column of the board, in the field's option order, "No <field>" last. */
 export const allColumnsOf = (groupBy: Attribute): BoardColumn[] => [
   ...(groupBy.config.options ?? []).map((option) => ({
     color: option.color,
@@ -30,7 +23,6 @@ export const allColumnsOf = (groupBy: Attribute): BoardColumn[] => [
   { color: null, label: `No ${groupBy.label}`, value: null },
 ];
 
-/** The columns the board shows: every column but the hidden ones (`hiddenGroups`). */
 export const boardColumnsOf = (
   groupBy: Attribute,
   options: Pick<BoardOptions, "hiddenGroups">,
@@ -39,10 +31,6 @@ export const boardColumnsOf = (
   return allColumnsOf(groupBy).filter((column) => !hidden.has(column.value));
 };
 
-/**
- * The columns left once empty ones are hidden (`hideEmptyGroups`): a column whose total isn't
- * known yet (not loaded, or not counted) stays.
- */
 export const shownColumns = (
   columns: readonly BoardColumn[],
   options: Pick<BoardOptions, "hideEmptyGroups">,
@@ -50,17 +38,14 @@ export const shownColumns = (
 ): BoardColumn[] =>
   options.hideEmptyGroups ? columns.filter((column) => totalOf(column) !== 0) : [...columns];
 
-/** The `records.list` group of one column. */
 export const groupOf = (groupBy: Pick<Attribute, "id">, column: Pick<BoardColumn, "value">) => ({
   attributeId: groupBy.id,
   value: column.value,
 });
 
-/** A column's id on the board (dnd-kit's): its value, or a key no option value can be. */
 export const columnKeyOf = (column: Pick<BoardColumn, "value">) =>
   column.value === null ? "\u0000none" : `option:${column.value}`;
 
-/** The options with a column hidden (`hidden`) or shown again. */
 export const withGroupHidden = (
   options: BoardOptions,
   value: string | null,
@@ -70,21 +55,13 @@ export const withGroupHidden = (
   return { ...options, hiddenGroups: hidden ? [...others, value] : others };
 };
 
-/**
- * Whether cards can show the attribute: it is visible, and not the record's key (an id the card
- * links by), the title or the group-by.
- */
+/** The record's key is left out: the card links by it. */
 const isCardField = (attribute: Attribute, groupById: string, labelId: string | null) =>
   !attribute.isHidden &&
   !attribute.isPrimaryKey &&
   attribute.id !== groupById &&
   attribute.id !== labelId;
 
-/**
- * The attributes cards show, in the view's column order (attributes it doesn't list after the
- * listed ones, as the table shows them): the visible ones, minus the title and the group-by
- * field, at most six.
- */
 export const cardFieldsOf = (
   config: Pick<ViewSharedConfig, "columns">,
   attributes: readonly Attribute[],
@@ -106,9 +83,8 @@ export const cardFieldsOf = (
 };
 
 /**
- * What the Fields menu offers: each field cards can show, ticked when they do (`shown`). Once
- * cards are full the others are disabled: what keeps them off is the limit, not `hidden`, so a
- * tick would change nothing, or push a shown field off.
+ * Once cards are full the unticked fields are disabled: the limit keeps them off, not `hidden`, so
+ * a tick would change nothing.
  */
 export const cardFieldChoices = (
   attributes: readonly Attribute[],
@@ -125,10 +101,7 @@ export const cardFieldChoices = (
     });
 };
 
-/**
- * The view's columns with one attribute hidden or shown: the shared config the table reads too,
- * so a field hidden from the cards is hidden from the table.
- */
+/** Writes the shared config, so a field hidden from the cards is hidden from the table too. */
 export const withFieldHidden = (
   columns: readonly ViewColumn[],
   attributeId: string,

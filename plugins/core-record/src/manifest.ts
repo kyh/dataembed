@@ -2,7 +2,6 @@ import { attributeRef } from "@repo/contract/crm/attribute-ref";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { z } from "zod";
 
-/** The Fields section's options: which fields it shows, in which order. */
 const fieldsOptions = z.object({
   attributes: z
     .array(attributeRef())
@@ -12,10 +11,6 @@ const fieldsOptions = z.object({
 });
 export type FieldsOptions = z.output<typeof fieldsOptions>;
 
-/**
- * The record page as Twenty arranges it: the record's fields, then the records that link to
- * it, in the aside; its activity as the first tab.
- */
 export const manifest = definePluginManifest({
   category: "views",
   contributes: {

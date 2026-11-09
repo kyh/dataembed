@@ -1,11 +1,6 @@
-/**
- * What a fill job is asked to do: the field, the person's prompt, which records, and how to write
- * each value so a person can check it (its sources and reasoning, kept with the change).
- */
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 
-/** Which records a fill works through. */
 export type FillScope =
   | { kind: "all"; total: number }
   | { kind: "empty"; total: number }
@@ -42,7 +37,6 @@ const recordsLine = ({ attribute, object, scope }: FillRequest) => {
   }
 };
 
-/** The fill job's task: its first and only message. */
 export const fillTask = (request: FillRequest): string => {
   const { attribute, object, prompt } = request;
   const singular = object.labelSingular.toLowerCase();

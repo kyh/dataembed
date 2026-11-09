@@ -7,7 +7,6 @@ import { NavLink, useHost } from "@repo/plugin-sdk/app";
 
 import { SectionLabel } from "./section-label";
 
-/** The workspace's settings pages, as the settings tabs list them. */
 export const SettingsSection = () => {
   const { slug } = useHost();
   return (

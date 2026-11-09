@@ -1,10 +1,5 @@
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 
-/**
- * The built-in copilot: a conversation docked in the side panel (`shell.aside`) of every page,
- * opened from the page header or ⌘J. This plugin is its UI, and turning it off closes the copilot
- * for the workspace.
- */
 export const manifest = definePluginManifest({
   category: "agents",
   contributes: {

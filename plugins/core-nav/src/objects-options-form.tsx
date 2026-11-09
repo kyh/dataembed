@@ -13,10 +13,7 @@ import type { PanelOptionsFormProps } from "@repo/plugin-sdk/contributions/panel
 import type { ObjectsOptions } from "./manifest";
 import { withObjectShown } from "./visible-objects";
 
-/**
- * The sidebar's objects as a checklist: those ticked show, the others are left out. A table an
- * admin hid, or one gone from its database, isn't offered: the sidebar never lists it.
- */
+// A table an admin hid, or one gone from its database, isn't offered: the sidebar never lists it.
 export const ObjectsOptionsForm = ({
   onChange,
   options,

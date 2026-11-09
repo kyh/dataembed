@@ -13,10 +13,8 @@ import { withCard } from "./move";
 import type { BoardWriteTargets } from "./use-move-card";
 import { columnWith } from "./use-move-card";
 
-/**
- * Adding a card: a record with its title and the column's option. The created record goes on top
- * of its column; every loaded column is in `meta.updated`, so none of them is read again for it.
- */
+// Every loaded column is in `meta.updated`, so none is read again: the created record goes on
+// top of its column.
 export const useAddCard = ({ columns, groupBy, object }: BoardWriteTargets) => {
   const { orpc, slug } = useHost();
   const queryClient = useQueryClient();
@@ -44,7 +42,6 @@ export const useAddCard = ({ columns, groupBy, object }: BoardWriteTargets) => {
   };
 };
 
-/** The inline input a column adds a card with: Enter adds it and keeps the input for the next. */
 export const NewCard = ({
   column,
   noun,
@@ -53,7 +50,6 @@ export const NewCard = ({
   pending,
 }: {
   column: BoardColumn;
-  /** What a card is ("deal"). */
   noun: string;
   onAdd: (label: string) => Promise<void>;
   onClose: () => void;

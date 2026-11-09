@@ -20,7 +20,6 @@ import {
 import type { DraftOption } from "./select-options-editor";
 import { draftOptionsOf, SelectOptionsEditor, toSelectOptions } from "./select-options-editor";
 
-/** A currency field's currency: an ISO 4217 code, kept upper case as it is typed. */
 export const CurrencyConfig = ({ disabled, onChange, value }: FieldConfigFormProps) => {
   const id = useId();
   return (
@@ -41,7 +40,6 @@ export const CurrencyConfig = ({ disabled, onChange, value }: FieldConfigFormPro
   );
 };
 
-/** A rating's highest score. */
 export const RatingConfig = ({ disabled, onChange, value }: FieldConfigFormProps) => {
   const id = useId();
   return (
@@ -61,10 +59,8 @@ export const RatingConfig = ({ disabled, onChange, value }: FieldConfigFormProps
   );
 };
 
-/**
- * A select's options: name, color, add and remove. The rows being edited live here (a new row
- * has no name yet); the config holds the options they make.
- */
+// The rows being edited live here, since a new row has no name yet; the config holds the options
+// they make.
 export const SelectOptionsConfig = ({ disabled, onChange, value }: FieldConfigFormProps) => {
   const [drafts, setDrafts] = useState<DraftOption[]>(() => draftOptionsOf(value.options));
   return (

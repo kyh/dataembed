@@ -1,11 +1,6 @@
-/**
- * What an import job is asked to do: find what the person described on the web, and add each
- * match as a new record, once, with what its page states and the page it came from.
- */
 import type { CrmObject } from "@repo/contract/object/object-schema";
 
 export interface ImportRequest {
-  /** The most records to add. */
   limit: number;
   object: Pick<CrmObject, "labelPlural" | "labelSingular" | "slug">;
   query: string;
@@ -14,7 +9,6 @@ export interface ImportRequest {
 /** Past this many records to find, an import fans out into a workflow run (as agent.md says). */
 export const FAN_OUT_AFTER = 20;
 
-/** The import job's task: its first and only message. */
 export const importTask = ({ limit, object, query }: ImportRequest): string => {
   const plural = object.labelPlural.toLowerCase();
   const singular = object.labelSingular.toLowerCase();

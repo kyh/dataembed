@@ -1,8 +1,4 @@
-/**
- * The home page's "Get started" steps, by what the viewer may do: those who may set the workspace
- * up (connect a database, the first step) get the setup steps, the others the ways around it.
- * There is no copilot step: the page header's side-panel toggle is the copilot's way in.
- */
+// No copilot step: the page header's side-panel toggle is the copilot's way in.
 import type { ContractPath } from "@repo/contract";
 import type { IconName } from "@repo/contract/icon";
 import { objectHref, settingsHref, workspacePath } from "@repo/contract/workspace/workspace-paths";
@@ -23,11 +19,9 @@ export interface Step {
 export interface SetupFacts {
   /** A database people connected (not the sample) is a source of the workspace. */
   ownDatabase: boolean;
-  /** A plugin that isn't built in is on. */
   pluginsOn: boolean;
 }
 
-/** An admin's setup steps: what to connect and turn on, and who to bring in. */
 export const setupSteps = (slug: string, facts: SetupFacts): Step[] => [
   {
     description: "Work on records that live in your own Postgres, right where they are.",
@@ -60,7 +54,6 @@ export const setupSteps = (slug: string, facts: SetupFacts): Step[] => [
   },
 ];
 
-/** A member's first steps: only what a member can do, starting with the first object's records. */
 export const memberSteps = (
   slug: string,
   firstObject?: { labelPlural: string; slug: string },

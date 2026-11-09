@@ -13,11 +13,7 @@ import type { PanelOptionsFormProps } from "@repo/plugin-sdk/contributions/panel
 import { fieldsOption, fieldsToShow } from "./fields";
 import type { FieldsOptions } from "./manifest";
 
-/**
- * The Fields section's options: every visible field with a checkbox, the shown ones first in the
- * order they show, each movable up or down. At least one field stays shown; showing every field
- * in the object's order stores none, so fields added later show too.
- */
+// Showing every field in the object's order stores none, so fields added later show too.
 export const FieldsOptionsForm = ({
   context,
   onChange,

@@ -26,7 +26,6 @@ const TOOL_ICONS: Record<ToolIcon, ReactNode> = {
   tool: <WrenchIcon />,
 };
 
-/** The input as the trace shows it; "" for nothing to show (none, or `{}`). */
 const formatInput = (value: JsonValue | undefined) => {
   const text = value === undefined ? "" : JSON.stringify(value, null, 2);
   return text === "{}" ? "" : text;
@@ -41,7 +40,6 @@ const TRACE_STATUS: Record<ToolCallState, TraceStatus> = {
   running: "running",
 };
 
-/** One call in the trace: what it does in its state, its input (secrets masked) and answer. */
 export const ToolRow = ({ call }: { call: ToolCall }) => {
   const display = describeToolCall(call.name, call.input);
   const status = TRACE_STATUS[call.state];
@@ -70,11 +68,9 @@ export const ToolRow = ({ call }: { call: ToolCall }) => {
 };
 
 /**
- * A value of an approval card, whole: a person approves exactly this. A nested value takes the
- * row's full width below its label, so depth doesn't squeeze it into the value column. A label
- * breaks anywhere: one that only breaks at need keeps its full width as the column's minimum, and
- * a long attribute name would leave its value no room. A list is numbered, as its order and its
- * length can both be what is approved; its items are keyed by place, as the call lists them.
+ * Whole, since a person approves exactly this. A nested value takes the row's full width, so depth
+ * doesn't squeeze it. A label breaks anywhere, or a long one would keep its full width as the
+ * column's minimum. A list is numbered: its order and length can be what is approved.
  */
 const ApprovalRows = ({ value }: { value: ApprovalValue }) => {
   switch (value.kind) {
@@ -117,7 +113,6 @@ const ApprovalRows = ({ value }: { value: ApprovalValue }) => {
   }
 };
 
-/** What a call would do, field by field (`approvalGroups`); its groups are keyed by place. */
 const ProposedValues = ({ call }: { call: ToolCall }) => {
   const groups = approvalGroups(call.name, describeToolCall(call.name, call.input).input);
   if (groups.length === 0) {
@@ -173,10 +168,6 @@ const DECIDED: Record<Exclude<Approval["status"], "pending">, (approval: Approva
     `Rejected${approval.decidedByName ? ` by ${approval.decidedByName}` : ""}: it won't run.`,
 };
 
-/**
- * A change that can't be undone, held for an owner or admin (`approvals`). One who may approve it
- * does so here; anyone else learns where it waits.
- */
 export const HeldChange = ({ approvalId, call }: { approvalId: string; call: ToolCall }) => {
   const { applyAgentCalls, orpc, showError, slug } = useHost();
   const held = useQuery(

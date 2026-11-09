@@ -11,7 +11,6 @@ import { Link, useHost, useMayCall } from "@repo/plugin-sdk/app";
 import type { Step } from "./steps";
 import { memberSteps, SETUP_PROCEDURE, setupSteps } from "./steps";
 
-/** A step: a card that opens its page, marked Done once what it asks for is there. */
 const StepCard = ({ step }: { step: Step }) => (
   <Link
     href={step.href}
@@ -45,12 +44,9 @@ const StepCards = ({ steps }: { steps: readonly Step[] }) => (
   </div>
 );
 
-/**
- * An admin's steps. Whether a database of their own is connected (the sample doesn't count) and
- * whether a plugin is on are optional probes, not prefetched: other pages may have them cached
- * before this page hydrates, so they count only once it has, or the hydrating render would differ
- * from the server's.
- */
+// Whether a database of their own is connected and whether a plugin is on are optional probes, not
+// prefetched: other pages may have them cached before this page hydrates, so they count only once
+// it has, or the hydrating render would differ from the server's.
 const SetupSteps = () => {
   const { orpc, slug } = useHost();
   const hydrated = useIsHydrated();
@@ -85,10 +81,7 @@ const MemberSteps = () => {
   return <StepCards steps={memberSteps(slug, objects.find(isListed))} />;
 };
 
-/**
- * The home page's "Get started" section, for the viewer's role: the setup steps for those who may
- * set the workspace up, the ways around it for the others. The role comes from `workspace.get`,
- * which the home page settles on the server, so both renders agree.
- */
+// The role comes from `workspace.get`, which the home page settles on the server, so both renders
+// agree.
 export const GetStartedPanel = () =>
   useMayCall(SETUP_PROCEDURE) ? <SetupSteps /> : <MemberSteps />;

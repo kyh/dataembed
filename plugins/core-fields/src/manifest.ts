@@ -1,9 +1,5 @@
-/**
- * The core field types, declared as data: one literal array, so every id stays its own literal
- * (`LocalIdsOf` is exactly `CoreAttributeType`, which `app.type-test.ts` holds both ways). A core
- * plugin's type ids are bare (`text`), and they are stored in `attribute.type`, so they never
- * change. The order is the field picker's.
- */
+// One literal array keeps every id its own literal (`app.type-test.ts`). The ids are stored in
+// `attribute.type`, so they never change, and the order is the field picker's.
 import type { CoreAttributeType } from "@repo/contract/crm/attribute-schema";
 import type { FieldTypeContribution } from "@repo/plugin-sdk/contributions/field-types";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";

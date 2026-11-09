@@ -1,8 +1,3 @@
-/**
- * The core types' app half, one binding per declared id (the compiler holds the set to the
- * manifest's): the grid cell each edits in and its width, the record page's editor, the field
- * editor's settings form and its check, and plain text.
- */
 import type { FieldTypeAppBinding } from "@repo/plugin-sdk/contributions/field-type-app";
 import type { LocalIdsOf } from "@repo/plugin-sdk/manifest";
 

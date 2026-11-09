@@ -1,9 +1,5 @@
-/**
- * Core values as plain text, the same on the server render and the first client render: option
- * labels for selects, money in its currency, numbers with separators, "Yes"/"No" for checkboxes,
- * and dates and timestamps pinned to UTC, all in en-US. Once hydrated (`viewer`), numbers, dates
- * and timestamps read as the grid shows them: in the viewer's locale and zone.
- */
+// The same text on the server render and the first client render (en-US, dates pinned to UTC)
+// keeps hydration stable. Once hydrated (`viewer`), it follows the viewer's locale and zone.
 import {
   formatDateForDisplay,
   formatNumberCellValue,
@@ -22,7 +18,6 @@ import type { FieldTypeAppBinding } from "@repo/plugin-sdk/contributions/field-t
 
 export type FormatValue = NonNullable<FieldTypeAppBinding["format"]>;
 
-/** How a currency field's amounts read: money in its currency. */
 export const currencyFormatOf = (attribute: Attribute): Intl.NumberFormatOptions => ({
   currency: attribute.config.currency ?? DEFAULT_CURRENCY,
   style: "currency",
@@ -67,7 +62,6 @@ export const formatTimestamp: FormatValue = (_attribute, value, { viewer }) =>
     viewer ? formatDateForDisplay(text, { withTime: true }) : formatPinnedDateTime(text),
   );
 
-/** A select value as its option's label; anything but text as its plain text. */
 const optionLabel = (attribute: Attribute, value: JsonValue) =>
   isText(value)
     ? (attribute.config.options?.find((option) => option.value === value)?.label ?? value)

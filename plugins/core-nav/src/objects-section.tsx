@@ -11,11 +11,8 @@ import type { ObjectsOptions } from "./manifest";
 import { SectionLabel } from "./section-label";
 import { visibleObjects } from "./visible-objects";
 
-/**
- * A link per object, in the workspace's order, but those the options leave out. It renders inside
- * the layout's snapshot of `objects.list` and `workspace.get`, so the server renders it as the
- * hydrated sidebar does.
- */
+// It renders inside the layout's snapshot of `objects.list` and `workspace.get`, so the server
+// renders it as the hydrated sidebar does.
 export const ObjectsSection = ({ options }: PanelProps<"shell.sidebar", ObjectsOptions>) => {
   const { orpc, slug } = useHost();
   const { objects } = useSuspenseQuery(

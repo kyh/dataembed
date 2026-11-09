@@ -1,10 +1,8 @@
-/** What can take focus. */
 type Focusable = Pick<HTMLElement, "focus">;
 
 /**
- * Focus follows a card "Move to" moved. Its menu, where focus was, leaves with the old card, so
- * the card's menu in its new column takes focus as it mounts (the menu's own return of focus finds
- * nothing to go back to). A card its column doesn't show, past the loaded ones, hands focus to the
+ * Focus follows a card "Move to" moved: its menu leaves with the old card, so the card's menu in
+ * its new column takes focus as it mounts. A card its new column doesn't show hands focus to that
  * column's menu.
  */
 export const createMoveFocus = () => {
@@ -21,13 +19,11 @@ export const createMoveFocus = () => {
   };
 
   return {
-    /** A card mounted, with its menu: the moved one takes focus. */
     cardMounted: (recordId: string, menu: Focusable | null) => {
       if (take(recordId)) {
         menu?.focus();
       }
     },
-    /** A ref for a column's menu. */
     columnMenu: (columnKey: string) => (menu: Focusable | null) => {
       if (menu) {
         columnMenus.set(columnKey, menu);
@@ -36,11 +32,9 @@ export const createMoveFocus = () => {
         columnMenus.delete(columnKey);
       };
     },
-    /** "Move to" is moving the card to the column. */
     follow: (recordId: string, columnKey: string) => {
       following = { columnKey, recordId };
     },
-    /** A move is in the cache: `shown` when the card's new column shows it. */
     moved: (recordId: string, shown: boolean) => {
       const taken = shown ? null : take(recordId);
       if (taken) {

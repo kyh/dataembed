@@ -39,10 +39,6 @@ const KIND_ICONS: Record<RecordActivityKind, LucideIcon> = {
 const isRecordKind = (kind: ActivityKind): kind is RecordActivityKind =>
   RECORD_ACTIVITY_KINDS.some((recordKind) => recordKind === kind);
 
-/**
- * A changed value as the record's fields show it (dates in the viewer's zone once hydrated); a
- * removed field's as plain text.
- */
 const ChangeValue = ({
   attribute,
   value,
@@ -56,10 +52,7 @@ const ChangeValue = ({
   return text === "" ? <span className="italic">empty</span> : text;
 };
 
-/**
- * One changed field: before → after; for a value the field already held (`before` equal to
- * `after`, logged for its provenance), the value and "set again".
- */
+// `before` equal to `after` is a value the field already held, logged for its provenance.
 const ChangeLine = ({
   attribute,
   change,
@@ -94,7 +87,7 @@ const ChangeLine = ({
   );
 };
 
-/** What an entry did, after its actor's name. A record's timeline lists record entries only. */
+/** A record's timeline lists record entries only. */
 const summaryOf = (entry: ActivityEntry, object: CrmObject): string => {
   const noun = object.labelSingular.toLowerCase();
   switch (entry.kind) {
@@ -130,7 +123,6 @@ const summaryOf = (entry: ActivityEntry, object: CrmObject): string => {
   }
 };
 
-/** Undo while the viewer may undo the entry; who undid it, once someone did. */
 const EntryUndo = ({ entry }: { entry: ActivityEntry }) => {
   const { orpc, slug } = useHost();
   const undo = useMutation(orpc.activity.undo.mutationOptions());
@@ -256,10 +248,6 @@ const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string 
   );
 };
 
-/**
- * A record's timeline (`activity.list` of the record) — creation, edits with before → after, notes,
- * each edit with its Undo or who undid it — and a note box.
- */
 export const ActivityPanel = ({ context }: PanelProps<"record.aside" | "record.tabs">) => {
   const { attributes, object, recordId } = context;
   const { orpc, slug } = useHost();

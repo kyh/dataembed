@@ -6,7 +6,6 @@ import type {
   TestConnectionResult,
 } from "@repo/contract/data-source/data-source-schema";
 
-/** A caution about the connection: it works, but mind this. */
 export const Warning = ({ children }: { children: ReactNode }) => (
   <p className="flex gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
     <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
@@ -25,10 +24,6 @@ const ERROR_TITLES: Record<ConnectionErrorKind, string> = {
   unreachable: "Couldn't reach the server",
 };
 
-/**
- * What a connection test found: the server (and whether it only allows reads) on success, with
- * what to mind; a plain reason on failure. An `output`: a polite live region (role status).
- */
 export const TestResultPanel = ({ result }: { result: TestConnectionResult }) => (
   <output aria-live="polite" className="flex flex-col gap-2">
     {result.ok ? (

@@ -5,15 +5,10 @@ import type {
 } from "@repo/contract/agent/thread-event-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 
-/**
- * A thread as the panel shows it, folded from its events (`ThreadEvent`) in the order the relay
- * sends them. Folding an event again changes nothing (a reconnect may resend some), and the
- * agent's message replaces the text its deltas built.
- */
+// Folding an event again changes nothing, since a reconnect may resend some, and the agent's
+// message replaces the text its deltas built.
 
-/** Where a tool call stands. */
 export type ToolCallState =
-  /** Paused for the person to allow or deny it. */
   | "awaitingConfirmation"
   /** Didn't run: it can't be undone, so it waits for an owner or admin (`approvalId`). */
   | "awaitingApproval"
@@ -27,7 +22,6 @@ export interface ToolCall {
   id: string;
   input: JsonObject;
   name: string;
-  /** What it answered, cut to a summary; null until it does. */
   result: string | null;
   runner: ThreadToolRunner;
   state: ToolCallState;
@@ -49,7 +43,6 @@ export interface ThreadState {
   error: string | null;
   items: readonly ThreadItem[];
   status: "ended" | "idle" | "running" | "unknown";
-  /** Why it stopped, while idle. */
   stopReason: ThreadStopReason | null;
 }
 
@@ -60,7 +53,6 @@ export const EMPTY_THREAD: ThreadState = {
   stopReason: null,
 };
 
-/** What changes the panel's view of a thread: an event, or the stream reconnecting. */
 export type ThreadAction = ThreadEvent | { kind: "reconnecting" };
 
 const replaced = (

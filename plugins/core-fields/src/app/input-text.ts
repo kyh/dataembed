@@ -1,10 +1,8 @@
-/** The text in a record page field's input, and the value leaving it saves. */
 import { getIsSameCellValue, getNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonFromText, jsonText, valueText } from "@repo/contract/crm/value-text";
 
-/** The input a core field edits in: its HTML input type, or a number or JSON text. */
 export type InputKind =
   | "text"
   | "email"
@@ -17,7 +15,6 @@ export type InputKind =
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
-/** An instant as a `datetime-local` input's text, in the viewer's time zone. */
 const toLocalDateTimeText = (iso: string): string => {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
@@ -26,10 +23,6 @@ const toLocalDateTimeText = (iso: string): string => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 
-/**
- * The stored value as an input's text: timestamps as `YYYY-MM-DDTHH:mm` in the viewer's zone, JSON
- * indented.
- */
 export const toInputText = (kind: InputKind, value: JsonValue | undefined): string => {
   if (kind === "json") {
     return jsonText(value, 2);
@@ -44,10 +37,7 @@ export const toInputText = (kind: InputKind, value: JsonValue | undefined): stri
   return text;
 };
 
-/**
- * An input's text as the value to store; null clears the field, or for text that isn't one. A
- * number with more digits than a double holds stays text, which the record service keeps as typed.
- */
+// A number more precise than a double stays text, which the record service keeps as typed.
 const fromInputText = (kind: InputKind, text: string): JsonValue => {
   const trimmed = text.trim();
   if (trimmed === "") {
@@ -68,11 +58,9 @@ const fromInputText = (kind: InputKind, text: string): JsonValue => {
 };
 
 /**
- * What leaving an input with `text` saves: its value (`null` clears the field), or `undefined` to
- * keep the saved one: nothing changed (a number by value: `1.50` over `1.5`), or the text isn't a
- * value (a typo in a number, JSON that doesn't parse), which keeps it rather than clearing it. So
- * does `badInput`, the input's own validity flag: a date left part-typed reads as "", exactly as a
- * cleared one does, and only this tells them apart.
+ * `undefined` keeps the saved value: nothing changed (`1.50` over `1.5`), or the text isn't a value
+ * (a typo in a number, JSON that doesn't parse). So does `badInput`: a part-typed date reads as "",
+ * exactly as a cleared one does, and only the input's validity flag tells them apart.
  */
 export const valueToCommit = (
   kind: InputKind,

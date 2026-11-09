@@ -1,7 +1,3 @@
-/**
- * How core fields sit in the records grid: the grid's built-in cell each one edits in, and how a
- * JSON field travels through its long-text cell (as compact JSON text, read back on write).
- */
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import { DEFAULT_RATING_MAX } from "@repo/contract/crm/select-options";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
@@ -29,7 +25,6 @@ export const ratingCell: Builtin = (attribute) => ({
 });
 export const checkboxCell: Builtin = () => ({ variant: "checkbox" });
 export const dateCell: Builtin = () => ({ variant: "date" });
-/** An instant: the cell shows and edits it in the viewer's zone, keeping the time of day. */
 export const timestampCell: Builtin = () => ({ variant: "date", withTime: true });
 export const selectCell: Builtin = (attribute) => ({
   options: attribute.config.options ?? [],
@@ -41,10 +36,7 @@ export const multiSelectCell: Builtin = (attribute) => ({
 });
 export const urlCell: Builtin = () => ({ variant: "url" });
 
-/**
- * JSON values edit as compact JSON text in the long-text cell, and are read back on write: empty
- * text clears the field, text that isn't JSON is no value (the grid leaves it unsaved).
- */
+// Text that isn't JSON is no value: the grid leaves it unsaved.
 export const jsonCodec: NonNullable<FieldGridBinding["codec"]> = {
   expected: {
     example: 'Write a JSON value, like {"plan": "pro"}, ["a", "b"] or "text".',

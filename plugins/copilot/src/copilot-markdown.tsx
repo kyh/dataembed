@@ -9,10 +9,6 @@ import { cn } from "cn";
 import { sameOriginPath } from "@repo/contract/workspace/workspace-paths";
 import { Link } from "@repo/plugin-sdk/app";
 
-/**
- * Same-origin paths (`/acme-k3x9q0/objects/companies/42`) navigate in the app; anything else opens
- * a tab.
- */
 export const isAppPath = (href: string | undefined): href is string =>
   href !== undefined && sameOriginPath(href) !== null;
 
@@ -103,11 +99,9 @@ const ANIMATION = { animation: "blurIn" as const, duration: 180 };
 
 interface CopilotMarkdownProps {
   children: string;
-  /** Text is still arriving: animate new words and show a caret. */
   streaming: boolean;
 }
 
-/** An assistant reply: streamed markdown with in-app record links. */
 export const CopilotMarkdown = ({ children, streaming }: CopilotMarkdownProps) => (
   <Streamdown
     className="min-w-0 space-y-2 text-sm leading-relaxed [&_table]:text-xs"

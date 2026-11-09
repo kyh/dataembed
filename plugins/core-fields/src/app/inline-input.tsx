@@ -12,11 +12,9 @@ import { formatCurrency, formatNumber } from "./format";
 import type { InputKind } from "./input-text";
 import { toInputText, valueToCommit } from "./input-text";
 
-/** The borderless surface every record-page editor shares. */
 export const EDITOR_SURFACE =
   "w-full min-w-0 rounded-md border border-transparent bg-transparent px-2 py-1 text-sm outline-none transition-colors hover:bg-muted/60 focus-visible:border-ring focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-ring/30";
 
-/** A borderless input that saves on blur or Enter and reverts on Escape. */
 const InlineInput = ({
   display,
   kind,
@@ -25,7 +23,6 @@ const InlineInput = ({
   onCommit,
   value,
 }: {
-  /** Formatted text shown while a number field isn't being edited ("$12,500,000.00"). */
   display: string;
   kind: InputKind;
   label: string;
@@ -70,6 +67,8 @@ const InlineInput = ({
     }
   };
 
+  // Numbers edit as text, not type="number": browsers report invalid number text as "", which
+  // would read as "cleared".
   return multiline ? (
     <textarea
       aria-label={label}
@@ -81,8 +80,6 @@ const InlineInput = ({
       onKeyDown={onKeyDown}
     />
   ) : (
-    // Numbers edit as text, not type="number": browsers report invalid number text as "", which
-    // would read as "cleared". Unfocused, they show formatted ("$12,500,000.00").
     <input
       aria-label={label}
       type={kind === "number" ? "text" : kind}
@@ -101,7 +98,6 @@ const InlineInput = ({
   );
 };
 
-/** One line of text of an HTML input type (text, email, tel, url, date, datetime-local). */
 const lineEditorProps = (props: FieldEditorProps) => ({
   display: "",
   label: props.attribute.label,
@@ -145,7 +141,6 @@ export const JsonEditor = (props: FieldEditorProps) => (
 const emptyOr = (value: JsonValue, text: () => string) =>
   value === null || value === "" ? "" : text();
 
-/** A number (or rating): typed as text, shown with separators while not being edited. */
 export const NumberEditor = (props: FieldEditorProps) => {
   const viewer = useIsHydrated();
   return (
@@ -157,7 +152,6 @@ export const NumberEditor = (props: FieldEditorProps) => {
   );
 };
 
-/** An amount: typed as a number, shown as money in the field's currency while not being edited. */
 export const CurrencyEditor = (props: FieldEditorProps) => {
   const viewer = useIsHydrated();
   return (

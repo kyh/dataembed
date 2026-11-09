@@ -9,7 +9,6 @@ import { useHost, usePageContext } from "@repo/plugin-sdk/app";
 
 import { describeTurnContext } from "./turn-context";
 
-/** Shows what the next message will be about: the object, selection or record on screen. */
 const ContextChip = () => {
   const context = usePageContext();
   const { orpc, slug } = useHost();
@@ -37,15 +36,12 @@ const ContextChip = () => {
 };
 
 interface CopilotComposerProps {
-  /** Typing and sending are off (AI isn't configured). */
   disabled?: boolean;
-  /** Sends the message; the composer clears itself. */
   onSend: (message: string) => void;
   onStop?: () => void;
   placeholder?: string;
   /** A turn is running: Enter still sends (it steers the turn), the button stops it. */
   running?: boolean;
-  /** Sending is blocked for a moment (a request in flight, a session resuming). */
   submitDisabled?: boolean;
 }
 
@@ -58,8 +54,9 @@ export const CopilotComposer = ({
   submitDisabled = false,
 }: CopilotComposerProps) => {
   const [value, setValue] = useState("");
+  // autoFocus: a composer appears when the panel opens or a conversation is picked, and typing goes
+  // there.
   return (
-    // A composer appears when the panel opens or a conversation is picked: typing goes there.
     <PromptInput
       autoFocus
       value={value}

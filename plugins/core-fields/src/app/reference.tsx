@@ -27,7 +27,6 @@ import { useDebouncedValue } from "@repo/ui/hooks/use-debounced-value";
 
 const referenceValueSchema = z.union([z.string().min(1), z.number()]);
 
-/** A reference attribute's value is the target record's id (text or a number key). */
 const referenceIdOf = (value: JsonValue | undefined): string | null => {
   const parsed = referenceValueSchema.safeParse(value);
   return parsed.success ? String(parsed.data) : null;
@@ -36,10 +35,6 @@ const referenceIdOf = (value: JsonValue | undefined): string | null => {
 const CHIP_CLASS =
   "inline-flex h-5 max-w-full min-w-0 items-center gap-1 rounded-md border bg-muted/40 px-1.5 text-xs font-medium";
 
-/**
- * A link to a referenced record, shown as a compact chip with the target object's icon; plain
- * text when the target isn't known to this page or has no record pages (no key).
- */
 const ReferenceChip = ({
   label,
   recordId,
@@ -68,18 +63,15 @@ const ReferenceChip = ({
   );
 };
 
-/** Search-as-you-type list of an object's records by label, for reference fields. */
 const RecordPicker = ({
   onClear,
   onSelect,
   selectedId,
   target,
 }: {
-  /** Clears the reference. */
   onClear: () => void;
   onSelect: (recordId: string, label: string) => void;
   selectedId: string | null;
-  /** The object whose records are offered. */
   target: CrmObject;
 }) => {
   const { orpc, slug } = useHost();
@@ -131,7 +123,6 @@ const RecordPicker = ({
   );
 };
 
-/** The referenced record of a value: its id, the object it is of, and its label. */
 const referencedOf = ({
   attribute,
   context,
@@ -146,11 +137,6 @@ const referencedOf = ({
   };
 };
 
-/**
- * A reference: the referenced record as a chip linking to its page. In a grid cell that edits in
- * place, editing (Enter, or a double-click) opens a record picker; the choice is written like any
- * cell edit.
- */
 export const ReferenceCell = (props: FieldCellProps) => {
   const { editing } = props;
   const anchorRef = useRef<HTMLSpanElement>(null);
@@ -188,7 +174,6 @@ export const ReferenceCell = (props: FieldCellProps) => {
   );
 };
 
-/** A record page's reference: the chip, and a picker to link a record or change the one linked. */
 export const ReferenceEditor = (props: FieldEditorProps) => {
   const { onCommit } = props;
   const [open, setOpen] = useState(false);
