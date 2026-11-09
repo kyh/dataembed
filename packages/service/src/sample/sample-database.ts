@@ -23,25 +23,23 @@ export interface SampleServer {
   host: string;
   port: number;
   sslMode: PostgresSslMode;
-  /** The pooler tenant its roles log in through (Supavisor's `<role>.<ref>`); null for none. */
-  tenant: string | null;
 }
 
 /** TLS as `sslmode` says; when it says nothing, verify-full with a CA and off without one. */
 export const sampleServerOf = (url: string, ca: string | null): SampleServer => {
   const parsed = new URL(url);
-  const username = decodeURIComponent(parsed.username);
-  const dot = username.indexOf(".");
   const sslmode = parsed.searchParams.get("sslmode");
   const tlsOff = sslmode === null ? ca === null : sslmode === "disable";
   return {
-    admin: { password: decodeURIComponent(parsed.password), username },
+    admin: {
+      password: decodeURIComponent(parsed.password),
+      username: decodeURIComponent(parsed.username),
+    },
     ca,
     database: decodeURIComponent(parsed.pathname.slice(1)) || "postgres",
     host: parsed.hostname.replaceAll(/^\[|\]$/gu, ""),
     port: Number(parsed.port || "5432"),
     sslMode: tlsOff ? "disable" : "verify-full",
-    tenant: dot === -1 ? null : username.slice(dot + 1),
   };
 };
 
@@ -133,7 +131,7 @@ export const buildSample = async (organizationId: string, sql: string) => {
     host: server.host,
     port: server.port,
     sslMode: server.sslMode,
-    username: server.tenant === null ? name : `${name}.${server.tenant}`,
+    username: name,
   };
   return { connection, password, schema: name };
 };

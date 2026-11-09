@@ -35,13 +35,12 @@ describe("the sample server's URL", () => {
     assert.equal(sampleServerOf(`${url}?sslmode=disable`, "CA").sslMode, "disable");
   });
 
-  test("a pooler's tenant comes after the admin's user name", () => {
-    const server = sampleServerOf("postgresql://postgres.abc:p%40ss@[::1]/", null);
+  test("the admin logs in as written, to the server's postgres database by default", () => {
+    const server = sampleServerOf("postgresql://ops.admin:p%40ss@[::1]/", null);
     assert.deepEqual(
-      [server.admin, server.tenant, server.host, server.port, server.database],
-      [{ password: "p@ss", username: "postgres.abc" }, "abc", "::1", 5432, "postgres"],
+      [server.admin, server.host, server.port, server.database],
+      [{ password: "p@ss", username: "ops.admin" }, "::1", 5432, "postgres"],
     );
-    assert.equal(sampleServerOf("postgresql://postgres:pw@localhost/samples", null).tenant, null);
   });
 });
 
