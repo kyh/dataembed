@@ -34,7 +34,8 @@ const IRREVERSIBLE_NAMESPACES = new Set(["apiKeys", "connectedApps", "workspace"
 /** Deletes the activity log undoes: a view is config, so deleting one is destructive yet undone. */
 const UNDONE_DELETES = new Set(["views.delete"]);
 
-const SCHEMA_CHANGES = new Set(["schema.change"]);
+/** A key is part of the schema too: once set, nothing changes or removes it. */
+const SCHEMA_CHANGES = new Set(["schema.change", "objects.setKey"]);
 
 /** Letting someone in from the waitlist: nothing takes an account back. */
 const ACCESS_GRANTS = new Set(["waitlist.approve"]);

@@ -4,11 +4,12 @@ import type {
   ListedObject,
   ObjectWithSchema,
   ReorderObjectsInput,
+  SetObjectKeyInput,
   UpdateObjectInput,
 } from "@repo/contract/object/object-schema";
-import { and, asc, count, eq, inArray, isNotNull, sql } from "@repo/db";
+import { and, asc, count, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { activity, attribute, crmObject, dataSource } from "@repo/db/drizzle-schema";
+import { attribute, crmObject, dataSource } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 import { pluralize } from "@repo/contract/text";
 import { nameKey } from "@repo/contract/workspace/display-name";
@@ -165,33 +166,6 @@ const verifyKey = async (
   }
 };
 
-const designatedKey = async (
-  workspace: WorkspaceContext,
-  schema: { attributes: AttributeRow[]; dataSource: DataSourceRow; object: ObjectRow },
-  primaryKey: readonly string[] | undefined,
-) => {
-  const { attributes, object } = schema;
-  if (!primaryKey || sameColumns(object.primaryKey, primaryKey)) {
-    return null;
-  }
-  assertAdmin(workspace, "change an object's key");
-  const key = keyAttributes(attributes, primaryKey);
-  await verifyKey(schema.dataSource, object, attributes, key);
-  return key;
-};
-
-/** Logged under the old key's record ids, it would attach to other records under a new one. */
-const clearRecordActivity = (tx: DbTransaction, object: ObjectRow) =>
-  tx
-    .delete(activity)
-    .where(
-      and(
-        eq(activity.organizationId, object.organizationId),
-        eq(activity.objectId, object.id),
-        isNotNull(activity.recordId),
-      ),
-    );
-
 const OBJECT_FIELDS = [
   "description",
   "icon",
@@ -246,13 +220,15 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
   if (input.isHidden !== undefined) {
     assertAdmin(workspace, "hide or show a table");
   }
-  const schema = await loadObjectSchema(db, workspace.organizationId, input.object);
-  const { attributes, dataSource: source, object } = schema;
+  const {
+    attributes,
+    dataSource: source,
+    object,
+  } = await loadObjectSchema(db, workspace.organizationId, input.object);
   const labelAttribute =
     input.labelAttribute === undefined || input.labelAttribute === null
       ? input.labelAttribute
       : resolveAttribute(object.labelPlural, attributes, input.labelAttribute);
-  const key = await designatedKey(workspace, schema, input.primaryKey);
   const labelPlural =
     input.labelPlural === undefined
       ? object.labelPlural
@@ -263,19 +239,6 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
       : storableLabel(input.labelSingular, "An object's singular name");
 
   const renamed = async (tx: DbTransaction) => {
-    if (key) {
-      await clearRecordActivity(tx, object);
-      const keyIds = key.map((row) => row.id);
-      await tx
-        .update(attribute)
-        .set({ isPrimaryKey: inArray(attribute.id, keyIds) })
-        .where(
-          and(
-            eq(attribute.organizationId, workspace.organizationId),
-            eq(attribute.objectId, object.id),
-          ),
-        );
-    }
     const locked = await lockObject(tx, workspace.organizationId, object.id);
     const [row] = await tx
       .update(crmObject)
@@ -288,7 +251,6 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
         labelPlural,
         labelSingular,
         nameKey: nameKey(labelPlural),
-        primaryKey: key ? key.map((keyRow) => keyRow.columnName) : object.primaryKey,
       })
       .where(
         and(eq(crmObject.organizationId, workspace.organizationId), eq(crmObject.id, object.id)),
@@ -312,6 +274,73 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
     throw notFound("No such object in this workspace.");
   }
   return { activityIds: written.activityIds, object: toCrmObject(written.row, source) };
+};
+
+/**
+ * A key is set once: a record's activity and the references to it name it by its key, so another
+ * key would leave them naming other records.
+ */
+const refuseOtherKey = (
+  object: Pick<ObjectRow, "labelPlural" | "primaryKey">,
+  columns: readonly string[],
+) => {
+  if (object.primaryKey !== null && !sameColumns(object.primaryKey, columns)) {
+    const key = object.primaryKey.map((column) => `"${column}"`).join(" + ");
+    throw badRequest(
+      `${object.labelPlural} already has a key, ${key}, and a key can't be changed.`,
+    );
+  }
+};
+
+export const setObjectKey = async (workspace: WorkspaceContext, input: SetObjectKeyInput) => {
+  const {
+    attributes,
+    dataSource: source,
+    object,
+  } = await loadObjectSchema(db, workspace.organizationId, input.object);
+  refuseOtherKey(object, input.primaryKey);
+  if (object.primaryKey !== null) {
+    return { object: toCrmObject(object, source) };
+  }
+  const key = keyAttributes(attributes, input.primaryKey);
+  await verifyKey(source, object, attributes, key);
+  const columns = key.map((row) => row.columnName);
+  const keyed = await db.transaction(async (tx) => {
+    const locked = await lockObject(tx, workspace.organizationId, object.id);
+    if (!locked) {
+      return null;
+    }
+    refuseOtherKey(locked, columns);
+    if (locked.primaryKey !== null) {
+      return locked;
+    }
+    await tx
+      .update(attribute)
+      .set({
+        isPrimaryKey: inArray(
+          attribute.id,
+          key.map((row) => row.id),
+        ),
+      })
+      .where(
+        and(
+          eq(attribute.organizationId, workspace.organizationId),
+          eq(attribute.objectId, object.id),
+        ),
+      );
+    const [row] = await tx
+      .update(crmObject)
+      .set({ primaryKey: columns })
+      .where(
+        and(eq(crmObject.organizationId, workspace.organizationId), eq(crmObject.id, object.id)),
+      )
+      .returning();
+    return row ?? null;
+  });
+  if (!keyed) {
+    throw notFound("No such object in this workspace.");
+  }
+  return { object: toCrmObject(keyed, source) };
 };
 
 export const undoObjectChange = async (

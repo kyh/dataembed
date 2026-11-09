@@ -25,7 +25,7 @@ Long work runs unattended as a **job** with its own budget: **Fill with AI** fil
 
 ## Approvals
 
-A change that can't be undone (deleting records, fields, plugins or a data source, a schema change, a connection, API keys, the team, the workspace's name) doesn't run when an agent calls it, whichever agent and whatever its scope. It's held:
+A change that can't be undone (deleting records, fields, plugins or a data source, a schema change, an object's key, a connection, API keys, the team, the workspace's name) doesn't run when an agent calls it, whichever agent and whatever its scope. It's held:
 
 - the call fails with `PENDING_APPROVAL` (HTTP 403) and an approval id, summary and expiry;
 - any **owner or admin** approves or rejects it: in **Settings → AI & agents → Approvals**, or with **Approve and run** / **Reject** on the copilot's card;

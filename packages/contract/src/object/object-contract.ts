@@ -14,6 +14,7 @@ import {
   objectWithSchemaSchema,
   reorderAttributesInput,
   reorderObjectsInput,
+  setObjectKeyInput,
   updateAttributeInput,
   updateObjectInput,
 } from "./object-schema";
@@ -69,11 +70,30 @@ export const objectContract = {
     .input(reorderObjectsInput)
     .output(z.object({ activityIds: activityIdsSchema, ok: z.boolean() })),
 
+  setKey: workspaceBase
+    .meta(
+      openapi({
+        description:
+          "Gives a table or view without a key one, so its records can be opened and changed: columns that are unique together and never empty in the live table, which is checked first. A key is set once: it can't be changed or removed after, so confirm the columns with the user first.",
+        summary: "Set an object's key",
+      }),
+      access({
+        callers: "agents",
+        idempotent: true,
+        invalidates: SCHEMA_READS,
+        irreversible: true,
+        kind: "write",
+        scope: "admin",
+      }),
+    )
+    .input(setObjectKeyInput)
+    .output(z.object({ object: crmObjectSchema })),
+
   update: workspaceBase
     .meta(
       openapi({
         description:
-          "Changes an object's labels, icon, description or labelAttribute (the attribute that names its records). primaryKey gives a table or view without a key one so its records can be opened and changed. isHidden hides the table from the sidebar, the home page and the command menu, for everyone: it stays readable and writable. Only owners and admins set primaryKey or isHidden.",
+          "Changes an object's labels, icon, description or labelAttribute (the attribute that names its records). isHidden hides the table from the sidebar, the home page and the command menu, for everyone: it stays readable and writable. Only owners and admins set isHidden; objects_set_key gives a table without a key one.",
         summary: "Update an object",
       }),
       access({

@@ -88,7 +88,7 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
     const writeKey = await bobsKey("Bob's write key", "write");
     const writer = await clientOf(writeKey.token);
     await assert.rejects(
-      writer.objects.update({ object: "companies", primaryKey: ["name"], workspace: owner.slug }),
+      writer.objects.update({ isHidden: true, object: "companies", workspace: owner.slug }),
       {
         code: "FORBIDDEN",
         message: "This key doesn't have the Admin scope (admin). Create a key with it.",
@@ -117,11 +117,11 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
       },
     );
     await assert.rejects(
-      client.objects.update({ object: "companies", primaryKey: ["name"], workspace: owner.slug }),
+      client.objects.update({ isHidden: true, object: "companies", workspace: owner.slug }),
       {
         code: "FORBIDDEN",
         message:
-          "Only workspace owners and admins can change an object's key. Ask an owner or admin.",
+          "Only workspace owners and admins can hide or show a table. Ask an owner or admin.",
       },
     );
     const page = await client.records.list({ object: "companies", workspace: owner.slug });

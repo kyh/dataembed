@@ -460,6 +460,7 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
     orpc.objects.get.queryOptions({ input: { object: slug, workspace } }),
   );
   const mayDeleteFields = useMayCall(["attributes", "delete"]);
+  const maySetKey = useMayCall(["objects", "setKey"]);
   const isAdmin = useIsWorkspaceAdmin();
   const { attributes, object } = schema.data;
   return (
@@ -486,7 +487,7 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
         </Link>
       }
     >
-      {isAdmin && object.primaryKey === null ? (
+      {maySetKey && object.primaryKey === null ? (
         <RecordKeyForm object={object} attributes={attributes} />
       ) : null}
       <GeneralForm key={JSON.stringify(object)} object={object} attributes={attributes} />

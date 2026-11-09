@@ -76,15 +76,15 @@ export const updateObjectInput = z.object({
   labelPlural: z.string().trim().min(1).max(80).optional(),
   labelSingular: z.string().trim().min(1).max(80).optional(),
   object: objectRefSchema,
-  /** Accepted only when the columns are unique together and never NULL in the live table. */
-  primaryKey: z
-    .array(z.string().min(1))
-    .min(1)
-    .max(8)
-    .optional()
-    .describe("Key column names, in order, for a table or view without a key"),
 });
 export type UpdateObjectInput = z.infer<typeof updateObjectInput>;
+
+export const setObjectKeyInput = z.object({
+  object: objectRefSchema,
+  /** Accepted only when the columns are unique together and never NULL in the live table. */
+  primaryKey: z.array(z.string().min(1)).min(1).max(8).describe("Key column names, in order"),
+});
+export type SetObjectKeyInput = z.infer<typeof setObjectKeyInput>;
 
 export const attributeRefInput = z.object({
   attribute: attributeRefSchema,

@@ -19,7 +19,7 @@ const keyColumnsOf = (attributes: Attribute[]) =>
   attributes.filter(hasLiveColumn).toSorted((a, b) => a.position - b.position);
 
 /**
- * Designates the record key of a table or view that has none. Until it has one its
+ * Designates the record key of a table or view that has none, once. Until it has one its
  * records can't be opened or edited; the server checks the chosen columns
  * against the live data (unique together, never empty) and says which check failed.
  */
@@ -33,7 +33,7 @@ export const RecordKeyForm = ({
   const workspace = useWorkspaceSlug();
   const id = useId();
   const designate = useMutation(
-    orpc.objects.update.mutationOptions({
+    orpc.objects.setKey.mutationOptions({
       meta: { errorToast: false },
       onSuccess: () => {
         toast.success("Record key saved");
@@ -68,7 +68,8 @@ export const RecordKeyForm = ({
           This {object.sourceTable ? `table (${object.sourceTable})` : "table"} has no primary key,
           so its records can&apos;t be opened, edited or given field values yet. Pick the column, or
           columns together, that identify each row. They must be unique for every row and never
-          empty; dataembed checks the current data before saving.
+          empty; dataembed checks the current data before saving. A key can&apos;t be changed once
+          saved.
         </p>
       </div>
       <form.Field name="primaryKey">

@@ -17,7 +17,7 @@ import type { PgProxy } from "../testing/pg-proxy";
 import { COMMIT, startPgProxy, targetOf } from "../testing/pg-proxy";
 import { timed } from "../testing/timing";
 import { closeTestPools } from "../testing/workspace-fixture";
-import { getObject, updateObject } from "./objects";
+import { getObject, setObjectKey } from "./objects";
 import { deleteRecords, updateRecord } from "./records";
 import { createRecord } from "../testing/records";
 
@@ -114,7 +114,7 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
     for (const slug of TABLES) {
       const { object } = await getObject(source, slug);
       if (DESIGNATED.has(slug)) {
-        await updateObject(source, { object: object.id, primaryKey: ["id"] });
+        await setObjectKey(source, { object: object.id, primaryKey: ["id"] });
       }
       const loaded = await getObject(source, slug);
       objects.set(slug, {

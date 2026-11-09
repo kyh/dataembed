@@ -25,7 +25,7 @@ import {
   syncDataSourceRef,
   updateConnection,
 } from "./data-sources";
-import { getObject, listObjects, updateObject } from "./objects";
+import { getObject, listObjects, setObjectKey } from "./objects";
 import { getRecord, listRecords, updateRecord } from "./records";
 import { createRecord, recordTimeline } from "../testing/records";
 
@@ -290,7 +290,11 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
 
   test("designating a key makes a keyless table addressable", async () => {
     const auditLog = await getObject(fixture.workspace, "audit_log");
-    const { object } = await updateObject(fixture.workspace, {
+    await assert.rejects(
+      setObjectKey(fixture.workspace, { object: auditLog.object.id, primaryKey: ["nope"] }),
+      hasCode("BAD_REQUEST", /"nope" is not a column of this object/u),
+    );
+    const { object } = await setObjectKey(fixture.workspace, {
       object: auditLog.object.id,
       primaryKey: ["at", "message"],
     });
@@ -309,10 +313,6 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
       recordId: first.id,
     });
     assert.deepEqual(record.values, first.values);
-    await assert.rejects(
-      updateObject(fixture.workspace, { object: auditLog.object.id, primaryKey: ["nope"] }),
-      hasCode("BAD_REQUEST"),
-    );
   });
 
   test("sync turns a select whose CHECK list was dropped back into plain text", async () => {
