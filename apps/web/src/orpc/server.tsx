@@ -5,6 +5,8 @@ import { headers } from "next/headers";
 import { appRouter, createORPCContext } from "@repo/service";
 import { missingMessage } from "@/components/app/route-error-kind";
 import { getSession } from "@/lib/auth-server";
+import type { LayoutTarget } from "@repo/contract/layout/layout-schema";
+import { isWorkspacePluginId } from "@repo/contract/plugin/workspace-plugin-schema";
 import { ORPCError } from "@orpc/client";
 import { createRouterClient } from "@orpc/server";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
@@ -121,4 +123,30 @@ export const fetchOrMissing = async <TQueryFnData, TError, TQueryKey extends Que
     }
     throw error;
   }
+};
+
+/**
+ * Settles a page's layout (`layouts.get`) and the plugin each of its workspace plugins' sections
+ * reads as it renders (`plugins.get`, a suspending read), so the server draws those sections as
+ * the browser hydrates them. Never throws, like `prefetchSettled`. Returns the queries' keys, for
+ * a `HydrateClient` that hands over only some.
+ */
+export const prefetchLayoutSettled = async (
+  input: LayoutTarget & { workspace: string },
+): Promise<QueryKey[]> => {
+  const layout = orpc.layouts.get.queryOptions({ input });
+  let pluginIds: string[] = [];
+  try {
+    const resolved = await getQueryClient().query(layout);
+    pluginIds = resolved.layout.slots.flatMap((slot) =>
+      slot.sections.flatMap(({ pluginId }) => (isWorkspacePluginId(pluginId) ? [pluginId] : [])),
+    );
+  } catch {
+    // Not dehydrated: the browser reads the layout, and its plugins, again.
+  }
+  const plugins = [...new Set(pluginIds)].map((pluginId) =>
+    orpc.plugins.get.queryOptions({ input: { pluginId, workspace: input.workspace } }),
+  );
+  await Promise.all(plugins.map((plugin) => prefetchSettled(plugin)));
+  return [layout.queryKey, ...plugins.map((plugin) => plugin.queryKey)];
 };

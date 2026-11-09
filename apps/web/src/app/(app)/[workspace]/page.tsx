@@ -7,7 +7,7 @@ import { workspacePath } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
 import { HomeView, HomeViewSkeleton } from "@/components/home/home-view";
-import { fetchQuery, HydrateClient, orpc, prefetch, prefetchSettled } from "@/orpc/server";
+import { fetchQuery, HydrateClient, orpc, prefetch, prefetchLayoutSettled } from "@/orpc/server";
 
 export const metadata: Metadata = {
   title: "Home",
@@ -28,7 +28,7 @@ const Gated = async ({ params }: Pick<PageProps<"/[workspace]">, "params">) => {
   prefetch(orpc.objects.list.queryOptions({ input: { workspace } }));
   prefetch(orpc.activity.list.queryOptions({ input: { limit: HOME_FEED_SIZE, workspace } }));
   // Settled too: the page's sections come from its layout.
-  await prefetchSettled(orpc.layouts.get.queryOptions({ input: { surface: "home", workspace } }));
+  await prefetchLayoutSettled({ surface: "home", workspace });
   return (
     <HydrateClient>
       <HomeView />

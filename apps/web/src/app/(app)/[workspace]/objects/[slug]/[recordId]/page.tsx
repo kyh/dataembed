@@ -5,7 +5,14 @@ import { recordHref } from "@repo/contract/record/record-schema";
 import { requireMember } from "@/auth/require-member";
 import { NotFoundState } from "@/components/app/error-state";
 import { RecordView, RecordViewSkeleton } from "@/components/record/record-view";
-import { fetchOrMissing, HydrateClient, orpc, prefetch, prefetchSettled } from "@/orpc/server";
+import {
+  fetchOrMissing,
+  HydrateClient,
+  orpc,
+  prefetch,
+  prefetchLayoutSettled,
+  prefetchSettled,
+} from "@/orpc/server";
 
 export const metadata: Metadata = {
   title: "Record",
@@ -24,9 +31,7 @@ const Gated = async ({
   // sections and the button exactly as the hydrated page does.
   const [schema] = await Promise.all([
     fetchOrMissing(orpc.objects.get.queryOptions({ input: { object: slug, workspace } })),
-    prefetchSettled(
-      orpc.layouts.get.queryOptions({ input: { object: slug, surface: "record", workspace } }),
-    ),
+    prefetchLayoutSettled({ object: slug, surface: "record", workspace }),
     prefetchSettled(orpc.workspace.get.queryOptions({ input: { workspace } })),
   ]);
   if (schema.missing !== undefined) {

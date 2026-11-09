@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useIsHydrated } from "@base-ui/utils/hydration";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { agentToolNamed, callTitle, toolNameOf } from "@repo/contract/agent-catalog";
@@ -193,12 +194,19 @@ const FrameDocument = ({
     return () => theme.disconnect();
   }, [object, recordId]);
 
+  // The bridge connects on the document's load, which a server-rendered iframe could fire before
+  // hydration attaches to it: the iframe exists only in the browser.
+  const hydrated = useIsHydrated();
+
   if (stopped) {
     return (
       <output className="block rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
         {title} stopped: it tried to load another page.
       </output>
     );
+  }
+  if (!hydrated) {
+    return <div className="w-full" style={{ height }} />;
   }
   return (
     <iframe
