@@ -1,77 +1,31 @@
 import type { ReactNode } from "react";
-import { CircleDashedIcon, DatabaseIcon, PencilIcon, SparklesIcon } from "lucide-react";
-import { LoaderGrid } from "@repo/ui/components/ai/loading-state";
-import { ShimmerText } from "@repo/ui/components/ai/shimmer-text";
+import { DatabaseIcon, LoaderCircleIcon, PencilIcon, SparklesIcon, Undo2Icon } from "lucide-react";
 import { Trace, TraceItem } from "@repo/ui/components/ai/trace";
 import { cn } from "cn";
 
 /**
- * A still of the product for the landing page: a records grid with an AI column filling in, and
- * the copilot beside it asking before a write. Decorative — the page's text says the same — so
- * it is hidden from assistive technology.
+ * A still of the product for the landing page: a records grid with an AI fill at work on a
+ * column, and the copilot beside it having made a change it offers to undo. Decorative — the
+ * page's text says the same — so it is hidden from assistive technology.
  */
-
-type FitCell =
-  | { kind: "done"; sources: number; value: string }
-  | { kind: "running" }
-  | { kind: "queued" };
 
 interface PreviewRow {
   company: string;
   domain: string | null;
-  fit: FitCell;
+  /** The AI fill's value; null until the fill reaches the row. */
+  fit: string | null;
   stage: string;
 }
 
 const ROWS: PreviewRow[] = [
-  {
-    company: "Acme Corp",
-    domain: "acme.example",
-    fit: { kind: "done", sources: 3, value: "Strong fit" },
-    stage: "Customer",
-  },
-  { company: "Globex", domain: null, fit: { kind: "running" }, stage: "Lead" },
-  {
-    company: "Initech",
-    domain: "initech.example",
-    fit: { kind: "done", sources: 2, value: "Weak fit" },
-    stage: "Prospect",
-  },
-  { company: "Umbrella", domain: "umbrella.example", fit: { kind: "queued" }, stage: "Prospect" },
-  {
-    company: "Hooli",
-    domain: "hooli.example",
-    fit: { kind: "done", sources: 4, value: "Strong fit" },
-    stage: "Prospect",
-  },
+  { company: "Acme Corp", domain: "acme.example", fit: "Strong fit", stage: "Customer" },
+  { company: "Globex", domain: null, fit: null, stage: "Lead" },
+  { company: "Initech", domain: "initech.example", fit: "Weak fit", stage: "Prospect" },
+  { company: "Umbrella", domain: "umbrella.example", fit: null, stage: "Prospect" },
+  { company: "Hooli", domain: "hooli.example", fit: "Strong fit", stage: "Prospect" },
 ];
 
-const Fit = ({ cell }: { cell: FitCell }) => {
-  if (cell.kind === "running") {
-    return (
-      <span className="flex items-center gap-1.5 text-base-400">
-        <span className="size-1.5 animate-pulse rounded-full bg-accent-400 motion-reduce:animate-none" />
-        <ShimmerText>Calculating…</ShimmerText>
-      </span>
-    );
-  }
-  if (cell.kind === "queued") {
-    return (
-      <span className="flex items-center gap-1.5 text-base-500">
-        <CircleDashedIcon className="size-3" />
-        Queued
-      </span>
-    );
-  }
-  return (
-    <span className="flex items-center gap-2">
-      <span className="text-white">{cell.value}</span>
-      <span className="rounded-sm border border-base-700 px-1 text-[10px] text-base-400">
-        {cell.sources} sources
-      </span>
-    </span>
-  );
-};
+const FILLED = ROWS.filter((row) => row.fit !== null).length;
 
 const Cell = ({ children, className }: { children: ReactNode; className?: string }) => (
   <div
@@ -89,7 +43,11 @@ const Grid = () => (
     <div className="flex h-10 items-center gap-2 border-b border-base-800 px-3 text-sm text-white">
       <DatabaseIcon className="size-3.5 text-base-400" />
       Companies
-      <span className="rounded-sm bg-base-800 px-1.5 text-[10px] text-base-400">5</span>
+      <span className="rounded-sm bg-base-800 px-1.5 text-[10px] text-base-400">{ROWS.length}</span>
+      <span className="ml-auto flex items-center gap-1.5 rounded-md border border-base-700 px-2 py-0.5 text-xs text-base-300">
+        <LoaderCircleIcon className="size-3 animate-spin motion-reduce:animate-none" />
+        Fill ICP fit · {FILLED}/{ROWS.length}
+      </span>
     </div>
     <div className="grid grid-cols-[1fr_0.9fr_1.4fr] text-base-400 sm:grid-cols-[1.2fr_1.3fr_0.9fr_1.4fr]">
       <Cell className="font-medium">Company</Cell>
@@ -111,9 +69,7 @@ const Grid = () => (
             {row.domain ?? "—"}
           </Cell>
           <Cell>{row.stage}</Cell>
-          <Cell>
-            <Fit cell={row.fit} />
-          </Cell>
+          <Cell className={row.fit ? "text-white" : "text-base-600"}>{row.fit ?? "—"}</Cell>
         </div>
       ))}
     </div>
@@ -131,29 +87,21 @@ const Copilot = () => (
     </p>
     <Trace className="[&_[data-slot=trace-line]]:text-xs">
       <TraceItem status="done" icon={<DatabaseIcon />} label="Searched companies" />
-      <TraceItem status="running" label="Reading a record in companies" />
+      <TraceItem status="done" icon={<PencilIcon />} label="Updated a record in companies" />
     </Trace>
+    <div className="flex items-center gap-2 rounded-md border border-base-700 bg-base-900 p-2.5">
+      <p className="min-w-0 flex-1 truncate font-mono text-[10px] text-base-300">
+        Globex · stage: lead
+      </p>
+      <span className="flex items-center gap-1 rounded-md border border-base-700 px-2 py-0.5 text-base-300">
+        <Undo2Icon className="size-3" />
+        Undo
+      </span>
+    </div>
     <p className="text-base-300">
-      <span className="text-white underline decoration-base-600">Globex</span> has no website.
-      I&apos;ll set it to Lead.
+      <span className="text-white underline decoration-base-600">Globex</span> has no website, so I
+      set it to Lead.
     </p>
-    <div className="flex flex-col gap-2 rounded-md border border-base-700 bg-base-900 p-2.5">
-      <p className="flex items-center gap-1.5 font-medium text-white">
-        <PencilIcon className="size-3" />
-        Update a record in companies?
-      </p>
-      <p className="rounded-sm bg-base-800 px-2 py-1 font-mono text-[10px] text-base-300">
-        stage: lead
-      </p>
-      <div className="flex justify-end gap-1.5">
-        <span className="rounded-md border border-base-700 px-2 py-0.5 text-base-300">Deny</span>
-        <span className="rounded-md bg-white px-2 py-0.5 text-black">Approve</span>
-      </div>
-    </div>
-    <div className="mt-auto flex items-center gap-2 text-base-400">
-      <LoaderGrid />
-      <ShimmerText>Waiting for your go-ahead</ShimmerText>
-    </div>
   </div>
 );
 

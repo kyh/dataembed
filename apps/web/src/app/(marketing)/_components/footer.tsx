@@ -85,7 +85,7 @@ export const Footer = () => (
             <Logo className="h-6" />
           </Link>
           <Text tag="p" variant="textSM" className="text-base-500 mt-1 text-balance">
-            The CRM you can rebuild: your Postgres, your fields, your agent, your plugins.
+            The CRM you can rebuild: your Postgres, your agent, your views, your plugins.
           </Text>
         </div>
         <div className="grid grid-cols-2 gap-8 xl:col-span-2 xl:col-start-3">

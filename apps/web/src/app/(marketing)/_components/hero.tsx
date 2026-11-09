@@ -12,7 +12,7 @@ import { StripesBG } from "./stripes-bg";
 import { Text } from "./text";
 import { Wrapper } from "./wrapper";
 
-const PILLARS = ["Your Postgres", "Your fields", "Your agent", "Your plugins"];
+const PILLARS = ["Your Postgres", "Your agent", "Your views", "Your plugins"];
 
 export const Hero = () => (
   <section>
@@ -43,9 +43,9 @@ export const Hero = () => (
           The CRM you can rebuild.
         </Text>
         <Text tag="p" variant="textBase" className="text-base-400 mx-auto mt-4 max-w-2xl">
-          Records stay in your own Postgres. Every object, field and view is yours to shape. AI
-          columns show their sources, the copilot asks before it writes — or bring your own agent
-          over MCP. Features ship as plugins on the same API.
+          A CRM is a view on a database. Every table in your Postgres is browsable and editable in
+          place, an agent can do anything you can (or bring your own over MCP), and views, layouts
+          and plugins change when you ask, for you or for everyone.
         </Text>
         {SIGN_UP_GATE.kind === "invite-only" ? (
           <div className="mx-auto mt-8 flex max-w-md flex-col items-center gap-3">

@@ -37,9 +37,10 @@ export const AgentsSection = () => (
           Bring your own agent
         </Text>
         <Text tag="p" variant="textBase" className="text-base-500 mt-4">
-          Everything you can do in the grid is a tool. The built-in copilot uses them with your
-          approval; your agent signs in and uses the same ones over MCP, limited to what you allow.
-          Every change lands in the record&apos;s activity under the agent&apos;s name.
+          Everything you can do in the app is a tool, built from the API contract. Dataembed&apos;s
+          own agent uses the same MCP tools as yours: sign your agent in, or give it a read, write
+          or admin key. What can&apos;t be undone waits for a person&apos;s approval, whichever
+          agent asks, and every change lands in the activity log under the agent&apos;s name.
         </Text>
         <ul aria-label="Agent tools" className="mt-6 flex flex-wrap gap-1.5">
           {TOOLS.map((tool) => (

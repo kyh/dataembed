@@ -146,9 +146,9 @@ describe("prose pages", () => {
 });
 
 describe("legal pages", () => {
-  test("carry the November 7, 2026 revision", () => {
-    assert.equal(privacyPage.dateline, "Effective as of November 7, 2026.");
-    assert.equal(termsPage.dateline, "**Version 3.0 Last revised:** November 7, 2026");
+  test("carry the November 8, 2026 revision", () => {
+    assert.equal(privacyPage.dateline, "Effective as of November 8, 2026.");
+    assert.equal(termsPage.dateline, "**Version 4.0 Last revised:** November 8, 2026");
   });
 
   test("leave no template placeholder or drafting note behind", () => {
@@ -232,6 +232,13 @@ describe("privacyPage", () => {
 });
 
 describe("termsPage", () => {
+  test("opens with the version's material-change notice, linking the privacy policy", () => {
+    const [notice] = termsPage.blocks;
+    assert.ok(notice?.kind === "paragraph");
+    assert.match(notice.text, /^\*\*Version 4\.0 changes these Terms materially\.\*\* /u);
+    assert.ok(notice.text.includes("](/privacy)"));
+  });
+
   test("numbers sections 1 to 11 and their subsections in order", () => {
     let section = 0;
     let subsection = 0;

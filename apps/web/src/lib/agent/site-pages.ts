@@ -149,32 +149,36 @@ const contactLinks: ProseListItem[] = [
 export const aboutPage: ProsePage = {
   blocks: [
     p(
-      `${siteConfig.name} is a CRM you can rebuild. The records live in Postgres — one we run for you, or your own — and everything on top is yours to shape: the objects, the fields, the views, the agent that works on them and the features you turn on.`,
+      `${siteConfig.name} is a CRM you can rebuild. A CRM is a view on a database, and ${siteConfig.name} is that view: your Postgres, an AI that can do anything you can, and views, layouts and plugins you rearrange by asking.`,
     ),
     p(
-      "It exists because most CRMs make you choose between owning your data and having good tools on top of it. Here the customer list stays in your database, and the grid, the AI columns, the copilot and any agent you bring all work on it through one API that checks permissions and records who changed what.",
+      "It exists because most CRMs make you choose between owning your data and having good tools on top of it. Here every customer record stays a row in your database, and the grid, the SQL console, the built-in agent and any agent you bring all work on it through one API that checks permissions and logs who changed what.",
     ),
     h2("What you get"),
     list([
       {
         label: "Your database",
-        text: "connect a Postgres and its tables become objects; rows are read and written in place, read-only unless you allow writes, and never copied",
+        text: "connect a Postgres and every table is browsable, editable and queryable in place, read-write by default, with schema changes behind their own grant; rows are never copied",
       },
       {
-        label: "Your schema",
-        text: "create objects and fields, import them from tables, and save filtered, sorted views of any object",
+        label: "A database client",
+        text: "inline edits, a side panel that follows foreign keys, CSV import with a dry run, CSV and JSON export, a read-only SQL console, aggregates and charts, and typed schema changes that show their SQL first",
       },
       {
-        label: "AI with evidence",
-        text: "AI columns fill a value per record from a prompt and keep the sources and quotes they used; web search creates records from pages that match a description",
+        label: "One agent",
+        text: "the side-panel copilot, AI fill over a column, web-search imports and plugin building run on one agent on Claude Managed Agents; your own agent gets the same tools over MCP by signing in or with a read, write or admin key",
       },
       {
-        label: "Your agent or ours",
-        text: "the built-in copilot asks before every write; your own agent connects over MCP by signing in or with a scoped API key, or calls the JSON API with a key",
+        label: "Undo first",
+        text: "record edits and view, layout and plugin changes run at once and can be undone from the activity log; what can't be undone, such as a delete or a schema change, waits for a person's approval when an agent asks for it",
+      },
+      {
+        label: "Your views, or everyone's",
+        text: "every view and page layout has an Everyone layer and a Just-me layer; ask the agent for a change and it applies live to yours",
       },
       {
         label: "Plugins",
-        text: "features ship as plugins on the same API the core uses, turned on per workspace",
+        text: "the core ships as plugins on the same API; plugins built inside the app are a UI spec, with a sandboxed frame as the escape hatch",
       },
     ]),
     h2("Who makes it"),
@@ -234,7 +238,7 @@ export const contactPage: ProsePage = {
 const NAME = siteConfig.name;
 const NAME_CAPS = NAME.toUpperCase();
 const EMAIL = `[${siteConfig.email}](mailto:${siteConfig.email})`;
-const REVISED = "November 7, 2026";
+const REVISED = "November 8, 2026";
 
 const GENERAL_LEGAL_CREDIT =
   'This template was prepared and made publicly available by General Legal, PC ("General Legal"). It is provided for general reference purposes only and does not constitute, and should not be construed as, legal advice, or an endorsement or review of any particular transaction in which it is used. Use of this template does not create an attorney-client relationship with General Legal. General Legal has not reviewed, and takes no position on, any modifications made to this document or the deal terms it is used to document.';
@@ -243,7 +247,7 @@ const PURPOSES =
   "Service delivery and operations; Compliance and protection; Data sharing in the context of corporate events";
 const ADVISORS_AUTHORITIES_TRANSFEREES =
   "professional advisors; authorities and others; business transferees";
-const CONTENT_RECIPIENTS = `Service providers (hosting, database, AI and search providers); third parties you designate, such as the databases you connect and the agents and apps you give access; ${ADVISORS_AUTHORITIES_TRANSFEREES}`;
+const CONTENT_RECIPIENTS = `Service providers (hosting, database and AI, including AI web search); third parties you designate, such as the databases you connect and the agents and apps you give access; ${ADVISORS_AUTHORITIES_TRANSFEREES}`;
 
 const privacySections: ProseBlock[] = [
   h2("Personal information we collect"),
@@ -254,24 +258,24 @@ const privacySections: ProseBlock[] = [
     '**Contact data**, such as your email address and your name, and the email addresses of the people you invite to a workspace, who may not have an account, and the email address you leave on the waitlist. If you sign up with an email address, the Service uses the part of the address before the "@" as your name.',
     "**Profile data**, such as the password that you may set to establish an online account on the Service, which we store only in hashed form.",
     "**Communications data** based on our exchanges with you, including when you contact us by email, through social media, or otherwise.",
-    "**User-generated content and input data**, such as the content of your workspace: the objects, fields and views you define; the records you create, edit or import and the values in them, including values computed by AI with the sources and passages cited for them; comments; the activity log of who changed which record and how; the messages you send to the copilot and its replies; and plugin settings, as well as associated metadata. Metadata includes information on how, when, where and by whom a piece of content was created and how it has been changed.",
-    "**Credentials for other services**, such as the password of a database you connect and the API keys you enter for AI and search providers, which we store encrypted and use only to act on your instructions, and the workspace API keys you create, which we store only as a one-way hash with a short display prefix. We store a connected database's address and user name unencrypted. For each app you connect over OAuth, we keep its registration details (such as its name, web address and contact addresses), the permissions you grant it and its tokens, which we store only as a one-way hash. If you give a password or key to the copilot in chat instead of entering it on a Settings page, or have the copilot create a workspace API key, that value passes through the AI model provider and stays in the conversation's history in the agent runtime, outside this encryption and hashing.",
+    "**User-generated content and input data**, such as the content of your workspace: the views, page layouts and plugins you or an agent make, for everyone or just for yourself; the labels and descriptions you give tables and fields; plugin settings, including the standing instructions you give the Service's agent; the notes you leave on records; the activity log of who changed what through the Service, including the SQL of schema changes; the messages you send to the copilot and its replies; what you ask an AI fill or a web-search import to do; and the changes an agent or app asks for that wait for approval, as well as associated metadata. Metadata includes information on how, when, where and by whom a piece of content was created and how it has been changed. The records you create, edit or import pass through the Service to the database they belong to, which stores them (see Databases you connect, below). Where the Service offers a sample database, your workspace's copy of it, with what you add to it, is stored on a database server we run.",
+    "**Credentials for other services**, such as the password of a database you connect, which we store encrypted and use only to act on your instructions, and the workspace API keys you create, which we store only as a one-way hash with a short display prefix. We store a connected database's address and user name unencrypted. For each app you connect over OAuth, we keep its registration details (such as its name, web address and contact addresses), the permissions you grant it and its tokens, which we store only as a one-way hash. If you give a password or key to the copilot in chat instead of entering it on a Settings page, or have an agent create a workspace API key, that value reaches Anthropic and stays in that agent session's history until the session is deleted (see [Retention](#retention)), outside this encryption and hashing.",
     "**Other data** not specifically listed here, which we will use as described in this Privacy Policy or as otherwise disclosed at the time of collection.",
   ),
   p(
     "**Third-party sources.** We may combine personal information we receive from you with personal information falling within one of the categories identified above that we obtain from other sources, such as:",
   ),
   bullets(
-    "**Databases you connect**, whose tables the Service reads, and changes when you allow it, to show and edit your records. We do not copy their rows into our database; we store what the Service adds to them, such as values computed by AI, comments, and the activity log of changes made through the Service, which includes the values changed, along with the key of each record these refer to (the text of the row's primary key, which is personal information if the key is, for example, an email address) and the metadata of the tables you import, such as table and column names and the labels of enumerated values. Rows the copilot reads are different: they become part of its conversation, so they reach the AI model provider and stay in the conversation's history in the agent runtime (see [Retention](#retention)).",
-    "**Public sources**, such as the publicly available web pages, including public profiles and posts, that the Service searches and reads when you ask it to find records on the web or to compute a field from a record's website.",
+    "**Databases you connect**, whose tables the Service reads, and changes when you allow it, to show and edit your records. We do not copy their rows into our database; we store what the Service adds to them: the activity log of changes made through the Service, which for 90 days keeps the values each change replaced and set, with the sources an AI fill cited for them, and, for as long as it keeps the change, the key of each record it refers to (the text of the row's primary key, which is personal information if the key is, for example, an email address); and the metadata of their tables, such as table and column names, column types, the labels of enumerated values and an estimate of each table's row count. Rows an agent reads are different: they become part of its agent session, so they reach Anthropic and stay in that session's history until it is deleted (see [Retention](#retention)).",
+    "**Public sources**, such as the publicly available web pages, including public profiles and posts, that the Service's agent searches and reads when you ask it to find records on the web, to fill a field or to look something up.",
     "**Third-party services**, such as GitHub, that you use to log into your Service account. This data includes your name (or, if you have not set one, your GitHub username), the email address of your GitHub account, your profile picture and your GitHub account ID, together with the access token GitHub issues for the sign-in, which we store encrypted, as made available to us based on your account settings on that service.",
-    "**Service providers** that provide services on our behalf or help us operate the Service or our business, such as the search providers that return results when you ask the Service to find records on the web.",
+    "**Service providers** that provide services on our behalf or help us operate the Service or our business, such as Anthropic, whose web search returns results when the Service's agent searches the web for you.",
   ),
   p(
     "**Automatic data collection.** We and our service providers may automatically log information about you, your computer or mobile device, and your interaction over time with the Service, our communications and other online services, such as:",
   ),
   bullets(
-    "**Device data**, such as your IP address and the user agent your browser sends, which identifies your browser type and version and your operating system. Each sign-in session records the IP address and user agent it was created from and the rate limiter on our sign-in service records the IP address of each request your browser makes to it, except the automatic check of whether you are signed in.",
+    "**Device data**, such as your IP address and the user agent your browser sends, which identifies your browser type and version and your operating system. Each sign-in session records the IP address and user agent it was created from and the rate limiter on our sign-in service records the IP address of each request your browser makes to it, except the automatic check of whether you are signed in. Joining the waitlist records the request's IP address in a counter that limits how often one address can join.",
   ),
   p(
     "For more information concerning our automatic collection of data, please see the [Tracking & Other Technologies](#tracking--other-technologies) section below.",
@@ -286,14 +290,14 @@ const privacySections: ProseBlock[] = [
   ),
   bullets(
     "**Essential.** These are necessary to allow the technical operation of the Service (e.g., they keep you signed in). The Service's pages set two first-party cookies, both served by us: a session cookie that keeps you signed in, which expires after seven days unless your use of the Service renews it and is deleted when you sign out; and, only while you sign in with GitHub, a cookie that expires after five minutes and protects that sign-in from forgery. You can block or delete them in your browser settings, but you will then be unable to sign in.",
-    "**Functionality / performance.** These enhance the functionality of the Service. Your browser keeps a few preferences in browser web storage (local storage): whether you use the light or dark theme, whether the copilot panel is open, and which copilot conversation it shows. This storage is first-party and stays in your browser until you clear it in your browser settings, which resets those preferences.",
+    "**Functionality / performance.** These enhance the functionality of the Service. Your browser keeps a few things in browser web storage (local storage): whether you use the light or dark theme, whether the side panel is open, which copilot conversation it shows in each workspace, and the query you are writing in each workspace's SQL console. This storage is first-party and stays in your browser until you clear it in your browser settings, which resets those preferences and discards those drafts.",
     "**Analytics.** The Service does not use analytics cookies or any other analytics technology.",
   ),
   p(
     "The Service shows no ads. We do not use advertising or social media cookies, and nothing on the Service tracks you across other websites.",
   ),
   p(
-    "**Chat and other artificial intelligence (\"AI\") technologies**, such as the AI models we reach through the Vercel AI Gateway, including those of Anthropic and OpenAI, or with an Anthropic or OpenAI API key that your workspace provides, that we use to operate the AI features of the Service: the copilot you can chat with about your records, fields whose values AI computes for each record from a prompt, and finding records on the web. The model provider (and Vercel, when the AI Gateway is used) may access and use your messages to the copilot, including any password or key you type there, the prompts you write, the record values, page context and web page text sent with them, and whatever the copilot's tools return. That can include the names and email addresses of your workspace's members, the email addresses of people invited to it, the names in its activity log, the host and user name of a connected database (when an owner or admin uses the copilot) and a workspace API key the copilot creates. Perplexity (through the AI Gateway) and the search providers Exa, Parallel and Firecrawl may access and use your search queries, which the Service writes from your descriptions or the copilot or an agent writes and which can contain record values, in each case to facilitate the provision of the Service.",
+    "**Chat and other artificial intelligence (\"AI\") technologies**, such as Anthropic's Claude models, which we run through Claude Managed Agents to operate the AI features of the Service: the copilot you can chat with, AI fill, which computes a field's values for many records from a prompt, finding records on the web to import, and building plugins and views. Each copilot conversation and each such job is an agent session at Anthropic, which acts for whoever started it and reaches the Service only through our MCP server. Anthropic may access and use your name and role in the workspace, your messages to the copilot, including any password or key you type there, the prompts and descriptions you write, the page you are on when you send a message, your workspace's standing instructions for the agent, and whatever the agent's tools return. That can include records it reads from a database you connected, the names and email addresses of your workspace's members, the email addresses of people invited to it, the names in its activity log, the host and user name of a connected database (when an owner or admin uses the copilot) and a workspace API key an agent creates. Anthropic's web search and web fetch tools may access and use the search queries and web addresses the agent writes, which can contain record values, in each case to facilitate the provision of the Service.",
   ),
   p(
     "For information concerning your choices with respect to the use of tracking technologies, see the [Your choices](#your-choices) section below.",
@@ -306,9 +310,9 @@ const privacySections: ProseBlock[] = [
   p("**Service delivery and operations.** We may use your personal information to:"),
   bullets(
     "provide the Service, including storing your workspace, showing and changing your records, and running the AI features and plugins you use;",
-    "enable security features of the Service, such as limiting how often anyone can try to sign in;",
+    "enable security features of the Service, such as limiting how often anyone can try to sign in or join the waitlist;",
     "establish and maintain your user profile and workspace on the Service;",
-    "communicate with you about the Service, including by sending Service-related announcements, updates, security alerts, and support and administrative messages, such as password-reset emails; and",
+    "communicate with you about the Service, including by sending Service-related announcements, updates, security alerts, and support and administrative messages, such as password-reset emails and the email that lets you in from the waitlist; and",
     "provide support for the Service, and respond to your requests, questions and feedback.",
   ),
   p("**Compliance and protection.** We may use your personal information to:"),
@@ -338,17 +342,19 @@ const privacySections: ProseBlock[] = [
   ),
   p("Specifically:"),
   bullets(
-    "We keep your account information, including the access token of a GitHub sign-in, until your account is closed, and your workspace's content until it is deleted, either by you or by us when we close your account at your request. Copilot conversations are the exception, as described below.",
-    "Deleting a record deletes it, together with the values the Service stored for it; the activity log keeps the record's history, including the deletion, until the object it belonged to or the workspace is deleted.",
-    "The connection details of a database you connect, including its encrypted password, are kept until you disconnect it. Workspace API keys are kept, as a hash, until the workspace is deleted; revoking one stops it working at once.",
-    "Deleting a copilot conversation removes it from your conversations and retires its agent session, but does not delete what the agent runtime stored for that session: your messages, the copilot's replies and the results of its tools, including rows it read from a database you connected and any password or key given to it in chat. Deleting your workspace or closing your account does not delete it either. The Service has no way to delete this history, so we do not offer to delete it on request; it stays in the storage of the agent runtime for as long as Vercel keeps that runtime's data under our plan.",
+    "We keep your account information, including the access token of a GitHub sign-in, until your account is closed, and your workspace's content until it is deleted, either by you or by us when we close your account at your request, except as described below.",
+    "Deleting a record deletes its row from the database it is in. The activity log keeps who changed what, the notes left on records and the SQL of schema changes until the workspace is deleted or, for an entry about a table, until its data source is disconnected. The values a change replaced and set, the sources an AI fill cited for them and the settings a view or layout change saved are cleared 90 days after the change, which can then no longer be undone.",
+    "The connection details of a database you connect, including its encrypted password, and the metadata of its tables are kept until you disconnect it, which also deletes its views and activity in the Service and leaves the database itself unchanged. Where the Service offers the sample database, disconnecting it or deleting the workspace deletes your workspace's copy. Workspace API keys are kept, as a hash, until the workspace is deleted; revoking one stops it working at once.",
+    "A copilot conversation is an agent session at Anthropic, which holds your messages, the copilot's replies and the results of its tools, including rows it read from a database you connected and any password or key given to it in chat; the Service keeps the conversation's title, the start of your first message. Deleting a conversation deletes its agent session at Anthropic, and then the title. The sessions of someone who leaves or is removed from a workspace, or closes their account, are deleted the same way, and a workspace's sessions are deleted before the workspace is. A deletion that fails is retried.",
+    "A job, such as an AI fill or a web-search import, runs in an agent session of its own, which is deleted at Anthropic once the job ends. The Service keeps the job's record (what it was asked to do, who started it, when it ran, how it ended and what it cost) until the workspace is deleted.",
+    "A change an agent or app asks for that cannot be undone waits up to 24 hours for a person's approval. Its request (what was asked, encrypted, with a summary of it, who asked, who decided and, encrypted, the result) is kept until the workspace is deleted.",
     "A sign-in session expires after seven days unless your use of the Service renews it. Signing out deletes that session's record, including the IP address and user agent stored with it; the record of a session that expires without a sign-out is kept until your account is closed.",
-    "The rate limiter on our sign-in service keeps the IP address of each request in a counter. A counter is kept for at least one hour after its last request and is deleted when a later request to the sign-in service clears old counters, which has no fixed deadline.",
-    "Your preferences in local storage stay in your browser until you clear them.",
+    "The rate limiters keep the IP address of each request to our sign-in service, and of each request to join the waitlist, in a counter. A counter is kept for at least five minutes and is deleted when a later request to the sign-in service clears old counters, which has no fixed deadline.",
+    "What your browser keeps in local storage stays there until you clear it.",
     "A password-reset link expires one hour after it is sent.",
     "An invitation to a workspace expires after seven days. Its record, with the invitee's email address, is kept whatever became of it, until the workspace or the inviter's account is deleted.",
+    "The email address you leave on the waitlist, with when you joined and whether and when you were let in, is kept until you ask us to remove it, including after you create an account.",
     "The permissions you grant an app connected over OAuth and its hashed tokens are kept until the grant ends, which happens when someone revokes it, when the person who connected the app leaves or is removed from the workspace, resets their password or closes their account, and when the workspace is deleted. Each access token lasts one hour and each refresh token 30 days. An app's registration details are not tied to a workspace, and we keep them after that.",
-    "The history of background runs, such as AI fills and web searches, with their inputs, results and logs, is kept until the object a run worked on or the workspace is deleted.",
   ),
 
   h2("How we share your personal information"),
@@ -359,15 +365,12 @@ const privacySections: ProseBlock[] = [
     "**Service providers.** Third parties that provide services on our behalf or help us operate the Service or our business (such as hosting, information technology, AI providers and email delivery). They include:",
   ),
   bullets(
-    "**Vercel**, which hosts the Service, including the agent runtime that runs the copilot, and operates the Vercel AI Gateway;",
-    "a managed Postgres database provider, which stores your account and your workspace, including the records of objects that are not in a database you connected;",
-    "**Exa**, **Parallel**, **Firecrawl** and **Perplexity** (through the Vercel AI Gateway), which run the search queries when you, the copilot or an agent search the web and return search results;",
-    "the AI model providers we reach through the Vercel AI Gateway or with your workspace's own key, such as **Anthropic** and **OpenAI**, which answer the copilot and compute AI field values and search plans from your messages and prompts, the record values and web page text sent with them, and the results of the copilot's tools, which can include member, activity and connection details; and",
-    "**Resend**, which sends password-reset emails and workspace invitations. For a password reset it receives your email address and the reset link; for an invitation it receives the invitee's email address, the inviter's name, the inviter's email address once verified, the workspace's name, the role offered and the invitation link.",
+    "**Vercel**, which hosts the Service;",
+    "a hosted Postgres database provider, which stores your account and everything the Service keeps for your workspace, such as its configuration, its activity log and the records of its jobs and approval requests;",
+    "**Anthropic**, which runs the Service's AI agent on Claude Managed Agents: its Claude models answer the copilot and do the jobs you start, such as AI fill and web-search imports, from your messages, prompts and descriptions, the page you are on, your workspace's instructions for the agent and the results of the agent's tools, which can include records it reads and member, activity and connection details; each agent session, with its history, the files in the container Anthropic runs it in and, in a vault, its short-lived token for our MCP server, stays at Anthropic until it is deleted; and its web search and web fetch tools run the agent's searches and fetch the pages it reads; and",
+    "**Resend**, which sends password-reset emails, workspace invitations and the email that lets you in from the waitlist. For a password reset it receives your email address and the reset link; for an invitation it receives the invitee's email address, the inviter's name, the inviter's email address once verified, the workspace's name, the role offered and the invitation link; for the waitlist it receives your email address and a link to sign up.",
   ),
-  p(
-    "The search and model providers handle the data they receive under their own privacy policies.",
-  ),
+  p("Anthropic handles the data it receives under its own terms and privacy policy."),
   p(
     "**Third parties designated by you.** We may share your personal information with third parties where you have instructed us or provided your consent to do so, including the databases you connect, which receive the changes you make to their records, the agents and scripts you give a workspace API key, which can read and change your workspace within the scopes you choose, and the apps you connect over OAuth, which can read and change it within the permissions you grant.",
   ),
@@ -384,7 +387,7 @@ const privacySections: ProseBlock[] = [
     `**Business transferees.** We may disclose personal information in the context of actual or prospective business transactions (e.g., investments in ${NAME}, financing of ${NAME}, or the sale, transfer or merger of all or part of ${NAME} or its assets). For example, we may need to share certain personal information with prospective counterparties and their advisers. We may also disclose your personal information to an acquirer, successor, or assignee of ${NAME} as part of any merger, acquisition, sale of assets, or similar transaction, and/or in the event of an insolvency, bankruptcy, or receivership in which personal information is transferred to one or more third parties as one of our business assets.`,
   ),
   p(
-    "**Other users and the public.** Your workspace is visible only to the people signed in to it, to the API keys you create for it and to the apps connected to it over OAuth. Information you choose to share with others, such as data you read through the API or make available to an agent, can be seen, collected and used by others, including being cached, copied, screen captured or stored elsewhere by others (e.g., search engines), and we are not responsible for any such use of this information.",
+    "**Other users and the public.** Your workspace is visible only to the people signed in to it, to the API keys you create for it, to the apps connected to it over OAuth and to the Service's agent sessions acting for any of them. Information you choose to share with others, such as data you read through the API or make available to an agent, can be seen, collected and used by others, including being cached, copied, screen captured or stored elsewhere by others (e.g., search engines), and we are not responsible for any such use of this information.",
   ),
 
   h2("Your choices"),
@@ -395,7 +398,7 @@ const privacySections: ProseBlock[] = [
     `**Access or update your information.** If you have registered for an account with us through the Service, you may review your account's email address and your workspace by logging into the account, and you can change your password through "Forgot password?" on the sign-in page. To review or update other account information, email us at ${EMAIL}.`,
   ),
   p(
-    "**Cookies and other technologies.** Most browsers let you remove or reject cookies. To do this, follow the instructions in your browser settings. Many browsers accept cookies by default until you change your settings. Please note that if you set your browser to disable cookies, the Service may not work properly: you will not be able to sign in. You can also clear your browser's local storage, which resets your theme and copilot panel preferences.",
+    "**Cookies and other technologies.** Most browsers let you remove or reject cookies. To do this, follow the instructions in your browser settings. Many browsers accept cookies by default until you change your settings. Please note that if you set your browser to disable cookies, the Service may not work properly: you will not be able to sign in. You can also clear your browser's local storage, which resets your theme and side panel preferences and discards your SQL console drafts.",
   ),
   p(
     '**Do Not Track.** Some Internet browsers may be configured to send "Do Not Track" signals to the online services that you visit. We currently do not respond to "Do Not Track" signals because the Service does not track you across other websites.',
@@ -407,7 +410,7 @@ const privacySections: ProseBlock[] = [
     "**Linked third-party platforms.** If you choose to connect to the Service through your social media account or other third-party platform, such as GitHub, you may be able to use your settings in your account with that platform to limit the information we receive from it. If you revoke our ability to access information from a third-party platform, that choice will not apply to information that we have already received from that third party.",
   ),
   p(
-    `**Delete your content or close your account.** You can delete records, objects, views and connected databases and revoke API keys yourself at any time, in the Service or through the JSON API, and delete your copilot conversations in the Service. To close your account, email ${EMAIL} from the address on your account: we will delete your workspace and everything the Service stores in it, and then your account and what depends on it, such as your sign-in sessions, your GitHub link, your memberships and the permissions you granted connected apps. Some information about you stays after that. Other workspaces you were a member of keep your name as the author of what you did there, including in their activity logs, value sources, run history, layout history and the API keys that an app you connected made, and their record of an invitation you received keeps your email address. The agent runtime keeps the message history of your copilot conversations, which the Service cannot delete. See [Retention](#retention) for how long these last and for other records that can outlast your account, such as rate-limit counters and the registration details of connected apps. A database you connected is not changed when your account is closed.`,
+    `**Delete your content or close your account.** You can delete records and views, disconnect databases and revoke API keys yourself at any time, in the Service or through the JSON API, and delete your copilot conversations in the Service, which deletes their agent sessions at Anthropic. To close your account, email ${EMAIL} from the address on your account: we will delete your workspace and everything the Service stores in it, including its agent sessions at Anthropic, and then your account and what depends on it, such as your sign-in sessions, your GitHub link, your memberships, your own versions of views and layouts, your agent sessions in other workspaces and the permissions you granted connected apps. Some information about you stays after that. Other workspaces you were a member of keep your name as the author of what you did there, including in their activity logs, their approval requests and the API keys that an app you connected made, and their record of an invitation you received keeps your email address. See [Retention](#retention) for how long these last and for other records that can outlast your account, such as your waitlist entry, rate-limit counters and the registration details of connected apps. A database you connected is not changed when your account is closed.`,
   ),
 
   h2("Other sites and services"),
@@ -557,7 +560,7 @@ const privacySections: ProseBlock[] = [
         "Credentials for other services",
         "Sensitive personal information (account log-in credentials)",
         PURPOSES,
-        `Service providers (hosting and database; AI, for connection details the copilot reads and any credential given to it in chat); the services the credentials are for; ${ADVISORS_AUTHORITIES_TRANSFEREES}`,
+        `Service providers (hosting and database; AI, for connection details the agent reads and any credential given to it in chat); the services the credentials are for; ${ADVISORS_AUTHORITIES_TRANSFEREES}`,
         "None",
       ],
       [
@@ -724,7 +727,7 @@ export const privacyPage: ProsePage = {
       "**California Notice at Collection/State Privacy Rights Notice**: See the [State privacy rights notice](#state-privacy-rights-notice) section below for important information about your rights under applicable state privacy laws.",
     ),
     p(
-      `Kaiyu Hsu ("**${NAME}**," "**we**," "**us**" or "**our**") provides ${NAME}, a customer relationship management (CRM) service whose records can live in a database you connect, with AI features and an API for your own agents. This Privacy Policy describes how ${NAME} processes personal information that we collect through our digital or online properties or services that link to this Privacy Policy (including, as applicable, our website at dataembed.com and the JSON and MCP APIs it serves) and the other activities described in this Privacy Policy (collectively, the "**Service**").`,
+      `Kaiyu Hsu ("**${NAME}**," "**we**," "**us**" or "**our**") provides ${NAME}, a customer relationship management (CRM) service whose records live in a database you connect, with AI features and an API for your own agents. This Privacy Policy describes how ${NAME} processes personal information that we collect through our digital or online properties or services that link to this Privacy Policy (including, as applicable, our website at dataembed.com and the JSON and MCP APIs it serves) and the other activities described in this Privacy Policy (collectively, the "**Service**").`,
     ),
     p(
       '**Notice to European users**: Please see the [Notice to European users](#notice-to-european-users) section below for additional information for individuals located in the European Economic Area or United Kingdom (which we refer to as "**Europe**", and "**European**" should be understood accordingly).',
@@ -746,6 +749,9 @@ export const privacyPage: ProsePage = {
 export const termsPage: ProsePage = {
   blocks: [
     p(
+      `**Version 4.0 changes these Terms materially.** It took effect on ${REVISED}, as the Site changed: accounts are invite-only (Section 1.1); the Site's AI runs on Anthropic's Claude Managed Agents, and the Site may offer a sample database (Section 2.7); and the Site's agent, like the agents and apps you connect, makes changes that can be undone at once, while changes that cannot be undone wait for a person's approval (Section 6). Our [Privacy Policy](/privacy) changed the same day. If you keep using the Site after that date, you accept version 4.0; if you do not agree, stop using the Site and email ${EMAIL} to close your account.`,
+    ),
+    p(
       `The website located at dataembed.com, together with the JSON and MCP APIs it serves (collectively, the "**Site**"), is owned and operated by Kaiyu Hsu ("**${NAME}**," "**us**," "**our**," or "**we**"). Certain features of the Site may be subject to additional guidelines or rules posted on the Site, which are incorporated by reference into these Terms.`,
     ),
     p(
@@ -757,10 +763,10 @@ export const termsPage: ProsePage = {
 
     h2("1. Accounts"),
     p(
-      `1.1 **Creating an Account.** Some features of the Site may require you to register for an account. When you register, you agree to provide accurate and complete information and to keep that information current. You can delete your account at any time by emailing ${EMAIL} from the address on your account. We may suspend or terminate your account as described in Section 8.`,
+      `1.1 **Creating an Account.** Some features of the Site require an account. Accounts are invite-only for now: you can join the waitlist, and you can register once we let your email address in or a workspace invites it. We decide whom to let in from the waitlist, and when, at our discretion. When you register, you agree to provide accurate and complete information and to keep that information current. You can delete your account at any time by emailing ${EMAIL} from the address on your account. We may suspend or terminate your account as described in Section 8.`,
     ),
     p(
-      "1.2 **Account Security.** You are responsible for keeping your login credentials and your workspace API keys confidential and for all activity that occurs under your account, including activity of the agents and scripts you give an API key and the apps you connect over OAuth. If you believe your account has been accessed without your authorization, please notify us immediately. We are not liable for any losses resulting from your failure to keep your credentials secure.",
+      "1.2 **Account Security.** You are responsible for keeping your login credentials and your workspace API keys confidential and for all activity that occurs under your account, including activity of the Site's agent acting for you, of the agents and scripts you give an API key and of the apps you connect over OAuth. If you believe your account has been accessed without your authorization, please notify us immediately. We are not liable for any losses resulting from your failure to keep your credentials secure.",
     ),
 
     h2("2. Access to the Site"),
@@ -783,7 +789,7 @@ export const termsPage: ProsePage = {
       "2.6 **Feedback.** If you share feedback or suggestions about the Site with us, you grant us a perpetual, irrevocable, worldwide, non-exclusive, fully-paid, royalty-free license to use that feedback freely, in any manner and for any purpose, without attribution. Please do not submit any feedback that you consider proprietary or confidential.",
     ),
     p(
-      '2.7 **Your Content.** The Site is a CRM: it stores and shows the records of your workspace, reads and changes the databases you connect to it, and computes and finds data with AI and web search through third-party providers. You own your workspace\'s content, including the records, fields, views, prompts and messages you submit, the data in the databases you connect, and the values the Site computes or finds for you ("**Your Content**"), but the web pages the Site cites, and any passages quoted from them, remain the property of their owners. You grant us a non-exclusive, worldwide, royalty-free license to host, store, copy, process and display Your Content, and to send it to the search and AI providers described in our Privacy Policy, solely to operate the Site and provide it to you. You are responsible for Your Content and for how you use it, including for having a lawful basis to process personal information about others, and you represent that you have all rights needed to submit it, to connect the databases you connect, and to use the Site as you do. Section 2.2 does not restrict your use of Your Content, including data you take out of the Site through the API.',
+      "2.7 **Your Content.** The Site is a CRM: it shows and changes the records in the databases you connect to it, stores your workspace's configuration and activity log, and computes and finds data with AI and web search through Anthropic's Claude Managed Agents. You own your workspace's content, including the records, views, layouts, plugins, prompts and messages you submit, the data in the databases you connect, and the values the Site computes or finds for you (\"**Your Content**\"), but the web pages the Site cites, and any passages quoted from them, remain the property of their owners. You grant us a non-exclusive, worldwide, royalty-free license to host, store, copy, process and display Your Content, and to send it to Anthropic and the other service providers described in our Privacy Policy, solely to operate the Site and provide it to you. You are responsible for Your Content and for how you use it, including for having a lawful basis to process personal information about others, and you represent that you have all rights needed to submit it, to connect the databases you connect, and to use the Site as you do. Section 2.2 does not restrict your use of Your Content, including data you take out of the Site through the API. Where the Site offers a sample database, it is a database we host for your workspace, seeded with fictional example data for trying the Site, and what you add to it is Your Content. It is deleted when you disconnect it or delete your workspace, and we may discontinue it under Section 2.3, so keep nothing in it that you cannot afford to lose.",
     ),
     p(
       "2.8 **Acceptable Use.** You may not: (i) circumvent, or attempt to circumvent, the Site's rate limits or access controls; (ii) put abusive load on the Site, or use it to put abusive load on a database or website; (iii) connect a database you are not authorized to use; or (iv) use the Site for anything illegal. We may suspend accounts or block traffic that violates this Section 2.8.",
@@ -821,7 +827,7 @@ export const termsPage: ProsePage = {
       `THE SITE IS PROVIDED "AS IS" AND "AS AVAILABLE." TO THE FULLEST EXTENT PERMITTED BY LAW, ${NAME_CAPS} AND ITS SUPPLIERS DISCLAIM ALL WARRANTIES, EXPRESS OR IMPLIED, INCLUDING WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE, AND NON-INFRINGEMENT. WE DO NOT WARRANT THAT THE SITE WILL BE UNINTERRUPTED, ERROR-FREE, SECURE, OR FREE OF VIRUSES OR HARMFUL CODE. WHERE APPLICABLE LAW REQUIRES WARRANTIES, THEY ARE LIMITED TO 90 DAYS FROM YOUR FIRST USE.`,
     ),
     p(
-      "VALUES COMPUTED BY AI, RECORDS FOUND ON THE WEB AND THE COPILOT'S ANSWERS COME FROM AI MODELS AND THIRD-PARTY WEB PAGES, AND MAY BE INCOMPLETE, OUT OF DATE OR WRONG: CHECK THE CITED SOURCES BEFORE RELYING ON THEM, AND REVIEW EACH CHANGE THE COPILOT PROPOSES BEFORE YOU APPROVE IT. ONLY THE COPILOT ASKS FOR APPROVAL: AGENTS AND APPS YOU CONNECT MAKE THEIR CHANGES AT ONCE, WITHIN THE ACCESS YOU GIVE THEM. CHANGES MADE THROUGH THE SITE TO A DATABASE YOU CONNECT ARE MADE IN THAT DATABASE; KEEP YOUR OWN BACKUPS. WE DO NOT GUARANTEE UPTIME OR THAT YOUR CONTENT WILL NEVER BE LOST, SO USE THE API TO KEEP YOUR OWN COPY OF ANYTHING YOU CANNOT AFFORD TO LOSE.",
+      "VALUES COMPUTED BY AI, RECORDS FOUND ON THE WEB AND THE AGENT'S ANSWERS COME FROM AI MODELS AND THIRD-PARTY WEB PAGES, AND MAY BE INCOMPLETE, OUT OF DATE OR WRONG: CHECK THEIR SOURCES BEFORE RELYING ON THEM. THE SITE'S AGENT AND THE AGENTS AND APPS YOU CONNECT MAKE CHANGES THAT CAN BE UNDONE AT ONCE, WITHIN THE ACCESS YOU GIVE THEM: REVIEW THEM IN THE ACTIVITY LOG. UNDO IS BEST EFFORT: IT WRITES BACK THE VALUES A CHANGE REPLACED, ONLY WHERE THE ACTIVITY LOG RECORDED THE CHANGE, AND IT IS REFUSED WHEN A VALUE HAS CHANGED SINCE; IT CANNOT REMOVE A CREATED RECORD OR RESTORE A DELETED ONE, AND A CHANGE CAN NO LONGER BE UNDONE ONCE ITS VALUES ARE CLEARED, 90 DAYS AFTER IT WAS MADE. CHANGES THAT CANNOT BE UNDONE, SUCH AS DELETING RECORDS, FIELDS OR DATA SOURCES AND CHANGING A SCHEMA, WAIT FOR A PERSON'S APPROVAL WHEN AN AGENT OR APP ASKS FOR THEM: REVIEW EACH ONE BEFORE YOU APPROVE IT. CHANGES MADE THROUGH THE SITE TO A DATABASE YOU CONNECT ARE MADE IN THAT DATABASE; KEEP YOUR OWN BACKUPS. WE DO NOT GUARANTEE UPTIME OR THAT YOUR CONTENT WILL NEVER BE LOST, SO USE THE API TO KEEP YOUR OWN COPY OF ANYTHING YOU CANNOT AFFORD TO LOSE.",
     ),
 
     h2("7. Limitation of Liability"),
@@ -921,7 +927,7 @@ export const termsPage: ProsePage = {
     divider,
     p(GENERAL_LEGAL_CREDIT),
   ],
-  dateline: `**Version 3.0 Last revised:** ${REVISED}`,
+  dateline: `**Version 4.0 Last revised:** ${REVISED}`,
   description: `The terms that apply to using ${NAME}.`,
   heading: "Terms of Use",
   path: "/terms",
