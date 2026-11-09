@@ -92,7 +92,8 @@ const hiddenFrom = async (run: Run, person: Person, slug: string) => {
   const { close, page } = await open(run, person, `/${slug}`);
   assert.deepEqual(await sidebarObjects(page), ["Companies", "Deals"], "the sidebar drops it");
   assert.deepEqual(await homeObjects(page), ["Companies", "Deals"], "and so does home");
-  const goTo = (await openCommandMenu(page)).getByRole("group", { name: "Go to" });
+  const menu = await openCommandMenu(page);
+  const goTo = menu.getByRole("group", { name: "Go to" });
   await shown(goTo.getByRole("option", { exact: true, name: "Companies" }));
   await absent(goTo.getByRole("option", { exact: true, name: "People" }));
   await close();
