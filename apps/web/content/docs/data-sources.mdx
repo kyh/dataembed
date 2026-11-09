@@ -1,106 +1,87 @@
 ---
 title: Data sources
-description: Connect your own Postgres, choose what Dataembed may do with it, and import tables as objects.
-lastModified: 2026-11-07
+description: Connect your Postgres or use the sample. What Dataembed does to your database, and what it stores.
+lastModified: 2026-11-08
 ---
 
-Every workspace has a **managed** data source: a schema in Dataembed's own Postgres that holds People, Companies, Deals and any object you create from scratch. You can also connect **your own Postgres**. Its tables become objects you work on in the grid, and the rows stay where they are.
-
-Connecting and managing data sources is for owners and admins. Members see each data source's name, status and imported objects, but not its connection details.
+A data source is a **Postgres** database a workspace works on: your own, or the **sample**. Every table of it is an object, its rows records and its columns fields. Connecting, changing and disconnecting are for owners and admins, in **Settings → Data sources**.
 
 ## What happens to your database
 
-- **Rows are read and written in place.** Dataembed never copies a connected table's rows into its own database. Each request runs a parameterized query in its own short transaction with a statement timeout.
-- **Read-only by default.** A read-only source runs every query in a `READ ONLY` transaction. With _Read and write_, edits, new records and deletes in the grid change rows in your database — still only where your database role allows it.
-- **No DDL, ever.** Dataembed never creates, alters or drops anything in a connected database. Fields you add to a connected object (an AI field, a note) are stored in Dataembed, keyed to the row's primary key — see [Objects and fields](./objects-and-fields.mdx#where-values-are-stored).
-- **Tables need a key to be editable.** Dataembed uses a table's primary key or, without one, its smallest unique index over columns that can't be null. A table or view with neither is imported read-only: you can browse and filter it, but its rows have no record page and can't hold Dataembed-only fields. An owner or admin can give it a **record key** in **Settings → Objects**: columns that are unique together and never empty, which Dataembed checks against the current rows before saving.
+- **Rows are read and written in place, never copied.** Each request is one short, parameterized transaction on your server.
+- **Read and write by default.** Edits, new records and deletes in the app change rows, as far as your database role allows. Pick another **access** when you connect:
+
+| Access              | What Dataembed may do                                                             |
+| ------------------- | --------------------------------------------------------------------------------- |
+| **Read-only**       | Read rows. Every query runs in a `READ ONLY` transaction.                         |
+| **Read and write**  | Also insert, update and delete rows. The default.                                 |
+| **Rows and schema** | Also add tables and columns (`schema_write`). Nothing else: no drops, no renames. |
+
+- **A table needs a key to be editable**: its primary key, or a unique index over columns that are never null. Without one it's read-only; an owner or admin can pick key columns in **Settings → Objects**, checked against the rows first.
+- **Only what Postgres would write is writable**: the role's privileges, table by table, and whether a view is updatable. Materialized views and foreign tables are read-only.
+- **Timeouts:** 15 s per statement (30 s for schema changes and the SQL console), 5 s waiting for a lock, 5 s idle in a transaction.
+- **Poolers work**, in transaction mode too: no prepared statements, every setting local to its transaction. Dataembed opens at most 3 connections per source per server instance.
+- If the connection breaks while a change commits, the write fails with "Lost the connection to the database while saving: the change may have been saved. Check before trying again."
 
 ## Connect
 
-1. Open **Settings → Data sources** and choose **Connect PostgreSQL**.
-2. Fill in the **host**, **port**, **database**, **user** and **password**, and the **schemas** to look at (default `public`). Put the port in its own field, not in the host.
-3. Choose the **encryption** and the **access** (below), then **Test connection**. The test reports whether the server accepts writes at all (a read replica or a read-only default refuses them) and warns when the role is a superuser or bypasses row-level security. What the role may write, table by table, is read at import (below).
-4. Give the connection a name no other data source of the workspace has, whatever its case, width or invisible characters (_Warehouse_ and _WAREHOUSE_ are one name), then save and pick the tables to **Import**. Each table becomes an object: its columns become fields, foreign keys become references between objects, and enum columns or `CHECK (column IN (…))` lists become select fields.
+1. **Settings → Data sources → Connect PostgreSQL** (or **Connect** on the empty workspace's first page).
+2. **Name**, **Host**, **Port**, **Database**, **User**, **Password**, and the **Schemas** to read (comma-separated, default `public`, at most 20).
+3. **Encryption**: **Verify (recommended)** checks the server's certificate and host name, against **CA certificate (optional)** when you paste one; **Off** is for development only and refused in production.
+4. Pick the **access**, then **Test connection**: it warns about a superuser or a role that bypasses row-level security, and about **Rows and schema** for a role that can't create in the schemas.
+5. **Connect**. Every table, view, materialized view, foreign table and partitioned table the role can see becomes an object: columns become fields, foreign keys references, enums and `CHECK (column IN (…))` lists selects.
 
-When your schema changes, **Sync** on the source's page adds new columns as fields, flags fields whose column disappeared (it never deletes them), updates fields whose column type, enum or `CHECK` list changed, and links references between imported tables. New tables show up in the table picker, ready to import. **Disconnect** removes the source's objects, views, and the values and activity Dataembed stored for them; your database isn't touched.
-
-### Pooled connections
-
-Connection poolers work, including in transaction mode (for example Supabase's pooler on port `6543`, or a Neon host with `-pooler` in its name): Dataembed uses no prepared statements, and every setting it changes is local to one transaction. Enter the pooler's host and port in the form. Dataembed keeps a small connection pool of its own per data source, on each server instance (at most 3 connections).
-
-Every read and write is one short transaction whose first statement sets its own timeouts (`set_config(…, true)`, local to the transaction): at most 5 seconds of waiting for a lock, and 5 seconds idle in the transaction. A write also takes its place in the record's activity inside that transaction, right before it commits, with one short query to Dataembed's own database; if Dataembed's database doesn't answer within 2 seconds (or can't confirm that query within them), the write rolls back and nothing changes. When Dataembed gives up on a transaction (it took too long) or loses its connection mid-way, it ends that transaction on the server with `pg_terminate_backend`, matched by the session's process id and the transaction's start time, so it never ends anything else; its role may end its own sessions without extra privileges. When the connection breaks while a COMMIT is on its way, Dataembed asks the server what became of it (`txid_status`) on a new connection before it answers: the change is reported saved or not as it was, and only when the server can't be reached for several seconds does the write fail with "Couldn't confirm the change", naming the records to check. If the server committed it, its activity is recorded once the server answers again, the next time someone uses the workspace; until then the data source's settings page counts it among its writes still being recorded.
-
-A write's transaction raises `synchronous_commit` from `off` to `local` (only for itself), so a COMMIT the server acknowledged survives the server's own crash. With the transaction id, Dataembed reads which server ran it: its system identifier (`pg_control_system()`) and the timeline it writes WAL on (`pg_walfile_name(pg_current_wal_insert_lsn())`). A COMMIT's outcome is only ever read from that same server and timeline. If the source answers from another one — a replica promoted after a failover, a point-in-time restore, a host re-pointed to another database — commits from just before the switch may be gone, and the transaction id may name another transaction there, so Dataembed doesn't guess: the change is reported as unconfirmed, and its activity isn't recorded (an error in the server log names the write). Check those records on the source.
-
-### What record writes need
-
-On a _Read and write_ source, record writes call four functions every Postgres role may run by default: `pg_advisory_xact_lock(bigint)`, `pg_advisory_xact_lock_shared(bigint)`, `txid_current()` and `txid_status(bigint)`. If your database revoked them, grant them back to Dataembed's role:
-
-```sql
-GRANT EXECUTE ON FUNCTION pg_advisory_xact_lock(bigint),
-  pg_advisory_xact_lock_shared(bigint), txid_current(), txid_status(bigint)
-  TO dataembed_reader;
-```
-
-The connection test lists any of them the role can't run, and until it can, every record write on the source is refused with a message naming the function. Reads need none of them.
-
-On a _Read-only_ source, Dataembed-only fields need one: `pg_advisory_xact_lock_shared(bigint)`. The connection test warns when the role can't run it and gives the `GRANT`; until it's granted those fields can't be saved, and reads still work.
-
-Three more, also runnable by every role by default, tell a failover apart: `pg_control_system()`, `pg_current_wal_insert_lsn()` and `pg_walfile_name(pg_lsn)`. They aren't required: without the first, the server is known by its host, port and database; without the other two, a promoted replica on the same address isn't told apart from the server it replaced, and a COMMIT whose connection broke right before a failover could be reported by the wrong server.
-
-**The lock Dataembed takes.** Each record write holds a lock per table for its own transaction, so writes the table's row locks can't order (a create and a delete of the same id, two creates of one id, a view that can't lock rows) apply one after the other. In `pg_locks` it shows as `locktype = 'advisory'` with `objsubid = 1`: a 64-bit key (`classid` and `objid` are its two halves) derived from the table's name. Creates of a new record and Dataembed-only field writes take it shared; a create that names its record's id takes it exclusively, so a second create of that id waits and is refused as a duplicate even when the table doesn't enforce the key; a delete locks its rows first and then takes it exclusively, so it pauses creates and field writes on its table only for its own few round trips, never while it waits for a row your application holds; updates of rows that can be locked take none. On a view that can't lock its rows, updates and deletes take it exclusively from their first statement and run one at a time. Your application's own one-argument advisory locks share this key space; with 64-bit keys a collision is practically impossible, and would only add a wait bounded by the lock timeout.
-
-**Foreign tables are read-only.** A foreign table (postgres_fdw and the like) imports without creates, edits or deletes: its server commits the remote change before the local transaction ends, so a change whose connection broke couldn't be confirmed. Dataembed-only fields on it work.
-
-### Encryption
-
-| Encryption (TLS)         | What it does                                                                              |
-| ------------------------ | ----------------------------------------------------------------------------------------- |
-| **Verify** (recommended) | Encrypts, and checks the server's certificate and host name.                              |
-| **Off**                  | No encryption. Only for a database on a private network you trust; refused in production. |
-
-**Verify** trusts the system's certificate authorities. If your server's certificate comes from a private CA, paste it (PEM) into **CA certificate (optional)**: when set, only this CA is trusted. The source's page shows **System CAs** or **Custom CA**, never the certificate.
-
-Changing the host, port, database, user, encryption or CA needs the password again, so a saved password never reaches a server you didn't type it for.
+Changing the host, port, database, user or encryption needs the password again, so a saved password never goes to a server you didn't type it for.
 
 ### A role for Dataembed
 
-Give Dataembed its own role with only the access it needs. For a read-only source:
+Give Dataembed a role of its own with only what it needs:
 
 ```sql
-CREATE ROLE dataembed_reader LOGIN PASSWORD 'a-long-random-password';
-GRANT CONNECT ON DATABASE app TO dataembed_reader;
-GRANT USAGE ON SCHEMA public TO dataembed_reader;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO dataembed_reader;
--- Tables created later are readable too:
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO dataembed_reader;
+CREATE ROLE dataembed LOGIN PASSWORD 'a-long-random-password';
+GRANT CONNECT ON DATABASE app TO dataembed;
+GRANT USAGE ON SCHEMA public TO dataembed;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO dataembed;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO dataembed;
+-- Read and write:
+GRANT INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO dataembed;
+-- Rows and schema:
+GRANT CREATE ON SCHEMA public TO dataembed;
 ```
 
-To let Dataembed edit rows, also grant what it should be able to do, table by table if you like:
+Dataembed reads the role's privileges, so an object offers only the edits the role can make. Row-level security applies as to any client.
 
-```sql
-GRANT INSERT, UPDATE, DELETE ON public.companies, public.people TO dataembed_reader;
-```
+## When your schema changes
 
-and choose _Read and write_ on the data source. Dataembed reads the role's privileges at import, so an object only offers the edits the role can actually make. Row-level security policies apply to Dataembed like any other client.
+Dataembed re-reads a source's tables in the background: when it's listed more than 5 minutes after the last read, and at once when a query hits a table or column that's gone. **Sync** on the source's page does it now.
+
+- New tables become objects, new columns fields.
+- A table or column that's gone is flagged **Missing in source**, never deleted, so its views and history stay if it comes back.
+- **Hide** a table you don't need: owners and admins turn off **Show in the sidebar, home and search** in **Settings → Objects**. It only declutters: a hidden table stays readable and writable, by people and agents.
+
+With **Rows and schema**, owners and admins add tables and columns from the app ([how](./objects-and-fields.mdx#add-tables-and-columns)).
+
+## The sample database
+
+**Use the sample database** gives the workspace companies, people and deals, with a **Pipeline** board, in a schema and role of its own on Dataembed's sample server, with **Rows and schema** access. Change anything. It stays when you connect your own database; disconnecting it drops it. A server without a sample database says "This server has no sample database."
+
+## Disconnect
+
+**Disconnect** removes the source's objects, views and activity from Dataembed. Your database isn't touched (the sample's is dropped). It can't be undone, so an agent's request to disconnect waits for an owner or admin to approve it.
 
 ## What Dataembed stores
 
-For a connected source, Dataembed stores:
+Only **configuration and activity**, never your rows:
 
-- the connection details — host, port, database, user, schemas, encryption setting, CA certificate and access — and the **password, encrypted** with AES-256-GCM and never sent back to the browser;
-- the objects and fields imported from your tables (names, types, keys, references), and your saved views;
-- values of Dataembed-only fields (AI fields and other overlay fields), with their sources;
-- the activity log of changes made through Dataembed, including the values that changed;
-- each of those records' keys, as the text of the row's primary key.
+- the connection (host, port, database, user, schemas, encryption, CA, access) and the **password, encrypted** with AES-256-GCM, never sent back;
+- the objects and fields it read from your tables, and their settings (labels, icons, options, hidden);
+- views, page layouts and plugins;
+- the **activity log**: each change made through Dataembed, with the values before and after, cleared after 90 days.
 
-It does not store the rows themselves. The copilot is the exception: rows it reads are part of its conversation, and stay in that conversation's history in the agent runtime.
+The copilot is the exception: rows it reads are part of its conversation, kept with that thread until it's deleted.
 
 ## Limits
 
-- **Public hosts only.** The database must be reachable from the internet. Hosts that resolve to private or reserved addresses (`10.x`, `192.168.x`, `127.0.0.1`, link-local, …) are refused, and private networking (VPC peering, tunnels) isn't supported yet. Self-hosted development deployments can lift the check for data sources with `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true` and a server restart, as the refusal says there; pages that plugins fetch from the web stay limited to public hosts either way.
-- **Not Dataembed's own database.** The host, database and user Dataembed itself connects with are refused, unless that setting is on. Anything else on that host connects as usual, so sharing a pooler's host with Dataembed is fine: your own project on the same Supabase pooler has a user of its own.
-- **Postgres only**, and only the schemas you list. Foreign tables are read-only.
-- **Tables and views without a key are read whole.** With no key to page by, every page of the grid scans the whole table or view. On a large one that can pass the 15-second statement timeout, and the grid shows an error instead. Sort by an indexed column, or give it a record key on indexed columns; a key without an index doesn't help.
-- **Connection attempts** (testing new connection details, connecting, changing a connection) are limited to 30 per person per minute, counted across every server instance.
-- Sorting by Dataembed-only fields isn't supported yet.
+- **Public hosts only.** Hosts that resolve to private or reserved addresses are refused; self-hosted development can lift this with `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`. Dataembed's own database is refused.
+- **PostgreSQL 12+.** At most 20 schemas, 2,000 tables and 500 columns per table.
+- **Connection attempts** (testing, connecting, changing a connection): 30 per person per minute.

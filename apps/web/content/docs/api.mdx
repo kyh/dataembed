@@ -1,97 +1,40 @@
 ---
 title: API
-description: The JSON API behind the app — operations, authentication with API keys, scopes and errors.
-lastModified: 2026-11-06
+description: The JSON API behind the app — operations, API keys, errors, undo and approvals.
+lastModified: 2026-11-08
 ---
 
-Everything the app does goes through one typed API, and the same API is open to scripts and agents. The machine-readable spec is at [`/openapi.json`](/openapi.json) (OpenAPI 3.1).
+The app, the copilot and the MCP server all run on one typed API, open to scripts with an API key. [`/openapi.json`](/openapi.json) (OpenAPI 3.1) has every operation's input **and response schema**.
 
 ## Basics
 
-- **Base URL:** `https://<your-dataembed>/api/v1`.
-- **Every operation is a `POST`** to `/api/v1/<namespace>/<operation>` with a JSON body, for example `/api/v1/records/list`.
-- **The body names the workspace:** `"workspace"` is its short name, the first part of its pages' URLs (`acme-k3x9q0` in `/acme-k3x9q0/objects/companies`). A key works only in its own workspace; naming another is `FORBIDDEN`, and the message names the right one.
-- **Errors are JSON**, with the HTTP status matching `code`:
-
-```json
-{
-  "code": "FORBIDDEN",
-  "defined": false,
-  "message": "This key doesn't have the Write scope (write). Create a key with it."
-}
-```
-
-Common codes: `BAD_REQUEST` (invalid input or a value the field rejects), `UNAUTHORIZED` (no or invalid key), `FORBIDDEN` (a missing scope, a role the key's creator doesn't have, or an operation only people signed in can call — the message says which), `NOT_FOUND`, `CONFLICT` (a name or slug another object, field or data source already uses, whatever its case, a duplicate key value, or a page layout someone saved since you read it), `PRECONDITION_FAILED` (for example, a plugin that needs configuration), `TOO_MANY_REQUESTS` (more than 300 requests a minute with one key, or too many invitations, API keys or connection attempts from one person in a short time — the message says which), `BAD_GATEWAY` (a connected database couldn't be reached or failed the query).
-
-A body that doesn't match the operation's schema fails before it runs, with the message `Input validation failed` and one entry per problem in `data.issues` — its `path` names the field:
-
-```json
-{
-  "code": "BAD_REQUEST",
-  "defined": false,
-  "message": "Input validation failed",
-  "data": {
-    "issues": [
-      {
-        "code": "too_big",
-        "path": ["limit"],
-        "message": "Too big: expected number to be <=200"
-      }
-    ]
-  }
-}
-```
+- **Every operation is a `POST`** to `https://<your-dataembed>/api/v1/<namespace>/<operation>` with a JSON body: `/api/v1/records/list`.
+- **The body names the workspace** by its short name, `"workspace": "acme-k3x9q0"`, the first part of its pages' URLs. A key works only in its own workspace.
+- **Responses are validated** against their schema: what the spec says is what comes back, nothing more.
+- Each operation's `x-dataembed-access` says who may call it: `callers` (`agents` for keys, `people` for someone signed in only, `anyone`), `scope`, `ownerOnly` and `irreversible`.
 
 ## Authentication
 
-Send a workspace API key as a bearer token:
+Send a workspace API key ([create one](./agents.mdx#or-an-api-key)) as a bearer token:
 
 ```bash
 -H "Authorization: Bearer de_your_api_key"
 ```
 
-Create keys in **Settings → AI & agents** ([how](./agents.mdx#2-or-create-an-api-key)). The access tokens of apps connected by signing in (`deo_…`) are for the MCP server only: this API refuses them. A key acts in its own workspace for the person who created it — with that person's role **now** and the scopes it was given — and its changes are recorded under its name. Browser requests from another origin are refused.
-
-Each operation in [`/openapi.json`](/openapi.json) says what it needs in `x-dataembed-access`: `scope` (the scope a key must hold: `read`, `write` or `admin`, each including the one before), `ownerOnly` (for an owner's key only), `irreversible` (a write nothing undoes) and `callers` (`agents` when keys may call it, `people` when only someone signed in may, `anyone` when it needs no credential). The [scopes](./agents.mdx#scopes) are the same for keys and connected apps; `admin` is off unless an owner or admin picks it, and a key's admin work stops when its creator stops being an owner or admin.
-
-Every operation a key may call, with the scope and role it needs:
-
-<AgentTools naming="operations" />
-
-Secrets — a database password, an AI provider key, plugin secrets — are write-only (`writeOnly` in the spec): they are never returned. A key made with a key (`apiKeys.create`) gets no higher scope than the making key holds, expires no later than it, and is revoked with it.
-
-These operations are for people signed in; a key gets `FORBIDDEN` with the reason:
-
-<ExcludedOperations />
-
-Writes answer the records as stored; a missing id answers not found.
-
-### Writes
-
-A create, update or delete that comes back with a `warning` was saved. The warning has a `code`, a `message`, the `recordIds` and the `attributeIds` it is about:
-
-- `RECORDING_DELAYED`: the change reached the table, and its activity and Dataembed field values are still being recorded; they appear once the workspace is next used (any request to it), a minute later at the earliest. The record returned doesn't show those fields yet. Don't retry it — a create would make the record twice.
-- `VALUES_NOT_KEPT`: the listed Dataembed field values weren't kept, because the record was deleted (or created again) at the same time. Set them again if you still want them.
-
-A write that fails with `OUTCOME_UNKNOWN` (HTTP 502) lost its connection to the database while saving, and Dataembed couldn't confirm whether the change was saved: `data.recordIds` names the records it touched. Read them with `records.get` before making the change again; if it was saved, its activity is recorded once the database answers (unless it then answers from another server: after a failover or a restore, whether the change survived can't be known, so check the records yourself). A write that fails with "Couldn't save the change" (`SERVICE_UNAVAILABLE`, or `GATEWAY_TIMEOUT` when it ran out of time) didn't change the table: it is safe to retry. So is a call that fails with "The database isn't available right now. Try again in a moment." (`SERVICE_UNAVAILABLE`, HTTP 503): Dataembed's own database was down, so a write that fails this way — on a managed source too — changed nothing. A write that fails with `INTERNAL_SERVER_ERROR` hit a fault on Dataembed's side; its message names the write's id, which the server log names too.
-
-`activity.list` lists the workspace's activity, newest first: narrow it to an object, one record of it (`object` and `recordId`), some `kinds` or one agent session. A `record_updated` entry's `changes` each name a field (`attributeId`) with the value it replaced (`before`) and the value written (`after`); a field set to the value it held has `before` equal to `after`. Each entry says whether you may undo it (`undo`). Writes return the `activityIds` they logged, which `activity.undo` takes: record edits get their values from before back, and view and layout changes are put back, all or none. A value changed since fails the undo with `CONFLICT`, naming the field. Record creates and deletes and schema changes can't be undone, and an entry's values are cleared after 90 days, after which it can't be either.
-
-A create whose values name an id that already exists fails with `CONFLICT`, as does one whose records name the same id twice, or a second create of the same new id at the same moment. An update or delete of an id that names more than one row (a key the table doesn't enforce, duplicated by another writer) fails with `BAD_REQUEST` and changes nothing. One write can set at most 10,000 values of fields stored by Dataembed (AI and other overlay fields); a larger one is refused with `BAD_REQUEST`. On a connected database whose role may not run the functions record writes need, writes fail with `FORBIDDEN` naming the function ([Data sources](./data-sources.mdx#what-record-writes-need)).
+A key acts for its creator, with their role now and its [scope](./agents.mdx#scopes); its changes are logged under its name. Apps connected by signing in (`deo_…` tokens) reach the MCP server only. The app's own endpoint, `/api/orpc`, takes the session cookie only. Browser requests from other sites are refused. Each key makes at most 300 requests a minute.
 
 ## Examples
 
-Read an object's fields first. Inputs name objects by id or slug, and fields by id, slug or label; records come back keyed by **field id**:
+Read an object's fields first; inputs name objects and fields by slug (or id), and records come back keyed by **field id**:
 
 ```bash
 curl -X POST https://<your-dataembed>/api/v1/objects/get \
   -H "Authorization: Bearer de_your_api_key" \
   -H "Content-Type: application/json" \
   -d '{"workspace":"acme-k3x9q0","object":"companies"}'
-# → { "object": {...}, "attributes": [{ "id": "4d33…", "slug": "name", "type": "text", ... }], "views": [...] }
 ```
 
-List records, with a filter:
+List records with a filter (up to 200 a page; pass `nextCursor` back as `cursor`):
 
 ```bash
 curl -X POST https://<your-dataembed>/api/v1/records/list \
@@ -105,12 +48,13 @@ curl -X POST https://<your-dataembed>/api/v1/records/list \
       { "attributeId": "domain", "operator": "isEmpty" }
     ] }
   }'
-# → { "rows": [{ "id": "…", "values": { "<field id>": … }, "cells": {} }], "nextCursor": "…", ... }
+# → { "rows": [{ "id": "…", "values": { "<field id>": … } }],
+#     "referenceLabels": {…}, "nextCursor": "…", "total": { "count": 12, "exact": true } }
 ```
 
-Pass `nextCursor` back as `cursor` for the next page (up to 200 rows a page). `sorts` takes up to five `{ "attributeId", "direction": "asc" | "desc" }`, and `viewId` starts from a saved view's filter and sorts. `group` narrows to one column of a board: `{ "attributeId": "stage", "value": "won" }`, or `"value": null` for records with no value, on top of the filter. Date conditions (`YYYY-MM-DD`, _is relative to today_) are calendar days in `timeZone`, an IANA zone such as `"Europe/Berlin"` (default `UTC`).
+`sorts` takes up to five `{ "attributeId", "direction" }`; `viewId` starts from a view's filter and sorts; `group` narrows to one column of a board; `timeZone` (IANA, default UTC) is what relative dates mean.
 
-Create records — up to 100 in one call, all or none:
+Create up to 100 records in one call, all or none:
 
 ```bash
 curl -X POST https://<your-dataembed>/api/v1/records/create \
@@ -119,20 +63,64 @@ curl -X POST https://<your-dataembed>/api/v1/records/create \
   -d '{"workspace":"acme-k3x9q0","object":"companies","records":[{"values":{"name":"Acme Corp","domain":"acme.example"}}]}'
 ```
 
-Updates of a view's or a field's `config` are merged into what is stored: `{"filter":{"join":"or"}}` keeps the view's conditions and columns, and `{"plugin":{"prompt":"…"}}` keeps the rest of an AI field's settings. Lists replace as a whole. A view's `type` switches it, and `options` are its type's own, kept per type: a board needs `{"type":"kanban/board","options":{"groupBy":"stage"}}`. `workspace.describe` lists the view types the workspace has on, with their options.
+`records.updateMany` and `records.delete` take up to 500 records; `records.import` up to 500 rows, with `dryRun`. Counts and sums: `records.aggregate`; SQL: `sql.query` ([Query](./query.mdx)).
 
-Run a plugin action — `plugins.listActions` lists them, each with its input:
-
-```bash
-curl -X POST https://<your-dataembed>/api/v1/plugins/runAction \
-  -H "Authorization: Bearer de_your_api_key" \
-  -H "Content-Type: application/json" \
-  -d '{"workspace":"acme-k3x9q0","pluginId":"<plugin>","actionId":"<action>","input":{}}'
-# → { "kind": "result", "data": …, "message": "…" }
-```
+**Plugin actions:** `plugins.listActions` lists them with their inputs; `plugins.runAction` answers within 40 seconds with `{ "kind": "result" }`, or with `{ "kind": "job" }` for longer work: follow it with `jobs.get` (`waitSeconds` waits for it to end), stop it with `jobs.cancel`.
 
 ## Values
 
-Values come back normalized: numbers as numbers (or strings beyond the safe-integer range), dates as `YYYY-MM-DD`, timestamps as ISO 8601, arrays as arrays, JSON as JSON. A record's `id` is its primary key as text (a JSON array for composite keys). Fields stored by Dataembed (AI and other overlay fields) also report a `cells` entry with their status, error and provenance.
+Numbers as numbers (a string past the safe-integer range), dates `YYYY-MM-DD`, timestamps ISO 8601, selects as their option values, references as the target's id. A record's `id` is its primary key as text (a JSON array for a composite key).
 
-Agents that speak MCP can use the same key at `/api/mcp` — see [Agents](./agents.mdx).
+## Undo
+
+Every write returns the `activityIds` it logged; `activity.undo` takes up to 500 of them and writes the values from before back, all or none. A value changed since fails it with `CONFLICT`. `activity.list` says what each entry changed and whether you may undo it.
+
+- **Undoable:** record updates (an import's included), view, layout and plugin changes, a view's delete.
+- **Final:** record creates and deletes, the records an import added, creating a view, schema changes, deleting a plugin.
+
+## Approvals
+
+An `irreversible` operation called with a key isn't run. It answers `PENDING_APPROVAL` (HTTP 403) with `data.approval`: its `id`, `summary` and `expiresAt` (24 hours). An owner or admin approves it in the app; then it runs as the key. `approvals.get` says whether it ran and what it answered; don't call it again meanwhile.
+
+## Errors
+
+Errors are JSON, the HTTP status matching `code`:
+
+```json
+{
+  "code": "FORBIDDEN",
+  "defined": false,
+  "message": "This key doesn't have the Write scope (write). Create a key with it."
+}
+```
+
+| Code                  | When                                                                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `BAD_REQUEST`         | Invalid input: "Input validation failed", one entry per problem in `data.issues`, each with its `path`                         |
+| `UNAUTHORIZED`        | No key, or not a valid one                                                                                                     |
+| `FORBIDDEN`           | A missing scope, a role the creator doesn't have, an operation for people only, or what the database refuses: the message says |
+| `NOT_FOUND`           | No such object, record, view…                                                                                                  |
+| `CONFLICT`            | A name or key already taken, or an undo of something changed since                                                             |
+| `PRECONDITION_FAILED` | The table changed since Dataembed last read it (it syncs; try again), or a plugin needs configuration                          |
+| `TOO_MANY_REQUESTS`   | A rate limit: the message says which                                                                                           |
+| `BAD_GATEWAY`         | Your database couldn't be reached or failed the query                                                                          |
+| `GATEWAY_TIMEOUT`     | Your database ran out of time                                                                                                  |
+| `SERVICE_UNAVAILABLE` | Dataembed's own database is down: nothing changed, retry                                                                       |
+| `PENDING_APPROVAL`    | Held for an owner or admin (above)                                                                                             |
+| `SQL_ERROR`           | `sql.query`: Postgres's message, its code and where                                                                            |
+
+A write that fails with "the change may have been saved" (`BAD_GATEWAY`) lost its connection while committing: read the records before writing again.
+
+Deleting a workspace answers `SERVICE_UNAVAILABLE` while any of its copilot threads or jobs can't be deleted at Anthropic yet, including one started during the delete: "N of the workspace's copilot threads and jobs couldn't be deleted at Anthropic yet, so the workspace wasn't deleted. Try again in a few minutes."
+
+## Operations
+
+Every operation a key may call, with the scope and role it needs:
+
+<AgentTools naming="operations" />
+
+These are for people signed in; a key gets `FORBIDDEN` with the reason:
+
+<ExcludedOperations />
+
+Secrets (a database password, plugin secrets) are write-only: never returned. Agents that speak MCP use the same key at `/api/mcp`; see [Agents](./agents.mdx).

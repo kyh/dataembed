@@ -1,50 +1,40 @@
 ---
 title: Getting started
-description: Sign up, look around your workspace, and make the CRM your own.
-lastModified: 2026-11-06
+description: Get in from the waitlist or an invitation, connect a database or the sample, and find your way around.
+lastModified: 2026-11-08
 ---
 
-## Sign up
+## Get in
 
-Create an account at [/auth/register](/auth/register) with an email and a password of at least 8 characters (or GitHub, where the deployment has it configured). Signing up creates your **workspace** and lands you on its **Home**, at `/<workspace>` — the workspace's short name, which every page of it starts with.
+Dataembed is **invite-only** for now. Join the **waitlist** on the home page; you get an email once you're let in, and can then [create an account](/auth/register) with that address. Signing up with any other address says "Dataembed is invite-only for now: join the waitlist, and we'll email you once you're in."
 
-The workspace comes set up: a managed Postgres schema with three objects — **People**, **Companies** and **Deals** — a **Pipeline** board on Deals, and a few sample records you can delete once you've added your own.
+An **invitation** to a workspace skips the waitlist: sign up with the address it was sent to ([how](./team-and-workspaces.mdx#invite-people)).
 
-## A tour of the workspace
+Sign up with an email and a password of at least 8 characters, or with GitHub where the deployment has it. Signing up creates your own workspace, _"&lt;your name&gt;'s workspace"_, with you as its owner. It starts empty.
 
-- **Home** shows your objects, recent activity across records, and a short checklist: connect your database, turn on plugins, set up AI, connect your agent, invite your team (members see the first steps open to them instead).
-- **The sidebar** lists every object. Open one to see its records in the grid; the **+** next to _Objects_ creates a new object.
-- **The grid** (`/<workspace>/objects/<object>`) is where most work happens:
-  - click a cell to edit it, or _Add row_ to create a record;
-  - **Filter** and **Sort** narrow the rows and the view tabs save them; the search box is your own lookup and isn't saved — _New view_ starts another, as a table or a [board](./objects-and-fields.mdx#boards);
-  - select rows with their checkboxes to act on several at once (delete them, or run a plugin action);
-  - a column's menu edits or deletes its field and runs column actions such as _Fill AI column_; **+** at the end of the header adds a field.
-- **A record page** opens from the expand icon that appears at the start of a row when you hover it: every field, the records that reference this one (for example a company's people and deals), and the record's activity — who changed what, with comments.
-- **Settings** has six sections:
-  - **General** — the workspace's name, and deleting it;
-  - **Members** — who is in the workspace, their roles and invitations ([guide](./team-and-workspaces.mdx));
-  - **Data sources** — connect your own Postgres ([guide](./data-sources.mdx));
-  - **Objects** — objects and their fields;
-  - **Plugins** — turn plugins on and off, give them keys and settings;
-  - **AI & agents** — the model behind AI features, connecting your own agents, their API keys and the apps you connected.
+## Connect your data
 
-## Set up AI
+An empty workspace opens on **Connect your data** for owners and admins:
 
-AI fields and the copilot need a model, and web search uses one to plan its queries and read pages. Open **Settings → AI & agents** and pick a provider:
+- **Connect PostgreSQL**: your own database. Every table of the schemas you list becomes an object, read and written in place. See [Data sources](./data-sources.mdx).
+- **Use the sample database**: companies, people and deals, with a **Pipeline** board, in a database of this workspace's own. Change anything; it stays when you connect your own database later.
 
-- **AI Gateway** uses the deployment's Vercel AI Gateway (when the deployment has one);
-- **Anthropic** or **OpenAI** use your own API key, stored encrypted and never shown again.
+Members see the home page, which says an owner or admin connects the data.
 
-Choose a model, save, then **Test connection**. Until a model is configured, AI features say so instead of failing quietly.
+## A tour
+
+- **Home** lists your objects, a **Get started** checklist (connect your database, turn on plugins, connect your agent, invite your team) and **Recent activity**, with **Undo** on each change you may undo.
+- **The sidebar** lists the objects, the **SQL console** and **Settings**. **⌘K** / **Ctrl+K** searches records, pages and actions.
+- **An object** (`/<workspace>/objects/<object>`) shows its records in a view: a table, a board or a chart. In a table, click a cell to edit it; select rows to act on several; **Import** and **Export** are in the toolbar. See [Objects and fields](./objects-and-fields.mdx).
+- **A record** opens in a sheet from any link to it; links inside stack, and Escape steps back. Its page shows its fields, the records that reference it and its **Activity**.
+- **Settings**: **General** (name, delete), **Members**, **Data sources**, **Objects**, **Plugins**, **AI & agents** (your own agents, API keys, approvals).
 
 ## Ask the copilot
 
-The side-panel button at the top right of every page (a panel icon whose tooltip reads **Copilot**), or **⌘J** / **Ctrl+J**, opens the copilot beside the page. It sees what you're looking at — the object, the view, the selected rows or the open record — and it asks before it changes anything. The button isn't there when an admin has turned the **Copilot** plugin off, or when **Show side panel** is off in **Customize sidebar**. See [Agents](./agents.mdx).
+**⌘J** / **Ctrl+J**, or the side-panel button at the top right, opens the copilot beside the page. It sees what you're looking at. Ask it to find, change or count records, build a view, rearrange a page or build a plugin. Changes it makes run at once and can be undone; one that can't be undone waits for an owner or admin. See [Agents](./agents.mdx).
 
 ## Next
 
-- Bring your team: [invite people and manage workspaces](./team-and-workspaces.mdx).
-- Bring your existing data: [connect a database](./data-sources.mdx).
-- Shape the schema: [objects and fields](./objects-and-fields.mdx).
-- Arrange your pages: [customize](./customize.mdx).
-- Add AI columns and find records on the web: [plugins](./plugins.mdx).
+- [Invite your team](./team-and-workspaces.mdx).
+- [Make it yours](./customize.mdx): views, pages and plugins, for you or for everyone.
+- [Connect your own agent](./agents.mdx#bring-your-own-agent).
