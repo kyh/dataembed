@@ -2,7 +2,7 @@
  * Against a running server (`DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`, `SAMPLE_DATABASE_URL`, which
  * this run reads too):
  *
- *   RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web runtime:checks [--only=4,10]
+ *   RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web runtime:checks [--only=4,24]
  *
  * A console error or hydration warning fails the check. `RUNTIME_ARTIFACTS` keeps what a failed
  * check's browsers showed. Set `OPERATOR_EMAILS` and `AGENT_PLATFORM_FAKE` as the server has them.

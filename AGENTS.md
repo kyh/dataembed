@@ -91,7 +91,7 @@ or `pnpm build` then `pnpm -F @repo/web start`, with `DATA_SOURCE_ALLOW_PRIVATE_
 `SAMPLE_DATABASE_URL`, then:
 
 ```sh
-RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web runtime:checks   # --only=4,10 for a subset
+RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web runtime:checks   # --only=4,24 for a subset
 ```
 
 The suite reads the server's `POSTGRES_URL`, `SAMPLE_DATABASE_URL` and `OPERATOR_EMAILS`: with
