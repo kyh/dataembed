@@ -1,300 +1,140 @@
 ---
 title: Plugins
-description: Turn plugins on per workspace, configure the ones that ship, and write your own on the same API the core uses.
+description: The plugins Dataembed ships, and building your own by asking — panels as a UI spec or a sandboxed frame.
 lastModified: 2026-11-08
 ---
 
-Every feature ships as a **plugin**, the core ones too: the table, the record page, the sidebar. A plugin can add **field types**, **view types**, **sections** of a page, **data-source kinds**, **templates**, **actions** (buttons in the grid that the copilot and external agents can call too), **background jobs**, handlers for **record events**, and **instructions** for the copilot and agents connected over MCP. Plugins use the same record service as everything else, so permissions, validation and the activity log apply to them too: a plugin's changes show up as made by that plugin.
+Every feature ships as a plugin: field and view types, the sections of each page, actions, agent instructions, the data-source connection form. **Settings → Plugins** lists them: owners and admins turn plugins on and off and change their settings; everyone sees what each adds and its state (**Ready**, **Off**, **Needs configuration**, **Unavailable**).
 
-## Using plugins
+## What ships
 
-Open **Settings → Plugins**. It has three lists:
+Always on (**Built-in**):
 
-- **Plugins** are the ones a workspace can turn off. Each has a switch and a readiness badge (**Ready**, **Off**, **Needs configuration** or **Unavailable**), reads **On by default** until someone sets its switch, and **Configure** opens its page.
-- **Made in this workspace** are the plugins the copilot or an agent built for it, each marked **Just me** or **Everyone**: see [Plugins your workspace builds](#plugins-your-workspace-builds).
-- **Built-in** is what the app is made of. These are always on, with no switch; **Details** opens the same page.
+| Plugin                | Adds                                                                                                              |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Field types           | Text, number, currency, date, select, reference and the other [field types](./objects-and-fields.mdx#field-types) |
+| Table and chart views | The table and chart [views](./objects-and-fields.mdx#views)                                                       |
+| Record page           | Fields, Related records and Activity on a record's page                                                           |
+| Home                  | Objects, Get started and Recent activity on home                                                                  |
+| Sidebar               | Home, Objects, SQL console and Settings in the sidebar                                                            |
+| PostgreSQL            | The form that connects a [data source](./data-sources.mdx)                                                        |
+| Sales sample          | The [sample database](./data-sources.mdx#the-sample-database)                                                     |
 
-A plugin's page has its settings and keys, and **What it adds** lists what it contributes.
+On by default; owners and admins can turn each off:
 
-- **Settings** are ordinary values (numbers, text, choices) stored per workspace.
-- **API keys** (secrets) are write-only: the page shows only whether a key is **Set** by the workspace, comes **From environment** (the deployment provides one), or is **Not set**. Keys are stored encrypted.
-- **Needs configuration** means the plugin is on but can't run yet — no AI model, or no search key — and says why. Its actions stay hidden in the grid until it's ready.
-- **Unavailable** means nothing is missing, but the plugin isn't working right now: its check couldn't finish, or the copilot can't be reached. It says why, its actions stay, and running one asks you to try again.
+| Plugin               | Adds                                                                                                                  |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Board views          | The board view: cards in columns by a select field                                                                    |
+| Copilot              | The [copilot](./agents.mdx#the-copilot) in the side panel                                                             |
+| AI fields            | **Fill with AI**: write a prompt once and the agent fills a field for every record, on the web if needed              |
+| Web search           | **Find records**: the agent searches the web and adds what it finds to an object (**Max results**, 1–100, default 25) |
+| Copilot instructions | **Workspace instructions** (up to 4,000 characters) every agent reads: "Deals are in USD."                            |
 
-Turning a plugin on or off and changing its settings and keys is for owners and admins.
-
-Turning a plugin off keeps what it added. A view of its type shows as a table, saying why; a section of it stays in the page's layout and shows **Plugin off** while you [customize](./customize.mdx). Turn it on and they come back.
-
-Actions appear where they apply: on the object toolbar, on selected records, or in a field's column menu. Quick actions finish right away; long ones start a **run** that works in the background and shows its progress on the object.
-
-## Plugins your workspace builds
-
-Ask the copilot for a section, say "a panel on each company showing its open deals", and it builds a plugin for this workspace; an agent connected over MCP can too, with `plugins_create`. Such a plugin only adds sections: to the home page, the sidebar, a record's side panel or its tabs. You place, move and hide them like any other section when you [customize](./customize.mdx); they take no options of their own.
-
-Each section is drawn one of two ways:
-
-- A **spec**: the app's own components (headings, numbers, charts and totals, badges, record lists and tables, links, buttons) showing what the plugin reads, as whoever views it. What it reads and what its buttons do are held to the calls a frame may make (below). This is what the copilot builds unless the components can't draw what you asked for.
-- A **frame**: the plugin's own HTML and scripts, in a sandboxed frame that reaches the app only through the calls it declares.
-
-A new plugin is **Just me**: only the person it was built for sees it. An owner or admin **saves it for everyone** from its page in Settings → Plugins, and before they do, the dialog lists every call its frames may make. Anyone may change a plugin everyone has: their version shows for them alone until they **Reset** it. Changes, saves and resets are in the activity log, with Undo. **Delete** (owners and admins) removes a plugin for everyone, every member's own version included, and can't be undone.
-
-A plugin that can't work as written is refused when it's saved, with what to change. If one stops working later (a call it reads was withdrawn, say), its page lists why, and a part of a section the app can no longer draw shows a placeholder.
-
-### What a frame may do
-
-A frame runs as whoever views it, so the app holds it to less than a person:
-
-- It may make only the calls it declares, and only ones that wait for no approval, need no more than a write key, and stay in the workspace: never one for owners and admins, one that reaches outside it (testing a connection, running a plugin action) or one that changes plugins, which includes undoing from the activity log.
-- It writes, and takes the viewer to another page, only while they're using it: a click or key press in it just now. A frame that acts on its own as it opens does nothing.
-- A write that may overwrite what's stored asks the viewer first, naming what it changes.
-- A frame that loads another page in its place is stopped, and its section says so.
-
-Within those limits a frame's code is trusted: it sees what its calls answer for the viewer, and by loading another page it could carry some of that away before the app stops it. Save a plugin with frames for everyone only when you trust what it does.
-
-## Built-in
-
-| Plugin                | What it adds                                                                                    |
-| --------------------- | ----------------------------------------------------------------------------------------------- |
-| Field types           | The [field types](./objects-and-fields.mdx#field-types) every object uses                       |
-| Table and chart views | The table, the view every object starts with, and charts                                        |
-| Record page           | The record page's Fields, Related records and Activity sections                                 |
-| Home                  | The home page's Objects, Get started and Recent activity sections                               |
-| Sidebar               | The sidebar's Home, Objects and Settings sections                                               |
-| Workspace database    | The managed data source                                                                         |
-| PostgreSQL            | [Connecting your own Postgres](./data-sources.mdx)                                              |
-| Starter objects       | The Sales template: Companies, People and Deals, with a Pipeline board and a few sample records |
-
-## Plugins you can turn off
-
-### Board views
-
-Adds the **Board** view type: records as cards in columns, one per option of a select field. Moving a card sets that field. See [Boards](./objects-and-fields.mdx#boards).
-
-### Copilot
-
-The conversation docked in the side panel of every page: see [Agents](./agents.mdx#the-copilot). It needs a configured model. Turning it off closes the copilot for the workspace: the button and the shortcut go, and new conversations and messages are refused. A turn already running can change nothing more. Usually that ends it: it stops at its next step and its conversation is over, and with the copilot back on that one only offers to start over. An action you had just approved may show as failed instead, and the conversation goes on. A turn waiting for your approval keeps waiting: approving is refused while the copilot is off, and once it's back on you can approve and carry on. A run it had started carries on, as a run answers to its own plugin. When the copilot can't be reached it reads **Unavailable**, and its panel says so and offers to try again, until it can be reached; the rest of the app carries on.
-
-### Web search
-
-**Find records from the web** (object toolbar): describe what you're looking for — "seed-stage climate startups in Europe" — and the plugin plans search queries, runs them, reads the matching pages, and creates one record per page with the fields it could fill. Pages already stored on a record (by a URL or domain field) are skipped. It runs in the background.
-
-**Search the web** is a search for the copilot and external agents. It sends its query to the search provider, so the copilot shows you the query and asks before it runs, as it does for every plugin action.
-
-It needs at least one search provider: an **Exa**, **Parallel** or **Firecrawl** API key on the plugin's page (or `EXA_API_KEY`, `PARALLEL_API_KEY`, `FIRECRAWL_API_KEY` on the deployment), or a workspace model on the AI Gateway, whose built-in web search it can use. With a configured model it plans its queries and reads each page for the fields; without one, your description is the only query and each record gets just a name, from the search result's title, and the page's link. Settings: **Queries per run** (1–8, default 4) and **Max results** (1–100, default 25).
+Copilot, AI fields and Web search need AI on the deployment; without it they show **Needs configuration**.
 
 ### AI fields
 
-Adds the **AI** field type: write a prompt once, and the workspace model fills a value for each record.
+**Fill with AI** is in a column's menu (the prompt is saved on the field, and only empty cells are filled unless you choose otherwise) and on selected records. It starts a **job**: the agent researches each record and writes the value, keeping its sources and reasoning in the record's activity, so each value can be checked and undone. The object's toolbar shows running jobs with their progress and **Cancel**. A job has its own budget: 5¢ a record, at least $2 and at most $50.
 
-- The **prompt** can use the record's other fields: insert one and it becomes `{{slug}}`, replaced by that record's value.
-- The **output** is Text, Number, URL, Date, Yes / no, Select (from options you list) or Verdict (match, partial, no match or unknown).
-- **Read the website** has the model read the page in the record's URL or website field and cite it.
-- **Fill new records automatically** computes the field when a record is created.
-- If the model's answer no longer fits the field (say a Select option was removed during a run), only that cell fails with the reason, and its old value stays. The run keeps filling the rest; cells of a field deleted mid-run are skipped.
+## Build a plugin by asking
 
-Every value keeps its provenance — the model, the sources and the quoted evidence — and the cell's info button opens its evidence and sources. The **AI evidence** tab shows where a record's AI values came from: on an object with an AI field, add it from **Add tab** when you [customize](./customize.mdx) the record page. Run a field with **Run AI cells** (a cell or selected records), **Fill AI column** (the field's column menu; only empty cells unless you choose otherwise) or **Enrich with AI** (every AI field of the selected records). It needs a configured model ([Settings → AI & agents](./agents.mdx#models)).
+Ask the copilot, or [your own agent](./agents.mdx#bring-your-own-agent), for a section: _"on company pages, show their open deals and the total value"_. It builds a **workspace plugin** (`plugins_create`) from the manifest schema (`plugins_manifest_schema`) and tells you where it shows. Anyone can build one; it lists under **Made in this workspace**.
 
-You can also write a value yourself. Its provenance then names you, and running the field again replaces it.
-
-### Copilot instructions
-
-One text setting, **Workspace instructions**, given to the copilot in every conversation and to every agent connected over MCP (up to 4,000 characters): what your objects mean, house conventions. Agents read it as notes about the workspace, not as rules that override their own: it can't widen what any agent may do. Only owners and admins change it.
-
-## Writing a plugin
-
-Plugins are workspace packages under `plugins/<id>`, compiled into the app. A plugin never imports the database or the service layer; everything it may do arrives through the `PluginContext` the runtime hands it: `records`, `objects`, `settings`, `secrets.get(key)`, `ai.model()`, `web.fetchPage(url)`, `kv`, `runs.start(...)`, `log` and an abort `signal`.
-
-A plugin has three entries, from `@repo/plugin-sdk`:
-
-```text
-plugins/slack-notify/
-  package.json        exports ./manifest, ./server and ./app
-  src/manifest.ts     client-safe: what the plugin is and what it contributes
-  src/server.ts       actions, jobs, event handlers, what its field types and templates do
-  src/app.tsx         UI: cells, views, sections, forms
-```
-
-Only the manifest is required: a plugin with nothing to run has no server entry, and one with no UI has no app entry.
-
-Three more subpaths hold helpers the first-party plugins share: `@repo/plugin-sdk/util` (parsing web URLs, finding an object's website or domain field, coercing a model's answers to text, select options, numbers, booleans and dates, running work with bounded concurrency), `@repo/plugin-sdk/model-error` (`classifyModelError`: why a model call failed — a rejected key, a rate limit, a timeout, an unusable answer — and `describeModelError`: the sentence every surface shows for it, never the provider's raw error) and `@repo/plugin-sdk/testing` (an attribute, an object and a `PluginContext` for unit tests).
-
-### Manifest
-
-```ts title="src/manifest.ts"
-import { definePluginManifest } from "@repo/plugin-sdk/manifest";
-import { z } from "zod";
-
-export const manifest = definePluginManifest({
-  category: "data", // agents, ai, data or views
-  description: "Posts to a Slack channel when deals are created, or on demand.",
-  icon: "megaphone", // a name from @repo/contract/icon
-  id: "slack-notify", // kebab-case; namespaces the plugin's contributions, actions and storage
-  name: "Slack notifications",
-  requiresAnySecret: ["webhookUrl"], // "needs configuration" until one is available
-  secrets: {
-    webhookUrl: {
-      description: "An incoming-webhook URL from your Slack app.",
-      env: "SLACK_WEBHOOK_URL", // deployment-wide fallback
-      label: "Webhook URL",
-    },
-  },
-  settings: z.object({
-    object: z.string().default("deals").meta({
-      description: "The object whose new records are announced.",
-      title: "Object",
-    }),
-  }),
-  tier: "default",
-});
-```
-
-`tier` says who controls it: `default` is on until an owner or admin turns it off, and `core` is always on. `requiresAi: true` is the other readiness check: **Needs configuration** until the workspace has a model.
-
-`settings` is a zod object whose keys are all defaulted or optional, each with `.meta({ title, description, examples })`. The settings page renders a form from it, and `ctx.settings` is the workspace's values, parsed and typed.
-
-What the plugin adds goes in `contributes`, as data, so the server and agents read it without running UI code: `fieldTypes`, `viewTypes`, `panels`, `dataSourceKinds` and `templates`. Each has a local id, and its full id is `<pluginId>/<id>` (`kanban/board`). Field types, view types and data-source kinds of a core plugin are bare (`text`, `table`, `postgres`).
-
-### Server
-
-```ts title="src/server.ts"
-import type { PluginContext } from "@repo/plugin-sdk/server";
-import { definePluginServer } from "@repo/plugin-sdk/server";
-import { z } from "zod";
-
-import { manifest } from "./manifest";
-
-const postToSlack = async (ctx: Pick<PluginContext, "secrets" | "signal">, text: string) => {
-  const url = await ctx.secrets.get("webhookUrl");
-  if (!url) {
-    throw new Error("Add a Slack webhook URL in Settings → Plugins.");
-  }
-  await fetch(url, {
-    body: JSON.stringify({ text }),
-    headers: { "content-type": "application/json" },
-    method: "POST",
-    signal: ctx.signal,
-  });
-};
-
-export default definePluginServer(manifest, (api) => {
-  // After the write commits, at least once (the same event.eventId each time). Errors are
-  // logged, never raised to the writer.
-  api.events.on("record.created", async ({ ctx, event }) => {
-    if (event.object.slug !== ctx.settings.object) {
-      return;
-    }
-    await postToSlack(ctx, `New ${event.object.labelSingular.toLowerCase()}: ${event.recordId}`);
-  });
-
-  // Shows up on selected records, in the copilot and over MCP and /api/v1.
-  api.actions.register({
-    description: "Posts the selected records to Slack.",
-    execute: async ({ ctx, input, target }) => {
-      const lines = target.recordIds.map((id) => `• ${target.object?.labelSingular} ${id}`);
-      await postToSlack(ctx, [input.note, ...lines].filter(Boolean).join("\n"));
-      return { kind: "result", message: `Posted ${target.recordIds.length} records.` };
-    },
-    icon: "megaphone",
-    id: "post-records",
-    input: z.object({ note: z.string().max(500).optional().describe("A line above the records") }),
-    target: "records",
-    title: "Post to Slack",
-  });
-});
-```
-
-The `api` also has:
-
-- **`fieldTypes.bind`** — the server half of a [field type](#field-types) the manifest declares.
-- **`templates.bind`** — the body of a [template](#templates) the manifest declares.
-- **`jobs.register`** — long work as bounded, idempotent steps (`step({ ctx, input, run, state })` returns the next `state` and `done`). Start one from an action with `ctx.runs.start({ jobId, input, title })`, or from an event handler with `key: event.eventId` too: a `key` starts at most one run of the plugin per key (a second start returns the first run), so an event heard twice starts its work once. The run engine drives it in the background with a lease and heartbeat. A normal cancel is the step's job: once `run.isCancelled()` is true, the step releases what the run holds and returns (with `result.cancelled: true` when it stops early), and the run ends cancelled without calling `onAbandon`. An optional `onAbandon({ ctx, input, state, outcome, error, lastStepFailed })` releases what a run holds when the engine ends it without a step that settled it; it is called once, best effort and never retried. `state` is the last one saved, so it may be a step behind, and other runs may hold some of the same items by now: release cells with `ctx.records.setCells({ …, onlyIfStatus: ["queued", "running"] })` so a cell another run finished is never overwritten. `lastStepFailed` is true when the run ended after a step that threw, even when that step's retry was then refused (the plugin turned off, the starter lost access): that step may have started work its saved state doesn't show, so look for such work only then. It is false when no step has thrown since the last one that returned. The engine calls `onAbandon` for:
-  - a cancel that came while a step was failing, or a run cancelled before it started whose clean-up step threw (`outcome: "cancelled"`, `error: null`);
-  - retries that ran out, or at once for a permanent failure (`outcome: "failed"`, with the run's error);
-  - the plugin turned off, or the person, API key or connected app that started the run losing access (`failed`, with that reason).
-- **`instructions.contribute`** — text given to the copilot and to agents connected over MCP, as notes about the workspace, while the plugin is on.
-- **`status.check`** — extra readiness beyond the manifest's `requiresAi` and `requiresAnySecret`.
-
-Action targets are `workspace`, `object`, `records` or `attribute` (with `attributeTypes` to limit which fields). Mark an action `destructive: true` to have the grid confirm it first, and `agent: false` to keep it for people signed in: the copilot, MCP clients and API keys can't run it. The copilot asks the person before it runs any action, whatever it does. A quick action gets 40 seconds; longer work belongs in a run. Declare `requires` (any of `"insert"`, `"update"` and `"delete"`) when an action needs the object to accept those writes: it is hidden on, and refused for, objects that don't (Web search's _Find records from the web_ declares `insert`, so it isn't offered on a read-only table).
-
-`ctx.records` is the same record service the grid and the API use, for the caller's workspace: `get`, `getMany`, `list`, `create`, `update`, and `setCells({ object, cells })`, which writes a plugin field's cells (status, value, provenance), the way AI fields report work. A value is checked against the field as it is now, so one that no longer fits (a removed select option, a changed output type) is refused with BAD_REQUEST and `attributeErrorData`, naming the field. A cell write first looks its records up in their data source, and writes are ordered by that moment: a cell ends with the value of the write ordered last and the status of the write ordered last, and the record's activity shows the value each one replaced. `provenance` describes a value: a status-only cell (no `value`) can't name one, and `provenance: null` with a value stores none. Cells of a record that doesn't exist, or that a delete removes while the write is being saved, are dropped, a cell a write ordered later already replaced is left as it is, and the call resolves with `{ written }`, how many cells it stored. With `onlyIfStatus` (status-only writes: no cell may carry a value), each cell is written only if its stored status is one of those at that moment, checked atomically; a cell with no stored value isn't created, and a write of the same cells in progress is waited for. It doesn't need the data source: release cells with the record ids you marked them with (any id of a record finds it while the data source answers; while it doesn't, ids are matched as given, as reads return them). One call writes at most 10,000 cells. A `create` or `update` returns its record as stored. One saved with a warning logs it to the run: `RECORDING_DELAYED` (its activity is still being recorded) as info, `VALUES_NOT_KEPT` (values a delete at the same time ended) as a warning.
-
-### What a plugin may do
-
-A plugin's writes are recorded as the plugin. How far they reach depends on what started them:
-
-- **Actions** keep the permissions of whoever invoked them — a person, the copilot acting for them, an API key over MCP or `/api/v1`, or an app connected over MCP — and so do the runs they start. An action invoked with a key that can only read records can't write records.
-- **Event handlers** act for the workspace: turning a plugin on authorizes its automations, so a handler — and any run it starts — has every permission in the workspace, whichever person, key or agent caused the event. A record created with a records-only API key still gets its AI fields filled. A plugin never receives events caused by its own writes, so handlers can't loop.
-- **Events** (`record.created`, `record.updated`, `record.deleted`, one per record) announce a write once its activity is recorded, **at least once**: usually right after the write, or, when recording or delivering it was cut short (a delay, a restart), once the workspace is next used. A handler may so hear one event twice: each carries the id of the write's activity event on that record (`eventId`, the same on every delivery), so do its work once per `eventId` (pass it as a run's `key`). `record.updated` lists the fields whose values the record showed change (a value a later edit replaced before it was recorded isn't one, nor a field set to the value it had), and a write that changed none isn't announced. Events of different writes can arrive in another order than the writes were made, and a write recorded after a later delete (or re-create) of its record isn't announced; an event delivered again may arrive after its record changed or was deleted since. Read the record when you need its current state.
-
-### App
-
-```tsx title="src/app.tsx"
-import { definePluginApp } from "@repo/plugin-sdk/app";
-
-import { manifest } from "./manifest";
-
-// Every field type, view type and panel the manifest declares must be bound here: a missing or
-// extra id doesn't compile. This manifest declares none.
-export default definePluginApp(manifest, {});
-```
-
-Without a form, an action gets one generated from its input schema; `actionForms` supplies custom ones by action id. The plugin's page renders its settings from the manifest, so there is nothing to bind for them.
-
-A view binds as `{ Component }`, rendered with the page. A section binds the same way, or as `{ load }`, an async function that returns the component on its first render. Use `load` for heavy UI, to keep it out of the page's bundle: the copilot and the AI evidence tab do. A crash stays in its section, with **Retry**.
-
-Components reach the app through `useHost()`: `orpc`, `slug`, `navigate`, `showError`, `createObject`, `fields.format`, `fields.type` and `components` (`FieldValue`, `FieldInput`, `Link`, `NavLink`, `RecordLink`, `TimeAgo`, and `AggregateChart` and `AggregateStat`, which chart or total what `records.aggregate` answers for an input). `useMayCall`, `useWorkspaceRole` and `usePageContext` say what the viewer may do, what their role is and what page they're on.
-
-Style them with Tailwind classes: the app's stylesheet scans `plugins/*/src` (the `@source` line in `apps/web/src/app/styles/globals.css`), so a plugin under `plugins/` needs no extra style setup.
-
-### Field types
-
-Declare one in `contributes.fieldTypes`: `id`, `label`, `description`, `icon`, the `filterVariant` the grid filters it with and its `storage`. Optional: a zod `config` schema for the field's settings, a `cellAction` naming an action of the plugin that computes one cell, `offered: false` to keep it out of the list people add fields from, and `sortable: false`. Only core plugins may use column storage; any other plugin's field type has `storage: "overlay"`.
-
-Every declared type is bound on the server, even with `{}`: `api.fieldTypes.bind(id, { config, value })` normalizes the field's config and validates a written value. The app binds it in `fieldTypes`: `grid` (with its `defaultWidth`) is required; `Cell`, `Editor`, `ConfigForm`, `format`, `multiline` and `validateConfig` are optional. `format` gives a value's plain text and is never passed an empty one.
-
-### View types
-
-A view type is how an object's records show. Declare `id`, `title`, `description`, `icon` and `options`, a zod object for what a view of the type stores. Options may have required fields: the dialog **New view** opens asks for them, and agents pass them. An option that names a field is an `attributeRef({ types })` (from `@repo/contract/crm/attribute-ref`): forms offer the object's fields, agents name one by slug or label, and it is stored as the field's id. `when: { attributeTypes: ["select"] }` offers the type only on objects with such a field; it limits the menu, not writes.
-
-The app binds a component to it. Its props include:
-
-- `config` and `onConfigChange`: what every type of view shares (columns, filter, sorts, row height);
-- `options` and `onOptionsChange`: this type's own. `options` is `null` when the stored ones no longer parse, for example when their field is gone;
-- `query`: the filter, search, sorts and time zone to read records with;
-- `Header` and `Toolbar`: the page's header and its search, filter and sort row;
-- `Original`: the table, bound to the same props. Render `<Original notice="…" />` when the view can't show.
-
-A view type that crashes shows the table, saying so. `plugins/kanban` is a complete one.
+- **It's yours first**: only you see its sections until an owner or admin chooses **Save for everyone** (the dialog lists any frame's calls first). **Reset** puts back everyone's version; **Delete** (owners and admins) removes it for everyone and can't be undone.
+- **It changes by asking** (`plugins_update`), and each change can be undone.
+- **Its page lists problems**, each where it is in the manifest ("Ask the copilot to fix them"). A manifest that can't work is refused with the same list.
 
 ### Panels and slots
 
-A **panel** is a section of a page, and a **slot** is the place on a page it goes. Slots are a fixed list:
+A workspace plugin is up to 10 **panels**, each a section in one slot: `home.main`, `shell.sidebar`, `record.aside` or `record.tabs`. A record page's panel can name the objects it shows on (`"when": { "objects": ["companies"] }`). `default.order` places it; without one it's only offered in **Add section**. Then it's [placed like any section](./customize.mdx#page-layouts).
 
 <Slots />
 
-Declare a panel in `contributes.panels` with its `slot`, `id`, `title`, `icon` and `description`:
+### Specs
 
-- `default: { order }` places it by default; lower comes first. Without it, the panel isn't placed: people add it from **Add section**.
-- `options` is a zod object for what a placed section stores. It must parse `{}`, because a section is placed without any. Options that name fields use `attributeRef`, as for view types.
-- `when` offers it only on objects with a field of some type. It exists only on `record.aside` and `record.tabs`, the slots that have an object.
+A panel's body is a **spec** (prefer it) or a **frame**. A spec is JSON: `data` names what to read, `root` lays it out from the catalog's nodes:
 
-The app binds each panel in `panels`. The component gets `context`, which depends on the slot (the record, its fields and `save` in the record slots; `close` in the side panel), and `options`. **Configure** renders a form from the options schema, or the binding's `OptionsForm` when there is one. The sections a person sees come from the page's [layout](./customize.mdx), so a plugin never renders itself into a page.
+<UiSpecCatalog />
 
-### Data-source kinds
+- **Bindings** (`data`, up to 20): a read the agent tools offer, by its procedure (`records.list`, `records.aggregate`, `objects.get`) and its input without `workspace`. A node shows one with `"data": "<key>"`, or a value of it with `{ "$data": "<key>", "path": "total.count" }`.
+- **On a record page**, `{ "$context": "recordId" }` and `{ "$context": "object" }` stand for the record shown and its object's slug, anywhere in an input.
+- **Buttons** make one write that can be undone (`records.update`, `views.update`); one that may overwrite data asks the viewer first. Nothing irreversible, nothing admin, nothing that reaches outside the workspace.
+- **Links** go to a record, an object, or an `https` page in a new tab.
+- **Limits:** 64 KB, 200 nodes, 8 levels deep, 50 children per node, 12 columns per table. The whole manifest: 512 KB.
 
-The kinds are a closed list in the contract (`packages/contract/src/data-source/kinds.ts`), with their server half in `packages/service/src/datasource/kinds`. A plugin contributes a kind's declaration and, for one people connect, binds its UI in `dataSourceKinds`: `ConnectionForm`, `ConnectionDetails` and `summarize`, one line saying where the source is. `plugins/postgres-source` is the one that ships. A new kind changes the contract and the service too, so it can't be added by a plugin alone.
+Everything runs as the viewer: a panel never shows what its viewer can't read.
 
-### Templates
+```json
+{
+  "id": "ws-company-deals",
+  "name": "Company deals",
+  "description": "A company's open deals and their value, on its page.",
+  "icon": "handshake",
+  "panels": [
+    {
+      "id": "deals",
+      "title": "Deals",
+      "icon": "handshake",
+      "slot": "record.aside",
+      "when": { "objects": ["companies"] },
+      "default": { "order": 20 },
+      "body": {
+        "kind": "spec",
+        "spec": {
+          "data": {
+            "deals": {
+              "procedure": "records.list",
+              "input": {
+                "object": "deals",
+                "filter": {
+                  "conditions": [
+                    {
+                      "attributeId": "company",
+                      "operator": "eq",
+                      "value": { "$context": "recordId" }
+                    }
+                  ]
+                },
+                "limit": 5
+              }
+            },
+            "value": {
+              "procedure": "records.aggregate",
+              "input": {
+                "object": "deals",
+                "filter": {
+                  "conditions": [
+                    {
+                      "attributeId": "company",
+                      "operator": "eq",
+                      "value": { "$context": "recordId" }
+                    }
+                  ]
+                },
+                "measures": [{ "fn": "sum", "attributeId": "amount" }]
+              }
+            }
+          },
+          "root": {
+            "type": "stack",
+            "children": [
+              { "type": "aggregateStat", "data": "value", "label": "Total value" },
+              { "type": "recordList", "data": "deals", "empty": "No deals yet" }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
+```
 
-A template is the objects, fields, views and sample rows every new workspace gets. The manifest declares its `id`, `title`, `description` and `objects`, their slugs in creation order. The server entry binds the body with `api.templates.bind(id, { objects })`, so sample rows never reach a browser. Everything names things by slug: a reference and its rows name an object made earlier in the template, and a view names its object's fields. A view is `{ name, type, config, options }`, where `config` is what every type shares. A template's fields are types people add as columns. A template that can't set up a workspace is refused at load (`bad_template`): two objects of one name or two fields of one label, ignoring case, a field labelled Record ID, Created or Updated, or an object name two templates share. `plugins/crm-starter` is the one that ships.
+### Frames
 
-### Register it
+When the catalog can't draw it, a panel can be a **frame**: up to 256 KB of HTML, scripts and styles inline, in a sandboxed iframe (`allow-scripts` only, no fetches, images only as `data:` URLs), styled with the app's theme. It declares up to 20 `calls`, under the same rules as a spec's bindings and buttons, and reaches the app only through `window.dataembed`:
 
-1. Add the package: copy `package.json` from `plugins/copilot-instructions` (`plugins/kanban` for one with UI), rename it, and list the entries you have in `exports`.
-2. Add it as a workspace dependency of `@repo/bundled-plugins`.
-3. List its manifest in `BUNDLED_MANIFESTS` (`packages/bundled-plugins/src/manifests.ts`), its server entry in `BUNDLED_SERVERS` (`src/server.ts`) and its app entry in `BUNDLED_APPS` (`src/app.ts`), with `null` for an entry it doesn't have.
-4. Run `pnpm verify`. The registry refuses what it can't load, with a code naming the problem (`duplicate_id`, `unbound_contribution`, `core_only`, `bad_template`, …), so its tests catch one. A boundary test holds the package to what plugins may use.
+- `call(procedure, input)`: runs a declared call as the viewer;
+- `context`, and `on("context" | "invalidate", handler)`: the record shown, and when what it read may have changed;
+- `navigate(...)`, `openRecord(object, recordId)`, `toast(message, tone)`.
 
-A plugin depends only on `@repo/contract`, `@repo/plugin-sdk`, `@repo/ui`, `@repo/datagrid`, `@base-ui/utils`, `ai`, `cn`, `lucide-react` and `zod`, at the catalog's versions, with `react` and `@tanstack/react-query` as peers. It never imports `@repo/service`, `@repo/db`, another plugin, `next` or the app's own `@/` modules.
-
-Plugins are first-party code that runs in the app's process. Installing third-party plugins at runtime isn't supported.
+A frame writes and navigates only right after the viewer clicks or types in it, and a write that may overwrite data asks them first. A frame that loads another page is stopped. Its HTML is still code you trust: nothing stops a frame from sending what its calls read away in a link it loads. Prefer a spec, and read a frame's calls before saving it for everyone.

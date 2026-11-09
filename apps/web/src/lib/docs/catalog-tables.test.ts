@@ -5,6 +5,7 @@ import { describe, test } from "node:test";
 import { SCOPE_INFOS, SCOPES, scopeSchema } from "@repo/contract/access";
 import { agentCatalog, excludedOperations } from "@repo/contract/agent-catalog";
 import { SLOT_IDS, SLOTS } from "@repo/contract/plugin/slots";
+import { uiNodeSchema } from "@repo/contract/plugin/ui-spec";
 
 import { CATALOG_COMPONENTS } from "./catalog-components";
 import {
@@ -14,6 +15,7 @@ import {
   scopeTable,
   slotsTable,
   tableMarkdown,
+  uiSpecTable,
 } from "./catalog-tables";
 
 const texts = (rows: { text: string }[][], column: number) =>
@@ -109,6 +111,21 @@ describe("docs tables from the contract", () => {
     assert.equal(shows("record.tabs"), "Every shown section");
   });
 
+  test("the UI spec table has every catalog node once, in catalog order, with what it shows", () => {
+    const { rows } = uiSpecTable();
+    const types = uiNodeSchema.options.map((node) => node.shape.type.value);
+    assert.deepEqual(texts(rows, 0), types);
+    for (const node of uiNodeSchema.options) {
+      const row = rows.find((cells) => cells[0]?.text === node.shape.type.value);
+      assert.ok(node.description, `${node.shape.type.value} describes itself`);
+      assert.equal(row?.[1]?.text, node.description);
+    }
+    const props = (type: string) => rows.find((cells) => cells[0]?.text === type)?.[2]?.text;
+    assert.equal(props("stack"), "children, direction?, gap?");
+    assert.equal(props("button"), "action, label, variant?");
+    assert.equal(props("stat"), "currency?, format?, label, value");
+  });
+
   test("Markdown tables escape pipes, keep each row on one line and mark names as code", () => {
     const markdown = tableMarkdown({
       columns: ["Name", "Note"],
@@ -128,6 +145,7 @@ describe("docs tables from the contract", () => {
         placeholder("AgentTools", { naming: "operations" }),
         placeholder("ExcludedOperations"),
         placeholder("Slots"),
+        placeholder("UiSpecCatalog"),
         "Outro.",
       ].join("\n\n"),
     );
@@ -137,6 +155,7 @@ describe("docs tables from the contract", () => {
     assert.match(markdown, /\| `records\.updateMany` \| /u);
     assert.match(markdown, /\| `workspace\.create` \| /u);
     assert.match(markdown, /\| `shell\.aside` \| `shell` \| /u);
+    assert.match(markdown, /\| `recordTable` \| .* \| `columns, data, empty\?` \|$/mu);
     assert.ok(markdown.endsWith("Outro."));
   });
 
@@ -146,6 +165,7 @@ describe("docs tables from the contract", () => {
       placeholder("AgentTools", { nameing: "tools" }),
       placeholder("ExcludedOperations", { naming: "tools" }),
       placeholder("Slots", { group: "shell" }),
+      placeholder("UiSpecCatalog", { node: "chart" }),
     ]) {
       assert.equal(await renderCatalogPlaceholders(unknown), unknown);
     }
