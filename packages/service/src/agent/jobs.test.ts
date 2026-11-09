@@ -211,7 +211,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     assert.equal(job.budgetCents, IMPORT_BUDGET_CENTS);
   });
 
-  test("a job can't start from another job, an automation, or with AI off", async () => {
+  test("a job can't start from another job, from work no member started, or with AI off", async () => {
     const inJob = createWorkspaceContext({
       actor: { id: fixture.userId, name: "AI fill", type: "agent" },
       agentSession: { id: randomUUID(), kind: "fill" },
@@ -221,12 +221,12 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     });
     const request = { kind: "fill", task: "Fill", title: "Fill" } as const;
     await assert.rejects(startJob(runtime, inJob, request), hasCode("FORBIDDEN"));
-    const automation = createWorkspaceContext({
+    const noMember = createWorkspaceContext({
       actor: { id: fixture.userId, name: "Jo", type: "user" },
       organizationId: fixture.organizationId,
       userId: fixture.userId,
     });
-    await assert.rejects(startJob(runtime, automation, request), hasCode("FORBIDDEN"));
+    await assert.rejects(startJob(runtime, noMember, request), hasCode("FORBIDDEN"));
     await assert.rejects(
       startJob(null, fixture.workspace, request),
       hasCode("PRECONDITION_FAILED"),

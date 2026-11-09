@@ -36,20 +36,3 @@ export const until = async (
   }
   assert.fail(`never: ${what}`);
 };
-
-export const waitFor = async <T>(
-  check: () => Promise<T | null | undefined>,
-  { intervalMs = 50, timeoutMs = 10_000 } = {},
-): Promise<T> => {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await check();
-    if (value !== null && value !== undefined) {
-      return value;
-    }
-    if (Date.now() > deadline) {
-      throw new Error(`Timed out after ${timeoutMs} ms`);
-    }
-    await sleep(intervalMs);
-  }
-};

@@ -325,7 +325,7 @@ export const startJob = async (
   }
   const { role } = initiator;
   if (role === null) {
-    throw forbidden("A job starts from an action a member runs, not from an automation.");
+    throw forbidden("A job starts from an action a member runs.");
   }
   const userId = actingPersonId(initiator);
   const object =

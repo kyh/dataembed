@@ -216,7 +216,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     assert.deepEqual(source?.objects, ["companies", "people", "deals"]);
     assert.deepEqual(described.filterOperators.boolean, ["eq", "ne"]);
     assert.match(described.dateFilters, /use isBetween with explicit dates/u);
-    // Neither AI nor a search provider is configured: no plugin action is ready yet.
+    // AI isn't configured: no plugin action is ready yet.
     assert.deepEqual(described.actions, []);
     // A key that can't run plugins isn't told about actions at all.
     const schemaReader = z

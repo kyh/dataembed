@@ -149,9 +149,7 @@ five minutes stale. Hiding an object only declutters the sidebar, home and comma
 resolves attribute ids to columns (`bindingOf`, `crm/metadata.ts`), validates values by field type
 (`crm/capabilities.ts` says what each allows), runs one source transaction and reads the result
 back. After commit it logs activity, best effort (`recordActivity` in `crm/activity-log.ts`: an
-entry may be missing, never a change), returns the entries' ids as `activityIds`, and after the
-response announces `record.created`, `.updated` and `.deleted` to plugins
-(`packages/service/src/plugins/events.ts`).
+entry may be missing, never a change) and returns the entries' ids as `activityIds`.
 
 Beside it: `crm/record-import.ts` (`records.import`: at most 500 rows, all or none, with a dry run;
 a matched row is skipped, updated or failed), `crm/record-aggregate.ts` (`records.aggregate`:

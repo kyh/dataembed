@@ -276,9 +276,9 @@ describe("approvalGroups", () => {
     const labels = {
       accessMode: "Access mode",
       apiKey: "API key",
+      apiKeyId: "API key ID",
       ca: "CA",
       domain_name: "Domain name",
-      exaApiKey: "Exa API key",
       expiresInDays: "Expires in days",
       imageUrl: "Image URL",
       pluginId: "Plugin ID",
@@ -518,7 +518,7 @@ describe("approvalGroups", () => {
     ]);
   });
 
-  test("a null clears a field, an attribute or a secret; in a value it is stored as a null", () => {
+  test("a null clears a field or an attribute; in a value it is stored as a null", () => {
     assert.deepEqual(rowsOf({ description: null }, "views_update"), [
       { key: "description", label: "Description", value: shownNone("(clear)") },
     ]);
