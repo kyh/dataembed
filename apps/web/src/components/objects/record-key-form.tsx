@@ -6,7 +6,6 @@ import { useMutation } from "@tanstack/react-query";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
-import { FieldError } from "@repo/ui/components/field";
 import { toast } from "@repo/ui/components/sonner";
 import { useAppForm } from "@repo/ui/lib/form";
 
@@ -35,7 +34,6 @@ export const RecordKeyForm = ({
   const id = useId();
   const designate = useMutation(
     orpc.objects.setKey.mutationOptions({
-      meta: { errorToast: false },
       onSuccess: () => {
         toast.success("Record key saved");
       },
@@ -87,7 +85,6 @@ export const RecordKeyForm = ({
         {(field) => {
           const picked = field.state.value;
           const toggle = (columnName: string, checked: boolean) => {
-            designate.reset();
             const others = picked.filter((name) => name !== columnName);
             field.handleChange(checked ? [...others, columnName] : others);
           };
@@ -121,7 +118,6 @@ export const RecordKeyForm = ({
           );
         }}
       </form.Field>
-      {designate.error ? <FieldError>{designate.error.message}</FieldError> : null}
       <div className="flex justify-end">
         <form.Subscribe selector={(state) => state.values.primaryKey.length > 0}>
           {(picked) => (
