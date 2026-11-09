@@ -13,10 +13,7 @@ import {
   viewSchema,
 } from "../crm/view-schema";
 
-/**
- * Every view write invalidates `objects.get` (views are read with their object) and the activity
- * log it adds to; `activity.undo` undoes it by the `activityIds` it returns.
- */
+/** Views are read with their object, so every view write invalidates `objects.get`. */
 export const viewContract = {
   create: workspaceBase
     .meta(

@@ -5,7 +5,6 @@ import { attributeRefSchema, objectRefSchema } from "../crm/ref-schema";
 import { objectIconSchema } from "../icon";
 import { viewSchema } from "../crm/view-schema";
 
-/** A CRM object: a table exposed with labels, attributes and views. */
 export const crmObjectSchema = z.object({
   approxRows: z.number().nullable(),
   canDelete: z.boolean(),
@@ -16,15 +15,10 @@ export const crmObjectSchema = z.object({
   description: z.string().nullable(),
   icon: z.string(),
   id: z.string(),
-  /**
-   * Left out of the sidebar, the home page and the command menu to declutter them; still read and
-   * written like any other, by anyone who may.
-   */
   isHidden: z.boolean(),
   labelAttributeId: z.string().nullable(),
   labelPlural: z.string(),
   labelSingular: z.string(),
-  /** Its table is gone from the database (a sync found it missing); back once a sync finds it. */
   missing: z.boolean(),
   position: z.number(),
   /** Null when the table has no usable key: the object is read-only with no record pages. */
@@ -35,22 +29,15 @@ export const crmObjectSchema = z.object({
 });
 export type CrmObject = z.infer<typeof crmObjectSchema>;
 
-/**
- * Whether the sidebar, the home page and the command menu list an object: not when an admin hid
- * it, nor while its table is missing (there's nothing to open). Settings list every object.
- */
 export const isListed = (object: Pick<CrmObject, "isHidden" | "missing">) =>
   !object.isHidden && !object.missing;
 
-/** A count of an object's records in its own words, lowercase: "1 company", "3 companies". */
 export const recordCount = (
   object: Pick<CrmObject, "labelPlural" | "labelSingular">,
   count: number,
 ) => `${count} ${(count === 1 ? object.labelSingular : object.labelPlural).toLowerCase()}`;
 
-/** An object as `objects.list` lists it: with how many of its fields show. */
 export const listedObjectSchema = crmObjectSchema.extend({
-  /** Its attributes that aren't hidden. */
   visibleFieldCount: z.number(),
 });
 export type ListedObject = z.infer<typeof listedObjectSchema>;
@@ -62,7 +49,7 @@ export const objectWithSchemaSchema = z.object({
 });
 export type ObjectWithSchema = z.infer<typeof objectWithSchemaSchema>;
 
-/** An object's or attribute's slug: lowercase, set when it is made and never changed. */
+/** Set when made, never changed. */
 export const slugSchema = z
   .string()
   .trim()
@@ -89,11 +76,7 @@ export const updateObjectInput = z.object({
   labelPlural: z.string().trim().min(1).max(80).optional(),
   labelSingular: z.string().trim().min(1).max(80).optional(),
   object: objectRefSchema,
-  /**
-   * Key columns (column names, in order) for a table or view without a key, which makes its
-   * records addressable. Accepted only when the columns are unique together and never NULL in the
-   * live table (BAD_REQUEST says which check failed). Owners and admins only.
-   */
+  /** Accepted only when the columns are unique together and never NULL in the live table. */
   primaryKey: z
     .array(z.string().min(1))
     .min(1)
@@ -103,7 +86,6 @@ export const updateObjectInput = z.object({
 });
 export type UpdateObjectInput = z.infer<typeof updateObjectInput>;
 
-/** An attribute of an object. */
 export const attributeRefInput = z.object({
   attribute: attributeRefSchema,
   object: objectRefSchema,

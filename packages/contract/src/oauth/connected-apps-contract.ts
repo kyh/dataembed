@@ -6,9 +6,8 @@ import { workspaceBase } from "../base";
 import { connectedAppRefInput, connectedAppsSchema } from "./connected-apps-schema";
 
 /**
- * Apps connected over OAuth (MCP clients). Listing and revoking grants is the one path: the OAuth
- * provider's own consent and client endpoints are disabled, so no grant changes outside these
- * procedures and the consent page.
+ * The OAuth provider's own consent and client endpoints are disabled, so no grant changes outside
+ * these procedures and the consent page.
  */
 export const connectedAppsContract = {
   list: workspaceBase

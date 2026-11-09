@@ -1,8 +1,4 @@
-/**
- * Schema changes in a data source (`schema.preview`, `schema.change`): columns added to an
- * object's table, or a new table with its columns. One list of columns for both, so a tool's
- * schema names a column's shape once. Client-safe.
- */
+// One list of columns for both targets, so a tool's schema names a column's shape once.
 import { z } from "zod";
 
 import {
@@ -14,10 +10,9 @@ import { objectRefSchema } from "../crm/ref-schema";
 import { dataSourceRefInput } from "../data-source/data-source-schema";
 import { crmObjectSchema } from "../object/object-schema";
 
-/** The longest name Postgres keeps whole (`NAMEDATALEN` - 1). */
+/** Postgres's `NAMEDATALEN` - 1: it cuts longer names. */
 const MAX_SQL_NAME_LENGTH = 63;
 const SQL_NAME = /^[a-z_][a-z0-9_]*$/u;
-/** Columns every table has already, which no column of ours may be called. */
 const SYSTEM_COLUMNS: ReadonlySet<string> = new Set([
   "cmax",
   "cmin",
@@ -27,7 +22,7 @@ const SYSTEM_COLUMNS: ReadonlySet<string> = new Set([
   "xmin",
 ]);
 
-/** A name dataembed gives a table or column: lowercase, so nobody has to quote it in SQL. */
+/** Lowercase, so nobody has to quote it in SQL. */
 export const sqlNameSchema = z
   .string()
   .max(MAX_SQL_NAME_LENGTH, `Keep it to ${MAX_SQL_NAME_LENGTH} characters.`)
@@ -38,7 +33,6 @@ export const columnNameSchema = sqlNameSchema.refine(
   "Postgres keeps that name for a column of its own.",
 );
 
-/** The SQL name a label suggests (`"Deal stage"` → `deal_stage`), or "" when it has no letter. */
 export const toSqlName = (label: string) => {
   const name = label
     .normalize("NFKD")
@@ -50,7 +44,6 @@ export const toSqlName = (label: string) => {
   return /^[0-9]/u.test(name) ? `_${name}`.slice(0, MAX_SQL_NAME_LENGTH) : name;
 };
 
-/** Columns every new table starts with: its key, and when each row was made. */
 export const NEW_TABLE_COLUMNS = ["id", "created_at"] as const;
 
 export const newColumnSchema = z.object({
@@ -64,7 +57,6 @@ export const newColumnSchema = z.object({
 });
 export type NewColumn = z.infer<typeof newColumnSchema>;
 
-/** Where the columns go: an object's table, or a new table. */
 export const schemaTargetSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("object"),
@@ -91,7 +83,6 @@ export const schemaTargetSchema = z.discriminatedUnion("kind", [
 ]);
 export type SchemaTarget = z.infer<typeof schemaTargetSchema>;
 
-/** Columns one change adds at most. */
 export const MAX_NEW_COLUMNS = 50;
 
 export const schemaChangeInput = z.object({
@@ -107,17 +98,14 @@ export const schemaChangeInput = z.object({
 export type SchemaChangeInput = z.infer<typeof schemaChangeInput>;
 
 export const schemaPreviewSchema = z.object({
-  /** Why applying it would be refused now (the source doesn't allow schema changes), or null. */
   refusal: z.string().nullable(),
-  /** The statements applying it runs, in order, in one transaction. */
+  /** Run in order, in one transaction. */
   statements: z.array(z.string()),
 });
 export type SchemaPreview = z.infer<typeof schemaPreviewSchema>;
 
 export const schemaChangeResultSchema = z.object({
-  /** The fields of the columns added, in order. */
   attributes: z.array(attributeSchema),
-  /** The object whose table took the columns, or the new table's. */
   object: crmObjectSchema,
 });
 export type SchemaChangeResult = z.infer<typeof schemaChangeResultSchema>;

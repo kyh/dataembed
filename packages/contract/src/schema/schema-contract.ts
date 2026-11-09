@@ -1,4 +1,3 @@
-/** Schema changes in a data source: new tables and columns, previewed then applied. */
 import { openapi } from "@orpc/openapi";
 
 import { access } from "../access";

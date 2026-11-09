@@ -25,7 +25,6 @@ import { viewContract } from "./view/view-contract";
 import { waitlistContract } from "./waitlist/waitlist-contract";
 import { workspaceContract } from "./workspace/workspace-contract";
 
-/** The API's single source of truth: @repo/service implements it, clients type against it. */
 export const contract = {
   activity: activityContract,
   agent: agentContract,
@@ -48,15 +47,10 @@ export const contract = {
 
 type Contract = typeof contract;
 
-/** The path of a procedure of the contract, checked when compiled: `["records", "list"]`. */
 export type ContractPath = {
   [Name in keyof Contract]: readonly [Name, keyof Contract[Name] & string];
 }[keyof Contract];
 
-/**
- * The access the procedure at `path` (`["records", "list"]`) declares (`./access`); undefined
- * when there is no such procedure.
- */
 export const accessAt = (path: readonly string[]): Access | undefined => {
   const procedure = getRouterContract(contract, path);
   return procedure instanceof ProcedureContract ? getAccess(procedure) : undefined;

@@ -1,9 +1,3 @@
-/**
- * Values as text, the same on the server and in the browser: the text forms numbers, dates and
- * timestamps travel in (what a filter value, a written value and the database's own text are
- * checked against; a date alone is `isCalendarDate`), any value as plain text, and a JSON field's
- * value as the text it is edited in.
- */
 import type { JsonValue } from "./value-schema";
 import { isCalendarDate, isJsonObject, jsonValueSchema } from "./value-schema";
 
@@ -14,10 +8,7 @@ const ISO_TIMESTAMP_INPUT =
 const inRange = (text: string | undefined, max: number) =>
   text === undefined || Number(text) <= max;
 
-/**
- * True for an ISO 8601 date or date-time with an optional offset (`Z`, `+05`, `+05:30`) — what
- * Postgres accepts for timestamp input; also the `YYYY-MM-DD HH:MM:SS+00` form Postgres prints.
- */
+/** What Postgres accepts for timestamp input, and the `YYYY-MM-DD HH:MM:SS+00` form it prints. */
 export const isIsoTimestamp = (text: string) => {
   const parts = ISO_TIMESTAMP_INPUT.exec(text)?.groups;
   return (
@@ -31,19 +22,14 @@ export const isIsoTimestamp = (text: string) => {
   );
 };
 
-/** True for a decimal number in plain or exponent notation, however long a stored one runs. */
 export const isDecimalText = (text: string): text is `${number}` => DECIMAL_TEXT.test(text);
 
-/** True for a finite decimal number in plain or exponent notation. */
 export const isNumericText = (text: string) => text.length <= 100 && isDecimalText(text);
 
 /** A double holds every decimal of up to this many significant digits. */
 export const MAX_EXACT_DIGITS = 15;
 
-/**
- * `digits` less its trailing zeros. `/0+$/` retries from every zero of a run that stops short of
- * the end, which is quadratic in the thousands of digits a numeric stores.
- */
+/** Not `/0+$/`: it retries from every zero of a run, quadratic in a numeric's many digits. */
 const withoutTrailingZeros = (digits: string) => {
   let end = digits.length;
   while (digits[end - 1] === "0") {
@@ -52,7 +38,6 @@ const withoutTrailingZeros = (digits: string) => {
   return digits.slice(0, end);
 };
 
-/** How many significant digits a decimal's text writes: outer zeros don't count. */
 export const significantDigits = (text: string) => {
   const [mantissa = ""] = text.replace(/^[+-]/u, "").split(/[eE]/u);
   return withoutTrailingZeros(mantissa.replace(".", "")).replace(/^0+/u, "").length;
@@ -69,9 +54,8 @@ export interface Decimal {
 const MAX_POINT = 131_072;
 
 /**
- * The value a decimal's text writes, however it's written. Null for text that isn't a decimal, or
- * whose exponent puts its point past `MAX_POINT`: only text holds that, and no one could read its
- * zeros written out.
+ * Null past `MAX_POINT` too: only text holds such a number, and no one could read its zeros
+ * written out.
  */
 export const parseDecimal = (text: string): Decimal | null => {
   if (!isDecimalText(text)) {
@@ -89,7 +73,6 @@ export const parseDecimal = (text: string): Decimal | null => {
   return Math.abs(point) > MAX_POINT ? null : { digits, negative: text.startsWith("-"), point };
 };
 
-/** Whether two decimals' texts write one number; what `parseDecimal` can't read compares as text. */
 export const isSameDecimal = (a: string, b: string) => {
   const [first, second] = [parseDecimal(a), parseDecimal(b)];
   return first === null || second === null
@@ -99,7 +82,6 @@ export const isSameDecimal = (a: string, b: string) => {
         first.point === second.point;
 };
 
-/** A record value as plain text: scalars as they are, lists comma-joined, objects as JSON. */
 export const valueText = (value: JsonValue | undefined): string => {
   if (value === undefined || value === null) {
     return "";
@@ -110,14 +92,10 @@ export const valueText = (value: JsonValue | undefined): string => {
   return isJsonObject(value) ? JSON.stringify(value) : String(value);
 };
 
-/** A JSON field's value as the text it is edited in (`indent` spaces per level); "" for none. */
 export const jsonText = (value: JsonValue | undefined, indent?: number): string =>
   value === undefined || value === null ? "" : JSON.stringify(value, null, indent);
 
-/**
- * The value a JSON field's text holds: null for empty text (the field is cleared), undefined for
- * text that isn't JSON.
- */
+/** Null for empty text (the field is cleared), undefined for text that isn't JSON. */
 export const jsonFromText = (text: string): JsonValue | undefined => {
   const trimmed = text.trim();
   if (trimmed === "") {

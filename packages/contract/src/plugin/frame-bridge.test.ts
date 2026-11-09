@@ -195,7 +195,6 @@ interface WindowMessage {
 
 type WindowListener = (message: WindowMessage) => void;
 
-/** The frame's window, as far as the bootstrap reaches it. */
 interface FakeFrame {
   addEventListener: (type: string, listener: WindowListener) => void;
   dataembed?: FrameApi;
@@ -234,7 +233,6 @@ class FakeResizeObserver {
   }
 }
 
-/** The host's end of the port: what the frame posted, in order. */
 const hostEnd = (port: MessagePort) => {
   const posted = on(port, "message");
   return {

@@ -7,10 +7,8 @@ import { workspaceBase } from "../base";
 import { approvalRefInput, approvalSchema, listApprovalsInput } from "./approval-schema";
 
 /**
- * Irreversible writes agents asked for (`./approval-schema`). Any principal but a person signed in
- * (an API key, a connected app, the copilot) that calls an `irreversible` procedure gets an
- * approval instead of a run; an owner or admin approves it here, and it runs then as the one that
- * asked.
+ * An `irreversible` call by anything but a person signed in is held as an approval; an owner or
+ * admin approves it here, and it runs then as the one that asked.
  */
 export const approvalContract = {
   approve: workspaceBase

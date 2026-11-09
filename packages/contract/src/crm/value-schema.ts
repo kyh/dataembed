@@ -2,7 +2,6 @@ import { z } from "zod";
 
 import { attributeRefSchema } from "./ref-schema";
 
-/** Any JSON value. Record values, plugin config and action results travel as this. */
 export type JsonValue = string | number | boolean | null | JsonValue[] | JsonObject;
 
 export interface JsonObject {
@@ -22,27 +21,18 @@ export const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
 
 export const jsonObjectSchema: z.ZodType<JsonObject> = z.record(z.string(), jsonValueSchema);
 
-/** Whether a JSON value is text. */
 export const isText = (value: JsonValue): value is string => typeof value === "string";
 
-/** Whether a JSON value is an object (not an array, not null). */
 export const isJsonObject = (value: JsonValue): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 const calendarDateSchema = z.iso.date();
 
-/**
- * Whether `text` is a calendar day written `YYYY-MM-DD` that exists ("2024-02-29" does,
- * "2023-02-29" and "2024-13-01" don't), in a year from 0001 to 9999: the calendar has no year 0,
- * and Postgres refuses one.
- */
+/** From year 0001: the calendar has no year 0, and Postgres refuses one. */
 export const isCalendarDate = (text: string) =>
   calendarDateSchema.safeParse(text).success && !text.startsWith("0000");
 
-/**
- * Who did something: a person, the copilot, a plugin, an external agent (its API key, or an app
- * connected over OAuth: `id` is the grant, `name` "Claude via Ada"), or core.
- */
+/** For `oauth`, the actor's `id` is the grant. */
 const actorTypeSchema = z.enum(["user", "agent", "plugin", "api_key", "oauth", "system"]);
 
 export const actorSchema = z.object({
@@ -59,7 +49,6 @@ export const sourceRefSchema = z.object({
 });
 export type SourceRef = z.infer<typeof sourceRefSchema>;
 
-/** Why a value is what it is: who wrote it, from what, with which model. */
 export const provenanceSchema = z.object({
   actor: actorSchema.optional(),
   evidence: z.string().max(4000).optional(),
@@ -69,21 +58,13 @@ export const provenanceSchema = z.object({
 });
 export type Provenance = z.infer<typeof provenanceSchema>;
 
-/**
- * One record as the grid, the record page, agents and the API see it. `id` is the canonical
- * text of the primary key (a JSON array for composite keys). `values` holds every requested
- * attribute's value keyed by attribute id.
- */
+/** `id` is the primary key's canonical text: a JSON array for a composite key. */
 export const recordRowSchema = z.object({
   id: z.string(),
   values: z.record(z.string(), jsonValueSchema),
 });
 export type RecordRow = z.infer<typeof recordRowSchema>;
 
-/**
- * Record values written by a client, keyed by attribute (id, slug or label; one attribute named
- * twice is refused).
- */
 export const recordValuesInput = z
   .record(attributeRefSchema, jsonValueSchema)
   .refine((values) => Object.keys(values).length <= 500, "At most 500 values at once")

@@ -17,7 +17,6 @@ const operatorBase = sessionBase.errors({
   FORBIDDEN: { message: "Not an operator, or an operator whose address isn't verified yet" },
 });
 
-/** Joining the waitlist, and operators letting people in (`./waitlist-schema`). */
 export const waitlistContract = {
   approve: operatorBase
     .meta(

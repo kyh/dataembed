@@ -1,4 +1,3 @@
-/** The workspace's activity log and its undo (`./activity-schema`). */
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 

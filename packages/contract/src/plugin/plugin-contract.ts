@@ -36,7 +36,6 @@ const writtenPlugin = z.object({
   plugin: workspacePluginInfoSchema,
 });
 
-/** A bundled plugin as a change to it leaves it. */
 const changedPlugin = z.object({ plugin: bundledPluginInfoSchema });
 
 export const pluginContract = {

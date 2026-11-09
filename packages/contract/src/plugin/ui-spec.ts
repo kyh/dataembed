@@ -1,12 +1,6 @@
-/**
- * A workspace plugin's panel as data: a tree of nodes from a closed catalog that the host renders
- * with its own components. A spec reads through named bindings and acts through buttons, each
- * calling only what a frame may (`frameCallProblem`: agent tools that stay in the workspace, need
- * no owner or admin, can be undone and change no plugin), so it does nothing an agent can't. It
- * holds no code and no expressions: its only refs are a binding's answer (`{ "$data": key }`)
- * where a node shows a value, and the panel's record (`{ "$context": key }`) in a call's input;
- * its only URL is a literal https link. Client-safe and pure.
- */
+// A spec holds no code and no expressions: its only refs are a binding's answer
+// (`{ "$data": key }`) where a node shows a value and the panel's record (`{ "$context": key }`)
+// in a call's input, and its only URL is a literal https link. It calls only what a frame may.
 import { z } from "zod";
 
 import type { ProcedurePath } from "../agent-catalog";
@@ -22,7 +16,6 @@ import type { SlotId } from "./slots";
 
 export const UI_SPEC_LIMITS = {
   bindings: 20,
-  /** The spec as JSON. */
   bytes: 64 * 1024,
   /** Of one layout node. */
   children: 50,
@@ -33,10 +26,8 @@ export const UI_SPEC_LIMITS = {
   nodes: 200,
 } as const;
 
-/** What a record page's panel knows of its page; nothing elsewhere. */
 const SPEC_CONTEXT_KEYS = ["object", "recordId"] as const;
 type SpecContextKey = (typeof SPEC_CONTEXT_KEYS)[number];
-/** The object's slug and the record's id. */
 export type SpecContext = Readonly<Record<SpecContextKey, string>>;
 
 const bindingKeySchema = z
@@ -199,7 +190,7 @@ const buttonNodeSchema = z
   })
   .describe("A button that makes a write");
 
-/** The catalog: every node a spec may hold, by `type`. Changes to it are additive only. */
+/** Additive only: stored specs carry no version and must keep parsing. */
 export const uiNodeSchema = z.discriminatedUnion("type", [
   z
     .strictObject({
@@ -236,14 +227,11 @@ export type UiNodeType = UiNode["type"];
 export type UiNodeOf<T extends UiNodeType> = Extract<UiNode, { type: T }>;
 
 interface PlacedNode {
-  /** The root's 1. */
   depth: number;
   node: UiNode;
-  /** Where the node is, as diagnostics name it: `root.children[1]`. */
   path: string;
 }
 
-/** Every node of the tree, each with where it is. */
 const placedNodes = (root: UiNode): PlacedNode[] => {
   const placed: PlacedNode[] = [];
   const visit = (node: UiNode, path: string, depth: number) => {
@@ -293,14 +281,9 @@ export const uiSpecSchema = z
   });
 export type UiSpec = z.infer<typeof uiSpecSchema>;
 
-/** What checking a spec reads of a procedure's declared access: what a frame's call reads. */
 export type SpecAccess = FrameCallAccess;
 type AccessAt = (path: ProcedurePath) => SpecAccess | undefined;
 
-/**
- * Why a spec may not read through `name`, or null when it may: a panel reads what a frame may
- * call (`frameCallProblem`), and a binding only reads.
- */
 export const bindingProblem = (name: string, accessAt: AccessAt): string | null => {
   const access = accessAt(procedurePathOf(name));
   if (access === undefined) {
@@ -312,10 +295,6 @@ export const bindingProblem = (name: string, accessAt: AccessAt): string | null 
   return frameCallProblem(name, accessAt);
 };
 
-/**
- * Why a spec's button may not call `name`, or null when it may: a panel calls what a frame may
- * (`frameCallProblem`), and a button only writes.
- */
 export const actionProblem = (name: string, accessAt: AccessAt): string | null => {
   const access = accessAt(procedurePathOf(name));
   if (access === undefined) {
@@ -330,7 +309,6 @@ export const actionProblem = (name: string, accessAt: AccessAt): string | null =
 const isContextKey = (value: JsonValue | undefined): value is SpecContextKey =>
   SPEC_CONTEXT_KEYS.some((key) => key === value);
 
-/** The context key a `{ "$context": key }` ref names; undefined for any other value. */
 const contextRefOf = (value: JsonValue): SpecContextKey | undefined => {
   if (!isJsonObject(value) || Object.keys(value).length !== 1 || !isContextKey(value.$context)) {
     return undefined;
@@ -338,10 +316,7 @@ const contextRefOf = (value: JsonValue): SpecContextKey | undefined => {
   return value.$context;
 };
 
-/**
- * The input with each `{ "$context": key }` replaced by the panel's value of it; null when one
- * can't be (no record off a record page).
- */
+/** Null when a ref can't resolve: no record off a record page. */
 export const resolveInput = (input: JsonObject, context: SpecContext | null): JsonObject | null => {
   let missing = false;
   const resolve = (value: JsonValue): JsonValue => {
@@ -366,7 +341,6 @@ export const resolveInput = (input: JsonObject, context: SpecContext | null): Js
   return missing ? null : resolved;
 };
 
-/** The value at a data ref's `path` in a binding's answer; undefined where there is none. */
 export const valueAt = (answer: JsonValue, path?: string): JsonValue | undefined => {
   let value: JsonValue | undefined = answer;
   for (const key of path?.split(".") ?? []) {
@@ -384,11 +358,9 @@ export const valueAt = (answer: JsonValue, path?: string): JsonValue | undefined
 
 export interface UiSpecDiagnostic {
   message: string;
-  /** Where in the spec: `data.deals.procedure`, `root.children[2].action.call`. */
   path: string;
 }
 
-/** What's wrong with an input's refs: `$`-keys that aren't a context ref, a context it lacks. */
 const inputDiagnostics = (
   input: JsonObject | undefined,
   path: string,
@@ -429,7 +401,6 @@ const inputDiagnostics = (
 
 const isDataRef = (value: string | number | DataRef): value is DataRef => typeof value === "object";
 
-/** The data refs a node shows, with where each is. */
 const dataRefsOf = (node: UiNode, path: string): { path: string; ref: DataRef }[] => {
   const shown = (value: string | number | DataRef, at: string) =>
     isDataRef(value) ? [{ path: at, ref: value }] : [];
@@ -460,16 +431,11 @@ const dataRefsOf = (node: UiNode, path: string): { path: string; ref: DataRef }[
   }
 };
 
-/** Whether a records binding names its object, as a node that shows its fields needs. */
 const namesObject = (binding: DataBinding) => {
   const object = binding.input?.object;
   return object !== undefined && (isText(object) || contextRefOf(object) === "object");
 };
 
-/**
- * The read whose answer a node lays out: a page of records (`RecordPage`) for record lists and
- * tables, groups of records measured (`AggregateResult`) for charts and aggregate stats.
- */
 const readLaidOutBy = (node: UiNode): "records.aggregate" | "records.list" | null => {
   switch (node.type) {
     case "recordList":
@@ -486,13 +452,11 @@ const readLaidOutBy = (node: UiNode): "records.aggregate" | "records.list" | nul
   }
 };
 
-/** Whether an aggregate binding groups its records (an aggregate stat shows one number). */
 const groups = (binding: DataBinding) => {
   const groupBy = binding.input?.groupBy;
   return groupBy !== undefined && !(Array.isArray(groupBy) && groupBy.length === 0);
 };
 
-/** What a node at `path` that lays out binding `key`'s answer gets wrong about the binding. */
 const laidOutDiagnostics = (
   node: UiNode,
   path: string,
@@ -519,12 +483,7 @@ const laidOutDiagnostics = (
     : [];
 };
 
-/**
- * What a parsed spec gets wrong for a panel in `slot`: data refs to bindings it doesn't declare
- * (or declared and never shown), bindings that don't read or aren't agents', or that a node can't
- * show, buttons whose write isn't an agent's or can't be undone, and refs in inputs it can't
- * resolve. Empty when it renders as written; every message says what to change.
- */
+/** Empty when it renders as written; every message says what to change. */
 export const validateUiSpec = (
   spec: UiSpec,
   accessAt: AccessAt,

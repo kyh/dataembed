@@ -1,4 +1,3 @@
-/** Read-only SQL against a data source: the SQL console and `sql_query`. */
 import { openapi } from "@orpc/openapi";
 
 import { access } from "../access";

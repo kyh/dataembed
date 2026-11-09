@@ -1,8 +1,3 @@
-/**
- * Test-only: declared sections of the three surfaces, as the service reads them from the plugin
- * registry, and an options parser like the service's (a fields section takes a list of
- * attributes), for the pure layout tests.
- */
 import { z } from "zod";
 
 import type { SlotId } from "../plugin/slots";
@@ -12,7 +7,7 @@ import type { OptionsParser } from "./resolve-layout";
 import { UNPLACED_ORDER } from "./resolve-layout";
 
 interface SectionSpec {
-  /** Its default order; null: offered, not placed. */
+  /** Null: offered, not placed. */
   order: number | null;
   rank?: number;
   slot: SlotId;
@@ -42,7 +37,6 @@ export const RELATED = "core-record/related";
 export const ACTIVITY = "core-record/activity";
 export const EVIDENCE = "ai-enrich/evidence";
 
-/** A record page: Fields then Related in the aside, Activity as the one tab, Evidence offered. */
 export const RECORD_SECTIONS = [
   section(ACTIVITY, { order: 10, slot: "record.tabs", title: "Activity" }),
   section(RELATED, { order: 20, slot: "record.aside", title: "Related records" }),
@@ -55,7 +49,6 @@ export const NAV_OBJECTS = "core-nav/objects";
 export const NAV_SETTINGS = "core-nav/settings";
 export const DOCK = "copilot/dock";
 
-/** The shell: the sidebar's three sections and the copilot's dock. */
 export const SHELL_SECTIONS = [
   section(NAV_HOME, { order: 10, rank: 4, slot: "shell.sidebar", title: "Home" }),
   section(NAV_OBJECTS, { order: 20, rank: 4, slot: "shell.sidebar", title: "Objects" }),

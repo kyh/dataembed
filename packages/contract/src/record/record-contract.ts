@@ -27,16 +27,12 @@ import {
 
 const reads: AgentAccess = { callers: "agents", idempotent: true, kind: "read", scope: "read" };
 
-/** Records a write saved, as stored, with the activity entries that undo it. */
 const writtenRecords = z.object({
   activityIds: activityIdsSchema,
   records: z.array(recordRowSchema),
 });
 
-/**
- * Updates: they overwrite what is stored, and repeat harmlessly; `activity.undo` undoes them by
- * the `activityIds` they return. Every write's entries change the activity log's reads.
- */
+/** Updates overwrite what is stored and repeat harmlessly; `activity.undo` undoes them. */
 const changes: AgentAccess = {
   callers: "agents",
   destructive: true,

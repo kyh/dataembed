@@ -1,7 +1,5 @@
-/**
- * Resolving and writing layers (`./layer-schema`), pure. No revisions and no compare-and-set:
- * the last write to a path wins, and undo goes through the activity log (`undoPatch`).
- */
+// No revisions and no compare-and-set: the last write to a path wins, and undo goes through the
+// activity log (`undoPatch`).
 import type { JsonValue } from "../crm/value-schema";
 import { isJsonObject } from "../crm/value-schema";
 import type {
@@ -32,10 +30,10 @@ const sortedKeys = (value: JsonValue): JsonValue => {
   );
 };
 
-/** JSON with every object's keys sorted: Postgres jsonb hands objects back in its own key order. */
+/** Postgres jsonb hands objects back in its own key order. */
 export const canonicalJson = (value: JsonValue) => JSON.stringify(sortedKeys(value));
 
-/** Whether two values, either possibly absent, are the same JSON. Absent is not null. */
+/** Absent is not null. */
 const sameJson = (a: JsonValue | undefined, b: JsonValue | undefined) =>
   a === undefined || b === undefined ? a === b : canonicalJson(a) === canonicalJson(b);
 
@@ -49,14 +47,11 @@ const sameEntry = (a: LayerEntry | undefined, b: LayerEntry | undefined) =>
 
 const sortedPaths = (paths: Iterable<string>) => [...new Set(paths)].toSorted(byCodeUnit);
 
-/** A keyed field path: `column:<attributeId>`, `section:<sectionId>`. */
 export const keyedPath = (name: string, key: string) => `${name}:${key}`;
 
-/** The key of a path kept under `name` (`keyOf("column:a1", "column")` is "a1"); else null. */
 export const keyOf = (path: string, name: string) =>
   path.startsWith(`${name}:`) ? path.slice(name.length + 1) : null;
 
-/** Each path's value, without its entry's base. */
 export const valuesOf = (fields: LayerFields): LayerValues =>
   Object.fromEntries(Object.entries(fields).map(([path, entry]) => [path, entry.value]));
 
@@ -68,10 +63,8 @@ export const liveMine = ({ everyone, me }: Layers): LayerFields =>
     ),
   );
 
-/** The values in force for the viewer: Everyone's, then their live Just-me ones. */
 export interface ResolvedFields {
   fields: LayerValues;
-  /** The paths whose value is the viewer's own. */
   mine: string[];
 }
 
@@ -92,8 +85,8 @@ const keptBy = (fields: LayerFields, { reset = [], set = {} }: LayerChange) =>
   Object.entries(fields).filter(([path]) => !reset.includes(path) && !Object.hasOwn(set, path));
 
 /**
- * The Just-me layer after `change`: each value set records the Everyone value it is set over, one
- * equal to Everyone's is dropped (it inherits), and stale entries are pruned.
+ * Each value set records the Everyone value it is set over; one equal to Everyone's is dropped (it
+ * inherits), and stale entries are pruned.
  */
 export const withMine = (layers: Layers, change: LayerChange): LayerFields => {
   const written = Object.entries(change.set ?? {}).flatMap(
@@ -108,17 +101,12 @@ export const withMine = (layers: Layers, change: LayerChange): LayerFields => {
   return Object.fromEntries([...keptBy(liveMine(layers), change), ...written]);
 };
 
-/** The Everyone layer after `change`. */
 export const withEveryone = (everyone: LayerFields, change: LayerChange): LayerFields =>
   Object.fromEntries([
     ...keptBy(everyone, change),
     ...Object.entries(change.set ?? {}).map(([path, value]) => [path, { value }]),
   ]);
 
-/**
- * "Save for everyone": the viewer's live Just-me values at `paths` (all of them when omitted)
- * become Everyone's and leave Just-me. Stale entries are pruned.
- */
 export const promote = (layers: Layers, paths?: readonly string[]): Layers => {
   const live = Object.entries(liveMine(layers));
   const promoted = ([path]: [string, LayerEntry]) => paths === undefined || paths.includes(path);
@@ -130,7 +118,6 @@ export const promote = (layers: Layers, paths?: readonly string[]): Layers => {
   };
 };
 
-/** The paths whose entry differs between two versions of a layer. */
 export const changedPaths = (before: LayerFields, after: LayerFields): string[] =>
   sortedPaths([...Object.keys(before), ...Object.keys(after)]).filter(
     (path) => !sameEntry(entryAt(before, path), entryAt(after, path)),
@@ -139,7 +126,6 @@ export const changedPaths = (before: LayerFields, after: LayerFields): string[] 
 const pick = (fields: LayerFields, paths: readonly string[]): LayerFields =>
   Object.fromEntries(Object.entries(fields).filter(([path]) => paths.includes(path)));
 
-/** What a write changed, for the activity log: the changed paths' entries before and after. */
 export const layerDelta = (before: LayerFields, after: LayerFields): LayerDelta => {
   const paths = changedPaths(before, after);
   return { after: pick(after, paths), before: pick(before, paths) };
@@ -147,14 +133,10 @@ export const layerDelta = (before: LayerFields, after: LayerFields): LayerDelta 
 
 export interface UndonePatch {
   fields: LayerFields;
-  /** The paths changed again since, left as they are now. */
   skipped: string[];
 }
 
-/**
- * The layer with `delta` undone: each path it changed returns to its entry before, unless the
- * path changed again since.
- */
+/** A path changed again since is left as it is (`skipped`). */
 export const undoPatch = (delta: LayerDelta, current: LayerFields): UndonePatch => {
   const paths = changedPaths(delta.before, delta.after);
   const unchanged = paths.filter((path) =>

@@ -7,16 +7,9 @@ import { agentCatalog, invalidationsOf, leavesWorkspace, procedureAt } from "./a
 import { actsInWorkspace } from "./base";
 import { accessAt, contract } from "./index";
 
-/**
- * The access meta on each procedure is the source of truth for who may call it; these are the
- * rules every declaration keeps.
- */
-
 interface Declared {
   access: Access;
-  /** `records.delete`. */
   path: string;
-  /** Whether an input field carries a secret (`writeOnly`). */
   takesSecret: boolean;
 }
 
@@ -41,7 +34,6 @@ const IRREVERSIBLE_NAMESPACES = new Set(["apiKeys", "connectedApps", "workspace"
 /** Deletes the activity log undoes: a view is config, so deleting one is destructive yet undone. */
 const UNDONE_DELETES = new Set(["views.delete"]);
 
-/** Schema changes: a new table or column in the database. */
 const SCHEMA_CHANGES = new Set(["schema.change"]);
 
 /** Letting someone in from the waitlist: nothing takes an account back. */
@@ -52,8 +44,7 @@ const APPROVALS = new Set(["approvals.approve"]);
 
 /**
  * README "Undo first, approve what can't be undone": deletes, schema changes, credentials, team,
- * workspace and letting someone in are irreversible; record edits and view, layout and plugin
- * changes are not.
+ * workspace and letting someone in are irreversible; record edits and config changes are not.
  */
 const irreversibleByRule = ({ access, path, takesSecret }: Declared) => {
   const [namespace = "", name = ""] = path.split(".");

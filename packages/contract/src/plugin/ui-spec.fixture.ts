@@ -1,9 +1,6 @@
 import type { UiSpec } from "./ui-spec";
 
-/**
- * A record page's panel with every node of the catalog, valid against the contract: a company's
- * open deals. Tests only.
- */
+/** Every node of the catalog, valid against the contract. */
 export const UI_SPEC_FIXTURE = {
   data: {
     allDealsValue: {

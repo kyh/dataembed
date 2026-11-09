@@ -23,7 +23,6 @@ const schemaReads: AgentAccess = {
   scope: "read",
 };
 
-/** The connected databases, the objects made from their tables, and the home page's counts of both. */
 const SOURCE_READS = [
   "dataSources",
   ...SCHEMA_READS,

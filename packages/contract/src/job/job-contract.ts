@@ -7,10 +7,6 @@ import { getJobInput, jobRefInput, jobSchema, listJobsInput } from "./job-schema
 
 const jobOutput = z.object({ job: jobSchema });
 
-/**
- * Background jobs (`./job-schema`): agent sessions that fill, import or build a plugin, each
- * started by a plugin action (`plugins.runAction` answers with the job) or the app.
- */
 export const jobContract = {
   cancel: workspaceBase
     .meta(

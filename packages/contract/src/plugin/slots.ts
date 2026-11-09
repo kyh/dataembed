@@ -1,12 +1,11 @@
 import { z } from "zod";
 
-/** The pages whose sections people and agents arrange. Each has layers (everyone, me) per target. */
 export const LAYOUT_SURFACES = ["shell", "home", "record"] as const;
 export const layoutSurfaceSchema = z.enum(LAYOUT_SURFACES);
 export type LayoutSurface = z.infer<typeof layoutSurfaceSchema>;
 
 interface SlotSpec {
-  /** additive: every shown section, in order. exclusive: only the first shown section (the occupant). */
+  /** exclusive: only the first shown section shows (the occupant). */
   cardinality: "additive" | "exclusive";
   description: string;
   surface: LayoutSurface;
@@ -14,9 +13,8 @@ interface SlotSpec {
 }
 
 /**
- * The closed slot catalog: where panels go, arranged by layout documents. A slot
- * ships only when a core plugin fills it. View types are not slots: a view's type picks its
- * renderer (registry.viewTypes).
+ * A slot ships only when a core plugin fills it. View types are not slots: a view's type picks its
+ * renderer.
  */
 export const SLOTS = {
   "home.main": {
@@ -53,10 +51,7 @@ export const SLOTS = {
 } as const satisfies Record<string, SlotSpec>;
 export type SlotId = keyof typeof SLOTS;
 
-/**
- * SLOTS' keys in catalog order: shell, home, then record (the object's keys are sorted; the test
- * holds this list to them, each once).
- */
+/** In catalog order, since the object's keys are sorted; the test holds it to them. */
 export const SLOT_IDS = [
   "shell.sidebar",
   "shell.aside",
@@ -65,7 +60,6 @@ export const SLOT_IDS = [
   "record.tabs",
 ] as const satisfies readonly SlotId[];
 export const slotIdSchema = z.enum(SLOT_IDS);
-/** The slots whose sections take a record's context (and a `when`). */
 export type RecordSlotId = Extract<SlotId, `record.${string}`>;
 
 export const slotsOf = (surface: LayoutSurface): readonly SlotId[] =>
