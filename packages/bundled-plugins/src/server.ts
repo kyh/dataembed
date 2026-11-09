@@ -1,8 +1,3 @@
-/**
- * Every bundled plugin's server entry, by id: `null` for a plugin with no server code. The
- * service's registry is built from this and `BUNDLED_MANIFESTS` (`createPluginRegistry`). Server
- * only.
- */
 import aiEnrichServer from "@repo/plugin-ai-enrich/server";
 import copilotInstructionsServer from "@repo/plugin-copilot-instructions/server";
 import coreFieldsServer from "@repo/plugin-core-fields/server";

@@ -1,9 +1,5 @@
-/**
- * The plugin boundary, read from the files themselves (the lint enforces the imports too; this
- * also checks what lint can't see): every plugin package is bundled and exports exactly the entries
- * the composition root lists, depends only on what plugins may use (at the catalog's versions,
- * which the app shares), imports nothing it mustn't, and makes no raw call.
- */
+// Lint enforces plugins' imports too; this also reads what lint can't see: package.json exports,
+// dependencies and versions, and raw `.call`s.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
@@ -35,7 +31,6 @@ const packageOf = (id: string) =>
     JSON.parse(readFileSync(new URL(`${id}/package.json`, PLUGINS_DIR), "utf-8")),
   );
 
-/** Every source file of a plugin package, with its text. */
 const sourcesOf = (id: string) =>
   readdirSync(new URL(`${id}/src/`, PLUGINS_DIR), { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile() && /\.tsx?$/u.test(entry.name))

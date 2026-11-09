@@ -11,7 +11,6 @@ import { BUNDLED_MANIFESTS, IN_APP_PLUGIN_IDS } from "./manifests";
 /** The bundled manifests as the registries read them: every kind of contribution optional. */
 const MANIFESTS: readonly PluginManifest[] = BUNDLED_MANIFESTS;
 
-/** Every full id of one kind the bundled plugins declare, in bundled order. */
 const fullIds = (kind: "connectionForms" | "fieldTypes" | "panels" | "samples" | "viewTypes") =>
   MANIFESTS.flatMap((manifest) =>
     (manifest.contributes[kind] ?? []).map((declared) =>

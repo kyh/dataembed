@@ -1,7 +1,3 @@
-/**
- * Every bundled plugin's app entry, by id: `null` for a plugin with no UI of its own. The in-app
- * plugins (`IN_APP_PLUGIN_IDS`) are bound in apps/web, which adds them (`PLUGIN_APPS`).
- */
 import aiEnrichApp from "@repo/plugin-ai-enrich/app";
 import copilotApp from "@repo/plugin-copilot/app";
 import coreFieldsApp from "@repo/plugin-core-fields/app";

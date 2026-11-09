@@ -1,8 +1,5 @@
-/**
- * The table and chart views. A plugin that is only a manifest: its app bindings are the host's
- * own (`apps/web/src/plugins/core-views.tsx`), because the table is also every other view type's
- * `Original` and a chart is drawn with the host's `AggregateChart`.
- */
+// Only a manifest: apps/web binds it, since the table is every view type's `Original` and a chart
+// is drawn with the host's `AggregateChart`.
 import { attributeRef } from "@repo/contract/crm/attribute-ref";
 import { aggregateFunctionSchema, timeBucketSchema } from "@repo/contract/record/aggregate-schema";
 import { chartKindSchema } from "@repo/contract/record/aggregate-series";
@@ -25,18 +22,13 @@ export const CHART_GROUP_TYPES = [
   "record_reference",
 ] as const;
 
-/** What a chart measures: numbers. */
 export const CHART_MEASURE_TYPES = ["number", "currency", "rating"] as const;
 
-/**
- * A chart's options: what its bars, points or slices are, and what they measure. Counting is a
- * `measureFn` rather than no `measure`, since a view's saved options only take keys it sets.
- */
+// Counting is a `measureFn`, not a missing `measure`: a view's saved options only take keys it sets.
 export const chartOptions = z.object({
   bucket: timeBucketSchema
     .default("month")
     .describe("How a date field groups: by day, week, month, quarter or year"),
-  // Required (never defaulted), as a board's groupBy.
   groupBy: attributeRef({ types: CHART_GROUP_TYPES }).describe(
     "The field whose values are the chart's bars, points or slices",
   ),
