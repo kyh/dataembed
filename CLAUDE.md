@@ -43,7 +43,7 @@ copilot on Claude Managed Agents; it and external agents reach the app only over
 - `packages/plugin-sdk` - the plugin API: `./manifest`, `./server`, `./app`, `./errors`,
   `./contributions/*`, plus shared helpers (`./util`, `./testing`)
 - `packages/bundled-plugins` - the composition root: `BUNDLED_MANIFESTS` and the server and app
-  maps (adding a plugin: `apps/web/content/docs/plugins.mdx`)
+  maps (adding a plugin: ARCHITECTURE.md, Plugins)
 - `plugins/*` - the first-party plugins: core-fields, core-record, core-home, core-nav,
   postgres-source, crm-starter, kanban, copilot, ai-enrich, web-search, copilot-instructions. One
   more is only a manifest in `packages/bundled-plugins/src/core`: core-views (its table and chart

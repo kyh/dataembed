@@ -201,7 +201,8 @@ and each answers what it changed, for undo.
 core-fields, core-views, core-record, core-home, core-nav, postgres-source, crm-starter, kanban,
 copilot, ai-enrich, web-search, copilot-instructions. core-views is only a manifest; its table and
 chart bind in `apps/web/src/plugins/core-views.tsx`. A plugin (`plugins/<id>/src`) is a manifest
-and a server entry, an app entry or both:
+and a server entry, an app entry or both, each added beside the others in `bundled-plugins`
+(`manifests.ts`, `server.ts`, `app.ts`):
 
 - `manifest.ts`, client-safe data: id, tier (`core` always on, `default` on until an admin turns
   it off), settings, secrets, and `contributes`: field types, view types, panels, connection forms,

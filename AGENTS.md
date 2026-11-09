@@ -180,4 +180,4 @@ plugins/               core-fields · core-record · core-home · core-nav · po
                        copilot-instructions
 ```
 
-Adding a plugin: `apps/web/content/docs/plugins.mdx`.
+Adding a bundled plugin: ARCHITECTURE.md, Plugins.
