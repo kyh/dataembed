@@ -3,10 +3,9 @@ import { SIGN_UP_GATE } from "@repo/service/auth/sign-up-gate";
 import { sampleAvailable } from "@repo/service/sample/sample-database";
 import { buttonVariants } from "@repo/ui/components/button";
 
-import { WaitlistForm } from "@/components/waitlist/waitlist-form";
-
 import { MarketingSection } from "./marketing-section";
 import { Text } from "./text";
+import { WaitlistCta } from "./waitlist-cta";
 
 const DocsLink = () => (
   <Link href="/docs/getting-started" className={buttonVariants({ variant: "muted" })}>
@@ -31,7 +30,7 @@ export const GetStarted = () => (
             Dataembed is invite-only for now. Leave your email and we&apos;ll write once you&apos;re
             in; then {FIRST_DATA}.
           </Text>
-          <WaitlistForm variant="alternative" className="mx-auto mt-8 max-w-md text-left" />
+          <WaitlistCta className="mx-auto mt-8 max-w-md" />
           <div className="mt-4 flex justify-center">
             <DocsLink />
           </div>

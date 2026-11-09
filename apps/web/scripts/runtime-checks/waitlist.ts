@@ -1,10 +1,12 @@
 /**
- * The operator page is no page to anyone else. While sign-up is invite-only, an address nobody let
- * in is refused and offered the waitlist; an operator lets it in from theirs, and it signs up.
+ * The operator page is no page to anyone else. While sign-up is invite-only, the landing page offers
+ * a visitor the waitlist and someone signed in their workspace; an address nobody let in is refused
+ * and offered the waitlist; an operator lets it in from theirs, and it signs up.
  */
 import assert from "node:assert/strict";
 
 import { OPERATOR_PATH } from "@repo/contract/waitlist/waitlist-schema";
+import type { Page } from "playwright";
 
 import type { Person } from "../mcp-e2e/people";
 import type { Check, Run } from "./harness";
@@ -26,6 +28,19 @@ const noOperatorPage = async (run: Run, person: Person) => {
   }
 };
 
+/** Where the hero's call to action ends: the session arriving after the page mustn't move it. */
+const belowTheCta = (page: Page) => page.getByText(/^Invite-only for now/u).boundingBox();
+
+const landing = async (run: Run, visitor: Person) => {
+  const signedOut = await open(run, visitor, "/");
+  await shown(signedOut.page.getByRole("button", { exact: true, name: "Join the waitlist" }));
+  await absent(signedOut.page.getByRole("link", { exact: true, name: "Open your workspace" }));
+  const signedIn = await open(run, run.owner, "/");
+  await shown(signedIn.page.getByRole("link", { exact: true, name: "Open your workspace" }));
+  await absent(signedIn.page.getByRole("button", { exact: true, name: "Join the waitlist" }));
+  assert.deepEqual(await belowTheCta(signedIn.page), await belowTheCta(signedOut.page));
+};
+
 export const waitlist: Check = {
   id: 31,
   run: async (run) => {
@@ -40,6 +55,7 @@ export const waitlist: Check = {
       name: "Ada Applicant",
       origin: run.origin,
     };
+    await landing(run, applicant);
     const { page } = await open(run, applicant, "/auth/register");
     await shown(page.getByText(/^Invite-only for now/u));
     const register = async () => {

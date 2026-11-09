@@ -3,13 +3,13 @@ import { SIGN_UP_GATE } from "@repo/service/auth/sign-up-gate";
 import { buttonVariants } from "@repo/ui/components/button";
 
 import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
-import { WaitlistForm } from "@/components/waitlist/waitlist-form";
 
 import { Cross } from "./cross";
 import { ProductPreview } from "./product-preview";
 import { SessionCta } from "./session-cta";
 import { StripesBG } from "./stripes-bg";
 import { Text } from "./text";
+import { WaitlistCta } from "./waitlist-cta";
 import { Wrapper } from "./wrapper";
 
 const PILLARS = ["Your Postgres", "Your agent", "Your views", "Your plugins"];
@@ -49,7 +49,7 @@ export const Hero = () => (
         </Text>
         {SIGN_UP_GATE.kind === "invite-only" ? (
           <div className="mx-auto mt-8 flex max-w-md flex-col items-center gap-3">
-            <WaitlistForm variant="alternative" className="w-full text-left" />
+            <WaitlistCta className="w-full" />
             <Text tag="p" variant="textSM" className="text-base-500">
               Invite-only for now. Invited, or let in?{" "}
               <Link href="/auth/register" className="text-base-300 underline">
