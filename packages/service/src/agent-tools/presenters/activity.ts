@@ -120,6 +120,17 @@ const presentBody = (slugs: ReadonlyMap<string, string>, entry: ActivityEntry): 
     case "plugin_deleted": {
       return { name: entry.name, pluginId: entry.pluginId };
     }
+    case "attribute_updated": {
+      return {
+        after: toJson(entry.after),
+        attributeId: entry.attributeId,
+        before: toJson(entry.before),
+        name: entry.name,
+      };
+    }
+    case "object_updated": {
+      return { after: toJson(entry.after), before: toJson(entry.before), name: entry.name };
+    }
     default: {
       const unknownKind: never = entry;
       return unknownKind;

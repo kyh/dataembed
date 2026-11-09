@@ -35,7 +35,8 @@ runs locally for now.
 - **Change the schema** with typed operations (add a column, create a table): an SQL preview, then
   approval.
 - **An activity log** of writes made through dataembed (who, what, before and after), for data and
-  config alike. It powers the activity feed and one-click undo. It's best effort, not exactly-once.
+  the config people shape (views, layouts, plugins, fields and tables). It powers the activity feed
+  and one-click undo. It's best effort, not exactly-once.
 
 ### 2. AI
 

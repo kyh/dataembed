@@ -46,6 +46,13 @@ interface EntryPhrase {
   verb: string;
 }
 
+type SettingsEntry = Extract<ActivityEntry, { kind: "attribute_updated" | "object_updated" }>;
+
+const settingsPhrase = (entry: SettingsEntry): EntryPhrase => ({
+  subject: `the ${entry.name} ${entry.kind === "attribute_updated" ? "field" : "object"}`,
+  verb: entry.revertsId === null ? "changed" : "undid a change to",
+});
+
 const describe = (entry: ActivityEntry): EntryPhrase => {
   const record = `a ${entry.objectLabel?.toLowerCase() ?? "record"}`;
   switch (entry.kind) {
@@ -81,6 +88,10 @@ const describe = (entry: ActivityEntry): EntryPhrase => {
     }
     case "plugin_deleted": {
       return { subject: `the ${entry.name} plugin`, verb: "deleted" };
+    }
+    case "attribute_updated":
+    case "object_updated": {
+      return settingsPhrase(entry);
     }
     case "records_imported": {
       const count = entry.inserted + entry.updated;

@@ -32,7 +32,8 @@ import { createWorkspaceContext } from "../workspace/workspace-context";
 import { clearOldActivityValues, commentOn, listActivity, undoActivity } from "./activity";
 import { createRecords, deleteRecords, getRecord, updateRecord, updateRecords } from "./records";
 import { createView, deleteView, saveViewForEveryone } from "./views";
-import { getObject } from "./objects";
+import { reorderAttributes, updateAttribute } from "./attributes";
+import { getObject, listObjects, reorderObjects, updateObject } from "./objects";
 import { getWorkspaceSummary } from "./workspace";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -496,5 +497,113 @@ describe("activity", { skip: dbSuiteSkip }, () => {
       undoActivity(fixture.workspace, { activityIds: deleted.activityIds }),
       hasCode("BAD_REQUEST", /cleared/u),
     );
+  });
+
+  const domainNow = async () => {
+    const { attributes } = await getObject(fixture.workspace, "companies");
+    const domain = attributes.find((row) => row.id === domainId);
+    assert.ok(domain);
+    return domain;
+  };
+
+  test("a field's and an object's settings are logged and undone, guarded by what they wrote", async () => {
+    const original = await getObject(fixture.workspace, "companies");
+    const { label } = await domainNow();
+    const renamed = await updateAttribute(fixture.workspace, {
+      attribute: domainId,
+      label: "Website",
+      object: "companies",
+    });
+    assert.equal(renamed.activityIds.length, 1);
+    const unchanged = await updateAttribute(fixture.workspace, {
+      attribute: domainId,
+      label: "Website",
+      object: "companies",
+    });
+    assert.deepEqual(unchanged.activityIds, [], "a write that changes nothing logs nothing");
+    const { entries } = await listActivity(fixture.workspace, {
+      kinds: ["attribute_updated"],
+      limit: 5,
+    });
+    const [logged] = entries;
+    assert.ok(logged?.kind === "attribute_updated");
+    assert.deepEqual(
+      [logged.name, logged.before, logged.after, logged.undo.undoable],
+      ["Website", { label }, { label: "Website" }, true],
+    );
+    const undone = await undoActivity(fixture.workspace, { activityIds: renamed.activityIds });
+    const back = await domainNow();
+    assert.equal(back.label, label);
+    const redone = await undoActivity(fixture.workspace, { activityIds: undone.activityIds });
+    const twice = await updateAttribute(fixture.workspace, {
+      attribute: domainId,
+      label: "Site",
+      object: "companies",
+    });
+    await assert.rejects(
+      undoActivity(fixture.workspace, { activityIds: redone.activityIds }),
+      hasCode("CONFLICT", /changed again since/u),
+    );
+    await undoActivity(fixture.workspace, { activityIds: twice.activityIds });
+    await updateAttribute(fixture.workspace, { attribute: domainId, label, object: "companies" });
+
+    const object = await updateObject(fixture.workspace, {
+      icon: "landmark",
+      labelPlural: "Accounts",
+      object: "companies",
+    });
+    assert.equal(object.activityIds.length, 1);
+    await undoActivity(fixture.workspace, { activityIds: object.activityIds });
+    const restored = await getObject(fixture.workspace, "companies");
+    assert.deepEqual(
+      [restored.object.labelPlural, restored.object.icon],
+      [original.object.labelPlural, original.object.icon],
+    );
+  });
+
+  test("a member undoes their own field changes, not an admin's hiding of a table", async () => {
+    const hidden = await updateObject(fixture.workspace, { isHidden: true, object: "companies" });
+    await assert.rejects(
+      undoActivity(member(), { activityIds: hidden.activityIds }),
+      hasCode("FORBIDDEN", /owners and admins/u),
+    );
+    await undoActivity(fixture.workspace, { activityIds: hidden.activityIds });
+    const shown = await getObject(fixture.workspace, "companies");
+    assert.equal(shown.object.isHidden, false);
+    const members = await updateAttribute(member(), {
+      attribute: domainId,
+      description: "Where they are online",
+      object: "companies",
+    });
+    await undoActivity(member(), { activityIds: members.activityIds });
+    const described = await domainNow();
+    assert.equal(described.description, null);
+  });
+
+  test("a reorder logs each move, and its undo puts the old order back", async () => {
+    const fieldOrder = async () => {
+      const { attributes } = await getObject(fixture.workspace, "companies");
+      return attributes.map((row) => row.id);
+    };
+    const was = await fieldOrder();
+    const moved = await reorderAttributes(fixture.workspace, {
+      attributes: was.toReversed(),
+      object: "companies",
+    });
+    assert.ok(moved.activityIds.length > 0);
+    assert.deepEqual(await fieldOrder(), was.toReversed());
+    await undoActivity(fixture.workspace, { activityIds: moved.activityIds });
+    assert.deepEqual(await fieldOrder(), was);
+
+    const objectOrder = async () => {
+      const { objects } = await listObjects(fixture.workspace);
+      return objects.map((row) => row.slug);
+    };
+    const slugs = await objectOrder();
+    assert.ok(slugs.length > 1);
+    const objectsMoved = await reorderObjects(fixture.workspace, { objects: slugs.toReversed() });
+    assert.ok(objectsMoved.activityIds.length > 0);
+    await undoActivity(fixture.workspace, { activityIds: objectsMoved.activityIds });
+    assert.deepEqual(await objectOrder(), slugs);
   });
 });

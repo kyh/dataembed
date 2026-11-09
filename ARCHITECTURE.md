@@ -163,16 +163,20 @@ starts).
 
 An entry is a kind and its payload (`@repo/contract/activity/activity-schema.ts`): record
 created, updated, deleted, comment; `layer_updated`; view created, updated, deleted;
-`schema_changed`; `records_imported`; `plugin_deleted`. Config writes log in their own
-transaction, record writes after commit. A Just-me change is shown only to its person.
+`schema_changed`; `records_imported`; `plugin_deleted`; `attribute_updated`, `object_updated`
+(the settings fields that changed, `crm/config-changes.ts`). Config writes log in their own
+transaction, record writes after commit. A Just-me change is shown only to its person. Admin
+settings (a plugin's enablement and settings, a data source's name and schemas) and an object's
+key aren't logged.
 
 `activity.undo` (`crm/activity.ts`) switches exhaustively over kinds and writes an entry's `before`
 back, guarded by its `after`: a value changed since is a CONFLICT. It covers record updates (an
-import's too), layer changes (a workspace plugin's while it isn't deleted) and a view's update or
-delete. Creates, deletes of records and plugins, schema changes and notes are final. Each entry is
-undone once (`reverts_id`, unique). People undo their own entries, owners and admins any shared
-one. Pages offer it with `useUndo()`'s toast (`apps/web/src/components/activity/use-undo.ts`). A
-daily cron (`apps/web/src/app/api/cron/activity-prune/route.ts`) clears values after 90 days.
+import's too), layer changes (a workspace plugin's while it isn't deleted), field and object
+settings, and a view's update or delete. Creates, deletes of records and plugins, schema changes
+and notes are final. Each entry is undone once (`reverts_id`, unique). People undo their own
+record, field and object changes (but hiding a table), owners and admins any shared one. Pages
+offer it with `useUndo()`'s toast (`apps/web/src/components/activity/use-undo.ts`). A daily cron
+(`apps/web/src/app/api/cron/activity-prune/route.ts`) clears values after 90 days.
 
 ## Layers
 

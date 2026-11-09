@@ -32,10 +32,12 @@ import { undoWorkspacePluginChange } from "../plugins/workspace-plugins";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { hasScope, scopeRefusal } from "../workspace/workspace-context";
 import type { ActivityRow } from "./activity-log";
+import { undoAttributeChange } from "./attributes";
 import type { DbExecutor } from "./db-executor";
 import { badRequest, conflict, forbidden, isUniqueViolation, notFound } from "./errors";
 import { undoLayerChange } from "./layers";
 import { requireObjectRow } from "./metadata";
+import { undoObjectChange } from "./objects";
 import { commentOnRecord, revertRecordUpdates } from "./records";
 import { undoViewChange } from "./views";
 
@@ -282,6 +284,8 @@ const kindRefusal = (body: ActivityBody): Refusal | null => {
     case "view_deleted": {
       return body.cleared === true ? CLEARED : null;
     }
+    case "attribute_updated":
+    case "object_updated":
     case "view_updated": {
       return null;
     }
@@ -317,6 +321,14 @@ const kindRefusal = (body: ActivityBody): Refusal | null => {
 const actsAsAdmin = (workspace: WorkspaceContext) =>
   scopeReaches(roleCeiling(workspace.role), "admin") && hasScope(workspace, "admin");
 
+/** What the write scope may change, its maker may undo; only admins hide a table. */
+const undoableByMaker = (body: ActivityBody) =>
+  body.kind === "record_updated" ||
+  body.kind === "attribute_updated" ||
+  (body.kind === "object_updated" &&
+    body.after.isHidden === undefined &&
+    body.before.isHidden === undefined);
+
 const permissionRefusal = (
   workspace: WorkspaceContext,
   { body, row }: ParsedRow,
@@ -328,15 +340,15 @@ const permissionRefusal = (
   if (body.kind === "layer_updated" && body.audience === "me") {
     return own ? null : { code: "FORBIDDEN", reason: "Only the person who made it can undo it." };
   }
-  const everyones = body.kind !== "record_updated";
-  if (actsAsAdmin(workspace) || (own && !everyones)) {
+  const makers = undoableByMaker(body);
+  if (actsAsAdmin(workspace) || (own && makers)) {
     return null;
   }
   return {
     code: "FORBIDDEN",
-    reason: everyones
-      ? "Only workspace owners and admins can undo a change made for everyone."
-      : "Only the person who made it, or a workspace owner or admin, can undo it.",
+    reason: makers
+      ? "Only the person who made it, or a workspace owner or admin, can undo it."
+      : "Only workspace owners and admins can undo a change made for everyone.",
   };
 };
 
@@ -512,7 +524,9 @@ const planOf = (entries: readonly ParsedRow[]): UndoPlan => {
         plan.records.push({ ...entry, body, recordId: entry.row.recordId });
         break;
       }
+      case "attribute_updated":
       case "layer_updated":
+      case "object_updated":
       case "view_updated":
       case "view_deleted": {
         plan.config.push({ ...entry, body });
@@ -586,6 +600,15 @@ const undoConfig = async (
       }
       return undoViewChange(tx, workspace, { body, id: row.id, objectId: row.objectId });
     }
+    case "attribute_updated": {
+      return undoAttributeChange(tx, workspace, row.id, body);
+    }
+    case "object_updated": {
+      if (row.objectId === null) {
+        throw notFound("That object is gone.");
+      }
+      return undoObjectChange(tx, workspace, row.id, row.objectId, body);
+    }
     case "view_created": {
       throw badRequest(kindRefusal(body)?.reason ?? "It can't be undone.");
     }
@@ -651,7 +674,7 @@ export const undoActivity = async (
   }
   const plan = planOf(rows);
   if (plan.records.length > 0 && plan.config.length > 0) {
-    throw badRequest("Undo record changes and view or layout changes in separate calls.");
+    throw badRequest("Undo record changes and settings changes in separate calls.");
   }
   return {
     activityIds:

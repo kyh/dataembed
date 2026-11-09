@@ -165,7 +165,9 @@ describe("a mutation's invalidations", () => {
     );
     const saved = run(
       queryClient,
-      orpc.attributes.reorder.mutationOptions({ mutationFn: () => Promise.resolve({ ok: true }) }),
+      orpc.attributes.reorder.mutationOptions({
+        mutationFn: () => Promise.resolve({ activityIds: [], ok: true }),
+      }),
       { attributes: ["a1"], object: "deals", workspace },
     );
     await settle();

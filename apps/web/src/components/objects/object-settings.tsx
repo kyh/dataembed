@@ -25,7 +25,6 @@ import {
 } from "@repo/ui/components/field";
 import { Icon } from "@repo/ui/components/icon";
 import { Input } from "@repo/ui/components/input";
-import { toast } from "@repo/ui/components/sonner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 import { toFieldErrors } from "@repo/ui/lib/field-errors";
 import { useAppForm } from "@repo/ui/lib/form";
@@ -39,6 +38,7 @@ import { nameKey } from "@repo/contract/workspace/display-name";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import type { ObjectIconName } from "@repo/contract/icon";
 import { useMayCall } from "@repo/plugin-sdk/app";
+import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { contractRule } from "@/components/forms/contract-rule";
 import { FieldEditorSheet } from "@/components/fields/field-editor-sheet";
@@ -80,12 +80,13 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
   const id = useId();
   const objects = useQuery(orpc.objects.list.queryOptions({ input: { workspace } }));
   const router = useRouter();
+  const offerUndo = useUndo();
   // Pending until the page reads the saved object, which the form compares its fields with.
   const update = useMutation(
     orpc.objects.update.mutationOptions({
       ...NAME_TAKEN_IN_FORM,
-      onSuccess: ({ object: saved }) => {
-        toast.success("Object saved");
+      onSuccess: ({ activityIds, object: saved }) => {
+        offerUndo("Object saved", activityIds);
         if (saved.slug !== object.slug) {
           router.replace(settingsHref(workspace, `objects/${saved.slug}`));
         }

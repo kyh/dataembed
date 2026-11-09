@@ -2,6 +2,7 @@
 // a change.
 import { z } from "zod";
 
+import { storedAttributeConfigSchema } from "../crm/attribute-schema";
 import { objectRefSchema, recordIdSchema } from "../crm/ref-schema";
 import { actorSchema, jsonValueSchema, provenanceSchema } from "../crm/value-schema";
 import { audienceSchema, layerFieldsSchema, layerTargetSchema } from "../layer/layer-schema";
@@ -24,6 +25,8 @@ export const ACTIVITY_KINDS = [
   "schema_changed",
   "records_imported",
   "plugin_deleted",
+  "attribute_updated",
+  "object_updated",
 ] as const;
 export const activityKindSchema = z.enum(ACTIVITY_KINDS);
 export type ActivityKind = z.infer<typeof activityKindSchema>;
@@ -74,6 +77,27 @@ const viewFieldsSchema = z.object({
 });
 export type ViewFields = z.infer<typeof viewFieldsSchema>;
 
+const attributeFieldsSchema = z.object({
+  config: storedAttributeConfigSchema.optional(),
+  description: z.string().nullable().optional(),
+  isHidden: z.boolean().optional(),
+  label: z.string().optional(),
+  position: z.number().int().optional(),
+});
+export type AttributeFields = z.infer<typeof attributeFieldsSchema>;
+
+/** Not its key: a key change clears the object's record entries, so it isn't undone. */
+const objectFieldsSchema = z.object({
+  description: z.string().nullable().optional(),
+  icon: z.string().optional(),
+  isHidden: z.boolean().optional(),
+  labelAttributeId: z.uuid().nullable().optional(),
+  labelPlural: z.string().optional(),
+  labelSingular: z.string().optional(),
+  position: z.number().int().optional(),
+});
+export type ObjectFields = z.infer<typeof objectFieldsSchema>;
+
 /**
  * A view delete keeps the view and its layers, so its undo brings both back. An import batch
  * keeps no values, so it is never undone. A Just-me entry (`audience: "me"`) shows only to its owner.
@@ -123,6 +147,19 @@ export const activityBodySchema = z.discriminatedUnion("kind", [
     name: z.string(),
     pluginId: z.string(),
   }),
+  z.object({
+    after: attributeFieldsSchema,
+    attributeId: z.uuid(),
+    before: attributeFieldsSchema,
+    kind: z.literal("attribute_updated"),
+    name: z.string(),
+  }),
+  z.object({
+    after: objectFieldsSchema,
+    before: objectFieldsSchema,
+    kind: z.literal("object_updated"),
+    name: z.string(),
+  }),
 ]);
 export type ActivityBody = z.infer<typeof activityBodySchema>;
 
@@ -135,7 +172,15 @@ export type ImportActivityBody = Extract<ActivityBody, { kind: "records_imported
 /** Logged with the change, in our own database, unlike record entries. */
 export type ConfigActivityBody = Extract<
   ActivityBody,
-  { kind: "layer_updated" | "view_created" | "view_deleted" | "view_updated" }
+  {
+    kind:
+      | "attribute_updated"
+      | "layer_updated"
+      | "object_updated"
+      | "view_created"
+      | "view_deleted"
+      | "view_updated";
+  }
 >;
 
 export const undoStateSchema = z.discriminatedUnion("undoable", [

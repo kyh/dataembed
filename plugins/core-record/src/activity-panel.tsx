@@ -108,7 +108,9 @@ const summaryOf = (entry: ActivityEntry, object: CrmObject): string => {
         ? "updated a field"
         : `updated ${entry.changes.length} fields`;
     }
+    case "attribute_updated":
     case "layer_updated":
+    case "object_updated":
     case "plugin_deleted":
     case "records_imported":
     case "schema_changed":

@@ -139,7 +139,7 @@ export const ATTRIBUTE_DRIFTS = ["ok", "missing"] as const;
 
 // Options without the input's limits: a sync keeps a column's enum or `CHECK … IN` values as the
 // database has them (a country enum's 250).
-const storedAttributeConfigSchema = attributeConfigSchema.extend({
+export const storedAttributeConfigSchema = attributeConfigSchema.extend({
   options: z
     .array(z.object({ color: selectOptionColorSchema, label: z.string(), value: z.string() }))
     .optional(),

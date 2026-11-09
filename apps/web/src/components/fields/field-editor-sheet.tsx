@@ -33,6 +33,7 @@ import {
   toSqlName,
 } from "@repo/contract/schema/schema-op-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
+import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { parseObjectSchema } from "@/components/forms/json-schema";
 import { SchemaFields } from "@/components/forms/json-schema-form";
@@ -171,6 +172,7 @@ interface FieldSettingsFormProps {
 const FieldSettingsForm = ({ attribute, attributes, object, onDone }: FieldSettingsFormProps) => {
   const workspace = useWorkspaceSlug();
   const save = useSaveAttribute();
+  const offerUndo = useUndo();
   const [config, setConfig] = useState<AttributeConfigInput>(() => draftConfigOf(attribute));
   const { type } = attribute;
   const fieldType = appRegistry.fieldType(type);
@@ -196,7 +198,12 @@ const FieldSettingsForm = ({ attribute, attributes, object, onDone }: FieldSetti
           object: object.id,
           workspace,
         },
-        { onSuccess: onDone },
+        {
+          onSuccess: ({ activityIds, attribute: saved }) => {
+            offerUndo(`${saved.label} saved`, activityIds);
+            onDone();
+          },
+        },
       );
     },
   });

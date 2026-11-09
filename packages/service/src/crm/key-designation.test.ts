@@ -126,13 +126,26 @@ describe("designating a key", { skip: dbSuiteSkip }, () => {
       values: { [note.id]: "Called" },
     });
     const same = await updateObject(fixture.owner.workspace, {
-      labelSingular: "Ticket",
+      labelSingular: "Support ticket",
       object: tickets.object.id,
       primaryKey: ["id"],
     });
     assert.deepEqual(same.object.primaryKey, ["id"]);
     const kept = await activityOf();
-    assert.equal(kept.length, 1);
+    assert.deepEqual(kept.map((entry) => entry.kind).toSorted(), [
+      "object_updated",
+      "record_updated",
+    ]);
+    await updateObject(fixture.owner.workspace, {
+      object: tickets.object.id,
+      primaryKey: ["handle"],
+    });
+    const rekeyed = await activityOf();
+    assert.deepEqual(
+      rekeyed.map((entry) => entry.kind),
+      ["object_updated"],
+      "settings entries name no record, so they stay",
+    );
   });
 
   test("a delete matching more rows than requested rolls back", async () => {

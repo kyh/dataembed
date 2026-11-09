@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import type { ReadTarget } from "../access";
 import { access } from "../access";
+import { activityIdsSchema } from "../activity/activity-schema";
 import { workspaceBase } from "../base";
 import { attributeSchema } from "../crm/attribute-schema";
 import {
@@ -60,13 +61,13 @@ export const objectContract = {
       access({
         callers: "agents",
         idempotent: true,
-        invalidates: ["objects"],
+        invalidates: ["objects", "activity"],
         kind: "write",
         scope: "write",
       }),
     )
     .input(reorderObjectsInput)
-    .output(z.object({ ok: z.boolean() })),
+    .output(z.object({ activityIds: activityIdsSchema, ok: z.boolean() })),
 
   update: workspaceBase
     .meta(
@@ -85,7 +86,7 @@ export const objectContract = {
       }),
     )
     .input(updateObjectInput)
-    .output(z.object({ object: crmObjectSchema })),
+    .output(z.object({ activityIds: activityIdsSchema, object: crmObjectSchema })),
 };
 
 export const attributeContract = {
@@ -122,13 +123,13 @@ export const attributeContract = {
       access({
         callers: "agents",
         idempotent: true,
-        invalidates: ["objects.get"],
+        invalidates: ["objects.get", "activity"],
         kind: "write",
         scope: "write",
       }),
     )
     .input(reorderAttributesInput)
-    .output(z.object({ ok: z.boolean() })),
+    .output(z.object({ activityIds: activityIdsSchema, ok: z.boolean() })),
 
   update: workspaceBase
     .meta(
@@ -140,11 +141,11 @@ export const attributeContract = {
       access({
         callers: "agents",
         idempotent: true,
-        invalidates: SCHEMA_READS,
+        invalidates: [...SCHEMA_READS, "activity"],
         kind: "write",
         scope: "write",
       }),
     )
     .input(updateAttributeInput)
-    .output(z.object({ attribute: attributeSchema })),
+    .output(z.object({ activityIds: activityIdsSchema, attribute: attributeSchema })),
 };

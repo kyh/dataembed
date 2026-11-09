@@ -1,3 +1,4 @@
+import type { ConfigActivityBody, ObjectFields } from "@repo/contract/activity/activity-schema";
 import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import type {
   ListedObject,
@@ -5,7 +6,7 @@ import type {
   ReorderObjectsInput,
   UpdateObjectInput,
 } from "@repo/contract/object/object-schema";
-import { and, asc, count, eq, inArray, sql } from "@repo/db";
+import { and, asc, count, eq, inArray, isNotNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity, attribute, crmObject, dataSource } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
@@ -16,10 +17,13 @@ import { DataSourceError } from "../datasource/errors";
 import type { KeyCheck, ObjectBinding } from "../datasource/source";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { assertAdmin } from "../workspace/workspace-context";
-import type { DbTransaction } from "./db-executor";
+import { logConfigActivity } from "./activity-log";
+import type { FieldChanges } from "./config-changes";
+import { changedFields, undoneFields } from "./config-changes";
+import type { DbExecutor, DbTransaction } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject } from "./dto";
-import { badRequest, listChanged, notFound } from "./errors";
+import { badRequest, conflict, listChanged, notFound } from "./errors";
 import { NAME_INDEXES, objectNameTaken, storableLabel, violatesIndex } from "./names";
 import {
   bindingOf,
@@ -181,8 +185,61 @@ const clearRecordActivity = (tx: DbTransaction, object: ObjectRow) =>
   tx
     .delete(activity)
     .where(
-      and(eq(activity.organizationId, object.organizationId), eq(activity.objectId, object.id)),
+      and(
+        eq(activity.organizationId, object.organizationId),
+        eq(activity.objectId, object.id),
+        isNotNull(activity.recordId),
+      ),
     );
+
+const OBJECT_FIELDS = [
+  "description",
+  "icon",
+  "isHidden",
+  "labelAttributeId",
+  "labelPlural",
+  "labelSingular",
+  "position",
+] as const;
+
+const objectFieldsOf = (row: ObjectRow): Required<ObjectFields> => ({
+  description: row.description,
+  icon: row.icon,
+  isHidden: row.isHidden,
+  labelAttributeId: row.labelAttributeId,
+  labelPlural: row.labelPlural,
+  labelSingular: row.labelSingular,
+  position: row.position,
+});
+
+const lockObject = async (executor: DbExecutor, organizationId: string, id: string) => {
+  const [row] = await executor
+    .select()
+    .from(crmObject)
+    .where(and(eq(crmObject.organizationId, organizationId), eq(crmObject.id, id)))
+    .for("update");
+  return row;
+};
+
+const logObjectChanges = (
+  executor: DbExecutor,
+  workspace: WorkspaceContext,
+  changed: readonly {
+    changes: FieldChanges<ObjectFields>;
+    row: Pick<ObjectRow, "id" | "labelPlural">;
+  }[],
+  revertsId?: string,
+) =>
+  logConfigActivity(
+    executor,
+    workspace,
+    changed.map(({ changes, row }) => ({
+      body: { ...changes, kind: "object_updated", name: row.labelPlural },
+      objectId: row.id,
+      recordId: null,
+      revertsId,
+    })),
+  );
 
 /** Hiding only changes what everyone's sidebar lists: a hidden table is read and written as before. */
 export const updateObject = async (workspace: WorkspaceContext, input: UpdateObjectInput) => {
@@ -219,6 +276,7 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
           ),
         );
     }
+    const locked = await lockObject(tx, workspace.organizationId, object.id);
     const [row] = await tx
       .update(crmObject)
       .set({
@@ -236,62 +294,136 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
         and(eq(crmObject.organizationId, workspace.organizationId), eq(crmObject.id, object.id)),
       )
       .returning();
-    return row;
+    if (!locked || !row) {
+      return null;
+    }
+    const changes = changedFields(objectFieldsOf(locked), objectFieldsOf(row), OBJECT_FIELDS);
+    const activityIds =
+      changes === null ? [] : await logObjectChanges(tx, workspace, [{ changes, row }]);
+    return { activityIds, row };
   };
-  let updated: ObjectRow | undefined;
+  let written: { activityIds: string[]; row: ObjectRow } | null;
   try {
-    updated = await db.transaction(renamed);
+    written = await db.transaction(renamed);
   } catch (error) {
     throw violatesIndex(error, NAME_INDEXES.object) ? objectNameTaken(labelPlural) : error;
   }
-  if (!updated) {
+  if (!written) {
     throw notFound("No such object in this workspace.");
   }
-  return { object: toCrmObject(updated, source) };
+  return { activityIds: written.activityIds, object: toCrmObject(written.row, source) };
+};
+
+export const undoObjectChange = async (
+  tx: DbExecutor,
+  workspace: WorkspaceContext,
+  entryId: string,
+  objectId: string,
+  change: Extract<ConfigActivityBody, { kind: "object_updated" }>,
+) => {
+  const row = await lockObject(tx, workspace.organizationId, objectId);
+  if (!row) {
+    throw notFound("That object is gone.");
+  }
+  const undone = undoneFields(objectFieldsOf(row), change, OBJECT_FIELDS);
+  if (undone === null) {
+    throw conflict("The object changed again since, so there is nothing left to undo.");
+  }
+  const { labelAttributeId, labelPlural } = undone.after;
+  if (labelAttributeId !== undefined && labelAttributeId !== null) {
+    const [named] = await tx
+      .select({ id: attribute.id })
+      .from(attribute)
+      .where(
+        and(
+          eq(attribute.organizationId, workspace.organizationId),
+          eq(attribute.objectId, objectId),
+          eq(attribute.id, labelAttributeId),
+        ),
+      );
+    if (!named) {
+      throw conflict("The field that named its records was deleted since.");
+    }
+  }
+  let updated: ObjectRow | undefined;
+  try {
+    [updated] = await tx
+      .update(crmObject)
+      .set({
+        ...undone.after,
+        ...(labelPlural !== undefined && { nameKey: nameKey(labelPlural) }),
+      })
+      .where(
+        and(eq(crmObject.organizationId, workspace.organizationId), eq(crmObject.id, objectId)),
+      )
+      .returning();
+  } catch (error) {
+    throw labelPlural !== undefined && violatesIndex(error, NAME_INDEXES.object)
+      ? conflict(`Another object is called "${labelPlural}" now.`)
+      : error;
+  }
+  return logObjectChanges(tx, workspace, [{ changes: undone, row: updated ?? row }], entryId);
 };
 
 // A duplicate is the list's own mistake; an unknown or missing object means the list changed since
 // the caller read it (`listChanged`).
 export const reorderObjects = async (workspace: WorkspaceContext, input: ReorderObjectsInput) => {
-  const rows = await db
-    .select({ id: crmObject.id, labelPlural: crmObject.labelPlural, slug: crmObject.slug })
-    .from(crmObject)
-    .where(eq(crmObject.organizationId, workspace.organizationId))
-    .orderBy(asc(crmObject.position), asc(crmObject.createdAt));
-  const seen = new Set<string>();
-  const ordered = input.objects.map((ref) => {
-    const name = ref.trim();
-    const row = rows.find(
-      (candidate) => candidate.id === name || candidate.slug === name.toLowerCase(),
-    );
-    if (!row) {
+  const activityIds = await db.transaction(async (tx) => {
+    const rows = await tx
+      .select({
+        id: crmObject.id,
+        labelPlural: crmObject.labelPlural,
+        position: crmObject.position,
+        slug: crmObject.slug,
+      })
+      .from(crmObject)
+      .where(eq(crmObject.organizationId, workspace.organizationId))
+      .orderBy(asc(crmObject.position), asc(crmObject.createdAt))
+      .for("update");
+    const seen = new Set<string>();
+    const ordered = input.objects.map((ref) => {
+      const name = ref.trim();
+      const row = rows.find(
+        (candidate) => candidate.id === name || candidate.slug === name.toLowerCase(),
+      );
+      if (!row) {
+        throw listChanged(
+          `No object "${name}" in this workspace. Its objects' slugs: ${rows.map((candidate) => candidate.slug).join(", ")}.`,
+        );
+      }
+      if (seen.has(row.id)) {
+        throw badRequest(`${row.labelPlural} is given more than once.`);
+      }
+      seen.add(row.id);
+      return row;
+    });
+    if (ordered.length !== rows.length) {
       throw listChanged(
-        `No object "${name}" in this workspace. Its objects' slugs: ${rows.map((candidate) => candidate.slug).join(", ")}.`,
+        `Name every object of the workspace in its new order: ${pluralize(rows.length, "object")}, not ${ordered.length}.`,
       );
     }
-    if (seen.has(row.id)) {
-      throw badRequest(`${row.labelPlural} is given more than once.`);
-    }
-    seen.add(row.id);
-    return row;
-  });
-  if (ordered.length !== rows.length) {
-    throw listChanged(
-      `Name every object of the workspace in its new order: ${pluralize(rows.length, "object")}, not ${ordered.length}.`,
-    );
-  }
-  const positions = ordered.map((row, position) => sql`WHEN ${row.id}::uuid THEN ${position}`);
-  await db
-    .update(crmObject)
-    .set({ position: sql`(CASE ${crmObject.id} ${sql.join(positions, sql` `)} END)::integer` })
-    .where(
-      and(
-        eq(crmObject.organizationId, workspace.organizationId),
-        inArray(
-          crmObject.id,
-          ordered.map((row) => row.id),
+    const positions = ordered.map((row, position) => sql`WHEN ${row.id}::uuid THEN ${position}`);
+    await tx
+      .update(crmObject)
+      .set({ position: sql`(CASE ${crmObject.id} ${sql.join(positions, sql` `)} END)::integer` })
+      .where(
+        and(
+          eq(crmObject.organizationId, workspace.organizationId),
+          inArray(
+            crmObject.id,
+            ordered.map((row) => row.id),
+          ),
         ),
+      );
+    return await logObjectChanges(
+      tx,
+      workspace,
+      ordered.flatMap((row, position) =>
+        row.position === position
+          ? []
+          : [{ changes: { after: { position }, before: { position: row.position } }, row }],
       ),
     );
-  return { ok: true };
+  });
+  return { activityIds, ok: true };
 };

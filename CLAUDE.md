@@ -162,19 +162,19 @@ reads `objects` again, now and once the sync had time (`query-client.ts`). Only 
 opens sources without that hook (`source-handles.ts`); everything else uses `openSource`. The
 sample is local, stays after the workspace connects its own database, and nothing rebuilds it.
 
-Record, view and layout writes return the `activityIds` they logged (`activity` table): config
-writes (views, layers) log in their own transaction, record writes best effort after commit. Undo
-is `activity.undo`: it writes each entry's `before` back, guarded by its `after` (changed since →
-CONFLICT). It covers record, layer and view updates and a view's delete; record creates and
-deletes are final, and so are an import's inserts: `records.import` writes a batch (≤500 rows,
-matched by the key or one attribute; a row matching several records fails) all or none, logs each
-record it updated as a `record_updated` (the `activityIds` it returns, undoable) and one
-`records_imported` entry of counts. A workspace plugin's delete is final: undo refuses a change to
-it made before (`pluginDeletedSince`, checked again inside the undo's transaction). A page offers
-undo with `useUndo()`'s toast (`components/activity/use-undo.ts`), never a hand-rolled inverse
-write. A plain click on a link to a record (`RecordPeekLink`: `RecordLink`, the grid's open
-column) peeks at it in a sheet over the page (`record-peek.tsx`, a stack of ≤10); ⌘, Ctrl, Shift
-or middle click opens its page.
+Record, view, layout, field and object writes return the `activityIds` they logged (`activity`
+table): config writes (views, layers, field and object settings) log in their own transaction,
+record writes best effort after commit. Undo is `activity.undo`: it writes each entry's `before`
+back, guarded by its `after` (changed since → CONFLICT). It covers record, layer, view, field and
+object updates and a view's delete; record creates and deletes are final, and so are an import's
+inserts: `records.import` writes a batch (≤500 rows, matched by the key or one attribute; a row
+matching several records fails) all or none, logs each record it updated as a `record_updated`
+(the `activityIds` it returns, undoable) and one `records_imported` entry of counts. A workspace
+plugin's delete is final: undo refuses a change to it made before (`pluginDeletedSince`, checked
+again inside the undo's transaction). A page offers undo with `useUndo()`'s toast
+(`components/activity/use-undo.ts`), never a hand-rolled inverse write. A plain click on a link to
+a record (`RecordPeekLink`: `RecordLink`, the grid's open column) peeks at it in a sheet over the
+page (`record-peek.tsx`, a stack of ≤10); ⌘, Ctrl, Shift or middle click opens its page.
 
 Counts and totals are the source's: `records.aggregate` groups and measures in one read-only
 statement (`datasource/compile-aggregate.ts`), and every chart or stat reads it (the chart view,
@@ -254,6 +254,11 @@ Each is a choice a change could quietly undo, then why it stands.
   a write the source committed must never report failure; config writes log in their own.
 - **Undo writes `before` back, guarded by `after`**, and never undoes record creates or deletes,
   an import's inserts or schema changes: their inverse would destroy or invent data.
+- **Activity covers data and the config members shape** (views, layouts, workspace plugins, field
+  and object settings), not admin settings: a plugin's enablement and settings and a data source's
+  name and schemas. Those are admin-only and set back in Settings, and enabling a plugin or adding a
+  schema cascades (sections, field types, synced objects), so writing `before` back wouldn't undo
+  it. An object's key isn't logged either: changing it clears the object's record entries.
 - **Activity values are cleared after 90 days** (`ACTIVITY_VALUES_KEPT_DAYS`, the daily
   `activity-prune` cron, layer and view snapshots too): customer data belongs in its own database.
 - **Layers: defaults < Everyone < Just-me**, for views, layouts and workspace plugins alike, so
