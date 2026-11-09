@@ -11,36 +11,43 @@ import { HydrateClient, orpc, prefetch } from "@/orpc/server";
 import { VerifyEmail } from "./_components/verify-email";
 import { WaitlistTable } from "./_components/waitlist-table";
 
+// Named for no waitlist: the title goes out before the page knows who asks.
 export const metadata: Metadata = {
-  title: "Waitlist",
+  title: "Operator",
 };
 
-// Anyone but an operator gets a 404: the page doesn't say the deployment has one.
+// Anyone but an operator gets a 404, and nothing before it: the page doesn't say the deployment
+// has a waitlist.
 const Gated = async () => {
   const { user } = await requireUser(OPERATOR_PATH);
   const standing = operatorStanding(user);
   if (standing === "unlisted") {
     notFound();
   }
-  if (standing === "unverified") {
-    return <VerifyEmail email={user.email} />;
+  if (standing === "operator") {
+    prefetch(orpc.waitlist.list.queryOptions({ input: {} }));
   }
-  prefetch(orpc.waitlist.list.queryOptions({ input: {} }));
   return (
-    <HydrateClient>
-      <WaitlistTable />
-    </HydrateClient>
+    <>
+      <div className="flex flex-col gap-2">
+        <h1 className="text-lg font-light">Waitlist</h1>
+        <p className="text-muted-foreground text-sm">
+          Sign-up is invite-only. Letting someone in emails them a link to create their account.
+        </p>
+      </div>
+      {standing === "operator" ? (
+        <HydrateClient>
+          <WaitlistTable />
+        </HydrateClient>
+      ) : (
+        <VerifyEmail email={user.email} />
+      )}
+    </>
   );
 };
 
 const Page = () => (
   <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-10 lg:px-0">
-    <div className="flex flex-col gap-2">
-      <h1 className="text-lg font-light">Waitlist</h1>
-      <p className="text-muted-foreground text-sm">
-        Sign-up is invite-only. Letting someone in emails them a link to create their account.
-      </p>
-    </div>
     <Suspense fallback={<Skeleton className="h-64 w-full" />}>
       <Gated />
     </Suspense>
