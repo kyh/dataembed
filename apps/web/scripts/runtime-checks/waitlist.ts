@@ -1,25 +1,36 @@
 /**
- * Invite-only sign-up: an address nobody let in is refused and offered the waitlist; an operator
- * lets it in from theirs, and it signs up. With sign-up open, the operator page is no page.
+ * The operator page is no page to anyone else. While sign-up is invite-only, an address nobody let
+ * in is refused and offered the waitlist; an operator lets it in from theirs, and it signs up.
  */
 import assert from "node:assert/strict";
 
 import { OPERATOR_PATH } from "@repo/contract/waitlist/waitlist-schema";
 
 import type { Person } from "../mcp-e2e/people";
-import { browserFetch } from "../mcp-e2e/people";
-import type { Check } from "./harness";
-import { gone, open, shown, takeExpected } from "./harness";
+import type { Check, Run } from "./harness";
+import { absent, gone, open, serverHtml, shown, takeExpected } from "./harness";
+
+/**
+ * The operator page to anyone else: not found. Its 404 streams in after the page's 200, so what
+ * the server sent first must not say there's a waitlist either.
+ */
+const noOperatorPage = async (run: Run, person: Person) => {
+  const { page } = await open(run, person, OPERATOR_PATH);
+  // The last check opens every page as the owner and the member, and this one is a 404 to them.
+  run.visited.delete(OPERATOR_PATH);
+  await shown(page.getByRole("heading", { name: "This page doesn't exist." }));
+  await absent(page.getByRole("heading", { name: "Waitlist" }));
+  const html = await serverHtml(person, OPERATOR_PATH);
+  for (const word of ["Waitlist", "waitlist", "invite-only"]) {
+    assert.ok(!html.includes(word), `the server's HTML doesn't say "${word}"`);
+  }
+};
 
 export const waitlist: Check = {
   id: 31,
   run: async (run) => {
+    await noOperatorPage(run, run.owner);
     if (run.operator === null) {
-      // Its not-found streams in after the page's 200, so the page says it, not the status.
-      const answer = await browserFetch(run.owner, OPERATOR_PATH);
-      const html = await answer.text();
-      assert.ok(html.includes("This page doesn"), "only an operator finds the operator page");
-      assert.ok(!html.includes("Nobody is waiting"), "and nobody else sees the waitlist");
       return;
     }
     const email = `runtime-${Date.now().toString(36)}-applicant@dataembed.local`;
@@ -45,7 +56,6 @@ export const waitlist: Check = {
     assert.equal(takeExpected(run, /api\/auth\/sign-up\/email: .* 403 /u), 1, "one refusal");
 
     const operator = await open(run, run.operator, OPERATOR_PATH);
-    // The last check opens every page as the owner and the member, and this one is a 404 to them.
     run.visited.delete(OPERATOR_PATH);
     const waiting = operator.page.getByRole("region", { name: /^Waiting/u });
     await waiting.getByRole("button", { exact: true, name: `Let in ${email}` }).click();

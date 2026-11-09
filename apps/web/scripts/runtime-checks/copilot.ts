@@ -3,38 +3,54 @@
  * conversation and a fill job; elsewhere the deployment's word that AI is off. Then the copilot
  * turned off.
  */
-import type { Locator, Page } from "playwright";
+import assert from "node:assert/strict";
 
+import { jobSchema } from "@repo/contract/job/job-schema";
+import { DEV_AGENT_REPLY } from "@repo/service/agent/dev-agent-platform";
+import type { Locator, Page } from "playwright";
+import { z } from "zod";
+
+import { rpcOk } from "../mcp-e2e/people";
 import type { Check, Run } from "./harness";
 import { gone, open, ownWorkspace, shown, toast, visit } from "./harness";
 
 const QUESTION = "Which deals close this month?";
-/** What the in-memory agent answers (`dev-agent-platform.ts`). */
-const ANSWER = `You said: ${QUESTION}`;
+const FOLLOW_UP = "And next month?";
+const answerTo = (message: string) => `${DEV_AGENT_REPLY}${message}`;
+
+const jobsOf = z.object({ jobs: z.array(jobSchema) });
 
 /** Whether the server runs AI on the in-memory agent: never a production server. */
 const devAgentOn = (run: Run) =>
   run.mode === "development" && process.env.AGENT_PLATFORM_FAKE === "true";
 
-/** A message streams its answer into the thread, which the conversations list then opens again. */
+/**
+ * Each message streams its answer into the thread: the first's may come with the history the
+ * thread opens with, the second's only live. The conversations list then opens the thread again.
+ */
 const converse = async (dock: Locator) => {
   const message = dock.getByRole("textbox", { name: "Message the copilot" });
-  await message.fill(QUESTION);
-  await message.press("Enter");
-  await shown(dock.getByText(QUESTION, { exact: true }));
-  await shown(dock.getByText(ANSWER, { exact: true }));
+  for (const text of [QUESTION, FOLLOW_UP]) {
+    await message.fill(text);
+    await message.press("Enter");
+    await shown(dock.getByText(text, { exact: true }));
+    await shown(dock.getByText(answerTo(text), { exact: true }));
+  }
 
   await dock.getByRole("button", { exact: true, name: "New conversation" }).click();
-  await gone(dock.getByText(ANSWER, { exact: true }));
+  await gone(dock.getByText(answerTo(QUESTION), { exact: true }));
   await dock.getByRole("button", { exact: true, name: "Conversations" }).click();
   await dock
     .getByRole("list", { name: "Conversations" })
     .getByText(QUESTION, { exact: true })
     .click();
-  await shown(dock.getByText(ANSWER, { exact: true }));
+  await shown(dock.getByText(answerTo(FOLLOW_UP), { exact: true }));
 };
 
-/** Fill with AI starts a job: the records page shows it running until it is cancelled. */
+/**
+ * Fill with AI starts a job, which the in-memory agent works on until it is cancelled: the records
+ * page shows it running, then stopping, until it ends as cancelled.
+ */
 const fillJob = async (run: Run, page: Page, slug: string) => {
   await visit(run, page, `/${slug}/objects/companies`);
   await page.getByRole("columnheader", { name: /^Domain/u }).click();
@@ -47,7 +63,14 @@ const fillJob = async (run: Run, page: Page, slug: string) => {
   const job = page.getByRole("button", { name: /^Fill Domain · 0\/\d+$/u });
   await job.click();
   await page.getByRole("button", { exact: true, name: "Cancel" }).click();
+  await shown(page.getByText("Stopping", { exact: true }));
   await gone(job);
+  const { jobs } = await rpcOk(run.owner, "jobs/list", { object: "companies" }, jobsOf, slug);
+  assert.deepEqual(
+    jobs.map(({ status, title }) => [title, status]),
+    [["Fill Domain", "cancelled"]],
+    "Cancel ended the job",
+  );
 };
 
 export const ai: Check = {

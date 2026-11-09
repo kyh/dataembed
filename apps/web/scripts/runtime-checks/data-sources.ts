@@ -12,9 +12,10 @@ import {
   SCRATCH_SCHEMA,
   scratchConnection,
 } from "../mcp-e2e/scratch-database";
+import type { Person } from "../mcp-e2e/people";
 import { rpcOk } from "../mcp-e2e/people";
 import { membershipOf } from "../mcp-e2e/shapes";
-import type { Check } from "./harness";
+import type { Check, Run } from "./harness";
 import {
   absent,
   eventually,
@@ -91,17 +92,32 @@ const connectTheSample = async (page: Page, slug: string) => {
   await shown(page.getByRole("gridcell", { exact: true, name: "Globex" }));
 };
 
-/** Switching a table off leaves it out of the sidebar and home; its records stay open. */
-const hideATable = async (page: Page, slug: string) => {
+/** What everyone in the workspace sees of a hidden table: not in the sidebar, home or ⌘K. */
+const hiddenFrom = async (run: Run, person: Person, slug: string) => {
+  const { close, page } = await open(run, person, `/${slug}`);
+  assert.deepEqual(await sidebarObjects(page), ["Companies", "Deals"], "the sidebar drops it");
+  assert.deepEqual(await homeObjects(page), ["Companies", "Deals"], "and so does home");
+  await page.keyboard.press("Meta+K");
+  const goTo = page
+    .getByRole("dialog", { name: "Command menu" })
+    .getByRole("group", { name: "Go to" });
+  await shown(goTo.getByRole("option", { exact: true, name: "Companies" }));
+  await absent(goTo.getByRole("option", { exact: true, name: "People" }));
+  await close();
+};
+
+/**
+ * Switching a table off leaves it out of the sidebar, home and ⌘K, for everyone; its records stay
+ * open.
+ */
+const hideATable = async (run: Run, viewer: Person, page: Page, slug: string) => {
   const people = page.getByRole("switch", { exact: true, name: "Show People in the sidebar" });
   await people.click();
   await eventually(async () => {
     assert.deepEqual(await sidebarObjects(page), ["Companies", "Deals"], "the sidebar drops it");
   });
+  await hiddenFrom(run, viewer, slug);
   const source = page.url();
-  await page.goto(`/${slug}`);
-  await settled(page);
-  assert.deepEqual(await homeObjects(page), ["Companies", "Deals"], "and so does home");
   await page.goto(`/${slug}/objects/people`);
   await settled(page);
   await shown(page.getByRole("heading", { name: "People" }));
@@ -136,7 +152,7 @@ export const dataSources: Check = {
     await shown(page.getByRole("heading", { name: "Sales sample" }));
     await absent(page.getByRole("button", { exact: true, name: "Edit" }));
     run.visited.add(new URL(page.url()).pathname);
-    await hideATable(page, slug);
+    await hideATable(run, viewer, page, slug);
 
     await visit(run, page, list);
     await page.getByRole("button", { exact: true, name: "Connect PostgreSQL" }).click();

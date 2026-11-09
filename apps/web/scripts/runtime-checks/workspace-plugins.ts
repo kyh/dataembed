@@ -44,6 +44,9 @@ const section = (page: Page, title: string) =>
 
 const pluginOf = z.object({ plugin: z.object({ audience: z.string() }) });
 
+/** What the browser logs as it reads a plugin that is gone. */
+const PLUGIN_GONE = /api\/orpc\/plugins\/get: .*404/u;
+
 export const workspacePlugins: Check = {
   id: 25,
   run: async (run) => {
@@ -103,13 +106,16 @@ export const workspacePlugins: Check = {
       .getByRole("listitem")
       .filter({ hasText: `changed, for themselves, the ${title} plugin` })
       .last();
+    assert.equal(takeExpected(run, PLUGIN_GONE), 0, "nothing read the plugin as gone yet");
     await built.getByRole("button", { exact: true, name: "Undo" }).click();
     await gone(section(owner.page, title));
+    await settled(owner.page);
+    // The undo reads the layout and the plugin again at once, and the plugin, gone, may answer 404
+    // before the layout drops its section.
+    const notFound = takeExpected(run, PLUGIN_GONE);
+    assert.ok(notFound <= 1, `one read of the undone plugin at most, not ${notFound}`);
     await reload(owner.page);
     await absent(section(owner.page, title));
-    // The undo reads the layout and the plugin again at once, and the plugin, gone, answers 404
-    // before the layout drops its section.
-    takeExpected(run, /api\/orpc\/plugins\/get: .*404/u);
   },
   title: "A workspace plugin built over MCP",
 };
