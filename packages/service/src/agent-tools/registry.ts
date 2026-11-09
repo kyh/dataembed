@@ -2,7 +2,6 @@
 // caller the same set for its role and scopes.
 import type { AgentToolInfo } from "@repo/contract/agent-catalog";
 import { agentCatalog, toolDescription } from "@repo/contract/agent-catalog";
-import type { AgentAccess } from "@repo/contract/access";
 import type { Tool, ToolAnnotations } from "@modelcontextprotocol/server";
 import { specTypeSchemas } from "@modelcontextprotocol/server";
 import { z } from "zod";
@@ -21,12 +20,8 @@ export interface AgentTool extends AgentToolInfo {
   input: z.ZodObject;
   inputJsonSchema: ToolInputJsonSchema;
   modelDescription: string;
-  needsApproval: boolean;
   present: Presenter["present"];
 }
-
-// Writes and open-world calls (a typed host, a model, search, an email) wait for the person.
-const needsApproval = (access: AgentAccess) => access.kind === "write" || access.openWorld === true;
 
 // MCP's defaults assume the worst (destructive, open world), so every hint is stated.
 const annotationsOf = (tool: AgentToolInfo): ToolAnnotations => {
@@ -72,7 +67,6 @@ const buildTool = (tool: AgentToolInfo): AgentTool => {
     input,
     inputJsonSchema: jsonSchemaOf(tool.name, input),
     modelDescription: toolDescription(tool),
-    needsApproval: needsApproval(tool.access),
     present,
   };
 };

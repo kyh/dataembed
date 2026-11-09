@@ -42,7 +42,7 @@ export const jobContract = {
     .meta(
       openapi({
         description:
-          "The workspace's jobs, newest first (the last 50): AI fills, imports from the web and plugin builds, running or ended, with their progress. Pass object for the jobs working on one object.",
+          "The workspace's jobs, newest first (the last 50): AI fills and imports from the web, running or ended, with their progress. Pass object for the jobs working on one object.",
         summary: "List jobs",
       }),
       access({ callers: "agents", idempotent: true, kind: "read", scope: "read" }),

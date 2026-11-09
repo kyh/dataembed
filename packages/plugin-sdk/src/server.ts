@@ -3,7 +3,7 @@ import type { z } from "zod";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
 import type { Actor, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
-import type { Job, PluginJobKind } from "@repo/contract/job/job-schema";
+import type { Job, JobKind } from "@repo/contract/job/job-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ActionTargetKind, ObjectCapability } from "@repo/contract/plugin/plugin-schema";
 import type { RecordPage } from "@repo/contract/record/record-schema";
@@ -53,7 +53,7 @@ export interface ObjectsApi {
 
 /** A job a plugin asks our agent to do, unattended, for the person who ran its action. */
 export interface JobRequest {
-  kind: PluginJobKind;
+  kind: JobKind;
   /** The object it works on (id or slug): that object's records page lists it. */
   objectId?: string;
   /** Everything it is asked to do, as its first message: nobody answers its questions. */

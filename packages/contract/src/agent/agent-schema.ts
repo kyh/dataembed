@@ -3,7 +3,7 @@ import { z } from "zod";
 import { scopeSchema } from "../access";
 import { jsonObjectSchema } from "../crm/value-schema";
 
-export const AGENT_SESSION_KINDS = ["thread", "fill", "import", "plugin_build"] as const;
+export const AGENT_SESSION_KINDS = ["thread", "fill", "import"] as const;
 export const agentSessionKindSchema = z.enum(AGENT_SESSION_KINDS);
 export type AgentSessionKind = z.infer<typeof agentSessionKindSchema>;
 

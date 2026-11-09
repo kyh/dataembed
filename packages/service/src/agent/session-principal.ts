@@ -16,7 +16,6 @@ import { verifyAgentToken } from "./agent-token";
 const SESSION_PLUGIN: Record<AgentSessionKind, BundledId> = {
   fill: "ai-enrich",
   import: "web-search",
-  plugin_build: "copilot",
   thread: "copilot",
 };
 

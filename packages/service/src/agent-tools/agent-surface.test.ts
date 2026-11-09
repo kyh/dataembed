@@ -101,7 +101,10 @@ const toolNamed = (name: string) => {
   return tool;
 };
 
-const asks = (name: string) => toolNamed(name).needsApproval;
+const writesOrReachesOut = (name: string) => {
+  const { kind, openWorld } = toolNamed(name).access;
+  return kind === "write" || openWorld === true;
+};
 
 const limitOf = (name: string) => {
   const [, limit] =
@@ -270,15 +273,11 @@ describe("the agent surface", () => {
     }
   });
 
-  test("the copilot asks before every write and every call that reaches outside, and only then", () => {
-    for (const tool of AGENT_TOOLS) {
-      const expected = tool.access.kind === "write" || tool.access.openWorld === true;
-      assert.equal(tool.needsApproval, expected, tool.name);
-    }
-    assert.equal(asks("plugins_run_action"), true);
-    assert.equal(asks("data_sources_test_connection"), true);
-    assert.equal(asks("workspace_members"), false);
-    assert.equal(asks("records_list"), false);
+  test("an action and a connection test say they write or reach outside; reads don't", () => {
+    assert.equal(writesOrReachesOut("plugins_run_action"), true);
+    assert.equal(writesOrReachesOut("data_sources_test_connection"), true);
+    assert.equal(writesOrReachesOut("workspace_members"), false);
+    assert.equal(writesOrReachesOut("records_list"), false);
   });
 
   test("a data source's test says it writes: it records the outcome, and differently each time", () => {
@@ -289,7 +288,6 @@ describe("the agent surface", () => {
       readOnlyHint: false,
       title: "Test a data source",
     });
-    assert.equal(asks("data_sources_test"), true);
   });
 
   test("MCP annotations state every hint, from the access", () => {

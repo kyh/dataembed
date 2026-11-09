@@ -2,12 +2,9 @@ import { z } from "zod";
 
 import { objectRefSchema } from "../crm/ref-schema";
 
-export const JOB_KINDS = ["fill", "import", "plugin_build"] as const;
+export const JOB_KINDS = ["fill", "import"] as const;
 export const jobKindSchema = z.enum(JOB_KINDS);
 export type JobKind = z.infer<typeof jobKindSchema>;
-
-export const PLUGIN_JOB_KINDS = ["fill", "import"] as const;
-export type PluginJobKind = (typeof PLUGIN_JOB_KINDS)[number];
 
 export const JOB_STATUSES = ["running", "done", "cancelled", "outOfBudget", "failed"] as const;
 export const jobStatusSchema = z.enum(JOB_STATUSES);

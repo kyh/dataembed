@@ -40,7 +40,6 @@ export const oauthWorkspace = (grant: OAuthPrincipal): WorkspaceContext & { role
 export const AGENT_ACTOR_NAMES: Record<AgentSessionKind, string> = {
   fill: "AI fill",
   import: "Web search",
-  plugin_build: "Copilot",
   thread: "Copilot",
 };
 
