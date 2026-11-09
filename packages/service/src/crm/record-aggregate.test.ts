@@ -24,7 +24,7 @@ import { getObject } from "./objects";
  * `records.aggregate` through the router and as the `records_aggregate` tool: the source groups
  * and measures what the filter, search or view match (ground truth: hand-written SQL), reference
  * groupings come with their records' labels, and what can't be grouped or measured is refused.
- * The compiler's own cases are `datasource/postgres/aggregate.test.ts`'s.
+ * The compiler's own cases are `datasource/aggregate.test.ts`'s.
  */
 const FIXTURE = (S: string) => `
   CREATE TYPE ${S}.stage AS ENUM ('lead', 'won', 'lost');

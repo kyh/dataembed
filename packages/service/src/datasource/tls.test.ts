@@ -1,5 +1,5 @@
 // Must stay the first import: env.ts reads the environment once, when first loaded.
-import "../../testing/test-env";
+import "../testing/test-env";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -7,11 +7,11 @@ import { after, before, describe, test } from "node:test";
 import type { ConnectionInput } from "@repo/contract/data-source/postgres-connection";
 import { connectionInput } from "@repo/contract/data-source/postgres-connection";
 
-import { customerDatabaseUrl, customerEndpoint } from "../../testing/customer-database";
-import { dbSuiteSkip } from "../../testing/db-suite";
-import { targetOf } from "../../testing/pg-proxy";
-import type { TlsServer } from "../../testing/tls-server";
-import { OTHER_CA, startTlsServer, TEST_CA } from "../../testing/tls-server";
+import { customerDatabaseUrl, customerEndpoint } from "../testing/customer-database";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { targetOf } from "../testing/pg-proxy";
+import type { TlsServer } from "../testing/tls-server";
+import { OTHER_CA, startTlsServer, TEST_CA } from "../testing/tls-server";
 import { testConnectionDetails } from "./open";
 
 /**

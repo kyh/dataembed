@@ -2,7 +2,7 @@
  * Schema changes: the statements compiled, then (with TEST_POSTGRES_URL) run against a throwaway
  * schema of the customer database and read back as the sync reads them (`introspect`).
  */
-import "../../testing/test-env";
+import "../testing/test-env";
 
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -11,14 +11,10 @@ import { after, before, describe, test } from "node:test";
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import type postgres from "postgres";
 
-import {
-  closeCustomerAdmin,
-  customerAdmin,
-  customerEndpoint,
-} from "../../testing/customer-database";
-import { dbSuiteSkip } from "../../testing/db-suite";
-import { DataSourceError } from "../errors";
-import type { IntrospectedTableDetail } from "../source";
+import { closeCustomerAdmin, customerAdmin, customerEndpoint } from "../testing/customer-database";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { DataSourceError } from "./errors";
+import type { IntrospectedTableDetail } from "./source";
 import type { DdlColumn, DdlTable } from "./ddl";
 import { addColumnsStatements, createTableStatements, isKeySourceType } from "./ddl";
 import { createExternalSource } from "./open";

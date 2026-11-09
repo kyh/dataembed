@@ -85,7 +85,7 @@ delete cascade`. Our own database needs PostgreSQL 15 or later: `layout`'s uniqu
 
 | Table                 | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `data_source`         | A Postgres the workspace's objects live in. `kind: managed \| postgres`, the data-source kinds plugins contribute. `name` (unique in the workspace: `name_key`), `connection` jsonb (the kind's settings, never a secret), `secrets` (AES-256-GCM envelope of the kind's credentials; never projected to clients), `secret_version`, `access_mode: read_only \| read_write`, `schemas[]`, status.                                                   |
+| `data_source`         | A Postgres database the workspace's objects live in. `name` (unique in the workspace: `name_key`), `connection` jsonb (its settings, never a secret), `secrets` (AES-256-GCM envelope of its credentials; never projected to clients), `secret_version`, `access_mode: read_only \| read_write`, `schemas[]`, status.                                                                                                                               |
 | `object`              | A table exposed as a CRM object (People, Companies, Deals, or anything introspected). `source_schema/source_table`, `primary_key[]` (null ⇒ read-only, no record pages, no overlay), labels (the plural one, its name, unique in the workspace: `name_key`), icon, `label_attribute_id`, `can_insert/update/delete`, `approx_rows`, `origin: managed \| introspected`, `position` (one order for the sidebar, home and lists).                      |
 | `attribute`           | A field on an object. `label` (unique in its object: `label_key`), `type` (core type id or `<pluginId>/<type>`), `storage: column \| overlay`, `column_name`/`source_type` (the column's type as its kind spells it)/`is_array` for column storage, flags (`is_nullable`, `is_primary_key`, `is_read_only`, `is_system`, `is_hidden`), `config` jsonb (per-type: select options, currency code, relation target, AI prompt…), `drift`.              |
 | `record_value`        | The overlay: `(attribute_id, record_id)` → `value` jsonb + `status` (`idle/queued/running/done/failed`) + `error` + `provenance` (actor, sources, evidence, model). AI and plugin attribute values live here for every source kind.                                                                                                                                                                                                                 |
@@ -149,7 +149,7 @@ bookkeeping is booked in ours.
   `seq` there, before that transaction ends: one autocommit `nextval` (2 s). A comment's event is
   dated by its `seq`, as a write's are (`record_event.seq` has no column default: drizzle-kit
   reads a `nextval` default as a serial column, and the next push then fails halfway).
-- **One advisory key per object orders what row locks can't** (`datasource/postgres/writer.ts`).
+- **One advisory key per object orders what row locks can't** (`datasource/writer.ts`).
   A write's source transaction takes `pg_advisory_xact_lock[_shared](bigint)` on the object's key
   (the first 8 bytes of the sha256 of the quoted table name, so different tables, every
   workspace's managed tables in our database included, practically never share one): a create
@@ -226,7 +226,7 @@ bookkeeping is booked in ours.
   since, a delete of an id used again). Announcements follow booking order, which can differ from
   `seq` order (an update booked before the create it follows); each is true of the record when it
   is booked.
-- **A COMMIT whose reply never came is resolved** (`datasource/postgres/outcome.ts`): from a
+- **A COMMIT whose reply never came is resolved** (`datasource/outcome.ts`): from a
   dedicated connection (never the request's pool, which the failure may have ended), the
   transaction's backend is ended (`pg_terminate_backend`, matched by pid and transaction start),
   then its `txid_status` is polled, within 7 s in all, read in one statement with whether the
@@ -395,7 +395,7 @@ with the reason, its old value kept, and the fill carries on; cells of a field d
 skipped. The evidence panel has only been run end to end on a
 value set by hand, not on a model's.
 
-Introspection maps Postgres types onto these (`packages/service/src/datasource/postgres/type-map.ts`);
+Introspection maps Postgres types onto these (`packages/service/src/datasource/type-map.ts`);
 single-column foreign keys between imported tables become `record_reference` attributes; enums and
 `CHECK (c IN (...))` become `select`.
 
@@ -437,7 +437,7 @@ interface SortItem {
 } // ≤ 5
 ```
 
-The compiler (`datasource/postgres/compile.ts`, `compile-filter.ts`) only emits identifiers that
+The compiler (`datasource/compile.ts`, `compile-filter.ts`) only emits identifiers that
 exist in the object's metadata (quoted by our own `quoteIdent`, never postgres.js `sql(name)`),
 binds every value as a `$n::cast` parameter, escapes LIKE wildcards, treats
 `ne/notInArray/notILike` as NULL-inclusive, and does date math with half-open ranges in the
@@ -545,75 +545,44 @@ packages/service/src/crypto/
                            else HKDF(BETTER_AUTH_SECRET)
   derive-secret.ts         HKDF helpers for derived keys (agent tokens, run engine)
 packages/contract/src/data-source/
-  kind.ts                  what a kind declares: capabilities, connection schema, credentials
-  kinds.ts, kinds/*        the shipped kinds (DATA_SOURCE_KINDS), and a stored connection split
-                           from and rejoined to its kind (storedPartsOf, connectionOfStored)
+  postgres-connection.ts   a connection's settings and credentials, and a stored connection split
+                           from and rejoined to them (storedPartsOf, connectionOfStored)
 packages/service/src/datasource/
-  source.ts                the neutral seam to a source: SourceReader (test, introspect, list,
-                           count, checkKey, getMany, matchIds), ObjectBinding, SourceTypeMap
+  source.ts                what the record service reads a source with: SourceReader (test,
+                           introspect, list, count, aggregate, checkKey, getMany, matchIds,
+                           matchValues), ObjectBinding, SourceTypeMap
   handle.ts                SourceHandle: an opened source's reader, writer and commit checks
   record-id.ts             canonical record ids (single key value, or JSON array for composites)
-  kinds/                   each kind's server side, by id (open, typeMap, ddl; evict and
-                           testConnection for a kind people connect, release for one they don't)
-  postgres/connect.ts      host parsing, SSRF guard (private ranges and our own login blocked
+  connect.ts               host parsing, SSRF guard (private ranges and our own login blocked
                            unless DATA_SOURCE_ALLOW_PRIVATE_HOSTS), pinned IP + verified TLS name
-  postgres/open.ts         opens an external or a managed source on its pool
-  postgres/pool-cache.ts   LRU of postgres.js pools keyed by dataSourceId:secretVersion
-  postgres/introspect.ts   pg_catalog introspection (tables, columns, keys, FKs, enums, CHECK lists)
-  postgres/type-map.ts     pg type → column kind, allowlisted cast and attribute type
-  postgres/binding.ts      every identifier checked against the ObjectBinding
-  postgres/compile*.ts, cursor.ts  filters, sorts, search, keyset cursors → parameterized SQL
-  postgres/normalize.ts    text ↔ JSON values per column kind
-  postgres/transaction.ts  one transaction per operation: a parameterless first statement setting
+  open.ts                  opens a stored source, or tries connection details, on its pool
+  pool-cache.ts            LRU of postgres.js pools keyed by dataSourceId:secretVersion
+  introspect.ts            pg_catalog introspection (tables, columns, keys, FKs, enums, CHECK lists)
+  type-map.ts              pg type → column kind, allowlisted cast and attribute type
+  binding.ts               every identifier checked against the ObjectBinding
+  compile*.ts, cursor.ts   filters, sorts, search, keyset cursors → parameterized SQL
+  normalize.ts             text ↔ JSON values per column kind
+  transaction.ts           one transaction per operation: a parameterless first statement setting
                            its timeouts (READ ONLY for read_only sources and proves), taking the
                            object's advisory key and, for a write, its transaction id; a
                            client-side deadline; one abandoned or cut off is ended on the server
-  postgres/outcome.ts      a lost COMMIT's outcome: the session ended, then txid_status polled
-                           on a dedicated connection (`resolveCommit`)
-  postgres/reader.ts       SourceReader on Postgres
-  postgres/writer.ts       PostgresWriter: proveRecords, insert, updateMany, delete: updates and
+  reader.ts                SourceReader on Postgres
+  writer.ts                PostgresWriter: proveRecords, insert, updateMany, delete: updates and
                            deletes lock their rows in key order first (so they never deadlock on
                            them), writes check deferred constraints before COMMIT, and one the
                            server ends to break a deadlock runs once more
-  managed/schema-manager.ts  DDL for managed sources: CREATE SCHEMA ws_<…>, CREATE TABLE per
-                           object, ALTER TABLE ADD/DROP COLUMN per attribute, advisory-locked
-  conformance/             what every kind's SourceReader must answer
 ```
 
-- **Kinds.** A data source's kind is a plugin contribution: `managed-source` contributes `managed`,
-  `postgres-source` contributes `postgres`. The declaration is in the contract, since clients read
-  it too (`DataSourceKindDeclaration`, `DATA_SOURCE_KINDS`): `capabilities.ddl` (dataembed owns the
-  tables, or imports them), `connect` (its credentials; null when dataembed makes the source) and
-  `connection` (its settings' schema). The kind's server side, in `datasource/kinds/`, opens
-  sources through `postgres/open.ts`; a lint fence keeps network and driver imports out of `kinds/`,
-  so host checks, TLS and pinning can't be bypassed. `openSource(row)` (`crm/sources.ts`) opens any
-  row, so the CRM names no kind. A source's settings are stored in `data_source.connection` without
-  `kind`, never a secret, and parsed by the kind's schema on every read; its credentials are sealed
-  in `secrets`. Reads go through the neutral `SourceReader`. Every shipped kind is Postgres, so
-  writes go through `PostgresWriter`, whose intent hook and transaction ids are Postgres'.
-- **Other engines.** Postgres is the only engine, by choice. A new one is a new kind: its
-  declaration in the contract, its server in `datasource/kinds/`, a `SourceReader` that passes the
-  conformance suite, and a plugin's app binding. The write side isn't neutral yet: `SourceHandle`
-  types `writer` and `commitChecks` as Postgres', and a read-only source still goes through
-  `writer.proveRecords` for its overlay values and comments, so a kind on another engine widens
-  that seam first. A read-only Snowflake kind is designed and not built: the SQL API,
-  server-generated key pairs, overlay-only edits and cost controls
-  (https://claude.ai/artifact/Guq4zkGS3T3wimyVnV42RD, which only the owner can open).
-- **Pages.** The web's data-source pages name no kind (`apps/web/src/components/data-sources/`: the
-  list, the detail page, `ConnectSourceDialog`, the table picker). A kind's app binding brings what
-  differs: `ConnectionForm` (the dialog's body, inside a `ContributionBoundary`),
+- **Postgres only.** Every data source is a Postgres database, by choice. `openSource(row)`
+  (`crm/sources.ts`) opens any row through `open.ts`, so host checks, TLS and pinning can't be
+  bypassed. A source's settings are stored in `data_source.connection`, never a secret, and parsed
+  on every read (`connectionOfStored`); its credentials are sealed in `secrets`. Reads go through
+  `SourceReader`, writes through `PostgresWriter`.
+- **Pages.** `apps/web/src/components/data-sources/`: the list, the detail page and
+  `ConnectSourceDialog`. postgres-source's app binding (`connectionForms`) brings the form and its
+  summary: `ConnectionForm` (the dialog's body, inside a `ContributionBoundary`),
   `ConnectionDetails` and `summarize`.
-- **Managed** (`kind: managed`): every workspace gets one as it is made (`crm/bootstrap.ts`, in
-  the transaction that creates the workspace) — a schema `ws_<…>` (named from the workspace id)
-  in our own Postgres, with its templates' objects created as real tables. Creating objects and
-  attributes runs DDL. It uses the same Postgres reader and writer as a connected database, on our
-  own database, so the code path is the same; its tables are plain Postgres tables
-  (`pg_dump -n ws_<…>` copies them). Every workspace's managed source shares one pool of 4
-  connections, of which one workspace holds at most 2 at once, handed out round-robin
-  (`datasource/kinds/managed.ts`): one workspace's bulk writes queue on its own share instead of
-  holding up everyone's records. A transaction that waits more than 10 s for its share fails as a
-  timeout before it writes anything.
-- **Postgres** (`kind: postgres`): the user's database. Connect → test → introspect → pick tables
+- **Postgres**: the user's database. Connect → test → introspect → pick tables
   → objects + attributes are created from the snapshot. Read-only by default, which still needs
   one grant (`pg_advisory_xact_lock_shared(bigint)`, see [Records](#records)). New attributes on
   these objects are overlay-only; DDL never runs against a customer database. A new connection
@@ -629,9 +598,6 @@ packages/service/src/datasource/
   their provenance, and the activity log. That log is where source values can reach us: a write
   made through dataembed records the before and after of the fields it changed. The copilot's
   session history is the other: rows it reads are tool results, which eve keeps.
-- **Conformance.** `datasource/conformance/` is what any `SourceReader` must answer: one dataset
-  and its list, filter and refusal cases. A kind runs it from a test of its own
-  (`postgres/conformance.test.ts`).
 - **Encryption key.** Passwords, plugin secrets and BYO model keys are AES-256-GCM envelopes with
   the row identity as additional data, under one key: `DATA_ENCRYPTION_KEY` when set, else one
   derived from `BETTER_AUTH_SECRET`. Set `DATA_ENCRYPTION_KEY` in production, from the start:

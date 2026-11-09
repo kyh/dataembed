@@ -18,9 +18,9 @@ import {
   significantDigits,
 } from "@repo/contract/crm/value-text";
 
-import type { ColumnKind } from "../source";
+import type { ColumnKind } from "./source";
 import type { PgColumn } from "./binding";
-import { validationError } from "../errors";
+import { validationError } from "./errors";
 import type { SqlParam } from "./sql";
 import { arrayLiteral } from "./sql";
 

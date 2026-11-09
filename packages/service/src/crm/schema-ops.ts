@@ -1,6 +1,6 @@
 /**
  * Schema changes (`schema.preview`, `schema.change`): columns added to an object's table, or a new
- * table in a data source, compiled by `datasource/postgres/ddl.ts`. Applying runs the change in
+ * table in a data source, compiled by `datasource/ddl.ts`. Applying runs the change in
  * the source, then syncs the source (`syncRecorded`), so each column becomes a field and a new
  * table an object with its default view; those then take the types, settings and names asked
  * for. Only a source whose access is `schema_write` takes changes. Each is logged as
@@ -22,14 +22,10 @@ import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject, view } from "@repo/db/drizzle-schema";
 import postgres from "postgres";
 
-import type { DdlColumn, DdlTable } from "../datasource/postgres/ddl";
-import {
-  addColumnsStatements,
-  createTableStatements,
-  isKeySourceType,
-} from "../datasource/postgres/ddl";
-import { causesOf } from "../datasource/postgres/driver-error";
-import type { SqlQuery } from "../datasource/postgres/sql";
+import type { DdlColumn, DdlTable } from "../datasource/ddl";
+import { addColumnsStatements, createTableStatements, isKeySourceType } from "../datasource/ddl";
+import { causesOf } from "../datasource/driver-error";
+import type { SqlQuery } from "../datasource/sql";
 import { isPluginEnabled } from "../plugins/installation-store";
 import { registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";

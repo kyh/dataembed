@@ -16,7 +16,7 @@ import { ORPCError } from "@orpc/server";
 import postgres from "postgres";
 
 import { deriveSecret } from "../crypto/derive-secret";
-import { tlsOptionsFor } from "../datasource/postgres/connect";
+import { tlsOptionsFor } from "../datasource/connect";
 import { env } from "../env";
 import { buildSampleStatements, dropSampleStatements } from "./sample-sql";
 

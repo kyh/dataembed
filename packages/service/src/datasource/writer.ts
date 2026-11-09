@@ -18,9 +18,9 @@ import {
   readOnlyError,
   staleError,
   validationError,
-} from "../errors";
-import { assertWritableRecordId } from "../record-id";
-import type { ObjectBinding, SourceRow } from "../source";
+} from "./errors";
+import { assertWritableRecordId } from "./record-id";
+import type { ObjectBinding, SourceRow } from "./source";
 import { keyColumnsOf } from "./binding";
 import {
   compileDelete,

@@ -15,8 +15,8 @@ import type {
   PostgresConnection,
 } from "@repo/contract/data-source/postgres-connection";
 
-import { validationError } from "../errors";
-import type { SourceHandle } from "../handle";
+import { validationError } from "./errors";
+import type { SourceHandle } from "./handle";
 import { runSchemaStatements } from "./ddl";
 import { operationsOf } from "./operation";
 import type { ExternalConnection, ExternalPoolOptions } from "./pool-cache";

@@ -13,7 +13,7 @@
  */
 import type { DdlColumnType } from "@repo/contract/crm/field-type-schema";
 
-import { validationError } from "../errors";
+import { validationError } from "./errors";
 import type { Operations } from "./operation";
 import type { SqlQuery } from "./sql";
 import { qualifiedName, quoteIdent, quoteLiteral } from "./sql";

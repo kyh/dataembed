@@ -3,7 +3,7 @@
  * database (TEST_DATASOURCE_URL, else TEST_POSTGRES_URL); skipped without TEST_POSTGRES_URL.
  * Every expectation comes from hand-written SQL run directly, never from the compiler under test.
  */
-import "../../testing/test-env";
+import "../testing/test-env";
 
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -13,9 +13,9 @@ import type { AggregateKey, AggregateValue } from "@repo/contract/record/aggrega
 import postgres from "postgres";
 import { z } from "zod";
 
-import { customerDatabaseUrl, customerEndpoint } from "../../testing/customer-database";
-import { dbSuiteSkip } from "../../testing/db-suite";
-import type { AggregateQuery, AggregateRow, ObjectBinding } from "../source";
+import { customerDatabaseUrl, customerEndpoint } from "../testing/customer-database";
+import { dbSuiteSkip } from "../testing/db-suite";
+import type { AggregateQuery, AggregateRow, ObjectBinding } from "./source";
 import { createExternalSource } from "./open";
 import { closeExternalPools } from "./pool-cache";
 import { postgresTypeMap } from "./type-map";

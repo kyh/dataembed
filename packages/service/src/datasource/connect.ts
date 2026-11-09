@@ -12,7 +12,7 @@ import type { ConnectionErrorKind } from "@repo/contract/data-source/data-source
 import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connection";
 import postgres from "postgres";
 
-import { connectionError, DataSourceError } from "../errors";
+import { connectionError, DataSourceError } from "./errors";
 import { isBlockedAddress } from "./ip-address";
 
 /** `/` is a unix-socket path to postgres.js, `,` a host list, `@?#` URL syntax, `%` a zone id. */

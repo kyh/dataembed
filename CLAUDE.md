@@ -165,7 +165,7 @@ never a hand-rolled inverse write. A plain click on a link to a record (`RecordP
 stack of ≤10); ⌘, Ctrl, Shift or middle click opens its page.
 
 Counts and totals are the source's: `records.aggregate` groups and measures in one read-only
-statement (`postgres/compile-aggregate.ts`), and every chart or stat reads it (the chart view, the
+statement (`datasource/compile-aggregate.ts`), and every chart or stat reads it (the chart view, the
 host's `AggregateChart`/`AggregateStat`, spec `chart`/`aggregateStat` nodes), never paging records
 to count. recharts lives only in `packages/ui` (`series-chart.tsx`); the app loads it with
 `next/dynamic` (`components/charts/series-chart.tsx`), since view types bind with the page.

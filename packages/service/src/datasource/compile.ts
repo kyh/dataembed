@@ -10,10 +10,10 @@
 import { MAX_SORTS } from "@repo/contract/crm/filter-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 
-import { validationError } from "../errors";
-import { encodeRecordId } from "../record-id";
-import type { CountQuery, ListQuery, ObjectBinding, SourceRow } from "../source";
-import { MATCHES_PER_VALUE } from "../source";
+import { validationError } from "./errors";
+import { encodeRecordId } from "./record-id";
+import type { CountQuery, ListQuery, ObjectBinding, SourceRow } from "./source";
+import { MATCHES_PER_VALUE } from "./source";
 import type { Comparable, PgColumn } from "./binding";
 import {
   columnOf,

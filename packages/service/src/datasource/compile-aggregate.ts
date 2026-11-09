@@ -23,8 +23,8 @@ import {
 } from "@repo/contract/record/aggregate-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 
-import { queryError, validationError } from "../errors";
-import type { AggregateGroup, AggregateMeasure, AggregateQuery, AggregateResult } from "../source";
+import { queryError, validationError } from "./errors";
+import type { AggregateGroup, AggregateMeasure, AggregateQuery, AggregateResult } from "./source";
 import type { PgColumn } from "./binding";
 import { columnOf, comparableOf, tableOf } from "./binding";
 import type { TextRow } from "./compile";

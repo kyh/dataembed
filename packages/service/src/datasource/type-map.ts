@@ -11,7 +11,7 @@
  */
 import type { AttributeType } from "@repo/contract/crm/attribute-schema";
 
-import type { ColumnBinding, ColumnKind, SourceTypeMap } from "../source";
+import type { ColumnBinding, ColumnKind, SourceTypeMap } from "./source";
 import { quoteIdent } from "./sql";
 
 interface PgTypeInfo {

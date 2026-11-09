@@ -21,8 +21,8 @@ import type { SqlResult } from "@repo/contract/sql/sql-schema";
 import { MAX_SQL_ROWS } from "@repo/contract/sql/sql-schema";
 import postgres from "postgres";
 
-import { withDeadline } from "../../deadline";
-import { timeoutError } from "../errors";
+import { withDeadline } from "../deadline";
+import { timeoutError } from "./errors";
 import { isConnectionFailure } from "./connect";
 import { toDataSourceError } from "./driver-error";
 import { DEADLINE_GRACE_MS, LIVENESS_SETTINGS, localSetting } from "./limits";

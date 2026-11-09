@@ -29,8 +29,8 @@ import { attribute } from "@repo/db/drizzle-schema";
 
 import { DataSourceError } from "../datasource/errors";
 import type { SourceHandle } from "../datasource/handle";
-import { isDatabaseUnavailable } from "../datasource/postgres/driver-error";
-import type { UpdatedRows } from "../datasource/postgres/writer";
+import { isDatabaseUnavailable } from "../datasource/driver-error";
+import type { UpdatedRows } from "../datasource/writer";
 import { assertWritableRecordId, decodeRecordId } from "../datasource/record-id";
 import type {
   ListQuery,

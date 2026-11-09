@@ -6,8 +6,8 @@
  */
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 
-import { DataSourceError } from "../errors";
-import type { MatchedId, ObjectBinding } from "../source";
+import { DataSourceError } from "./errors";
+import type { MatchedId, ObjectBinding } from "./source";
 import { compileMatchIds, readRow, REQUESTED_ALIAS } from "./compile";
 import type { DataSourceSql } from "./pool-cache";
 import type { SqlQuery } from "./sql";

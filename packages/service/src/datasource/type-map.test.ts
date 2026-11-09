@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { ColumnKind } from "../source";
+import type { ColumnKind } from "./source";
 import { pgColumnOf } from "./binding";
 import {
   enumSourceType,

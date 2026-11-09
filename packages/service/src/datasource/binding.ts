@@ -5,8 +5,8 @@
  */
 import { createHash } from "node:crypto";
 
-import { validationError } from "../errors";
-import type { ColumnBinding, ObjectBinding } from "../source";
+import { validationError } from "./errors";
+import type { ColumnBinding, ObjectBinding } from "./source";
 import { qualifiedName, quoteIdent } from "./sql";
 import { isAllowedCast, pgTypeInfo } from "./type-map";
 

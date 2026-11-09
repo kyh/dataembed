@@ -4,7 +4,7 @@
  * (`$1::text::int4`), so postgres.js never picks a serializer from the server-described type
  * (its date and json serializers would rewrite our strings).
  */
-import { validationError } from "../errors";
+import { validationError } from "./errors";
 
 /** A statement ready for `sql.unsafe(text, params)`. */
 export interface SqlQuery {

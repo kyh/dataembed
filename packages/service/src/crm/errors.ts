@@ -19,7 +19,7 @@ import type { z } from "zod";
 import { SecretBoxError } from "../crypto/secret-box";
 import type { DataSourceErrorCode } from "../datasource/errors";
 import { DataSourceError } from "../datasource/errors";
-import { causesOf } from "../datasource/postgres/driver-error";
+import { causesOf } from "../datasource/driver-error";
 import type { ConfigValue } from "./config-patch";
 
 const UNIQUE_VIOLATION = "23505";

@@ -13,8 +13,8 @@ import type { AttributeType } from "@repo/contract/crm/attribute-schema";
 import type { IntrospectedTable } from "@repo/contract/data-source/data-source-schema";
 import { z } from "zod";
 
-import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "../source";
-import { queryError, validationError } from "../errors";
+import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "./source";
+import { queryError, validationError } from "./errors";
 import { rowEstimatesSql } from "./compile";
 import type { TransactionScope } from "./transaction";
 import type { SqlQuery } from "./sql";

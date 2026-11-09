@@ -8,7 +8,7 @@ import { implement, ORPCError, os as builder } from "@orpc/server";
 import { holdForApproval } from "./agent/approval-requests";
 import { databaseUnavailable, isUniqueViolation, nameTaken, toClientError } from "./crm/errors";
 import { DataSourceError } from "./datasource/errors";
-import { isDatabaseUnavailable } from "./datasource/postgres/driver-error";
+import { isDatabaseUnavailable } from "./datasource/driver-error";
 import type { ORPCContext, RequestPrincipal } from "./orpc-context";
 import { assertProcedureAccess } from "./workspace/procedure-access";
 import { resolveWorkspace, unauthenticated } from "./workspace/resolve-workspace";

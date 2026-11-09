@@ -75,10 +75,9 @@ whose outcome couldn't be confirmed (`OUTCOME_UNKNOWN`, 502), a bug) logs one li
 `[records] <kind> of "<object>" failed (<status>)` (the object JSON-quoted: until it was found, it
 is the caller's text), with its `writeId` (the id its intent and `record_event.write_id` carry) and
 its cause chain: error codes and our own messages, never values. Our database unavailable
-(connections refused or dropped, out of connections, shutting down; a managed source's included)
-answers SERVICE_UNAVAILABLE (503), as an outage; any other failure no code maps (a bug) answers
-INTERNAL_SERVER_ERROR. Either way the route doesn't log it again. A refused one (a 4xx) is the
-caller's to see and isn't logged.
+(connections refused or dropped, out of connections, shutting down) answers SERVICE_UNAVAILABLE
+(503), as an outage; any other failure no code maps (a bug) answers INTERNAL_SERVER_ERROR. Either
+way the route doesn't log it again. A refused one (a 4xx) is the caller's to see and isn't logged.
 
 **Plugins hear record events at least once.** A booking marks its events to announce
 (`record_event.announce_at`, a two-minute lease) in its transaction and delivers them after its
@@ -269,11 +268,10 @@ pnpm verify           # typecheck · lint · format · test
   `pnpm exec turbo run test --continue`. CI runs both on Linux.
 - **Lint is a clean gate.** `oxlint.config.ts` extends the ultracite presets (`core`, `react`,
   `anti-slop`, and `next` for `apps/web` and `packages/service`); every rule is an error. It adds
-  two import fences: the plugin boundary on `plugins/**` (see "Rules that matter") and, on
-  `packages/service/src/datasource/kinds/**`, the network and driver modules a kind reaches only
-  through its engine. `no-await-in-loop` is the one rule turned off. Prefer fixing code over
-  `oxlint-disable`; when a rule is genuinely wrong for a line, disable that line with a
-  `-- reason`. A directive that no longer suppresses anything is an error too.
+  one import fence: the plugin boundary on `plugins/**` (see "Rules that matter").
+  `no-await-in-loop` is the one rule turned off. Prefer fixing code over `oxlint-disable`; when a
+  rule is genuinely wrong for a line, disable that line with a `-- reason`. A directive that no
+  longer suppresses anything is an error too.
 
 Runtime — drive the real UI. Playwright and Chromium are available in most agent sandboxes
 (`require("playwright")`, `chromium.launch()`); `agent-browser` works too where installed.
@@ -454,7 +452,7 @@ an MCP client's workspace picker and consent) and the signed-in app (`(app)`) ar
   dependencies, its exports, and that it makes no raw `.call(`. The core
   field types are a plugin too (`core-fields`), on the same registry as every other type.
 - **Customer databases.** No DDL against them, ever; read-only by default; every identifier comes
-  from our metadata and every value is a bound parameter (`datasource/postgres/compile*.ts`).
+  from our metadata and every value is a bound parameter (`datasource/compile*.ts`).
 - **Mutations go through oRPC or the better-auth client — never Next Server Actions.** What each
   write changes is declared on its procedure in the contract (`invalidates` in its access meta: a
   namespace or a read procedure; a write without it doesn't compile), applied by the query

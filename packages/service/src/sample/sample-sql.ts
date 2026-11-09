@@ -3,7 +3,7 @@
  * takes no parameters, so every name and the password are checked before they are inlined.
  * Pure: `sample-database.ts` runs them, each list in one transaction.
  */
-import { quoteIdent, quoteLiteral } from "../datasource/postgres/sql";
+import { quoteIdent, quoteLiteral } from "../datasource/sql";
 
 /** The schema and the login role of one workspace's sample share this name. */
 const SAMPLE_NAME = /^sample_[0-9a-f]{16}$/u;

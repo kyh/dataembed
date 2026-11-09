@@ -9,9 +9,9 @@ import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import { db } from "@repo/db/drizzle-client";
 
 import { DataSourceError } from "../datasource/errors";
-import { createExternalSource } from "../datasource/postgres/open";
-import { evictExternalPool } from "../datasource/postgres/pool-cache";
-import { postgresTypeMap } from "../datasource/postgres/type-map";
+import { createExternalSource } from "../datasource/open";
+import { evictExternalPool } from "../datasource/pool-cache";
+import { postgresTypeMap } from "../datasource/type-map";
 import type { ObjectBinding } from "../datasource/source";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";

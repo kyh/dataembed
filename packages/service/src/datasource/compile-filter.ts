@@ -27,15 +27,9 @@ import { isCalendarDate } from "@repo/contract/crm/value-schema";
 import { isIsoTimestamp, isNumericText } from "@repo/contract/crm/value-text";
 import { isKnownTimeZone } from "@repo/contract/record/record-schema";
 
-import { validationError } from "../errors";
-import { decodeRecordId } from "../record-id";
-import type {
-  ColumnKind,
-  ListQuery,
-  ObjectBinding,
-  SourceCondition,
-  SourceFilter,
-} from "../source";
+import { validationError } from "./errors";
+import { decodeRecordId } from "./record-id";
+import type { ColumnKind, ListQuery, ObjectBinding, SourceCondition, SourceFilter } from "./source";
 import type { Comparable, PgColumn } from "./binding";
 import { columnOf, keyColumnsOf, keyComparableOf } from "./binding";
 import { isUuidText } from "./normalize";

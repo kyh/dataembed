@@ -7,7 +7,7 @@ import { after, before, describe, test } from "node:test";
 
 import postgres from "postgres";
 
-import { closeExternalPools } from "../datasource/postgres/pool-cache";
+import { closeExternalPools } from "../datasource/pool-cache";
 import { customerConnection, customerDatabaseUrl } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { until } from "../testing/timing";

@@ -1,9 +1,8 @@
 /**
- * The neutral seam between the CRM and a data source's records: what the record service asks of
- * a source (`SourceReader`), in the terms it resolves attributes to. The record service turns
- * attribute ids into columns before calling a reader, so a reader only ever sees column names
- * that came from our metadata — never user-typed identifiers — and still re-checks each one
- * against the binding. Nothing here knows how it reaches the database (`./postgres` does).
+ * What the record service asks of a data source's records (`SourceReader`), in the terms it
+ * resolves attributes to. The record service turns attribute ids into columns before calling a
+ * reader, so a reader only ever sees column names that came from our metadata — never user-typed
+ * identifiers — and still re-checks each one against the binding (`binding.ts`).
  */
 import type { AttributeType } from "@repo/contract/crm/attribute-schema";
 import type { FilterJoin, FilterOperator, SortDirection } from "@repo/contract/crm/filter-schema";

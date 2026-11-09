@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { ListQuery, ObjectBinding, SourceCondition, SourceFilter } from "../source";
+import type { ListQuery, ObjectBinding, SourceCondition, SourceFilter } from "./source";
 import {
   compileCappedCount,
   compileDelete,

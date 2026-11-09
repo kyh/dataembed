@@ -24,8 +24,8 @@
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import type postgres from "postgres";
 
-import { withDeadline } from "../../deadline";
-import { lostCommitError, queryError, timeoutError, validationError } from "../errors";
+import { withDeadline } from "../deadline";
+import { lostCommitError, queryError, timeoutError, validationError } from "./errors";
 import type { TextRow } from "./compile";
 import { classifyConnectionError, isConnectionFailure } from "./connect";
 import { toDataSourceError } from "./driver-error";

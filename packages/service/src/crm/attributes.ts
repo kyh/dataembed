@@ -14,7 +14,7 @@ import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
 
-import { postgresTypeMap } from "../datasource/postgres/type-map";
+import { postgresTypeMap } from "../datasource/type-map";
 import { registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { mergeConfigPatch } from "./config-patch";

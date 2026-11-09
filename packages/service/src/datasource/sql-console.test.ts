@@ -3,7 +3,7 @@
  * server's boundary, run without the pre-check so each escape reaches the server, in a throwaway
  * schema of the customer database. Ground truth comes from a connection of the suite's own.
  */
-import "../../testing/test-env";
+import "../testing/test-env";
 
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -12,13 +12,9 @@ import { after, before, describe, test } from "node:test";
 import { MAX_SQL_ROWS } from "@repo/contract/sql/sql-schema";
 import type postgres from "postgres";
 
-import {
-  customerAdmin,
-  closeCustomerAdmin,
-  customerEndpoint,
-} from "../../testing/customer-database";
-import { dbSuiteSkip } from "../../testing/db-suite";
-import { DataSourceError } from "../errors";
+import { customerAdmin, closeCustomerAdmin, customerEndpoint } from "../testing/customer-database";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { DataSourceError } from "./errors";
 import { createExternalSource } from "./open";
 import type { ExternalConnection } from "./pool-cache";
 import { closeExternalPools, withSideConnection } from "./pool-cache";

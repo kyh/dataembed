@@ -13,7 +13,7 @@ import { createHash } from "node:crypto";
 import type { SortDirection } from "@repo/contract/crm/filter-schema";
 import { z } from "zod";
 
-import { validationError } from "../errors";
+import { validationError } from "./errors";
 import type { Comparable } from "./binding";
 import type { ParamList } from "./sql";
 

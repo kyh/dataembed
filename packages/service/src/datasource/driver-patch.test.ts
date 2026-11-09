@@ -5,10 +5,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import postgres from "postgres";
 
-import { dbSuiteSkip } from "../../testing/db-suite";
-import type { PgProxy, PgProxyConnection } from "../../testing/pg-proxy";
-import { startPgProxy, targetOf } from "../../testing/pg-proxy";
-import { timed, until } from "../../testing/timing";
+import { dbSuiteSkip } from "../testing/db-suite";
+import type { PgProxy, PgProxyConnection } from "../testing/pg-proxy";
+import { startPgProxy, targetOf } from "../testing/pg-proxy";
+import { timed, until } from "../testing/timing";
 
 /**
  * The postgres.js patch (`patches/postgres@3.4.9.patch`), through a proxy that breaks

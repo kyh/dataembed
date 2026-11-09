@@ -30,7 +30,7 @@ import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixtur
 /**
  * `sql.query` through the router and as the `sql_query` tool: any member reads with it, a key
  * with the read scope too, and what the database refuses comes back as SQL_ERROR with its
- * SQLSTATE and position. The boundary itself is `datasource/postgres/sql-console.test.ts`'s.
+ * SQLSTATE and position. The boundary itself is `datasource/sql-console.test.ts`'s.
  */
 const ROWS = 300;
 const FIXTURE = (S: string) => `

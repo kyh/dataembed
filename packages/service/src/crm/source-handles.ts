@@ -14,8 +14,8 @@ import {
 
 import { openSecret, SecretBoxError } from "../crypto/secret-box";
 import type { SourceHandle } from "../datasource/handle";
-import type { StoredSource } from "../datasource/postgres/open";
-import { openStoredSource } from "../datasource/postgres/open";
+import type { StoredSource } from "../datasource/open";
+import { openStoredSource } from "../datasource/open";
 import type { DataSourceRow } from "./dto";
 import { toClientError } from "./errors";
 

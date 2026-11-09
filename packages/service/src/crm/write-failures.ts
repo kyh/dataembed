@@ -11,7 +11,7 @@ import { DrizzleQueryError } from "drizzle-orm/errors";
 import postgres from "postgres";
 
 import { DataSourceError } from "../datasource/errors";
-import { causesOf } from "../datasource/postgres/driver-error";
+import { causesOf } from "../datasource/driver-error";
 import { ERROR_STATUS_MAP } from "../error-status";
 
 /** How logs name an object: `<label> (<id>)`, e.g. `People (<object id>)`. */

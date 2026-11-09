@@ -9,7 +9,7 @@ import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { db } from "@repo/db/drizzle-client";
 
 import { databaseUnavailable, notFound } from "../crm/errors";
-import { isDatabaseUnavailable } from "../datasource/postgres/driver-error";
+import { isDatabaseUnavailable } from "../datasource/driver-error";
 import type { ORPCContext, RequestPrincipal } from "../orpc-context";
 import { MAX_READ_RESULT_CHARS } from "./compact";
 import type { PresentView } from "./presenters/presenter";

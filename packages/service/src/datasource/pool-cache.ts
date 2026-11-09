@@ -18,8 +18,8 @@ import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connection";
 import postgres from "postgres";
 
-import { env } from "../../env";
-import { connectionError, validationError } from "../errors";
+import { env } from "../env";
+import { connectionError, validationError } from "./errors";
 import type { ResolvedHost } from "./connect";
 import { resolveHost, tlsOptionsFor } from "./connect";
 import { DEADLINE_GRACE_MS } from "./limits";

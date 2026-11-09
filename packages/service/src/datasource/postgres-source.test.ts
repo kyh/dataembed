@@ -5,7 +5,7 @@
  * TEST_POSTGRES_URL. Expected results come from hand-written SQL run directly, never from the
  * compiler under test.
  */
-import "../../testing/test-env";
+import "../testing/test-env";
 
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -15,13 +15,13 @@ import type { SortDirection } from "@repo/contract/crm/filter-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import postgres from "postgres";
 
-import { customerDatabaseUrl, customerEndpoint } from "../../testing/customer-database";
-import { dbSuiteSkip } from "../../testing/db-suite";
-import { startPgProxy, targetOf } from "../../testing/pg-proxy";
-import { until } from "../../testing/timing";
-import type { DataSourceErrorCode } from "../errors";
-import { DataSourceError } from "../errors";
-import type { SourceHandle } from "../handle";
+import { customerDatabaseUrl, customerEndpoint } from "../testing/customer-database";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { startPgProxy, targetOf } from "../testing/pg-proxy";
+import { until } from "../testing/timing";
+import type { DataSourceErrorCode } from "./errors";
+import { DataSourceError } from "./errors";
+import type { SourceHandle } from "./handle";
 import type {
   CountQuery,
   IntrospectedTableDetail,
@@ -29,7 +29,7 @@ import type {
   ObjectBinding,
   SourceCondition,
   StoredColumn,
-} from "../source";
+} from "./source";
 import { causesOf } from "./driver-error";
 import { createExternalSource } from "./open";
 import type { ExternalConnection } from "./pool-cache";

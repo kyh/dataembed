@@ -15,7 +15,7 @@ import type {
   ListQuery,
   ObjectBinding,
   SourceReader,
-} from "../source";
+} from "./source";
 import {
   compileCappedCount,
   compileGetMany,

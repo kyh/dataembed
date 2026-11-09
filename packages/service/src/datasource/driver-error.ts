@@ -14,7 +14,7 @@ import {
   schemaMismatchError,
   timeoutError,
   validationError,
-} from "../errors";
+} from "./errors";
 import { classifyConnectionError, hasErrorCode, isConnectionFailure } from "./connect";
 
 type ServerErrorRule = (error: postgres.PostgresError) => DataSourceError;

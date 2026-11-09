@@ -22,7 +22,7 @@ import type {
 } from "@repo/contract/record/import-schema";
 import { MAX_IMPORT_FAILURES } from "@repo/contract/record/import-schema";
 
-import { explicitIdOf } from "../datasource/postgres/compile";
+import { explicitIdOf } from "../datasource/compile";
 import type { SourceRow } from "../datasource/source";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { NewObjectActivity, NewRecordActivity } from "./activity-log";

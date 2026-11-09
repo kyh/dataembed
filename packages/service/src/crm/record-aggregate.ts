@@ -1,7 +1,7 @@
 /**
  * Aggregates of an object's records (`records.aggregate`): the records a filter (the call's, else
  * its view's) and search match, grouped and measured by the data source in one read-only statement
- * (`postgres/compile-aggregate.ts`); nothing is copied out to count. A group's keys are its
+ * (`datasource/compile-aggregate.ts`); nothing is copied out to count. A group's keys are its
  * attributes' values, a reference's with the labels of the records they name.
  */
 import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
