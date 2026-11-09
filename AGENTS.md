@@ -152,6 +152,7 @@ admin work with a key, create one at `/<slug>/settings/ai` as an owner or admin 
 | `AI_GATEWAY_API_KEY` / `AI_DEFAULT_MODEL`                 | Default model access for workspaces that don't bring their own key.               |
 | `EXA_API_KEY` · `PARALLEL_API_KEY` · `FIRECRAWL_API_KEY`  | Deployment-wide fallbacks for the web-search plugin's per-workspace secrets.      |
 | `DATA_SOURCE_ALLOW_PRIVATE_HOSTS`                         | `true` lets data sources (only) use private/loopback hosts. Development only.     |
+| `AGENT_PLATFORM_FAKE`                                     | `true` runs AI on an in-memory agent that echoes. `next dev` only.                |
 | `SAMPLE_DATABASE_URL` / `SAMPLE_DATABASE_CA`              | The sample database: a Postgres of its own, a schema and role per workspace.      |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`               | Shows and wires the GitHub sign-in button.                                        |
 | `RESEND_API_KEY` / `EMAIL_FROM`                           | Password-reset (**required in production**) and invitation email; dev logs links. |

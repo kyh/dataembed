@@ -88,6 +88,11 @@ const envSchema = z.object({
   // The origin agent sessions reach our MCP server at (`<origin>/api/mcp`): a tunnel in
   // development, where Anthropic can't reach localhost. Unset, the app's own origin.
   AGENT_MCP_ORIGIN: origin,
+  // `next dev` only: AI runs on an agent in memory that echoes what it's told, so the copilot's
+  // threads run without Anthropic (the runtime checks). Any other NODE_ENV ignores it.
+  AGENT_PLATFORM_FAKE: z
+    .stringbool({ case: "sensitive", falsy: ["false"], truthy: ["true"] })
+    .default(false),
 
   // The deployment's Claude Managed Agents agent, which every AI feature runs on. Without all
   // three, AI features report "not available" (`agent/availability.ts`).

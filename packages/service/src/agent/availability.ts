@@ -25,6 +25,12 @@ export const agentSettings = (): AgentSettings | null => {
   return apiKey && agentId && environmentId ? { agentId, apiKey, environmentId } : null;
 };
 
+/**
+ * Whether AI runs on the in-memory agent (`dev-agent-platform.ts`): `AGENT_PLATFORM_FAKE` under
+ * `next dev`. A production server ignores the key, so no deployment can run on it.
+ */
+export const devAgentOn = () => process.env.NODE_ENV === "development" && env.AGENT_PLATFORM_FAKE;
+
 /** Why the agent can't run here, or null when the deployment has what it needs. */
 export const agentUnavailableReason = (): string | null =>
-  agentSettings() === null ? AGENT_UNAVAILABLE_MESSAGE : null;
+  agentSettings() === null && !devAgentOn() ? AGENT_UNAVAILABLE_MESSAGE : null;

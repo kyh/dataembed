@@ -17,7 +17,8 @@ import { createORPCContext } from "../orpc-context";
 import { resolveWorkspace } from "../workspace/resolve-workspace";
 import { AGENT_UNAVAILABLE_MESSAGE } from "./availability";
 import type { AgentEvent, AgentPlatform } from "./platform";
-import { AgentPlatformError, deploymentAgentPlatform } from "./platform";
+import { AgentPlatformError } from "./platform";
+import { deploymentAgentRuntime } from "./runtime";
 import { ownThread, platformSessionOf } from "./sessions";
 import { toThreadEvent } from "./thread-events";
 
@@ -164,7 +165,7 @@ const refusalOf = (cause: unknown) => {
 export const serveThreadEvents = async (
   request: Request,
   params: { thread: string; workspace: string },
-  platform: AgentPlatform | null = deploymentAgentPlatform(),
+  platform: AgentPlatform | null = deploymentAgentRuntime()?.platform ?? null,
 ): Promise<Response> => {
   try {
     const { principal } = await createORPCContext({ headers: request.headers });

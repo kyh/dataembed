@@ -17,6 +17,7 @@ import { conflict } from "../crm/errors";
 import { env } from "../env";
 import { mintAgentToken } from "./agent-token";
 import { AGENT_UNAVAILABLE_MESSAGE } from "./availability";
+import { devAgentPlatform } from "./dev-agent-platform";
 import type { AgentPlatform, AgentSession } from "./platform";
 import { deploymentAgentPlatform } from "./platform";
 
@@ -29,7 +30,7 @@ export interface AgentRuntime {
 
 /** The deployment's runtime; null while AI is off here (`availability.ts`). */
 export const deploymentAgentRuntime = (): AgentRuntime | null => {
-  const platform = deploymentAgentPlatform();
+  const platform = devAgentPlatform() ?? deploymentAgentPlatform();
   return platform && { background: scheduleBackground, platform };
 };
 
