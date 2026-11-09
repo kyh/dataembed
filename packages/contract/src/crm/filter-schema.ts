@@ -164,10 +164,16 @@ export type FilterJoin = z.infer<typeof filterJoinSchema>;
 
 export const MAX_FILTER_CONDITIONS = 50;
 
-export const filterGroupSchema = z.object({
-  conditions: z.array(filterConditionSchema).max(MAX_FILTER_CONDITIONS),
-  join: filterJoinSchema.default("and"),
-});
+/** `attributeRefSchema` where a caller names attributes, `attributeIdSchema` where it's stored. */
+export const filterGroupOf = (attributeId: z.ZodString) =>
+  z.object({
+    conditions: z
+      .array(filterConditionSchema.safeExtend({ attributeId }))
+      .max(MAX_FILTER_CONDITIONS),
+    join: filterJoinSchema.default("and"),
+  });
+
+export const filterGroupSchema = filterGroupOf(attributeRefSchema);
 export type FilterGroup = z.infer<typeof filterGroupSchema>;
 
 export const sortDirectionSchema = z.enum(["asc", "desc"]);
@@ -181,4 +187,7 @@ export type SortItem = z.infer<typeof sortItemSchema>;
 
 export const MAX_SORTS = 5;
 
-export const sortListSchema = z.array(sortItemSchema).max(MAX_SORTS);
+export const sortListOf = (attributeId: z.ZodString) =>
+  z.array(sortItemSchema.extend({ attributeId })).max(MAX_SORTS);
+
+export const sortListSchema = sortListOf(attributeRefSchema);

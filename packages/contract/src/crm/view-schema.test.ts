@@ -4,7 +4,12 @@ import { describe, it } from "node:test";
 import { attributeRef, attributeRefFields } from "./attribute-ref";
 import type { FilterVariant } from "./attribute-schema";
 import { hasLiveColumn } from "./attribute-schema";
-import type { ViewAttribute, ViewConfig, ViewTypeSpec } from "./view-schema";
+import type {
+  ViewAttribute,
+  ViewConfig,
+  viewSharedConfigSchema,
+  ViewTypeSpec,
+} from "./view-schema";
 import {
   createViewInput,
   emptyViewConfig,
@@ -14,6 +19,7 @@ import {
   updateViewInput,
   viewConfigPatchSchema,
   viewConfigSchema,
+  viewSchema,
 } from "./view-schema";
 import { z } from "zod";
 
@@ -207,6 +213,12 @@ describe("sanitizeViewConfig", () => {
   });
 });
 
+const attributeDescriptions = (parts: (typeof viewSharedConfigSchema)["shape"]) => [
+  parts.columns.unwrap().element.shape.attributeId.description,
+  parts.filter.unwrap().shape.conditions.element.shape.attributeId.description,
+  parts.sorts.unwrap().element.shape.attributeId.description,
+];
+
 describe("view config schemas", () => {
   it("options default to {}, so a config stored before a type had any still reads", () => {
     const parsed = viewConfigSchema.parse({});
@@ -221,6 +233,13 @@ describe("view config schemas", () => {
       "sorts",
     ]);
     assert.deepEqual(viewConfigPatchSchema.parse({ options: { table: {} } }), {});
+  });
+
+  it("a view's output names attributes by the id it stores; a new view's config by any ref", () => {
+    const [id, ref] = ["Attribute id", "Attribute slug, id or label"];
+    assert.deepEqual(attributeDescriptions(viewSchema.shape.config.shape), [id, id, id]);
+    const created = createViewInput.shape.config.unwrap().shape;
+    assert.deepEqual(attributeDescriptions(created), [ref, ref, ref]);
   });
 
   it("a new view is a shared table unless it says otherwise", () => {

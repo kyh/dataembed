@@ -9,8 +9,14 @@ import type { Attribute, FilterVariant } from "./attribute-schema";
 import { hasLiveColumn } from "./attribute-schema";
 import { keptCondition } from "./filter-conditions";
 import type { FilterCondition } from "./filter-schema";
-import { filterGroupSchema, filterJoinSchema, sortListSchema } from "./filter-schema";
-import { attributeRefSchema, objectRefSchema } from "./ref-schema";
+import {
+  filterGroupOf,
+  filterGroupSchema,
+  filterJoinSchema,
+  sortListOf,
+  sortListSchema,
+} from "./filter-schema";
+import { attributeIdSchema, attributeRefSchema, objectRefSchema } from "./ref-schema";
 import type { JsonObject } from "./value-schema";
 import { jsonObjectSchema } from "./value-schema";
 
@@ -25,26 +31,30 @@ export type ViewColumn = z.infer<typeof viewColumnSchema>;
 export const rowHeightSchema = z.enum(["short", "medium", "tall", "extra-tall"]);
 export type RowHeight = z.infer<typeof rowHeightSchema>;
 
-const viewColumnsSchema = z
-  .array(viewColumnSchema)
-  .max(500)
-  .refine(
-    (columns) => new Set(columns.map((column) => column.attributeId)).size === columns.length,
-    "Each attribute can appear in a view once",
-  );
+const viewColumnsOf = (attributeId: z.ZodString) =>
+  z
+    .array(viewColumnSchema.extend({ attributeId }))
+    .max(500)
+    .refine(
+      (columns) => new Set(columns.map((column) => column.attributeId)).size === columns.length,
+      "Each attribute can appear in a view once",
+    );
 
 export const TABLE_VIEW_TYPE = "table";
 const viewTypeIdSchema = typeIdSchema.describe(
   "table, or a plugin's view type such as kanban/board",
 );
 
+const viewSharedConfigOf = (attributeId: z.ZodString) =>
+  z.object({
+    columns: viewColumnsOf(attributeId).default([]),
+    filter: filterGroupOf(attributeId).default({ conditions: [], join: "and" }),
+    rowHeight: rowHeightSchema.default("short"),
+    sorts: sortListOf(attributeId).default([]),
+  });
+
 /** Stored with attribute ids; attributes `columns` doesn't list render after it, visible. */
-export const viewSharedConfigSchema = z.object({
-  columns: viewColumnsSchema.default([]),
-  filter: filterGroupSchema.default({ conditions: [], join: "and" }),
-  rowHeight: rowHeightSchema.default("short"),
-  sorts: sortListSchema.default([]),
-});
+export const viewSharedConfigSchema = viewSharedConfigOf(attributeIdSchema);
 export type ViewSharedConfig = z.infer<typeof viewSharedConfigSchema>;
 
 export const viewConfigSchema = viewSharedConfigSchema.extend({
@@ -60,7 +70,7 @@ export type ViewConfig = z.infer<typeof viewConfigSchema>;
  * the conditions.
  */
 export const viewConfigPatchSchema = z.object({
-  columns: viewColumnsSchema.optional(),
+  columns: viewColumnsOf(attributeRefSchema).optional(),
   filter: z
     .object({
       conditions: filterGroupSchema.shape.conditions.optional(),
@@ -151,7 +161,7 @@ export const viewSchema = z.object({
 export type View = z.infer<typeof viewSchema>;
 
 export const createViewInput = z.object({
-  config: viewSharedConfigSchema
+  config: viewSharedConfigOf(attributeRefSchema)
     .optional()
     .describe(
       "Columns, filter, sorts and row height, attributes by slug; missing parts start empty",

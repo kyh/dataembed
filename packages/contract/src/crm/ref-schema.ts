@@ -12,6 +12,9 @@ export const attributeRefSchema = z
   .max(200)
   .describe("Attribute slug, id or label");
 
+/** What a stored config, and so an output, holds: the ref resolved, whatever the caller wrote. */
+export const attributeIdSchema = attributeRefSchema.describe("Attribute id");
+
 const uuidSchema = z.uuid();
 
 export const isUuid = (text: string) => uuidSchema.safeParse(text).success;
