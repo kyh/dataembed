@@ -6,7 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import postgres from "postgres";
 
 import type { PgProxy } from "./pg-proxy";
-import { startPgProxy, targetOf } from "./pg-proxy";
+import { COMMIT, startPgProxy, targetOf } from "./pg-proxy";
 import { until } from "./timing";
 
 const databaseUrl = process.env.TEST_POSTGRES_URL;
@@ -32,7 +32,7 @@ const watch = (work: Promise<unknown>): Watched => {
   return state;
 };
 
-describe("pg-proxy stall and blackhole", { skip }, () => {
+describe("pg-proxy stall, blackhole and lost replies", { skip }, () => {
   let proxy: PgProxy;
   let direct: postgres.Sql;
 
@@ -124,6 +124,24 @@ describe("pg-proxy stall and blackhole", { skip }, () => {
       assert.match(String(query.error), /CONNECTION_CLOSED|CONNECTION_DESTROYED|ECONNRESET/u);
     } finally {
       await client.end({ timeout: 1 });
+    }
+  });
+
+  test("a lost reply: the statement takes effect before the client is cut", async () => {
+    const table = `lost_${randomBytes(4).toString("hex")}`;
+    const client = postgres(proxy.urlFor(databaseUrl ?? ""), { max: 1, onnotice: () => null });
+    try {
+      await direct.unsafe(`CREATE TABLE ${table} (id int)`);
+      proxy.addRule({ action: { kind: "loseReply" }, match: COMMIT, once: true });
+      await assert.rejects(
+        client.begin((tx) => tx.unsafe(`INSERT INTO ${table} VALUES (1)`)),
+        /CONNECTION_CLOSED|CONNECTION_DESTROYED|ECONNRESET/u,
+      );
+      const rows = await direct.unsafe(`SELECT id FROM ${table}`);
+      assert.equal(rows.length, 1, "committed by the time the client learns");
+    } finally {
+      await client.end({ timeout: 1 });
+      await direct.unsafe(`DROP TABLE IF EXISTS ${table}`);
     }
   });
 });

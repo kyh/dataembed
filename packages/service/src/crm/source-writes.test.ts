@@ -13,7 +13,7 @@ import { createConnectedFixture } from "../testing/connected-source";
 import { customerDatabaseUrl } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
-import type { PgProxy, PgProxyConnection } from "../testing/pg-proxy";
+import type { PgProxy } from "../testing/pg-proxy";
 import { COMMIT, startPgProxy, targetOf } from "../testing/pg-proxy";
 import { timed } from "../testing/timing";
 import { closeTestPools } from "../testing/workspace-fixture";
@@ -49,12 +49,6 @@ const WRITES = /INSERT INTO|UPDATE "|DELETE FROM/u;
 
 const codeOf = (outcome: { error: Error | null }) =>
   outcome.error && "code" in outcome.error ? String(outcome.error.code) : "ok";
-
-const loseReply = (connection: PgProxyConnection) => {
-  setImmediate(() => {
-    connection.client.resetAndDestroy();
-  });
-};
 
 const mayHaveSaved = hasCode("BAD_GATEWAY", /may have been saved/u);
 
@@ -104,10 +98,9 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
 
   const commitThenLose = () => {
     proxy.addRule({
-      action: { kind: "observe" },
+      action: { kind: "loseReply" },
       inTransaction: WRITES,
       match: COMMIT,
-      onFire: loseReply,
       once: true,
     });
   };

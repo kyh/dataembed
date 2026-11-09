@@ -5,7 +5,7 @@ import { connect, createServer } from "node:net";
 
 export interface PgProxyConnection {
   client: Socket;
-  state: "open" | "stalled" | "blackholed";
+  state: "open" | "stalled" | "blackholed" | "losingReply";
   transaction: string;
   upstream: Socket;
 }
@@ -19,7 +19,12 @@ type PgProxyAction =
   /** Once the socket buffers fill, the server's backend blocks writing its reply (ClientWrite). */
   | { kind: "stall" }
   /** Both sockets stay open, so neither side learns the other is gone. */
-  | { kind: "blackhole" };
+  | { kind: "blackhole" }
+  /**
+   * The statement runs, but its reply never arrives: the client is reset once the server has
+   * answered, so whatever the statement did has taken effect by the time the client learns.
+   */
+  | { kind: "loseReply" };
 
 interface PgProxyRule {
   action: PgProxyAction;
@@ -44,6 +49,9 @@ export const COMMIT = /\bcommit\b/iu;
 
 const ENDS_TRANSACTION = /\b(?:commit|rollback)\b/iu;
 
+/** ReadyForQuery: the server has answered everything it was sent. */
+const READY_FOR_QUERY = Buffer.from([0x5a, 0, 0, 0, 5]);
+
 export const startPgProxy = async (target: { host: string; port: number }): Promise<PgProxy> => {
   const rules: PgProxyRule[] = [];
   const connections = new Set<PgProxyConnection>();
@@ -53,6 +61,7 @@ export const startPgProxy = async (target: { host: string; port: number }): Prom
     const upstream = connect(target.port, target.host);
     const connection: PgProxyConnection = { client, state: "open", transaction: "", upstream };
     connections.add(connection);
+    let lostReply = Buffer.alloc(0);
     client.on("data", (chunk) => {
       if (connection.state === "blackholed") {
         return;
@@ -83,6 +92,8 @@ export const startPgProxy = async (target: { host: string; port: number }): Prom
         } else if (rule.action.kind === "blackhole") {
           connection.state = "blackholed";
           blackholed.add(connection);
+        } else if (rule.action.kind === "loseReply") {
+          connection.state = "losingReply";
         }
       }
       if (ENDS_TRANSACTION.test(text)) {
@@ -118,6 +129,13 @@ export const startPgProxy = async (target: { host: string; port: number }): Prom
       }, holdMs);
     });
     upstream.on("data", (chunk) => {
+      if (connection.state === "losingReply") {
+        lostReply = Buffer.concat([lostReply, chunk]);
+        if (lostReply.includes(READY_FOR_QUERY)) {
+          client.resetAndDestroy();
+        }
+        return;
+      }
       if (!client.destroyed && connection.state !== "blackholed") {
         client.write(chunk);
       }
