@@ -121,8 +121,7 @@ export const manifest = definePluginManifest({
         id: "record_reference",
         label: "Reference",
         sortable: false,
-        // A reference is its column and the column's foreign key: never stored in dataembed.
-        storage: { column: "uuid", only: true },
+        storage: { column: "uuid" },
       } satisfies CoreFieldType,
       {
         description: "Structured JSON.",

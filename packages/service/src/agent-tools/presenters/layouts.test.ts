@@ -35,7 +35,7 @@ const LAYOUT: Layout = {
   contributions: [
     contribution("core-record/fields", "Fields", fieldsSchema),
     contribution("core-record/related", "Related records"),
-    { ...contribution("ai-enrich/evidence", "AI evidence"), state: "plugin_off" },
+    { ...contribution("example/notes", "Notes"), state: "plugin_off" },
   ],
   diagnostics: [],
   layers: {
@@ -43,7 +43,7 @@ const LAYOUT: Layout = {
     me: { customized: true, doc: { items: {}, order: {} } },
   },
   object: { id: "o1", labelPlural: "Companies", slug: "companies" },
-  offered: ["ai-enrich/evidence"],
+  offered: ["example/notes"],
   slots: [
     {
       occupant: null,
@@ -91,7 +91,7 @@ describe("presenters", () => {
       customized: { everyone: true, me: true },
       diagnostics: [],
       object: "companies",
-      offered: [{ id: "ai-enrich/evidence", title: "AI evidence" }],
+      offered: [{ id: "example/notes", title: "Notes" }],
       optionsSchemas: { "core-record/fields": fieldsSchema },
       slots: {
         "record.aside": [

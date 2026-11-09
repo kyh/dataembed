@@ -102,7 +102,7 @@ describe("hkdfSecret", () => {
     assert.deepEqual(hkdfSecret(authSecret, "agent-token"), hkdfSecret(authSecret, "agent-token"));
     assert.notDeepEqual(
       hkdfSecret(authSecret, "agent-token"),
-      hkdfSecret(authSecret, "run-engine"),
+      hkdfSecret(authSecret, "other-purpose"),
     );
     assert.equal(hkdfSecret(authSecret, "agent-token").length, 32);
     assert.equal(hkdfSecret(authSecret, "agent-token", 64).length, 64);

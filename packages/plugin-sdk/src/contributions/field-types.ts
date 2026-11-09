@@ -8,8 +8,6 @@ import type { IconName } from "@repo/contract/icon";
 export interface FieldStorage {
   /** What a new field of the type is added as (`schema.change`). */
   column: DdlColumnType;
-  /** Its values are the column alone, never stored in dataembed (a reference: column and FK). */
-  only?: true;
 }
 
 export interface FieldTypeContribution {

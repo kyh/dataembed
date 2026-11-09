@@ -35,13 +35,13 @@ export const section = (id: string, spec: SectionSpec): LayoutContributionInfo =
 export const FIELDS = "core-record/fields";
 export const RELATED = "core-record/related";
 export const ACTIVITY = "core-record/activity";
-export const EVIDENCE = "ai-enrich/evidence";
+export const NOTES = "example/notes";
 
 export const RECORD_SECTIONS = [
   section(ACTIVITY, { order: 10, slot: "record.tabs", title: "Activity" }),
   section(RELATED, { order: 20, slot: "record.aside", title: "Related records" }),
   section(FIELDS, { order: 10, slot: "record.aside", title: "Fields" }),
-  section(EVIDENCE, { order: null, rank: 10, slot: "record.tabs", title: "AI evidence" }),
+  section(NOTES, { order: null, rank: 10, slot: "record.tabs", title: "Notes" }),
 ];
 
 export const NAV_HOME = "core-nav/home";

@@ -13,7 +13,7 @@ import {
 import {
   ACTIVITY,
   doc,
-  EVIDENCE,
+  NOTES,
   FIELDS,
   parseOptions,
   RECORD_SECTIONS,
@@ -24,11 +24,11 @@ import { resolveLayout } from "./resolve-layout";
 
 const ARRANGED = doc({
   items: {
-    [EVIDENCE]: { hidden: false, slot: "record.tabs" },
     [FIELDS]: { options: { attributes: ["name"] } },
+    [NOTES]: { hidden: false, slot: "record.tabs" },
     [RELATED]: { hidden: true },
   },
-  order: { "record.aside": [RELATED, FIELDS], "record.tabs": [EVIDENCE, ACTIVITY] },
+  order: { "record.aside": [RELATED, FIELDS], "record.tabs": [NOTES, ACTIVITY] },
 });
 
 describe("layout layer fields", () => {
@@ -112,8 +112,8 @@ describe("promotablePaths", () => {
     );
     assert.deepEqual(Object.keys(promoted.me).toSorted(), [
       orderPath("record.tabs"),
-      sectionPath(EVIDENCE),
       sectionPath(FIELDS),
+      sectionPath(NOTES),
     ]);
   });
 });

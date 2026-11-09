@@ -7,7 +7,7 @@ import {
   ACTIVITY,
   doc,
   DOCK,
-  EVIDENCE,
+  NOTES,
   FIELDS,
   NAV_HOME,
   NAV_OBJECTS,
@@ -70,7 +70,7 @@ describe("resolveLayout: defaults", () => {
     // Notes ties Fields at order 10 and wins on rank; unplaced sections aren't listed.
     assert.deepEqual(idsIn(slots, "record.aside"), ["zeta/notes", FIELDS, RELATED]);
     assert.deepEqual(idsIn(slots, "record.tabs"), [ACTIVITY]);
-    assert.deepEqual(offered, [EVIDENCE]);
+    assert.deepEqual(offered, [NOTES]);
     assert.equal(slotOf(slots, "record.aside").occupant, null);
   });
 
@@ -127,12 +127,12 @@ describe("resolveLayout: layers", () => {
 
   test("a hidden section is listed, not shown; showing an offered one places it", () => {
     const { offered, slots } = layered(
-      doc({ items: { [EVIDENCE]: { hidden: false }, [FIELDS]: { hidden: true } } }),
+      doc({ items: { [FIELDS]: { hidden: true }, [NOTES]: { hidden: false } } }),
     );
     assert.equal(sectionIn(slots, FIELDS).shown, false);
     assert.equal(sectionIn(slots, FIELDS).hiddenBy, "everyone");
-    assert.deepEqual(idsIn(slots, "record.tabs"), [ACTIVITY, EVIDENCE]);
-    assert.equal(sectionIn(slots, EVIDENCE).shown, true);
+    assert.deepEqual(idsIn(slots, "record.tabs"), [ACTIVITY, NOTES]);
+    assert.equal(sectionIn(slots, NOTES).shown, true);
     assert.deepEqual(offered, []);
   });
 
@@ -190,12 +190,12 @@ describe("resolveLayout: diagnostics", () => {
 
   test("a section whose plugin is off or that doesn't apply is reported only when a layer names it", () => {
     const contributions: LayoutContributionInfo[] = [
-      ...RECORD_SECTIONS.filter((contribution) => contribution.id !== EVIDENCE),
-      section(EVIDENCE, {
+      ...RECORD_SECTIONS.filter((contribution) => contribution.id !== NOTES),
+      section(NOTES, {
         order: null,
         slot: "record.tabs",
         state: "not_applicable",
-        title: "AI evidence",
+        title: "Notes",
       }),
       section("kanban/summary", {
         order: 30,
@@ -213,17 +213,17 @@ describe("resolveLayout: diagnostics", () => {
       contributions,
       layers: {
         everyone: doc({
-          items: { [EVIDENCE]: { hidden: false }, "kanban/summary": { hidden: false } },
+          items: { [NOTES]: { hidden: false }, "kanban/summary": { hidden: false } },
         }),
         me: doc(),
       },
     });
     assert.deepEqual(named.diagnostics.map(({ code, id }) => [code, id]).toSorted(), [
-      ["NOT_APPLICABLE", EVIDENCE],
+      ["NOT_APPLICABLE", NOTES],
       ["PLUGIN_OFF", "kanban/summary"],
     ]);
-    assert.equal(sectionIn(named.slots, EVIDENCE).shown, false);
-    assert.equal(sectionIn(named.slots, EVIDENCE).state, "not_applicable");
+    assert.equal(sectionIn(named.slots, NOTES).shown, false);
+    assert.equal(sectionIn(named.slots, NOTES).state, "not_applicable");
   });
 
   test("a stored slot that isn't an additive slot of the surface is ignored", () => {

@@ -9,7 +9,7 @@ import {
   ACTIVITY,
   doc,
   DOCK,
-  EVIDENCE,
+  NOTES,
   FIELDS,
   parseOptions,
   RECORD_SECTIONS,
@@ -45,8 +45,8 @@ describe("applyLayoutOps", () => {
       items: { [RELATED]: { hidden: true } },
       order: {},
     });
-    assert.deepEqual(applied(apply([{ id: EVIDENCE, op: "show" }])), {
-      items: { [EVIDENCE]: { hidden: false } },
+    assert.deepEqual(applied(apply([{ id: NOTES, op: "show" }])), {
+      items: { [NOTES]: { hidden: false } },
       order: {},
     });
   });
@@ -77,10 +77,10 @@ describe("applyLayoutOps", () => {
 
   test("show with a place shows the section and moves it there", () => {
     assert.deepEqual(
-      applied(apply([{ before: ACTIVITY, id: EVIDENCE, op: "show", slot: "record.tabs" }])),
+      applied(apply([{ before: ACTIVITY, id: NOTES, op: "show", slot: "record.tabs" }])),
       {
-        items: { [EVIDENCE]: { hidden: false } },
-        order: { "record.tabs": [EVIDENCE, ACTIVITY] },
+        items: { [NOTES]: { hidden: false } },
+        order: { "record.tabs": [NOTES, ACTIVITY] },
       },
     );
   });
@@ -131,7 +131,7 @@ describe("applyLayoutOps", () => {
     assert.equal(unknown.index, 0);
     assert.equal(
       unknown.message,
-      `ops[0] (move): "core-record/activty" isn't a section of the record page. Its sections: ${FIELDS}, ${RELATED}, ${ACTIVITY}, ${EVIDENCE}.`,
+      `ops[0] (move): "core-record/activty" isn't a section of the record page. Its sections: ${FIELDS}, ${RELATED}, ${ACTIVITY}, ${NOTES}.`,
     );
     const exclusive = refused(
       apply([{ id: DOCK, op: "move", slot: "shell.sidebar" }], {
