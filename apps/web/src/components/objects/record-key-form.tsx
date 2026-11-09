@@ -3,6 +3,7 @@
 import { useId } from "react";
 import { KeyRoundIcon } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
+import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
 import { FieldError } from "@repo/ui/components/field";
@@ -19,9 +20,9 @@ const keyColumnsOf = (attributes: Attribute[]) =>
   attributes.filter(hasLiveColumn).toSorted((a, b) => a.position - b.position);
 
 /**
- * Designates the record key of a table or view that has none, once. Until it has one its
- * records can't be opened or edited; the server checks the chosen columns
- * against the live data (unique together, never empty) and says which check failed.
+ * Designates the record key of a table or view that has none, once, after a confirmation. Until it
+ * has one its records can't be opened or edited; the server checks the chosen columns against the
+ * live data (unique together, never empty) and says which check failed.
  */
 export const RecordKeyForm = ({
   attributes,
@@ -41,12 +42,22 @@ export const RecordKeyForm = ({
     }),
   );
   const columns = keyColumnsOf(attributes);
+  const labelOf = (columnName: string) =>
+    columns.find((attribute) => attribute.columnName === columnName)?.label ?? columnName;
   // Column names, in the order they were picked (a composite key's order).
   const noKey: string[] = [];
   const form = useAppForm({
     defaultValues: { primaryKey: noKey },
-    onSubmit: ({ value }) => {
-      designate.mutate({ object: object.id, primaryKey: value.primaryKey, workspace });
+    onSubmit: ({ value: { primaryKey } }) => {
+      alertDialog.open("Save this record key?", {
+        action: {
+          label: "Save key",
+          onClick: async () => {
+            await designate.mutateAsync({ object: object.id, primaryKey, workspace });
+          },
+        },
+        description: `${primaryKey.map(labelOf).join(", ")} will identify each ${object.labelSingular.toLowerCase()}. A key can't be changed once it's saved.`,
+      });
     },
   });
 
