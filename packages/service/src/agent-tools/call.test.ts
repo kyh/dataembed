@@ -16,7 +16,7 @@ import { z } from "zod";
 
 import { hashApprovalInput } from "../agent/approval-requests";
 import { updateAttribute } from "../crm/attributes";
-import { copilotPrincipal } from "../testing/agent-sessions";
+import { agentPrincipal } from "../testing/agent-sessions";
 import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { routerClientFor } from "../testing/router-client";
@@ -162,7 +162,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
   before(async () => {
     fixture = await createTestWorkspace("Dana");
     await connectSalesSample(fixture.organizationId);
-    copilot = await copilotPrincipal(fixture.organizationId, fixture.userId, "owner");
+    copilot = await agentPrincipal(fixture.organizationId, fixture.userId, "owner");
   });
 
   after(async () => {

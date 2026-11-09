@@ -20,7 +20,7 @@ import { agentToolErrorMessage, invalidInputMessage } from "./tool-errors";
  * The principals agent tools act as, all over MCP: a workspace API key, a connected app, or one of
  * our agent's sessions for its person.
  */
-export type AgentPrincipal = Extract<RequestPrincipal, { kind: "api_key" | "copilot" | "oauth" }>;
+export type AgentPrincipal = Extract<RequestPrincipal, { kind: "agent" | "api_key" | "oauth" }>;
 
 /** A call's result as JSON for a model (its text, as MCP sends it, and its value), or why not. */
 type AgentCallOutcome =
@@ -33,7 +33,7 @@ const organizationOf = (principal: AgentPrincipal) => {
     case "api_key": {
       return principal.key.organizationId;
     }
-    case "copilot": {
+    case "agent": {
       return principal.organizationId;
     }
     case "oauth": {

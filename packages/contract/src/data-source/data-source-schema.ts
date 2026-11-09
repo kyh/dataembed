@@ -97,7 +97,7 @@ export const dataSourceSchema = z.object({
    * The workspace's sample database (a schema of dataembed's sample server, its connection
    * managed by dataembed): when it was built. Null for a database people connected.
    */
-  sample: z.object({ resetAt: z.string() }).nullable(),
+  sample: z.object({ builtAt: z.string() }).nullable(),
   schemas: z.array(z.string()),
   /** Whether credentials are stored (sealed, never returned). */
   secretsSet: z.boolean(),

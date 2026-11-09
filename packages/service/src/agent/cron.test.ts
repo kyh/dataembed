@@ -164,7 +164,7 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
       organizationId: fixture.organizationId,
       procedure: "objects.delete",
       requesterId: fixture.userId,
-      requesterKind: "copilot" as const,
+      requesterKind: "agent" as const,
       requesterLabel: "Copilot",
       summary: "Delete an object",
     });

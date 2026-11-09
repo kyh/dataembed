@@ -110,7 +110,7 @@ const dataSourceOf = z.object({
     id: z.string(),
     name: z.string(),
     objectCount: z.number(),
-    sample: z.object({ resetAt: z.string() }).nullable(),
+    sample: z.object({ builtAt: z.string() }).nullable(),
   }),
 });
 const describedAttribute = z.object({ slug: z.string() }).loose();

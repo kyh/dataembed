@@ -538,19 +538,23 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
     });
 
     test("an option's column holds its records, each column with its own total", async () => {
-      const marked: FilterGroup = {
-        conditions: [{ attributeId: "name", operator: "iLike", value: "(sample)" }],
-        join: "and",
+      const firstThree: FilterGroup = {
+        conditions: ["Acme annual plan", "Globex pilot", "Initech expansion"].map((value) => ({
+          attributeId: "name",
+          operator: "eq" as const,
+          value,
+        })),
+        join: "or",
       };
-      assert.deepEqual(await column("won", marked), {
-        names: ["Initech expansion (sample)"],
+      assert.deepEqual(await column("won", firstThree), {
+        names: ["Initech expansion"],
         total: 1,
       });
-      assert.deepEqual(await column("proposal", marked), {
-        names: ["Acme annual plan (sample)"],
+      assert.deepEqual(await column("proposal", firstThree), {
+        names: ["Acme annual plan"],
         total: 1,
       });
-      assert.deepEqual(await column("lead", marked), { names: [], total: 0 });
+      assert.deepEqual(await column("lead", firstThree), { names: [], total: 0 });
       const leads = await column("lead");
       assert.equal(leads.total, 5);
     });
@@ -594,7 +598,7 @@ ALTER TABLE deals ADD CONSTRAINT deals_stage_check
         join: "or",
       };
       assert.deepEqual(await column("won", either), {
-        names: ["Initech expansion (sample)"],
+        names: ["Initech expansion"],
         total: 1,
       });
       assert.deepEqual(await column("qualified", either), {

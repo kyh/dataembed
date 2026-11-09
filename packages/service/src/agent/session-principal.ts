@@ -10,7 +10,7 @@ import type { AgentSessionKind } from "@repo/contract/agent/agent-schema";
 import { agentSessionPrincipalSchema } from "@repo/contract/agent/agent-schema";
 import { db } from "@repo/db/drizzle-client";
 
-import type { CopilotRequestPrincipal } from "../orpc-context";
+import type { AgentRequestPrincipal } from "../orpc-context";
 import { isPluginEnabled } from "../plugins/installation-store";
 import { getPluginRegistry } from "../plugins/registry";
 import { standingRole } from "../workspace/membership";
@@ -28,9 +28,7 @@ const SESSION_PLUGIN: Record<AgentSessionKind, BundledId> = {
 /** What a session is told once the person it acts for may no longer act in the workspace. */
 export const NO_LONGER_A_MEMBER_MESSAGE = "You no longer have access to this workspace.";
 
-type SessionAuth =
-  | { ok: true; principal: CopilotRequestPrincipal }
-  | { message: string; ok: false };
+type SessionAuth = { ok: true; principal: AgentRequestPrincipal } | { message: string; ok: false };
 
 const refuse = (message: string): SessionAuth => ({ message, ok: false });
 
@@ -76,7 +74,7 @@ export const agentSessionPrincipal = async (
     ok: true,
     principal: {
       agentSessionId,
-      kind: "copilot",
+      kind: "agent",
       organizationId,
       role: strongestRole(stored),
       scope,

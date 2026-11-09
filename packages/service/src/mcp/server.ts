@@ -85,7 +85,7 @@ const workspaceOf = (principal: AgentPrincipal): WorkspaceContext => {
     case "api_key": {
       return apiKeyWorkspace(principal.key);
     }
-    case "copilot": {
+    case "agent": {
       return copilotWorkspace(principal);
     }
     case "oauth": {
@@ -102,7 +102,7 @@ const workspaceOf = (principal: AgentPrincipal): WorkspaceContext => {
  * out), or the key's or grant's. The limit refused, or null when it is within it.
  */
 const limitRefusing = async (principal: AgentPrincipal, workspace: WorkspaceContext) => {
-  if (principal.kind === "copilot") {
+  if (principal.kind === "agent") {
     return (await countAgentSessionRequest(principal.agentSessionId))
       ? null
       : RATE_LIMITS.agentSession;

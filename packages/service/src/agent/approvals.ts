@@ -94,7 +94,7 @@ const askedBy = (
     case "api_key": {
       return actor.type === "api_key" && actor.id === row.requesterId;
     }
-    case "copilot": {
+    case "agent": {
       return (
         actor.type === "agent" &&
         actor.id === row.requesterId &&
@@ -248,7 +248,7 @@ const requesterNow = async (
       const found = await apiKeyPrincipalById(row.requesterId, row.organizationId);
       return found.ok ? { ok: true, principal: { key: found.key, kind: "api_key" } } : found;
     }
-    case "copilot": {
+    case "agent": {
       if (row.agentSessionId === null) {
         return { message: "This agent session has ended.", ok: false };
       }

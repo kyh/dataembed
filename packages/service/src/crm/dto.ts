@@ -118,7 +118,7 @@ export const toDataSource = (
     lastError: row.lastError,
     name: row.name,
     objectCount: counts.objects,
-    sample: row.sampleResetAt === null ? null : { resetAt: row.sampleResetAt.toISOString() },
+    sample: row.sampleResetAt === null ? null : { builtAt: row.sampleResetAt.toISOString() },
     schemas: row.schemas,
     secretsSet: row.secrets !== null,
     status: row.status,

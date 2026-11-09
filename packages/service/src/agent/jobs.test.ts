@@ -323,7 +323,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     const job = await started();
     const asJob = routerClientFor({
       agentSessionId: job.id,
-      kind: "copilot",
+      kind: "agent",
       organizationId: fixture.organizationId,
       role: "owner",
       sessionKind: "fill",

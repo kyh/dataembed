@@ -3,7 +3,7 @@ import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { db } from "@repo/db/drizzle-client";
 import { agentSession } from "@repo/db/drizzle-schema";
 
-import type { CopilotRequestPrincipal } from "../orpc-context";
+import type { AgentRequestPrincipal } from "../orpc-context";
 
 /** Starts an agent session of `kind` acting for `userId`, as its row; returns its id. */
 export const createAgentSession = async (
@@ -23,13 +23,13 @@ export const createAgentSession = async (
 };
 
 /** The copilot as a request carries it: a live session for `userId`, checked with `role`. */
-export const copilotPrincipal = async (
+export const agentPrincipal = async (
   organizationId: string,
   userId: string,
   role: MemberRole,
-): Promise<CopilotRequestPrincipal> => ({
+): Promise<AgentRequestPrincipal> => ({
   agentSessionId: await createAgentSession(organizationId, userId),
-  kind: "copilot",
+  kind: "agent",
   organizationId,
   role,
   sessionKind: "thread",

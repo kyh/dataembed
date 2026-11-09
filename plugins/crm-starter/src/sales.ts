@@ -108,9 +108,9 @@ INSERT INTO people (id, name, email, phone, job_title, company, linkedin) VALUES
   ('20000000-0000-4000-8000-000000000040', 'Sam Okoro', 'sam.okoro@paperworks.example', NULL, 'Store Manager', '10000000-0000-4000-8000-000000000019', NULL);
 
 INSERT INTO deals (id, name, amount, stage, close_date, company) VALUES
-  ('30000000-0000-4000-8000-000000000001', 'Acme annual plan (sample)', 24000, 'proposal', current_date + 30, '10000000-0000-4000-8000-000000000001'),
-  ('30000000-0000-4000-8000-000000000002', 'Globex pilot (sample)', 8000, 'qualified', current_date + 45, '10000000-0000-4000-8000-000000000002'),
-  ('30000000-0000-4000-8000-000000000003', 'Initech expansion (sample)', 15000, 'won', current_date - 10, '10000000-0000-4000-8000-000000000003'),
+  ('30000000-0000-4000-8000-000000000001', 'Acme annual plan', 24000, 'proposal', current_date + 30, '10000000-0000-4000-8000-000000000001'),
+  ('30000000-0000-4000-8000-000000000002', 'Globex pilot', 8000, 'qualified', current_date + 45, '10000000-0000-4000-8000-000000000002'),
+  ('30000000-0000-4000-8000-000000000003', 'Initech expansion', 15000, 'won', current_date - 10, '10000000-0000-4000-8000-000000000003'),
   ('30000000-0000-4000-8000-000000000004', 'Brightline clinic rollout', 42000, 'proposal', current_date + 21, '10000000-0000-4000-8000-000000000004'),
   ('30000000-0000-4000-8000-000000000005', 'Harbor Foods loyalty program', 18500, 'qualified', current_date + 40, '10000000-0000-4000-8000-000000000005'),
   ('30000000-0000-4000-8000-000000000006', 'Fernwood starter plan', 6000, 'won', current_date - 25, '10000000-0000-4000-8000-000000000006'),

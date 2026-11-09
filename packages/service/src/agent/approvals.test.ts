@@ -19,7 +19,7 @@ import { sealSecret } from "../crypto/secret-box";
 import { featureRouters } from "../feature-routers";
 import type { ORPCContext, RequestPrincipal } from "../orpc-context";
 import { appRouter } from "../root-router";
-import { copilotPrincipal } from "../testing/agent-sessions";
+import { agentPrincipal } from "../testing/agent-sessions";
 import { heldAs } from "../testing/approvals";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { routerClientFor } from "../testing/router-client";
@@ -136,7 +136,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
     });
     assert.equal(renamed.workspace.name, "Rae's renamed");
     const { principal: key } = await ownersKey("Rename script");
-    const copilot = await copilotPrincipal(fixture.organizationId, fixture.userId, "owner");
+    const copilot = await agentPrincipal(fixture.organizationId, fixture.userId, "owner");
     const askers: { kind: ApprovalRequesterKind; label: string; principal: RequestPrincipal }[] = [
       { kind: "api_key", label: "Rename script", principal: key },
       {
@@ -154,7 +154,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
           kind: "oauth",
         },
       },
-      { kind: "copilot", label: "Copilot via Rae", principal: copilot },
+      { kind: "agent", label: "Copilot via Rae", principal: copilot },
     ];
     for (const { kind, label, principal } of askers) {
       const name = `Renamed by ${kind}`;
@@ -169,7 +169,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       );
       assert.equal(row.inputHash, hashApprovalInput({ name }), kind);
       assert.doesNotMatch(row.input, /Renamed by/u, "the input is sealed");
-      assert.equal(row.agentSessionId, kind === "copilot" ? copilot.agentSessionId : null);
+      assert.equal(row.agentSessionId, kind === "agent" ? copilot.agentSessionId : null);
     }
     assert.equal(await workspaceName(), "Rae's renamed", "nothing an agent asked for ran");
   });
@@ -256,8 +256,8 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
   });
 
   test("an agent's approved change answers only the session that asked, not another of its person's", async () => {
-    const asking = await copilotPrincipal(fixture.organizationId, fixture.userId, "owner");
-    const other = await copilotPrincipal(fixture.organizationId, fixture.userId, "owner");
+    const asking = await agentPrincipal(fixture.organizationId, fixture.userId, "owner");
+    const other = await agentPrincipal(fixture.organizationId, fixture.userId, "owner");
     const held = await heldAs(
       routerClientFor(asking).workspace.rename({ name: "Session name", workspace: fixture.slug }),
     );

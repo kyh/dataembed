@@ -22,14 +22,14 @@ import { isOAuthToken } from "./oauth/oauth-auth";
  * Who a request comes from. A bearer credential wins over a session cookie: a request with
  * `Authorization: Bearer` is never looked up as a session, so a script's key never inherits a
  * browser's cookie, and a bearer that isn't a valid API key is refused (`rejected`) rather than
- * falling back to the cookie. `copilot` and `oauth` never come from these requests: the MCP
+ * falling back to the cookie. `agent` and `oauth` never come from these requests: the MCP
  * server makes them for the agent session or the app its token names (agent tokens and OAuth
  * tokens are for `/api/mcp` only).
  */
 export type RequestPrincipal =
   | { kind: "anonymous" }
   | { kind: "api_key"; key: ApiKeyPrincipal }
-  | CopilotRequestPrincipal
+  | AgentRequestPrincipal
   | { grant: OAuthPrincipal; kind: "oauth" }
   | { kind: "rejected"; message: string }
   | { kind: "session"; session: Session };
@@ -39,9 +39,9 @@ export type RequestPrincipal =
  * job), with that person's role as it was checked for this request (`agent/session-principal.ts`)
  * and, for a job, the scope of the call that started it.
  */
-export interface CopilotRequestPrincipal {
+export interface AgentRequestPrincipal {
   agentSessionId: string;
-  kind: "copilot";
+  kind: "agent";
   organizationId: string;
   role: MemberRole;
   /** The scope a job keeps from the call that started it; a thread holds the role's ceiling. */

@@ -36,7 +36,7 @@ import type { ORPCContext, RequestPrincipal } from "../orpc-context";
 import { AGENT_ACTOR_NAMES } from "../workspace/resolve-workspace";
 
 /** The principals the gate holds: everyone who acts in a workspace but a person signed in. */
-export type GatedPrincipal = Extract<RequestPrincipal, { kind: "api_key" | "copilot" | "oauth" }>;
+export type GatedPrincipal = Extract<RequestPrincipal, { kind: "agent" | "api_key" | "oauth" }>;
 
 let toolsByAccess: ReadonlyMap<Access, AgentToolInfo> | null = null;
 
@@ -91,7 +91,7 @@ const requesterOf = async (principal: GatedPrincipal): Promise<Requester> => {
       const { id, name } = principal.key;
       return { agentSessionId: null, id, kind: "api_key", label: name };
     }
-    case "copilot": {
+    case "agent": {
       const { agentSessionId, sessionKind, userId } = principal;
       const person = await db.query.user.findFirst({
         columns: { name: true },
@@ -99,7 +99,7 @@ const requesterOf = async (principal: GatedPrincipal): Promise<Requester> => {
       });
       const name = AGENT_ACTOR_NAMES[sessionKind];
       const label = person ? `${name} via ${person.name}` : name;
-      return { agentSessionId, id: userId, kind: "copilot", label };
+      return { agentSessionId, id: userId, kind: "agent", label };
     }
     case "oauth": {
       const { consentId, name } = principal.grant;
@@ -119,7 +119,7 @@ const requesterOf = async (principal: GatedPrincipal): Promise<Requester> => {
 const gatedPrincipal = (principal: RequestPrincipal): GatedPrincipal | null => {
   switch (principal.kind) {
     case "api_key":
-    case "copilot":
+    case "agent":
     case "oauth": {
       return principal;
     }

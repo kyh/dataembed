@@ -14,7 +14,7 @@ import { dataSource } from "@repo/db/drizzle-schema";
 import { member } from "@repo/db/drizzle-schema-auth";
 import type { z } from "zod";
 
-import { copilotPrincipal } from "../testing/agent-sessions";
+import { agentPrincipal } from "../testing/agent-sessions";
 import { approvedRun } from "../testing/approvals";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
@@ -257,7 +257,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
   });
 
   test("an agent's change waits for approval, and is logged as its session's once it runs", async () => {
-    const copilot = await copilotPrincipal(
+    const copilot = await agentPrincipal(
       fixture.owner.organizationId,
       fixture.owner.userId,
       "owner",

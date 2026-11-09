@@ -300,7 +300,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     person: false,
     principal: {
       agentSessionId: sessions[role],
-      kind: "copilot",
+      kind: "agent",
       organizationId: fixture.organizationId,
       role,
       sessionKind: "thread",
@@ -316,7 +316,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
   const adminsCopilotSync = (role: MemberRole) =>
     routerClientFor({
       agentSessionId: sessions.admin,
-      kind: "copilot",
+      kind: "agent",
       organizationId: fixture.organizationId,
       role,
       sessionKind: "thread",
@@ -570,7 +570,7 @@ describe("callers without a credential, and scope refusals", () => {
       { kind: "session", session: fakeSession({ userId: randomUUID() }) },
       {
         agentSessionId: randomUUID(),
-        kind: "copilot",
+        kind: "agent",
         organizationId: randomUUID(),
         role: "member",
         sessionKind: "thread",

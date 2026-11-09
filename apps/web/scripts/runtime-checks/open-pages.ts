@@ -12,9 +12,11 @@ import type { Check } from "./harness";
 import { eventually, gone, open, ownWorkspace, shown } from "./harness";
 import { card, viewSaved } from "./views";
 
-const ACME = "Acme annual plan (sample)";
-const GLOBEX = "Globex pilot (sample)";
-const INITECH = "Initech expansion (sample)";
+const ACME = "Acme annual plan";
+const GLOBEX = "Globex pilot";
+const INITECH = "Initech expansion";
+/** The deals the checks follow: the sample's first three. */
+const FOLLOWED: ReadonlySet<string> = new Set([ACME, GLOBEX, INITECH]);
 
 /** Past the 30 s a read stays fresh (`query-client.ts`). */
 const STALE_MS = 31_000;
@@ -93,9 +95,7 @@ const windowRefocused = (page: Page) =>
 
 const rowNames = async (page: Page) => {
   const rows = await page.getByRole("row").allInnerTexts();
-  return rows
-    .flatMap((row) => row.split("\n").find((part) => part.includes("(sample)")) ?? [])
-    .toSorted();
+  return rows.flatMap((row) => row.split("\n").find((part) => FOLLOWED.has(part)) ?? []).toSorted();
 };
 
 const rowsAre = (page: Page, expected: readonly string[], what: string) =>

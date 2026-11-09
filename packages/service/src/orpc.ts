@@ -97,7 +97,7 @@ export const allowAnyone = base.middleware(({ context, next, procedure }) => {
 
 /** A credential acting for a person: an API key, a connected app or the copilot. */
 const isCredential = (principal: RequestPrincipal) =>
-  principal.kind === "api_key" || principal.kind === "copilot" || principal.kind === "oauth";
+  principal.kind === "api_key" || principal.kind === "agent" || principal.kind === "oauth";
 
 /**
  * For the procedures that act outside any one workspace (`sessionBase`, people only): requires a
@@ -123,7 +123,7 @@ export const requireSession = base.middleware(({ context, next, procedure }) => 
       return next({ context: { session: principal.session } });
     }
     case "api_key":
-    case "copilot":
+    case "agent":
     case "oauth": {
       throw new ORPCError("FORBIDDEN", { message: declared.reason });
     }

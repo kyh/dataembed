@@ -21,7 +21,7 @@ import { ORPCError } from "@orpc/server";
 import type { ApiKeyPrincipal } from "../api-keys/api-key-auth";
 import type { Session } from "../auth/auth";
 import type { OAuthPrincipal } from "../oauth/oauth-auth";
-import type { CopilotRequestPrincipal, RequestPrincipal } from "../orpc-context";
+import type { AgentRequestPrincipal, RequestPrincipal } from "../orpc-context";
 import type { WorkspaceContext } from "./workspace-context";
 import { createWorkspaceContext, strongestRole } from "./workspace-context";
 
@@ -80,7 +80,7 @@ export const copilotWorkspace = ({
   scope,
   sessionKind,
   userId,
-}: CopilotRequestPrincipal): WorkspaceContext & { role: MemberRole } => ({
+}: AgentRequestPrincipal): WorkspaceContext & { role: MemberRole } => ({
   ...createWorkspaceContext({
     actor: { id: userId, name: AGENT_ACTOR_NAMES[sessionKind], type: "agent" },
     agentSession: { id: agentSessionId, kind: sessionKind },
@@ -231,7 +231,7 @@ export const resolveWorkspace = async (
     case "api_key": {
       return await boundTo(apiKeyWorkspace(principal.key), requested);
     }
-    case "copilot": {
+    case "agent": {
       return await boundTo(copilotWorkspace(principal), requested);
     }
     case "oauth": {

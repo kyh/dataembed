@@ -35,8 +35,10 @@ const CHUNKS = "**/_next/static/chunks/**";
 /** Text only the board's code has, which finds its chunk in a build and in `next dev`. */
 const BOARD_CODE = "Hide empty columns";
 
-const GLOBEX = "Globex pilot (sample)";
-const ACME = "Acme annual plan (sample)";
+const GLOBEX = "Globex pilot";
+const ACME = "Acme annual plan";
+/** The sample's first three deals, one each of qualified, proposal and won. */
+const FIRST_DEALS = [ACME, GLOBEX, "Initech expansion"];
 
 const tabsOf = (page: Page, plural = "Deals") =>
   page.getByRole("tablist", { name: `${plural} views` }).getByRole("tab");
@@ -109,13 +111,20 @@ export const board: Check = {
   id: 4,
   run: async (run) => {
     const { slug } = await ownWorkspace(run, "Board");
-    // The board of the 3 sample deals alone, so a column empties when its card moves on.
+    // The board of 3 deals alone, so a column empties when its card moves on.
     await rpcOk(
       run.owner,
       "views/update",
       {
         config: {
-          filter: { conditions: [{ attributeId: "name", operator: "iLike", value: "(sample)" }] },
+          filter: {
+            conditions: FIRST_DEALS.map((value) => ({
+              attributeId: "name",
+              operator: "eq",
+              value,
+            })),
+            join: "or",
+          },
         },
         object: "deals",
         view: "Pipeline",
@@ -130,9 +139,9 @@ export const board: Check = {
     await openTab(page, "Pipeline");
     await shown(card(page, GLOBEX));
     assert.equal(
-      await page.getByRole("button", { name: /^Move .* \(sample\)$/u }).count(),
+      await page.getByRole("button", { name: /^Move /u }).count(),
       3,
-      "the board shows the 3 sample deals",
+      "the board shows the 3 deals",
     );
 
     // Wide enough for every column: a drag near the edge scrolls the board under the pointer.
