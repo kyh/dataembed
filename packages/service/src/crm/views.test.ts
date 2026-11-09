@@ -9,16 +9,16 @@ import { ORPCError } from "@orpc/server";
 import { columnPath } from "@repo/contract/crm/view-layer";
 import type { View, ViewColumn } from "@repo/contract/crm/view-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
-import { and, eq, isNull, sql } from "@repo/db";
+import { and, eq, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { crmObject, layer, view as viewTable } from "@repo/db/drizzle-schema";
 import { organization } from "@repo/db/drizzle-schema-auth";
-import { z } from "zod";
 
 import { setPluginEnabled } from "../plugins/runtime";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
-import { timed, until } from "../testing/timing";
+import { backendOf, holdObject, waiterOn } from "../testing/row-locks";
+import { timed } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
   addMember,
@@ -59,23 +59,6 @@ const viewNamed = (schema: ObjectWithSchema, name: string): View => {
   return found;
 };
 
-const backendsOf = z.array(z.object({ pid: z.number() }));
-
-const backendOf = async (tx: DbExecutor) => {
-  const [holder] = backendsOf.parse(await tx.execute(sql`SELECT pg_backend_pid() AS pid`));
-  assert.ok(holder, "the transaction has a backend");
-  return holder.pid;
-};
-
-const holdObject = async (tx: DbExecutor, objectId: string) => {
-  await tx
-    .select({ id: crmObject.id })
-    .from(crmObject)
-    .where(eq(crmObject.id, objectId))
-    .for("no key update");
-  return backendOf(tx);
-};
-
 const holdLayer = async (tx: DbExecutor, viewId: string) => {
   const [held] = await tx
     .select({ id: layer.id })
@@ -84,23 +67,6 @@ const holdLayer = async (tx: DbExecutor, viewId: string) => {
     .for("update");
   assert.ok(held, "the view has everyone's layer");
   return backendOf(tx);
-};
-
-const waitersOn = async (pid: number) =>
-  backendsOf.parse(
-    await db.execute(
-      sql`SELECT pid FROM pg_stat_activity WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`,
-    ),
-  );
-
-const waiterOn = async (pid: number) => {
-  await until(async () => {
-    const waiters = await waitersOn(pid);
-    return waiters.length > 0;
-  }, "a transaction waits for the row");
-  const [waiter] = await waitersOn(pid);
-  assert.ok(waiter, "it waits until the row is let go");
-  return waiter.pid;
 };
 
 const gridColumns = (schema: ObjectWithSchema, shown: View, change: ViewColumn): ViewColumn[] => {

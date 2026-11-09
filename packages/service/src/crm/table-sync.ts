@@ -6,7 +6,7 @@ import { newOptionColor } from "@repo/contract/crm/attribute-schema";
 import { DEFAULT_CURRENCY } from "@repo/contract/crm/select-options";
 import type { DataSourceSync } from "@repo/contract/data-source/data-source-schema";
 import { humanize } from "@repo/contract/text";
-import { and, eq, inArray, isNull, lt, or } from "@repo/db";
+import { and, asc, eq, inArray, isNull, lt, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject, dataSource } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
@@ -14,7 +14,7 @@ import { ORPCError } from "@orpc/server";
 import { scheduleBackground } from "../background";
 import { postgresTypeMap } from "../datasource/type-map";
 import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "../datasource/source";
-import type { DbExecutor, DbTransaction } from "./db-executor";
+import type { DbTransaction } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { conflict, isUniqueViolation, toClientError } from "./errors";
 import { loadAttributeRowsByObject, sameColumns } from "./metadata";
@@ -210,11 +210,19 @@ const insertTableObject = async (
   return { ...object, labelAttributeId: label?.id ?? null };
 };
 
-const objectsOfSource = (executor: DbExecutor, organizationId: string, sourceId: string) =>
-  executor
+/**
+ * Before any attribute, as `setObjectKey` locks its object, and in `reorderObjects`' order, so an
+ * overlapping sync or key designation waits its turn instead of deadlocking or working from a key
+ * read before the other committed. No stronger than the sync's updates of them: a rename holding
+ * an attribute logs its activity with a key share on the object, which must not wait for the sync.
+ */
+const lockObjectsOfSource = (tx: DbTransaction, organizationId: string, sourceId: string) =>
+  tx
     .select()
     .from(crmObject)
-    .where(and(eq(crmObject.organizationId, organizationId), eq(crmObject.dataSourceId, sourceId)));
+    .where(and(eq(crmObject.organizationId, organizationId), eq(crmObject.dataSourceId, sourceId)))
+    .orderBy(asc(crmObject.position), asc(crmObject.createdAt))
+    .for("no key update");
 
 type AttributesByObject = ReadonlyMap<string, AttributeRow[]>;
 
@@ -495,7 +503,7 @@ export const syncDataSource = async (source: DataSourceRow): Promise<DataSourceS
   const snapshot = await tableSnapshot(source);
   const tables = new Map(snapshot.map((table) => [tableKey(table.schema, table.name), table]));
   return await inNamingTransaction(async (tx) => {
-    const existing = await objectsOfSource(tx, source.organizationId, source.id);
+    const existing = await lockObjectsOfSource(tx, source.organizationId, source.id);
     const attributesByObject = await loadAttributeRowsByObject(
       tx,
       source.organizationId,

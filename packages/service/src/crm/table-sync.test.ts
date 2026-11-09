@@ -12,6 +12,7 @@ import postgres from "postgres";
 import { customerConnection, customerDatabaseUrl } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
+import { holdObject, waiterOn } from "../testing/row-locks";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
   closeTestPools,
@@ -412,6 +413,61 @@ ALTER TABLE ${S}.audit_log ADD COLUMN id serial PRIMARY KEY;`,
     assert.deepEqual(
       auditLog.attributes.filter((row) => row.isPrimaryKey).map((row) => row.columnName),
       ["at", "message"],
+    );
+  });
+
+  test("overlapping syncs take turns, so the later keeps what the earlier linked to a key it found", async () => {
+    await customer.unsafe(
+      `CREATE TABLE ${S}.levels (code text UNIQUE, name text); INSERT INTO ${S}.levels VALUES ('gold', 'Gold');
+ALTER TABLE ${S}.accounts ADD COLUMN level_code text REFERENCES ${S}.levels (code);`,
+    );
+    await syncDataSourceRef(fixture.workspace, dataSourceId);
+    const levels = await getObject(fixture.workspace, "levels");
+    assert.equal(levels.object.primaryKey, null);
+    await customer.unsafe(`ALTER TABLE ${S}.levels ADD PRIMARY KEY (code)`);
+
+    const { earlier, later } = await db.transaction(async (tx) => {
+      const holder = await holdObject(tx, levels.object.id);
+      const first = syncDataSourceRef(fixture.workspace, dataSourceId);
+      const firstSyncer = await waiterOn(holder);
+      const second = syncDataSourceRef(fixture.workspace, dataSourceId);
+      await waiterOn(firstSyncer);
+      return { earlier: first, later: second };
+    });
+    await Promise.all([earlier, later]);
+
+    const levelCode = attributeOf(await getObject(fixture.workspace, "accounts"), "level_code");
+    assert.equal(levelCode.type, "record_reference");
+    assert.equal(levelCode.config.reference?.targetObjectId, levels.object.id);
+  });
+
+  test("a key designated while a sync waits for its object stands, and neither deadlocks", async () => {
+    await customer.unsafe(
+      `CREATE TABLE ${S}.tiers (code text UNIQUE, name text NOT NULL); INSERT INTO ${S}.tiers VALUES ('t1', 'One'), ('t2', 'Two')`,
+    );
+    await syncDataSourceRef(fixture.workspace, dataSourceId);
+    const tiers = await getObject(fixture.workspace, "tiers");
+    // Its key makes `code` NOT NULL, so the sync changes that field as the designation flags it.
+    await customer.unsafe(`ALTER TABLE ${S}.tiers ADD PRIMARY KEY (code)`);
+
+    const { designating, syncing } = await db.transaction(async (tx) => {
+      const holder = await holdObject(tx, tiers.object.id);
+      const designation = setObjectKey(fixture.workspace, {
+        object: tiers.object.id,
+        primaryKey: ["name"],
+      });
+      const designator = await waiterOn(holder);
+      const sync = syncDataSourceRef(fixture.workspace, dataSourceId);
+      await waiterOn(designator);
+      return { designating: designation, syncing: sync };
+    });
+    await Promise.all([designating, syncing]);
+
+    const keyed = await getObject(fixture.workspace, "tiers");
+    assert.deepEqual(keyed.object.primaryKey, ["name"]);
+    assert.deepEqual(
+      keyed.attributes.filter((row) => row.isPrimaryKey).map((row) => row.columnName),
+      ["name"],
     );
   });
 
