@@ -3,7 +3,8 @@
  * through credentials and data sources, the schema, page layouts, records, plugins, the team, keys
  * and the workspace's name, then deletes what it made; the admin's key, an admin key that issues
  * keys, a key with the default scope (write) and a read key cover what only they can show. What
- * can't be undone waits for the owner, who approves it in the app (`./approvals`).
+ * can't be undone waits for the owner, who approves it in the app (`./approvals`); the admin
+ * approves one of the workspace's renames.
  * Expected tool lists come from the registry, so a change of access shows up here as a failure.
  */
 import assert from "node:assert/strict";

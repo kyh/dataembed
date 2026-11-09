@@ -214,7 +214,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
         /views_update and layouts_update change a view or a page's sections \([^)]*\) for the person you act for only/u,
       );
       assert.match(instructions, /dryRun: true first/u);
-      assert.match(instructions, /PENDING_APPROVAL/u);
+      assert.match(instructions, /it fails saying it hasn't run and waits for an owner or admin/u);
       assert.match(instructions, /from a manifest following plugins_manifest_schema/u);
       assert.match(
         instructions,

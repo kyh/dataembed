@@ -1,7 +1,8 @@
 /**
  * The approvals gate as the e2e meets it: an irreversible call by a key or a connected app doesn't
  * run but waits for an owner or admin (`agent/approval-requests.ts`). The run approves it in the
- * app as the workspace's owner, and the agent that asked reads what it answered (`approvals_get`).
+ * app as the workspace's owner or an admin, and the agent that asked reads what it answered
+ * (`approvals_get`).
  */
 import assert from "node:assert/strict";
 
@@ -15,7 +16,7 @@ import { callOk } from "./agents";
 import type { Person } from "./people";
 import { rpcOk } from "./people";
 
-/** Who approves the run's irreversible calls: an owner, in the workspace they were made in. */
+/** Who approves the run's irreversible calls: an owner or admin where they were made. */
 export interface Approver {
   person: Person;
   workspace: string;

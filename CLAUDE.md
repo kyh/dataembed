@@ -127,8 +127,10 @@ sections, and its panels, spec and frame alike, never call admin, open-world or 
 procedures (`frameCallProblem`), `activity.undo` included. A frame writes or moves the viewer
 only while they use it (`navigator.userActivation` with the iframe focused; focus alone a frame
 can fake).
-A big schema an agent needs (the spec catalog) rides in one tool's input: `plugins_update` takes
-the manifest as plain JSON the server parses, so the tool list carries it once.
+A big schema an agent needs (the spec catalog) is in no tool's input: `plugins_create` and
+`plugins_update` take the manifest as plain JSON (`parseWorkspacePluginManifest` parses it), and
+`plugins_manifest_schema` (`plugins.manifestSchema`) serves its JSON Schema on demand.
+`agent-surface.test.ts` holds the tool list to its token budgets and the catalog out of it.
 
 A form is `useAppForm` (`@repo/ui/lib/form`, plugins too): `form.AppField` with the kit's fields,
 validators from the contract (an input schema, or its rule such as `workspaceNameProblem`; in the
