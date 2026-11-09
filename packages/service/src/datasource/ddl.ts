@@ -97,7 +97,6 @@ export const runSchemaStatements = async (
     throw validationError("This data source doesn't allow schema changes.");
   }
   await operations.run(
-    {},
     async (scope) => {
       for (const query of statements) {
         await scope.execute(query);

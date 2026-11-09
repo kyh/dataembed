@@ -1,6 +1,5 @@
 // Every identifier the compiler emits goes through here: it must name a column of the binding, and
 // that column's cast must be allowlisted.
-import { createHash } from "node:crypto";
 
 import { validationError } from "./errors";
 import type { ColumnBinding, ObjectBinding } from "./source";
@@ -34,10 +33,6 @@ export interface Comparable {
 }
 
 export const tableOf = (object: ObjectBinding) => qualifiedName(object.schema, object.table);
-
-/** The first 8 bytes of its sha256, so different names practically never share one. */
-export const advisoryKeyOf = (name: string) =>
-  createHash("sha256").update(name).digest().readBigInt64BE(0);
 
 export const columnOf = (object: ObjectBinding, name: string): PgColumn => {
   const bound = object.columns.find((candidate) => candidate.column === name);

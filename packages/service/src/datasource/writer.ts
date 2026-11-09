@@ -270,7 +270,7 @@ export const createPostgresWriter = (operations: Operations): PostgresWriter => 
     if (!readWrite) {
       throw readOnlyError();
     }
-    return await run({}, work);
+    return await run(work);
   };
 
   const lockedWrite = async <T>(

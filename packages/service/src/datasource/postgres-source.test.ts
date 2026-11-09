@@ -1199,7 +1199,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       await assert.rejects(readOnly.writer.delete(deals, ["1"]), hasCode("read_only"));
       const sql = await getExternalPool(connection(), { allowPrivateHosts: true });
       await assert.rejects(
-        runTransaction(sql, { accessMode: "read_only", statementTimeoutMs: 5000 }, {}, (scope) =>
+        runTransaction(sql, { accessMode: "read_only", statementTimeoutMs: 5000 }, (scope) =>
           scope.execute({ params: [], text: `DELETE FROM ${S}.deals WHERE id = 1` }),
         ),
         hasCode("read_only"),

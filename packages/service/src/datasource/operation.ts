@@ -5,7 +5,7 @@ import type { MatchedId, ObjectBinding } from "./source";
 import { compileMatchIds, readRow, REQUESTED_ALIAS } from "./compile";
 import type { DataSourceSql } from "./pool-cache";
 import type { SqlQuery } from "./sql";
-import type { Opening, TransactionOptions, TransactionScope } from "./transaction";
+import type { TransactionOptions, TransactionScope } from "./transaction";
 import { runTransaction } from "./transaction";
 
 export interface SourceTarget {
@@ -22,7 +22,6 @@ export interface OperationOptions {
 export interface Operations {
   options: OperationOptions;
   run: <T>(
-    opening: Opening,
     work: (scope: TransactionScope) => Promise<T>,
     transactionOptions?: TransactionOptions,
   ) => Promise<T>;
@@ -31,9 +30,9 @@ export interface Operations {
 
 export const operationsOf = (target: SourceTarget, options: OperationOptions): Operations => ({
   options,
-  run: async (opening, work, transactionOptions = options) => {
+  run: async (work, transactionOptions = options) => {
     try {
-      return await runTransaction(await target.pool(), transactionOptions, opening, work);
+      return await runTransaction(await target.pool(), transactionOptions, work);
     } catch (error) {
       if (error instanceof DataSourceError && error.code === "connection") {
         // The pool is forgotten at once; the transactions in it drain to their own end.

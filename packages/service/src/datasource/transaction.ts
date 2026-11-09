@@ -28,15 +28,6 @@ export interface TransactionOptions {
   statementTimeoutMs: number;
 }
 
-/** Keys of different names practically never meet; two that did would only add a bounded wait. */
-export interface ObjectKey {
-  key: bigint;
-}
-
-export interface Opening {
-  objectKey?: ObjectKey | null;
-}
-
 export interface TransactionScope {
   execute: (query: SqlQuery) => Promise<number>;
   query: (query: SqlQuery) => Promise<TextRow[]>;
@@ -81,14 +72,7 @@ const assertTimeout = (statementTimeoutMs: number) => {
 
 const setting = (name: string, value: string | number) => `${localSetting(name, value)}::text`;
 
-const lockCall = ({ key }: ObjectKey) => {
-  if (key < -(2n ** 63n) || key >= 2n ** 63n) {
-    throw validationError("An object key must be a 64-bit integer.");
-  }
-  return `pg_advisory_xact_lock((${key})::bigint)::text`;
-};
-
-const openingStatement = (options: TransactionOptions, opening: Opening): SqlQuery => {
+const openingStatement = (options: TransactionOptions): SqlQuery => {
   const columns: [string, string][] = [
     ["s_statement", setting("statement_timeout", options.statementTimeoutMs)],
     ["s_lock", setting("lock_timeout", Math.min(options.statementTimeoutMs, MAX_LOCK_TIMEOUT_MS))],
@@ -101,9 +85,6 @@ const openingStatement = (options: TransactionOptions, opening: Opening): SqlQue
     ["s_dates", setting("DateStyle", "ISO, YMD")],
     ["s_floats", setting("extra_float_digits", 3)],
   ];
-  if (opening.objectKey) {
-    columns.push(["object_key", lockCall(opening.objectKey)]);
-  }
   return {
     params: [],
     text: `SELECT ${columns.map(([alias, expression]) => `${expression} AS "${alias}"`).join(",\n  ")}`,
@@ -130,11 +111,10 @@ const afterFailure = <T>(state: TransactionState<T>, readOnly: boolean, cause: u
 export const runTransaction = async <T>(
   sql: DataSourceSql,
   options: TransactionOptions,
-  opening: Opening,
   work: (scope: TransactionScope) => Promise<T>,
 ) => {
   assertTimeout(options.statementTimeoutMs);
-  const first = openingStatement(options, opening);
+  const first = openingStatement(options);
   const readOnly = options.accessMode === "read_only";
   const inflight = new Set<Cancellable>();
   const state: TransactionState<T> = { abandoned: false, committing: false };
