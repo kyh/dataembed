@@ -2,14 +2,10 @@
 
 import { useCallback, useEffect, useRef } from "react";
 
-/** Within this distance of the bottom, the view counts as "following" the conversation. */
 const PINNED_THRESHOLD_PX = 48;
 
-/**
- * Keeps a scroll container at the bottom while its content grows (streaming text, new tool
- * rows), unless the person scrolled up to read; scrolling back down resumes following.
- * Attach `scrollRef` to the scroller and `contentRef` to the element whose size changes.
- */
+// Follows the bottom while content grows unless the person scrolled up to read. Attach `scrollRef`
+// to the scroller and `contentRef` to the element whose size changes.
 export const useStickToBottom = () => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -39,7 +35,6 @@ export const useStickToBottom = () => {
     };
   }, []);
 
-  /** Jumps to the bottom and follows again (after the person sends a message). */
   const scrollToBottom = useCallback(() => {
     pinned.current = true;
     const scroller = scrollRef.current;

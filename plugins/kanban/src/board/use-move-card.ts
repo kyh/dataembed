@@ -12,29 +12,23 @@ import type { BoardColumn } from "./columns";
 import type { CardMoved, ColumnPages, WrittenValues } from "./move";
 import { groupValueOf, hasCard, moveCardInPages, undoCardMove, withStoredCard } from "./move";
 
-/** A column the board shows, with the key its records are cached under. */
 export interface LoadedColumn {
   column: BoardColumn;
   key: QueryKey;
 }
 
-/** What one move did, for when it settles. */
 interface MoveInFlight {
-  /** What to undo if it fails; null when it changed nothing in the cache. */
   undo: { from: QueryKey; moved: CardMoved; to: QueryKey } | null;
   /** The touched columns that had no data: any read of them may be from before the write. */
   unread: readonly QueryKey[];
 }
 
-/**
- * The moves in flight, and what they leave to read again once the last settles: a read while one
- * is in flight would drop it from the columns it wrote to.
- */
+// A read while a move is in flight would drop it from the columns it wrote, so reads wait for the
+// last move to settle.
 const createMoveBatch = () => {
   let inFlight = 0;
   let toRead: QueryKey[] = [];
   return {
-    /** A move settled, leaving `keys` to read: returns all that are left once it was the last. */
     settled: (keys: readonly QueryKey[]) => {
       inFlight -= 1;
       toRead.push(...keys);
@@ -51,10 +45,8 @@ const createMoveBatch = () => {
   };
 };
 
-/**
- * One batch per query client, spanning its boards: a read matches by key prefix, so a plain board's
- * read also reaches the sorted, filtered or wider boards of its object.
- */
+// One batch per query client, spanning its boards: a read matches by key prefix, so one board's
+// read also reaches the other boards of its object.
 const moveBatches = new WeakMap<QueryClient, ReturnType<typeof createMoveBatch>>();
 
 const moveBatchOf = (queryClient: QueryClient) => {
@@ -64,13 +56,11 @@ const moveBatchOf = (queryClient: QueryClient) => {
 };
 
 export interface BoardWriteTargets {
-  /** Every column the board shows: all of them are in `meta.updated`. */
   columns: readonly LoadedColumn[];
   groupBy: Pick<Attribute, "id">;
   object: Pick<CrmObject, "id">;
 }
 
-/** The column whose option a write set (`groupValueOf`). */
 export const columnWith = (
   columns: readonly LoadedColumn[],
   values: WrittenValues,
@@ -81,14 +71,8 @@ export const columnWith = (
 };
 
 /**
- * Moving a card to another column: its group-by field set to the column's option (none clears
- * it). Before the server answers, the card leaves its column and lands in the other at its
- * sorted place (`moveCardInPages`), and the answer replaces it with the record as stored. Moves
- * overlap, so a failure undoes its own card alone (`undoCardMove`). Every loaded column is in
- * `meta.updated`: a move changes only the two it wrote, so the record write's invalidation reads
- * none of them again, unless one of the overlapping writes failed: then the host reads every
- * column again once the last answers. The board itself reads only a column whose first load may
- * predate a move that saved, once the last move settles (`createMoveBatch`).
+ * Every loaded column is in `meta.updated`: a move changes only the two it wrote, so its
+ * invalidation reads none again unless an overlapping write failed.
  */
 export const useMoveCard = ({
   columns,
@@ -97,12 +81,8 @@ export const useMoveCard = ({
   object,
   onMoved,
 }: BoardWriteTargets & {
-  /** How the columns' cards sort; null: a card lands first. */
   compare: ((a: RecordRow, b: RecordRow) => number) | null;
-  /**
-   * Called once a move is in the cache (the board drops what it showed while dragging), `shown`
-   * when the target column shows the card.
-   */
+  /** Runs once the move is in the cache, so the board can drop its drag preview. */
   onMoved: (recordId: string, shown: boolean) => void;
 }) => {
   const { orpc, slug } = useHost();
@@ -112,10 +92,8 @@ export const useMoveCard = ({
   const holding = (recordId: string) =>
     columns.find((loaded) => hasCard(pagesOf(loaded.key), recordId));
 
-  /**
-   * Reads columns from the server again. A first load still running goes first: a refetch would
-   * join it, and it may be from before the write.
-   */
+  // A first load still running is cancelled first: a refetch would join it, and it may predate the
+  // write.
   const readAgain = async (keys: readonly QueryKey[]) => {
     await Promise.all(keys.map((queryKey) => queryClient.cancelQueries({ queryKey })));
     await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));

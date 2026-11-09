@@ -1,8 +1,3 @@
-/**
- * PostgreSQL: how people connect a database. The connection is the contract's
- * (`postgres-connection.ts`) and the service opens it; this plugin binds the UI people connect
- * and edit one with (`./app`).
- */
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 
 export const manifest = definePluginManifest({

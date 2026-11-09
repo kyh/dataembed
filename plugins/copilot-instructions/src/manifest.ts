@@ -3,7 +3,6 @@ import { z } from "zod";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import type { SettingsOf } from "@repo/plugin-sdk/manifest";
 
-/** Longest instruction text a workspace can save. */
 export const MAX_INSTRUCTIONS_LENGTH = 4000;
 
 export const manifest = definePluginManifest({
@@ -27,5 +26,4 @@ export const manifest = definePluginManifest({
   tier: "default",
 });
 
-/** The workspace's settings as the plugin's code reads them (`ctx.settings`). */
 export type CopilotInstructionsSettings = SettingsOf<typeof manifest>;

@@ -28,7 +28,6 @@ const cardIn = (id: string, stage: string, extra: RecordRow["values"] = {}): Rec
 
 const columnFor = (value: string): BoardColumn => ({ color: null, label: value, value });
 
-/** A move the hook wrote, and the answers the test can give it. */
 interface Save {
   fail: () => void;
   input: { recordId: string; values: WrittenValues };
@@ -41,10 +40,9 @@ const ticks = async (left = 8): Promise<void> => {
 };
 
 /**
- * The host's mutation cache, as far as a board relies on it (`createMutationCache`,
- * apps/web/src/orpc/query-client.ts): writes that all saved read no column again, every column
- * being in `meta.updated`; once the last of overlapping writes answered, a failure among them
- * reads every column again.
+ * The host's mutation cache as far as a board relies on it (`createMutationCache` in
+ * apps/web/src/orpc/query-client.ts): once the last of overlapping writes answered, a failure among
+ * them reads every column again.
  */
 const hostMutationCache = () => {
   const answered = new WeakSet<object>();
@@ -63,11 +61,8 @@ const hostMutationCache = () => {
   });
 };
 
-/**
- * A board on a query client with the host's mutation cache: columns observed as the board
- * observes them, reading a fake server, and the real `useMoveCard` (captured through a render)
- * writing to it.
- */
+// The real `useMoveCard`, captured through a render, on a query client with the host's mutation
+// cache and a fake server.
 const openBoard = async (
   stored: Record<string, string[]>,
   {
@@ -171,7 +166,6 @@ const openBoard = async (
     );
     return null;
   };
-  /** Renders the board, and moves cards as that render of it does. */
   const show = () => {
     renderToString(
       <QueryClientProvider client={queryClient}>
@@ -192,7 +186,6 @@ const openBoard = async (
   const pagesOf = (value: string) => queryClient.getQueryData<ColumnPages>(keyOf(value));
 
   return {
-    /** The columns' cards, as the board shows them. */
     board: () =>
       Object.fromEntries(
         columns.map(({ column }) => [

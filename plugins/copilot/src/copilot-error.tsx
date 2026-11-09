@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import { RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 
-/** What went wrong in the conversation, with a retry; `children` add actions before it. */
 export const CopilotError = ({
   children,
   message,

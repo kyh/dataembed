@@ -10,11 +10,9 @@ import { formatCount } from "@repo/contract/text";
 import { objectHref, settingsHref, workspacePath } from "@repo/contract/workspace/workspace-paths";
 import { Link, useHost } from "@repo/plugin-sdk/app";
 
-/** How big an object is, or, while its size isn't known, where its records live. */
 const objectSubtitle = (object: CrmObject): string =>
   object.approxRows === null ? "Connected database" : `~${formatCount(object.approxRows)} records`;
 
-/** In place of the objects when none is listed: where to get some, or see the hidden ones. */
 const NoObjects = ({ href, text }: { href: string; text: string }) => (
   <Link
     href={href}
@@ -25,10 +23,6 @@ const NoObjects = ({ href, text }: { href: string; text: string }) => (
   </Link>
 );
 
-/**
- * The workspace's objects at a glance, in the workspace's order, each opening its records; not
- * those an admin hid or whose table is gone. With no tables yet, it points to connecting one.
- */
 export const ObjectsPanel = () => {
   const { orpc, slug } = useHost();
   const { objects } = useSuspenseQuery(

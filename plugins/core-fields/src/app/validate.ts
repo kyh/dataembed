@@ -1,8 +1,4 @@
-/**
- * The first problem with a core field's draft config, said before the server would: the contract's
- * own checks of the parts it sets (a currency code, a rating's maximum, an option's name), a
- * select's options each named once, and a reference's target chosen when it is created.
- */
+// The server's checks, run before saving so the form says what is wrong first.
 import type { AttributeConfigInput } from "@repo/contract/crm/attribute-schema";
 import { attributeConfigPatchSchema } from "@repo/contract/crm/attribute-schema";
 import type { FieldTypeAppBinding } from "@repo/plugin-sdk/contributions/field-type-app";
@@ -15,7 +11,6 @@ const contractIssue = (config: AttributeConfigInput): string | null => {
   return parsed.success ? null : (parsed.error.issues[0]?.message ?? "Check the field's settings.");
 };
 
-/** A currency code, or a rating's maximum. */
 export const validatePartsConfig: ValidateConfig = (config) => contractIssue(config);
 
 /** A select's options: each named once (new options take their name as their value). */

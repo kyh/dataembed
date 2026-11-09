@@ -23,7 +23,6 @@ import { useAppForm } from "@repo/ui/lib/form";
 
 const fillable = (attribute: Attribute) => attribute.writable.update && !attribute.isHidden;
 
-/** The fields of the action's object AI can fill, and the one chosen (a column's own at first). */
 const useFillField = (object: CrmObject | null, target: ActionTarget) => {
   const { orpc, slug } = useHost();
   const objectRef = object?.id ?? target.object ?? "";
@@ -90,12 +89,8 @@ const OnlyEmptyField = ({ checked, disabled, onChange, plural }: OnlyEmptyFieldP
   );
 };
 
-/**
- * The fill form, for both fill actions: the field (chosen here for selected records, the column's
- * own otherwise), the prompt (the field's saved one to start with), and for a column whether to
- * fill only its empty values. A changed prompt is saved on the field before the fill starts, when
- * the viewer may change fields, so the next fill reuses it.
- */
+// A changed prompt is saved on the field before the fill starts, when the viewer may change fields,
+// so the next fill reuses it.
 export const FillForm = ({
   action,
   object,

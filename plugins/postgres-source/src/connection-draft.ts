@@ -16,7 +16,6 @@ import type {
   PostgresSslMode,
 } from "@repo/contract/data-source/postgres-connection";
 
-/** A Postgres connection as the form holds it: every field as typed. */
 export interface ConnectionDraft {
   accessMode: AccessMode;
   /** The CA certificate(s) as pasted; blank trusts the system's CAs. */
@@ -44,7 +43,6 @@ export const EMPTY_CONNECTION: ConnectionDraft = {
   username: "",
 };
 
-/** A stored source's Postgres settings, when the viewer is shown them. */
 export const postgresSettingsOf = (source: DataSource): PostgresConnection | null =>
   source.connection;
 
@@ -65,7 +63,6 @@ export const draftOfSource = (source: DataSource): ConnectionDraft => {
   };
 };
 
-/** What is wrong with each field, by the field it is shown under. */
 export type ConnectionErrors = Partial<Record<keyof ConnectionDraft, string>>;
 
 const draftFieldSchema = z.enum([
@@ -81,7 +78,6 @@ const draftFieldSchema = z.enum([
   "username",
 ]);
 
-/** Every field of a draft. */
 export const DRAFT_FIELDS = draftFieldSchema.options;
 
 /**
@@ -98,7 +94,6 @@ const FIELD_RULES: Partial<Record<keyof ConnectionDraft, string>> = {
   username: "Enter the user, at most 63 characters.",
 };
 
-/** The draft as the contract's inputs take it: the connection nested, a blank CA as none. */
 const inputOf = (draft: ConnectionDraft) => ({
   accessMode: draft.accessMode,
   connection: {
@@ -118,11 +113,9 @@ const inputOf = (draft: ConnectionDraft) => ({
     .filter((schema) => schema !== ""),
 });
 
-/** The draft field an issue is about: a connection's fields sit under `connection`. */
 const fieldOf = (path: readonly PropertyKey[]) =>
   draftFieldSchema.safeParse(path[0] === "connection" ? path[1] : path[0]).data;
 
-/** The contract's issues as field errors: the first problem of each field. */
 const errorsOf = (issues: readonly z.core.$ZodIssue[]): ConnectionErrors => {
   const errors: ConnectionErrors = {};
   for (const issue of issues) {
@@ -134,10 +127,6 @@ const errorsOf = (issues: readonly z.core.$ZodIssue[]): ConnectionErrors => {
   return errors;
 };
 
-/**
- * The connection details to test, checked by the contract's `testConnectionInput` (trimmed, as
- * the service stores them), or what is wrong with each field.
- */
 export const connectionOf = (
   draft: ConnectionDraft,
 ):
@@ -149,7 +138,6 @@ export const connectionOf = (
     : { connection: null, errors: errorsOf(parsed.error.issues) };
 };
 
-/** The connection details with the source's name and schemas, to save. */
 export const namedConnectionOf = (
   draft: ConnectionDraft,
 ):

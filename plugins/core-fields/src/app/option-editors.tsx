@@ -27,7 +27,6 @@ const Empty = () => <span className="text-muted-foreground/60">Empty</span>;
 
 const stringListSchema = z.array(z.string());
 
-/** A checkbox that saves as it is toggled. */
 export const CheckboxEditor = ({ attribute, onCommit, value }: FieldEditorProps) => (
   <div className="flex h-8 items-center px-2">
     <Checkbox
@@ -38,7 +37,6 @@ export const CheckboxEditor = ({ attribute, onCommit, value }: FieldEditorProps)
   </div>
 );
 
-/** One option from the field's list, picked from a menu; "Clear" empties it. */
 export const SelectEditor = ({ attribute, onCommit, value }: FieldEditorProps) => {
   const options = attribute.config.options ?? [];
   const current = valueText(value);
@@ -74,11 +72,8 @@ export const SelectEditor = ({ attribute, onCommit, value }: FieldEditorProps) =
   );
 };
 
-/**
- * Any options from the field's list, and any saved values since removed from it, so they can be
- * unticked. Toggles build on a local draft while the menu is open and save once when it closes, so
- * quick clicks never race each other's saves (each would otherwise start from the same stale list).
- */
+// Toggles build on a local draft while the menu is open and save once when it closes, so quick
+// clicks never race each other's saves. Saved values since removed from the list show, to untick.
 export const MultiSelectEditor = ({ attribute, onCommit, value }: FieldEditorProps) => {
   const options = attribute.config.options ?? [];
   const parsed = stringListSchema.safeParse(value);

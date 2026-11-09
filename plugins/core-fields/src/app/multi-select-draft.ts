@@ -1,4 +1,3 @@
-/** What a multi-select's menu lists beyond its options, and what closing it saves. */
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
 
 import { allowedOptions } from "../values";

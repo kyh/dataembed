@@ -2,7 +2,6 @@ import { attributeRef } from "@repo/contract/crm/attribute-ref";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { z } from "zod";
 
-/** A board's options: the select field whose options are its columns, and which columns show. */
 export const boardOptions = z.object({
   // Required (never defaulted): view-type options may require fields, which NewViewDialog and
   // agents supply.

@@ -107,15 +107,10 @@ const ChoiceGroup = <T extends string>({
   </FieldSet>
 );
 
-/**
- * The connection details of a Postgres data source. A field shows what is wrong with it
- * (`namedConnectionOf`) once it was edited, tested or saved.
- */
 const ConnectionFields = withForm({
   defaultValues: EMPTY_CONNECTION,
   props: {
     disabled: false,
-    /** What the radio groups' names and the CA's input id start with (a `useId`). */
     id: "",
     /** Editing a source whose credentials are stored: blank keeps them, on the same endpoint. */
     secretsSet: false,
@@ -233,10 +228,7 @@ const sameConnection = (draft: ConnectionDraft, source: DataSource) =>
   JSON.stringify({ ...draft, name: "", password: "" }) ===
   JSON.stringify({ ...draftOfSource(source), name: "", password: "" });
 
-/**
- * Whether `connection` reaches the database `source` does, as the same user over the same TLS
- * (the stored password is never sent anywhere else).
- */
+// The stored password is never sent to another endpoint.
 const sameEndpoint = (connection: ConnectionInput, source: DataSource) => {
   const stored = postgresSettingsOf(source);
   return (
@@ -250,11 +242,6 @@ const sameEndpoint = (connection: ConnectionInput, source: DataSource) => {
   );
 };
 
-/**
- * Connects a PostgreSQL database, or edits a stored connection, with a test before saving: the
- * body of the app's connect dialog (its description, fields and footer). Every mutation shows its
- * failure under the form rather than as a toast.
- */
 export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
   const { orpc, slug } = useHost();
   const id = useId();

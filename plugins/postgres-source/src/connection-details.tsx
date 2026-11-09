@@ -17,10 +17,8 @@ const Detail = ({ children, label }: { children: ReactNode; label: string }) => 
   </div>
 );
 
-/**
- * Where a connected database lives and how dataembed signs in to it, for those the server shows
- * it to (who may manage credentials). The password and the CA's certificate are never shown.
- */
+// The server shows a connection only to those who may manage credentials. The password and the
+// CA's certificate are never shown.
 export const ConnectionDetails = ({ source }: ConnectionDetailsProps) => {
   const settings = postgresSettingsOf(source);
   return settings ? (

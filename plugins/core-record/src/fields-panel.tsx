@@ -13,11 +13,6 @@ import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
 import { fieldsToShow } from "./fields";
 import type { FieldsOptions } from "./manifest";
 
-/**
- * The record's fields, one per row: its label, and its value as an editor where it may be
- * written (saved as the page saves, `context.save`), read-only otherwise. Its options choose the
- * fields and their order; by default every visible field shows.
- */
 export const FieldsPanel = ({
   context,
   options,

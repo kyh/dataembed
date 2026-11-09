@@ -13,7 +13,6 @@ import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { Link, RecordLink, useHost } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
 
-/** Columns shown per related record besides its title, where the section is wide enough. */
 const DETAIL_COLUMNS = 3;
 
 const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
@@ -92,10 +91,6 @@ const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
   );
 };
 
-/**
- * Records on other objects that link to this one, one table per linking field. Compact where the
- * section is narrow (the aside: titles only); with a few of their fields where it is wide (a tab).
- */
 export const RelatedPanel = ({ context }: PanelProps<"record.aside" | "record.tabs">) => {
   const { object, recordId } = context;
   const { orpc, slug } = useHost();

@@ -24,7 +24,6 @@ type Block =
   | { item: Extract<ThreadItem, { kind: "message" }>; kind: "message" }
   | { calls: ToolCall[]; id: string; kind: "trace" };
 
-/** Runs of tool calls become one trace; messages stand on their own. */
 const toBlocks = (items: readonly ThreadItem[]): Block[] => {
   const blocks: Block[] = [];
   for (const item of items) {
@@ -42,7 +41,6 @@ const toBlocks = (items: readonly ThreadItem[]): Block[] => {
   return blocks;
 };
 
-/** A call in the trace; one that waits for the person is its card instead, or above it. */
 const CallBlock = ({ call, thread }: { call: ToolCall; thread: string }) => {
   if (call.state === "awaitingConfirmation") {
     return <ToolConfirmation call={call} thread={thread} />;
@@ -57,7 +55,6 @@ const CallBlock = ({ call, thread }: { call: ToolCall; thread: string }) => {
   );
 };
 
-/** A notice under the conversation: why it stopped, and what the person can do about it. */
 const Notice = ({ children, onNew }: { children: ReactNode; onNew?: () => void }) => (
   <div className="flex flex-col gap-2 rounded-lg border bg-card p-3 text-sm">
     <p className="flex items-start gap-2">
@@ -73,7 +70,6 @@ const Notice = ({ children, onNew }: { children: ReactNode; onNew?: () => void }
   </div>
 );
 
-/** Why the conversation can't go on, or the last failure; null while it can. */
 const StopNotice = ({ onNew, state }: { onNew: () => void; state: ThreadState }) => {
   if (state.status === "ended") {
     return <Notice onNew={onNew}>This conversation has ended.</Notice>;
@@ -102,10 +98,6 @@ interface ThreadConversationProps {
   thread: AgentThread;
 }
 
-/**
- * One thread, as its events stream from the relay: messages, the steps the copilot took, what
- * waits for the person, and the composer that steers or stops it.
- */
 export const ThreadConversation = ({ onNew, thread }: ThreadConversationProps) => {
   const { orpc, slug } = useHost();
   const pageContext = usePageContext();

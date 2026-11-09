@@ -1,9 +1,3 @@
-/**
- * AI fill: actions that start a fill job (`ctx.agent.startJob`), our agent writing a field for
- * each record from a prompt, with the sources and reasoning behind each value kept in the
- * record's activity. The prompt is the one given, else the one saved on the field
- * (`attribute.config.ai`); the fill form saves what it sends.
- */
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ActionOutcome, PluginContext, ResolvedTarget } from "@repo/plugin-sdk/server";
@@ -22,7 +16,6 @@ const objectOf = (target: ResolvedTarget): CrmObject => {
   return target.object;
 };
 
-/** The prompt given, else the field's saved one; an error when there is neither. */
 const promptFor = (attribute: Attribute, given: string | undefined) => {
   const prompt = given ?? attribute.config.ai?.prompt;
   if (prompt === undefined) {
@@ -37,7 +30,6 @@ const assertWritable = (attribute: Attribute) => {
   }
 };
 
-/** Starts the fill job of `attribute` over `scope`, answered as the action's outcome. */
 const startFill = async (
   ctx: PluginContext,
   {

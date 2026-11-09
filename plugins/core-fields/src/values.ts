@@ -1,9 +1,5 @@
-/**
- * What a written value of each core type must be, given its field's config: the schema the record
- * service parses one non-null value with (`parseFieldValue`); its output is what gets stored.
- * Numbers, ratings and checkboxes also take their text forms, so values typed into a grid or a
- * CSV import read as people mean them. Refusals say what to enter instead.
- */
+// Numbers, ratings and checkboxes also take their text forms, so values typed into a grid or a CSV
+// import read as people mean them.
 import { z } from "zod";
 
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
@@ -22,10 +18,7 @@ const URL_OR_DOMAIN = /^(?:https?:\/\/)?[^\s/?#@]+\.[^\s/?#@]+(?:[/?#]\S*)?$/iu;
 const NUMBER_EXPECTED = "enter a number like 12000 or 0.5";
 const AMOUNT_EXPECTED = "enter an amount like 12000 or 99.95, without a currency sign";
 
-/**
- * A number, or numeric text (kept as text unless it round-trips exactly, so no digit is lost).
- * `expected` says what to enter instead, with an example.
- */
+/** Numeric text stays text unless it round-trips exactly, so nothing is lost. */
 const numberValue = (expected: string) =>
   z.union(
     [
@@ -65,11 +58,9 @@ const booleanValue = z.union([
 const optionValues = (config: AttributeConfig) =>
   new Set((config.options ?? []).map((option) => option.value));
 
-/** Whether `value` is an allowed option. With no options defined, any value is (free-form). */
 const isOption = (values: ReadonlySet<string>, value: string) =>
   values.size === 0 || values.has(value);
 
-/** `items` less those the field doesn't allow: what a select list can be saved with. */
 export const allowedOptions = (config: AttributeConfig, items: readonly string[]) => {
   const values = optionValues(config);
   return items.filter((item) => isOption(values, item));
@@ -98,7 +89,6 @@ export const multiSelectValue = (config: AttributeConfig) => {
     .transform((items) => [...new Set(items)]);
 };
 
-/** A checkbox: true or false, or their text. */
 export const checkboxValue = () => booleanValue;
 export const numberFieldValue = () => numberValue(NUMBER_EXPECTED);
 export const currencyValue = () => numberValue(AMOUNT_EXPECTED);
@@ -115,5 +105,4 @@ export const urlValue = () =>
 export const textValue = () => z.string().max(TEXT_MAX);
 export const longTextValue = () => z.string().max(LONG_TEXT_MAX);
 export const jsonValue = () => jsonValueSchema;
-/** A referenced record's id: its key's text, or a number key. */
 export const referenceValue = () => z.union([z.string().trim().min(1).max(1000), z.number()]);

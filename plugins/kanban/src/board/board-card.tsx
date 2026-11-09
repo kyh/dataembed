@@ -29,12 +29,10 @@ const isEmpty = (value: RecordRow["values"][string] | undefined) =>
 
 interface BoardCardProps {
   card: RecordRow;
-  /** The other columns it can be moved to ("Move to"). */
   columns: readonly BoardColumn[];
   context: FieldValueContext;
   current: BoardColumn;
   fields: readonly Attribute[];
-  /** False when its group-by field can't be changed here: it stays put. */
   movable: boolean;
   moveFocus: MoveFocus;
   object: CrmObject;
@@ -42,11 +40,8 @@ interface BoardCardProps {
   title: string;
 }
 
-/**
- * One card: its title (a link to the record), the fields the view shows, and a menu that moves it
- * to another column or opens it. The whole card drags (a button underneath its content, which
- * takes the keyboard: Space picks it up, the arrows move it, Space drops it).
- */
+// The whole card drags by a button underneath its content, which takes the keyboard: Space picks
+// it up, the arrows move it, Space drops it.
 export const BoardCard = ({
   card,
   columns,
@@ -133,7 +128,6 @@ export const BoardCard = ({
   );
 };
 
-/** What follows the pointer while a card is dragged: its title. */
 export const CardPreview = ({ title }: { title: string }) => (
   <div className="w-64 rounded-lg border bg-card p-2.5 text-sm font-medium shadow-lg">{title}</div>
 );

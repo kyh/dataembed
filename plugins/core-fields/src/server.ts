@@ -1,7 +1,3 @@
-/**
- * The core types' server half, bound for every declared id: how each normalizes its config and
- * validates a written value, and which keep a written "" as a value (text) rather than a clear.
- */
 import type { CoreAttributeType } from "@repo/contract/crm/attribute-schema";
 import { CORE_ATTRIBUTE_TYPES } from "@repo/contract/crm/attribute-schema";
 import type { FieldTypeServerBinding } from "@repo/plugin-sdk/contributions/field-types";

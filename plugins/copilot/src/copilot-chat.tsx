@@ -79,7 +79,6 @@ const HeaderButton = ({
   </Tooltip>
 );
 
-/** A conversation with no thread yet: the first message starts one. */
 const NewConversation = ({
   onStarted,
   unavailable,
@@ -137,11 +136,6 @@ const NewConversation = ({
   );
 };
 
-/**
- * The copilot's dock, the side panel's section: a header (conversations, new conversation, close),
- * then the conversation list, the open conversation or a new one. Closing it closes the side panel
- * (its slot's context).
- */
 export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
   const { orpc, slug } = useHost();
   const [view, setView] = useState<"chat" | "history">("chat");

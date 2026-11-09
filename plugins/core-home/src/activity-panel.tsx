@@ -13,11 +13,9 @@ import { RecordLink, TimeAgo, useHost } from "@repo/plugin-sdk/app";
 
 type LayerEntry = Extract<ActivityEntry, { kind: "layer_updated" }>;
 
-/** The view an entry is about, by its name now; once it is gone, just "a view". */
 const viewOf = (entry: ActivityEntry) =>
   entry.viewName === null ? "a view" : `the ${entry.viewName} view`;
 
-/** What a layer change was to, as the feed names it. */
 const targetName = (entry: LayerEntry) => {
   const { target } = entry;
   switch (target.kind) {
@@ -43,7 +41,6 @@ const targetName = (entry: LayerEntry) => {
   }
 };
 
-/** What an entry did, after its actor's name: a verb, and what it did it to. */
 interface EntryPhrase {
   subject: string;
   verb: string;
@@ -100,7 +97,6 @@ const describe = (entry: ActivityEntry): EntryPhrase => {
   }
 };
 
-/** Undo while the viewer may undo the entry. */
 const UndoEntry = ({ id }: { id: string }) => {
   const { orpc, slug } = useHost();
   const undo = useMutation(orpc.activity.undo.mutationOptions());
@@ -118,11 +114,6 @@ const UndoEntry = ({ id }: { id: string }) => {
   );
 };
 
-/**
- * The workspace's latest activity (`activity.list`, its own read: writes refresh it, not the
- * workspace summary), each record entry opening its record while it still has one, each entry the
- * viewer may undo with its Undo. The home page prefetches it.
- */
 export const ActivityPanel = () => {
   const { orpc, slug } = useHost();
   const { entries } = useSuspenseQuery(

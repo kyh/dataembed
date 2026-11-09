@@ -31,7 +31,6 @@ export interface DraftOption {
   value: string;
 }
 
-/** The stored options as drafts: each keeps its value. */
 export const draftOptionsOf = (options: readonly SelectOption[] | undefined): DraftOption[] =>
   (options ?? []).map((option) => ({ ...option, key: option.value, locked: true }));
 
@@ -51,7 +50,6 @@ interface SelectOptionsEditorProps {
   value: DraftOption[];
 }
 
-/** Edits a select field's options: name, color, add and remove. */
 export const SelectOptionsEditor = ({ disabled, onChange, value }: SelectOptionsEditorProps) => {
   const counter = useRef(0);
 

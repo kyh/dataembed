@@ -12,14 +12,12 @@ import { TimeAgo, useHost } from "@repo/plugin-sdk/app";
 interface ThreadListProps {
   activeId: string | null;
   isPending: boolean;
-  /** Why the list failed to load, if it did. */
   loadError: Error | null;
   onDeleted: (threadId: string) => void;
   onOpen: (thread: AgentThread) => void;
   threads: readonly AgentThread[];
 }
 
-/** The person's copilot conversations, the most recent first: open or delete one. */
 export const ThreadList = ({
   activeId,
   isPending,
