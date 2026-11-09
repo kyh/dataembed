@@ -2,21 +2,26 @@
 
 ## Agent-driven development
 
-Read [AGENTS.md](./AGENTS.md) first — it is the runnable guide: quickstart, env matrix, how to
-sign in without a browser, and how to verify a change against the real UI. Read
+Read [AGENTS.md](./AGENTS.md) first — it is the runnable guide: quickstart, the seeded login, how
+to sign in without a browser, and how to verify a change against the real UI. Read
 [ARCHITECTURE.md](./ARCHITECTURE.md) before changing data sources, the record service, plugins or
-agents. This file only adds the Claude-specific conventions below.
+agents. `.env.example` lists every env key. This file adds the conventions and the decisions
+behind them.
 
 Gate every change with `pnpm verify` (typecheck · lint · format · test). CI runs the same steps
 plus a frozen-lockfile install, a schema push that a second push must leave unchanged
 (`pnpm -F db push:check`) and `pnpm build`; a `runtime` job runs the runtime suite against
-`next start`, and a `runtime-dev` job runs the MCP e2e and the data-sources check against
-`next dev` (`.github/workflows/ci.yml`, on every PR and every push to main).
+`next start`, and a `runtime-dev` job runs the MCP e2e against `next dev`, then the data-sources,
+AI and waitlist checks on it invite-only (`.github/workflows/ci.yml`, on every PR and every push
+to main).
 
 **`pnpm lint` is a clean gate.** `oxlint.config.ts` extends the ultracite presets (core, react,
 anti-slop, and next for `apps/web` and `packages/service`); every rule is an error, and so is a
 disable directive that suppresses nothing. Fix the code, don't add config overrides; a
 `// oxlint-disable-next-line rule -- why` needs a stated reason.
+
+**Commits** are `Area: what changed` (`Activity: undo refuses a deleted plugin's changes`): one
+concise line, no ", as …" essays; a body only when the why isn't obvious.
 
 ## Project Overview
 
@@ -28,71 +33,77 @@ copilot on Claude Managed Agents; it and external agents reach the app only over
 
 - `apps/web/` - Next.js app (fumadocs for docs)
 - `packages/contract` - oRPC contract: zod inputs, DTO outputs, OpenAPI meta, the shared CRM
-  schemas in `src/crm/` (values, attributes, filters, views), page layouts in `src/layout/` and the
-  slot catalog in `src/plugin/slots.ts` (client-safe)
+  schemas in `src/crm/` (values, attributes, filters, views), page layouts in `src/layout/`, layers
+  in `src/layer/` and the slot catalog and UI spec in `src/plugin/` (client-safe)
 - `packages/service` - implements the contract: routers (`src/routers`), auth, OAuth for MCP
-  clients (`src/oauth`), parsed `env.ts`, data sources (`src/datasource`: the Postgres reader
-  and writer), the sample database (`src/sample`), the record service and metadata (`src/crm`),
-  the plugin runtime (`src/plugins`), the Managed Agents seam (`src/agent`), API keys, agent
-  tools and the MCP server
+  clients (`src/oauth`), parsed `env.ts`, data sources (`src/datasource`: the Postgres reader,
+  writer, DDL and SQL console), the sample database (`src/sample`), the record service and
+  metadata (`src/crm`), the plugin runtime (`src/plugins`), the Managed Agents seam (`src/agent`),
+  the waitlist, API keys, agent tools and the MCP server
 - `packages/plugin-sdk` - the plugin API: `./manifest`, `./server`, `./app`, `./errors`,
   `./contributions/*`, plus shared helpers (`./util`, `./testing`)
 - `packages/bundled-plugins` - the composition root: `BUNDLED_MANIFESTS` and the server and app
-  maps
+  maps (adding a plugin: `apps/web/content/docs/plugins.mdx`)
 - `plugins/*` - the first-party plugins: core-fields, core-record, core-home, core-nav,
   postgres-source, crm-starter, kanban, copilot, ai-enrich, web-search, copilot-instructions. One
   more is only a manifest in `packages/bundled-plugins/src/core`: core-views (its table and chart
-  bindings are in-app, `apps/web/src/plugins/core-views.tsx`). That makes 12. Of our
-  packages, plugins import only plugin-sdk, contract, ui, datagrid (lint-enforced)
-- `packages/db` - Drizzle schema + client
-- `packages/ui` - shadcn `base-vega` registry (Base UI primitives, sonner) + `components/ai`
+  bindings are in-app, `apps/web/src/plugins/core-views.tsx`). That makes 12. Of our packages,
+  plugins import only plugin-sdk, contract, ui, datagrid (lint-enforced)
+- `packages/db` - Drizzle schema + client, local Supabase config (`supabase/config.toml`)
+- `packages/ui` - shadcn `base-vega` registry (Base UI primitives, sonner) + `components/ai`, the
+  form kit (`src/lib/form`, `components/form/*`) and recharts (`series-chart.tsx`)
   - `src/components/*` — primitives, `src/styles/globals.css` — tokens (`shadcn add` puts any
     hooks or utils a component brings in `src/hooks`, `src/lib`)
   - Add components: `cd packages/ui && pnpm dlx shadcn@latest add <name>`
 - `packages/datagrid` - vendored tablecn data grid (TanStack Table v9)
+- `agents/dataembed` - the Managed Agents agent and its environment (`ant apply`)
 
 ### Contract-first API
 
 `@repo/contract` is the single source of truth: each feature has a `<feature>-schema.ts` (zod
 inputs, zod DTOs with their `z.infer` types) and a `<feature>-contract.ts` (procedures declaring
 who may call them in their `access` meta), registered in `src/index.ts`. A workspace procedure
-starts from `workspaceBase` (`src/base.ts`), whose input is the workspace's slug (`workspace`), then
-adds its own slug-free `.input()`; oRPC merges the two. The few that act outside any workspace (a
-person's workspaces, an invitation) start from `sessionBase`; those anyone may call, signed in or
-not (joining the waitlist), from `publicBase` with `callers: "anyone"`, served with `allowAnyone`
-and limited per client address. A procedure agents may call (`callers: "agents"`) is an MCP and
-copilot tool by that alone, built from the contract (`src/agent-catalog.ts`); one only people may
-call is an excluded operation, with its `reason`; a public one is neither.
-Outputs are zod schemas (`.output(z.object({ view: viewSchema }))`), every one of them, record
-values included (`src/index.test.ts`); never `type<T>()`, which checks nothing. oRPC validates what
-a handler returns and strips undeclared keys, so an output is a runtime allow-list and a slip (null
-for an optional, a value outside an enum) is a 500 "Output validation failed". Handlers still
-return explicit projections (`packages/service/src/crm/dto.ts`) so secrets never leak. An output
-never reuses an input's limits for a shape stored unchecked (an attribute's synced enum options). A
-new procedure starts from `workspaceBase` (or `sessionBase` / `publicBase`), declares its callers
-(agents with a scope, people only with a `reason`, or anyone), `irreversible` when it can't be
-undone, a write its `invalidates`, and a zod output.
+starts from `workspaceBase` (`src/base.ts`), whose input is the workspace's slug (`workspace`),
+then adds its own slug-free `.input()`; oRPC merges the two. The few that act outside any
+workspace (a person's workspaces, an invitation) start from `sessionBase`; those anyone may call,
+signed in or not (joining the waitlist), from `publicBase` with `callers: "anyone"`, served with
+`allowAnyone` and limited per client address. A procedure agents may call (`callers: "agents"`)
+is an MCP and copilot tool by that alone, built from the contract (`src/agent-catalog.ts`); one
+only people may call is an excluded operation, with its `reason`; a public one is neither.
+
+Every output is a zod schema (`.output(z.object({ view: viewSchema }))`), record values included
+(`src/index.test.ts`); never oRPC's unchecked `type()`. oRPC validates what a handler returns and
+strips undeclared keys, so an output is a runtime allow-list and a slip (null for an optional, a
+value outside an enum) is a 500 "Output validation failed". Handlers still return explicit
+projections (`packages/service/src/crm/dto.ts`) so secrets never leak. An output never reuses an
+input's limits for a shape stored unchecked (an attribute's synced enum options). A new procedure
+starts from `workspaceBase` (or `sessionBase` / `publicBase`), declares its callers (agents with a
+scope, people only with a `reason`, or anyone), `irreversible` when it can't be undone, a write
+its `invalidates`, and a zod output.
+
 `@repo/service` implements the contract with `os = implement(contract)`; workspace procedures go
 through `os.<ns>.use(requireWorkspace)`, which resolves the workspace the input names for a
 session (once the person is checked to be a member), API key, connected app (OAuth) or agent
 session token (`dea_`, only its own workspace, checked against its live `agent_session` row) into
 `context.workspace` and enforces the declared access before input validation. Agent tools hide
-`workspace` and fill in the credential's. An `irreversible` call by anything but a session is held
-there (`agent/approval-requests.ts`): a sealed `pending_approval` row and a `PENDING_APPROVAL`
-error; `approvals.approve` (any admin) replays it as the asker through `feature-routers.ts`, and only
-the asker (the key, the grant, or the very agent session) reads what it answered. Every page of a workspace
-sits below its slug (`apps/web/src/app/(app)/[workspace]`): links are built with the slug
-(`@repo/contract/workspace/workspace-paths`), and every call passes it (`workspace` from the
-page's params, `useWorkspaceSlug()` in a component, `host.slug` in a plugin), a page's prefetch
-with the same input its components read. Pages gate themselves with `requireMember`. Mount routers
-in `feature-routers.ts` (`root-router.ts` adds only approvals, which replays the others); `os.router`
-fails to compile if a procedure is missing or mistyped. Feature
-routers stay plain objects. An agent tool that shapes its result for a model has a presenter in its
-namespace's own file (`packages/service/src/agent-tools/presenters/<namespace>.ts`); one without
-passes its result through. Clients type against `ContractClient` and the schema files' DTOs; only
-server code (route handlers, RSC, the MCP route) imports `@repo/service`. No procedure is named
-`apply`, `bind`, `call`, `then`, `toJSON`, `toString` or `valueOf` (the oRPC client's proxy owns
-them). Customer SQL runs only through `sql.query` (`sql-console.ts`, counted per person:
+`workspace` and fill in the credential's. An `irreversible` call by anything but a session is
+held there (`agent/approval-requests.ts`): a sealed `pending_approval` row and a
+`PENDING_APPROVAL` error; `approvals.approve` (any admin) replays it as the asker through
+`feature-routers.ts`, and only the asker (the key, the grant, or the very agent session) reads
+what it answered.
+
+Every page of a workspace sits below its slug (`apps/web/src/app/(app)/[workspace]`): links are
+built with the slug (`@repo/contract/workspace/workspace-paths`), and every call passes it
+(`workspace` from the page's params, `useWorkspaceSlug()` in a component, `host.slug` in a
+plugin), a page's prefetch with the same input its components read. Mount routers in
+`feature-routers.ts` (`root-router.ts` adds only approvals, which replays the others);
+`os.router` fails to compile if a procedure is missing or mistyped. Feature routers stay plain
+objects. An agent tool that shapes its result for a model has a presenter in its namespace's own
+file (`packages/service/src/agent-tools/presenters/<namespace>.ts`); one without passes its
+result through. Clients type against `ContractClient` and the schema files' DTOs; only server code
+(route handlers, RSC, the MCP route) imports `@repo/service`. No procedure is named `apply`,
+`bind`, `call`, `then`, `toJSON`, `toString` or `valueOf` (the oRPC client's proxy owns them).
+Customer SQL runs only through `sql.query` (`sql-console.ts`, counted per person:
 `RATE_LIMITS.sqlQuery`), DDL only through `schema.change`.
 
 ### Mutation path
@@ -100,34 +111,35 @@ them). Customer SQL runs only through `sql.query` (`sql-console.ts`, counted per
 Mutations go through oRPC or the better-auth client — never Next Server Actions. What a write
 changes is declared in the contract, on its procedure's access meta: `invalidates` names the reads
 it may change, as a namespace that has reads (`"records"`) or a read procedure (`"objects.get"`;
-`access.test.ts` holds it to one), and `leavesWorkspace` marks a write that takes the person out of the workspace. A
-write without `invalidates` doesn't compile. The query client's MutationCache (`query-client.ts`)
-applies them once, for every mutation, by the mutation key oRPC sets, when it settles, failed or
-not (a refusal means the caller's reads are out of date), and returns the refetches' promise: the
-mutation's own `onSuccess` runs first, and the mutation stays pending until its reads land (a
-confirm dialog awaiting it stays up meanwhile; a delete that leaves the page closes it in its
-`onSuccess`). The host's `applyAgentCalls` (`orpc/agent-calls.ts`, by procedure path) applies the
-same declarations to an agent's writes: the copilot calls it when a dataembed tool call finishes
-(`plugins/copilot/src/copilot-writes.ts`). A failure is an error toast unless the mutation shows it itself
-(`meta: { errorToast: false }`). A dry run says it writes nothing (`meta: { writesNothing: true }`)
-and reads nothing again. So a mutation's own options declare only what is its own
-(navigation, its toast, an optimistic row with `meta.updated`, dropping a deleted entity's reads
-its page still shows) and never call `invalidateQueries`; only a refresh that no write causes is
-made where it happens. Keys are always the partial-match `.key()` (a family, or one entity's
-reads: `.key({ input: { dataSource } })`), never `queryKey({ input })` and never everything. Every
-write is a mutation (`orpc.<ns>.<proc>.mutationOptions()`): a raw `.call()` would bypass the cache.
+`access.test.ts` holds it to one), and `leavesWorkspace` marks a write that takes the person out
+of the workspace. A write without `invalidates` doesn't compile. The query client's MutationCache
+(`query-client.ts`) applies them once, for every mutation, by the mutation key oRPC sets, when it
+settles, failed or not (a refusal means the caller's reads are out of date), and returns the
+refetches' promise: the mutation's own `onSuccess` runs first, and the mutation stays pending
+until its reads land (a confirm dialog awaiting it stays up meanwhile; a delete that leaves the
+page closes it in its `onSuccess`). The host's `applyAgentCalls` (`orpc/agent-calls.ts`, by
+procedure path) applies the same declarations to an agent's writes: the copilot calls it when a
+dataembed tool call finishes (`plugins/copilot/src/copilot-writes.ts`). A failure is an error
+toast unless the mutation shows it itself (`meta: { errorToast: false }`). A dry run says it
+writes nothing (`meta: { writesNothing: true }`) and reads nothing again. So a mutation's own
+options declare only what is its own (navigation, its toast, an optimistic row with
+`meta.updated`, dropping a deleted entity's reads its page still shows) and never call
+`invalidateQueries`; only a refresh that no write causes is made where it happens. Keys are
+always the partial-match `.key()` (a family, or one entity's reads:
+`.key({ input: { dataSource } })`), never `queryKey({ input })` and never everything. Every write
+is a mutation (`orpc.<ns>.<proc>.mutationOptions()`): a raw `.call()` would bypass the cache.
+
 A workspace plugin's spec or frame names procedures as data: the app calls them only through
 `procedureUtilsAt` (`@/orpc/client`, the same keys as `orpc`), always with the host's workspace,
 and only those the access meta admits (`bindingProblem`, `actionProblem`, `frameCallAllowed`).
 The spec catalog (`uiNodeSchema` in `@repo/contract/plugin/ui-spec`) only grows: never rename,
-remove or tighten a node or prop, since stored specs carry no version and must keep parsing.
-A workspace plugin (`ws-` id) is a layer of target `plugin` whose one path is its manifest
+remove or tighten a node or prop, since stored specs carry no version and must keep parsing. A
+workspace plugin (`ws-` id) is a layer of target `plugin` whose one path is its manifest
 (`plugins/workspace-plugins.ts`), Just me until an admin saves it for everyone; it only adds
 sections, and its panels, spec and frame alike, never call admin, open-world or plugin-changing
-procedures (`frameCallProblem`), `activity.undo` included. A frame writes or moves the viewer
-only while they use it (`navigator.userActivation` with the iframe focused; focus alone a frame
-can fake).
-A big schema an agent needs (the spec catalog) is in no tool's input: `plugins_create` and
+procedures (`frameCallProblem`), `activity.undo` included. A frame writes or moves the viewer only
+while they use it (`navigator.userActivation` with the iframe focused; focus alone a frame can
+fake). A big schema an agent needs (the spec catalog) is in no tool's input: `plugins_create` and
 `plugins_update` take the manifest as plain JSON (`parseWorkspacePluginManifest` parses it), and
 `plugins_manifest_schema` (`plugins.manifestSchema`) serves its JSON Schema on demand.
 `agent-surface.test.ts` holds the tool list to its token budgets and the catalog out of it.
@@ -157,17 +169,17 @@ CONFLICT). It covers record, layer and view updates and a view's delete; record 
 deletes are final, and so are an import's inserts: `records.import` writes a batch (≤500 rows,
 matched by the key or one attribute; a row matching several records fails) all or none, logs each
 record it updated as a `record_updated` (the `activityIds` it returns, undoable) and one
-`records_imported` entry of counts. A workspace plugin's delete logs nothing and is final: undo
-refuses a change to it made before (`pluginDeletedSince`, checked again inside the undo's
-transaction). A page offers undo with `useUndo()`'s toast (`components/activity/use-undo.ts`),
-never a hand-rolled inverse write. A plain click on a link to a record (`RecordPeekLink`:
-`RecordLink`, the grid's open column) peeks at it in a sheet over the page (`record-peek.tsx`, a
-stack of ≤10); ⌘, Ctrl, Shift or middle click opens its page.
+`records_imported` entry of counts. A workspace plugin's delete is final: undo refuses a change to
+it made before (`pluginDeletedSince`, checked again inside the undo's transaction). A page offers
+undo with `useUndo()`'s toast (`components/activity/use-undo.ts`), never a hand-rolled inverse
+write. A plain click on a link to a record (`RecordPeekLink`: `RecordLink`, the grid's open
+column) peeks at it in a sheet over the page (`record-peek.tsx`, a stack of ≤10); ⌘, Ctrl, Shift
+or middle click opens its page.
 
 Counts and totals are the source's: `records.aggregate` groups and measures in one read-only
-statement (`datasource/compile-aggregate.ts`), and every chart or stat reads it (the chart view, the
-host's `AggregateChart`/`AggregateStat`, spec `chart`/`aggregateStat` nodes), never paging records
-to count. recharts lives only in `packages/ui` (`series-chart.tsx`); the app loads it with
+statement (`datasource/compile-aggregate.ts`), and every chart or stat reads it (the chart view,
+the host's `AggregateChart`/`AggregateStat`, spec `chart`/`aggregateStat` nodes), never paging
+records to count. recharts lives only in `packages/ui` (`series-chart.tsx`); the app loads it with
 `next/dynamic` (`components/charts/series-chart.tsx`), since view types bind with the page.
 
 ### Copilot threads
@@ -176,25 +188,119 @@ A thread is an agent session (`packages/service/src/agent/sessions.ts`): the `ag
 starts, steers and deletes it, for people only. The browser reads what it says only from the relay
 (`/api/agent/[workspace]/threads/[threadId]/events`, SSE of the contract's `ThreadEvent`, history
 then live, resumed by `Last-Event-ID`), never from the platform. Every session gets its MCP URL
-(`AGENT_MCP_ORIGIN` or the app's, + `/api/mcp`) and its token in its own vault at create; the token
-is rotated before every message, and a delete tombstones the row first and purges after the
+(`AGENT_MCP_ORIGIN` or the app's, + `/api/mcp`) and its token in its own vault at create; the
+token is rotated before every message, and a delete tombstones the row first and purges after the
 response.
 
 The agent reaches dataembed only through its MCP tools (`agents/dataembed/agent.md`, permission
 policy `always_allow`): dataembed is the gate, so an irreversible call waits as an approval
 (`agent/approval-requests.ts`) whoever asks. Every platform call goes through `agent/platform.ts`
-(tests: `testing/fake-agent-platform.ts`); `ant apply` never runs with `--force` or `--prune`. A
-plugin action starts a job with `ctx.agent.startJob` and answers `{ kind: "job" }`; the host sets
-its budget (`agent/budgets.ts`), it acts as the person who ran the action with that call's scope,
-and no automation starts one. Its progress is the records its session's activity entries name.
-Cron routes answer through `serveCron` (`cron.ts`: the bearer, one 401). The webhook and the agent
-cron trust no payload: they read the session from the platform and sync
-the row (`agent/session-state.ts`). A finished job's session is deleted; a removed member's and a
-leaver's are retired; a deleted workspace's are deleted before it is, or the delete is refused.
+(tests: `testing/fake-agent-platform.ts`; `next dev` with `AGENT_PLATFORM_FAKE=true`: the
+in-memory `agent/dev-agent-platform.ts`). A plugin action starts a job with `ctx.agent.startJob`
+and answers `{ kind: "job" }`; the host sets its budget (`agent/budgets.ts`), it acts as the
+person who ran the action with that call's scope, and no automation starts one. Its progress is
+the records its session's activity entries name. Cron routes answer through `serveCron`
+(`cron.ts`: the bearer, one 401). The webhook and the agent cron trust no payload: they read the
+session from the platform and sync the row (`agent/session-state.ts`). A finished job's session is
+deleted; a removed member's and a leaver's are retired; a deleted workspace's are deleted before
+it is, or the delete is refused (with AI off, those left are logged and the delete goes on).
+
+## Conventions
+
+- **One record service.** Routers, plugins, agent tools and the MCP server read and write records
+  only through `packages/service/src/crm/records.ts`, so scopes, validation and the activity log
+  apply to everyone; a data source is queried otherwise only by `sql.query` and `schema.change`.
+  Every identifier comes from our metadata and every value is a bound parameter
+  (`datasource/compile*.ts`).
+- **The plugin boundary.** A plugin reaches the app only through the SDK: `PluginContext` on the
+  server (`@repo/plugin-sdk/server`), the host API in the browser (`useHost`, `FieldValue`,
+  `RecordLink` from `@repo/plugin-sdk/app`). `oxlint.config.ts` fences its imports, and
+  `packages/bundled-plugins/src/boundaries.test.ts` adds what lint can't see: its dependencies,
+  its exports, and no raw `.call(`.
+- **Auth gating is per page.** Every page of a workspace calls `requireMember(workspace, path)`
+  itself (behind `<Suspense>`: signed out it sends the viewer to sign in, and a workspace they
+  aren't a member of is not found); the other protected pages call `requireUser("/literal-path")`.
+  `apps/web/src/proxy.ts` only adds an optimistic 307 to login without a session cookie, for the
+  paths in `src/auth/protected-routes.ts`.
+- **Cache Components and Partial Prefetching are on** (`apps/web/next.config.ts`). Request data
+  (`headers()`, the session, `params`, `searchParams`, `usePathname`) sits inside `<Suspense>`;
+  route segment `dynamic`/`revalidate` exports are not allowed. `pnpm build` catches a slip that
+  `verify` doesn't: build after changing a page or layout.
+- **Types.** No `any`, no non-null `!`, no `as` casts (a justified `// SAFETY:` comment is the
+  exception). Kebab-case filenames. Model state so illegal states can't be represented.
+- **No code debt.** No shims, compatibility layers, upgrade steps, backfills, dead code or
+  "temporary" layers: delete whatever a change replaces.
+- **Dates.** Record and grid values use `formatDateForDisplay` from
+  `@repo/datagrid/lib/data-grid-values` (the viewer's locale and time zone, 4-digit year); text
+  that mustn't depend on the viewer uses `formatPinnedDate` / `formatPinnedDateTime` (en-US, UTC).
+- **Numbers.** Record and grid values use `formatNumberCellValue` from the same module: the digits
+  stored, however many, in the viewer's locale, or `en-US` until hydrated on a server-rendered page.
+- **Docs pages** carry a hand-set `lastModified` in their frontmatter (required by
+  `apps/web/source.config.ts`; it feeds the sitemap and social cards): bump it when you change one.
+- **The schema.** `pnpm db:push` is destructive on a dirty database; `pnpm db:push-remote` targets
+  production and never runs from an agent session.
+
+## Decisions
+
+Each is a choice a change could quietly undo, then why it stands.
+
+- **Postgres only.** Reads, writes, introspection, DDL, the SQL console and the sample speak one
+  dialect; a second engine would double each.
+- **Every table is browsable on connect.** Dataembed is a client for the database as it is; hiding
+  a table only declutters, since access control belongs to the source's role.
+- **Values live only in source columns.** Our database holds config and the activity log, never a
+  copy of a row: the customer's Postgres is the one truth, with nothing to sync or drift.
+- **Activity is best effort, after COMMIT.** Our database can't join the source's transaction, and
+  a write the source committed must never report failure; config writes log in their own.
+- **Undo writes `before` back, guarded by `after`**, and never undoes record creates or deletes,
+  an import's inserts or schema changes: their inverse would destroy or invent data.
+- **Activity values are cleared after 90 days** (`ACTIVITY_VALUES_KEPT_DAYS`, the daily
+  `activity-prune` cron, layer and view snapshots too): customer data belongs in its own database.
+- **Layers: defaults < Everyone < Just-me**, for views, layouts and workspace plugins alike, so
+  every customization reads and resets one way. A click writes Just-me; Save for everyone and view
+  create, rename, reorder and delete are admin-only.
+- **No revisions or compare-and-set on layers.** The last write to a path wins and undo goes
+  through the activity log; Just-me clicks save best effort (a page exit doesn't wait for
+  them: a lost width costs little) and are logged for their owner alone.
+- **Scopes are read < write < admin**, the same for API keys, OAuth apps and agent sessions, each
+  including the one before; a new key starts at write, enough for an agent's everyday work.
+- **Undo first, approve what can't be undone.** Reversible writes run at once with Undo; an
+  `irreversible` call from anything but a person's session waits for any admin: one gate for all.
+- **Parity by construction.** `callers: "agents"` makes a procedure an MCP and copilot tool, and
+  the copilot is one more MCP client: no hand-written tool can drift from the contract.
+- **AI only through Claude Managed Agents, over MCP.** One agent runs every AI job; each session
+  has its own vault and a token rotated per message; never `ant apply --force` or `--prune`.
+- **The host sets every session's budget** (thread $5, fill ≤$50, import $10) and only a person's
+  action starts a job: the deployment's key pays, so nothing spends it unasked.
+- **Workspace plugins are data**: a UI spec of our catalog or a sandboxed frame, with no server
+  code, so a workspace never runs code on our servers; bundled plugins are compiled in.
+- **The workspace slug is in the input**, never a header: one resolution path for sessions, keys,
+  apps and agents, and every URL and call names its workspace.
+- **Outputs are zod schemas**: oRPC strips undeclared keys, so a secret can't leak through a spread.
+- **Invalidation is declared on the contract**: the MutationCache and the copilot apply the same
+  `invalidates`, so no mutation hand-picks what to refetch.
+- **Tenancy by composite foreign keys**: `(organization_id, id)` between workspace tables, and no
+  organization id from input, so a row can't point across workspaces.
+- **Hosted on Vercel only** (`apps/web` is the project root, crons in `vercel.json`): one
+  deployment target to keep working.
+- **Invite-only.** Unset `OPERATOR_EMAILS` fails closed on Vercel and open locally, and an
+  operator acts only once verified, so a deployment never opens by accident.
+- **Data-source access is `read_only` < `read_write` (default) < `schema_write`**: schema changes
+  need their own grant, so raising it is `updateConnection`, irreversible (meta can't key on input).
+- **Data sources need verified TLS in production** (`disable` is for development): credentials and
+  rows cross the internet.
+- **Customer SQL is read-only by the server's rules**: one statement in a `READ ONLY` transaction
+  that always rolls back, on its own connection. The source's role is the real limit, so any member
+  with read scope may run it.
+- **The sample is a schema and a role per workspace** on a server of its own, at `schema_write` (a
+  safe place to try DDL), kept after a workspace connects its own; local only for now.
+- **Small by choice**: a hand-rolled UI spec renderer (no `@json-render`), charts as a core-views
+  view type (no new package), a textarea SQL editor, client-side export capped at 50,000 rows.
 
 ## Commands
 
 ```bash
+pnpm bootstrap        # first run: .env, local Postgres, schema, seeded dev user (re-runnable)
 pnpm dev              # start all
 pnpm dev:web          # web only
 pnpm build            # build all
@@ -203,36 +309,30 @@ pnpm lint             # oxlint (ultracite presets, every rule an error)
 pnpm typecheck        # tsc (apps/web generates Next's route types first: next typegen)
 pnpm test             # node:test
 pnpm format:fix       # oxfmt --write
+pnpm agents:plan      # what `ant apply` would change (agents:apply is the owner's)
 pnpm agent:smoke      # one real agent thread (owner only: real tokens, never CI or an agent)
 
-# DB (requires POSTGRES_URL pointing at a running Postgres — run your own)
+# DB (local: db:start writes POSTGRES_URL and SAMPLE_DATABASE_URL into .env.local)
+pnpm db:start         # local Supabase as a native process (no Docker); db:stop keeps the data
+pnpm db:reset         # rebuild it empty, push, seed
 pnpm db:push          # push Drizzle schema
-pnpm db:push-remote   # push schema to prod (reads .env.production.local) — never from an agent
+pnpm db:seed          # the dev user (dev@dataembed.local / password123) and its sample
 pnpm db:studio        # drizzle studio
+pnpm db:push-remote   # push schema to prod (reads .env.production.local) — never from an agent
 ```
 
 ## Env
 
 Uses `.env.local` then `.env` at root (`dotenv -e ../../.env.local -e ../../.env`).
-`packages/service/src/env.ts` parses that package's keys once; every key is optional or defaulted,
-so a missing one disables a feature instead of crashing boot. Anything added there also belongs in
-`turbo.json` `globalEnv`: turbo hashes `.env` itself (`globalDependencies`), but only `globalEnv`
-lets a key set in the real environment (CI, a host) through to a task and into its cache hash.
+`.env.example` names every key and what it turns on. `packages/service/src/env.ts` parses that
+package's keys once; every key is optional or defaulted, so a missing one disables a feature
+instead of crashing boot. A key added there also goes in `turbo.json` `globalEnv` (only it lets a
+key set in the real environment through to a task and into its cache hash) and in `.env.example`:
+`env.test.ts` holds all three to the same keys.
 
 Required: `POSTGRES_URL` (PostgreSQL 15+), `BETTER_AUTH_SECRET`; `BETTER_AUTH_URL` when serving
 from any origin other than `localhost:$PORT` or Vercel (else sign-up fails with `INVALID_ORIGIN`).
-
-Recommended in production: `DATA_ENCRYPTION_KEY`, and `RESEND_API_KEY` (password reset can't send
-email without it; development logs the link). Optional: `ANTHROPIC_API_KEY` /
-`ANTHROPIC_AGENT_ID` / `ANTHROPIC_ENVIRONMENT_ID` (the Managed Agents agent; without them AI is
-off), `ANTHROPIC_WEBHOOK_SIGNING_KEY` and `AGENT_MCP_ORIGIN` (agent session webhooks, and where
-sessions reach `/api/mcp`), `CRON_SECRET` (the bearer the cron routes require), `OPERATOR_EMAILS`
-(who lets people in from the waitlist; sign-up is invite-only while any is set, and on Vercel
-while none is, so only invitations get in; open locally when unset),
-`SAMPLE_DATABASE_URL` / `SAMPLE_DATABASE_CA` (the sample database server; local only for now),
-`DATA_SOURCE_ALLOW_PRIVATE_HOSTS` (dev only; data sources only, never page fetches), `GITHUB_*` for
-GitHub sign-in. Crons are declared in `apps/web/vercel.json` (the Vercel project's root directory
-is `apps/web`).
+Crons are declared in `apps/web/vercel.json` (the Vercel project's root directory is `apps/web`).
 
 The sign-up gate is `auth/sign-up-gate.ts`, in better-auth's `user.create.before`, comparing by
 `lower(email)`: operators, approved waitlist addresses and pending invitations get in; anyone else
