@@ -156,6 +156,8 @@ const envSchema = z.object({
   SAMPLE_DATABASE_URL: postgresUrl,
 });
 
+export const ENV_KEYS = envSchema.keyof().options;
+
 /** Parses an environment (`process.env`, or a test's) into the settings below. */
 export const parseEnv = (source: NodeJS.ProcessEnv) => envSchema.parse(source);
 

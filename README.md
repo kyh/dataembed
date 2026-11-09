@@ -72,21 +72,54 @@ cutover from the old websets product. Parts below are still being built.
 git clone https://github.com/kyh/dataembed.git
 cd dataembed
 pnpm install
-
-cp .env.example .env
-# set POSTGRES_URL (PostgreSQL 15+) and BETTER_AUTH_SECRET
-
-pnpm db:push   # create tables
-pnpm dev       # start the app
+pnpm bootstrap   # .env, a local Postgres, the schema, the seeded dev user
+pnpm dev:web     # http://localhost:3000
 ```
 
-Sign up at http://localhost:3000/auth/register. Full reference: [AGENTS.md](AGENTS.md#environment).
+Sign in as `dev@dataembed.local` / `password123`. `pnpm bootstrap` is safe to re-run: it writes
+`.env` with a fresh `BETTER_AUTH_SECRET`, then `pnpm db:start` runs local Supabase as a native
+process (no Docker; macOS 14+ on Apple silicon or Linux with glibc 2.35+), with a second database
+for the sample, and writes both URLs into `.env.local`. Elsewhere, point `POSTGRES_URL` at a
+Postgres 15+ of your own and run `pnpm db:push && pnpm db:seed`. Locally, sign-up is open while
+`OPERATOR_EMAILS` is unset. [`.env.example`](.env.example) lists every key; [AGENTS.md](AGENTS.md)
+is the guide for coding agents.
 
 ## Deployment
 
-Deploys to Vercel as a single project. Set `DATA_ENCRYPTION_KEY` (32 random bytes, base64) from the
-first deploy, so stored credentials survive an auth-secret rotation, and `RESEND_API_KEY` plus
-`EMAIL_FROM` (an address on a domain verified with Resend) so email reaches people.
+Hosted only, on Vercel: one project whose root directory is `apps/web`. Set:
+
+- `POSTGRES_URL` (and `POSTGRES_URL_NON_POOLING` behind a pooler) and `BETTER_AUTH_SECRET`.
+- `DATA_ENCRYPTION_KEY` (32 random bytes, base64) from the first deploy, so stored credentials
+  survive an auth-secret rotation.
+- `RESEND_API_KEY` and `EMAIL_FROM` (an address on a domain verified with Resend), so password
+  resets, invitations and verification links reach people.
+
+### The waitlist
+
+Sign-up on Vercel is invite-only. People join the waitlist from the landing page; the operators in
+`OPERATOR_EMAILS` (comma-separated) sign up, verify their address and let them in at `/operator`.
+Teammates invited into a workspace get in directly. With no operator listed, only invitations get
+in.
+
+### The agent
+
+Every AI job runs on one agent on [Claude Managed Agents](https://platform.claude.com), defined in
+`agents/dataembed/`. Without its three keys AI is off, and the rest of the app works.
+
+1. `pnpm agents:plan`, then `pnpm agents:apply` (`ant apply`, never with `--force` or `--prune`).
+   Set `ANTHROPIC_API_KEY`, and the agent's and environment's ids as `ANTHROPIC_AGENT_ID` and
+   `ANTHROPIC_ENVIRONMENT_ID`.
+2. Register a webhook for agent session events at `<origin>/api/agent/webhook`, its signing key as
+   `ANTHROPIC_WEBHOOK_SIGNING_KEY`.
+3. Sessions reach the app's MCP server at `<origin>/api/mcp` from Anthropic's side. Set
+   `AGENT_MCP_ORIGIN` when the app's own origin isn't reachable from there (a protected preview).
+4. Set `CRON_SECRET`: Vercel Cron sends it to the routes in `apps/web/vercel.json`, the agent cron
+   every 15 minutes (a Pro plan) and the daily activity prune.
+
+### The sample database
+
+Local only for now: `pnpm db:start` makes it. Leave `SAMPLE_DATABASE_URL` unset in production;
+workspaces there connect their own Postgres.
 
 ### The production schema
 
