@@ -1,75 +1,52 @@
 ---
 title: Team and workspaces
-description: Invite people, give them roles, and move between the workspaces you belong to.
-lastModified: 2026-11-06
+description: Roles, invitations, switching workspaces, leaving and deleting.
+lastModified: 2026-11-08
 ---
 
-A **workspace** is what a team shares: its objects and records, data sources, views, page layouts, plugins, AI settings and API keys. Signing up creates one, with you as its owner. You can belong to several workspaces, and nothing is shared between them.
+A **workspace** is what a team shares: its data sources and objects, views, page layouts, plugins, API keys and activity. You can belong to several; nothing is shared between them. Every page of one sits below its short name: `https://<your-dataembed>/<workspace>/…` (say `acme-k3x9q0`). Renaming the workspace keeps it, so links and scripts keep working.
 
 ## Roles
 
-Everyone in a workspace is an **owner**, an **admin** or a **member**.
+Everyone is an **owner**, an **admin** or a **member**. A role caps the [scope](./agents.mdx#scopes) of everything acting for that person: members **read** and **write**; owners and admins also **admin**.
 
-| What they can do                                    | Owner | Admin                 | Member |
-| --------------------------------------------------- | ----- | --------------------- | ------ |
-| Work with records and views, add and edit fields    | ✓     | ✓                     | ✓      |
-| Customize pages, for themselves or for everyone     | ✓     | ✓                     | ✓      |
-| Use the copilot and run plugin actions              | ✓     | ✓                     | ✓      |
-| Invite people, resend and revoke invitations        | ✓     | ✓                     |        |
-| Change roles                                        | ✓     | ✓, but not an owner's |        |
-| Remove people                                       | ✓     | ✓, but not owners     |        |
-| Rename the workspace                                | ✓     | ✓                     |        |
-| Manage data sources, plugins, AI settings, API keys | ✓     | ✓                     |        |
-| Delete fields and objects                           | ✓     | ✓                     |        |
-| Delete the workspace                                | ✓     |                       |        |
+| What they can do                                                         | Owner | Admin         | Member |
+| ------------------------------------------------------------------------ | ----- | ------------- | ------ |
+| Read, create, edit and delete records; import, export, run SQL           | ✓     | ✓             | ✓      |
+| Change views, page layouts and workspace plugins for themselves          | ✓     | ✓             | ✓      |
+| Rename objects and fields, edit a field's options                        | ✓     | ✓             | ✓      |
+| Use the copilot, run plugin actions, connect their own agents            | ✓     | ✓             | ✓      |
+| Save views, layouts and workspace plugins for everyone                   | ✓     | ✓             |        |
+| Connect data sources, add tables and columns, hide tables, delete fields | ✓     | ✓             |        |
+| Turn plugins on and off, change their settings, create API keys          | ✓     | ✓             |        |
+| Approve an agent's change that can't be undone                           | ✓     | ✓             |        |
+| Invite, change roles, remove people, rename the workspace                | ✓     | ✓, not owners |        |
+| Delete the workspace                                                     | ✓     |               |        |
 
-An owner can give any role, owner included; an admin can make people admins or members. A workspace's only owner can't be demoted or removed, and nobody changes their own role or removes themselves: another owner or admin does, and you leave from **Settings → Members**. Nobody is invited as an owner: invite them as an admin or a member, and make them an owner once they've joined. An address that already belongs to a member can't be invited again.
+Only an owner makes, changes or removes owners. Nobody changes their own role or removes themselves (that's leaving), and a workspace's only owner can't be demoted.
 
 ## Invite people
 
-1. Open **Settings → Members** and choose **Invite people**.
-2. Enter their email address and pick **Member** or **Admin**.
-3. **Send invitation** shows the invitation's link, ready to copy. When the deployment sends email (it has a Resend key), they get the link by email too; either way you can share it yourself.
+1. **Settings → Members → Invite people**.
+2. Enter their email and pick **Member** or **Admin** (make them an owner once they've joined).
+3. **Send invitation** shows the link to copy; with email set up on the deployment, they get it by email too.
 
-Each link works for **7 days**, and only for the address it was sent to. **Pending invitations**, under the members, lists the ones not answered yet, expired ones included: copy the link of one that hasn't expired, **Resend** one (it gets another 7 days; an expired one gets a new link) or **Revoke** it.
+A link works for **7 days**, only for the address it was sent to, and **skips the waitlist**: that address can sign up even while Dataembed is invite-only. **Pending invitations** lists the open ones: **Resend** (another 7 days) or **Revoke**.
 
-## Accept an invitation
+The link opens `/invite/<id>`. Sign in or sign up with the invited address; **Accept and join** opens the workspace, **Decline** turns it down.
 
-The link opens `/invite/<id>`. Sign in, or create an account, with the address the invitation was sent to, and you come back to the same page: it names the workspace, who invited you and the role you'll have. Like the invitation email, it shows the inviter's email address only once they've verified it. **Accept and join** opens the workspace; **Decline** turns it down. Signed in with another address, the page says the invitation is for someone else and offers **Sign in with another account**.
+## Switch and create workspaces
 
-## Open and create workspaces
+The workspace's name at the top of the sidebar lists your workspaces, with your role in each. **Create workspace…** makes an empty one with you as owner. Opening the app takes you to the one you used last. A link to a workspace you're not in shows a page saying it isn't available, whether or not it exists.
 
-Every page of a workspace has the workspace in its address: `https://<your-dataembed>/<workspace>/…`, where `<workspace>` is a short name made from the workspace's name when it's created (say `acme-k3x9q0`). Renaming the workspace doesn't change it, so a link to a record or a settings page keeps working, and so does a script that names it (`"workspace"` in an [API](./api.mdx#basics) call). Each tab shows the workspace in its address, so you can have different workspaces open side by side.
+## Leave or delete
 
-The workspace's name at the top of the sidebar opens the workspace menu:
+**Leave workspace**, at the bottom of **Settings → Members**. The only owner can't leave: make someone else owner first, or delete the workspace.
 
-- your workspaces, with your role in each — pick one to open it;
-- **Create workspace…** makes a new one with you as its owner, set up with People, Companies and Deals like your first, and opens it;
-- links to **Members** and **Workspace settings**.
+When someone leaves or is removed, everything acting for them there stops at once: their API keys and connected apps are revoked, their copilot threads and jobs end, their **Just me** changes go, and invitations to their address are revoked. Records they changed keep the changes.
 
-Opening the app — signing in, or **Open app** on the home page — takes you to the workspace you used last.
-
-### When you lose access
-
-If you're removed from a workspace while one of its pages is open, the next thing you do there shows a page saying it isn't available, with a link to your workspaces. A link to a workspace you're not a member of shows the same page, whether or not the workspace exists.
-
-## Leave or delete a workspace
-
-**Leave workspace**, at the bottom of **Settings → Members**, takes you out of it; someone will have to invite you to come back. A workspace's only owner can't leave: make someone else an owner first, or delete the workspace.
-
-Owners delete a workspace in **Settings → General**, typing its name to confirm. Everyone loses access, and its members, invitations, views, settings, API keys and connected apps are deleted, together with its managed tables and the records stored in them. Connected databases aren't touched. This can't be undone.
-
-Leaving or deleting a workspace takes you to another of yours. If it was your last, or you're removed from your last one, the app asks you to create a workspace the next time you open it.
+An owner deletes the workspace in **Settings → General**, typing its name. Its members, views, layouts, plugins, keys, activity and its sample database go with it. Connected databases aren't touched. It can't be undone. If some of its copilot threads or jobs can't be deleted at Anthropic yet, the delete is refused: try again in a few minutes.
 
 ## Agents and the team
 
-Everything on the members page, and renaming or deleting the workspace, is an operation of the [API](./api.mdx) (`workspace.invite`, `workspace.updateMemberRole`, `workspace.removeMember`, …) and a [tool](./agents.mdx#tools) agents can call, as far as the person they act for may:
-
-- **The copilot** can invite people, change roles and remove members when your role allows it, and asks you to approve each change first; the card names the person.
-- **Your own agents** see the members with any key or connection; leaving takes `write`; the rest takes `admin`, which only an owner or admin can pick for the key or the connected app: to see, send and revoke invitations, change roles, remove members and rename the workspace. Deleting it works only for an owner's key or app, while that person is an owner, and takes the workspace's exact name, as in Settings.
-
-The same rules hold for agents: nobody, person or agent, changes their own role or removes themselves, and only an owner makes, changes or removes owners.
-
-## What goes when someone leaves
-
-An API key acts for the person who created it, and a connected app for the person who connected it. When someone is removed from a workspace, or leaves it, the keys they made there and the apps they connected to it are revoked for good, with every key issued through them, so their scripts and agents stop working at once. Their personal views and their own page layouts go too. Records they changed keep their changes.
+The members page is also an API and a set of agent tools (`workspace_invite`, `workspace_update_member_role`, `workspace_remove_member`, …), with `admin` scope. Every change to the team can't be undone, so when an agent asks for one it [waits for an owner or admin to approve it](./agents.mdx#approvals).

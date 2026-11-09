@@ -1,8 +1,9 @@
 /**
  * The docs' tables that come from the contract, so they never drift from what the app enforces:
  * the scopes (`SCOPE_INFOS`), every agent tool with the scope and role it needs (`agentCatalog()`),
- * the operations only people do, with the reason agents are told (`excludedOperations()`), and
- * the slots a panel can fill (`SLOTS`).
+ * the operations only people do, with the reason agents are told (`excludedOperations()`), the
+ * slots a panel can fill (`SLOTS`), and the nodes a workspace plugin's spec may hold
+ * (`uiNodeSchema`).
  *
  * One table model, two renderings: the docs page renders it as HTML
  * (`components/docs/catalog-tables.tsx`), and each page's Markdown (what `Accept: text/markdown`
@@ -13,6 +14,7 @@ import { roleCeiling, SCOPE_INFOS, SCOPES, scopeReaches } from "@repo/contract/a
 import type { AgentToolInfo } from "@repo/contract/agent-catalog";
 import { agentCatalog, excludedOperations } from "@repo/contract/agent-catalog";
 import { SLOT_IDS, SLOTS } from "@repo/contract/plugin/slots";
+import { uiNodeSchema } from "@repo/contract/plugin/ui-spec";
 import type { PlaceholderData } from "fumadocs-core/mdx-plugins/remark-llms.runtime";
 import { renderPlaceholder } from "fumadocs-core/mdx-plugins/remark-llms.runtime";
 import { z } from "zod";
@@ -96,6 +98,26 @@ export const slotsTable = (): DocTable => ({
   }),
 });
 
+const mayBeLeftOut = (schema: z.ZodType) =>
+  schema instanceof z.ZodOptional || schema instanceof z.ZodDefault;
+
+/** A node's props as a spec writes them, `type` aside: the optional ones end in `?`. */
+const propsOf = (props: Readonly<Record<string, z.ZodType>>) =>
+  Object.entries(props)
+    .filter(([name]) => name !== "type")
+    .map(([name, schema]) => (mayBeLeftOut(schema) ? `${name}?` : name))
+    .join(", ");
+
+/** Every node a workspace plugin's spec may hold, in catalog order, with what it shows. */
+export const uiSpecTable = (): DocTable => ({
+  columns: ["Node", "What it shows", "Props"],
+  rows: uiNodeSchema.options.map((node) => [
+    code(node.shape.type.value),
+    prose(node.description ?? ""),
+    code(propsOf(node.shape)),
+  ]),
+});
+
 const markdownCell = (cell: DocCell) => {
   const text = cell.text.replaceAll(/\s+/gu, " ").replaceAll("|", String.raw`\|`);
   return cell.code ? `\`${text}\`` : text;
@@ -132,6 +154,10 @@ const MARKDOWN: Record<CatalogComponent, (data: PlaceholderData) => string> = {
   Slots: ({ attributes }) => {
     noAttributes.parse(attributes);
     return tableMarkdown(slotsTable());
+  },
+  UiSpecCatalog: ({ attributes }) => {
+    noAttributes.parse(attributes);
+    return tableMarkdown(uiSpecTable());
   },
 };
 

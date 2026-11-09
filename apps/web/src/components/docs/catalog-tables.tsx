@@ -1,7 +1,13 @@
 import defaultMdxComponents from "fumadocs-ui/mdx";
 
 import type { DocCell, DocTable, Naming } from "@/lib/docs/catalog-tables";
-import { agentToolTable, excludedTable, scopeTable, slotsTable } from "@/lib/docs/catalog-tables";
+import {
+  agentToolTable,
+  excludedTable,
+  scopeTable,
+  slotsTable,
+  uiSpecTable,
+} from "@/lib/docs/catalog-tables";
 
 const Table = defaultMdxComponents.table;
 
@@ -47,3 +53,6 @@ export const ExcludedOperations = () => <CatalogTable table={excludedTable()} />
 
 /** `<Slots />`: every slot a panel can fill, from `SLOTS`. */
 export const Slots = () => <CatalogTable table={slotsTable()} />;
+
+/** `<UiSpecCatalog />`: every node a workspace plugin's spec may hold, from `uiNodeSchema`. */
+export const UiSpecCatalog = () => <CatalogTable table={uiSpecTable()} />;

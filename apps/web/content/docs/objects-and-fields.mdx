@@ -1,101 +1,73 @@
 ---
 title: Objects and fields
-description: Field types, where each value is stored, and how views, boards, filters and sorts work.
-lastModified: 2026-11-06
+description: Tables as objects, columns as fields, rows as records. Field types, adding tables and columns, views, import.
+lastModified: 2026-11-08
 ---
 
-An **object** is a kind of record — People, Companies, Deals, or anything you define. Every object is backed by a table: a managed one Dataembed creates, or a table of a database you connected. **Fields** (attributes) are the columns of that table, plus fields only Dataembed stores.
+An **object** is a table of a [data source](./data-sources.mdx), a **field** one of its columns, a **record** one of its rows. Every value lives in your database; Dataembed keeps only each object's and field's settings.
 
 ## Objects
 
-- **Create an object** with the **+** next to _Objects_ in the sidebar, or in **Settings → Objects**. On the managed database this creates a real table with a _Name_ field (the object's label), a hidden `id` key, and read-only _Created_ and _Updated_ timestamps that Dataembed fills in.
-- **Import an object** from a connected database: each table you import becomes one. See [Data sources](./data-sources.mdx).
-- In **Settings → Objects** you can rename an object, change its icon, choose the field that names its records (the _label_, used on record pages, in links and in pickers), reorder fields and delete the object. The up and down arrows there reorder the objects: the sidebar and the home page follow that order.
-- **Names are unique.** No two objects of a workspace share a name, and no two fields of an object share one, whatever their case, width or invisible characters (_Notes_ and _NOTES_ are one name): creating or renaming to a taken name is refused, saying which. Importing a table whose name is taken names the object after its schema (_People (crm)_), and a column whose name is taken after the column (_Notes (NOTES)_).
-- **Who can change what.** Members can create objects, add and edit fields and create views; only owners and admins delete fields or objects or choose the record key of an imported table that has none.
+- **Settings → Objects** lists them. Anyone can rename an object, change its icon, pick the field that names its records (its **label**, used in links and pickers) and reorder its fields; the arrows reorder the objects, which the sidebar and home follow.
+- Owners and admins also **hide** a table (it only leaves the sidebar, home and search) and give a table without a key its **key columns**.
+- Names are unique per workspace, and field names per object, whatever their case.
 
 ## Field types
 
-These come from the built-in **Field types** plugin, declared the way any plugin declares one.
+A field's type comes from its column, from the built-in **Field types** plugin:
 
-| Type         | Stores                                       | Filter                       |
-| ------------ | -------------------------------------------- | ---------------------------- |
-| Text         | a short line of text                         | text                         |
-| Long text    | paragraphs                                   | text                         |
-| Number       | a number                                     | number                       |
-| Currency     | an amount in one currency (set on the field) | number                       |
-| Rating       | a score from 1 to a maximum                  | number                       |
-| Checkbox     | yes or no                                    | boolean                      |
-| Date         | a calendar day (`YYYY-MM-DD`)                | date                         |
-| Timestamp    | a date and time (ISO 8601)                   | date                         |
-| Select       | one option from a list                       | is any of                    |
-| Multi-select | several options from a list                  | is any of (shares an option) |
-| Email, Phone | text with that meaning                       | text                         |
-| URL          | a link or domain                             | text                         |
-| Reference    | a link to a record of another object         | empty / not empty            |
-| JSON         | structured JSON (edited as JSON text)        | empty / not empty            |
+| Type         | Holds                             | Filter           | New column       |
+| ------------ | --------------------------------- | ---------------- | ---------------- |
+| Text         | a short line                      | text             | `text`           |
+| Long text    | paragraphs                        | text             | `text`           |
+| Number       | a number                          | number           | `numeric`        |
+| Currency     | an amount in the field's currency | number           | `numeric`        |
+| Rating       | 1 to a maximum (5 by default)     | number           | `smallint`       |
+| Checkbox     | yes or no                         | yes / no         | `boolean`        |
+| Date         | a calendar day                    | date             | `date`           |
+| Timestamp    | a date and time                   | date             | `timestamptz`    |
+| Select       | one option of a list              | is any of        | `text` + `CHECK` |
+| Multi-select | any number of options             | shares an option | `text[]`         |
+| Email, Phone | text with that meaning            | text             | `text`           |
+| URL          | a link or domain                  | text             | `text`           |
+| Reference    | a record of another object        | empty or not     | foreign key      |
+| JSON         | structured JSON                   | empty or not     | `jsonb`          |
 
-Nobody adds a JSON field by hand: it comes from importing a table.
+Reading your tables, Dataembed suggests the type from the column: text columns named like `email`, `phone` or `website` become Email, Phone or URL; `numeric` ones named like `price` or `revenue` Currency; enums and `CHECK (column IN (…))` lists Select; arrays of text or enums Multi-select; single-column foreign keys References; any other type Text (read-only when Postgres can't take it as text). Options from the database can be relabelled and recoloured, not changed.
 
-Plugins add more types. **AI** (from the AI fields plugin) computes its value from a prompt — see [Plugins](./plugins.mdx#ai-fields).
+## Add tables and columns
 
-When you import a table, column types map onto these: text types become Text (or Email, Phone or URL when the column's name says so, like `work_email` or `website`), `numeric`, float and integer types Number (Currency for a `numeric` named like `price` or `revenue`), `boolean` Checkbox, `date` Date, `timestamp`/`timestamptz` Timestamp, arrays of text or enums Multi-select (other arrays JSON), `json`/`jsonb` JSON, enum columns and `CHECK (column IN (…))` lists Select, single-column foreign keys to an imported table's key References, and any other type Text. Options that come from the database can be relabelled and recoloured, but their values can't change.
+On a source with **Rows and schema** access, owners and admins change the schema from the app:
 
-## Where values are stored
+- **New table**, in **Settings → Objects**: a name and its columns, or **Start from a CSV file**. The table gets an `id uuid` key and `created_at`.
+- **Add field** (**+** at the end of a table's header) → **Add column**: a name (lowercase SQL) and a type.
 
-Each field has a **storage**:
+Both show the SQL first, under "Runs on the database". New columns are nullable with no default; a select gets a `CHECK` list of its options; a reference a foreign key `ON DELETE SET NULL`. Nothing is dropped or renamed. A schema change can't be undone.
 
-- **Column** fields are columns of the object's table. On managed objects, adding a built-in-typed field adds a column (`ALTER TABLE … ADD COLUMN`) to the workspace's own schema. On a connected database the columns are the ones the table already has — Dataembed never changes your schema.
-- **Overlay** fields are stored in Dataembed, keyed by the field and the record's primary key: every field added to a connected object, and every plugin field (like AI) on any object. An overlay value also keeps a status (queued, running, done, failed), an error, and its provenance — who or what set it, the model and the sources it used.
-
-Both kinds read and write the same way in the grid, on record pages and over the API. Overlay fields can be filtered but not sorted yet, and neither references nor JSON fields sort.
+**Deleting a field** (owners and admins) leaves its column, and the next sync adds it back: hide the field instead to keep it out of the way.
 
 ## Records
 
-A record's **id** is its primary key as text: the value itself for a single-column key (`42`, a UUID), or a JSON array of the values for a composite key. Every change made through Dataembed is logged in the record's **activity**, with who made it — a person, the copilot, a plugin, an API key or a connected app — and which values changed. Changes are listed in the order they were applied, each with the value it replaced: edits of a table column in the order your database applied them, even when several people (or agents) edit the same record at once, and edits of fields Dataembed stores in the order they were saved. Every saved change has its entry: one whose value a later edit replaced before the change was recorded shows that value as _replaced by a later edit_ (the record never showed it), and a field Dataembed stores that was set to the value it already showed is listed as _set again_. You can comment on a record from its page.
+A record's **id** is its primary key as text (a JSON array for a composite key). A plain click on a link to a record opens it in a **sheet** over the page; links inside it stack (back, the breadcrumb, Escape). ⌘-, Ctrl-, Shift- or middle-click opens its page.
 
-## Views, filters and sorts
+Every change made through Dataembed lands in the record's **Activity**, with who made it (a person, the copilot, a plugin, an API key or an app) and the values before and after. Undo it from there; see [Undo](./customize.mdx#undo). Comment from the record's page.
 
-A **view** is a saved way to look at an object: its type, which fields are shown and in what order, a filter, sorts and the row height. Every object starts with a table; changes to the current view are saved as you make them.
+## Views
 
-**New view** lists the view types. A table is made at once, ready to rename. A [board](#boards) or a [chart](#charts) first asks for its name, its **Group by** field and **Who sees it**. A new view starts with the fields, filter and sorts of the view you're on. A type that needs a field the object doesn't have is disabled and says so. Owners and admins also see a type whose plugin is off, with **Turn on**.
+An object's tabs are its **views**. Each is a type with its own filters, sorts and options:
 
-The chevron on the open tab has the view's menu: **Rename**, **Duplicate**, **Move left**, **Move right**, **Change to**, **Keep to me** or **Share with everyone**, and **Delete view**. Double-click a tab to rename it; drag its handle to reorder. An object always keeps one shared view, so the last one can't be kept to you or deleted.
+- **Table**: rows and columns; sort, filter, resize, pin and edit in place.
+- **Board** (the Board views plugin): cards in columns, one per option of a select field; dragging a card sets that field.
+- **Chart**: the records counted or measured per value of a field, as a bar, line, area or pie chart ([Query](./query.mdx#charts)).
 
-**Change to** switches a view's type and keeps its fields, filter and sorts. Each type remembers its own options, so switching back restores them; a type with required options asks for them the first time.
+Filters combine conditions with _and_ or _or_; dates can be relative to today. The search box isn't saved. Changing a view changes it **for you only** until it's saved for everyone; see [Customize](./customize.mdx#views).
 
-A view of a type whose plugin is off shows as a table, saying why, and comes back when the plugin does.
+## Import
 
-### Personal views
+**Import** on an object's toolbar takes a CSV file with a header row (the object must take new records and have a key):
 
-**Keep to me** (or **Just me** when you make a view) makes a view personal: only you see it, and its tab shows a person icon. **Share with everyone** gives it back to the workspace. A personal view goes when its owner leaves the workspace or is removed.
+1. Map each column to a field, or **Don't import**.
+2. **Find existing records by**: up to three fields to match rows on, and **When a row matches one**: **Skip the row**, **Update the record** or **Stop the import**.
+3. **Check** runs it without writing and lists failures by line; then **Import**, or **Import N, leave out M**.
 
-### Boards
-
-A **board** shows records as cards in columns, one per option of a select field; it comes with the **Board views** plugin. New workspaces have a **Pipeline** board on Deals, grouped by stage.
-
-- **Columns** follow the field's option order, with a last one for records with no value (**No Stage**). At most 50 options show as columns. **Columns** in the toolbar shows and hides them, a column's menu has **Hide column**, and **Hide empty columns** hides those with no cards.
-- **Cards** show the record's label, linking to its page, and up to six of the view's fields. **Fields** in the toolbar chooses them. These are the view's shared columns, so hiding one also hides it from the table.
-- **Moving a card** sets the field. Drag it, use its menu (**Move to**), or press Space to pick it up, the arrows to move it and Space to drop it. Where a field can't be changed, the toolbar says **Cards stay put**.
-- **Order within a column** follows the view's sort, so a card you move takes its place by that sort. A card past what's loaded shows after **Load more**.
-- **New** in a column adds a card there: Enter saves and keeps the box open, Escape closes it.
-
-If the group-by field is deleted, the board shows as a table with a picker for a new one. Hiding the field keeps the board as it is, though the picker won't offer it for another.
-
-### Charts
-
-A **chart** shows the records the view's filter and search match, counted or measured per value of a field, as bars, a line, an area or a pie. The database does the counting, so a chart covers every matching record without loading them.
-
-- **Group by** picks the field: a text, number, date, checkbox, select or reference field. A date groups by **Day**, **Week**, **Month**, **Quarter** or **Year**, in your time zone; a reference shows each record's label. Records with no value make their own group (**No Stage**).
-- **Measure** is **Count**, or the **Sum**, **Average**, **Min** or **Max** of a number field.
-- A chart shows up to 100 groups and says when there are more.
-
-If the group-by field is deleted, the chart shows as a table with a picker for a new one. If its measured field is deleted, it counts records instead.
-
-### Filters, sorts and search
-
-- **Filters** combine conditions with _and_ or _or_ (up to 50). Text fields support contains, does not contain, starts with, ends with, is and is not; numbers and dates support comparisons and _is between_; dates also support _is relative to today_, which matches one day, week or month (−7 days is the single day a week ago; use _is between_ for a range such as the last 7 days); select fields support _is any of_ and _is none of_; every field but a checkbox supports _is empty_ and _is not empty_, and over the API references also match the ids of the records they point at (`eq`, `ne`, `inArray`, `notInArray`). Dates in filters are calendar days in your browser's time zone; over the API and for agents they are in the `timeZone` passed to `records.list` (the `records_list` tool), UTC by default.
-- **Sorts** order by up to five fields. Rows with the same sort values keep a stable order by primary key.
-- **Search** matches text across the object's text fields.
-
-Lists page by cursor, up to 200 rows a page. Record counts are estimates on large tables (and show `10,000+` beyond that with a filter).
+Rows go in batches of 500, each all or none. Updated records can be undone; added ones are final.
