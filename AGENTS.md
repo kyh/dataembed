@@ -73,7 +73,7 @@ pnpm verify           # typecheck · lint · format · test
   data-source suites at a separate "customer" database. Never module-mock; never skip a test to get
   past a failure.
 - **Counting.** `pnpm test` stops at the first failing package: use
-  `pnpm exec turbo run test --continue`. On macOS `pg-proxy.test.ts` fails by platform.
+  `pnpm exec turbo run test --continue`.
 - **Route types.** `apps/web`'s typecheck runs `next typegen` first. A bare `tsc` there caches
   `PageProps` errors in `apps/web/.cache/tsbuildinfo.json` that outlive typegen: delete the file.
 - **CI** (`.github/workflows/ci.yml`) adds a frozen-lockfile install, a schema push that a second

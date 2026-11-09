@@ -54,7 +54,7 @@ describe("pg-proxy stall, blackhole and lost replies", { skip }, () => {
     return row ? { pid: Number(row.pid), state: row.state, waitEvent: row.wait_event } : null;
   };
 
-  test("a stalled reply blocks the backend in ClientWrite until tcp_user_timeout ends it", async () => {
+  test("a stalled reply blocks the backend in ClientWrite until tcp_user_timeout ends it, where the server has it", async () => {
     const name = `stall-${randomBytes(4).toString("hex")}`;
     const client = postgres(proxy.urlFor(databaseUrl ?? ""), {
       connection: { application_name: name },
@@ -63,6 +63,11 @@ describe("pg-proxy stall, blackhole and lost replies", { skip }, () => {
     });
     try {
       await client.unsafe("SET tcp_user_timeout = 2000");
+      // A server built without TCP_USER_TIMEOUT (macOS) takes the setting and reads it back as 0.
+      const [setting] = await client.unsafe(
+        "SELECT current_setting('tcp_user_timeout') <> '0' AS honored",
+      );
+      const honored = setting?.honored === true;
       let stalledAt = 0;
       proxy.addRule({
         action: { kind: "stall" },
@@ -85,13 +90,20 @@ describe("pg-proxy stall, blackhole and lost replies", { skip }, () => {
         4000,
       );
       assert.equal(reply.settled, false, "the client is still waiting");
-      await until(
-        async () => (await backendOf(name)) === null,
-        "the server ended the backend",
-        10_000,
-      );
-      const ended = Date.now() - stalledAt;
-      assert.ok(ended < 8000, `the backend ended ${ended} ms after the stall`);
+      if (honored) {
+        await until(
+          async () => (await backendOf(name)) === null,
+          "the server ended the backend",
+          10_000,
+        );
+        const ended = Date.now() - stalledAt;
+        assert.ok(ended < 8000, `the backend ended ${ended} ms after the stall`);
+      } else {
+        await sleep(4000);
+        const backend = await backendOf(name);
+        assert.equal(backend?.waitEvent, "ClientWrite", "nothing else ends it");
+        proxy.releaseStuck();
+      }
     } finally {
       await client.end({ timeout: 1 });
     }
