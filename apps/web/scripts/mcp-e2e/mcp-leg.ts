@@ -145,7 +145,9 @@ const presentedViewOf = z.object({
   }),
 });
 /** An invitation as `workspace_invite` answers it once approved: the procedure's own output. */
-const invitationOf = z.object({ invitation: z.object({ email: z.string(), id: z.string() }) });
+const invitationOf = z.object({
+  invitation: z.object({ email: z.string(), id: z.string(), url: z.string() }),
+});
 const invitationsOf = z.object({
   invitations: z.array(z.object({ email: z.string(), url: z.string() }).loose()),
 });
@@ -768,7 +770,11 @@ const manageTeam = async (owner: Agent, leg: McpLeg, invitee: string) => {
     invitationOf.parse(
       await callApproved(approver, owner, "workspace_invite", { email: invitee, role: "member" }),
     );
-  await invite();
+  const first = await invite();
+  assert.ok(
+    first.invitation.url.endsWith(`/invite/${first.invitation.id}`),
+    "approved, with its link",
+  );
   const renewed = await invite();
   const { invitations } = invitationsOf.parse(await callOk(owner, "workspace_invitations"));
   const pending = invitations.filter((invitation) => invitation.email === invitee);
@@ -864,7 +870,8 @@ export const runScenario = async (leg: McpLeg, invitee: string) => {
   await callApproved(approver, owner, "workspace_rename", {
     name: `${leg.workspace.name} (renamed)`,
   });
-  await callApproved(approver, owner, "workspace_rename", { name: leg.workspace.name });
+  const byAnAdmin: Approver = { person: leg.admin, workspace: leg.workspace.slug };
+  await callApproved(byAnAdmin, owner, "workspace_rename", { name: leg.workspace.name });
   console.log("  delete what was made");
   await deleteWhatWasMade(owner, made, records, approver);
 };

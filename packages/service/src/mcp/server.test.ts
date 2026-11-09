@@ -16,6 +16,7 @@ import { DEFAULT_KEY_SCOPE } from "@repo/contract/access";
 import type { Scope } from "@repo/contract/access";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import { invitationLink } from "@repo/contract/workspace/workspace-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSession } from "@repo/db/drizzle-schema";
@@ -23,6 +24,7 @@ import { member, rateLimit, user } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
 import { AGENT_TOKEN_TTL_MS, mintAgentToken } from "../agent/agent-token";
+import { approveApproval } from "../agent/approvals";
 import { NO_LONGER_A_MEMBER_MESSAGE } from "../agent/session-principal";
 import { agentToolsFor, findAgentTool } from "../agent-tools/registry";
 import { createApiKey, revokeApiKey } from "../api-keys/api-keys";
@@ -636,5 +638,29 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       .object({ approval: z.object({ result: z.null(), status: z.string() }) })
       .parse(await callJson(client, "approvals_get", { approval }));
     assert.equal(waiting.approval.status, "pending");
+  });
+
+  test("approvals_get presents what an approved call answered as its tool does, the invitation's link included", async () => {
+    const client = await clientWith("Recruiter", "admin");
+    const message = await callError(client, "workspace_invite", {
+      email: `invitee-${randomUUID()}@example.com`,
+      role: "member",
+    });
+    const approval = /\(approval (?<id>[\da-f-]{36}): /u.exec(message)?.groups?.id;
+    assert.ok(approval, message);
+    await approveApproval(fixture.workspace, approval, fixture.slug);
+    const read = z
+      .object({
+        approval: z
+          .object({
+            result: z.object({ invitation: z.object({ id: z.string(), url: z.string() }) }),
+            status: z.literal("approved"),
+          })
+          .loose(),
+      })
+      .parse(await callJson(client, "approvals_get", { approval }));
+    const { invitation } = read.approval.result;
+    assert.equal(invitation.url, invitationLink(new URL(ENDPOINT).origin, invitation.id));
+    assert.equal("canApprove" in read.approval, false);
   });
 });

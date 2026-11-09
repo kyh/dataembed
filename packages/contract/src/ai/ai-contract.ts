@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { access } from "../access";
 import { workspaceBase } from "../base";
-import { apiKeyRefInput, apiKeySchema, createApiKeyInput } from "./ai-schema";
+import { apiKeyRefInput, apiKeySchema, createApiKeyInput, createdApiKeySchema } from "./ai-schema";
 
 export const apiKeyContract = {
   create: workspaceBase
@@ -22,7 +22,7 @@ export const apiKeyContract = {
       }),
     )
     .input(createApiKeyInput)
-    .output(z.object({ apiKey: apiKeySchema, token: z.string() })),
+    .output(createdApiKeySchema),
 
   list: workspaceBase
     .meta(

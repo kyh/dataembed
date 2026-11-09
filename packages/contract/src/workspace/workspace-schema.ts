@@ -108,6 +108,10 @@ export const pendingInvitationSchema = z.object({
 });
 export type PendingInvitation = z.infer<typeof pendingInvitationSchema>;
 
+/** What `workspace.invite` answers: the invitation, new or sent again. */
+export const sentInvitationSchema = z.object({ invitation: pendingInvitationSchema });
+export type SentInvitation = z.infer<typeof sentInvitationSchema>;
+
 export const pendingInvitationsSchema = z.object({
   /** Newest first. */
   invitations: z.array(pendingInvitationSchema),

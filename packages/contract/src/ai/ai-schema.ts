@@ -22,6 +22,10 @@ export const apiKeySchema = z.object({
 });
 export type ApiKey = z.infer<typeof apiKeySchema>;
 
+/** A key just made: its token, shown this once. */
+export const createdApiKeySchema = z.object({ apiKey: apiKeySchema, token: z.string() });
+export type CreatedApiKey = z.infer<typeof createdApiKeySchema>;
+
 export const createApiKeyInput = z.object({
   expiresInDays: z.number().int().min(1).max(365).optional(),
   /** Shown on every write the key makes ("Claude Code updated Acme"). */

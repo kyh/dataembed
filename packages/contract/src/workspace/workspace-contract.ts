@@ -11,8 +11,8 @@ import {
   invitationIdInput,
   inviteInput,
   memberEmailInput,
-  pendingInvitationSchema,
   pendingInvitationsSchema,
+  sentInvitationSchema,
   updateMemberRoleInput,
   workspaceListSchema,
   workspaceMemberSchema,
@@ -200,7 +200,7 @@ export const workspaceContract = {
       }),
     )
     .input(inviteInput)
-    .output(z.object({ invitation: pendingInvitationSchema })),
+    .output(sentInvitationSchema),
 
   leave: workspaceBase
     .meta(
