@@ -7,8 +7,6 @@ import type {
 
 import type { CellPosition, ColumnWindow } from "./data-grid-types";
 
-/** Pure layout and selection helpers shared by the grid's features and components. */
-
 const CELL_KEY_SEPARATOR = "\u001F";
 
 /** Each row height preset's pixel size and how many text lines its cells show. */
@@ -66,7 +64,6 @@ export const getSelectionEdgePosition = (ranges: CellSelectionState): CellPositi
   return range ? { columnId: range.focusColumnId, rowId: range.focusRowId } : null;
 };
 
-/** Whether more than the single focused cell is selected. */
 export const getHasCellRangeSelection = (ranges: CellSelectionState): boolean => {
   const range = ranges.at(-1);
   if (!range) {

@@ -9,7 +9,6 @@ import { useEditSessionCommit } from "./use-edit-session-commit";
 
 interface EditableTextCellOptions<TData extends RowData> {
   cellProps: DataGridCellProps<TData>;
-  /** The cell's current value as text. */
   initialValue: string;
   /** Turns the edited text into the value to write. */
   parse: (text: string) => JsonValue;

@@ -13,12 +13,6 @@ import {
 
 import type { CellSelectOption, SvgIcon } from "./data-grid-types";
 
-/**
- * Helpers for the contract's filter AST (`FilterGroup` / `FilterCondition`), shared by the
- * filter menu and by callers that turn menu state into a query. The grammar (operators per
- * variant, relative dates, limits) is the contract's.
- */
-
 /** A field the filter menu can target: one attribute of the current object. */
 export interface FilterField {
   icon?: SvgIcon;
@@ -57,10 +51,6 @@ export const getDefaultFilterCondition = (field: FilterField): FilterCondition =
   return { attributeId: field.id, operator, value: coerceFilterValue(operator, "") };
 };
 
-/**
- * Whether a condition is ready to send: valueless operators always are; lists need one value;
- * `isBetween` needs both bounds; relative dates need `"<n> <unit>"`; the rest need a value.
- */
 export const getIsCompleteCondition = ({ operator, value }: FilterCondition): boolean => {
   if (isValuelessOperator(operator)) {
     return true;

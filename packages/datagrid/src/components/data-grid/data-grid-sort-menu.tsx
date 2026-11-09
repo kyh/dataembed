@@ -20,7 +20,6 @@ const DIRECTION_ITEMS: { label: string; value: SortDirection }[] = [
   { label: "Descending", value: "desc" },
 ];
 
-/** A field rows can be sorted by. */
 export interface SortField {
   icon?: SvgIcon;
   /** The attribute id; becomes `SortItem.attributeId`. */

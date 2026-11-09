@@ -3,8 +3,6 @@ import type * as React from "react";
 
 import type { DataGridFeatures } from "./data-grid-features";
 
-/** DOM helpers for focus, scrolling, measuring and text editing inside the grid. */
-
 const SCROLLBAR_HITBOX_SIZE = 16;
 
 /** Popovers/menus that belong to the grid; clicks inside them don't count as "outside". */

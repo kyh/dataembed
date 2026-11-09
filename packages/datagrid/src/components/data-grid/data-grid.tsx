@@ -24,7 +24,6 @@ import { DataGridPasteDialog } from "./data-grid-paste-dialog";
 import { DataGridRow, DataGridRowContext } from "./data-grid-row";
 
 const VIEWPORT_OFFSET = 1;
-/** Rows rendered beyond the viewport. */
 const ROW_OVERSCAN = 6;
 const COLUMN_OVERSCAN = 2;
 /** `onEndReached` fires once the last rendered row is this close to the last loaded one. */
@@ -361,10 +360,11 @@ const VirtualRows = <TData extends RowData>({
 }: VirtualRowsProps<TData>) =>
   virtualRows.map((virtualItem) => {
     const row = rows[virtualItem.index];
+    // Keys cycle through a fixed pool so scrolling reuses row components.
+    const pooledKey = virtualItem.index % virtualRows.length;
     return row ? (
       <DataGridRow
-        // Keys cycle through a fixed pool so scrolling reuses row components.
-        key={virtualItem.index % virtualRows.length}
+        key={pooledKey}
         row={row}
         leafColumns={leafColumns}
         virtualItem={virtualItem}

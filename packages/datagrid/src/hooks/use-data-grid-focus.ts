@@ -238,7 +238,6 @@ const useFocusFollowsState = <TData extends RowData>(controller: DataGridControl
   }, [controller]);
 };
 
-/** Wires all focus behavior. */
 export const useDataGridFocus = <TData extends RowData>(
   controller: DataGridController<TData>,
 ): void => {

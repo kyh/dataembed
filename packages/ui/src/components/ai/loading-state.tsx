@@ -5,13 +5,6 @@ import { cn } from "cn";
 
 import { ShimmerText } from "@repo/ui/components/ai/shimmer-text";
 
-/**
- * A pixel-grid loader for long-running agent work, after Beautiful UI's LoadingState: a 3×3
- * grid whose cells pulse in a chevron moving right, a shimmering label and a live elapsed
- * timer. Only the label is announced; the timer is hidden from assistive tech. Under reduced
- * motion the grid holds still and the label stops shimmering; the timer keeps ticking.
- */
-
 /** Each column lights 90 ms after the one before, the middle row leading. */
 const CELLS = ["a", "b", "c", "d", "e", "f", "g", "h", "i"].map((id, index) => ({
   id,
@@ -44,7 +37,7 @@ const formatElapsed = (milliseconds: number) => {
 
 const TICK_MS = 100;
 
-/** Time since mount, refreshed every tenth of a second; its own component so only it re-renders. */
+/** Its own component, so only it re-renders on every tick. */
 const Elapsed = () => {
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
@@ -65,6 +58,11 @@ interface LoadingStateProps {
   label: string;
 }
 
+/**
+ * A loader for long-running agent work, after Beautiful UI's LoadingState. Only the label is
+ * announced; the timer is hidden from assistive tech. Under reduced motion the grid holds still
+ * and the label stops shimmering; the timer keeps ticking.
+ */
 export const LoadingState = ({ className, label }: LoadingStateProps) => (
   <output
     data-slot="loading-state"

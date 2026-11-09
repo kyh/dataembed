@@ -28,8 +28,6 @@ import { cn } from "cn";
 
 import type { SvgIcon } from "../../lib/data-grid-types";
 
-/** Building blocks shared by the filter and sort menus (and the filter value editors). */
-
 /** Delete/Backspace: removes a focused row, or the last row from the menu's trigger. */
 export const getIsRemoveKey = (event: React.KeyboardEvent): boolean =>
   event.key === "Backspace" || event.key === "Delete";
@@ -42,7 +40,6 @@ interface MenuRowProps {
   /** Names the row in its buttons' labels, e.g. "Stage filter". */
   label: string;
   onRemove: () => void;
-  /** The row's sortable value. */
   value: string;
 }
 
@@ -166,7 +163,6 @@ interface ItemSelectProps<TValue extends string> {
   value: TValue | null;
 }
 
-/** A small select over a fixed list of items. */
 export const ItemSelect = <TValue extends string>({
   "aria-label": ariaLabel,
   className,

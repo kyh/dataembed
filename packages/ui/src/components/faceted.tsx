@@ -40,7 +40,6 @@ const FacetedContent = ({
 );
 
 type FacetedItemProps = React.ComponentProps<typeof CommandPrimitive.Item> & {
-  /** Whether this option is part of the current selection. */
   checked?: boolean;
 };
 

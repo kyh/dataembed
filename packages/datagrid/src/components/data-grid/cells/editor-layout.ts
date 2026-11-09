@@ -1,7 +1,5 @@
 import type { CellSelectOption } from "../../../lib/data-grid-types";
 
-/** Constants shared by the cells' popover editors. */
-
 /** The cell's horizontal padding (px-2), so an editor can line up with the cell edge. */
 export const CELL_PADDING = 8;
 

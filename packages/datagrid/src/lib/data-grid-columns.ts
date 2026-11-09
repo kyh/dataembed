@@ -59,7 +59,6 @@ export const getHasCustomHeader = <TData extends RowData>(column: GridColumn<TDa
   return header !== undefined && header !== renderDefaultHeader && !isTextHeader(header);
 };
 
-/** A row's value for a column, read through the column accessor (memoized per row). */
 export const getRowCellValue = <TData extends RowData>(
   row: Row<DataGridFeatures, TData>,
   columnId: string,
@@ -82,7 +81,6 @@ export const getDisplayColumns = <TData extends RowData>(
   ...table.getEndVisibleLeafColumns(),
 ];
 
-/** Ids of the data columns in display order: where navigation and the clipboard work. */
 export const getDataColumnIds = <TData extends RowData>(
   table: Table<DataGridFeatures, TData>,
 ): string[] =>

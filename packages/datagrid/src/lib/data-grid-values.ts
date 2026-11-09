@@ -4,12 +4,6 @@ import { isDecimalText, isSameDecimal, parseDecimal } from "@repo/contract/crm/v
 
 import type { CellOpts, CellSelectOption, CellValue, CellVariant } from "./data-grid-types";
 
-/**
- * Pure value logic for grid cells: reading a raw JSON value as each variant's working value,
- * serializing cells for the clipboard and parsing pasted text back. Dates travel as
- * `YYYY-MM-DD` strings (timestamps as ISO strings), matching how record values are normalized.
- */
-
 const DOMAIN_PATTERN = /^[\w.-]+\.[a-z]{2,}(?:\/\S*)?$/iu;
 const ISO_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/u;
 const TIME_OF_DAY_PATTERN = /^(?<hours>\d{2}):(?<minutes>\d{2})(?::\d{2}(?:\.\d+)?)?$/u;
@@ -28,14 +22,12 @@ const isNumberValue = (value: CellValue): value is number => typeof value === "n
 
 const isBooleanValue = (value: CellValue): value is boolean => typeof value === "boolean";
 
-/** Normalizes a read value for writing: a missing value is `null`. */
 export const toJsonValue = (value: CellValue): JsonValue => value ?? null;
 
 /** Structural equality for JSON values (key order matters, which is fine for cell values). */
 export const getIsSameJsonValue = (a: CellValue, b: CellValue): boolean =>
   a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
-/** Any cell value as plain text. */
 export const getTextCellValue = (value: CellValue): string => {
   if (value === null || value === undefined) {
     return "";
@@ -145,7 +137,6 @@ export const getOptionsCellValue = (value: CellValue): string[] =>
       })
     : [];
 
-/** The value a cleared cell holds. */
 export const getEmptyCellValue = (variant?: CellVariant): JsonValue => {
   if (variant === "checkbox") {
     return false;
@@ -269,7 +260,7 @@ export const parseLocalDate = (value: CellValue): Date | null => {
   }
   if (isCalendarDate(value)) {
     const [year = 0, month = 1, day = 1] = value.split("-").map(Number);
-    // Set on a Date rather than built with `new Date(year, …)`, which reads years 0–99 as 19xx.
+    // Not `new Date(year, …)`: it reads years 0–99 as 19xx.
     const date = new Date(0);
     date.setFullYear(year, month - 1, day);
     date.setHours(0, 0, 0, 0);
@@ -367,8 +358,7 @@ export const combineDateAndTime = ({
   const typed = parseTimeOfDay(time);
   const source =
     current !== null && (typed === null || time === formatTimeOfDay(current)) ? current : null;
-  // Set on a copy of `day` rather than built with `new Date(year, …)`, which reads years 0–99
-  // as 19xx.
+  // Not `new Date(year, …)`: it reads years 0–99 as 19xx.
   const combined = new Date(day);
   combined.setHours(
     source?.getHours() ?? typed?.hours ?? 0,
