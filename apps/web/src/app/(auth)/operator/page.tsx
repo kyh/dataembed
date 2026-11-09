@@ -6,7 +6,7 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { OPERATOR_PATH } from "@repo/contract/waitlist/waitlist-schema";
 
 import { requireUser } from "@/auth/require-user";
-import { HydrateClient, orpc, prefetch } from "@/orpc/server";
+import { HydrateClient, orpc, prefetchSettled } from "@/orpc/server";
 
 import { VerifyEmail } from "./_components/verify-email";
 import { WaitlistTable } from "./_components/waitlist-table";
@@ -25,7 +25,7 @@ const Gated = async () => {
     notFound();
   }
   if (standing === "operator") {
-    prefetch(orpc.waitlist.list.queryOptions({ input: {} }));
+    await prefetchSettled(orpc.waitlist.list.queryOptions({ input: {} }));
   }
   return (
     <>
