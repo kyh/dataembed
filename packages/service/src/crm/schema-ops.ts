@@ -1,7 +1,7 @@
 /**
  * Schema changes (`schema.preview`, `schema.change`): columns added to an object's table, or a new
  * table in a data source, compiled by `datasource/postgres/ddl.ts`. Applying runs the change in
- * the source, then syncs the source (`syncDataSource`), so each column becomes a field and a new
+ * the source, then syncs the source (`syncRecorded`), so each column becomes a field and a new
  * table an object with its default view; those then take the types, settings and names asked
  * for. Only a source whose access is `schema_write` takes changes. Each is logged as
  * `schema_changed`, which nothing undoes.
@@ -48,7 +48,7 @@ import {
 import { fieldLabelTaken, objectNameTaken, storableLabel } from "./names";
 import { singularize } from "./slugs";
 import { openSource } from "./sources";
-import { syncDataSource } from "./table-sync";
+import { syncRecorded } from "./table-sync";
 
 /** A column to add, checked: its field type, settings and name, and the column to make. */
 interface PlannedColumn {
@@ -409,7 +409,7 @@ export const applySchemaChange = async (
   }
   let object: ObjectRow | undefined;
   try {
-    await syncDataSource(plan.source);
+    await syncRecorded(plan.source);
     object = await syncedObject(workspace, plan);
   } finally {
     await logSchemaChange(workspace, plan, object?.id ?? null);

@@ -185,6 +185,19 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     assert.deepEqual([score.type, score.config.max], ["rating", 3]);
   });
 
+  test("the sync after a change records how it went on the source: a failure shown before is cleared", async () => {
+    await db
+      .update(dataSource)
+      .set({ lastError: "Its tables couldn't be read.", status: "error" })
+      .where(eq(dataSource.id, fixture.dataSourceId));
+    await added(toDeals({ name: "next_step", type: "text" }));
+    const [source] = await db
+      .select({ lastError: dataSource.lastError, status: dataSource.status })
+      .from(dataSource)
+      .where(eq(dataSource.id, fixture.dataSourceId));
+    assert.deepEqual(source, { lastError: null, status: "ok" });
+  });
+
   test("a reference is a foreign key to the target's key, linked as a reference", async () => {
     const { field } = await added(
       toDeals({
