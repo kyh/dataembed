@@ -39,6 +39,9 @@ const RESULT_PRESENTERS = new Map<
   ],
 ]);
 
+/** Whether an approval of `procedure` presents what it answered as that procedure's tool does. */
+export const presentsApprovedResult = (procedure: string) => RESULT_PRESENTERS.has(procedure);
+
 /**
  * An approval as agents read it: what the change answered as its tool presents it, without
  * whether the reader may approve or reject it (people decide, never a credential).

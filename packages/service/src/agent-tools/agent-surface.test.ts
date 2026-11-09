@@ -16,7 +16,7 @@ import {
 } from "@repo/contract/agent-catalog";
 import type { Scope } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
-import { DEFAULT_KEY_SCOPE, getAccess, SCOPES } from "@repo/contract/access";
+import { DEFAULT_KEY_SCOPE, getAccess, isIrreversible, SCOPES } from "@repo/contract/access";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { ACCESS_MODES } from "@repo/contract/data-source/data-source-schema";
 import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/crm/value-schema";
@@ -24,6 +24,8 @@ import { walkProcedureContractsSync } from "@orpc/server";
 import { z } from "zod";
 
 import { MCP_INSTRUCTIONS } from "../mcp/instructions";
+import { presentsApprovedResult } from "./presenters/approvals";
+import { hasOwnPresenter } from "./presenters/index";
 import { AGENT_TOOLS, agentToolsFor, findAgentTool, listedTool } from "./registry";
 import type { AgentTool } from "./registry";
 
@@ -378,6 +380,18 @@ describe("the agent surface", () => {
         JSON.stringify(tool.inputJsonSchema),
         /"uiNode|"heading"/u,
         `${tool.name} carries the spec catalog`,
+      );
+    }
+  });
+
+  test("approvals_get presents what an approved call answered as the call's own tool would", () => {
+    const presented = AGENT_TOOLS.filter(
+      ({ access, path }) => isIrreversible(access) && hasOwnPresenter(path),
+    );
+    for (const { name, path } of presented) {
+      assert.ok(
+        presentsApprovedResult(path.join(".")),
+        `${name} presents its result, but an approval of it answers it raw`,
       );
     }
   });

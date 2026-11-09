@@ -50,6 +50,9 @@ const PRESENTERS: ReadonlyMap<string, Presenter> = new Map(
   }),
 );
 
+/** Whether the procedure at `path` has a presenter of its own, which may shape its result. */
+export const hasOwnPresenter = (path: ProcedurePath) => PRESENTERS.has(path.join("."));
+
 /**
  * The presenter of the procedure at `path` (`records.list`): its own, or one that passes its
  * result through (`passThrough`) with the procedure's input.
