@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
-import { DatabaseIcon, LoaderCircleIcon, PencilIcon, SparklesIcon, Undo2Icon } from "lucide-react";
+import { DatabaseIcon, LoaderCircleIcon, PencilIcon, SparklesIcon } from "lucide-react";
 import { Trace, TraceItem } from "@repo/ui/components/ai/trace";
 import { cn } from "cn";
 
 /**
  * A still of the product for the landing page: a records grid with an AI fill at work on a
- * column, and the copilot beside it having made a change it offers to undo. Decorative — the
- * page's text says the same — so it is hidden from assistive technology.
+ * column, and the copilot beside it having made a change. Decorative — the page's text says the
+ * same — so it is hidden from assistive technology.
  */
 
 interface PreviewRow {
@@ -89,14 +89,8 @@ const Copilot = () => (
       <TraceItem status="done" icon={<DatabaseIcon />} label="Searched companies" />
       <TraceItem status="done" icon={<PencilIcon />} label="Updated a record in companies" />
     </Trace>
-    <div className="flex items-center gap-2 rounded-md border border-base-700 bg-base-900 p-2.5">
-      <p className="min-w-0 flex-1 truncate font-mono text-[10px] text-base-300">
-        Globex · stage: lead
-      </p>
-      <span className="flex items-center gap-1 rounded-md border border-base-700 px-2 py-0.5 text-base-300">
-        <Undo2Icon className="size-3" />
-        Undo
-      </span>
+    <div className="rounded-md border border-base-700 bg-base-900 p-2.5">
+      <p className="truncate font-mono text-[10px] text-base-300">Globex · stage: lead</p>
     </div>
     <p className="text-base-300">
       <span className="text-white underline decoration-base-600">Globex</span> has no website, so I
