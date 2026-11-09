@@ -15,13 +15,6 @@ import { cookieOf, removePeople, sessionOf } from "../testing/people";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { getAuth } from "./auth";
 
-/**
- * "Continue with GitHub" through better-auth's real routes and our database, with GitHub's three
- * endpoints stood in for: the sign-in works, and the token GitHub issues is stored encrypted, as
- * the Privacy Policy says.
- */
-
-/** The whole sign-in, which lands where it started: the redirect to GitHub, then back. */
 const continueWithGitHub = async (t: TestContext, person: GitHubPerson, token: string) => {
   const back = await signInWithGitHub(t, person, token);
   assert.equal(back.status, 302);

@@ -22,9 +22,8 @@ import { os, requireSession, requireWorkspace } from "../orpc";
 import { RATE_LIMITS, takeRateLimit } from "../rate-limit";
 import { actingPersonId } from "../workspace/workspace-context";
 
-/** The workspace the call acts in. */
 const inWorkspace = os.workspace.use(requireWorkspace);
-/** A signed-in person, whichever workspace they are in (an invitation is from another one). */
+/** Whichever workspace they are in: an invitation is from another one. */
 const signedIn = os.workspace.use(requireSession);
 
 const personOf = ({ user }: Session): SignedInPerson => ({

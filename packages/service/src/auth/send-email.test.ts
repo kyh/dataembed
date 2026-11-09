@@ -10,7 +10,6 @@ const run = promisify(execFile);
 
 const VERIFIED = "Acme <crm@mail.acme.example>";
 
-/** What a server's first load of auth logs, with these settings. */
 const bootLog = async (settings: Record<string, string>) => {
   const { EMAIL_FROM: _sender, RESEND_API_KEY: _key, ...inherited } = process.env;
   const { stderr } = await run(

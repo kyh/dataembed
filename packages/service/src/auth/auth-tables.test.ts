@@ -8,23 +8,10 @@ import { getColumns, is, Table } from "drizzle-orm";
 
 import { getAuth } from "./auth";
 
-/**
- * better-auth owns the shape of its tables; the Drizzle schema is a hand-written mirror of them.
- * better-auth's own check (`explicitSchemaCheck`, which the Drizzle adapter registers) reads the
- * schema without a connection and reports a table or column it writes that the schema lacks, and
- * a NOT NULL column it never writes; it runs when the instance starts and before each auth
- * request. This file runs it in the gate, which has no database, and adds what it doesn't
- * check: no column better-auth doesn't know about, and the same NOT NULL on every field.
- *
- * The drizzle adapter resolves `relations[modelName].table` and then `table[fieldName]`, so both
- * sides are matched on the *export key* and the *property name* — not on the physical
- * table/column names, which may differ (`accountId` -> "account_id").
- *
- * Importing `auth` pulls in the Drizzle client, which throws when POSTGRES_URL is unset — hence
- * the placeholder DSN on the `test` script. Nothing here queries, but making the instance
- * (`getAuth`) starts better-auth, which seeds the OAuth provider's resource (logged and skipped
- * when the placeholder is never reachable), so the pool is closed afterwards.
- */
+// better-auth checks its tables against the schema only at startup; this runs that check in the
+// gate, which has no database, and adds what it skips (unknown columns, NOT NULL parity). Both sides
+// match on export key and property name, as the drizzle adapter resolves them. Making the instance
+// seeds the OAuth resource, so the pool is closed afterwards.
 
 const authTables = getAuthTables(getAuth().options);
 

@@ -1,10 +1,5 @@
-/**
- * An agent session as a principal: what its token (`agent-token.ts`) acts as on `/api/mcp`, and
- * what an approval it asked for runs as. Read afresh each time it acts, like an API key: the
- * session isn't retired (deleted, or a job someone stopped), the person it acts for is still a
- * member and not banned, and the plugin its kind belongs to is on in the workspace. It acts with
- * that person's role now and its ceiling.
- */
+// Read afresh each time it acts, like an API key: the session is live, its person still a member
+// and not banned, its plugin on. It acts with that person's role now.
 import type { BundledId } from "@repo/bundled-plugins/manifests";
 import type { AgentSessionKind } from "@repo/contract/agent/agent-schema";
 import { agentSessionPrincipalSchema } from "@repo/contract/agent/agent-schema";
@@ -25,7 +20,6 @@ const SESSION_PLUGIN: Record<AgentSessionKind, BundledId> = {
   thread: "copilot",
 };
 
-/** What a session is told once the person it acts for may no longer act in the workspace. */
 export const NO_LONGER_A_MEMBER_MESSAGE = "You no longer have access to this workspace.";
 
 type SessionAuth = { ok: true; principal: AgentRequestPrincipal } | { message: string; ok: false };
@@ -35,10 +29,6 @@ const refuse = (message: string): SessionAuth => ({ message, ok: false });
 const pluginOffMessage = (pluginId: BundledId) =>
   `The ${getPluginRegistry().plugins.get(pluginId)?.manifest.name ?? pluginId} plugin is turned off in this workspace.`;
 
-/**
- * The session `agentSessionId` of workspace `organizationId` as the principal it acts as, or why
- * it may not act. Never throws for a session that can't.
- */
 export const agentSessionPrincipal = async (
   agentSessionId: string,
   organizationId: string,
@@ -84,10 +74,6 @@ export const agentSessionPrincipal = async (
   };
 };
 
-/**
- * The principal a presented agent token acts as (`agentSessionPrincipal`), or why it can't: one
- * this deployment didn't mint, expired, or whose session or person may no longer act.
- */
 export const authenticateAgentToken = async (token: string): Promise<SessionAuth> => {
   const verified = verifyAgentToken(token);
   if (!verified.ok) {

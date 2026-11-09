@@ -1,19 +1,5 @@
-/**
- * Managing workspace API keys (the credential side lives in `api-key-auth.ts`). Owners and admins
- * create, list and revoke keys (the procedures' access); people signed in, the copilot, and keys
- * and connected apps holding the admin scope alike. A key's token is returned once, at
- * creation; only its sha256 and a display prefix are stored, and the DTO never carries the hash.
- *
- * No key is more than what made it:
- * - a key's scope is within its creator's role's ceiling (`roleCeiling`);
- * - a key made by an agent — with a key, or through a connected app's grant — gets a scope no
- *   higher than that credential's, and is revoked with it (`issued_by_key_id` /
- *   `issued_by_consent_id`, revoked in the same statement, through every generation); a key made
- *   with a key also expires no later than it (a grant has no expiry: its revocation covers the
- *   keys);
- * - narrowing a grant on the consent page revokes the keys made through it whose scope is above
- *   it now (`revokeKeysBeyondGrants`).
- */
+// No key is more than what made it: within its creator's role ceiling, and a key an agent made (with
+// a key, or through a connected app's grant) gets no higher scope and is revoked with it.
 import type { Scope } from "@repo/contract/access";
 import { highestScope, scopeReaches } from "@repo/contract/access";
 import { isUuid } from "@repo/contract/crm/ref-schema";
@@ -32,7 +18,6 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import { hasScope } from "../workspace/workspace-context";
 import { generateApiKey } from "./api-key-auth";
 
-/** Unrevoked keys a workspace may hold at once. */
 const MAX_ACTIVE_KEYS = 50;
 const DAY_MS = 86_400_000;
 
@@ -51,7 +36,6 @@ const toApiKey = (row: ApiKeyRow, createdByName: string | null): ApiKey => ({
   scope: highestScope(row.scopes),
 });
 
-/** Keys matching `where`, with their creator's name. */
 const keysWithCreator = (where: SQL | undefined) =>
   db
     .select({ createdByName: user.name, key: apiKey })
@@ -59,10 +43,6 @@ const keysWithCreator = (where: SQL | undefined) =>
     .leftJoin(user, eq(user.id, apiKey.createdBy))
     .where(where);
 
-/**
- * FORBIDDEN unless the acted-for person may grant the scope asked for (it is within their role's
- * ceiling), and a credential making the key holds it itself.
- */
 const assertGrantable = (workspace: WorkspaceContext, scope: Scope) => {
   const refusal = grantRefusal(workspace.role, scope, "grant");
   if (refusal !== null) {
@@ -76,16 +56,13 @@ const assertGrantable = (workspace: WorkspaceContext, scope: Scope) => {
   }
 };
 
-/** What a new key is issued through, recorded on it as its lineage. */
 interface Lineage {
-  /** No later than the issuing key's expiry; null when nothing caps it. */
   expiresAt: (requested: Date | null) => Date | null;
   issuedByConsentId: string | null;
   issuedByKeyId: string | null;
   issuedByName: string | null;
 }
 
-/** The earlier of two expiries (null: never). */
 const earliest = (a: Date | null, b: Date | null) => {
   if (a === null) {
     return b;
@@ -93,14 +70,8 @@ const earliest = (a: Date | null, b: Date | null) => {
   return b === null || a <= b ? a : b;
 };
 
-/**
- * The credential a new key is issued through: the calling key, or the connected app's grant the
- * call comes through. A person (signed in, or through the copilot) issues keys of their own.
- *
- * A grant is read as it is now and held (`FOR SHARE`) until the key is stored, so a consent that
- * narrows it meanwhile either waits for the key, which its revocation then covers
- * (`revokeKeysBeyondGrants`), or is what this reads.
- */
+// The grant is held (`FOR SHARE`) until the key is stored, so a consent narrowing it meanwhile
+// either waits and then revokes the key, or is what this reads.
 const lineageOf = async (
   executor: DbExecutor,
   workspace: WorkspaceContext,
@@ -164,10 +135,6 @@ const lineageOf = async (
   }
 };
 
-/**
- * Creates a key for the acted-for person with the given scope (see the module comment for what
- * it may get); the token is in the response and nowhere else.
- */
 export const createApiKey = async (
   workspace: WorkspaceContext,
   input: CreateApiKeyInput,
@@ -222,10 +189,7 @@ export const createApiKey = async (
   return { apiKey: toApiKey(created.key, created.createdByName), token: generated.token };
 };
 
-/**
- * Revokes every key `userId` made in the workspace (their membership ended), at once. That covers
- * the keys issued through them: a key made with a key acts for the same person.
- */
+/** That covers keys issued through them: a key made with a key acts for the same person. */
 export const revokeKeysMadeBy = async (
   executor: DbExecutor,
   organizationId: string,
@@ -243,7 +207,6 @@ export const revokeKeysMadeBy = async (
     );
 };
 
-/** The workspace's keys, newest first, revoked ones included. */
 export const listApiKeys = async (workspace: WorkspaceContext): Promise<ApiKey[]> => {
   const rows = await keysWithCreator(eq(apiKey.organizationId, workspace.organizationId)).orderBy(
     desc(apiKey.createdAt),
@@ -252,10 +215,6 @@ export const listApiKeys = async (workspace: WorkspaceContext): Promise<ApiKey[]
   return rows.map((row) => toApiKey(row.key, row.createdByName));
 };
 
-/**
- * Revokes the keys `seed` selects with every key issued through them, through every generation,
- * in one statement; keys already revoked keep their time.
- */
 const revokeLineage = async (executor: DbExecutor, seed: SQL) => {
   await executor.execute(sql`
     WITH RECURSIVE lineage AS (
@@ -271,10 +230,6 @@ const revokeLineage = async (executor: DbExecutor, seed: SQL) => {
   `);
 };
 
-/**
- * Revokes every key issued through the connected apps' grants `consentIds` (an agent made them
- * through the app), with the keys issued through those: the grants are being revoked.
- */
 export const revokeKeysIssuedThroughGrants = async (
   executor: DbExecutor,
   consentIds: readonly string[],
@@ -284,11 +239,6 @@ export const revokeKeysIssuedThroughGrants = async (
   }
 };
 
-/**
- * Revokes the keys issued through `userId`'s grants whose scope is above their grant's now (the
- * person narrowed it on the consent page), with every key issued through those: no key keeps more
- * than the grant it came through.
- */
 export const revokeKeysBeyondGrants = async (executor: DbExecutor, userId: string) => {
   const issued = await executor
     .select({ granted: oauthConsent.scopes, id: apiKey.id, scopes: apiKey.scopes })
@@ -305,11 +255,7 @@ export const revokeKeysBeyondGrants = async (executor: DbExecutor, userId: strin
   }
 };
 
-/**
- * The id of the key `ref` names: its id, or its name (case-insensitively) when one unrevoked key
- * has it (or, with none, one revoked key). NOT_FOUND, or BAD_REQUEST with the ids of the keys
- * that share the name.
- */
+/** By id, or by name when one unrevoked key (else one revoked key) has it, case-insensitively. */
 const keyIdOf = async (organizationId: string, ref: string) => {
   if (isUuid(ref)) {
     return ref;
@@ -334,10 +280,6 @@ const keyIdOf = async (organizationId: string, ref: string) => {
   );
 };
 
-/**
- * Revokes a key at once — named by id, or by name (`keyIdOf`) — with every key issued through
- * it, through every generation, in one statement; revoking again changes nothing.
- */
 export const revokeApiKey = async (workspace: WorkspaceContext, ref: string): Promise<ApiKey> => {
   const { organizationId } = workspace;
   const id = await keyIdOf(organizationId, ref);

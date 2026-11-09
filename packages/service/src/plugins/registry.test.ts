@@ -16,8 +16,6 @@ import { z } from "zod";
 
 import { createPluginRegistry, getPluginRegistry, registeredFieldType } from "./registry";
 
-/** The bundled plugins load together; what the compiler can't see is refused, each by its code. */
-
 const coreFields = BUNDLED_MANIFESTS.find((manifest) => manifest.id === "core-fields");
 assert.ok(coreFields);
 
@@ -40,7 +38,6 @@ const testManifest = <const C extends Contributes>(
 const coreManifest = <const C extends Contributes>(id: string, contributes: C) =>
   testManifest(id, contributes, "core");
 
-/** A registry of core-fields (for the core types) and the plugins given, with their servers. */
 const registryWith = (
   plugins: readonly { manifest: PluginManifest; server?: PluginServerDefinition | null }[],
 ) =>

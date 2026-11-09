@@ -1,8 +1,3 @@
-/**
- * Test-only helpers for record-service suites: one record through `createRecords` (which takes
- * 1–100) in the shape most record tests write, and a record's timeline. Not imported by
- * application code.
- */
 import assert from "node:assert/strict";
 
 import type { JsonValue } from "@repo/contract/crm/value-schema";
@@ -26,14 +21,12 @@ export const createRecord = async (
   return { record, ...rest };
 };
 
-/** A logged field: a create's has no `before`. */
 interface LoggedChange {
   after: JsonValue;
   attributeId: string;
   before?: JsonValue;
 }
 
-/** A record's timeline, newest first: each entry's kind, actor and the values it logged. */
 export const recordTimeline = async (
   workspace: WorkspaceContext,
   input: { limit: number; object: string; recordId: string },

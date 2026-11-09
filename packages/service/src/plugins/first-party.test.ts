@@ -18,10 +18,6 @@ import {
   updatePluginSettings,
 } from "./runtime";
 
-/**
- * The first-party plugins through the real runtime in a workspace of a deployment without its
- * Anthropic agent (the test environment has none): the AI plugins report what they need.
- */
 describe("first-party plugins without the deployment's agent", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
 

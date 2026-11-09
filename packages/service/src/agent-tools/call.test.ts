@@ -36,13 +36,8 @@ import { MAX_READ_RESULT_CHARS } from "./compact";
 import { findAgentTool } from "./registry";
 import { agentToolErrorMessage } from "./tool-errors";
 
-/**
- * Agent tool calls end to end on a fresh workspace (the Sales sample's People, Companies and
- * Deals), the way MCP and the copilot make them: through the app router as the caller,
- * then presented for a model — slugs in, compact JSON with absolute links out, refusals as tool
- * errors with the router's own messages. The test environment has no AI or search keys, so
- * plugin actions report what they need.
- */
+// Agent tool calls end to end through the app router, as MCP and the copilot make them. The test
+// environment has no AI or search keys, so plugin actions report what they need.
 const ORIGIN = "https://crm.example.com";
 
 const recordSchema = z.object({
@@ -61,7 +56,6 @@ const pageSchema = z.object({
 });
 const labels = (page: z.infer<typeof pageSchema>) => page.records.map((record) => record.label);
 
-/** Whether a described object flags its `domain` attribute as missing. */
 const domainMissing = (described: JsonValue) =>
   z
     .object({
@@ -80,21 +74,18 @@ const outcomeOf = (principal: AgentPrincipal, name: string, args: JsonObject) =>
   return callAgentTool(principal, tool, args, ORIGIN);
 };
 
-/** A call that succeeds, as JSON. */
 const ok = async (principal: AgentPrincipal, name: string, args: JsonObject = {}) => {
   const outcome = await outcomeOf(principal, name, args);
   assert.ok(outcome.ok, outcome.ok ? "" : `${name}: ${outcome.message}`);
   return outcome.value;
 };
 
-/** A call that fails, as its message. */
 const refused = async (principal: AgentPrincipal, name: string, args: JsonObject = {}) => {
   const outcome = await outcomeOf(principal, name, args);
   assert.equal(outcome.ok, false, `${name} should fail`);
   return outcome.ok ? "" : outcome.message;
 };
 
-/** An irreversible call the gate holds: the approval it waits as, which its tool error names. */
 const held = async (principal: AgentPrincipal, name: string, args: JsonObject) => {
   const message = await refused(principal, name, args);
   const approval = /\(approval (?<id>[\da-f-]{36}): /u.exec(message)?.groups?.id;
@@ -106,10 +97,6 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let copilot: AgentPrincipal;
 
-  /**
-   * An irreversible call made as the gate makes it: held, approved by the owner, and its answer
-   * read back by the agent that asked.
-   */
   const approvedAnswer = async (principal: AgentPrincipal, name: string, args: JsonObject) => {
     const approval = await held(principal, name, args);
     const owner = routerClientFor({
@@ -122,7 +109,6 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     return read.approval.result;
   };
 
-  /** An API key of the fixture's owner with `scope`. */
   const keyWith = (name: string, scope: Scope): AgentPrincipal => ({
     key: {
       creatorId: fixture.userId,
@@ -136,7 +122,6 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     kind: "api_key",
   });
 
-  /** The id of the record of `object` named `name`, as the copilot finds it. */
   const idOf = async (object: string, name: string) => {
     const page = pageSchema.parse(
       await ok(copilot, "records_list", {
@@ -215,7 +200,6 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     const people = described.objects.find((object) => object.slug === "people");
     const company = people?.attributes.find((attribute) => attribute.slug === "company");
     assert.equal(company?.references, "companies");
-    // A reference filters by the ids of the records it points at.
     assert.equal(company?.filter, "reference");
     assert.deepEqual(described.filterOperators.reference, [
       "eq",
@@ -320,7 +304,6 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         sorts: [{ attributeId: "name", direction: "asc" }],
       }),
     );
-    // The label comes back too, beside the attributes asked for.
     assert.deepEqual(labels(first), ["Aisha Rahman", "Amara Obi"]);
     assert.deepEqual(Object.keys(first.records[0]?.values ?? {}), ["email"]);
     assert.ok(first.nextCursor);
@@ -340,7 +323,6 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       await ok(copilot, "records_list", { object: "people", search: "rossi" }),
     );
     assert.deepEqual(labels(searched), ["Maya Rossi"]);
-    // A reference comes with the target's label.
     const reference = z
       .object({ id: z.string(), label: z.string() })
       .parse(searched.records[0]?.values.company);
@@ -638,12 +620,10 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       object: wide.object.slug,
       recordId: created.record.id,
     });
-    // The refusal names this tool's own ways to ask for less.
     assert.match(
       message,
       /^The result of records_get is too large to return \(\d[\d,]+ characters\)\. Ask for less: fewer attributes \(attributeIds\)\. Nothing was cut or skipped\.$/u,
     );
-    // Narrowed, it fits, whole.
     const narrowed = z.object({ record: recordSchema }).parse(
       await ok(copilot, "records_get", {
         attributeIds: slugs.slice(0, 5),
@@ -651,11 +631,9 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         recordId: created.record.id,
       }),
     );
-    // Only those values (the label comes back as the record's label).
     assert.deepEqual(Object.keys(narrowed.record.values).toSorted(), slugs.slice(0, 5));
     assert.equal(narrowed.record.label, "Long");
     assert.equal(narrowed.record.values[slugs[0] ?? ""], "x".repeat(2500));
-    // A list cuts text shorter, and says so.
     const page = pageSchema.parse(
       await ok(copilot, "records_list", {
         attributeIds: slugs.slice(0, 5),
@@ -739,7 +717,6 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
   });
 
   test("an approved call presents its answer: an invitation with its link, a key with a note", async () => {
-    /** Presents `name`'s answer to `args` as the call an approval runs, which the gate lets by. */
     const presentApproved = async (name: string, procedure: string, args: JsonObject) => {
       const tool = findAgentTool(name);
       assert.ok(tool, name);
@@ -810,7 +787,6 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       saved?.config.filter.conditions.map((condition) => condition.attributeId),
       ["name"],
     );
-    // A filter patch keeps the columns.
     await ok(copilot, "views_update", {
       config: { filter: { conditions: [] } },
       object: "people",
@@ -948,7 +924,6 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         }),
       );
       const { id } = created.record;
-      // The write result is cut, and names the cut value with its full length.
       assert.equal(created.record.truncated?.notes, long.length);
       assert.ok(String(created.record.values.notes).length <= 300);
       const listed = pageSchema.parse(
@@ -958,13 +933,11 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         }),
       );
       assert.equal(listed.records[0]?.truncated?.notes, long.length);
-      // One record read is whole, and names nothing as cut.
       const read = z
         .object({ record: recordSchema })
         .parse(await ok(copilot, "records_get", { object: "companies", recordId: id }));
       assert.equal(read.record.values.notes, long);
       assert.equal(read.record.truncated, undefined);
-      // Only some attributes (and the label).
       const narrow = z.object({ record: recordSchema }).parse(
         await ok(copilot, "records_get", {
           attributeIds: ["notes"],
@@ -974,7 +947,6 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       );
       assert.deepEqual(Object.keys(narrow.record.values), ["notes"]);
       assert.equal(narrow.record.label, "Longform");
-      // A long change in the activity is cut on each side, and says so.
       await ok(copilot, "records_update", {
         object: "companies",
         recordId: id,
@@ -1078,7 +1050,6 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     try {
       // The database drops an option: a sync takes it out of the field.
       await checkIndustries(industry.filter((option) => option.value !== "retail"));
-      // The view keeps its other option, and still lists.
       const page = pageSchema.parse(
         await ok(copilot, "records_list", { object: "companies", viewId: view.id }),
       );

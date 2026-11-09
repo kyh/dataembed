@@ -15,10 +15,7 @@ import { viewsRouter } from "./routers/views-router";
 import { workspaceRouter } from "./routers/workspace-router";
 import { waitlistRouter } from "./waitlist/waitlist-router";
 
-/**
- * Every namespace's router but the approvals', which runs the changes the others hold for approval
- * through these (`agent/approvals.ts`): importing the app router there would be a cycle.
- */
+/** All but approvals', which replays these: importing the app router there would be a cycle. */
 export const featureRouters = {
   activity: activityRouter,
   agent: agentRouter,

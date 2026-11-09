@@ -25,11 +25,6 @@ import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixtur
 import { buildSample, dropSample, sampleName, sampleServerOf } from "./sample-database";
 import { buildSampleStatements, dropSampleStatements } from "./sample-sql";
 
-/**
- * The sample engine: the server read from its URL, the statements that build and drop a sample,
- * and, on a real sample server (SAMPLE_DATABASE_URL), what a workspace gets from
- * `createSample` and what its role may reach.
- */
 describe("the sample server's URL", () => {
   const url = "postgresql://postgres.abc:pw@db.example.com:6543/postgres";
 
@@ -78,7 +73,6 @@ describe("a sample's statements", () => {
   });
 });
 
-/** Whether a sample's schema and role are both gone from the sample server. */
 const dropped = async (admin: postgres.Sql, name: string) => {
   const [left] = await admin`SELECT to_regnamespace(${name})::text AS schema,
     (SELECT count(*)::int FROM pg_roles WHERE rolname = ${name}) AS roles`;

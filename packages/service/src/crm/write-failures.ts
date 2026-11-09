@@ -1,11 +1,5 @@
-/**
- * The server log line of a record write that failed on our side or a database's: once per write,
- * with its id (the one its error tells the caller), kind, object and cause, and no values
- * (`causeOf`). A write the caller's request got refused (a 4xx: a bad value, a missing record, a
- * conflict) is the caller's to see and isn't logged; a 5xx (a timeout, a database that couldn't
- * be reached or refused, a COMMIT whose outcome couldn't be confirmed, a bug) always is, so an
- * operator can match the error a caller saw to what happened.
- */
+// A 4xx is the caller's to see and isn't logged; a 5xx always is, once, with the write's id (the one
+// its error tells the caller) and no values, so an operator can match what a caller saw.
 import { ORPCError } from "@orpc/server";
 import { DrizzleQueryError } from "drizzle-orm/errors";
 import postgres from "postgres";
@@ -14,33 +8,22 @@ import { DataSourceError } from "../datasource/errors";
 import { causesOf } from "../datasource/driver-error";
 import { ERROR_STATUS_MAP } from "../error-status";
 
-/** How logs name an object: `<label> (<id>)`, e.g. `People (<object id>)`. */
 export const objectLogName = (object: { id: string; labelPlural: string }) =>
   `${object.labelPlural} (${object.id})`;
 
-/** What a write's log line names. */
 export interface WriteLogEntry {
-  /** The write's id: its error names it. */
   readonly id: string;
   kind: "comment" | "create" | "delete" | "import" | "update";
-  /** The object: as the caller named it until it was opened, then `objectLogName`'s. */
   object: string;
 }
 
-/** What each error code answers with over HTTP: the routes' own map (unknown codes: 500). */
 const STATUS_BY_CODE = new Map<string, number>(Object.entries(ERROR_STATUS_MAP));
 
-/** The HTTP status a failure answers with. */
 const statusOf = (cause: unknown) =>
   cause instanceof ORPCError ? (STATUS_BY_CODE.get(cause.code) ?? 500) : 500;
 
-/**
- * One error of a cause chain, without values: the code of an `ORPCError` (its message may name
- * records), a database error's SQLSTATE (its message may quote a value), a failed query's name
- * alone (drizzle's message is the query with its parameters), our own errors' messages (they
- * name none), and any other error's name and message (a connection's: refused, reset, timed out,
- * with its address).
- */
+// Without values: an `ORPCError`'s message may name records, a database error's quote a value, and
+// drizzle's is the query with its parameters.
 const describe = (error: Error) => {
   if (error instanceof ORPCError) {
     return `${error.code} (${statusOf(error)})`;
@@ -58,13 +41,11 @@ const describe = (error: Error) => {
   return `${error.name}: ${error.message}`;
 };
 
-/** A failure and what it wraps (`causesOf`), described one by one (see `describe`). */
 export const causeOf = (cause: unknown) => {
   const chain = causesOf(cause).map(describe);
   return chain.length > 0 ? chain.join(" ← ") : "a value that isn't an error";
 };
 
-/** Logs the failure (`cause`) of `write` when it is a 5xx (see the module comment). */
 export const logWriteFailure = (write: WriteLogEntry, cause: unknown) => {
   const status = statusOf(cause);
   if (status < 500) {

@@ -1,9 +1,5 @@
-/**
- * Plugin secrets: API keys a manifest declares (`secrets: { key: { label, env? } }`). A workspace
- * stores its own values as one AES-GCM envelope of a JSON map in `plugin_installation.secrets`,
- * bound to the workspace and plugin; when it stores none, the deployment's environment variable
- * (`descriptor.env`) is the fallback. Values are write-only: the API only says whether one is set.
- */
+// One AES-GCM envelope per workspace and plugin, bound to both; the manifest's env var is the
+// fallback. Write-only: the API only says whether one is set.
 import type { PluginSecretInfo } from "@repo/contract/plugin/plugin-schema";
 import type { PluginManifest, SecretDescriptor } from "@repo/plugin-sdk/manifest";
 import { z } from "zod";
@@ -15,17 +11,13 @@ const MAX_SECRET_CHARS = 4000;
 
 const secretMapSchema = z.record(z.string(), z.string());
 
-/** Additional data binding a plugin's secret envelope to its workspace and plugin. */
 export const pluginSecretsAad = (organizationId: string, pluginId: string) =>
   `${organizationId}:plugin:${pluginId}`;
 
 const declared = (manifest: PluginManifest, key: string): SecretDescriptor | undefined =>
   Object.hasOwn(manifest.secrets, key) ? manifest.secrets[key] : undefined;
 
-/**
- * The workspace's stored secret values. An envelope that no longer opens (the encryption key
- * changed) reads as empty — the values have to be entered again — and is reported once.
- */
+/** An envelope that no longer opens (the key changed) reads as empty and is reported once. */
 export const openPluginSecrets = (
   envelope: string | null,
   organizationId: string,
@@ -46,7 +38,6 @@ export const openPluginSecrets = (
   }
 };
 
-/** Seals a secret map (null when empty, so the column stays clear). */
 export const sealPluginSecrets = (
   values: ReadonlyMap<string, string>,
   organizationId: string,
@@ -59,13 +50,11 @@ export const sealPluginSecrets = (
         pluginSecretsAad(organizationId, pluginId),
       );
 
-/** The deployment's fallback value for a secret, from its declared environment variable. */
 const envValue = (descriptor: SecretDescriptor) => {
   const value = descriptor.env ? process.env[descriptor.env]?.trim() : undefined;
   return value || null;
 };
 
-/** A secret's value: the workspace's own, else the env fallback, else null (also for unknown keys). */
 export const resolvePluginSecret = (
   manifest: PluginManifest,
   stored: ReadonlyMap<string, string>,
@@ -78,7 +67,6 @@ export const resolvePluginSecret = (
   return stored.get(key) ?? envValue(descriptor);
 };
 
-/** The secrets as the plugins API lists them: whether each is set, never the value. */
 export const secretInfos = (
   manifest: PluginManifest,
   stored: ReadonlyMap<string, string>,
@@ -91,10 +79,6 @@ export const secretInfos = (
     label: descriptor.label,
   }));
 
-/**
- * Applies a secrets update: a string sets the value (trimmed; blank clears it), `null` clears it,
- * omitted keys are kept. Undeclared keys are BAD_REQUEST.
- */
 export const applySecretsUpdate = (
   manifest: PluginManifest,
   stored: ReadonlyMap<string, string>,

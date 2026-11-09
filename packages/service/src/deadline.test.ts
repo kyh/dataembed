@@ -4,10 +4,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { DeadlineError, withDeadline } from "./deadline";
 
-/** Work that ignores any deadline: settles only long after any test is over (and keeps no handle). */
 const hung = () => sleep(60_000, "late", { ref: false });
 
-/** The timers this process holds open (a deadline left behind would be one more). */
 const openTimers = () =>
   process.getActiveResourcesInfo().filter((resource) => resource === "Timeout").length;
 

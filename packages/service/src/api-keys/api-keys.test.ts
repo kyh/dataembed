@@ -13,13 +13,8 @@ import { createWorkspaceContext } from "../workspace/workspace-context";
 import { authenticateApiKey, hashApiKey } from "./api-key-auth";
 import { createApiKey, listApiKeys, revokeApiKey } from "./api-keys";
 
-/**
- * Creating, listing and revoking keys, what a created token authenticates as, and that no key is
- * more than what made it (the person's role, the issuing key's scope, expiry and lifetime).
- */
 const DAY_MS = 86_400_000;
 
-/** The workspace context the key `token` acts with, as a request bearing it would. */
 const keyContext = async (token: string): Promise<WorkspaceContext> => {
   const auth = await authenticateApiKey(token);
   assert.ok(auth.ok, auth.ok ? "" : auth.message);
@@ -46,7 +41,6 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
     await closeTestPools();
   });
 
-  /** The owner's context with another role, as the person would act after a role change. */
   const asRole = (role: "admin" | "member") =>
     createWorkspaceContext({ ...fixture.workspace, role });
 

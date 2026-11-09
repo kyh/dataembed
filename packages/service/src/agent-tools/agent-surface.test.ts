@@ -29,12 +29,8 @@ import { hasOwnPresenter } from "./presenters/index";
 import { AGENT_TOOLS, agentToolsFor, findAgentTool, listedTool } from "./registry";
 import type { AgentTool } from "./registry";
 
-/**
- * The parity gate: every procedure of the contract is an agent tool — the same one over MCP and
- * in the copilot — or excluded with a reason (a public one, for visitors to the site, is
- * neither), and the generated surface keeps its rules (names, descriptions, inputs, secrets,
- * scopes, approvals, size).
- */
+// The parity gate: every contract procedure is an agent tool, the same over MCP and in the
+// copilot, or excluded with a reason (a public one is neither).
 
 type WalkedProcedure = Parameters<Parameters<typeof walkProcedureContractsSync>[1]>[0];
 
@@ -49,7 +45,6 @@ const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/u;
 const tokensOf = (tools: readonly AgentTool[]) =>
   Math.round(JSON.stringify(tools.map(listedTool)).length / 3.5);
 
-/** A tool's input JSON Schema as the JSON it is. */
 const schemaJson = (tool: AgentTool): JsonValue => jsonValueSchema.parse(tool.inputJsonSchema);
 
 const propertiesOf = (schema: JsonValue | undefined) =>
@@ -57,7 +52,6 @@ const propertiesOf = (schema: JsonValue | undefined) =>
     jsonObjectSchema.safeParse(jsonObjectSchema.safeParse(schema).data?.properties).data ?? {},
   );
 
-/** The field names anywhere in a JSON Schema (properties of objects, nested ones included). */
 const fieldNames = (schema: JsonValue | undefined): string[] =>
   schema === undefined
     ? []
@@ -66,7 +60,6 @@ const fieldNames = (schema: JsonValue | undefined): string[] =>
         ...fieldNames(jsonObjectSchema.safeParse(schema).data?.items),
       ];
 
-/** The options of a JSON Schema union (`oneOf`, as a discriminated union is, or `anyOf`). */
 const unionOptionsOf = (schema: JsonValue | undefined): JsonValue[] => {
   const object = jsonObjectSchema.safeParse(schema).data;
   return [object?.oneOf, object?.anyOf].flatMap((options) =>
@@ -74,7 +67,6 @@ const unionOptionsOf = (schema: JsonValue | undefined): JsonValue[] => {
   );
 };
 
-/** The dotted paths of a JSON Schema's `writeOnly` properties, in every option of a union. */
 const writeOnlyPaths = (schema: JsonValue | undefined, prefix = ""): string[] => [
   ...new Set([
     ...unionOptionsOf(schema).flatMap((option) => writeOnlyPaths(option, prefix)),
@@ -86,12 +78,8 @@ const writeOnlyPaths = (schema: JsonValue | undefined, prefix = ""): string[] =>
   ]),
 ];
 
-/**
- * Namespaces the contract no longer has: text naming one of their tools fails too, which
- * namespaces read from the live procedures alone can't catch.
- */
+// Text naming a retired namespace's tool fails too, which the live procedures alone can't catch.
 const RETIRED_NAMESPACES = ["agent", "ai", "runs"];
-/** Every word that reads like one of our tool names (`records_list`, `workspace_describe`). */
 const NAMESPACES = [
   ...new Set([
     ...procedures.map(({ path }) => toolNameOf([path[0] ?? "", "x"]).slice(0, -2)),
@@ -115,14 +103,12 @@ const toolNamed = (name: string) => {
 
 const asks = (name: string) => toolNamed(name).needsApproval;
 
-/** The `limit` a tool's schema offers: its default and maximum. */
 const limitOf = (name: string) => {
   const [, limit] =
     propertiesOf(schemaJson(toolNamed(name))).find(([field]) => field === "limit") ?? [];
   return z.object({ default: z.number(), maximum: z.number() }).parse(limit);
 };
 
-/** A key with `scope` whose creator has `role` now. */
 const caller = (role: MemberRole, scope: Scope) => ({
   actor: { id: "caller", name: "Caller", type: "api_key" as const },
   role,

@@ -1,4 +1,3 @@
-/** Schema changes in a data source: previewed, then applied. */
 import { applySchemaChange, previewSchemaChange } from "../crm/schema-ops";
 import { os, requireWorkspace } from "../orpc";
 

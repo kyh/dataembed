@@ -1,8 +1,5 @@
-/**
- * Maps whatever postgres.js (or the network) threw into a `DataSourceError` with a user-safe
- * message. Server messages, details and parameters are never copied into the message; only
- * identifiers the workspace already knows (column and constraint names) are.
- */
+// Server messages, details and parameters never reach the message; only identifiers the workspace
+// already knows (column and constraint names) do.
 import postgres from "postgres";
 
 import {
@@ -39,7 +36,6 @@ const constraintViolation: ServerErrorRule = (error) =>
     error,
   );
 
-/** Rules by exact SQLSTATE. */
 const SERVER_ERROR_RULES: ReadonlyMap<string, ServerErrorRule> = new Map<string, ServerErrorRule>([
   ["0A000", unsupportedChange],
   [
@@ -85,10 +81,6 @@ const DATA_EXCEPTION_MESSAGES: ReadonlyMap<string, string> = new Map([
   ["22P02", "A value has the wrong format for its column."],
 ]);
 
-/**
- * SQLSTATEs (beyond classes 08 and 28) of a server that won't serve the session: its database
- * gone, out of connections, shutting down or starting up.
- */
 const CONNECTION_REFUSALS: ReadonlySet<string> = new Set([
   "3D000",
   "53300",
@@ -119,10 +111,6 @@ const fromServerError = (error: postgres.PostgresError) => {
   return queryError(undefined, error);
 };
 
-/**
- * A failure and the errors it wraps (`cause`: a `DataSourceError` wraps the driver's or the
- * network's, drizzle the driver's), outermost first, at most 10.
- */
 export const causesOf = (cause: unknown) => {
   const chain: Error[] = [];
   for (let current = cause; current instanceof Error && chain.length < 10;) {
@@ -132,7 +120,6 @@ export const causesOf = (cause: unknown) => {
   return chain;
 };
 
-/** SQLSTATEs of a server that refuses or ends sessions: out of resources, shutting down. */
 const UNAVAILABLE_SQLSTATES: ReadonlySet<string> = new Set([
   "53200",
   "53300",
@@ -141,11 +128,6 @@ const UNAVAILABLE_SQLSTATES: ReadonlySet<string> = new Set([
   "57P03",
 ]);
 
-/**
- * Whether a failure means a database couldn't be reached or refused to serve (a connection
- * refused, reset or timed out, its host not found; the server out of memory or connections,
- * shutting down or starting up; a connection exception), as opposed to a query it rejected.
- */
 export const isDatabaseUnavailable = (cause: unknown) =>
   causesOf(cause).some((error) =>
     error instanceof postgres.PostgresError
@@ -153,7 +135,6 @@ export const isDatabaseUnavailable = (cause: unknown) =>
       : isConnectionFailure(error),
   );
 
-/** Normalizes any failure from a data-source operation. */
 export const toDataSourceError = (cause: unknown) => {
   if (cause instanceof DataSourceError) {
     return cause;

@@ -1,7 +1,3 @@
-/**
- * Schema changes: the statements compiled, then (with TEST_POSTGRES_URL) run against a throwaway
- * schema of the customer database and read back as the sync reads them (`introspect`).
- */
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -89,7 +85,6 @@ describe("compiling a schema change", () => {
   });
 });
 
-/** The customer database as a source with `accessMode`. */
 const sourceWith = (accessMode: AccessMode) => {
   const { password, ...endpoint } = customerEndpoint();
   return createExternalSource(

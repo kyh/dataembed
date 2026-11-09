@@ -1,8 +1,3 @@
-/**
- * Read-only SQL against a data source (`sql.query`): the SQL console, and agents' `sql_query`.
- * The boundary is the data source's own (`datasource/sql-console.ts`); this resolves the
- * source and turns the database's refusal into a SQL_ERROR.
- */
 import type { SqlQueryInput, SqlResult } from "@repo/contract/sql/sql-schema";
 import { db } from "@repo/db/drizzle-client";
 import { ORPCError } from "@orpc/server";
@@ -12,10 +7,7 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import { requireDataSourceRef } from "./metadata";
 import { openSource } from "./sources";
 
-/**
- * The SQL_ERROR of a refused query. Its message names the SQLSTATE and the position too, since
- * agents see the message alone.
- */
+/** The message names the SQLSTATE and position too: agents see the message alone. */
 const sqlError = (error: SqlError) =>
   new ORPCError("SQL_ERROR", {
     cause: error,

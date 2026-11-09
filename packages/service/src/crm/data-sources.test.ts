@@ -23,17 +23,11 @@ import { deleteDataSource, syncDataSourceRef, updateConnection } from "./data-so
 import { listObjects } from "./objects";
 import { listRecords } from "./records";
 
-/**
- * Connecting a database makes each of its tables an object; who may read its tables again (a
- * sync, admins holding `admin` only); and disconnecting a source while a read of it is still
- * running.
- */
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.customers (id int PRIMARY KEY, name text NOT NULL);
 CREATE TABLE ${S}.payroll (id int PRIMARY KEY, salary numeric NOT NULL);
 `;
 
-/** A view a test holds reads of. */
 const HELD = (S: string) => `
 CREATE TABLE ${S}.customers (id int PRIMARY KEY, name text NOT NULL);
 INSERT INTO ${S}.customers VALUES (1, 'Ann');

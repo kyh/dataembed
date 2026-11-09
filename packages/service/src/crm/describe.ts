@@ -1,11 +1,5 @@
-/**
- * `workspace.describe`: the workspace as an agent starts from it. Objects with their attributes
- * by slug (hidden and missing ones flagged, each with its table or column for SQL), views, the data sources, the plugin actions the
- * caller may run, and the filter help (operators per variant, references by record id, what
- * relative dates match) every filter-taking tool relies on, so that help is served once here
- * instead of in each tool's schema. The overview shortens long parts and says so; one object
- * described is told in full.
- */
+// The filter help every filter-taking tool relies on is served once here, not in each tool's schema.
+// The overview shortens long parts and says so; one object described is told in full.
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import { selectOptionText } from "@repo/contract/crm/select-options";
 import type { View } from "@repo/contract/crm/view-schema";
@@ -44,26 +38,14 @@ import { getObject, listObjects } from "./objects";
 import { describeViewType } from "./view-types";
 import { listViewsByObject } from "./views";
 
-/** A workspace overview stays readable: at most this many objects... */
 const MAX_OBJECTS = 50;
-/** ...with this many attributes each (one object asked for by name shows all of them)... */
 const MAX_ATTRIBUTES = 60;
 const MAX_ATTRIBUTES_ONE_OBJECT = 300;
-/** ...this many select options per attribute... */
 const MAX_OPTIONS = 30;
-/** ...and attribute descriptions and plugin configs cut to this many characters. */
 const TEXT_LIMIT = 300;
 
-/**
- * How much of an attribute is told: everything (one object described, `objects.get`), or the
- * workspace overview's short form, which says what it shortened (`truncated`).
- */
 type AttributeDetail = "full" | "overview";
 
-/**
- * The flags that hold for an attribute, left out when they don't. What its values allow is the
- * attribute's own (`writable`, `sortable`), as the record service decides it.
- */
 const flagsOf = (attribute: Attribute): Partial<DescribedAttribute> => {
   const flags: Partial<DescribedAttribute> = {};
   if (attribute.drift === "missing") {
@@ -90,7 +72,6 @@ const flagsOf = (attribute: Attribute): Partial<DescribedAttribute> => {
   return flags;
 };
 
-/** Which operators it takes (`filterOperators`); null when it can't be filtered. */
 const describedFilterOf = ({ filterVariant, type }: Attribute) => {
   if (filterVariant === null) {
     return null;
@@ -98,10 +79,6 @@ const describedFilterOf = ({ filterVariant, type }: Attribute) => {
   return type === "record_reference" ? "reference" : filterVariant;
 };
 
-/**
- * The parts of an attribute that can be long (its description, options, AI prompt and plugin
- * config), whole or, for the overview, shortened with what was shortened named in `truncated`.
- */
 const longPartsOf = (
   attribute: Attribute,
   detail: AttributeDetail,
@@ -144,10 +121,6 @@ const longPartsOf = (
   return parts;
 };
 
-/**
- * One attribute as agents name and use it (shared with `objects.get`'s agent presentation).
- * `slugsById` names the object a reference points at.
- */
 export const describeAttribute = (
   attribute: Attribute,
   slugsById: ReadonlyMap<string, string>,
@@ -175,7 +148,6 @@ export const describeAttribute = (
   return described;
 };
 
-/** A view as agents name it: its type, and only the flags that hold. */
 const describeView = (view: View): DescribedView => {
   const described: DescribedView = { id: view.id, name: view.name, type: view.type };
   if (view.typeState !== "available") {
@@ -184,7 +156,6 @@ const describeView = (view: View): DescribedView => {
   return described;
 };
 
-/** The view types `views_create` takes in the workspace: those whose plugin is on. */
 const describeViewTypes = async (organizationId: string): Promise<DescribedViewType[]> => {
   const registry = getPluginRegistry();
   const enabled = await enabledPluginIds(organizationId, registry);
@@ -240,7 +211,6 @@ const describeObject = (
   return described;
 };
 
-/** Actions listed per target, merged: one entry per action with the objects it is offered on. */
 const describeActions = (
   actions: readonly { action: PluginActionInfo; object: string | null }[],
 ): DescribedAction[] => {
@@ -272,11 +242,7 @@ const describeActions = (
   });
 };
 
-/**
- * The actions the caller may run on the workspace and on each of these objects (as already
- * loaded), or null for a caller that runs no plugins. One runtime call, so each plugin's
- * readiness is checked once however many objects there are.
- */
+/** One runtime call, so each plugin's readiness is checked once however many objects there are. */
 const runnableActions = async (
   workspace: WorkspaceContext,
   schemas: readonly ObjectWithSchema[],
@@ -294,10 +260,7 @@ const runnableActions = async (
   );
 };
 
-/**
- * The overview's objects with their attributes and views: `objects.get` for many objects, in two
- * queries whatever their number.
- */
+/** Two queries whatever the number of objects. */
 const schemasOf = async (
   workspace: WorkspaceContext,
   objects: readonly CrmObject[],
@@ -315,7 +278,6 @@ const schemasOf = async (
   }));
 };
 
-/** The workspace (or one object of it) as an agent starts from it. */
 export const describeWorkspace = async (
   workspace: WorkspaceContext,
   input: DescribeWorkspaceInput,

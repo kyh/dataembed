@@ -20,12 +20,6 @@ import { startJob } from "./jobs";
 import { retireSession } from "./retire";
 import type { AgentRuntime } from "./runtime";
 
-/**
- * The agent cron on the fake platform, over one workspace: its bearer, and each step (a sync with
- * rotation, a stranded start retired, a failed purge retried, an ended job released, approvals
- * expired).
- */
-
 const CRON_SECRET = "cron-test-secret";
 
 const cronRequest = (authorization?: string) =>

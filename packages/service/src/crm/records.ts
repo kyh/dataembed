@@ -1,11 +1,5 @@
-/**
- * The record service — the one path to records for the API routers, plugins, the copilot and MCP.
- *
- * It resolves attribute ids to columns, validates writes through the field-type registry, reads
- * and writes the object's data source, resolves reference labels, and logs every change to the
- * workspace's activity (`activity-log.ts`) with the acting principal once it committed. Customer
- * rows are never copied into our database.
- */
+// The one path to records for the API routers, plugins, the copilot and MCP. Customer rows are
+// never copied into our database.
 import { createHash, randomUUID } from "node:crypto";
 
 import { ORPCError } from "@orpc/server";
@@ -80,7 +74,6 @@ import { viewConfigFor } from "./views";
 import type { WriteLogEntry } from "./write-failures";
 import { logWriteFailure, objectLogName } from "./write-failures";
 
-/** Total counts stop at this many records (`exact: false` beyond). */
 const RECORD_COUNT_CAP = 10_000;
 /** A count's own budget: past it, the page comes back without a total. */
 const COUNT_TIMEOUT_MS = 5000;
@@ -88,11 +81,9 @@ const DEFAULT_LIMIT = 50;
 const SEARCH_COLUMN_LIMIT = 20;
 const RELATED_REFERENCE_LIMIT = 20;
 const RELATED_ROW_LIMIT = 20;
-/** Date filters run in UTC unless the caller names the viewer's zone (`records.list`). */
 const DEFAULT_TIME_ZONE = "UTC";
 const SEARCHABLE_VARIANTS: ReadonlySet<FilterVariant> = new Set(["select", "text"]);
 
-/** An object opened for record work: metadata, binding and its source, opened. */
 export interface RecordScope {
   attributeOf: ColumnAttribute;
   attributes: AttributeRow[];
@@ -100,14 +91,12 @@ export interface RecordScope {
   byId: ReadonlyMap<string, AttributeRow>;
   dto: CrmObject;
   handle: SourceHandle;
-  /** The object's label attribute, if it has one. */
   label: AttributeRow | null;
   object: ObjectRow;
   source: DataSourceRow;
   workspace: WorkspaceContext;
 }
 
-/** Every record read and write starts here. */
 export const openScope = async (
   workspace: WorkspaceContext,
   ref: string,
@@ -144,10 +133,6 @@ export const keyOf = (scope: RecordScope) => {
   return key;
 };
 
-/**
- * Validates a record id a write names against the object's key (arity, JSON shape) and the
- * longest id records can be written under (`MAX_RECORD_ID_BYTES`).
- */
 const checkRecordId = (scope: RecordScope, recordId: string) => {
   try {
     decodeRecordId(recordId, keyOf(scope).length);
@@ -165,17 +150,12 @@ export const definitionOf = (row: AttributeRow): RegisteredFieldType => {
   return definition;
 };
 
-/** The attributes whose column the table still has: what a query can select, filter and write. */
 const liveAttributes = (rows: readonly AttributeRow[]) => rows.filter(hasLiveColumn);
 
-/** The attribute a reference (id, slug or label) names; BAD_REQUEST listing slugs otherwise. */
 export const requireAttribute = (scope: RecordScope, ref: string) =>
   resolveAttribute(scope.object.labelPlural, scope.attributes, ref);
 
-/**
- * The attributes a read returns: those named (each once), plus the object's label attribute,
- * which always comes back; every live attribute when none are named.
- */
+/** The label attribute always comes back. */
 const requestedAttributes = (scope: RecordScope, refs: readonly string[] | undefined) => {
   if (!refs) {
     return liveAttributes(scope.attributes);
@@ -185,7 +165,6 @@ const requestedAttributes = (scope: RecordScope, refs: readonly string[] | undef
   return liveAttributes(label && !named.includes(label) ? [...named, label] : named);
 };
 
-/** Columns to select: the requested live attributes' plus the key. */
 const selectColumns = (scope: RecordScope, rows: readonly AttributeRow[]) => [
   ...new Set([
     ...(scope.binding.primaryKey ?? []),
@@ -193,14 +172,10 @@ const selectColumns = (scope: RecordScope, rows: readonly AttributeRow[]) => [
   ]),
 ];
 
-/**
- * A data-source failure as the caller sees it, as `toClientError` maps it. An `ORPCError` (a
- * create's CONFLICT) says what happened already and is kept.
- */
+/** An `ORPCError` (a create's CONFLICT) already says what happened, and is kept. */
 const clientErrorOf = (scope: RecordScope, cause: unknown) =>
   toClientError(cause, scope.attributeOf);
 
-/** Runs data-source work, its failures mapped by `clientErrorOf`. */
 export const run = async <T>(scope: RecordScope, work: () => Promise<T>) => {
   try {
     return await work();
@@ -209,10 +184,8 @@ export const run = async <T>(scope: RecordScope, work: () => Promise<T>) => {
   }
 };
 
-/**
- * Refuses an object whose table a sync found gone, up front, rather than sending the database a
- * query it can only refuse. A sync starts (unless one ran just now), in case the table is back.
- */
+// Up front, rather than sending a query the database can only refuse. A sync starts, in case the
+// table is back.
 const assertTablePresent = (scope: RecordScope) => {
   if (scope.object.drift === "missing") {
     syncInBackground(scope.source, new Date(Date.now() - MISMATCH_RESYNC_MS));
@@ -221,8 +194,6 @@ const assertTablePresent = (scope: RecordScope) => {
     );
   }
 };
-
-// ─── reading ────────────────────────────────────────────────────────────────
 
 /** Stable ids for rows of a keyless object (display only; they can't be opened). */
 const keylessIds = (rows: readonly SourceRow[]) => {
@@ -236,7 +207,6 @@ const keylessIds = (rows: readonly SourceRow[]) => {
   });
 };
 
-/** Source rows → record rows: values keyed by attribute id. */
 const toRecordRows = (
   scope: RecordScope,
   rows: readonly SourceRow[],
@@ -253,7 +223,6 @@ const toRecordRows = (
   }));
 };
 
-/** The value a reference attribute holds, as the target's record id. */
 const referenceId = (value: JsonValue | undefined) => {
   if (value === undefined || value === null || value === "") {
     return null;
@@ -264,14 +233,11 @@ const referenceId = (value: JsonValue | undefined) => {
 const labelText = (value: JsonValue | undefined) =>
   value === undefined || value === null ? null : String(value);
 
-/** Whether `columns` are exactly the object's key, in order: what a reference must target. */
 const isKeyOf = (scope: RecordScope, columns: readonly string[] | undefined) =>
   columns !== undefined && sameColumns(scope.binding.primaryKey, columns);
 
-/** Labels of records of one object: `recordId → label`. */
 type Labels = ReferenceLabels[string];
 
-/** Labels of the given records of one object. */
 const labelsOf = async (target: RecordScope, recordIds: readonly string[]) => {
   const labels: Labels = {};
   const { label } = target;
@@ -290,10 +256,7 @@ const labelsOf = async (target: RecordScope, recordIds: readonly string[]) => {
   return labels;
 };
 
-/**
- * Labels for the records that reference attributes in `rows` point at: one batched lookup per
- * target object. References whose target columns aren't the target's key are skipped.
- */
+/** One batched lookup per target object; references not to its key are skipped. */
 export const referenceLabelsOf = async (
   scope: RecordScope,
   rows: readonly RecordRow[],
@@ -334,7 +297,6 @@ export const referenceLabelsOf = async (
   return Object.fromEntries(labels.flat());
 };
 
-/** The source filter for a filter group: each condition on its attribute's column. */
 export const sourceFilterOf = (
   scope: RecordScope,
   filter: FilterGroup | null,
@@ -372,7 +334,6 @@ const sourceSortsOf = (scope: RecordScope, sorts: readonly SortItem[]): SourceSo
     return { column: target.columnName, direction: sort.direction };
   });
 
-/** Text-ish column attributes free-text search runs across. */
 const searchColumnsOf = (scope: RecordScope) =>
   liveAttributes(scope.attributes)
     .filter((row) => !row.isArray && SEARCHABLE_VARIANTS.has(definitionOf(row).filterVariant))
@@ -382,10 +343,7 @@ const searchColumnsOf = (scope: RecordScope) =>
 type RowsQuery = Pick<ListQuery, "filter" | "now" | "search" | "timeZone">;
 type PageQuery = Pick<ListQuery, "cursor" | "limit" | "select" | "sorts">;
 
-/**
- * The rows a read matches: `filter`, a free-text `search` across the object's text attributes,
- * and the moment and zone (default UTC) its dates mean, one moment for the whole call.
- */
+/** One moment for the whole call, so relative dates agree. */
 export const rowsQueryOf = (
   scope: RecordScope,
   filter: SourceFilter | null,
@@ -400,14 +358,10 @@ export const rowsQueryOf = (
   };
 };
 
-/** A page of the rows `query` matches, as `page` asks for it. */
 const pageOf = (scope: RecordScope, query: RowsQuery, page: PageQuery) =>
   run(scope, () => scope.handle.reader.list({ ...query, ...page, object: scope.binding }));
 
-/**
- * How many rows `query` matches, capped at `RECORD_COUNT_CAP`, within its own budget
- * (`COUNT_TIMEOUT_MS`): a count that runs out of it is no total (null), not a failed page.
- */
+/** A count that runs out of its own budget is no total (null), not a failed page. */
 const countOrNone = async (scope: RecordScope, query: RowsQuery) => {
   try {
     return await scope.handle.reader.count(
@@ -422,20 +376,12 @@ const countOrNone = async (scope: RecordScope, query: RowsQuery) => {
   }
 };
 
-/**
- * A page of the rows `query` matches (`pageOf`) and their total (`countOrNone`), read in
- * parallel.
- */
 const pageAndCount = (scope: RecordScope, query: RowsQuery, page: PageQuery) =>
   Promise.all([pageOf(scope, query, page), countOrNone(scope, query)]);
 
 type ListRecordsOptions = Omit<ListRecordsInput, "limit"> & { limit?: number };
 
-/**
- * The condition of one column of a board (`records.list` `group`) on its select field: the
- * records holding that option, or, for `null`, those holding none of its options (empty, or an
- * option since removed). BAD_REQUEST for a field that isn't a select.
- */
+/** `null`: records holding none of its options (empty, or an option since removed). */
 const groupConditionOf = (
   scope: RecordScope,
   group: NonNullable<ListRecordsInput["group"]>,
@@ -456,19 +402,11 @@ const groupConditionOf = (
   return { conditions: [condition], join: "and" };
 };
 
-/** Both filters, the second nested in the first's `and` (either may be none). */
 const bothFilters = (first: SourceFilter | null, second: SourceFilter | null) =>
   first && second ? { conditions: [first, second], join: "and" as const } : (first ?? second);
 
-/**
- * A page of records: a saved view's filter and sorts unless the input overrides them,
- * keyset-paged, with the labels of referenced records. The first page (no cursor) carries the
- * query's capped total (null when counting ran out of its time); the pages a cursor continues
- * don't count again (null). Date filters (and the count) mean calendar days in `input.timeZone`
- * (default UTC), relative ones counted from one moment of the call. A
- * `group` (one column of a board) narrows the filter to the records holding one option of a
- * select field, and is counted with it.
- */
+// The first page carries the query's capped total; the pages a cursor continues don't count again.
+// Dates mean calendar days in `input.timeZone`, relative ones counted from one moment of the call.
 export const listRecords = async (
   workspace: WorkspaceContext,
   input: ListRecordsOptions,
@@ -491,7 +429,6 @@ export const listRecords = async (
     select: selectColumns(scope, requested),
     sorts: sourceSortsOf(scope, input.sorts ?? view?.sorts ?? []),
   };
-  // Only the first page is counted: the pages a cursor continues return a null total.
   const [page, total] =
     input.cursor === undefined
       ? await pageAndCount(scope, query, pageQuery)
@@ -505,10 +442,8 @@ export const listRecords = async (
   };
 };
 
-/** A row as stored, with its canonical record id. */
 type StoredRow = SourceRow & { id: string };
 
-/** Adds each matched row under the id that found it, unless that id has a row already. */
 const addMatches = (rows: Map<string, StoredRow>, matches: readonly MatchedId[]) => {
   for (const { requested, row } of matches) {
     if (row.id && !rows.has(requested)) {
@@ -518,15 +453,8 @@ const addMatches = (rows: Map<string, StoredRow>, matches: readonly MatchedId[])
   return rows;
 };
 
-/**
- * Stored rows for record ids, keyed by the id as given. Ids match the way the database compares
- * them, so "01" finds the row whose canonical id is "1" and an upper-case UUID its lower-case
- * form: writes then go under `row.id`, never the id as typed. Ids with no row are left out.
- *
- * At most two source queries: one batch settles every id given in canonical form, and one
- * `matchIds` call settles the rest, each id next to the row it names (a non-canonical id may name
- * the same row as a canonical one, "1" and "01", or no row at all).
- */
+// Ids match as the database compares them ("01" finds "1"), so writes go under `row.id`, never the
+// id as typed. At most two queries: one for canonical ids, one `matchIds` call for the rest.
 export const lookUpRows = async (
   scope: RecordScope,
   recordIds: readonly string[],
@@ -565,10 +493,6 @@ export const lookUpRows = async (
 const missingRecord = (scope: RecordScope, recordId: string) =>
   notFound(`No ${scope.object.labelSingular.toLowerCase()} with id ${recordId}.`);
 
-/**
- * Records by id, in the order asked (missing ones are left out). Any id the database matches
- * finds its record, which comes back under its canonical id ("01" → "1").
- */
 const fetchRecords = async (
   scope: RecordScope,
   recordIds: readonly string[],
@@ -584,7 +508,6 @@ const fetchRecords = async (
   });
 };
 
-/** One record: its values (only `attributeIds`' and the label, when given). */
 export const getRecord = async (
   workspace: WorkspaceContext,
   input: { attributeIds?: readonly string[]; object: string; recordId: string },
@@ -609,22 +532,14 @@ export const getRecords = async (
   return await fetchRecords(scope, input.recordIds);
 };
 
-// ─── writing ────────────────────────────────────────────────────────────────
-
-/** A validated value a write sets: on which attribute (one with a live column), and what to. */
 export interface ValueWrite {
   target: AttributeRow;
   value: JsonValue;
 }
 
-/** A write's values by column name, as the source writer takes them. */
 export const columnValues = (writes: readonly ValueWrite[]) =>
   Object.fromEntries(writes.map(({ target, value }) => [target.columnName, value]));
 
-/**
- * Validates written values (keyed by attribute id, slug or label; one attribute named twice is
- * BAD_REQUEST), refusing an attribute a write of `mode` can't set (`valueWriteRefusal`).
- */
 export const parseValues = (
   scope: RecordScope,
   values: Readonly<Record<string, JsonValue>>,
@@ -646,11 +561,7 @@ export const parseValues = (
     },
   );
 
-/**
- * An update's provenance by attribute id (keyed like its values), cleaned to what our database
- * can store (`toStorableProvenance`: it often quotes model or web text) rather than refused.
- * BAD_REQUEST for one naming a field the update doesn't write: provenance describes a value.
- */
+/** Cleaned rather than refused: provenance often quotes model or web text. */
 const provenanceOf = (
   scope: RecordScope,
   writes: readonly ValueWrite[],
@@ -687,7 +598,6 @@ export const assertCan = (scope: RecordScope, allowed: boolean, action: string) 
   }
 };
 
-/** What a write's failure answers (see `loggedWrite`). */
 const writeFailureOf = (write: WriteLogEntry, cause: unknown) => {
   if (cause instanceof ORPCError) {
     return cause;
@@ -701,16 +611,9 @@ const writeFailureOf = (write: WriteLogEntry, cause: unknown) => {
   });
 };
 
-/**
- * Runs a record write as `write` (a new write id, its kind and object), logging its failure once
- * (`logWriteFailure`: a 5xx, with the write's id, kind, object and cause, no values). A failure
- * that isn't an `ORPCError` is rethrown as one wrapping it: our database unavailable (opening
- * the object, say) as SERVICE_UNAVAILABLE (`databaseUnavailable`: nothing after the source's
- * COMMIT rejects, its activity being best effort), anything else (a bug, a database error nothing
- * mapped) as INTERNAL_SERVER_ERROR, saying for the caller (a person, an API client, an agent)
- * the write id the log line names. Logged here, so the routes and the agent tools don't log it
- * again (with its message, which may quote a query and its values).
- */
+// Logged here once, without values, so the routes and agent tools don't log it again (its message
+// may quote a query and its values). Nothing after the source's COMMIT rejects: activity is best
+// effort.
 export const loggedWrite = async <T>(
   kind: WriteLogEntry["kind"],
   object: string,
@@ -726,7 +629,6 @@ export const loggedWrite = async <T>(
   }
 };
 
-/** Opens a write's object (`openScope`), naming it in the write's log line from then on. */
 export const openWrite = async (
   workspace: WorkspaceContext,
   write: WriteLogEntry,
@@ -739,7 +641,6 @@ export const openWrite = async (
 
 const sameValue = (a: JsonValue, b: JsonValue) => JSON.stringify(a) === JSON.stringify(b);
 
-/** What plugins hear about a record's activity entry (`eventId`: the entry's id); null for none. */
 const announcementOf = (
   scope: RecordScope,
   entry: NewRecordActivity,
@@ -772,12 +673,7 @@ const announcementOf = (
   }
 };
 
-/**
- * Tells plugins about a committed write after the response, record by record as one batch, at
- * most once: each event names its record's entry (`eventIds`, by position), or a fresh id when
- * there is none. An update is announced only with a field it changed (`record.updated`
- * `attributeIds`).
- */
+/** At most once, after the response. An update is announced only with a field it changed. */
 export const announceWrites = (
   scope: RecordScope,
   entries: readonly NewRecordActivity[],
@@ -792,21 +688,12 @@ export const announceWrites = (
   );
 };
 
-/**
- * Logs a committed write's activity (`recordActivity`: best effort, it never rejects), then
- * announces it (`announceWrites`), each event naming its entry. Returns the entries' ids (none
- * when they couldn't be logged), which the write returns as its `activityIds`.
- */
 const logAndAnnounce = async (scope: RecordScope, entries: readonly NewRecordActivity[]) => {
   const ids = await recordActivity(scope.workspace, scope.object, entries);
   announceWrites(scope, entries, ids);
   return ids;
 };
 
-/**
- * A create's refusal of an explicit id (one a record has, or two rows name) as the CONFLICT its
- * caller sees; any other failure as it is.
- */
 export const createConflictOf = (scope: RecordScope, cause: unknown) => {
   if (cause instanceof DataSourceError && cause.conflict) {
     const { id, repeated } = cause.conflict;
@@ -820,14 +707,7 @@ export const createConflictOf = (scope: RecordScope, cause: unknown) => {
   return cause;
 };
 
-/**
- * Creates records of one object (1–`MAX_CREATE_RECORDS`), all or none. Once every value is
- * validated, the source rows are inserted in one transaction (an explicit id that names an
- * existing record, or that two of them name, is CONFLICT, nothing inserted). Each new record's
- * `record_created` entry (the values it was created with) is then logged and announced
- * (`logAndAnnounce`): from the COMMIT on the call never fails, since a retry would create the
- * records twice. The records are returned in order, as the insert's `RETURNING` stored them.
- */
+/** From the COMMIT on the call never fails, since a retry would create the records twice. */
 export const createRecords = (
   workspace: WorkspaceContext,
   input: { object: string; records: readonly { values: Readonly<Record<string, JsonValue>> }[] },
@@ -868,12 +748,7 @@ export const createRecords = (
     return { activityIds, records: toRecordRows(scope, inserted, scope.attributes) };
   });
 
-/**
- * Canonical ids for records of an object, in the order given and without duplicates; NOT_FOUND
- * for an id with no record. For ids that arrive from outside the record service (action
- * targets). It checks no scope itself: whether an id exists is record data, so callers hold the
- * read scope first (`resolveActionTarget`'s callers do: running an action needs write).
- */
+/** Checks no scope: whether an id exists is record data, so callers hold the read scope first. */
 export const canonicalRecordIds = async (
   workspace: WorkspaceContext,
   object: string,
@@ -897,27 +772,20 @@ export const canonicalRecordIds = async (
   ];
 };
 
-/** One update as a caller gives it: values (and their provenance) keyed by attribute id, slug or label. */
 interface RecordUpdate {
   provenance?: Readonly<Record<string, Provenance>>;
   recordId: string;
   values: Readonly<Record<string, JsonValue>>;
 }
 
-/** One record's validated update, addressed by its canonical id. */
 export interface CanonicalUpdate {
   provenance: ReadonlyMap<string, Provenance>;
   recordId: string;
   writes: ValueWrite[];
 }
 
-/**
- * One `record_updated` entry per record an update changed: per field, the value before the first
- * update of it and after the last (repeated updates of a record become one), cleaned to what our
- * database can store (`toStorableJson`: nothing validated what the source returns), with the
- * last update's provenance. A field set to the value it held is logged only with provenance, which
- * says why it holds it.
- */
+// Cleaned to what our database can store: nothing validated what the source returns. A field set to
+// the value it held is logged only with provenance, which says why it holds it.
 export const updatedEntries = (
   updates: readonly CanonicalUpdate[],
   written: UpdatedRows,
@@ -956,7 +824,6 @@ export const updatedEntries = (
   });
 };
 
-/** Each updated record once, as its last update left it, in the order of the updates. */
 const lastRowsOf = (
   scope: RecordScope,
   updates: readonly Pick<CanonicalUpdate, "recordId">[],
@@ -979,16 +846,8 @@ const lastRowsOf = (
   );
 };
 
-/**
- * Validates and applies updates of one object; returns each updated record as stored, in order
- * (a record updated twice as it ends up). Every value is checked and every record looked up
- * before anything is written, so a bad value or NOT_FOUND changes nothing. The source's
- * `updateMany` then updates every record in one transaction (each update must match one row, so
- * all apply or none), reading the rows before under a row lock, so each change's before is the
- * value it replaced, and returning them after. What changed is logged and announced after the
- * COMMIT (`updatedEntries`, `logAndAnnounce`), and the entries' ids come back with the records.
- * Updates that set no value only read their records, and write nothing.
- */
+// Every value is checked and every record looked up before anything is written. The rows before are
+// read under a row lock, so each change's before is the value it replaced.
 const updateAll = async (
   scope: RecordScope,
   updates: readonly RecordUpdate[],
@@ -1042,7 +901,6 @@ const updateAll = async (
   return { activityIds, records: lastRowsOf(scope, canonical, written) };
 };
 
-/** Updates one record (by any id that matches it); returns it as stored. See `updateAll`. */
 export const updateRecord = (
   workspace: WorkspaceContext,
   input: RecordUpdate & { object: string },
@@ -1060,12 +918,6 @@ export const updateRecord = (
     return { activityIds, record };
   });
 
-/**
- * Several updates of one object (grid paste, bulk edit). Every value is validated and every
- * record looked up first; the source's rows then change in one transaction, so a constraint
- * failure on any row (deferred ones included) changes none (see `updateAll`). Returns the records
- * as stored, in the order of the updates.
- */
 export const updateRecords = (
   workspace: WorkspaceContext,
   input: { object: string; updates: readonly RecordUpdate[] },
@@ -1075,14 +927,12 @@ export const updateRecords = (
     return await updateAll(scope, input.updates);
   });
 
-/** One `record_updated` entry to undo: which, of which record, and what it changed. */
 export interface RecordRevert {
   changes: readonly RecordChange[];
   entryId: string;
   recordId: string;
 }
 
-/** The fields of an entry's changes the object still writes (BAD_REQUEST for one it doesn't). */
 const revertedFields = (scope: RecordScope, changes: readonly RecordChange[]) =>
   changes.map((change) => {
     const target = scope.byId.get(change.attributeId);
@@ -1098,14 +948,8 @@ const revertedFields = (scope: RecordScope, changes: readonly RecordChange[]) =>
     return { change, target };
   });
 
-/**
- * Undoes `record_updated` entries of one object (one per record): writes each change's value
- * before back, guarded by the value it wrote (`RowUpdate.expect`), so a field changed since is
- * CONFLICT naming it and nothing is written; a record gone is NOT_FOUND. All or none, in one
- * source transaction, as a write. The values go back as the log holds them, as read from the
- * source: they were the column's. Each record's undo is logged, after the COMMIT, as an update
- * that reverts its entry (whose own undo redoes it), and announced; their ids are returned.
- */
+// Guarded by the value each change wrote (`RowUpdate.expect`): a field changed since is CONFLICT
+// and nothing is written.
 export const revertRecordUpdates = (
   workspace: WorkspaceContext,
   objectId: string,
@@ -1148,12 +992,6 @@ export const revertRecordUpdates = (
     return { activityIds, records: lastRowsOf(scope, updates, written) };
   });
 
-/**
- * Deletes records by id. The ids are checked against the source first; the source's delete then
- * returns the rows it removed, each of which gets a `record_deleted` entry, logged and announced
- * after the COMMIT (`logAndAnnounce`), from which on it never fails (see `createRecords`). A
- * delete that removed nothing logs nothing.
- */
 export const deleteRecords = (
   workspace: WorkspaceContext,
   input: { object: string; recordIds: readonly string[] },
@@ -1180,13 +1018,7 @@ export const deleteRecords = (
     return { activityIds, deleted: removed.count };
   });
 
-// ─── search, related, comments ──────────────────────────────────────────────
-
-/**
- * Label search through the source reader: a case-insensitive match on the label column's text (so
- * number, date and boolean labels match too: "2020" finds 2020-05-01), or free-text search across
- * text columns when the object has no column label (results are then labelled by id).
- */
+/** Matches the label's text, so number and date labels match too ("2020" finds 2020-05-01). */
 const searchColumnLabels = async (
   scope: RecordScope,
   labelColumn: string | null,
@@ -1219,7 +1051,6 @@ const searchColumnLabels = async (
   });
 };
 
-/** Records whose label matches `query` (case-insensitive), for pickers and mentions. */
 export const searchRecords = async (
   workspace: WorkspaceContext,
   input: { limit: number; object: string; query: string },
@@ -1232,7 +1063,6 @@ export const searchRecords = async (
   return { results: await searchColumnLabels(scope, labelColumn, query, input.limit) };
 };
 
-/** Reference attributes (on any object) whose target is `objectId`. */
 const inverseReferences = (organizationId: string, objectId: string) =>
   db
     .select()
@@ -1246,11 +1076,6 @@ const inverseReferences = (organizationId: string, objectId: string) =>
     )
     .limit(RELATED_REFERENCE_LIMIT);
 
-/**
- * Records on other objects that reference this one, grouped by referencing attribute. Only
- * references whose target columns are this object's key count (their values are record ids);
- * references whose columns no longer exist on either side are skipped.
- */
 export const relatedRecords = async (
   workspace: WorkspaceContext,
   input: { object: string; recordId: string },
@@ -1320,11 +1145,7 @@ export const relatedRecords = async (
   return { related: related.filter((group) => group !== null) };
 };
 
-/**
- * Adds a comment to a record's timeline, under its canonical id, once the source shows the record
- * is there (NOT_FOUND when it isn't). Unlike a write's activity, the comment is the write: when it
- * can't be saved, it fails. Returns its entry as stored.
- */
+/** Unlike a write's activity, the comment is the write: when it can't be saved, it fails. */
 export const commentOnRecord = (
   workspace: WorkspaceContext,
   input: { message: string; object: string; recordId: string },

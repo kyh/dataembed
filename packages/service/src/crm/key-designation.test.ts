@@ -22,12 +22,6 @@ import { closeTestPools } from "../testing/workspace-fixture";
 import { getObject, updateObject } from "./objects";
 import { listRecords, updateRecord } from "./records";
 
-/**
- * Designating a key for an imported keyless table or view: the columns must be unique and never
- * NULL in the live table, a key change clears the object's record activity (logged under the old
- * ids), and a delete that would remove more rows than asked (a key that stopped being unique)
- * changes nothing.
- */
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.tickets (
   id int NOT NULL,

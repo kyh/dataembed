@@ -17,17 +17,8 @@ import { APP_URL } from "./app-url";
 import { getAuth } from "./auth";
 import { clientIpConfig } from "./client-ip";
 
-/**
- * better-auth's rate limits, through its real handler and database counters: session reads
- * aren't throttled, credential paths and OAuth client registration and tokens are, and with
- * `AUTH_TRUSTED_PROXIES` the counter is keyed on the address the proxy saw, not on whatever a
- * client puts in X-Forwarded-For.
- *
- * A directly exposed `next start` has no trustworthy header: Next only fills X-Forwarded-For in
- * when a client sent none, so a single-valued X-Forwarded-For is still the client's own claim (the
- * last test shows it). Such a deployment needs a proxy in front and `AUTH_CLIENT_IP_HEADER` or
- * `AUTH_TRUSTED_PROXIES` set.
- */
+// A directly exposed `next start` has no trustworthy header: Next fills X-Forwarded-For only when a
+// client sent none, so a single value is still the client's claim (the last test shows it).
 
 const origin = APP_URL;
 
@@ -44,7 +35,6 @@ const freshIp = () => {
 interface AuthRequest {
   body?: Record<string, string>;
   cookie?: string;
-  /** The X-Forwarded-For the request arrives with. */
   forwardedFor: string;
 }
 
@@ -65,7 +55,6 @@ const send = async (path: string, request: AuthRequest) => {
   );
 };
 
-/** Statuses of `count` identical requests, in order. */
 const statuses = async (count: number, path: string, request: AuthRequest) => {
   const seen: number[] = [];
   for (let index = 0; index < count; index += 1) {
@@ -75,7 +64,6 @@ const statuses = async (count: number, path: string, request: AuthRequest) => {
   return seen;
 };
 
-/** Whether a rate-limit counter exists for this address and path. */
 const counted = async (ip: string, path: string) => {
   const rows = await db
     .select()
@@ -86,7 +74,6 @@ const counted = async (ip: string, path: string) => {
 
 const emails: string[] = [];
 
-/** Signs a new user up (from a fresh address) and returns their session cookie. */
 const signUp = async () => {
   const email = `${randomUUID()}@example.com`;
   emails.push(email);
@@ -213,7 +200,6 @@ describe("auth rate limits", { skip: dbSuiteSkip }, () => {
   });
 });
 
-/** `AUTH_CLIENT_IP_HEADER` as the environment parses it. */
 const clientIpHeader = (value: string) =>
   parseEnv({ AUTH_CLIENT_IP_HEADER: value }).AUTH_CLIENT_IP_HEADER;
 

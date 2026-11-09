@@ -1,9 +1,5 @@
-/**
- * IP literal parsing and the SSRF blocklist for customer database hosts: every private,
- * loopback, link-local, CGNAT, multicast, documentation and otherwise reserved range, for IPv4
- * and IPv6 — including IPv6 forms that embed an IPv4 address (mapped, translated, NAT64, 6to4),
- * which are judged by the address they embed.
- */
+// IPv6 forms that embed an IPv4 address (mapped, translated, NAT64, 6to4) are judged by the address
+// they embed.
 import { isIPv4, isIPv6 } from "node:net";
 
 interface CidrEntry {
@@ -66,7 +62,6 @@ const SIX_TO_FOUR: CidrEntry = { cidr: "2002::/16", label: "6to4" };
 const TWO_POW_16 = 65_536n;
 const TWO_POW_32 = 4_294_967_296n;
 
-/** Parses a dotted-quad IPv4 literal into an unsigned 32-bit number; null if it is not one. */
 export const parseIpv4 = (text: string) => {
   if (!isIPv4(text)) {
     return null;
@@ -91,7 +86,6 @@ const hextetsOf = (part: string) => {
   ];
 };
 
-/** Parses an IPv6 literal (`::` compression and a dotted IPv4 tail allowed) into a 128-bit int. */
 export const parseIpv6 = (text: string) => {
   if (!isIPv6(text) || text.includes("%")) {
     return null;
@@ -143,10 +137,7 @@ const isBlockedIpv6 = (value: bigint) => {
   return blockedIpv6.some((range) => inIpv6Range(value, range));
 };
 
-/**
- * True when `address` must not be connected to: any private or reserved range, or anything that
- * is not an IP literal at all (fail closed).
- */
+/** Anything that isn't an IP literal is blocked too: fail closed. */
 export const isBlockedAddress = (address: string) => {
   const ipv4 = parseIpv4(address);
   if (ipv4 !== null) {

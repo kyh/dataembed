@@ -11,8 +11,6 @@ import { z } from "zod";
 
 import { presentLayout } from "./layouts";
 
-/** How agents read results, without a database. */
-
 const fieldsSchema = jsonObjectSchema.parse(
   z.toJSONSchema(z.object({ attributes: z.array(attributeRef()).default([]) }), { io: "input" }),
 );

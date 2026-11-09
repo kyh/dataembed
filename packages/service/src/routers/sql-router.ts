@@ -1,4 +1,3 @@
-/** Read-only SQL against a data source, counted against the person's limit (`RATE_LIMITS.sqlQuery`). */
 import { runSqlQuery } from "../crm/sql";
 import { os, requireWorkspace } from "../orpc";
 import { RATE_LIMITS, takeRateLimit } from "../rate-limit";

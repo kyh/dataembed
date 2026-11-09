@@ -1,11 +1,6 @@
-/**
- * The Postgres writer: record writes to a connected database.
- * Every write is one transaction (`transaction.ts`), all or none. Updates and deletes lock their
- * rows first, in key order, so overlapping writes can't deadlock on them; a relation that can't
- * lock rows (some views, foreign tables) is written in the order its statements meet the rows.
- * What the database enforces (unique keys, constraints) is the truth: a key it doesn't enforce
- * is checked by the writes that would break it (`keyNotUnique`, a create's explicit id).
- */
+// Updates and deletes lock their rows first, in key order, so overlapping writes can't deadlock; a
+// relation that can't lock rows (some views, foreign tables) is written in the order its statements
+// meet the rows. A key the database doesn't enforce is checked by the writes that would break it.
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { canWriteRows } from "@repo/contract/data-source/data-source-schema";
 import { canonicalJson } from "@repo/contract/layer/layers";
@@ -38,90 +33,52 @@ import type { Operations } from "./operation";
 import { firstRow } from "./operation";
 import type { TransactionScope } from "./transaction";
 
-/** One row's changes in `updateMany`. */
 export interface RowUpdate {
-  /**
-   * What the row must hold, by column, for the update to apply (an undo's guard: the values the
-   * change it undoes wrote). Compared as normalized JSON with the row read under its lock; any
-   * other value fails the whole call `stale`, naming the column, and nothing is written.
-   */
+  /** An undo's guard, checked against the row under its lock: a mismatch fails the call `stale`. */
   expect?: Readonly<Record<string, JsonValue>>;
   recordId: string;
   values: Record<string, JsonValue>;
 }
 
-/** What `updateMany` wrote. */
 export interface UpdatedRows {
-  /**
-   * The updated rows as they were before the updates (canonical id → the written columns), read
-   * in the same transaction under a row lock where the relation allows one, so they are exactly
-   * the values the updates replaced.
-   */
+  /** Read under a row lock where the relation allows one: exactly the values the updates replaced. */
   before: ReadonlyMap<string, SourceRow>;
-  /** The rows after the updates, in the order given. */
   rows: SourceRow[];
 }
 
-/** What `delete` removed. */
 export interface DeletedRows {
   count: number;
-  /** Canonical ids of the rows it removed. */
   recordIds: string[];
 }
 
 export interface PostgresWriter {
-  /**
-   * Deletes by record id; returns how many rows were deleted and their canonical ids. Locks the
-   * rows in key order, so a delete and an update of overlapping rows can't deadlock. When the key
-   * matches more rows than ids were given (a designated key that isn't unique), nothing is
-   * deleted and it throws.
-   */
+  /** When the key matches more rows than ids given (a key that isn't unique), nothing is deleted. */
   delete: (object: ObjectBinding, recordIds: string[]) => Promise<DeletedRows>;
-  /**
-   * Inserts rows (each with the given columns only: defaults and identities apply) in one
-   * transaction, all or none, and returns them in order. Rows naming every key column (an
-   * explicit id) are first looked up: an id that already has a row, or that two rows name, fails
-   * it CONFLICT, inserting nothing. A row that comes back without a usable id (a NULL key part,
-   * or an id too long to write to) rolls every insert back and throws.
-   */
+  /** All or none: an explicit id that has a row, or that two rows name, fails it CONFLICT. */
   insert: (
     object: ObjectBinding,
     rows: readonly Record<string, JsonValue>[],
   ) => Promise<SourceRow[]>;
   /**
-   * Updates several rows in one transaction, each by id; every update must match exactly one row
-   * or nothing changes (an update with no values only checks its row is there). The rows are
-   * locked first, in key order, so overlapping bulk updates can't deadlock. Returns the rows after
-   * the updates, in the order given, and the updated rows as they were before them (every one of
-   * them: a row created again under its id while the lock was awaited is read again). An update's
-   * `expect` is checked against the row as read under its lock, before anything is written; a
-   * relation that can't lock rows is checked as read, so a write meanwhile can slip past it.
+   * All or none: each update must match exactly one row. A relation that can't lock rows checks
+   * `expect` as read, so a write meanwhile can slip past it.
    */
   updateMany: (object: ObjectBinding, updates: RowUpdate[]) => Promise<UpdatedRows>;
-  /**
-   * An import batch in one transaction, all or none: the updates as `updateMany` makes them (rows
-   * locked first), then the inserts as `insert` makes them.
-   */
+  /** One transaction: the updates as `updateMany` makes them, then the inserts as `insert` does. */
   importRows: (object: ObjectBinding, batch: ImportBatch) => Promise<ImportedRows>;
 }
 
-/** What `importRows` writes: rows to insert, and updates of rows already there. */
 export interface ImportBatch {
   inserts: readonly Record<string, JsonValue>[];
   updates: readonly RowUpdate[];
 }
 
-/** What `importRows` wrote: the inserted rows in order, and what `updateMany` answers. */
 export interface ImportedRows {
   inserted: SourceRow[];
   updated: UpdatedRows;
 }
 
-/**
- * Why a row lock can't be taken on a relation that still accepts updates: `FOR NO KEY UPDATE`
- * isn't allowed with the view's query (DISTINCT, GROUP BY, …: 0A000), or the relation kind
- * can't lock rows (a foreign table whose wrapper can't: 42809).
- */
+/** 0A000: a view's query can't take `FOR NO KEY UPDATE`; 42809: a foreign table that can't lock. */
 const LOCK_UNSUPPORTED_CODES: ReadonlySet<string> = new Set(["0A000", "42809"]);
 
 const isLockUnsupported = (error: Error) =>
@@ -130,13 +87,7 @@ const isLockUnsupported = (error: Error) =>
 /** A view whose `ON DELETE … DO INSTEAD` rule has no `RETURNING` refuses a `DELETE … RETURNING`. */
 const isReturningUnsupported = (error: Error) => hasErrorCode(error) && error.code === "0A000";
 
-/**
- * `work` (one write transaction), run again once if the server ended it to break a deadlock
- * (40P01): it rolled back whole, and the transaction it deadlocked with went on, so the second
- * run meets it no more. Updates and deletes lock their rows in key order and can't deadlock with
- * each other on them; a relation that can't lock rows (see `updateMany`, `deleteRows`) is written
- * in the order its statements meet the rows, and can.
- */
+/** A deadlock (40P01) rolled back whole and its peer went on, so one retry meets it no more. */
 const onceMoreAfterDeadlock = async <T>(work: () => Promise<T>) => {
   try {
     return await work();
@@ -153,7 +104,6 @@ const onceMoreAfterDeadlock = async <T>(work: () => Promise<T>) => {
   }
 };
 
-/** Whether a write's lock read failed because the relation can't lock rows (`planUpdates`). */
 interface LockOutcome {
   lockUnsupported: boolean;
 }
@@ -163,10 +113,8 @@ const keyNotUnique = (action: "Deleting" | "Updating") =>
     `${action} would change more rows than requested: this object's key isn't unique.`,
   );
 
-/** How a value a guard found shows in its refusal: as JSON, cut to a line. */
 const STALE_VALUE_CHARS = 80;
 
-/** `stale` for the first column of `updates` whose row holds other than it expects. */
 const assertExpected = (updates: readonly RowUpdate[], before: ReadonlyMap<string, SourceRow>) => {
   for (const { expect = {}, recordId } of updates) {
     const row = before.get(recordId);
@@ -184,9 +132,8 @@ const assertExpected = (updates: readonly RowUpdate[], before: ReadonlyMap<strin
 };
 
 /**
- * Updates of rows by id, compiled up front (a bad value fails before anything is written), to
- * apply in a transaction with the rows locked first (`lock`). A lock the relation can't take
- * sets `outcome.lockUnsupported` and rethrows, for `lockedWrite` to try again without.
+ * Compiled up front, so a bad value fails before anything is written. A lock the relation can't
+ * take sets `outcome.lockUnsupported` and rethrows, for `lockedWrite` to retry without it.
  */
 const planUpdates = (object: ObjectBinding, updates: readonly RowUpdate[]) => {
   const everyColumn = object.columns.map((column) => column.column);
@@ -208,11 +155,7 @@ const planUpdates = (object: ObjectBinding, updates: readonly RowUpdate[]) => {
     lock
       ? compileLockRows(object, recordIds, written, "FOR NO KEY UPDATE")
       : compileGetMany(object, recordIds, written);
-  /**
-   * The order the statements run in. With the rows locked up front (in key order), as given;
-   * without, sorted by record id (and as given within a record), so two such writes meet the
-   * rows in the same order.
-   */
+  // Without a lock, sorted by record id, so two such writes meet the rows in the same order.
   const inOrder = updates.map((_, index) => index);
   const byRecord = inOrder.toSorted((a, b) => {
     const left = updates[a]?.recordId ?? "";
@@ -222,13 +165,8 @@ const planUpdates = (object: ObjectBinding, updates: readonly RowUpdate[]) => {
     }
     return left < right ? -1 : 1;
   });
-  /**
-   * The updated rows as they are now, keyed by canonical id (locked unless `lock` is off). A
-   * row deleted while the read waited for its lock is skipped, and one created again under its
-   * id since isn't in the read's snapshot, though the UPDATE (a statement of its own) would
-   * change it: missing ids are read once more, in a new snapshot. Still missing, NOT_FOUND. Two
-   * rows under one id (a key the source doesn't enforce) refuse the update.
-   */
+  // A row created again under its id since isn't in the read's snapshot, though the UPDATE would
+  // change it: missing ids are read once more, in a new snapshot.
   const readBefore = async (scope: TransactionScope, lock: boolean) => {
     const before = new Map<string, SourceRow>();
     const readInto = async (recordIds: readonly string[]) => {
@@ -269,7 +207,6 @@ const planUpdates = (object: ObjectBinding, updates: readonly RowUpdate[]) => {
       const compiled = statements[index];
       const result = compiled ? await scope.query(compiled) : [];
       const [row] = result;
-      // Throwing inside the transaction rolls every update back: all apply, or none.
       if (result.length > 1) {
         throw keyNotUnique("Updating");
       }
@@ -282,10 +219,6 @@ const planUpdates = (object: ObjectBinding, updates: readonly RowUpdate[]) => {
   };
 };
 
-/**
- * Inserts of `rows`, compiled up front, to apply in a transaction: explicit ids are checked
- * first (one two rows name, or one that has a row, is a conflict).
- */
 const planInsert = (object: ObjectBinding, rows: readonly Record<string, JsonValue>[]) => {
   const compiled = rows.map((values) => compileInsert(object, values));
   const keyed = keyColumnsOf(object) !== null;
@@ -313,9 +246,8 @@ const planInsert = (object: ObjectBinding, rows: readonly Record<string, JsonVal
         throw notFoundError("The database did not return the inserted record.");
       }
       const writtenRow = readRow(statement.plan, row);
-      // Throwing inside the transaction rolls every insert back: a record nothing can address
-      // (a view whose trigger returns a NULL key), or one whose id is too long to write to,
-      // isn't created, and neither are the others.
+      // Throwing rolls every insert back: a record nothing can address (a view's trigger returning a
+      // NULL key, an id too long to write to) isn't created, and neither are the others.
       if (keyed && writtenRow.id === null) {
         throw queryError(
           "The database returned the new record without its key, so it wasn't saved.",
@@ -334,7 +266,6 @@ export const createPostgresWriter = (operations: Operations): PostgresWriter => 
   const { options, run } = operations;
   const readWrite = canWriteRows(options.accessMode);
 
-  /** A write transaction: refused at once on a read-only source. */
   const write = async <T>(work: (scope: TransactionScope) => Promise<T>): Promise<T> => {
     if (!readWrite) {
       throw readOnlyError();
@@ -342,11 +273,6 @@ export const createPostgresWriter = (operations: Operations): PostgresWriter => 
     return await run({}, work);
   };
 
-  /**
-   * `work` in one write transaction, its rows locked first; for a relation that can't lock rows
-   * (see `planUpdates`), again without the lock, in a new transaction. Run once more after a
-   * deadlock.
-   */
   const lockedWrite = async <T>(
     work: (scope: TransactionScope, lock: boolean, outcome: LockOutcome) => Promise<T>,
   ): Promise<T> => {
@@ -367,17 +293,9 @@ export const createPostgresWriter = (operations: Operations): PostgresWriter => 
   const updateMany: PostgresWriter["updateMany"] = async (object, updates) =>
     await lockedWrite(planUpdates(object, updates));
 
-  /**
-   * Deletes the rows and returns their keys, the first way the relation accepts, each in a
-   * transaction of its own. Where rows lock: their rows locked first (`FOR UPDATE`, in key order,
-   * so it never deadlocks with an update of the same rows, which locks them in that order too),
-   * then exactly the locked rows deleted. For a view or foreign table that can't lock rows
-   * (0A000, 42809), locking rows as the DELETE meets them; for one whose delete rule can't return
-   * rows (0A000) either, its keys are read first and the plain delete runs after (its rule reports
-   * what the rule did, often 0 rows, so the keys read first are the answer; a row a concurrent
-   * delete removed in between may be among them). A deadlock (only a relation that can't lock
-   * rows can meet one) is retried once.
-   */
+  // Where rows lock: locked first, in key order (as updates lock them), then exactly those deleted.
+  // Otherwise rows lock as the DELETE meets them; a delete rule that can't return rows has its keys
+  // read first, since the rule reports what it did (often 0 rows).
   const deleteRows: PostgresWriter["delete"] = async (object, recordIds) => {
     const asked = new Set(recordIds).size;
     const { check, lockRows, plainRemove, remove } = compileDelete(object, recordIds);
@@ -392,7 +310,6 @@ export const createPostgresWriter = (operations: Operations): PostgresWriter => 
         recordIds: [...keys].filter((id): id is string => id !== null),
       };
     };
-    /** Rows locked first; null when the relation can't lock rows. */
     const rowsFirst = async () => {
       const outcome = { unlockable: false };
       try {
@@ -407,7 +324,6 @@ export const createPostgresWriter = (operations: Operations): PostgresWriter => 
           if (locked.count === 0) {
             return locked;
           }
-          // Throwing inside the transaction rolls the delete back.
           const removing = compilePlainDelete(object, locked.recordIds);
           if ((await scope.execute(removing)) > locked.count) {
             throw keyNotUnique("Deleting");
@@ -421,7 +337,6 @@ export const createPostgresWriter = (operations: Operations): PostgresWriter => 
         throw error;
       }
     };
-    /** For a relation that can't lock rows: the DELETE returns its rows, or they are read first. */
     const unlocked = async () => {
       const outcome = { refused: false };
       try {

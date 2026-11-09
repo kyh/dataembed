@@ -1,14 +1,6 @@
-/**
- * Workspace API keys as a credential: `Authorization: Bearer de_…` on `/api/v1` and `/api/mcp`
- * (`/api/orpc` is the web app's and refuses every bearer). Only the sha256 of a token is stored; a lookup hashes the presented token and finds
- * the row by that hash. `last_used_at` is refreshed at most once a minute per key.
- *
- * A key acts for the person who created it, with their standing as it is now: it stops working
- * once they leave the workspace (and stays dead if they are invited back), pauses while their
- * account is banned, and carries their current role, so a demoted admin's key loses admin power.
- * A key an agent made with another key (`issued_by_key_id`) is revoked with it, in the same
- * transaction (`api-keys.ts`), so authenticating one needs no lookup of its parent.
- */
+// Only a token's sha256 is stored. A key acts for its creator with their standing now: it dies once
+// they leave (and stays dead if they rejoin), pauses while they're banned, and carries their current
+// role, so a demoted admin's key loses admin power.
 import { createHash, randomBytes } from "node:crypto";
 
 import type { Scope } from "@repo/contract/access";
@@ -26,40 +18,30 @@ import { strongestRole } from "../workspace/workspace-context";
 
 const API_KEY_PREFIX = "de_";
 const TOKEN_BYTES = 32;
-/** Characters of the token shown in lists after the prefix (`de_7f3a…`). */
 const DISPLAY_CHARS = 4;
 const LAST_USED_RESOLUTION_MS = 60_000;
 const BEARER = /^Bearer\s+(?<token>\S+)$/iu;
 
-/** A resolved API key: the workspace it belongs to, whom it acts for, and what it may do. */
 export interface ApiKeyPrincipal {
-  /** The person who created it: the key acts for them. */
   creatorId: string;
-  /** The creator's role in the key's workspace as it is now: what their role allows, it allows. */
   creatorRole: MemberRole;
-  /** When it stops working; null for a key that never expires. */
   expiresAt: Date | null;
   id: string;
   name: string;
   organizationId: string;
-  /** What it may do, capped by `creatorRole` where it acts. */
   scope: Scope;
 }
 
 type ApiKeyAuthResult = { key: ApiKeyPrincipal; ok: true } | { message: string; ok: false };
 
 interface GeneratedApiKey {
-  /** sha256 of `token`, hex: what `api_key.hash` stores. */
   hash: string;
-  /** Display prefix for `api_key.prefix`. */
   prefix: string;
-  /** The full token, shown to the user once. */
   token: string;
 }
 
 export const hashApiKey = (token: string) => createHash("sha256").update(token).digest("hex");
 
-/** A fresh random token with its hash and display prefix. */
 export const generateApiKey = (): GeneratedApiKey => {
   const token = `${API_KEY_PREFIX}${randomBytes(TOKEN_BYTES).toString("base64url")}`;
   return {
@@ -69,11 +51,9 @@ export const generateApiKey = (): GeneratedApiKey => {
   };
 };
 
-/** The bearer token a request carries (`Authorization: Bearer …`), or null. */
 export const bearerToken = (headers: Headers) =>
   BEARER.exec(headers.get("authorization")?.trim() ?? "")?.groups?.token ?? null;
 
-/** Whether a bearer token is a workspace API key (`de_…`). */
 export const isApiKeyToken = (token: string) => token.startsWith(API_KEY_PREFIX);
 
 const touchLastUsed = async (id: string, now: Date) => {
@@ -84,7 +64,6 @@ const touchLastUsed = async (id: string, now: Date) => {
     .where(and(eq(apiKey.id, id), or(isNull(apiKey.lastUsedAt), lt(apiKey.lastUsedAt, threshold))));
 };
 
-/** A key with its creator's membership (the one it was made under) and ban. */
 const loadKey = async (where: SQL) => {
   const [found] = await db
     .select({
@@ -112,7 +91,6 @@ type KeyStanding =
 
 const refuse = (message: string): KeyStanding => ({ message, ok: false });
 
-/** Revokes a key for good (its creator's membership ended); a no-op when already revoked. */
 const revokeForGood = async (keyId: string) => {
   await db
     .update(apiKey)
@@ -120,13 +98,8 @@ const revokeForGood = async (keyId: string) => {
     .where(and(eq(apiKey.id, keyId), isNull(apiKey.revokedAt)));
 };
 
-/**
- * Whether a stored key may act now: not revoked or expired, its creator still a member through
- * the membership the key was made under (`creator_member_id`), and not banned. Once that
- * membership row is gone the creator left, and the key is revoked on sight — rejoining creates a
- * new membership, so it doesn't revive keys made before leaving. A ban only pauses the key (it
- * can be lifted).
- */
+// Rejoining creates a new membership, so it doesn't revive keys made before leaving; a ban only
+// pauses the key, since it can be lifted.
 const standingOf = async (found: LoadedKey, now: Date): Promise<KeyStanding> => {
   const { key } = found;
   if (key.revokedAt) {
@@ -145,7 +118,6 @@ const standingOf = async (found: LoadedKey, now: Date): Promise<KeyStanding> => 
   return { creatorId: key.createdBy, creatorRole: strongestRole(found.creatorRole), ok: true };
 };
 
-/** A stored key as it may act now (`standingOf`), with the highest scope it holds. */
 const resolvedKey = async (found: LoadedKey, now: Date): Promise<ApiKeyAuthResult> => {
   const standing = await standingOf(found, now);
   if (!standing.ok) {
@@ -170,10 +142,6 @@ const resolvedKey = async (found: LoadedKey, now: Date): Promise<ApiKeyAuthResul
   };
 };
 
-/**
- * Resolves a presented token. Never throws for a bad token; the result says why it failed (see
- * `standingOf` for what keeps a key working).
- */
 export const authenticateApiKey = async (token: string): Promise<ApiKeyAuthResult> => {
   const found = await loadKey(eq(apiKey.hash, hashApiKey(token)));
   if (!found) {
@@ -191,11 +159,7 @@ export const authenticateApiKey = async (token: string): Promise<ApiKeyAuthResul
   return result;
 };
 
-/**
- * The key `keyId` of workspace `organizationId` as it may act now, by the rules a presented token
- * is held to: for what a key asked for earlier and runs later (a change it waited on approval
- * for). Never throws for a key that can't.
- */
+/** For a key's deferred call (an approved change), held to the rules a presented token is. */
 export const apiKeyPrincipalById = async (
   keyId: string,
   organizationId: string,

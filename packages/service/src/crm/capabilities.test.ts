@@ -18,8 +18,6 @@ import { toAttribute } from "./dto";
 import { getObject } from "./objects";
 import { getRecord, listRecords, updateRecord } from "./records";
 
-/** What attributes allow, as clients and agents are told it: the rules the record service keeps. */
-
 const row = (patch: Partial<AttributeRow> = {}): AttributeRow => ({
   columnName: "name",
   config: {},

@@ -1,19 +1,6 @@
-/**
- * Reading and undoing the workspace's activity (`activity`, `@repo/contract/activity`); writing
- * it is `./activity-log`'s. The log reads newest first, narrowed by object, record, kind or agent
- * session. A change someone made only for themselves (a Just-me layer's) is shown to them alone.
- *
- * Undo is an exhaustive switch over the kinds (`planOf`, `undoConfig`): a record edit writes its
- * values before back, guarded by the values it wrote (`revertRecordUpdates`); a layer change puts
- * back each path not changed since (`undoLayerChange`), a workspace plugin's only while the plugin
- * wasn't deleted since (`pluginDeletedSince`); a view's rename, move or delete is reverted
- * (`undoViewChange`). Creates, deletes of records and plugins, notes and schema changes aren't
- * undone. Each
- * entry is undone at most once (its undo names it, under a unique index), and undoing an undo
- * redoes the change, but for a view brought back: its undo logs `view_created`, deleted again by
- * deleting the view. People undo their own entries; owners and admins anyone's but what someone
- * changed for themselves.
- */
+// Undo is an exhaustive switch over the kinds (`planOf`, `undoConfig`). Each entry is undone at most
+// once (its undo names it, under a unique index); undoing an undo redoes the change. People undo
+// their own entries; owners and admins anyone's but what someone changed only for themselves.
 import { roleCeiling, scopeReaches } from "@repo/contract/access";
 import type {
   ActivityBody,
@@ -52,21 +39,17 @@ import { requireObjectRow } from "./metadata";
 import { commentOnRecord, revertRecordUpdates } from "./records";
 import { undoViewChange } from "./views";
 
-/** An entry as listed: its row, and the singular label of the object it is about. */
 interface ListedRow {
   objectLabel: string | null;
   row: ActivityRow;
 }
 
-/** An entry whose stored body parses, with what the reader needs to see it. */
 interface ParsedRow extends ListedRow {
   body: ActivityBody;
 }
 
-/** Stored entries that failed to parse, already logged (once per process). */
 const unreadable = new Set<string>();
 
-/** Entries with their bodies parsed; one that no longer parses is left out (logged once). */
 const parsedRows = (rows: readonly ListedRow[]): ParsedRow[] =>
   rows.flatMap((listed) => {
     const parsed = activityBodySchema.safeParse({ ...listed.row.payload, kind: listed.row.kind });
@@ -84,11 +67,7 @@ const parsedRows = (rows: readonly ListedRow[]): ParsedRow[] =>
     return [];
   });
 
-/**
- * The entries `workspace` reads: all but what others did only for themselves, a Just-me layer
- * change or the delete of a plugin only they had (and, for plugin and system work, which acts for
- * nobody, of anyone).
- */
+/** Hides what others did only for themselves (a Just-me layer, a plugin only they had). */
 const visibleTo = (workspace: Pick<WorkspaceContext, "userId">): SQL => {
   const someonesOwn = and(
     inArray(activity.kind, ["layer_updated", "plugin_deleted"]),
@@ -100,22 +79,16 @@ const visibleTo = (workspace: Pick<WorkspaceContext, "userId">): SQL => {
     : (or(hidden, eq(activity.userId, workspace.userId)) ?? hidden);
 };
 
-/** Where a workspace plugin change's entry keeps manifests: each side's value and its base. */
 const MANIFEST_PATHS = ["after", "before"].flatMap((side) =>
   ["value", "base"].map((version) => `'{${side},${WORKSPACE_PLUGIN_LAYER_PATH},${version}}'`),
 );
 
-/**
- * The manifest at `path` of an entry's payload with each panel's body cut to its kind, all that
- * `manifestSummaryOf` reads of it; null where there is none.
- */
 const bodilessManifest = (path: string) => {
   const manifest = sql`(${activity.payload} #> ${sql.raw(path)})`;
   return sql`(select ${manifest} || jsonb_build_object('panels', coalesce(jsonb_agg(panel || jsonb_build_object('body', jsonb_build_object('kind', panel->'body'->'kind'))), '[]'::jsonb))
     from jsonb_array_elements(case when jsonb_typeof(${manifest}->'panels') = 'array' then ${manifest}->'panels' else '[]'::jsonb end) as panel)`;
 };
 
-/** An entry's payload with each manifest in it bodiless (`bodilessManifest`). */
 const bodilessManifests = () => {
   let payload = sql`${activity.payload}`;
   for (const path of MANIFEST_PATHS) {
@@ -124,18 +97,14 @@ const bodilessManifests = () => {
   return payload;
 };
 
-/**
- * An entry's payload as a list reads it: a workspace plugin change's manifests without their
- * panels' bodies, whose frames' HTML can run to hundreds of KB, cut in the database rather than
- * read whole for each entry. Undo reads the payload whole.
- */
+// Frames' HTML can run to hundreds of KB, so a list's manifests lose their panel bodies in the
+// database rather than being read whole per entry. Undo reads the payload whole.
 export const listedPayload = sql<ActivityRow["payload"]>`case
   when ${activity.kind} = 'layer_updated' and ${activity.payload}->'target'->>'kind' = 'plugin'
   then ${bodilessManifests()}
   else ${activity.payload}
 end`;
 
-/** An entry's columns, its payload as `payload` reads it. */
 const activityColumns = (payload: SQL<ActivityRow["payload"]> | typeof activity.payload) => ({
   actor: activity.actor,
   agentSessionId: activity.agentSessionId,
@@ -150,10 +119,6 @@ const activityColumns = (payload: SQL<ActivityRow["payload"]> | typeof activity.
   userId: activity.userId,
 });
 
-/**
- * Entries (`ListedRow`), each with its object's label: as a list reads them (`listedPayload`), or
- * whole for an undo.
- */
 const selectListed = (read: "list" | "whole") =>
   db
     .select({
@@ -169,10 +134,8 @@ const selectListed = (read: "list" | "whole") =>
       ),
     );
 
-/** Who undid an entry, and when (`ActivityEntry.revertedBy`). */
 type RevertedBy = NonNullable<ActivityEntry["revertedBy"]>;
 
-/** The undos of `ids` that `workspace` reads, by the id of the entry each undid. */
 const revertsOf = async (workspace: WorkspaceContext, ids: readonly string[]) => {
   const rows =
     ids.length === 0
@@ -206,7 +169,6 @@ const revertsOf = async (workspace: WorkspaceContext, ids: readonly string[]) =>
   );
 };
 
-/** The view an entry is about, if any. */
 const viewIdOf = (body: ActivityBody): string | null => {
   switch (body.kind) {
     case "layer_updated": {
@@ -225,7 +187,6 @@ const viewIdOf = (body: ActivityBody): string | null => {
   }
 };
 
-/** The names of the views that are still there, by id. */
 const viewNamesOf = async (organizationId: string, ids: readonly string[]) => {
   const rows =
     ids.length === 0
@@ -237,15 +198,10 @@ const viewNamesOf = async (organizationId: string, ids: readonly string[]) => {
   return new Map(rows.map((row) => [row.id, row.name]));
 };
 
-/** Whether an entry changes a workspace plugin. */
 const changesPlugin = (body: ActivityBody) =>
   body.kind === "layer_updated" && body.target.kind === "plugin";
 
-/**
- * Which of `ids` change a workspace plugin deleted since: the layer each changed is gone, or was
- * made after it (by a plugin made again with its id). Read from the layers, not the delete's entry,
- * so a delete stays final whatever the log holds.
- */
+/** Read from the layers, not the delete's entry, so a delete stays final whatever the log holds. */
 const pluginDeletedSince = async (
   executor: DbExecutor,
   organizationId: string,
@@ -281,7 +237,6 @@ const pluginDeletedSince = async (
   return new Set(rows.map((row) => row.id));
 };
 
-/** The entries among `rows` that change a workspace plugin deleted since. */
 const pluginDeletedAmong = (organizationId: string, rows: readonly ParsedRow[]) =>
   pluginDeletedSince(
     db,
@@ -289,20 +244,17 @@ const pluginDeletedAmong = (organizationId: string, rows: readonly ParsedRow[]) 
     rows.flatMap(({ body, row }) => (changesPlugin(body) ? [row.id] : [])),
   );
 
-/** How `undo` refuses an entry, by why: its kind, what it is now, or who is asking. */
 const REFUSAL_ERRORS = {
   BAD_REQUEST: badRequest,
   CONFLICT: conflict,
   FORBIDDEN: forbidden,
 } satisfies Record<string, (message: string) => Error>;
 
-/** Why an entry can't be undone, as `undo` refuses it (`UndoState`, with its error code). */
 interface Refusal {
   code: keyof typeof REFUSAL_ERRORS;
   reason: string;
 }
 
-/** A record update's changes that changed a value: the ones its undo writes back. */
 const realChanges = (changes: readonly RecordChange[]) =>
   changes.filter((change) => canonicalJson(change.before) !== canonicalJson(change.after));
 
@@ -316,7 +268,6 @@ const PLUGIN_DELETED: Refusal = {
   reason: "Its plugin was deleted since, and a delete is final.",
 };
 
-/** Why an entry of its kind can't be undone; null when its kind can be. */
 const kindRefusal = (body: ActivityBody): Refusal | null => {
   switch (body.kind) {
     case "record_updated": {
@@ -363,15 +314,9 @@ const kindRefusal = (body: ActivityBody): Refusal | null => {
   }
 };
 
-/** Whether the call acts for an owner or admin now, with a credential holding admin. */
 const actsAsAdmin = (workspace: WorkspaceContext) =>
   scopeReaches(roleCeiling(workspace.role), "admin") && hasScope(workspace, "admin");
 
-/**
- * Why `workspace` may not undo an entry: a read-only credential undoes nothing; someone's own
- * layer change is theirs alone to undo; an entry about what is everyone's (a shared layer, a view)
- * is owners' and admins', as making it is; a record edit is its person's, or owners' and admins'.
- */
 const permissionRefusal = (
   workspace: WorkspaceContext,
   { body, row }: ParsedRow,
@@ -395,13 +340,11 @@ const permissionRefusal = (
   };
 };
 
-/** What an entry is now: who undid it, and whether the plugin it changed was deleted since. */
 interface EntryNow {
   pluginDeleted: boolean;
   revertedBy: RevertedBy | undefined;
 }
 
-/** Why `workspace` can't undo an entry now; null when it can. */
 const refusalOf = (
   workspace: WorkspaceContext,
   entry: ParsedRow,
@@ -419,7 +362,6 @@ const refusalOf = (
 const undoStateOf = (refusal: Refusal | null): UndoState =>
   refusal === null ? { undoable: true } : { reason: refusal.reason, undoable: false };
 
-/** Each path's entry with its manifests summed up (`manifestSummaryOf`). */
 const summarizedManifests = (fields: LayerFields): LayerFields =>
   Object.fromEntries(
     Object.entries(fields).map(([path, { base, value }]) => [
@@ -430,11 +372,7 @@ const summarizedManifests = (fields: LayerFields): LayerFields =>
     ]),
   );
 
-/**
- * An entry's body as `workspace` reads it (its undo reads the stored body): a deleted view's
- * layers are everyone's and the reader's own, never another person's Just-me settings; a workspace
- * plugin's manifests are summed up, without their panels' bodies.
- */
+/** A deleted view's layers show only everyone's and the reader's own, never another's Just-me ones. */
 const bodyFor = (workspace: WorkspaceContext, body: ActivityBody): ActivityBody => {
   switch (body.kind) {
     case "view_deleted": {
@@ -458,7 +396,6 @@ const bodyFor = (workspace: WorkspaceContext, body: ActivityBody): ActivityBody 
   }
 };
 
-/** Entries as `workspace` reads them, in the order given: who undid each, its view, its undo. */
 const toEntries = async (
   workspace: WorkspaceContext,
   rows: readonly ParsedRow[],
@@ -495,11 +432,6 @@ const toEntries = async (
   });
 };
 
-/**
- * The workspace's activity as `workspace` reads it, newest first (`created_at desc, id desc`), a
- * page at a time: `cursor` is the last entry of the page before. A record is named with its object
- * (BAD_REQUEST otherwise); an object by id or slug (NOT_FOUND naming its objects' slugs).
- */
 export const listActivity = async (
   workspace: WorkspaceContext,
   input: ListActivityInput,
@@ -541,7 +473,6 @@ export const listActivity = async (
   };
 };
 
-/** Leaves a note on a record (`commentOnRecord`): its entry, as `workspace` reads it. */
 export const commentOn = async (
   workspace: WorkspaceContext,
   input: { message: string; object: string; recordId: string },
@@ -564,13 +495,11 @@ type RecordUpdateEntry = ParsedRow & {
 };
 type ConfigEntry = ParsedRow & { body: ConfigActivityBody };
 
-/** What `undo` was asked to undo, by how: in a data source, or in our own database. */
 interface UndoPlan {
   config: ConfigEntry[];
   records: RecordUpdateEntry[];
 }
 
-/** Sorts each entry to its undo, by kind (`kindRefusal` turned the others away already). */
 const planOf = (entries: readonly ParsedRow[]): UndoPlan => {
   const plan: UndoPlan = { config: [], records: [] };
   for (const entry of entries) {
@@ -606,7 +535,6 @@ const planOf = (entries: readonly ParsedRow[]): UndoPlan => {
   return plan;
 };
 
-/** Undoes record edits of one object, one entry per record, in its data source. */
 const undoRecordEdits = async (
   workspace: WorkspaceContext,
   entries: readonly RecordUpdateEntry[],
@@ -628,7 +556,6 @@ const undoRecordEdits = async (
   return activityIds;
 };
 
-/** Undoes one config entry inside `tx`, by kind; its undo's entry ids. */
 const undoConfig = async (
   tx: DbExecutor,
   workspace: WorkspaceContext,
@@ -668,11 +595,7 @@ const undoConfig = async (
   }
 };
 
-/**
- * Undoes config entries (views, layers) in one transaction of our database, newest first, so
- * undoing a run of changes to one path ends where it started. All or none. A second undo of an
- * entry meanwhile is CONFLICT (`reverts_id` is unique).
- */
+/** Newest first, so undoing a run of changes to one path ends where it started. */
 const undoConfigChanges = async (workspace: WorkspaceContext, entries: readonly ConfigEntry[]) => {
   const newestFirst = entries.toSorted(
     (a, b) =>
@@ -694,12 +617,6 @@ const undoConfigChanges = async (workspace: WorkspaceContext, entries: readonly 
   }
 };
 
-/**
- * Undoes entries of the activity log, all or none (see the module comment): record edits of one
- * object, or changes to views and layouts, not both at once. NOT_FOUND for an entry the caller
- * doesn't read; an entry that can't be undone refuses the call with why (FORBIDDEN, CONFLICT,
- * BAD_REQUEST). Returns the entries the undo logged.
- */
 export const undoActivity = async (
   workspace: WorkspaceContext,
   input: { activityIds: readonly string[] },
@@ -749,19 +666,11 @@ const PRUNE_BATCH = 1000;
 /** How long a run keeps clearing: inside its route's `maxDuration`, with room to answer. */
 const PRUNE_BUDGET_MS = 240_000;
 
-/**
- * An entry the prune has yet to clear. Its kinds are inlined, not bound, so the planner can match
- * it to the partial index `activity_uncleared_idx`, whose predicate is this one.
- */
+/** Kinds inlined, not bound, so the planner can match the partial index `activity_uncleared_idx`. */
 const uncleared = sql`${activity.kind} in (${sql.raw(
   CLEARED_ACTIVITY_KINDS.map((kind) => `'${kind}'`).join(", "),
 )}) and not (${activity.payload} ? 'cleared')`;
 
-/**
- * An entry's payload with its values cleared: a record entry keeps each change's field, its values
- * null; a layer entry keeps its target, its settings emptied; a view delete keeps the view, not
- * its layers.
- */
 const clearedPayload = sql`(case ${activity.kind}
   when 'layer_updated' then ${activity.payload} || '{"after": {}, "before": {}}'::jsonb
   when 'view_deleted' then ${activity.payload} || '{"layers": []}'::jsonb
@@ -772,13 +681,7 @@ const clearedPayload = sql`(case ${activity.kind}
   ), '[]'::jsonb))
 end) || '{"cleared": true}'::jsonb`;
 
-/**
- * Clears the values entries logged (`ACTIVITY_VALUES_KEPT_DAYS` before `now`, `clearedPayload`):
- * record values with their evidence, layer settings and deleted views' layers, since a filter can
- * quote a customer's values. Each entry is marked `cleared` (no longer undoable), and customer
- * data then stays in its own database only. A batch at a time until none are due or `budgetMs` ran
- * out; the next run carries on. Returns how many entries it cleared.
- */
+/** A filter can quote a customer's values. A cleared entry is no longer undoable. */
 export const clearOldActivityValues = async (
   now: Date = new Date(),
   budgetMs: number = PRUNE_BUDGET_MS,

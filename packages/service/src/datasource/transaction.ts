@@ -1,26 +1,8 @@
-/**
- * Every data-source operation runs in one transaction, `BEGIN … ISOLATION LEVEL READ COMMITTED`
- * (pinned: a write that locks, then reads, needs a fresh snapshot per statement, which a role's
- * REPEATABLE READ default would deny it). Read-only sources run `READ ONLY`, so the server itself
- * refuses writes.
- *
- * Its first statement carries no parameters (its values are validated integers and escaped
- * literals): postgres.js sends a statement with parameters in two halves (its text, then its
- * values once the server described it), and the settings must be armed before any statement
- * that is. It pins the session settings (`SET LOCAL` via `set_config(…, true)`, which PgBouncer's
- * transaction mode allows, unlike startup parameters): statement, lock and idle timeouts,
- * `tcp_user_timeout` and keepalives (an orphan whose client is gone ends within seconds), and the
- * formatting settings the text normalizer relies on (UTC, ISO dates, full float precision); and,
- * when the operation asks, an advisory key (`ObjectKey`), after the settings, so its wait is
- * bounded by the lock timeout.
- *
- * A client-side deadline backs up `statement_timeout` for servers that ignore it: when it fires,
- * in-flight queries are cancelled and the operation fails with a timeout immediately. A write
- * whose COMMIT got no answer (the connection broke, or the deadline fired, while it was on its
- * way) may have been saved: it fails as a `connection` error saying so (`lostCommitError`). A
- * `READ ONLY` transaction stands once its work returned, however its COMMIT ends: it wrote
- * nothing.
- */
+// READ COMMITTED is pinned: a write that locks, then reads, needs a fresh snapshot per statement.
+// The first statement carries no parameters: postgres.js sends a parameterized statement in two
+// halves, and the settings (`set_config(…, true)`, which PgBouncer's transaction mode allows) must
+// be armed before any is. A client deadline backs up `statement_timeout`; a write whose COMMIT got
+// no answer may have been saved (`lostCommitError`).
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import type postgres from "postgres";
 
@@ -46,38 +28,27 @@ export interface TransactionOptions {
   statementTimeoutMs: number;
 }
 
-/**
- * An advisory key held exclusively for the transaction (`pg_advisory_xact_lock(bigint)`): a
- * 64-bit key (`advisoryKeyOf`), so keys of different names in one database practically never
- * meet; two that did would only add a wait, bounded by the lock timeout.
- */
+/** Keys of different names practically never meet; two that did would only add a bounded wait. */
 export interface ObjectKey {
   key: bigint;
 }
 
-/** What a transaction's first statement does besides its settings (see the module comment). */
 export interface Opening {
   objectKey?: ObjectKey | null;
 }
 
-/** What a unit of work can do inside the transaction. */
 export interface TransactionScope {
-  /** Runs a statement and returns its affected-row count. */
   execute: (query: SqlQuery) => Promise<number>;
-  /** Runs a statement whose selected values are all text (or NULL). */
   query: (query: SqlQuery) => Promise<TextRow[]>;
 }
 
-/** An in-flight query, as far as the deadline is concerned. */
 interface Cancellable {
   cancel: () => void;
 }
 
-/** Shared between the transaction callback and the caller. */
 interface TransactionState<T> {
   /** Set when the deadline fired: statements not yet sent must not run (the caller gave up). */
   abandoned: boolean;
-  /** Set once the work returned: the COMMIT is on its way. */
   committing: boolean;
   result?: { value: T };
 }
@@ -117,7 +88,6 @@ const lockCall = ({ key }: ObjectKey) => {
   return `pg_advisory_xact_lock((${key})::bigint)::text`;
 };
 
-/** The first statement (see the module comment): no parameters. */
 const openingStatement = (options: TransactionOptions, opening: Opening): SqlQuery => {
   const columns: [string, string][] = [
     ["s_statement", setting("statement_timeout", options.statementTimeoutMs)],
@@ -140,10 +110,7 @@ const openingStatement = (options: TransactionOptions, opening: Opening): SqlQue
   };
 };
 
-/**
- * What a transaction that failed to finish becomes (see the module comment): the value of a
- * `READ ONLY` work that returned, else the error to throw.
- */
+/** A `READ ONLY` work that returned stands however its COMMIT ends: it wrote nothing. */
 const afterFailure = <T>(state: TransactionState<T>, readOnly: boolean, cause: unknown) => {
   if (state.committing && state.result) {
     if (readOnly) {
@@ -160,11 +127,6 @@ const afterFailure = <T>(state: TransactionState<T>, readOnly: boolean, cause: u
   throw toDataSourceError(cause);
 };
 
-/**
- * Runs `work` in a transaction on `sql` (see the module comment): `opening` says what its first
- * statement also does. Any failure (including a validation error thrown by `work`) rolls the
- * transaction back and surfaces as a `DataSourceError`.
- */
 export const runTransaction = async <T>(
   sql: DataSourceSql,
   options: TransactionOptions,

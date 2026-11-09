@@ -22,7 +22,6 @@ const failureOf = async (work: Promise<unknown>): Promise<AgentPlatformFailure |
   return "other";
 };
 
-/** How unwrapping a webhook delivery fails, or "verified". */
 const unwrapFailure = (
   unwrap: () => AgentWebhookEvent,
 ): AgentPlatformFailure | "other" | "verified" => {
@@ -34,7 +33,6 @@ const unwrapFailure = (
   return "verified";
 };
 
-/** The kinds of the first `count` events of a stream. */
 const take = async (events: AsyncIterable<AgentEvent>, count: number) => {
   const kinds: string[] = [];
   for await (const event of events) {

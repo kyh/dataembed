@@ -44,28 +44,17 @@ import {
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import { handleMcpRequest, MCP_SERVER_NAME } from "./server";
 
-/**
- * The MCP server through the SDK's own client, over Streamable HTTP served by the route handler
- * in-process (a fetch that calls `handleMcpRequest`), in both protocol eras: the 2026-07-28
- * revision, which a client negotiates with `server/discover`, and the 2025 `initialize`
- * handshake. Instructions generated for the key, tools/list filtered by the key's scope and its
- * creator's role now, tools/call through the app router, and the failures a client sees.
- */
+// Through the SDK's own client over in-process Streamable HTTP, in both protocol eras.
 const ENDPOINT = "http://localhost:3000/api/mcp";
 
-/** The 2026-07-28 revision a client negotiates by probing (`server/discover`). */
 const MODERN_REVISION = "2026-07-28";
 
 type Era = "legacy" | "modern";
 const ERAS: readonly Era[] = ["modern", "legacy"];
 
-/** An API key, as the tool lists the registry builds for one see it. */
 const KEY = { id: "key", name: "Key", type: "api_key" } as const;
 
-/**
- * The route handler in-process. Every answer, in either era, is JSON, never an event stream: all
- * but a `subscriptions/listen`'s, which the spec makes one (its test checks that it ends at once).
- */
+/** Every answer is JSON but a `subscriptions/listen`'s, which the spec makes an event stream. */
 const inProcessFetch = async (input: string | URL, init?: RequestInit) => {
   const request = new Request(input, init);
   const response = await handleMcpRequest(request);
@@ -75,10 +64,6 @@ const inProcessFetch = async (input: string | URL, init?: RequestInit) => {
   return response;
 };
 
-/**
- * A client with the key `token`: a modern one probes for the 2026-07-28 revision, as a client that
- * opts in does; a legacy one, the SDK's default, runs the 2025 `initialize` handshake.
- */
 const connect = async (token: string, era: Era = "modern") => {
   const client = new Client(
     { name: "dataembed-test", version: "1.0.0" },
@@ -120,7 +105,7 @@ const JSON_RPC_HEADERS = {
   "content-type": "application/json",
 };
 
-/** A raw JSON-RPC ping, for status codes and headers the SDK client doesn't expose. */
+/** Raw, for status codes and headers the SDK client doesn't expose. */
 const ping = (headers: Record<string, string>) =>
   handleMcpRequest(
     new Request(ENDPOINT, {
@@ -130,7 +115,6 @@ const ping = (headers: Record<string, string>) =>
     }),
   );
 
-/** The JSON-RPC error a response carries. */
 const jsonRpcErrorOf = async (response: Response) => {
   const body = z
     .object({ error: z.object({ code: z.number(), message: z.string() }) })
@@ -138,7 +122,6 @@ const jsonRpcErrorOf = async (response: Response) => {
   return body.error;
 };
 
-/** What a ping with `token` is refused with. */
 const refusalOf = async (token: string, scheme = "Bearer") => {
   const response = await ping({ authorization: `${scheme} ${token}` });
   assert.equal(response.status, 401);
@@ -146,7 +129,6 @@ const refusalOf = async (token: string, scheme = "Bearer") => {
   return body.error.message;
 };
 
-/** A bodyless request with another method. */
 const bodyless = (method: "DELETE" | "GET", headers: Record<string, string>) =>
   handleMcpRequest(new Request(ENDPOINT, { headers: { ...JSON_RPC_HEADERS, ...headers }, method }));
 
@@ -177,7 +159,6 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     return client;
   };
 
-  /** A token for a new session acting for `userId`, and the session's id. */
   const sessionToken = async (userId: string) => {
     const agentSessionId = await createAgentSession(fixture.organizationId, userId);
     const subject = { agentSessionId, organizationId: fixture.organizationId, userId };

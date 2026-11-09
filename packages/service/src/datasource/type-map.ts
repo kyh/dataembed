@@ -1,36 +1,22 @@
-/**
- * Postgres types → what the SQL compiler needs (`ColumnKind` + an allowlisted cast) and the CRM
- * attribute type a column suggests (`postgresTypeMap`).
- *
- * A column's type is recorded as a canonical source type (`attribute.source_type`), from which
- * `bindColumn` rebuilds the binding without another catalog round trip:
- * - a pg_catalog type: its name (`int4`, `varchar`, `timestamptz`, `inet`, …), plus `citext`;
- * - an enum: its quoted qualified name (`"public"."deal_stage"`), which is also its cast;
- * - anything else: `schema.name`, unquoted (`public.geometry`) — compared as text, read-only.
- * Arrays use the element's source type with `isArray: true`; domains resolve to their base type.
- */
+// A column's type is recorded as a canonical source type, from which `bindColumn` rebuilds the
+// binding without another catalog round trip: a builtin's name, an enum's quoted qualified name
+// (also its cast), or anything else as `schema.name`, compared as text and read-only.
 import type { AttributeType } from "@repo/contract/crm/attribute-schema";
 
 import type { ColumnBinding, ColumnKind, SourceTypeMap } from "./source";
 import { quoteIdent } from "./sql";
 
 interface PgTypeInfo {
-  /** Cast for parameters (`$n::text::<cast>`); `text` when values travel as plain text. */
   cast: string;
   kind: ColumnKind;
-  /** Ordered by its text (see `PgColumn.orderAsText`). */
   orderAsText?: boolean;
 }
 
 const info = (kind: ColumnKind, cast: string): PgTypeInfo => ({ cast, kind });
 
-/** A text type whose own ordering differs from text's: compared and ordered as text. */
 const textOrdered = (): PgTypeInfo => ({ cast: "text", kind: "text", orderAsText: true });
 
-/**
- * Builtin types we understand. String-like types bind as `text` (assignment casts take it into
- * varchar/bpchar/citext); types of kind `other` with a cast here are writable as their text form.
- */
+/** String-like types bind as `text`: assignment casts take it into varchar, bpchar and citext. */
 const BUILTIN_TYPES: ReadonlyMap<string, PgTypeInfo> = new Map([
   ["bool", info("boolean", "bool")],
   ["bpchar", info("text", "text")],
@@ -70,15 +56,12 @@ const ALLOWED_CASTS: ReadonlySet<string> = new Set([
   "text",
 ]);
 
-/** True for casts the compiler may splice: allowlisted builtins and quoted enum names. */
 export const isAllowedCast = (cast: string) =>
   ALLOWED_CASTS.has(cast) || QUOTED_QUALIFIED_NAME.test(cast);
 
-/** Canonical source type of an enum. */
 export const enumSourceType = (schema: string, name: string) =>
   `${quoteIdent(schema)}.${quoteIdent(name)}`;
 
-/** Kind and cast for a canonical source type (see the module comment). */
 export const pgTypeInfo = (sourceType: string): PgTypeInfo => {
   if (QUOTED_QUALIFIED_NAME.test(sourceType)) {
     return info("enum", sourceType);
@@ -86,10 +69,6 @@ export const pgTypeInfo = (sourceType: string): PgTypeInfo => {
   return BUILTIN_TYPES.get(sourceType) ?? OTHER;
 };
 
-/**
- * Whether values of this type can be written from their text form. Unknown types (`other` with
- * no cast) are read-only.
- */
 export const isWritableType = (sourceType: string) => {
   const { cast, kind } = pgTypeInfo(sourceType);
   return kind !== "other" || cast !== "text";
@@ -127,10 +106,7 @@ const textAttributeType = (name: string): AttributeType => {
   return "text";
 };
 
-/**
- * Suggests an attribute type from a column's kind and name. Foreign keys (`record_reference`) and
- * `CHECK (col IN …)` lists (`select`) are decided by the introspector before this runs.
- */
+/** Foreign keys and CHECK lists are decided by the introspector before this runs. */
 const attributeType: SourceTypeMap["attributeType"] = ({ isArray, kind, name, sourceType }) => {
   if (isArray) {
     return kind === "text" || kind === "enum" ? "multi_select" : "json";
@@ -170,7 +146,6 @@ const attributeType: SourceTypeMap["attributeType"] = ({ isArray, kind, name, so
   }
 };
 
-/** Rebuilds a column's binding from its stored metadata (its source type names its kind). */
 const bindColumn: SourceTypeMap["bindColumn"] = ({ isArray, name, sourceType }): ColumnBinding => ({
   column: name,
   isArray,
@@ -178,5 +153,4 @@ const bindColumn: SourceTypeMap["bindColumn"] = ({ isArray, name, sourceType }):
   sourceType,
 });
 
-/** How Postgres column types become attribute types and bindings. */
 export const postgresTypeMap: SourceTypeMap = { attributeType, bindColumn };

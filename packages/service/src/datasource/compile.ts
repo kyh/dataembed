@@ -1,12 +1,6 @@
-/**
- * Statements for the Postgres reader and writer: list (keyset paged), count (capped or
- * estimated), get by ids, insert, update and delete. Identifiers come only from the
- * `ObjectBinding` (checked by `columnOf`) and are quoted by `quoteIdent`; every value is a
- * `$n::text::<cast>` parameter.
- *
- * Selected values use positional aliases (`v0…` values, `k0…` key texts, `s0…` sort texts) so
- * arbitrary column names never collide; `readRow` maps them back.
- */
+// Identifiers come only from the `ObjectBinding` (checked by `columnOf`, quoted by `quoteIdent`);
+// every value is a `$n::text::<cast>` parameter. Positional aliases (`v0…`, `k0…`, `s0…`) keep
+// arbitrary column names from colliding.
 import { MAX_SORTS } from "@repo/contract/crm/filter-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 
@@ -43,15 +37,11 @@ import { valueFromText, valueToParam } from "./normalize";
 import type { ParamList, SqlQuery } from "./sql";
 import { createParamList, quoteIdent, quoteLiteral } from "./sql";
 
-/** Largest page `list` returns. */
 const MAX_LIST_LIMIT = 200;
-/** Largest cap `count` accepts. */
 const MAX_COUNT_CAP = 1_000_000;
 
-/** A result row as text: every selected expression is `::text` (or NULL). */
 export type TextRow = Readonly<Record<string, string | null>>;
 
-/** How to turn a result row back into an `SourceRow`. */
 export interface RowPlan {
   keyAliases: string[];
   sortAliases: string[];
@@ -81,7 +71,6 @@ const uniqueColumns = (object: ObjectBinding, names: readonly string[]) => {
   return columns;
 };
 
-/** Select list + plan for the requested columns (key columns always included). */
 const selectPlan = (
   object: ObjectBinding,
   select: readonly string[],
@@ -106,7 +95,6 @@ const selectPlan = (
 
 const textOf = (row: TextRow, alias: string) => row[alias] ?? null;
 
-/** Maps a result row to an `SourceRow` (canonical id + normalized values by column name). */
 export const readRow = (plan: RowPlan, row: TextRow): SourceRow => {
   const values: Record<string, JsonValue> = {};
   for (const { alias, column } of plan.values) {
@@ -118,7 +106,6 @@ export const readRow = (plan: RowPlan, row: TextRow): SourceRow => {
   return { id, values };
 };
 
-/** ` WHERE a AND b` of the conditions that constrain anything; empty when none does. */
 export const whereClause = (parts: readonly (string | null)[]) => {
   const present = parts.filter((part) => part !== null);
   return present.length === 0 ? "" : ` WHERE ${present.join(" AND ")}`;
@@ -147,12 +134,8 @@ const orderClause = (sorts: readonly SortTerm[], key: readonly { expression: str
   return terms.length === 0 ? "" : ` ORDER BY ${terms.join(", ")}`;
 };
 
-/**
- * A keyless list's tiebreak after its sorts: each selected column's text, as selected, in byte
- * order (`COLLATE "C"`: no two different texts compare equal). The order is then total over what
- * a row reads as, so every page of an offset-paged read sees the one order: rows it still ties
- * read exactly alike, and which of them a page holds can't be told apart.
- */
+// `COLLATE "C"`: no two different texts compare equal, so the order is total over what a row reads
+// as, and every page of an offset-paged read sees one order.
 const selectedTextOrder = (column: PgColumn): Comparable => ({
   cast: "text",
   expression: `(${selectTextOf(column)}) COLLATE "C"`,
@@ -167,10 +150,6 @@ const filterAndSearch = (params: ParamList, query: CountQuery) => {
   return [compileFilter(context, query.filter), compileSearch(context, query.search)];
 };
 
-/**
- * `SELECT … ORDER BY sorts…, key… LIMIT limit + 1`, after the cursor when one is given. A keyless
- * object orders by its selected texts after the sorts (`selectedTextOrder`) and pages by offset.
- */
 export const compileList = (query: ListQuery): CompiledList => {
   if (!Number.isInteger(query.limit) || query.limit < 1 || query.limit > MAX_LIST_LIMIT) {
     throw validationError(`Page size must be between 1 and ${MAX_LIST_LIMIT}.`);
@@ -201,10 +180,6 @@ export const compileList = (query: ListQuery): CompiledList => {
   return { limit: query.limit, params: params.values, plan, position, signature, text };
 };
 
-/**
- * The cursor for the page after `rows` (the rows `compileList`'s statement returned, including
- * the extra one), or null on the last page.
- */
 export const nextCursorOf = (compiled: CompiledList, rows: readonly TextRow[]) => {
   if (rows.length <= compiled.limit) {
     return null;
@@ -231,7 +206,6 @@ export const nextCursorOf = (compiled: CompiledList, rows: readonly TextRow[]) =
   );
 };
 
-/** `count(*)` over at most `cap + 1` matching rows. */
 export const compileCappedCount = (query: CountQuery, cap: number): SqlQuery => {
   if (!Number.isInteger(cap) || cap < 1 || cap > MAX_COUNT_CAP) {
     throw validationError(`Count cap must be between 1 and ${MAX_COUNT_CAP}.`);
@@ -245,12 +219,7 @@ export const compileCappedCount = (query: CountQuery, cap: number): SqlQuery => 
   };
 };
 
-/**
- * The planner's row estimates (`pg_class.reltuples`, summed over partitions and inheritance
- * children) of the relations `roots` selects (a query of one oid column): `relid` (int8) and
- * `rows` (float8, -1 when never analyzed) per root. A relation that holds no rows of its own (a
- * view) has none.
- */
+/** `rows` is -1 when never analyzed; a view holds no rows of its own, so has none. */
 export const rowEstimatesSql = (roots: string) => `WITH RECURSIVE tree AS (
   SELECT root.oid::oid AS root, root.oid::oid AS relid FROM (${roots}) AS root(oid)
   UNION ALL
@@ -262,16 +231,11 @@ FROM tree t JOIN pg_catalog.pg_class c ON c.oid = t.relid
 WHERE c.relkind IN ('r', 'm', 'f')
 GROUP BY t.root`;
 
-/**
- * The planner's row estimate for an object (`rowEstimatesSql`) as `n`: -1 when never analyzed;
- * no row for a view, or a table that is gone.
- */
 export const compileRowEstimate = (object: ObjectBinding): SqlQuery => ({
   params: [],
   text: `SELECT estimate.rows::text AS "n" FROM (${rowEstimatesSql(`SELECT to_regclass(${quoteLiteral(tableOf(object))})`)}) AS estimate`,
 });
 
-/** Rows by record id (any order). */
 export const compileGetMany = (
   object: ObjectBinding,
   recordIds: readonly string[],
@@ -287,13 +251,8 @@ export const compileGetMany = (
   };
 };
 
-/**
- * Rows by record id, locked for this transaction: `FOR NO KEY UPDATE` (the lock an UPDATE of
- * non-key columns takes) for what an update reads first, so the values it reports as "before" are
- * the ones it replaces; `FOR UPDATE` for what a delete removes. Ordered by the key: the lock is
- * taken above the sort, row by row in key order, so two writes locking overlapping rows always
- * meet in the same order and can't deadlock.
- */
+// `FOR NO KEY UPDATE`, so an update's "before" values are the ones it replaces. Locked in key order,
+// so two writes locking overlapping rows meet in the same order and can't deadlock.
 export const compileLockRows = (
   object: ObjectBinding,
   recordIds: readonly string[],
@@ -305,19 +264,13 @@ export const compileLockRows = (
   return { ...compiled, text: `${compiled.text}${orderClause([], key)} ${strength}` };
 };
 
-/** The alias `compileMatchIds` returns each requested id under. */
 export const REQUESTED_ALIAS = "requested";
 
 /** Names inside `compileMatchIds`' id list, chosen not to collide with real column names. */
 const MATCH_ALIAS = quoteIdent("~match");
 const matchColumn = (name: string) => `${MATCH_ALIAS}.${quoteIdent(`~${name}`)}`;
 
-/**
- * Each requested id next to the row it names, compared the way the database compares the key
- * (`"01"` finds the row whose id is `1`, an upper-case uuid its row): the ids are unnested as
- * text, one array per key column, and joined on the key with each part cast back to the column's
- * type. One statement however many ids; ids with no row are absent from the result.
- */
+/** Compared the way the database compares the key ("01" finds the row whose id is 1); one statement. */
 export const compileMatchIds = (
   object: ObjectBinding,
   recordIds: readonly string[],
@@ -344,15 +297,9 @@ export const compileMatchIds = (
   };
 };
 
-/** The alias `compileMatchValues` returns each requested value's place in its list under. */
 export const MATCHED_AT_ALIAS = "at";
 
-/**
- * Each requested value's place in the list (from 0) next to at most `MATCHES_PER_VALUE` rows whose
- * `column` holds it, compared the way the database compares the column (each value cast to its
- * type, as `compileMatchIds` compares a key). Each value looks its rows up on its own (`LATERAL`),
- * so a value thousands of rows hold reads two of them. A list-valued column matches nothing.
- */
+/** Each value looks its rows up on its own (`LATERAL`), so a value thousands of rows hold reads two. */
 export const compileMatchValues = (
   object: ObjectBinding,
   column: string,
@@ -398,10 +345,6 @@ const returningAll = (object: ObjectBinding) =>
     object.columns.map((column) => column.column),
   );
 
-/**
- * The record id insert values name, when they give every key column a value (an explicit id):
- * each part as the value's text, encoded as a record id. Null when the key is left to defaults.
- */
 export const explicitIdOf = (
   object: ObjectBinding,
   values: Readonly<Record<string, JsonValue>>,
@@ -418,7 +361,6 @@ export const explicitIdOf = (
   return texts.length === 0 ? null : encodeRecordId(texts);
 };
 
-/** `INSERT` of the given columns only (defaults and identities apply), returning the row. */
 export const compileInsert = (
   object: ObjectBinding,
   values: Readonly<Record<string, JsonValue>>,
@@ -434,7 +376,6 @@ export const compileInsert = (
   return { params: params.values, plan, text };
 };
 
-/** `UPDATE … WHERE key = id RETURNING …`; the writer requires exactly one row. */
 export const compileUpdate = (
   object: ObjectBinding,
   recordId: string,
@@ -457,28 +398,16 @@ export const compileUpdate = (
   };
 };
 
-/**
- * A delete of the rows with these ids. `lockRows` locks them first (`FOR UPDATE`, in key order,
- * as an update's read locks its rows: the two never deadlock) and returns their keys, and
- * `plainRemove` then deletes them; a relation that can't lock rows (0A000, 42809) is deleted from
- * with `remove`, which locks rows in the order it meets them and returns the key of each row it
- * removed, so the writer learns exactly what went (and can refuse a delete that matched more rows
- * than it was asked to). A view whose `ON DELETE … DO INSTEAD` rule has no `RETURNING` (a
- * soft-delete view, say) refuses that (0A000); for it, `check` selects the keys first and
- * `plainRemove` deletes without `RETURNING`, in one transaction.
- */
+// `lockRows` then `plainRemove` normally. A relation that can't lock rows (0A000, 42809) uses
+// `remove`, which returns each removed key, so the writer can refuse a delete that matched more
+// than asked. A view whose DO INSTEAD rule has no RETURNING uses `check`, then `plainRemove`.
 interface CompiledDelete {
-  /** Selects the keys of the rows the delete would remove (the fallback's first statement). */
   check: PlannedQuery;
-  /** Selects the rows' keys, each row locked `FOR UPDATE`, in key order. */
   lockRows: PlannedQuery;
-  /** The delete without `RETURNING`. */
   plainRemove: SqlQuery;
-  /** The delete, returning the removed rows' keys. */
   remove: PlannedQuery;
 }
 
-/** The delete of the rows with these ids, without `RETURNING`. */
 export const compilePlainDelete = (
   object: ObjectBinding,
   recordIds: readonly string[],
@@ -502,11 +431,7 @@ export const compileDelete = (
   };
 };
 
-/**
- * How far `columns` are from being a key: rows with a NULL part (`nulls`), and rows beyond the
- * first for each value they share (`duplicates`, counted over rows with no NULL part). Values
- * compare as record ids do (`keyComparableOf`), so json and unmodelled types compare by text.
- */
+/** Values compare as record ids do (`keyComparableOf`), so json and unmodelled types compare by text. */
 export const compileKeyCheck = (object: ObjectBinding, columns: readonly string[]): SqlQuery => {
   const parts = uniqueColumns(object, columns).map(keyComparableOf);
   const [single] = parts;

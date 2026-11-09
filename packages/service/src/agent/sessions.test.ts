@@ -40,12 +40,6 @@ import {
   startThread,
 } from "./sessions";
 
-/**
- * Copilot threads on the fake platform: the kickoff and its order, the token a session acts with
- * and its rotation, the person's answers, and a delete that tombstones at once and purges after.
- */
-
-/** A platform that records which of its calls were made, in order. */
 const recording = (fake: FakeAgentPlatform, calls: string[]): AgentPlatform => ({
   ...fake,
   createSession: (input) => {
@@ -81,7 +75,6 @@ const codeOf = async (work: Promise<unknown>) => {
 
 const rowOf = (id: string) => db.query.agentSession.findFirst({ where: { id } });
 
-/** Whether `token` acts as an agent session now. */
 const authenticates = async (token: string) => {
   const acting = await authenticateAgentToken(token);
   return acting.ok;
@@ -97,7 +90,6 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
   let background: (() => Promise<void>)[] = [];
   let runtime: AgentRuntime;
 
-  /** Runs the work the calls so far left for after the response. */
   const afterResponse = async () => {
     const tasks = background;
     background = [];

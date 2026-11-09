@@ -1,10 +1,5 @@
-/**
- * Config updates are patches (`views.update`, `attributes.update`): what a patch names replaces the
- * stored part, objects merging key by key all the way down, so `{ plugin: { prompt } }` keeps the
- * rest of a plugin's config; lists and values replace as a whole, and what a patch leaves out (or
- * sets to `undefined`) is kept. The caller validates the result with the config's full schema.
- */
-/** A config as JSON, where a part a patch leaves out is `undefined`. */
+// Objects merge key by key all the way down, so `{ plugin: { prompt } }` keeps the rest of a
+// plugin's config; lists and values replace whole. The caller validates the result.
 export type ConfigValue =
   | boolean
   | null
@@ -14,7 +9,6 @@ export type ConfigValue =
   | readonly ConfigValue[]
   | ConfigObject;
 
-/** A config object: its parts by name. */
 interface ConfigObject {
   readonly [part: string]: ConfigValue;
 }

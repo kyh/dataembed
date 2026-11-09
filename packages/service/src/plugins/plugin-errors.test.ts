@@ -6,14 +6,12 @@ import { DrizzleQueryError } from "drizzle-orm/errors";
 
 import { DATABASE_ERROR_MESSAGE, pluginFailureMessage, toPluginClientError } from "./plugin-errors";
 
-/** A driver error as postgres.js names it. */
 const postgresError = (message: string) => {
   const error = new Error(message);
   error.name = "PostgresError";
   return error;
 };
 
-/** What drizzle throws when a query fails: the SQL and its parameters in the message. */
 const failedQuery = () =>
   new DrizzleQueryError(
     'select "payload" from "activity" where "organization_id" = $1',

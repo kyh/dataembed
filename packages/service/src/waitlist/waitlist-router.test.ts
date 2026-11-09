@@ -19,22 +19,14 @@ import { fakeSession } from "../testing/session";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { APPROVAL_EMAIL_SUBJECT, approveAddress, joinWaitlist } from "./waitlist";
 
-/**
- * The waitlist through the router: anyone joins, limited per client address and told the same
- * whatever was there; only operators, signed in with their address verified, read it and let
- * people in, and the first approval of an address emails it.
- */
-
 /** Client addresses of this file's calls, one per test (their counters are removed after). */
 const ADDRESSES = { join: "198.51.100.21", limited: "198.51.100.22", other: "198.51.100.23" };
 
 const counterOf = (ip: string) => `ip:${ip}|${RATE_LIMITS.waitlistJoin.id}`;
 
-/** Someone not signed in, calling from `ip`. */
 const visitor = (ip: string) =>
   routerClientFor({ kind: "anonymous" }, new Headers({ "x-forwarded-for": ip }));
 
-/** A signed-in person with this address. */
 const signedInAs = (userId: string, email: string, emailVerified: boolean) => {
   const session = fakeSession({ userId });
   return routerClientFor({
@@ -43,7 +35,6 @@ const signedInAs = (userId: string, email: string, emailVerified: boolean) => {
   });
 };
 
-/** The database refused a row for breaking `waitlist_approved_at_check`. */
 const breaksCheck = (error: Error) =>
   error.cause instanceof Error && error.cause.message.includes("waitlist_approved_at_check");
 
@@ -65,7 +56,6 @@ describe("the waitlist", { skip: dbSuiteSkip }, () => {
 
   const operator = () => signedInAs(operatorId, operatorEmail, true);
 
-  /** This file's entries in what the operator reads, in its order. */
   const listed = async () => {
     const { entries } = await operator().waitlist.list({});
     return entries.filter((entry) => addresses.includes(entry.email));

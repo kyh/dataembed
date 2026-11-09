@@ -12,10 +12,8 @@ import { approveForOperator, joinWaitlist, listWaitlist } from "./waitlist";
  */
 const UNKNOWN_ADDRESS = "unknown";
 
-/** Anyone, signed in or not. */
 const forAnyone = os.waitlist.use(allowAnyone);
 
-/** The deployment's operators, signed in with their address verified (`auth/operators.ts`). */
 const forOperators = os.waitlist.use(requireSession).use(({ context, next }) => {
   const standing = operatorStanding(context.session.user);
   if (standing !== "operator") {
@@ -24,7 +22,6 @@ const forOperators = os.waitlist.use(requireSession).use(({ context, next }) => 
   return next();
 });
 
-/** Joining the waitlist, and operators letting people in. */
 export const waitlistRouter = {
   approve: forOperators.approve.handler(({ context, input }) =>
     approveForOperator(context.session.user.id, input.email),

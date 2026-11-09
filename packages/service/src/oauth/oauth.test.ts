@@ -67,15 +67,6 @@ import {
   OAUTH_ISSUER,
 } from "./oauth-auth";
 
-/**
- * OAuth for MCP clients, end to end through better-auth's handler and the MCP route handler with
- * real sessions: discovery, the 401 challenge, registration of native and web clients, the
- * per-authorization workspace pick (named in the authorization request, so the consent is bound
- * to it), the consent guard (a scope only downward), tokens acting with the grant's current scope and the person's current role,
- * connected apps (list, revoke, cross-tenant), keys issued through a grant, and what ends a
- * grant: revoking it, the person leaving or being removed, a ban, a password reset, deleting the
- * workspace.
- */
 /** What the consent page posts for each level: every level up to it, and refresh tokens. */
 const READ = "read offline_access";
 const STANDARD = "read write offline_access";
@@ -87,16 +78,13 @@ const joinAs = async (person: SignedUpPerson, organizationId: string, role: Memb
     .values({ createdAt: new Date(), id: randomUUID(), organizationId, role, userId: person.id });
 };
 
-/** A connected app, as the tool lists the registry builds for one see it. */
 const APP = { id: "app", name: "Test MCP client via someone", type: "oauth" } as const;
 
-/** A key `apiKeys.create` made, as the one that asked reads it once approved. */
 const createdKey = z.object({
   apiKey: z.object({ id: z.string(), issuedByName: z.string().nullable() }),
   token: z.string(),
 });
 
-/** The grant a token acts through, once authenticated (failing loudly when it isn't). */
 const grantOf = async (token: string): Promise<OAuthPrincipal> => {
   const result = await authenticateOAuthToken(token);
   if (!result.ok) {
@@ -105,17 +93,14 @@ const grantOf = async (token: string): Promise<OAuthPrincipal> => {
   return result.grant;
 };
 
-/** Whether a token authenticates now. */
 const works = async (token: string) => {
   const result = await authenticateOAuthToken(token);
   return result.ok;
 };
 
-/** A client acting as the app holding `token`, with its grant as it stands now. */
 const asApp = async (token: string) =>
   routerClientFor({ grant: await grantOf(token), kind: "oauth" });
 
-/** A JSON-RPC request to the MCP server with `token`. */
 const mcpCall = (token: string, method: string) =>
   handleMcpRequest(
     new Request(MCP_RESOURCE, {
@@ -129,7 +114,6 @@ const mcpCall = (token: string, method: string) =>
     }),
   );
 
-/** A ping to the MCP server with `authorization`, and a DPoP proof when given. */
 const pingAs = (authorization: string, proof?: string) => {
   const headers = new Headers({
     accept: "application/json, text/event-stream",
@@ -165,7 +149,6 @@ const isRevoked = async (keyId: string) => {
 
 const grantsOf = (userId: string) => db.query.oauthConsent.findMany({ where: { userId } });
 
-/** The reason in an OAuth error response. */
 const descriptionOf = async (response: Response) => {
   const body = z.object({ error_description: z.string() }).parse(await response.json());
   return body.error_description;
@@ -432,7 +415,6 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     const adminPerson = await person("Admin");
     await joinAs(memberPerson, owner.organizationId, "member");
     await joinAs(adminPerson, owner.organizationId, "admin");
-    /** The consent page for the owner's workspace, as `who` reaches it through the picker. */
     const consentPage = async (who: SignedUpPerson) => {
       const authorization = await authorize(who, { clientId: await newClientId() });
       return { authorization, url: await pickWorkspace(who, authorization.url, owner.slug) };
@@ -754,7 +736,6 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       scope: ADMIN,
     });
     const app = await asApp(wide.access_token);
-    /** A key `asker` makes once the owner approves it. */
     const keyMadeBy = async (asker: typeof app, name: string, scope: "admin" | "read") =>
       createdKey.parse(
         await answerOnceApproved(

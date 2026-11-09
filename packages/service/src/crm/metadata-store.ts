@@ -1,4 +1,3 @@
-/** Object and attribute row helpers shared by the metadata services and the table sync. */
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { eq } from "@repo/db";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
@@ -6,10 +5,8 @@ import { attribute, crmObject } from "@repo/db/drizzle-schema";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow } from "./dto";
 
-/** A new attribute row: its label's key (`label_key`, see `names.ts`) is derived from its label. */
 export type NewAttributeRow = Omit<typeof attribute.$inferInsert, "labelKey">;
 
-/** A new object row: its name's key (`name_key`, see `names.ts`) is derived from its plural label. */
 type NewObjectRow = Omit<typeof crmObject.$inferInsert, "nameKey">;
 
 export const insertAttributeRows = async (
@@ -25,7 +22,6 @@ export const insertAttributeRows = async (
     .returning();
 };
 
-/** Inserts an object row (its name's key derived) and returns it. */
 export const insertObjectRow = async (executor: DbExecutor, row: NewObjectRow) => {
   const [inserted] = await executor
     .insert(crmObject)
@@ -37,7 +33,6 @@ export const insertObjectRow = async (executor: DbExecutor, row: NewObjectRow) =
   return inserted;
 };
 
-/** The position after the last of these rows' (0 when there are none). */
 const nextPositionOf = (rows: readonly { position: number }[]) => {
   let last = -1;
   for (const row of rows) {
@@ -46,7 +41,6 @@ const nextPositionOf = (rows: readonly { position: number }[]) => {
   return last + 1;
 };
 
-/** What the workspace's objects take: name keys (`nameKey`), slugs and the next position. */
 export const objectNamesOf = async (executor: DbExecutor, organizationId: string) => {
   const rows = await executor
     .select({ nameKey: crmObject.nameKey, position: crmObject.position, slug: crmObject.slug })

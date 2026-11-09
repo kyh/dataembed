@@ -4,10 +4,6 @@ import { describe, test } from "node:test";
 import type { NamedAttribute } from "./metadata";
 import { resolveAttribute, resolveAttributes, resolveKeyedAttributes } from "./metadata";
 
-/**
- * Attribute references (id, slug, or label as names compare: an object's labels are unique by
- * `nameKey`), without a database.
- */
 const attribute = (id: string, slug: string, label: string, isHidden = false): NamedAttribute => ({
   id,
   isHidden,

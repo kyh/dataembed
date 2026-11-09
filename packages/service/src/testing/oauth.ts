@@ -1,10 +1,3 @@
-/**
- * Test-only: an MCP client's OAuth sign-in, driven through better-auth's handler in-process the
- * way a client and the person's browser drive it over HTTP — registration, authorize, the
- * workspace picker's link (the authorization again, naming the workspace), consent, and the token
- * exchange (with a DPoP key's proof when the client holds one, RFC 9449). Not imported by
- * application code.
- */
 import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
 
 import type { JsonObject } from "@repo/contract/crm/value-schema";
@@ -20,21 +13,14 @@ import { authorizeWithWorkspace, WORKSPACE_PARAM } from "../oauth/workspace-pick
 
 const REDIRECT_URI = "http://127.0.0.1:53682/callback";
 
-/** Every scope the MCP server's challenge lists: what an MCP client asks for. */
 const EVERY_SCOPE = "read write admin offline_access";
 
-/**
- * Clears the OAuth endpoints' rate-limit counters of requests without a client IP (in-process
- * requests carry none, so they share one bucket per path), so a suite isn't limited by the
- * requests of the ones before it.
- */
+/** In-process requests carry no client IP, so they share one bucket per path across suites. */
 export const resetOAuthRateLimits = () =>
   db.delete(rateLimit).where(like(rateLimit.key, "no-trusted-ip|/oauth2/%"));
 
-/** Headers in any of the shapes `new Headers()` takes. */
 type HeadersLike = ConstructorParameters<typeof Headers>[0];
 
-/** A request to better-auth's handler, as a browser or a client sends it. */
 export const authFetch = (
   path: string,
   init: { body?: RequestInit["body"]; headers?: HeadersLike; method?: string } = {},
@@ -59,7 +45,6 @@ const jsonHeaders = (person: { headers: Headers }) => {
 
 const clientSchema = z.object({ application_type: z.string().optional(), client_id: z.string() });
 
-/** Registers a public client (RFC 7591) with these redirect URIs; the response as JSON. */
 export const registerClient = (redirectUris: readonly string[] = [REDIRECT_URI]) =>
   authFetch("/oauth2/register", {
     body: JSON.stringify({
@@ -73,7 +58,6 @@ export const registerClient = (redirectUris: readonly string[] = [REDIRECT_URI])
     method: "POST",
   });
 
-/** A registered client's id (failing loudly when registration fails). */
 export const newClientId = async () => {
   const response = await registerClient();
   const body: unknown = await response.json();
@@ -87,7 +71,6 @@ export const parseClient = async (response: Response) => clientSchema.parse(awai
 
 const redirectSchema = z.object({ redirect: z.literal(true), url: z.string() });
 
-/** Where an OAuth step sends the browser next: one of the flow's pages, or the app's callback. */
 export const nextUrl = async (response: Response) => {
   const body: unknown = await response.json();
   const parsed = redirectSchema.safeParse(body);
@@ -97,19 +80,13 @@ export const nextUrl = async (response: Response) => {
   return parsed.data.url;
 };
 
-/** The signed query of a page the flow redirected to (`/oauth/consent?…`). */
 const queryOf = (url: string) => url.slice(url.indexOf("?") + 1);
 
-/** An authorization in progress: its PKCE verifier and the client it is for. */
 export interface Authorization {
   clientId: string;
   verifier: string;
 }
 
-/**
- * Starts an authorization as the person's browser: where it lands (picker, consent, or app). A
- * `workspace` (slug) names the workspace in the request, as the picker's link does.
- */
 export const authorize = async (
   person: { headers: Headers },
   {
@@ -142,10 +119,6 @@ export const authorize = async (
   return { clientId, url: await nextUrl(response), verifier };
 };
 
-/**
- * Picks a workspace on the picker (`pickerUrl`), as its link does: the authorization again, with
- * the workspace named (`authorizeWithWorkspace`). Where the browser goes next.
- */
 export const pickWorkspace = async (
   person: { headers: Headers },
   pickerUrl: string,
@@ -165,7 +138,6 @@ interface ConsentAnswer {
   scope?: string;
 }
 
-/** The consent page's answer: the scopes ticked, with the page's signed query. */
 export const giveConsent = (
   person: { headers: Headers },
   consentUrl: string,
@@ -192,9 +164,7 @@ const tokensSchema = z.object({
   token_type: z.string(),
 });
 
-/** A key an app holds for DPoP (RFC 9449): it signs a fresh proof for each request. */
 interface DpopKey {
-  /** A proof for one request (its method and URL), presenting `accessToken` when given (`ath`). */
   proof: (method: string, url: string, accessToken?: string) => string;
 }
 
@@ -207,7 +177,6 @@ const ecPublicJwkSchema = z.object({
   y: z.string(),
 });
 
-/** A new P-256 DPoP key. */
 export const dpopKey = (): DpopKey => {
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
   const { crv, kty, x, y } = ecPublicJwkSchema.parse(publicKey.export({ format: "jwk" }));
@@ -233,13 +202,8 @@ export const dpopKey = (): DpopKey => {
   };
 };
 
-/** Where the provider's token endpoint is, as a DPoP proof names it. */
 const TOKEN_URL = `${APP_URL}/api/auth/oauth2/token`;
 
-/**
- * Exchanges the code the app received for tokens, as the app does: with a proof of its DPoP key
- * when it holds one, so the tokens are bound to that key.
- */
 export const exchangeCode = async (
   authorization: Authorization,
   callbackUrl: string,
@@ -272,7 +236,6 @@ export const exchangeCode = async (
   return tokensSchema.parse(body);
 };
 
-/** The slug of the workspace `organizationId`, as the picker names it. */
 const slugOf = async (organizationId: string) => {
   const found = await db.query.organization.findFirst({
     columns: { slug: true },
@@ -284,12 +247,7 @@ const slugOf = async (organizationId: string) => {
   return found.slug;
 };
 
-/**
- * Connects an app for the person in `organizationId` with the scopes the consent posts: the whole
- * flow, picking the workspace when the person has several. Returns the app's tokens, bound to
- * `dpop` when the app holds a DPoP key. `prompt: "consent"` asks again when a consent already
- * covers what the app asks for.
- */
+/** `prompt: "consent"` asks again when a consent already covers what the app asks for. */
 export const connectApp = async (
   person: { headers: Headers },
   {

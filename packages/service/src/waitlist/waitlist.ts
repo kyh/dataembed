@@ -1,8 +1,4 @@
-/**
- * The waitlist: anyone may put an address on it, and the deployment's operators let addresses in
- * (`auth/sign-up-gate.ts` lets an approved address sign up). Addresses are stored lower-cased, one
- * row per address.
- */
+// Addresses are stored lower-cased, one row each; `auth/sign-up-gate.ts` lets an approved one in.
 import type {
   WaitlistEntries,
   WaitlistEntry,
@@ -20,15 +16,11 @@ import { env } from "../env";
 
 const byAddress = (email: string) => eq(sql`lower(${waitlist.email})`, email.toLowerCase());
 
-/** Puts `email` on the waitlist; nothing changes when it is there already. */
 export const joinWaitlist = async (email: string) => {
   await db.insert(waitlist).values({ email: email.toLowerCase() }).onConflictDoNothing();
 };
 
-/**
- * Lets `email` in, adding it to the waitlist when it isn't there: whether this let it in, rather
- * than finding it let in already. `approvedBy` is the operator, or null for the dev seed.
- */
+/** Whether this let it in, rather than finding it let in already. `approvedBy` null: the dev seed. */
 export const approveAddress = async (email: string, approvedBy: string | null) => {
   const approval = {
     approvedAt: new Date(),
@@ -74,10 +66,6 @@ const toEntry = ({
   return { ...common, approvedAt: approvedAt.toISOString(), status };
 };
 
-/**
- * The waitlist's entries `where` picks: those waiting, oldest first, then those let in, latest
- * first.
- */
 const entries = async (where?: SQL) => {
   const rows = await db
     .select({
@@ -115,10 +103,7 @@ ${registerUrl}
 
 Sign up with a password, or with GitHub if this is your GitHub account's address.`;
 
-/**
- * Emails `email` that it was let in. It never fails the approval, which stands either way (the
- * person can sign up without the email); with no email key in production nothing is sent.
- */
+/** Never fails the approval, which stands either way: the person can sign up without the email. */
 const sendApprovalEmail = async (email: string) => {
   if (!env.RESEND_API_KEY && process.env.NODE_ENV === "production") {
     console.warn("[waitlist] approval email not sent (RESEND_API_KEY is unset)");
@@ -135,7 +120,6 @@ const sendApprovalEmail = async (email: string) => {
   }
 };
 
-/** An operator lets `email` in; the first time, it is emailed a link to sign up. */
 export const approveForOperator = async (operatorId: string, email: string) => {
   if (await approveAddress(email, operatorId)) {
     await sendApprovalEmail(email);

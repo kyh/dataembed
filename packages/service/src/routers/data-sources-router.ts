@@ -17,7 +17,6 @@ import { actingPersonId } from "../workspace/workspace-context";
 
 const dataSources = os.dataSources.use(requireWorkspace);
 
-/** Connecting to the host an input names counts against the person's connection limit. */
 const takeConnectionAttempt = (workspace: WorkspaceContext) =>
   takeRateLimit(RATE_LIMITS.connection, actingPersonId(workspace));
 

@@ -1,11 +1,5 @@
-/**
- * Reads and writes of `plugin_installation` for the runtime: whether a plugin is on, its settings
- * and the secret envelope of a plugin in a workspace. A workspace without a row for a plugin has
- * nothing stored: the plugin follows its tier (on) until an admin turns it off.
- *
- * On/off is `isEnabled`: a core plugin always; a default one unless an admin turned it off.
- * Readiness (keys, AI) is a separate question (`readiness.ts`) and never decides availability.
- */
+// No row means nothing stored: the plugin follows its tier. Readiness (`readiness.ts`) never decides
+// whether a plugin is on.
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -19,7 +13,6 @@ import { getPluginRegistry } from "./registry";
 export interface InstallationState {
   /** Null: follows the tier (never written for core). */
   enabled: boolean | null;
-  /** AES-GCM envelope of the secret map, or null. */
   secrets: string | null;
   settings: JsonObject;
 }
@@ -31,22 +24,18 @@ const NOTHING_STORED: InstallationState = { enabled: null, secrets: null, settin
 const stateOf = (row: InstallationRow | undefined): InstallationState =>
   row ? { enabled: row.enabled, secrets: row.secrets, settings: row.settings } : NOTHING_STORED;
 
-/** Whether the plugin is on: core always, a default plugin unless an admin turned it off. */
 export const isEnabled = (manifest: PluginManifest, installation: InstallationState) =>
   manifest.tier === "core" || (installation.enabled ?? true);
 
-/** Whether its on/off is still the tier's default (nobody turned it on or off here). */
 export const followsDefault = (manifest: PluginManifest, installation: InstallationState) =>
   manifest.tier === "core" || installation.enabled === null;
 
-/** One plugin's state in a workspace. */
 export const loadInstallation = async (
   organizationId: string,
   pluginId: string,
 ): Promise<InstallationState> =>
   stateOf(await db.query.pluginInstallation.findFirst({ where: { organizationId, pluginId } }));
 
-/** Every plugin's state in a workspace, read in one query: the state of the plugin named. */
 export const loadInstallations = async (
   organizationId: string,
   executor: DbExecutor = db,
@@ -56,7 +45,6 @@ export const loadInstallations = async (
   return (pluginId) => stateOf(byPlugin.get(pluginId));
 };
 
-/** The plugins that are on in the workspace (core always; readiness ignored). */
 export const enabledPluginIds = async (
   organizationId: string,
   registry: PluginRegistry = getPluginRegistry(),
@@ -70,7 +58,6 @@ export const enabledPluginIds = async (
   );
 };
 
-/** Whether `pluginId` is on for the workspace (false for unknown plugins; core without a read). */
 export const isPluginEnabled = async (
   organizationId: string,
   pluginId: string,
@@ -86,10 +73,7 @@ export const isPluginEnabled = async (
   );
 };
 
-/**
- * Locks the plugin's row for an update inside `tx`, creating it first if the workspace has none:
- * with nothing stored, so a plugin nobody turned on or off still follows its tier.
- */
+/** Created with nothing stored, so a plugin nobody turned on or off still follows its tier. */
 export const lockInstallation = async (
   tx: DbExecutor,
   organizationId: string,
@@ -114,7 +98,6 @@ export const lockInstallation = async (
   return stateOf(row);
 };
 
-/** Writes a plugin's state (the row must exist: lock it first). */
 export const saveInstallation = async (
   tx: DbExecutor,
   organizationId: string,

@@ -11,8 +11,6 @@ import { z } from "zod";
 import { createPluginRegistry, getPluginRegistry } from "../plugins/registry";
 import { describeViewType } from "./view-types";
 
-/** View types as the registry resolves them, from their declarations' options. */
-
 const coreFields = BUNDLED_MANIFESTS.find((manifest) => manifest.id === "core-fields");
 assert.ok(coreFields);
 

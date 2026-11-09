@@ -1,9 +1,4 @@
-/**
- * Aggregates of an object's records (`records.aggregate`): the records a filter (the call's, else
- * its view's) and search match, grouped and measured by the data source in one read-only statement
- * (`datasource/compile-aggregate.ts`); nothing is copied out to count. A group's keys are its
- * attributes' values, a reference's with the labels of the records they name.
- */
+// Grouped and measured by the data source in one read-only statement: nothing is copied out to count.
 import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
 import type {
@@ -38,7 +33,6 @@ const columnOf = (target: AttributeRow) => {
   return target.columnName;
 };
 
-/** The attribute as groupings and measures check it, by its type's filter variant. */
 const aggregatedOf = (target: AttributeRow) => ({
   ...target,
   filterVariant: definitionOf(target).filterVariant,
@@ -70,10 +64,6 @@ const measureOf = (scope: Scope, measure: AggregateMeasure): SourceMeasure => {
   return { column: columnOf(target), fn: measure.fn };
 };
 
-/**
- * The labels of the records a reference grouping's keys name, read as a list reads those of its
- * rows' references: each group stands as a row holding its keys.
- */
 const groupLabelsOf = (
   scope: Scope,
   groupings: readonly AttributeRow[],

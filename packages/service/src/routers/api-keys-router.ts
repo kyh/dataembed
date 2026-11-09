@@ -1,4 +1,3 @@
-/** Workspace API keys for external agents and scripts. */
 import { createApiKey, listApiKeys, revokeApiKey } from "../api-keys/api-keys";
 import { os, requireWorkspace } from "../orpc";
 import { RATE_LIMITS, takeRateLimit } from "../rate-limit";

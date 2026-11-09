@@ -1,9 +1,3 @@
-/**
- * A copilot thread's events as the panel sees them (`ThreadEvent`): the agent session's events
- * (`platform.ts`) cut to what a conversation shows. Messages lose the page context a turn carried,
- * tool inputs their secrets and tool results their bulk; system context, usage, workflow runs and
- * whatever else the platform records are left out.
- */
 import { agentToolNamed, maskWriteOnly } from "@repo/contract/agent-catalog";
 import type { ThreadEvent, ThreadToolRunner } from "@repo/contract/agent/thread-event-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
@@ -20,10 +14,7 @@ const MAX_SUMMARY_CHARS = 2000;
 const PAGE_CONTEXT_OPEN = "\n\n<page-context>\n";
 const PAGE_CONTEXT_CLOSE = "\n</page-context>";
 
-/**
- * A person's message as the agent reads it: their text, then what they were looking at as they
- * wrote it (`context`, for that turn only) in a block the panel strips again (`withoutPageContext`).
- */
+/** The page context is for that turn only; the panel strips it again (`withoutPageContext`). */
 export const withPageContext = (text: string, context: JsonObject | undefined) =>
   context === undefined || Object.keys(context).length === 0
     ? text
@@ -38,7 +29,6 @@ const parsedObject = (text: string) => {
   }
 };
 
-/** A person's message as they wrote it: without the page context block `withPageContext` added. */
 export const withoutPageContext = (text: string) => {
   const at = text.lastIndexOf(PAGE_CONTEXT_OPEN);
   if (at === -1 || !text.endsWith(PAGE_CONTEXT_CLOSE)) {
@@ -55,7 +45,6 @@ const runnerOf = (runner: AgentToolRunner): ThreadToolRunner => {
   return runner.kind === "mcp" && runner.server === DATAEMBED_MCP_SERVER ? "dataembed" : "other";
 };
 
-/** A dataembed tool's input with its secrets masked; any other tool's as it is. */
 const shownInput = (runner: ThreadToolRunner, name: string, input: JsonObject): JsonObject => {
   const tool = runner === "dataembed" ? agentToolNamed(name) : undefined;
   if (!tool) {
@@ -78,7 +67,6 @@ const toolResultEvent = (event: Extract<AgentEvent, { kind: "toolResult" }>): Th
     : { approvalId, id: event.id, kind: "approvalPending", toolUseId: event.toolUseId };
 };
 
-/** The thread event `event` is, or null for one a conversation doesn't show. */
 export const toThreadEvent = (event: AgentEvent): ThreadEvent | null => {
   switch (event.kind) {
     case "userMessage": {

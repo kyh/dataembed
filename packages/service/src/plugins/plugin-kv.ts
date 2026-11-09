@@ -1,7 +1,4 @@
-/**
- * `ctx.kv`: small per-workspace plugin storage in `plugin_kv`, namespaced by plugin. Meant for
- * counters, cursors and caches — not records (those belong in objects) and not secrets.
- */
+// For counters, cursors and caches: not records (those belong in objects), not secrets.
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -9,7 +6,6 @@ import { pluginKv } from "@repo/db/drizzle-schema";
 import type { PluginContext } from "@repo/plugin-sdk/server";
 
 const MAX_KEY_CHARS = 200;
-/** Serialized JSON per value. */
 const MAX_VALUE_BYTES = 256 * 1024;
 
 const checkKey = (key: string) => {
@@ -18,7 +14,6 @@ const checkKey = (key: string) => {
   }
 };
 
-/** The kv API for one plugin in one workspace. */
 export const createPluginKv = (organizationId: string, pluginId: string): PluginContext["kv"] => {
   const where = (key: string) =>
     and(

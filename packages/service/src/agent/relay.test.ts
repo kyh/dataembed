@@ -22,7 +22,6 @@ import { closeTestPools } from "../testing/workspace-fixture";
 import type { AgentPlatform } from "./platform";
 import { openThreadRelay, serveThreadEvents } from "./relay";
 
-/** One SSE frame, as the browser's EventSource reads it. */
 interface Frame {
   data: string | null;
   event: string | null;
@@ -47,7 +46,6 @@ const parseFrame = (block: string): Frame | null => {
   return fields > 0 && (frame.data !== null || frame.event !== null) ? frame : null;
 };
 
-/** Reads frames off an SSE body until `done` says it has enough, then lets the body go. */
 const readFrames = async (
   body: ReadableStream<Uint8Array>,
   done: (frames: readonly Frame[]) => boolean,
@@ -208,7 +206,6 @@ describe("serving the relay", { skip: dbSuiteSkip }, () => {
       on,
     );
 
-  /** The status `serve` answers with. */
   const statusOf = async (...args: Parameters<typeof serve>) => {
     const response = await serve(...args);
     return response.status;

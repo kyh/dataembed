@@ -1,4 +1,3 @@
-/** The views tools' presenters: a view as it resolves, attributes by slug, with its link. */
 import { presentAttributeRefs } from "@repo/contract/crm/attribute-ref";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { columnPath } from "@repo/contract/crm/view-layer";
@@ -19,14 +18,12 @@ import type { RecordLinks } from "../compact";
 import type { Presenters, PresentView } from "./presenter";
 import { answerWithIndex, presenter, toJson } from "./presenter";
 
-/** Layer paths as agents name them: a `column:` path's attribute by slug. */
 const presentLayerPaths = (paths: readonly string[], slugs: ReadonlyMap<string, string>) =>
   paths.map((path) => {
     const column = keyOf(path, "column");
     return column === null ? path : columnPath(slugs.get(column) ?? column);
   });
 
-/** A view's shared config with attributes named by slug, as `views_update` takes it back. */
 const presentViewConfig = (config: ViewConfig, slugs: ReadonlyMap<string, string>) => {
   const slug = (attributeId: string) => slugs.get(attributeId) ?? attributeId;
   return toJson({
@@ -47,12 +44,6 @@ const presentViewConfig = (config: ViewConfig, slugs: ReadonlyMap<string, string
   });
 };
 
-/**
- * A view as agents use it, as it resolves for the person they act for: its type (with `typeState`
- * only when the type can't show, so it shows as a table), its shared config and its type's options
- * with attributes by slug, the parts that are the person's own (`mine`, only when there are any),
- * and its link in the app.
- */
 export const presentView = (
   view: View,
   {
@@ -81,10 +72,6 @@ export const presentView = (
   return presented;
 };
 
-/**
- * A view a views write answered, presented with its object's slugs, and the entries it logged
- * (`activityIds`, what activity_undo takes).
- */
 const presentAnsweredView = async (
   answer: Promise<{ activityIds: string[]; view: View }>,
   presentFor: PresentView,

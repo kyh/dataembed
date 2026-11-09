@@ -1,33 +1,14 @@
-/**
- * The in-process bus core announces workspace events on (`record.created`, `record.updated`,
- * `record.deleted`) after the write has committed. The record service emits, at most once; each
- * event goes to the plugin runtime's dispatch (`event-dispatch.ts`), which fans it out to the
- * enabled plugins' `api.events.on` handlers, and to any observer (`onWorkspaceEvent`). The
- * dispatch is the one late-bound edge: the services emit here and can't import the runtime (it
- * builds on them), yet every entry point that writes — the API, MCP, the copilot's tools — must
- * reach plugins.
- *
- * Events are announcements: listeners can't veto or change the write, and a listener that throws
- * is logged and ignored. `emitWorkspaceEvent` settles once every listener has, handlers included,
- * so an emitter knows when an event was delivered; emitters run it after the response
- * (`scheduleBackground`), never in the request.
- */
+// The one late-bound edge: the services emit here and can't import the plugin runtime (it builds
+// on them), yet every entry point that writes must reach plugins. Events are announcements, at most
+// once, after commit: listeners can't veto the write, and one that throws is logged and ignored.
 import type { PluginEventMap, PluginEventName } from "@repo/plugin-sdk/server";
 
 import { scheduleBackground } from "../background";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 
-/**
- * One event of the given names (any by default): its name, payload and the workspace (with actor)
- * it happened in.
- */
 export type WorkspaceEvent<TNames extends PluginEventName = PluginEventName> = {
   [TName in TNames]: {
-    /**
-     * The same object on events delivered one after another as one batch (a record write's
-     * announcements: `announceAllAfterResponse`): a listener may share what it reads for the
-     * workspace across the batch, keyed on it.
-     */
+    /** Shared by a batch's events, so a listener may share what it reads across the batch. */
     batch?: object;
     name: TName;
     payload: PluginEventMap[TName];
@@ -39,7 +20,6 @@ type WorkspaceEventListener = (event: WorkspaceEvent) => Promise<void> | void;
 
 const listeners = new Set<WorkspaceEventListener>();
 
-/** Observes every workspace event (tests dispatch to their own registry); returns the unsubscribe. */
 export const onWorkspaceEvent = (observer: WorkspaceEventListener) => {
   listeners.add(observer);
   return () => {
@@ -55,7 +35,6 @@ const deliver = async (listener: WorkspaceEventListener, event: WorkspaceEvent) 
   }
 };
 
-/** The plugin runtime's dispatch, imported once, on the first event (null when it failed to load). */
 let dispatch: Promise<WorkspaceEventListener | null> | null = null;
 
 const loadDispatch = async (): Promise<WorkspaceEventListener | null> => {
@@ -68,10 +47,7 @@ const loadDispatch = async (): Promise<WorkspaceEventListener | null> => {
   }
 };
 
-/**
- * Announces an event to the plugins' handlers and every observer. The returned promise settles
- * when all of them have (it never rejects).
- */
+/** Settles when every listener has; never rejects. */
 export const emitWorkspaceEvent = async (event: WorkspaceEvent) => {
   dispatch ??= loadDispatch();
   const plugins = await dispatch;
@@ -79,10 +55,7 @@ export const emitWorkspaceEvent = async (event: WorkspaceEvent) => {
   await Promise.all(targets.map((listener) => deliver(listener, event)));
 };
 
-/**
- * Announces events after the current response (`scheduleBackground`), one after another, each
- * once every listener of the one before settled, at most once.
- */
+/** One after another, each once every listener of the one before settled. */
 export const announceAllAfterResponse = (events: readonly WorkspaceEvent[]) => {
   if (events.length === 0) {
     return;

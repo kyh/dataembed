@@ -36,12 +36,6 @@ import type { AgentRuntime } from "./runtime";
 import { authenticateAgentToken } from "./session-principal";
 import { syncAgentSession, UNATTENDED_DENIAL } from "./session-state";
 
-/**
- * Jobs on the fake platform: a start (its budget, who it acts for, what it is told), the plugin
- * action that starts one, its progress, the idle gate that ends it, a cancel, and the release of
- * its session once it ended.
- */
-
 const rowOf = async (id: string) => {
   const row = await db.query.agentSession.findFirst({ where: { id } });
   assert.ok(row, `job ${id} has a row`);
@@ -107,7 +101,6 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
   let background: (() => Promise<void>)[] = [];
   let runtime: AgentRuntime;
 
-  /** Runs the work the calls so far left for after the response. */
   const afterResponse = async () => {
     const tasks = background;
     background = [];
@@ -131,10 +124,8 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
       total: 40,
     });
 
-  /** Syncs the job's row as the webhook would, once the agent did something. */
   const synced = async (id: string) => syncAgentSession(runtime, await rowOf(id));
 
-  /** The job's row status once synced. */
   const statusAfterSync = async (id: string) => {
     const row = await synced(id);
     return row?.status;

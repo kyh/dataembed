@@ -1,14 +1,6 @@
-/**
- * The record and object services in the shapes the plugin SDK declares (`ctx.records`,
- * `ctx.objects`). The plugin runtime builds them once per context, so plugins write through
- * exactly the code path the API uses, and each call is held to the access of the procedure that
- * does the same work (`procedure-access.ts`), with the scope of whoever started the plugin: the
- * services don't check it again.
- *
- * A context lives for one call or one job step (seconds), and a step can make many record calls
- * on one object, so a context loads an object's rows (the object, its attributes and data
- * source) once per ref it names: they can be that much stale.
- */
+// Plugins write through exactly the code path the API uses, each call held to the access of the
+// procedure doing the same work; the services don't check it again. A context lives seconds, so it
+// loads an object's rows once per ref: they can be that much stale.
 import type { PluginContext } from "@repo/plugin-sdk/server";
 import { ORPCError } from "@orpc/server";
 import { db } from "@repo/db/drizzle-client";
@@ -21,18 +13,15 @@ import { loadObjectSchema } from "./metadata";
 import { listObjects } from "./objects";
 import { createRecords, getRecord, getRecords, listRecords, updateRecord } from "./records";
 
-/** The procedures whose access each plugin API call is held to. */
 const ACCESS = {
   createRecord: procedureAccess("records", "create"),
   getObject: procedureAccess("objects", "get"),
   listObjects: procedureAccess("objects", "list"),
   listRecords: procedureAccess("records", "list"),
-  /** `get` and `getMany`. */
   readRecords: procedureAccess("records", "get"),
   updateRecords: procedureAccess("records", "update"),
 };
 
-/** Resolves to null instead of throwing NOT_FOUND. */
 const orNull = async <T>(work: () => Promise<T>): Promise<T | null> => {
   try {
     return await work();
@@ -44,7 +33,6 @@ const orNull = async <T>(work: () => Promise<T>): Promise<T | null> => {
   }
 };
 
-/** Object rows loaded at most once per ref; a load that failed isn't kept. */
 const memoizedObjectRows = (organizationId: string) => {
   const loaded = new Map<string, Promise<ObjectSchemaRows>>();
   const load: LoadObjectRows = async (ref) => {
@@ -66,7 +54,6 @@ const memoizedObjectRows = (organizationId: string) => {
   return load;
 };
 
-/** A plugin context's `objects` and `records`, acting as `workspace`. */
 export const createPluginApis = (
   workspace: WorkspaceContext,
 ): Pick<PluginContext, "objects" | "records"> => {

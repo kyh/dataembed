@@ -1,13 +1,5 @@
-/**
- * The OAuth discovery documents MCP clients start from, served by Next routes at the origin's
- * `/.well-known/…` paths:
- * - the MCP server's protected resource metadata (RFC 9728), which names the authorization server
- *   and the scopes, at `/.well-known/oauth-protected-resource` and its `/api/mcp` path form;
- * - the authorization server's metadata (RFC 8414) at the path-inserted
- *   `/.well-known/oauth-authorization-server/api/auth` (the provider serves the path-appended form
- *   under `/api/auth` itself).
- * Any origin may read them (they are public), cached for an hour.
- */
+// The provider serves the path-appended authorization server metadata under `/api/auth` itself;
+// this serves the path-inserted form and the protected resource metadata.
 import { oauthProviderAuthServerMetadata } from "@better-auth/oauth-provider";
 import { oauthProviderResourceClient } from "@better-auth/oauth-provider/resource-client";
 
@@ -21,10 +13,7 @@ const DISCOVERY_HEADERS = {
   "cache-control": "public, max-age=3600",
 };
 
-/**
- * The CORS preflight a browser-based MCP client sends before reading a document with its
- * protocol version header.
- */
+/** Browser MCP clients send the protocol version header, which needs a preflight. */
 export const discoveryPreflightResponse = () =>
   new Response(null, {
     headers: {
@@ -36,7 +25,6 @@ export const discoveryPreflightResponse = () =>
     status: 204,
   });
 
-/** The MCP server's protected resource metadata, as a response. */
 export const protectedResourceMetadataResponse = async () =>
   Response.json(
     await oauthProviderResourceClient(getAuth())
@@ -52,6 +40,5 @@ export const protectedResourceMetadataResponse = async () =>
     { headers: DISCOVERY_HEADERS },
   );
 
-/** The authorization server's metadata, for the path-inserted well-known URL. */
 export const authorizationServerMetadataResponse = (request: Request) =>
   oauthProviderAuthServerMetadata(getAuth(), { headers: DISCOVERY_HEADERS })(request);

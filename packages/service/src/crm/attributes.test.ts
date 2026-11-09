@@ -14,11 +14,8 @@ import { closeTestPools } from "../testing/workspace-fixture";
 import { updateAttribute } from "./attributes";
 import { getObject } from "./objects";
 
-/**
- * A column's select options: an enum's labels and a `CHECK … IN` list are the database's, so
- * they're relabelled and recoloured but keep their values, however many the database has; a text
- * array's are whatever people list.
- */
+// An enum's or a CHECK's options are the database's: relabelled and recoloured, values kept,
+// however many.
 const COUNTRIES = Array.from({ length: 250 }, (_, index) => `c${index}`);
 
 const FIXTURE = (S: string) => `

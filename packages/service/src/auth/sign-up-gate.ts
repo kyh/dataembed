@@ -1,11 +1,5 @@
-/**
- * Who may sign up: checked in better-auth's `user.create.before`, which every sign-up goes
- * through, with a password or with GitHub. Sign-up is open while no operator is listed, except on
- * Vercel, where an unlisted deployment fails closed (nobody can approve, so only invitations get
- * in). Invite-only, an address gets in when it is an operator's, an operator let it in from the
- * waitlist, or a workspace's invitation to it is still pending, so a teammate gets in directly.
- * Addresses compare lower-cased.
- */
+// Checked in better-auth's `user.create.before`, which every sign-up goes through. On Vercel with
+// no operator listed it fails closed: nobody can approve, so only invitations get in.
 import { SIGN_UP_NOT_APPROVED } from "@repo/contract/waitlist/waitlist-schema";
 import { and, eq, gt, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -27,13 +21,11 @@ export const signUpGateOf = ({
 }): SignUpGate =>
   operators.size > 0 || vercel ? { kind: "invite-only", operators } : { kind: "open" };
 
-/** This deployment's gate. */
 export const SIGN_UP_GATE = signUpGateOf({
   operators: env.OPERATOR_EMAILS,
   vercel: Boolean(process.env.VERCEL),
 });
 
-/** What a refused sign-up hears. */
 export const SIGN_UP_NOT_APPROVED_MESSAGE =
   "Dataembed is invite-only for now: join the waitlist, and we'll email you once you're in.";
 
@@ -61,7 +53,6 @@ const invitedToAWorkspace = async (address: string) => {
   return row !== undefined;
 };
 
-/** Whether `email` may sign up past `gate`. */
 export const signUpAllowed = async (email: string, gate: SignUpGate = SIGN_UP_GATE) => {
   if (gate.kind === "open") {
     return true;
@@ -74,7 +65,6 @@ export const signUpAllowed = async (email: string, gate: SignUpGate = SIGN_UP_GA
   );
 };
 
-/** Refuses a sign-up `email` may not make with FORBIDDEN, code `SIGN_UP_NOT_APPROVED`. */
 export const assertSignUpAllowed = async (email: string, gate: SignUpGate = SIGN_UP_GATE) => {
   if (!(await signUpAllowed(email, gate))) {
     throw new APIError("FORBIDDEN", {

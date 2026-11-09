@@ -1,8 +1,4 @@
-/**
- * The Postgres reader's aggregates against a real database, in a throwaway schema of the customer
- * database (TEST_DATASOURCE_URL, else TEST_POSTGRES_URL); skipped without TEST_POSTGRES_URL.
- * Every expectation comes from hand-written SQL run directly, never from the compiler under test.
- */
+// Every expectation comes from hand-written SQL run directly, never from the compiler under test.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -52,10 +48,6 @@ SELECT
 FROM generate_series(1, 40) AS i;
 `;
 
-/**
- * A text from the database as the reader reads a measure: the number it is when that number
- * writes back as the same digits, else the text.
- */
 const numberOf = (text: string | null): AggregateValue => {
   if (text === null) {
     return null;
@@ -115,7 +107,6 @@ describe("aggregates (integration)", { skip: dbSuiteSkip }, () => {
       ...overrides,
     });
 
-  /** Hand-written SQL's rows as groups: `k0…` keys as text, `m0…` measures as text. */
   const truth = async (
     sql: string,
     keys: number,

@@ -1,22 +1,7 @@
-/**
- * Saved views. A view's row holds its name and place among its object's views; its type (the
- * table, or a plugin's view type such as `kanban/board`) and config are layered (`./layers`,
- * `@repo/contract/crm/view-layer`): everyone's, then each person's own (Just me). Configs name
- * attributes by id (an input may name them by id, slug or label) and keep each type's options
- * under `options[type]`, so a view switched to another type and back gets its options again.
- * Configs are sanitized against the object's attributes on every read and write
- * (`sanitizeViewConfig`): references to deleted attributes are dropped, filters keep only
- * conditions the attribute's current type takes, sorts keep only column-stored attributes, and a
- * type's options lose what names a field gone or retyped. An update's shared config is a patch
- * merged into the view as it resolves; its options merge into the options of its type.
- *
- * Every member sees every view; making, renaming, reordering and deleting one, and changing it for
- * everyone, are owners' and admins'. An object always keeps one view.
- *
- * A view's type may be one this build doesn't know, or whose plugin is off: it still reads (with
- * `typeState` saying so, and the app shows it as a table) and can still be renamed, but views of
- * it can't be made or switched to.
- */
+// Each type's options live under `options[type]`, so a view switched to another type and back gets
+// its options again. Configs are sanitized against the object's attributes on every read and write.
+// A view of a type this build doesn't know, or whose plugin is off, still reads (as a table) and
+// renames, but views of it can't be made or switched to.
 import type { ConfigActivityBody, ViewFields } from "@repo/contract/activity/activity-schema";
 import { resolveAttributeRefs } from "@repo/contract/crm/attribute-ref";
 import { isVisibleAttribute } from "@repo/contract/crm/attribute-schema";
@@ -100,12 +85,10 @@ import {
 import { loadAttributeRows, requireObjectRow, resolveAttribute } from "./metadata";
 import type { RegisteredViewType } from "./view-types";
 
-/** Who reads views: everyone's layers, and the person's own. */
 type Viewer = Pick<WorkspaceContext, "organizationId" | "userId">;
 
 const viewTarget = (viewId: string): LayerTarget => ({ kind: "view", viewId });
 
-/** The config as the object's attributes and the registered view types now stand. */
 const sanitized = (config: ViewConfig, attributes: readonly AttributeRow[]) =>
   sanitizeViewConfig(config, attributes, {
     filterVariantOf: (row) => registeredFieldType(row.type)?.filterVariant,
@@ -113,7 +96,6 @@ const sanitized = (config: ViewConfig, attributes: readonly AttributeRow[]) =>
     viewTypeOf: (type) => getPluginRegistry().viewTypes.get(type),
   });
 
-/** The parts every view type shares. */
 const sharedOf = ({ columns, filter, rowHeight, sorts }: ViewConfig): ViewSharedConfig => ({
   columns,
   filter,
@@ -121,10 +103,6 @@ const sharedOf = ({ columns, filter, rowHeight, sorts }: ViewConfig): ViewShared
   sorts,
 });
 
-/**
- * A shared config as given, its attributes named by id: BAD_REQUEST for a reference that names
- * none of the object's attributes (or several), or a column given twice.
- */
 const withAttributeIds = (
   object: Pick<ObjectRow, "labelPlural">,
   attributes: readonly AttributeRow[],
@@ -153,7 +131,6 @@ const withAttributeIds = (
   };
 };
 
-/** A view as its layers resolve for the viewer, its config sanitized. */
 const resolvedView = (layers: Layers, attributes: readonly AttributeRow[]) => {
   const { fields, mine } = resolveFields(layers);
   const { config, type } = viewOf(fields);
@@ -161,15 +138,10 @@ const resolvedView = (layers: Layers, attributes: readonly AttributeRow[]) => {
 };
 type ResolvedView = ReturnType<typeof resolvedView>;
 
-/** Everyone's view, without anyone's own changes. */
 const everyonesView = (everyone: LayerFields, attributes: readonly AttributeRow[]) =>
   resolvedView({ everyone, me: {} }, attributes);
 
-/**
- * How each view type can show in the workspace now: `unknown` when no bundled plugin
- * declares it, `plugin_off` when its plugin is off. Whether plugins are on is read once, and only
- * when a view of a non-core type asks.
- */
+/** Whether plugins are on is read once, and only when a view of a non-core type asks. */
 const viewTypeStates = (organizationId: string) => {
   const registry = getPluginRegistry();
   let enabled: Promise<ReadonlySet<string>> | null = null;
@@ -187,7 +159,6 @@ const viewTypeStates = (organizationId: string) => {
   };
 };
 
-/** View rows as `viewer` sees them, each resolved and sanitized with its object's attributes. */
 const toViewsOf = async (
   executor: DbExecutor,
   viewer: Viewer,
@@ -211,7 +182,6 @@ const toViewsOf = async (
   );
 };
 
-/** The view rows of these objects, each object's in order (position, then age). */
 export const loadViewRows = (
   executor: DbExecutor,
   organizationId: string,
@@ -223,10 +193,6 @@ export const loadViewRows = (
     .where(and(eq(view.organizationId, organizationId), inArray(view.objectId, objectIds)))
     .orderBy(asc(view.position), asc(view.createdAt));
 
-/**
- * Objects' views as `viewer` sees them, each object's in order, by object id (every object of
- * `attributesByObject`, whose attributes sanitize its views' configs, has an entry).
- */
 export const listViewsByObject = async (
   executor: DbExecutor,
   viewer: Viewer,
@@ -249,7 +215,6 @@ export const listViewsByObject = async (
   return byObject;
 };
 
-/** One object's view rows as `viewer` sees them, each sanitized with its `attributes`. */
 export const toViews = (
   executor: DbExecutor,
   viewer: Viewer,
@@ -265,7 +230,6 @@ const nextPosition = async (executor: DbExecutor, organizationId: string, object
   return (row?.position ?? -1) + 1;
 };
 
-/** The registered view type `type` names; BAD_REQUEST listing the view types otherwise. */
 const requireViewType = (type: string): RegisteredViewType => {
   const registry = getPluginRegistry();
   const viewType = registry.viewTypes.get(type);
@@ -277,7 +241,6 @@ const requireViewType = (type: string): RegisteredViewType => {
   return viewType;
 };
 
-/** BAD_REQUEST unless views of `viewType` can be made here: its plugin is on. */
 const assertViewTypeOn = async (
   executor: DbExecutor,
   organizationId: string,
@@ -295,11 +258,6 @@ const assertViewTypeOn = async (
   }
 };
 
-/**
- * A view type's options as stored: attribute references by id (named by id, slug or label), then
- * parsed with the type's options schema (its defaults applied). BAD_REQUEST naming the fields a
- * reference may name, or what the options lack.
- */
 const resolveViewOptions = (
   object: Pick<ObjectRow, "labelPlural">,
   attributes: readonly AttributeRow[],
@@ -332,7 +290,7 @@ const resolveViewOptions = (
   return jsonObjectSchema.parse(parsed.data);
 };
 
-/** `options` with `type`'s entry set: an empty one isn't stored (it reads the same). */
+/** An empty entry isn't stored: it reads the same. */
 const withTypeOptions = (
   options: ViewConfig["options"],
   type: string,
@@ -349,15 +307,9 @@ interface InsertViewOptions {
   organizationId: string;
 }
 
-/** What a view is made from: `views.create`'s input without its object. */
 export type ViewFromInput = Pick<CreateViewInput, "config" | "name" | "options" | "type">;
 
-/**
- * Inserts a view at the end of the object's list, with everyone's layer: its type resolved
- * (BAD_REQUEST for one no plugin declares), its config's attributes named by id and sanitized, its
- * options resolved and parsed. `views.create` and a sample's views both make theirs here; whether
- * the type's plugin is on is the caller's to check.
- */
+/** Whether the type's plugin is on is the caller's to check. */
 export const insertViewFromInput = async (
   executor: DbExecutor,
   options: InsertViewOptions,
@@ -393,7 +345,6 @@ export const insertViewFromInput = async (
   return { config, row, type: viewType.id };
 };
 
-/** Every object starts with an "All <plural>" table: a view with no layer, all defaults. */
 export const insertDefaultView = async (
   executor: DbExecutor,
   options: {
@@ -419,7 +370,6 @@ export const insertDefaultView = async (
   return row;
 };
 
-/** A view of the workspace, by id; NOT_FOUND otherwise. */
 const requireViewRow = async (organizationId: string, id: string) => {
   const [row] = await db
     .select()
@@ -431,7 +381,6 @@ const requireViewRow = async (organizationId: string, id: string) => {
   return row;
 };
 
-/** The view a ref names among `rows`: by id, or by name (case-insensitively) when only one has it. */
 const findViewRow = (
   object: Pick<ObjectRow, "labelPlural">,
   rows: readonly ViewRow[],
@@ -464,11 +413,6 @@ const noSuchView = (
     `${object.labelPlural} has no view "${ref}". Its views: ${rows.map((row) => row.name).join(", ")}.`,
   );
 
-/**
- * The view an input names on its object: by id, or by name (case-insensitively) when only one of
- * them has it. NOT_FOUND naming the object's views, or BAD_REQUEST with the ids of the views that
- * share the name.
- */
 const resolveViewRow = async (workspace: WorkspaceContext, ref: ViewRefInput) => {
   const object = await requireObjectRow(db, workspace.organizationId, ref.object);
   const rows = await loadViewRows(db, workspace.organizationId, [object.id]);
@@ -479,15 +423,8 @@ const resolveViewRow = async (workspace: WorkspaceContext, ref: ViewRefInput) =>
   return { object, row };
 };
 
-/**
- * Locks the object's list of views inside `tx`, so two changes at once can't take away its last
- * view or interleave an order. Parents only, and first:
- * - The workspace's row, `FOR KEY SHARE`: deleting the workspace waits here, before its cascade
- *   holds a child. Only that delete conflicts: changes to other objects go on meanwhile.
- * - The object's row, as in `deleteObject`, which orders these writers. `FOR NO KEY UPDATE`: what
- *   only references the object (a new view, a record's activity) is still written meanwhile.
- * Returns the object's views as they stand under the lock.
- */
+// Parents only, and first. The workspace's row `FOR KEY SHARE`, so its delete waits here before its
+// cascade holds a child; the object's row `FOR NO KEY UPDATE`, as `deleteObject` orders writers.
 const lockObjectViews = async (tx: DbExecutor, organizationId: string, objectId: string) => {
   await tx
     .select({ id: organization.id })
@@ -502,11 +439,9 @@ const lockObjectViews = async (tx: DbExecutor, organizationId: string, objectId:
   return loadViewRows(tx, organizationId, [objectId]);
 };
 
-/** The view as `toView` takes it, with its type's state here now. */
 const toViewOf = async (organizationId: string, row: ViewRow, resolved: ResolvedView) =>
   toView(row, resolved, await viewTypeStates(organizationId)(resolved.type));
 
-/** Logs a view's entry inside `tx` (`logConfigActivity`); its ids. */
 const logViewActivity = (
   tx: DbExecutor,
   workspace: WorkspaceContext,
@@ -540,10 +475,6 @@ export const createView = async (workspace: WorkspaceContext, input: CreateViewI
   return { activityIds, view: toView(row, { config, mine: [], type }, "available") };
 };
 
-/**
- * The paths `paths` names (`true`: every path `fields` sets), a `column:` path's attribute
- * named by id, slug or label as stored (by id): BAD_REQUEST for one the object lacks.
- */
 const pathsOf = (
   paths: true | readonly string[],
   fields: LayerFields,
@@ -559,16 +490,12 @@ const pathsOf = (
           : columnPath(resolveAttribute(object.labelPlural, attributes, column).id);
       });
 
-/**
- * One layer of a view as a write sees it: the view as it resolves once `change` is made to that
- * layer, and as it resolves without the layer (what a path reset there reads).
- */
+/** Without the layer is what a path reset there reads. */
 interface LayerWrite {
   below: ResolvedView;
   resolveWith: (change: LayerChange) => ResolvedView;
 }
 
-/** What a write makes of one layer's fields. */
 interface ViewLayerChange {
   reset: string[];
   set: LayerValues;
@@ -581,10 +508,7 @@ const columnsById = (columns: readonly ViewColumn[]) =>
 const sameColumn = (a: ViewColumn | undefined, b: ViewColumn | undefined) =>
   (a?.hidden ?? false) === (b?.hidden ?? false) && a?.pinned === b?.pinned && a?.width === b?.width;
 
-/**
- * The order the grid shows an object's columns in: those listed, then the rest in definition
- * order. Hidden attributes don't show, so their place doesn't count.
- */
+/** Hidden attributes don't show, so their place doesn't count. */
 const shownOrder = (columns: readonly ViewColumn[], attributes: readonly AttributeRow[]) => {
   const shown = attributes.filter(isVisibleAttribute).map((row) => row.id);
   const isShown = new Set(shown);
@@ -594,12 +518,8 @@ const shownOrder = (columns: readonly ViewColumn[], attributes: readonly Attribu
   return [...listed, ...shown.filter((id) => !listed.has(id))].join(" ");
 };
 
-/**
- * What writing `columns` makes of one layer. Only a column that would show otherwise changes:
- * reset when the layer below shows it as asked, else set; a column left out shows as one not
- * listed (visible, after those listed). The order changes only when it would show otherwise. So
- * a person's width on one column outlasts everyone's later change to another.
- */
+// Only a column that would show otherwise changes, so a person's width on one column outlasts
+// everyone's later change to another.
 const columnsChange = (
   attributes: readonly AttributeRow[],
   write: LayerWrite,
@@ -636,7 +556,6 @@ const columnsChange = (
   };
 };
 
-/** What changing a view makes of the layer `write` writes: only the parts named. */
 const viewChange = (
   object: Pick<ObjectRow, "labelPlural">,
   attributes: readonly AttributeRow[],
@@ -691,7 +610,6 @@ const viewChange = (
   return { reset: written.reset, set: { ...set, ...written.set } };
 };
 
-/** `fields` without the `column:` paths of attributes the object no longer has. */
 const withoutGoneColumns = (
   fields: LayerFields,
   attributes: readonly AttributeRow[],
@@ -705,10 +623,6 @@ const withoutGoneColumns = (
   );
 };
 
-/**
- * BAD_REQUEST when `type` switches the view to a type whose plugin is off: `current` is the type
- * it has now, where the change applies.
- */
 const assertSwitchable = async (
   organizationId: string,
   current: string,
@@ -719,10 +633,7 @@ const assertSwitchable = async (
   }
 };
 
-/**
- * BAD_REQUEST, rolling the write back, when it changed everyone's type (`delta`) to one whose
- * plugin is off: a type promoted from someone's own view is checked only once it is promoted.
- */
+/** A type promoted from someone's own view is checked only once it is promoted. */
 const assertTypeWritten = async (
   tx: DbExecutor,
   organizationId: string,
@@ -737,12 +648,8 @@ const assertTypeWritten = async (
   }
 };
 
-/**
- * Changes a view for the acted-for person only (FORBIDDEN for nobody): `reset` puts parts back to
- * everyone's, then the parts of its shared config the patch names, its type and its type's options
- * (merged) are set over the view as it resolves for them. Options are read again only when given
- * or the type changes, so a board whose field was deleted can still be changed otherwise.
- */
+// Options are read again only when given or the type changes, so a board whose field was deleted
+// can still be changed otherwise.
 export const updateView = async (workspace: WorkspaceContext, input: UpdateViewInput) => {
   actingPersonId(workspace);
   const { object, row } = await resolveViewRow(workspace, input);
@@ -768,12 +675,6 @@ export const updateView = async (workspace: WorkspaceContext, input: UpdateViewI
   };
 };
 
-/**
- * Changes a view for everyone: `promote` makes the acted-for person's own parts everyone's (all,
- * or those named), `reset` puts parts of everyone's view back to the defaults, then the config,
- * options and type change everyone's view as `updateView` changes one person's, and `name`
- * renames it, in one transaction, which logs each layer changed and the rename.
- */
 export const saveViewForEveryone = async (
   workspace: WorkspaceContext,
   input: SaveViewForEveryoneInput,
@@ -850,10 +751,6 @@ export const saveViewForEveryone = async (
   };
 };
 
-/**
- * Deletes a view for everyone, keeping it and every layer of it (everyone's and each person's) in
- * its `view_deleted` entry, whose undo brings them back.
- */
 export const deleteView = async (workspace: WorkspaceContext, ref: ViewRefInput) => {
   const { object, row } = await resolveViewRow(workspace, ref);
   const activityIds = await db.transaction(async (tx) => {
@@ -883,12 +780,8 @@ export const deleteView = async (workspace: WorkspaceContext, ref: ViewRefInput)
   return { activityIds, deleted: true };
 };
 
-/**
- * Sets the order of an object's views: the `i`-th view named gets position `i`. Every one of them
- * must be named, each once; a name twice is BAD_REQUEST (the list's own mistake). A name the
- * object has no view for, or a list missing one (a view was made or deleted since the caller read
- * them), is BAD_REQUEST `listChanged`. Each view that moved is logged with its place before.
- */
+// A duplicate is the list's own mistake; an unknown or missing view means the list changed since the
+// caller read it (`listChanged`).
 export const reorderViews = async (workspace: WorkspaceContext, input: ReorderViewsInput) => {
   const object = await requireObjectRow(db, workspace.organizationId, input.object);
   const activityIds = await db.transaction(async (tx) => {
@@ -938,17 +831,11 @@ export const reorderViews = async (workspace: WorkspaceContext, input: ReorderVi
   return { activityIds, ok: true };
 };
 
-/** A view's own fields as they stand on its row. */
 const viewFieldsOfRow = (row: ViewRow): Required<ViewFields> => ({
   name: row.name,
   position: row.position,
 });
 
-/**
- * Undoes a `view_updated` entry inside `tx`: each field it changed (the name, the place) goes back
- * to what it was, unless it changed again since. CONFLICT when every one did, or the view is gone
- * (NOT_FOUND). Logs the undo as an entry reverting `entryId`; its ids.
- */
 const undoViewUpdate = async (
   tx: DbExecutor,
   workspace: WorkspaceContext,
@@ -997,11 +884,7 @@ const undoViewUpdate = async (
   );
 };
 
-/**
- * Undoes a `view_deleted` entry inside `tx`: the view comes back with its id, name and place, and
- * its layers (those of people still in the workspace). CONFLICT when it is back already; NOT_FOUND
- * once its object is gone. Logs the undo as the view's creation, reverting `entryId`; its ids.
- */
+/** Only the layers of people still in the workspace come back. */
 const undoViewDelete = async (
   tx: DbExecutor,
   workspace: WorkspaceContext,
@@ -1035,14 +918,12 @@ const undoViewDelete = async (
   );
 };
 
-/** A view entry to undo (`undoViewChange`): which, of which object, and what it recorded. */
 export interface ViewChangeEntry {
   body: Extract<ConfigActivityBody, { kind: "view_deleted" | "view_updated" }>;
   id: string;
   objectId: string;
 }
 
-/** Undoes a view's rename, move or delete inside `tx` (see `undoViewUpdate`, `undoViewDelete`). */
 export const undoViewChange = (
   tx: DbExecutor,
   workspace: WorkspaceContext,
@@ -1052,10 +933,6 @@ export const undoViewChange = (
     ? undoViewUpdate(tx, workspace, id, objectId, body)
     : undoViewDelete(tx, workspace, id, objectId, body);
 
-/**
- * The config of a view a list of `objectId`'s records names (`records.list`), as it resolves for
- * the caller, sanitized; NOT_FOUND for no such view, BAD_REQUEST when it is another object's.
- */
 export const viewConfigFor = async (
   workspace: WorkspaceContext,
   viewId: string,

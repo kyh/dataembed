@@ -1,12 +1,5 @@
-/**
- * What the OAuth pages (`/oauth/workspace`, `/oauth/consent`) show about the authorization in
- * progress, read on the server from the query the provider signed when it sent the browser there:
- * the app (verified through its client id metadata document, or only its own claim), where it
- * receives the code, the scopes it asked for, and — for the consent page — the workspace the
- * grant is for (the one the query names: `workspace-pick.ts`), with the person's role there. A
- * query whose signature doesn't verify, or that expired, shows nothing: the person starts again
- * from the app.
- */
+// Read from the query the provider signed; one whose signature doesn't verify, or that expired,
+// shows nothing, and the person starts again from the app.
 import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import type { Scope } from "@repo/contract/access";
 import { SCOPES } from "@repo/contract/access";
@@ -21,18 +14,12 @@ import { grantWorkspace, requestedWorkspaceOf } from "./workspace-pick";
 
 interface AuthorizationRequest {
   app: AppIdentity;
-  /** Whether the app asked to stay connected (a refresh token, `offline_access`). */
   offlineAccess: boolean;
-  /**
-   * Where the app receives the code, as a person can check it: a web redirect's host, or a
-   * native app's scheme (and host).
-   */
+  /** As a person can check it: a web redirect's host, or a native app's scheme (and host). */
   redirectTo: string;
-  /** The workspace scopes the app asked for, lowest first. */
   scopes: Scope[];
 }
 
-/** A redirect URI as the consent page names it. */
 const redirectTarget = (redirectUri: string) => {
   if (!URL.canParse(redirectUri)) {
     return redirectUri;
@@ -44,7 +31,6 @@ const redirectTarget = (redirectUri: string) => {
   return url.host ? `${url.protocol}//${url.host}` : url.protocol;
 };
 
-/** The authorization a signed query is for, or null when it doesn't verify or its app is gone. */
 export const readAuthorizationRequest = async (
   query: string,
 ): Promise<AuthorizationRequest | null> => {
@@ -77,13 +63,11 @@ export const readAuthorizationRequest = async (
 type ConsentRequest =
   | (AuthorizationRequest & {
       ok: true;
-      /** The workspace the grant is for, and the person's role there. */
       workspace: { id: string; name: string; role: MemberRole };
     })
   /** `expired`: start again from the app. `no-workspace`: none of theirs is named (or left). */
   | { ok: false; reason: "expired" | "no-workspace" };
 
-/** What the consent page shows the signed-in person for the signed `query`. */
 export const readConsentRequest = async (
   session: Session,
   query: string,

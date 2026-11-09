@@ -1,8 +1,5 @@
-/**
- * Row → contract projections. Every client-facing shape is built field by field here, never a row
- * returned whole: that is what keeps `data_source.secrets` on the server. The contract's zod
- * outputs strip undeclared keys again, but records' are compile-time types that check nothing.
- */
+// Every client-facing shape is built field by field, never a row returned whole: that keeps
+// `data_source.secrets` on the server, whatever the contract's outputs strip.
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { View } from "@repo/contract/crm/view-schema";
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
@@ -18,10 +15,7 @@ export type DataSourceRow = typeof dataSource.$inferSelect;
 export type ObjectRow = typeof crmObject.$inferSelect;
 export type ViewRow = typeof view.$inferSelect;
 
-/**
- * An object as clients see it. Stored `can*` flags hold what the database role and key allow;
- * a read-only data source turns every write off, so changing the access mode applies at once.
- */
+/** A read-only data source turns every write off, so changing the access mode applies at once. */
 export const toCrmObject = (row: ObjectRow, source: Pick<DataSourceRow, "accessMode">) => {
   const writable = canWriteRows(source.accessMode) && row.primaryKey !== null;
   const object: CrmObject = {
@@ -48,10 +42,6 @@ export const toCrmObject = (row: ObjectRow, source: Pick<DataSourceRow, "accessM
   return object;
 };
 
-/**
- * An attribute as clients see it on its object (`toCrmObject`'s projection), with what its values
- * allow there (`capabilitiesOf`).
- */
 export const toAttribute = (row: AttributeRow, object: CrmObject) => {
   const projected: Attribute = {
     ...capabilitiesOf(row, object),
@@ -76,10 +66,6 @@ export const toAttribute = (row: AttributeRow, object: CrmObject) => {
   return projected;
 };
 
-/**
- * A view as clients see it: its row, and its type and config as they resolve for the viewer
- * (the config already sanitized against the object's attributes), with the paths that are theirs.
- */
 export const toView = (
   row: ViewRow,
   resolved: Pick<View, "config" | "mine" | "type">,
@@ -98,11 +84,7 @@ export const toView = (
   return projected;
 };
 
-/**
- * The client-safe data source: no `secrets`, only whether they are stored (`secretsSet`).
- * `connection: false` (members) nulls where it connects (its settings) and keeps what it is and
- * how it's doing.
- */
+/** `connection: false` (members) nulls where it connects, keeping what it is and how it's doing. */
 export const toDataSource = (
   row: DataSourceRow,
   counts: { objects: number },

@@ -1,17 +1,9 @@
-/**
- * The agent platform in memory, for tests: sessions with their history and live streams, vaults
- * with their credentials, signed webhook deliveries, the events sent kept for asserting, and the
- * agent's side played by the test (`emit`, or a `respond` script that answers what is sent).
- * Holds to `AgentPlatform`'s contract as the platform documents it:
- * - A stream carries only what happens after it opens; previews never reach the history.
- * - An event we send streams twice under one id, queued (processedAt null) and then processed;
- *   a custom tool result is processed on receipt, so once. The history keeps one entry per id.
- * - An idle session waiting on us (requiresAction) or paused at its budget takes only settle
- *   events (tool confirmations and results, interrupts). An interrupt at the budget is dropped
- *   unseen; only a raised budget resumes it.
- * - An archived session takes no events, a running one can't be deleted, and a vault holds one
- *   credential per MCP server.
- */
+// Holds to `AgentPlatform`'s contract as the platform documents it, so a test against it holds for
+// the real one: a stream carries only what happens after it opens; an event we send streams twice
+// under one id (queued, then processed), a custom tool result once; an idle session waiting on us
+// or paused at its budget takes only settle events, and an interrupt at the budget is dropped
+// unseen; an archived session takes no events, a running one can't be deleted, and a vault holds
+// one credential per MCP server.
 import { randomBytes } from "node:crypto";
 
 import { AgentPlatformError, sessionBudgetCents } from "../agent/platform";
@@ -33,20 +25,15 @@ type Unrecorded<Event> = Event extends RecordedEvent
   ? Omit<Event, keyof Recording> & Partial<Recording>
   : never;
 
-/**
- * An event the agent's side produces: the fake gives a recorded one its id and the time unless it
- * names them. An `id` already recorded delivers that event again, as the platform's second echo
- * does; `processedAt: null` is one still queued.
- */
+/** An `id` already recorded delivers that event again, as the platform's second echo does. */
 export type FakeAgentEvent = Unrecorded<RecordedEvent> | PreviewEvent;
 
-/** What the agent does when `event` reaches `sessionId`: the events it produces in reply. */
 export type FakeAgentScript = (
   sessionId: string,
   event: AgentUserEvent,
 ) => readonly FakeAgentEvent[];
 
-/** A credential as stored, token and all: the real platform never reads one back. */
+/** Token and all: the real platform never reads one back. */
 export interface FakeCredential {
   id: string;
   mcpServerUrl: string;
@@ -54,15 +41,10 @@ export interface FakeCredential {
 }
 
 export interface FakeAgentPlatform extends AgentPlatform {
-  /** Plays the agent: records and streams `events`, and moves the session's status with them. */
   emit: (sessionId: string, events: readonly FakeAgentEvent[]) => void;
-  /** Answers every event sent from now on with what `script` produces. */
   respond: (script: FakeAgentScript) => void;
-  /** Every event sent to the session, in order. */
   sent: (sessionId: string) => readonly AgentUserEvent[];
-  /** The vault's credentials, with the tokens they hold now. */
   credentials: (vaultId: string) => readonly FakeCredential[];
-  /** A delivery of `event` as the platform posts it, signed with `signingKey`. */
   signWebhook: (event: AgentWebhookEvent, signingKey: string) => { body: string; headers: Headers };
 }
 
@@ -71,7 +53,6 @@ interface FakeStream {
   close: () => void;
 }
 
-/** What an idle session waits on before it takes new work. */
 type Pause = { kind: "requiresAction"; eventIds: Set<string> } | { kind: "budgetReached" };
 
 interface FakeSession {
@@ -102,12 +83,11 @@ const STATUS_OF: Readonly<Record<"rescheduled" | "running" | "terminated", Agent
 const isPreview = (event: AgentEvent | FakeAgentEvent): event is PreviewEvent =>
   event.kind === "previewStart" || event.kind === "previewDelta";
 
-/** Resolves work in progress rather than starting new work: all a paused session takes. */
 const isSettle = (event: AgentUserEvent) => event.kind !== "message" && event.kind !== "system";
 
 const signatureOf = (signingKey: string) => `v1,fake-${signingKey}`;
 
-/** `work`'s result as the real platform gives it: later, with a failure as the rejection. */
+/** As the real platform gives it: later, with a failure as the rejection. */
 const answer = <T>(work: () => T): Promise<T> => {
   try {
     return Promise.resolve(work());
@@ -116,7 +96,6 @@ const answer = <T>(work: () => T): Promise<T> => {
   }
 };
 
-/** The echo the platform records for an event we sent. */
 const echoOf = (event: AgentUserEvent): Unrecorded<RecordedEvent> => {
   switch (event.kind) {
     case "message": {
@@ -182,7 +161,6 @@ const settle = (fake: FakeSession, event: AgentEvent) => {
   }
 };
 
-/** What a settle event we sent resolves of the session's wait on us. */
 const resolve = (fake: FakeSession, event: AgentUserEvent) => {
   const { pause } = fake;
   if (pause?.kind !== "requiresAction") {
@@ -209,7 +187,6 @@ const patched = (
   return next;
 };
 
-/** A live stream of `fake`'s events from now on, until aborted, left or the session deleted. */
 const subscribe = (
   fake: FakeSession,
   previews: boolean,
@@ -256,7 +233,6 @@ const subscribe = (
 };
 
 export interface FakeAgentPlatformOptions {
-  /** The agent version a session runs when it pins none. */
   agentVersion?: number;
 }
 
@@ -326,7 +302,6 @@ export const createFakeAgentPlatform = ({
     }
   };
 
-  /** Echoes an event we sent as the platform does; answers the id it gave it. */
   const echo = (fake: FakeSession, event: AgentUserEvent): string => {
     if (event.kind === "interrupt" && fake.pause?.kind === "budgetReached") {
       return nextId("sevt");

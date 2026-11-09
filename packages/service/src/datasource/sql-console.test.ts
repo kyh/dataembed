@@ -1,8 +1,4 @@
-/**
- * The SQL console's engine: the lexical pre-check alone, then (with TEST_POSTGRES_URL) the
- * server's boundary, run without the pre-check so each escape reaches the server, in a throwaway
- * schema of the customer database. Ground truth comes from a connection of the suite's own.
- */
+// The server's boundary runs without the pre-check, so each escape reaches the server.
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
@@ -28,7 +24,6 @@ import {
   SqlError,
 } from "./sql-console";
 
-/** The `SqlError` a check throws: its code and position. */
 const refusal = (text: string) => {
   try {
     assertSingleReadStatement(text);
@@ -86,7 +81,6 @@ describe("the pre-check", () => {
   });
 });
 
-/** The customer database, as a source connects to it. */
 const connection = (): ExternalConnection => {
   const { password, ...endpoint } = customerEndpoint();
   return {
@@ -107,7 +101,6 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
   const OPTIONS: SqlRunOptions = { rowCap: 50, timeoutMs: 5000 };
   let customer: postgres.Sql;
 
-  /** Runs `text` on a connection of its own, past the pre-check: what the server alone allows. */
   const raw = (text: string, options = OPTIONS) =>
     withSideConnection(
       { connection: connection(), kind: "external", options: { allowPrivateHosts: true } },

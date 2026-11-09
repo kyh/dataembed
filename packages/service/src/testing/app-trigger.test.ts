@@ -9,7 +9,6 @@ import { alterSharedTable, withAppTrigger } from "./app-trigger";
 import { dbSuiteSkip } from "./db-suite";
 import { closeTestPools } from "./workspace-fixture";
 
-/** How many functions of our database have `marker` in their body. */
 const functionsMarked = async (marker: string) => {
   const [row] = await db.$client.unsafe(
     "SELECT count(*)::int AS count FROM pg_proc WHERE prosrc LIKE $1",
@@ -18,11 +17,8 @@ const functionsMarked = async (marker: string) => {
   return Number(row?.count);
 };
 
-/**
- * The fault triggers other suites rely on: a DDL that loses a lock race is tried again, and a
- * trigger never outlives its call, whether its setup or its work failed (one left behind would
- * hold up or refuse every later write of its workspace).
- */
+// Other suites rely on these: a trigger left behind would hold up or refuse every later write of
+// its workspace.
 describe("the app-trigger harness", { skip: dbSuiteSkip }, () => {
   after(async () => {
     await closeTestPools();

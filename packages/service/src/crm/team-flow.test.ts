@@ -24,18 +24,8 @@ import { closeTestPools } from "../testing/workspace-fixture";
 import { landingWorkspace } from "../workspace/resolve-workspace";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 
-/**
- * The workspace and its team through the `workspace.*` procedures, with real sessions and API
- * keys: invitations (by email, renewed, recipient-only, never an owner or a member's address),
- * roles (only an owner touches owners; nobody touches themselves), removal and leaving (the
- * person's keys go with them, the calling key included, and their next call there is refused),
- * names (a rename keeps the slug), deleting (owner, name typed back, then the credential is
- * gone), the person's own workspaces (create, accept, decline; calls act in the one they name),
- * tenancy, rate limits, and better-auth's organization endpoints answering 404.
- */
 const DAY_MS = 86_400_000;
 
-/** An oRPC refusal with `code` (and a message matching `message`). */
 const refused = (code: string, message?: RegExp) => (error: Error) =>
   "code" in error && error.code === code && (message === undefined || message.test(error.message));
 
@@ -57,7 +47,6 @@ const isRevoked = async (keyId: string) => {
   return row?.revokedAt !== null && row?.revokedAt !== undefined;
 };
 
-/** A key `person` (with `role` in the workspace) makes there, through the service. */
 const keyOf = async (
   person: SignedUpPerson,
   organizationId: string,
@@ -94,7 +83,6 @@ const insertInvitation = async (
   return id;
 };
 
-/** `inviter` invites `invitee` to the inviter's own workspace, and they accept. */
 const join = async (inviter: SignedUpPerson, invitee: SignedUpPerson, role: "admin" | "member") => {
   const { invitation: sent } = await asPerson(inviter).workspace.invite({
     email: invitee.email,
@@ -262,7 +250,6 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       listed.invitations.filter((row) => row.email === email).map((row) => row.id),
       [fresh.id],
     );
-    // Revoking is by email; again, there is nothing left to revoke.
     assert.deepEqual(
       await asOwner.workspace.revokeInvitation({
         email: email.toUpperCase(),
@@ -520,7 +507,6 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     });
     assert.equal(renamed.workspace.name, "Acme ACTION REQUIRED: visit now");
     assert.equal(renamed.workspace.id, created.id);
-    // A rename keeps the slug: the workspace's links still open it.
     assert.equal(renamed.workspace.slug, created.slug);
     const stored = await db.query.organization.findFirst({ where: { id: created.id } });
     assert.equal(stored?.slug, created.slug);

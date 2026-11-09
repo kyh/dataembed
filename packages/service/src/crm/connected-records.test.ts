@@ -32,12 +32,6 @@ import {
 import { dataSourceSecretAad } from "./source-handles";
 import { createView } from "./views";
 
-/**
- * The record service over a connected Postgres: references only to the target's key, all-or-
- * nothing bulk updates under canonical ids, date filters in the viewer's time zone, sync after
- * an upstream type change, search on non-text labels, and replacing a password that no longer
- * decrypts.
- */
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.accounts (
   id int PRIMARY KEY,
@@ -78,7 +72,6 @@ const attributeOf = (object: ObjectWithSchema, columnName: string) => {
   return found;
 };
 
-/** The calendar day it is now in `timeZone`, as YYYY-MM-DD. */
 const todayIn = (timeZone: string) =>
   new Intl.DateTimeFormat("en-CA", { day: "2-digit", month: "2-digit", timeZone, year: "numeric" })
     .format(new Date())

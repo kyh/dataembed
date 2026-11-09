@@ -42,7 +42,6 @@ import { createView, deleteView, reorderViews, saveViewForEveryone, updateView }
 const BOARD = "kanban/board";
 const STORM_ROUNDS = 40;
 
-/** A refusal of a view order that isn't the views the caller sees now. */
 const listChanged = (error: Error) =>
   hasCode("BAD_REQUEST")(error) &&
   error instanceof ORPCError &&
@@ -62,14 +61,12 @@ const viewNamed = (schema: ObjectWithSchema, name: string): View => {
 
 const backendsOf = z.array(z.object({ pid: z.number() }));
 
-/** The backend running `tx`. */
 const backendOf = async (tx: DbExecutor) => {
   const [holder] = backendsOf.parse(await tx.execute(sql`SELECT pg_backend_pid() AS pid`));
   assert.ok(holder, "the transaction has a backend");
   return holder.pid;
 };
 
-/** Locks the object's row inside `tx` as a change to its list of views does. */
 const holdObject = async (tx: DbExecutor, objectId: string) => {
   await tx
     .select({ id: crmObject.id })
@@ -79,7 +76,6 @@ const holdObject = async (tx: DbExecutor, objectId: string) => {
   return backendOf(tx);
 };
 
-/** Locks everyone's layer of a view inside `tx`. */
 const holdLayer = async (tx: DbExecutor, viewId: string) => {
   const [held] = await tx
     .select({ id: layer.id })
@@ -97,7 +93,6 @@ const waitersOn = async (pid: number) =>
     ),
   );
 
-/** Waits until a transaction waits for the backend `pid`, and answers its backend. */
 const waiterOn = async (pid: number) => {
   await until(async () => {
     const waiters = await waitersOn(pid);
@@ -108,10 +103,6 @@ const waiterOn = async (pid: number) => {
   return waiter.pid;
 };
 
-/**
- * The columns the grid sends for `shown` (`getViewColumns`): every field of `schema`, those the
- * view lists first, with `change` made to one of them.
- */
 const gridColumns = (schema: ObjectWithSchema, shown: View, change: ViewColumn): ViewColumn[] => {
   const listed = shown.config.columns.map((column) => column.attributeId);
   const unlisted = schema.attributes.map((row) => row.id).filter((id) => !listed.includes(id));
@@ -125,11 +116,9 @@ const gridColumns = (schema: ObjectWithSchema, shown: View, change: ViewColumn):
   );
 };
 
-/** The fields a view hides. */
 const hidden = (shown: View) =>
   shown.config.columns.filter((column) => column.hidden).map((column) => column.attributeId);
 
-/** The fields of everyone's layer of a view, as stored. */
 const everyonesFields = async (viewId: string) => {
   const [row] = await db
     .select({ fields: layer.fields })
@@ -139,7 +128,6 @@ const everyonesFields = async (viewId: string) => {
   return row.fields;
 };
 
-/** Lists the deals' views again and again: every read has all `count` of them. */
 const keepsReading = async (viewer: Parameters<typeof getObject>[0], count: number) => {
   for (let read = 0; read < 100; read += 1) {
     const { views } = await getObject(viewer, "deals");
@@ -152,7 +140,6 @@ describe("views", { skip: dbSuiteSkip }, () => {
   let deals: ObjectWithSchema;
   let memberId = "";
 
-  /** A member of the workspace, acting for themselves. */
   const member = () =>
     createWorkspaceContext({
       actor: { id: memberId, name: "Mia", type: "user" },
@@ -161,11 +148,9 @@ describe("views", { skip: dbSuiteSkip }, () => {
       userId: memberId,
     });
 
-  /** A view made by the owner: a table unless `parts` say otherwise. */
   const make = (parts: Partial<Parameters<typeof createView>[1]> & { name: string }) =>
     createView(fixture.workspace, { object: "deals", type: "table", ...parts });
 
-  /** A new table of the Sales sample (`columns` after its id and name), as its object. */
   const newObject = async (table: string, columns = "") => {
     await alterSalesSample(
       fixture.organizationId,
@@ -174,7 +159,6 @@ describe("views", { skip: dbSuiteSkip }, () => {
     return await getObject(fixture.workspace, table);
   };
 
-  /** An object of three views, each with everyone's layer. */
   const objectOfThreeViews = async (table: string) => {
     const schema = await newObject(table);
     const [made] = schema.views;

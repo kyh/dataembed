@@ -1,22 +1,9 @@
-/**
- * Read-only SQL that people and agents write (the SQL console, `sql_query`), run against a data
- * source on a connection of its own (`withSideConnection`), never one of its pool's.
- *
- * The boundary is the server's: the statement runs in a `READ ONLY` transaction that always ends
- * in ROLLBACK, over the extended protocol, whose Parse refuses more than one statement
- * (postgres.js sends a statement without parameters over the simple protocol, which runs
- * `COMMIT; DELETE …` whole, unless it is a cursor). The connection then closes, so what a read may
- * still leave on a session (a `set_config(…, false)`, a session advisory lock) goes with it.
- * `assertSingleReadStatement` is only a lexical pre-check that answers the common mistakes before
- * connecting. READ ONLY doesn't stop what a role may do outside the database
- * (`pg_terminate_backend`, dblink): the role the source connects as is the real limit, with the
- * statement timeout and the result caps.
- *
- * Values come back as their text, never parsed by the driver (`raw`), and each column's type as
- * Postgres names it (`format_type`). Rows are read through a portal in small batches, closed once
- * the row past the cap or past the character budget arrives, so a huge result is never fetched to
- * learn that it was more.
- */
+// The boundary is the server's: a `READ ONLY` transaction that always rolls back, over the extended
+// protocol, whose Parse refuses more than one statement (postgres.js's simple protocol would run
+// `COMMIT; DELETE …` whole). The connection then closes, taking any session state with it. READ ONLY
+// doesn't stop what a role may do outside the database (`pg_terminate_backend`, dblink): the role
+// the source connects as is the real limit. Rows come through a portal in small batches, closed
+// past the caps, so a huge result is never fetched.
 import type { SqlResult } from "@repo/contract/sql/sql-schema";
 import { MAX_SQL_ROWS } from "@repo/contract/sql/sql-schema";
 import postgres from "postgres";
@@ -28,25 +15,18 @@ import { toDataSourceError } from "./driver-error";
 import { DEADLINE_GRACE_MS, LIVENESS_SETTINGS, localSetting } from "./limits";
 import type { DataSourceSql } from "./pool-cache";
 
-/** A cell longer than this is cut. */
 export const MAX_SQL_CELL_CHARS = 10_000;
 /** The characters of every cell together: a response stays well within a serverless body limit. */
 export const MAX_SQL_RESULT_CHARS = 2_000_000;
-/**
- * Rows fetched per round trip: the driver holds a whole batch before it is cut, so a batch of
- * wide rows must stay small.
- */
+/** The driver holds a whole batch before it's cut, so a batch of wide rows must stay small. */
 export const SQL_BATCH_ROWS = 100;
 /** The bytes of a cell decoded at most: a UTF-16 unit is at most three bytes of UTF-8. */
 const MAX_SQL_CELL_BYTES = MAX_SQL_CELL_CHARS * 3;
-/** How long the statement may run. */
 export const SQL_STATEMENT_TIMEOUT_MS = 30_000;
-/** How long it may wait for a lock. */
 const SQL_LOCK_TIMEOUT_MS = 2000;
 /** How long the transaction may sit idle: nothing of ours runs between its statements. */
 const SQL_IDLE_TIMEOUT_MS = 5000;
 
-/** The first words a read starts with. */
 const READ_KEYWORDS: ReadonlySet<string> = new Set([
   "explain",
   "select",
@@ -58,14 +38,9 @@ const READ_KEYWORDS: ReadonlySet<string> = new Set([
 
 /** SQLSTATE of a syntax error: what the server says of more than one statement too. */
 const SYNTAX_ERROR = "42601";
-/** SQLSTATE of a write refused by a read-only transaction. */
 const READ_ONLY_SQL = "25006";
 
-/**
- * The query was refused, by the pre-check or by the server: its message is the server's own (the
- * caller wrote the query), with the SQLSTATE and, when known, the `position` in the text the error
- * is about (as Postgres counts: characters, from 1).
- */
+/** Its message is the server's own (the caller wrote the query); `position` counts characters from 1. */
 export class SqlError extends Error {
   readonly code: string;
   readonly position: number | null;
@@ -106,11 +81,7 @@ const pastBlockComment = (text: string, start: number) => {
   return index;
 };
 
-/**
- * The index past a quoted run starting at `start` (`quote` doubled inside it stands for itself;
- * `backslashes`: an `E'…'` string, where a backslash escapes the next character); the end when
- * unclosed.
- */
+/** `backslashes`: an `E'…'` string, where a backslash escapes the next character. */
 const pastQuoted = (text: string, start: number, quote: string, backslashes: boolean) => {
   let index = start + 1;
   while (index < text.length) {
@@ -129,15 +100,12 @@ const pastQuoted = (text: string, start: number, quote: string, backslashes: boo
   return index;
 };
 
-/** A token the pre-check reads: a word (lowercased), a `;`, a parameter (`$1`), or anything else. */
 interface Token {
   kind: "other" | "parameter" | "semicolon" | "word";
-  /** Its index in the text. */
   start: number;
   text: string;
 }
 
-/** A token and the index past it. */
 interface Lexed {
   end: number;
   token: Token;
@@ -148,7 +116,6 @@ const otherToken = (text: string, start: number, end: number): Lexed => ({
   token: { kind: "other", start, text: text.slice(start, end) },
 });
 
-/** The token at `index` (whitespace and comments already skipped). */
 const tokenAt = (text: string, index: number): Lexed => {
   const char = text.charAt(index);
   const next = text.charAt(index + 1);
@@ -182,7 +149,6 @@ const tokenAt = (text: string, index: number): Lexed => {
   return otherToken(text, index, index + 1);
 };
 
-/** Every token of `text` but whitespace and comments, in order. */
 const tokensOf = (text: string): Token[] => {
   const tokens: Token[] = [];
   let index = 0;
@@ -207,17 +173,10 @@ const tokensOf = (text: string): Token[] => {
 const positionOf = (text: string, token: Token) =>
   text.slice(0, token.start).replaceAll(ASTRAL, "_").length + 1;
 
-/** Whether a statement starting with `token` reads: a read's keyword, or a parenthesized query. */
 const startsRead = (token: Token) =>
   token.kind === "word" ? READ_KEYWORDS.has(token.text) : token.text === "(";
 
-/**
- * Checks that `text` is one statement that reads (it starts with SELECT, WITH, VALUES, TABLE,
- * EXPLAIN, SHOW or a parenthesis; a trailing `;` is fine) and takes no parameters (`$1`), reading
- * past comments, quoted strings and identifiers, and dollar quotes. A `SqlError` says what is
- * wrong, at its position. Only a pre-check for clear errors: the server decides what may run (see
- * the module comment).
- */
+/** A pre-check for clear errors only: the server decides what may run. */
 export const assertSingleReadStatement = (text: string) => {
   const tokens = tokensOf(text);
   const [first] = tokens;
@@ -248,11 +207,6 @@ export const assertSingleReadStatement = (text: string) => {
   }
 };
 
-/**
- * A failure of the query as the caller sees it: the server's refusal of what they wrote as a
- * `SqlError` (message, SQLSTATE, position); a broken or refused connection, or a run past the
- * deadline, as a `DataSourceError`, like any source call's.
- */
 const toSqlFailure = (cause: unknown) => {
   if (
     cause instanceof postgres.PostgresError &&
@@ -266,7 +220,6 @@ const toSqlFailure = (cause: unknown) => {
   return toDataSourceError(cause);
 };
 
-/** The transaction's settings, as literals (no parameters: see `transaction.ts`). */
 const openingStatement = (timeoutMs: number) => {
   const settings: (readonly [string, string | number])[] = [
     ["statement_timeout", timeoutMs],
@@ -279,10 +232,8 @@ const openingStatement = (timeoutMs: number) => {
   return `SELECT ${settings.map(([name, value]) => localSetting(name, value)).join(", ")}`;
 };
 
-/** A row as the driver hands it over raw: each value's text bytes, or null. */
 type RawRow = readonly (Buffer | null)[];
 
-/** A cell's text, cut at `MAX_SQL_CELL_CHARS` (the result then says it was cut). */
 const cellText = (value: Buffer | null) => {
   if (value === null) {
     return { cut: false, text: null };
@@ -293,10 +244,6 @@ const cellText = (value: Buffer | null) => {
     : { cut: false, text };
 };
 
-/**
- * Rows as text, at most `rowCap` rows and `MAX_SQL_RESULT_CHARS` characters: `add` takes each
- * row as it arrives and says whether to read on.
- */
 const textRows = (rowCap: number) => {
   const rows: (string | null)[][] = [];
   let full = false;
@@ -320,7 +267,6 @@ const textRows = (rowCap: number) => {
   return { add, result: () => ({ rows, truncated }) };
 };
 
-/** Each type OID's name as Postgres spells it (`format_type`). */
 const typeNames = async (sql: DataSourceSql, oids: number[]) => {
   if (oids.length === 0) {
     return new Map<number, string>();
@@ -333,20 +279,12 @@ const typeNames = async (sql: DataSourceSql, oids: number[]) => {
 };
 
 export interface SqlRunOptions {
-  /** Rows to return at most (at most `MAX_SQL_ROWS`). */
   rowCap: number;
-  /** The statement's timeout (at most `SQL_STATEMENT_TIMEOUT_MS`). */
   timeoutMs: number;
 }
 
-/**
- * Runs one read-only statement on `sql`, one connection of its own (`max: 1`, which alone lets a
- * plain BEGIN through) that the caller ends afterwards (see the module comment): its columns, at
- * most `rowCap` rows and whether there were more. The server's refusal is a `SqlError`; a lost
- * connection or a run past the deadline (the timeout plus a grace, for a server that ignores
- * `statement_timeout`) a `DataSourceError`. No pre-check: callers run `assertSingleReadStatement`
- * first.
- */
+// `max: 1` alone lets a plain BEGIN through. The deadline (timeout plus a grace) covers a server that
+// ignores `statement_timeout`. No pre-check: callers run `assertSingleReadStatement` first.
 export const runReadOnlySql = async (
   sql: DataSourceSql,
   text: string,

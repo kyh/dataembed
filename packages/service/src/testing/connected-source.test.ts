@@ -11,10 +11,7 @@ import { customerDatabaseUrl } from "./customer-database";
 import { dbSuiteSkip } from "./db-suite";
 import { closeTestPools } from "./workspace-fixture";
 
-/**
- * A connected fixture whose setup fails undoes what it did, so the suite fails instead of hanging
- * on its open customer connection, and leaves no schema or workspace behind.
- */
+// A setup that fails undoes what it did, so the suite fails instead of hanging on its connection.
 describe("the connected-source fixture", { skip: dbSuiteSkip }, () => {
   const customer = postgres(customerDatabaseUrl(), { max: 1, onnotice: () => null });
 
@@ -23,7 +20,6 @@ describe("the connected-source fixture", { skip: dbSuiteSkip }, () => {
     await closeTestPools();
   });
 
-  /** Whether the customer database has a schema named `S` (quoted). */
   const schemaExists = async (S: string) => {
     const [row] = await customer.unsafe("SELECT to_regnamespace($1)::text AS oid", [S]);
     return row?.oid !== null;

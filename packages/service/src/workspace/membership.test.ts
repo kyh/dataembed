@@ -26,12 +26,6 @@ import { personHasStanding } from "./membership";
 import { NOT_A_MEMBER_MESSAGE, resolveWorkspace } from "./resolve-workspace";
 import type { WorkspaceContext } from "./workspace-context";
 
-/**
- * Membership and roles: members read but don't administer; leaving a workspace, or a ban, ends
- * the person's copilot access; a page of a workspace the person left can't act in it, nor in any
- * other; deleting a workspace leaves the databases it connected as they are.
- */
-
 /** How many companies a workspace has (a page holds them all here). */
 const companiesOf = async (workspace: WorkspaceContext) => {
   const page = await listRecords(workspace, { limit: 200, object: "companies" });

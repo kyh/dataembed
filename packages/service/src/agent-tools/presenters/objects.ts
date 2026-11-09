@@ -1,4 +1,3 @@
-/** The objects tools' presenters: an object with its attributes and views, by slug. */
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { objectRefInput } from "@repo/contract/object/object-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
@@ -11,7 +10,6 @@ import type { Presenters, PresentView } from "./presenter";
 import { NO_INPUT, presenter, toJson } from "./presenter";
 import { presentView } from "./views";
 
-/** An object with its attributes as `workspace_describe` names them and views by slug. */
 const presentObject = async (
   { attributes, object, views }: ObjectWithSchema,
   presentFor: PresentView,

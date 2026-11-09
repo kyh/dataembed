@@ -21,12 +21,6 @@ import { AgentPlatformError } from "./platform";
 import type { AgentRuntime } from "./runtime";
 import { authenticateAgentToken } from "./session-principal";
 
-/**
- * Sessions retired with the membership or workspace they belong to: a removed or departing
- * member's are refused at once and deleted on the platform after the response; a deleted
- * workspace's are deleted on the platform before its rows go, or the delete is refused.
- */
-
 const rowOf = async (id: string) => {
   const row = await db.query.agentSession.findFirst({ where: { id } });
   return row ?? null;
@@ -48,7 +42,6 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
     await Promise.all(tasks.map((task) => task()));
   };
 
-  /** A job started by `userId` (a member of `organizationId`), with its platform half. */
   const jobOf = async (organizationId: string, userId: string, role: "member" | "owner") => {
     const workspace = createWorkspaceContext({
       actor: { id: userId, name: "Someone", type: "user" },
@@ -196,10 +189,7 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
     }
   });
 
-  /**
-   * Starts a job in a new workspace that is deleted, its sessions retired and purged, while the
-   * start waits on the platform's `step`: the start fails, and what it made there is deleted.
-   */
+  /** A start racing its workspace's delete at `step`: it fails, and what it made is deleted. */
   const startRacingDelete = async (step: "createSession" | "createVault") => {
     const doomed = await createTestWorkspace("Vic");
     try {

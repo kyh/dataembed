@@ -1,16 +1,7 @@
-/**
- * The server-side plugin registry: every bundled plugin's manifest and server entry
- * (`@repo/bundled-plugins`), compiled in and enabled per workspace — nothing is installed at
- * runtime and nothing is global but the app's one registry, built on first use.
- *
- * `createPluginRegistry` is pure: it runs each server entry's `setup` once against a collecting
- * API and validates, strictly, what the compiler can't see — refusing a plugin with a
- * `PluginLoadError` naming its code. It resolves every contribution once: field types (the core
- * ones included) with their server bindings, view types and panels with their options' JSON
- * Schemas, samples with their bodies. Actions are stored with their generics erased behind
- * closures that parse JSON input with the plugin's own schemas, so the runtime dispatches them
- * from plain JSON. The result is frozen shallowly (never a zod schema).
- */
+// Nothing is installed at runtime: bundled plugins are compiled in and enabled per workspace. A
+// setup runs once against a collecting API, and what the compiler can't see is validated strictly.
+// Actions are stored with their generics erased behind closures that parse JSON with the plugin's
+// own schemas.
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 import { BUNDLED_SERVERS } from "@repo/bundled-plugins/server";
 import type { AttributeRefField } from "@repo/contract/crm/attribute-ref";
@@ -53,14 +44,11 @@ import type { RegisteredViewType } from "../crm/view-types";
 import { toRegisteredViewType } from "../crm/view-types";
 import { settingsJsonSchema } from "./plugin-settings";
 
-/** What every registered contribution carries: its ids, its plugin, and where it sorts. */
 export interface RegisteredContributionBase {
-  /** Full id (contributionId). */
   id: string;
   localId: string;
   pluginId: string;
   pluginName: string;
-  /** Its plugin's place in the bundled order. */
   rank: number;
   tier: PluginTier;
 }
@@ -68,35 +56,26 @@ export interface RegisteredContributionBase {
 export interface RegisteredPanel extends RegisteredContributionBase {
   attributeRefs: ReadonlyMap<string, AttributeRefField>;
   declaration: PanelContribution;
-  /** JSON Schema (input side) of its options; null when it takes none. */
   optionsSchema: JsonObject | null;
 }
 
-/** A sample database: what the manifest declares, with the body its server entry binds. */
 export interface RegisteredSample extends RegisteredContributionBase {
   binding: SampleServerBinding;
   declaration: SampleContribution;
 }
 
 export interface RegisteredAction {
-  /** Offered to the copilot and MCP. */
   agent: boolean;
   attributeTypes: string[];
   description: string;
   destructive: boolean;
   icon: string;
   id: string;
-  /** The action's input schema, for forms and JSON Schema. */
   input: z.ZodObject;
   pluginId: string;
-  /**
-   * Parses `input` with the action's schema (BAD_REQUEST with every issue when invalid), once;
-   * returns the action bound to the parsed input, to execute on a target.
-   */
   prepare: (
     input: JsonObject,
   ) => (args: { ctx: PluginContext; target: ResolvedTarget }) => Promise<ActionOutcome>;
-  /** Capabilities its target object must have; empty for none (see `ActionDefinition`). */
   requires: readonly ObjectCapability[];
   target: ActionTargetKind;
   title: string;
@@ -106,12 +85,11 @@ export interface LoadedPlugin {
   actions: ReadonlyMap<string, RegisteredAction>;
   instructions: readonly ((args: { ctx: PluginContext }) => Promise<string | null>)[];
   manifest: PluginManifest;
-  /** Its place in the bundled order. */
   rank: number;
   statusChecks: readonly ((args: { ctx: PluginContext }) => Promise<PluginReadiness>)[];
 }
 
-/** Event handlers by event name, each tagged with its plugin (dispatch checks enablement). */
+/** Tagged with its plugin: dispatch checks enablement. */
 type PluginEventHandlers = {
   [TName in PluginEventName]: readonly {
     handler: (args: { ctx: PluginContext; event: PluginEventMap[TName] }) => Promise<void>;
@@ -119,19 +97,15 @@ type PluginEventHandlers = {
   }[];
 };
 
-/** The handlers setups register, while the registry is built. */
 type CollectedHandlers = {
   [TName in PluginEventName]: PluginEventHandlers[TName][number][];
 };
 
 export interface PluginRegistry {
   eventHandlers: Readonly<PluginEventHandlers>;
-  /** Every field type by full id, core (core-fields) and plugin alike. */
   fieldTypes: ReadonlyMap<string, RegisteredFieldType>;
   panels: ReadonlyMap<string, RegisteredPanel>;
-  /** In bundled order. */
   plugins: ReadonlyMap<string, LoadedPlugin>;
-  /** In bundled order. */
   samples: readonly RegisteredSample[];
   viewTypes: ReadonlyMap<string, RegisteredViewType>;
 }
@@ -150,9 +124,6 @@ const invalidActionInput = (title: string, error: z.ZodError) =>
 const loadError = (code: PluginLoadErrorCode, pluginId: string, detail: string) =>
   new PluginLoadError(code, pluginId, detail);
 
-// ─── options and settings schemas ───────────────────────────────────────────
-
-/** How many places of a JSON Schema carry an attribute reference's mark. */
 const refMarks = (value: JsonValue): number => {
   if (Array.isArray(value)) {
     return value.reduce<number>((count, item) => count + refMarks(item), 0);
@@ -168,10 +139,7 @@ const refMarks = (value: JsonValue): number => {
 
 const propertiesSchema = z.object({ properties: z.record(z.string(), jsonValueSchema) });
 
-/**
- * What's wrong with how an options schema uses attributeRef, or null: a reference is a top-level
- * field or a top-level list's items (nothing deeper), and a single reference has no default.
- */
+/** A reference is a top-level field or a top-level list's items; a single one has no default. */
 const attributeRefProblem = (json: JsonObject): string | null => {
   const fields = attributeRefFieldsOfJsonSchema(json);
   if (refMarks(json) !== fields.size) {
@@ -187,7 +155,6 @@ const attributeRefProblem = (json: JsonObject): string | null => {
   return null;
 };
 
-/** An options schema as JSON Schema (input side), refused when it can't be one or misuses refs. */
 const optionsJsonSchema = (pluginId: string, what: string, options: z.ZodObject): JsonObject => {
   let json: JsonObject;
   try {
@@ -206,7 +173,6 @@ const optionsJsonSchema = (pluginId: string, what: string, options: z.ZodObject)
   return json;
 };
 
-/** Settings must parse {} (every key defaulted or optional) to JSON, and be a JSON Schema. */
 const checkSettings = (manifest: PluginManifest) => {
   const fail = (detail: string) => loadError("bad_settings_schema", manifest.id, detail);
   const defaults = manifest.settings.safeParse({});
@@ -220,9 +186,6 @@ const checkSettings = (manifest: PluginManifest) => {
   }
 };
 
-// ─── loading one plugin ─────────────────────────────────────────────────────
-
-/** What a plugin's setup bound and registered. */
 interface Collected {
   fieldTypes: Map<string, FieldTypeServerBinding>;
   plugin: LoadedPlugin;
@@ -242,7 +205,6 @@ const putUnique = <T>(
   map.set(id, value);
 };
 
-/** Runs a plugin's setup against an API that collects what it registers and binds. */
 const loadPlugin = (
   definition: PluginServerDefinition | null,
   manifest: PluginManifest,
@@ -338,8 +300,6 @@ const loadPlugin = (
   };
 };
 
-// ─── the registry ───────────────────────────────────────────────────────────
-
 const baseOf = (
   plugin: LoadedPlugin,
   kind: ContributionKind,
@@ -353,7 +313,6 @@ const baseOf = (
   tier: plugin.manifest.tier,
 });
 
-/** 1–3: every plugin listed once, with its own server entry (or null) and usable settings. */
 const checkListed = (
   manifests: readonly PluginManifest[],
   servers: ReadonlyMap<string, PluginServerDefinition | null>,
@@ -393,7 +352,6 @@ class RegistryBuilder {
   readonly viewTypes = new Map<string, RegisteredViewType>();
   private readonly fullIds = new Map<ContributionKind, Set<string>>();
 
-  /** 4: a full id is one plugin's, per kind. */
   claim(kind: ContributionKind, pluginId: string, id: string) {
     const claimed = this.fullIds.get(kind) ?? new Set<string>();
     if (claimed.has(id)) {
@@ -403,7 +361,7 @@ class RegistryBuilder {
     this.fullIds.set(kind, claimed);
   }
 
-  /** 5–7 for field types: they are core's; each is bound. */
+  /** Field types are core's alone. */
   addFieldTypes({ fieldTypes, plugin }: Collected) {
     const { manifest } = plugin;
     for (const declaration of manifest.contributes.fieldTypes ?? []) {
@@ -425,7 +383,6 @@ class RegistryBuilder {
     }
   }
 
-  /** 3–4 for view types and panels: their options' JSON Schemas (a panel's parse {}). */
   addViewTypesAndPanels({ plugin }: Collected) {
     const { manifest } = plugin;
     for (const declaration of manifest.contributes.viewTypes ?? []) {
@@ -451,7 +408,7 @@ class RegistryBuilder {
     }
   }
 
-  /** 4 and 7 for samples (each bound) and connection forms (ids only: the app binds them). */
+  /** Connection forms are checked by id only: the app binds them. */
   addSamplesAndConnectionForms({ plugin, samples }: Collected) {
     const { manifest } = plugin;
     for (const declaration of manifest.contributes.samples ?? []) {
@@ -476,11 +433,7 @@ class RegistryBuilder {
     }
   }
 
-  /**
-   * 7: what a sample's binding names is one of its declared tables, and its views' types are
-   * registered (checked once every plugin's view types are in). Its SQL is only checked by
-   * running it, when a workspace takes the sample.
-   */
+  /** Checked once every plugin's view types are in. A sample's SQL is only checked by running it. */
   checkSamples() {
     for (const { binding, declaration, pluginId } of this.samples) {
       const fail = (detail: string) =>
@@ -504,7 +457,6 @@ class RegistryBuilder {
     }
   }
 
-  /** 7: what a `when` or an attributeRef names is a registered field type. */
   checkFieldTypeNames() {
     const require = (pluginId: string, what: string, types: readonly string[]) => {
       const unknown = types.filter((type) => !this.fieldTypes.has(type));
@@ -528,7 +480,6 @@ class RegistryBuilder {
     }
   }
 
-  /** 8: the result, frozen shallowly (never a zod schema). */
   build(): PluginRegistry {
     const handlers = this.eventHandlers;
     return Object.freeze({
@@ -546,11 +497,6 @@ class RegistryBuilder {
   }
 }
 
-/**
- * Pure: runs each setup once, validates (PluginLoadError), freezes shallowly. No global state.
- * `servers` names each manifest's server entry or null, so the order and the manifest identity
- * check both have their source.
- */
 export const createPluginRegistry = (
   manifests: readonly PluginManifest[],
   servers: Readonly<Record<string, PluginServerDefinition | null>>,
@@ -577,23 +523,17 @@ export const createPluginRegistry = (
 
 let registry: PluginRegistry | null = null;
 
-/** The app's registry, built on first use from @repo/bundled-plugins. */
 export const getPluginRegistry = (): PluginRegistry => {
   registry ??= createPluginRegistry(BUNDLED_MANIFESTS, BUNDLED_SERVERS);
   return registry;
 };
 
-/** The plugins a call runs against: tests pass their own registry; the default is the app's. */
 export interface RegistryOptions {
   registry?: PluginRegistry;
 }
 
-/** The registry a caller passed, else the app's. */
 export const registryOf = (options: RegistryOptions) => options.registry ?? getPluginRegistry();
 
-/**
- * The registered field type of a stored `attribute.type`, or null (a type no bundled plugin
- * declares any more).
- */
+/** Null for a type no bundled plugin declares any more. */
 export const registeredFieldType = (type: string, from: PluginRegistry = getPluginRegistry()) =>
   from.fieldTypes.get(type) ?? null;

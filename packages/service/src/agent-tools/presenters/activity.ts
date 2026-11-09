@@ -1,4 +1,3 @@
-/** The activity tools' presenters: record changes by attribute slug, values cut to a list's. */
 import type { ActivityEntry, RecordChange } from "@repo/contract/activity/activity-schema";
 import { listActivityInput } from "@repo/contract/activity/activity-schema";
 import type { JsonObject, JsonValue, Provenance } from "@repo/contract/crm/value-schema";
@@ -11,7 +10,6 @@ import { objectSlugs, openObjectIndex } from "../object-index";
 import type { CheckedInput, PresenterCall, Presenters } from "./presenter";
 import { agentLimit, presenter, toJson } from "./presenter";
 
-/** What a value written is based on, as a model reads it. */
 const presentProvenance = ({ actor, evidence, model, reasoning, sources }: Provenance) => {
   const told: JsonObject = {};
   if (actor) {
@@ -41,12 +39,6 @@ const presentProvenance = ({ actor, evidence, model, reasoning, sources }: Prove
 /** A logged field: a create's has no `before`. */
 type LoggedValue = Omit<RecordChange, "before"> & { before?: RecordChange["before"] };
 
-/**
- * A change as a model reads it, each value cut to a list's length and named in `truncated` if
- * cut. A record's first values (a created entry's) are their `after` alone. An update's: before →
- * after, or a value the field already held (logged for its provenance) as its `after` alone,
- * marked `setAgain`; with what the value is based on (`provenance`), when the writer gave it.
- */
 const presentChange = (change: LoggedValue): JsonObject => {
   const after = shortenedValue(change.after, LIST_TEXT_LIMIT);
   const presented: JsonObject = { after: after.value };
@@ -75,7 +67,6 @@ const presentChange = (change: LoggedValue): JsonObject => {
   return presented;
 };
 
-/** An entry's own body as a model reads it: record changes keyed by attribute slug. */
 const presentBody = (slugs: ReadonlyMap<string, string>, entry: ActivityEntry): JsonObject => {
   switch (entry.kind) {
     case "record_created":
@@ -136,7 +127,6 @@ const presentBody = (slugs: ReadonlyMap<string, string>, entry: ActivityEntry): 
   }
 };
 
-/** One entry: who, when, about what, its body (`presentBody`), and whether the caller may undo it. */
 const presentEntry = (
   objects: ReadonlyMap<string, string>,
   slugs: ReadonlyMap<string, string>,

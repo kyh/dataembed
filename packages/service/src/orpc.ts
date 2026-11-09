@@ -17,13 +17,9 @@ import type { WorkspaceContext } from "./workspace/workspace-context";
 const base = builder.$context<ORPCContext>();
 
 /**
- * Backstop for database failures the services don't translate themselves: a data-source failure
- * as `toClientError` maps it (its message is user-safe), a raw unique violation (two requests
- * claiming one name at once) as a name-taken CONFLICT (`nameTaken`) the caller can retry, and our
- * database unavailable (connections refused or dropped, out of connections, shutting down) as
- * SERVICE_UNAVAILABLE, an outage, not an internal error (its cause still goes to the server log).
- * Errors a service already translated (an `ORPCError`, whose cause may be any of these) pass
- * through with their own, more precise message.
+ * A raw unique violation (two requests claiming one name) becomes a retryable CONFLICT, and our
+ * database unavailable SERVICE_UNAVAILABLE, an outage. An `ORPCError` passes through: its message
+ * is more precise.
  */
 const databaseFailuresAsClientErrors = base.middleware(async ({ next }) => {
   try {
@@ -46,19 +42,11 @@ const databaseFailuresAsClientErrors = base.middleware(async ({ next }) => {
   }
 });
 
-/**
- * Implements @repo/contract. `.use` on the implementer (`os.<feature>.use(…)`)
- * runs before input validation; `.use` on a procedure runs after it. Feature
- * routers are plain objects: `.router()` would re-apply implementer middleware.
- *
- * @see https://orpc.dev/docs/contract/implementation
- */
+// `.use` on the implementer runs before input validation; on a procedure, after it. Feature routers
+// are plain objects: `.router()` would re-apply implementer middleware.
 export const os = implement(contract).$context<ORPCContext>().use(databaseFailuresAsClientErrors);
 
-/**
- * The procedure's declared access (`@repo/contract/access`). A procedure without one is refused:
- * access fails closed.
- */
+/** A procedure without one is refused: access fails closed. */
 const accessOf = (procedure: AnyProcedure): Access => {
   const declared = getAccess(procedure);
   if (!declared) {
@@ -75,10 +63,8 @@ const servedByAllowAnyone = () =>
   });
 
 /**
- * For the procedures anyone may call, signed in or not (`publicBase`, `callers: "anyone"`): what a
- * visitor to the site does. Nothing is resolved for the handler, which limits calls per client
- * address itself; a call with a credential that was refused is still told so. Apply it on the
- * implementer, like the others.
+ * Nothing is resolved: the handler limits calls per client address itself. A call with a refused
+ * credential is still told so.
  */
 export const allowAnyone = base.middleware(({ context, next, procedure }) => {
   const declared = accessOf(procedure);
@@ -95,18 +81,10 @@ export const allowAnyone = base.middleware(({ context, next, procedure }) => {
   return next();
 });
 
-/** A credential acting for a person: an API key, a connected app or the copilot. */
 const isCredential = (principal: RequestPrincipal) =>
   principal.kind === "api_key" || principal.kind === "agent" || principal.kind === "oauth";
 
-/**
- * For the procedures that act outside any one workspace (`sessionBase`, people only): requires a
- * signed-in person and narrows `context.session` for the handler. An API key, a connected app or
- * the copilot gets FORBIDDEN with the procedure's `reason`; anyone else UNAUTHORIZED. Apply it on
- * the implementer (`os.<feature>.use(requireSession)`) so it runs before input validation.
- *
- * @see https://orpc.dev/docs/middleware
- */
+/** On the implementer, so it runs before input validation. */
 export const requireSession = base.middleware(({ context, next, procedure }) => {
   const declared = accessOf(procedure);
   if (declared.callers === "anyone") {
@@ -137,14 +115,9 @@ export const requireSession = base.middleware(({ context, next, procedure }) => 
   }
 });
 
-/**
- * Each request's workspaces, by its principal and the slug a call names: a context is created
- * once per request (a route handler's call, a server render, one agent tool call) and keeps its
- * principal object, so a render that prefetches several procedures resolves the membership once.
- */
+/** A context keeps its principal object for the request, so a render resolves membership once. */
 const resolvedWorkspaces = new WeakMap<RequestPrincipal, Map<string, Promise<WorkspaceContext>>>();
 
-/** The workspace `requested` names, for the principal (`resolveWorkspace`), once per request. */
 const workspaceOf = (context: ORPCContext, requested: string | null) => {
   const { principal } = context;
   if (requested === null) {
@@ -164,16 +137,9 @@ const workspaceOf = (context: ORPCContext, requested: string | null) => {
 };
 
 /**
- * Resolves `context.workspace` (organization, the acted-for person and role, scope) for the
- * workspace the call's input names (`workspace`, its slug), from the session, API key, connected
- * app or copilot, once per request, and enforces the procedure's declared access
- * (`procedure-access.ts`): callers, the person's role now, then the scope; an irreversible call by
- * anyone but a person signed in then waits for approval (`agent/approval-requests.ts`). Apply it on the
- * implementer — e.g. `os.records.use(requireWorkspace).list` — so it runs before input validation:
- * anonymous callers get UNAUTHORIZED and refused ones FORBIDDEN without learning anything about
- * the input. It reads the slug from the raw input for that reason. A procedure only people may
- * call refuses an API key, a connected app or the copilot with its `reason` before any workspace
- * is resolved, so they hear why whatever slug they named, or none.
+ * On the implementer, before input validation, so a refused caller learns nothing about the input:
+ * it reads the slug from the raw input. A people-only procedure refuses other callers with its
+ * `reason` before any workspace is resolved, whatever slug they named.
  */
 export const requireWorkspace = base.middleware(async ({ context, next, procedure }, input) => {
   const declared = accessOf(procedure);

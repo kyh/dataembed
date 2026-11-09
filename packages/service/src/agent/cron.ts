@@ -1,15 +1,5 @@
-/**
- * The agent cron (`/api/cron/agent`, every 15 minutes by `vercel.json`): what keeps agent sessions
- * right when a webhook was missed or none is set up, and retries the work after a response that
- * didn't finish. One run:
- * - syncs the sessions at work longest unsynced (`syncAgentSession`), rotating their tokens: one
- *   lives an hour, and a job can work longer;
- * - retires sessions whose start died with its process (still starting long after it began);
- * - purges retired sessions whose delete failed or never ran, and releases ended jobs' sessions;
- * - stores approvals past their expiry as expired.
- * Each step takes a bounded batch, and each item is tried alone: a failure is logged, and the next
- * run tries it again. With AI off here, only what needs no platform runs.
- */
+// Keeps agent sessions right when a webhook was missed or none is set up, and retries work a
+// response didn't finish. Each item is tried alone: a failure is logged and the next run retries.
 import { and, asc, eq, inArray, isNotNull, isNull, lt, lte, ne, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSession, pendingApproval } from "@repo/db/drizzle-schema";
@@ -30,18 +20,14 @@ const RELEASE_BATCH = 25;
 export const STRANDED_START_MS = 10 * 60_000;
 
 export interface AgentCronSummary {
-  /** Approvals stored as expired. */
   expired: number;
-  /** Items that failed, to retry next run. */
   failed: number;
   purged: number;
   released: number;
-  /** Stranded starts retired. */
   retired: number;
   synced: number;
 }
 
-/** Runs `task` for each item at once; how many succeeded and failed, each failure logged. */
 const settleEach = async <TItem, TResult>(
   items: readonly TItem[],
   label: (item: TItem) => string,
@@ -59,7 +45,6 @@ const settleEach = async <TItem, TResult>(
   return { done: results.length - failed, failed };
 };
 
-/** Which sessions and approvals a run covers: one workspace's, or every one's. */
 interface Sweep {
   now: Date;
   organizationId?: string;
@@ -159,10 +144,6 @@ const expireApprovals = async ({ now, organizationId }: Sweep) => {
   return rows.length;
 };
 
-/**
- * One run of the agent cron (see the module comment), over every workspace, or the one
- * `organizationId` names.
- */
 export const runAgentCron = async (
   runtime: AgentRuntime | null,
   { now = new Date(), organizationId }: Partial<Sweep> = {},
@@ -189,13 +170,10 @@ export const runAgentCron = async (
 };
 
 export interface AgentCronOptions {
-  /** CRON_SECRET by default. */
   cronSecret?: string;
-  /** The deployment's by default. */
   runtime?: AgentRuntime | null;
 }
 
-/** The cron route: 401 without CRON_SECRET's bearer, else what one run did (`runAgentCron`). */
 export const serveAgentCron = (
   request: Request,
   { cronSecret = env.CRON_SECRET, runtime = deploymentAgentRuntime() }: AgentCronOptions = {},

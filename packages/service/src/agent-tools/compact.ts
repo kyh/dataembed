@@ -1,10 +1,5 @@
-/**
- * Compact JSON for models: records keyed by attribute slug, plus the label and the app link of
- * each record. In lists and write results long text (and long lists) is cut, and every value
- * cut is named with its full length (`truncated`), so a model never takes a cut value for the
- * whole one; one record read is told in full. Empty values are left out (`workspace_describe`
- * lists every attribute), so a row costs tokens only for what it holds.
- */
+// Compact JSON for models. Every cut value is named with its full length (`truncated`), so a model
+// never takes a cut value for the whole one; empty values are left out to save tokens.
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import { isJsonObject, isText } from "@repo/contract/crm/value-schema";
@@ -15,24 +10,13 @@ import { truncate } from "@repo/contract/text";
 
 import type { ObjectIndex } from "./object-index";
 
-/** Text values are cut to this many characters in lists and write results. */
 export const LIST_TEXT_LIMIT = 300;
-/**
- * A read whose JSON is longer than this (about 17k tokens, under the 25k a client like Claude
- * Code takes by default) is refused with a request to narrow it, rather than cut.
- */
+/** About 17k tokens: under the 25k a client like Claude Code takes by default. */
 export const MAX_READ_RESULT_CHARS = 60_000;
-/** Arrays (multi-selects, tags, result lists) keep at most this many items... */
 const ARRAY_ITEM_LIMIT = 25;
-/** ...objects this many keys... */
 const OBJECT_KEY_LIMIT = 50;
-/** ...and nesting deeper than this becomes cut JSON text. */
 const NESTING_LIMIT = 4;
 
-/**
- * A value bounded for a model: strings cut to `limit` characters, arrays and objects shortened
- * (with a note of what was left out), deep nesting flattened to cut JSON text.
- */
 export const compactValue = (value: JsonValue, limit: number, depth = 0): JsonValue => {
   if (isText(value)) {
     return truncate(value, limit);
@@ -63,14 +47,9 @@ export const compactValue = (value: JsonValue, limit: number, depth = 0): JsonVa
   return value;
 };
 
-/** A value's length as a model reads it: its text's, or its JSON's. */
 const lengthOf = (value: JsonValue) =>
   isText(value) ? value.length : (JSON.stringify(value)?.length ?? 0);
 
-/**
- * A value bounded for a list (`compactValue`), with its full length (`lengthOf`) when that cut
- * it, or null when it came through whole.
- */
 export const shortenedValue = (value: JsonValue, limit: number) => {
   const shortened = compactValue(value, limit);
   const whole = JSON.stringify(shortened) === JSON.stringify(value);
@@ -83,22 +62,17 @@ const isEmpty = (value: JsonValue | undefined) =>
   value === "" ||
   (Array.isArray(value) && value.length === 0);
 
-/** A record's label: its label attribute's value as text, or null when it has none. */
 export const recordLabel = (labelAttributeId: string | null, record: Pick<RecordRow, "values">) => {
   const value = labelAttributeId === null ? undefined : record.values[labelAttributeId];
   return isEmpty(value) ? null : String(value);
 };
 
-/** Where a model's record links point: the app's origin, and the workspace's slug. */
 export interface RecordLinks {
   origin: string;
   workspace: string;
 }
 
-/**
- * The record's page in the app, as an absolute link (`<origin>/<workspace>/objects/…`), or null
- * for rows that can't be opened (keyless tables).
- */
+/** Null for rows that can't be opened (keyless tables). */
 export const recordUrl = (
   links: RecordLinks,
   object: Pick<CrmObject, "primaryKey" | "slug">,
@@ -108,7 +82,6 @@ export const recordUrl = (
     ? null
     : `${links.origin}${recordHref(links.workspace, object.slug, recordId)}`;
 
-/** A reference value with the target record's label: `{ id, label }`. */
 export const referenceValue = (
   attribute: Attribute,
   value: JsonValue,
@@ -121,20 +94,13 @@ export const referenceValue = (
 };
 
 interface CompactRecordOptions {
-  /** Restrict values to these attributes (default: every visible one). */
   attributes?: readonly Attribute[];
-  /** Where record links point. */
   links: RecordLinks;
   referenceLabels: ReferenceLabels;
   /** Text longer than this is cut (`shortenedValue`); null tells every value whole. */
   textLimit: number | null;
 }
 
-/**
- * One record for a model: `{ id, label, url, values, truncated? }`. `values` holds non-empty
- * values by slug (references as `{ id, label }`); `truncated` names the values cut to
- * `textLimit`, each with its full length.
- */
 export const compactRecord = (
   index: ObjectIndex,
   record: RecordRow,
@@ -171,7 +137,6 @@ export const compactRecord = (
   return compact;
 };
 
-/** The record a write returned (as stored, from its `RETURNING`), for a model. */
 export const compactWritten = (
   index: ObjectIndex,
   record: RecordRow,

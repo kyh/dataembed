@@ -1,8 +1,6 @@
-/** Approvals of irreversible writes agents asked for. */
 import { approveApproval, getApproval, listApprovals, rejectApproval } from "../agent/approvals";
 import { os, requireWorkspace } from "../orpc";
 
-/** The workspace the call acts in. */
 const inWorkspace = os.approvals.use(requireWorkspace);
 
 export const approvalsRouter = {

@@ -1,7 +1,3 @@
-/**
- * Test-only: an agent's irreversible calls as the approvals gate holds them, and as they run once
- * approved. Not imported by application code.
- */
 import assert from "node:assert/strict";
 
 import { PENDING_APPROVAL, pendingApprovalData } from "@repo/contract/approval/approval-schema";
@@ -11,7 +7,6 @@ import type { routerClientFor } from "./router-client";
 
 type Client = ReturnType<typeof routerClientFor>;
 
-/** The approval a call was held as: it fails with PENDING_APPROVAL instead of running. */
 export const heldAs = async (pending: Promise<object>) => {
   try {
     await pending;
@@ -24,10 +19,6 @@ export const heldAs = async (pending: Promise<object>) => {
   return assert.fail("The call ran instead of waiting for approval.");
 };
 
-/**
- * A call the gate holds, approved by `approver` (an owner or admin signed in to `workspace`) and
- * run as the one that asked: the approval, which says whether it failed and why.
- */
 export const approvedRun = async (
   approver: Client,
   workspace: string,
@@ -38,10 +29,7 @@ export const approvedRun = async (
   return approval;
 };
 
-/**
- * What a call `asker` made answered once `approver` approved it, as `asker` reads it back (only
- * the one that asked does). Fails if it failed.
- */
+/** Only the one that asked reads it back. Fails if it failed. */
 export const answerOnceApproved = async (
   asker: Client,
   approver: Client,

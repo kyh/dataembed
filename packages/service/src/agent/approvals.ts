@@ -1,13 +1,6 @@
-/**
- * The approvals namespace: the changes the approvals gate held (`approval-requests.ts`), listed for
- * people and agents, and decided by an owner or admin. Approving one runs it at once through the
- * router as the one that asked, with its access now and the input it stored (sealed, and checked
- * against its hash), so it is refused as that call would be. A pending approval past its
- * `expiresAt` is expired from then on, whatever is stored.
- *
- * What a change answered can carry a secret (a key `apiKeys.create` mints), so it is stored sealed
- * and shown only to the credential that asked; the approver sees whether it failed, and why.
- */
+// Approving runs the change at once as the one that asked, with its access now, so it's refused as
+// that call would be. Its answer can carry a secret (a minted key), so it's sealed and shown only
+// to the credential that asked.
 import type { AgentToolInfo } from "@repo/contract/agent-catalog";
 import { agentCatalog, maskWriteOnly } from "@repo/contract/agent-catalog";
 import type { Approval, ApprovalStatus } from "@repo/contract/approval/approval-schema";
@@ -33,7 +26,6 @@ import type { GatedPrincipal } from "./approval-requests";
 import { approvalInputAad, approvalResultAad, hashApprovalInput } from "./approval-requests";
 import { agentSessionPrincipal } from "./session-principal";
 
-/** How many approvals a list returns: the newest. */
 const LIST_LIMIT = 100;
 
 const approvalColumns = {
@@ -64,14 +56,12 @@ const selectApprovals = () =>
 
 type ApprovalRow = Awaited<ReturnType<typeof selectApprovals>>[number];
 
-/** The state an approval is in at `now`: a pending one past its expiry is expired. */
 const statusAt = (row: Pick<ApprovalRow, "expiresAt" | "status">, now: Date): ApprovalStatus =>
   row.status === "pending" && row.expiresAt <= now ? "expired" : row.status;
 
 const toolAt = (procedure: string): AgentToolInfo | undefined =>
   agentCatalog().find((tool) => tool.path.join(".") === procedure);
 
-/** The input an approval holds, opened; null when it can't be (tampered with, or a lost key). */
 const storedInput = (row: Pick<ApprovalRow, "id" | "input" | "organizationId">) => {
   try {
     const text = openSecret(row.input, approvalInputAad(row.organizationId, row.id));
@@ -81,11 +71,8 @@ const storedInput = (row: Pick<ApprovalRow, "id" | "input" | "organizationId">) 
   }
 };
 
-/**
- * Whether `workspace` acts as the credential that asked: only it sees what the change answered.
- * For our agent that is the session, not its person: every session of theirs acts as them, and a
- * job reading web pages must not read a key minted in a thread.
- */
+// For our agent, the session rather than its person: a job reading web pages must not read a key
+// minted in a thread.
 const askedBy = (
   { actor, agentSession }: WorkspaceContext,
   row: Pick<ApprovalRow, "agentSessionId" | "requesterId" | "requesterKind">,
@@ -111,7 +98,6 @@ const askedBy = (
   }
 };
 
-/** What the change answered, for the credential that asked; null for anyone else. */
 const resultFor = (workspace: WorkspaceContext, row: ApprovalRow): JsonValue => {
   if (!isText(row.result) || !askedBy(workspace, row)) {
     return null;
@@ -126,7 +112,6 @@ const resultFor = (workspace: WorkspaceContext, row: ApprovalRow): JsonValue => 
   }
 };
 
-/** Whether `workspace` is an owner or admin signed in: the people who decide approvals. */
 const decides = (workspace: WorkspaceContext) =>
   workspace.actor.type === "user" && hasScope(workspace, "admin");
 
@@ -177,7 +162,6 @@ const STATUS_FILTERS = {
   rejected: () => eq(pendingApproval.status, "rejected"),
 } satisfies Record<ApprovalStatus, (now: Date) => SQL | undefined>;
 
-/** The workspace's approvals in `status` (any by default), newest first. */
 export const listApprovals = async (workspace: WorkspaceContext, status?: ApprovalStatus) => {
   const now = new Date();
   const rows = await selectApprovals()
@@ -200,7 +184,6 @@ export const getApproval = async (workspace: WorkspaceContext, approvalId: strin
   ),
 });
 
-/** Why an approval no longer waits, as a CONFLICT to the one deciding it. */
 const decided = (status: Exclude<ApprovalStatus, "pending">) => {
   const why = {
     approved: "This change was already approved.",
@@ -210,7 +193,6 @@ const decided = (status: Exclude<ApprovalStatus, "pending">) => {
   return conflict(why[status]);
 };
 
-/** Throws the CONFLICT of an approval that no longer waits. */
 const assertPending = (row: ApprovalRow, now: Date) => {
   const status = statusAt(row, now);
   if (status !== "pending") {
@@ -218,7 +200,6 @@ const assertPending = (row: ApprovalRow, now: Date) => {
   }
 };
 
-/** Marks a waiting approval decided; false when it no longer waited (decided, or expired). */
 const claim = async (
   row: ApprovalRow,
   status: "approved" | "rejected",
@@ -239,7 +220,6 @@ const claim = async (
   return claimed.length > 0;
 };
 
-/** The one that asked, as it may act now, or why it can't (a revoked key, an ended session…). */
 const requesterNow = async (
   row: ApprovalRow,
 ): Promise<{ ok: true; principal: GatedPrincipal } | { message: string; ok: false }> => {
@@ -268,7 +248,6 @@ const requesterNow = async (
   }
 };
 
-/** The procedure an approval runs, as the router serves it. */
 const procedureOf = (tool: AgentToolInfo) => {
   const procedure = getRouter(featureRouters, tool.path);
   if (!(procedure instanceof Procedure)) {
@@ -282,7 +261,6 @@ const personName = async (userId: string) => {
   return found?.name ?? null;
 };
 
-/** The CONFLICT of an approval someone else decided, or that expired, as it was claimed. */
 const decidedMeanwhile = async (row: ApprovalRow) => {
   const status = statusAt(await loadApproval(row.organizationId, row.id), new Date());
   return decided(status === "pending" ? "expired" : status);
@@ -290,11 +268,9 @@ const decidedMeanwhile = async (row: ApprovalRow) => {
 
 interface Ran {
   error: string | null;
-  /** The sealed answer, for the credential that asked. */
   result: string | null;
 }
 
-/** Runs an approved change as `principal`: the gate lets exactly this call through. */
 const runApproved = async (
   row: ApprovalRow,
   tool: AgentToolInfo,
@@ -327,12 +303,7 @@ const runApproved = async (
   }
 };
 
-/**
- * Approves an approval and runs its change at once (see the module comment). Owners and admins,
- * who could make the change themselves; refused once it no longer waits, when what it stored
- * doesn't open or match its hash, or when the one that asked may no longer act. The approval
- * records whether the change failed: a failure is the change's answer, not the approval's.
- */
+/** A failure is the change's answer, recorded on the approval, not the approval's. */
 export const approveApproval = async (
   workspace: WorkspaceContext,
   approvalId: string,
@@ -378,7 +349,6 @@ export const approveApproval = async (
   return { approval: toApproval(workspace, updated, now) };
 };
 
-/** Rejects an approval: its change never runs. Owners and admins, while it waits. */
 export const rejectApproval = async (workspace: WorkspaceContext, approvalId: string) => {
   assertAdmin(workspace, "reject changes agents ask for");
   const now = new Date();

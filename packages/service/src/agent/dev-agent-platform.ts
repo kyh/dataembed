@@ -1,9 +1,5 @@
-/**
- * The agent `next dev` runs AI on with `AGENT_PLATFORM_FAKE=true` (`devAgentOn`): the in-memory
- * platform the tests use, doing no work. A thread's message gets `DEV_AGENT_REPLY` and the message
- * back, so a copilot thread runs end to end, relay and all, without Anthropic. A job (a session
- * whose `kind` metadata is a job's) works until it is cancelled, so Cancel is all that ends one.
- */
+// The in-memory agent `next dev` runs on with AGENT_PLATFORM_FAKE: a thread echoes its message and
+// a job works until it is cancelled, so the copilot runs end to end without Anthropic.
 import { jobKindSchema } from "@repo/contract/job/job-schema";
 
 import { createFakeAgentPlatform } from "../testing/fake-agent-platform";
@@ -52,7 +48,6 @@ const createDevAgentPlatform = (): AgentPlatform => {
 
 let platform: AgentPlatform | null = null;
 
-/** The in-memory agent, made on first use; null unless `devAgentOn`. */
 export const devAgentPlatform = (): AgentPlatform | null => {
   if (!devAgentOn()) {
     return null;

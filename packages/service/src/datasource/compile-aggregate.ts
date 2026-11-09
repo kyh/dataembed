@@ -1,17 +1,6 @@
-/**
- * An aggregate as one statement: `SELECT <groups>, <measures> FROM t WHERE <filter AND search>
- * GROUP BY <groups> ORDER BY … LIMIT n + 1`, the filter and search compiled as a list's are.
- *
- * - A group is a column's value, compared as a list sorts it (`comparableOf`: by its text for
- *   types without an ordering of their own), or a date's calendar unit: `date_trunc` of its local
- *   time in the query's zone (`timestamp` without zone is UTC wall time, as filters read it),
- *   keyed by the unit's first day. Lists and json don't group.
- * - Measures: `count(*)`; `sum`/`avg` of a number; `min`/`max` of a number or a date. An average
- *   is a float8 (it is approximate anyway); a sum keeps its type, and its text when a number would
- *   round it (`numberFromText`).
- * - Groups and measures are selected as text, under their own aliases (`g0…`, `m0…`), and read
- *   back by `readAggregate`. Groups with no value sort last either way.
- */
+// One statement, filter and search compiled as a list's are. A date groups by its calendar unit in
+// the query's zone (`timestamp` without zone is UTC wall time, as filters read it). An average is a
+// float8; a sum keeps its type, and its text when a number would round it.
 import type { AggregateKey, AggregateValue } from "@repo/contract/record/aggregate-schema";
 import {
   aggregateKeySchema,
@@ -39,7 +28,6 @@ import { numberFromText, valueFromText } from "./normalize";
 import type { SqlQuery } from "./sql";
 import { createParamList, quoteIdent } from "./sql";
 
-/** How one selected alias reads back. */
 interface Selected<T> {
   alias: string;
   read: (text: string) => T;
@@ -52,7 +40,6 @@ export interface CompiledAggregate extends SqlQuery {
   measures: Selected<AggregateValue>[];
 }
 
-/** A grouping or measure as SQL: the expression it groups or sorts by, and how it reads. */
 interface Planned<T> {
   expression: string;
   read: (text: string) => T;
@@ -76,7 +63,6 @@ const measureOf = (value: JsonValue): AggregateValue => {
 
 const isTimeBucket = (unit: string) => TIME_BUCKETS.some((bucket) => bucket === unit);
 
-/** A column a grouping or measure may name: a single value, never a list. */
 const scalarColumn = (query: AggregateQuery, name: string, use: string): PgColumn => {
   const column = columnOf(query.object, name);
   if (column.isArray) {
@@ -85,10 +71,6 @@ const scalarColumn = (query: AggregateQuery, name: string, use: string): PgColum
   return column;
 };
 
-/**
- * A date's calendar unit in the query's zone, as a `date`: a `date` truncated as itself, a
- * `timestamptz` at its local time, a `timestamp` read as UTC wall time first.
- */
 const bucketExpression = (column: PgColumn, unit: string, timeZone: () => string) => {
   if (!isTimeBucket(unit)) {
     throw validationError(`Unknown time unit "${unit}".`, column.column);
@@ -217,7 +199,6 @@ const readAlias = <T>(row: TextRow, { alias, read }: Selected<T>): T | null => {
   return text === undefined || text === null ? null : read(text);
 };
 
-/** The groups the statement returned, at most `limit` of them, and whether it had more. */
 export const readAggregate = (
   compiled: CompiledAggregate,
   rows: readonly TextRow[],

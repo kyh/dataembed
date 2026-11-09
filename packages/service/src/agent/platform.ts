@@ -1,10 +1,5 @@
-/**
- * Claude Managed Agents, as dataembed uses it: sessions of the deployment's one agent, the events
- * sent to them and the events they produce, the vaults holding their MCP bearer, and the webhooks
- * the platform posts. The only module that imports the Anthropic SDK; the rest of the app sees the
- * types below, so no SDK shape reaches a router, the relay or the browser, and tests swap in
- * `testing/fake-agent-platform.ts`.
- */
+// The only module that imports the Anthropic SDK: no SDK shape reaches a router, the relay or the
+// browser, and tests swap in `testing/fake-agent-platform.ts`.
 import Anthropic, { APIError, APIUserAbortError } from "@anthropic-ai/sdk";
 import type { BetaMonetaryAmount } from "@anthropic-ai/sdk/resources/beta";
 import type {
@@ -33,7 +28,6 @@ export interface AgentSession {
   id: string;
   status: AgentSessionStatus;
   title: string | null;
-  /** The version of the agent it runs: pinned at create, or the latest then. */
   agentVersion: number;
   vaultIds: readonly string[];
   /** Its spend cap in US cents; null once removed. */
@@ -47,33 +41,23 @@ export interface AgentSession {
 
 export interface CreateAgentSession {
   title: string;
-  /** The vaults holding its credentials, the MCP server's bearer among them. Fixed at create. */
   vaultIds: readonly string[];
   /** A hard cap on its spend, in whole US cents. Every session has one: workflow runs fan out. */
   budgetCents: number;
-  /** Pins the agent's version; the latest when absent. */
   agentVersion?: number;
-  /**
-   * Our MCP endpoint for this deployment: agent.md names only a placeholder, so a session without
-   * it can't reach dataembed. The vault's credential must be for this same URL.
-   */
+  /** agent.md names only a placeholder; the vault's credential must be for this same URL. */
   mcpServerUrl?: string;
   metadata?: Readonly<Record<string, string>>;
 }
 
-/** What can change on a session after create; every field left out stays as it is. */
 export interface UpdateAgentSession {
   title?: string;
-  /**
-   * A new cap in whole US cents, above what it has spent. One paused at its budget resumes. A
-   * budget is never removed: every session keeps one.
-   */
+  /** Above what it has spent; a budget is never removed. One paused at its budget resumes. */
   budgetCents?: number;
   /** Merged into its metadata: a string sets the key, null removes it. */
   metadata?: Readonly<Record<string, string | null>>;
 }
 
-/** Where a session's credentials live; a session names its vaults at create. */
 export interface AgentVault {
   id: string;
   displayName: string;
@@ -88,12 +72,11 @@ export interface CreateAgentVault {
 
 /** A bearer token the platform sends an MCP server; it is never read back. */
 export interface PutAgentCredential {
-  /** The server it is for, fixed once stored: the URL the session's agent calls. */
   mcpServerUrl: string;
   token: string;
 }
 
-/** A change to a session that a webhook announces. The payload is thin: fetch the rest. */
+/** The payload is thin: fetch the rest. */
 export type AgentSessionChange =
   | "archived"
   | "budgetReached"
@@ -113,10 +96,8 @@ export type AgentWebhookEvent =
       change: AgentSessionChange;
       sessionId: string;
     }
-  /** Anything else the endpoint is subscribed to (threads, vaults, the agent). */
   | { id: string; createdAt: string; kind: "other"; type: string };
 
-/** What we send a session. */
 export type AgentUserEvent =
   | { kind: "message"; text: string }
   /** Context appended to the system prompt from this turn on (workspace notes, the date). */
@@ -128,7 +109,6 @@ export type AgentUserEvent =
 
 export type AgentStopReason =
   | { kind: "endTurn" }
-  /** Waiting on us: a tool confirmation or a custom tool's result, for these events. */
   | { kind: "requiresAction"; eventIds: readonly string[] }
   | { kind: "retriesExhausted" }
   /** Paused at its budget: only a budget change resumes it. */
@@ -137,20 +117,17 @@ export type AgentStopReason =
   /** A reason newer than this SDK: the session stopped, and isn't waiting on us. */
   | { kind: "other"; type: string };
 
-/** Where a tool the agent called runs: an MCP server, the session's sandbox, or our own code. */
 export type AgentToolRunner =
   | { kind: "mcp"; server: string }
   | { kind: "sandbox" }
   | { kind: "custom" };
 
-/** An event the platform keeps: listed in the history as well as streamed. */
 interface Recorded {
   id: string;
   /** When it was processed; null while one we sent is still queued. */
   processedAt: string | null;
 }
 
-/** What a session produces, and the echoes of what we sent it. */
 export type AgentEvent =
   | (Recorded & { kind: "userMessage"; text: string })
   | (Recorded & { kind: "systemMessage"; text: string })
@@ -191,7 +168,6 @@ export type AgentPlatformFailure =
   | "unauthorized"
   | "unavailable";
 
-/** A call the platform refused or couldn't answer. */
 export class AgentPlatformError extends Error {
   readonly failure: AgentPlatformFailure;
 
@@ -204,45 +180,28 @@ export class AgentPlatformError extends Error {
 
 export interface AgentPlatform {
   createSession: (input: CreateAgentSession) => Promise<AgentSession>;
-  /** The session, or null when it doesn't exist (or no longer does). */
   getSession: (sessionId: string) => Promise<AgentSession | null>;
-  /** Changes its title, budget or metadata; "rejected" for a budget at or below what it spent. */
   updateSession: (sessionId: string, input: UpdateAgentSession) => Promise<AgentSession>;
-  /**
-   * Sends events in order; answers the ids the platform gave them. A session waiting on us
-   * (requiresAction) or paused at its budget refuses a message or system event as "rejected".
-   * Never retried here: the platform takes no idempotency key, so a resend may post twice.
-   */
+  // A session waiting on us or paused at its budget refuses a message as "rejected". Never retried:
+  // the platform takes no idempotency key, so a resend may post twice.
   sendEvents: (sessionId: string, events: readonly AgentUserEvent[]) => Promise<string[]>;
-  /**
-   * Opens the live stream and resolves once it is open: it carries only what happens after, so
-   * open it before sending. `previews` adds the agent's message text as it is written. Aborting
-   * `signal`, or leaving the loop, closes it.
-   */
+  /** Carries only what happens after it opens, so open it before sending. */
   streamEvents: (
     sessionId: string,
     options?: { previews?: boolean; signal?: AbortSignal },
   ) => Promise<AsyncIterable<AgentEvent>>;
-  /** The session's history, oldest first unless `order` says otherwise. */
   listEvents: (
     sessionId: string,
     options?: { order?: "asc" | "desc" },
   ) => AsyncIterable<AgentEvent>;
-  /** Makes it read-only, for good. */
   archiveSession: (sessionId: string) => Promise<void>;
-  /** Deletes it with its history and sandbox; "gone" when it already was. Refused while running. */
+  /** "gone" when it already was. Refused while running. */
   deleteSession: (sessionId: string) => Promise<"deleted" | "gone">;
   createVault: (input: CreateAgentVault) => Promise<AgentVault>;
-  /** Stores a bearer for an MCP server in the vault; answers the credential's id. */
   putCredential: (vaultId: string, input: PutAgentCredential) => Promise<string>;
-  /** Replaces a credential's token, as a rotation does; its server stays. */
   updateCredential: (vaultId: string, credentialId: string, token: string) => Promise<void>;
-  /** Deletes it with its credentials; "gone" when it already was. */
   deleteVault: (vaultId: string) => Promise<"deleted" | "gone">;
-  /**
-   * Verifies a webhook delivery against the endpoint's signing key and reads it. `body` is the raw
-   * request body, unparsed. One that doesn't verify (forged, altered, stale) is "unauthorized".
-   */
+  /** `body` is the raw request body, unparsed. */
   unwrapWebhook: (body: string, headers: Headers, signingKey: string) => AgentWebhookEvent;
 }
 
@@ -269,7 +228,6 @@ const failureOf = (status: number | undefined): AgentPlatformFailure => {
   }
 };
 
-/** The SDK's error as ours; anything else (a bug of ours) as it was. */
 const platformError = (cause: unknown) =>
   cause instanceof APIError
     ? new AgentPlatformError(failureOf(cause.status), cause.message, { cause })
@@ -299,7 +257,6 @@ const deleted = async (request: () => Promise<{ id: string }>): Promise<"deleted
   }
 };
 
-/** A list price in US cents; null for any other currency or an amount that isn't whole cents. */
 const cents = (amount: BetaMonetaryAmount | null | undefined): number | null => {
   if (!amount || amount.currency !== "USD") {
     return null;
@@ -308,7 +265,6 @@ const cents = (amount: BetaMonetaryAmount | null | undefined): number | null => 
   return Number.isSafeInteger(value) ? value : null;
 };
 
-/** A session's budget, checked: a positive whole number of cents, or a RangeError. */
 export const sessionBudgetCents = (budgetCents: number): number => {
   if (!Number.isSafeInteger(budgetCents) || budgetCents <= 0) {
     throw new RangeError(
@@ -323,7 +279,6 @@ const budgetAmount = (budgetCents: number): BetaMonetaryAmount => ({
   currency: "USD",
 });
 
-/** The text of a message's or a result's blocks; images and documents carry none. */
 const textOf = (blocks: readonly { type: string; text?: string }[] | undefined) =>
   (blocks ?? []).map((block) => (block.type === "text" ? (block.text ?? "") : "")).join("");
 
@@ -379,7 +334,6 @@ const sessionChangeOf = (type: BetaWebhookEventData["type"]): AgentSessionChange
   }
 };
 
-/** Maps one verified webhook payload into ours. */
 export const toAgentWebhookEvent = ({
   created_at: createdAt,
   data,
@@ -541,7 +495,6 @@ const sessionEvent = (event: SdkRecordedEvent, recorded: Recorded): AgentEvent |
   }
 };
 
-/** Maps one event of the stream or the history into ours. */
 export const toAgentEvent = (event: SdkEvent): AgentEvent => {
   if (event.type === "event_start") {
     return { eventId: event.event.id, kind: "previewStart" };
@@ -622,7 +575,6 @@ export interface AgentPlatformOptions {
   environmentId: string;
 }
 
-/** The platform over an SDK client, running sessions of `agentId` in `environmentId`. */
 export const createAgentPlatform = ({
   agentId,
   client,
@@ -772,7 +724,6 @@ export const createAgentPlatform = ({
 
 let deployment: AgentPlatform | null = null;
 
-/** The deployment's platform, made on first use; null while availability says AI is off. */
 export const deploymentAgentPlatform = (): AgentPlatform | null => {
   const settings = agentSettings();
   if (settings === null) {

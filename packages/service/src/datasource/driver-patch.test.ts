@@ -10,22 +10,12 @@ import type { PgProxy, PgProxyConnection } from "../testing/pg-proxy";
 import { startPgProxy, targetOf } from "../testing/pg-proxy";
 import { timed, until } from "../testing/timing";
 
-/**
- * The postgres.js patch (`patches/postgres@3.4.9.patch`), through a proxy that breaks
- * connections on cue. A connection the server ended (`pg_terminate_backend`) reconnects clean
- * (H2), also when it ended during the connection's own startup query, before the query waiting
- * for it went out (H3: that query fails, once, and nothing is left unhandled). A pool ended while
- * a connect it scheduled waits opens no connection (H4). A query that failed partway through its
- * rows leaves none of them to the connection's next query (H5). A transaction whose connection
- * was lost sends nothing more, its COMMIT (H6) or ROLLBACK (H7) included, on the connection the
- * pool reconnected for someone else. A query handed to a connection between its socket's error
- * and close fails at once (H8). Each runs against our database and a customer's.
- */
+// The postgres.js patch (`patches/postgres@3.4.9.patch`), through a proxy that breaks connections
+// on cue. Each case runs against our database and a customer's.
 const databases = [
   ["ours", process.env.TEST_POSTGRES_URL],
   ["a customer's", process.env.TEST_DATASOURCE_URL ?? process.env.TEST_POSTGRES_URL],
 ] as const;
-/** A startup message: a new connection. */
 const STARTUP = /database\0/u;
 /** The array types fetch, the driver's own first query on a new connection. */
 const TYPES_FETCH = /typarray/u;
@@ -33,14 +23,12 @@ const TYPES_FETCH = /typarray/u;
 /** A name for a test's sessions (`application_name`), so it finds only its own backends. */
 const sessionName = () => `driver-${randomBytes(4).toString("hex")}`;
 
-/** Cuts both sides of `connection`, as a lost connection does. */
 const lose = (connection: PgProxyConnection | null) => {
   assert.ok(connection, "the connection was seen");
   connection.client.destroy();
   connection.upstream.destroy();
 };
 
-/** What `work` left unhandled (rejections nobody caught) while it ran. */
 const unhandledDuring = async (work: () => Promise<void>) => {
   const unhandled: unknown[] = [];
   const collect = (cause: unknown) => {
@@ -60,7 +48,6 @@ for (const [whose, url = ""] of databases) {
     let proxy: PgProxy;
     let direct: postgres.Sql;
 
-    /** A pool of one through the proxy, its sessions named `name`. */
     const proxied = (name: string, options: postgres.Options<Record<string, never>> = {}) =>
       postgres(proxy.urlFor(url), {
         connection: { application_name: name },
@@ -69,7 +56,6 @@ for (const [whose, url = ""] of databases) {
         ...options,
       });
 
-    /** The backends of sessions named `name`, as the server sees them. */
     const backends = async (name: string) => {
       const rows = await direct.unsafe(
         "SELECT pid, state, query FROM pg_stat_activity WHERE application_name = $1",
@@ -82,7 +68,6 @@ for (const [whose, url = ""] of databases) {
       }));
     };
 
-    /** A scratch table of one int column, dropped once `work` is done. */
     const withScratchTable = async (work: (table: string) => Promise<void>) => {
       const table = `driver_${randomBytes(4).toString("hex")}`;
       await direct.unsafe(`CREATE TABLE ${table} (n int NOT NULL)`);
@@ -98,12 +83,7 @@ for (const [whose, url = ""] of databases) {
       return rows.map((row) => Number(row.n));
     };
 
-    /**
-     * A transaction on `sql` whose connection is lost after its first statement: the driver fails
-     * it at once, but its callback runs on. `meanwhile` runs while it is lost, and says whether the
-     * callback then returns (the driver would send COMMIT) or throws (ROLLBACK). Resolves once the
-     * callback is done and the driver had its chance to send either.
-     */
+    /** `meanwhile` says whether the callback then returns (the driver would COMMIT) or throws (ROLLBACK). */
     const lostTransaction = async (
       sql: postgres.Sql,
       meanwhile: () => Promise<"commit" | "rollback">,

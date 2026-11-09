@@ -1,7 +1,3 @@
-/**
- * Every namespace's presenters (`./presenter`), and the presenter of any agent tool: its own, or
- * one that passes the procedure's result through whole.
- */
 import type { ProcedurePath } from "@repo/contract/agent-catalog";
 import { ownInputOf, procedureAt } from "@repo/contract/agent-catalog";
 import { call, getRouter, Procedure } from "@orpc/server";
@@ -22,7 +18,6 @@ import { sqlPresenters } from "./sql";
 import { viewPresenters } from "./views";
 import { workspacePresenters } from "./workspace";
 
-/** The presenter of a procedure without one of its own: its result passes through whole. */
 const passThrough = (path: ProcedurePath): Presenter => {
   const procedure = getRouter(appRouter, path);
   if (!(procedure instanceof Procedure)) {
@@ -50,12 +45,7 @@ const PRESENTERS: ReadonlyMap<string, Presenter> = new Map(
   }),
 );
 
-/** Whether the procedure at `path` has a presenter of its own, which may shape its result. */
 export const hasOwnPresenter = (path: ProcedurePath) => PRESENTERS.has(path.join("."));
 
-/**
- * The presenter of the procedure at `path` (`records.list`): its own, or one that passes its
- * result through (`passThrough`) with the procedure's input.
- */
 export const presenterOf = (path: ProcedurePath): Presenter =>
   PRESENTERS.get(path.join(".")) ?? passThrough(path);

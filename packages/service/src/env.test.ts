@@ -6,12 +6,9 @@ import { z } from "zod";
 
 import { ENV_KEYS, parseEnv } from "./env";
 
-/**
- * Keys outside env.ts that turbo must still pass to tasks: our database's URL, which `@repo/db`
- * reads raw, and the port, which the platform sets.
- */
+/** `@repo/db` reads POSTGRES_URL raw, and the platform sets PORT. */
 const TURBO_ONLY = ["POSTGRES_URL", "PORT"];
-/** Keys outside env.ts that .env.example documents: our database's, for `@repo/db` and drizzle-kit. */
+/** Read by `@repo/db` and drizzle-kit, outside env.ts. */
 const EXAMPLE_ONLY = ["POSTGRES_URL", "POSTGRES_URL_NON_POOLING"];
 
 const turboSchema = z.object({ globalEnv: z.array(z.string()) });
@@ -19,7 +16,6 @@ const turboSchema = z.object({ globalEnv: z.array(z.string()) });
 const repoFile = (name: string) =>
   readFileSync(new URL(`../../../${name}`, import.meta.url), "utf-8");
 
-/** The keys .env.example assigns, set or commented out. */
 const exampleKeys = (text: string) =>
   text.split("\n").flatMap((line) => {
     const key = /^(?:# )?(?<key>[A-Z][A-Z\d_]*)=/u.exec(line)?.groups?.key;

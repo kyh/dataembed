@@ -53,22 +53,10 @@ import {
 import { NOT_A_MEMBER_MESSAGE } from "./resolve-workspace";
 import { createWorkspaceContext, scopeRefusal } from "./workspace-context";
 
-/**
- * The one middleware against each procedure's declared access: every kind of principal (people
- * signed in, the copilot, API keys and connected apps, by the role of the person they act for and
- * the scope they hold) crossed with one procedure of every policy class (each scope, owner-only,
- * excluded). A
- * refused call is FORBIDDEN with the message for that principal, before its input is validated;
- * an allowed one reaches validation (the inputs here are invalid on purpose, so nothing runs;
- * where a procedure takes none, the person is put back as it was, and an agent's irreversible call
- * waits for approval instead).
- */
+// Inputs here are invalid on purpose, so an allowed call reaches validation and nothing runs; a
+// refused one is FORBIDDEN before its input is validated.
 type Client = ReturnType<typeof routerClientFor>;
 
-/**
- * One procedure per policy class, called in the workspace `workspace` with an input it refuses (or
- * none it needs).
- */
 const CASES: {
   call: (client: Client, workspace: string) => Promise<object>;
   path: [string, string];
@@ -146,7 +134,6 @@ const declared = (path: readonly string[]) => {
   return access;
 };
 
-/** What decides a procedure's answer to a principal: its callers, scope, owners and workspace. */
 const policyClass = (path: readonly string[]) => {
   const [namespace = "", name = ""] = path;
   const access = declared(path);
@@ -162,18 +149,15 @@ const policyClass = (path: readonly string[]) => {
 };
 
 interface Principal {
-  /** What a credential is called in a refusal: an API key, or a connected app's connection. */
   credential: "connection" | "key" | null;
-  /** For credentials: what they hold. People signed in and the copilot hold their role's ceiling. */
+  /** People signed in and the copilot hold their role's ceiling. */
   keyScope: Scope | null;
   label: string;
-  /** Someone signed in, rather than an agent (a key, the copilot) acting for them. */
   person: boolean;
   principal: RequestPrincipal;
   role: MemberRole;
 }
 
-/** The FORBIDDEN message `principal` gets from a procedure with `access`, or null when allowed. */
 const refusal = (principal: Principal, access: Access): string | null => {
   if (access.callers === "anyone") {
     return null;
@@ -197,7 +181,6 @@ const refusal = (principal: Principal, access: Access): string | null => {
   return null;
 };
 
-/** How a call ended: "ok", or its error's code and message. */
 const outcome = async (pending: Promise<object>) => {
   try {
     await pending;
@@ -213,19 +196,16 @@ const outcome = async (pending: Promise<object>) => {
 describe("access middleware", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   const people: Record<MemberRole, string> = { admin: "", member: "", owner: "" };
-  /** Each person's copilot session. */
   const sessions: Record<MemberRole, string> = { admin: "", member: "", owner: "" };
   const extraUsers: string[] = [];
   const extraWorkspaces: string[] = [];
 
-  /** Adds a person to the fixture's workspace with `role`; returns their user id. */
   const join = async (role: MemberRole) => {
     const userId = await addMember(fixture.organizationId, role);
     extraUsers.push(userId);
     return userId;
   };
 
-  /** Puts `userId` back in the fixture's workspace with `role` if a case took them out. */
   const keepMember = async (userId: string, role: MemberRole) => {
     const membership = await db.query.member.findFirst({
       where: { organizationId: fixture.organizationId, userId },
@@ -261,7 +241,6 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     role,
   });
 
-  /** An app connected over OAuth for the person with `role`, holding `scope` now. */
   const connectionOf = (role: MemberRole, scope: Scope): Principal => ({
     credential: "connection",
     keyScope: scope,
@@ -309,10 +288,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     role,
   });
 
-  /**
-   * The admin's copilot syncing a data source, its request checked with `role`: a tool call, so a
-   * request with its own principal.
-   */
+  /** A tool call, so a request with its own principal. */
   const adminsCopilotSync = (role: MemberRole) =>
     routerClientFor({
       agentSessionId: sessions.admin,
@@ -538,7 +514,6 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
   });
 });
 
-/** A member's call, by `actor`, holding read only. */
 const lacking = (actor: Actor) =>
   createWorkspaceContext({
     actor,

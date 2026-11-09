@@ -1,13 +1,4 @@
-/**
- * Copilot threads: a person's conversations with the agent, each a Claude Managed Agents session
- * (`platform.ts`) and its `agent_session` row, which belongs to the person who started it.
- *
- * Starting one provisions the session as every agent session is (`runtime.ts`), then sends the
- * kickoff: who and where as system context before the first message. Work that resumes the
- * session rotates its token first, so an hour's idle never leaves it unable to act. Deleting one
- * retires it (`retire.ts`): the row is tombstoned (its token is refused at once), and the session
- * and its vault are deleted on the platform after the response.
- */
+// Work that resumes a session rotates its token first, so an hour idle never leaves it unable to act.
 import type {
   AgentSessionPrincipal,
   AgentThread,
@@ -34,7 +25,6 @@ import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { provisionSession, requireRuntime, rotateSessionToken } from "./runtime";
 import { withPageContext } from "./thread-events";
 
-/** A thread's title: its first message on one line, at most this long. */
 const MAX_TITLE_CHARS = 80;
 const MAX_THREADS_LISTED = 100;
 
@@ -45,10 +35,7 @@ const toThread = (row: AgentSessionRow): AgentThread => ({
   updatedAt: row.updatedAt.toISOString(),
 });
 
-/**
- * A failure of the platform's, in words for the person; a bug of ours stays as it was. A refusal
- * of the session's state (paused, ended) is the person's to act on; the others are logged.
- */
+/** A refusal of the session's state (paused, ended) is the person's to act on; others are logged. */
 const platformFailure = (cause: unknown) => {
   if (!(cause instanceof AgentPlatformError)) {
     return cause;
@@ -92,7 +79,6 @@ const throwingPlatformFailures = async <T>(work: () => Promise<T>): Promise<T> =
   }
 };
 
-/** A live thread of the person's; NOT_FOUND for anyone else's, a deleted one, or none. */
 export const ownThread = async (workspace: WorkspaceContext, threadId: string) => {
   const [row] = await db
     .select()
@@ -112,7 +98,6 @@ export const ownThread = async (workspace: WorkspaceContext, threadId: string) =
   return row;
 };
 
-/** The platform's session of a thread that started; CONFLICT for one whose start failed. */
 export const platformSessionOf = (row: Pick<AgentSessionRow, "anthropicSessionId">) => {
   if (row.anthropicSessionId === null) {
     throw conflict("This conversation never started. Start a new one.");
@@ -120,7 +105,6 @@ export const platformSessionOf = (row: Pick<AgentSessionRow, "anthropicSessionId
   return row.anthropicSessionId;
 };
 
-/** Who the copilot works for and where, and what day it is: its system context for a thread. */
 const threadContext = async (workspace: WorkspaceContext, slug: string) => {
   const notes = await workspaceNotes(workspace);
   return [
@@ -132,11 +116,7 @@ const threadContext = async (workspace: WorkspaceContext, slug: string) => {
     .join("\n\n");
 };
 
-/**
- * Starts a conversation with its first message: the row, the session (`provisionSession`), then its
- * system context and the message. A failure retires whatever was made, so no half-started thread
- * is listed.
- */
+/** A failure retires whatever was made, so no half-started thread is listed. */
 export const startThread = async (
   runtime: AgentRuntime | null,
   workspace: WorkspaceContext,
@@ -183,10 +163,6 @@ export const startThread = async (
   return toThread(started ?? row);
 };
 
-/**
- * Sends `events` that set the session working again, its token rotated first: the vault's
- * credential is the session's only way in, and an old one may have expired while it sat idle.
- */
 const resume = async (
   platform: AgentPlatform,
   row: AgentSessionRow,
@@ -209,7 +185,6 @@ const markRunning = async (row: AgentSessionRow) => {
   return toThread(updated ?? row);
 };
 
-/** Sends the person's message, with their page; while the agent works, it steers it. */
 export const sendThreadMessage = async (
   runtime: AgentRuntime | null,
   workspace: WorkspaceContext,
@@ -225,7 +200,6 @@ export const sendThreadMessage = async (
   return markRunning(row);
 };
 
-/** The person's answer to a step the agent paused on for it. */
 export const confirmThreadTool = async (
   runtime: AgentRuntime | null,
   workspace: WorkspaceContext,
@@ -246,7 +220,6 @@ export const confirmThreadTool = async (
   return markRunning(row);
 };
 
-/** Stops what the agent is doing; it waits for the next message. */
 export const interruptThread = async (
   runtime: AgentRuntime | null,
   workspace: WorkspaceContext,
@@ -260,10 +233,6 @@ export const interruptThread = async (
   return toThread(row);
 };
 
-/**
- * Deletes a thread: it is gone from the person's list at once, and its session is purged on the
- * platform after the response (`purgeAgentSession`). With AI off, the tombstone waits for it.
- */
 export const deleteThread = async (
   runtime: AgentRuntime | null,
   workspace: WorkspaceContext,
@@ -280,7 +249,6 @@ export const deleteThread = async (
 export const getThread = async (workspace: WorkspaceContext, threadId: string) =>
   toThread(await ownThread(workspace, threadId));
 
-/** The person's live threads in the workspace, the most recently messaged first. */
 export const listThreads = async (workspace: WorkspaceContext) => {
   const rows = await db
     .select()

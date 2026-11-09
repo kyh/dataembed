@@ -22,19 +22,13 @@ import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 
-/**
- * Members see each data source — what it is, how it's doing, what it holds — but not where it
- * connects: its connection (host, port, database, user, TLS) is for owners and admins whose call
- * may manage credentials. Credentials are sealed apart from the connection and never returned; a
- * new connection always comes with its password: the stored one is never sent anywhere else.
- */
+// Credentials are sealed apart from the connection and never returned; a new connection always
+// comes with its password, so the stored one is never sent anywhere else.
 const FIXTURE = (S: string) => `CREATE TABLE ${S}.customers (id int PRIMARY KEY, name text);`;
 
-/** The postgres settings a source's DTO shows, or null when they are left out. */
 const postgresOf = (source: DataSource) =>
   source.connection !== null && "host" in source.connection ? source.connection : null;
 
-/** The API as a person signed in. */
 const clientOf = (userId: string) =>
   routerClientFor({ kind: "session", session: fakeSession({ name: "Someone", userId }) });
 
@@ -42,7 +36,6 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
   let fixture: ConnectedFixture;
   let colleague: TestWorkspace;
 
-  /** The API as a key of the fixture's owner, with that creator role now and this scope. */
   const keyOf = (creatorRole: MemberRole, scope: Scope) =>
     routerClientFor({
       key: {

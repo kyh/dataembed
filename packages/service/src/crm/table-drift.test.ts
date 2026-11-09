@@ -21,19 +21,12 @@ import { getRecord, listRecords } from "./records";
 import { syncDataSourceRef } from "./data-sources";
 import { MISMATCH_RESYNC_MS, STALE_SYNC_MS } from "./table-sync";
 
-/**
- * Tables that change in the database after it was connected: a sync flags a vanished table's
- * object missing and brings it back with its table, and the objects catch up without anyone
- * syncing — when they're listed long after the tables were last read, or when a query names a
- * table or column the database no longer has.
- */
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.customers (id int PRIMARY KEY, name text NOT NULL);
 INSERT INTO ${S}.customers VALUES (1, 'Ann');
 CREATE TABLE ${S}.invoices (id int PRIMARY KEY, total numeric);
 `;
 
-/** PRECONDITION_FAILED telling the client its objects are out of date (`tableChangedData`). */
 const tableChanged = (message?: RegExp) => (error: Error) =>
   hasCode("PRECONDITION_FAILED", message)(error) &&
   error instanceof ORPCError &&
@@ -42,7 +35,6 @@ const tableChanged = (message?: RegExp) => (error: Error) =>
 describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
 
-  /** Stamps the source as read `msAgo` milliseconds ago. */
   const readAgo = (msAgo: number) =>
     db
       .update(dataSource)

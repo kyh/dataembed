@@ -1,12 +1,4 @@
-/**
- * Keeping a data source's objects in line with its tables (`syncDataSource`): every table of its
- * schemas is an object, so the whole database is browsable once connected. Nothing is copied: an
- * object is metadata over the customer's table — one column attribute per column, typed from
- * introspection, with keys, read-only flags, select options (enum labels, `CHECK … IN` lists) and
- * references (single-column foreign keys between its tables). Besides syncs people ask for, a
- * source is synced after the response (`syncInBackground`) when its tables were read long ago or
- * a statement found one of them changed.
- */
+// Nothing is copied: an object is metadata over the customer's table, one attribute per column.
 import { isDeepStrictEqual } from "node:util";
 
 import type { AttributeConfig, AttributeType } from "@repo/contract/crm/attribute-schema";
@@ -36,13 +28,9 @@ import { insertDefaultView } from "./views";
 /** How long a source's tables are taken as read: listing objects syncs a source read before. */
 export const STALE_SYNC_MS = 5 * 60 * 1000;
 
-/**
- * After a statement found a table or column gone, how recently a source must have been read for
- * it to be left alone: the sync that statement asks for is then already done, or under way.
- */
+/** The sync a vanished table's statement asks for is then already done, or under way. */
 export const MISMATCH_RESYNC_MS = 30 * 1000;
 
-/** Column names that make a good record label, best first. */
 const LABEL_COLUMNS = [
   "name",
   "full_name",
@@ -54,7 +42,6 @@ const LABEL_COLUMNS = [
   "email",
 ];
 
-/** A column as a sync reads it: introspected, with its type before references are linked. */
 interface ImportColumn extends IntrospectedColumnDetail {
   /** Its type without its reference (references are linked in a second pass). */
   plainType: AttributeType;
@@ -66,7 +53,6 @@ interface ImportTable extends Omit<IntrospectedTableDetail, "columns"> {
 
 export const tableKey = (schema: string, table: string) => `${schema}\u0000${table}`;
 
-/** A source's tables, read now, each column with its plain type from the type map. */
 const tableSnapshot = async (source: DataSourceRow): Promise<ImportTable[]> => {
   const { attributeType } = postgresTypeMap;
   const tables = await openSourceHandle(source).reader.introspect(source.schemas);
@@ -91,7 +77,6 @@ const tableSnapshot = async (source: DataSourceRow): Promise<ImportTable[]> => {
   }));
 };
 
-/** A column's type without its reference (references are linked in a second pass). */
 const plainTypeOf = (column: ImportColumn): AttributeType => column.plainType;
 
 const configOf = (column: ImportColumn, type: AttributeType): AttributeConfig => {
@@ -136,7 +121,6 @@ const columnAttributeRow = (
   };
 };
 
-/** The attribute to show as a record's name: a well-known column, else the first text column. */
 const labelAttributeOf = (attributes: readonly AttributeRow[]) => {
   for (const name of LABEL_COLUMNS) {
     const match = attributes.find((row) => row.columnName === name && !row.isArray);
@@ -147,12 +131,7 @@ const labelAttributeOf = (attributes: readonly AttributeRow[]) => {
   return attributes.find((row) => row.type === "text" && !row.isPrimaryKey && !row.isArray) ?? null;
 };
 
-/**
- * Inserts attribute rows for columns (positions continue after `startPosition`), each with a slug
- * and a label no field of the object has (`taken`): a column whose label another field has
- * ("Notes" for `notes`, beside a field "Notes" added in dataembed or a column `NOTES`) is labelled
- * with its column name too, "Notes (notes)".
- */
+/** A column whose label another field has ("Notes" beside `notes`) is labelled "Notes (notes)". */
 const insertColumnAttributes = (
   tx: DbTransaction,
   object: ObjectRow,
@@ -170,11 +149,7 @@ const insertColumnAttributes = (
     }),
   );
 
-/**
- * Which record writes a relation's object takes: what the role may do, except on a foreign
- * table, which is read-only for record writes (postgres_fdw commits the remote side before the
- * local COMMIT, so a write can be saved remotely and still fail in the database we connect to).
- */
+/** Foreign tables are read-only: postgres_fdw commits the remote side before the local COMMIT. */
 const writeFlagsOf = (table: ImportTable) => {
   const writable = table.kind !== "foreign_table";
   return {
@@ -184,11 +159,6 @@ const writeFlagsOf = (table: ImportTable) => {
   };
 };
 
-/**
- * Makes one table an object named after it ("Customers" for `customers`), or, when another
- * object of the workspace is called that, after it and its schema ("Customers (shop)"), else its
- * source too ("Customers (CRM)"), numbered past that.
- */
 const insertTableObject = async (
   tx: DbTransaction,
   source: DataSourceRow,
@@ -245,15 +215,9 @@ const objectsOfSource = (executor: DbExecutor, organizationId: string, sourceId:
     .from(crmObject)
     .where(and(eq(crmObject.organizationId, organizationId), eq(crmObject.dataSourceId, sourceId)));
 
-/** A source's objects' attributes by object id, as `loadAttributeRowsByObject` reads them. */
 type AttributesByObject = ReadonlyMap<string, AttributeRow[]>;
 
-/**
- * Turns single-column foreign keys between a source's tables into `record_reference` attributes,
- * when the foreign key targets the referenced object's key (a reference's value is a record id).
- * A foreign key to another unique column stays a plain value. Only attributes still carrying
- * their plain introspected type are upgraded.
- */
+/** Only to the target's key (a reference's value is a record id); other foreign keys stay plain. */
 const linkReferences = async (
   tx: DbTransaction,
   objects: readonly ObjectRow[],
@@ -303,7 +267,6 @@ const linkReferences = async (
   }
 };
 
-/** Whether the column still has a foreign key to `reference`'s target column on `target`. */
 const stillReferences = (
   column: ImportColumn,
   target: ObjectRow,
@@ -315,12 +278,7 @@ const stillReferences = (
   targetColumns.length === 1 &&
   column.references.column === targetColumns[0];
 
-/**
- * Turns reference attributes that no longer qualify back into plain columns: their target object
- * is gone, their target columns aren't the target's key, or the foreign key was dropped
- * upstream. Columns missing from the table are left to drift handling. Each row it changes is
- * replaced in `attributesByObject`, so `linkReferences` sees it.
- */
+/** Columns missing from the table are left to drift handling. */
 const unlinkReferences = async (
   tx: DbTransaction,
   objects: readonly ObjectRow[],
@@ -354,11 +312,6 @@ const unlinkReferences = async (
   }
 };
 
-/**
- * Re-checks the references between a source's objects against its tables: unlinks the
- * ones that no longer qualify, then links the foreign keys that do, reading the objects'
- * attributes once.
- */
 const relinkReferences = async (
   tx: DbTransaction,
   organizationId: string,
@@ -374,15 +327,9 @@ const relinkReferences = async (
   await linkReferences(tx, objects, tables, attributesByObject);
 };
 
-/** Tries a sync gets in all when concurrent writers keep taking what it picked. */
 const RACE_TRIES = 3;
 
-/**
- * Runs a sync's `work` in a transaction of ours. It reads every name, slug and table taken before
- * it picks free ones, so a unique violation means a concurrent writer (a rename of an object or
- * field, another sync) took one while it ran, and committed:
- * it is run again, reading them afresh, up to `RACE_TRIES` tries; then CONFLICT.
- */
+/** It reads every name taken before picking, so a unique violation means a concurrent writer won. */
 const inNamingTransaction = async <T>(
   work: (tx: DbTransaction) => Promise<T>,
   triesLeft = RACE_TRIES,
@@ -402,11 +349,7 @@ const inNamingTransaction = async <T>(
   }
 };
 
-/**
- * The config a column's attribute gets on sync: fresh from introspection (enum and CHECK
- * options, currency), keeping what the user set where it still applies — option labels and
- * colours by value, a currency code.
- */
+/** Keeps what the user set where it still applies: option labels and colours by value, a currency. */
 const syncedConfig = (
   row: AttributeRow,
   column: ImportColumn,
@@ -429,13 +372,7 @@ const syncedConfig = (
   return fresh;
 };
 
-/**
- * The type and config a synced column attribute should have: recomputed when the column's type
- * changed upstream (references are re-linked afterwards), with options refreshed for enum and
- * CHECK columns either way. A select whose enum or CHECK list is gone upstream becomes the
- * column's plain type again, so values the database now accepts can be written. Null when
- * nothing changes.
- */
+/** A select whose list is gone upstream becomes its plain type again, so new values can be written. */
 const typeChangeOf = (row: AttributeRow, column: ImportColumn) => {
   const plain = plainTypeOf(column);
   if (row.sourceType !== column.sourceType || row.isArray !== column.isArray) {
@@ -452,7 +389,6 @@ const typeChangeOf = (row: AttributeRow, column: ImportColumn) => {
   return plain === row.type ? null : { config: syncedConfig(row, column, plain), type: plain };
 };
 
-/** Whether a column attribute already says what introspection says of its column. */
 const matchesColumn = (row: AttributeRow, column: ImportColumn) =>
   row.drift === "ok" &&
   row.hasDefault === column.hasDefault &&
@@ -461,11 +397,7 @@ const matchesColumn = (row: AttributeRow, column: ImportColumn) =>
   row.isReadOnly === !column.isUpdatable &&
   row.sourceType === column.sourceType;
 
-/**
- * Brings one object's attributes (`attributes`, in display order) in line with its
- * table, writing only the rows that change; returns what changed. An object whose table is gone
- * is flagged `drift: missing`, with every attribute, and `ok` again once its table is back.
- */
+/** A gone table's object is flagged `missing`, never deleted, and `ok` again once it's back. */
 const syncObject = async (
   tx: DbTransaction,
   object: ObjectRow,
@@ -532,13 +464,6 @@ const syncObject = async (
   return { added: added.length, missing };
 };
 
-/**
- * Reads a source's tables again and brings its objects in line: a table without an object
- * becomes one (with an "All <plural>" table view), new columns become attributes, vanished
- * tables and columns are flagged `drift: missing` (never deleted) until they're back, changed
- * column types re-type their attributes, and references between its tables are re-checked and
- * linked.
- */
 export const syncDataSource = async (source: DataSourceRow): Promise<DataSourceSync> => {
   const snapshot = await tableSnapshot(source);
   const tables = new Map(snapshot.map((table) => [tableKey(table.schema, table.name), table]));
@@ -578,7 +503,6 @@ export const syncDataSource = async (source: DataSourceRow): Promise<DataSourceS
   });
 };
 
-/** What a failed sync records as its source's last error: what went wrong, when that is safe to say. */
 const syncFailureMessage = (cause: unknown) => {
   const failure = toClientError(cause);
   return failure instanceof ORPCError
@@ -586,10 +510,6 @@ const syncFailureMessage = (cause: unknown) => {
     : "Its tables couldn't be read. Sync it to try again.";
 };
 
-/**
- * Syncs a source (`syncDataSource`) and records how it went on it, for its data-source page: a
- * failure becomes its status and last error, then is thrown; a success clears a recorded one.
- */
 export const syncRecorded = async (source: DataSourceRow): Promise<DataSourceSync> => {
   const recordOnSource = (outcome: Pick<DataSourceRow, "lastError" | "status">) =>
     db.update(dataSource).set(outcome).where(eq(dataSource.id, source.id));
@@ -605,11 +525,7 @@ export const syncRecorded = async (source: DataSourceRow): Promise<DataSourceSyn
   }
 };
 
-/**
- * Claims a source's next background sync: stamps it read now if it was last read before
- * `readBefore` (or never), in one conditional update, so of the requests that find it stale at
- * once only one syncs it. Null when another claimed it first, or the source is gone.
- */
+/** One conditional update, so of the requests that find it stale at once only one syncs it. */
 const claimSync = async (
   source: Pick<DataSourceRow, "id" | "organizationId">,
   readBefore: Date,
@@ -628,11 +544,6 @@ const claimSync = async (
   return claimed ?? null;
 };
 
-/**
- * Syncs a source after the response, unless it was read since `readBefore` (`claimSync`): what
- * reading its objects asks for when its tables may have changed. A failure is recorded on the
- * source (`syncRecorded`) and logged; the next stale read tries again.
- */
 export const syncInBackground = (
   source: Pick<DataSourceRow, "id" | "organizationId">,
   readBefore: Date,

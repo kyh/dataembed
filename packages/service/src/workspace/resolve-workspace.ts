@@ -1,15 +1,5 @@
-/**
- * Turns a request's principal (a better-auth session, a workspace API key, a connected app or the
- * copilot) and the workspace a call names into the `WorkspaceContext` services run with: the
- * workspace, the person the call acts for and their role now, and the scope it holds. What each
- * procedure requires is checked by the router (`procedure-access.ts`).
- *
- * Every call names its workspace by slug (its input's `workspace`; a page's calls name the
- * page's). A signed-in person acts there once they are checked to be a member of it. API keys,
- * connected apps and the copilot are bound to their own workspace, and are refused anywhere else.
- * The session's active organization is only the workspace the person used last: it picks where
- * the app's entry opens (`landingWorkspace`), never where a call acts.
- */
+// The session's active organization is only the workspace the person used last: it picks where the
+// app's entry opens (`landingWorkspace`), never where a call acts.
 import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { member, organization, session as sessionTable } from "@repo/db/drizzle-schema-auth";
@@ -25,10 +15,6 @@ import type { AgentRequestPrincipal, RequestPrincipal } from "../orpc-context";
 import type { WorkspaceContext } from "./workspace-context";
 import { createWorkspaceContext, strongestRole } from "./workspace-context";
 
-/**
- * A key acts in its own workspace for its creator, with the creator's role now and its scope
- * capped by that role.
- */
 export const apiKeyWorkspace = (key: ApiKeyPrincipal): WorkspaceContext & { role: MemberRole } => ({
   ...createWorkspaceContext({
     actor: { id: key.id, name: key.name, type: "api_key" },
@@ -40,11 +26,6 @@ export const apiKeyWorkspace = (key: ApiKeyPrincipal): WorkspaceContext & { role
   role: key.creatorRole,
 });
 
-/**
- * A connected app acts in its grant's workspace for the person who granted it, with their role now
- * and the token's scope the grant still holds, capped by that role, recorded as
- * "<app> via <person>".
- */
 export const oauthWorkspace = (grant: OAuthPrincipal): WorkspaceContext & { role: MemberRole } => ({
   ...createWorkspaceContext({
     actor: { id: grant.consentId, name: grant.name, type: "oauth" },
@@ -56,10 +37,6 @@ export const oauthWorkspace = (grant: OAuthPrincipal): WorkspaceContext & { role
   role: grant.role,
 });
 
-/**
- * Shown as the actor of every change our agent makes, and in the approvals it asks for, by the
- * kind of session it makes it in.
- */
 export const AGENT_ACTOR_NAMES: Record<AgentSessionKind, string> = {
   fill: "AI fill",
   import: "Web search",
@@ -67,12 +44,6 @@ export const AGENT_ACTOR_NAMES: Record<AgentSessionKind, string> = {
   thread: "Copilot",
 };
 
-/**
- * Our agent acting for its person in one of its sessions, with the role its token was checked
- * with for this request (`agent/session-principal.ts`: the session is live, the person still a
- * member, its plugin on) and that role's ceiling, or a job's scope under it; recorded as the
- * copilot, or the job's kind.
- */
 export const copilotWorkspace = ({
   agentSessionId,
   organizationId,
@@ -92,13 +63,9 @@ export const copilotWorkspace = ({
   role,
 });
 
-/**
- * What a signed-in person gets for a workspace they aren't a member of: one they were removed
- * from, or one that doesn't exist (the answer doesn't tell those apart).
- */
+/** The answer doesn't tell "removed" from "doesn't exist". */
 export const NOT_A_MEMBER_MESSAGE = "You're not a member of this workspace.";
 
-/** A person's membership of the workspace with this slug; null when they aren't a member. */
 export const membershipBySlug = async (userId: string, slug: string) => {
   const [row] = await db
     .select({ organizationId: organization.id, role: member.role })
@@ -109,14 +76,9 @@ export const membershipBySlug = async (userId: string, slug: string) => {
   return row ?? null;
 };
 
-/** The workspace the session used last (its active organization), if any. */
 const lastUsedOf = (session: Session) => session.session.activeOrganizationId ?? null;
 
-/**
- * Records `organizationId` as the workspace the session used last, for the app's entry to open
- * (`landingWorkspace`). Written only when it changed, so a person working in one workspace costs
- * no write per request.
- */
+/** Written only when it changed, so working in one workspace costs no write per request. */
 const rememberLastUsed = async (session: Session, organizationId: string) => {
   if (lastUsedOf(session) !== organizationId) {
     await db
@@ -126,11 +88,6 @@ const rememberLastUsed = async (session: Session, organizationId: string) => {
   }
 };
 
-/**
- * The workspace a signed-in person's call names (`requested`, a slug), with their role there:
- * FORBIDDEN when they aren't a member of it (removed from it, or it doesn't exist). It becomes the
- * session's last-used workspace.
- */
 const fromSession = async (session: Session, requested: string): Promise<WorkspaceContext> => {
   const membership = await membershipBySlug(session.user.id, requested);
   if (membership === null) {
@@ -148,11 +105,6 @@ const fromSession = async (session: Session, requested: string): Promise<Workspa
   });
 };
 
-/**
- * The slug of the workspace a signed-in person's app entry opens: the one their session used
- * last, while they are still a member of it; else their oldest membership's; null when they
- * belong to none (they make one).
- */
 export const landingWorkspace = async (session: Session): Promise<string | null> => {
   const memberships = await db
     .select({ organizationId: organization.id, slug: organization.slug })
@@ -166,7 +118,6 @@ export const landingWorkspace = async (session: Session): Promise<string | null>
   return landing?.slug ?? null;
 };
 
-/** UNAUTHORIZED for a call without a credential, or with one that was refused (saying why). */
 export const unauthenticated = (
   principal: Extract<RequestPrincipal, { kind: "anonymous" | "rejected" }>,
 ) =>
@@ -177,7 +128,6 @@ export const unauthenticated = (
         : "You must be logged in to access this resource",
   });
 
-/** The slug of the workspace `organizationId`; NOT_FOUND once it is gone. */
 const slugOf = async (organizationId: string) => {
   const row = await db.query.organization.findFirst({
     columns: { slug: true },
@@ -189,10 +139,6 @@ const slugOf = async (organizationId: string) => {
   return row.slug;
 };
 
-/**
- * `workspace` once the call names it (`requested`), for a credential bound to it: FORBIDDEN, with
- * the slug to name instead, when the call names another workspace.
- */
 const boundTo = async <TWorkspace extends WorkspaceContext>(
   workspace: TWorkspace,
   requested: string,
@@ -206,15 +152,7 @@ const boundTo = async <TWorkspace extends WorkspaceContext>(
   return workspace;
 };
 
-/**
- * The workspace a call names (`requested`, a slug), for the caller. An API key acts in its own
- * workspace for its creator, with their role now and its scope capped by it; a connected app in
- * its grant's workspace for its grantor, likewise; an agent session for its person, with their
- * role now and its ceiling — each refused in any other workspace. A signed-in person acts in the workspace
- * named, as a member, with their role there and its ceiling (`fromSession`). Anonymous and refused
- * credentials are UNAUTHORIZED, before anything about the call is looked at; a call that names no
- * workspace is BAD_REQUEST.
- */
+/** Anonymous and refused credentials are UNAUTHORIZED before anything about the call is read. */
 export const resolveWorkspace = async (
   principal: RequestPrincipal,
   requested: string | null,

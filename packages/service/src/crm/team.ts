@@ -1,32 +1,7 @@
-/**
- * The workspace and its team, on better-auth's organization tables (`organization`, `member`,
- * `invitation`), for the team page, the workspace menu and agents alike: the `workspace.*`
- * procedures are the one way to change them (better-auth's own organization endpoints are
- * disabled). Who may call what is each procedure's access
- * (`@repo/contract/workspace/workspace-contract`); the rules that depend on the input live here:
- * - an invitation grants admin or member, never owner, and never to an address already in the
- *   workspace; inviting an address again renews its pending invitation (an expired one is replaced
- *   by a new one, with a new link), so the workspace keeps one per address;
- * - only an owner gives, changes or takes the owner role, and nobody changes their own role or
- *   removes themselves (that is leaving); the only owner can't leave;
- * - a person is a member once; accepting an invitation is for its recipient, and cancels the
- *   workspace's other pending invitations to that address;
- * - when a membership ends (removed, or left), the person's API keys and connected apps' grants
- *   in the workspace are revoked with it, their agent sessions there are retired
- *   (`agent/retire.ts`), and its pending invitations to their address are cancelled, so they come
- *   back only through a new invitation;
- * - a workspace is created with its owner's membership, atomically (`createWorkspace`), and its
- *   slug, which its pages' URLs name, never changes: renaming changes only its name;
- * - deleting a workspace needs its name typed back (`confirmsWorkspaceName`), deletes its agent
- *   sessions on the platform before its rows go, and drops its sample once they have (customer
- *   databases are untouched).
- * Each change runs in a transaction that first locks the workspace's row (`lockTeam`), and reads
- * the acting person's role again under it, so concurrent changes can't leave a workspace without
- * an owner or act on a role that was just taken away. Every query names the caller's workspace:
- * a member or invitation of another one is NOT_FOUND.
- *
- * Names are one line (`storableWorkspaceName`); they are shown as stored.
- */
+// The `workspace.*` procedures are the one way to change a workspace and its team (better-auth's
+// organization endpoints are disabled). Each change locks the workspace's row first (`lockTeam`) and
+// reads the acting person's role again under it, so concurrent changes can't leave a workspace
+// without an owner or act on a role just taken away.
 import { randomBytes, randomUUID } from "node:crypto";
 
 import { ROLE_RANK, roleReaches } from "@repo/contract/access";
@@ -90,7 +65,6 @@ const ASSIGNABLE_ROLES: Record<MemberRole, MemberRole[]> = {
   owner: ["owner", "admin", "member"],
 };
 
-/** A person's workspaces, by name. */
 export const listWorkspaces = async (userId: string): Promise<WorkspaceList> => {
   const rows = await db
     .select({
@@ -113,15 +87,10 @@ export const listWorkspaces = async (userId: string): Promise<WorkspaceList> => 
   };
 };
 
-/** Owners first, then admins, then members; by name within a role. */
 const byRoleThenName = (a: WorkspaceMember, b: WorkspaceMember) =>
   ROLE_RANK[b.role] - ROLE_RANK[a.role] || a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
 
-/**
- * The workspace's members. The viewer is the person the call acts for (an API key's creator).
- * What they may do is what the team procedures allow: owners and admins manage others, only an
- * owner manages an owner, nobody manages themselves here, and the last owner can't leave.
- */
+/** The viewer is the person the call acts for (an API key's creator). */
 export const listMembers = async (workspace: WorkspaceContext): Promise<WorkspaceMembers> => {
   const viewerId = workspace.userId;
   const rows = await db
@@ -179,7 +148,6 @@ const toPendingInvitation = (
   role: invitedRole(row.role),
 });
 
-/** The workspace's invitations still waiting for an answer (expired ones included). */
 export const listPendingInvitations = async (
   workspace: WorkspaceContext,
 ): Promise<PendingInvitations> => {
@@ -212,7 +180,6 @@ const KNOWN_STATUSES: ReadonlySet<string> = new Set(INVITATION_STATUSES);
 const isInvitationStatus = (status: string): status is InvitationStatus =>
   KNOWN_STATUSES.has(status);
 
-/** A stored status as shown: pending past its expiry reads `expired`; anything unknown, `canceled`. */
 const statusOf = (status: string, expiresAt: Date, now: Date): InvitationStatus => {
   if (status === "pending" && expiresAt <= now) {
     return "expired";
@@ -220,19 +187,13 @@ const statusOf = (status: string, expiresAt: Date, now: Date): InvitationStatus 
   return isInvitationStatus(status) ? status : "canceled";
 };
 
-/** The person opening an invitation link. */
 interface InvitationViewer {
   email: string;
   id: string;
 }
 
-/**
- * An invitation as its link shows it to a signed-in person, whichever workspace they are in.
- * NOT_FOUND for an unknown id. Names the workspace and inviter, masks the invited address, and
- * gives the workspace's slug only to someone already in it (the page offers to open it). The
- * inviter's address only goes to the invitation's recipient, while it is pending, and only once
- * the inviter verified it (anyone can sign up as someone else's address); null otherwise.
- */
+// The slug goes only to someone already in the workspace. The inviter's address goes only to the
+// recipient, while pending, once the inviter verified it: anyone can sign up as another's address.
 export const getInvitation = async (
   viewer: InvitationViewer,
   invitationId: string,
@@ -279,10 +240,6 @@ export const getInvitation = async (
   };
 };
 
-/**
- * A workspace name as stored: on one line (`collapseDisplayText`); BAD_REQUEST when that leaves it
- * empty or too long (`workspaceNameProblem`).
- */
 const storableWorkspaceName = (name: string) => {
   const normalized = collapseDisplayText(name);
   if (workspaceNameProblem(normalized) !== null) {
@@ -291,7 +248,6 @@ const storableWorkspaceName = (name: string) => {
   return normalized;
 };
 
-/** Who a workspace is made for: its first owner. */
 export interface WorkspaceCreator {
   id: string;
   name: string;
@@ -300,11 +256,7 @@ export interface WorkspaceCreator {
 /** Attempts at a free slug before giving up: another workspace can take one between two. */
 const SLUG_ATTEMPTS = 3;
 
-/**
- * Inserts the workspace's row under a free slug: `workspaceSlug` of its name with a random suffix,
- * another suffix when a workspace has that one already (the slug is unique). A rename never
- * changes it, so the workspace's links keep working.
- */
+/** A rename never changes the slug, so the workspace's links keep working. */
 const insertOrganization = async (
   tx: DbTransaction,
   values: { createdAt: Date; id: string; name: string },
@@ -322,10 +274,6 @@ const insertOrganization = async (
   throw new Error("No free slug was found for the workspace.");
 };
 
-/**
- * Creates a workspace owned by `creator`: the workspace and its owner's membership commit in one
- * transaction. It starts with no data: a database is connected, or the sample taken, from there.
- */
 export const createWorkspace = async (creator: WorkspaceCreator, name: string) => {
   const stored = storableWorkspaceName(name);
   const organizationId = randomUUID();
@@ -349,27 +297,20 @@ export const createWorkspace = async (creator: WorkspaceCreator, name: string) =
 
 const PERSONAL_SUFFIX = "'s workspace";
 
-/**
- * "Ada Lovelace" → "Ada Lovelace's workspace"; a name with nothing visible gets "My workspace".
- * On one line and within the name limit (a long name is cut), so it is always storable.
- */
 const personalWorkspaceName = (personName: string) => {
   const name = displayName(personName, WORKSPACE_NAME_MAX_LENGTH - PERSONAL_SUFFIX.length);
   return hasVisibleText(name) ? `${name}${PERSONAL_SUFFIX}` : "My workspace";
 };
 
-/** The workspace sign-up makes for a new person. */
 export const createPersonalWorkspace = (person: WorkspaceCreator) =>
   createWorkspace(person, personalWorkspaceName(person.name));
 
-/** A signed-in person acting on their own account. */
 export interface SignedInPerson {
   email: string;
   id: string;
   name: string;
 }
 
-/** A workspace the person belongs to, as the workspace menu lists it. */
 const membershipOf = (
   workspace: { id: string; name: string; slug: string },
   role: MemberRole,
@@ -380,7 +321,6 @@ const membershipOf = (
   slug: workspace.slug,
 });
 
-/** Creates a workspace the person owns; its pages are at `/<slug>`. */
 export const createOwnWorkspace = async (
   person: SignedInPerson,
   name: string,
@@ -388,13 +328,8 @@ export const createOwnWorkspace = async (
   workspace: membershipOf(await createWorkspace(person, name), "owner"),
 });
 
-/**
- * Locks the workspace's row for the transaction, so team changes to one workspace (and renaming
- * or deleting it) run one at a time. `FOR NO KEY UPDATE`: rows that only reference the workspace
- * (records' activity, keys, members joining) are still written meanwhile, unless `strength` is
- * `update`, which waits for those in flight and holds off new ones. NOT_FOUND once the workspace
- * is gone.
- */
+// `FOR NO KEY UPDATE`: rows that only reference the workspace (activity, keys, joining members) are
+// still written meanwhile, unless `strength` is `update`, which waits for those in flight.
 const lockTeam = async (
   tx: DbTransaction,
   organizationId: string,
@@ -411,7 +346,6 @@ const lockTeam = async (
   return locked;
 };
 
-/** A membership as the team changes act on it. */
 interface TeamMember {
   email: string;
   memberId: string;
@@ -419,7 +353,6 @@ interface TeamMember {
   userId: string;
 }
 
-/** The workspace's membership matching `which`, if any. */
 const findTeamMember = async (
   tx: DbTransaction,
   organizationId: string,
@@ -436,10 +369,7 @@ const findTeamMember = async (
 
 const byEmail = (email: string) => eq(sql`lower(${user.email})`, email.toLowerCase());
 
-/**
- * The acting person's membership, read under the team lock: their role now, whatever it was when
- * the call was authorized.
- */
+/** Read under the team lock: their role now, whatever it was when the call was authorized. */
 const actingMember = async (tx: DbTransaction, workspace: WorkspaceContext) => {
   const acting = await findTeamMember(
     tx,
@@ -452,7 +382,6 @@ const actingMember = async (tx: DbTransaction, workspace: WorkspaceContext) => {
   return acting;
 };
 
-/** `actingMember`, who must be an owner or an admin now. */
 const managingMember = async (tx: DbTransaction, workspace: WorkspaceContext) => {
   const acting = await actingMember(tx, workspace);
   if (!roleReaches(acting.role, "admin")) {
@@ -477,7 +406,6 @@ const ownerCount = async (tx: DbTransaction, organizationId: string) => {
   return rows.filter((row) => strongestRole(row.role) === "owner").length;
 };
 
-/** The workspace's pending invitations to `email` (case-insensitively), expired ones included. */
 const pendingInvitationsTo = (organizationId: string, email: string) =>
   and(
     eq(invitation.organizationId, organizationId),
@@ -485,13 +413,8 @@ const pendingInvitationsTo = (organizationId: string, email: string) =>
     eq(invitation.status, "pending"),
   );
 
-/**
- * Ends a membership (a removal, or leaving): the person's API keys and connected apps' grants in
- * the workspace are revoked with it, their agent sessions there are tombstoned, and its pending
- * invitations to their address are cancelled, so they come back only through a new one.
- * Accepting cancels the others, but one left pending would let them rejoin without anyone asking.
- * Answers the tombstoned sessions, for `purgeRetired` once the transaction commits.
- */
+// Pending invitations to their address are cancelled too: accepting cancels the others, but one left
+// pending would let them rejoin without anyone asking.
 const endMembership = async (tx: DbTransaction, organizationId: string, ending: TeamMember) => {
   await tx
     .delete(member)
@@ -505,10 +428,7 @@ const endMembership = async (tx: DbTransaction, organizationId: string, ending: 
   return tombstoneSessions(tx, { organizationId, userId: ending.userId });
 };
 
-/**
- * Gives a member another role. Only an owner gives or takes the owner role, so a workspace keeps
- * an owner: the one who demotes an owner is another. Nobody changes their own role.
- */
+/** Only an owner gives or takes the owner role, so a workspace keeps an owner. */
 export const updateMemberRole = async (
   workspace: WorkspaceContext,
   input: UpdateMemberRoleInput,
@@ -538,10 +458,6 @@ export const updateMemberRole = async (
   return { member: updated };
 };
 
-/**
- * Removes a member: they lose access at once, with their API keys and connected apps
- * (`endMembership`). Only an owner removes an owner; nobody removes themselves (that is leaving).
- */
 export const removeMember = async (
   workspace: WorkspaceContext,
   email: string,
@@ -563,11 +479,7 @@ export const removeMember = async (
   return { removed: true };
 };
 
-/**
- * Ends the acting person's own membership, with their API keys and connected apps
- * (`endMembership`), the credential making the call included: it was authorized already, so it
- * gets this answer. The only owner can't leave.
- */
+/** The credential making the call goes too: it was authorized already, so it gets this answer. */
 export const leaveWorkspace = async (
   workspace: WorkspaceContext,
   agents: AgentRuntime | null = deploymentAgentRuntime(),
@@ -587,15 +499,12 @@ export const leaveWorkspace = async (
 };
 
 const INVITATION_TTL_MS = INVITATION_EXPIRES_IN_SECONDS * 1000;
-/** Unexpired invitations a workspace may have waiting at once. */
 const MAX_OPEN_INVITATIONS = 100;
-/** Members a workspace may have. */
 const MAX_MEMBERS = 100;
 
 /** An invitation's id accepts it (its link is `/invite/<id>`): 192 random bits. */
 const newInvitationId = () => randomBytes(24).toString("base64url");
 
-/** A new invitation, unless the workspace has as many open ones as it may. */
 const insertInvitation = async (
   tx: DbTransaction,
   values: Omit<typeof invitation.$inferInsert, "createdAt" | "id" | "status">,
@@ -621,13 +530,7 @@ const insertInvitation = async (
   return created;
 };
 
-/**
- * Invites an address as an admin or a member, and emails it the link. An address with a pending
- * invitation gets that one again, for another full term and with the role given (an expired one is
- * cancelled for a new one, with a new link), so the workspace keeps one per address. An address
- * that belongs to a member is refused. The email never fails the invitation (see
- * `invitation-email.ts`).
- */
+/** A pending invitation is renewed rather than duplicated, so the workspace keeps one per address. */
 export const inviteMember = async (
   workspace: WorkspaceContext,
   input: InviteInput,
@@ -687,7 +590,6 @@ export const inviteMember = async (
   return { invitation: toPendingInvitation(sent.invitation, sent.inviter.name, Date.now()) };
 };
 
-/** Revokes the pending invitation to an address: its link stops working. */
 export const revokeInvitation = async (
   workspace: WorkspaceContext,
   email: string,
@@ -707,7 +609,6 @@ export const revokeInvitation = async (
   return { revoked: true };
 };
 
-/** Renames the workspace (`storableWorkspaceName`). */
 export const renameWorkspace = async (
   workspace: WorkspaceContext,
   name: string,
@@ -724,26 +625,19 @@ export const renameWorkspace = async (
   });
 };
 
-/**
- * After a workspace was deleted: releases what each of its sources holds outside our metadata
- * (`releaseSource`: its pool, draining after the response; the sample's schema and role).
- */
 const tearDownSources = (sources: readonly DataSourceRow[]) => {
   for (const source of sources) {
     releaseSource(source);
   }
 };
 
-/** Refuses deleting the workspace unless the acting person is its owner and typed its name. */
 const assertMayDelete = async (
   tx: DbTransaction,
   workspace: WorkspaceContext,
   confirmName: string,
 ) => {
-  // `update`: an agent session row being inserted meanwhile key-share locks the workspace's row,
-  // which `no key update` lets through. Under this lock that insert either committed (its row is
-  // retired, or refuses the delete) or waits, and then fails on the workspace being gone. Its
-  // platform half, made after the insert, is guarded by `provisionSession` instead.
+  // `update`: an agent session row being inserted key-share locks the workspace's row, which `no key
+  // update` lets through. Under this lock that insert committed (and is retired) or waits and fails.
   const team = await lockTeam(tx, workspace.organizationId, "update");
   const acting = await actingMember(tx, workspace);
   if (acting.role !== "owner") {
@@ -756,13 +650,8 @@ const assertMayDelete = async (
   }
 };
 
-/**
- * Deletes the workspace when `confirmName` is its name (`confirmsWorkspaceName`), and only by an
- * owner now. Its agent sessions are retired first and purged while the delete waits
- * (`agent/retire.ts`): the delete is refused while any is left, since its rows go with the
- * workspace. Then its rows go in one transaction (everything a workspace has cascades from it),
- * and its sample is dropped. Customer databases are untouched.
- */
+// Its agent sessions are purged while the delete waits, refused while any is left: their rows go
+// with the workspace. Customer databases are untouched.
 export const deleteWorkspace = async (
   workspace: WorkspaceContext,
   confirmName: string,
@@ -785,7 +674,6 @@ export const deleteWorkspace = async (
   return { deleted: true };
 };
 
-/** Why an invitation that is no longer open can't be answered. */
 const CLOSED_INVITATION: Record<Exclude<InvitationStatus, "pending">, string> = {
   accepted: "This invitation was already accepted.",
   canceled: "This invitation was revoked. Ask for a new one.",
@@ -793,10 +681,6 @@ const CLOSED_INVITATION: Record<Exclude<InvitationStatus, "pending">, string> = 
   rejected: "This invitation was declined. Ask for a new one.",
 };
 
-/**
- * The invitation `invitationId`, read under its workspace's team lock: NOT_FOUND when unknown,
- * FORBIDDEN unless it was sent to the person's address, BAD_REQUEST unless it is still open.
- */
 const openInvitationFor = async (
   tx: DbTransaction,
   person: SignedInPerson,
@@ -826,11 +710,6 @@ const openInvitationFor = async (
   return { invitation: row, team };
 };
 
-/**
- * Joins the workspace an invitation to the person's address is for, with the role it grants, and
- * answers it (its pages are at `/<slug>`). Someone already in it is refused (a person is a member
- * once), and the workspace's other pending invitations to that address are cancelled.
- */
 export const acceptInvitation = async (
   person: SignedInPerson,
   invitationId: string,
@@ -861,7 +740,6 @@ export const acceptInvitation = async (
     return { workspace: membershipOf(team, role) };
   });
 
-/** Turns down an invitation to the person's address: its link stops working. */
 export const declineInvitation = async (
   person: SignedInPerson,
   invitationId: string,

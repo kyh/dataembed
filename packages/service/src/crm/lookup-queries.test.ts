@@ -17,21 +17,14 @@ import { createDataSource } from "./data-sources";
 import { getObject } from "./objects";
 import { getRecords, updateRecords } from "./records";
 
-/**
- * How many source transactions a lookup by id costs, counted on a database of its own so no other
- * test lands on its `pg_stat_database` counters: ids that aren't in canonical form, or name no
- * record, are settled by one more query however many there are.
- */
+// Counted on a database of its own, so no other test lands on its `pg_stat_database` counters.
 describe("record lookups by id", { skip: dbSuiteSkip }, () => {
   const database = `crm_it_${randomBytes(4).toString("hex")}`;
   const admin = postgres(customerDatabaseUrl(), { max: 1, onnotice: () => null });
   let owner: TestWorkspace;
   let nameId = "";
 
-  /**
-   * Committed and rolled-back transactions on the database so far. The source's pools are closed
-   * first: a backend reports its counts when it exits, and is gone once they're in.
-   */
+  /** Pools close first: a backend reports its counts when it exits. */
   const transactions = async () => {
     await closeExternalPools();
     let count = 0;
@@ -51,10 +44,7 @@ describe("record lookups by id", { skip: dbSuiteSkip }, () => {
     return count;
   };
 
-  /**
-   * Source transactions `work` runs: the least of a few runs, because an autovacuum worker's visit
-   * lands on the same counters (a new database gets one within seconds) and only ever adds.
-   */
+  /** The least of a few runs: an autovacuum worker's visit lands on the same counters, and only adds. */
   const countTransactions = async (work: () => Promise<void>) => {
     const costs: number[] = [];
     for (let run = 0; run < 3; run += 1) {
