@@ -10,7 +10,7 @@ import { HowItWorks } from "./_components/how-it-works";
 
 export const metadata = pageMetadata({
   description:
-    "An AI-native CRM you can rebuild: records in your own Postgres, objects and fields you shape, AI columns with evidence, the built-in copilot or your own agent over MCP, and features as plugins.",
+    "A CRM that is a view on your Postgres: every table browsable and editable in place, an agent that can do anything you can (or yours over MCP), and views and plugins you change by asking.",
   path: "/",
   title: "The CRM you can rebuild",
 });

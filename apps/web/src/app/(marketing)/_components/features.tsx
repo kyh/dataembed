@@ -1,11 +1,11 @@
 import type { LucideIcon } from "lucide-react";
 import {
-  BotIcon,
-  BracesIcon,
+  ChartColumnIcon,
   DatabaseIcon,
   LayersIcon,
   PlugIcon,
   SparklesIcon,
+  Undo2Icon,
 } from "lucide-react";
 
 import { MarketingSection } from "./marketing-section";
@@ -22,44 +22,44 @@ const FEATURES: Feature[] = [
   {
     bgClass: "bg-accent-horizontal-stripes",
     description:
-      "Connect a database and pick tables: they become objects. Rows stay where they are — read-only by default, never copied, no DDL against your schema. Or start on a Postgres we manage.",
+      "Connect a Postgres over verified TLS and every table opens as an object, read-write by default. Values stay real columns: edit cells inline, follow foreign keys in a side panel, import CSV after a dry run, export CSV or JSON.",
     icon: DatabaseIcon,
-    title: "Bring your own Postgres",
+    title: "Every table, on connect",
   },
   {
     bgClass: "bg-base-horizontal-stripes",
     description:
-      "Create objects and fields or import them from tables. Filter, sort and save views. Built-in field types register through the same registry plugins use.",
-    icon: LayersIcon,
-    title: "Every object, field and view is yours",
+      "A read-only SQL console, typed aggregates (count, sum, group by) and charts built on them. Schema changes are typed operations, like adding a column or creating a table, that show their SQL before they run.",
+    icon: ChartColumnIcon,
+    title: "Query it, chart it, change it",
   },
   {
     bgClass: "bg-meshPurple",
     description:
-      "Write a prompt once and the workspace model fills a value per record, with the sources and quotes it used. Run one cell, a selection or the whole column.",
+      "The side-panel copilot, AI fill over a column, imports found on the web and plugin building all run on one agent on Claude Managed Agents, with web search, web fetch and a sandbox for code.",
     icon: SparklesIcon,
-    title: "AI columns with evidence",
+    title: "One agent for every AI job",
   },
   {
     bgClass: "bg-light-horizontal-stripes",
     description:
-      "The built-in copilot reads and changes records, asking before every write. Or connect Claude, Cursor or your own agent over MCP: sign in from it, or give it a scoped API key.",
-    icon: BotIcon,
-    title: "Your agent or ours",
+      "Record edits and view, layout and plugin changes run at once and show Undo, whoever makes them. When an agent asks for what can't be undone, like a delete or a schema change, it waits for a person's approval.",
+    icon: Undo2Icon,
+    title: "Undo first",
   },
   {
     bgClass: "bg-meshLightBlue",
     description:
-      "Web search, AI attributes and copilot instructions ship as plugins on the API the core uses. Turn them on per workspace and give them their own keys.",
-    icon: PlugIcon,
-    title: "Features are plugins",
+      "Every view and page layout has an Everyone layer and a Just-me layer. Your tweaks save to Just me and Save for everyone promotes them. Ask the agent for a change and it lands in Just me, live.",
+    icon: LayersIcon,
+    title: "Everyone, or just me",
   },
   {
     bgClass: "bg-accent-vertical-stripes",
     description:
-      "The grid, the copilot, MCP and /api/v1 all go through one record service, so scopes, validation and the activity log apply to every caller.",
-    icon: BracesIcon,
-    title: "One API underneath",
+      "The core ships as plugins on the same API. Plugins built inside Dataembed are a UI spec rendered with the app's own components, with a sandboxed frame as the escape hatch, and no server code.",
+    icon: PlugIcon,
+    title: "Plugins all the way down",
   },
 ];
 
@@ -67,11 +67,11 @@ export const Features = () => (
   <MarketingSection id="features" className="pb-8">
     <div className="relative mx-auto max-w-2xl text-center text-balance">
       <Text tag="h2" variant="displayMD" className="font-display text-white">
-        Customizable all the way down
+        A database client, an agent and a view layer
       </Text>
       <Text tag="p" variant="textBase" className="text-base-500 mt-4">
-        Most CRMs let you rename a field. Dataembed lets you choose the database, the schema, the
-        agent and the features — and keeps them on one API.
+        Three layers on one API. Whatever a person can do in Dataembed, an agent can do too, and
+        both land in the same activity log.
       </Text>
     </div>
     <ul className="relative mt-12 grid grid-cols-1 gap-px md:grid-cols-2 lg:grid-cols-3">

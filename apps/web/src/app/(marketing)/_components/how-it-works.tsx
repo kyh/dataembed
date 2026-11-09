@@ -1,23 +1,29 @@
 import { ArrowDownIcon, ArrowRightIcon } from "lucide-react";
+import { sampleAvailable } from "@repo/service/sample/sample-database";
 
 import { MarketingSection } from "./marketing-section";
 import { Text } from "./text";
 
+const OFFERS_SAMPLE = sampleAvailable();
+
 const STEPS = [
   {
-    detail: "Your Postgres over verified TLS, or the sample database to start.",
+    detail: OFFERS_SAMPLE
+      ? "Your Postgres over verified TLS, or the sample database to start."
+      : "Your Postgres over verified TLS, every table at once.",
     title: "Connect",
   },
   {
-    detail: "Objects, fields and saved views on top of your tables.",
+    detail: "Views, layouts and plugins, for you or for everyone. Ask the agent to change them.",
     title: "Shape",
   },
   {
-    detail: "AI columns and web search fill the gaps, citing what they read.",
+    detail: "AI fill and imports from the web run as jobs you can watch and cancel.",
     title: "Enrich",
   },
   {
-    detail: "Work in the grid, ask the copilot, or point your own agent at /api/mcp.",
+    detail:
+      "Work in the grid or the SQL console, ask the copilot, or point your agent at /api/mcp.",
     title: "Operate",
   },
 ];
@@ -39,9 +45,9 @@ export const HowItWorks = () => (
         How it works
       </Text>
       <Text tag="p" variant="textBase" className="text-base-500 mt-4">
-        Connect your Postgres and every table is browsable at once, or try it on a sample sales
-        database. Dataembed keeps your views, layouts and an activity log, never a copy of your
-        rows.
+        Connect your Postgres and every table is browsable at once
+        {OFFERS_SAMPLE ? ", or try it on a sample sales database" : ""}. Dataembed keeps your views,
+        layouts, plugins and an activity log, never a copy of your rows.
       </Text>
     </div>
     <ol className="mt-12 grid grid-cols-1 gap-px sm:grid-cols-2 lg:grid-cols-4">
