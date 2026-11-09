@@ -100,6 +100,8 @@ jobs:
       POSTGRES_URL: *postgres-url
       DATA_SOURCE_ALLOW_PRIVATE_HOSTS: "true"
       SAMPLE_DATABASE_URL: *sample-url
+      # Only `next dev` runs on the in-memory agent: the AI check expects AI off here regardless.
+      AGENT_PLATFORM_FAKE: "true"
       # Not the default, which would still answer if it never reached the build.
       PORT: 3100
       RUNTIME_ORIGIN: http://localhost:3100
@@ -150,7 +152,8 @@ jobs:
 
   # What only `next dev` reaches: production refuses data-source TLS Off and this Postgres has no
   # TLS, so connecting a database runs here, and so does every agent tool. No key: no tool here
-  # runs a model.
+  # runs a model. Then, restarted, the copilot and a job on the in-memory agent, and the waitlist
+  # (invite-only sign-up would refuse the e2e's people).
   runtime-dev:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -197,8 +200,22 @@ jobs:
       - name: Every agent tool (MCP e2e)
         run: pnpm -F @repo/web mcp:e2e
 
-      - name: Data sources (connect, edit, sync)
-        run: pnpm -F @repo/web runtime:checks --only=12
+      # A server reads these as it starts, and the e2e above expects neither: AI off, sign-up open.
+      - name: Restart the dev server invite-only, AI on the in-memory agent
+        env: &dev-agent-invite-only
+          AGENT_PLATFORM_FAKE: "true"
+          OPERATOR_EMAILS: runtime-operator@dataembed.local
+        run: |
+          pkill -f "next dev" || true
+          while curl --silent --output /dev/null --max-time 2 "$RUNTIME_ORIGIN"; do sleep 1; done
+          pnpm -F @repo/web dev > "$RUNTIME_ARTIFACTS/dev-invite-only.log" 2>&1 &
+          curl --fail --silent --show-error --output /dev/null \
+            --retry 60 --retry-delay 1 --retry-all-errors --max-time 5 \
+            "$RUNTIME_ORIGIN/auth/login"
+
+      - name: Data sources (connect, edit, sync), AI and the waitlist
+        env: *dev-agent-invite-only
+        run: pnpm -F @repo/web runtime:checks --only=12,11,31
 
       - name: Upload what failed
         if: failure()
