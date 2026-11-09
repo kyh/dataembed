@@ -28,6 +28,7 @@ export const ACTIVITY_KINDS = [
   "view_deleted",
   "schema_changed",
   "records_imported",
+  "plugin_deleted",
 ] as const;
 export const activityKindSchema = z.enum(ACTIVITY_KINDS);
 export type ActivityKind = z.infer<typeof activityKindSchema>;
@@ -99,7 +100,7 @@ export type ViewFields = z.infer<typeof viewFieldsSchema>;
  * (`manifestSummaryOf`); a Just-me one (`audience: "me"`) is shown only to its owner. A
  * view delete keeps the view and its layers, so its undo brings both back. A schema change keeps
  * the statements it ran. An import batch keeps what it did, one entry for the batch: no values,
- * so it is never undone.
+ * so it is never undone. A workspace plugin's delete keeps its name, and is final.
  */
 export const activityBodySchema = z.discriminatedUnion("kind", [
   ...recordActivityBodySchema.options,
@@ -140,6 +141,7 @@ export const activityBodySchema = z.discriminatedUnion("kind", [
     skipped: z.number().int(),
     updated: z.number().int(),
   }),
+  z.object({ kind: z.literal("plugin_deleted"), name: z.string(), pluginId: z.string() }),
 ]);
 export type ActivityBody = z.infer<typeof activityBodySchema>;
 
@@ -156,6 +158,9 @@ export type ConfigActivityBody = Extract<
   ActivityBody,
   { kind: "layer_updated" | "view_created" | "view_deleted" | "view_updated" }
 >;
+
+/** A workspace plugin's delete: logged with it, in our own database. */
+export type PluginDeletedBody = Extract<ActivityBody, { kind: "plugin_deleted" }>;
 
 /** Whether the person reading an entry may undo it now, and when not, why. */
 export const undoStateSchema = z.discriminatedUnion("undoable", [

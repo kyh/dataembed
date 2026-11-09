@@ -6,6 +6,7 @@ import { jsonValueSchema } from "../crm/value-schema";
 import { accessAt } from "../index";
 import { UI_SPEC_FIXTURE } from "./ui-spec.fixture";
 import {
+  changedPluginName,
   isWorkspacePluginId,
   manifestSummaryOf,
   MAX_WORKSPACE_PLUGIN_PANELS,
@@ -13,6 +14,9 @@ import {
   workspacePluginDiagnostics,
   workspacePluginManifestSchema,
 } from "./workspace-plugin-schema";
+
+/** A layer path's entry holding a manifest named `name`. */
+const named = (name: string) => ({ value: { name, panels: [] } });
 
 const SPEC_PANEL = {
   body: { kind: "spec", spec: UI_SPEC_FIXTURE },
@@ -118,6 +122,15 @@ describe("a workspace plugin's manifest", () => {
       ],
     });
     assert.equal(manifestSummaryOf({ name: "Pipeline" }), null);
+  });
+
+  test("a change to it goes by its name after the change, else before it", () => {
+    assert.equal(
+      changedPluginName({ after: { manifest: named("New") }, before: { manifest: named("Old") } }),
+      "New",
+    );
+    assert.equal(changedPluginName({ after: {}, before: { manifest: named("Old") } }), "Old");
+    assert.equal(changedPluginName({ after: {}, before: {} }), null, "once cleared");
   });
 
   test("tells a workspace plugin's id from a bundled one's", () => {

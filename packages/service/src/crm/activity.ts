@@ -7,7 +7,8 @@
  * values before back, guarded by the values it wrote (`revertRecordUpdates`); a layer change puts
  * back each path not changed since (`undoLayerChange`), a workspace plugin's only while the plugin
  * wasn't deleted since (`pluginDeletedSince`); a view's rename, move or delete is reverted
- * (`undoViewChange`). Creates, deletes of records, notes and schema changes aren't undone. Each
+ * (`undoViewChange`). Creates, deletes of records and plugins, notes and schema changes aren't
+ * undone. Each
  * entry is undone at most once (its undo names it, under a unique index), and undoing an undo
  * redoes the change, but for a view brought back: its undo logs `view_created`, deleted again by
  * deleting the view. People undo their own entries; owners and admins anyone's but what someone
@@ -30,7 +31,10 @@ import {
 } from "@repo/contract/activity/activity-schema";
 import type { LayerFields } from "@repo/contract/layer/layer-schema";
 import { canonicalJson } from "@repo/contract/layer/layers";
-import { manifestSummaryOf } from "@repo/contract/plugin/workspace-plugin-schema";
+import {
+  manifestSummaryOf,
+  WORKSPACE_PLUGIN_LAYER_PATH,
+} from "@repo/contract/plugin/workspace-plugin-schema";
 import { and, desc, eq, inArray, lt, lte, not, notExists, or, sql } from "@repo/db";
 import type { SQL } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -95,10 +99,66 @@ const visibleTo = (workspace: Pick<WorkspaceContext, "userId">): SQL => {
     : (or(hidden, eq(activity.userId, workspace.userId)) ?? hidden);
 };
 
-/** Entries as listed (`ListedRow`), each with its object's label. */
-const selectListed = () =>
+/** Where a workspace plugin change's entry keeps manifests: each side's value and its base. */
+const MANIFEST_PATHS = ["after", "before"].flatMap((side) =>
+  ["value", "base"].map((version) => `'{${side},${WORKSPACE_PLUGIN_LAYER_PATH},${version}}'`),
+);
+
+/**
+ * The manifest at `path` of an entry's payload with each panel's body cut to its kind, all that
+ * `manifestSummaryOf` reads of it; null where there is none.
+ */
+const bodilessManifest = (path: string) => {
+  const manifest = sql`(${activity.payload} #> ${sql.raw(path)})`;
+  return sql`(select ${manifest} || jsonb_build_object('panels', coalesce(jsonb_agg(panel || jsonb_build_object('body', jsonb_build_object('kind', panel->'body'->'kind'))), '[]'::jsonb))
+    from jsonb_array_elements(case when jsonb_typeof(${manifest}->'panels') = 'array' then ${manifest}->'panels' else '[]'::jsonb end) as panel)`;
+};
+
+/** An entry's payload with each manifest in it bodiless (`bodilessManifest`). */
+const bodilessManifests = () => {
+  let payload = sql`${activity.payload}`;
+  for (const path of MANIFEST_PATHS) {
+    payload = sql`jsonb_set(${payload}, ${sql.raw(path)}, coalesce(${bodilessManifest(path)}, 'null'::jsonb), false)`;
+  }
+  return payload;
+};
+
+/**
+ * An entry's payload as a list reads it: a workspace plugin change's manifests without their
+ * panels' bodies, whose frames' HTML can run to hundreds of KB, cut in the database rather than
+ * read whole for each entry. Undo reads the payload whole.
+ */
+const listedPayload = sql<ActivityRow["payload"]>`case
+  when ${activity.kind} = 'layer_updated' and ${activity.payload}->'target'->>'kind' = 'plugin'
+  then ${bodilessManifests()}
+  else ${activity.payload}
+end`;
+
+/** An entry's columns, its payload as `payload` reads it. */
+const activityColumns = (payload: SQL<ActivityRow["payload"]> | typeof activity.payload) => ({
+  actor: activity.actor,
+  agentSessionId: activity.agentSessionId,
+  createdAt: activity.createdAt,
+  id: activity.id,
+  kind: activity.kind,
+  objectId: activity.objectId,
+  organizationId: activity.organizationId,
+  payload,
+  recordId: activity.recordId,
+  revertsId: activity.revertsId,
+  userId: activity.userId,
+});
+
+/**
+ * Entries (`ListedRow`), each with its object's label: as a list reads them (`listedPayload`), or
+ * whole for an undo.
+ */
+const selectListed = (read: "list" | "whole") =>
   db
-    .select({ objectLabel: crmObject.labelSingular, row: activity })
+    .select({
+      objectLabel: crmObject.labelSingular,
+      row: activityColumns(read === "list" ? listedPayload : activity.payload),
+    })
     .from(activity)
     .leftJoin(
       crmObject,
@@ -182,8 +242,8 @@ const changesPlugin = (body: ActivityBody) =>
 
 /**
  * Which of `ids` change a workspace plugin deleted since: the layer each changed is gone, or was
- * made after it (by a plugin made again with its id). A delete logs nothing: this is what keeps it
- * final.
+ * made after it (by a plugin made again with its id). Read from the layers, not the delete's entry,
+ * so a delete stays final whatever the log holds.
  */
 const pluginDeletedSince = async (
   executor: DbExecutor,
@@ -292,6 +352,9 @@ const kindRefusal = (body: ActivityBody): Refusal | null => {
       return refused(
         "An import isn't undone as a whole: undo the edits it returned, delete the records it added.",
       );
+    }
+    case "plugin_deleted": {
+      return refused("A deleted plugin can't be brought back.");
     }
     default: {
       throw body satisfies never;
@@ -465,7 +528,7 @@ export const listActivity = async (
       );
     conditions.push(sql`(${activity.createdAt}, ${activity.id}) < (${at})`);
   }
-  const rows = await selectListed()
+  const rows = await selectListed("list")
     .where(and(...conditions))
     .orderBy(desc(activity.createdAt), desc(activity.id))
     .limit(input.limit + 1);
@@ -526,6 +589,7 @@ const planOf = (entries: readonly ParsedRow[]): UndoPlan => {
         break;
       }
       case "comment":
+      case "plugin_deleted":
       case "record_created":
       case "record_deleted":
       case "records_imported":
@@ -641,7 +705,7 @@ export const undoActivity = async (
 ) => {
   const ids = [...new Set(input.activityIds)];
   const rows = parsedRows(
-    await selectListed().where(
+    await selectListed("whole").where(
       and(
         eq(activity.organizationId, workspace.organizationId),
         inArray(activity.id, ids),

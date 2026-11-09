@@ -7,16 +7,19 @@ import { Icon } from "@repo/ui/components/icon";
 
 import type { ActivityEntry } from "@repo/contract/activity/activity-schema";
 import { HOME_FEED_SIZE } from "@repo/contract/activity/activity-schema";
-import type { LayerTarget } from "@repo/contract/layer/layer-schema";
+import { changedPluginName } from "@repo/contract/plugin/workspace-plugin-schema";
 import { formatCount, pluralNoun } from "@repo/contract/text";
 import { RecordLink, TimeAgo, useHost } from "@repo/plugin-sdk/app";
+
+type LayerEntry = Extract<ActivityEntry, { kind: "layer_updated" }>;
 
 /** The view an entry is about, by its name now; once it is gone, just "a view". */
 const viewOf = (entry: ActivityEntry) =>
   entry.viewName === null ? "a view" : `the ${entry.viewName} view`;
 
 /** What a layer change was to, as the feed names it. */
-const targetName = (target: LayerTarget, entry: ActivityEntry) => {
+const targetName = (entry: LayerEntry) => {
+  const { target } = entry;
   switch (target.kind) {
     case "view": {
       return viewOf(entry);
@@ -31,7 +34,8 @@ const targetName = (target: LayerTarget, entry: ActivityEntry) => {
       return `the ${entry.objectLabel?.toLowerCase() ?? "record"} page`;
     }
     case "plugin": {
-      return "a plugin";
+      const name = changedPluginName(entry);
+      return name === null ? "a plugin" : `the ${name} plugin`;
     }
     default: {
       return target satisfies never;
@@ -62,7 +66,7 @@ const describe = (entry: ActivityEntry): EntryPhrase => {
     }
     case "layer_updated": {
       return {
-        subject: targetName(entry.target, entry),
+        subject: targetName(entry),
         verb: entry.audience === "me" ? "changed, for themselves," : "changed, for everyone,",
       };
     }
@@ -77,6 +81,9 @@ const describe = (entry: ActivityEntry): EntryPhrase => {
     }
     case "schema_changed": {
       return { subject: entry.summary, verb: "changed the schema:" };
+    }
+    case "plugin_deleted": {
+      return { subject: `the ${entry.name} plugin`, verb: "deleted" };
     }
     case "records_imported": {
       const count = entry.inserted + entry.updated;

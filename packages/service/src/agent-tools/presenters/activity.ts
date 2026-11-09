@@ -126,6 +126,9 @@ const presentBody = (slugs: ReadonlyMap<string, string>, entry: ActivityEntry): 
     case "records_imported": {
       return { inserted: entry.inserted, skipped: entry.skipped, updated: entry.updated };
     }
+    case "plugin_deleted": {
+      return { name: entry.name, pluginId: entry.pluginId };
+    }
     default: {
       const unknownKind: never = entry;
       return unknownKind;

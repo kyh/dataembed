@@ -239,6 +239,21 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
       manifest: manifestOf("Mia's", "ws-two"),
     });
     await owner().plugins.delete({ ...ws(), pluginId: "ws-two" });
+    const deletes = await member().activity.list({ ...ws(), kinds: ["plugin_deleted"] });
+    const [logged] = deletes.entries;
+    assert.ok(logged?.kind === "plugin_deleted", "the delete is logged, for everyone to see");
+    assert.deepEqual(
+      [logged.name, logged.pluginId, logged.undo],
+      [
+        "Pipeline",
+        "ws-two",
+        { reason: "A deleted plugin can't be brought back.", undoable: false },
+      ],
+    );
+    await assert.rejects(
+      owner().activity.undo({ ...ws(), activityIds: [logged.id] }),
+      hasCode("BAD_REQUEST", /can't be brought back/u),
+    );
 
     const deleted = /Its plugin was deleted since/u;
     await assert.rejects(

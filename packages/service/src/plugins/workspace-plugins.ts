@@ -23,6 +23,7 @@ import type {
 import {
   parseWorkspacePluginManifest,
   storedPanelSchema,
+  WORKSPACE_PLUGIN_LAYER_PATH,
   workspacePluginDiagnostics,
   workspacePluginManifestSchema,
 } from "@repo/contract/plugin/workspace-plugin-schema";
@@ -30,14 +31,12 @@ import { db } from "@repo/db/drizzle-client";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 
+import { insertActivity } from "../crm/activity-log";
 import { badRequest, conflict, notFound } from "../crm/errors";
 import type { DbExecutor } from "../crm/db-executor";
 import type { LayerChangeEntry, PluginLayers } from "../crm/layers";
 import { deletePluginLayers, readPluginLayers, undoLayerChange, writeLayers } from "../crm/layers";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-
-/** The one path of a plugin's layer. */
-const MANIFEST = "manifest";
 
 const targetOf = (pluginId: string): LayerTarget => ({ kind: "plugin", pluginId });
 
@@ -103,18 +102,19 @@ const resolvedOf = (
   { createdAt, layers, updatedAt }: PluginLayers,
 ): ResolvedWorkspacePlugin | null => {
   const { fields, mine } = resolveFields(layers);
-  const value = fields[MANIFEST];
+  const value = fields[WORKSPACE_PLUGIN_LAYER_PATH];
   const manifest = value === undefined ? null : storedManifestOf(id, value);
   if (manifest === null) {
     return null;
   }
-  const audience: Audience = mine.includes(MANIFEST) ? "me" : "everyone";
+  const audience: Audience = mine.includes(WORKSPACE_PLUGIN_LAYER_PATH) ? "me" : "everyone";
   return {
     audience,
     createdAt,
     id,
     manifest,
-    overridesEveryone: audience === "me" && Object.hasOwn(layers.everyone, MANIFEST),
+    overridesEveryone:
+      audience === "me" && Object.hasOwn(layers.everyone, WORKSPACE_PLUGIN_LAYER_PATH),
     updatedAt: updatedAt[audience] ?? createdAt,
   };
 };
@@ -225,7 +225,7 @@ const assertStillWorkable = (pluginId: string, value: JsonValue) => {
   }
 };
 
-const shown = (layers: Layers) => resolveFields(layers).fields[MANIFEST];
+const shown = (layers: Layers) => resolveFields(layers).fields[WORKSPACE_PLUGIN_LAYER_PATH];
 
 /** The plugin as the caller sees it after a write; NOT_FOUND once a delete took it meanwhile. */
 const writtenInfo = async (workspace: WorkspaceContext, pluginId: string) => {
@@ -262,7 +262,7 @@ export const createWorkspacePlugin = async (
     if (shown(layers) !== undefined) {
       throw conflict(`There is a plugin ${id} already: plugins_update changes it.`);
     }
-    return { ...layers, me: withMine(layers, { set: { [MANIFEST]: value } }) };
+    return { ...layers, me: withMine(layers, { set: { [WORKSPACE_PLUGIN_LAYER_PATH]: value } }) };
   });
   return { activityIds, plugin: await writtenInfo(workspace, id) };
 };
@@ -281,7 +281,7 @@ export const updateWorkspacePlugin = async (
     if (shown(layers) === undefined) {
       throw missing(id);
     }
-    return { ...layers, me: withMine(layers, { set: { [MANIFEST]: value } }) };
+    return { ...layers, me: withMine(layers, { set: { [WORKSPACE_PLUGIN_LAYER_PATH]: value } }) };
   });
   return { activityIds, plugin: await writtenInfo(workspace, id) };
 };
@@ -304,14 +304,14 @@ export const saveWorkspacePluginForEveryone = async (
     targetOf(pluginId),
     ["everyone", "me"],
     (layers) => {
-      const mine = liveMine(layers)[MANIFEST];
+      const mine = liveMine(layers)[WORKSPACE_PLUGIN_LAYER_PATH];
       if (mine === undefined) {
         throw shown(layers) === undefined
           ? missing(pluginId)
           : badRequest(`You have no version of your own of ${pluginId} to save for everyone.`);
       }
       assertStillWorkable(pluginId, mine.value);
-      return promote(layers, [MANIFEST]);
+      return promote(layers, [WORKSPACE_PLUGIN_LAYER_PATH]);
     },
   );
   return { activityIds, plugin: await writtenInfo(workspace, pluginId) };
@@ -329,7 +329,7 @@ export const resetWorkspacePlugin = async (
     if (shown(layers) === undefined) {
       throw missing(pluginId);
     }
-    return { ...layers, me: withMine(layers, { reset: [MANIFEST] }) };
+    return { ...layers, me: withMine(layers, { reset: [WORKSPACE_PLUGIN_LAYER_PATH] }) };
   });
   const resolved = await resolveOne(workspace, pluginId);
   return { activityIds, plugin: resolved === null ? null : infoOf(resolved) };
@@ -338,7 +338,7 @@ export const resetWorkspacePlugin = async (
 /**
  * Undoes a change to a workspace plugin inside `tx` (`undoLayerChange`), checking a manifest it
  * brings back as `saveWorkspacePluginForEveryone` does. Whether the plugin is still there is the
- * activity log's to check (a delete logs nothing).
+ * activity log's to check (`../crm/activity`).
  */
 export const undoWorkspacePluginChange = async (
   tx: DbExecutor,
@@ -346,7 +346,7 @@ export const undoWorkspacePluginChange = async (
   { change, entryId, pluginId }: { change: LayerChangeEntry; entryId: string; pluginId: string },
 ) => {
   const written = await undoLayerChange(tx, workspace, entryId, change);
-  const restored = written.deltas[change.audience]?.after[MANIFEST];
+  const restored = written.deltas[change.audience]?.after[WORKSPACE_PLUGIN_LAYER_PATH];
   if (restored !== undefined) {
     assertStillWorkable(pluginId, restored.value);
   }
@@ -354,15 +354,30 @@ export const undoWorkspacePluginChange = async (
 };
 
 /**
- * Deletes a plugin the caller sees for everyone, every member's own version included. Not logged,
- * and final: undo refuses every change made to it before (`../crm/activity`).
+ * Deletes a plugin the caller sees for everyone, every member's own version included, and logs it
+ * by the name the caller saw (`plugin_deleted`). Final: undo refuses the entry and every change
+ * made to the plugin before (`../crm/activity`).
  */
 export const deleteWorkspacePlugin = async (
   workspace: WorkspaceContext,
   { pluginId }: { pluginId: string },
 ): Promise<{ deleted: boolean }> => {
-  if ((await resolveOne(workspace, pluginId)) === null) {
+  const resolved = await resolveOne(workspace, pluginId);
+  if (resolved === null) {
     throw missing(pluginId);
   }
-  return { deleted: await deletePluginLayers(workspace.organizationId, pluginId) };
+  const deleted = await db.transaction(async (tx) => {
+    const gone = await deletePluginLayers(tx, workspace.organizationId, pluginId);
+    if (gone) {
+      await insertActivity(tx, workspace, [
+        {
+          body: { kind: "plugin_deleted", name: resolved.manifest.name, pluginId },
+          objectId: null,
+          recordId: null,
+        },
+      ]);
+    }
+    return gone;
+  });
+  return { deleted };
 };

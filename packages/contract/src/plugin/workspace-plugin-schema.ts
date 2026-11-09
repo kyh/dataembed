@@ -11,6 +11,7 @@ import type { ProcedurePath } from "../agent-catalog";
 import type { JsonValue } from "../crm/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "../crm/value-schema";
 import { iconNameSchema } from "../icon";
+import type { LayerFields } from "../layer/layer-schema";
 import { audienceSchema } from "../layer/layer-schema";
 import type { FrameCallAccess } from "./frame-bridge";
 import { frameBodySchema, frameCallProblem } from "./frame-bridge";
@@ -141,6 +142,25 @@ const manifestSummarySchema = z.object({
  */
 export const manifestSummaryOf = (manifest: JsonValue): JsonValue =>
   manifestSummarySchema.safeParse(manifest).data ?? null;
+
+/** The one path of a workspace plugin's layer: its manifest. */
+export const WORKSPACE_PLUGIN_LAYER_PATH = "manifest";
+
+const namedSchema = z.object({ name: z.string() });
+
+/**
+ * The name a change to a workspace plugin's layer goes by: its manifest's after the change, else
+ * before it (a reset that dropped it); null once the log cleared them.
+ */
+export const changedPluginName = (change: { after: LayerFields; before: LayerFields }) => {
+  const names = [change.after, change.before].flatMap((fields) => {
+    const entry = fields[WORKSPACE_PLUGIN_LAYER_PATH];
+    return [entry?.value, entry?.base].flatMap(
+      (manifest) => namedSchema.safeParse(manifest).data?.name ?? [],
+    );
+  });
+  return names[0] ?? null;
+};
 
 const diagnosticSchema = z.object({
   message: z.string(),

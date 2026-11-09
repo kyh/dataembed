@@ -170,8 +170,12 @@ export const readPluginLayers = async (
 };
 
 /** Deletes every layer of a workspace plugin, everyone's and each member's; whether there were any. */
-export const deletePluginLayers = async (organizationId: string, pluginId: string) => {
-  const deleted = await db
+export const deletePluginLayers = async (
+  executor: DbExecutor,
+  organizationId: string,
+  pluginId: string,
+) => {
+  const deleted = await executor
     .delete(layer)
     .where(
       and(
