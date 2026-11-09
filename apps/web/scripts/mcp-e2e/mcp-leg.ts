@@ -679,27 +679,62 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
   return [alpha.id, beta.id];
 };
 
-/** A workspace plugin with one home section, a heading titled `title`. */
-const workspacePlugin = (title: string): JsonObject => ({
+/** A workspace plugin with one home section titled `title`, showing `body`. */
+const workspacePluginShowing = (title: string, body: JsonObject): JsonObject => ({
   description: "Projects at a glance.",
   icon: "chart-line",
   id: "ws-e2e",
   name: "E2E board",
   panels: [
-    {
-      body: { kind: "spec", spec: { root: { text: title, type: "heading" } } },
-      default: { order: 50 },
-      icon: "chart-line",
-      id: "board",
-      slot: "home.main",
-      title,
-    },
+    { body, default: { order: 50 }, icon: "chart-line", id: "board", slot: "home.main", title },
   ],
 });
+
+/** A workspace plugin with one home section, a heading titled `title`. */
+const workspacePlugin = (title: string) =>
+  workspacePluginShowing(title, { kind: "spec", spec: { root: { text: title, type: "heading" } } });
+
+const manifestSchemaOf = z.object({
+  schema: z.object({ properties: z.object({ panels: z.object({}).loose() }).loose() }).loose(),
+});
+
+/**
+ * 2.5: manifests that can't work are refused with each problem where it is: a frame declaring a
+ * call no panel may make, a spec binding a write that nothing shows.
+ */
+const refuseUnworkablePlugins = async (owner: Agent) => {
+  manifestSchemaOf.parse(await callOk(owner, "plugins_manifest_schema"));
+  const framed = workspacePluginShowing("Framed", {
+    calls: ["records.list", "workspace.delete"],
+    html: "<p>Projects</p>",
+    kind: "frame",
+  });
+  await callFails(
+    owner,
+    "plugins_create",
+    { manifest: framed },
+    /panels\[0\]\.body\.calls\[1\]: workspace\.delete can't be undone/u,
+  );
+  const writesBound = workspacePluginShowing("Bound", {
+    kind: "spec",
+    spec: {
+      data: { made: { input: { object: "companies" }, procedure: "records.create" } },
+      root: { text: "Made", type: "heading" },
+    },
+  });
+  const refusal = await callFails(
+    owner,
+    "plugins_create",
+    { manifest: writesBound },
+    /panels\[0\]\.body\.spec\.data\.made\.procedure: records\.create writes/u,
+  );
+  assert.match(refusal, /data\.made: No node shows made/u, "every problem, not the first");
+};
 
 /** 2.5: a workspace plugin made Just me, saved for everyone, changed, reset and deleted. */
 const runWorkspacePlugins = async (owner: Agent, approver: Approver) => {
   const pluginId = "ws-e2e";
+  await refuseUnworkablePlugins(owner);
   const made = workspacePluginOf.parse(
     await callOk(owner, "plugins_create", { manifest: workspacePlugin("Projects") }),
   );

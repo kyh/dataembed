@@ -3,9 +3,9 @@
  * the owner's browser to authorize, the owner picks the workspace on `/oauth/workspace` (which
  * starts the authorization again naming it) and a scope on `/oauth/consent` (write to start, admin
  * opt-in), and the client exchanges the code (PKCE) for a token that lists only what was allowed:
- * a Bearer token, used as a 2025-era client. A second sign-in, as a 2026-07-28 client holding a
- * DPoP key (RFC 9449), picks admin and gets a token bound to that key, taken only with a fresh
- * proof of it; the grant then mints a key. A member can't grant admin, the provider's own consent
+ * a Bearer token, used as a 2025-era client. A second sign-in, as a 2026-07-28 client, picks read:
+ * its writes are refused. A third, holding a DPoP key (RFC 9449), picks admin and gets a token
+ * bound to that key, taken only with a fresh proof of it; the grant then mints a key. A member can't grant admin, the provider's own consent
  * endpoints are gone, and revoking the grant from Settings' tools (a key's
  * `connected_apps_revoke`) ends both the token and the key it minted.
  */
@@ -27,7 +27,7 @@ import type { Browser } from "playwright";
 import { z } from "zod";
 
 import type { Agent, Era } from "./agents";
-import { callOk, connectAgent, mcpStatus } from "./agents";
+import { callFails, callOk, connectAgent, mcpStatus } from "./agents";
 import { callApproved } from "./approvals";
 import { browserFor } from "./browser";
 import { e2eFetch } from "./client-address";
@@ -288,7 +288,20 @@ export const runOAuthLeg = async ({
   await callOk(app, "records_list", { limit: 5, object: "companies" });
   await app.close();
 
-  console.log("  sign in again as a 2026-07-28 client holding a DPoP key, allowing admin");
+  console.log("  sign in again as a 2026-07-28 client, allowing read: a write is refused");
+  client.forgetTokens();
+  app = await signIn(origin, client, sign("read"), "modern");
+  assert.deepEqual(await app.toolNames(), toolSet("read"), "the read tools");
+  await callOk(app, "records_list", { limit: 1, object: "companies" });
+  await callFails(
+    app,
+    "records_create",
+    { object: "companies", records: [{ values: { name: "Nope" } }] },
+    /\(write\)/u,
+  );
+  await app.close();
+
+  console.log("  sign in again holding a DPoP key, allowing admin");
   client.forgetTokens();
   await client.holdDpopKey();
   app = await signIn(origin, client, sign("admin"), "modern");

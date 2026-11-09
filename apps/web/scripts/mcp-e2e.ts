@@ -3,7 +3,7 @@
  * agents reach it, by keys with each scope (the owner's and an admin's with admin, one with the
  * default, write, and one with read) and an app connected over OAuth. The agents speak both protocol
  * eras: the default key and the app's first sign-in run the 2025 `initialize` handshake, the rest
- * negotiate the 2026-07-28 revision, and the app's second sign-in holds a DPoP key.
+ * negotiate the 2026-07-28 revision, and the app's last sign-in holds a DPoP key.
  *
  * Start the dev server, then run this (`pnpm -F web dev` rather than `pnpm dev:web`: turbo passes
  * a task only the environment it declares):
