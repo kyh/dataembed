@@ -5,11 +5,12 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import type { workspacePluginManifestSchema } from "@repo/contract/plugin/workspace-plugin-schema";
-import { and, eq, isNull } from "@repo/db";
+import { and, eq, inArray, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { layer } from "@repo/db/drizzle-schema";
-import type { z } from "zod";
+import { activity, layer } from "@repo/db/drizzle-schema";
+import { z } from "zod";
 
+import { listedPayload } from "../crm/activity";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
@@ -190,6 +191,50 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
     assert.equal(await titleFor(owner()), "Board");
   });
 
+  test("a list cuts a frame's HTML from the logged manifest in the database; undo reads it whole", async () => {
+    const html = `<p>${"x".repeat(200_000)}</p>`;
+    const { activityIds } = await owner().plugins.create({
+      ...ws(),
+      manifest: {
+        ...manifestOf("Framed", "ws-framed"),
+        panels: [
+          {
+            body: { calls: [], html, kind: "frame" },
+            default: { order: 50 },
+            icon: "chart-line",
+            id: "board",
+            slot: "home.main",
+            title: "Framed",
+          },
+        ],
+      },
+    });
+    const loggedBodies = z
+      .object({
+        after: z.object({
+          manifest: z.object({
+            value: z.object({
+              panels: z.array(z.object({ body: z.record(z.string(), z.unknown()) })),
+            }),
+          }),
+        }),
+      })
+      .transform((payload) => payload.after.manifest.value.panels.map((panel) => panel.body));
+    const rows = await db
+      .select({ listed: listedPayload, whole: activity.payload })
+      .from(activity)
+      .where(inArray(activity.id, activityIds));
+    assert.deepEqual(
+      rows.map((row) => loggedBodies.parse(row.listed)),
+      [[{ kind: "frame" }]],
+    );
+    assert.deepEqual(
+      rows.map((row) => loggedBodies.parse(row.whole)),
+      [[{ calls: [], html, kind: "frame" }]],
+    );
+    await owner().plugins.delete({ ...ws(), pluginId: "ws-framed" });
+  });
+
   test("undo brings back no manifest that can't work now", async () => {
     await owner().plugins.create({ ...ws(), manifest: manifestOf("Stale", "ws-stale") });
     const stale = {
@@ -294,6 +339,35 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
       );
     assert.deepEqual(everyones, [], "a refused undo leaves no layer behind");
     await owner().plugins.delete({ ...ws(), pluginId: "ws-two" });
+  });
+
+  test("a delete is logged by everyone's name; one only its deleter had, for them alone", async () => {
+    await owner().plugins.create({
+      ...ws(),
+      manifest: { ...manifestOf("Plan", "ws-secret"), name: "Secret reorg plan" },
+    });
+    await owner().plugins.delete({ ...ws(), pluginId: "ws-secret" });
+    await owner().plugins.create({ ...ws(), manifest: manifestOf("Shared", "ws-shared") });
+    await owner().plugins.saveForEveryone({ ...ws(), pluginId: "ws-shared" });
+    await owner().plugins.update({
+      ...ws(),
+      manifest: { ...manifestOf("Mine", "ws-shared"), name: "Owner's draft" },
+    });
+    await owner().plugins.delete({ ...ws(), pluginId: "ws-shared" });
+
+    const deletesFor = async (client: ReturnType<typeof clientOf>) => {
+      const { entries } = await client.activity.list({ ...ws(), kinds: ["plugin_deleted"] });
+      return entries.flatMap((entry) =>
+        entry.kind === "plugin_deleted" && ["ws-secret", "ws-shared"].includes(entry.pluginId)
+          ? [`${entry.pluginId}: ${entry.name} (${entry.audience})`]
+          : [],
+      );
+    };
+    assert.deepEqual(await deletesFor(owner()), [
+      "ws-shared: Pipeline (everyone)",
+      "ws-secret: Secret reorg plan (me)",
+    ]);
+    assert.deepEqual(await deletesFor(member()), ["ws-shared: Pipeline (everyone)"]);
   });
 
   test("a delete takes every member's version with it", async () => {

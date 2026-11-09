@@ -136,8 +136,11 @@ export const resolveWorkspacePlugins = async (
     );
 };
 
-const resolveOne = async (workspace: WorkspaceContext, pluginId: string) => {
-  const read = await readPluginLayers(db, workspace, pluginId);
+const resolveOne = async (
+  reader: Pick<WorkspaceContext, "organizationId" | "userId">,
+  pluginId: string,
+) => {
+  const read = await readPluginLayers(db, reader, pluginId);
   const stored = read.get(pluginId);
   return stored === undefined ? null : resolvedOf(pluginId, stored);
 };
@@ -355,8 +358,9 @@ export const undoWorkspacePluginChange = async (
 
 /**
  * Deletes a plugin the caller sees for everyone, every member's own version included, and logs it
- * by the name the caller saw (`plugin_deleted`). Final: undo refuses the entry and every change
- * made to the plugin before (`../crm/activity`).
+ * (`plugin_deleted`) by everyone's name for it, or, when only the caller had it, by theirs and for
+ * them alone. Final: undo refuses the entry and every change made to the plugin before
+ * (`../crm/activity`).
  */
 export const deleteWorkspacePlugin = async (
   workspace: WorkspaceContext,
@@ -366,12 +370,20 @@ export const deleteWorkspacePlugin = async (
   if (resolved === null) {
     throw missing(pluginId);
   }
+  const everyones = resolved.overridesEveryone
+    ? await resolveOne({ organizationId: workspace.organizationId, userId: null }, pluginId)
+    : resolved;
   const deleted = await db.transaction(async (tx) => {
     const gone = await deletePluginLayers(tx, workspace.organizationId, pluginId);
     if (gone) {
       await insertActivity(tx, workspace, [
         {
-          body: { kind: "plugin_deleted", name: resolved.manifest.name, pluginId },
+          body: {
+            audience: resolved.overridesEveryone ? "everyone" : resolved.audience,
+            kind: "plugin_deleted",
+            name: (everyones ?? resolved).manifest.name,
+            pluginId,
+          },
           objectId: null,
           recordId: null,
         },

@@ -85,12 +85,13 @@ const parsedRows = (rows: readonly ListedRow[]): ParsedRow[] =>
   });
 
 /**
- * The entries `workspace` reads: all but the Just-me layer changes of others (and, for plugin and
- * system work, which acts for nobody, of anyone).
+ * The entries `workspace` reads: all but what others did only for themselves, a Just-me layer
+ * change or the delete of a plugin only they had (and, for plugin and system work, which acts for
+ * nobody, of anyone).
  */
 const visibleTo = (workspace: Pick<WorkspaceContext, "userId">): SQL => {
   const someonesOwn = and(
-    eq(activity.kind, "layer_updated"),
+    inArray(activity.kind, ["layer_updated", "plugin_deleted"]),
     sql`${activity.payload}->>'audience' = 'me'`,
   );
   const hidden = not(someonesOwn ?? sql`false`);
@@ -128,7 +129,7 @@ const bodilessManifests = () => {
  * panels' bodies, whose frames' HTML can run to hundreds of KB, cut in the database rather than
  * read whole for each entry. Undo reads the payload whole.
  */
-const listedPayload = sql<ActivityRow["payload"]>`case
+export const listedPayload = sql<ActivityRow["payload"]>`case
   when ${activity.kind} = 'layer_updated' and ${activity.payload}->'target'->>'kind' = 'plugin'
   then ${bodilessManifests()}
   else ${activity.payload}
