@@ -86,7 +86,7 @@ const attributeFieldsSchema = z.object({
 });
 export type AttributeFields = z.infer<typeof attributeFieldsSchema>;
 
-/** Not its key: a key change clears the object's record entries, so it isn't undone. */
+/** Not its key: it's set once (objects.setKey, irreversible), so there's no before to restore. */
 const objectFieldsSchema = z.object({
   description: z.string().nullable().optional(),
   icon: z.string().optional(),

@@ -258,7 +258,8 @@ Each is a choice a change could quietly undo, then why it stands.
   and object settings), not admin settings: a plugin's enablement and settings and a data source's
   name and schemas. Those are admin-only and set back in Settings, and enabling a plugin or adding a
   schema cascades (sections, field types, synced objects), so writing `before` back wouldn't undo
-  it. An object's key isn't logged either: changing it clears the object's record entries.
+  it. An object's key isn't logged either: it's set once (`objects.setKey`, irreversible), so
+  there's no `before` to write back.
 - **Activity values are cleared after 90 days** (`ACTIVITY_VALUES_KEPT_DAYS`, the daily
   `activity-prune` cron, layer and view snapshots too): customer data belongs in its own database.
 - **Layers: defaults < Everyone < Just-me**, for views, layouts and workspace plugins alike, so
