@@ -231,7 +231,7 @@ export const WorkspacePluginPage = ({
       <Diagnostics plugin={plugin} />
       <SettingsPanel
         title="What it adds"
-        description="Sections on its pages. Place, hide or move them from a page's Edit layout."
+        description="Sections on its pages. Place, hide or move them with Customize on each page."
       >
         <ul className="flex flex-col divide-y">
           {plugin.panels.map((panel) => (

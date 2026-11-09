@@ -308,7 +308,7 @@ const FieldsTable = ({
         <div>
           <h3 className="text-sm font-semibold">Fields</h3>
           <p className="text-xs text-muted-foreground">
-            Columns of the table: add one in its database, then sync.
+            Columns of the table: add one with + in its header, or in its database.
           </p>
         </div>
       </div>
