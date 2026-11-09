@@ -197,9 +197,9 @@ policy `always_allow`): dataembed is the gate, so an irreversible call waits as 
 (`agent/approval-requests.ts`) whoever asks. Every platform call goes through `agent/platform.ts`
 (tests: `testing/fake-agent-platform.ts`; `next dev` with `AGENT_PLATFORM_FAKE=true`: the
 in-memory `agent/dev-agent-platform.ts`). A plugin action starts a job with `ctx.agent.startJob`
-and answers `{ kind: "job" }`; the host sets its budget (`agent/budgets.ts`), it acts as the
-person who ran the action with that call's scope, and no automation starts one. Its progress is
-the records its session's activity entries name. Cron routes answer through `serveCron`
+and answers `{ kind: "job" }`; the host sets its budget (`agent/budgets.ts`), and it acts as the
+person who ran the action with that call's scope. Its progress is the records its session's
+activity entries name. Cron routes answer through `serveCron`
 (`cron.ts`: the bearer, one 401). The webhook and the agent cron trust no payload: they read the
 session from the platform and sync the row (`agent/session-state.ts`). A finished job's session is
 deleted; a removed member's and a leaver's are retired; a deleted workspace's are deleted before
