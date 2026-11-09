@@ -13,6 +13,7 @@ import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { useHost } from "@repo/plugin-sdk/app";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { toast } from "@repo/ui/components/sonner";
+import { useRecordPeek } from "@/components/record/use-record-peek";
 
 import type { FrameConnection, FrameContextMessage } from "./frame-bridge-host";
 import { frameConnection } from "./frame-bridge-host";
@@ -124,6 +125,8 @@ const FrameDocument = ({
   const latestTitle = useRef(title);
   const connection = useRef<FrameConnection | null>(null);
   const latestContext = useRef(context);
+  const peek = useRecordPeek();
+  const latestPeek = useRef(peek);
   const object = context?.object;
   const recordId = context?.recordId;
 
@@ -134,7 +137,14 @@ const FrameDocument = ({
           calls: declared.current,
           confirm: (call, input, signal) => confirmWrite(latestTitle.current, call, input, signal),
           navigate: (to) => host.navigate(hrefOf(host.slug, to)),
-          openRecord: (target, id) => host.navigate(recordHref(host.slug, target, id)),
+          openRecord: (target, id) => {
+            const open = latestPeek.current;
+            if (open === null) {
+              host.navigate(recordHref(host.slug, target, id));
+            } else {
+              open({ object: target, recordId: id });
+            }
+          },
           queryClient,
           resize: (next) => setHeight(clampHeight(next)),
           toast: (message, tone) => toast[tone](message),
@@ -167,6 +177,10 @@ const FrameDocument = ({
   useEffect(() => {
     latestTitle.current = title;
   }, [title]);
+
+  useEffect(() => {
+    latestPeek.current = peek;
+  }, [peek]);
 
   useEffect(() => {
     const now = object === undefined || recordId === undefined ? null : { object, recordId };

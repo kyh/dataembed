@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, Suspense, use, useMemo, useReducer, useState } from "react";
+import { Suspense, useMemo, useReducer, useState } from "react";
 import type { ActionDispatch, MouseEvent, ReactNode } from "react";
 import NextLink from "next/link";
 import { usePathname } from "next/navigation";
@@ -26,11 +26,9 @@ import type { PeekAction, PeekedRecord, PeekStack } from "./record-peek-stack";
 import { peekStackReducer } from "./record-peek-stack";
 import { RecordTitleCard } from "./record-title-card";
 import { useRecordEditor } from "./use-record-editor";
+import { RecordPeekContext, useRecordPeek } from "./use-record-peek";
 
 type PeekDispatch = ActionDispatch<[action: PeekAction]>;
-
-/** Opens a record in the peek: from the page it starts over, from inside the sheet it pushes. */
-const RecordPeekContext = createContext<((record: PeekedRecord) => void) | null>(null);
 
 /** A click that asks for the link's own behaviour: a new tab or window, or a download. */
 const opensNatively = (event: MouseEvent) =>
@@ -55,7 +53,7 @@ export const RecordPeekLink = ({
   recordId: string;
 }) => {
   const workspace = useWorkspaceSlug();
-  const peek = use(RecordPeekContext);
+  const peek = useRecordPeek();
   return (
     <NextLink
       href={recordHref(workspace, object, recordId)}

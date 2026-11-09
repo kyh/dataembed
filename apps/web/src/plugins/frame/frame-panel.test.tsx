@@ -14,6 +14,9 @@ import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 
+import type { PeekedRecord } from "@/components/record/record-peek-stack";
+import { RecordPeekContext } from "@/components/record/use-record-peek";
+
 import type { FrameWindow } from "./frame-bridge-host";
 import { FramePanel, themeTokensOf } from "./frame-panel";
 
@@ -64,7 +67,13 @@ const viewerOnPage = (t: TestContext) => {
   return page;
 };
 
-const mountPanel = async (t: TestContext, context: SpecContext | null, body: FrameBody = BODY) => {
+/** The panel on a page, inside the record peek's provider when `peek` stands for it. */
+const mountPanel = async (
+  t: TestContext,
+  context: SpecContext | null,
+  body: FrameBody = BODY,
+  peek: ((record: PeekedRecord) => void) | null = null,
+) => {
   const navigated: string[] = [];
   const queryClient = new QueryClient();
   const host = fakeHost({ navigate: (href) => navigated.push(href), slug: WORKSPACE });
@@ -75,7 +84,9 @@ const mountPanel = async (t: TestContext, context: SpecContext | null, body: Fra
   ): ReactNode => (
     <QueryClientProvider client={queryClient}>
       <PluginHostContext value={host}>
-        <FramePanel body={nextBody} context={next} title={title} />
+        <RecordPeekContext value={peek}>
+          <FramePanel body={nextBody} context={next} title={title} />
+        </RecordPeekContext>
       </PluginHostContext>
     </QueryClientProvider>
   );
@@ -197,6 +208,23 @@ describe("a frame panel", () => {
     viewer.focused = iframe;
     await goToDeals();
     assert.deepEqual(navigated, [`/${WORKSPACE}/objects/deals`]);
+  });
+
+  test("opens a record in the peek, as its link would, where the page has one", async (t) => {
+    const viewer = viewerOnPage(t);
+    const peeked: PeekedRecord[] = [];
+    const { iframe, navigated } = await mountPanel(t, COMPANY, BODY, (record) => {
+      peeked.push(record);
+    });
+    const { inbox, port } = await connect(iframe);
+    t.after(() => port.close());
+    await settledUntil(() => inbox.length > 0);
+    viewer.focused = iframe;
+    viewer.isActive = true;
+    port.postMessage({ object: "people", recordId: "7", type: "openRecord" });
+    await settledUntil(() => peeked.length > 0);
+    assert.deepEqual(peeked, [{ object: "people", recordId: "7" }]);
+    assert.deepEqual(navigated, [], "the page stays");
   });
 
   test("keeps the bridge when only the title changes", async (t) => {
