@@ -174,7 +174,8 @@ const assertHomeSections = async (page: Page, sections: string[]) => {
   });
 };
 
-const homeObjects = async (page: Page) => {
+/** The home page's objects, in order. */
+export const homeObjects = async (page: Page) => {
   const region = page.getByRole("main").getByRole("region", { name: "Objects" });
   const links = await region.getByRole("link").allInnerTexts();
   return links.map((link) => link.split("\n")[0]);
@@ -183,7 +184,7 @@ const homeObjects = async (page: Page) => {
 const nav = (page: Page) => page.getByRole("navigation", { name: "Workspace" });
 
 /** The sidebar's objects: the links to `/objects/…`, in order. */
-const sidebarObjects = (page: Page) =>
+export const sidebarObjects = (page: Page) =>
   nav(page)
     .getByRole("link")
     .evaluateAll((links) =>

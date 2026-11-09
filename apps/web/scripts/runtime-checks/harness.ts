@@ -45,6 +45,8 @@ export interface Run {
   member: Person;
   /** What `next dev` and `next start` do differently: production refuses TLS Off. */
   mode: "development" | "production";
+  /** The server's first operator, while sign-up is invite-only (`OPERATOR_EMAILS`); else null. */
+  operator: Person | null;
   origin: string;
   owner: Person;
   problems: ConsoleProblem[];
@@ -85,6 +87,25 @@ const watch = (run: Run, context: BrowserContext) => {
       url: error.page()?.url() ?? "",
     });
   });
+};
+
+/** A problem as the run reports it: where, then what. */
+export const problemLine = ({ text, url }: ConsoleProblem) => `${url}: ${text}`;
+
+/**
+ * Takes what the running check's browsers logged matching `pattern` (`problemLine`) out of the
+ * run's problems, for a check that makes the page log it on purpose: how many there were.
+ */
+export const takeExpected = (run: Run, pattern: RegExp) => {
+  const expected = run.problems.filter(
+    (problem) => problem.check === run.check && pattern.test(problemLine(problem)),
+  );
+  run.problems.splice(
+    0,
+    run.problems.length,
+    ...run.problems.filter((problem) => !expected.includes(problem)),
+  );
+  return expected.length;
 };
 
 /** Retries `assertion` until it holds, for what the page shows some time after a click. */

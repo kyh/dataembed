@@ -52,6 +52,9 @@ export const browserFetch = async (person: Person, path: string, init: RequestIn
   return response;
 };
 
+/** Every person's password. */
+const PASSWORD = "password123";
+
 /**
  * Signs a new person up (which creates their workspace, set up). Sign-ups are limited to 5 a
  * minute per address: the run's four come from an address of its own (`e2eFetch`).
@@ -59,11 +62,23 @@ export const browserFetch = async (person: Person, path: string, init: RequestIn
 export const signUp = async (origin: string, email: string, name: string): Promise<Person> => {
   const person: Person = { cookies: new Map(), email, name, origin };
   const response = await browserFetch(person, "/api/auth/sign-up/email", {
-    body: JSON.stringify({ email, name, password: "password123" }),
+    body: JSON.stringify({ email, name, password: PASSWORD }),
     headers: { "content-type": "application/json" },
     method: "POST",
   });
   assert.equal(response.status, 200, `sign-up of ${email}: ${await response.text()}`);
+  return person;
+};
+
+/** Signs in a person who signed up before. */
+export const signIn = async (origin: string, email: string, name: string): Promise<Person> => {
+  const person: Person = { cookies: new Map(), email, name, origin };
+  const response = await browserFetch(person, "/api/auth/sign-in/email", {
+    body: JSON.stringify({ email, password: PASSWORD }),
+    headers: { "content-type": "application/json" },
+    method: "POST",
+  });
+  assert.equal(response.status, 200, `sign-in of ${email}: ${await response.text()}`);
   return person;
 };
 

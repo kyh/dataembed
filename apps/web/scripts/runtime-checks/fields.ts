@@ -1,7 +1,7 @@
 /**
  * The field editor: what each kind of field shows and edits, in the grid and on the record page,
- * and the values only a real browser reaches: an input left part-typed, a menu's stale value, a
- * time in the viewer's zone.
+ * a field added from the grid, and the values only a real browser reaches: an input left
+ * part-typed, a menu's stale value, a time in the viewer's zone.
  */
 import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
@@ -52,6 +52,26 @@ const objectBySlug = (person: Person, slug: string, object: string) =>
 
 const fieldRow = (page: Page, label: string): Locator =>
   page.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) });
+
+/** A field added from the grid: a column in the table, its statement shown before it runs. */
+const addFieldFromGrid = async (page: Page) => {
+  await page.getByRole("button", { exact: true, name: "Add field" }).click();
+  const sheet = page.getByRole("dialog", { name: "New field" });
+  await sheet.getByLabel("Name", { exact: true }).fill("Employee count");
+  await eventually(async () => {
+    const column = await sheet.getByLabel("Column", { exact: true }).inputValue();
+    assert.equal(column, "employee_count", "the column is named from the field");
+  });
+  await sheet.getByRole("combobox", { name: "Type" }).click();
+  await page.getByRole("option", { exact: true, name: "Number" }).click();
+  await shown(sheet.getByText(/ADD COLUMN "employee_count" \w+/u));
+  await sheet.getByRole("button", { exact: true, name: "Add column" }).click();
+  await shown(toast(page, "Employee count added to Companies"));
+  await gone(sheet);
+  await shown(page.getByRole("columnheader", { name: /^Employee count/u }));
+  await reload(page);
+  await shown(page.getByRole("columnheader", { name: /^Employee count/u }));
+};
 
 export const fieldEditor: Check = {
   id: 7,
@@ -116,6 +136,7 @@ export const fieldEditor: Check = {
     await reload(page);
     await shown(revenue.getByText("€"));
     await shown(tier.getByText("Gold"));
+    await addFieldFromGrid(page);
 
     await page.setViewportSize(DESKTOP);
     await visit(run, page, `/${slug}/objects/companies/${globex}`);

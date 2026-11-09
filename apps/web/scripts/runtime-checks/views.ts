@@ -37,8 +37,8 @@ const BOARD_CODE = "Hide empty columns";
 
 const GLOBEX = "Globex pilot";
 const ACME = "Acme annual plan";
-/** The sample's first three deals, one each of qualified, proposal and won. */
-const FIRST_DEALS = [ACME, GLOBEX, "Initech expansion"];
+/** The sample's first three deals' fixed ids: one each of qualified, proposal and won. */
+const FIRST_DEALS = [1, 2, 3].map((n) => `30000000-0000-4000-8000-00000000000${n}`);
 
 const tabsOf = (page: Page, plural = "Deals") =>
   page.getByRole("tablist", { name: `${plural} views` }).getByRole("tab");
@@ -119,7 +119,7 @@ export const board: Check = {
         config: {
           filter: {
             conditions: FIRST_DEALS.map((value) => ({
-              attributeId: "name",
+              attributeId: "id",
               operator: "eq",
               value,
             })),
@@ -334,6 +334,81 @@ export const groupByAndPlugin: Check = {
     await close();
   },
   title: "Group-by and the plugin switch",
+};
+
+const rowHeightOf = (page: Page) => page.getByRole("combobox", { name: "Row height" });
+
+const pickRowHeight = (page: Page, height: string) =>
+  viewSaved(page, async () => {
+    await rowHeightOf(page).click();
+    await page.getByRole("option", { exact: true, name: height }).click();
+  });
+
+const rowHeightIs = (page: Page, height: string) =>
+  eventually(async () => {
+    const trigger = await rowHeightOf(page).textContent();
+    // Its text ends in the select's caret.
+    assert.match(trigger ?? "", new RegExp(`^${height}\\W*$`, "u"), "the row height");
+  });
+
+/** The Just-me chip: "Just me", then what the viewer may do about it. */
+const justMe = (page: Page) => page.getByRole("main").getByText(/^Just me/u);
+
+const idColumn = (page: Page) => page.getByRole("columnheader", { name: /^Id /u });
+
+/** The viewer's own changes, made everyone's from the Just-me chip. */
+const saveViewForEveryone = async (page: Page) => {
+  await page.getByRole("button", { exact: true, name: "Save for everyone" }).click();
+  await shown(toast(page, "Saved for everyone"));
+  await gone(justMe(page));
+  await settled(page);
+};
+
+export const viewLayers: Check = {
+  id: 24,
+  run: async (run) => {
+    const { slug } = await ownWorkspace(run, "Layers");
+    const path = `/${slug}/objects/deals`;
+    const member = await open(run, run.member, path);
+    const yours = member.page.getByRole("button", { name: "Reset the row height to everyone's" });
+
+    await pickRowHeight(member.page, "Tall");
+    await shown(justMe(member.page));
+    await shown(yours);
+    const owner = await open(run, run.owner, path);
+    await rowHeightIs(owner.page, "Short");
+    await absent(justMe(owner.page));
+    await reload(member.page);
+    await rowHeightIs(member.page, "Tall");
+    await shown(justMe(member.page));
+
+    await viewSaved(owner.page, async () => {
+      await idColumn(owner.page).getByRole("button", { exact: true, name: "Id" }).click();
+      await owner.page.getByRole("menuitem", { name: "Hide column" }).click();
+    });
+    await gone(idColumn(owner.page));
+    await saveViewForEveryone(owner.page);
+    await reload(member.page);
+    await gone(idColumn(member.page));
+    await rowHeightIs(member.page, "Tall");
+
+    await pickRowHeight(owner.page, "Medium");
+    await saveViewForEveryone(owner.page);
+    await reload(member.page);
+    await rowHeightIs(member.page, "Medium");
+    await absent(yours);
+    await absent(justMe(member.page));
+
+    await pickRowHeight(member.page, "Tall");
+    await viewSaved(member.page, () => yours.click());
+    await shown(toast(member.page, "Back to everyone's"));
+    await rowHeightIs(member.page, "Medium");
+    await gone(justMe(member.page));
+    await reload(member.page);
+    await rowHeightIs(member.page, "Medium");
+    await absent(justMe(member.page));
+  },
+  title: "View layers: Just me and everyone's",
 };
 
 const NEW_BOARD = "By stage";

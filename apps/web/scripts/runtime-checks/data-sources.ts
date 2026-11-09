@@ -1,6 +1,6 @@
 /**
- * Data sources: the sample, and connecting and editing a Postgres database, whose tables it
- * reads.
+ * Data sources: a workspace without any opening where it gets one, the sample and hiding its
+ * tables, and connecting and editing a Postgres database, whose tables it reads.
  */
 import assert from "node:assert/strict";
 
@@ -12,8 +12,22 @@ import {
   SCRATCH_SCHEMA,
   scratchConnection,
 } from "../mcp-e2e/scratch-database";
+import { rpcOk } from "../mcp-e2e/people";
+import { membershipOf } from "../mcp-e2e/shapes";
 import type { Check } from "./harness";
-import { absent, gone, open, ownWorkspace, reload, settled, shown, toast, visit } from "./harness";
+import {
+  absent,
+  eventually,
+  gone,
+  join,
+  open,
+  reload,
+  settled,
+  shown,
+  toast,
+  visit,
+} from "./harness";
+import { homeObjects, sidebarObjects } from "./layouts";
 
 const SOURCE = "Scratch";
 const TLS_REFUSED = "TLS cannot be disabled for data sources in production.";
@@ -64,12 +78,57 @@ const syncedTable = async (page: Page, slug: string) => {
   await shown(page.getByText("id · int4"));
 };
 
+/** A new workspace's home sends its owner to connect data; the sample's first table opens. */
+const connectTheSample = async (page: Page, slug: string) => {
+  // The redirect can come once the home has streamed, as a load of its own: settled again, so the
+  // click lands on a hydrated button.
+  await page.waitForURL(new RegExp(`/${slug}/connect$`, "u"));
+  await settled(page);
+  await shown(page.getByRole("heading", { name: "Where do your records live?" }));
+  await page.getByRole("button", { exact: true, name: "Use the sample" }).click();
+  await page.waitForURL(new RegExp(`/${slug}/objects/companies$`, "u"));
+  await settled(page);
+  await shown(page.getByRole("gridcell", { exact: true, name: "Globex" }));
+};
+
+/** Switching a table off leaves it out of the sidebar and home; its records stay open. */
+const hideATable = async (page: Page, slug: string) => {
+  const people = page.getByRole("switch", { exact: true, name: "Show People in the sidebar" });
+  await people.click();
+  await eventually(async () => {
+    assert.deepEqual(await sidebarObjects(page), ["Companies", "Deals"], "the sidebar drops it");
+  });
+  const source = page.url();
+  await page.goto(`/${slug}`);
+  await settled(page);
+  assert.deepEqual(await homeObjects(page), ["Companies", "Deals"], "and so does home");
+  await page.goto(`/${slug}/objects/people`);
+  await settled(page);
+  await shown(page.getByRole("heading", { name: "People" }));
+  await page.goto(source);
+  await settled(page);
+  await people.click();
+  await eventually(async () => {
+    assert.deepEqual(await sidebarObjects(page), ["Companies", "People", "Deals"], "back");
+  });
+};
+
 export const dataSources: Check = {
   id: 12,
   run: async (run) => {
-    const { slug } = await ownWorkspace(run, "Sources");
+    const { workspace } = await rpcOk(
+      run.owner,
+      "workspace/create",
+      { name: "Sources" },
+      membershipOf,
+    );
+    const { slug } = workspace;
+    const { page } = await open(run, run.owner, `/${slug}`);
+    await connectTheSample(page, slug);
+    await join(run.owner, run.member, slug);
+
     const list = `/${slug}/settings/data-sources`;
-    const { page } = await open(run, run.owner, list);
+    await visit(run, page, list);
     const sample = page.getByRole("link").filter({ hasText: "Sales sample" });
     await shown(sample.getByText("Sample", { exact: true }));
 
@@ -79,6 +138,7 @@ export const dataSources: Check = {
     await shown(page.getByRole("heading", { name: "Sales sample" }));
     await absent(page.getByRole("button", { exact: true, name: "Edit" }));
     run.visited.add(new URL(page.url()).pathname);
+    await hideATable(page, slug);
 
     await visit(run, page, list);
     await page.getByRole("button", { exact: true, name: "Connect PostgreSQL" }).click();
