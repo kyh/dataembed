@@ -409,6 +409,10 @@ ALTER TABLE ${S}.audit_log ADD COLUMN id serial PRIMARY KEY;`,
     assert.equal(planCode.config.reference?.targetObjectId, plans.object.id);
     const auditLog = await getObject(fixture.workspace, "audit_log");
     assert.deepEqual(auditLog.object.primaryKey, ["at", "message"], "the designated key stays");
+    assert.deepEqual(
+      auditLog.attributes.filter((row) => row.isPrimaryKey).map((row) => row.columnName),
+      ["at", "message"],
+    );
   });
 
   test("disconnecting removes the metadata, never the data", async () => {

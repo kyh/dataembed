@@ -95,6 +95,7 @@ const configOf = (column: ImportColumn, type: AttributeType): AttributeConfig =>
   return {};
 };
 
+/** Flagged by the object's key, not the table's: a column a keyed table's key gained isn't one. */
 const columnAttributeRow = (
   object: ObjectRow,
   column: ImportColumn,
@@ -109,7 +110,7 @@ const columnAttributeRow = (
     hasDefault: column.hasDefault,
     isArray: column.isArray,
     isNullable: column.isNullable,
-    isPrimaryKey: column.isPrimaryKey,
+    isPrimaryKey: object.primaryKey?.includes(column.name) ?? false,
     isReadOnly: !column.isUpdatable,
     label,
     objectId: object.id,
