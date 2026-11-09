@@ -149,32 +149,36 @@ const contactLinks: ProseListItem[] = [
 export const aboutPage: ProsePage = {
   blocks: [
     p(
-      `${siteConfig.name} is a CRM you can rebuild. The records live in Postgres — one we run for you, or your own — and everything on top is yours to shape: the objects, the fields, the views, the agent that works on them and the features you turn on.`,
+      `${siteConfig.name} is a CRM you can rebuild. A CRM is a view on a database, and ${siteConfig.name} is that view: your Postgres, an AI that can do anything you can, and views, layouts and plugins you rearrange by asking.`,
     ),
     p(
-      "It exists because most CRMs make you choose between owning your data and having good tools on top of it. Here the customer list stays in your database, and the grid, the AI columns, the copilot and any agent you bring all work on it through one API that checks permissions and records who changed what.",
+      "It exists because most CRMs make you choose between owning your data and having good tools on top of it. Here every customer record stays a row in your database, and the grid, the SQL console, the built-in agent and any agent you bring all work on it through one API that checks permissions and logs who changed what.",
     ),
     h2("What you get"),
     list([
       {
         label: "Your database",
-        text: "connect a Postgres and its tables become objects; rows are read and written in place, read-only unless you allow writes, and never copied",
+        text: "connect a Postgres and every table is browsable, editable and queryable in place, read-write by default, with schema changes behind their own grant; rows are never copied",
       },
       {
-        label: "Your schema",
-        text: "create objects and fields, import them from tables, and save filtered, sorted views of any object",
+        label: "A database client",
+        text: "inline edits, a side panel that follows foreign keys, CSV import with a dry run, CSV and JSON export, a read-only SQL console, aggregates and charts, and typed schema changes that show their SQL first",
       },
       {
-        label: "AI with evidence",
-        text: "AI columns fill a value per record from a prompt and keep the sources and quotes they used; web search creates records from pages that match a description",
+        label: "One agent",
+        text: "the side-panel copilot, AI fill over a column, web-search imports and plugin building run on one agent on Claude Managed Agents; your own agent gets the same tools over MCP by signing in or with a read, write or admin key",
       },
       {
-        label: "Your agent or ours",
-        text: "the built-in copilot asks before every write; your own agent connects over MCP by signing in or with a scoped API key, or calls the JSON API with a key",
+        label: "Undo first",
+        text: "record edits and view, layout and plugin changes run at once and can be undone from the activity log; what can't be undone, such as a delete or a schema change, waits for a person's approval when an agent asks for it",
+      },
+      {
+        label: "Your views, or everyone's",
+        text: "every view and page layout has an Everyone layer and a Just-me layer; ask the agent for a change and it applies live to yours",
       },
       {
         label: "Plugins",
-        text: "features ship as plugins on the same API the core uses, turned on per workspace",
+        text: "the core ships as plugins on the same API; plugins built inside the app are a UI spec, with a sandboxed frame as the escape hatch",
       },
     ]),
     h2("Who makes it"),

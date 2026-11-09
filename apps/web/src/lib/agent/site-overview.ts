@@ -11,11 +11,12 @@ import type { ProseListItem } from "./site-pages";
  * read from here, so none of them drift from the others.
  */
 
-export const siteSummary = `${siteConfig.name} is an AI-native CRM you can rebuild: records live in a Postgres database (one we manage, or your own), objects, fields and views are yours to shape, AI columns fill values with cited evidence, and the built-in copilot — or your own agent over MCP — works on the records through the same API the app uses.`;
+export const siteSummary = `${siteConfig.name} is an AI-native CRM that is a view on your Postgres: every table is browsable, editable and queryable in place, one agent can do anything a person can (the side-panel copilot, AI fill, web-search imports, building plugins), and views, layouts and plugins are config that people, or the agent when asked, change for themselves or for everyone. External agents get the same tools over MCP.`;
 
 export const siteIntroParagraphs: string[] = [
-  `A workspace starts with People, Companies and Deals on a managed Postgres. Connect your own database and its tables become objects: rows are read and written in place (read-only by default), never copied, and no DDL ever runs against your schema. Data the app adds — saved views, AI values and their evidence, plugin data, the activity log — lives in ${siteConfig.name}'s own database, keyed to your records.`,
-  "Features ship as plugins on the API the core uses: web search creates records from pages that match a description, AI attributes fill a column from a prompt with sources and quotes, and copilot instructions give the built-in agent standing guidance. Every write records who made it — a person, the copilot, a plugin or an API key.",
+  `Connect a PostgreSQL database over verified TLS and every table is an object at once: rows are read and written in place, never copied, read-write by default, and schema changes (adding a column, creating a table) need their own grant. ${siteConfig.name}'s own database keeps only config (views, layouts, plugins, settings) and an activity log of the writes made through it, whose before and after values, kept for 90 days, power one-click undo.`,
+  `One agent, on Claude Managed Agents, does every AI job: the copilot, AI fill over a column, importing records found on the web, and building plugins and views. It reaches ${siteConfig.name} only through the MCP tools external agents use, so it can do what its person can and no more. Writes that can be undone run at once; a delete, a schema change, a credential or a team change that an agent or app asks for waits for a person's approval. The activity log names who made each write: a person, the agent, a plugin, an API key or a connected app.`,
+  "The core ships as plugins on the same API, and plugins built inside the app are a UI spec rendered with the app's own components, with a sandboxed frame as the escape hatch. Every view and page layout has an Everyone layer and a Just-me layer: a person's tweaks, and the agent's changes when asked, save to Just me until an owner or admin saves them for everyone.",
 ];
 
 /**
@@ -26,15 +27,15 @@ export const siteIntroParagraphs: string[] = [
 export const whenToUse = (origin: string): ProseListItem[] => [
   {
     label: "Running customer data an agent can work on",
-    text: "people, companies, deals or any object you define, with filters, saved views, a record page and an activity log of every change",
+    text: "people, companies, deals or any other table in your database, with filters, saved views, charts, record pages and an activity log you can undo from",
   },
   {
     label: "Keeping the data in your own database",
-    text: "connect a Postgres you run and work on its tables as CRM objects without syncing or exporting them",
+    text: "connect a Postgres you run and work on its tables in place, without syncing or exporting them",
   },
   {
     label: "Filling and finding records with AI",
-    text: "AI columns compute a value per record from a prompt, citing the pages and quotes they used; web search creates new records from what it finds",
+    text: "AI fill computes a column's values from a prompt, with web search, and keeps the sources it used; web-search imports create records from what they find",
   },
   {
     label: "Letting your own agent operate the CRM",
@@ -42,7 +43,7 @@ export const whenToUse = (origin: string): ProseListItem[] => [
   },
   {
     label: "Not a fit",
-    text: "high-volume event analytics, a data warehouse, marketing email automation, or databases other than Postgres; there are no anonymous workspaces, so every call needs an account or an API key",
+    text: "high-volume event analytics, a data warehouse, marketing email automation, or databases other than Postgres; sign-up is invite-only and there are no anonymous workspaces, so every call needs an account or an API key",
   },
 ];
 
@@ -50,12 +51,12 @@ export const whenToUse = (origin: string): ProseListItem[] => [
 export const agentEndpoints: ProseListItem[] = [
   {
     label: "/api/mcp",
-    text: "MCP server (Streamable HTTP, stateless) with a tool for each operation of the app an agent can do (`workspace_describe`, `records_list`, `records_update`, …), the same tools the copilot uses, limited to the credential's scope and its person's role — authenticated by signing in (OAuth 2.1, discovered from `/.well-known/oauth-protected-resource/api/mcp`) or with an API key (`Authorization: Bearer de_…`)",
+    text: "MCP server (Streamable HTTP, stateless) with a tool for each operation of the app an agent can do (`workspace_describe`, `records_list`, `records_update`, …), the same tools the app's own agent uses, limited to the credential's scope and its person's role — authenticated by signing in (OAuth 2.1, discovered from `/.well-known/oauth-protected-resource/api/mcp`) or with an API key (`Authorization: Bearer de_…`)",
   },
   {
     href: "/openapi.json",
     label: "/openapi.json",
-    text: "OpenAPI 3 spec for the JSON API: objects, attributes, records, views, data sources, plugins, settings, API keys and the team",
+    text: "OpenAPI 3 spec for the JSON API: objects, attributes, records, views, layouts, data sources, SQL, schema changes, plugins, activity, jobs, approvals, API keys and the team",
   },
   {
     label: "/api/v1/<namespace>/<operation>",
