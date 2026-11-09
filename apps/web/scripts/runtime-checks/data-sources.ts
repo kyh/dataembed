@@ -1,7 +1,3 @@
-/**
- * Data sources: a workspace without any opening where it gets one, the sample and hiding its
- * tables, and connecting and editing a Postgres database, whose tables it reads.
- */
 import assert from "node:assert/strict";
 
 import type { Locator, Page } from "playwright";
@@ -36,7 +32,6 @@ const TLS_REFUSED = "TLS cannot be disabled for data sources in production.";
 const detail = (page: Page, label: string) =>
   page.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) });
 
-/** Fills the connect form for the scratch database, with encryption off. */
 const fillConnection = async (dialog: Locator) => {
   const connection = scratchConnection();
   await dialog.getByLabel("Name", { exact: true }).fill(SOURCE);
@@ -92,7 +87,6 @@ const connectTheSample = async (page: Page, slug: string) => {
   await shown(page.getByRole("gridcell", { exact: true, name: "Globex" }));
 };
 
-/** What everyone in the workspace sees of a hidden table: not in the sidebar, home or ⌘K. */
 const hiddenFrom = async (run: Run, person: Person, slug: string) => {
   const { close, page } = await open(run, person, `/${slug}`);
   assert.deepEqual(await sidebarObjects(page), ["Companies", "Deals"], "the sidebar drops it");
@@ -106,10 +100,6 @@ const hiddenFrom = async (run: Run, person: Person, slug: string) => {
   await close();
 };
 
-/**
- * Switching a table off leaves it out of the sidebar, home and ⌘K, for everyone; its records stay
- * open.
- */
 const hideATable = async (run: Run, viewer: Person, page: Page, slug: string) => {
   const people = page.getByRole("switch", { exact: true, name: "Show People in the sidebar" });
   await people.click();

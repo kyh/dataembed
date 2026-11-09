@@ -1,9 +1,4 @@
-/**
- * The approvals gate as the e2e meets it: an irreversible call by a key or a connected app doesn't
- * run but waits for an owner or admin (`agent/approval-requests.ts`). The run approves it in the
- * app as the workspace's owner or an admin, and the agent that asked reads what it answered
- * (`approvals_get`).
- */
+// The run approves held calls in the app; the agent that asked reads the answer (`approvals_get`).
 import assert from "node:assert/strict";
 
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
@@ -16,7 +11,6 @@ import { callOk } from "./agents";
 import type { Person } from "./people";
 import { rpcOk } from "./people";
 
-/** Who approves the run's irreversible calls: an owner or admin where they were made. */
 export interface Approver {
   person: Person;
   workspace: string;
@@ -49,7 +43,6 @@ export const approve = async (approver: Approver, approval: string) => {
   return decided.approval.error;
 };
 
-/** An irreversible call held, approved and run: what it answered, as the agent reads it back. */
 export const callApproved = async (
   approver: Approver,
   agent: Agent,
@@ -63,7 +56,6 @@ export const callApproved = async (
   return answer.approval.result;
 };
 
-/** An irreversible call held and approved that fails as it runs: its error, matching `pattern`. */
 export const callApprovedFails = async (
   approver: Approver,
   agent: Agent,

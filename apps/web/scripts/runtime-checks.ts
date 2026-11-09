@@ -1,21 +1,12 @@
 /**
- * The runtime suite: every check of the app's real UI, in Playwright's Chromium, against a running
- * server. It signs up an owner and a member (sign-up allows 5 a minute per client; two a run leave
- * room for a re-run), and each check that changes the workspace's shape makes one of its own.
+ * Against a running server (`DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`, `SAMPLE_DATABASE_URL`, which
+ * this run reads too):
  *
- * Start a server (`next dev`, or `next build` then `next start`) with
- * `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true` and a sample server (`SAMPLE_DATABASE_URL`, which this
- * run reads too), then run this:
+ *   RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web runtime:checks [--only=4,10]
  *
- *   RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web runtime:checks
- *   RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web runtime:checks --only=4,10
- *
- * `RUNTIME_ORIGIN` names the server (default http://localhost:3000). A line per check, then the
- * process exits non-zero if any failed. A check fails too if the console logged an error or a
- * hydration warning while it ran. `RUNTIME_ARTIFACTS` names a folder for what each browser of a
- * failed check showed. With the server's `OPERATOR_EMAILS` (sign-up invite-only), the run's first
- * operator lets its people in; a server in `next dev` with `AGENT_PLATFORM_FAKE=true` runs AI on
- * its in-memory agent. Set both as the server has them.
+ * A console error or hydration warning fails the check. `RUNTIME_ARTIFACTS` keeps what a failed
+ * check's browsers showed. Set `OPERATOR_EMAILS` and `AGENT_PLATFORM_FAKE` as the server has them.
+ * Two sign-ups a run leave room for a re-run within the 5-a-minute limit.
  */
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -52,7 +43,6 @@ const modeOf = async (run: Run): Promise<Run["mode"]> => {
   return development ? "development" : "production";
 };
 
-/** What each browser of a failed check shows, in `RUNTIME_ARTIFACTS`. */
 const keepFailure = async (run: Run, id: number) => {
   if (artifacts === undefined) {
     return;
@@ -71,10 +61,7 @@ if (login.status !== 200) {
   throw new Error(`No server answers at ${origin} (RUNTIME_ORIGIN).`);
 }
 
-/**
- * The server's first operator: signed up the first time, then verified as only its inbox could,
- * in the database. Null while sign-up is open.
- */
+/** Verified in the database, as only its inbox could. Null while sign-up is open. */
 const operatorOf = async (): Promise<Person | null> => {
   const [email] = process.env.OPERATOR_EMAILS?.split(",") ?? [];
   if (email === undefined || email.trim() === "") {

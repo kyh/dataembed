@@ -1,7 +1,3 @@
-/**
- * What every runtime check stands on: the run (one owner, one member), a workspace per check that
- * changes the workspace's shape, people's browsers, and the log of everything the console said.
- */
 import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 
@@ -29,7 +25,6 @@ export interface Workspace {
   slug: string;
 }
 
-/** Something the console said that it shouldn't have. */
 export interface ConsoleProblem {
   check: string;
   text: string;
@@ -37,7 +32,6 @@ export interface ConsoleProblem {
 }
 
 export interface Run {
-  /** What the run undoes after its last check. */
   atEnd: (() => Promise<void>)[];
   browser: Browser;
   /** The check running now, which console problems are charged to. */
@@ -89,13 +83,9 @@ const watch = (run: Run, context: BrowserContext) => {
   });
 };
 
-/** A problem as the run reports it: where, then what. */
 export const problemLine = ({ text, url }: ConsoleProblem) => `${url}: ${text}`;
 
-/**
- * Takes what the running check's browsers logged matching `pattern` (`problemLine`) out of the
- * run's problems, for a check that makes the page log it on purpose: how many there were.
- */
+/** For a check that makes the page log on purpose: removes those problems, returning how many. */
 export const takeExpected = (run: Run, pattern: RegExp) => {
   const expected = run.problems.filter(
     (problem) => problem.check === run.check && pattern.test(problemLine(problem)),
@@ -108,7 +98,6 @@ export const takeExpected = (run: Run, pattern: RegExp) => {
   return expected.length;
 };
 
-/** Retries `assertion` until it holds, for what the page shows some time after a click. */
 export const eventually = async (
   assertion: () => Promise<void>,
   timeout = EVENTUALLY_TIMEOUT_MS,
@@ -127,7 +116,6 @@ export const eventually = async (
   }
 };
 
-/** What each page has asked the app's API and not yet heard back on. */
 const apiCalls = new WeakMap<Page, Set<Request>>();
 
 const watchApiCalls = (page: Page) => {
@@ -144,11 +132,7 @@ const watchApiCalls = (page: Page) => {
   page.on("domcontentloaded", () => calls.clear());
 };
 
-/**
- * Waits until the page's requests are done: its pickers then hold what they will, and a reload
- * can't cut off a call already made. `networkidle` fires once per load, so it says nothing of one
- * made since.
- */
+/** Not `networkidle`: it fires once per load, so it says nothing of a call made since. */
 export const settled = async (page: Page) => {
   await page.waitForLoadState("networkidle");
   await eventually(async () => {
@@ -163,14 +147,12 @@ export interface Session {
   page: Page;
 }
 
-/** Opens `path` in the page, as a first request. */
 export const visit = async (run: Run, page: Page, path: string) => {
   await page.goto(path);
   await settled(page);
   run.visited.add(path);
 };
 
-/** A browser of `person`, at `path`, its console watched, in the `place` it names. */
 export const open = async (
   run: Run,
   person: Person,
@@ -190,20 +172,16 @@ export const open = async (
   return session;
 };
 
-/** Reloads the page, as a second request, once it can't cut off a call already made. */
+/** Once settled, so it can't cut off a call already made. */
 export const reload = async (page: Page) => {
   await settled(page);
   await page.reload();
   await settled(page);
 };
 
-/** Waits for the locator's first match to show. */
 export const shown = (locator: Locator) => locator.first().waitFor();
 
-/**
- * Waits for the locator to have focus. A menu takes it just after showing, and a key pressed before
- * then lands on what had it.
- */
+/** A menu takes focus just after showing; a key pressed before then lands on what had it. */
 export const focused = async (locator: Locator) => {
   await eventually(async () => {
     assert.equal(
@@ -214,23 +192,19 @@ export const focused = async (locator: Locator) => {
   });
 };
 
-/** Waits until nothing the locator matches shows. */
 export const gone = async (locator: Locator) => {
   await eventually(async () => {
     assert.equal(await locator.filter({ visible: true }).count(), 0, `${locator} still shows`);
   });
 };
 
-/** Asserts that what the locator matches doesn't show (now, without waiting). */
 export const absent = async (locator: Locator) => {
   assert.equal(await locator.filter({ visible: true }).count(), 0, `${locator} shows`);
 };
 
-/** The toast that says `text`. */
 export const toast = (page: Page, text: string | RegExp) =>
   page.locator("[data-sonner-toast]").filter({ hasText: text });
 
-/** The page scrolls sideways when its content is wider than the window. */
 export const assertNoSidewaysScroll = async (page: Page) => {
   const { client, scroll } = await page.evaluate(() => ({
     client: document.documentElement.clientWidth,
@@ -245,7 +219,6 @@ export const staysAbsent = async (locator: Locator) => {
   await absent(locator);
 };
 
-/** Drags with the mouse: pressed on `from`, moved in steps, released over `to`. */
 export const drag = async (page: Page, from: Locator, to: Locator) => {
   const start = await from.boundingBox();
   const end = await to.boundingBox();
@@ -260,7 +233,6 @@ export const drag = async (page: Page, from: Locator, to: Locator) => {
   await page.mouse.up();
 };
 
-/** The id of the grid's row whose name is `row`: a row's id is its record's. */
 export const gridRowId = async (page: Page, row: string) => {
   const name = page.getByRole("gridcell").filter({ hasText: row }).first();
   const rowId = await name.getAttribute("data-row-id");
@@ -276,7 +248,6 @@ export const serverHtml = async (person: Person, path: string) => {
   return html.replaceAll("<!-- -->", "");
 };
 
-/** `inviter` invites `person` into the workspace as `role`, and they accept. */
 export const join = async (
   inviter: Person,
   person: Person,
@@ -295,10 +266,7 @@ export const join = async (
 
 const sampleOf = z.object({ dataSource: z.object({ sample: z.object({}).loose() }) });
 
-/**
- * Runs `sql` on the workspace's sample and syncs it, as a person changing their database would:
- * a column it adds is a field, typed from the column.
- */
+/** Runs `sql` on the sample and syncs it, as a person changing their database would. */
 export const changeSample = async (person: Person, workspace: Workspace, sql: string) => {
   await alterSample(workspace.id, sql);
   await rpcOk(
@@ -310,16 +278,12 @@ export const changeSample = async (person: Person, workspace: Workspace, sql: st
   );
 };
 
-/** Gives a workspace the sample database, which every check reads its records from. */
 export const giveSample = (person: Person, slug: string) =>
   rpcOk(person, "dataSources/createSample", {}, sampleOf, slug);
 
 /**
- * A workspace of its own for a check that changes what others read (each has the sample, as the
- * run's shared one does), with both of the run's people in it: the last check reads every page as
- * each. New workspaces are limited to 10 an hour per person, so a check one person drives alone
- * makes its own as the member (`owner`), leaving the owner's limit to the checks that need the
- * two roles.
+ * For a check that changes what others read. New workspaces are limited to 10 an hour per person,
+ * so a check one person drives makes its own as the member (`owner`), sparing the owner's limit.
  */
 export const ownWorkspace = async (
   run: Run,

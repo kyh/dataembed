@@ -1,11 +1,7 @@
 /**
- * The MCP leg: API keys drive every tool against the dev server. The owner's admin key walks
- * through credentials and data sources, the schema, page layouts, records, plugins, the team, keys
- * and the workspace's name, then deletes what it made; the admin's key, an admin key that issues
- * keys, a key with the default scope (write) and a read key cover what only they can show. What
- * can't be undone waits for the owner, who approves it in the app (`./approvals`); the admin
- * approves one of the workspace's renames.
- * Expected tool lists come from the registry, so a change of access shows up here as a failure.
+ * API keys drive every tool against the dev server; irreversible calls wait for the owner to
+ * approve them in the app (`./approvals`). Expected tool lists come from the registry, so a change
+ * of access shows up here as a failure.
  */
 import assert from "node:assert/strict";
 
@@ -25,7 +21,6 @@ import { rpcOk } from "./people";
 import { SCRATCH_SCHEMA, scratchConnection } from "./scratch-database";
 import { keyTokenOf, listedViewsOf, membersOf, workspaceOf } from "./shapes";
 
-/** An API key the e2e made, connected over MCP. */
 export interface KeyAgent {
   agent: Agent;
   id: string;
@@ -54,16 +49,13 @@ export interface McpLeg {
   workspace: { id: string; name: string; slug: string };
 }
 
-/** The leg's irreversible calls wait for the owner, who approves them in the app. */
 const approverOf = (leg: McpLeg): Approver => ({
   person: leg.owner,
   workspace: leg.workspace.slug,
 });
 
-/** An API key, as the tool lists the registry builds for one see it. */
 const KEY_ACTOR = { id: "key", name: "Key", type: "api_key" } as const;
 
-/** The tools the registry lists for a key with this scope whose creator has this role. */
 const expectedTools = (role: MemberRole, scope: Scope) =>
   agentToolsFor({ actor: KEY_ACTOR, role, scope })
     .map((tool) => tool.name)
@@ -162,7 +154,6 @@ const approvalsOf = z.object({
   approvals: z.array(z.object({ procedure: z.string(), status: z.string() }).loose()),
 });
 
-/** Every key lists exactly the tools the registry gives its scope and its creator's role. */
 export const checkToolLists = async (keys: readonly KeyAgent[]) => {
   for (const key of keys) {
     const names = await key.agent.toolNames();
@@ -209,17 +200,12 @@ const schemaPreviewOf = z.object({
 });
 const schemaAppliedOf = z.object({ attributes: z.array(z.object({ label: z.string() }).loose()) });
 
-/** A column the projects' table gets once its source allows schema changes. */
 const PRIORITY_COLUMN = {
   columns: [{ name: "priority", type: "number" }],
   target: { kind: "object", object: "projects" },
 };
 
-/**
- * 2.2: the sample the workspace already has, then the scratch database connected (its tables
- * become objects), changed and read: SQL reads it, and a column is added once its access allows
- * schema changes (previewed, and refused before).
- */
+/** 2.2: the scratch database connected, read with SQL, and a column added once access allows. */
 const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approver) => {
   const sample = dataSourceOf.parse(await callOk(owner, "data_sources_create_sample"));
   assert.ok(sample.dataSource.sample, "asking again answers the workspace's sample");
@@ -313,10 +299,7 @@ interface MadeSchema {
   view: string;
 }
 
-/**
- * 2.3, views: a board of the projects by stage that a switch to a table and back keeps, and an
- * order everyone sees. `other` is a key acting for another member.
- */
+/** 2.3, views. `other` is a key acting for another member. */
 const arrangeViews = async (owner: Agent, other: Agent, object: string) => {
   const board = presentedViewOf.parse(
     await callOk(owner, "views_create", {
@@ -357,10 +340,7 @@ const arrangeViews = async (owner: Agent, other: Agent, object: string) => {
   return "Pipeline";
 };
 
-/**
- * 2.3: the scratch database's projects, with fields of every kind the agent may need (a select,
- * a reference, an AI prompt), its label, its views.
- */
+/** 2.3: the projects, with every field kind the agent may need (select, reference, AI prompt). */
 const buildSchema = async (owner: Agent, other: Agent): Promise<MadeSchema> => {
   const object = "projects";
   await callOk(owner, "objects_list");
@@ -444,16 +424,10 @@ const idsIn = (layout: PresentedLayout, slot: string) =>
 const sectionIn = (layout: PresentedLayout, slot: string, id: string) =>
   layout.slots[slot]?.find((section) => section.id === id);
 
-/** The layout a layout tool answers with. */
 const layoutFrom = async (agent: Agent, tool: string, args: JsonObject) =>
   presentedLayoutOf.parse(await callOk(agent, tool, args));
 
-/**
- * 2.3b: page layouts and the object order. The record page of the object just made: a change for
- * everyone, a change only its person gets until it is saved for everyone, and a reset for
- * everyone. Then a sidebar section hidden for one person, and the objects in reverse order and
- * back.
- */
+/** 2.3b: page layouts (everyone, Just me, saved for everyone, reset) and the object order. */
 const customizeLayouts = async (owner: Agent, made: MadeSchema, leg: McpLeg) => {
   const page = { object: made.object, surface: "record" };
   const fresh = await layoutFrom(owner, "layouts_get", page);
@@ -680,7 +654,6 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
   return [alpha.id, beta.id];
 };
 
-/** A workspace plugin with one home section titled `title`, showing `body`. */
 const workspacePluginShowing = (title: string, body: JsonObject): JsonObject => ({
   description: "Projects at a glance.",
   icon: "chart-line",
@@ -691,7 +664,6 @@ const workspacePluginShowing = (title: string, body: JsonObject): JsonObject => 
   ],
 });
 
-/** A workspace plugin with one home section, a heading titled `title`. */
 const workspacePlugin = (title: string) =>
   workspacePluginShowing(title, { kind: "spec", spec: { root: { text: title, type: "heading" } } });
 
@@ -699,10 +671,7 @@ const manifestSchemaOf = z.object({
   schema: z.object({ properties: z.object({ panels: z.object({}).loose() }).loose() }).loose(),
 });
 
-/**
- * 2.5: manifests that can't work are refused with each problem where it is: a frame declaring a
- * call no panel may make, a spec binding a write that nothing shows.
- */
+/** 2.5: manifests that can't work are refused with each problem where it is. */
 const refuseUnworkablePlugins = async (owner: Agent) => {
   manifestSchemaOf.parse(await callOk(owner, "plugins_manifest_schema"));
   const framed = workspacePluginShowing("Framed", {
@@ -912,17 +881,14 @@ export const runScenario = async (leg: McpLeg, invitee: string) => {
   await deleteWhatWasMade(owner, made, records, approver);
 };
 
-/** The tools that need more than `scope`. */
 const toolsAbove = (scope: Scope) => {
   const within = new Set(expectedTools("owner", scope));
   return new Set(expectedTools("owner", "admin").filter((name) => !within.has(name)));
 };
 
 /**
- * The negatives: the default key sees no admin tool, the read key no write one, and `/api/v1`
- * names the scope each lacks; the operations only people do are on no list and refused with their
- * reason; demoting the admin takes K_admin's admin tools away at once, and promoting them back
- * restores them.
+ * Scopes hide tools, people-only operations are refused with their reason, and demoting the admin
+ * takes K_admin's admin tools away at once.
  */
 export const runNegatives = async (leg: McpLeg, everyAgent: readonly Agent[]) => {
   const defaults = leg.defaultKey.agent;

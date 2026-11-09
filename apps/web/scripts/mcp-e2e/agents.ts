@@ -1,8 +1,4 @@
-/**
- * The e2e's agents: MCP clients (`@modelcontextprotocol/client`, Streamable HTTP) connected with
- * an API key or an OAuth access token, in either protocol era, plain HTTP for `/api/v1`, and a
- * record of every tool any of them called, so the run can prove it called every tool there is.
- */
+// Records every tool called, so the run can prove it called every tool there is.
 import assert from "node:assert/strict";
 
 import type { DpopSession, OAuthClientProvider } from "@modelcontextprotocol/client";
@@ -17,15 +13,13 @@ import { e2eFetch } from "./client-address";
 export const calledTools = new Set<string>();
 
 /**
- * The protocol era an agent connects in: `modern` probes for the 2026-07-28 revision
- * (`server/discover`), as a client that opts in does; `legacy` runs the 2025 `initialize`
- * handshake, as most clients do today and the SDK's client does by default.
+ * `modern` probes for the 2026-07-28 revision (`server/discover`); `legacy` runs the 2025
+ * `initialize` handshake, as most clients and the SDK's default do.
  */
 export type Era = "legacy" | "modern";
 
 interface ToolOutcome {
   isError: boolean;
-  /** The result's JSON, or null when its text isn't JSON (an error message). */
   json: JsonValue;
   text: string;
 }
@@ -42,7 +36,6 @@ const textContentSchema = z.object({
   isError: z.boolean().optional(),
 });
 
-/** A tool result's text as JSON, or null when it is a plain message. */
 const parseJson = (text: string) => {
   try {
     return jsonValueSchema.parse(JSON.parse(text));
@@ -53,7 +46,6 @@ const parseJson = (text: string) => {
 
 const mcpUrl = (origin: string) => new URL(`${origin}/api/mcp`);
 
-/** Connects an MCP client in `era` with a bearer (`de_…` key) or an OAuth provider. */
 export const connectAgent = async (
   origin: string,
   label: string,
@@ -96,7 +88,6 @@ export const connectAgent = async (
   };
 };
 
-/** A tool call that must succeed; its JSON result. */
 export const callOk = async (
   agent: Agent,
   name: string,
@@ -107,7 +98,6 @@ export const callOk = async (
   return outcome.json;
 };
 
-/** A tool call that must fail with a message matching `pattern`; the message. */
 export const callFails = async (
   agent: Agent,
   name: string,
@@ -120,10 +110,7 @@ export const callFails = async (
   return outcome.text;
 };
 
-/**
- * The HTTP status `/api/mcp` answers a 2025-era `initialize` with (401 once the credential is
- * revoked): a bearer's, or a DPoP-bound token's with a fresh proof of `dpop`'s key.
- */
+/** A 2025-era `initialize`'s status (401 once revoked); with `dpop`, a fresh proof of its key. */
 export const mcpStatus = async (origin: string, token: string, dpop?: DpopSession) => {
   const url = mcpUrl(origin);
   const headers = new Headers({
@@ -154,7 +141,6 @@ export const mcpStatus = async (origin: string, token: string, dpop?: DpopSessio
 
 const v1ErrorSchema = z.object({ code: z.string(), message: z.string() });
 
-/** A `/api/v1` call with a key: its status and, for an error, the code and message. */
 export const v1 = async (origin: string, bearer: string, procedure: string, input: JsonObject) => {
   const response = await e2eFetch(`${origin}/api/v1/${procedure}`, {
     body: JSON.stringify(input),

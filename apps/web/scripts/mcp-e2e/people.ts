@@ -1,8 +1,4 @@
-/**
- * People of the e2e, as their browsers talk to the app over HTTP: a cookie jar per person, sign-up
- * through better-auth, and oRPC calls (`POST /api/orpc/<namespace>/<procedure>`, `{"json": …}`)
- * the way the app's pages make them.
- */
+// People as their browsers talk to the app: a cookie jar each, oRPC calls as the pages make them.
 import assert from "node:assert/strict";
 
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
@@ -12,7 +8,6 @@ import { z } from "zod";
 import { e2eFetch } from "./client-address";
 
 export interface Person {
-  /** Cookie name → value, as the browser keeps them. */
   cookies: Map<string, string>;
   email: string;
   name: string;
@@ -52,13 +47,9 @@ export const browserFetch = async (person: Person, path: string, init: RequestIn
   return response;
 };
 
-/** Every person's password. */
 const PASSWORD = "password123";
 
-/**
- * Signs a new person up (which creates their workspace, set up). Sign-ups are limited to 5 a
- * minute per address: the run's four come from an address of its own (`e2eFetch`).
- */
+/** From the run's own address (`e2eFetch`): sign-ups are limited to 5 a minute per address. */
 export const signUp = async (origin: string, email: string, name: string): Promise<Person> => {
   const person: Person = { cookies: new Map(), email, name, origin };
   const response = await browserFetch(person, "/api/auth/sign-up/email", {
@@ -70,7 +61,6 @@ export const signUp = async (origin: string, email: string, name: string): Promi
   return person;
 };
 
-/** Signs in a person who signed up before. */
 export const signIn = async (origin: string, email: string, name: string): Promise<Person> => {
   const person: Person = { cookies: new Map(), email, name, origin };
   const response = await browserFetch(person, "/api/auth/sign-in/email", {
@@ -86,16 +76,11 @@ export const signIn = async (origin: string, email: string, name: string): Promi
 const rpcBodySchema = z.object({ json: jsonValueSchema.optional() });
 
 interface RpcAnswer {
-  /** The output (or the error) the procedure answered with. */
   body: JsonValue;
   status: number;
 }
 
-/**
- * Calls a procedure as the person's browser does. `workspace` names the workspace the call is
- * for, by slug (the input's `workspace`), as a page of it does; a call outside any workspace (the
- * person's workspaces, an invitation) names none.
- */
+/** `workspace` is the slug; a call outside any workspace names none. */
 export const rpc = async (
   person: Person,
   procedure: string,
@@ -111,7 +96,6 @@ export const rpc = async (
   return { body: answer.data?.json ?? null, status: response.status };
 };
 
-/** A procedure call that must succeed; its output, as `output` reads it. */
 export const rpcOk = async <T>(
   person: Person,
   procedure: string,
