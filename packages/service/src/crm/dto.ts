@@ -100,7 +100,7 @@ export const toDataSource = (
     lastError: row.lastError,
     name: row.name,
     objectCount: counts.objects,
-    sample: row.sampleResetAt === null ? null : { builtAt: row.sampleResetAt.toISOString() },
+    sample: row.sampleBuiltAt === null ? null : { builtAt: row.sampleBuiltAt.toISOString() },
     schemas: row.schemas,
     secretsSet: row.secrets !== null,
     status: row.status,

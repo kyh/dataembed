@@ -36,7 +36,7 @@ import { canOpenSecrets } from "./source-handles";
 import { evictSource, openSource, sealSecrets, testConnection } from "./sources";
 import { syncRecorded } from "./table-sync";
 
-/** One sample per workspace: the partial unique index on `data_source.sample_reset_at`. */
+/** One sample per workspace: the partial unique index on `data_source.sample_built_at`. */
 const SAMPLE_INDEX = "data_source_org_sample_idx";
 
 const countsOf = async (organizationId: string, only?: string) => {
@@ -84,7 +84,7 @@ export const getDataSource = async (workspace: WorkspaceContext, ref: string) =>
 
 const requireConnected = async (workspace: WorkspaceContext, ref: string) => {
   const row = await requireDataSourceRef(db, workspace.organizationId, ref);
-  if (row.sampleResetAt !== null) {
+  if (row.sampleBuiltAt !== null) {
     throw badRequest(
       "The sample database is managed by dataembed: its connection and settings can't be changed.",
     );
@@ -121,7 +121,7 @@ interface NewSource {
   accessMode: AccessMode;
   connection: ConnectionInput;
   name: string;
-  sampleResetAt?: Date;
+  sampleBuiltAt?: Date;
   schemas: string[];
 }
 
@@ -138,7 +138,7 @@ const insertSource = async (organizationId: string, source: NewSource) => {
       name: source.name,
       nameKey: nameKey(source.name),
       organizationId,
-      sampleResetAt: source.sampleResetAt,
+      sampleBuiltAt: source.sampleBuiltAt,
       schemas: source.schemas,
       secrets: sealSecrets(credentials, organizationId, id),
       status: "ok",
@@ -174,7 +174,7 @@ export const createDataSource = async (
 
 const sampleRowOf = (organizationId: string) =>
   db.query.dataSource.findFirst({
-    where: { organizationId, sampleResetAt: { isNotNull: true } },
+    where: { organizationId, sampleBuiltAt: { isNotNull: true } },
   });
 
 /** One per workspace: asking again, or racing another call, returns the one it has. */
@@ -203,7 +203,7 @@ export const createSample = async (workspace: WorkspaceContext, options: Registr
       accessMode: "schema_write",
       connection: { ...built.connection, password: built.password },
       name,
-      sampleResetAt: new Date(),
+      sampleBuiltAt: new Date(),
       schemas: [built.schema],
     });
   } catch (error) {
@@ -307,7 +307,7 @@ export const updateConnection = async (
 /** A failed drop leaves the sample's schema and role for the next build, which replaces them. */
 export const releaseSource = (row: DataSourceRow) => {
   evictSource(row);
-  const builtBy = row.sampleResetAt;
+  const builtBy = row.sampleBuiltAt;
   if (builtBy !== null) {
     scheduleBackground(
       () => dropSample(row.organizationId, builtBy),

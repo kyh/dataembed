@@ -49,7 +49,7 @@ fails when a second push would change anything.
 
 - `data_source`: `connection` (never a secret), sealed `secrets`, `secret_version`,
   `access_mode` (`read_only`, `read_write`, `schema_write`), `schemas[]`, status,
-  `introspected_at`, and `sample_reset_at`, set only on the workspace's sample.
+  `introspected_at`, and `sample_built_at`, set only on the workspace's sample.
 - `object`, `attribute`: a table and its columns, with keys, capabilities, `drift`, `is_hidden`,
   a field `type` and `config`.
 - `view` (a name and a place) and `layer` (everything layered).
@@ -313,7 +313,7 @@ A sample server is a Postgres the deployment runs (`SAMPLE_DATABASE_URL`, local 
 there is none). `dataSources.createSample` (admin) builds the workspace's schema and login role
 there, both `sample_<hash>`, from crm-starter's Sales SQL (20 companies, 40 people, 30 deals), with
 a password derived from the workspace id so racing builds agree (`sample/sample-database.ts`,
-`sample/sample-sql.ts`). It is then an ordinary `schema_write` source with `sample_reset_at` set,
+`sample/sample-sql.ts`). It is then an ordinary `schema_write` source with `sample_built_at` set,
 one per workspace, kept after the workspace connects its own; nothing rebuilds it.
 
 ## Tests and checks

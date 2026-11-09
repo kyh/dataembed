@@ -83,8 +83,8 @@ export const dataSource = pgTable.withRLS(
     name: text("name").notNull(),
     nameKey: text("name_key").notNull(),
     organizationId: organizationId(),
-    /** When the sample was built (nothing resets it); null for a database people connected. */
-    sampleResetAt: timestamp("sample_reset_at", { withTimezone: true }),
+    /** When the sample was built; null for a database people connected. */
+    sampleBuiltAt: timestamp("sample_built_at", { withTimezone: true }),
     schemas: text("schemas")
       .array()
       .default(sql`'{public}'::text[]`)
@@ -101,7 +101,7 @@ export const dataSource = pgTable.withRLS(
     uniqueIndex("data_source_org_id_idx").on(table.organizationId, table.id),
     uniqueIndex("data_source_org_sample_idx")
       .on(table.organizationId)
-      .where(sql`${table.sampleResetAt} IS NOT NULL`),
+      .where(sql`${table.sampleBuiltAt} IS NOT NULL`),
   ],
 );
 

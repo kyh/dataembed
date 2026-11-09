@@ -48,7 +48,7 @@ export const openSourceHandle = (
     onSchemaMismatch,
     password,
   };
-  if (row.sampleResetAt !== null) {
+  if (row.sampleBuiltAt !== null) {
     stored.maxConnections = SAMPLE_MAX_CONNECTIONS;
     stored.pool = { trusted: true };
   }
