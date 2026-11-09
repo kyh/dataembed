@@ -1,14 +1,9 @@
-/**
- * Connection forms: the UI people connect a Postgres database with and see where one connects.
- * The manifest declares one; the app binds its components.
- */
 import type { ComponentType } from "react";
 
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 
 import type { ContributionBase } from "./base";
 
-/** Declared in the (client-safe) manifest. */
 export interface ConnectionFormContribution extends ContributionBase {
   description: string;
 }

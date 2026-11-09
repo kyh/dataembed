@@ -1,8 +1,3 @@
-/**
- * Helpers plugins share (they import only the SDK, the contract, ui and datagrid): which field is
- * a record's website, reading web URLs, coercing a model's loose answers into field values, and
- * bounded concurrency. Client-safe.
- */
 import { z } from "zod";
 
 import type { Attribute, SelectOption } from "@repo/contract/crm/attribute-schema";
@@ -11,10 +6,7 @@ import { isCalendarDate } from "@repo/contract/crm/value-schema";
 
 const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/iu;
 
-/**
- * Parses an http(s) URL, accepting a bare domain (`acme.com/about`) as https. Null for anything
- * else (mailto:, javascript:, a host without a dot, garbage).
- */
+/** An http(s) URL, reading a bare domain (`acme.com/about`) as https; null for anything else. */
 export const parseWebUrl = (input: string): URL | null => {
   const trimmed = input.trim();
   if (trimmed.length === 0) {
@@ -31,16 +23,9 @@ export const parseWebUrl = (input: string): URL | null => {
   return url;
 };
 
-/** Slugs that name a record's web identity when the attribute is plain text. */
 const WEB_IDENTITY_SLUGS = new Set(["domain", "homepage", "url", "website"]);
 
-/**
- * The attribute holding a record's web identity (its website, or its domain): a `url` attribute
- * with a website-like slug, else the first `url` attribute, else a text attribute slugged
- * website/domain/url/homepage. Only single-valued attributes whose column is there count, and with
- * `writableOnly` only those a new record can be given (`writable.create`, as the server reports
- * it). Null when there is none.
- */
+/** A record's website or domain attribute; `writableOnly` keeps those a new record can be given. */
 export const findWebIdentityAttribute = (
   attributes: readonly Attribute[],
   options: { writableOnly: boolean },
@@ -78,7 +63,6 @@ const booleanSchema = z.union([
 ]);
 const DATE_PATTERN = /^(?<date>\d{4}-\d{2}-\d{2})(?:$|T)/u;
 
-/** Text from a model's answer: a string that isn't blank, trimmed. */
 export const coerceText = (raw: JsonValue): string | null => textSchema.safeParse(raw).data ?? null;
 
 /** A number from a model's answer: a finite number, or text that reads as one (`"1,200"`). */
@@ -89,19 +73,13 @@ export const coerceNumber = (raw: JsonValue): number | null =>
 export const coerceBoolean = (raw: JsonValue): boolean | null =>
   booleanSchema.safeParse(raw).data ?? null;
 
-/**
- * A `YYYY-MM-DD` day from text that starts with one (`2025-01-31`, `2025-01-31T09:30:00Z`), when
- * it is a real calendar day.
- */
+/** The real calendar day text starts with (`2025-01-31`, `2025-01-31T09:30:00Z`). */
 export const coerceDate = (text: string): string | null => {
   const date = DATE_PATTERN.exec(text.trim())?.groups?.date;
   return date !== undefined && isCalendarDate(date) ? date : null;
 };
 
-/**
- * The option `text` names: the value of the first option whose value or label it matches,
- * ignoring case and surrounding whitespace. Null for none.
- */
+/** The first option whose value or label `text` matches, ignoring case and outer whitespace. */
 export const coerceOption = (
   text: string,
   options: readonly Pick<SelectOption, "label" | "value">[],
@@ -114,10 +92,8 @@ export const coerceOption = (
 };
 
 /**
- * Maps `items` through `fn` with at most `limit` calls in flight, preserving input order in the
- * result. `fn` should handle its own errors: once a call rejects, no further item starts, and the
- * map rejects with that first error after the calls already in flight have settled (so nothing
- * it started is still running when the caller sees the failure).
+ * Keeps input order with at most `limit` calls in flight. Once a call rejects no item starts, and it
+ * rejects with that first error after the calls in flight settle, so none is still running.
  */
 export const mapWithConcurrency = async <TItem, TResult>(
   items: readonly TItem[],
@@ -125,7 +101,6 @@ export const mapWithConcurrency = async <TItem, TResult>(
   fn: (item: TItem, index: number) => Promise<TResult>,
 ): Promise<TResult[]> => {
   const results: TResult[] = Array.from({ length: items.length });
-  /** Rejections, in the order they happened: the first one stops every worker. */
   const errors: unknown[] = [];
   let next = 0;
   const worker = async (): Promise<void> => {

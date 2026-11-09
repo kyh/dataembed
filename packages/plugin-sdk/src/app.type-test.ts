@@ -1,8 +1,5 @@
-/**
- * Compile-time tests of the plugin API's types: typecheck compiles this file and nothing runs it.
- * Each `@ts-expect-error` is a binding or declaration the compiler must refuse; a directive whose
- * line compiles fails typecheck.
- */
+// Compile-time only: typecheck compiles this and nothing runs it. Each `@ts-expect-error` marks code
+// the compiler must refuse, so a line that compiles fails typecheck.
 import { lazy } from "react";
 import { z } from "zod";
 
@@ -77,7 +74,6 @@ const fieldTypes = { score: field };
 const panels = { fields: { Component: FieldsPanel } };
 const viewTypes = { board: { Component: Board } };
 
-/** Every declared id bound: compiles. */
 export const complete = definePluginApp(manifest, {
   connectionForms,
   fieldTypes,
