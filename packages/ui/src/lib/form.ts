@@ -5,6 +5,7 @@ import { createFormHook } from "@tanstack/react-form";
 import { SelectField } from "@repo/ui/components/form/select-field";
 import { SubmitButton } from "@repo/ui/components/form/submit-button";
 import { TextField } from "@repo/ui/components/form/text-field";
+import { TextareaField } from "@repo/ui/components/form/textarea-field";
 import { fieldContext, formContext } from "@repo/ui/lib/form-context";
 
 /**
@@ -13,7 +14,7 @@ import { fieldContext, formContext } from "@repo/ui/lib/form-context";
  * large form into typed pieces.
  */
 export const { useAppForm, withForm } = createFormHook({
-  fieldComponents: { SelectField, TextField },
+  fieldComponents: { SelectField, TextField, TextareaField },
   fieldContext,
   formComponents: { SubmitButton },
   formContext,

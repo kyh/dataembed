@@ -13,7 +13,6 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useIsHydrated } from "@base-ui/utils/hydration";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
-import { Textarea } from "@repo/ui/components/textarea";
 import { useAppForm } from "@repo/ui/lib/form";
 import { getIsSameJsonValue } from "@repo/datagrid/lib/data-grid-values";
 
@@ -226,17 +225,14 @@ const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string 
         submit();
       }}
     >
-      <form.Field name="message">
+      <form.AppField name="message">
         {(field) => (
-          <Textarea
-            aria-label="Add a note"
-            className="min-h-14 border-none shadow-none focus-visible:ring-0 dark:bg-transparent"
+          <field.TextareaField
+            label="Add a note"
+            labelClassName="sr-only"
+            textareaClassName="min-h-14 border-none shadow-none focus-visible:ring-0 dark:bg-transparent"
             placeholder={`Add a note about this ${object.labelSingular.toLowerCase()}…`}
-            name={field.name}
-            value={field.state.value}
             maxLength={10_000}
-            onBlur={field.handleBlur}
-            onChange={(event) => field.handleChange(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
                 event.preventDefault();
@@ -245,7 +241,7 @@ const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string 
             }}
           />
         )}
-      </form.Field>
+      </form.AppField>
       <div className="flex items-center justify-between">
         <span className="px-1 text-xs text-muted-foreground">⌘ Enter to post</span>
         <form.Subscribe selector={(state) => state.values.message.trim() !== ""}>

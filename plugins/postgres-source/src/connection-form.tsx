@@ -4,17 +4,7 @@ import { useId, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import { DialogDescription, DialogFooter } from "@repo/ui/components/dialog";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-  FieldLegend,
-  FieldSet,
-} from "@repo/ui/components/field";
-import { Textarea } from "@repo/ui/components/textarea";
-import { toFieldErrors } from "@repo/ui/lib/field-errors";
+import { FieldError, FieldGroup, FieldLegend, FieldSet } from "@repo/ui/components/field";
 import { useAppForm, withForm } from "@repo/ui/lib/form";
 import { cn } from "cn";
 
@@ -196,36 +186,19 @@ const ConnectionFields = withForm({
         <form.Subscribe selector={(state) => state.values.sslMode === "verify-full"}>
           {(verifies) =>
             verifies ? (
-              <form.Field name="ca">
-                {(field) => {
-                  const invalid = field.state.meta.isTouched && !field.state.meta.isValid;
-                  return (
-                    <Field data-invalid={invalid}>
-                      <FieldLabel htmlFor={`${id}-ca`}>CA certificate (optional)</FieldLabel>
-                      <Textarea
-                        id={`${id}-ca`}
-                        name={field.name}
-                        value={field.state.value}
-                        rows={4}
-                        disabled={disabled}
-                        spellCheck={false}
-                        placeholder="-----BEGIN CERTIFICATE-----"
-                        className="field-sizing-fixed font-mono text-xs md:text-xs"
-                        aria-invalid={invalid}
-                        onBlur={field.handleBlur}
-                        onChange={(event) => field.handleChange(event.target.value)}
-                      />
-                      <FieldDescription>
-                        For a server whose certificate comes from its own CA (managed providers
-                        publish theirs). When set, only this CA is trusted.
-                      </FieldDescription>
-                      {invalid ? (
-                        <FieldError errors={toFieldErrors(field.state.meta.errors)} />
-                      ) : null}
-                    </Field>
-                  );
-                }}
-              </form.Field>
+              <form.AppField name="ca">
+                {(field) => (
+                  <field.TextareaField
+                    label="CA certificate (optional)"
+                    description="For a server whose certificate comes from its own CA (managed providers publish theirs). When set, only this CA is trusted."
+                    rows={4}
+                    disabled={disabled}
+                    spellCheck={false}
+                    placeholder="-----BEGIN CERTIFICATE-----"
+                    textareaClassName="field-sizing-fixed font-mono text-xs md:text-xs"
+                  />
+                )}
+              </form.AppField>
             ) : null
           }
         </form.Subscribe>

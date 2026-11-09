@@ -11,7 +11,7 @@ import type { ActionFormProps } from "@repo/plugin-sdk/app";
 import { useHost, useMayCallOnceKnown } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
-import { Field, FieldDescription, FieldLabel } from "@repo/ui/components/field";
+import { Field, FieldLabel } from "@repo/ui/components/field";
 import {
   Select,
   SelectContent,
@@ -19,7 +19,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@repo/ui/components/select";
-import { Textarea } from "@repo/ui/components/textarea";
 import { useAppForm } from "@repo/ui/lib/form";
 
 const fillable = (attribute: Attribute) => attribute.writable.update && !attribute.isHidden;
@@ -66,37 +65,8 @@ const FieldPicker = ({ attributes, chosen, disabled, onChoose }: FieldPickerProp
   );
 };
 
-interface PromptFieldProps {
-  disabled: boolean;
-  fieldLabel: string;
-  onChange: (prompt: string) => void;
-  saves: boolean;
-  value: string;
-}
-
-const PromptField = ({ disabled, fieldLabel, onChange, saves, value }: PromptFieldProps) => {
-  const id = useId();
-  return (
-    <Field>
-      <FieldLabel htmlFor={id}>What should AI write in {fieldLabel}?</FieldLabel>
-      <Textarea
-        id={id}
-        className="min-h-28 resize-y"
-        value={value}
-        maxLength={AI_FILL_PROMPT_MAX_CHARS}
-        placeholder="The company's industry, in two or three words"
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
-        aria-describedby={`${id}-help`}
-      />
-      <FieldDescription id={`${id}-help`}>
-        AI researches each record, on the web when it needs to, and keeps its sources with every
-        value it writes. It leaves a value empty rather than guess.
-        {saves ? " The prompt is saved on the field for the next fill." : null}
-      </FieldDescription>
-    </Field>
-  );
-};
+const PROMPT_HELP =
+  "AI researches each record, on the web when it needs to, and keeps its sources with every value it writes. It leaves a value empty rather than guess.";
 
 interface OnlyEmptyFieldProps {
   checked: boolean;
@@ -183,17 +153,22 @@ export const FillForm = ({
       {forColumn ? null : (
         <FieldPicker attributes={attributes} chosen={attribute} disabled={busy} onChoose={choose} />
       )}
-      <form.Field name="prompt">
+      <form.AppField name="prompt">
         {(field) => (
-          <PromptField
+          <field.TextareaField
+            label={`What should AI write in ${attribute?.label ?? "it"}?`}
+            description={
+              mayEditFields
+                ? `${PROMPT_HELP} The prompt is saved on the field for the next fill.`
+                : PROMPT_HELP
+            }
+            textareaClassName="min-h-28 resize-y"
+            maxLength={AI_FILL_PROMPT_MAX_CHARS}
+            placeholder="The company's industry, in two or three words"
             disabled={busy}
-            fieldLabel={attribute?.label ?? "it"}
-            saves={mayEditFields}
-            value={field.state.value}
-            onChange={field.handleChange}
           />
         )}
-      </form.Field>
+      </form.AppField>
       {forColumn ? (
         <form.Field name="onlyEmpty">
           {(field) => (

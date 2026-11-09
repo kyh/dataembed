@@ -1,11 +1,7 @@
 "use client";
 
-import { useId } from "react";
-
 import type { ActionFormProps } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
-import { Field, FieldDescription, FieldLabel } from "@repo/ui/components/field";
-import { Textarea } from "@repo/ui/components/textarea";
 import { useAppForm } from "@repo/ui/lib/form";
 
 import { MAX_LIMIT, MAX_QUERY_CHARS, MIN_QUERY_CHARS } from "../find-records/input";
@@ -26,7 +22,6 @@ const LIMIT_RULE = `Enter a whole number from 1 to ${MAX_LIMIT}.`;
  * `{ query, limit? }`; an empty limit lets the server apply the Max results setting.
  */
 export const FindRecordsForm = ({ object, onCancel, onSubmit, submitting }: ActionFormProps) => {
-  const queryId = useId();
   const plural = object?.labelPlural.toLowerCase() ?? "records";
   const singular = object?.labelSingular.toLowerCase() ?? "record";
 
@@ -53,36 +48,24 @@ export const FindRecordsForm = ({ object, onCancel, onSubmit, submitting }: Acti
         submit();
       }}
     >
-      <form.Field name="query">
+      <form.AppField name="query">
         {(field) => (
-          <Field>
-            <FieldLabel htmlFor={queryId}>What should we find?</FieldLabel>
-            <Textarea
-              id={queryId}
-              className="min-h-24 resize-y"
-              name={field.name}
-              value={field.state.value}
-              maxLength={MAX_QUERY_CHARS}
-              placeholder="Series A fintech startups in Berlin with a public API"
-              disabled={submitting}
-              onBlur={field.handleBlur}
-              onChange={(event) => field.handleChange(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                  event.preventDefault();
-                  submit();
-                }
-              }}
-              aria-describedby={`${queryId}-help`}
-            />
-            <FieldDescription id={`${queryId}-help`}>
-              Describe the {plural} in plain words. We search the web, read each page, and create a{" "}
-              {singular} for every page about one match, filling in the fields the page states.
-              Websites already in {plural} are skipped.
-            </FieldDescription>
-          </Field>
+          <field.TextareaField
+            label="What should we find?"
+            description={`Describe the ${plural} in plain words. We search the web, read each page, and create a ${singular} for every page about one match, filling in the fields the page states. Websites already in ${plural} are skipped.`}
+            textareaClassName="min-h-24 resize-y"
+            maxLength={MAX_QUERY_CHARS}
+            placeholder="Series A fintech startups in Berlin with a public API"
+            disabled={submitting}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                event.preventDefault();
+                submit();
+              }
+            }}
+          />
         )}
-      </form.Field>
+      </form.AppField>
       <form.AppField
         name="limit"
         validators={{

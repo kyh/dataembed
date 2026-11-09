@@ -1,10 +1,10 @@
 "use client";
 
-import { createElement, useId, useMemo, useState } from "react";
+import { createElement, useMemo, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useStore } from "@tanstack/react-form";
 import { Button } from "@repo/ui/components/button";
-import { Field, FieldError, FieldGroup, FieldLabel } from "@repo/ui/components/field";
+import { FieldError, FieldGroup } from "@repo/ui/components/field";
 import { Icon } from "@repo/ui/components/icon";
 import {
   Sheet,
@@ -15,7 +15,6 @@ import {
   SheetTitle,
 } from "@repo/ui/components/sheet";
 import { toast } from "@repo/ui/components/sonner";
-import { Textarea } from "@repo/ui/components/textarea";
 import { useAppForm } from "@repo/ui/lib/form";
 import { z } from "zod";
 
@@ -182,7 +181,6 @@ interface FieldSettingsFormProps {
 /** A field's name, description and its type's settings. */
 const FieldSettingsForm = ({ attribute, attributes, object, onDone }: FieldSettingsFormProps) => {
   const workspace = useWorkspaceSlug();
-  const descriptionId = useId();
   const save = useSaveAttribute();
   const [config, setConfig] = useState<AttributeConfigInput>(() => draftConfigOf(attribute));
   const { type } = attribute;
@@ -248,23 +246,16 @@ const FieldSettingsForm = ({ attribute, attributes, object, onDone }: FieldSetti
               <field.TextField label="Name" autoFocus maxLength={80} disabled={save.isPending} />
             )}
           </form.AppField>
-          <form.Field name="description">
+          <form.AppField name="description">
             {(field) => (
-              <Field>
-                <FieldLabel htmlFor={descriptionId}>Description</FieldLabel>
-                <Textarea
-                  id={descriptionId}
-                  name={field.name}
-                  value={field.state.value}
-                  maxLength={500}
-                  placeholder="Optional. Helps teammates and agents fill it in."
-                  disabled={save.isPending}
-                  onBlur={field.handleBlur}
-                  onChange={(event) => field.handleChange(event.target.value)}
-                />
-              </Field>
+              <field.TextareaField
+                label="Description"
+                maxLength={500}
+                placeholder="Optional. Helps teammates and agents fill it in."
+                disabled={save.isPending}
+              />
             )}
-          </form.Field>
+          </form.AppField>
           <TypeConfig
             attribute={attribute}
             attributes={attributes}
