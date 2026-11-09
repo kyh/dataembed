@@ -106,7 +106,6 @@ describe("access", () => {
       "dataSources.create",
       "dataSources.testConnection",
       "dataSources.updateConnection",
-      "plugins.setSecrets",
     ]);
   });
 

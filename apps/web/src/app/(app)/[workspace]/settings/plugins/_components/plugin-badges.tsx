@@ -1,14 +1,7 @@
-import {
-  BlocksIcon,
-  CircleCheckIcon,
-  PowerOffIcon,
-  TriangleAlertIcon,
-  UnplugIcon,
-} from "lucide-react";
+import { BlocksIcon, CircleCheckIcon, PowerOffIcon, TriangleAlertIcon } from "lucide-react";
 import { Badge } from "@repo/ui/components/badge";
 
 import type { PluginCategory, PluginState } from "@repo/contract/plugin/plugin-schema";
-import { isNotReady } from "@repo/contract/plugin/plugin-schema";
 
 export const CATEGORY_LABELS = {
   agents: "Agents",
@@ -18,9 +11,8 @@ export const CATEGORY_LABELS = {
 } as const satisfies Record<PluginCategory, string>;
 
 /**
- * Off, ready, on but still needing configuration, or on with nothing to configure but not working
- * now. `state` is what the page shows: the requested on/off while a change saves
- * (`usePluginToggle`), not necessarily the stored one yet.
+ * Off, ready, or on but still needing configuration. `state` is what the page shows: the requested
+ * on/off while a change saves (`usePluginToggle`), not necessarily the stored one yet.
  */
 export const PluginStateBadge = ({ state }: { state: PluginState }) => {
   if (state === "disabled") {
@@ -28,14 +20,6 @@ export const PluginStateBadge = ({ state }: { state: PluginState }) => {
       <Badge variant="secondary" className="text-muted-foreground">
         <PowerOffIcon data-icon="inline-start" />
         Off
-      </Badge>
-    );
-  }
-  if (state === "unavailable") {
-    return (
-      <Badge variant="outline" className="text-amber-600 dark:text-amber-400">
-        <UnplugIcon data-icon="inline-start" />
-        Unavailable
       </Badge>
     );
   }
@@ -68,6 +52,6 @@ export const PluginStateNote = ({
   message: string | null;
   state: PluginState;
 }) =>
-  isNotReady(state) && message ? (
+  state === "needs_configuration" && message ? (
     <p className="text-xs text-amber-700 dark:text-amber-400">{message}</p>
   ) : null;

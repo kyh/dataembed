@@ -192,18 +192,8 @@ describe("describeToolCall", () => {
       },
       name: "Production",
     });
-    const secrets = describeToolCall("plugins_set_secrets", {
-      pluginId: "web-search",
-      secrets: { exaApiKey: "sk-live", parallelApiKey: null },
-    });
-    assert.deepEqual(secrets.input, {
-      pluginId: "web-search",
-      secrets: { exaApiKey: WRITE_ONLY_MASK, parallelApiKey: null },
-    });
-    for (const display2 of [display, secrets]) {
-      for (const text of [display2.approval, display2.running, display2.done, display2.failed]) {
-        assert.doesNotMatch(text, /hunter2|sk-live/u);
-      }
+    for (const text of [display.approval, display.running, display.done, display.failed]) {
+      assert.doesNotMatch(text, /hunter2/u);
     }
   });
 
@@ -577,27 +567,6 @@ describe("approvalGroups", () => {
         assert.ok(!shown.some((value) => value.includes(secret)), `${tool.name}: ${path}`);
       }
     }
-  });
-
-  test("a map of secrets is masked value by value, and a clear stays a clear", () => {
-    const { input } = describeToolCall("plugins_set_secrets", {
-      pluginId: "web-search",
-      secrets: { exaApiKey: "sk-live", parallelApiKey: null },
-    });
-    assert.deepEqual(rowsOf(input ?? null, "plugins_set_secrets"), [
-      { key: "pluginId", label: "Plugin ID", value: shownAs("web-search") },
-      {
-        key: "secrets",
-        label: "Secrets",
-        value: {
-          fields: [
-            { key: "exaApiKey", label: "Exa API key", value: shownAs(WRITE_ONLY_MASK) },
-            { key: "parallelApiKey", label: "Parallel API key", value: shownNone("(clear)") },
-          ],
-          kind: "fields",
-        },
-      },
-    ]);
   });
 
   test("a record write lists its records, each value by a label, under what they go to", () => {

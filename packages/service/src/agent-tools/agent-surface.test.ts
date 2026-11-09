@@ -12,7 +12,6 @@ import {
   procedureAt,
   SUBJECT_FIELDS,
   toolNameOf,
-  WRITE_ONLY_MASK,
 } from "@repo/contract/agent-catalog";
 import type { Scope } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
@@ -175,7 +174,7 @@ describe("the agent surface", () => {
       assert.ok(excluded.has(path), path);
     }
     assert.equal(excluded.size, 16);
-    assert.equal(AGENT_TOOLS.length, 76);
+    assert.equal(AGENT_TOOLS.length, 75);
     for (const operation of excludedOperations()) {
       assert.equal(operation.access.callers, "people", operation.path.join("."));
     }
@@ -195,7 +194,7 @@ describe("the agent surface", () => {
     assert.equal(toolNameOf(["dataSources", "createSample"]), "data_sources_create_sample");
   });
 
-  test("plugin tools point at stateMessage: a failed readiness check names nothing missing", () => {
+  test("plugin tools point at stateMessage for why a plugin isn't ready", () => {
     for (const name of ["plugins_get", "plugins_list"]) {
       const { description } = toolNamed(name);
       assert.match(description, /needs_configuration[^)]*stateMessage says why/u, name);
@@ -234,19 +233,11 @@ describe("the agent surface", () => {
         );
       }
     }
-    assert.equal(secrets, 4);
+    assert.equal(secrets, 3);
   });
 
-  test("masking hides every secret, in values and in maps of them, and keeps a clear", () => {
-    const secretsTool = toolNamed("plugins_set_secrets");
+  test("masking hides every secret, and nothing else", () => {
     const connect = toolNamed("data_sources_create");
-    assert.deepEqual(
-      maskWriteOnly(secretsTool, {
-        pluginId: "web-search",
-        secrets: { exa: "sk-1", parallel: null },
-      }),
-      { pluginId: "web-search", secrets: { exa: WRITE_ONLY_MASK, parallel: null } },
-    );
     const shown = maskWriteOnly(connect, {
       connection: {
         database: "crm",

@@ -1,4 +1,4 @@
-// Secrets show only as set/unset flags. Schemas are converted once and cached.
+// Schemas are converted once and cached.
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type {
@@ -11,9 +11,8 @@ import { z } from "zod";
 
 import type { InstallationState } from "./installation-store";
 import { followsDefault, isEnabled } from "./installation-store";
-import { openPluginSecrets, secretInfos } from "./plugin-secrets";
 import { effectiveSettings, settingsJsonSchema } from "./plugin-settings";
-import type { PluginReadinessState } from "./readiness";
+import { unreadyReason } from "./readiness";
 import type { LoadedPlugin, PluginRegistry, RegisteredAction } from "./registry";
 
 const schemaCache = new WeakMap<z.ZodType, JsonObject>();
@@ -103,30 +102,27 @@ const contributionsOf = (
 
 export interface PluginInfoSource {
   installation: InstallationState;
-  organizationId: string;
   plugin: LoadedPlugin;
-  /** Null for a plugin that is off: it gets no readiness check. */
-  readiness: PluginReadinessState | null;
   registry: PluginRegistry;
 }
 
-const stateOf = ({ installation, plugin, readiness }: PluginInfoSource) => {
-  if (!isEnabled(plugin.manifest, installation) || readiness === null) {
-    return { state: "disabled", stateMessage: null } as const;
+/** A plugin that is off needs nothing yet: its readiness shows once it's turned on. */
+const stateOf = ({
+  installation,
+  plugin,
+}: PluginInfoSource): Pick<BundledPluginInfo, "state" | "stateMessage"> => {
+  if (!isEnabled(plugin.manifest, installation)) {
+    return { state: "disabled", stateMessage: null };
   }
-  if (readiness.ready) {
-    return { state: "enabled", stateMessage: null } as const;
-  }
-  return {
-    state: readiness.transient ? "unavailable" : "needs_configuration",
-    stateMessage: readiness.message,
-  } as const;
+  const unready = unreadyReason(plugin.manifest);
+  return unready === null
+    ? { state: "enabled", stateMessage: null }
+    : { state: "needs_configuration", stateMessage: unready };
 };
 
 export const toPluginInfo = (source: PluginInfoSource): BundledPluginInfo => {
-  const { installation, organizationId, plugin, registry } = source;
+  const { installation, plugin, registry } = source;
   const { manifest } = plugin;
-  const secrets = openPluginSecrets(installation.secrets, organizationId, manifest.id);
   return {
     actions: [...plugin.actions.values()].map(toActionInfo),
     category: manifest.category,
@@ -137,7 +133,6 @@ export const toPluginInfo = (source: PluginInfoSource): BundledPluginInfo => {
     id: manifest.id,
     name: manifest.name,
     origin: "bundled",
-    secrets: secretInfos(manifest, secrets),
     settings: {
       schema: settingsJsonSchema(manifest.settings),
       values: effectiveSettings(manifest, installation.settings),

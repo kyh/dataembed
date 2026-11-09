@@ -4,7 +4,6 @@ import type {
   BundledPluginInfo,
   PluginActionInfo,
   RunActionInput,
-  SetPluginSecretsInput,
   UpdatePluginSettingsInput,
 } from "@repo/contract/plugin/plugin-schema";
 import { truncate } from "@repo/contract/text";
@@ -29,10 +28,8 @@ import {
 } from "./installation-store";
 import { toActionInfo, toPluginInfo } from "./plugin-info";
 import { pluginFailureMessage, toPluginClientError } from "./plugin-errors";
-import { applySecretsUpdate, openPluginSecrets, sealPluginSecrets } from "./plugin-secrets";
 import { applySettingsUpdate } from "./plugin-settings";
-import type { PluginReadinessState } from "./readiness";
-import { pluginReadiness } from "./readiness";
+import { unreadyReason } from "./readiness";
 import type { LoadedPlugin, PluginRegistry, RegisteredAction, RegistryOptions } from "./registry";
 import { registryOf } from "./registry";
 
@@ -40,7 +37,6 @@ import { registryOf } from "./registry";
 const ACTION_TIMEOUT_MS = 40_000;
 const ACTION_TIMEOUT_MESSAGE =
   "It took longer than 40 seconds and was stopped. It may have partly run: check what it changed before running it again.";
-const STATUS_TIMEOUT_MS = 10_000;
 const INSTRUCTIONS_TIMEOUT_MS = 5000;
 const MAX_INSTRUCTION_CHARS = 4000;
 
@@ -68,27 +64,14 @@ const requestContext = (call: RequestCall, timeoutMs: number, agents?: AgentRunt
     signal: AbortSignal.timeout(timeoutMs),
   });
 
-const readinessOf = (call: RequestCall) =>
-  pluginReadiness(call.plugin, requestContext(call, STATUS_TIMEOUT_MS));
-
-const infoOf = async (call: RequestCall) =>
-  toPluginInfo({
-    installation: call.installation,
-    organizationId: call.workspace.organizationId,
-    plugin: call.plugin,
-    readiness: isEnabled(call.plugin.manifest, call.installation) ? await readinessOf(call) : null,
-    registry: registryOf(call.options),
-  });
-
 export const listPlugins = async (
   workspace: WorkspaceContext,
   options: RegistryOptions = {},
 ): Promise<BundledPluginInfo[]> => {
+  const registry = registryOf(options);
   const installationOf = await loadInstallations(workspace.organizationId);
-  return Promise.all(
-    [...registryOf(options).plugins.values()].map((plugin) =>
-      infoOf({ installation: installationOf(plugin.manifest.id), options, plugin, workspace }),
-    ),
+  return [...registry.plugins.values()].map((plugin) =>
+    toPluginInfo({ installation: installationOf(plugin.manifest.id), plugin, registry }),
   );
 };
 
@@ -97,9 +80,10 @@ export const getPluginInfo = async (
   pluginId: string,
   options: RegistryOptions = {},
 ): Promise<BundledPluginInfo> => {
-  const plugin = requirePlugin(registryOf(options), pluginId);
+  const registry = registryOf(options);
+  const plugin = requirePlugin(registry, pluginId);
   const installation = await loadInstallation(workspace.organizationId, pluginId);
-  return infoOf({ installation, options, plugin, workspace });
+  return toPluginInfo({ installation, plugin, registry });
 };
 
 interface OfferedOn {
@@ -127,45 +111,19 @@ const offeredActions = (workspace: WorkspaceContext, plugin: LoadedPlugin, on: O
     );
   });
 
-/**
- * A plugin whose readiness check failed keeps its actions: nothing is known to be missing.
- * Installations and readiness are read once per call, however many targets.
- */
+/** Installations are read once per call, however many targets. */
 export const listPluginActionsByTarget = async (
   workspace: WorkspaceContext,
   targets: readonly (OfferedOn | null)[],
   options: RegistryOptions = {},
 ): Promise<PluginActionInfo[][]> => {
-  const plugins = [...registryOf(options).plugins.values()];
   const installationOf = await loadInstallations(workspace.organizationId);
-  const readiness = new Map<string, Promise<PluginReadinessState>>();
-  const readinessOnce = (plugin: LoadedPlugin) => {
-    const known = readiness.get(plugin.manifest.id);
-    if (known) {
-      return known;
-    }
-    const installation = installationOf(plugin.manifest.id);
-    const checked = readinessOf({ installation, options, plugin, workspace });
-    readiness.set(plugin.manifest.id, checked);
-    return checked;
-  };
-  return await Promise.all(
-    targets.map(async (on) => {
-      const perPlugin = await Promise.all(
-        plugins.map(async (plugin) => {
-          const actions = offeredActions(workspace, plugin, on);
-          if (
-            actions.length === 0 ||
-            !isEnabled(plugin.manifest, installationOf(plugin.manifest.id))
-          ) {
-            return [];
-          }
-          const state = await readinessOnce(plugin);
-          return state.ready || state.transient ? actions.map(toActionInfo) : [];
-        }),
-      );
-      return perPlugin.flat();
-    }),
+  const runnable = [...registryOf(options).plugins.values()].filter(
+    ({ manifest }) =>
+      isEnabled(manifest, installationOf(manifest.id)) && unreadyReason(manifest) === null,
+  );
+  return targets.map((on) =>
+    runnable.flatMap((plugin) => offeredActions(workspace, plugin, on).map(toActionInfo)),
   );
 };
 
@@ -197,14 +155,11 @@ const requireUsable = async (
       message: `${name} is turned off for this workspace. Turn it on in Settings → Plugins.`,
     });
   }
-  const call = { installation, options, plugin, workspace };
-  const readiness = await readinessOf(call);
-  if (!readiness.ready) {
-    throw new ORPCError(readiness.transient ? "SERVICE_UNAVAILABLE" : "PRECONDITION_FAILED", {
-      message: readiness.message,
-    });
+  const unready = unreadyReason(plugin.manifest);
+  if (unready !== null) {
+    throw new ORPCError("PRECONDITION_FAILED", { message: unready });
   }
-  return call;
+  return { installation, options, plugin, workspace };
 };
 
 export interface ActionRunOptions extends RegistryOptions {
@@ -246,7 +201,8 @@ export const setPluginEnabled = async (
   input: { enabled: boolean; pluginId: string },
   options: RegistryOptions = {},
 ): Promise<BundledPluginInfo> => {
-  const plugin = requirePlugin(registryOf(options), input.pluginId);
+  const registry = registryOf(options);
+  const plugin = requirePlugin(registry, input.pluginId);
   if (plugin.manifest.tier === "core") {
     throw badRequest(`${plugin.manifest.name} is built in and always on.`);
   }
@@ -256,7 +212,7 @@ export const setPluginEnabled = async (
     await saveInstallation(tx, workspace.organizationId, plugin.manifest.id, next);
     return next;
   });
-  return infoOf({ installation, options, plugin, workspace });
+  return toPluginInfo({ installation, plugin, registry });
 };
 
 export const updatePluginSettings = async (
@@ -265,7 +221,8 @@ export const updatePluginSettings = async (
   options: RegistryOptions = {},
 ): Promise<BundledPluginInfo> => {
   const { organizationId } = workspace;
-  const plugin = requirePlugin(registryOf(options), input.pluginId);
+  const registry = registryOf(options);
+  const plugin = requirePlugin(registry, input.pluginId);
   const { manifest } = plugin;
   const installation = await db.transaction(async (tx) => {
     const state = await lockInstallation(tx, organizationId, manifest.id);
@@ -276,33 +233,7 @@ export const updatePluginSettings = async (
     await saveInstallation(tx, organizationId, manifest.id, next);
     return next;
   });
-  return infoOf({ installation, options, plugin, workspace });
-};
-
-export const setPluginSecrets = async (
-  workspace: WorkspaceContext,
-  input: SetPluginSecretsInput,
-  options: RegistryOptions = {},
-): Promise<BundledPluginInfo> => {
-  const { organizationId } = workspace;
-  const plugin = requirePlugin(registryOf(options), input.pluginId);
-  const { manifest } = plugin;
-  const installation = await db.transaction(async (tx) => {
-    const state = await lockInstallation(tx, organizationId, manifest.id);
-    const secrets = sealPluginSecrets(
-      applySecretsUpdate(
-        manifest,
-        openPluginSecrets(state.secrets, organizationId, manifest.id),
-        input.secrets,
-      ),
-      organizationId,
-      manifest.id,
-    );
-    const next = { ...state, secrets };
-    await saveInstallation(tx, organizationId, manifest.id, next);
-    return next;
-  });
-  return infoOf({ installation, options, plugin, workspace });
+  return toPluginInfo({ installation, plugin, registry });
 };
 
 /** A failing contribution is skipped. */

@@ -44,29 +44,11 @@ export const updatePluginSettingsInput = z.object({
 });
 export type UpdatePluginSettingsInput = z.infer<typeof updatePluginSettingsInput>;
 
-export const setPluginSecretsInput = z.object({
-  pluginId: pluginIdSchema,
-  secrets: z
-    .record(z.string(), z.string().max(4000).nullable())
-    .meta({ writeOnly: true })
-    .describe("Secret key → value (write-only); null clears a stored secret"),
-});
-export type SetPluginSecretsInput = z.infer<typeof setPluginSecretsInput>;
-
 export const listActionsInput = z.object({
   object: objectRefSchema
     .optional()
     .describe("The actions for this object's records and attributes; omit for workspace actions"),
 });
-
-const pluginSecretInfoSchema = z.object({
-  description: z.string().nullable(),
-  envFallback: z.boolean(),
-  isSet: z.boolean(),
-  key: z.string(),
-  label: z.string(),
-});
-export type PluginSecretInfo = z.infer<typeof pluginSecretInfoSchema>;
 
 const objectCapabilitySchema = z.enum(["insert", "update", "delete"]);
 export type ObjectCapability = z.infer<typeof objectCapabilitySchema>;
@@ -91,13 +73,10 @@ export type PluginActionInfo = z.infer<typeof pluginActionInfoSchema>;
 const pluginCategorySchema = z.enum(["agents", "ai", "data", "views"]);
 export type PluginCategory = z.infer<typeof pluginCategorySchema>;
 
-// `needs_configuration`: on, and a setting would fix it; `unavailable`: on, and no setting fixes
-// it (what it runs on can't be reached). Core plugins are never `disabled`.
-const pluginStateSchema = z.enum(["enabled", "disabled", "needs_configuration", "unavailable"]);
+// `needs_configuration`: on, but what it needs (AI on the deployment) isn't there. Core plugins are
+// never `disabled`.
+const pluginStateSchema = z.enum(["enabled", "disabled", "needs_configuration"]);
 export type PluginState = z.infer<typeof pluginStateSchema>;
-
-export const isNotReady = (state: PluginState) =>
-  state === "needs_configuration" || state === "unavailable";
 
 const contributionInfoBase = {
   description: z.string().nullable(),
@@ -143,7 +122,6 @@ export const bundledPluginInfoSchema = z.object({
   id: z.string(),
   name: z.string(),
   origin: z.literal("bundled"),
-  secrets: z.array(pluginSecretInfoSchema),
   settings: z.object({ schema: jsonObjectSchema, values: jsonObjectSchema }),
   state: pluginStateSchema,
   stateMessage: z.string().nullable(),

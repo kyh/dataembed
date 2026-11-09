@@ -108,7 +108,6 @@ describe("plugin registry", () => {
     const registry = getPluginRegistry();
     assert.ok(Object.isFrozen(registry));
     assert.ok(Object.isFrozen(registry.samples));
-    assert.ok(Object.isFrozen(registry.eventHandlers["record.created"]));
     for (const { manifest } of registry.plugins.values()) {
       assert.ok(Object.isFrozen(manifest), manifest.id);
       assert.equal(manifest.settings.safeParse({}).success, true, manifest.id);

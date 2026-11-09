@@ -8,7 +8,6 @@ import {
   listPlugins,
   runPluginAction,
   setPluginEnabled,
-  setPluginSecrets,
   updatePluginSettings,
 } from "../plugins/runtime";
 import {
@@ -60,9 +59,6 @@ export const pluginsRouter = {
   ),
   setEnabled: plugins.setEnabled.handler(async ({ context, input }) => ({
     plugin: await setPluginEnabled(context.workspace, input),
-  })),
-  setSecrets: plugins.setSecrets.handler(async ({ context, input }) => ({
-    plugin: await setPluginSecrets(context.workspace, input),
   })),
   update: plugins.update.handler(({ context, input }) =>
     updateWorkspacePlugin(context.workspace, input),

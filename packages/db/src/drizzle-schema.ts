@@ -350,24 +350,10 @@ export const pluginInstallation = pgTable.withRLS(
     enabled: boolean("enabled"),
     organizationId: organizationId(),
     pluginId: text("plugin_id").notNull(),
-    /** AES-256-GCM envelope; write-only over the API. */
-    secrets: text("secrets"),
     settings: jsonb("settings").$type<JsonObject>().default({}).notNull(),
     updatedAt: updatedAt(),
   },
   (table) => [primaryKey({ columns: [table.organizationId, table.pluginId] })],
-);
-
-export const pluginKv = pgTable.withRLS(
-  "plugin_kv",
-  {
-    key: text("key").notNull(),
-    organizationId: organizationId(),
-    pluginId: text("plugin_id").notNull(),
-    updatedAt: updatedAt(),
-    value: jsonb("value").$type<JsonValue>().notNull(),
-  },
-  (table) => [primaryKey({ columns: [table.organizationId, table.pluginId, table.key] })],
 );
 
 export const apiKey = pgTable.withRLS(

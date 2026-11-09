@@ -13,13 +13,6 @@ import type { SampleContribution } from "./contributions/samples";
 import type { ViewTypeContribution } from "./contributions/view-types";
 import { PluginLoadError } from "./errors";
 
-export interface SecretDescriptor {
-  description?: string;
-  /** Read when the workspace stores no value, so a self-hoster sets a key once for every workspace. */
-  env?: string;
-  label: string;
-}
-
 /** What a plugin adds, by kind; each kind's local ids are unique within the plugin. */
 export interface Contributes {
   connectionForms?: readonly ConnectionFormContribution[];
@@ -29,35 +22,26 @@ export interface Contributes {
   viewTypes?: readonly ViewTypeContribution[];
 }
 
-type Secrets = Readonly<Record<string, SecretDescriptor>>;
-
 export interface PluginManifest<
   S extends z.ZodObject = z.ZodObject,
   C extends Contributes = Contributes,
-  K extends Secrets = Secrets,
 > extends PluginIdentity {
   category: PluginCategory;
   /** Declared as data so the server and agents resolve contributions without running UI code. */
   contributes: C;
   /** Reports needs_configuration while the deployment's agent isn't available. */
   requiresAi?: boolean;
-  /** Needs at least one of these secrets (stored or env fallback); names only declared ones (typed). */
-  requiresAnySecret?: readonly string[];
-  secrets: K;
   /** Workspace settings: every key defaulted or optional; `.meta({ title, description, examples })`. */
   settings: S;
   /** core: always on, listed as built in; default: on until an admin turns it off. */
   tier: PluginTier;
 }
 
-/** Only here is `requiresAnySecret` typed by `K`, so every manifest is still a `PluginManifest`. */
-type ManifestInput<S extends z.ZodObject, C extends Contributes, K extends Secrets> = Omit<
-  PluginManifest<S, C, K>,
-  "contributes" | "requiresAnySecret" | "secrets" | "settings"
+type ManifestInput<S extends z.ZodObject, C extends Contributes> = Omit<
+  PluginManifest<S, C>,
+  "contributes" | "settings"
 > & {
   contributes?: C;
-  requiresAnySecret?: readonly (keyof K & string)[];
-  secrets?: K;
   settings?: S;
 };
 
@@ -73,10 +57,9 @@ const declarationsOf = (
 export const definePluginManifest = <
   const S extends z.ZodObject = z.ZodObject<Record<never, never>>,
   const C extends Contributes = Record<never, never>,
-  const K extends Secrets = Record<never, never>,
 >(
-  manifest: ManifestInput<S, C, K>,
-): PluginManifest<S, C, K> => {
+  manifest: ManifestInput<S, C>,
+): PluginManifest<S, C> => {
   const fail = (code: "duplicate_id" | "invalid_manifest", detail: string): never => {
     throw new PluginLoadError(code, manifest.id, detail);
   };
@@ -100,14 +83,13 @@ export const definePluginManifest = <
     }
     Object.freeze(declarations);
   }
-  // SAFETY: an omitted part takes its type parameter's default (no settings, no contributions, no
-  // secrets), which is exactly what fills it here; the parts given are passed through as typed.
+  // SAFETY: an omitted part takes its type parameter's default (no settings, no contributions),
+  // which is exactly what fills it here; the parts given are passed through as typed.
   return Object.freeze({
     ...manifest,
     contributes: Object.freeze(contributes),
-    secrets: Object.freeze(manifest.secrets ?? {}),
     settings: manifest.settings ?? z.object({}),
-  }) as PluginManifest<S, C, K>;
+  }) as PluginManifest<S, C>;
 };
 
 /** The key is required here: an absent optional key would infer an empty element type, not never. */

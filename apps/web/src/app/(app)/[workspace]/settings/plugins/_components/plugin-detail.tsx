@@ -8,7 +8,6 @@ import { Badge } from "@repo/ui/components/badge";
 import { Icon } from "@repo/ui/components/icon";
 
 import type { ActionTargetKind, BundledPluginInfo } from "@repo/contract/plugin/plugin-schema";
-import { isNotReady } from "@repo/contract/plugin/plugin-schema";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { ErrorState } from "@/components/app/error-state";
@@ -24,7 +23,6 @@ import { contributionLabel } from "./plugin-contributions";
 import { PluginEnabledSwitch } from "./plugin-list";
 import { useUpdatePluginSettings, usePluginToggle } from "./plugin-mutations";
 import type { PluginToggle } from "./plugin-mutations";
-import { PluginSecrets } from "./plugin-secrets";
 import { WorkspacePluginPage } from "./workspace-plugin-detail";
 
 const TARGET_LABELS: Record<ActionTargetKind, string> = {
@@ -137,7 +135,6 @@ const PluginHeaderControl = ({
 const BundledPluginPage = ({ plugin }: { plugin: BundledPluginInfo }) => {
   const mayToggle = useMayCall(["plugins", "setEnabled"]);
   const mayChangeSettings = useMayCall(["plugins", "updateSettings"]);
-  const maySetSecrets = useMayCall(["plugins", "setSecrets"]);
   const toggle = usePluginToggle(plugin);
   const core = plugin.tier === "core";
 
@@ -163,7 +160,7 @@ const BundledPluginPage = ({ plugin }: { plugin: BundledPluginInfo }) => {
             : "Only workspace admins can turn this plugin on or off and change its settings."}
         </AdminOnlyNote>
       )}
-      {isNotReady(toggle.state) ? (
+      {toggle.state === "needs_configuration" ? (
         <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
           <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden="true" />
           <span>{plugin.stateMessage ?? "This plugin needs configuration before it can run."}</span>
@@ -172,14 +169,6 @@ const BundledPluginPage = ({ plugin }: { plugin: BundledPluginInfo }) => {
       {hasSettings(plugin) ? (
         <SettingsPanel title="Settings">
           <PluginSettings plugin={plugin} readOnly={!mayChangeSettings} />
-        </SettingsPanel>
-      ) : null}
-      {plugin.secrets.length > 0 ? (
-        <SettingsPanel
-          title="API keys"
-          description="Stored encrypted and never shown again. A key set for the whole deployment is used when the workspace has none."
-        >
-          <PluginSecrets plugin={plugin} readOnly={!maySetSecrets} />
         </SettingsPanel>
       ) : null}
       <PluginContributions plugin={plugin} />

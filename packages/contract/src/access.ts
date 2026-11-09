@@ -43,7 +43,7 @@ export interface ScopeInfo {
 const SCOPE_INFO: Record<Scope, Omit<ScopeInfo, "id">> = {
   admin: {
     description:
-      "Everything Write allows, plus what owners and admins do: connect and disconnect databases and change their connections and access, add tables and columns to a database that allows schema changes, delete objects and fields and change an object's record key, make, reorder and delete views and save views and page layouts for everyone, manage plugins and their secrets, API keys, everyone's connected apps and the team, and rename the workspace (an owner's key or app may also delete it). Owners and admins only.",
+      "Everything Write allows, plus what owners and admins do: connect and disconnect databases and change their connections and access, add tables and columns to a database that allows schema changes, delete objects and fields and change an object's record key, make, reorder and delete views and save views and page layouts for everyone, manage plugins, API keys, everyone's connected apps and the team, and rename the workspace (an owner's key or app may also delete it). Owners and admins only.",
     label: "Admin",
   },
   read: {

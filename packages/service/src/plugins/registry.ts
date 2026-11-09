@@ -27,9 +27,6 @@ import type { PluginManifest } from "@repo/plugin-sdk/manifest";
 import type {
   ActionOutcome,
   PluginContext,
-  PluginEventMap,
-  PluginEventName,
-  PluginReadiness,
   PluginServerApi,
   PluginServerDefinition,
   ResolvedTarget,
@@ -86,23 +83,9 @@ export interface LoadedPlugin {
   instructions: readonly ((args: { ctx: PluginContext }) => Promise<string | null>)[];
   manifest: PluginManifest;
   rank: number;
-  statusChecks: readonly ((args: { ctx: PluginContext }) => Promise<PluginReadiness>)[];
 }
 
-/** Tagged with its plugin: dispatch checks enablement. */
-type PluginEventHandlers = {
-  [TName in PluginEventName]: readonly {
-    handler: (args: { ctx: PluginContext; event: PluginEventMap[TName] }) => Promise<void>;
-    pluginId: string;
-  }[];
-};
-
-type CollectedHandlers = {
-  [TName in PluginEventName]: PluginEventHandlers[TName][number][];
-};
-
 export interface PluginRegistry {
-  eventHandlers: Readonly<PluginEventHandlers>;
   fieldTypes: ReadonlyMap<string, RegisteredFieldType>;
   panels: ReadonlyMap<string, RegisteredPanel>;
   plugins: ReadonlyMap<string, LoadedPlugin>;
@@ -209,12 +192,10 @@ const loadPlugin = (
   definition: PluginServerDefinition | null,
   manifest: PluginManifest,
   rank: number,
-  eventHandlers: CollectedHandlers,
 ): Collected => {
   const pluginId = manifest.id;
   const actions = new Map<string, RegisteredAction>();
   const instructions: LoadedPlugin["instructions"][number][] = [];
-  const statusChecks: LoadedPlugin["statusChecks"][number][] = [];
   const fieldTypes = new Map<string, FieldTypeServerBinding>();
   const samples = new Map<string, SampleServerBinding>();
 
@@ -266,11 +247,6 @@ const loadPlugin = (
         );
       },
     },
-    events: {
-      on: (event, handler) => {
-        eventHandlers[event].push({ handler, pluginId });
-      },
-    },
     fieldTypes: { bind: bindDeclared("fieldTypes", manifest.contributes.fieldTypes, fieldTypes) },
     instructions: {
       contribute: (contribute) => {
@@ -279,11 +255,6 @@ const loadPlugin = (
     },
     manifest,
     samples: { bind: bindDeclared("samples", manifest.contributes.samples, samples) },
-    status: {
-      check: (check) => {
-        statusChecks.push(check);
-      },
-    },
   };
 
   definition?.setup(api);
@@ -294,7 +265,6 @@ const loadPlugin = (
       instructions: Object.freeze(instructions),
       manifest,
       rank,
-      statusChecks: Object.freeze(statusChecks),
     },
     samples,
   };
@@ -340,11 +310,6 @@ const checkListed = (
 
 /** The registry as it is built: each plugin's contributions resolved into it in bundled order. */
 class RegistryBuilder {
-  readonly eventHandlers: CollectedHandlers = {
-    "record.created": [],
-    "record.deleted": [],
-    "record.updated": [],
-  };
   readonly fieldTypes = new Map<string, RegisteredFieldType>();
   readonly panels = new Map<string, RegisteredPanel>();
   readonly plugins = new Map<string, LoadedPlugin>();
@@ -481,13 +446,7 @@ class RegistryBuilder {
   }
 
   build(): PluginRegistry {
-    const handlers = this.eventHandlers;
     return Object.freeze({
-      eventHandlers: Object.freeze({
-        "record.created": Object.freeze(handlers["record.created"]),
-        "record.deleted": Object.freeze(handlers["record.deleted"]),
-        "record.updated": Object.freeze(handlers["record.updated"]),
-      }),
       fieldTypes: this.fieldTypes,
       panels: this.panels,
       plugins: this.plugins,
@@ -505,12 +464,7 @@ export const createPluginRegistry = (
   checkListed(manifests, entries);
   const builder = new RegistryBuilder();
   for (const [rank, manifest] of manifests.entries()) {
-    const collected = loadPlugin(
-      entries.get(manifest.id) ?? null,
-      manifest,
-      rank,
-      builder.eventHandlers,
-    );
+    const collected = loadPlugin(entries.get(manifest.id) ?? null, manifest, rank);
     builder.plugins.set(manifest.id, collected.plugin);
     builder.addFieldTypes(collected);
     builder.addViewTypesAndPanels(collected);

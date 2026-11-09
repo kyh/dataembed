@@ -734,7 +734,7 @@ const runWorkspacePlugins = async (owner: Agent, approver: Approver) => {
   );
 };
 
-/** 2.5: plugins on and off, their settings and secrets, an action, and a workspace plugin. */
+/** 2.5: plugins on and off, their settings, an action, and a workspace plugin. */
 const runPlugins = async (owner: Agent, object: string, approver: Approver) => {
   await runWorkspacePlugins(owner, approver);
   await callOk(owner, "plugins_set_enabled", { enabled: false, pluginId: "web-search" });
@@ -763,13 +763,6 @@ const runPlugins = async (owner: Agent, object: string, approver: Approver) => {
     pluginId: "copilot-instructions",
     settings: { instructions: "Projects are tracked in E2E projects." },
   });
-  await callApprovedFails(
-    approver,
-    owner,
-    "plugins_set_secrets",
-    { pluginId: "web-search", secrets: { exaApiKey: "exa-e2e-dummy" } },
-    /has no secret/u,
-  );
   await callFails(
     owner,
     "plugins_run_action",

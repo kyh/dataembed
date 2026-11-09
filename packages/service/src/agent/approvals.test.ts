@@ -167,11 +167,17 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
 
   test("an approval shows people a call's secrets masked, and stores none in the clear", async () => {
     const { principal } = await ownersKey("Secrets script");
-    const secret = `sk-test-${randomUUID()}`;
+    const secret = `pw-test-${randomUUID()}`;
+    const connection = {
+      database: "crm",
+      host: "db.example.com",
+      password: secret,
+      username: "crm",
+    };
     const held = await heldAs(
-      routerClientFor(principal).plugins.setSecrets({
-        pluginId: "web-search",
-        secrets: { exaApiKey: secret },
+      routerClientFor(principal).dataSources.create({
+        connection,
+        name: "Secrets",
         workspace: fixture.slug,
       }),
     );
@@ -183,8 +189,8 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       workspace: fixture.slug,
     });
     assert.deepEqual(approval.input, {
-      pluginId: "web-search",
-      secrets: { exaApiKey: WRITE_ONLY_MASK },
+      connection: { ...connection, password: WRITE_ONLY_MASK },
+      name: "Secrets",
     });
   });
 

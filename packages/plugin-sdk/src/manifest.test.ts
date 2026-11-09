@@ -88,7 +88,6 @@ describe("definePluginManifest", () => {
     assert.ok(Object.isFrozen(manifest));
     assert.ok(Object.isFrozen(manifest.contributes));
     assert.ok(Object.isFrozen(manifest.contributes.panels));
-    assert.ok(Object.isFrozen(manifest.secrets));
     assert.equal(Object.isFrozen(manifest.settings), false);
     assert.deepEqual(manifest.settings.parse({}), { limit: 5 });
     assert.deepEqual(options.parse({}), { size: 3 });

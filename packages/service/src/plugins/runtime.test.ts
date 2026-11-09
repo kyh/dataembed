@@ -14,14 +14,13 @@ import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { definePluginServer } from "@repo/plugin-sdk/server";
 import { z } from "zod";
 
+import { AGENT_UNAVAILABLE_MESSAGE } from "../agent/availability";
 import { describeWorkspace } from "../crm/describe";
 import { getObject } from "../crm/objects";
 import { getRecord } from "../crm/records";
-import { openSecret } from "../crypto/secret-box";
 import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
-import { waitFor } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
   addSalesColumn,
@@ -31,11 +30,7 @@ import {
   createTestWorkspace,
 } from "../testing/workspace-fixture";
 import { createPluginContext } from "./context";
-import { dispatchWorkspaceEvent } from "./event-dispatch";
-import { onWorkspaceEvent } from "./events";
 import { loadInstallation } from "./installation-store";
-import { createPluginKv } from "./plugin-kv";
-import { pluginSecretsAad } from "./plugin-secrets";
 import { createPluginRegistry } from "./registry";
 import {
   collectPluginInstructions,
@@ -44,7 +39,6 @@ import {
   listPlugins,
   runPluginAction,
   setPluginEnabled,
-  setPluginSecrets,
   updatePluginSettings,
 } from "./runtime";
 import { createRecord } from "../testing/records";
@@ -54,8 +48,6 @@ const refusedAs = (title: string) => (error: Error) =>
 
 /** Of the starter objects only companies has a long text field, so typed actions show there alone. */
 const SCORED_TYPE = "long_text";
-const SECRET = "sk-test-do-not-leak-1234";
-const ENV_KEY = "TEST_KIT_API_KEY";
 
 const manifest = definePluginManifest({
   category: "data",
@@ -63,8 +55,6 @@ const manifest = definePluginManifest({
   icon: "wrench",
   id: "test-kit",
   name: "Test kit",
-  requiresAnySecret: ["apiKey"],
-  secrets: { apiKey: { description: "For tests", env: ENV_KEY, label: "Test kit key" } },
   settings: z.object({
     greeting: z.string().max(20).default("hello").meta({ title: "Greeting" }),
     mode: z.enum(["fast", "slow"]).default("fast").meta({ title: "Mode" }),
@@ -80,17 +70,17 @@ const renameInput = z.object({ name: z.string().min(1), recordId: z.string().min
 const testKit = definePluginServer(manifest, (api) => {
   api.actions.register({
     description: "Echoes its input with the plugin's view of the workspace.",
-    execute: async ({ ctx, input }) => ({
-      data: {
-        actor: ctx.actor.type,
-        greeting: ctx.settings.greeting,
-        key: await ctx.secrets.get("apiKey"),
-        text: input.text,
-        workspace: ctx.workspace.id,
-      },
-      kind: "result",
-      message: "Echoed",
-    }),
+    execute: ({ ctx, input }) =>
+      Promise.resolve({
+        data: {
+          actor: ctx.actor.type,
+          greeting: ctx.settings.greeting,
+          text: input.text,
+          workspace: ctx.workspace.id,
+        },
+        kind: "result",
+        message: "Echoed",
+      }),
     icon: "repeat",
     id: "echo",
     input: echoInput,
@@ -160,9 +150,6 @@ const testKit = definePluginServer(manifest, (api) => {
   api.instructions.contribute(({ ctx }) =>
     Promise.resolve(`Greet with ${ctx.settings.greeting}. ${"x".repeat(5000)}`),
   );
-  api.events.on("record.created", async ({ ctx, event }) => {
-    await ctx.kv.set("last-created", { actor: ctx.actor.type, recordId: event.recordId });
-  });
 });
 
 const registry = createPluginRegistry([manifest], { "test-kit": testKit });
@@ -238,22 +225,18 @@ const capabilityOptions = {
   registry: createPluginRegistry([capabilityManifest], { "capability-kit": capabilityKit }),
 };
 
-let statusChecks = 0;
-const statusManifest = definePluginManifest({
-  category: "data",
-  description: "A readiness check that fails.",
+const aiManifest = definePluginManifest({
+  category: "ai",
+  description: "Needs AI on the deployment.",
   icon: "box",
-  id: "status-kit",
-  name: "Status kit",
+  id: "ai-kit",
+  name: "AI kit",
+  requiresAi: true,
   tier: "default",
 });
-const statusOptions = {
-  registry: createPluginRegistry([statusManifest], {
-    "status-kit": definePluginServer(statusManifest, (api) => {
-      api.status.check(() => {
-        statusChecks += 1;
-        return Promise.reject(new Error("The check ran"));
-      });
+const aiOptions = {
+  registry: createPluginRegistry([aiManifest], {
+    "ai-kit": definePluginServer(aiManifest, (api) => {
       api.actions.register({
         description: "Does nothing.",
         execute: () => Promise.resolve({ kind: "result" }),
@@ -271,7 +254,6 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let companies: ObjectWithSchema;
   let scoreAttributeId = "";
-  let stopEvents: (() => void) | null = null;
 
   const update = (settings: Record<string, string | number | boolean | null>) =>
     updatePluginSettings(fixture.workspace, { pluginId: "test-kit", settings }, options);
@@ -285,7 +267,6 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
   };
 
   before(async () => {
-    process.env[ENV_KEY] = "";
     fixture = await createTestWorkspace();
     await connectSalesSample(fixture.organizationId);
     companies = await getObject(fixture.workspace, "companies");
@@ -293,35 +274,20 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       type: SCORED_TYPE,
     });
     scoreAttributeId = score.id;
-    stopEvents = onWorkspaceEvent((event) => dispatchWorkspaceEvent(event, options));
   });
 
   after(async () => {
-    stopEvents?.();
-    process.env[ENV_KEY] = "";
     await fixture.remove();
     await closeTestPools();
   });
 
-  test("projects the plugin: its state, settings form, secrets as flags, contributions", async () => {
+  test("projects the plugin: its state, settings form, contributions", async () => {
     const [info] = await listPlugins(fixture.workspace, options);
     assert.ok(info);
     assert.equal(info.id, "test-kit");
-    assert.deepEqual(
-      [info.tier, info.state, info.followsDefault],
-      ["default", "needs_configuration", true],
-    );
+    assert.deepEqual([info.tier, info.state, info.followsDefault], ["default", "enabled", true]);
     assert.deepEqual(info.settings.values, { greeting: "hello", mode: "fast", retries: 2 });
     assert.equal(info.settings.schema.type, "object");
-    assert.deepEqual(info.secrets, [
-      {
-        description: "For tests",
-        envFallback: false,
-        isSet: false,
-        key: "apiKey",
-        label: "Test kit key",
-      },
-    ]);
     const echo = info.actions.find((action) => action.id === "echo");
     assert.deepEqual(echo?.input.required, ["text"]);
     assert.doesNotThrow(() => jsonValueSchema.parse(info), "the DTO is plain JSON");
@@ -333,18 +299,6 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     );
     const [score] = types.contributions;
     assert.equal(score?.kind === "fieldTypes" ? score.config?.type : null, "object");
-  });
-
-  test("is not ready until one of its required secrets is available", async () => {
-    const before_ = await getPluginInfo(fixture.workspace, "test-kit", options);
-    assert.equal(before_.state, "needs_configuration");
-    assert.equal(before_.stateMessage, "Add Test kit key to use Test kit.");
-    process.env[ENV_KEY] = "from-env";
-    const withEnv = await getPluginInfo(fixture.workspace, "test-kit", options);
-    assert.equal(withEnv.state, "enabled");
-    assert.equal(withEnv.secrets[0]?.envFallback, true);
-    assert.equal(withEnv.secrets[0]?.isSet, false);
-    process.env[ENV_KEY] = "";
   });
 
   test("validates settings with the manifest's schema, naming the setting's title", async () => {
@@ -425,73 +379,40 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     assert.equal(core, undefined);
   });
 
-  test("a plugin that is off is disabled without a readiness check", async () => {
-    const off = await setPluginEnabled(
-      fixture.workspace,
-      { enabled: false, pluginId: "status-kit" },
-      statusOptions,
-    );
-    const [listed] = await listPlugins(fixture.workspace, statusOptions);
-    assert.deepEqual([off.state, listed?.state, statusChecks], ["disabled", "disabled", 0]);
-    const on = await setPluginEnabled(
-      fixture.workspace,
-      { enabled: true, pluginId: "status-kit" },
-      statusOptions,
-    );
-    assert.equal(on.state, "unavailable");
-    assert.equal(statusChecks, 1);
-  });
-
-  test("a readiness check that fails hides nothing: its actions stay, and running one is an outage", async () => {
-    const message = "Couldn't check whether Status kit is ready. Try again in a moment.";
-    const [listed] = await listPlugins(fixture.workspace, statusOptions);
-    assert.deepEqual([listed?.state, listed?.stateMessage], ["unavailable", message]);
-    const actions = await listPluginActions(fixture.workspace, {}, statusOptions);
+  test("a plugin that needs AI says why it isn't ready while AI is off, and hides and refuses its actions", async () => {
+    const info = await getPluginInfo(fixture.workspace, "ai-kit", aiOptions);
     assert.deepEqual(
-      actions.map((action) => action.id),
-      ["ping"],
+      [info.state, info.stateMessage],
+      ["needs_configuration", AGENT_UNAVAILABLE_MESSAGE],
     );
+    assert.deepEqual(await listPluginActions(fixture.workspace, {}, aiOptions), []);
     await assert.rejects(
       runPluginAction(
         fixture.workspace,
-        { actionId: "ping", input: {}, pluginId: "status-kit", target: {} },
-        statusOptions,
+        { actionId: "ping", input: {}, pluginId: "ai-kit", target: {} },
+        aiOptions,
       ),
-      hasCode("SERVICE_UNAVAILABLE", message),
+      hasCode("PRECONDITION_FAILED", AGENT_UNAVAILABLE_MESSAGE),
     );
   });
 
-  test("stores secrets encrypted per workspace and plugin, write-only", async () => {
-    const info = await setPluginSecrets(
+  test("a plugin that is off is disabled, with nothing to say about what it needs", async () => {
+    const off = await setPluginEnabled(
       fixture.workspace,
-      { pluginId: "test-kit", secrets: { apiKey: `  ${SECRET}  ` } },
-      options,
+      { enabled: false, pluginId: "ai-kit" },
+      aiOptions,
     );
-    assert.equal(info.secrets[0]?.isSet, true);
-    assert.equal(info.state, "enabled");
-    assert.ok(!JSON.stringify(info).includes(SECRET), "the value never leaves the server");
-    const row = await db.query.pluginInstallation.findFirst({
-      where: { organizationId: fixture.organizationId, pluginId: "test-kit" },
-    });
-    const envelope = row?.secrets ?? "";
-    assert.ok(envelope.startsWith("v1."));
-    assert.ok(!envelope.includes(SECRET));
-    assert.deepEqual(
-      JSON.parse(openSecret(envelope, pluginSecretsAad(fixture.organizationId, "test-kit"))),
-      { apiKey: SECRET },
+    const [listed] = await listPlugins(fixture.workspace, aiOptions);
+    assert.deepEqual([off.state, off.stateMessage, listed?.state], ["disabled", null, "disabled"]);
+    const on = await setPluginEnabled(
+      fixture.workspace,
+      { enabled: true, pluginId: "ai-kit" },
+      aiOptions,
     );
-    assert.throws(() => openSecret(envelope, pluginSecretsAad("other-org", "test-kit")));
-    await assert.rejects(
-      setPluginSecrets(
-        fixture.workspace,
-        { pluginId: "test-kit", secrets: { nope: "x" } },
-        options,
-      ),
-      hasCode("BAD_REQUEST"),
-    );
+    assert.equal(on.state, "needs_configuration");
   });
 
-  test("runs an action with the plugin's context and the stored secret", async () => {
+  test("runs an action with the plugin's context", async () => {
     const result = await runPluginAction(
       fixture.workspace,
       { actionId: "echo", input: { text: "hey" }, pluginId: "test-kit", target: {} },
@@ -501,7 +422,6 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       data: {
         actor: "plugin",
         greeting: "hi",
-        key: SECRET,
         text: "hey",
         workspace: fixture.organizationId,
       },
@@ -723,30 +643,6 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(insertedInto, ["people"]);
   });
 
-  test("refuses actions of a plugin that isn't ready", async () => {
-    await setPluginSecrets(
-      fixture.workspace,
-      { pluginId: "test-kit", secrets: { apiKey: null } },
-      options,
-    );
-    assert.deepEqual(await listPluginActions(fixture.workspace, {}, options), []);
-    await assert.rejects(
-      runPluginAction(
-        fixture.workspace,
-        { actionId: "echo", input: { text: "x" }, pluginId: "test-kit", target: {} },
-        options,
-      ),
-      (error: Error) =>
-        hasCode("PRECONDITION_FAILED")(error) &&
-        error.message === "Add Test kit key to use Test kit.",
-    );
-    await setPluginSecrets(
-      fixture.workspace,
-      { pluginId: "test-kit", secrets: { apiKey: SECRET } },
-      options,
-    );
-  });
-
   test("an action kept from agents is refused to them, whatever their scope", async () => {
     const key = apiKeyWorkspace(fixture.organizationId, "admin");
     await assert.rejects(
@@ -768,14 +664,6 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "test-kit" }, options);
     assert.equal(await collectPluginInstructions(fixture.workspace, options), "");
     await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "test-kit" }, options);
-  });
-
-  test("delivers record events to enabled plugins, acting as the plugin", async () => {
-    const kv = createPluginKv(fixture.organizationId, "test-kit");
-    await kv.delete("last-created");
-    const recordId = await firstCompanyId();
-    const stored = await waitFor(() => kv.get("last-created"));
-    assert.deepEqual(stored, { actor: "plugin", recordId });
   });
 
   test("a plugin's write stands when its activity can't be logged", async () => {
@@ -817,17 +705,6 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       reader.records.update({ object: "companies", recordId: "1", values: {} }),
       pluginLacks("write"),
     );
-  });
-
-  test("kv stores JSON per plugin and workspace", async () => {
-    const kv = createPluginKv(fixture.organizationId, "test-kit");
-    await kv.set("counter", { n: 1 });
-    await kv.set("counter", { n: 2 });
-    assert.deepEqual(await kv.get("counter"), { n: 2 });
-    assert.equal(await createPluginKv(fixture.organizationId, "other").get("counter"), null);
-    await kv.delete("counter");
-    assert.equal(await kv.get("counter"), null);
-    await assert.rejects(kv.set("", 1), /keys must be/u);
   });
 
   test("a context loads an object once", async () => {

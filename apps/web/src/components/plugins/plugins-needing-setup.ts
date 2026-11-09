@@ -1,7 +1,6 @@
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { BundledPluginInfo, PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
-import { isNotReady } from "@repo/contract/plugin/plugin-schema";
 import { parseContributionId } from "@repo/contract/plugin/type-id";
 
 const CAPABILITY_FLAGS = {
@@ -34,7 +33,7 @@ export const pluginsNeedingSetup = (
 ) =>
   plugins.filter(
     (plugin) =>
-      isNotReady(plugin.state) &&
+      plugin.state === "needs_configuration" &&
       (attributes.some((attribute) => parseContributionId(attribute.type).pluginId === plugin.id) ||
         plugin.actions.some((action) => offersObjectAction(action, object, attributes))),
   );

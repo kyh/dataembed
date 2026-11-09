@@ -289,24 +289,13 @@ export const callTitle = (tool: Pick<AgentToolInfo, "summary">, input: JsonValue
 
 export const WRITE_ONLY_MASK = "••••••";
 
-/** null clears a secret, so it shows as is. */
-const masked = (value: JsonValue): JsonValue => {
-  if (value === null) {
-    return null;
-  }
-  const map = jsonObjectSchema.safeParse(value).data;
-  return map
-    ? Object.fromEntries(Object.entries(map).map(([key, inner]) => [key, masked(inner)]))
-    : WRITE_ONLY_MASK;
-};
-
 export const maskWriteOnly = (
   tool: Pick<AgentToolInfo, "writeOnly">,
   input: JsonValue | undefined,
 ): JsonValue | undefined => {
   const mask = (value: JsonValue, path: string): JsonValue => {
     if (tool.writeOnly.includes(path)) {
-      return masked(value);
+      return WRITE_ONLY_MASK;
     }
     const fields = jsonObjectSchema.safeParse(value).data;
     if (!fields) {

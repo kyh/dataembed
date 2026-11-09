@@ -38,7 +38,6 @@ const plugin = (
   id,
   name: id,
   origin: "bundled",
-  secrets: [],
   settings: { schema: {}, values: {} },
   state: "needs_configuration",
   stateMessage: null,
@@ -98,11 +97,5 @@ describe("pluginsNeedingSetup", () => {
     const ready = plugin("ready", actions, { state: "enabled" });
     const off = plugin("off", actions, { state: "disabled" });
     assert.deepEqual(ids(pluginsNeedingSetup([ready, off], [], writable)), []);
-  });
-
-  test("a plugin that's on but not working now counts, as its listed actions would fail", () => {
-    const actions = [action("web-search", "object", ["insert"])];
-    const down = plugin("down", actions, { state: "unavailable" });
-    assert.deepEqual(ids(pluginsNeedingSetup([down], [], writable)), ["down"]);
   });
 });

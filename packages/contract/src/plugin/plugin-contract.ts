@@ -16,7 +16,6 @@ import {
   pluginRefInput,
   runActionInput,
   setPluginEnabledInput,
-  setPluginSecretsInput,
   updatePluginSettingsInput,
 } from "./plugin-schema";
 import {
@@ -80,7 +79,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "One plugin. A bundled one (origin bundled): its tier (core: always on; default: on until an admin turns it off), its state here (enabled, disabled, needs_configuration: on but lacking setup, or unavailable: on but not working now; stateMessage says why), settings (JSON Schema and values), which secrets are set (never their values), actions, and contributions (field types, view types, page sections, connection forms, sample databases) with their config and option schemas. A workspace plugin (origin workspace, id ws-…): its panels' bodies, whose version it is (audience), and diagnostics: what of it doesn't work now.",
+          "One plugin. A bundled one (origin bundled): its tier (core: always on; default: on until an admin turns it off), its state here (enabled, disabled, or needs_configuration: on but lacking setup; stateMessage says why), settings (JSON Schema and values), actions, and contributions (field types, view types, page sections, connection forms, sample databases) with their config and option schemas. A workspace plugin (origin workspace, id ws-…): its panels' bodies, whose version it is (audience), and diagnostics: what of it doesn't work now.",
         summary: "Get a plugin",
       }),
       access(browse),
@@ -92,7 +91,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Every plugin: the bundled ones (origin bundled) with tier, state (enabled, disabled, needs_configuration or unavailable; stateMessage says why), settings, which secrets are set, actions and contributions, as plugins_get gives them (a field type's config schema is what attributes_update takes in config.plugin); then the workspace's own (origin workspace) the person sees, with their panels.",
+          "Every plugin: the bundled ones (origin bundled) with tier, state (enabled, disabled or needs_configuration; stateMessage says why), settings, actions and contributions, as plugins_get gives them (a field type's config schema is what attributes_update takes in config.plugin); then the workspace's own (origin workspace) the person sees, with their panels.",
         summary: "List plugins",
       }),
       access(browse),
@@ -189,7 +188,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Turns a plugin on or off for the workspace. An enabled plugin's automations act with the write scope; turning one off hides its actions and field types. Built-in plugins are always on and refuse.",
+          "Turns a plugin on or off for the workspace: turning one off hides its actions and field types. Built-in plugins are always on and refuse.",
         summary: "Enable or disable a plugin",
       }),
       access({
@@ -203,26 +202,6 @@ export const pluginContract = {
       }),
     )
     .input(setPluginEnabledInput)
-    .output(changedPlugin),
-
-  setSecrets: workspaceBase
-    .meta(
-      openapi({
-        description:
-          "Sets or clears a plugin's secrets (its providers' API keys) for this workspace: a value sets one, null clears it, others are kept. Secrets are never returned. A key typed in a conversation passes through it: offer Settings → Plugins too.",
-        summary: "Set plugin secrets",
-      }),
-      access({
-        callers: "agents",
-        destructive: true,
-        idempotent: true,
-        invalidates: ["plugins"],
-        irreversible: true,
-        kind: "write",
-        scope: "admin",
-      }),
-    )
-    .input(setPluginSecretsInput)
     .output(changedPlugin),
 
   update: workspaceBase

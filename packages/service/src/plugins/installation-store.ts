@@ -13,16 +13,15 @@ import { getPluginRegistry } from "./registry";
 export interface InstallationState {
   /** Null: follows the tier (never written for core). */
   enabled: boolean | null;
-  secrets: string | null;
   settings: JsonObject;
 }
 
 type InstallationRow = typeof pluginInstallation.$inferSelect;
 
-const NOTHING_STORED: InstallationState = { enabled: null, secrets: null, settings: {} };
+const NOTHING_STORED: InstallationState = { enabled: null, settings: {} };
 
 const stateOf = (row: InstallationRow | undefined): InstallationState =>
-  row ? { enabled: row.enabled, secrets: row.secrets, settings: row.settings } : NOTHING_STORED;
+  row ? { enabled: row.enabled, settings: row.settings } : NOTHING_STORED;
 
 export const isEnabled = (manifest: PluginManifest, installation: InstallationState) =>
   manifest.tier === "core" || (installation.enabled ?? true);
@@ -106,7 +105,7 @@ export const saveInstallation = async (
 ) => {
   await tx
     .update(pluginInstallation)
-    .set({ enabled: state.enabled, secrets: state.secrets, settings: state.settings })
+    .set({ enabled: state.enabled, settings: state.settings })
     .where(
       and(
         eq(pluginInstallation.organizationId, organizationId),

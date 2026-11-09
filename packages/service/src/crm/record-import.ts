@@ -17,7 +17,7 @@ import { MAX_IMPORT_FAILURES } from "@repo/contract/record/import-schema";
 import { explicitIdOf } from "../datasource/compile";
 import type { SourceRow } from "../datasource/source";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import type { NewObjectActivity, NewRecordActivity } from "./activity-log";
+import type { NewObjectActivity } from "./activity-log";
 import { recordActivity } from "./activity-log";
 import type { AttributeRow } from "./dto";
 import { badRequest, badValue, toClientError } from "./errors";
@@ -25,7 +25,6 @@ import type { LoadObjectRows } from "./metadata";
 import { resolveAttributes } from "./metadata";
 import type { CanonicalUpdate, RecordScope, ValueWrite } from "./records";
 import {
-  announceWrites,
   assertCan,
   columnValues,
   createConflictOf,
@@ -332,9 +331,5 @@ export const importRecords = (
     const logged = await recordActivity(workspace, scope.object, [...edits, ...batch]);
     // Only the edits: activity.undo refuses the batch's entry, and these ids are what it takes.
     const activityIds = logged.slice(0, edits.length);
-    const created: NewRecordActivity[] = written.inserted.flatMap((row) =>
-      row.id === null ? [] : [{ body: { changes: [], kind: "record_created" }, recordId: row.id }],
-    );
-    announceWrites(scope, [...edits, ...created], activityIds);
     return { ...counts, activityIds, dryRun: false, failed: 0, failures: [] };
   });

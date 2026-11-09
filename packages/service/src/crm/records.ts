@@ -35,8 +35,6 @@ import type {
   SourceRow,
   SourceSort,
 } from "../datasource/source";
-import type { WorkspaceEvent } from "../plugins/events";
-import { announceAllAfterResponse } from "../plugins/events";
 import { registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { NewRecordActivity } from "./activity-log";
@@ -641,59 +639,6 @@ export const openWrite = async (
 
 const sameValue = (a: JsonValue, b: JsonValue) => JSON.stringify(a) === JSON.stringify(b);
 
-const announcementOf = (
-  scope: RecordScope,
-  entry: NewRecordActivity,
-  eventId: string,
-): WorkspaceEvent | null => {
-  const { workspace } = scope;
-  const payload = { eventId, object: scope.dto, recordId: entry.recordId };
-  switch (entry.body.kind) {
-    case "record_created": {
-      return { name: "record.created", payload, workspace };
-    }
-    case "record_deleted": {
-      return { name: "record.deleted", payload, workspace };
-    }
-    case "record_updated": {
-      const attributeIds = entry.body.changes.flatMap((change) =>
-        sameValue(change.before, change.after) ? [] : [change.attributeId],
-      );
-      return attributeIds.length > 0
-        ? { name: "record.updated", payload: { ...payload, attributeIds }, workspace }
-        : null;
-    }
-    case "comment": {
-      return null;
-    }
-    default: {
-      const unknownKind: never = entry.body;
-      return unknownKind;
-    }
-  }
-};
-
-/** At most once, after the response. An update is announced only with a field it changed. */
-export const announceWrites = (
-  scope: RecordScope,
-  entries: readonly NewRecordActivity[],
-  eventIds: readonly string[],
-) => {
-  const batch = {};
-  announceAllAfterResponse(
-    entries.flatMap((entry, index) => {
-      const event = announcementOf(scope, entry, eventIds[index] ?? randomUUID());
-      return event ? [{ ...event, batch }] : [];
-    }),
-  );
-};
-
-const logAndAnnounce = async (scope: RecordScope, entries: readonly NewRecordActivity[]) => {
-  const ids = await recordActivity(scope.workspace, scope.object, entries);
-  announceWrites(scope, entries, ids);
-  return ids;
-};
-
 export const createConflictOf = (scope: RecordScope, cause: unknown) => {
   if (cause instanceof DataSourceError && cause.conflict) {
     const { id, repeated } = cause.conflict;
@@ -732,8 +677,9 @@ export const createRecords = (
     const created = inserted.flatMap((row, index) =>
       row.id === null ? [] : [{ id: row.id, values: row.values, writes: writes[index] ?? [] }],
     );
-    const activityIds = await logAndAnnounce(
-      scope,
+    const activityIds = await recordActivity(
+      scope.workspace,
+      scope.object,
       created.map(({ id, values, writes: written }) => ({
         body: {
           changes: written.map(({ target }) => ({
@@ -897,7 +843,11 @@ const updateAll = async (
       })),
     ),
   );
-  const activityIds = await logAndAnnounce(scope, updatedEntries(canonical, written));
+  const activityIds = await recordActivity(
+    scope.workspace,
+    scope.object,
+    updatedEntries(canonical, written),
+  );
   return { activityIds, records: lastRowsOf(scope, canonical, written) };
 };
 
@@ -982,8 +932,9 @@ export const revertRecordUpdates = (
       writes: fields.map(({ change, target }) => ({ target, value: change.before })),
     }));
     const reverted = new Map(reverts.map((revert) => [revert.recordId, revert.entryId]));
-    const activityIds = await logAndAnnounce(
-      scope,
+    const activityIds = await recordActivity(
+      scope.workspace,
+      scope.object,
       updatedEntries(updates, written).map((entry) => {
         const revertsId = reverted.get(entry.recordId);
         return revertsId === undefined ? entry : { ...entry, revertsId };
@@ -1011,8 +962,9 @@ export const deleteRecords = (
       return { activityIds: [], deleted: 0 };
     }
     const removed = await run(scope, () => scope.handle.writer.delete(scope.binding, recordIds));
-    const activityIds = await logAndAnnounce(
-      scope,
+    const activityIds = await recordActivity(
+      scope.workspace,
+      scope.object,
       removed.recordIds.map((recordId) => ({ body: { kind: "record_deleted" }, recordId })),
     );
     return { activityIds, deleted: removed.count };

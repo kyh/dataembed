@@ -59,13 +59,12 @@ export const makeObject = (overrides: Partial<CrmObject> = {}): CrmObject => ({
   ...overrides,
 });
 
-/** A fixed actor and workspace, no secrets, every other service rejecting; override what the test uses. */
+/** A fixed actor and workspace, every other service rejecting; override what the test uses. */
 export const makePluginContext = <S extends object = Record<never, never>>(
   overrides: Partial<PluginContext<S>> & (keyof S extends never ? object : { settings: S }),
 ): PluginContext<S> => ({
   actor: { id: "user-1", name: "Ada", type: "user" },
   agent: { startJob: unavailable },
-  kv: { delete: unavailable, get: unavailable, set: unavailable },
   log: { error: ignore, info: ignore, warn: ignore },
   objects: { get: unavailable, list: unavailable },
   pluginId: "test-plugin",
@@ -76,7 +75,6 @@ export const makePluginContext = <S extends object = Record<never, never>>(
     list: unavailable,
     update: unavailable,
   },
-  secrets: { get: () => Promise.resolve(null) },
   // SAFETY: a plugin without settings (S has no keys) gets none; one with settings passes its
   // own in `overrides`, which the parameter type requires and which replaces this.
   settings: {} as S,

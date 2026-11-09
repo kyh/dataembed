@@ -49,8 +49,6 @@ const manifest = definePluginManifest({
   icon: "shapes",
   id: "type-test",
   name: "Type test",
-  requiresAnySecret: ["apiKey"],
-  secrets: { apiKey: { label: "API key" } },
   settings: z.object({ maxResults: z.number().int().default(5) }),
   tier: "default",
 });
@@ -190,11 +188,11 @@ export const server = definePluginServer(manifest, (api) => {
   api.samples.bind("sales", { sql: "" });
   // @ts-expect-error -- "undeclared" isn't a declared sample
   api.samples.bind("undeclared", { sql: "" });
-  api.status.check(({ ctx }) => {
+  api.instructions.contribute(({ ctx }) => {
     const limit: number = ctx.settings.maxResults;
     // @ts-expect-error -- maxResults is a number
     const label: string = ctx.settings.maxResults;
-    return Promise.resolve({ ready: limit > 0 && label !== "" });
+    return Promise.resolve(`${label} ${limit}`);
   });
 });
 
@@ -222,18 +220,6 @@ export const unknownIcon: PanelContribution = {
   slot: "home.main",
   title: "Plain",
 };
-
-export const undeclaredSecret = definePluginManifest({
-  category: "data",
-  description: "Needs a key it doesn't declare.",
-  icon: "search",
-  id: "secretive",
-  name: "Secretive",
-  // @ts-expect-error -- "otherKey" isn't a declared secret
-  requiresAnySecret: ["otherKey"],
-  secrets: { apiKey: { label: "API key" } },
-  tier: "default",
-});
 
 /** The SDK's MutationMeta reaches plugin packages: a misspelt key is refused. */
 export const useMisspeltMeta = () =>

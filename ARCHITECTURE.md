@@ -53,8 +53,8 @@ fails when a second push would change anything.
 - `object`, `attribute`: a table and its columns, with keys, capabilities, `drift`, `is_hidden`,
   a field `type` and `config`.
 - `view` (a name and a place) and `layer` (everything layered).
-- `activity`; `agent_session` and `pending_approval`; `plugin_installation`, `plugin_kv`;
-  `api_key` (sha256 only); `waitlist`.
+- `activity`; `agent_session` and `pending_approval`; `plugin_installation` (on or off, and
+  settings); `api_key` (sha256 only); `waitlist`.
 - better-auth's (`packages/db/src/drizzle-schema-auth.ts`): users, sessions, organizations,
   members, invitations, `rate_limit`, the `oauth_*` tables.
 
@@ -209,11 +209,11 @@ and a server entry, an app entry or both, each added beside the others in `bundl
 (`manifests.ts`, `server.ts`, `app.ts`):
 
 - `manifest.ts`, client-safe data: id, tier (`core` always on, `default` on until an admin turns
-  it off), settings, secrets, and `contributes`: field types, view types, panels, connection forms,
-  samples.
-- `server.ts` (`definePluginServer`): bindings for field types and samples, actions, event
-  handlers, instructions, status checks. Code gets a `PluginContext` whose `records` and `objects`
-  are the services, each call held to its procedure's access (`crm/plugin-apis.ts`), and
+  it off), settings, `requiresAi`, and `contributes`: field types, view types, panels, connection
+  forms, samples.
+- `server.ts` (`definePluginServer`): bindings for field types and samples, actions and
+  instructions. Code gets a `PluginContext` whose `records` and `objects` are the services, each
+  call held to its procedure's access (`crm/plugin-apis.ts`), its settings, and
   `ctx.agent.startJob`.
 - `app.tsx` (`definePluginApp`): a binding for every UI contribution, or it doesn't compile.
 

@@ -29,8 +29,6 @@ export const useUpdatePluginSettings = () =>
     }),
   );
 
-export const useSetPluginSecrets = () => useMutation(orpc.plugins.setSecrets.mutationOptions());
-
 export const useSaveWorkspacePluginForEveryone = () => {
   const offerUndo = useUndo();
   return useMutation(

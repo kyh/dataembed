@@ -645,25 +645,20 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
   });
 
   test("results never echo a secret the call was given", async () => {
-    const secret = `sk-test-${randomUUID()}`;
-    const refusal = await refused(copilot, "plugins_set_secrets", {
-      pluginId: "web-search",
-      secrets: { exaApiKey: secret },
-    });
-    assert.doesNotMatch(refusal, new RegExp(secret, "u"));
-
     const password = `pw-${randomUUID()}`;
-    const tested = await outcomeOf(copilot, "data_sources_test_connection", {
-      connection: {
-        database: "nowhere",
-        host: "127.0.0.1",
-        kind: "postgres",
-        password,
-        port: 1,
-        sslMode: "disable",
-        username: "nobody",
-      },
-    });
+    const connection = {
+      database: "nowhere",
+      host: "127.0.0.1",
+      kind: "postgres",
+      password,
+      port: 1,
+      sslMode: "disable",
+      username: "nobody",
+    };
+    const refusal = await refused(copilot, "data_sources_create", { connection, name: "Nowhere" });
+    assert.doesNotMatch(refusal, new RegExp(password, "u"));
+
+    const tested = await outcomeOf(copilot, "data_sources_test_connection", { connection });
     const text = tested.ok ? JSON.stringify(tested.value) : tested.message;
     assert.doesNotMatch(text, new RegExp(password, "u"));
   });

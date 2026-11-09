@@ -242,7 +242,7 @@ const describeActions = (
   });
 };
 
-/** One runtime call, so each plugin's readiness is checked once however many objects there are. */
+/** One runtime call, so installations are read once however many objects there are. */
 const runnableActions = async (
   workspace: WorkspaceContext,
   schemas: readonly ObjectWithSchema[],

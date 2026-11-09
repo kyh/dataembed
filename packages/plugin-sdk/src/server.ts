@@ -75,11 +75,6 @@ export interface AgentApi {
 export interface PluginContext<TSettings extends object = Readonly<Record<string, JsonValue>>> {
   actor: Actor;
   agent: AgentApi;
-  kv: {
-    delete: (key: string) => Promise<void>;
-    get: (key: string) => Promise<JsonValue | null>;
-    set: (key: string, value: JsonValue) => Promise<void>;
-  };
   log: {
     error: (message: string) => void;
     info: (message: string) => void;
@@ -88,10 +83,6 @@ export interface PluginContext<TSettings extends object = Readonly<Record<string
   objects: ObjectsApi;
   pluginId: string;
   records: RecordsApi;
-  secrets: {
-    /** The workspace's stored secret, else the manifest's env fallback, else null. */
-    get: (key: string) => Promise<string | null>;
-  };
   /** The workspace's settings parsed with the manifest's schema (defaults applied; bad keys fall back). */
   settings: Readonly<TSettings>;
   signal: AbortSignal;
@@ -137,44 +128,10 @@ export interface ActionDefinition<
   title: string;
 }
 
-interface RecordEventBase {
-  /** The write's activity entry on the record, or a fresh id when none was logged (an import's). */
-  eventId: string;
-  object: CrmObject;
-  recordId: string;
-}
-
-export interface PluginEventMap {
-  "record.created": RecordEventBase;
-  "record.deleted": RecordEventBase;
-  /** `attributeIds`: the fields the write changed on the record (not one set to its own value). */
-  "record.updated": RecordEventBase & { attributeIds: string[] };
-}
-
-export type PluginEventName = keyof PluginEventMap;
-
-export interface PluginReadiness {
-  message?: string;
-  ready: boolean;
-}
-
 export interface PluginServerApi<M extends PluginManifest = PluginManifest> {
   actions: {
     register: <TInput extends z.ZodObject>(
       definition: ActionDefinition<TInput, SettingsOf<M>>,
-    ) => void;
-  };
-  events: {
-    /**
-     * After a write's response, one per record, **at most once**, maybe out of order and after the
-     * record changed again: read the record for its current state. Handler errors are logged.
-     */
-    on: <TEvent extends PluginEventName>(
-      event: TEvent,
-      handler: (args: {
-        ctx: PluginContext<SettingsOf<M>>;
-        event: PluginEventMap[TEvent];
-      }) => Promise<void>,
     ) => void;
   };
   fieldTypes: {
@@ -188,10 +145,6 @@ export interface PluginServerApi<M extends PluginManifest = PluginManifest> {
     ) => void;
   };
   manifest: M;
-  status: {
-    /** Extra readiness beyond declared secrets/AI (e.g. "needs one provider key"). */
-    check: (fn: (args: { ctx: PluginContext<SettingsOf<M>> }) => Promise<PluginReadiness>) => void;
-  };
   samples: {
     /** Each declared sample exactly once. */
     bind: (id: LocalIdsOf<M, "samples">, binding: SampleServerBinding) => void;
