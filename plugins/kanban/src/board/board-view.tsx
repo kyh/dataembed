@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { EllipsisIcon, EyeOffIcon, LockIcon, PlusIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
@@ -64,9 +64,7 @@ import { useMoveCard } from "./use-move-card";
 
 type BoardViewProps = ViewTypeProps<typeof boardOptions>;
 
-type Cards = Record<string, RecordRow[]>;
-
-const NO_CARDS: RecordRow[] = [];
+const NO_CARDS: readonly RecordRow[] = [];
 
 /** A column's dot per option color (whole class names, so Tailwind sees them). */
 const DOT_CLASS_NAMES: Record<SelectOptionColor, string> = {
@@ -88,14 +86,6 @@ const isSelect = (attribute: Attribute) => attribute.filterVariant === "select";
 const canGroupBy = (attribute: Attribute) => isSelect(attribute) && !attribute.isHidden;
 
 const cardId = (card: RecordRow) => card.id;
-
-/**
- * Cards keep the view's sort order, and columns their options' order: a drop only changes data
- * when it moves a card to another column.
- */
-const keepOrder = () => {
-  // Nothing to reorder.
-};
 
 const mergedLabels = (data: readonly (ColumnPages | undefined)[]): ReferenceLabels => {
   const merged: ReferenceLabels = {};
@@ -354,17 +344,13 @@ const Board = ({
   };
   const shown = shownColumns(columns, options, totalOf);
 
-  const cached: Cards = Object.fromEntries(
+  const cached = Object.fromEntries(
     loaded.map((column, index) => [columnKeyOf(column.column), cardsOf(data[index])]),
   );
-  const [dragging, setDragging] = useState<Cards | null>(null);
-  const draggingRef = useRef<Cards | null>(null);
-  const startedIn = useRef<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [addingTo, setAddingTo] = useState<string | null>(null);
   // oxlint-disable-next-line react/hook-use-state -- made once for the board's life: nothing sets it
   const [moveFocus] = useState(createMoveFocus);
-  const cards = dragging ?? cached;
 
   const titleOf = (card: RecordRow) =>
     recordTitle(object, attributes, card.values, host.fields.format);
@@ -378,44 +364,31 @@ const Board = ({
     [labels, object, objects],
   );
 
-  const stopDragging = useCallback(() => {
-    draggingRef.current = null;
-    setDragging(null);
-  }, []);
   const sortsLoaded = query.sorts.length > 0;
   const move = useMoveCard({
     columns: loaded,
     compare: sortsLoaded ? compareRows(query.sorts) : null,
     groupBy,
     object,
-    onMoved: (recordId, shownThere) => {
-      stopDragging();
-      moveFocus.moved(recordId, shownThere);
-    },
+    onMoved: moveFocus.moved,
   });
   const addCard = useAddCard({ columns: loaded, groupBy, object });
 
   const byKey = new Map(loaded.map((column) => [columnKeyOf(column.column), column.column]));
-  const keyHolding = (board: Cards, recordId: string) =>
-    Object.keys(board).find((key) => board[key]?.some((card) => card.id === recordId)) ?? null;
   const cardWithId = (recordId: string) =>
-    Object.values(cards)
+    Object.values(cached)
       .flat()
       .find((card) => card.id === recordId);
-  const titleById = (recordId: string | number) => {
-    const card = cardWithId(String(recordId));
+  const titleById = (recordId: string) => {
+    const card = cardWithId(recordId);
     return card ? titleOf(card) : "Card";
   };
-  const columnLabelOf = (key: string | number) => byKey.get(String(key))?.label ?? "a column";
-  const placeOf = (recordId: string | number) => {
-    const key = keyHolding(draggingRef.current ?? cards, String(recordId));
-    return key === null ? "a column" : columnLabelOf(key);
-  };
+  const columnLabelOf = (key: string) => byKey.get(key)?.label ?? "a column";
 
   const moveTo = (recordId: string, column: BoardColumn) => {
     const card = cardWithId(recordId);
     moveFocus.follow(recordId, columnKeyOf(column));
-    move(recordId, column);
+    void move(recordId, column);
     setAnnouncement(`Moved ${card ? titleOf(card) : "the card"} to ${column.label}`);
   };
 
@@ -517,78 +490,53 @@ const Board = ({
         {announcement}
       </output>
       <Kanban
-        value={cards}
+        value={cached}
         getItemValue={cardId}
-        onValueChange={(next) => {
-          draggingRef.current = next;
-          setDragging(next);
+        onCardMove={({ card, to }) => {
+          const column = byKey.get(to);
+          return column ? move(card, column) : undefined;
         }}
-        onDragStart={({ active }) => {
-          draggingRef.current = cached;
-          setDragging(cached);
-          startedIn.current = keyHolding(cached, String(active.id));
-        }}
-        onDragCancel={stopDragging}
-        onDragEnd={({ active }) => {
-          const recordId = String(active.id);
-          const endedIn = keyHolding(draggingRef.current ?? cached, recordId);
-          const target = endedIn === null ? undefined : byKey.get(endedIn);
-          if (target && endedIn !== startedIn.current) {
-            // The move puts the card in the cache, then the board stops showing the drag.
-            move(recordId, target);
-          } else {
-            stopDragging();
-          }
-        }}
-        onMove={keepOrder}
-        accessibility={{
-          announcements: {
-            onDragCancel: ({ active }) => `Moving ${titleById(active.id)} was cancelled.`,
-            onDragEnd: ({ active }) => `Moved ${titleById(active.id)} to ${placeOf(active.id)}`,
-            onDragOver: ({ active }) => `${titleById(active.id)} is over ${placeOf(active.id)}`,
-            onDragStart: ({ active }) =>
-              `Picked up ${titleById(active.id)} in ${placeOf(active.id)}`,
-          },
-        }}
+        cardLabel={titleById}
+        columnLabel={columnLabelOf}
       >
-        <div className="min-h-0 flex-1 snap-x overflow-x-auto px-4 pb-4">
-          <KanbanBoard className="h-full w-max min-w-full gap-3">
-            {shown.map((column) => {
-              const key = columnKeyOf(column);
-              return (
-                <Column
-                  key={key}
-                  adding={addingTo === key}
-                  cards={cards[key] ?? NO_CARDS}
-                  column={column}
-                  columns={columns}
-                  context={context}
-                  fields={fields}
-                  movable={movable}
-                  moveFocus={moveFocus}
-                  newCard={
-                    canAdd && label
-                      ? {
-                          add: (text) => addCard.add(column, label.id, text),
-                          pending: addCard.pending,
-                        }
-                      : null
-                  }
-                  onAddingChange={(adding) => setAddingTo(adding ? key : null)}
-                  onHide={() => onOptionsChange(withGroupHidden(options, column.value, true))}
-                  onMove={moveTo}
-                  params={params}
-                  titleOf={titleOf}
-                />
-              );
-            })}
-          </KanbanBoard>
-        </div>
-        <KanbanOverlay>
-          {({ value, variant }) =>
-            variant === "item" ? <CardPreview title={titleById(value)} /> : null
-          }
-        </KanbanOverlay>
+        {(cards) => (
+          <>
+            <div className="min-h-0 flex-1 snap-x overflow-x-auto px-4 pb-4">
+              <KanbanBoard className="h-full w-max min-w-full gap-3">
+                {shown.map((column) => {
+                  const key = columnKeyOf(column);
+                  return (
+                    <Column
+                      key={key}
+                      adding={addingTo === key}
+                      cards={cards[key] ?? NO_CARDS}
+                      column={column}
+                      columns={columns}
+                      context={context}
+                      fields={fields}
+                      movable={movable}
+                      moveFocus={moveFocus}
+                      newCard={
+                        canAdd && label
+                          ? {
+                              add: (text) => addCard.add(column, label.id, text),
+                              pending: addCard.pending,
+                            }
+                          : null
+                      }
+                      onAddingChange={(adding) => setAddingTo(adding ? key : null)}
+                      onHide={() => onOptionsChange(withGroupHidden(options, column.value, true))}
+                      onMove={moveTo}
+                      params={params}
+                      titleOf={titleOf}
+                    />
+                  );
+                })}
+              </KanbanBoard>
+            </div>
+            <KanbanOverlay>{(card) => <CardPreview title={titleById(card)} />}</KanbanOverlay>
+          </>
+        )}
       </Kanban>
       {columns
         .filter((column) => !shown.includes(column))

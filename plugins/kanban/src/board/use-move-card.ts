@@ -82,7 +82,7 @@ export const useMoveCard = ({
   onMoved,
 }: BoardWriteTargets & {
   compare: ((a: RecordRow, b: RecordRow) => number) | null;
-  /** Runs once the move is in the cache, so the board can drop its drag preview. */
+  /** Runs once the move is in the cache (focus follows a Move to). */
   onMoved: (recordId: string, shown: boolean) => void;
 }) => {
   const { orpc, slug } = useHost();
@@ -157,11 +157,17 @@ export const useMoveCard = ({
     }),
   );
 
-  return (recordId: string, column: BoardColumn) =>
-    mutation.mutate({
-      object: object.id,
-      recordId,
-      values: { [groupBy.id]: column.value },
-      workspace: slug,
-    });
+  /** Settles once the server has answered, and never rejects. */
+  return async (recordId: string, column: BoardColumn): Promise<void> => {
+    try {
+      await mutation.mutateAsync({
+        object: object.id,
+        recordId,
+        values: { [groupBy.id]: column.value },
+        workspace: slug,
+      });
+    } catch {
+      // A failed move is answered by the host's error toast and onError's undo.
+    }
+  };
 };

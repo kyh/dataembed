@@ -177,9 +177,14 @@ const openBoard = async (
     const move = moves.at(-1);
     assert.ok(move);
     return async (recordId: string, to: string) => {
-      move(recordId, columnFor(to));
+      void move(recordId, columnFor(to));
       await ticks();
     };
+  };
+  const started = (recordId: string, to: string) => {
+    const move = moves.at(-1);
+    assert.ok(move);
+    return move(recordId, columnFor(to));
   };
 
   const keyOf = (value: string) => columns.find(({ column }) => column.value === value)?.key ?? [];
@@ -214,6 +219,8 @@ const openBoard = async (
       answer();
       await ticks();
     },
+    /** A move without waiting for it: its promise. */
+    start: started,
     state,
     totals: () =>
       Object.fromEntries(
@@ -421,6 +428,28 @@ describe("a move onto a column still loading", () => {
     await board.finishFirstRead("won");
     assert.deepEqual(board.board(), { lead: ["c1"], won: [] });
     assert.equal(board.fetches("won"), 1, "the move wrote nothing that load predates");
+    board.close();
+  });
+});
+
+/** Undefined once the promise settled, `pending` while it hasn't. */
+const peek = (promise: Promise<void>) => Promise.race([promise, settled("pending")]);
+
+describe("a move's promise", () => {
+  test("settles once the save answers, saved or failed, and never rejects", async () => {
+    const board = await openBoard({ lead: ["c1", "c2"], won: [] });
+    const saving = board.start("c1", "won");
+    await ticks();
+    assert.equal(await peek(saving), "pending", "it waits for the server");
+    await board.settle(answerOf(board, "c1").saved);
+    assert.equal(await peek(saving), undefined);
+
+    const failing = board.start("c2", "won");
+    await ticks();
+    assert.equal(await peek(failing), "pending");
+    board.state.down = true;
+    await board.settle(answerOf(board, "c2").fail);
+    assert.equal(await peek(failing), undefined, "a failed save resolves too");
     board.close();
   });
 });
