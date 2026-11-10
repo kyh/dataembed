@@ -227,6 +227,24 @@ export const getRowApartIndex = (rows: readonly { index: number }[]): number => 
   return beforeLast && last && last.index - beforeLast.index > 1 ? last.index : -1;
 };
 
+/** A row component's key: its slot in the pool, or the one row displaced from its slot. */
+export type RowKey = number | "displaced";
+
+/**
+ * Keys for the rendered rows (laid out by `getRowWindowIndexes`). They cycle through a pool the
+ * window's size, so scrolling reuses row components. The row rendered apart keeps its own pooled
+ * key wherever the grid scrolls, so the editor in it never remounts; the window row that would
+ * share that key takes `"displaced"`.
+ */
+export const getRowKeys = (rows: readonly { index: number }[]): RowKey[] => {
+  const apart = getRowApartIndex(rows);
+  const poolSize = rows.length - (apart === -1 ? 0 : 1);
+  return rows.map(({ index }) => {
+    const key = index % poolSize;
+    return apart !== -1 && index !== apart && key === apart % poolSize ? "displaced" : key;
+  });
+};
+
 /** Serializes the column virtualizer's window so rows re-render only when it really changes. */
 export const getColumnWindowKey = ({
   centerCount,

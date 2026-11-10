@@ -19,6 +19,7 @@ import type { DataGridFeatures } from "../../lib/data-grid-features";
 import {
   getColumnWindowKey,
   getRowApartIndex,
+  getRowKeys,
   getRowWindowIndexes,
   parseColumnWindowKey,
 } from "../../lib/data-grid-layout";
@@ -354,14 +355,10 @@ const AddRowFooter = ({ footerRef, onRowAdd, rowIndex, width }: AddRowFooterProp
 
 const preventDefault = (event: React.SyntheticEvent) => event.preventDefault();
 
-const PINNED_ROW_KEY = "pinned";
-
 interface VirtualRowsProps<TData extends RowData> {
   columnWindow: ColumnWindow | null;
   isScrolling: boolean;
   leafColumns: ReturnType<GridTable<TData>["getAllLeafColumns"]>;
-  /** The edited row rendered apart from the scrolled window (`getRowApartIndex`), or -1. */
-  pinnedIndex: number;
   rows: GridRows<TData>;
   virtualRows: GridVirtualItems;
 }
@@ -370,20 +367,15 @@ const VirtualRows = <TData extends RowData>({
   columnWindow,
   isScrolling,
   leafColumns,
-  pinnedIndex,
   rows,
   virtualRows,
 }: VirtualRowsProps<TData>) => {
-  const poolSize = virtualRows.length - (pinnedIndex === -1 ? 0 : 1);
-  return virtualRows.map((virtualItem) => {
+  const keys = getRowKeys(virtualRows);
+  return virtualRows.map((virtualItem, position) => {
     const row = rows[virtualItem.index];
-    // Keys cycle through a fixed pool so scrolling reuses row components; unique within the
-    // contiguous window, so a pinned row outside it keys apart.
-    const pooledKey =
-      virtualItem.index === pinnedIndex ? PINNED_ROW_KEY : virtualItem.index % poolSize;
     return row ? (
       <DataGridRow
-        key={pooledKey}
+        key={keys[position]}
         row={row}
         leafColumns={leafColumns}
         virtualItem={virtualItem}
@@ -490,10 +482,10 @@ const DataGridViewport = <TData extends RowData>({
   const deferredIsScrolling = React.useDeferredValue(isScrolling);
 
   const virtualRows = rowVirtualizer.getVirtualItems();
-  const pinnedIndex = getRowApartIndex(virtualRows);
+  const apartIndex = getRowApartIndex(virtualRows);
   useEndReached(
     onEndReached,
-    virtualRows.findLast((item) => item.index !== pinnedIndex)?.index ?? -1,
+    virtualRows.findLast((item) => item.index !== apartIndex)?.index ?? -1,
     rows,
     isLoadingMore,
   );
@@ -543,7 +535,6 @@ const DataGridViewport = <TData extends RowData>({
         isLoadingMore={isLoadingMore}
         isScrolling={isScrolling || deferredIsScrolling}
         leafColumns={leafColumns}
-        pinnedIndex={pinnedIndex}
         rowContext={rowContext}
         rows={rows}
         rowSize={rowSize}

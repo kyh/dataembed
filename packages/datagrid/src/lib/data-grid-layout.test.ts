@@ -6,6 +6,7 @@ import {
   getHasCellRangeSelection,
   getIsSameCell,
   getRowApartIndex,
+  getRowKeys,
   getRowWindowIndexes,
 } from "./data-grid-layout";
 
@@ -64,5 +65,24 @@ describe("row window", () => {
     assert.equal(getRowApartIndex(rows([])), -1);
     assert.equal(getRowApartIndex(rows([1, 5, 6, 7])), 1);
     assert.equal(getRowApartIndex(rows([5, 6, 7, 20])), 20);
+  });
+
+  it("keys a window by pool slot", () => {
+    assert.deepEqual(getRowKeys(rows([5, 6, 7])), [2, 0, 1]);
+    assert.deepEqual(getRowKeys(rows([])), []);
+  });
+
+  it("gives the row apart its own slot and displaces the window row that shares it", () => {
+    assert.deepEqual(getRowKeys(rows([5, 6, 7, 20])), ["displaced", 0, 1, 2]);
+    assert.deepEqual(getRowKeys(rows([1, 5, 6, 7])), [1, 2, 0, "displaced"]);
+  });
+
+  it("keeps the pinned row's key while the grid scrolls it away and back", () => {
+    for (let start = 0; start <= 40; start += 1) {
+      const indexes = getRowWindowIndexes({ pinned: 20, start, total: 10 });
+      const keys = getRowKeys(rows(indexes));
+      assert.equal(keys[indexes.indexOf(20)], 0, `start ${start}`);
+      assert.equal(new Set(keys).size, keys.length, `start ${start}`);
+    }
   });
 });
