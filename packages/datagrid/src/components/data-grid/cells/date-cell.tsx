@@ -9,12 +9,7 @@ import { Label } from "@repo/ui/components/label";
 import { Popover, PopoverContent } from "@repo/ui/components/popover";
 
 import { getColumnLabel } from "../../../lib/data-grid-columns";
-import {
-  COMMIT,
-  getEditEndForClose,
-  getEditEndForKey,
-  getEditEndForTab,
-} from "../../../lib/data-grid-edit";
+import { COMMIT, getEditEndForKey } from "../../../lib/data-grid-edit";
 import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
 import {
   formatDateForDisplay,
@@ -25,6 +20,7 @@ import {
 } from "../../../lib/data-grid-values";
 import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
 import { CELL_PADDING } from "./editor-layout";
+import { usePopoverEditEnds } from "./use-popover-edit-ends";
 
 interface DateEditorProps {
   /** The stored value's instant (its day, for a calendar date). */
@@ -143,26 +139,7 @@ export const DateCell = <TData extends RowData>(props: DataGridCellProps<TData>)
     [cell],
   );
 
-  const onOpenChange = React.useCallback(
-    (open: boolean, { reason }: { reason: string }) => {
-      if (!open) {
-        cell.endEdit(getEditEndForClose(reason));
-      }
-    },
-    [cell],
-  );
-
-  // The popover isn't inside the cell wrapper, so it handles Tab itself.
-  const onEditorKeyDown = React.useCallback(
-    (event: React.KeyboardEvent<HTMLDivElement>) => {
-      const end = getEditEndForTab(event.nativeEvent);
-      if (end) {
-        event.preventDefault();
-        cell.endEdit(end);
-      }
-    },
-    [cell],
-  );
+  const { onOpenChange, onTabKeyDown } = usePopoverEditEnds(cell);
 
   const onTimeKeyDown = React.useCallback(
     (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -194,7 +171,7 @@ export const DateCell = <TData extends RowData>(props: DataGridCellProps<TData>)
           align="start"
           alignOffset={-CELL_PADDING}
           className="w-auto gap-0 p-0"
-          onKeyDown={onEditorKeyDown}
+          onKeyDown={onTabKeyDown}
         >
           <DateEditor
             current={current}

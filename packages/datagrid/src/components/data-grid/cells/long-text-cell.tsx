@@ -8,11 +8,12 @@ import { Textarea } from "@repo/ui/components/textarea";
 
 import { getColumnLabel } from "../../../lib/data-grid-columns";
 import { insertTextAtSelection } from "../../../lib/data-grid-dom";
-import { getEditEndForClose, getEditEndForKey } from "../../../lib/data-grid-edit";
+import { getEditEndForKey } from "../../../lib/data-grid-edit";
 import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
 import { getTextCellValue } from "../../../lib/data-grid-values";
 import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
 import { coverAnchor } from "./editor-layout";
+import { usePopoverEditEnds } from "./use-popover-edit-ends";
 
 const parseText = (text: string) => (text === "" ? null : text);
 
@@ -29,14 +30,7 @@ export const LongTextCell = <TData extends RowData>(props: DataGridCellProps<TDa
   const isEditing = focus.kind === "editing";
   const draft = isEditing ? cell.getEditSession()?.draft : undefined;
 
-  const onOpenChange = React.useCallback(
-    (open: boolean, { reason }: { reason: string }) => {
-      if (!open) {
-        cell.endEdit(getEditEndForClose(reason));
-      }
-    },
-    [cell],
-  );
+  const { onOpenChange } = usePopoverEditEnds(cell);
 
   const onInitialFocus = React.useCallback(() => {
     const textarea = textareaRef.current;

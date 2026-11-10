@@ -16,13 +16,13 @@ import {
 import { Popover, PopoverContent } from "@repo/ui/components/popover";
 
 import { getColumnLabel } from "../../../lib/data-grid-columns";
-import { getEditEndForClose, getEditEndForTab } from "../../../lib/data-grid-edit";
 import type { DataGridFeatures } from "../../../lib/data-grid-features";
 import type { CellSelectOption, CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
 import { getOptionIndex, getOptionsCellValue } from "../../../lib/data-grid-values";
 import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
 import { SelectOptionBadge, SelectOptionBadgeList } from "../select-option-badge";
 import { coverAnchor, NO_OPTIONS } from "./editor-layout";
+import { usePopoverEditEnds } from "./use-popover-edit-ends";
 
 const preventPointerDown = (event: React.PointerEvent) => {
   event.preventDefault();
@@ -156,26 +156,7 @@ export const MultiSelectCell = <TData extends RowData>(props: DataGridCellProps<
   const wrapperRef = React.useRef<HTMLDivElement>(null);
   const label = getColumnLabel(cell.column);
 
-  const onOpenChange = React.useCallback(
-    (open: boolean, { reason }: { reason: string }) => {
-      if (!open) {
-        cell.endEdit(getEditEndForClose(reason));
-      }
-    },
-    [cell],
-  );
-
-  // The popover isn't inside the cell wrapper, so it handles Tab itself.
-  const onEditorKeyDown = React.useCallback(
-    (event: React.KeyboardEvent<HTMLDivElement>) => {
-      const end = getEditEndForTab(event.nativeEvent);
-      if (end) {
-        event.preventDefault();
-        cell.endEdit(end);
-      }
-    },
-    [cell],
-  );
+  const { onOpenChange, onTabKeyDown } = usePopoverEditEnds(cell);
 
   return (
     <>
@@ -195,7 +176,7 @@ export const MultiSelectCell = <TData extends RowData>(props: DataGridCellProps<
           align="start"
           sideOffset={coverAnchor}
           className="w-75 gap-0 rounded-none p-0"
-          onKeyDown={onEditorKeyDown}
+          onKeyDown={onTabKeyDown}
         >
           <MultiSelectEditor cell={cell} label={label} options={options} storedValues={values} />
         </PopoverContent>
