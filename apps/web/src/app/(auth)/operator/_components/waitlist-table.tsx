@@ -10,6 +10,8 @@ import { useAppForm } from "@repo/ui/lib/form";
 
 import type { WaitlistEntry } from "@repo/contract/waitlist/waitlist-schema";
 import { waitlistEmailInput } from "@repo/contract/waitlist/waitlist-schema";
+import { readStateOf } from "@repo/plugin-sdk/read-state";
+import { ReadFallback } from "@/components/app/read-fallback";
 import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";
 import { LocalDate } from "@/components/team/local-date";
 import { orpc } from "@/orpc/client";
@@ -126,16 +128,9 @@ const LetInForm = () => {
 
 /** The waitlist for an operator: who waits, letting them in, and who is in already. */
 export const WaitlistTable = () => {
-  const waitlist = useQuery(orpc.waitlist.list.queryOptions({ input: {} }));
-  if (waitlist.isPending) {
-    return <Skeleton className="h-40" />;
-  }
-  if (waitlist.isError) {
-    return (
-      <p className="text-muted-foreground text-sm">
-        Couldn&apos;t load the waitlist: {waitlist.error.message}
-      </p>
-    );
+  const waitlist = readStateOf(useQuery(orpc.waitlist.list.queryOptions({ input: {} })));
+  if (waitlist.kind !== "ready") {
+    return <ReadFallback read={waitlist} loading={<Skeleton className="h-40" />} />;
   }
   const pending: Pending[] = [];
   const approved: Approved[] = [];

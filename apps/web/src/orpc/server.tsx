@@ -3,11 +3,11 @@ import "server-only";
 import { cache } from "react";
 import { headers } from "next/headers";
 import { appRouter, createORPCContext } from "@repo/service";
-import { missingMessage } from "@/components/app/route-error-kind";
 import { getSession } from "@/lib/auth-server";
+import { failureOf, isRetryable } from "@repo/contract/failure";
 import type { LayoutTarget } from "@repo/contract/layout/layout-schema";
 import { isWorkspacePluginId } from "@repo/contract/plugin/workspace-plugin-schema";
-import { ORPCError } from "@orpc/client";
+import type { ReadState } from "@repo/plugin-sdk/read-state";
 import { createRouterClient } from "@orpc/server";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { defaultShouldDehydrateQuery, dehydrate, hashKey } from "@tanstack/react-query";
@@ -84,25 +84,22 @@ export const fetchQuery = <TQueryFnData, TError, TQueryKey extends QueryKey>(
   queryOptions: QueryExecuteOptions<TQueryFnData, TError, TQueryFnData, TQueryFnData, TQueryKey>,
 ): Promise<TQueryFnData> => getQueryClient().query(queryOptions);
 
-/** BAD_REQUEST too: a malformed id or slug is as missing as an unknown one. */
-const MISSING_CODES: ReadonlySet<string> = new Set(["BAD_REQUEST", "NOT_FOUND"]);
-
-export type Fetched<TData> = { data: TData; missing?: never } | { data?: never; missing: string };
-
 /**
- * A page's primary read: missing comes back as `{ missing }` so the page renders not-found on the
- * server instead of handing the client a query that throws during SSR.
+ * A page's primary read. A final failure (missing, forbidden, blocked, a malformed link) comes back
+ * `unavailable`, so the page renders it on the server with its message, instead of throwing it to
+ * a boundary that redacts it and offers a futile Try again. A failure worth retrying throws.
  */
-export const fetchOrMissing = async <TQueryFnData, TError, TQueryKey extends QueryKey>(
+export const fetchRead = async <TQueryFnData, TError, TQueryKey extends QueryKey>(
   queryOptions: QueryExecuteOptions<TQueryFnData, TError, TQueryFnData, TQueryFnData, TQueryKey>,
-): Promise<Fetched<TQueryFnData>> => {
+): Promise<Extract<ReadState<TQueryFnData>, { kind: "ready" | "unavailable" }>> => {
   try {
-    return { data: await getQueryClient().query(queryOptions) };
+    return { data: await getQueryClient().query(queryOptions), kind: "ready" };
   } catch (error) {
-    if (error instanceof ORPCError && MISSING_CODES.has(error.code)) {
-      return { missing: missingMessage(error) };
+    const failure = failureOf(error);
+    if (isRetryable(failure)) {
+      throw error;
     }
-    throw error;
+    return { failure, kind: "unavailable" };
   }
 };
 

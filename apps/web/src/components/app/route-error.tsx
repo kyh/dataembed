@@ -4,9 +4,37 @@ import { useEffect } from "react";
 import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 
-import { backHome, ErrorState, NotFoundState } from "./error-state";
-import { missingMessage, routeErrorKind } from "./route-error-kind";
+import { failureOf } from "@repo/contract/failure";
+import type { ReadFailure } from "@repo/plugin-sdk/read-state";
+import { readFailureOf } from "@repo/plugin-sdk/read-state";
+
+import { backHome, FailureState } from "./error-state";
 import { useWorkspaceSlug } from "./workspace-provider";
+
+/** A page whose own read failed: why, its way back, and Try again only where it can help. */
+export const PageFailure = ({
+  back,
+  read,
+  withHeader,
+}: {
+  back: { href: string; label: string };
+  read: ReadFailure;
+  /** Settings pages sit under the settings layout's own header. */
+  withHeader: boolean;
+}) => (
+  <FailureState
+    actions={
+      read.kind === "failed" ? (
+        <Button variant="outline" size="sm" onClick={() => read.retry()}>
+          Try again
+        </Button>
+      ) : null
+    }
+    back={back}
+    failure={read.failure}
+    withHeader={withHeader}
+  />
+);
 
 export interface RouteErrorProps {
   /** What was thrown: an `Error` from a Server Component, anything from a client one. */
@@ -30,44 +58,15 @@ export const RouteError = ({
     console.error(error);
   }, [error]);
 
-  // What was thrown may be anything; only an Error says why (and an oRPC one, how it was refused).
-  if (error instanceof Error) {
-    const kind = routeErrorKind(error);
-    if (kind === "missing") {
-      return (
-        <NotFoundState
-          message={missingMessage(error)}
-          withHeader={withHeader}
-          workspace={workspace}
-        />
-      );
-    }
-    if (kind === "forbidden") {
-      return (
-        <ErrorState
-          title="Not allowed"
-          message={error.message}
-          withHeader={withHeader}
-          back={backHome(workspace)}
-        />
-      );
-    }
-  }
   const tryAgain = () => {
     queries.reset();
     retry();
   };
   return (
-    <ErrorState
-      title="Something went wrong"
-      message="This page couldn't load. Trying again usually fixes it."
-      withHeader={withHeader}
+    <PageFailure
+      read={readFailureOf(failureOf(error), tryAgain)}
       back={backHome(workspace)}
-      actions={
-        <Button variant="outline" size="sm" onClick={tryAgain}>
-          Try again
-        </Button>
-      }
+      withHeader={withHeader}
     />
   );
 };

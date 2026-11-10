@@ -31,6 +31,7 @@ import {
   getViewColumns,
 } from "@repo/datagrid/lib/view-layout";
 import type { HostViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
+import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { ExportMenu } from "@/components/app/export-menu";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { useElementHeight } from "@/hooks/use-element-height";
@@ -276,7 +277,7 @@ export const TableView = ({
           renderColumnMenuItems={frameGrid.renderColumnMenuItems}
           emptyState={
             <RecordsEmptyState
-              error={list.query.error}
+              read={readStateOf(list.query)}
               filtered={filtered}
               object={object}
               onClearFilters={() => {

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { buttonVariants } from "@repo/ui/components/button";
 
+import type { Failure } from "@repo/contract/failure";
 import { workspacePath } from "@repo/contract/workspace/workspace-paths";
 
 import { PageHeader } from "./page-header";
@@ -39,19 +40,30 @@ export const ErrorState = ({ actions, back, message, title, withHeader }: ErrorS
   </>
 );
 
-export const NotFoundState = ({
-  message,
+const FAILURE_TITLES: Record<Failure["kind"], string> = {
+  blocked: "Not available",
+  forbidden: "Not allowed",
+  invalid: "Not found",
+  missing: "Not found",
+  stale: "Out of date",
+  transient: "Something went wrong",
+};
+
+/** A page's input that doesn't parse is a malformed id or slug: its details mean nothing to a person. */
+const MALFORMED_LINK_MESSAGE = "This page doesn't exist. Check the link and try again.";
+
+/** Server-safe: a page's failed read with its way back, and `actions` (a client's Try again). */
+export const FailureState = ({
+  actions,
+  back,
+  failure,
   withHeader,
-  workspace,
-}: {
-  message: string;
-  withHeader: boolean;
-  workspace: string;
-}) => (
+}: Omit<ErrorStateProps, "message" | "title"> & { failure: Failure }) => (
   <ErrorState
-    title="Not found"
-    message={message}
+    actions={actions}
+    back={back}
+    message={failure.kind === "invalid" ? MALFORMED_LINK_MESSAGE : failure.message}
+    title={FAILURE_TITLES[failure.kind]}
     withHeader={withHeader}
-    back={backHome(workspace)}
   />
 );

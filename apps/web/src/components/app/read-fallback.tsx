@@ -1,0 +1,41 @@
+"use client";
+
+import { cn } from "cn";
+import { Button } from "@repo/ui/components/button";
+import { Skeleton } from "@repo/ui/components/skeleton";
+
+import type { ReadFallbackProps } from "@repo/plugin-sdk/app";
+
+/** The host's `ReadFallback`. A span, so it nests in phrasing content (a stat, a heading, a menu). */
+export const ReadFallback = ({ className, loading, read }: ReadFallbackProps) => {
+  switch (read.kind) {
+    case "loading": {
+      return loading ?? <Skeleton className="h-16 w-full" />;
+    }
+    case "unavailable": {
+      return (
+        <span className={cn("text-sm text-muted-foreground", className)}>
+          {read.failure.message}
+        </span>
+      );
+    }
+    case "failed": {
+      return (
+        <span
+          className={cn(
+            "inline-flex flex-wrap items-center gap-2 text-sm text-muted-foreground",
+            className,
+          )}
+        >
+          {read.failure.message}
+          <Button variant="outline" size="xs" onClick={() => read.retry()}>
+            Try again
+          </Button>
+        </span>
+      );
+    }
+    default: {
+      return read satisfies never;
+    }
+  }
+};

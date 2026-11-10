@@ -93,6 +93,10 @@ const FAKE_COMPONENTS: HostComponents = {
   FieldValue: ({ value }) => createElement(Fragment, null, plainText(value)),
   Link: ({ children }) => createElement(Fragment, null, children),
   NavLink: ({ children }) => createElement(Fragment, null, children),
+  ReadFallback: ({ loading, read }) =>
+    read.kind === "loading"
+      ? (loading ?? null)
+      : createElement(Fragment, null, read.failure.message),
   RecordLink: ({ children }) => createElement(Fragment, null, children),
   TimeAgo: ({ value }) => createElement(Fragment, null, value),
 };

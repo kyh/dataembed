@@ -9,7 +9,7 @@ import { authPageHref } from "@/app/(auth)/_components/next-path";
 import { HomeButton, InvitationPanel } from "@/components/team/invitation-panel";
 import { InvitationView } from "@/components/team/invitation-view";
 import { getSession } from "@/lib/auth-server";
-import { fetchOrMissing, orpc } from "@/orpc/server";
+import { fetchRead, orpc } from "@/orpc/server";
 
 export const metadata: Metadata = {
   title: "Invitation",
@@ -60,10 +60,9 @@ const Invitation = async ({ params }: Pick<PageProps<"/invite/[id]">, "params">)
   if (!session?.user) {
     return <SignedOut id={id} />;
   }
-  const invitation = await fetchOrMissing(
-    orpc.workspace.invitation.queryOptions({ input: { id } }),
-  );
-  if (invitation.missing !== undefined) {
+  // Its read only refuses an unknown or malformed id.
+  const invitation = await fetchRead(orpc.workspace.invitation.queryOptions({ input: { id } }));
+  if (invitation.kind === "unavailable") {
     return <Missing />;
   }
   return <InvitationView email={session.user.email} invitation={invitation.data} />;

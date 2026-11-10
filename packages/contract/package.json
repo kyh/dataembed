@@ -19,6 +19,7 @@
   },
   "devDependencies": {
     "@kyh/tsconfig": "catalog:",
+    "@orpc/client": "catalog:",
     "@types/node": "catalog:",
     "lucide-react": "catalog:",
     "tsx": "catalog:",

@@ -9,6 +9,7 @@ import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
+import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { useReferenceLabels } from "@/components/records/records-context";
@@ -36,8 +37,8 @@ export const useRecordEditor = ({
     enabled: !deleted,
     input: { object: object.id, recordId, workspace },
   });
-  const record = useQuery(recordOptions);
-  const references = useReferenceLabels(record.data?.referenceLabels ?? NO_LABELS);
+  const query = useQuery(recordOptions);
+  const references = useReferenceLabels(query.data?.referenceLabels ?? NO_LABELS);
 
   const offerUndo = useUndo();
   const writes = optimisticWrites(queryClient, recordOptions.queryKey, recordRow);
@@ -92,7 +93,7 @@ export const useRecordEditor = ({
     confirmDelete,
     deleted,
     deleting: remove.isPending,
-    record,
+    record: readStateOf(query),
     referenceLabels: references.labels,
     save,
   };

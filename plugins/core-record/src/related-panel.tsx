@@ -10,8 +10,9 @@ import { isAddressableRecordId } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { formatCount } from "@repo/contract/text";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
-import { Link, RecordLink, useHost } from "@repo/plugin-sdk/app";
+import { Link, ReadFallback, RecordLink, useHost } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
+import { readStateOf } from "@repo/plugin-sdk/read-state";
 
 const DETAIL_COLUMNS = 3;
 
@@ -94,17 +95,15 @@ const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
 export const RelatedPanel = ({ context }: PanelProps<"record.aside" | "record.tabs">) => {
   const { object, recordId } = context;
   const { orpc, slug } = useHost();
-  const related = useQuery(
-    orpc.records.related.queryOptions({ input: { object: object.id, recordId, workspace: slug } }),
+  const related = readStateOf(
+    useQuery(
+      orpc.records.related.queryOptions({
+        input: { object: object.id, recordId, workspace: slug },
+      }),
+    ),
   );
-
-  // A failed refetch keeps the related records loaded before it; only a first load shows its error.
-  if (related.data === undefined) {
-    return related.isError ? (
-      <p className="text-sm text-destructive">{related.error.message}</p>
-    ) : (
-      <Skeleton className="h-24 w-full" />
-    );
+  if (related.kind !== "ready") {
+    return <ReadFallback read={related} loading={<Skeleton className="h-24 w-full" />} />;
   }
   const groups = related.data.related;
   if (groups.length === 0) {

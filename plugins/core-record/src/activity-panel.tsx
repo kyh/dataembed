@@ -19,6 +19,7 @@ import { getIsSameJsonValue } from "@repo/datagrid/lib/data-grid-values";
 import type {
   ActivityEntry,
   ActivityKind,
+  ActivityPage,
   RecordActivityKind,
   RecordChange,
 } from "@repo/contract/activity/activity-schema";
@@ -26,8 +27,10 @@ import { commentInput, RECORD_ACTIVITY_KINDS } from "@repo/contract/activity/act
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import { valueText } from "@repo/contract/crm/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import { TimeAgo, useHost } from "@repo/plugin-sdk/app";
+import { ReadFallback, TimeAgo, useHost } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
+import type { ReadState } from "@repo/plugin-sdk/read-state";
+import { readStateOf } from "@repo/plugin-sdk/read-state";
 
 const KIND_ICONS: Record<RecordActivityKind, LucideIcon> = {
   comment: MessageSquareIcon,
@@ -250,41 +253,57 @@ const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string 
   );
 };
 
+const Timeline = ({
+  attributesById,
+  events,
+  object,
+}: {
+  attributesById: ReadonlyMap<string, Attribute>;
+  events: ReadState<ActivityPage>;
+  object: CrmObject;
+}) => {
+  if (events.kind !== "ready") {
+    return (
+      <ReadFallback
+        read={events}
+        loading={
+          <div className="flex flex-col gap-3">
+            <Skeleton className="h-5 w-64 max-w-full" />
+            <Skeleton className="h-5 w-48 max-w-full" />
+          </div>
+        }
+      />
+    );
+  }
+  const { entries } = events.data;
+  if (entries.length === 0) {
+    return <p className="text-sm text-muted-foreground">No activity yet.</p>;
+  }
+  return (
+    <ol className="relative before:absolute before:top-3 before:bottom-3 before:left-3 before:w-px before:bg-border">
+      {entries.map((entry) => (
+        <EntryItem key={entry.id} entry={entry} object={object} attributesById={attributesById} />
+      ))}
+    </ol>
+  );
+};
+
 export const ActivityPanel = ({ context }: PanelProps<"record.aside" | "record.tabs">) => {
   const { attributes, object, recordId } = context;
   const { orpc, slug } = useHost();
-  const events = useQuery(
-    orpc.activity.list.queryOptions({
-      input: { limit: 100, object: object.id, recordId, workspace: slug },
-    }),
+  const events = readStateOf(
+    useQuery(
+      orpc.activity.list.queryOptions({
+        input: { limit: 100, object: object.id, recordId, workspace: slug },
+      }),
+    ),
   );
   const attributesById = new Map(attributes.map((attribute) => [attribute.id, attribute]));
 
   return (
     <div className="flex flex-col gap-4">
       <CommentBox object={object} recordId={recordId} />
-      {events.isPending ? (
-        <div className="flex flex-col gap-3">
-          <Skeleton className="h-5 w-64 max-w-full" />
-          <Skeleton className="h-5 w-48 max-w-full" />
-        </div>
-      ) : null}
-      {events.isError ? <p className="text-sm text-destructive">{events.error.message}</p> : null}
-      {events.data ? (
-        <ol className="relative before:absolute before:top-3 before:bottom-3 before:left-3 before:w-px before:bg-border">
-          {events.data.entries.map((entry) => (
-            <EntryItem
-              key={entry.id}
-              entry={entry}
-              object={object}
-              attributesById={attributesById}
-            />
-          ))}
-        </ol>
-      ) : null}
-      {events.data?.entries.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No activity yet.</p>
-      ) : null}
+      <Timeline attributesById={attributesById} events={events} object={object} />
     </div>
   );
 };

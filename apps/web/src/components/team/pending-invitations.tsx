@@ -9,7 +9,9 @@ import { toast } from "@repo/ui/components/sonner";
 
 import type { PendingInvitation } from "@repo/contract/workspace/workspace-schema";
 import { invitationLink } from "@repo/contract/workspace/workspace-schema";
+import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { CopyButton } from "@/components/app/code-snippet";
+import { ReadFallback } from "@/components/app/read-fallback";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";
 import { orpc } from "@/orpc/client";
@@ -125,26 +127,24 @@ const InvitationsBody = ({
 /**
  * Invitations to the workspace still waiting for an answer, for owners and admins. The page
  * prefetches them for those roles; for anyone promoted while the page is open they load here. A
- * refetch that fails keeps the invitations loaded before it: a refused team change re-reads the
- * team and these together (its `invalidates`), and an admin demoted meanwhile loses this read just
- * as the page stops showing it.
+ * refetch that fails keeps the invitations loaded before it (a refused team change re-reads the
+ * team and these together, its `invalidates`), except FORBIDDEN: an admin demoted meanwhile may
+ * see why for a moment, as the page stops showing the section.
  */
 export const PendingInvitations = ({ origin }: { origin: string }) => {
   const workspace = useWorkspaceSlug();
-  const invitations = useQuery(orpc.workspace.invitations.queryOptions({ input: { workspace } }));
+  const invitations = readStateOf(
+    useQuery(orpc.workspace.invitations.queryOptions({ input: { workspace } })),
+  );
   return (
     <section aria-labelledby="pending-invitations" className="flex flex-col gap-3">
       <h3 id="pending-invitations" className="font-medium">
         Pending invitations
       </h3>
-      {invitations.isPending ? <Skeleton className="h-20" /> : null}
-      {invitations.isError && invitations.data === undefined ? (
-        <p className="text-sm text-muted-foreground">
-          Couldn&apos;t load the invitations: {invitations.error.message}
-        </p>
-      ) : null}
-      {invitations.data === undefined ? null : (
+      {invitations.kind === "ready" ? (
         <InvitationsBody invitations={invitations.data.invitations} origin={origin} />
+      ) : (
+        <ReadFallback read={invitations} loading={<Skeleton className="h-20" />} />
       )}
     </section>
   );

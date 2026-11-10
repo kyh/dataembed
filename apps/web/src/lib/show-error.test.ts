@@ -29,14 +29,23 @@ describe("showError", () => {
 
 describe("isRefusal", () => {
   test("an answer that says the caller's read is out of date", () => {
-    for (const code of ["CONFLICT", "FORBIDDEN", "NOT_FOUND"]) {
-      assert.equal(isRefusal(new ORPCError(code)), true, code);
+    for (const error of [
+      new ORPCError("NOT_FOUND"),
+      new ORPCError("FORBIDDEN"),
+      new ORPCError("UNAUTHORIZED"),
+      new ORPCError("CONFLICT"),
+      new ORPCError("BAD_REQUEST", { data: { reason: "list-changed" } }),
+      new ORPCError("PRECONDITION_FAILED", { data: { reason: "table-changed" } }),
+    ]) {
+      assert.equal(isRefusal(error), true, error.code);
     }
-    const changed = new ORPCError("BAD_REQUEST", { data: { reason: "list-changed" } });
-    assert.equal(isRefusal(changed), true);
+  });
+
+  test("a bad ask, an unmet precondition or a blip isn't one", () => {
     for (const error of [
       new ORPCError("BAD_REQUEST"),
-      new ORPCError("UNAUTHORIZED"),
+      new ORPCError("PRECONDITION_FAILED"),
+      new ORPCError("SERVICE_UNAVAILABLE"),
       new Error("Failed to fetch"),
     ]) {
       assert.equal(isRefusal(error), false, error.message);

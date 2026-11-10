@@ -7,25 +7,17 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { cn } from "cn";
 
 import type { AgentThread } from "@repo/contract/agent/agent-schema";
-import { TimeAgo, useHost } from "@repo/plugin-sdk/app";
+import { ReadFallback, TimeAgo, useHost } from "@repo/plugin-sdk/app";
+import type { ReadState } from "@repo/plugin-sdk/read-state";
 
 interface ThreadListProps {
   activeId: string | null;
-  isPending: boolean;
-  loadError: Error | null;
   onDeleted: (threadId: string) => void;
   onOpen: (thread: AgentThread) => void;
-  threads: readonly AgentThread[];
+  threads: ReadState<{ threads: readonly AgentThread[] }>;
 }
 
-export const ThreadList = ({
-  activeId,
-  isPending,
-  loadError,
-  onDeleted,
-  onOpen,
-  threads,
-}: ThreadListProps) => {
+export const ThreadList = ({ activeId, onDeleted, onOpen, threads: read }: ThreadListProps) => {
   const { orpc, slug } = useHost();
   const remove = useMutation(
     orpc.agent.delete.mutationOptions({
@@ -48,20 +40,22 @@ export const ThreadList = ({
     });
   };
 
-  if (isPending) {
+  if (read.kind !== "ready") {
     return (
-      <div className="flex flex-col gap-2 p-3">
-        <Skeleton className="h-9" />
-        <Skeleton className="h-9" />
-        <Skeleton className="h-9" />
-      </div>
+      <ReadFallback
+        className="p-4"
+        read={read}
+        loading={
+          <div className="flex flex-col gap-2 p-3">
+            <Skeleton className="h-9" />
+            <Skeleton className="h-9" />
+            <Skeleton className="h-9" />
+          </div>
+        }
+      />
     );
   }
-  if (loadError) {
-    return (
-      <p className="p-4 text-sm text-muted-foreground">Couldn&apos;t load your conversations.</p>
-    );
-  }
+  const { threads } = read.data;
   if (threads.length === 0) {
     return (
       <div className="flex flex-col items-center gap-2 p-8 text-center text-sm text-muted-foreground">

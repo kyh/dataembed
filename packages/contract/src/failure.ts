@@ -1,0 +1,77 @@
+import { z } from "zod";
+
+import { PENDING_APPROVAL } from "./approval/approval-schema";
+import { listChangedData, tableChangedData } from "./error-data";
+
+/**
+ * What a failed call means for its caller, sorted by the way back. `message` is safe to show a
+ * person.
+ * - missing: NOT_FOUND. It's gone.
+ * - forbidden: FORBIDDEN, UNAUTHORIZED. Out of the caller's reach.
+ * - invalid: BAD_REQUEST, SQL_ERROR. The ask itself is wrong.
+ * - blocked: PRECONDITION_FAILED, PENDING_APPROVAL. Something in the app must change first.
+ * - stale: CONFLICT, or a list-changed or table-changed reason. Read again, then retry.
+ * - transient: anything else (5xx, 429, timeouts, the network). Trying again may work.
+ */
+export type Failure =
+  | { kind: "missing"; message: string }
+  | { kind: "forbidden"; message: string }
+  | { kind: "invalid"; message: string }
+  | { kind: "blocked"; message: string }
+  | { kind: "stale"; message: string }
+  | { kind: "transient"; message: string };
+export type RetryableFailure = Extract<Failure, { kind: "stale" | "transient" }>;
+export type FinalFailure = Exclude<Failure, RetryableFailure>;
+
+/** What ORPCError carries; `defined` keeps Node's `{ code: "ECONNREFUSED" }` errors out. */
+const orpcError = z.object({
+  code: z.string(),
+  data: z.unknown(),
+  defined: z.boolean(),
+  message: z.string(),
+});
+
+const KIND_BY_CODE: ReadonlyMap<string, Failure["kind"]> = new Map([
+  ["NOT_FOUND", "missing"],
+  ["FORBIDDEN", "forbidden"],
+  ["UNAUTHORIZED", "forbidden"],
+  ["BAD_REQUEST", "invalid"],
+  ["SQL_ERROR", "invalid"],
+  ["PRECONDITION_FAILED", "blocked"],
+  [PENDING_APPROVAL, "blocked"],
+  ["CONFLICT", "stale"],
+]);
+
+/** The service's own words for an internal error are for its logs, not a person. */
+const TRANSIENT_MESSAGE = "This couldn't load. Trying again usually fixes it.";
+
+/** Total: whatever was thrown has a kind. */
+export const failureOf = (cause: unknown): Failure => {
+  const parsed = orpcError.safeParse(cause);
+  if (!parsed.success || parsed.data.code === "INTERNAL_SERVER_ERROR") {
+    return { kind: "transient", message: TRANSIENT_MESSAGE };
+  }
+  const { code, data, message } = parsed.data;
+  if (listChangedData.safeParse(data).success || tableChangedData.safeParse(data).success) {
+    return { kind: "stale", message };
+  }
+  return { kind: KIND_BY_CODE.get(code) ?? "transient", message };
+};
+
+export const isRetryable = (failure: Failure): failure is RetryableFailure => {
+  switch (failure.kind) {
+    case "stale":
+    case "transient": {
+      return true;
+    }
+    case "missing":
+    case "forbidden":
+    case "invalid":
+    case "blocked": {
+      return false;
+    }
+    default: {
+      return failure satisfies never;
+    }
+  }
+};

@@ -35,6 +35,7 @@ import type {
   OptionsSchemaOf,
   PluginManifest,
 } from "./manifest";
+import type { NotReady } from "./read-state";
 
 export interface ActionFormProps {
   action: PluginActionInfo;
@@ -217,6 +218,14 @@ export interface AggregateStatProps {
   label: string;
 }
 
+export interface ReadFallbackProps {
+  /** Of the reason shown when the read failed. */
+  className?: string;
+  /** While loading; a skeleton when omitted. */
+  loading?: ReactNode;
+  read: NotReady;
+}
+
 export interface HostComponents {
   AggregateChart: ComponentType<AggregateChartProps>;
   AggregateStat: ComponentType<AggregateStatProps>;
@@ -227,6 +236,11 @@ export interface HostComponents {
   Link: ComponentType<LinkProps>;
   /** The sidebar's link: shows its active state and closes the mobile sheet. */
   NavLink: ComponentType<NavLinkProps>;
+  /**
+   * What a read shows until it's ready (`readStateOf`): loading, or why not, with Try again only
+   * where retrying can help. Inline, so it fits a heading or a stat.
+   */
+  ReadFallback: ComponentType<ReadFallbackProps>;
   RecordLink: ComponentType<RecordLinkProps>;
   TimeAgo: ComponentType<TimeAgoProps>;
 }
@@ -300,6 +314,8 @@ export const FieldValue = (props: FieldValueProps) =>
   createElement(useHost().components.FieldValue, props);
 export const Link = (props: LinkProps) => createElement(useHost().components.Link, props);
 export const NavLink = (props: NavLinkProps) => createElement(useHost().components.NavLink, props);
+export const ReadFallback = (props: ReadFallbackProps) =>
+  createElement(useHost().components.ReadFallback, props);
 export const RecordLink = (props: RecordLinkProps) =>
   createElement(useHost().components.RecordLink, props);
 export const TimeAgo = (props: TimeAgoProps) => createElement(useHost().components.TimeAgo, props);
