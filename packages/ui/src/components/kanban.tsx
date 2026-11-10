@@ -273,6 +273,16 @@ const Kanban = <T,>({
     [session, value, getItemValue],
   );
   const itemIds = React.useMemo(() => showKanban(session, ids, itself), [session, ids]);
+  // Collision detection runs on every pointer move: a card's column is one lookup.
+  const columnByItemId = React.useMemo(
+    () =>
+      new Map(
+        Object.entries(itemIds).flatMap(([column, items]) =>
+          items.map((item): [string, string] => [item, column]),
+        ),
+      ),
+    [itemIds],
+  );
 
   const collisionDetection: CollisionDetection = React.useCallback(
     (args) => {
@@ -284,19 +294,18 @@ const Kanban = <T,>({
       if (overId === null) {
         return [{ id: args.active.id }];
       }
-      const columnItems = itemIds[String(overId)];
-      if (!columnItems || columnItems.length === 0) {
+      if (columnByItemId.has(String(overId))) {
         return [{ id: overId }];
       }
       const [closestItem] = closestCenter({
         ...args,
-        droppableContainers: args.droppableContainers.filter((container) =>
-          columnItems.includes(String(container.id)),
+        droppableContainers: args.droppableContainers.filter(
+          (container) => columnByItemId.get(String(container.id)) === overId,
         ),
       });
       return [{ id: closestItem?.id ?? overId }];
     },
-    [itemIds],
+    [columnByItemId],
   );
 
   const land = async (move: KanbanCardMove) => {
