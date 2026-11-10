@@ -10,11 +10,11 @@ import {
 import type { InfiniteData } from "@tanstack/react-query";
 import { toast } from "@repo/ui/components/sonner";
 
-import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
 import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import type { RecordPage, ReferenceLabels } from "@repo/contract/record/record-schema";
 import { withTotal } from "@repo/contract/record/record-schema";
 import { pluralize } from "@repo/contract/text";
+import type { ViewQuery } from "@repo/plugin-sdk/contributions/view-types";
 import { undoToast } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
@@ -31,15 +31,6 @@ const PAGE_SIZE = 100;
 const NO_ROWS: RecordRow[] = [];
 
 type ListData = InfiniteData<RecordPage, string | undefined>;
-
-interface RecordListParams {
-  filter: FilterGroup;
-  /** Object id. */
-  object: string;
-  search: string;
-  sorts: SortItem[];
-  timeZone: string;
-}
 
 export interface RecordUpdate {
   recordId: string;
@@ -113,7 +104,7 @@ const useUndoSteps = (workspace: string) => {
  * Writes put their answers into the loaded rows and only mark the list stale (`meta.updated`): a
  * re-sort would move the rows a person just touched away mid-edit.
  */
-export const useRecordList = (params: RecordListParams) => {
+export const useRecordList = (params: ViewQuery & { object: string }) => {
   const workspace = useWorkspaceSlug();
   const queryClient = useQueryClient();
   const options = orpc.records.list.infiniteOptions({
@@ -125,7 +116,7 @@ export const useRecordList = (params: RecordListParams) => {
       limit: PAGE_SIZE,
       object: params.object,
       search: params.search,
-      sorts: params.sorts,
+      sorts: [...params.sorts],
       timeZone: params.timeZone,
       workspace,
     }),

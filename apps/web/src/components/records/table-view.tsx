@@ -92,28 +92,14 @@ export const TableView = ({
   const { height, ref: gridAreaRef } = useElementHeight();
 
   const filtered = query.filter.conditions.length > 0 || query.search !== "";
-  const list = useRecordList({
-    filter: query.filter,
-    object: object.id,
-    search: query.search,
-    sorts: [...query.sorts],
-    timeZone: query.timeZone,
-  });
+  const listQuery = { ...query, object: object.id };
+  const list = useRecordList(listQuery);
   const references = useReferenceLabels(list.referenceLabels);
   const {
     cancel: handleCancelExport,
     progress: exportProgress,
     start: startExport,
-  } = useExportRecords(
-    {
-      filter: query.filter,
-      object: object.id,
-      search: query.search,
-      sorts: query.sorts,
-      timeZone: query.timeZone,
-    },
-    object.labelPlural,
-  );
+  } = useExportRecords(listQuery, object.labelPlural);
 
   const gridContext = useMemo<RecordsGridContextValue>(
     () => ({
@@ -260,7 +246,7 @@ export const TableView = ({
         />
         <ExportMenu
           disabled={list.total?.count === 0}
-          progress={exportProgress?.loaded ?? null}
+          progress={exportProgress}
           onCancel={handleCancelExport}
           onExport={(format) =>
             startExport(
