@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useMemo, useReducer, useState } from "react";
+import { Suspense, useCallback, useReducer } from "react";
 import type { ActionDispatch, MouseEvent, ReactNode } from "react";
 import NextLink from "next/link";
 import { usePathname } from "next/navigation";
@@ -25,8 +25,8 @@ import { panelOptionsParser } from "@/components/layout/panel-options";
 import { Slot } from "@/components/layout/slot";
 import { orpc } from "@/orpc/client";
 
-import type { PeekAction, PeekedRecord, PeekStack } from "./record-peek-stack";
-import { peekStackReducer } from "./record-peek-stack";
+import type { PeekAction, PeekedRecord, PeekState } from "./record-peek-stack";
+import { closedPeek, peekReducer } from "./record-peek-stack";
 import { RecordTitleCard } from "./record-title-card";
 import { useRecordEditor } from "./use-record-editor";
 import { RecordPeekContext, useRecordPeek } from "./use-record-peek";
@@ -116,15 +116,7 @@ const PeekFailed = ({ error, resetErrorBoundary }: FallbackProps) => (
   <ReadFallback className="p-4" read={readFailureOf(failureOf(error), resetErrorBoundary)} />
 );
 
-const PeekedRecordView = ({
-  dispatch,
-  entry,
-  onClose,
-}: {
-  dispatch: PeekDispatch;
-  entry: PeekedRecord;
-  onClose: () => void;
-}) => {
+const PeekedRecordView = ({ dispatch, entry }: { dispatch: PeekDispatch; entry: PeekedRecord }) => {
   const workspace = useWorkspaceSlug();
   const { data } = useSuspenseQuery(
     orpc.objects.get.queryOptions({ input: { object: entry.object, workspace } }),
@@ -172,7 +164,7 @@ const PeekedRecordView = ({
         ) : null}
         <NextLink
           href={recordHref(workspace, object.slug, entry.recordId)}
-          onNavigate={onClose}
+          onNavigate={() => dispatch({ kind: "close" })}
           className={buttonVariants({ size: "sm", variant: "outline" })}
         >
           <Maximize2Icon />
@@ -187,28 +179,23 @@ const PeekedRecordView = ({
   );
 };
 
-const RecordPeekSheet = ({
-  dispatch,
-  open,
-  stack,
-}: {
-  dispatch: PeekDispatch;
-  open: boolean;
-  stack: PeekStack;
-}) => {
-  const top = stack.at(-1);
+const RecordPeekSheet = ({ dispatch, peek }: { dispatch: PeekDispatch; peek: PeekState }) => {
   const { reset } = useQueryErrorResetBoundary();
-  const fromPeek = useMemo(
-    () => (record: PeekedRecord) => dispatch({ from: "peek", kind: "open", record }),
+  const fromPeek = useCallback(
+    (record: PeekedRecord) => dispatch({ from: "peek", kind: "open", record }),
     [dispatch],
   );
-  const close = () => dispatch({ kind: "close" });
   return (
     <Sheet
-      open={open}
+      open={peek.kind === "open"}
       onOpenChange={(next, details) => {
         if (!next) {
           dispatch(details.reason === "escape-key" ? { kind: "back" } : { kind: "close" });
+        }
+      }}
+      onOpenChangeComplete={(next) => {
+        if (!next) {
+          dispatch({ kind: "exited" });
         }
       }}
     >
@@ -216,71 +203,68 @@ const RecordPeekSheet = ({
         side="right"
         className="w-full gap-3 p-0 pt-4 data-[side=right]:w-full data-[side=right]:sm:max-w-md"
       >
-        {stack.length > 1 ? (
-          <nav
-            aria-label="Peeked records"
-            className="flex min-w-0 items-center gap-1 pr-14 pl-2 text-sm"
-          >
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Back"
-              onClick={() => dispatch({ kind: "back" })}
-            >
-              <ArrowLeftIcon />
-            </Button>
-            {stack.slice(0, -1).map((entry, index) => (
-              <PeekCrumb
-                key={`${entry.object}/${entry.recordId}`}
-                entry={entry}
-                onSelect={() => dispatch({ index, kind: "to" })}
-              />
-            ))}
-          </nav>
-        ) : null}
-        {top ? (
-          <RecordPeekContext value={fromPeek}>
-            <ErrorBoundary
-              resetKeys={[top.object, top.recordId]}
-              onReset={reset}
-              FallbackComponent={PeekFailed}
-            >
-              <Suspense fallback={<PeekSkeleton />}>
-                <PeekedRecordView
-                  key={`${top.object}/${top.recordId}`}
-                  dispatch={dispatch}
-                  entry={top}
-                  onClose={close}
-                />
-              </Suspense>
-            </ErrorBoundary>
-          </RecordPeekContext>
-        ) : null}
+        {peek.kind === "closed" ? null : (
+          <>
+            {peek.trail.length > 0 ? (
+              <nav
+                aria-label="Peeked records"
+                className="flex min-w-0 items-center gap-1 pr-14 pl-2 text-sm"
+              >
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Back"
+                  onClick={() => dispatch({ kind: "back" })}
+                >
+                  <ArrowLeftIcon />
+                </Button>
+                {peek.trail.map((entry) => (
+                  <PeekCrumb
+                    key={`${entry.object}/${entry.recordId}`}
+                    entry={entry}
+                    onSelect={() => fromPeek(entry)}
+                  />
+                ))}
+              </nav>
+            ) : null}
+            <RecordPeekContext value={fromPeek}>
+              <ErrorBoundary
+                resetKeys={[peek.top.object, peek.top.recordId]}
+                onReset={reset}
+                FallbackComponent={PeekFailed}
+              >
+                <Suspense fallback={<PeekSkeleton />}>
+                  <PeekedRecordView
+                    key={`${peek.top.object}/${peek.top.recordId}`}
+                    dispatch={dispatch}
+                    entry={peek.top}
+                  />
+                </Suspense>
+              </ErrorBoundary>
+            </RecordPeekContext>
+          </>
+        )}
       </SheetContent>
     </Sheet>
   );
 };
 
-/** Links inside the sheet stack the records they open; going to another page leaves the peek. */
+/** Links inside the sheet stack the records they open; another page closes the peek. */
 export const RecordPeekProvider = ({ children }: { children: ReactNode }) => {
   const pathname = usePathname();
-  const [stack, dispatch] = useReducer(peekStackReducer, []);
-  const [openedAt, setOpenedAt] = useState<string | null>(null);
-  const fromPage = useMemo(
-    () => (record: PeekedRecord) => {
-      setOpenedAt(pathname);
-      dispatch({ from: "page", kind: "open", record });
-    },
-    [pathname],
+  const [peek, dispatch] = useReducer(peekReducer, pathname, closedPeek);
+  // While rendering, not in an effect: the new page never paints under the last page's peek.
+  if (peek.at !== pathname) {
+    dispatch({ at: pathname, kind: "navigated" });
+  }
+  const fromPage = useCallback(
+    (record: PeekedRecord) => dispatch({ from: "page", kind: "open", record }),
+    [],
   );
   return (
     <RecordPeekContext value={fromPage}>
       {children}
-      <RecordPeekSheet
-        dispatch={dispatch}
-        open={stack.length > 0 && openedAt === pathname}
-        stack={stack}
-      />
+      <RecordPeekSheet dispatch={dispatch} peek={peek} />
     </RecordPeekContext>
   );
 };

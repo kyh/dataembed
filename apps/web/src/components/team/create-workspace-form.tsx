@@ -1,0 +1,66 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
+import { Button } from "@repo/ui/components/button";
+import { FieldError, FieldGroup } from "@repo/ui/components/field";
+import { useAppForm } from "@repo/ui/lib/form";
+
+import { collapseDisplayText } from "@repo/contract/workspace/display-name";
+import { workspacePath } from "@repo/contract/workspace/workspace-paths";
+import { orpc } from "@/orpc/client";
+
+import { typedWorkspaceName } from "./workspace-name";
+
+/** The form that names a new workspace, for a shell (a page, a dialog) to frame. */
+export const useCreateWorkspaceForm = () => {
+  const router = useRouter();
+  // A failure shows under the name; success opens the new workspace.
+  const create = useMutation(
+    orpc.workspace.create.mutationOptions({
+      meta: { errorToast: false },
+      onSuccess: ({ workspace }) => {
+        router.push(workspacePath(workspace.slug));
+      },
+    }),
+  );
+  const form = useAppForm({
+    defaultValues: { name: "" },
+    // Saved as the server stores it: whitespace runs collapsed, ends trimmed.
+    onSubmit: ({ value }) => {
+      create.mutate({ name: collapseDisplayText(value.name) });
+    },
+  });
+  return {
+    // Stays busy after success: the new workspace is opening.
+    busy: create.isPending || create.isSuccess,
+    error: create.error,
+    form,
+    reset: () => {
+      form.reset();
+      create.reset();
+    },
+  };
+};
+
+type CreateWorkspaceForm = ReturnType<typeof useCreateWorkspaceForm>;
+
+/** The name, and why the last create failed. */
+export const CreateWorkspaceFields = ({ create }: { create: CreateWorkspaceForm }) => (
+  <FieldGroup>
+    <create.form.AppField name="name" validators={{ onChange: typedWorkspaceName }}>
+      {(field) => <field.TextField label="Name" required placeholder="Acme" autoComplete="off" />}
+    </create.form.AppField>
+    {create.error ? <FieldError>{create.error.message}</FieldError> : null}
+  </FieldGroup>
+);
+
+export const CreateWorkspaceButton = ({ create }: { create: CreateWorkspaceForm }) => (
+  <create.form.Subscribe selector={(state) => state.canSubmit && !state.isDefaultValue}>
+    {(canCreate) => (
+      <Button type="submit" disabled={!canCreate} loading={create.busy}>
+        Create workspace
+      </Button>
+    )}
+  </create.form.Subscribe>
+);

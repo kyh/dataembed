@@ -9,13 +9,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@repo/ui/components/dialog";
-import { FieldError, FieldGroup } from "@repo/ui/components/field";
-import { useAppForm } from "@repo/ui/lib/form";
 
-import { collapseDisplayText } from "@repo/contract/workspace/display-name";
-
-import { useCreateWorkspace } from "./use-workspace-mutations";
-import { typedWorkspaceName } from "./workspace-name";
+import {
+  CreateWorkspaceButton,
+  CreateWorkspaceFields,
+  useCreateWorkspaceForm,
+} from "./create-workspace-form";
 
 interface CreateWorkspaceDialogProps {
   onOpenChange: (open: boolean) => void;
@@ -24,24 +23,14 @@ interface CreateWorkspaceDialogProps {
 
 /** Name a new workspace; it opens once created, with People, Companies and Deals to start. */
 export const CreateWorkspaceDialog = ({ onOpenChange, open }: CreateWorkspaceDialogProps) => {
-  const create = useCreateWorkspace();
-  // Stays busy after success: the new workspace is opening.
-  const busy = create.isPending || create.isSuccess;
-  const form = useAppForm({
-    defaultValues: { name: "" },
-    // Saved as the server stores it: whitespace runs collapsed, ends trimmed.
-    onSubmit: ({ value }) => {
-      create.mutate({ name: collapseDisplayText(value.name) });
-    },
-  });
+  const create = useCreateWorkspaceForm();
 
   const close = (next: boolean) => {
-    if (busy) {
+    if (create.busy) {
       return;
     }
     onOpenChange(next);
     if (!next) {
-      form.reset();
       create.reset();
     }
   };
@@ -53,7 +42,7 @@ export const CreateWorkspaceDialog = ({ onOpenChange, open }: CreateWorkspaceDia
           className="grid min-w-0 gap-6"
           onSubmit={(event) => {
             event.preventDefault();
-            void form.handleSubmit();
+            void create.form.handleSubmit();
           }}
         >
           <DialogHeader>
@@ -63,25 +52,17 @@ export const CreateWorkspaceDialog = ({ onOpenChange, open }: CreateWorkspaceDia
               invite people once it&apos;s open.
             </DialogDescription>
           </DialogHeader>
-          <FieldGroup>
-            <form.AppField name="name" validators={{ onChange: typedWorkspaceName }}>
-              {(field) => (
-                <field.TextField label="Name" required placeholder="Acme" autoComplete="off" />
-              )}
-            </form.AppField>
-            {create.error ? <FieldError>{create.error.message}</FieldError> : null}
-          </FieldGroup>
+          <CreateWorkspaceFields create={create} />
           <DialogFooter>
-            <Button type="button" variant="ghost" disabled={busy} onClick={() => close(false)}>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={create.busy}
+              onClick={() => close(false)}
+            >
               Cancel
             </Button>
-            <form.Subscribe selector={(state) => state.canSubmit && !state.isDefaultValue}>
-              {(canCreate) => (
-                <Button type="submit" disabled={!canCreate} loading={busy}>
-                  Create workspace
-                </Button>
-              )}
-            </form.Subscribe>
+            <CreateWorkspaceButton create={create} />
           </DialogFooter>
         </form>
       </DialogContent>

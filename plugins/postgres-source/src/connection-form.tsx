@@ -253,8 +253,12 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
     meta: { errorToast: false },
     onError: (error: Error) => setProblem(error.message),
   } as const;
-  const saved = ({ dataSource }: { dataSource: DataSource }) =>
-    onSaved({ created: false, dataSource });
+  // On settling, once the save's reads are refreshed: whoever opens the source reads it current.
+  const savedAs = (created: boolean) => (answer: { dataSource: DataSource } | undefined) => {
+    if (answer) {
+      onSaved({ created, dataSource: answer.dataSource });
+    }
+  };
   const test = useMutation(
     orpc.dataSources.test.mutationOptions({ ...inForm, onSuccess: setResult }),
   );
@@ -264,17 +268,17 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
   const create = useMutation(
     orpc.dataSources.create.mutationOptions({
       ...inForm,
-      onSuccess: ({ dataSource }) => onSaved({ created: true, dataSource }),
+      onSettled: savedAs(true),
     }),
   );
   // An edited source saves in one call, all of it or nothing: with a changed endpoint, password or
   // access mode through `updateConnection` (it tests them first, and the saved password never goes
   // to another host), which saves the name and schemas with them; else through `update`.
   const update = useMutation(
-    orpc.dataSources.update.mutationOptions({ ...inForm, onSuccess: saved }),
+    orpc.dataSources.update.mutationOptions({ ...inForm, onSettled: savedAs(false) }),
   );
   const updateConnection = useMutation(
-    orpc.dataSources.updateConnection.mutationOptions({ ...inForm, onSuccess: saved }),
+    orpc.dataSources.updateConnection.mutationOptions({ ...inForm, onSettled: savedAs(false) }),
   );
   const testing = test.isPending || testConnection.isPending;
   const busy = testing || create.isPending || update.isPending || updateConnection.isPending;

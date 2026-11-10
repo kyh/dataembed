@@ -44,6 +44,9 @@ const HeroCta = () =>
     </div>
   );
 
+// The invite-only CTA's height (two lines of text under the form): every Vercel deployment's.
+const CTA_SHELL = <div className="mt-8 min-h-22" />;
+
 export const Hero = () => (
   <section>
     <Wrapper variant="standard" className="relative pt-28 pb-16 lg:pt-32">
@@ -77,7 +80,7 @@ export const Hero = () => (
           place, an agent can do anything you can (or bring your own over MCP), and views, layouts
           and plugins change when you ask, for you or for everyone.
         </Text>
-        <AtRequestTime fallback={<div className="mt-8 min-h-9" />}>{HeroCta}</AtRequestTime>
+        <AtRequestTime fallback={CTA_SHELL}>{HeroCta}</AtRequestTime>
       </div>
       <div className="relative mt-14">
         <ProductPreview />

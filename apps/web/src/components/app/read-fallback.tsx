@@ -6,7 +6,10 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 
 import type { ReadFallbackProps } from "@repo/plugin-sdk/app";
 
-/** The host's `ReadFallback`. A span, so it nests in phrasing content (a stat, a heading, a menu). */
+/**
+ * The host's `ReadFallback`. A span, so it nests in phrasing content (a stat, a heading, a menu),
+ * and inline-level boxes, so a caller's padding takes room.
+ */
 export const ReadFallback = ({ className, loading, read }: ReadFallbackProps) => {
   switch (read.kind) {
     case "loading": {
@@ -14,7 +17,7 @@ export const ReadFallback = ({ className, loading, read }: ReadFallbackProps) =>
     }
     case "unavailable": {
       return (
-        <span className={cn("text-sm text-muted-foreground", className)}>
+        <span className={cn("inline-block text-sm text-muted-foreground", className)}>
           {read.failure.message}
         </span>
       );

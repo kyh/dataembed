@@ -10,6 +10,7 @@ import type { PromptInputStatus } from "@repo/ui/components/ai/prompt-input";
 import { Button } from "@repo/ui/components/button";
 import { Kbd } from "@repo/ui/components/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
+import { cn } from "cn";
 
 import type { AgentThread } from "@repo/contract/agent/agent-schema";
 import { ReadFallback, useHost, usePageContext } from "@repo/plugin-sdk/app";
@@ -187,6 +188,8 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
     );
   };
 
+  // The list only hides the chat: unmounting it would drop its stream, scroll and a reply on its
+  // way, and read the whole history again on return.
   return (
     <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
       <header className="flex h-12 shrink-0 items-center gap-1 border-b px-2">
@@ -207,22 +210,21 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
           <XIcon />
         </HeaderButton>
       </header>
-      {view === "history" ? (
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <ThreadList
-            threads={threads}
-            activeId={activeId}
-            onOpen={(thread) => openThread(thread.id)}
-            onDeleted={(threadId) => {
-              if (threadId === activeId) {
-                openThread(null);
-              }
-            }}
-          />
-        </div>
-      ) : (
-        renderChat()
-      )}
+      <div className={cn("min-h-0 flex-1 overflow-y-auto", view === "chat" && "hidden")}>
+        <ThreadList
+          threads={threads}
+          activeId={activeId}
+          onOpen={(thread) => openThread(thread.id)}
+          onDeleted={(threadId) => {
+            if (threadId === activeId) {
+              openThread(null);
+            }
+          }}
+        />
+      </div>
+      <div className={cn("flex min-h-0 flex-1 flex-col", view === "history" && "hidden")}>
+        {renderChat()}
+      </div>
     </div>
   );
 };

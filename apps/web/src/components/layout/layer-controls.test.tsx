@@ -1,4 +1,4 @@
-import { settled, settledUntil } from "@/testing/client-render";
+import { click, menuItems, settled, settledUntil } from "@/testing/client-render";
 
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -124,16 +124,6 @@ const answer = (response: ServerResponse, json: Answer) => {
   response.writeHead(200, { "content-type": "application/json" });
   response.end(JSON.stringify({ json, meta: [] }));
 };
-
-/** Clicks an element, as a person would, and waits for what that set off. */
-const click = (element: Element | null | undefined) =>
-  settled(() => {
-    assert.ok(element instanceof HTMLElement, "the element to click");
-    element.click();
-  });
-
-/** The items of the open menu (it portals into the document's body). */
-const menuItems = () => [...document.querySelectorAll('[role="menuitem"]')];
 
 /**
  * A server answering reads with `layout` (and the feed with nothing), and every write at once:

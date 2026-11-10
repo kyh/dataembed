@@ -32,6 +32,16 @@ export const settledUntil = async (
   await settledUntil(done, deadline);
 };
 
+/** Clicks an element, as a person would, and waits for what that set off. */
+export const click = (element: Element | null | undefined) =>
+  settled(() => {
+    assert.ok(element instanceof HTMLElement, "the element to click");
+    element.click();
+  });
+
+/** The items of the open menu (it portals into the document's body). */
+export const menuItems = () => [...document.querySelectorAll('[role="menuitem"]')];
+
 /** Renders `ui` as a browser does, effects and all. Import this before anything else. */
 export const mount = async (ui: ReactNode) => {
   const container = document.createElement("div");

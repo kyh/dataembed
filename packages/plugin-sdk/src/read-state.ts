@@ -13,7 +13,6 @@ export type NotReady = { kind: "loading" } | ReadFailure;
 export interface QueryRead<T> {
   data: T | undefined;
   error: Error | null;
-  isFetching: boolean;
   refetch: () => void;
 }
 
@@ -31,8 +30,8 @@ export const unreadable = (message: string): ReadFailure => ({
 
 /**
  * What a read shows. A failed refresh keeps what was read, unless the answer says it's gone or out
- * of reach; a retry under way shows loading, but a final failure doesn't flicker on a background
- * refetch. A disabled query (skipToken) stays loading: rule it out first.
+ * of reach. A retry shows loading: a query with nothing read drops its error as it fetches again.
+ * A disabled query (skipToken) stays loading: rule it out first.
  */
 export const readStateOf = <T>(query: QueryRead<T>): ReadState<T> => {
   const { data, error } = query;
@@ -42,9 +41,6 @@ export const readStateOf = <T>(query: QueryRead<T>): ReadState<T> => {
   const failure = failureOf(error);
   if (data !== undefined && failure.kind !== "missing" && failure.kind !== "forbidden") {
     return { data, kind: "ready" };
-  }
-  if (isRetryable(failure) && query.isFetching) {
-    return LOADING;
   }
   return readFailureOf(failure, () => {
     query.refetch();

@@ -28,20 +28,18 @@ const sourceHref = (workspace: string, objects: readonly CrmObject[], source: Da
 };
 
 /**
- * `refreshed`: the write that made the source has refreshed its reads, so a cached list is current
- * (and an unobserved one, left stale, is read again). A caller inside that write's `onSuccess` runs
- * before the refresh, so it reads the list afresh.
+ * For a write that made the source, once it has refreshed its reads (its `onSettled`): a cached
+ * list is current then, and an unobserved one, left stale, is read again.
  */
 const useOpenConnectedSource = () => {
   const workspace = useWorkspaceSlug();
   const router = useRouter();
   const queryClient = useQueryClient();
-  return async (source: DataSource, { refreshed }: { refreshed: boolean }) => {
-    const options = orpc.objects.list.queryOptions({ input: { workspace } });
+  return async (source: DataSource) => {
     let objects: CrmObject[] = [];
     try {
       ({ objects } = await queryClient.fetchQuery(
-        refreshed ? options : { ...options, staleTime: 0 },
+        orpc.objects.list.queryOptions({ input: { workspace } }),
       ));
     } catch {
       // Its page in settings says what there is.
@@ -81,7 +79,7 @@ export const UseSampleButton = ({ size }: Pick<React.ComponentProps<typeof Butto
   // refreshed list and stays pending until the sample's first object is open.
   const create = useMutation(
     orpc.dataSources.createSample.mutationOptions({
-      onSettled: (created) => (created ? open(created.dataSource, { refreshed: true }) : undefined),
+      onSettled: (created) => (created ? open(created.dataSource) : undefined),
     }),
   );
   return (
@@ -157,7 +155,7 @@ export const ConnectChoice = () => {
           open={connecting}
           onOpenChange={setConnecting}
           onConnected={(dataSource) => {
-            void open(dataSource, { refreshed: false });
+            void open(dataSource);
           }}
         />
       ) : null}

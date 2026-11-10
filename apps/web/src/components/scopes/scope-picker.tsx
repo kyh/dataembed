@@ -5,6 +5,8 @@ import { RadioGroup, RadioGroupItem } from "@repo/ui/components/radio-group";
 import type { Scope, ScopeInfo } from "@repo/contract/access";
 
 interface ScopePickerProps {
+  /** On the group itself: Base UI's radios ignore a disabled fieldset. */
+  disabled?: boolean;
   legend: string;
   onChange: (scope: Scope) => void;
   /** The scopes this picker offers, lowest first. */
@@ -16,10 +18,21 @@ interface ScopePickerProps {
  * The one scope a key or an app gets, each level with its label, id and what it allows: the API
  * key dialog's and the OAuth consent page's. A level includes the ones above it in the list.
  */
-export const ScopePicker = ({ legend, offered, onChange, scope }: ScopePickerProps) => (
+export const ScopePicker = ({
+  disabled = false,
+  legend,
+  offered,
+  onChange,
+  scope,
+}: ScopePickerProps) => (
   <fieldset className="flex flex-col">
     <legend className="mb-2 text-sm font-medium">{legend}</legend>
-    <RadioGroup<Scope> className="gap-2.5" value={scope} onValueChange={onChange}>
+    <RadioGroup<Scope>
+      className="gap-2.5"
+      disabled={disabled}
+      value={scope}
+      onValueChange={onChange}
+    >
       {offered.map((info) => {
         const id = `scope-${info.id}`;
         return (

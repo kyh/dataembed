@@ -100,9 +100,17 @@ export interface SanitizeViewContext<T extends ViewAttribute> {
   viewTypeOf: (type: string) => ViewTypeSpec | undefined;
 }
 
+/** `previous` itself when `next` holds the very same items. */
+const keptList = <T>(previous: T[], next: T[]): T[] =>
+  next.length === previous.length && next.every((item, index) => item === previous[index])
+    ? previous
+    : next;
+
 /**
  * Drops what the attributes no longer support (a column gone, its type changed upstream), so a
- * view keeps loading whatever happened to its fields.
+ * view keeps loading whatever happened to its fields. A part it drops nothing from is returned
+ * as given, so what is keyed on it holds while another part changes (a column resized at
+ * pointer-move rate).
  */
 export const sanitizeViewConfig = <T extends ViewAttribute>(
   config: ViewConfig,
@@ -127,17 +135,28 @@ export const sanitizeViewConfig = <T extends ViewAttribute>(
     const spec = viewTypeOf(type);
     return spec ? sanitizeAttributeRefs(stored, spec.attributeRefs, attributes) : stored;
   };
+  const conditions = keptList(config.filter.conditions, config.filter.conditions.flatMap(kept));
+  const typeOptions = Object.entries(config.options).map(([type, stored]): [string, JsonObject] => [
+    type,
+    options(type, stored),
+  ]);
   return {
-    columns: config.columns.filter((column) => byId.has(column.attributeId)),
-    filter: {
-      conditions: config.filter.conditions.flatMap(kept),
-      join: config.filter.join,
-    },
-    options: Object.fromEntries(
-      Object.entries(config.options).map(([type, stored]) => [type, options(type, stored)]),
+    columns: keptList(
+      config.columns,
+      config.columns.filter((column) => byId.has(column.attributeId)),
     ),
+    filter:
+      conditions === config.filter.conditions
+        ? config.filter
+        : { conditions, join: config.filter.join },
+    options: typeOptions.every(([type, sanitized]) => sanitized === config.options[type])
+      ? config.options
+      : Object.fromEntries(typeOptions),
     rowHeight: config.rowHeight,
-    sorts: config.sorts.filter((sort) => sortable(sort.attributeId)),
+    sorts: keptList(
+      config.sorts,
+      config.sorts.filter((sort) => sortable(sort.attributeId)),
+    ),
   };
 };
 

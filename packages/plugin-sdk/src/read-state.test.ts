@@ -11,7 +11,6 @@ const ignore = () => null;
 const read = (answer: Partial<QueryRead<string[]>> = {}): QueryRead<string[]> => ({
   data: answer.data,
   error: answer.error ?? null,
-  isFetching: answer.isFetching ?? false,
   refetch: answer.refetch ?? ignore,
 });
 
@@ -45,18 +44,6 @@ describe("readStateOf", () => {
     assert.deepEqual(state.failure, { kind: "transient", message: "Down for a moment" });
     state.retry();
     assert.equal(refetches, 1);
-  });
-
-  test("a retry under way shows loading; a final failure doesn't flicker", () => {
-    assert.deepEqual(readStateOf(read({ error: transient(), isFetching: true })), {
-      kind: "loading",
-    });
-    assert.deepEqual(
-      readStateOf(
-        read({ error: new ORPCError("NOT_FOUND", { message: "Gone" }), isFetching: true }),
-      ),
-      { failure: { kind: "missing", message: "Gone" }, kind: "unavailable" },
-    );
   });
 
   test("a failed refresh keeps what was read", () => {
