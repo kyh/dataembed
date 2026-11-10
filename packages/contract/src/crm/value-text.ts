@@ -5,6 +5,7 @@ const DECIMAL_TEXT = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/u;
 const ISO_TIMESTAMP_INPUT =
   /^(?<date>\d{4}-\d{2}-\d{2})(?:[Tt ](?<hour>\d{2}):(?<minute>\d{2})(?::(?<second>\d{2})(?:\.\d{1,9})?)?(?:[Zz]|[+-](?<offsetHour>\d{2})(?::?(?<offsetMinute>\d{2}))?)?)?$/u;
 
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 const URL_OR_DOMAIN = /^(?:https?:\/\/)?[^\s/?#@]+\.[^\s/?#@]+(?:[/?#]\S*)?$/iu;
 /** A scheme, not a bare domain's port (`acme.com:8080`). */
 const URL_SCHEME = /^(?<scheme>[a-z][a-z\d+.-]*):(?!\d+(?:[/?#]|$))/iu;
@@ -128,6 +129,9 @@ export const canonicalJson = (value: JsonValue) => JSON.stringify(sortedKeys(val
 /** Equal whatever their key order; absent is not null. */
 export const sameJson = (a: JsonValue | undefined, b: JsonValue | undefined) =>
   a === b || (a !== undefined && b !== undefined && canonicalJson(a) === canonicalJson(b));
+
+/** An email field value's shape: a name, an `@` and a host with a dot, and no spaces. */
+export const isEmailText = (text: string) => EMAIL.test(text);
 
 /**
  * A url field value's shape: an http(s) URL or a bare host (`acme.com/pricing`) whose host has a

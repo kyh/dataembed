@@ -3,8 +3,10 @@ import { z } from "zod";
 
 import { formatCount, pluralNoun } from "@repo/contract/text";
 
+import { MAX_EXPORT_ROWS } from "@/lib/export-rows";
+
 /** Rows a file may hold: past it the import refuses it, as an export stops there. */
-export const MAX_IMPORT_FILE_ROWS = 50_000;
+export const MAX_IMPORT_FILE_ROWS = MAX_EXPORT_ROWS;
 
 export interface CsvTable {
   /** The header row's names; a blank one is "Column N". */
@@ -29,14 +31,13 @@ export const parseCsv = (text: string): CsvTable => {
       problem.row === undefined ? problem.message : `Row ${problem.row + 1}: ${problem.message}`,
     );
   }
+  const count = parsed.data.length - 1;
+  if (count > MAX_IMPORT_FILE_ROWS) {
+    throw new Error(`The file has ${count} rows: import at most ${MAX_IMPORT_FILE_ROWS} at once.`);
+  }
   const [header, ...rows] = parsed.data.map((row) => rowSchema.parse(row));
   if (!header || rows.length === 0) {
     throw new Error("The file has no rows under its header row.");
-  }
-  if (rows.length > MAX_IMPORT_FILE_ROWS) {
-    throw new Error(
-      `The file has ${rows.length} rows: import at most ${MAX_IMPORT_FILE_ROWS} at once.`,
-    );
   }
   return {
     headers: header.map((name, index) => name.trim() || `Column ${index + 1}`),
