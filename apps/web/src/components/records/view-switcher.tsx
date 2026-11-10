@@ -57,7 +57,7 @@ import type { NewViewTarget } from "./new-view-dialog";
 import { NewViewDialog } from "./new-view-dialog";
 import type { ViewCustomization } from "./use-view-customization";
 import type { ViewSaveOutcome } from "./use-view-layer";
-import { sharedConfigOf } from "./view-config";
+import { newViewConfigOf } from "./view-config";
 
 interface ViewSwitcherProps {
   active: View;
@@ -191,7 +191,7 @@ export const ViewSwitcher = ({
     }
     create.mutate(
       {
-        config: sharedConfigOf(config),
+        config: newViewConfigOf(config),
         name: viewType.type === TABLE_VIEW_TYPE ? "New view" : viewType.declaration.title,
         object: object.id,
         type: viewType.type,
@@ -227,7 +227,7 @@ export const ViewSwitcher = ({
   const duplicate = (view: View) =>
     create.mutate(
       {
-        config: sharedConfigOf(config),
+        config: newViewConfigOf(config),
         name: `${view.name} copy`,
         object: object.id,
         options: config.options[view.type] ?? {},
@@ -492,7 +492,7 @@ export const ViewSwitcher = ({
       ) : null}
       <NewViewDialog
         attributes={attributes}
-        config={sharedConfigOf(config)}
+        config={newViewConfigOf(config)}
         flush={flush}
         object={object}
         onDone={onSelect}

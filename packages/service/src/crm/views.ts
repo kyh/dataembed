@@ -5,6 +5,7 @@
 import type { ConfigActivityBody, ViewFields } from "@repo/contract/activity/activity-schema";
 import { resolveAttributeRefs } from "@repo/contract/crm/attribute-ref";
 import { isVisibleAttribute } from "@repo/contract/crm/attribute-schema";
+import { activeFilterGroup } from "@repo/contract/crm/filter-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import {
@@ -89,12 +90,15 @@ type Viewer = Pick<WorkspaceContext, "organizationId" | "userId">;
 
 const viewTarget = (viewId: string): LayerTarget => ({ kind: "view", viewId });
 
-const sanitized = (config: ViewConfig, attributes: readonly AttributeRow[]) =>
-  sanitizeViewConfig(config, attributes, {
+/** A condition without its value is no condition: a view stores and shows only what filters. */
+const sanitized = (config: ViewConfig, attributes: readonly AttributeRow[]): ViewConfig => {
+  const kept = sanitizeViewConfig(config, attributes, {
     filterVariantOf: (row) => registeredFieldType(row.type)?.filterVariant,
     isSortable,
     viewTypeOf: (type) => getPluginRegistry().viewTypes.get(type),
   });
+  return { ...kept, filter: activeFilterGroup(kept.filter) };
+};
 
 const sharedOf = ({ columns, filter, rowHeight, sorts }: ViewConfig): ViewSharedConfig => ({
   columns,

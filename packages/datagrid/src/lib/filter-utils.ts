@@ -1,9 +1,5 @@
 import type { FilterVariant } from "@repo/contract/crm/attribute-schema";
-import type {
-  FilterCondition,
-  FilterGroup,
-  FilterOperator,
-} from "@repo/contract/crm/filter-schema";
+import type { FilterCondition, FilterOperator } from "@repo/contract/crm/filter-schema";
 import {
   isListOperator,
   isValuelessOperator,
@@ -50,28 +46,3 @@ export const getDefaultFilterCondition = (field: FilterField): FilterCondition =
   const [operator = "isEmpty"] = OPERATORS_BY_VARIANT[field.variant];
   return { attributeId: field.id, operator, value: coerceFilterValue(operator, "") };
 };
-
-export const getIsCompleteCondition = ({ operator, value }: FilterCondition): boolean => {
-  if (isValuelessOperator(operator)) {
-    return true;
-  }
-  if (isListOperator(operator)) {
-    return Array.isArray(value) && value.some((item) => item !== "");
-  }
-  if (operator === "isBetween") {
-    return Array.isArray(value) && value.length === 2 && value.every((item) => item !== "");
-  }
-  if (Array.isArray(value)) {
-    return false;
-  }
-  if (operator === "isRelativeToToday") {
-    return parseRelativeDate(value) !== null;
-  }
-  return value !== "";
-};
-
-/** The group minus conditions still being filled in — what to send to the server. */
-export const getActiveFilterGroup = (group: FilterGroup): FilterGroup => ({
-  conditions: group.conditions.filter(getIsCompleteCondition),
-  join: group.join,
-});

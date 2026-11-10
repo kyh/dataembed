@@ -337,6 +337,48 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     );
   });
 
+  test("a condition without its value is named as left out, and a view drops it", async () => {
+    const blank = { attributeId: "name", operator: "iLike", value: "" };
+    const listed = pageSchema
+      .extend({ ignoredConditions: z.array(z.string()) })
+      .parse(
+        await ok(copilot, "records_list", { filter: { conditions: [blank] }, object: "companies" }),
+      );
+    assert.deepEqual(listed.ignoredConditions, ["name iLike needs a value"]);
+    assert.ok(listed.records.length > 0, "the read went on without it");
+    const filtered = z.record(z.string(), z.json()).parse(
+      await ok(copilot, "records_list", {
+        filter: { conditions: [{ ...blank, value: "acme" }] },
+        object: "companies",
+      }),
+    );
+    assert.ok(!Object.hasOwn(filtered, "ignoredConditions"));
+
+    const presented = z.object({
+      view: z.object({
+        config: z.object({
+          filter: z.object({ conditions: z.array(z.object({ attributeId: z.string() })) }),
+        }),
+      }),
+    });
+    const { view } = presented.parse(
+      await ok(copilot, "views_create", {
+        config: {
+          filter: {
+            conditions: [blank, { attributeId: "industry", operator: "eq", value: "retail" }],
+          },
+        },
+        name: "Blank name",
+        object: "companies",
+      }),
+    );
+    assert.deepEqual(
+      view.config.filter.conditions.map((condition) => condition.attributeId),
+      ["industry"],
+    );
+    await ok(copilot, "views_delete", { object: "companies", view: "Blank name" });
+  });
+
   test("refusals and invalid values come back as tool errors saying what to fix", async () => {
     assert.match(
       await refused(copilot, "records_list", {

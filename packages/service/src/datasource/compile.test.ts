@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { conditionStatus, filterConditionSchema } from "@repo/contract/crm/filter-schema";
+
 import type { ListQuery, ObjectBinding, SourceCondition, SourceFilter } from "./source";
 import {
   compileCappedCount,
@@ -375,7 +377,7 @@ describe("emptiness", () => {
 });
 
 describe("groups", () => {
-  test("joins with and/or and ignores conditions without a value", () => {
+  test("joins with and/or", () => {
     assert.deepEqual(
       where(
         [
@@ -389,8 +391,53 @@ describe("groups", () => {
       ),
       { params: ["1"], text: `("score" = $1::text::int8 OR "won" IS TRUE)` },
     );
-    assert.equal(where([condition("title", "eq", "")]).text, null);
-    assert.equal(where([condition("tags", "inArray", [])]).text, null);
+  });
+
+  test("ignores a condition iff conditionStatus says incomplete", () => {
+    const lists = [["", ""], [" "], ["a", ""]];
+    const ranges = [
+      ["", ""],
+      [" ", ""],
+      ["1", ""],
+      ["", "2"],
+    ];
+    const cases: SourceCondition[] = [
+      ...["", " ", "a"].flatMap((value) => [
+        condition("title", "iLike", value),
+        condition("title", "eq", value),
+        condition("score", "eq", value),
+        condition("won", "eq", value),
+        condition("due", "eq", value),
+        condition("owner_id", "eq", value),
+      ]),
+      ...lists.flatMap((value) => [
+        condition("title", "inArray", value),
+        condition("stage", "notInArray", value),
+        condition("tags", "inArray", value),
+      ]),
+      ...ranges.flatMap((value) => [
+        condition("score", "isBetween", value),
+        condition("due", "isBetween", value),
+      ]),
+      ...["", "  ", "-7 days"].map((value) => condition("due", "isRelativeToToday", value)),
+      condition("title", "isEmpty"),
+      condition("tags", "isNotEmpty"),
+    ];
+    for (const entry of cases) {
+      const { column: attributeId, operator, value } = entry;
+      assert.ok(filterConditionSchema.safeParse({ attributeId, operator, value }).success);
+      let ignored: boolean;
+      try {
+        ignored = where([entry]).text === null;
+      } catch {
+        ignored = false;
+      }
+      assert.equal(
+        ignored,
+        conditionStatus(entry).kind === "incomplete",
+        `${entry.column} ${entry.operator} ${JSON.stringify(entry.value)}`,
+      );
+    }
   });
 
   test("only binding columns may be named", () => {

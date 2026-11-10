@@ -290,7 +290,10 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
     const config = (columns: string[]) => ({
       columns: columns.map((column) => ({ attributeId: column, hidden: false })),
       filter: {
-        conditions: [{ attributeId: "Industry", operator: "eq" as const, value: "retail" }],
+        conditions: [
+          { attributeId: "Industry", operator: "eq" as const, value: "retail" },
+          { attributeId: "name", operator: "iLike" as const, value: "" },
+        ],
         join: "and" as const,
       },
       rowHeight: "short" as const,
@@ -323,7 +326,8 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
         hasCode("BAD_REQUEST")(error) &&
         error.message === "Each attribute can appear in a view once.",
     );
-    // Slugs and labels are stored as ids; a sort on an unsortable (JSON) attribute is dropped.
+    // Slugs and labels are stored as ids; a sort on an unsortable (JSON) attribute and a condition
+    // without its value are dropped.
     const { view } = await createView(fixture.workspace, {
       config: config(["name"]),
       name: "Retail",
@@ -338,6 +342,9 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       view.config.filter.conditions.map((condition) => condition.attributeId),
       [company("industry")],
     );
+    const { views: listed } = await getObject(fixture.workspace, "companies");
+    const stored = listed.find((candidate) => candidate.id === view.id);
+    assert.deepEqual(stored?.config.filter, view.config.filter);
     assert.deepEqual(view.config.sorts, [{ attributeId: company("name"), direction: "desc" }]);
 
     const page = await listRecords(fixture.workspace, { object: "companies", viewId: view.id });

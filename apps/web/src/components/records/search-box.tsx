@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { SearchIcon, XIcon } from "lucide-react";
 import {
   InputGroup,
@@ -9,25 +8,22 @@ import {
   InputGroupInput,
 } from "@repo/ui/components/input-group";
 
-import { useDebouncedCallback } from "@repo/datagrid/hooks/use-debounced-callback";
+import { useBufferedValue } from "@repo/datagrid/hooks/use-buffered-value";
+
+const SEARCH_PAUSE_MS = 300;
 
 interface SearchBoxProps {
   onChange: (value: string) => void;
   placeholder: string;
+  value: string;
 }
 
 /**
- * A search field that reports its text after typing pauses (the server does the searching). It
- * starts empty; remount it (a new `key`) to clear it from outside.
+ * A controlled search field that reports typing once it pauses (the server does the searching);
+ * clearing it reports at once.
  */
-export const SearchBox = ({ onChange, placeholder }: SearchBoxProps) => {
-  const [text, setText] = useState("");
-  const report = useDebouncedCallback(onChange, 300);
-
-  const change = (next: string) => {
-    setText(next);
-    report(next);
-  };
+export const SearchBox = ({ onChange, placeholder, value }: SearchBoxProps) => {
+  const text = useBufferedValue(value, onChange, SEARCH_PAUSE_MS);
 
   return (
     <InputGroup className="h-8 w-48 md:w-56">
@@ -35,21 +31,25 @@ export const SearchBox = ({ onChange, placeholder }: SearchBoxProps) => {
         <SearchIcon />
       </InputGroupAddon>
       <InputGroupInput
-        value={text}
+        value={text.value}
         maxLength={200}
         placeholder={placeholder}
         aria-label={placeholder}
-        onChange={(event) => change(event.target.value)}
+        onChange={(event) => text.input(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === "Escape" && text !== "") {
+          if (event.key === "Escape" && text.value !== "") {
             event.preventDefault();
-            change("");
+            text.commit("");
           }
         }}
       />
-      {text === "" ? null : (
+      {text.value === "" ? null : (
         <InputGroupAddon align="inline-end">
-          <InputGroupButton size="icon-xs" aria-label="Clear search" onClick={() => change("")}>
+          <InputGroupButton
+            size="icon-xs"
+            aria-label="Clear search"
+            onClick={() => text.commit("")}
+          >
             <XIcon />
           </InputGroupButton>
         </InputGroupAddon>

@@ -6,8 +6,8 @@ import type {
   ViewSharedConfig,
 } from "@repo/contract/crm/view-schema";
 import { sanitizeViewConfig, viewSharedConfigSchema } from "@repo/contract/crm/view-schema";
+import { activeFilterGroup } from "@repo/contract/crm/filter-schema";
 import { canonicalJson } from "@repo/contract/layer/layers";
-import { getActiveFilterGroup } from "@repo/datagrid/lib/filter-utils";
 
 export type ViewTypeOf = SanitizeViewContext<Attribute>["viewTypeOf"];
 
@@ -26,10 +26,10 @@ export const sanitizeDraft = (
     viewTypeOf,
   });
 
-/** What a view stores. Incomplete filter conditions stay in the draft only. */
+/** What a view stores, as the server's views keep it: incomplete conditions stay in the draft. */
 export const savableConfig = (config: ViewConfig): ViewConfig => ({
   ...config,
-  filter: getActiveFilterGroup(config.filter),
+  filter: activeFilterGroup(config.filter),
 });
 
 export const sharedConfigOf = ({
@@ -38,6 +38,10 @@ export const sharedConfigOf = ({
   rowHeight,
   sorts,
 }: ViewSharedConfig): ViewSharedConfig => ({ columns, filter, rowHeight, sorts });
+
+/** What New view and Duplicate start from: the shared parts a view would store. */
+export const newViewConfigOf = (config: ViewConfig): ViewSharedConfig =>
+  sharedConfigOf(savableConfig(config));
 
 const canonical = (value: JsonValue | undefined) => canonicalJson(value ?? null);
 

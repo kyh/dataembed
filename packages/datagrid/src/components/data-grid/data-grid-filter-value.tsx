@@ -32,7 +32,6 @@ import { Input } from "@repo/ui/components/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { cn } from "cn";
 
-import { useDebouncedCallback } from "../../hooks/use-debounced-callback";
 import {
   formatDateForDisplay,
   formatDateToString,
@@ -42,7 +41,6 @@ import type { FilterField } from "../../lib/filter-utils";
 import { ItemSelect } from "./data-grid-menu-parts";
 import { SelectOptionBadge } from "./select-option-badge";
 
-const INPUT_DEBOUNCE_MS = 300;
 const BOOLEAN_ITEMS = [
   { label: "True", value: "true" },
   { label: "False", value: "false" },
@@ -53,7 +51,10 @@ interface FilterValueProps {
   condition: FilterCondition;
   field: FilterField;
   inputId: string;
+  /** A pick: sent at once. */
   onValueChange: (value: FilterCondition["value"]) => void;
+  /** Typing: held until it pauses. */
+  onValueInput: (value: FilterCondition["value"]) => void;
 }
 
 const getValueList = (value: FilterCondition["value"]): string[] =>
@@ -64,39 +65,31 @@ const getRangeValues = (value: FilterCondition["value"]): [string, string] => {
   return [start, end];
 };
 
-/** Text and number values; typing is debounced so each keystroke isn't a query. */
-const TypedValue = ({ condition, field, inputId, onValueChange }: FilterValueProps) => {
-  const onChange = useDebouncedCallback(onValueChange, INPUT_DEBOUNCE_MS);
-  const minRef = React.useRef<HTMLInputElement>(null);
-  const maxRef = React.useRef<HTMLInputElement>(null);
+/** Text and number values, uncontrolled so a render landing mid-typing can't move the caret. */
+const TypedValue = ({ condition, field, inputId, onValueInput }: FilterValueProps) => {
   const type = field.variant === "number" ? "number" : "text";
 
   if (condition.operator === "isBetween") {
     const [min, max] = getRangeValues(condition.value);
-    // Read both bounds from the inputs so quick edits to one don't drop the other.
-    const onRangeChange = () =>
-      onChange([minRef.current?.value ?? "", maxRef.current?.value ?? ""]);
     return (
       <div className="flex w-full items-center gap-2">
         <Input
-          ref={minRef}
           id={`${inputId}-min`}
           type={type}
           aria-label={`${field.label} from`}
           placeholder="From"
           defaultValue={min}
           className="h-8 min-w-20"
-          onChange={onRangeChange}
+          onChange={(event) => onValueInput([event.target.value, max])}
         />
         <Input
-          ref={maxRef}
           id={`${inputId}-max`}
           type={type}
           aria-label={`${field.label} to`}
           placeholder="To"
           defaultValue={max}
           className="h-8 min-w-20"
-          onChange={onRangeChange}
+          onChange={(event) => onValueInput([min, event.target.value])}
         />
       </div>
     );
@@ -111,7 +104,7 @@ const TypedValue = ({ condition, field, inputId, onValueChange }: FilterValuePro
       placeholder="Enter a value..."
       defaultValue={getValueList(condition.value)[0] ?? ""}
       className="h-8"
-      onChange={(event) => onChange(event.target.value)}
+      onChange={(event) => onValueInput(event.target.value)}
     />
   );
 };
@@ -206,15 +199,23 @@ const OptionsValue = ({ condition, field, inputId, onValueChange }: FilterValueP
   );
 };
 
+/** The condition's value for an amount as typed: empty until it is a number. */
+const relativeValue = (amount: string, unit: RelativeDateUnit) => {
+  const value = amount.trim() === "" ? Number.NaN : Math.trunc(Number(amount));
+  return Number.isFinite(value) ? formatRelativeDate(value, unit) : "";
+};
+
 /** `"<n> <unit>"` — negative amounts reach into the past (e.g. "-7 days"). */
-const RelativeDateValue = ({ condition, field, inputId, onValueChange }: FilterValueProps) => {
+const RelativeDateValue = ({
+  condition,
+  field,
+  inputId,
+  onValueChange,
+  onValueInput,
+}: FilterValueProps) => {
   const parsed = parseRelativeDate(getValueList(condition.value)[0] ?? "");
   const [unit, setUnit] = React.useState<RelativeDateUnit>(parsed?.unit ?? "days");
   const [amount, setAmount] = React.useState(parsed ? String(parsed.amount) : "");
-  const commit = useDebouncedCallback((nextAmount: string, nextUnit: RelativeDateUnit) => {
-    const value = nextAmount.trim() === "" ? Number.NaN : Math.trunc(Number(nextAmount));
-    onValueChange(Number.isFinite(value) ? formatRelativeDate(value, nextUnit) : "");
-  }, INPUT_DEBOUNCE_MS);
 
   return (
     <div className="flex w-full items-center gap-2">
@@ -228,7 +229,7 @@ const RelativeDateValue = ({ condition, field, inputId, onValueChange }: FilterV
         className="h-8 min-w-16"
         onChange={(event) => {
           setAmount(event.target.value);
-          commit(event.target.value, unit);
+          onValueInput(relativeValue(event.target.value, unit));
         }}
       />
       <ItemSelect
@@ -238,7 +239,7 @@ const RelativeDateValue = ({ condition, field, inputId, onValueChange }: FilterV
         value={unit}
         onValueChange={(next) => {
           setUnit(next);
-          commit(amount, next);
+          onValueChange(relativeValue(amount, next));
         }}
       />
     </div>
@@ -252,8 +253,9 @@ const DateValue = ({ condition, field, inputId, onValueChange }: FilterValueProp
   const startDate = parseLocalDate(start) ?? undefined;
   const endDate = parseLocalDate(end) ?? undefined;
   let label = formatDateForDisplay(start);
-  if (isRange && end) {
-    label = `${label || "…"} – ${formatDateForDisplay(end)}`;
+  // One open end filters too, from or up to the other: a bare date would read as that day alone.
+  if (isRange && (start || end)) {
+    label = `${label || "…"} – ${end ? formatDateForDisplay(end) : "…"}`;
   }
 
   const onRangeSelect = (range: DateRange | undefined) =>

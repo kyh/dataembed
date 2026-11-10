@@ -33,8 +33,9 @@ export interface ViewToolbarProps {
   onSearch: (text: string) => void;
   onSortsChange: (sorts: SortItem[]) => void;
   saveStatus: ViewSaveStatus;
+  /** What the list is searched by: the box shows it, so a remount never empties it. */
+  search: string;
   searchPlaceholder: string;
-  searchResetKey: number;
   setupPlugins: BundledPluginInfo[];
   sortFields: DataGridSortMenuProps["fields"];
   sorts: SortItem[];
@@ -153,8 +154,8 @@ export const ViewToolbar = ({
   onSearch,
   onSortsChange,
   saveStatus,
+  search,
   searchPlaceholder,
-  searchResetKey,
   setupPlugins,
   sortFields,
   sorts,
@@ -162,7 +163,7 @@ export const ViewToolbar = ({
   const { mine, reset, saveForEveryone } = customization;
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-1.5 px-4 py-2">
-      <SearchBox key={searchResetKey} placeholder={searchPlaceholder} onChange={onSearch} />
+      <SearchBox placeholder={searchPlaceholder} value={search} onChange={onSearch} />
       <DataGridFilterMenu fields={filterFields} value={filter} onChange={onFilterChange} />
       {mine.includes("filter") ? (
         <YoursMarker part="filter" onReset={() => reset(["filter"])} />

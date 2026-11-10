@@ -28,6 +28,7 @@ Sonner toasts (copy / paste / clear / undo notices) need a `<Toaster />` from
 "use client";
 
 import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
+import { activeFilterGroup } from "@repo/contract/crm/filter-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { RowHeight, ViewColumn } from "@repo/contract/crm/view-schema";
 import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";
@@ -41,7 +42,6 @@ import { DataGridViewMenu } from "@repo/datagrid/components/data-grid/data-grid-
 import { useDataGrid } from "@repo/datagrid/hooks/use-data-grid";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import type { CellUpdate } from "@repo/datagrid/lib/data-grid-types";
-import { getActiveFilterGroup } from "@repo/datagrid/lib/filter-utils";
 import type { FilterField } from "@repo/datagrid/lib/filter-utils";
 import { getGridColumnLayout, getSortingState, getSortItems } from "@repo/datagrid/lib/view-layout";
 import { ActionBarItem } from "@repo/ui/components/action-bar";
@@ -73,9 +73,9 @@ export const RecordsGrid = ({ savedColumns }: { savedColumns: ViewColumn[] }) =>
   const [rowHeight, setRowHeight] = React.useState<RowHeight>("short");
   const [layout, setLayout] = React.useState(() => getGridColumnLayout(savedColumns));
 
-  // Your query: send getActiveFilterGroup(filter) + sorts, page with a cursor.
+  // Your query: send activeFilterGroup(filter) + sorts, page with a cursor.
   const { rows, total, fetchNextPage, hasNextPage, isFetchingNextPage, isPending, updateCells } =
-    useRecordsQuery({ filter: getActiveFilterGroup(filter), sorts });
+    useRecordsQuery({ filter: activeFilterGroup(filter), sorts });
 
   const columns = React.useMemo<ColumnDef<DataGridFeatures, RecordRow>[]>(
     () => [
