@@ -3,7 +3,6 @@ import { describe, test } from "node:test";
 import { setImmediate as settle } from "node:timers/promises";
 
 import { ORPCError } from "@orpc/client";
-import { SCHEMA_RAN_REASON, TABLE_CHANGED_REASON } from "@repo/contract/error-data";
 import { MutationObserver, QueryObserver } from "@tanstack/react-query";
 import type { MutationOptions, QueryClient, QueryKey } from "@tanstack/react-query";
 import { toast } from "@repo/ui/components/sonner";
@@ -332,11 +331,11 @@ describe("a mutation's invalidations", () => {
   });
 });
 
-/** A call refused because its table is gone (`tableChangedData`). */
+/** A call refused because its table is gone (`table-changed`). */
 const tableGone = () =>
   Promise.reject(
     new ORPCError("PRECONDITION_FAILED", {
-      data: { reason: TABLE_CHANGED_REASON },
+      data: { reason: "table-changed" },
       message: "The table is gone from its database.",
     }),
   );
@@ -383,11 +382,11 @@ describe("a table gone from its database", () => {
   });
 });
 
-/** A schema change refused once its SQL ran (`schemaRanData`). */
+/** A schema change refused once its SQL ran (`schema-ran`). */
 const ranButNotSetUp = () =>
   Promise.reject(
     new ORPCError("PRECONDITION_FAILED", {
-      data: { reason: SCHEMA_RAN_REASON },
+      data: { reason: "schema-ran" },
       message: "Added notes to public.deals, but its fields weren't set up.",
     }),
   );

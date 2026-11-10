@@ -1,6 +1,6 @@
-import { z } from "zod";
+import type { z } from "zod";
 
-import { schemaRanData } from "@repo/contract/error-data";
+import { refusalReasonOf } from "@repo/contract/error-data";
 import type {
   schemaChangeInput,
   SchemaChangeResult,
@@ -68,15 +68,13 @@ export type SchemaChangeOutcome =
   /** Nothing ran: the refusal shows on the form. */
   | { kind: "refused" };
 
-const ranRefusal = z.object({ data: schemaRanData, message: z.string() });
-
 /**
  * "ran" only by its reason: a change against a vanished table is PRECONDITION_FAILED too, with
  * nothing run.
  */
 export const failedOutcomeOf = (
   cause: unknown,
-): Exclude<SchemaChangeOutcome, { kind: "applied" }> => {
-  const ran = ranRefusal.safeParse(cause);
-  return ran.success ? { kind: "ran", message: ran.data.message } : { kind: "refused" };
-};
+): Exclude<SchemaChangeOutcome, { kind: "applied" }> =>
+  refusalReasonOf(cause) === "schema-ran" && cause instanceof Error
+    ? { kind: "ran", message: cause.message }
+    : { kind: "refused" };

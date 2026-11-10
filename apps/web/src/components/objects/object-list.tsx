@@ -3,7 +3,6 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, PlusIcon } from "lucide-react";
-import { ORPCError } from "@orpc/client";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
@@ -11,7 +10,7 @@ import { Icon } from "@repo/ui/components/icon";
 import { CreateTableDialog } from "@/components/schema/create-table-dialog";
 import { SettingsSection } from "@/components/settings/settings-nav";
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
-import { listChangedData } from "@repo/contract/error-data";
+import { refusalReasonOf } from "@repo/contract/error-data";
 import { formatCount } from "@repo/contract/text";
 import { objectSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
@@ -35,12 +34,12 @@ export const ObjectList = () => {
   const reorder = useMutation(
     orpc.objects.reorder.mutationOptions({
       meta: { errorToast: false },
-      // A move names every object the page shows: refused (`listChangedData`) when a sync or a
+      // A move names every object the page shows: refused (`list-changed`) when a sync or a
       // disconnect elsewhere changed them since. The arrows wait for the order the move (or its
       // refusal) left, read again: the next move starts from it.
       onError: (error) => {
         showError(
-          error instanceof ORPCError && listChangedData.safeParse(error.data).success
+          refusalReasonOf(error) === "list-changed"
             ? "The objects changed in the meantime. Try again."
             : error,
         );

@@ -6,10 +6,9 @@ import { after, before, describe, test } from "node:test";
 
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import { RELATION_KINDS } from "@repo/contract/data-source/data-source-schema";
-import { TABLE_CHANGED_REASON } from "@repo/contract/error-data";
+import { refusalReasonOf } from "@repo/contract/error-data";
 import type { CrmObject, ObjectCapability } from "@repo/contract/object/object-schema";
 import { crmObjectSchema, writeRefusalOf } from "@repo/contract/object/object-schema";
-import { ORPCError } from "@orpc/server";
 
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
@@ -218,9 +217,7 @@ const objectWith = (patch: Partial<ObjectFacts>, mode: AccessMode = "read_write"
 });
 
 const tableChanged = () => (error: Error) =>
-  hasCode("PRECONDITION_FAILED")(error) &&
-  error instanceof ORPCError &&
-  error.data?.reason === TABLE_CHANGED_REASON;
+  hasCode("PRECONDITION_FAILED")(error) && refusalReasonOf(error) === "table-changed";
 
 describe("assertCan", () => {
   test("an allowed write passes", () => {

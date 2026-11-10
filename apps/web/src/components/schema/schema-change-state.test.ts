@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { ORPCError } from "@orpc/client";
-import { SCHEMA_RAN_REASON, TABLE_CHANGED_REASON } from "@repo/contract/error-data";
 
 import type { SchemaChange } from "./schema-change-state";
 import { failedOutcomeOf, previewStateOf } from "./schema-change-state";
@@ -74,7 +73,7 @@ describe("failedOutcomeOf", () => {
     const message = "Added notes to public.deals, but its fields weren't set up.";
     assert.deepEqual(
       failedOutcomeOf(
-        new ORPCError("PRECONDITION_FAILED", { data: { reason: SCHEMA_RAN_REASON }, message }),
+        new ORPCError("PRECONDITION_FAILED", { data: { reason: "schema-ran" }, message }),
       ),
       { kind: "ran", message },
     );
@@ -82,7 +81,7 @@ describe("failedOutcomeOf", () => {
 
   test("anything else ran nothing: a vanished table, a conflict, a network error", () => {
     const vanished = new ORPCError("PRECONDITION_FAILED", {
-      data: { reason: TABLE_CHANGED_REASON },
+      data: { reason: "table-changed" },
       message: "The table is gone.",
     });
     const conflict = new ORPCError("CONFLICT", { message: "It has that column already." });

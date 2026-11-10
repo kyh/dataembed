@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
-import { schemaRanData } from "@repo/contract/error-data";
+import { refusalReasonOf } from "@repo/contract/error-data";
 import type { newColumnSchema, schemaChangeInput } from "@repo/contract/schema/schema-op-schema";
 import { ORPCError } from "@orpc/server";
 import { eq } from "@repo/db";
@@ -60,7 +60,7 @@ const toDeals = (...columns: Column[]): Change => ({
 const ranButNotSetUp = (error: Error) => {
   assert.ok(error instanceof ORPCError, String(error));
   assert.equal(error.code, "PRECONDITION_FAILED", error.message);
-  assert.ok(schemaRanData.safeParse(error.data).success, JSON.stringify(error.data));
+  assert.equal(refusalReasonOf(error), "schema-ran", JSON.stringify(error.data));
   assert.match(error.message, /Don't make this change again\./u);
   return true;
 };
@@ -328,7 +328,8 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     assert.equal(await hasColumn("deals", "remarks"), true);
     const remarks = await fieldOf("deals", "remarks");
     assert.deepEqual([remarks.label, remarks.type], ["Remarks", "text"]);
-    assert.equal((await fieldOf("deals", "deal_notes")).label, "Deal notes");
+    const dealNotes = await fieldOf("deals", "deal_notes");
+    assert.equal(dealNotes.label, "Deal notes");
     const { object: deals } = await owner().objects.get({
       object: "deals",
       workspace: workspace(),
@@ -369,7 +370,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
 
     test("it is schema-ran, logged on the object, and the sync it started finds the column", async () => {
       const client = clientOf(proxied.owner.userId);
-      const slug = proxied.owner.slug;
+      const { slug } = proxied.owner;
       // The introspection query, never the DDL.
       proxy.addRule({ action: { kind: "kill" }, match: /pg_relation_is_updatable/u, once: true });
       await assert.rejects(

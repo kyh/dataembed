@@ -6,12 +6,12 @@ import { createTanstackQueryUtils, ProcedureUtils } from "@orpc/tanstack-query";
 import type { ContractClient } from "@repo/contract";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
-import { notAMemberData } from "@repo/contract/error-data";
+import { refusalReasonOf } from "@repo/contract/error-data";
 import type { ProcedurePath } from "@repo/contract/procedure-path";
 
 const notAMemberListeners = new Set<() => void>();
 
-/** Fires when a call is refused with `notAMemberData`: removed while the page was open. */
+/** Fires when a call is refused as `not-a-member`: removed while the page was open. */
 export const onNotAMember = (listener: () => void) => {
   notAMemberListeners.add(listener);
   return () => {
@@ -23,7 +23,7 @@ const link = new RPCLink({
   interceptors: [
     // oxlint-disable-next-line promise/prefer-await-to-callbacks -- an oRPC interceptor, not an error-first callback
     onError((error) => {
-      if (error instanceof ORPCError && notAMemberData.safeParse(error.data).success) {
+      if (refusalReasonOf(error) === "not-a-member") {
         for (const listener of notAMemberListeners) {
           listener();
         }

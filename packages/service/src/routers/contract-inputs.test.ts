@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
-import { LIST_CHANGED_REASON } from "@repo/contract/error-data";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
 import { MAX_CREATE_RECORDS } from "@repo/contract/record/record-schema";
 import { ORPCError } from "@orpc/server";
@@ -259,7 +258,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
 
   test("reordering names every attribute", async () => {
     const { attributes } = await client.objects.get({ object: "people", workspace: fixture.slug });
-    const changed = { reason: LIST_CHANGED_REASON };
+    const changed = { reason: "list-changed" };
     // Not every attribute (one added since the list was read), or one the object doesn't have
     // (deleted since): the list is out of date.
     await assert.rejects(
@@ -316,7 +315,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
   test("reordering objects names every object once; the list follows the order", async () => {
     const { objects } = await client.objects.list({ workspace: fixture.slug });
     const slugs = objects.map((object) => object.slug);
-    const changed = { reason: LIST_CHANGED_REASON };
+    const changed = { reason: "list-changed" };
     await assert.rejects(
       client.objects.reorder({ objects: slugs.slice(1), workspace: fixture.slug }),
       {

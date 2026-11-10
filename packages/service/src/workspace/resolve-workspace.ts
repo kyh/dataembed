@@ -4,7 +4,7 @@ import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { member, organization, session as sessionTable } from "@repo/db/drizzle-schema-auth";
 import type { AgentSessionKind } from "@repo/contract/agent/agent-schema";
-import { NOT_A_MEMBER_REASON } from "@repo/contract/error-data";
+import type { RefusalData } from "@repo/contract/error-data";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { ORPCError } from "@orpc/server";
 
@@ -91,7 +91,7 @@ const fromSession = async (session: Session, requested: string): Promise<Workspa
   const membership = await membershipBySlug(session.user.id, requested);
   if (membership === null) {
     throw new ORPCError("FORBIDDEN", {
-      data: { reason: NOT_A_MEMBER_REASON },
+      data: { reason: "not-a-member" } satisfies RefusalData,
       message: NOT_A_MEMBER_MESSAGE,
     });
   }

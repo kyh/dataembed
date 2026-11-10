@@ -247,7 +247,7 @@ export const deleteAttribute = async (workspace: WorkspaceContext, input: Attrib
 };
 
 // A duplicate is the list's own mistake; an unknown or missing attribute means the list changed
-// since the caller read it (`LIST_CHANGED_REASON`).
+// since the caller read it (`list-changed`).
 export const reorderAttributes = async (
   workspace: WorkspaceContext,
   input: ReorderAttributesInput,
