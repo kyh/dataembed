@@ -424,12 +424,15 @@ const noSuchView = (
 
 const resolveViewRow = async (workspace: WorkspaceContext, ref: ViewRefInput) => {
   const object = await requireObjectRow(db, workspace.organizationId, ref.object);
-  const rows = await loadViewRows(db, workspace.organizationId, [object.id]);
+  const [rows, attributes] = await Promise.all([
+    loadViewRows(db, workspace.organizationId, [object.id]),
+    loadAttributeRows(db, workspace.organizationId, object.id),
+  ]);
   const row = findViewRow(object, rows, ref.view);
   if (!row) {
     throw noSuchView(object, rows, ref.view);
   }
-  return { object, row };
+  return { attributes, object, row };
 };
 
 // Parents only, and first. The workspace's row `FOR KEY SHARE`, so its delete waits here before its
@@ -532,15 +535,16 @@ const shownOrder = (columns: readonly ViewColumn[], attributes: readonly Attribu
 const columnsChange = (
   attributes: readonly AttributeRow[],
   write: LayerWrite,
+  current: ResolvedView,
   columns: readonly ViewColumn[],
 ): ViewLayerChange => {
   const asked = columnsById(columns);
-  const current = columnsById(write.resolveWith({}).config.columns);
+  const shown = columnsById(current.config.columns);
   const below = columnsById(write.below.config.columns);
   const change: ViewLayerChange = { reset: [], set: {} };
-  for (const attributeId of new Set([...asked.keys(), ...current.keys()])) {
+  for (const attributeId of new Set([...asked.keys(), ...shown.keys()])) {
     const column = asked.get(attributeId) ?? { attributeId, hidden: false };
-    if (sameColumn(column, current.get(attributeId))) {
+    if (sameColumn(column, shown.get(attributeId))) {
       continue;
     }
     if (sameColumn(column, below.get(attributeId))) {
@@ -615,7 +619,7 @@ const viewChange = (
   if (columns === undefined) {
     return { reset: [], set };
   }
-  const written = columnsChange(attributes, write, next.columns);
+  const written = columnsChange(attributes, write, current, next.columns);
   return { reset: written.reset, set: { ...set, ...written.set } };
 };
 
@@ -632,12 +636,13 @@ const withoutGoneColumns = (
   );
 };
 
+/** The current type is read only when a type is asked for: most updates don't switch. */
 const assertSwitchable = async (
   organizationId: string,
-  current: string,
   type: string | undefined,
+  currentType: () => Promise<string>,
 ) => {
-  if (type !== undefined && type !== current) {
+  if (type !== undefined && type !== (await currentType())) {
     await assertViewTypeOn(db, organizationId, requireViewType(type));
   }
 };
@@ -661,11 +666,13 @@ const assertTypeWritten = async (
 // can still be changed otherwise.
 export const updateView = async (workspace: WorkspaceContext, input: UpdateViewInput) => {
   actingPersonId(workspace);
-  const { object, row } = await resolveViewRow(workspace, input);
-  const attributes = await loadAttributeRows(db, workspace.organizationId, row.objectId);
+  const { attributes, object, row } = await resolveViewRow(workspace, input);
   const target = viewTarget(row.id);
-  const before = resolvedView(await readLayers(db, workspace, target), attributes);
-  await assertSwitchable(workspace.organizationId, before.type, input.type);
+  await assertSwitchable(
+    workspace.organizationId,
+    input.type,
+    async () => resolvedView(await readLayers(db, workspace, target), attributes).type,
+  );
   const { activityIds, after } = await writeLayers(workspace, target, ["me"], (layers) => {
     const reset =
       input.reset === undefined ? [] : pathsOf(input.reset, liveMine(layers), object, attributes);
@@ -688,15 +695,12 @@ export const saveViewForEveryone = async (
   workspace: WorkspaceContext,
   input: SaveViewForEveryoneInput,
 ) => {
-  const { object, row } = await resolveViewRow(workspace, input);
-  const attributes = await loadAttributeRows(db, workspace.organizationId, row.objectId);
+  const { attributes, object, row } = await resolveViewRow(workspace, input);
   const target = viewTarget(row.id);
-  const { everyone } = await readLayers(db, workspace, target);
-  await assertSwitchable(
-    workspace.organizationId,
-    everyonesView(everyone, attributes).type,
-    input.type,
-  );
+  await assertSwitchable(workspace.organizationId, input.type, async () => {
+    const { everyone } = await readLayers(db, workspace, target);
+    return everyonesView(everyone, attributes).type;
+  });
   const writes: Audience[] =
     input.promote !== undefined && workspace.userId !== null ? ["everyone", "me"] : ["everyone"];
   const { activityIds, after, renamed } = await db.transaction(async (tx) => {
