@@ -6,7 +6,7 @@ import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
 import { threadRefInput } from "@repo/contract/agent/agent-schema";
 import { ORPCError } from "@orpc/server";
 
-import { orpcErrorResponse } from "../error-status";
+import { orpcErrorResponse, orpcErrorResponseOf } from "../error-status";
 import { createORPCContext } from "../orpc-context";
 import { resolveWorkspace } from "../workspace/resolve-workspace";
 import type { AgentEvent, AgentPlatform } from "./platform";
@@ -135,7 +135,7 @@ export const openThreadRelay = async (
 
 const refusalOf = (cause: unknown) => {
   if (cause instanceof ORPCError) {
-    return orpcErrorResponse(cause.code, cause.message);
+    return orpcErrorResponseOf(cause);
   }
   if (cause instanceof AgentPlatformError) {
     return cause.failure === "notFound"

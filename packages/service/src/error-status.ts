@@ -15,11 +15,17 @@ export const ERROR_STATUS_MAP = {
 const STATUS_BY_CODE = new Map<string, number>(Object.entries(ERROR_STATUS_MAP));
 
 /** As a handler picks it: a code outside the map, or anything but an ORPCError, is our fault. */
-const statusOfCode = (code: string) => STATUS_BY_CODE.get(code) ?? 500;
-
 export const errorStatusOf = (cause: unknown): number =>
-  cause instanceof ORPCError ? statusOfCode(cause.code) : 500;
+  cause instanceof ORPCError ? (STATUS_BY_CODE.get(cause.code) ?? 500) : 500;
 
 /** oRPC's own error body, so callers parse one shape whether a route or a procedure refused. */
-export const orpcErrorResponse = (code: ORPCErrorCode, message: string): Response =>
-  Response.json({ code, defined: false, message }, { status: statusOfCode(code) });
+const errorBody = (code: string, message: string, status: number) =>
+  Response.json({ code, defined: false, message }, { status });
+
+/** A route's own refusal: only a code the map has, so a misspelt one doesn't compile. */
+export const orpcErrorResponse = (code: keyof typeof ERROR_STATUS_MAP, message: string): Response =>
+  errorBody(code, message, ERROR_STATUS_MAP[code]);
+
+/** An ORPCError caught outside a handler, answered as the handler would have. */
+export const orpcErrorResponseOf = (error: ORPCError<ORPCErrorCode, unknown>): Response =>
+  errorBody(error.code, error.message, errorStatusOf(error));
