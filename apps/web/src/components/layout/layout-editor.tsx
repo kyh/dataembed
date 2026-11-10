@@ -1,15 +1,6 @@
 "use client";
 
-import {
-  createContext,
-  use,
-  useEffect,
-  useEffectEvent,
-  useId,
-  useReducer,
-  useRef,
-  useState,
-} from "react";
+import { createContext, use, useEffect, useEffectEvent, useState } from "react";
 import type { ReactNode } from "react";
 import { ChevronDownIcon, Undo2Icon, UsersIcon } from "lucide-react";
 import { useMutation, useMutationState, useQuery, useSuspenseQuery } from "@tanstack/react-query";
@@ -33,12 +24,11 @@ import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
-import type { EditMode, EditModeAction } from "./edit-mode";
-import { editModeReducer, previewLayout, titleIn } from "./edit-mode";
-import { claimEditMode, releaseEditMode, useEditModeHolder } from "./edit-mode-store";
+import type { EditBlock, EditMode } from "./edit-mode";
+import { ownsEditMode, useEditMode } from "./edit-mode";
+import { previewLayout, titleIn } from "./layout-preview";
 import type { MoveFocus } from "./move-focus";
 import { createMoveFocus } from "./move-focus";
-import { useIsDesktop } from "./shell-aside-store";
 
 export const useSurfaceLayout = (target: LayoutTarget): Layout => {
   const workspace = useWorkspaceSlug();
@@ -46,16 +36,19 @@ export const useSurfaceLayout = (target: LayoutTarget): Layout => {
     .layout;
 };
 
+/** A change is dropped unless this layout is editing (`edit-mode.ts`). */
+export type LayoutEditorAction =
+  | { type: "start" }
+  | { type: "stop" }
+  | { op: LayoutOp; type: "op" };
+
 export interface LayoutEditor {
   /** Announced to screen readers: what the last change did. */
   announcement: string;
-  dispatch: (action: EditModeAction) => void;
-  editing: EditMode | null;
-  /** Another layout holds edit mode: this one can't start, and offers only Done. */
-  editingElsewhere: boolean;
+  dispatch: (action: LayoutEditorAction) => void;
   /** The stored layout with the viewer's in-flight changes applied. */
   layout: Layout;
-  leave: () => void;
+  mode: EditMode;
   moveFocus: MoveFocus;
   /** In-flight changes that no longer apply to the stored layout. */
   previewError: string | null;
@@ -65,8 +58,6 @@ export interface LayoutEditor {
   sharing: boolean;
   stored: Layout;
   target: LayoutTarget;
-  /** At least `md`; below it, edit mode only offers Done. */
-  wide: boolean;
 }
 
 const LayoutEditorContext = createContext<LayoutEditor | null>(null);
@@ -123,36 +114,14 @@ const announcementOf = (op: LayoutOp, layout: Layout): string => {
   }
 };
 
-interface EditorState {
-  announcement: string;
-  editing: EditMode | null;
-}
-
-const editorReducer = (
-  state: EditorState,
-  {
-    action,
-    parseOptions,
-    shown,
-  }: { action: EditModeAction; parseOptions: OptionsParser; shown: Layout },
-): EditorState => {
-  const editing = editModeReducer(state.editing, action);
-  if (action.type !== "op" || !editing) {
-    return { ...state, editing };
-  }
-  const next = previewLayout(shown, [action.op], parseOptions);
-  return { announcement: announcementOf(action.op, next.ok ? next.layout : shown), editing };
-};
-
 const isOf = (target: LayoutTarget, input: LayoutTarget) =>
   input.surface === target.surface && input.object === target.object;
 
 /**
  * Each change saves to the viewer's own layer as it is made, one at a time (`scope`). The page
  * shows in-flight changes (`useMutationState`) until the layout is read again, so it goes straight
- * on to the saved one (an op applied twice meanwhile is harmless: each sets a state). One layout
- * holds edit mode at a time (`edit-mode-store.ts`); a hidden page stays in it (Next keeps a left
- * route in a hidden `Activity`), so showing it claims again, or waits for the holder.
+ * on to the saved one (an op applied twice meanwhile is harmless: each sets a state). Edit mode,
+ * one layout at a time, is `edit-mode.ts`.
  */
 export const useLayoutEditor = (
   target: LayoutTarget,
@@ -168,21 +137,8 @@ export const useLayoutEditor = (
     filters: { mutationKey: orpc.layouts.update.mutationKey(), status: "pending" },
     select: (mutation) => updateLayoutInput.safeParse(mutation.state.variables),
   }).flatMap((input) => (input.success && isOf(target, input.data) ? input.data.ops : []));
-  const [{ announcement, editing }, reduce] = useReducer(editorReducer, {
-    announcement: "",
-    editing: null,
-  });
-  const wide = useIsDesktop();
-  const editorId = useId();
-  const holder = useEditModeHolder();
-  const inEditMode = editing !== null;
-  const editingElsewhere = holder !== null && holder !== editorId;
-  useEffect(() => {
-    if (!inEditMode || editingElsewhere || !claimEditMode(editorId)) {
-      return;
-    }
-    return () => releaseEditMode(editorId);
-  }, [inEditMode, editingElsewhere, editorId]);
+  const { mode, send } = useEditMode();
+  const [announcement, setAnnouncement] = useState("");
 
   // oxlint-disable-next-line react/hook-use-state -- made once for the editor's life: nothing sets it
   const [moveFocus] = useState(createMoveFocus);
@@ -194,32 +150,24 @@ export const useLayoutEditor = (
   const preview = previewLayout(stored, onTheirWay, parseOptions);
   const layout = preview.ok ? preview.layout : stored;
 
-  // Edit mode as of the last action, for one that follows in the same event (Done, then a drop).
-  const editingNow = useRef(false);
-  const dispatch = (action: EditModeAction) => {
-    if (action.type === "start") {
-      if (!claimEditMode(editorId)) {
-        return;
-      }
-      editingNow.current = true;
-    } else if (action.type === "stop") {
-      editingNow.current = false;
-    } else if (action.type === "op") {
-      if (!editingNow.current) {
-        return;
-      }
-      change.mutate({ ...target, ops: [action.op], workspace });
+  const dispatch = (action: LayoutEditorAction) => {
+    if (action.type !== "op") {
+      send(action.type);
+      return;
     }
-    reduce({ action, parseOptions, shown: layout });
+    if (!send("write").ok) {
+      return;
+    }
+    change.mutate({ ...target, ops: [action.op], workspace });
+    const next = previewLayout(layout, [action.op], parseOptions);
+    setAnnouncement(announcementOf(action.op, next.ok ? next.layout : layout));
   };
 
   return {
     announcement,
     dispatch,
-    editing,
-    editingElsewhere,
     layout,
-    leave: () => dispatch({ type: "stop" }),
+    mode,
     moveFocus,
     previewError: preview.ok ? null : preview.error,
     reset: (audience, sectionId) => {
@@ -245,7 +193,6 @@ export const useLayoutEditor = (
     sharing: forEveryone.isPending,
     stored,
     target,
-    wide,
   };
 };
 
@@ -267,10 +214,10 @@ const pageNameOf = (layout: Layout) => {
 };
 
 /** Not while a dialog, sheet or menu has the key, nor the side panel: it isn't being customized. */
-const useEscapeToLeave = (editing: boolean, leave: () => void) => {
+const useEscapeToLeave = (owned: boolean, leave: () => void) => {
   const onEscape = useEffectEvent(leave);
   useEffect(() => {
-    if (!editing) {
+    if (!owned) {
       return;
     }
     const onKeyDown = (event: KeyboardEvent) => {
@@ -287,7 +234,7 @@ const useEscapeToLeave = (editing: boolean, leave: () => void) => {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [editing]);
+  }, [owned]);
 };
 
 const ResetForEveryoneItem = () => {
@@ -392,15 +339,20 @@ const SaveForEveryoneButton = () => {
   );
 };
 
+const PAUSED: Record<EditBlock, string> = {
+  elsewhere: "Finish customizing the other layout to carry on here",
+  narrow: "Customize on a wider screen",
+};
+
 /** While another layout holds edit mode, Escape belongs to that one. */
 export const LayoutEditorToolbar = () => {
-  const { announcement, editing, editingElsewhere, layout, leave, previewError, wide } =
-    useLayoutEditorContext();
-  useEscapeToLeave(editing !== null && !editingElsewhere, leave);
-  if (!editing) {
+  const { announcement, dispatch, layout, mode, previewError } = useLayoutEditorContext();
+  const leave = () => dispatch({ type: "stop" });
+  useEscapeToLeave(ownsEditMode(mode), leave);
+  if (mode.kind === "viewing") {
     return null;
   }
-  const editable = wide && !editingElsewhere;
+  const editable = mode.kind === "editing";
   return (
     <div
       role="toolbar"
@@ -418,11 +370,7 @@ export const LayoutEditorToolbar = () => {
           )}
         </>
       ) : (
-        <p className="text-sm text-muted-foreground">
-          {editingElsewhere
-            ? "Finish customizing the other layout to carry on here"
-            : "Customize on a wider screen"}
-        </p>
+        <p className="text-sm text-muted-foreground">{PAUSED[mode.reason]}</p>
       )}
       <div className="ml-auto flex items-center gap-2">
         {editable ? <SaveForEveryoneButton /> : null}

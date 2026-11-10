@@ -73,10 +73,10 @@ const asideCandidates = (layout: Layout) =>
  * first candidate by default order.
  */
 const SidePanelSwitch = () => {
-  const { dispatch, editing, layout, wide } = useLayoutEditorContext();
+  const { dispatch, layout, mode } = useLayoutEditorContext();
   const id = useId();
   const [first] = asideCandidates(layout);
-  if (!editing || !wide || !first) {
+  if (mode.kind !== "editing" || !first) {
     return null;
   }
   const aside = layout.slots.find((slot) => slot.slot === "shell.aside");

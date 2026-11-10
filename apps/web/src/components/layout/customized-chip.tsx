@@ -38,9 +38,9 @@ export const JustMeChip = ({ onReset, onSaveForEveryone, pending = false }: Just
 
 /** Hidden while editing. */
 export const CustomizedChip = () => {
-  const { editing, layout, reset, saveForEveryone } = useLayoutEditorContext();
+  const { layout, mode, reset, saveForEveryone } = useLayoutEditorContext();
   const mayShare = useMayCall(["layouts", "saveForEveryone"]);
-  if (editing !== null || !layout.layers.me.customized) {
+  if (mode.kind !== "viewing" || !layout.layers.me.customized) {
     return null;
   }
   return (

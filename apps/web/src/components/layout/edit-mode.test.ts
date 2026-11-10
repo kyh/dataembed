@@ -1,91 +1,117 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { Layout, LayoutContributionInfo } from "@repo/contract/layout/layout-schema";
-import { keepOptions } from "@repo/contract/layout/resolve-layout";
+import type { EditEvent, EditFacts, EditMode } from "./edit-mode";
+import { editModeOf, editModeStep, ownsEditMode } from "./edit-mode";
 
-import type { EditMode, EditModeAction } from "./edit-mode";
-import { editModeReducer, NEW_EDIT_MODE, previewLayout, titleIn } from "./edit-mode";
+const VIEWING: EditMode = { blocked: null, kind: "viewing" };
+const EDITING: EditMode = { kind: "editing" };
 
-const section = (id: string, title: string, order: number): LayoutContributionInfo => ({
-  default: { order, placed: true, slot: "home.main" },
-  description: null,
-  icon: "list",
-  id,
-  optionsSchema: null,
-  plugin: { id: "core-home", name: "Home", origin: "bundled", tier: "core" },
-  rank: 3,
-  state: "available",
-  title,
-});
+/** Every legal set of facts, with the edit mode it is. */
+const MODES: readonly [EditFacts, EditMode][] = [
+  [{ holder: "none", on: false, wide: true }, VIEWING],
+  [
+    { holder: "none", on: false, wide: false },
+    { blocked: "narrow", kind: "viewing" },
+  ],
+  [
+    { holder: "other", on: false, wide: true },
+    { blocked: "elsewhere", kind: "viewing" },
+  ],
+  [
+    { holder: "other", on: false, wide: false },
+    { blocked: "elsewhere", kind: "viewing" },
+  ],
+  [{ holder: "me", on: true, wide: true }, EDITING],
+  [{ holder: "none", on: true, wide: true }, EDITING],
+  [
+    { holder: "me", on: true, wide: false },
+    { kind: "paused", reason: "narrow" },
+  ],
+  [
+    { holder: "none", on: true, wide: false },
+    { kind: "paused", reason: "narrow" },
+  ],
+  [
+    { holder: "other", on: true, wide: true },
+    { kind: "paused", reason: "elsewhere" },
+  ],
+  [
+    { holder: "other", on: true, wide: false },
+    { kind: "paused", reason: "elsewhere" },
+  ],
+];
 
-const OBJECTS = "core-home/objects";
-const ACTIVITY = "core-home/activity";
+const HOLDING: EditFacts = { holder: "me", on: true, wide: true };
+const WAITING: EditFacts = { holder: "other", on: true, wide: true };
 
-/** Home with two sections; everyone hid nothing, the viewer hid Activity. */
-const LAYOUT: Layout = {
-  contributions: [section(OBJECTS, "Objects", 10), section(ACTIVITY, "Recent activity", 30)],
-  diagnostics: [],
-  layers: {
-    everyone: { customized: false, doc: { items: {}, order: {} } },
-    me: { customized: true, doc: { items: { [ACTIVITY]: { hidden: true } }, order: {} } },
-  },
-  object: null,
-  offered: [],
-  slots: [],
-  surface: "home",
+/** The facts after `event`, which must be allowed. */
+const after = (facts: EditFacts, event: EditEvent) => {
+  const step = editModeStep(facts, event);
+  assert.ok(step.ok, `${event} from ${JSON.stringify(facts)}`);
+  return step.next;
 };
 
-/** Edit mode after `actions`, from not editing. */
-const run = (...actions: EditModeAction[]) => {
-  let editing: EditMode | null = null;
-  for (const action of actions) {
-    editing = editModeReducer(editing, action);
-  }
-  return editing;
-};
-
-const shownIn = (layout: Layout) =>
-  layout.slots.flatMap((slot) => slot.sections.filter((s) => s.shown).map((s) => s.id));
-
-describe("the layout's edit mode", () => {
-  test("starts with no sheet open; a change closes one; stop ends it; nothing happens outside it", () => {
-    assert.equal(run({ op: { op: "reset" }, type: "op" }), null);
-    assert.deepEqual(run({ type: "start" }), NEW_EDIT_MODE);
-    const configuring = run({ type: "start" }, { id: OBJECTS, type: "configure" });
-    assert.equal(configuring?.configuring, OBJECTS);
-    const changed = editModeReducer(configuring, { op: { id: OBJECTS, op: "hide" }, type: "op" });
-    assert.equal(changed?.configuring, null);
-    assert.equal(editModeReducer(changed, { type: "stop" }), null);
+describe("a layout's edit mode", () => {
+  test("is viewing, editing or paused; another layout's edit mode blocks before a narrow screen", () => {
+    for (const [facts, mode] of MODES) {
+      assert.deepEqual(editModeOf(facts), mode, JSON.stringify(facts));
+    }
   });
 
-  test("changes on their way apply to the viewer's own layer, over everyone's", () => {
-    const result = previewLayout(LAYOUT, [{ id: OBJECTS, op: "hide" }], keepOptions);
-    assert.ok(result.ok, result.ok ? "" : result.error);
-    assert.deepEqual(result.layout.layers.me.doc.items, {
-      [ACTIVITY]: { hidden: true },
-      [OBJECTS]: { hidden: true },
+  test("starts unless blocked, and starting while editing changes nothing", () => {
+    assert.deepEqual(
+      editModeOf(after({ holder: "none", on: false, wide: true }, "start")),
+      EDITING,
+    );
+    assert.deepEqual(editModeStep({ holder: "other", on: false, wide: true }, "start"), {
+      ok: false,
+      refusal: "elsewhere",
     });
-    assert.deepEqual(result.layout.layers.everyone, LAYOUT.layers.everyone);
-    assert.deepEqual(shownIn(result.layout), []);
-    const reset = previewLayout(LAYOUT, [{ op: "reset" }], keepOptions);
-    assert.ok(reset.ok);
-    assert.equal(reset.layout.layers.me.customized, false);
-    assert.deepEqual(shownIn(reset.layout), [OBJECTS, ACTIVITY]);
+    assert.deepEqual(editModeStep({ holder: "none", on: false, wide: false }, "start"), {
+      ok: false,
+      refusal: "narrow",
+    });
+    assert.deepEqual(after(HOLDING, "start"), HOLDING);
   });
 
-  test("with nothing on its way, the layout is as stored", () => {
-    assert.deepEqual(previewLayout(LAYOUT, [], keepOptions), { layout: LAYOUT, ok: true });
+  test("stops from anywhere, leaving another layout's claim to it", () => {
+    for (const [facts] of MODES) {
+      assert.equal(after(facts, "stop").on, false);
+    }
+    assert.deepEqual(editModeOf(after(HOLDING, "stop")), VIEWING);
+    const stopped = after(WAITING, "stop");
+    assert.equal(stopped.holder, "other");
+    assert.deepEqual(editModeOf(stopped), { blocked: "elsewhere", kind: "viewing" });
   });
 
-  test("an op that no longer applies is the preview's error", () => {
-    const result = previewLayout(LAYOUT, [{ id: "core-home/gone", op: "hide" }], keepOptions);
-    assert.equal(result.ok, false);
-    assert.match(result.ok ? "" : result.error, /isn't a section of the home page/u);
+  test("writes only while holding edit mode on a wide screen", () => {
+    assert.deepEqual(after(HOLDING, "write"), HOLDING);
+    assert.deepEqual(
+      editModeStep({ holder: "none", on: true, wide: true }, "write"),
+      { ok: false, refusal: "not_editing" },
+      "started without the claim, as right after Done in the same event",
+    );
+    assert.deepEqual(editModeStep(WAITING, "write"), { ok: false, refusal: "elsewhere" });
+    assert.deepEqual(editModeStep({ holder: "me", on: true, wide: false }, "write"), {
+      ok: false,
+      refusal: "narrow",
+    });
   });
 
-  test("names a section by its title, or by its id once the layout no longer has it", () => {
-    assert.equal(titleIn(LAYOUT)(ACTIVITY), "Recent activity");
-    assert.equal(titleIn(LAYOUT)("core-home/gone"), "core-home/gone");
+  test("writes nothing outside editing", () => {
+    for (const [facts, mode] of MODES) {
+      if (editModeStep(facts, "write").ok) {
+        assert.equal(mode.kind, "editing", JSON.stringify(facts));
+      }
+    }
+  });
+
+  test("is owned, with Escape, while editing or paused by a narrow screen", () => {
+    assert.equal(ownsEditMode(EDITING), true);
+    assert.equal(ownsEditMode({ kind: "paused", reason: "narrow" }), true);
+    assert.equal(ownsEditMode({ kind: "paused", reason: "elsewhere" }), false);
+    assert.equal(ownsEditMode(VIEWING), false);
+    assert.equal(ownsEditMode({ blocked: "elsewhere", kind: "viewing" }), false);
   });
 });

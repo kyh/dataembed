@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { lazy } from "react";
+import { lazy, useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui/components/tabs";
 import { Sortable, SortableContent } from "@repo/ui/components/sortable";
 
@@ -125,9 +125,12 @@ const EditSlot = <S extends PageSlot>({
   resolved: ResolvedSlot;
   slot: S;
 }) => {
-  const { dispatch, editing } = useLayoutEditorContext();
+  const { dispatch } = useLayoutEditorContext();
+  // Here, not in the editor: this unmounts whenever edit mode ends or pauses, so a section's sheet
+  // never reopens unasked when it carries on.
+  const [configuringId, setConfiguringId] = useState<string | null>(null);
   const ids = resolved.sections.map((section) => section.id);
-  const configuring = resolved.sections.find((section) => section.id === editing?.configuring);
+  const configuring = resolved.sections.find((section) => section.id === configuringId);
   const { className, orientation } = editLayoutOf(slot);
   return (
     <div className="flex flex-col gap-2">
@@ -153,6 +156,7 @@ const EditSlot = <S extends PageSlot>({
               section={section}
               siblings={resolved.sections}
               slot={slot}
+              onConfigure={() => setConfiguringId(section.id)}
             >
               {SLOT_FRAMES[slot] === "tabs" || !section.shown ? undefined : (
                 <SectionPanel context={context} section={section} />
@@ -167,7 +171,7 @@ const EditSlot = <S extends PageSlot>({
           attributes={attributesOf(context)}
           context={context}
           section={configuring}
-          onClose={() => dispatch({ id: null, type: "configure" })}
+          onClose={() => setConfiguringId(null)}
         />
       ) : null}
     </div>
@@ -209,12 +213,12 @@ const SlotTabs = <S extends PageSlot>({ context, slot }: SlotProps<S>) => {
 };
 
 export const Slot = <S extends PageSlot>({ context, slot }: SlotProps<S>) => {
-  const { editing, editingElsewhere, layout, wide } = useLayoutEditorContext();
+  const { layout, mode } = useLayoutEditorContext();
   const resolved = slotIn(layout.slots, slot);
   if (!resolved) {
     return null;
   }
-  if (editing && wide && !editingElsewhere) {
+  if (mode.kind === "editing") {
     return <EditSlot context={context} resolved={resolved} slot={slot} />;
   }
   if (SLOT_FRAMES[slot] === "tabs") {

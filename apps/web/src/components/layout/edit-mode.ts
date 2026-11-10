@@ -1,86 +1,167 @@
-// Previews with the contract's `applyLayoutOps` and `resolveLayout`, as the server saves.
-import { applyLayoutOps } from "@repo/contract/layout/apply-layout-ops";
-import type { Layout, LayoutOp } from "@repo/contract/layout/layout-schema";
-import { isCustomized } from "@repo/contract/layout/layout-schema";
-import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
-import { resolveLayout } from "@repo/contract/layout/resolve-layout";
+"use client";
 
-export interface EditMode {
-  configuring: string | null;
-}
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
 
-export type EditModeAction =
-  | { type: "configure"; id: string | null }
-  | { type: "op"; op: LayoutOp }
-  | { type: "start" }
-  | { type: "stop" };
+import { useIsDesktop } from "./shell-aside-store";
 
-export const NEW_EDIT_MODE: EditMode = { configuring: null };
+/**
+ * A layout's edit mode. One editor holds it at a time across the app (the sidebar and the page
+ * each have one), so only one toolbar and one Escape handler are live; the claim is an external
+ * store, so editors share it without a provider. Whether an editor started (`on`) is its own
+ * state: a hidden page (Next keeps a left route in a hidden `Activity`) keeps `on` but not the
+ * claim, and takes the claim back when shown, unless another editor has it by then.
+ */
 
-export const editModeReducer = (
-  editing: EditMode | null,
-  action: EditModeAction,
-): EditMode | null => {
-  switch (action.type) {
+/** What keeps a layout from being edited here: another layout's edit mode, or a screen below `md`. */
+export type EditBlock = "elsewhere" | "narrow";
+
+export type EditMode =
+  /** Customize starts it unless blocked. */
+  | { blocked: EditBlock | null; kind: "viewing" }
+  /** Frames, drag, every change. */
+  | { kind: "editing" }
+  /** Still in edit mode; the toolbar offers only Done. */
+  | { kind: "paused"; reason: EditBlock };
+
+/** One editor's view of the facts. Holding edit mode without having started can't be said. */
+export type EditFacts = { wide: boolean } & (
+  | { holder: "none" | "other"; on: false }
+  | { holder: "me" | "none" | "other"; on: true }
+);
+
+export type EditEvent = "start" | "stop" | "write";
+
+export type EditStep =
+  | { next: EditFacts; ok: true }
+  | { ok: false; refusal: EditBlock | "not_editing" };
+
+/** Another layout's edit mode comes before a narrow screen. */
+const blockOf = (facts: EditFacts): EditBlock | null => {
+  if (facts.holder === "other") {
+    return "elsewhere";
+  }
+  return facts.wide ? null : "narrow";
+};
+
+/** Started without the claim is editing: a page shown again, before it takes the claim back. */
+export const editModeOf = (facts: EditFacts): EditMode => {
+  const block = blockOf(facts);
+  if (!facts.on) {
+    return { blocked: block, kind: "viewing" };
+  }
+  return block === null ? { kind: "editing" } : { kind: "paused", reason: block };
+};
+
+/** A write needs the claim held, not only `on`. */
+export const editModeStep = (facts: EditFacts, event: EditEvent): EditStep => {
+  switch (event) {
     case "start": {
-      return NEW_EDIT_MODE;
+      const block = blockOf(facts);
+      return block === null
+        ? { next: { holder: "me", on: true, wide: facts.wide }, ok: true }
+        : { ok: false, refusal: block };
     }
     case "stop": {
-      return null;
+      const holder = facts.holder === "other" ? "other" : "none";
+      return { next: { holder, on: false, wide: facts.wide }, ok: true };
     }
-    case "configure": {
-      return editing && { ...editing, configuring: action.id };
-    }
-    case "op": {
-      return editing && { ...editing, configuring: null };
+    case "write": {
+      if (facts.holder === "other") {
+        return { ok: false, refusal: "elsewhere" };
+      }
+      if (facts.holder === "none") {
+        return { ok: false, refusal: "not_editing" };
+      }
+      return facts.wide ? { next: facts, ok: true } : { ok: false, refusal: "narrow" };
     }
     default: {
-      return action satisfies never;
+      return event satisfies never;
     }
   }
 };
 
-export const titleIn = (layout: Layout) => (id: string) =>
-  layout.contributions.find((contribution) => contribution.id === id)?.title ?? id;
+/** Whether this editor holds the claim, and with it Escape: a narrow screen pauses it in place. */
+export const ownsEditMode = (mode: EditMode) =>
+  mode.kind === "editing" || (mode.kind === "paused" && mode.reason === "narrow");
 
-export type Preview = { layout: Layout; ok: true } | { error: string; ok: false };
+type Listener = () => void;
 
-/** An op that no longer applies (the layout changed under it) is the error. */
-export const previewLayout = (
-  layout: Layout,
-  ops: readonly LayoutOp[],
-  parseOptions: OptionsParser,
-): Preview => {
-  if (ops.length === 0) {
-    return { layout, ok: true };
+const listeners = new Set<Listener>();
+let holder: string | null = null;
+
+const notify = () => {
+  for (const listener of listeners) {
+    listener();
   }
-  const layers = { everyone: layout.layers.everyone.doc, me: layout.layers.me.doc };
-  const applied = applyLayoutOps({
-    audience: "me",
-    contributions: layout.contributions,
-    layers,
-    ops,
-    parseOptions,
-    surface: layout.surface,
-  });
-  if (!applied.ok) {
-    return { error: applied.message, ok: false };
-  }
-  const resolved = resolveLayout({
-    contributions: layout.contributions,
-    layers: { ...layers, me: applied.doc },
-    parseOptions,
-    surface: layout.surface,
-  });
-  return {
-    layout: {
-      ...layout,
-      ...resolved,
-      layers: {
-        ...layout.layers,
-        me: { customized: isCustomized(applied.doc), doc: applied.doc },
-      },
-    },
-    ok: true,
+};
+
+const subscribe = (listener: Listener) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
   };
+};
+
+/** Whether `editor` now holds edit mode; the holder may claim again. */
+const claim = (editor: string) => {
+  if (holder !== null && holder !== editor) {
+    return false;
+  }
+  holder = editor;
+  notify();
+  return true;
+};
+
+/** Only the holder releases. */
+const release = (editor: string) => {
+  if (holder === editor) {
+    holder = null;
+    notify();
+  }
+};
+
+const getHolder = () => holder;
+
+// Nothing edits on the server: edit mode starts with a click.
+const getServerHolder = () => null;
+
+const sideOf = (editor: string, held: string | null) => {
+  if (held === null) {
+    return "none";
+  }
+  return held === editor ? "me" : "other";
+};
+
+const factsOf = (side: "me" | "none" | "other", on: boolean, wide: boolean): EditFacts =>
+  side === "me" || on ? { holder: side, on: true, wide } : { holder: side, on: false, wide };
+
+export const useEditMode = () => {
+  const editorId = useId();
+  const wide = useIsDesktop();
+  const held = useSyncExternalStore(subscribe, getHolder, getServerHolder);
+  const [on, setOn] = useState(false);
+  const mode = editModeOf(factsOf(sideOf(editorId, held), on, wide));
+  const owns = ownsEditMode(mode);
+  useEffect(() => {
+    if (!owns || !claim(editorId)) {
+      return;
+    }
+    return () => release(editorId);
+  }, [owns, editorId]);
+
+  // The live claim, not `on`, gates a write: Done releases it at once, so a drop that follows in
+  // the same event finds edit mode over before React renders again.
+  const send = (event: EditEvent): EditStep => {
+    const step = editModeStep(factsOf(sideOf(editorId, holder), on, wide), event);
+    if (step.ok) {
+      if (step.next.holder === "me") {
+        claim(editorId);
+      } else {
+        release(editorId);
+      }
+      setOn(step.next.on);
+    }
+    return step;
+  };
+  return { mode, send };
 };
