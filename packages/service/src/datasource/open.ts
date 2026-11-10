@@ -11,11 +11,13 @@ import type {
   PostgresConnection,
 } from "@repo/contract/data-source/postgres-connection";
 
+import { env } from "../env";
 import { validationError } from "./errors";
+import type { HostTrust } from "./connect";
 import type { SourceHandle } from "./handle";
 import { runSchemaStatements } from "./ddl";
 import { operationsOf } from "./operation";
-import type { ExternalConnection, ExternalPoolOptions } from "./pool-cache";
+import type { ExternalConnection } from "./pool-cache";
 import { evictExternalPool, getExternalPool, withSideConnection } from "./pool-cache";
 import { createPostgresReader } from "./reader";
 import { assertSingleReadStatement, runReadOnlySql } from "./sql-console";
@@ -25,10 +27,13 @@ import { createPostgresWriter } from "./writer";
 export const MAX_CONNECTIONS = 3;
 export const STATEMENT_TIMEOUT_MS = 15_000;
 
+/** The one read of DATA_SOURCE_ALLOW_PRIVATE_HOSTS: how far a host people entered is trusted. */
+export const enteredHostTrust = (): HostTrust =>
+  env.DATA_SOURCE_ALLOW_PRIVATE_HOSTS ? "private" : "public";
+
 /** A connection failure, or any failed `test`, forgets the pool so the next call starts fresh. */
 export const createExternalSource = (
   connection: ExternalConnection,
-  options: ExternalPoolOptions = {},
   onSchemaMismatch?: () => void,
 ): SourceHandle => {
   const operations = operationsOf(
@@ -36,7 +41,7 @@ export const createExternalSource = (
       forget: () => {
         void evictExternalPool(connection.cacheKey);
       },
-      pool: () => getExternalPool(connection, options),
+      pool: () => getExternalPool(connection),
     },
     {
       accessMode: connection.accessMode,
@@ -49,9 +54,7 @@ export const createExternalSource = (
     reader: createPostgresReader(operations),
     sql: async (text, sqlOptions) => {
       assertSingleReadStatement(text);
-      return await withSideConnection({ connection, kind: "external", options }, (side) =>
-        runReadOnlySql(side, text, sqlOptions),
-      );
+      return await withSideConnection(connection, (side) => runReadOnlySql(side, text, sqlOptions));
     },
     writer: createPostgresWriter(operations),
   };
@@ -85,7 +88,7 @@ export const assertReadableCa = (ca: string | null) => {
 const externalConnectionOf = (
   settings: PostgresConnection,
   password: string,
-  rest: Pick<ExternalConnection, "accessMode" | "cacheKey" | "maxConnections">,
+  rest: Pick<ExternalConnection, "accessMode" | "cacheKey" | "maxConnections" | "trust">,
 ): ExternalConnection => ({
   ...rest,
   ca: settings.ca,
@@ -102,11 +105,10 @@ export interface StoredSource {
   accessMode: AccessMode;
   cacheKey: string;
   connection: PostgresConnection;
-  maxConnections?: number;
+  maxConnections: number;
   onSchemaMismatch?: () => void;
-  /** How its host is checked (the sample's, which the operator configured, may be private). */
-  pool?: ExternalPoolOptions;
   password: string;
+  trust: HostTrust;
 }
 
 export const openStoredSource = (source: StoredSource): SourceHandle =>
@@ -114,9 +116,9 @@ export const openStoredSource = (source: StoredSource): SourceHandle =>
     externalConnectionOf(source.connection, source.password, {
       accessMode: source.accessMode,
       cacheKey: source.cacheKey,
-      maxConnections: source.maxConnections ?? MAX_CONNECTIONS,
+      maxConnections: source.maxConnections,
+      trust: source.trust,
     }),
-    source.pool,
     source.onSchemaMismatch,
   );
 
@@ -132,6 +134,7 @@ export const testConnectionDetails = async (input: {
       accessMode: input.accessMode,
       cacheKey,
       maxConnections: 1,
+      trust: enteredHostTrust(),
     }),
   );
   try {

@@ -47,6 +47,7 @@ const connection = (overrides: Partial<ExternalConnection> = {}): ExternalConnec
     password: () => password,
     sslMode: "disable",
     statementTimeoutMs: 5000,
+    trust: "private",
     ...overrides,
   };
 };
@@ -56,10 +57,10 @@ const bindColumn = (column: StoredColumn) => postgresTypeMap.bindColumn(column);
 const isDeadlock = (error: Error) =>
   causesOf(error).some((cause) => "code" in cause && cause.code === "40P01");
 
-const sourceFor = (overrides: Partial<ExternalConnection> = {}, allowPrivateHosts = true) => {
+const sourceFor = (overrides: Partial<ExternalConnection> = {}) => {
   const settings = connection(overrides);
   return {
-    ...createExternalSource(settings, { allowPrivateHosts }),
+    ...createExternalSource(settings),
     close: () => evictExternalPool(settings.cacheKey),
   };
 };
@@ -366,24 +367,23 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         assert.equal(!result.ok && result.kind, kind, JSON.stringify(result));
         assert.doesNotMatch(result.ok ? "" : result.message, /definitely-wrong|missing_/u);
       }
-      const blocked = await sourceFor({ host: "127.0.0.1" }, false).reader.test();
+      const blocked = await sourceFor({ host: "127.0.0.1", trust: "public" }).reader.test();
       assert.deepEqual(blocked.ok ? null : blocked.kind, "blocked_host");
     });
 
     test("a failed test evicts the source's pool, so the next call connects afresh", async () => {
       const proxy = await startPgProxy(targetOf(customerDatabaseUrl()));
       const proxied = connection({ host: "127.0.0.1", port: proxy.port });
-      const options = { allowPrivateHosts: true };
-      const target = createExternalSource(proxied, options);
+      const target = createExternalSource(proxied);
       try {
         const passed = await target.reader.test();
         assert.equal(passed.ok, true);
-        const cached = await getExternalPool(proxied, options);
+        const cached = await getExternalPool(proxied);
         // The pool's connection breaks under the test's statement.
         proxy.addRule({ action: { kind: "kill" }, match: /server_version_num/u, once: true });
         const failed = await target.reader.test();
         assert.equal(failed.ok, false);
-        assert.notEqual(await getExternalPool(proxied, options), cached, "a new pool");
+        assert.notEqual(await getExternalPool(proxied), cached, "a new pool");
         const again = await target.reader.test();
         assert.equal(again.ok, true);
       } finally {
@@ -1532,7 +1532,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       await assert.rejects(insertOne(readOnly, deals, { title: "x" }), hasCode("read_only"));
       await assert.rejects(updateOne(readOnly, deals, "1", { title: "x" }), hasCode("read_only"));
       await assert.rejects(readOnly.writer.delete(deals, ["1"]), hasCode("read_only"));
-      const sql = await getExternalPool(connection(), { allowPrivateHosts: true });
+      const sql = await getExternalPool(connection());
       await assert.rejects(
         runTransaction(sql, { accessMode: "read_only", statementTimeoutMs: 5000 }, (scope) =>
           scope.execute({ params: [], text: `DELETE FROM ${S}.deals WHERE id = 1` }),

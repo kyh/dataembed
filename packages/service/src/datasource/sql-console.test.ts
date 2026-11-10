@@ -92,6 +92,7 @@ const connection = (): ExternalConnection => {
     password: () => password,
     sslMode: "disable",
     statementTimeoutMs: 5000,
+    trust: "private",
   };
 };
 
@@ -102,10 +103,7 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
   let customer: postgres.Sql;
 
   const raw = (text: string, options = OPTIONS) =>
-    withSideConnection(
-      { connection: connection(), kind: "external", options: { allowPrivateHosts: true } },
-      (sql) => runReadOnlySql(sql, text, options),
-    );
+    withSideConnection(connection(), (sql) => runReadOnlySql(sql, text, options));
 
   const failure = async (text: string, options = OPTIONS) => {
     try {
@@ -265,7 +263,7 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
   });
 
   test("through a source: the pre-check answers first, then the server", async () => {
-    const source = createExternalSource(connection(), { allowPrivateHosts: true });
+    const source = createExternalSource(connection());
     await assert.rejects(
       source.sql(`DELETE FROM ${S}.t`, OPTIONS),
       (error: Error) => error instanceof SqlError && error.code === "25006",
@@ -276,7 +274,7 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
 
   test("a source that can't be reached fails as a connection error", async () => {
     const unreachable = { ...connection(), port: 1 };
-    const source = createExternalSource(unreachable, { allowPrivateHosts: true });
+    const source = createExternalSource(unreachable);
     await assert.rejects(
       source.sql("SELECT 1", OPTIONS),
       (error: Error) => error instanceof DataSourceError && error.code === "connection",

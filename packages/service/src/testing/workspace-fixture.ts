@@ -16,7 +16,6 @@ import { randomSlugSuffix, workspaceSlug } from "../crm/workspace-slug";
 import { closeExternalPools } from "../datasource/pool-cache";
 import { quoteIdent } from "../datasource/sql";
 import { getPluginRegistry } from "../plugins/registry";
-import { closeSampleAdmin } from "../sample/sample-database";
 import { membershipIdOf } from "../workspace/membership";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import { closeCustomerAdmin, customerAdmin, customerConnection } from "./customer-database";
@@ -215,10 +214,5 @@ export const insertTestKey = async (
 };
 
 export const closeTestPools = async () => {
-  await Promise.all([
-    closeExternalPools(),
-    closeCustomerAdmin(),
-    closeSampleAdmin(),
-    db.$client.end({ timeout: 2 }),
-  ]);
+  await Promise.all([closeExternalPools(), closeCustomerAdmin(), db.$client.end({ timeout: 2 })]);
 };

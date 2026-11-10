@@ -10,12 +10,18 @@ import {
 import { openSecret, SecretBoxError } from "../crypto/secret-box";
 import type { SourceHandle } from "../datasource/handle";
 import type { StoredSource } from "../datasource/open";
-import { openStoredSource } from "../datasource/open";
+import { enteredHostTrust, MAX_CONNECTIONS, openStoredSource } from "../datasource/open";
 import type { DataSourceRow } from "./dto";
 import { toClientError } from "./errors";
 
 /** Connections the sample's pool may hold: the sample server serves every workspace's. */
 const SAMPLE_MAX_CONNECTIONS = 2;
+
+/** The only place a host is trusted as the deployment's own: the sample's, which its operator set. */
+const poolOf = (row: DataSourceRow): Pick<StoredSource, "maxConnections" | "trust"> =>
+  row.sampleBuiltAt === null
+    ? { maxConnections: MAX_CONNECTIONS, trust: enteredHostTrust() }
+    : { maxConnections: SAMPLE_MAX_CONNECTIONS, trust: "deployment" };
 
 export const dataSourceSecretAad = (organizationId: string, dataSourceId: string) =>
   `${organizationId}:data_source:${dataSourceId}`;
@@ -29,7 +35,6 @@ const credentialsOf = (row: DataSourceRow): JsonObject =>
         JSON.parse(openSecret(row.secrets, dataSourceSecretAad(row.organizationId, row.id))),
       );
 
-/** The sample's server serves every workspace's sample, so its pool is smaller. */
 export const openSourceHandle = (
   row: DataSourceRow,
   onSchemaMismatch?: () => void,
@@ -41,18 +46,14 @@ export const openSourceHandle = (
     throw toClientError(error);
   }
   const { password = "" } = postgresCredentials.partial().parse(credentials);
-  const stored: StoredSource = {
+  return openStoredSource({
+    ...poolOf(row),
     accessMode: row.accessMode,
     cacheKey: cacheKeyOf(row),
     connection: connectionOfStored(row.connection),
     onSchemaMismatch,
     password,
-  };
-  if (row.sampleBuiltAt !== null) {
-    stored.maxConnections = SAMPLE_MAX_CONNECTIONS;
-    stored.pool = { trusted: true };
-  }
-  return openStoredSource(stored);
+  });
 };
 
 export const canOpenSecrets = (row: DataSourceRow) => {

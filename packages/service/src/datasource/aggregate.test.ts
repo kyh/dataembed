@@ -62,19 +62,17 @@ const textSchema = z.string().nullable();
 describe("aggregates (integration)", { skip: dbSuiteSkip }, () => {
   const admin = postgres(customerDatabaseUrl(), { max: 1, onnotice: () => null });
   const { password, ...endpoint } = customerEndpoint();
-  const source = createExternalSource(
-    {
-      ...endpoint,
-      accessMode: "read_write",
-      ca: null,
-      cacheKey: `test:${randomUUID()}`,
-      maxConnections: 2,
-      password: () => password,
-      sslMode: "disable",
-      statementTimeoutMs: 5000,
-    },
-    { allowPrivateHosts: true },
-  );
+  const source = createExternalSource({
+    ...endpoint,
+    accessMode: "read_write",
+    ca: null,
+    cacheKey: `test:${randomUUID()}`,
+    maxConnections: 2,
+    password: () => password,
+    sslMode: "disable",
+    statementTimeoutMs: 5000,
+    trust: "private",
+  });
   const deals: ObjectBinding = {
     columns: [
       { isArray: false, name: "id", sourceType: "int4" },
