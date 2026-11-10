@@ -4,8 +4,10 @@ import { getSession } from "@/lib/auth-server";
 
 import { authPageHref } from "./next-path";
 
-/** Where signing in leads back to: a page, or the step of an app's OAuth sign-in. */
-export type SignInReturn = { next: `/${string}` } | { oauthQuery: string };
+/** Where signing in leads back to: a page, or the step of an app's OAuth sign-in, never both. */
+export type SignInReturn =
+  | { next: `/${string}`; oauthQuery?: never }
+  | { next?: never; oauthQuery: string };
 
 // The real gate. Each protected page outside a workspace calls it with its own
 // literal path (a layout can't know the pathname); a workspace's pages call
@@ -14,11 +16,7 @@ export type SignInReturn = { next: `/${string}` } | { oauthQuery: string };
 export const requireUser = async (back: SignInReturn) => {
   const session = await getSession();
   if (!session?.user) {
-    redirect(
-      "next" in back
-        ? authPageHref("/auth/login", back.next)
-        : authPageHref("/auth/login", null, back.oauthQuery),
-    );
+    redirect(authPageHref("/auth/login", back.next, back.oauthQuery));
   }
   return session;
 };
