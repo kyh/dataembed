@@ -30,15 +30,15 @@ export const pickOf = async (
 ): Promise<WorkspacePick> => {
   const { workspaces } = await listWorkspaces(userId);
   const requested = requestedWorkspaceOf(query);
-  const [only, ...others] = workspaces;
-  if (only === undefined) {
+  const [first, ...others] = workspaces;
+  if (first === undefined) {
     return { kind: "none" };
   }
   if (requested !== null) {
     const named = workspaces.find((workspace) => workspace.slug === requested);
     return named ? { kind: "picked", workspace: named } : { kind: "not-member" };
   }
-  return others.length === 0 ? { kind: "picked", workspace: only } : { kind: "choose" };
+  return others.length === 0 ? { kind: "picked", workspace: first } : { kind: "choose" };
 };
 
 /** The pick for the authorization the provider is handling now. */
