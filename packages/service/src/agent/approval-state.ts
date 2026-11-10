@@ -129,7 +129,7 @@ export const refusalOf = (state: Exclude<ApprovalState, { status: "pending" }>):
 export const SESSION_ENDED = "This agent session has ended.";
 
 export const requesterRefusal = (row: Pick<StoredApproval, "requesterLabel">, why: string) =>
-  conflict(`${row.requesterLabel} can no longer make this change: ${why}`);
+  conflict(`${row.requesterLabel} can't make this change: ${why}`);
 
 const toolAt = (procedure: string): AgentToolInfo | undefined =>
   agentCatalog().find((tool) => tool.path.join(".") === procedure);

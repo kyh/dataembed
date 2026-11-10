@@ -19,8 +19,7 @@ import {
 import { getConfirmationJkt } from "better-auth/oauth2";
 
 import { APP_URL } from "../auth/app-url";
-import { isBanActive } from "../workspace/membership";
-import { strongestRole } from "../workspace/workspace-context";
+import { grantorStanding, standingColumns } from "../workspace/standing";
 
 /** Every access token the provider issues starts with it (the prefix isn't stored). */
 export const OAUTH_TOKEN_PREFIX = "deo_";
@@ -85,8 +84,6 @@ type OAuthAuthResult =
 
 /** `consent` is null when a token's grant is gone (revoked). */
 const grantColumns = {
-  banExpires: user.banExpires,
-  banned: user.banned,
   clientDisabled: oauthClient.disabled,
   clientDiscoveryId: oauthClient.clientDiscoveryId,
   clientId: oauthClient.clientId,
@@ -97,8 +94,7 @@ const grantColumns = {
     scopes: oauthConsent.scopes,
     userId: oauthConsent.userId,
   },
-  memberRole: member.role,
-  personName: user.name,
+  grantor: standingColumns,
 };
 
 const grantorMembership = and(
@@ -159,11 +155,9 @@ const standingOf = (row: GrantRow | undefined, now: Date): GrantStanding => {
   if (row.clientDisabled === true) {
     return refuse("This app has been disabled.");
   }
-  if (row.memberRole === null || row.personName === null) {
-    return refuse("The person who connected this app is no longer a member of the workspace.");
-  }
-  if (isBanActive({ banExpires: row.banExpires, banned: row.banned }, now)) {
-    return refuse("The person who connected this app is suspended.");
+  const grantor = grantorStanding("oauth", row.grantor, now);
+  if (grantor.kind !== "member") {
+    return refuse(grantor.message);
   }
   const app = appIdentity({
     clientDiscoveryId: row.clientDiscoveryId,
@@ -172,12 +166,12 @@ const standingOf = (row: GrantRow | undefined, now: Date): GrantStanding => {
   });
   return {
     consentId: consent.id,
-    name: grantActorName(app, row.personName),
+    name: grantActorName(app, grantor.name),
     ok: true,
     organizationId: consent.organizationId,
-    role: strongestRole(row.memberRole),
+    role: grantor.role,
     scopes: consent.scopes,
-    userId: consent.userId,
+    userId: grantor.userId,
   };
 };
 

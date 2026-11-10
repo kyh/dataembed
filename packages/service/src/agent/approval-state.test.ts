@@ -227,7 +227,7 @@ describe("deciding an approval", () => {
         },
         {
           code: "CONFLICT",
-          reason: "Copilot via Rae can no longer make this change: This agent session has ended.",
+          reason: "Copilot via Rae can't make this change: This agent session has ended.",
         },
         ok,
       ],

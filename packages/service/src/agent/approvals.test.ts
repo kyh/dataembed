@@ -401,7 +401,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       }),
       {
         code: "CONFLICT",
-        message: "Revoked script can no longer make this change: This API key has been revoked.",
+        message: "Revoked script can't make this change: This API key has been revoked.",
       },
     );
 
