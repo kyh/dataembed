@@ -14,7 +14,7 @@ import {
 import { getColumnLabel } from "../../../lib/data-grid-columns";
 import { COMMIT, getEditEndForClose, getEditEndForTab } from "../../../lib/data-grid-edit";
 import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
-import { getOptionCellValue } from "../../../lib/data-grid-values";
+import { getOptionCellValue, getOptionIndex } from "../../../lib/data-grid-values";
 import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
 import { OptionBadge, SelectOptionBadge } from "../select-option-badge";
 import { CELL_PADDING, NO_OPTIONS } from "./editor-layout";
@@ -27,7 +27,7 @@ export const SelectCell = <TData extends RowData>(props: DataGridCellProps<TData
   const wrapperRef = React.useRef<HTMLDivElement>(null);
   const cellOpts = cell.column.columnDef.meta?.cell;
   const options = cellOpts?.variant === "select" ? cellOpts.options : NO_OPTIONS;
-  const option = options.find((item) => item.value === value);
+  const option = value === null ? undefined : getOptionIndex(options).get(value);
 
   const onValueChange = React.useCallback(
     (next: string | null) => {

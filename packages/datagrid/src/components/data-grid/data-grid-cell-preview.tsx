@@ -14,6 +14,7 @@ import {
   getBooleanCellValue,
   getNumberCellValue,
   getOptionCellValue,
+  getOptionIndex,
   getOptionsCellValue,
   getTextCellValue,
   getUrlHref,
@@ -64,7 +65,7 @@ const getPreviewContent = (params: PreviewParams): PreviewContent => {
         content:
           selected === null ? null : (
             <OptionBadge
-              option={cellOpts.options.find((option) => option.value === selected)}
+              option={getOptionIndex(cellOpts.options).get(selected)}
               value={selected}
               className={lineClamp}
             />

@@ -127,6 +127,27 @@ export const getOptionCellValue = (value: CellValue): string | null => {
   return isNumberValue(value) ? String(value) : null;
 };
 
+const optionIndexes = new WeakMap<
+  readonly CellSelectOption[],
+  ReadonlyMap<string, CellSelectOption>
+>();
+
+/**
+ * A select column's options by value. Built once per options array (column-level and stable in
+ * `columnDef.meta`), so every cell of the column shares it.
+ */
+export const getOptionIndex = (
+  options: readonly CellSelectOption[],
+): ReadonlyMap<string, CellSelectOption> => {
+  const cached = optionIndexes.get(options);
+  if (cached) {
+    return cached;
+  }
+  const index = new Map(options.map((option) => [option.value, option]));
+  optionIndexes.set(options, index);
+  return index;
+};
+
 export const getOptionsCellValue = (value: CellValue): string[] =>
   isJsonArray(value)
     ? value.flatMap((item) => {

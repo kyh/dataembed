@@ -19,7 +19,7 @@ import { getColumnLabel } from "../../../lib/data-grid-columns";
 import { getEditEndForClose, getEditEndForTab } from "../../../lib/data-grid-edit";
 import type { DataGridFeatures } from "../../../lib/data-grid-features";
 import type { CellSelectOption, CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
-import { getOptionsCellValue } from "../../../lib/data-grid-values";
+import { getOptionIndex, getOptionsCellValue } from "../../../lib/data-grid-values";
 import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
 import { SelectOptionBadge, SelectOptionBadgeList } from "../select-option-badge";
 import { coverAnchor, NO_OPTIONS } from "./editor-layout";
@@ -53,11 +53,8 @@ const MultiSelectEditor = <TData extends RowData>({
     setSyncedValues(storedValues);
     setValues(storedValues);
   }
-  const optionByValue = React.useMemo(
-    () => new Map(options.map((option) => [option.value, option])),
-    [options],
-  );
   const [search, setSearch] = React.useState("");
+  const optionByValue = getOptionIndex(options);
 
   const write = React.useCallback(
     (next: string[]) => {

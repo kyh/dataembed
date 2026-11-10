@@ -17,6 +17,7 @@ import {
   getIsSameJsonValue,
   getIsSameNumberCellValue,
   getNumberCellValue,
+  getOptionIndex,
   getOptionsCellValue,
   getTextCellValue,
   getTimestampDraft,
@@ -389,6 +390,18 @@ describe("cell value coercion", () => {
   it("keeps only string-like option values", () => {
     assert.deepEqual(getOptionsCellValue(["a", 2, null, { b: 1 }]), ["a", "2"]);
     assert.deepEqual(getOptionsCellValue("a"), []);
+  });
+
+  it("indexes a column's options by value once per options array", () => {
+    const options = [
+      { label: "Lead", value: "lead" },
+      { label: "Won", value: "won" },
+    ];
+    const index = getOptionIndex(options);
+    assert.equal(index.get("won")?.label, "Won");
+    assert.equal(index.get("lost"), undefined);
+    assert.equal(getOptionIndex(options), index);
+    assert.notEqual(getOptionIndex([...options]), index);
   });
 
   it("clears to the variant's empty value", () => {
