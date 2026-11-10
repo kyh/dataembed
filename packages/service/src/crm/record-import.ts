@@ -274,7 +274,7 @@ export const importRecords = (
   input: ImportRecordsInput,
   load?: LoadObjectRows,
 ): Promise<ImportResult> =>
-  loggedWrite("import", input.object, async (write) => {
+  loggedWrite("import", input.object, async (write): Promise<ImportResult> => {
     const scope = await openWrite(workspace, write, load);
     const match = matchOf(scope, input.match);
     const plan = await planOf(scope, input, match);
@@ -292,7 +292,6 @@ export const importRecords = (
     if (input.dryRun) {
       return {
         ...counts,
-        activityIds: [],
         dryRun: true,
         failed: plan.failures.length,
         failures: plan.failures.slice(0, MAX_IMPORT_FAILURES),
@@ -328,5 +327,5 @@ export const importRecords = (
     const logged = await recordActivity(workspace, scope.object, [...edits, ...batch]);
     // Only the edits: activity.undo refuses the batch's entry, and these ids are what it takes.
     const activityIds = logged.slice(0, edits.length);
-    return { ...counts, activityIds, dryRun: false, failed: 0, failures: [] };
+    return { ...counts, activityIds, dryRun: false };
   });

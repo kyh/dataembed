@@ -79,10 +79,15 @@ const aggregateOf = z.object({
   groups: z.array(z.record(z.string(), z.unknown())),
   truncated: z.boolean(),
 });
-const importedOf = z.object({
-  activityIds: z.array(z.string()),
+const checkedOf = z.object({
+  dryRun: z.literal(true),
   failed: z.number(),
   inserted: z.number(),
+  updated: z.number(),
+});
+const writtenImportOf = z.object({
+  activityIds: z.array(z.string()),
+  dryRun: z.literal(false),
   updated: z.number(),
 });
 const relatedOf = z.object({
@@ -651,15 +656,15 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
     onConflict: "update",
     rows: [{ budget: 25, name: "Beta" }],
   };
-  const checked = importedOf.parse(
+  const checked = checkedOf.parse(
     await callOk(owner, "records_import", { ...importBeta, dryRun: true }),
   );
   assert.deepEqual(
-    [checked.inserted, checked.updated, checked.failed, checked.activityIds],
-    [0, 1, 0, []],
+    [checked.inserted, checked.updated, checked.failed],
+    [0, 1, 0],
     "a dry run finds Beta by name, and writes nothing",
   );
-  const imported = importedOf.parse(await callOk(owner, "records_import", importBeta));
+  const imported = writtenImportOf.parse(await callOk(owner, "records_import", importBeta));
   assert.equal(imported.updated, 1, "the import updates Beta");
   undoneOf.parse(await callOk(owner, "activity_undo", { activityIds: imported.activityIds }));
   const unimported = writtenOneOf.parse(

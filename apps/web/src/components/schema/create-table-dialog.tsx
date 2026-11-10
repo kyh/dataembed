@@ -19,6 +19,7 @@ import { toast } from "@repo/ui/components/sonner";
 import { useAppForm } from "@repo/ui/lib/form";
 
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { NewColumn } from "@repo/contract/schema/schema-op-schema";
 import { MAX_NEW_COLUMNS, sqlNameSchema, toSqlName } from "@repo/contract/schema/schema-op-schema";
 import { formatCount, humanize, pluralNoun } from "@repo/contract/text";
@@ -29,11 +30,13 @@ import { CsvFileInput } from "@/components/records/import/csv-file-input";
 import { inferColumns } from "@/components/records/import/infer-types";
 import { rowsOf } from "@/components/records/import/map-columns";
 import { rowsLabel } from "@/components/records/import/parse-csv";
-import { useImportBatches } from "@/components/records/import/use-import-batches";
+import type { SettledImportRun } from "@/components/records/import/import-run";
+import { lineOf } from "@/components/records/import/import-run";
+import { useImportRun } from "@/components/records/import/use-import-run";
 import { orpc } from "@/orpc/client";
 
 import { SchemaPreviewPanel, useSchemaChange, useSchemaPreview } from "./schema-change";
-import type { SchemaChange } from "./schema-change-state";
+import type { ReadySchemaPreview, SchemaChange } from "./schema-change-state";
 import { NOTHING_PREVIEWED } from "./schema-change-state";
 
 /** Besides its key and `created_at`. */
@@ -71,19 +74,125 @@ const changeOf = (draft: NewTableDraft, columns: readonly NewColumn[]): SchemaCh
         },
       };
 
-const CreateTableForm = ({
-  onDone,
-  sources,
-}: {
-  onDone: () => void;
-  sources: readonly [DataSource, ...DataSource[]];
-}) => {
+/** Truthful about the rows: the table exists either way, and its own Import takes the rest. */
+const announceImport = (object: CrmObject, total: number, done: SettledImportRun | null) => {
+  switch (done?.phase) {
+    case "imported": {
+      toast.success(`${object.labelPlural} created with ${rowsLabel(total)}`);
+      return;
+    }
+    case "importStopped": {
+      const imported = total - done.rest.rows.length;
+      toast.success(
+        `${object.labelPlural} created with ${formatCount(imported)} of ${rowsLabel(total)}`,
+      );
+      return;
+    }
+    case "importFailed": {
+      toast.error(`${object.labelPlural} created, but its rows weren't all imported`, {
+        description:
+          done.index === null ? done.message : `Line ${lineOf(done.index)}: ${done.message}`,
+      });
+      return;
+    }
+    case undefined:
+    case "idle":
+    case "checked":
+    case "checkFailed": {
+      toast.error(`${object.labelPlural} created, but its rows weren't all imported`);
+      return;
+    }
+    default: {
+      return done satisfies never;
+    }
+  }
+};
+
+/** At the dialog's root, so it can refuse a dismissal while the table is created or filled. */
+const useCreateTable = (close: () => void) => {
   const router = useRouter();
   const workspace = useWorkspaceSlug();
   const schemaChange = useSchemaChange();
+  const importRun = useImportRun();
+  // Neither unmounts with the form, so a reopened dialog would show the last refusal or run.
+  const finish = () => {
+    schemaChange.reset();
+    importRun.stop();
+    close();
+  };
+  const submit = async (
+    preview: ReadySchemaPreview,
+    csv: CsvFile | null,
+    columns: readonly NewColumn[],
+  ) => {
+    const outcome = await schemaChange.apply(preview);
+    switch (outcome.kind) {
+      case "applied": {
+        break;
+      }
+      case "ran": {
+        toast.warning(
+          outcome.message,
+          csv
+            ? { description: "Its rows weren't imported: import the file into it once it shows." }
+            : undefined,
+        );
+        finish();
+        return;
+      }
+      case "refused": {
+        return;
+      }
+      default: {
+        return outcome satisfies never;
+      }
+    }
+    const { attributes, object } = outcome.result;
+    if (csv) {
+      const rows = rowsOf(
+        csv.table,
+        columns.map(
+          (column) =>
+            attributes.find((attribute) => attribute.columnName === column.name)?.id ?? null,
+        ),
+        attributes,
+      ).map((values, index) => ({ index, values }));
+      const done = await importRun.start({
+        mode: "import",
+        object: object.id,
+        options: { onConflict: "error" },
+        rows,
+      });
+      announceImport(object, rows.length, done);
+    } else {
+      toast.success(`${object.labelPlural} created`);
+    }
+    finish();
+    router.push(objectHref(workspace, object.slug));
+  };
+  return {
+    applying: schemaChange.applying,
+    busy: schemaChange.applying || importRun.run.phase === "importing",
+    finish,
+    refusal: schemaChange.refusal,
+    run: importRun.run,
+    stop: importRun.stop,
+    submit,
+  };
+};
+
+type CreateTable = ReturnType<typeof useCreateTable>;
+
+const CreateTableForm = ({
+  creating,
+  sources,
+}: {
+  creating: CreateTable;
+  sources: readonly [DataSource, ...DataSource[]];
+}) => {
   const [csv, setCsv] = useState<CsvFile | null>(null);
   const columns = useMemo(() => columnsOf(csv), [csv]);
-  const batches = useImportBatches();
+  const { run } = creating;
   const first = sources.find((source) => source.accessMode === "schema_write") ?? sources[0];
   const defaultValues: NewTableDraft = {
     dataSource: first.id,
@@ -94,54 +203,9 @@ const CreateTableForm = ({
   const form = useAppForm({
     defaultValues,
     onSubmit: async ({ meta: { preview } }) => {
-      if (preview.kind !== "ready") {
-        return;
+      if (preview.kind === "ready") {
+        await creating.submit(preview, csv, columns);
       }
-      const outcome = await schemaChange.apply(preview);
-      switch (outcome.kind) {
-        case "applied": {
-          break;
-        }
-        case "ran": {
-          toast.warning(
-            outcome.message,
-            csv
-              ? { description: "Its rows weren't imported: import the file into it once it shows." }
-              : undefined,
-          );
-          onDone();
-          return;
-        }
-        case "refused": {
-          return;
-        }
-        default: {
-          return outcome satisfies never;
-        }
-      }
-      const { attributes, object } = outcome.result;
-      if (csv) {
-        const rows = rowsOf(
-          csv.table,
-          columns.map(
-            (column) =>
-              attributes.find((attribute) => attribute.columnName === column.name)?.id ?? null,
-          ),
-          attributes,
-        );
-        const run = await batches.importRows(object.id, rows, { onConflict: "error" });
-        if (run.phase === "failed") {
-          toast.error(`${object.labelPlural} created, but its rows weren't all imported`, {
-            description: run.message,
-          });
-        } else {
-          toast.success(`${object.labelPlural} created with ${rowsLabel(rows.length)}`);
-        }
-      } else {
-        toast.success(`${object.labelPlural} created`);
-      }
-      onDone();
-      router.push(objectHref(workspace, object.slug));
     },
     onSubmitMeta: NOTHING_PREVIEWED,
   });
@@ -263,19 +327,31 @@ const CreateTableForm = ({
         <SchemaPreviewPanel preview={preview} />
       </FieldGroup>
       <DialogFooter className="items-center">
-        {schemaChange.refusal === null ? null : (
-          <FieldError className="mr-auto">{schemaChange.refusal}</FieldError>
+        {creating.refusal === null ? null : (
+          <FieldError className="mr-auto">{creating.refusal}</FieldError>
         )}
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button
-          type="submit"
-          disabled={preview.kind !== "ready"}
-          loading={schemaChange.applying || batches.run.phase === "running"}
-        >
-          {batches.run.phase === "running"
-            ? `Importing ${formatCount(batches.run.done)} of ${rowsLabel(batches.run.total)}`
+        {run.phase === "importing" ? (
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={run.stopping}
+            onClick={() => creating.stop()}
+          >
+            {run.stopping ? "Stopping…" : "Stop"}
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={creating.applying}
+            onClick={() => creating.finish()}
+          >
+            Cancel
+          </Button>
+        )}
+        <Button type="submit" disabled={preview.kind !== "ready"} loading={creating.busy}>
+          {run.phase === "importing"
+            ? `Importing ${formatCount(run.done)} of ${rowsLabel(run.total)}`
             : "Create table"}
         </Button>
       </DialogFooter>
@@ -283,12 +359,12 @@ const CreateTableForm = ({
   );
 };
 
-const CreateTableBody = ({ onDone }: { onDone: () => void }) => {
+const CreateTableBody = ({ creating }: { creating: CreateTable }) => {
   const workspace = useWorkspaceSlug();
   const sources = useQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
   const [first, ...rest] = sources.data?.dataSources ?? [];
   if (first) {
-    return <CreateTableForm sources={[first, ...rest]} onDone={onDone} />;
+    return <CreateTableForm creating={creating} sources={[first, ...rest]} />;
   }
   if (sources.isPending) {
     return <Skeleton className="h-48 w-full" />;
@@ -306,10 +382,22 @@ interface CreateTableDialogProps {
 }
 
 /** A source that doesn't allow schema changes says so in the preview. */
-export const CreateTableDialog = ({ onOpenChange, open }: CreateTableDialogProps) => (
-  <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent>
-      {open ? <CreateTableBody onDone={() => onOpenChange(false)} /> : null}
-    </DialogContent>
-  </Dialog>
-);
+export const CreateTableDialog = ({ onOpenChange, open }: CreateTableDialogProps) => {
+  const creating = useCreateTable(() => onOpenChange(false));
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) {
+          onOpenChange(true);
+        } else if (!creating.busy) {
+          creating.finish();
+        }
+      }}
+    >
+      <DialogContent showCloseButton={!creating.busy}>
+        {open ? <CreateTableBody creating={creating} /> : null}
+      </DialogContent>
+    </Dialog>
+  );
+};

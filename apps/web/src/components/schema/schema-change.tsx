@@ -109,5 +109,6 @@ export const useSchemaChange = () => {
     applying: mutation.isPending,
     /** Why the last apply was refused; a change that ran closes the form instead. */
     refusal: error === null || failedOutcomeOf(error).kind === "ran" ? null : error.message,
+    reset: mutation.reset,
   };
 };

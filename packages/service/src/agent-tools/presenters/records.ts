@@ -291,17 +291,19 @@ const presentImport = async (
     view,
     input.object,
   );
+  const object = index.object.slug;
+  if (!result.dryRun) {
+    return { ...result, activityIds: [...result.activityIds], object };
+  }
   const slugs = new Map(index.attributes.map((attribute) => [attribute.id, attribute.slug]));
-  const { failures, ...counts } = result;
   return {
-    ...counts,
-    activityIds: [...counts.activityIds],
-    failures: failures.map(({ attributeId, index: at, message }): JsonObject =>
+    ...result,
+    failures: result.failures.map(({ attributeId, index: at, message }): JsonObject =>
       attributeId === null
         ? { message, row: at + 1 }
         : { attribute: slugs.get(attributeId) ?? attributeId, message, row: at + 1 },
     ),
-    object: index.object.slug,
+    object,
   };
 };
 

@@ -7,6 +7,8 @@ import { MutationObserver, QueryObserver } from "@tanstack/react-query";
 import type { MutationOptions, QueryClient, QueryKey } from "@tanstack/react-query";
 import { toast } from "@repo/ui/components/sonner";
 
+import type { ImportResult } from "@repo/contract/record/import-schema";
+
 import { orpc } from "./client";
 import { createQueryClient, shouldRetryQuery, TABLE_SYNC_SETTLE_MS } from "./query-client";
 
@@ -246,8 +248,7 @@ describe("a mutation's invalidations", () => {
   test("a dry run reads nothing again, unless it was refused", async () => {
     const queryClient = createQueryClient();
     const grid = await showRead(queryClient, gridKey);
-    const counted = {
-      activityIds: [],
+    const counted: ImportResult = {
       dryRun: true,
       failed: 0,
       failures: [],
@@ -255,7 +256,7 @@ describe("a mutation's invalidations", () => {
       skipped: 0,
       updated: 0,
     };
-    const check = (mutationFn: () => Promise<typeof counted>) =>
+    const check = (mutationFn: () => Promise<ImportResult>) =>
       run(
         queryClient,
         orpc.records.import.mutationOptions({ meta: { writesNothing: true }, mutationFn }),
