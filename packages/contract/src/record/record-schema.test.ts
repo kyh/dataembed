@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import type { RecordPage } from "./record-schema";
-import { isKnownTimeZone, listRecordsInput, withTotal } from "./record-schema";
+import { isKnownTimeZone, listRecordsInput, referenceIdOf, withTotal } from "./record-schema";
 
 describe("withTotal", () => {
   const page: RecordPage = {
@@ -39,5 +39,15 @@ describe("isKnownTimeZone", () => {
       listRecordsInput.safeParse({ object: "people", timeZone: "Nowhere" }).success,
       false,
     );
+  });
+});
+
+describe("referenceIdOf", () => {
+  test("is the id a reference's labels are keyed by, and none for an empty value", () => {
+    assert.equal(referenceIdOf("abc"), "abc");
+    assert.equal(referenceIdOf(42), "42");
+    assert.equal(referenceIdOf(["a", "1"]), '["a","1"]');
+    assert.equal(referenceIdOf(""), null);
+    assert.equal(referenceIdOf(null), null);
   });
 });
