@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   BlocksIcon,
   CircleCheckIcon,
+  LoaderCircleIcon,
   PowerOffIcon,
   TriangleAlertIcon,
   UserIcon,
@@ -9,7 +10,6 @@ import {
   UsersIcon,
 } from "lucide-react";
 import { Badge } from "@repo/ui/components/badge";
-import { Spinner } from "@repo/ui/components/spinner";
 
 import type { PluginCategory } from "@repo/contract/plugin/plugin-schema";
 import type { WorkspacePluginVersion } from "@repo/contract/plugin/workspace-plugin-schema";
@@ -29,7 +29,10 @@ export const PluginStateBadge = ({ shown }: { shown: ShownStatus }) => {
     case "switching": {
       return (
         <Badge variant="outline" className="text-muted-foreground">
-          <Spinner data-icon="inline-start" aria-hidden="true" />
+          <LoaderCircleIcon
+            data-icon="inline-start"
+            className="animate-spin motion-reduce:animate-none"
+          />
           {shown.to === "on" ? "Turning on…" : "Turning off…"}
         </Badge>
       );
@@ -77,6 +80,9 @@ const VERSION_BADGES = {
   mine: { icon: UserIcon, label: "Just me" },
   mine_over_everyone: { icon: UserPenIcon, label: "Changed for me" },
 } as const satisfies Record<WorkspacePluginVersion, { icon: LucideIcon; label: string }>;
+
+export const workspacePluginVersionLabel = (version: WorkspacePluginVersion) =>
+  VERSION_BADGES[version].label;
 
 export const WorkspacePluginVersionBadge = ({ version }: { version: WorkspacePluginVersion }) => {
   const { icon: VersionIcon, label } = VERSION_BADGES[version];

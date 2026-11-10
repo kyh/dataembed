@@ -4,7 +4,12 @@ import { renderToString } from "react-dom/server";
 
 import type { WorkspacePluginVersion } from "@repo/contract/plugin/workspace-plugin-schema";
 
-import { PluginStateBadge, PluginStateNote, WorkspacePluginVersionBadge } from "./plugin-badges";
+import {
+  PluginStateBadge,
+  PluginStateNote,
+  WorkspacePluginVersionBadge,
+  workspacePluginVersionLabel,
+} from "./plugin-badges";
 import type { ShownStatus } from "./plugin-mutations";
 
 const NO_AI = "AI isn't available on this deployment yet.";
@@ -39,6 +44,11 @@ describe("WorkspacePluginVersionBadge", () => {
     assert.equal(versionOf("everyone"), "Everyone");
     assert.equal(versionOf("mine"), "Just me");
     assert.equal(versionOf("mine_over_everyone"), "Changed for me");
+  });
+
+  test("its label is the one the plugin page's own-version chip reads", () => {
+    assert.equal(workspacePluginVersionLabel("mine"), "Just me");
+    assert.equal(workspacePluginVersionLabel("mine_over_everyone"), "Changed for me");
   });
 });
 

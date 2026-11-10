@@ -20,7 +20,7 @@ import { JustMeChip } from "@/components/layout/customized-chip";
 import { SettingsPanel, SettingsSection } from "@/components/settings/settings-nav";
 import { orpc } from "@/orpc/client";
 
-import { WorkspacePluginVersionBadge } from "./plugin-badges";
+import { WorkspacePluginVersionBadge, workspacePluginVersionLabel } from "./plugin-badges";
 import { panelLabel } from "./plugin-contributions";
 import { useSaveWorkspacePluginForEveryone } from "./plugin-mutations";
 
@@ -54,10 +54,24 @@ const VersionControl = ({
       return <WorkspacePluginVersionBadge version={version} />;
     }
     case "mine": {
-      return <JustMeChip onReset={onRemove} onSaveForEveryone={share} pending={pending} />;
+      return (
+        <JustMeChip
+          label={workspacePluginVersionLabel(version)}
+          onReset={onRemove}
+          onSaveForEveryone={share}
+          pending={pending}
+        />
+      );
     }
     case "mine_over_everyone": {
-      return <JustMeChip onReset={onRevert} onSaveForEveryone={share} pending={pending} />;
+      return (
+        <JustMeChip
+          label={workspacePluginVersionLabel(version)}
+          onReset={onRevert}
+          onSaveForEveryone={share}
+          pending={pending}
+        />
+      );
     }
     default: {
       return version satisfies never;

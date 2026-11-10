@@ -22,6 +22,9 @@ describe("winning-layer markers", () => {
     const members = renderToStaticMarkup(<JustMeChip onReset={ignore} />);
     assert.doesNotMatch(members, /Save for everyone/u);
     assert.match(members, /Reset/u);
+    const named = renderToStaticMarkup(<JustMeChip label="Changed for me" onReset={ignore} />);
+    assert.match(named, /Changed for me/u);
+    assert.doesNotMatch(named, /Just me/u);
   });
 
   test("the Just-me chip holds its buttons while a change saves", () => {
