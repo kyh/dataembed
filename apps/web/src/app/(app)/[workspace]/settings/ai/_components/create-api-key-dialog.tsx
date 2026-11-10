@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { TriangleAlertIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import {
@@ -13,6 +13,7 @@ import {
 } from "@repo/ui/components/dialog";
 import { FieldError, FieldGroup } from "@repo/ui/components/field";
 import { useAppForm } from "@repo/ui/lib/form";
+import { useWorkspaceRole } from "@repo/plugin-sdk/app";
 
 import type { Scope } from "@repo/contract/access";
 import { DEFAULT_KEY_SCOPE, roleCeiling, SCOPE_INFOS, scopeReaches } from "@repo/contract/access";
@@ -76,10 +77,7 @@ interface CreateApiKeyDialogProps {
 /** Name a key, pick its scope and expiry; then show its token once. */
 export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyDialogProps) => {
   const workspace = useWorkspaceSlug();
-  const role = useSuspenseQuery({
-    ...orpc.workspace.get.queryOptions({ input: { workspace } }),
-    select: (summary) => summary.workspace.role,
-  }).data;
+  const role = useWorkspaceRole();
   const offered = SCOPE_INFOS.filter((info) => scopeReaches(roleCeiling(role), info.id));
   // The dialog shows a failure next to its button.
   const create = useMutation(orpc.apiKeys.create.mutationOptions({ meta: { errorToast: false } }));
@@ -155,6 +153,7 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
                   {(field) => (
                     <ScopePicker
                       legend="What it can do"
+                      disabled={create.isPending}
                       offered={offered}
                       scope={field.state.value}
                       onChange={field.handleChange}
