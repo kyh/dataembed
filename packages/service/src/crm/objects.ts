@@ -32,6 +32,7 @@ import {
   bindingOf,
   loadObjectSchema,
   loadSchemaOf,
+  nameList,
   requireObjectRow,
   resolveAttribute,
 } from "./metadata";
@@ -359,7 +360,7 @@ export const reorderObjects = async (workspace: WorkspaceContext, input: Reorder
       );
       if (!row) {
         throw listChanged(
-          `No object "${name}" in this workspace. Its objects' slugs: ${rows.map((candidate) => candidate.slug).join(", ")}.`,
+          `No object "${name}" in this workspace. Its objects' slugs: ${nameList(rows.map((candidate) => candidate.slug))}.`,
         );
       }
       if (seen.has(row.id)) {
