@@ -43,6 +43,16 @@ import {
   getRowCellValue,
   getRowIndexById,
 } from "./data-grid-columns";
+import { CANCEL, COMMIT, NO_DRAFT, transitionEdit, VALUE_SEED } from "./data-grid-edit";
+import type {
+  EditAccess,
+  EditEnd,
+  EditEvent,
+  EditOutcome,
+  EditSeed,
+  EditSession,
+  EditStep,
+} from "./data-grid-edit";
 import {
   getCellKey,
   getCellRange,
@@ -74,8 +84,8 @@ import {
 } from "./data-grid-values";
 
 /**
- * The data grid as TanStack Table v9 features. All grid state (focus, editing, clipboard, undo
- * history, …) lives in each table instance's atoms, so grids never share state.
+ * The data grid as TanStack Table v9 features. All grid state (focus, the edit session,
+ * clipboard, undo history, …) lives in each table instance's atoms, so grids never share state.
  *
  * Writes go through one path: `table.updateCells(updates)` → `options.onCellsUpdate(updates)`,
  * keyed by row id. The grid never mutates `data`; the caller persists the updates and feeds the
@@ -91,11 +101,6 @@ const ROWS_ADD_POLL_ATTEMPTS = 50;
 const DEFAULT_PASTE_DIALOG: PasteDialogState = { clipboardText: "", open: false, rowsNeeded: 0 };
 const DEFAULT_CONTEXT_MENU: ContextMenuState = { open: false, x: 0, y: 0 };
 const EMPTY_HISTORY: CellHistoryState = { redo: [], undo: [] };
-
-interface StopEditingOptions {
-  direction?: NavigationDirection;
-  moveToNextRow?: boolean;
-}
 
 interface NavigateOptions {
   extend?: boolean;
@@ -121,29 +126,29 @@ interface Table_DataGridRowHeight {
 }
 
 interface TableState_DataGridCellEditing {
-  editingCell: CellPosition | null;
+  editSession: EditSession | null;
 }
 
 interface TableOptions_DataGridCellEditing {
   /** Set to `false` to make every cell read-only while keeping selection and copy. */
   enableCellEditing?: boolean;
-  onEditingCellChange?: OnChangeFn<CellPosition | null>;
+  onEditSessionChange?: OnChangeFn<EditSession | null>;
 }
 
 interface ColumnDef_DataGridCellEditing {
   /**
    * Core cells are editable unless this is `false`. Custom cells (`columnDef.cell`) are
    * read-only unless this is `true`; an editable custom cell renders its own editor while
-   * `cell.getIsEditing()` and writes with `cell.setValue()`.
+   * `cell.getEditSession()` is set and ends it with `cell.endEdit({ kind: "pick", value })` or
+   * `cell.endEdit(CANCEL)`.
    */
   enableCellEditing?: boolean;
 }
 
 interface Table_DataGridCellEditing {
-  getEditingCell: () => CellPosition | null;
-  resetEditingCell: (defaultState?: boolean) => void;
-  setEditingCell: (updater: Updater<CellPosition | null>) => void;
-  stopEditing: (options?: StopEditingOptions) => void;
+  /** Ends the open session, whichever cell it is on. */
+  endEdit: (end: EditEnd) => EditOutcome;
+  getEditSession: () => EditSession | null;
 }
 
 interface Column_DataGridCellEditing {
@@ -151,9 +156,17 @@ interface Column_DataGridCellEditing {
 }
 
 interface Cell_DataGridCellEditing {
+  /** Ends this cell's session; another cell's, or none, is refused. */
+  endEdit: (end: EditEnd) => EditOutcome;
   getCanEdit: () => boolean;
-  getIsEditing: () => boolean;
-  startEditing: () => void;
+  /** The open session when it is this cell's. */
+  getEditSession: () => EditSession | null;
+  /** The editor's text no longer reads as a value: closing it keeps the stored one. */
+  resetDraft: () => EditOutcome;
+  /** The value the editor would write; only a draft is ever written by a commit. */
+  setDraft: (value: JsonValue) => EditOutcome;
+  /** Focuses the cell alone (no range, no checked rows) and opens its editor. */
+  startEdit: (seed?: EditSeed) => EditOutcome;
 }
 
 interface ColumnDef_DataGridColumnOrdering {
@@ -408,25 +421,109 @@ const dataGridRowHeightFeature: TableFeature = {
   getInitialState: (initialState) => ({ rowHeight: DEFAULT_ROW_HEIGHT, ...initialState }),
 };
 
+const getEditAccess = (column: DataGridColumn): EditAccess => {
+  if (!getCanEditColumn(column)) {
+    return "read-only";
+  }
+  return column.columnDef.meta?.cell?.variant === "checkbox" ? "no-editor" : "editable";
+};
+
+const getCellPosition = (cell: DataGridCell): CellPosition => ({
+  columnId: cell.column.id,
+  rowId: cell.row.id,
+});
+
+const STARTED: EditOutcome = { kind: "started" };
+const DRAFTED: EditOutcome = { kind: "drafted" };
+const CANCELLED: EditOutcome = { kind: "cancelled" };
+
+/**
+ * Applies a step. An end clears the session before it writes or moves: the focus move would
+ * otherwise trip the selection guard into ending it again, and a trailing blur or popover close
+ * finds no session and is refused, so every session ends exactly once.
+ */
+const applyEditStep = (table: DataGridTable, step: EditStep): EditOutcome => {
+  switch (step.kind) {
+    case "refuse": {
+      return { kind: "refused", reason: step.reason };
+    }
+    case "open": {
+      const { cell } = step.session;
+      table.clearRowSelection();
+      table.setFocusedCell(cell.rowId, cell.columnId);
+      setStateSlice(table, "editSession", step.session);
+      return STARTED;
+    }
+    case "draft": {
+      setStateSlice(table, "editSession", step.session);
+      return DRAFTED;
+    }
+    case "cancel": {
+      setStateSlice(table, "editSession", null);
+      return CANCELLED;
+    }
+    case "commit": {
+      setStateSlice(table, "editSession", null);
+      const [written = null] = step.write ? table.updateCells(step.write) : [];
+      if (step.move) {
+        table.navigate(step.move);
+      }
+      return { kind: "committed", written };
+    }
+    default: {
+      return step satisfies never;
+    }
+  }
+};
+
+const runEdit = (table: DataGridTable, event: EditEvent): EditOutcome =>
+  applyEditStep(table, transitionEdit(table.atoms.editSession.get(), event));
+
+/**
+ * The cell edit session: one at a time, on the focused cell alone. Editors push drafts as the
+ * person types; an end writes the pick or the draft through `updateCells` (read-only check,
+ * no-op skip, undo history), so an editor closed untouched writes nothing.
+ *
+ * A focus move or a new range commits the open edit: a guard on `cellSelection` ends the session
+ * when the focused cell leaves it or a range appears, so callers that move focus never end
+ * sessions by hand. The guard assumes `cellSelection` is uncontrolled (the grid never passes it
+ * as state). Row selection is controlled and publishes after React commits, so
+ * `onRowSelectionChange` ends the session itself.
+ */
 const dataGridCellEditingFeature: TableFeature = {
   assignCellPrototype: (prototype, table) => {
     assignPrototypeAPIs("dataGridCellEditingFeature", prototype, table, {
+      cell_endEdit: {
+        fn: (cell: DataGridCell, end: EditEnd) =>
+          runEdit(cell.table, { cell: getCellPosition(cell), end, kind: "end" }),
+      },
       cell_getCanEdit: { fn: (cell: DataGridCell) => getCanEditColumn(cell.column) },
-      cell_getIsEditing: {
+      cell_getEditSession: {
+        fn: (cell: DataGridCell) => {
+          const session = cell.table.atoms.editSession.get();
+          return getIsSameCell(session?.cell, getCellPosition(cell)) ? session : null;
+        },
+      },
+      cell_resetDraft: {
         fn: (cell: DataGridCell) =>
-          getIsSameCell(cell.table.atoms.editingCell.get(), {
-            columnId: cell.column.id,
-            rowId: cell.row.id,
+          runEdit(cell.table, { cell: getCellPosition(cell), draft: NO_DRAFT, kind: "draft" }),
+      },
+      cell_setDraft: {
+        fn: (cell: DataGridCell, value: JsonValue) =>
+          runEdit(cell.table, {
+            cell: getCellPosition(cell),
+            draft: { kind: "value", value },
+            kind: "draft",
           }),
       },
-      cell_startEditing: {
-        fn: (cell: DataGridCell) => {
-          if (!getCanEditColumn(cell.column)) {
-            return;
-          }
-          cell.table.setFocusedCell(cell.row.id, cell.column.id);
-          cell.table.setEditingCell({ columnId: cell.column.id, rowId: cell.row.id });
-        },
+      cell_startEdit: {
+        fn: (cell: DataGridCell, seed: EditSeed = VALUE_SEED) =>
+          runEdit(cell.table, {
+            access: getEditAccess(cell.column),
+            cell: getCellPosition(cell),
+            kind: "start",
+            seed,
+          }),
       },
     });
   },
@@ -437,37 +534,35 @@ const dataGridCellEditingFeature: TableFeature = {
   },
   constructTableAPIs: (table) => {
     const instance = asDataGrid(table);
-    const setEditingCell = (updater: Updater<CellPosition | null>) =>
-      setStateSlice(instance, "editingCell", updater);
-
     assignTableAPIs("dataGridCellEditingFeature", table, {
-      table_getEditingCell: { fn: () => instance.atoms.editingCell.get() },
-      table_resetEditingCell: {
-        fn: (defaultState?: boolean) =>
-          setEditingCell(defaultState ? null : (instance.initialState.editingCell ?? null)),
+      table_endEdit: {
+        fn: (end: EditEnd) => runEdit(instance, { cell: null, end, kind: "end" }),
       },
-      table_setEditingCell: { fn: setEditingCell },
-      table_stopEditing: {
-        fn: (options?: StopEditingOptions) => {
-          if (!instance.atoms.editingCell.get()) {
-            return;
-          }
-          setEditingCell(null);
-          const direction = options?.moveToNextRow ? "down" : options?.direction;
-          if (direction) {
-            instance.navigate(direction);
-          }
-        },
-      },
+      table_getEditSession: { fn: () => instance.atoms.editSession.get() },
     });
   },
   getDefaultTableOptions: (table) => {
     const options: TableOptions_DataGridCellEditing = {
-      onEditingCellChange: makeStateUpdater("editingCell", table),
+      onEditSessionChange: makeStateUpdater("editSession", table),
     };
     return options;
   },
-  getInitialState: (initialState) => ({ editingCell: null, ...initialState }),
+  getInitialState: (initialState) => ({ editSession: null, ...initialState }),
+  initTableInstanceData: (table) => {
+    const instance = asDataGrid(table);
+    // Lives as long as the table: both atoms belong to it.
+    instance.atoms.cellSelection.subscribe(() => {
+      const session = instance.atoms.editSession.get();
+      const ranges = instance.atoms.cellSelection.get();
+      if (
+        session &&
+        (getHasCellRangeSelection(ranges) ||
+          !getIsSameCell(getFocusedCellPosition(ranges), session.cell))
+      ) {
+        runEdit(instance, { cell: null, end: COMMIT, kind: "end" });
+      }
+    });
+  },
 };
 
 const dataGridColumnOrderingFeature: TableFeature = {
@@ -600,6 +695,10 @@ const deleteRows = async (table: DataGridTable, rowIds: string[]) => {
     return;
   }
   const focusTarget = getDeleteFocusTarget(table, rows, rowIdSet);
+  const session = table.atoms.editSession.get();
+  if (session) {
+    table.endEdit(rowIdSet.has(session.cell.rowId) ? CANCEL : COMMIT);
+  }
 
   await table.options.onRowsDelete?.(
     deletedRows.map((row) => row.id),
@@ -607,7 +706,6 @@ const deleteRows = async (table: DataGridTable, rowIds: string[]) => {
   );
 
   forgetRowsInHistory(table, rowIdSet);
-  table.resetEditingCell(true);
   table.clearRowSelection();
   if (focusTarget) {
     table.setFocusedCell(focusTarget.rowId, focusTarget.columnId);
@@ -803,7 +901,6 @@ const navigate = (
     const target = getNavigationTarget(table, from, direction, options);
     if (target) {
       table.setFocusedCell(target.rowId, target.columnId);
-      table.setEditingCell(null);
     }
     return target;
   }

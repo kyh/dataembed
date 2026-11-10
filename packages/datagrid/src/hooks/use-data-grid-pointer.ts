@@ -59,7 +59,12 @@ const getEventCell = <TData extends RowData>(
     return null;
   }
   const cell = { columnId, rowId };
-  return getIsSameCell(controller.tableRef.current?.getEditingCell(), cell) ? null : cell;
+  return getIsSameCell(controller.tableRef.current?.getEditSession()?.cell, cell) ? null : cell;
+};
+
+const startEditAt = <TData extends RowData>(table: GridTable<TData>, position: CellPosition) => {
+  const row = table.getCoreRowModel().rowsById[position.rowId];
+  row?.getAllCellsByColumnId()[position.columnId]?.startEdit();
 };
 
 const getPressedCell = <TData extends RowData>(
@@ -84,7 +89,6 @@ const onCellClick = <TData extends RowData>(
     table.selectCellRange(getCellRange(cell), {
       mode: table.getIsCellSelected(rowId, columnId) ? "exclude" : "include",
     });
-    table.setEditingCell(null);
     controller.focusCellElement(cell);
     return;
   }
@@ -96,7 +100,7 @@ const onCellClick = <TData extends RowData>(
 
   table.clearRowSelection();
   if (!getHasCellRangeSelection(ranges) && getIsSameCell(focused, cell)) {
-    controller.startEditing(rowId, columnId);
+    startEditAt(table, cell);
   } else {
     controller.focusCell(rowId, columnId);
   }
@@ -111,7 +115,6 @@ const onCellMouseEnter = <TData extends RowData>(
     return;
   }
   if (!getIsSameCell(controller.getFocusedCell(), dragStartCell)) {
-    controller.tableRef.current?.setEditingCell(null);
     controller.focusCellElement(dragStartCell, false);
   }
   controller.selectRange(dragStartCell, cell);
@@ -157,9 +160,10 @@ export const useDataGridBodyHandlers = <TData extends RowData>(
       },
       onDoubleClick: (event) => {
         const cell = getPressedCell(controller, event);
-        if (cell && !event.defaultPrevented) {
+        const table = controller.tableRef.current;
+        if (cell && table && !event.defaultPrevented) {
           event.preventDefault();
-          controller.startEditing(cell.rowId, cell.columnId);
+          startEditAt(table, cell);
         }
       },
       onMouseDown: (event) => {

@@ -91,7 +91,6 @@ const focusColumnHeader = <TData extends RowData>(
   }
   table.resetCellSelection(true);
   table.clearRowSelection();
-  table.setEditingCell(null);
   trigger.focus();
   return true;
 };
@@ -471,7 +470,7 @@ const onDataGridKeyDown = <TData extends RowData>(
   event: KeyboardEvent,
 ) => {
   const table = controller.tableRef.current;
-  if (!table || table.getEditingCell()) {
+  if (!table || table.getEditSession()) {
     return;
   }
   const headerColumnId = getHeaderColumnId(event.target);

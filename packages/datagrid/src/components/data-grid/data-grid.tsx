@@ -14,8 +14,14 @@ import { Spinner } from "@repo/ui/components/spinner";
 import { cn } from "cn";
 
 import type { UseDataGridReturn } from "../../hooks/use-data-grid";
+import { getRowIndexById } from "../../lib/data-grid-columns";
 import type { DataGridFeatures } from "../../lib/data-grid-features";
-import { getColumnWindowKey, parseColumnWindowKey } from "../../lib/data-grid-layout";
+import {
+  getColumnWindowKey,
+  getRowApartIndex,
+  getRowWindowIndexes,
+  parseColumnWindowKey,
+} from "../../lib/data-grid-layout";
 import type { ColumnWindow } from "../../lib/data-grid-types";
 import type { ColumnMenuItemsRenderer } from "./data-grid-column-header";
 import { DataGridContextMenu } from "./data-grid-context-menu";
@@ -33,6 +39,7 @@ const SKELETON_ROW_COUNT = 8;
 type GridTable<TData extends RowData> = Table<DataGridFeatures, TData>;
 type GridVirtualizer = Virtualizer<HTMLDivElement, Element>;
 type GridRows<TData extends RowData> = ReturnType<GridTable<TData>["getRowModel"]>["rows"];
+type GridVirtualItems = ReturnType<GridVirtualizer["getVirtualItems"]>;
 
 export interface DataGridProps<TData extends RowData> extends UseDataGridReturn<TData> {
   className?: string;
@@ -105,15 +112,21 @@ const useViewportInsets = (
 
 interface RowVirtualizerParams {
   dataGridRef: React.RefObject<HTMLDivElement | null>;
+  /** The row that stays rendered wherever the grid scrolls, or -1. */
+  getPinnedRowIndex: () => number;
   insets: ViewportInsets;
   rowCount: number;
   rowSize: number;
   rowVirtualizerRef: React.RefObject<GridVirtualizer | null>;
 }
 
-/** Row virtualization: `ROW_OVERSCAN` rows on each side, shifted toward the scroll direction. */
+/**
+ * Row virtualization: `ROW_OVERSCAN` rows on each side, shifted toward the scroll direction, plus
+ * the edited row, so its editor (and what the person typed) stays mounted while they scroll.
+ */
 const useRowVirtualizer = ({
   dataGridRef,
+  getPinnedRowIndex,
   insets,
   rowCount,
   rowSize,
@@ -132,10 +145,13 @@ const useRowVirtualizer = ({
       const visibleCount =
         viewportHeight > 0 ? Math.ceil(viewportHeight / rowSize) + 1 : endIndex - startIndex + 1;
       const total = Math.min(count, visibleCount + overscan * 2);
-      const start = Math.max(0, Math.min(startIndex - before, count - total));
-      return Array.from({ length: total }, (_, offset) => start + offset);
+      return getRowWindowIndexes({
+        pinned: getPinnedRowIndex(),
+        start: Math.max(0, Math.min(startIndex - before, count - total)),
+        total,
+      });
     },
-    [rowSize, rowVirtualizerRef],
+    [getPinnedRowIndex, rowSize, rowVirtualizerRef],
   );
 
   // oxlint-disable-next-line react/incompatible-library -- TanStack Virtual has no React Compiler safe API; remove once @tanstack/react-virtual ships one.
@@ -169,7 +185,7 @@ interface ColumnVirtualizerParams<TData extends RowData> {
   table: GridTable<TData>;
 }
 
-/** Virtualizes the unpinned columns; the focused and edited columns always stay mounted. */
+/** Virtualizes the unpinned columns; the focused column (the edited one too) stays mounted. */
 const useColumnWindow = <TData extends RowData>({
   columnVirtualizerRef,
   dataGridRef,
@@ -186,18 +202,13 @@ const useColumnWindow = <TData extends RowData>({
   const rangeExtractor = React.useCallback(
     (range: Range) => {
       const indexes = defaultRangeExtractor(range);
-      for (const columnId of [
-        table.getFocusedCell()?.column.id,
-        table.getEditingCell()?.columnId,
-      ]) {
-        const index = columnId
-          ? centerColumnsRef.current.findIndex((column) => column.id === columnId)
-          : -1;
-        if (index !== -1 && !indexes.includes(index)) {
-          indexes.push(index);
-        }
-      }
-      return indexes.toSorted((a, b) => a - b);
+      const columnId = table.getFocusedCell()?.column.id;
+      const index = columnId
+        ? centerColumnsRef.current.findIndex((column) => column.id === columnId)
+        : -1;
+      return index === -1 || indexes.includes(index)
+        ? indexes
+        : [...indexes, index].toSorted((a, b) => a - b);
     },
     [centerColumnsRef, table],
   );
@@ -343,25 +354,33 @@ const AddRowFooter = ({ footerRef, onRowAdd, rowIndex, width }: AddRowFooterProp
 
 const preventDefault = (event: React.SyntheticEvent) => event.preventDefault();
 
+const PINNED_ROW_KEY = "pinned";
+
 interface VirtualRowsProps<TData extends RowData> {
   columnWindow: ColumnWindow | null;
   isScrolling: boolean;
   leafColumns: ReturnType<GridTable<TData>["getAllLeafColumns"]>;
+  /** The edited row rendered apart from the scrolled window (`getRowApartIndex`), or -1. */
+  pinnedIndex: number;
   rows: GridRows<TData>;
-  virtualRows: ReturnType<GridVirtualizer["getVirtualItems"]>;
+  virtualRows: GridVirtualItems;
 }
 
 const VirtualRows = <TData extends RowData>({
   columnWindow,
   isScrolling,
   leafColumns,
+  pinnedIndex,
   rows,
   virtualRows,
-}: VirtualRowsProps<TData>) =>
-  virtualRows.map((virtualItem) => {
+}: VirtualRowsProps<TData>) => {
+  const poolSize = virtualRows.length - (pinnedIndex === -1 ? 0 : 1);
+  return virtualRows.map((virtualItem) => {
     const row = rows[virtualItem.index];
-    // Keys cycle through a fixed pool so scrolling reuses row components.
-    const pooledKey = virtualItem.index % virtualRows.length;
+    // Keys cycle through a fixed pool so scrolling reuses row components; unique within the
+    // contiguous window, so a pinned row outside it keys apart.
+    const pooledKey =
+      virtualItem.index === pinnedIndex ? PINNED_ROW_KEY : virtualItem.index % poolSize;
     return row ? (
       <DataGridRow
         key={pooledKey}
@@ -373,6 +392,7 @@ const VirtualRows = <TData extends RowData>({
       />
     ) : null;
   });
+};
 
 interface DataGridBodyProps<TData extends RowData> extends VirtualRowsProps<TData> {
   bodyProps: React.ComponentProps<"div">;
@@ -445,8 +465,13 @@ const DataGridViewport = <TData extends RowData>({
   const headerGroups = table.getHeaderGroups();
   const addRow = table.getIsReadOnly() ? undefined : onRowAdd;
   const insets = useViewportInsets(dataGridRef, headerRef, footerRef, addRow !== undefined);
+  const getPinnedRowIndex = React.useCallback(() => {
+    const rowId = table.getEditSession()?.cell.rowId;
+    return rowId === undefined ? -1 : getRowIndexById(table, rowId);
+  }, [table]);
   const rowVirtualizer = useRowVirtualizer({
     dataGridRef,
+    getPinnedRowIndex,
     insets,
     rowCount: rows.length,
     rowSize,
@@ -464,9 +489,11 @@ const DataGridViewport = <TData extends RowData>({
   useIsoLayoutEffect(() => completePendingFocus());
   const deferredIsScrolling = React.useDeferredValue(isScrolling);
 
+  const virtualRows = rowVirtualizer.getVirtualItems();
+  const pinnedIndex = getRowApartIndex(virtualRows);
   useEndReached(
     onEndReached,
-    rowVirtualizer.getVirtualItems().at(-1)?.index ?? -1,
+    virtualRows.findLast((item) => item.index !== pinnedIndex)?.index ?? -1,
     rows,
     isLoadingMore,
   );
@@ -516,13 +543,14 @@ const DataGridViewport = <TData extends RowData>({
         isLoadingMore={isLoadingMore}
         isScrolling={isScrolling || deferredIsScrolling}
         leafColumns={leafColumns}
+        pinnedIndex={pinnedIndex}
         rowContext={rowContext}
         rows={rows}
         rowSize={rowSize}
         rowsHeight={rowVirtualizer.getTotalSize()}
         showSkeleton={isLoading && rows.length === 0}
         totalWidth={totalWidth}
-        virtualRows={rowVirtualizer.getVirtualItems()}
+        virtualRows={virtualRows}
       />
       {showEmptyState ? (
         <div

@@ -369,6 +369,32 @@ export const combineDateAndTime = ({
   return combined;
 };
 
+/**
+ * What a date-time editor would write: the picked `day` (or, with none picked, the current day
+ * or else today, once the time changed) at the editor's time, as an ISO instant. Null when that
+ * is the stored instant, compared by time since the stored text may be spelled differently.
+ */
+export const getTimestampDraft = ({
+  current,
+  day,
+  initialTime,
+  now,
+  time,
+}: {
+  current: Date | null;
+  day: Date | null;
+  initialTime: string;
+  now: Date;
+  time: string;
+}): string | null => {
+  const target = day ?? (time === initialTime ? null : (current ?? now));
+  if (!target) {
+    return null;
+  }
+  const next = combineDateAndTime({ current, day: target, time });
+  return next.getTime() === current?.getTime() ? null : next.toISOString();
+};
+
 /** A safe `href` for a URL cell, or `""` for empty and dangerous (javascript:, data:, …) URLs. */
 export const getUrlHref = (url: string): string => {
   const trimmed = url.trim();

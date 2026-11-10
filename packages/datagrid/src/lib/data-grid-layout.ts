@@ -189,6 +189,44 @@ export const getWindowedColumns = <TItem>(
   return entries;
 };
 
+/**
+ * The rows to render: `total` contiguous rows from `start`, plus the `pinned` row (the edited
+ * one, or -1). A pinned row next to the window moves it over a row (the overscan covers the far
+ * edge), so the window stays contiguous; one further away renders apart from it.
+ */
+export const getRowWindowIndexes = ({
+  pinned,
+  start,
+  total,
+}: {
+  pinned: number;
+  start: number;
+  total: number;
+}): number[] => {
+  let first = start;
+  if (pinned !== -1 && pinned === start - 1) {
+    first = pinned;
+  } else if (pinned === start + total) {
+    first = start + 1;
+  }
+  const indexes = Array.from({ length: total }, (_, offset) => first + offset);
+  const isApart = pinned !== -1 && (pinned < first || pinned >= first + total);
+  return isApart ? [...indexes, pinned].toSorted((a, b) => a - b) : indexes;
+};
+
+/**
+ * The row rendered apart from the contiguous window (`getRowWindowIndexes`' pinned row, scrolled
+ * away), or -1: the one past a gap at either end.
+ */
+export const getRowApartIndex = (rows: readonly { index: number }[]): number => {
+  const [first, second] = rows;
+  const [beforeLast, last] = rows.slice(-2);
+  if (first && second && second.index - first.index > 1) {
+    return first.index;
+  }
+  return beforeLast && last && last.index - beforeLast.index > 1 ? last.index : -1;
+};
+
 /** Serializes the column virtualizer's window so rows re-render only when it really changes. */
 export const getColumnWindowKey = ({
   centerCount,

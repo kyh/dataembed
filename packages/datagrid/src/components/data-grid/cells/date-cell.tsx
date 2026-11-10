@@ -9,25 +9,30 @@ import { Label } from "@repo/ui/components/label";
 import { Popover, PopoverContent } from "@repo/ui/components/popover";
 
 import { getColumnLabel } from "../../../lib/data-grid-columns";
+import {
+  COMMIT,
+  getEditEndForClose,
+  getEditEndForKey,
+  getEditEndForTab,
+} from "../../../lib/data-grid-edit";
 import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
 import {
-  combineDateAndTime,
   formatDateForDisplay,
   formatDateToString,
   formatTimeOfDay,
+  getTimestampDraft,
   parseLocalDate,
 } from "../../../lib/data-grid-values";
-import { DataGridCellWrapper, stopEditingOnTab } from "../data-grid-cell-wrapper";
+import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
 import { CELL_PADDING } from "./editor-layout";
-import { useEditSessionCommit } from "./use-edit-session-commit";
 
 interface DateEditorProps {
-  /** The value's day, shown selected until another is picked. */
-  initialDay: Date | undefined;
-  initialTime: string;
-  /** A day was picked (`withTime`: kept until the editor closes; otherwise saved at once). */
+  /** The stored value's instant (its day, for a calendar date). */
+  current: Date | null;
+  /** With time: what the editor would write (null: nothing changed). */
+  onDraft: (next: string | null) => void;
+  /** Date only: a day was picked, or the selected one deselected. */
   onPick: (day: Date | undefined) => void;
-  onTimeChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
   onTimeKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => void;
   withTime: boolean;
 }
@@ -35,19 +40,20 @@ interface DateEditorProps {
 /**
  * The calendar (and, with time, the time input) inside the open editor. It mounts with the
  * popover, so a picked day shows selected for this edit only. With time, picking a day keeps the
- * editor open and moves to the time input.
+ * editor open and moves to the time input, and every change reports the draft.
  */
-const DateEditor = ({
-  initialDay,
-  initialTime,
-  onPick,
-  onTimeChange,
-  onTimeKeyDown,
-  withTime,
-}: DateEditorProps) => {
-  const [day, setDay] = React.useState(initialDay);
+const DateEditor = ({ current, onDraft, onPick, onTimeKeyDown, withTime }: DateEditorProps) => {
+  const initialTime = current ? formatTimeOfDay(current) : "";
+  const [pickedDay, setPickedDay] = React.useState<Date | null>(null);
+  const [time, setTime] = React.useState(initialTime);
   const timeInputRef = React.useRef<HTMLInputElement>(null);
   const timeInputId = React.useId();
+
+  const reportDraft = React.useCallback(
+    (day: Date | null, nextTime: string) =>
+      onDraft(getTimestampDraft({ current, day, initialTime, now: new Date(), time: nextTime })),
+    [current, initialTime, onDraft],
+  );
 
   const onSelect = React.useCallback(
     (date: Date | undefined) => {
@@ -56,12 +62,21 @@ const DateEditor = ({
         return;
       }
       // Clicking the selected day again (which deselects it) keeps it.
-      const picked = date ?? day;
-      setDay(picked);
-      onPick(picked);
+      const day = date ?? pickedDay ?? current;
+      setPickedDay(day);
+      reportDraft(day, time);
       timeInputRef.current?.focus();
     },
-    [day, onPick, withTime],
+    [current, onPick, pickedDay, reportDraft, time, withTime],
+  );
+
+  const onTimeChange = React.useCallback(
+    (event: React.ChangeEvent<HTMLInputElement>) => {
+      const nextTime = event.currentTarget.value;
+      setTime(nextTime);
+      reportDraft(pickedDay, nextTime);
+    },
+    [pickedDay, reportDraft],
   );
 
   return (
@@ -70,8 +85,8 @@ const DateEditor = ({
         autoFocus
         captionLayout="dropdown"
         mode="single"
-        defaultMonth={initialDay}
-        selected={day}
+        defaultMonth={current ?? undefined}
+        selected={pickedDay ?? current ?? undefined}
         onSelect={onSelect}
       />
       {withTime ? (
@@ -100,102 +115,50 @@ const DateEditor = ({
  * time input under the calendar, and writes an ISO instant. Picking a day keeps the editor open
  * and moves to the time; the day and time are saved together when the editor closes (Enter,
  * Tab, a click elsewhere), keeping the time of day unless a new one was typed. Escape discards
- * both. Every edit writes at most once.
+ * both.
  */
 export const DateCell = <TData extends RowData>(props: DataGridCellProps<TData>) => {
-  const { cell, isEditing, readOnly } = props;
+  const { cell, focus } = props;
   const value = cell.getValue<CellValue>();
   const cellOpts = cell.column.columnDef.meta?.cell;
   const withTime = cellOpts?.variant === "date" && cellOpts.withTime === true;
-  const selectedDate = React.useMemo(() => parseLocalDate(value) ?? undefined, [value]);
-  const initialTime = selectedDate ? formatTimeOfDay(selectedDate) : "";
+  const current = React.useMemo(() => parseLocalDate(value), [value]);
   const wrapperRef = React.useRef<HTMLDivElement>(null);
-  // The editor's day and time; they outlive its inputs, which unmount when it closes.
-  const dayRef = React.useRef<Date | null>(null);
-  const timeRef = React.useRef(initialTime);
-  const wasEditingRef = React.useRef(false);
-
-  /** Date only: writes the picked `day`. With time: writes the editor's day and time, if changed. */
-  const commit = useEditSessionCommit(
-    isEditing,
-    React.useCallback(
-      (day?: Date) => {
-        if (readOnly) {
-          return;
-        }
-        if (!withTime) {
-          if (day) {
-            cell.setValue(formatDateToString(day));
-          }
-          return;
-        }
-        const time = timeRef.current;
-        // Without a picked day, only a changed time is saved: on the current day, or today.
-        const target =
-          dayRef.current ?? (time === initialTime ? undefined : (selectedDate ?? new Date()));
-        if (!target) {
-          return;
-        }
-        const next = combineDateAndTime({ current: selectedDate ?? null, day: target, time });
-        // Compare instants: the stored text may be spelled differently (no milliseconds).
-        if (next.getTime() !== selectedDate?.getTime()) {
-          cell.setValue(next.toISOString());
-        }
-      },
-      [cell, initialTime, readOnly, selectedDate, withTime],
-    ),
-  );
-
-  /** Escape: the edit closes without saving what was picked or typed. */
-  const discard = React.useCallback(() => {
-    dayRef.current = null;
-    timeRef.current = initialTime;
-  }, [initialTime]);
-
-  // A timestamp's day and time are saved however the editor closes (Enter, Tab, a click
-  // elsewhere in the page), except Escape, which discards them first.
-  React.useEffect(() => {
-    const wasEditing = wasEditingRef.current;
-    wasEditingRef.current = isEditing;
-    if (isEditing && !wasEditing) {
-      dayRef.current = null;
-      timeRef.current = initialTime;
-    } else if (!isEditing && wasEditing && withTime) {
-      commit();
-    }
-  }, [commit, initialTime, isEditing, withTime]);
 
   const onPick = React.useCallback(
     (day: Date | undefined) => {
-      if (withTime) {
-        dayRef.current = day ?? null;
-        return;
-      }
-      commit(day);
-      cell.table.stopEditing();
+      cell.endEdit(day ? { kind: "pick", value: formatDateToString(day) } : COMMIT);
     },
-    [cell, commit, withTime],
+    [cell],
+  );
+
+  const onDraft = React.useCallback(
+    (next: string | null) => {
+      if (next === null) {
+        cell.resetDraft();
+      } else {
+        cell.setDraft(next);
+      }
+    },
+    [cell],
   );
 
   const onOpenChange = React.useCallback(
     (open: boolean, { reason }: { reason: string }) => {
-      if (open) {
-        return;
+      if (!open) {
+        cell.endEdit(getEditEndForClose(reason));
       }
-      if (reason === "escape-key") {
-        discard();
-      }
-      cell.table.stopEditing();
     },
-    [cell, discard],
+    [cell],
   );
 
-  // Tab / Shift+Tab leave the editor for the next / previous cell (the effect above saves a
-  // timestamp). The popover isn't inside the cell wrapper, so its keys are handled here.
+  // The popover isn't inside the cell wrapper, so it handles Tab itself.
   const onEditorKeyDown = React.useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
-      if (event.key === "Tab") {
-        stopEditingOnTab(cell, event);
+      const end = getEditEndForTab(event.nativeEvent);
+      if (end) {
+        event.preventDefault();
+        cell.endEdit(end);
       }
     },
     [cell],
@@ -205,32 +168,25 @@ export const DateCell = <TData extends RowData>(props: DataGridCellProps<TData>)
     (event: React.KeyboardEvent<HTMLInputElement>) => {
       // Keep the grid's keyboard handling (and the popover's own Escape) out of the input.
       event.stopPropagation();
-      if (event.key === "Escape") {
+      // Shift+Tab goes back to the calendar.
+      if (event.key === "Tab" && event.shiftKey) {
+        return;
+      }
+      const end = getEditEndForKey(event.nativeEvent, "commit");
+      if (end) {
         event.preventDefault();
-        discard();
-        cell.table.stopEditing();
-      } else if (event.key === "Enter") {
-        event.preventDefault();
-        commit();
-        cell.table.stopEditing();
-      } else if (event.key === "Tab" && !event.shiftKey) {
-        commit();
-        stopEditingOnTab(cell, event);
+        cell.endEdit(end);
       }
     },
-    [cell, commit, discard],
+    [cell],
   );
-
-  const onTimeChange = React.useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
-    timeRef.current = event.currentTarget.value;
-  }, []);
 
   return (
     <>
       <DataGridCellWrapper<TData> {...props} ref={wrapperRef}>
         <span data-slot="data-grid-cell-content">{formatDateForDisplay(value, { withTime })}</span>
       </DataGridCellWrapper>
-      <Popover open={isEditing} onOpenChange={onOpenChange}>
+      <Popover open={focus.kind === "editing"} onOpenChange={onOpenChange}>
         <PopoverContent
           aria-label={getColumnLabel(cell.column)}
           data-grid-cell-editor=""
@@ -241,10 +197,9 @@ export const DateCell = <TData extends RowData>(props: DataGridCellProps<TData>)
           onKeyDown={onEditorKeyDown}
         >
           <DateEditor
-            initialDay={selectedDate}
-            initialTime={initialTime}
+            current={current}
+            onDraft={onDraft}
             onPick={onPick}
-            onTimeChange={onTimeChange}
             onTimeKeyDown={onTimeKeyDown}
             withTime={withTime}
           />

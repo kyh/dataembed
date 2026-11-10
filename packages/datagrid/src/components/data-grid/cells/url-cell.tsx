@@ -4,13 +4,10 @@ import { useIsHydrated } from "@base-ui/utils/hydration";
 import type { RowData } from "@tanstack/react-table";
 import * as React from "react";
 
-import { cn } from "cn";
-
-import { getColumnLabel } from "../../../lib/data-grid-columns";
 import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
 import { getTextCellValue, getUrlHref } from "../../../lib/data-grid-values";
 import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
-import { useEditableTextCell } from "./use-editable-text-cell";
+import { TextCellEditor } from "./text-cell-editor";
 
 const DANGEROUS_URL_MESSAGE =
   "This URL uses a blocked protocol (javascript:, data:, vbscript:, file:)";
@@ -31,17 +28,13 @@ const TAP_POINTER_TYPES = new Set(["pen", "touch"]);
  * touch screen (or with a pen), tapping the link opens it.
  */
 export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) => {
-  const { cell, isEditing, isFocused } = props;
+  const { cell, focus } = props;
+  const isFocused = focus.kind === "focused";
   const value = getTextCellValue(cell.getValue<CellValue>());
   const href = getUrlHref(value);
   const isDangerous = value !== "" && href === "";
   const isHydrated = useIsHydrated();
   const openHint = isHydrated && getIsApplePlatform() ? "⌘-click to open" : "Ctrl-click to open";
-  const { contentRef, onBlur, onWrapperKeyDown } = useEditableTextCell({
-    cellProps: props,
-    initialValue: value,
-    parse: parseUrl,
-  });
 
   const notifyDangerous = React.useCallback(() => {
     cell.table.notify({ message: DANGEROUS_URL_MESSAGE, variant: "error" });
@@ -50,8 +43,7 @@ export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) 
   const onKeyDown = React.useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
       const isOpenShortcut = event.key === "Enter" && (event.ctrlKey || event.metaKey);
-      if (isEditing || !isFocused || !isOpenShortcut) {
-        onWrapperKeyDown(event);
+      if (!isFocused || !isOpenShortcut) {
         return;
       }
       event.preventDefault();
@@ -61,7 +53,7 @@ export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) 
         notifyDangerous();
       }
     },
-    [href, isDangerous, isEditing, isFocused, notifyDangerous, onWrapperKeyDown],
+    [href, isDangerous, isFocused, notifyDangerous],
   );
 
   // The pointer that pressed the link last; its click opens the link when it was a tap.
@@ -110,9 +102,16 @@ export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) 
     [isDangerous, notifyDangerous],
   );
 
+  if (focus.kind === "editing") {
+    return (
+      <DataGridCellWrapper<TData> {...props}>
+        <TextCellEditor cell={cell} initialValue={value} parse={parseUrl} seed={focus.seed} />
+      </DataGridCellWrapper>
+    );
+  }
   return (
     <DataGridCellWrapper<TData> {...props} onKeyDown={onKeyDown}>
-      {!isEditing && value ? (
+      {value ? (
         <div data-slot="data-grid-cell-content" className="size-full overflow-hidden">
           <a
             tabIndex={-1}
@@ -131,22 +130,7 @@ export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) 
             {value}
           </a>
         </div>
-      ) : (
-        <div
-          key={isEditing ? "editing" : "display"}
-          role={isEditing ? "textbox" : undefined}
-          aria-label={isEditing ? getColumnLabel(cell.column) : undefined}
-          data-slot="data-grid-cell-content"
-          contentEditable={isEditing}
-          suppressContentEditableWarning
-          tabIndex={-1}
-          ref={contentRef}
-          onBlur={isEditing ? onBlur : undefined}
-          className={cn("size-full overflow-hidden outline-none", {
-            "whitespace-nowrap **:inline **:whitespace-nowrap [&_br]:hidden": isEditing,
-          })}
-        />
-      )}
+      ) : null}
     </DataGridCellWrapper>
   );
 };

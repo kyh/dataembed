@@ -106,9 +106,7 @@ const attributeColumn = (attribute: Attribute): RecordColumn => {
     const editable = attribute.writable.update && grid?.editsInCell === true;
     return {
       ...base,
-      cell: (context) => (
-        <GridFieldCell attribute={attribute} Cell={Cell} cell={context} editable={editable} />
-      ),
+      cell: (context) => <GridFieldCell attribute={attribute} Cell={Cell} cell={context} />,
       enableCellEditing: editable,
     };
   }

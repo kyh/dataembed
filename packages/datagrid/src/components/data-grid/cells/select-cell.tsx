@@ -12,14 +12,17 @@ import {
 } from "@repo/ui/components/select";
 
 import { getColumnLabel } from "../../../lib/data-grid-columns";
+import { COMMIT, getEditEndForClose, getEditEndForTab } from "../../../lib/data-grid-edit";
 import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
 import { getOptionCellValue } from "../../../lib/data-grid-values";
-import { DataGridCellWrapper, stopEditingOnTab } from "../data-grid-cell-wrapper";
+import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
 import { OptionBadge, SelectOptionBadge } from "../select-option-badge";
 import { CELL_PADDING, NO_OPTIONS } from "./editor-layout";
 
+/** One option picked from a list: a pick saves at once and ends the edit. */
 export const SelectCell = <TData extends RowData>(props: DataGridCellProps<TData>) => {
-  const { cell, isEditing, readOnly } = props;
+  const { cell, focus } = props;
+  const isEditing = focus.kind === "editing";
   const value = getOptionCellValue(cell.getValue<CellValue>());
   const wrapperRef = React.useRef<HTMLDivElement>(null);
   const cellOpts = cell.column.columnDef.meta?.cell;
@@ -28,18 +31,15 @@ export const SelectCell = <TData extends RowData>(props: DataGridCellProps<TData
 
   const onValueChange = React.useCallback(
     (next: string | null) => {
-      if (next !== null && !readOnly) {
-        cell.setValue(next);
-      }
-      cell.table.stopEditing();
+      cell.endEdit(next === null ? COMMIT : { kind: "pick", value: next });
     },
-    [cell, readOnly],
+    [cell],
   );
 
   const onOpenChange = React.useCallback(
-    (open: boolean) => {
+    (open: boolean, { reason }: { reason: string }) => {
       if (!open) {
-        cell.table.stopEditing();
+        cell.endEdit(getEditEndForClose(reason));
       }
     },
     [cell],
@@ -54,10 +54,13 @@ export const SelectCell = <TData extends RowData>(props: DataGridCellProps<TData
     return wrapper;
   }, []);
 
+  // The select's keys reach the wrapper through React's portal bubbling.
   const onWrapperKeyDown = React.useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
-      if (isEditing && event.key === "Tab") {
-        stopEditingOnTab(cell, event);
+      const end = isEditing ? getEditEndForTab(event.nativeEvent) : null;
+      if (end) {
+        event.preventDefault();
+        cell.endEdit(end);
       }
     },
     [cell, isEditing],
