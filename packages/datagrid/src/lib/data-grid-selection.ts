@@ -55,7 +55,12 @@ export type SelectionEvent =
   /** Escape, the action bar's close, a new query, a confirmed delete: only focus stays. */
   | { readonly type: "clear" };
 
-/** The stored half of a rows selection; `anchorRowId` is where a Shift-click run starts. */
+/**
+ * The stored half of a rows selection; `anchorRowId` is where a Shift-click run starts. It may
+ * name rows that left `data`: reads count only loaded rows (`parseSelection`), and the next
+ * `select` stores only those. Kept until then on purpose: a row a refetch drops and brings back
+ * was never unchecked by the person, so it comes back checked.
+ */
 export interface CheckedRows {
   readonly anchorRowId: string | null;
   readonly rowIds: Readonly<Record<string, true>>;
@@ -159,7 +164,7 @@ export const serializeSelection = ({ anchorRowId, selection }: SelectionState): 
 };
 
 /** Runs of adjacent checked rows, each as one cell range across the data columns. */
-export const rowRuns = (
+const rowRuns = (
   checkedRowIds: readonly string[],
   loadedRowIds: readonly string[],
   dataColumnIds: readonly string[],

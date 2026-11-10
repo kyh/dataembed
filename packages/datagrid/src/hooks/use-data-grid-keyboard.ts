@@ -1,7 +1,7 @@
 import type { RowData, Table } from "@tanstack/react-table";
 import * as React from "react";
 
-import { moveColumnBy } from "../lib/data-grid-columns";
+import { getColumnSizeBounds, moveColumnBy } from "../lib/data-grid-columns";
 import { getCellElement } from "../lib/data-grid-dom";
 import type { DataGridFeatures } from "../lib/data-grid-features";
 import { getSelectionTargetRows } from "../lib/data-grid-selection";
@@ -10,7 +10,8 @@ import type { DataGridController } from "./data-grid-controller";
 
 /**
  * Spreadsheet keyboard handling: arrows/Home/End/Page keys and Tab navigate (Alt+arrows and
- * Alt+PageUp/PageDown page), Shift extends the selection, Escape clears it, Delete clears
+ * Alt+PageUp/PageDown page), Shift extends the selection, Escape cancels a pending cut, then
+ * clears the selection, Delete clears
  * cells, Ctrl+C/X/V/Z/Y/A, Ctrl+Delete deletes rows, Shift+Enter adds a row, Shift+F10 / the
  * context-menu key opens the cell menu. Header cells: arrows move between headers, Shift+arrows
  * reorder columns, Alt+arrows resize them, ArrowDown enters the body. Starting an edit (Enter,
@@ -104,10 +105,8 @@ const resizeColumnBy = <TData extends RowData>(
   if (!column?.getCanResize()) {
     return;
   }
-  const defaultColumnDef = table.getDefaultColumnDef();
-  const minSize = column.columnDef.minSize ?? defaultColumnDef.minSize ?? 0;
-  const maxSize = column.columnDef.maxSize ?? defaultColumnDef.maxSize ?? Number.POSITIVE_INFINITY;
-  const size = Math.min(Math.max(column.getSize() + delta, minSize), maxSize);
+  const { max, min } = getColumnSizeBounds(column);
+  const size = Math.min(Math.max(column.getSize() + delta, min), max);
   table.setColumnSizing((previous) => ({ ...previous, [columnId]: size }));
 };
 
@@ -280,7 +279,8 @@ const handleCommandKeyDown = <TData extends RowData>(
   const canEdit = !table.getIsReadOnly();
   const canCopy = !isUtilityCellFocused || table.getSelection().kind === "rows";
   const clear = canEdit && !isUtilityCellFocused ? () => table.clearSelectedCells() : null;
-  const redo = canEdit ? () => table.redo() : null;
+  const { onRedo, onUndo } = table.options;
+  const redo = canEdit && onRedo ? onRedo : null;
   const commands = new Map<string, (() => void) | null>([
     ["Backspace", clear],
     ["Delete", clear],
@@ -311,7 +311,7 @@ const handleCommandKeyDown = <TData extends RowData>(
         : null,
     ],
     ["mod+y", redo],
-    ["mod+z", canEdit ? () => table.undo() : null],
+    ["mod+z", canEdit && onUndo ? onUndo : null],
     [
       "shift+Enter",
       // Held while adding or repeating, so the cell wrapper's Enter doesn't open an editor.
@@ -473,7 +473,10 @@ const onDataGridKeyDown = <TData extends RowData>(
   handleNavigationKeyDown(controller, table, event, focusedCell);
 };
 
-/** Escape inside the grid clears its selections. */
+/**
+ * Escape inside the grid cancels a pending cut, else clears its selections. An open editor keeps
+ * its Escape, and a portalled dialog's Escape never reaches here (it is outside the grid).
+ */
 const onGlobalKeyDown = <TData extends RowData>(
   controller: DataGridController<TData>,
   event: KeyboardEvent,
@@ -481,15 +484,22 @@ const onGlobalKeyDown = <TData extends RowData>(
   const container = controller.dataGridRef.current;
   const table = controller.tableRef.current;
   const { target } = event;
-  if (!container || !table || !(target instanceof HTMLElement)) {
+  if (
+    !container ||
+    !table ||
+    !(target instanceof HTMLElement) ||
+    !container.contains(target) ||
+    event.key !== "Escape"
+  ) {
     return;
   }
 
-  if (
-    container.contains(target) &&
-    event.key === "Escape" &&
-    table.getSelection().kind !== "none"
-  ) {
+  if (!table.getEditSession() && table.cancelCut()) {
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
+  if (table.getSelection().kind !== "none") {
     event.preventDefault();
     event.stopPropagation();
     table.select({ type: "clear" });

@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef } from "react";
 import type { ReactNode } from "react";
 import { InfoIcon, Trash2Icon } from "lucide-react";
 import { functionalUpdate } from "@tanstack/react-table";
-import type { Updater } from "@tanstack/react-table";
 import { ActionBarItem } from "@repo/ui/components/action-bar";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Icon } from "@repo/ui/components/icon";
@@ -12,7 +11,6 @@ import { toast } from "@repo/ui/components/sonner";
 
 import { isVisibleAttribute } from "@repo/contract/crm/attribute-schema";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
-import type { ViewSharedConfig } from "@repo/contract/crm/view-schema";
 import { recordCount } from "@repo/contract/object/object-schema";
 import { countLabel } from "@repo/contract/text";
 import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";
@@ -24,15 +22,7 @@ import { useDataGrid } from "@repo/datagrid/hooks/use-data-grid";
 import { useSelectedRowIds } from "@repo/datagrid/hooks/use-data-grid-selection";
 import { getDisplayColumns } from "@repo/datagrid/lib/data-grid-columns";
 import type { RowsDeleteOutcome } from "@repo/datagrid/lib/data-grid-types";
-import type { GridColumnLayout } from "@repo/datagrid/lib/view-layout";
-import {
-  getGridColumnLayout,
-  getSortingState,
-  getSortItems,
-  getViewColumns,
-} from "@repo/datagrid/lib/view-layout";
 import type { HostViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
-import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { ExportMenu } from "@/components/app/export-menu";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { useElementHeight } from "@/hooks/use-element-height";
@@ -49,20 +39,6 @@ const MAX_PASTE_ROWS = 50;
 
 type TableViewProps = Omit<HostViewTypeProps, "onOptionsChange" | "options"> & {
   notice?: ReactNode;
-};
-
-const withLayout = <K extends keyof GridColumnLayout>(
-  config: ViewSharedConfig,
-  key: K,
-  updater: Updater<GridColumnLayout[K]>,
-  {
-    attributeIds,
-    leadingColumnIds,
-  }: { attributeIds: string[]; leadingColumnIds: readonly string[] },
-): ViewSharedConfig => {
-  const current = getGridColumnLayout(config.columns, { leadingColumnIds: [...leadingColumnIds] });
-  const next = { ...current, [key]: functionalUpdate(updater, current[key]) };
-  return { ...config, columns: getViewColumns(next, attributeIds) };
 };
 
 /**
@@ -83,38 +59,23 @@ export const TableView = ({
 }: TableViewProps) => {
   const workspace = useWorkspaceSlug();
   const { clearSearch, grid: frameGrid, runAction } = useViewFrame();
-  const { columns, groupCellUpdates, leadingColumnIds, recordActions } = frameGrid;
+  const { columns, groupCellUpdates, recordActions } = frameGrid;
   const attributes = useMemo(() => allAttributes.filter(isVisibleAttribute), [allAttributes]);
   const attributesById = useMemo(
     () => new Map(attributes.map((attribute) => [attribute.id, attribute])),
     [attributes],
   );
-  const attributeIds = useMemo(() => attributes.map((attribute) => attribute.id), [attributes]);
   const { height, ref: gridAreaRef } = useElementHeight();
 
   const filtered = query.filter.conditions.length > 0 || query.search !== "";
-  const list = useRecordList({
-    filter: query.filter,
-    object: object.id,
-    search: query.search,
-    sorts: [...query.sorts],
-    timeZone: query.timeZone,
-  });
+  const listQuery = { ...query, object: object.id };
+  const list = useRecordList(listQuery);
   const references = useReferenceLabels(list.referenceLabels);
   const {
     cancel: handleCancelExport,
     progress: exportProgress,
     start: startExport,
-  } = useExportRecords(
-    {
-      filter: query.filter,
-      object: object.id,
-      search: query.search,
-      sorts: query.sorts,
-      timeZone: query.timeZone,
-    },
-    object.labelPlural,
-  );
+  } = useExportRecords(listQuery, object.labelPlural);
 
   const gridContext = useMemo<RecordsGridContextValue>(
     () => ({
@@ -125,13 +86,6 @@ export const TableView = ({
     }),
     [object, objects, references.labels, references.remember],
   );
-
-  const layoutOf = { attributeIds, leadingColumnIds };
-  const layout = useMemo(
-    () => getGridColumnLayout(config.columns, { leadingColumnIds: [...leadingColumnIds] }),
-    [config.columns, leadingColumnIds],
-  );
-  const sorting = useMemo(() => getSortingState(config.sorts), [config.sorts]);
 
   const createRecord = list.create;
   // The grid adds a blank row, then edits it.
@@ -165,6 +119,7 @@ export const TableView = ({
     enablePaste: true,
     getRowId: (row) => row.id,
     manualSorting: true,
+    maxRowsAdd: MAX_PASTE_ROWS,
     onCellsUpdate: (cells) => {
       const { unreadable, updates } = groupCellUpdates(cells, attributesById);
       const [first] = unreadable;
@@ -181,38 +136,23 @@ export const TableView = ({
         list.updateMany(updates);
       }
     },
-    onColumnOrderChange: (updater) =>
-      onConfigChange((previous) => withLayout(previous, "columnOrder", updater, layoutOf)),
-    onColumnPinningChange: (updater) =>
-      onConfigChange((previous) => withLayout(previous, "columnPinning", updater, layoutOf)),
-    onColumnSizingChange: (updater) =>
-      onConfigChange((previous) => withLayout(previous, "columnSizing", updater, layoutOf)),
-    onColumnVisibilityChange: (updater) =>
-      onConfigChange((previous) => withLayout(previous, "columnVisibility", updater, layoutOf)),
+    onRedo: list.redo,
     onRowAdd: canAdd ? addRecord : undefined,
-    onRowHeightChange: (updater) =>
-      onConfigChange((previous) => ({
-        ...previous,
-        rowHeight: functionalUpdate(updater, previous.rowHeight),
-      })),
     onRowsAdd: canAdd
       ? async (count) => {
-          await createRecord({
+          const { records } = await createRecord({
             at: "end",
-            records: Array.from({ length: Math.min(count, MAX_PASTE_ROWS) }, () => ({
-              values: {},
-            })),
+            records: Array.from({ length: count }, () => ({ values: {} })),
           });
+          return records.map((record) => record.id);
         }
       : undefined,
     onRowsDelete: object.writeAccess.delete.allowed ? deleteRecords : undefined,
-    onSortingChange: (updater) =>
-      onConfigChange((previous) => ({
-        ...previous,
-        sorts: getSortItems(functionalUpdate(updater, getSortingState(previous.sorts))),
-      })),
+    onUndo: list.undo,
+    onViewChange: (updater) =>
+      onConfigChange((previous) => ({ ...previous, ...functionalUpdate(updater, previous) })),
     readOnly: !object.writeAccess.update.allowed,
-    state: { ...layout, rowHeight: config.rowHeight, sorting },
+    view: config,
   });
 
   const rowAdd = grid.table.getRowAddStatus();
@@ -250,9 +190,7 @@ export const TableView = ({
         <DataGridViewMenu table={grid.table} />
         <DataGridRowCount
           table={grid.table}
-          isLoading={list.query.data === undefined}
-          total={list.total?.count}
-          isTotalEstimate={list.total?.exact === false}
+          status={list.status}
           noun={{
             one: object.labelSingular.toLowerCase(),
             other: object.labelPlural.toLowerCase(),
@@ -261,7 +199,7 @@ export const TableView = ({
         />
         <ExportMenu
           disabled={list.total?.count === 0}
-          progress={exportProgress?.loaded ?? null}
+          progress={exportProgress}
           onCancel={handleCancelExport}
           onExport={(format) =>
             startExport(
@@ -284,13 +222,10 @@ export const TableView = ({
         <DataGrid
           {...grid}
           height={height}
-          isLoading={list.query.isPending}
-          isLoadingMore={list.query.isFetchingNextPage}
-          onEndReached={list.query.hasNextPage ? list.query.fetchNextPage : undefined}
+          status={list.status}
           renderColumnMenuItems={frameGrid.renderColumnMenuItems}
           emptyState={
             <RecordsEmptyState
-              read={readStateOf(list.query)}
               filtered={filtered}
               object={object}
               onClearFilters={() => {

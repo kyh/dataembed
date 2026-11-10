@@ -19,7 +19,7 @@ globals:
 @import "@repo/datagrid/styles.css";
 ```
 
-Sonner toasts (copy / paste / clear / undo notices) need a `<Toaster />` from
+Sonner toasts (copy / paste / clear notices) need a `<Toaster />` from
 `@repo/ui/components/sonner` somewhere on the page.
 
 ## Usage
@@ -27,10 +27,9 @@ Sonner toasts (copy / paste / clear / undo notices) need a `<Toaster />` from
 ```tsx
 "use client";
 
-import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
+import type { FilterGroup } from "@repo/contract/crm/filter-schema";
 import { activeFilterGroup } from "@repo/contract/crm/filter-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
-import type { RowHeight, ViewColumn } from "@repo/contract/crm/view-schema";
 import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";
 import { DataGridActionBar } from "@repo/datagrid/components/data-grid/data-grid-action-bar";
 import { DataGridFilterMenu } from "@repo/datagrid/components/data-grid/data-grid-filter-menu";
@@ -43,7 +42,7 @@ import { useDataGrid } from "@repo/datagrid/hooks/use-data-grid";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import type { CellUpdate } from "@repo/datagrid/lib/data-grid-types";
 import type { FilterField } from "@repo/datagrid/lib/filter-utils";
-import { getGridColumnLayout, getSortingState, getSortItems } from "@repo/datagrid/lib/view-layout";
+import type { GridView } from "@repo/datagrid/lib/view-layout";
 import { ActionBarItem } from "@repo/ui/components/action-bar";
 import { DropdownMenuItem } from "@repo/ui/components/dropdown-menu";
 import { functionalUpdate } from "@tanstack/react-table";
@@ -67,15 +66,17 @@ const FIELDS: FilterField[] = [
   { id: "stage", label: "Stage", options: STAGES, variant: "select" },
 ];
 
-export const RecordsGrid = ({ savedColumns }: { savedColumns: ViewColumn[] }) => {
+export const RecordsGrid = ({ savedView }: { savedView: GridView }) => {
   const [filter, setFilter] = React.useState<FilterGroup>({ conditions: [], join: "and" });
-  const [sorts, setSorts] = React.useState<SortItem[]>([]);
-  const [rowHeight, setRowHeight] = React.useState<RowHeight>("short");
-  const [layout, setLayout] = React.useState(() => getGridColumnLayout(savedColumns));
+  // The view's columns, sorts and row height: save it back as it changes.
+  const [view, setView] = React.useState(savedView);
 
-  // Your query: send activeFilterGroup(filter) + sorts, page with a cursor.
-  const { rows, total, fetchNextPage, hasNextPage, isFetchingNextPage, isPending, updateCells } =
-    useRecordsQuery({ filter: activeFilterGroup(filter), sorts });
+  // Your query: send activeFilterGroup(filter) + sorts, page with a cursor, and answer its
+  // load as a GridRowsStatus (the app's `rowsStatusOf` maps an infinite query).
+  const { rows, status, updateCells } = useRecordsQuery({
+    filter: activeFilterGroup(filter),
+    sorts: view.sorts,
+  });
 
   const columns = React.useMemo<ColumnDef<DataGridFeatures, RecordRow>[]>(
     () => [
@@ -122,62 +123,45 @@ export const RecordsGrid = ({ savedColumns }: { savedColumns: ViewColumn[] }) =>
     [],
   );
 
-  const sorting = React.useMemo(() => getSortingState(sorts), [sorts]);
-
   const grid = useDataGrid({
     columns,
     data: rows,
     enablePaste: true,
     getRowId: (row) => row.id,
-    // The server sorts; header-menu sorts flow into the same SortItem[] state.
+    // The server sorts; header-menu sorts flow into the view's sorts.
     manualSorting: true,
-    // Persist edits (edit, paste, fill, clear, cut, undo/redo). Update the cache
+    // Persist edits (edit, paste, fill, clear, cut). Update the cache
     // optimistically so the grid shows the new value right away.
     onCellsUpdate: (updates: CellUpdate[]) => updateCells(updates),
-    onColumnOrderChange: (updater) =>
-      setLayout((l) => ({ ...l, columnOrder: functionalUpdate(updater, l.columnOrder) })),
-    onColumnPinningChange: (updater) =>
-      setLayout((l) => ({ ...l, columnPinning: functionalUpdate(updater, l.columnPinning) })),
-    onColumnSizingChange: (updater) =>
-      setLayout((l) => ({ ...l, columnSizing: functionalUpdate(updater, l.columnSizing) })),
-    onColumnVisibilityChange: (updater) =>
-      setLayout((l) => ({
-        ...l,
-        columnVisibility: functionalUpdate(updater, l.columnVisibility),
-      })),
     onRowAdd: async () => {
       const record = await createRecord();
       return { columnId: "name", rowId: record.id };
     },
-    onRowHeightChange: (updater) => setRowHeight((h) => functionalUpdate(updater, h)),
     onRowsDelete: async (rowIds) => {
       await deleteRecords(rowIds);
       return "deleted";
     },
-    onSortingChange: (updater) => setSorts(getSortItems(functionalUpdate(updater, sorting))),
-    state: { ...layout, rowHeight, sorting },
+    onViewChange: (updater) => setView((previous) => functionalUpdate(updater, previous)),
+    view,
   });
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
         <DataGridFilterMenu fields={FIELDS} value={filter} onChange={setFilter} />
-        <DataGridSortMenu fields={FIELDS} value={sorts} onChange={setSorts} />
+        <DataGridSortMenu
+          fields={FIELDS}
+          value={view.sorts}
+          onChange={(sorts) => setView((previous) => ({ ...previous, sorts }))}
+        />
         <DataGridRowHeightMenu table={grid.table} />
         <DataGridViewMenu table={grid.table} />
-        <DataGridRowCount
-          table={grid.table}
-          isLoading={isPending}
-          total={total}
-          className="ms-auto"
-        />
+        <DataGridRowCount table={grid.table} status={status} className="ms-auto" />
       </div>
       <DataGrid
         {...grid}
         height={640}
-        isLoading={isPending}
-        isLoadingMore={isFetchingNextPage}
-        onEndReached={hasNextPage ? fetchNextPage : undefined}
+        status={status}
         emptyState="No records match these filters."
         renderColumnMenuItems={(column) => (
           <DropdownMenuItem onClick={() => openFieldEditor(column.id)}>Edit field</DropdownMenuItem>
@@ -193,19 +177,20 @@ export const RecordsGrid = ({ savedColumns }: { savedColumns: ViewColumn[] }) =>
 };
 ```
 
-Persist the layout back to the view with `getViewColumns(layout, attributeIds)` and
-`sorts` as-is.
+`view` lists data columns by id; the utility columns before the first one (select, open) stay
+first and pinned, and a column change writes back every data column, widths clamped to what the
+view schema keeps. Without `view` the grid keeps its layout, sorts and row height itself.
 
 ## Contracts
 
-- **Row ids.** `getRowId` is required. Edits, selection, focus and undo history are keyed by
+- **Row ids.** `getRowId` is required. Edits, selection and focus are keyed by
   row id and column id, never by index, so server re-sorts and refetches can't misplace them.
 - **Values.** Data column accessors return JSON values (`RecordRow.values[attributeId]`);
   `undefined` means "no value". Writes are `JsonValue`: text and URLs are strings, numbers are
   numbers, checkboxes booleans, select an option value, multi-select a string array, dates
   `"YYYY-MM-DD"` (ISO instants for `withTime` date cells). Cleared cells become `null` (`false`
   for checkbox, `[]` for multi-select).
-- **Writes.** Every write (typing, paste, fill, clear, cut, undo, redo) calls
+- **Writes.** Every write (typing, paste, fill, clear, cut) calls
   `onCellsUpdate(updates)` once per user action with only the cells that changed. The grid does
   not keep its own copy of the data: update `data` (optimistically) or the edit reverts on the
   next render. Without `onCellsUpdate`, or with `readOnly`, the grid is read-only: no edits or
@@ -217,21 +202,37 @@ Persist the layout back to the view with `getViewColumns(layout, attributeIds)` 
   paste dialog show it's busy. Focus lands in the new row (in the handler's column, or the column
   Shift+Enter was pressed in) unless the person moved it or opened an editor meanwhile; a `null`
   or throwing handler keeps focus put. `onRowsAdd(count)` adds the rows a paste needs beyond the
-  loaded ones, in one call, holding the same add; without it a paste stops at the last loaded
-  row. A paste fills the rows below the focused cell, so put those rows after the last loaded row.
+  loaded ones, in one call, holding the same add, and resolves with the ids of the rows it added;
+  without it a paste stops at the last loaded row. A paste fills the rows below the focused cell,
+  so put those rows after the last loaded row. `maxRowsAdd` caps one paste, and the paste dialog
+  says what won't fit.
+- **Clipboard.** Copy, cut and paste read and write TSV through the `clipboard` option
+  (`navigator.clipboard` by default). A cut is marked (`data-cut` on its cells) until a paste,
+  copy, clear or Escape. Pasting the cut's own text moves it, clearing only source cells that are
+  unchanged since the cut and weren't pasted over; any other text pastes as a copy. A paste that
+  needs rows asks first (`table.atoms.paste` is `confirming`), adds them once
+  (`table.confirmPaste(choice)` is refused unless the dialog is asking), and backs out with
+  `table.cancelPaste()` at any point; a backed-out paste writes nothing.
 - **Row deletes.** `onRowsDelete(rowIds, rows)` confirms, deletes and reports its own failure,
-  then answers `"deleted"` or `"kept"`. Only `"deleted"` drops those rows' undo steps, the
-  selection and the focus on them; a throw keeps the rows and shows an error notice. Every delete
-  goes through it: Ctrl/Cmd+Backspace, the context menu and an action bar's
-  `table.deleteRows(rowIds)`, which deletes only loaded rows.
+  then answers `"deleted"` or `"kept"`. Only `"deleted"` drops the selection and the focus on
+  them; a throw keeps the rows and shows an error notice. Every delete goes through it:
+  Ctrl/Cmd+Backspace, the context menu and an action bar's `table.deleteRows(rowIds)`, which
+  deletes only loaded rows.
 - **Read-only per column.** `enableCellEditing: false` on a column def. Custom cells are
   read-only unless `enableCellEditing: true`. Paste skips custom cells.
-- **Undo/redo.** Client-side history of the last 100 cell edits (a paste, fill or clear is one
-  step), replayed through `onCellsUpdate`. Row adds and deletes are not undoable.
+- **Undo/redo.** The grid keeps no history: Ctrl/Cmd+Z calls `onUndo`, Ctrl/Cmd+Shift+Z and
+  Ctrl/Cmd+Y call `onRedo`, on an editable grid, and do nothing without them. Undo is the
+  caller's, so it can refuse a value changed since (the app's goes through `activity.undo`); a
+  grid that replayed old values would overwrite it.
 - **Server mode.** Pass `manualSorting: true` so the grid never sorts locally; filtering and
   search always happen outside the grid (it has no filter or search feature, and Ctrl/Cmd+F is
-  the browser's). `onEndReached` fires once per set of loaded rows (a new page or a new query
-  re-arms it) as the viewport nears the last loaded row; pass it only while there is a next page.
+  the browser's).
+- **Load status.** `status` (`lib/data-grid-rows-status`) is the grid's and the row count's one
+  load input: `loading` (skeleton rows), `failed` (why, with Try again only for a retryable
+  failure), `replacing` (the previous query's rows, dimmed, never paged) or `ready` with `more`:
+  `none`, `available` (the grid calls `load` once per set of loaded rows as the viewport nears the
+  last one), `loading` or `failed` (retried only by its Try again). The empty state shows only
+  when `ready` with no more pages and no rows. Rows already in hand pass `ALL_ROWS_LOADED`.
 - **Left to right.** The grid lays out and navigates left to right only, on any page: its
   wrapper sets `dir="ltr"`, and it takes no direction option.
 - **Selection.** The grid owns it, and it is one of three kinds: `none` (a lone focused cell),
@@ -239,11 +240,14 @@ Persist the layout back to the view with `getViewColumns(layout, attributeIds)` 
   `table.getSelection()` or `useSelectedRowIds(table)` (`hooks/use-data-grid-selection`), and
   change it only with `table.select(event)` (`lib/data-grid-selection.ts` names the events). What
   `table.getIsSelected(rowId, columnId?)` highlights is what copy, cut, clear, fill and row
-  deletes act on. Only loaded rows count: a checked row that leaves `data` drops out. Checked rows
+  deletes act on. Only loaded rows count: a checked row that leaves `data` drops out, and comes
+  back checked if a refetch returns it before the selection changes. Checked rows
   survive focus leaving the grid (a click outside it, a header); Escape, a plain click or the
   action bar's close clears them. The action bar (rendered next to `<DataGrid>`; it portals to
   the page) shows while rows are checked, and renders its children with their ids.
-- **Notices.** Copy/paste/clear/undo status shows as a sonner toast.
+- **Notices.** Copy/paste/clear status shows as a sonner toast. A paste reports the cells it
+  skipped (values a column can't take) and the cells that didn't fit (past the last row or
+  column).
 
 ## Editing
 
@@ -269,11 +273,13 @@ it happens, so Escape keeps them.
 
 Arrows / Tab / Home / End / PageUp / PageDown move (Shift extends, Ctrl/Cmd jumps to the edge;
 Alt+Up/Down pages like PageUp/PageDown, Alt+PageUp/PageDown pages sideways); Enter, F2 or typing
-edits, Enter commits and moves down, Escape cancels an edit, otherwise clears the selection;
-Delete/Backspace clears; Ctrl/Cmd+C, X, V copy, cut, paste (TSV); Ctrl/Cmd+Z undo,
-Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y redo; Ctrl/Cmd+A selects all; Shift+F10 or the context-menu key
-opens the cell menu; Shift+Enter adds a row (with `onRowAdd`); Ctrl/Cmd+Backspace deletes selected
-rows (with `onRowsDelete`); Ctrl/Cmd+Shift+F and Ctrl/Cmd+Shift+S toggle the filter and sort menus.
+edits, Enter commits and moves down, Escape cancels an edit, else a pending cut, else clears the
+selection;
+Delete/Backspace clears; Ctrl/Cmd+C, X, V copy, cut, paste (TSV); Ctrl/Cmd+Z undoes (with
+`onUndo`), Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y redoes (with `onRedo`); Ctrl/Cmd+A selects all; Shift+F10
+or the context-menu key opens the cell menu; Shift+Enter adds a row (with `onRowAdd`);
+Ctrl/Cmd+Backspace deletes selected rows (with `onRowsDelete`); Ctrl/Cmd+Shift+F and
+Ctrl/Cmd+Shift+S toggle the filter and sort menus.
 From a focused header (ArrowUp from the first row), Left/Right/Home/End/Tab move between headers,
 Shift+Left/Right reorders the column, Alt+Left/Right resizes it, ArrowDown returns to the body.
 

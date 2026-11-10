@@ -5,19 +5,11 @@ import type { Column, Header, RowData, Table } from "@tanstack/react-table";
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
-  BaselineIcon,
-  CalendarIcon,
-  CheckSquareIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   EyeOffIcon,
-  HashIcon,
-  LinkIcon,
-  ListChecksIcon,
-  ListIcon,
   PinIcon,
   PinOffIcon,
-  TextInitialIcon,
   XIcon,
 } from "lucide-react";
 import * as React from "react";
@@ -34,34 +26,28 @@ import {
 import { cn } from "cn";
 
 import { getBadgeListWidth } from "../../hooks/use-badge-overflow";
-import { getColumnLabel, getColumnMoveTarget, moveColumnBy } from "../../lib/data-grid-columns";
+import {
+  getColumnLabel,
+  getColumnMoveTarget,
+  getColumnSizeBounds,
+  moveColumnBy,
+} from "../../lib/data-grid-columns";
 import { getColumnFitSize, getIsEventOnScrollbar } from "../../lib/data-grid-dom";
 import type { DataGridFeatures } from "../../lib/data-grid-features";
-import type { CellVariant, SvgIcon } from "../../lib/data-grid-types";
 import { getOptionIndex, getOptionsCellValue } from "../../lib/data-grid-values";
+import { CELL_KINDS } from "./data-grid-cell";
 
 /** Extra column-menu items (e.g. "Edit field", plugin actions), rendered below the built-ins. */
 export type ColumnMenuItemsRenderer<TData extends RowData> = (
   column: Column<DataGridFeatures, TData>,
 ) => React.ReactNode;
 
-const VARIANT_ICONS: Record<CellVariant, SvgIcon> = {
-  checkbox: CheckSquareIcon,
-  date: CalendarIcon,
-  "long-text": TextInitialIcon,
-  "multi-select": ListChecksIcon,
-  number: HashIcon,
-  select: ListIcon,
-  "short-text": BaselineIcon,
-  url: LinkIcon,
-};
-
 const getColumnIcon = <TData extends RowData>(column: Column<DataGridFeatures, TData>) => {
   const { meta } = column.columnDef;
   if (meta?.icon) {
     return meta.icon;
   }
-  return meta?.cell ? VARIANT_ICONS[meta.cell.variant] : undefined;
+  return meta?.cell ? CELL_KINDS[meta.cell.variant].icon : undefined;
 };
 
 /** Widest multi-select badge list among loaded rows (badges are laid out by the grid). */
@@ -108,9 +94,7 @@ const DataGridColumnResizer = <TData extends RowData>({
   table,
 }: DataGridColumnResizerProps<TData>) => {
   const { column } = header;
-  const defaultColumnDef = table.getDefaultColumnDef();
-  const minSize = column.columnDef.minSize ?? defaultColumnDef.minSize ?? 0;
-  const maxSize = column.columnDef.maxSize ?? defaultColumnDef.maxSize ?? Number.POSITIVE_INFINITY;
+  const { max: maxSize, min: minSize } = getColumnSizeBounds(column);
 
   // Double-click fits the column to its widest loaded cell.
   const onDoubleClick = React.useCallback(

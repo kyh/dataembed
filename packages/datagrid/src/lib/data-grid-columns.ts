@@ -34,6 +34,12 @@ export const getColumnLabel = <TData extends RowData>(column: GridColumn<TData>)
   return isTextHeader(header) ? header : column.id;
 };
 
+/** A column's resize bounds; the table's default column def is already merged into its def. */
+export const getColumnSizeBounds = <TData extends RowData>(column: GridColumn<TData>) => ({
+  max: column.columnDef.maxSize ?? Number.POSITIVE_INFINITY,
+  min: column.columnDef.minSize ?? 0,
+});
+
 /** The default `columnDef.header`: the column label. Its identity marks a non-custom header. */
 export const renderDefaultHeader = <TData extends RowData>(
   context: HeaderContext<DataGridFeatures, TData>,

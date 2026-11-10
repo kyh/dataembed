@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { formatCount } from "@repo/contract/text";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -13,27 +12,15 @@ import { downloadTable, MAX_EXPORT_ROWS } from "@/lib/export-rows";
 import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/client";
 
+import type { ObjectViewQuery } from "./use-record-list";
+
 /** The largest page `records.list` answers. */
 const EXPORT_PAGE_SIZE = 200;
-
-export interface ExportQuery {
-  filter: FilterGroup;
-  /** Object id. */
-  object: string;
-  search: string;
-  sorts: readonly SortItem[];
-  timeZone: string;
-}
-
-export interface ExportProgress {
-  format: ExportFormat;
-  loaded: number;
-}
 
 interface ReadOptions {
   attributes: readonly Attribute[];
   onPage: (loaded: number) => void;
-  query: ExportQuery;
+  query: ObjectViewQuery;
   signal: AbortSignal;
   workspace: string;
 }
@@ -66,10 +53,11 @@ const readRows = async ({ attributes, onPage, query, signal, workspace }: ReadOp
   return { more: cursor !== undefined, rows };
 };
 
-/** Leaving the page or `cancel` stops it. */
-export const useExportRecords = (query: ExportQuery, name: string) => {
+/** Leaving the page or `cancel` stops it. `progress` is the rows read so far, while one runs. */
+export const useExportRecords = (query: ObjectViewQuery, name: string) => {
   const workspace = useWorkspaceSlug();
-  const [progress, setProgress] = useState<ExportProgress | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  // Set before the first await: the synchronous guard against a second start.
   const running = useRef<AbortController | null>(null);
   useEffect(() => () => running.current?.abort(), []);
 
@@ -81,12 +69,12 @@ export const useExportRecords = (query: ExportQuery, name: string) => {
     }
     const controller = new AbortController();
     running.current = controller;
-    setProgress({ format, loaded: 0 });
+    setProgress(0);
     let read: Awaited<ReturnType<typeof readRows>>;
     try {
       read = await readRows({
         attributes,
-        onPage: (loaded) => setProgress({ format, loaded }),
+        onPage: setProgress,
         query,
         signal: controller.signal,
         workspace,

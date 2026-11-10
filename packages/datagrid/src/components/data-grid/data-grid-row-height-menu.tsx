@@ -38,7 +38,7 @@ interface DataGridRowHeightMenuProps<TData extends RowData> extends React.Compon
   table: Table<DataGridFeatures, TData>;
 }
 
-/** Row density picker; controlled through `state.rowHeight` / `onRowHeightChange` if given. */
+/** Row density picker: the row height of the grid's `view`, if it has one. */
 export const DataGridRowHeightMenu = <TData extends RowData>({
   disabled,
   table,

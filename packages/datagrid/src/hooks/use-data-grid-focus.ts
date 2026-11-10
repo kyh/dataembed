@@ -215,9 +215,9 @@ const useFocusFollowsState = <TData extends RowData>(controller: DataGridControl
     );
 
     let frame = 0;
-    const pasteDialogSubscription = subscribeToClose(
-      table.atoms.pasteDialog,
-      (pasteDialog) => pasteDialog.open,
+    const pasteSubscription = subscribeToClose(
+      table.atoms.paste,
+      (paste) => paste.status !== "idle",
       () => {
         cancelAnimationFrame(frame);
         frame = requestAnimationFrame(() => {
@@ -233,7 +233,7 @@ const useFocusFollowsState = <TData extends RowData>(controller: DataGridControl
       cancelAnimationFrame(frame);
       selectionSubscription.unsubscribe();
       editingSubscription.unsubscribe();
-      pasteDialogSubscription.unsubscribe();
+      pasteSubscription.unsubscribe();
     };
   }, [controller]);
 };

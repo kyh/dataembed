@@ -42,17 +42,6 @@ export interface CellUpdate extends CellPosition {
   value: JsonValue;
 }
 
-/** One cell write with the value it replaced, kept for undo/redo. */
-export interface CellChange extends CellPosition {
-  next: JsonValue;
-  previous: JsonValue;
-}
-
-export interface CellHistoryState {
-  redo: CellChange[][];
-  undo: CellChange[][];
-}
-
 export type SvgIcon = React.ComponentType<React.SVGProps<SVGSVGElement>>;
 
 export interface CellSelectOption {
@@ -125,7 +114,7 @@ export interface DataGridCellProps<TData extends RowData> {
   width: number;
 }
 
-/** A short status message from a grid action (copy, paste, undo, …), shown as a toast by default. */
+/** A short status message from a grid action (copy, paste, …), shown as a toast by default. */
 export interface DataGridNotice {
   message: string;
   variant: "error" | "success";
@@ -140,11 +129,67 @@ export interface ContextMenuState {
   y: number;
 }
 
-export interface PasteDialogState {
-  clipboardText: string;
-  open: boolean;
-  rowsNeeded: number;
+/** A cut cell and the value it held when cut. */
+export interface CutCell extends CellPosition {
+  value: JsonValue;
 }
+
+/**
+ * A cut waiting for its paste. Pasting its `text` moves it; any other text pastes as a copy. Copy,
+ * a new cut, clear, Escape and every applied paste end it.
+ */
+export interface PendingCut {
+  /** Laid out like `text`; null is a gap between ranges. */
+  cells: readonly (readonly (CutCell | null)[])[];
+  /** Built once with `cells`, so a row's set keeps its identity for the life of the cut. */
+  columnIdsByRow: ReadonlyMap<string, ReadonlySet<string>>;
+  /** The TSV written to the clipboard, with "\n" line endings. */
+  text: string;
+}
+
+export type PasteChoice = "add-rows" | "keep-rows";
+
+/**
+ * The grid's one paste: idle, asking whether to add the rows it needs, or adding them. A paste
+ * that needs no rows applies at once and stays idle.
+ */
+export type PasteState =
+  | { status: "idle" }
+  | {
+      anchor: CellPosition;
+      rowsNeeded: number;
+      /** `rowsNeeded`, capped by `maxRowsAdd`. */
+      rowsToAdd: number;
+      status: "confirming";
+      text: string;
+    }
+  | {
+      anchor: CellPosition;
+      rowsNeeded: number;
+      rowsToAdd: number;
+      /** This run's token: a cancelled or superseded run writes nothing. */
+      run: symbol;
+      status: "adding-rows";
+      text: string;
+    };
+
+export type PasteRefusal = "busy" | "empty-clipboard" | "no-target" | "nothing-waiting";
+
+/** How a paste ended. Counts are cells. */
+export type PasteOutcome =
+  | {
+      kind: "applied";
+      /** The clipboard held the pending cut's text: a move, not a copy. */
+      moved: boolean;
+      pastedCount: number;
+      skippedCount: number;
+      /** Past the last row or column. */
+      unplacedCount: number;
+    }
+  | { kind: "confirming"; rowsNeeded: number; rowsToAdd: number }
+  | { addedRowCount: number; kind: "cancelled" }
+  | { kind: "refused"; reason: PasteRefusal }
+  | { kind: "failed"; message: string; step: "add-rows" | "find-anchor" | "read-clipboard" };
 
 /** The row a handler added, and the column to focus in it when the handler has a preference. */
 export interface RowAddResult {

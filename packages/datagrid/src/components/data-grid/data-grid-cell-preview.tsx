@@ -112,8 +112,13 @@ const getPreviewContent = (params: PreviewParams): PreviewContent => {
         content: formatNumberCellValue(getNumberCellValue(value), cellOpts.formatOptions),
       };
     }
-    default: {
+    case "long-text":
+    case "short-text":
+    case undefined: {
       return { content: <div className={lineClamp}>{getTextCellValue(value)}</div> };
+    }
+    default: {
+      return cellOpts satisfies never;
     }
   }
 };

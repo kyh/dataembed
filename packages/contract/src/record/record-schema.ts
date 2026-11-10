@@ -128,15 +128,16 @@ export const searchRecordsInput = z.object({
 export const referenceLabelsSchema = z.record(z.string(), z.record(z.string(), z.string()));
 export type ReferenceLabels = z.infer<typeof referenceLabelsSchema>;
 
+/** `exact: false` is an estimate (no filter) or a capped count (`count` is the cap). */
+const recordTotalSchema = z.object({ count: z.number(), exact: z.boolean() });
+export type RecordTotal = z.infer<typeof recordTotalSchema>;
+
 export const recordPageSchema = z.object({
   nextCursor: z.string().nullable(),
   referenceLabels: referenceLabelsSchema,
   rows: z.array(recordRowSchema),
-  /**
-   * First page only; null on the pages a cursor continues. `exact: false` is an estimate (no
-   * filter) or a capped count (`count` is the cap).
-   */
-  total: z.object({ count: z.number(), exact: z.boolean() }).nullable(),
+  /** First page only; null on the pages a cursor continues. */
+  total: recordTotalSchema.nullable(),
 });
 export type RecordPage = z.infer<typeof recordPageSchema>;
 

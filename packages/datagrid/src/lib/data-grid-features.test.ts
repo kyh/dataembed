@@ -121,73 +121,22 @@ const EDIT_COLUMNS: ColumnDef<DataGridFeatures, TestRow>[] = [
 interface GridOptions {
   /** Where `onRowsAdd` puts new rows; omit for a grid without it. */
   addRowsAt?: "end" | "start";
+  /** `onRowsAdd` adds at most this many of the rows asked for. */
+  addsAtMost?: number;
   canDeleteRows?: boolean;
   canEditCells?: boolean;
   columns?: ColumnDef<DataGridFeatures, TestRow>[];
   /** What `onRowsDelete` answers, or throws (default `deleted`). */
   deleteAnswer?: RowsDeleteOutcome | Error;
+  /** `onRowsAdd` waits for `release()`. */
+  holdRowsAdd?: boolean;
+  maxRowsAdd?: number;
   onRowAdd?: () => Promise<RowAddResult | null> | RowAddResult | null;
   readOnly?: boolean;
   rows?: TestRow[];
+  /** `onRowsAdd` rejects with it. */
+  rowsAddFailure?: Error;
 }
-
-const createGrid = (options: GridOptions = {}) => {
-  const writes: CellUpdate[][] = [];
-  const deletes: string[][] = [];
-  const notices: DataGridNotice[] = [];
-  const focuses: CellPosition[] = [];
-  const table = constructTable({
-    columns: options.columns ?? COLUMNS,
-    data: options.rows ?? ROWS,
-    // Vanilla (non-React) reactivity, as `useTable` would install React's.
-    features: tableFeatures({
-      ...dataGridFeatures,
-      coreReactivityFeature: storeReactivityBindings(),
-    }),
-    getRowId: (row) => row.id,
-    onCellFocus: (cell) => {
-      focuses.push(cell);
-    },
-    onCellsUpdate:
-      options.canEditCells === false
-        ? undefined
-        : (updates) => {
-            writes.push(updates);
-          },
-    onNotice: (notice) => {
-      notices.push(notice);
-    },
-    onRowAdd: options.onRowAdd,
-    onRowsDelete:
-      options.canDeleteRows === false
-        ? undefined
-        : (rowIds) => {
-            deletes.push(rowIds);
-            const { deleteAnswer = "deleted" } = options;
-            if (deleteAnswer instanceof Error) {
-              throw deleteAnswer;
-            }
-            return deleteAnswer;
-          },
-    readOnly: options.readOnly,
-  });
-  const { addRowsAt } = options;
-  if (addRowsAt) {
-    const onRowsAdd = (count: number) => {
-      const added = Array.from({ length: count }, (_, index) => ({
-        id: `new${index + 1}`,
-        values: {},
-      }));
-      const { data } = table.options;
-      table.setOptions((previous) => ({
-        ...previous,
-        data: addRowsAt === "start" ? [...added, ...data] : [...data, ...added],
-      }));
-    };
-    table.setOptions((previous) => ({ ...previous, onRowsAdd }));
-  }
-  return { deletes, focuses, notices, table, writes };
-};
 
 interface Gate<T> {
   readonly promise: Promise<T>;
@@ -217,6 +166,94 @@ const gate = <T>(): Gate<T> => {
   };
 };
 
+/** An in-memory clipboard in place of `navigator.clipboard`. */
+const createClipboard = () => {
+  const clipboard = {
+    readText: () => Promise.resolve(clipboard.text),
+    text: "",
+    writeText: (text: string) => {
+      clipboard.text = text;
+      return Promise.resolve();
+    },
+  };
+  return clipboard;
+};
+
+const createGrid = (options: GridOptions = {}) => {
+  const writes: CellUpdate[][] = [];
+  const deletes: string[][] = [];
+  const notices: DataGridNotice[] = [];
+  const focuses: CellPosition[] = [];
+  const rowsAdds: number[] = [];
+  const clipboard = createClipboard();
+  const rowsAddHold = gate<null>();
+  const table = constructTable({
+    clipboard,
+    columns: options.columns ?? COLUMNS,
+    data: options.rows ?? ROWS,
+    // Vanilla (non-React) reactivity, as `useTable` would install React's.
+    features: tableFeatures({
+      ...dataGridFeatures,
+      coreReactivityFeature: storeReactivityBindings(),
+    }),
+    getRowId: (row) => row.id,
+    maxRowsAdd: options.maxRowsAdd,
+    onCellFocus: (cell) => {
+      focuses.push(cell);
+    },
+    onCellsUpdate:
+      options.canEditCells === false
+        ? undefined
+        : (updates) => {
+            writes.push(updates);
+          },
+    onNotice: (notice) => {
+      notices.push(notice);
+    },
+    onRowAdd: options.onRowAdd,
+    onRowsDelete:
+      options.canDeleteRows === false
+        ? undefined
+        : (rowIds) => {
+            deletes.push(rowIds);
+            const { deleteAnswer = "deleted" } = options;
+            if (deleteAnswer instanceof Error) {
+              throw deleteAnswer;
+            }
+            return deleteAnswer;
+          },
+    readOnly: options.readOnly,
+  });
+  const { addRowsAt } = options;
+  if (addRowsAt) {
+    const onRowsAdd = async (count: number) => {
+      rowsAdds.push(count);
+      if (options.holdRowsAdd) {
+        await rowsAddHold.promise;
+      }
+      if (options.rowsAddFailure) {
+        throw options.rowsAddFailure;
+      }
+      const added = Array.from(
+        { length: Math.min(count, options.addsAtMost ?? count) },
+        (_, i) => ({
+          id: `new${i + 1}`,
+          values: {},
+        }),
+      );
+      const { data } = table.options;
+      table.setOptions((previous) => ({
+        ...previous,
+        data: addRowsAt === "start" ? [...added, ...data] : [...data, ...added],
+      }));
+      return added.map((row) => row.id);
+    };
+    table.setOptions((previous) => ({ ...previous, onRowsAdd }));
+  }
+  const release = () => rowsAddHold.resolve(null);
+  return { clipboard, deletes, focuses, notices, release, rowsAdds, table, writes };
+};
+
 describe("data grid writes", () => {
   it("routes edits through onCellsUpdate keyed by row id, skipping no-ops", () => {
     const { table, writes } = createGrid();
@@ -229,11 +266,12 @@ describe("data grid writes", () => {
     assert.deepEqual(writes, [accepted]);
   });
 
-  it("clears the selected cells to each variant's empty value, then the range and cut", () => {
+  it("clears the selected cells to each variant's empty value, then the range and cut", async () => {
     const { notices, table, writes } = createGrid();
+    table.select({ anchor: { columnId: "name", rowId: "r2" }, type: "range" });
+    await table.cutSelectedCells();
     table.select({ anchor: { columnId: "name", rowId: "r1" }, type: "range" });
     table.select({ to: { columnId: "tags", rowId: "r1" }, type: "extend" });
-    table.setCutCellGrid([[{ columnId: "name", rowId: "r2" }]]);
     table.clearSelectedCells();
     assert.deepEqual(writes, [
       [
@@ -243,8 +281,11 @@ describe("data grid writes", () => {
       ],
     ]);
     assert.equal(table.getSelection().kind, "none");
-    assert.deepEqual(table.getCutCellGrid(), []);
-    assert.deepEqual(notices, [{ message: "3 cells cleared", variant: "success" }]);
+    assert.equal(table.getCutColumnIds("r2"), undefined);
+    assert.deepEqual(notices, [
+      { message: "1 cell cut: paste to move, Esc to cancel", variant: "success" },
+      { message: "3 cells cleared", variant: "success" },
+    ]);
   });
 
   it("clears nothing in a read-only grid", () => {
@@ -265,126 +306,205 @@ describe("data grid writes", () => {
     assert.deepEqual(readOnly.writes, []);
     assert.equal(readOnly.table.getIsReadOnly(), true);
   });
-
-  it("undoes and redoes through onCellsUpdate", () => {
-    const { table, writes } = createGrid();
-    table.updateCells({ columnId: "name", rowId: "r1", value: "Acme Inc" });
-    assert.equal(table.getCanUndo(), true);
-
-    table.undo();
-    assert.deepEqual(writes.at(-1), [{ columnId: "name", rowId: "r1", value: "Acme" }]);
-    assert.equal(table.getCanUndo(), false);
-    assert.equal(table.getCanRedo(), true);
-
-    table.redo();
-    assert.deepEqual(writes.at(-1), [{ columnId: "name", rowId: "r1", value: "Acme Inc" }]);
-    assert.equal(table.getCanRedo(), false);
-  });
-
-  it("keeps the last 100 undo steps", () => {
-    const { table, writes } = createGrid();
-    for (let step = 0; step <= 100; step += 1) {
-      table.updateCells({ columnId: "name", rowId: "r1", value: `step ${step}` });
-    }
-    let undoCount = 0;
-    while (table.getCanUndo()) {
-      table.undo();
-      undoCount += 1;
-    }
-    assert.equal(undoCount, 100);
-    // The oldest step (step 0) was dropped, so the first redo replays step 1.
-    table.redo();
-    assert.deepEqual(writes.at(-1), [{ columnId: "name", rowId: "r1", value: "step 1" }]);
-  });
 });
 
-/** Pastes three lines from the last row, choosing "Create new rows" in the paste dialog. */
-const pasteBelowLastRow = async (addRowsAt: "end" | "start") => {
-  const { table, writes } = createGrid({ addRowsAt });
-  table.setFocusedCell("r2", "name");
-  table.setPasteDialog({ clipboardText: "a\nb\nc", open: true, rowsNeeded: 2 });
-  await table.pasteCells({ expandRows: true });
-  assert.equal(table.atoms.pasteDialog.get().open, false);
-  return writes;
+type TestGrid = ReturnType<typeof createGrid>;
+
+const LAST_ROW_NAME: CellPosition = { columnId: "name", rowId: "r2" };
+
+/** Asks to paste three lines from the last row; the grid then waits on the paste dialog. */
+const askBelowLastRow = async (options: GridOptions = {}) => {
+  const grid = createGrid(options);
+  grid.table.select({ anchor: LAST_ROW_NAME, type: "range" });
+  grid.clipboard.text = "a\nb\nc";
+  return { ...grid, asked: await grid.table.pasteCells() };
 };
 
+const applied = (counts: {
+  moved?: boolean;
+  pasted: number;
+  skipped?: number;
+  unplaced?: number;
+}) => ({
+  kind: "applied",
+  moved: counts.moved ?? false,
+  pastedCount: counts.pasted,
+  skippedCount: counts.skipped ?? 0,
+  unplacedCount: counts.unplaced ?? 0,
+});
+
+const lastNotice = ({ notices }: TestGrid) => notices.at(-1)?.message;
+
+const INTO_NEW_ROWS: CellUpdate[][] = [
+  [
+    { columnId: "name", rowId: "r2", value: "a" },
+    { columnId: "name", rowId: "new1", value: "b" },
+    { columnId: "name", rowId: "new2", value: "c" },
+  ],
+];
+
 describe("paste overflow", () => {
-  it("adds the missing rows and pastes into them", async () => {
-    assert.deepEqual(await pasteBelowLastRow("end"), [
-      [
-        { columnId: "name", rowId: "r2", value: "a" },
-        { columnId: "name", rowId: "new1", value: "b" },
-        { columnId: "name", rowId: "new2", value: "c" },
-      ],
-    ]);
+  it("asks, then adds the missing rows and pastes into them", async () => {
+    const grid = await askBelowLastRow({ addRowsAt: "end" });
+    assert.deepEqual(grid.asked, { kind: "confirming", rowsNeeded: 2, rowsToAdd: 2 });
+    assert.equal(grid.table.atoms.paste.get().status, "confirming");
+
+    assert.deepEqual(await grid.table.confirmPaste("add-rows"), applied({ pasted: 3 }));
+    assert.deepEqual(grid.writes, INTO_NEW_ROWS);
+    assert.deepEqual(grid.rowsAdds, [2]);
+    assert.equal(grid.table.atoms.paste.get().status, "idle");
+    assert.equal(lastNotice(grid), "3 cells pasted");
   });
 
-  it("still starts at the focused row when new rows land above it", async () => {
-    assert.deepEqual(await pasteBelowLastRow("start"), [
-      [{ columnId: "name", rowId: "r2", value: "a" }],
-    ]);
+  it("still starts at the anchor row when new rows land above it, and says what didn't fit", async () => {
+    const grid = await askBelowLastRow({ addRowsAt: "start" });
+    assert.deepEqual(
+      await grid.table.confirmPaste("add-rows"),
+      applied({ pasted: 1, unplaced: 2 }),
+    );
+    assert.deepEqual(grid.writes, [[{ columnId: "name", rowId: "r2", value: "a" }]]);
+    assert.equal(lastNotice(grid), "1 cell pasted, 2 didn't fit");
   });
 
-  it("holds the grid's one row add while it adds rows for a paste", async () => {
-    const counts = { rowAdds: 0, rowsAdds: 0 };
-    const { table, writes } = createGrid({
+  it("adds rows once on a double Continue, holding the grid's one row add meanwhile", async () => {
+    const rowAdds: number[] = [];
+    const grid = await askBelowLastRow({
+      addRowsAt: "end",
+      holdRowsAdd: true,
       onRowAdd: () => {
-        counts.rowAdds += 1;
+        rowAdds.push(rowAdds.length);
         return null;
       },
     });
-    const rowsLoaded = gate<null>();
-    table.setOptions((previous) => ({
-      ...previous,
-      onRowsAdd: async (count: number) => {
-        counts.rowsAdds += 1;
-        await rowsLoaded.promise;
-        const added = Array.from({ length: count }, (_, index) => ({
-          id: `new${index + 1}`,
-          values: {},
-        }));
-        table.setOptions((current) => ({ ...current, data: [...current.data, ...added] }));
-      },
-    }));
-    table.select({ anchor: { columnId: "name", rowId: "r2" }, type: "range" });
-    table.setPasteDialog({ clipboardText: "a\nb\nc", open: true, rowsNeeded: 2 });
+    const first = grid.table.confirmPaste("add-rows");
+    assert.deepEqual(await grid.table.confirmPaste("add-rows"), {
+      kind: "refused",
+      reason: "busy",
+    });
+    assert.deepEqual(grid.table.getRowAddStatus(), { count: 2, kind: "adding" });
+    await grid.table.addRow();
+    assert.deepEqual(rowAdds, []);
 
-    const paste = table.pasteCells({ expandRows: true });
-    assert.deepEqual(table.getRowAddStatus(), { count: 2, kind: "adding" });
-    await table.addRow();
-    await table.pasteCells({ expandRows: true });
-    assert.deepEqual(counts, { rowAdds: 0, rowsAdds: 1 });
+    grid.release();
+    assert.deepEqual(await first, applied({ pasted: 3 }));
+    assert.deepEqual(grid.rowsAdds, [2]);
+    assert.deepEqual(grid.writes, INTO_NEW_ROWS);
+    assert.deepEqual(grid.table.getRowAddStatus(), { kind: "idle" });
+  });
 
-    rowsLoaded.resolve(null);
-    await paste;
-    assert.deepEqual(writes, [
-      [
-        { columnId: "name", rowId: "r2", value: "a" },
-        { columnId: "name", rowId: "new1", value: "b" },
-        { columnId: "name", rowId: "new2", value: "c" },
-      ],
-    ]);
-    assert.deepEqual(table.getRowAddStatus(), { kind: "idle" });
-    assert.equal(table.atoms.pasteDialog.get().open, false);
+  it("backs out while adding: nothing is pasted, and the rows left empty are named", async () => {
+    const grid = await askBelowLastRow({ addRowsAt: "end", holdRowsAdd: true });
+    const adding = grid.table.confirmPaste("add-rows");
+    grid.table.cancelPaste();
+    assert.equal(grid.table.atoms.paste.get().status, "idle");
+
+    grid.release();
+    assert.deepEqual(await adding, { addedRowCount: 2, kind: "cancelled" });
+    assert.deepEqual(grid.writes, []);
+    assert.equal(lastNotice(grid), "Paste cancelled; 2 new rows left empty");
+  });
+
+  it("lets a cancelled run neither write nor touch the paste that followed it", async () => {
+    const grid = await askBelowLastRow({ addRowsAt: "end", holdRowsAdd: true });
+    const stale = grid.table.confirmPaste("add-rows");
+    grid.table.cancelPaste();
+    const next = await grid.table.pasteCells();
+    assert.equal(next.kind, "confirming");
+
+    grid.release();
+    assert.deepEqual(await stale, { addedRowCount: 2, kind: "cancelled" });
+    assert.equal(grid.table.atoms.paste.get().status, "confirming");
+    assert.deepEqual(grid.writes, []);
+  });
+
+  it("pastes into the rows added at once when fewer are added than asked", async () => {
+    const grid = await askBelowLastRow({ addRowsAt: "end", addsAtMost: 1 });
+    const startedAt = performance.now();
+    assert.deepEqual(
+      await grid.table.confirmPaste("add-rows"),
+      applied({ pasted: 2, unplaced: 1 }),
+    );
+    assert.ok(performance.now() - startedAt < 1000, "no wait for rows that never come");
+    assert.equal(lastNotice(grid), "2 cells pasted, 1 didn't fit");
+  });
+
+  it("offers and adds no more than maxRowsAdd", async () => {
+    const grid = await askBelowLastRow({ addRowsAt: "end", maxRowsAdd: 1 });
+    assert.deepEqual(grid.asked, { kind: "confirming", rowsNeeded: 2, rowsToAdd: 1 });
+    await grid.table.confirmPaste("add-rows");
+    assert.deepEqual(grid.rowsAdds, [1]);
+  });
+
+  it("pastes only what fits on Keep current rows", async () => {
+    const grid = await askBelowLastRow({ addRowsAt: "end" });
+    assert.deepEqual(
+      await grid.table.confirmPaste("keep-rows"),
+      applied({ pasted: 1, unplaced: 2 }),
+    );
+    assert.deepEqual(grid.writes, [[{ columnId: "name", rowId: "r2", value: "a" }]]);
+    assert.deepEqual(grid.rowsAdds, []);
+  });
+
+  it("pastes what fits without asking when rows can't be added", async () => {
+    const grid = await askBelowLastRow();
+    assert.deepEqual(grid.asked, applied({ pasted: 1, unplaced: 2 }));
+    assert.deepEqual(grid.writes, [[{ columnId: "name", rowId: "r2", value: "a" }]]);
+  });
+
+  it("refuses an answer when nothing is asking", async () => {
+    const { table, writes } = createGrid({ addRowsAt: "end" });
+    assert.deepEqual(await table.confirmPaste("add-rows"), {
+      kind: "refused",
+      reason: "nothing-waiting",
+    });
+    assert.deepEqual(writes, []);
+  });
+
+  it("closes the dialog and keeps the cut when adding rows fails, leaving the toast to the host", async () => {
+    const grid = createGrid({ addRowsAt: "end", rowsAddFailure: new Error("offline") });
+    grid.table.select({ anchor: { columnId: "stage", rowId: "r1" }, type: "range" });
+    await grid.table.cutSelectedCells();
+    grid.clipboard.text = "a\nb\nc";
+    grid.table.select({ anchor: LAST_ROW_NAME, type: "range" });
+    await grid.table.pasteCells();
+    const notices = grid.notices.length;
+
+    assert.deepEqual(await grid.table.confirmPaste("add-rows"), {
+      kind: "failed",
+      message: "offline",
+      step: "add-rows",
+    });
+    assert.equal(grid.table.atoms.paste.get().status, "idle");
+    assert.equal(grid.notices.length, notices);
+    assert.deepEqual([...(grid.table.getCutColumnIds("r1") ?? [])], ["stage"]);
+  });
+
+  it("says so when the clipboard is empty", async () => {
+    const grid = createGrid();
+    grid.table.select({ anchor: LAST_ROW_NAME, type: "range" });
+    assert.deepEqual(await grid.table.pasteCells(), {
+      kind: "refused",
+      reason: "empty-clipboard",
+    });
+    assert.equal(lastNotice(grid), "The clipboard has no text to paste");
   });
 });
 
-/** Pastes `clipboardText` into a number cell. */
-const pasteInto = async (rowId: string, columnId: string, clipboardText: string) => {
-  const { table, writes } = createGrid({ columns: NUMBER_COLUMNS });
-  table.setFocusedCell(rowId, columnId);
-  table.setPasteDialog({ clipboardText, open: false, rowsNeeded: 0 });
-  await table.pasteCells();
-  return { table, writes };
+/** Pastes `text` into a number cell. */
+const pasteInto = async (rowId: string, columnId: string, text: string) => {
+  const grid = createGrid({ columns: NUMBER_COLUMNS });
+  grid.table.setFocusedCell(rowId, columnId);
+  grid.clipboard.text = text;
+  await grid.table.pasteCells();
+  return grid;
 };
 
 describe("paste over a number", () => {
   it("writes nothing for the number the cell holds, as a double or as text", async () => {
     for (const row of ROWS) {
       for (const columnId of ["amount", "ratio"]) {
-        const { table, writes } = await pasteInto(row.id, columnId, String(row.values[columnId]));
+        const { writes } = await pasteInto(row.id, columnId, String(row.values[columnId]));
         assert.deepEqual(writes, [], `${row.id} ${columnId}`);
-        assert.equal(table.getCanUndo(), false, "nothing to undo");
       }
     }
   });
@@ -399,6 +519,100 @@ describe("paste over a number", () => {
     assert.deepEqual(writes, [
       [{ columnId: "amount", rowId: "r2", value: "1234567890.12345600000000000001" }],
     ]);
+  });
+});
+
+const R1_NAME: CellPosition = { columnId: "name", rowId: "r1" };
+
+/** Cuts `from` (to `to`, for a range), then focuses `at`. */
+const cutThenFocus = async (
+  grid: TestGrid,
+  from: CellPosition,
+  at: CellPosition,
+  to?: CellPosition,
+) => {
+  grid.table.select({ anchor: from, focus: to, type: "range" });
+  await grid.table.cutSelectedCells();
+  grid.table.select({ anchor: at, type: "range" });
+};
+
+describe("cut and paste", () => {
+  it("moves the cut: one write of the paste and the cleared source, then the cut ends", async () => {
+    const grid = createGrid();
+    await cutThenFocus(grid, R1_NAME, LAST_ROW_NAME);
+    assert.deepEqual(await grid.table.pasteCells(), applied({ moved: true, pasted: 1 }));
+    assert.deepEqual(grid.writes, [
+      [
+        { columnId: "name", rowId: "r2", value: "Acme" },
+        { columnId: "name", rowId: "r1", value: null },
+      ],
+    ]);
+    assert.equal(lastNotice(grid), "1 cell moved");
+    assert.equal(grid.table.getCutColumnIds("r1"), undefined);
+  });
+
+  it("pastes other text as a copy, leaving the cut cells alone, and ends the cut", async () => {
+    const grid = createGrid();
+    await cutThenFocus(grid, R1_NAME, LAST_ROW_NAME);
+    grid.clipboard.text = "Initech";
+    assert.deepEqual(await grid.table.pasteCells(), applied({ pasted: 1 }));
+    assert.deepEqual(grid.writes, [[{ columnId: "name", rowId: "r2", value: "Initech" }]]);
+    assert.equal(grid.table.getCutColumnIds("r1"), undefined);
+  });
+
+  it("keeps a source edited since the cut, and clears the unchanged ones", async () => {
+    const grid = createGrid();
+    await cutThenFocus(grid, R1_NAME, LAST_ROW_NAME, { columnId: "stage", rowId: "r1" });
+    grid.table.setOptions((previous) => ({
+      ...previous,
+      data: ROWS.map((row) =>
+        row.id === "r1" ? { ...row, values: { ...row.values, name: "Acme (enriched)" } } : row,
+      ),
+    }));
+    await grid.table.pasteCells();
+    assert.deepEqual(grid.writes, [
+      [
+        { columnId: "name", rowId: "r2", value: "Acme" },
+        { columnId: "stage", rowId: "r2", value: "lead" },
+        { columnId: "stage", rowId: "r1", value: null },
+      ],
+    ]);
+  });
+
+  it("marks the cut columns per row until Escape cancels the cut, after which a paste copies", async () => {
+    const grid = createGrid();
+    await cutThenFocus(grid, R1_NAME, LAST_ROW_NAME, { columnId: "stage", rowId: "r1" });
+    const marked = grid.table.getCutColumnIds("r1");
+    assert.deepEqual([...(marked ?? [])], ["name", "stage"]);
+    assert.equal(grid.table.getCutColumnIds("r1"), marked, "the same set while the cut lasts");
+    assert.equal(grid.table.getCutColumnIds("r2"), undefined);
+
+    assert.equal(grid.table.cancelCut(), true);
+    assert.equal(grid.table.cancelCut(), false);
+    assert.deepEqual(await grid.table.pasteCells(), applied({ pasted: 2 }));
+    assert.deepEqual(grid.writes, [
+      [
+        { columnId: "name", rowId: "r2", value: "Acme" },
+        { columnId: "stage", rowId: "r2", value: "lead" },
+      ],
+    ]);
+  });
+
+  it("ends the cut on a copy", async () => {
+    const grid = createGrid();
+    await cutThenFocus(grid, R1_NAME, { columnId: "stage", rowId: "r2" });
+    await grid.table.copySelectedCells();
+    assert.equal(grid.table.getCutColumnIds("r1"), undefined);
+  });
+
+  it("cuts and clears nothing in a read-only grid", async () => {
+    const grid = createGrid({ readOnly: true });
+    grid.table.select({ anchor: R1_NAME, type: "range" });
+    await grid.table.cutSelectedCells();
+    assert.equal(grid.table.atoms.pendingCut.get(), null);
+    assert.equal(grid.clipboard.text, "");
+    grid.table.clearSelectedCells();
+    assert.deepEqual(grid.writes, []);
   });
 });
 
@@ -428,23 +642,19 @@ describe("row deletion", () => {
 
   it("changes nothing when onRowsDelete keeps the rows", async () => {
     const { deletes, table } = createGrid({ deleteAnswer: "kept" });
-    table.updateCells({ columnId: "name", rowId: "r1", value: "Acme Inc" });
     table.select({ anchor: { columnId: "stage", rowId: "r2" }, type: "range" });
     table.select({ checked: true, type: "all-rows" });
     const selection = table.getSelection();
     assert.equal(await table.deleteRows(["r1", "r2"]), "kept");
     assert.deepEqual(deletes, [["r1", "r2"]]);
-    assert.equal(table.getCanUndo(), true);
     assert.equal(table.getSelection(), selection);
   });
 
-  it("forgets the rows' undo steps, clears the selection and focuses the next row once deleted", async () => {
+  it("clears the selection and focuses the next row once deleted", async () => {
     const { table } = createGrid();
-    table.updateCells({ columnId: "name", rowId: "r1", value: "Acme Inc" });
     table.select({ anchor: { columnId: "stage", rowId: "r1" }, type: "range" });
     table.select({ checked: true, type: "all-rows" });
     assert.equal(await table.deleteRows(["r1"]), "deleted");
-    assert.equal(table.getCanUndo(), false);
     assert.deepEqual(table.getSelection(), {
       focus: { columnId: "stage", rowId: "r2" },
       kind: "none",
@@ -453,11 +663,8 @@ describe("row deletion", () => {
 
   it("keeps the rows and says so when onRowsDelete throws", async () => {
     const { notices, table } = createGrid({ deleteAnswer: new Error("offline") });
-    table.updateCells({ columnId: "name", rowId: "r1", value: "Acme Inc" });
-    notices.length = 0;
     assert.equal(await table.deleteRows(["r1", "r2"]), "kept");
     assert.deepEqual(notices, [{ message: "Couldn't delete 2 rows", variant: "error" }]);
-    assert.equal(table.getCanUndo(), true);
   });
 });
 
@@ -635,6 +842,26 @@ describe("data grid selection", () => {
     assert.equal(table.getSelection().kind, "none");
   });
 
+  it("checks a row a refetch brings back, unless the selection changed while it was gone", () => {
+    const { table } = createSelectionGrid();
+    checkRow(table, "r1");
+    checkRow(table, "r2");
+    const withRows = (ids: string[]) =>
+      table.setOptions((previous) => ({
+        ...previous,
+        data: FOUR_ROWS.filter((row) => ids.includes(row.id)),
+      }));
+
+    withRows(["r1", "r3", "r4"]);
+    withRows(["r1", "r2", "r3", "r4"]);
+    assert.deepEqual(checkedRowIds(table), ["r1", "r2"]);
+
+    withRows(["r1", "r3", "r4"]);
+    checkRow(table, "r3");
+    withRows(["r1", "r2", "r3", "r4"]);
+    assert.deepEqual(checkedRowIds(table), ["r1", "r3"]);
+  });
+
   it("ignores a raw cell selection write while rows are checked, and overwrites it on the next", () => {
     const { table } = createSelectionGrid();
     checkRow(table, "r1");
@@ -773,7 +1000,6 @@ describe("edit sessions", () => {
       reason: "not-editing",
     });
     assert.deepEqual(writes, []);
-    assert.equal(table.getCanUndo(), false);
   });
 
   it("writes nothing for an editor closed untouched, even after the value changed underneath", () => {

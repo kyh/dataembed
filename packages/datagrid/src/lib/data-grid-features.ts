@@ -69,15 +69,18 @@ import {
 } from "./data-grid-selection";
 import type { CheckedRows, GridSelection, SelectionEvent } from "./data-grid-selection";
 import type {
-  CellChange,
-  CellHistoryState,
   CellPosition,
   CellUpdate,
   ContextMenuState,
+  CutCell,
   DataGridColumnMeta,
   DataGridNotice,
   NavigationDirection,
-  PasteDialogState,
+  PasteChoice,
+  PasteOutcome,
+  PasteRefusal,
+  PasteState,
+  PendingCut,
   RowAdd,
   RowAddResult,
   RowAddStatus,
@@ -95,30 +98,24 @@ import {
 
 /**
  * The data grid as TanStack Table v9 features. All grid state (focus, the edit session,
- * clipboard, undo history, …) lives in each table instance's atoms, so grids never share state.
+ * clipboard, …) lives in each table instance's atoms, so grids never share state.
  *
  * Writes go through one path: `table.updateCells(updates)` → `options.onCellsUpdate(updates)`,
  * keyed by row id. The grid never mutates `data`; the caller persists the updates and feeds the
- * new rows back (optimistically, for a snappy grid).
+ * new rows back (optimistically, for a snappy grid). It keeps no undo history either: undo is the
+ * caller's (`onUndo`), which can refuse a value changed since and a hand-rolled inverse can't.
  */
 
 const DEFAULT_ROW_HEIGHT: RowHeight = "short";
-const MAX_UNDO_STEPS = 100;
 const DEFAULT_PAGE_SIZE = 10;
 const HORIZONTAL_PAGE_SIZE = 5;
 const ROWS_ADD_POLL_INTERVAL_MS = 100;
 const ROWS_ADD_POLL_ATTEMPTS = 50;
-const DEFAULT_PASTE_DIALOG: PasteDialogState = { clipboardText: "", open: false, rowsNeeded: 0 };
 const DEFAULT_CONTEXT_MENU: ContextMenuState = { open: false, x: 0, y: 0 };
-const EMPTY_HISTORY: CellHistoryState = { redo: [], undo: [] };
 
 interface NavigateOptions {
   extend?: boolean;
   pageSize?: number;
-}
-
-interface PasteCellsOptions {
-  expandRows?: boolean;
 }
 
 interface TableState_DataGridRowHeight {
@@ -189,17 +186,19 @@ interface Column_DataGridColumnOrdering {
 }
 
 interface TableState_DataGridData {
-  cellHistory: CellHistoryState;
   rowAdd: RowAdd;
 }
 
 interface TableOptions_DataGridData<TData extends RowData> {
   /**
-   * Persists cell writes: single edits, paste, fill, clear, cut and undo/redo, keyed by row id.
-   * Without it the grid is read-only.
+   * Persists cell writes: single edits, paste, fill, clear and cut, keyed by row id. Without it
+   * the grid is read-only.
    */
   onCellsUpdate?: (updates: CellUpdate[]) => void;
-  onCellHistoryChange?: OnChangeFn<CellHistoryState>;
+  /** Ctrl/Cmd+Shift+Z and Ctrl/Cmd+Y on an editable grid: redoes what `onUndo` undid. */
+  onRedo?: () => void;
+  /** Ctrl/Cmd+Z on an editable grid: undoes the caller's last write. Omit for no undo. */
+  onUndo?: () => void;
   /**
    * Adds one row ("Add row", Shift+Enter, `table.addRow()`). One add runs at a time: presses while
    * it runs are refused. Return the new row's id (and optionally a column) to focus it, or `null`
@@ -216,7 +215,7 @@ interface TableOptions_DataGridData<TData extends RowData> {
     rowIds: string[],
     rows: TData[],
   ) => Promise<RowsDeleteOutcome> | RowsDeleteOutcome;
-  /** Status messages (copy, paste, undo, …); `useDataGrid` shows them as sonner toasts. */
+  /** Status messages (copy, paste, …); `useDataGrid` shows them as sonner toasts. */
   onNotice?: (notice: DataGridNotice) => void;
   /** Read-only grid: selection and copy still work. */
   readOnly?: boolean;
@@ -231,20 +230,16 @@ interface Table_DataGridData {
   addRow: (options?: { columnId?: string }) => Promise<void>;
   /**
    * The one delete path: the given loaded rows, through `onRowsDelete`. Never rejects. Only on
-   * `deleted` does it forget those rows' undo steps, clear the selection and focus the next row;
+   * `deleted` does it clear the selection and focus the next row;
    * `kept` changes nothing, and a throw is `kept` plus an error notice.
    */
   deleteRows: (rowIds: string[]) => Promise<RowsDeleteOutcome>;
   /** Whether rows can be deleted: `onRowsDelete` is set. */
   getCanDeleteRows: () => boolean;
-  getCanRedo: () => boolean;
-  getCanUndo: () => boolean;
   getIsReadOnly: () => boolean;
   /** What an add control shows: the one row add, or `unavailable`. */
   getRowAddStatus: () => RowAddStatus;
   notify: (notice: DataGridNotice) => void;
-  redo: () => void;
-  undo: () => void;
   /** Writes cells through `onCellsUpdate`; returns the updates that were accepted. */
   updateCells: (updates: CellUpdate | CellUpdate[]) => CellUpdate[];
 }
@@ -274,36 +269,44 @@ interface Table_DataGridNavigation {
 }
 
 interface TableState_DataGridClipboard {
-  cutCellGrid: (CellPosition | null)[][];
-  pasteDialog: PasteDialogState;
+  paste: PasteState;
+  pendingCut: PendingCut | null;
 }
 
 interface TableOptions_DataGridClipboard {
+  /** Read at each copy, cut and paste; defaults to `navigator.clipboard`. */
+  clipboard?: Pick<Clipboard, "readText" | "writeText">;
   enablePaste?: boolean;
-  onCutCellGridChange?: OnChangeFn<(CellPosition | null)[][]>;
-  onPasteDialogChange?: OnChangeFn<PasteDialogState>;
+  /** The most rows one paste adds; the paste dialog says what won't fit. No cap when omitted. */
+  maxRowsAdd?: number;
+  onPasteChange?: OnChangeFn<PasteState>;
+  onPendingCutChange?: OnChangeFn<PendingCut | null>;
   /**
-   * Adds `count` empty rows when a paste needs more rows than are loaded, holding the grid's one
-   * row add while they load. The paste fills the rows below the focused one, so add them after
-   * the last loaded row.
+   * Adds up to `count` empty rows after the last loaded row when a paste needs more rows than are
+   * loaded, holding the grid's one row add, and resolves with the ids it added: the paste fills
+   * them once they load. It reports its own failure, like `onRowAdd`.
    */
-  onRowsAdd?: (count: number) => Promise<void> | void;
+  onRowsAdd?: (count: number) => Promise<readonly string[]>;
 }
 
 interface Table_DataGridClipboard {
+  /** Ends a pending cut; whether there was one. */
+  cancelCut: () => boolean;
+  /** Backs out of the paste dialog, whatever it is doing: rows it already added stay empty. */
+  cancelPaste: () => void;
   /**
    * Clears the selected cells to each column's empty value (Delete, Backspace, the context menu's
    * Clear), then drops a range selection and a pending cut.
    */
   clearSelectedCells: () => void;
+  /** Answers the paste dialog; refused unless it is asking, so rows are added once. */
+  confirmPaste: (choice: PasteChoice) => Promise<PasteOutcome>;
   copySelectedCells: () => Promise<void>;
   cutSelectedCells: () => Promise<void>;
-  getCutCellGrid: () => (CellPosition | null)[][];
-  pasteCells: (options?: PasteCellsOptions) => Promise<void>;
-  resetCutCellGrid: (defaultState?: boolean) => void;
-  resetPasteDialog: (defaultState?: boolean) => void;
-  setCutCellGrid: (updater: Updater<(CellPosition | null)[][]>) => void;
-  setPasteDialog: (updater: Updater<PasteDialogState>) => void;
+  /** The row's cut columns while a cut is pending; the same set for the life of the cut. */
+  getCutColumnIds: (rowId: string) => ReadonlySet<string> | undefined;
+  /** Pastes the clipboard from the focused cell, asking first when it needs rows. */
+  pasteCells: () => Promise<PasteOutcome>;
 }
 
 interface TableState_DataGridSelection {
@@ -519,7 +522,7 @@ const runEdit = (table: DataGridTable, event: EditEvent): EditOutcome =>
 /**
  * The cell edit session: one at a time, on the focused cell alone. Editors push drafts as the
  * person types; an end writes the pick or the draft through `updateCells` (read-only check,
- * no-op skip, undo history), so an editor closed untouched writes nothing.
+ * no-op skip), so an editor closed untouched writes nothing.
  *
  * A focus move, a new range or a checked row commits the open edit: a guard on the selection's
  * slices ends the session once the selection is anything but its lone focused cell, so callers
@@ -616,13 +619,6 @@ const notify = (table: DataGridTable, notice: DataGridNotice) => {
   table.options.onNotice?.(notice);
 };
 
-const recordHistory = (table: DataGridTable, changes: CellChange[]) => {
-  setStateSlice(table, "cellHistory", (history) => ({
-    redo: [],
-    undo: [...history.undo, changes].slice(-MAX_UNDO_STEPS),
-  }));
-};
-
 const updateCells = (table: DataGridTable, updates: CellUpdate | CellUpdate[]): CellUpdate[] => {
   const updateList = Array.isArray(updates) ? updates : [updates];
   if (getIsTableReadOnly(table) || updateList.length === 0) {
@@ -630,7 +626,7 @@ const updateCells = (table: DataGridTable, updates: CellUpdate | CellUpdate[]): 
   }
 
   const { rowsById } = table.getCoreRowModel();
-  const changes: CellChange[] = [];
+  const accepted: CellUpdate[] = [];
   const seen = new Set<string>();
   for (const { columnId, rowId, value } of updateList) {
     const row = rowsById[rowId];
@@ -641,68 +637,13 @@ const updateCells = (table: DataGridTable, updates: CellUpdate | CellUpdate[]): 
     seen.add(key);
     const previous = toJsonValue(getRowCellValue(row, columnId));
     if (!getIsSameCellValue(previous, value, getColumnVariant(table, columnId))) {
-      changes.push({ columnId, next: value, previous, rowId });
+      accepted.push({ columnId, rowId, value });
     }
   }
-  if (changes.length === 0) {
-    return [];
+  if (accepted.length > 0) {
+    table.options.onCellsUpdate?.(accepted);
   }
-
-  recordHistory(table, changes);
-  const accepted = changes.map(({ columnId, next, rowId }) => ({ columnId, rowId, value: next }));
-  table.options.onCellsUpdate?.(accepted);
   return accepted;
-};
-
-const replayHistory = (table: DataGridTable, direction: "redo" | "undo") => {
-  if (getIsTableReadOnly(table)) {
-    return;
-  }
-  const history = table.atoms.cellHistory.get();
-  const changes = history[direction].at(-1);
-  if (!changes) {
-    notify(table, { message: `Nothing to ${direction}`, variant: "success" });
-    return;
-  }
-
-  const remaining = history[direction].slice(0, -1);
-  setStateSlice(
-    table,
-    "cellHistory",
-    direction === "undo"
-      ? { redo: [...history.redo, changes], undo: remaining }
-      : { redo: remaining, undo: [...history.undo, changes] },
-  );
-
-  const updates = changes
-    .filter((change) => getCanEditCell(table, change.columnId))
-    .map((change) => ({
-      columnId: change.columnId,
-      rowId: change.rowId,
-      value: direction === "undo" ? change.previous : change.next,
-    }));
-  if (updates.length === 0) {
-    return;
-  }
-  table.options.onCellsUpdate?.(updates);
-
-  const [first] = updates;
-  if (first && table.getRowModel().rowsById[first.rowId]) {
-    table.select({ cell: { columnId: first.columnId, rowId: first.rowId }, type: "focus" });
-  }
-  notify(table, {
-    message: `${direction === "undo" ? "Undid" : "Redid"} changes to ${pluralize(updates.length, "cell")}`,
-    variant: "success",
-  });
-};
-
-/** Drops undo entries that touch deleted rows; replaying them would write to missing records. */
-const forgetRowsInHistory = (table: DataGridTable, rowIds: Set<string>) => {
-  const keep = (changes: CellChange[]) => changes.every((change) => !rowIds.has(change.rowId));
-  setStateSlice(table, "cellHistory", (history) => ({
-    redo: history.redo.filter(keep),
-    undo: history.undo.filter(keep),
-  }));
 };
 
 const getDeleteFocusTarget = (table: DataGridTable, rows: DataGridRow[], rowIds: Set<string>) => {
@@ -759,7 +700,6 @@ const deleteRows = async (table: DataGridTable, rowIds: string[]): Promise<RowsD
 
   const outcome = await askToDeleteRows(table, onRowsDelete, deletedRows);
   if (outcome === "deleted") {
-    forgetRowsInHistory(table, rowIdSet);
     table.select({ type: "clear" });
     table.select({ cell: focusTarget, type: "focus" });
     if (focusTarget) {
@@ -850,36 +790,26 @@ const dataGridDataFeature: TableFeature = {
   },
   constructTableAPIs: (table) => {
     const instance = asDataGrid(table);
-    const getHistory = () => instance.atoms.cellHistory.get();
 
     assignTableAPIs("dataGridDataFeature", table, {
       table_addRow: { fn: (options?: { columnId?: string }) => addRow(instance, options) },
       table_deleteRows: { fn: (rowIds: string[]) => deleteRows(instance, rowIds) },
       table_getCanDeleteRows: { fn: () => getCanDeleteRows(instance) },
-      table_getCanRedo: { fn: () => getHistory().redo.length > 0 },
-      table_getCanUndo: { fn: () => getHistory().undo.length > 0 },
       table_getIsReadOnly: { fn: () => getIsTableReadOnly(instance) },
       table_getRowAddStatus: { fn: () => getRowAddStatus(instance) },
       table_notify: { fn: (notice: DataGridNotice) => notify(instance, notice) },
-      table_redo: { fn: () => replayHistory(instance, "redo") },
-      table_undo: { fn: () => replayHistory(instance, "undo") },
       table_updateCells: {
         fn: (updates: CellUpdate | CellUpdate[]) => updateCells(instance, updates),
       },
     });
   },
   getDefaultTableOptions: (table) => {
-    const options: Pick<
-      TableOptions_DataGridData<RowData>,
-      "onCellHistoryChange" | "onRowAddChange"
-    > = {
-      onCellHistoryChange: makeStateUpdater("cellHistory", table),
+    const options: Pick<TableOptions_DataGridData<RowData>, "onRowAddChange"> = {
       onRowAddChange: makeStateUpdater("rowAdd", table),
     };
     return options;
   },
   getInitialState: (initialState) => ({
-    cellHistory: EMPTY_HISTORY,
     rowAdd: IDLE_ROW_ADD,
     ...initialState,
   }),
@@ -1073,50 +1003,58 @@ const dataGridNavigationFeature: TableFeature = {
   getInitialState: (initialState) => ({ focusedHeaderColumnId: null, ...initialState }),
 };
 
-interface SerializedCells {
-  cellCount: number;
-  cellGrid: (CellPosition | null)[][];
-  text: string;
-}
+/** The clipboard a copy, cut or paste uses; read at call time (no `navigator` on the server). */
+const getClipboard = (table: DataGridTable): Pick<Clipboard, "readText" | "writeText"> =>
+  table.options.clipboard ?? navigator.clipboard;
 
-/** The selection as TSV (plus the cell grid a cut needs to clear its source after pasting). */
-const serializeSelectedCells = (table: DataGridTable): SerializedCells | null => {
-  const cells = getSelectionTargetCells(table);
-  if (cells.length === 0) {
+/** Ends a pending cut; whether there was one. */
+const endCut = (table: DataGridTable): boolean => {
+  if (!table.atoms.pendingCut.get()) {
+    return false;
+  }
+  setStateSlice(table, "pendingCut", null);
+  return true;
+};
+
+/** The selection as TSV, with the cells and values a cut keeps to move them on paste. */
+const serializeSelectedCells = (
+  table: DataGridTable,
+): { cellCount: number; cut: PendingCut } | null => {
+  const selected = getSelectionTargetCells(table);
+  if (selected.length === 0) {
     return null;
   }
 
-  const cellKeys = new Set(cells.map((cell) => getCellKey(cell.rowId, cell.columnId)));
-  const rowIds = new Set(cells.map((cell) => cell.rowId));
-  const selectedColumnIds = new Set(cells.map((cell) => cell.columnId));
+  const cellKeys = new Set(selected.map((cell) => getCellKey(cell.rowId, cell.columnId)));
+  const rowIds = new Set(selected.map((cell) => cell.rowId));
+  const selectedColumnIds = new Set(selected.map((cell) => cell.columnId));
   const rows = table.getRowModel().rows.filter((row) => rowIds.has(row.id));
   const columns = getDisplayColumns(table).filter(
     (column) => getIsDataColumn(column) && selectedColumnIds.has(column.id),
   );
 
-  const cellGrid = rows.map((row) =>
-    columns.map((column) =>
-      cellKeys.has(getCellKey(row.id, column.id)) ? { columnId: column.id, rowId: row.id } : null,
-    ),
+  const lines = rows.map((row) =>
+    columns.map((column) => {
+      if (!cellKeys.has(getCellKey(row.id, column.id))) {
+        return null;
+      }
+      const value = getRowCellValue(row, column.id);
+      return {
+        cell: { columnId: column.id, rowId: row.id, value: toJsonValue(value) },
+        field: quoteTsvField(serializeCellValue(value, column.columnDef.meta?.cell?.variant)),
+      };
+    }),
   );
-  const text = rows
-    .map((row) =>
-      columns
-        .map((column) =>
-          cellKeys.has(getCellKey(row.id, column.id))
-            ? quoteTsvField(
-                serializeCellValue(
-                  getRowCellValue(row, column.id),
-                  column.columnDef.meta?.cell?.variant,
-                ),
-              )
-            : "",
-        )
-        .join("\t"),
-    )
-    .join("\n");
+  const cells = lines.map((line) => line.map((entry) => entry?.cell ?? null));
+  const columnIdsByRow = new Map(
+    cells.map((line, index): [string, ReadonlySet<string>] => [
+      rows[index]?.id ?? "",
+      new Set(line.flatMap((cell) => (cell ? [cell.columnId] : []))),
+    ]),
+  );
+  const text = lines.map((line) => line.map((entry) => entry?.field ?? "").join("\t")).join("\n");
 
-  return { cellCount: cells.length, cellGrid, text };
+  return { cellCount: selected.length, cut: { cells, columnIdsByRow, text } };
 };
 
 const writeSelectedCells = async (table: DataGridTable, isCut: boolean) => {
@@ -1128,15 +1066,16 @@ const writeSelectedCells = async (table: DataGridTable, isCut: boolean) => {
     return;
   }
 
+  const cells = pluralize(serialized.cellCount, "cell");
   try {
-    await navigator.clipboard.writeText(serialized.text);
+    await getClipboard(table).writeText(serialized.cut.text);
     if (isCut) {
-      table.setCutCellGrid(serialized.cellGrid);
-    } else if (table.atoms.cutCellGrid.get().length > 0) {
-      table.resetCutCellGrid(true);
+      setStateSlice(table, "pendingCut", serialized.cut);
+    } else {
+      endCut(table);
     }
     notify(table, {
-      message: `${pluralize(serialized.cellCount, "cell")} ${isCut ? "cut" : "copied"}`,
+      message: isCut ? `${cells} cut: paste to move, Esc to cancel` : `${cells} copied`,
       variant: "success",
     });
   } catch (error) {
@@ -1161,18 +1100,25 @@ const clearSelectedCells = (table: DataGridTable) => {
     })),
   );
   table.select({ type: "clear" });
-  if (table.atoms.cutCellGrid.get().length > 0) {
-    table.resetCutCellGrid(true);
-  }
+  endCut(table);
   if (cleared.length > 0) {
     notify(table, { message: `${pluralize(cleared.length, "cell")} cleared`, variant: "success" });
   }
 };
 
-const waitForRowCount = async (table: DataGridTable, rowCount: number) => {
+/** Waits until the added rows are in the core model, or the run stops being current. */
+const waitForRows = async (
+  table: DataGridTable,
+  rowIds: readonly string[],
+  isCurrent: () => boolean,
+) => {
+  const getIsLoaded = () => {
+    const { rowsById } = table.getCoreRowModel();
+    return rowIds.every((rowId) => rowsById[rowId] !== undefined);
+  };
   for (
     let attempt = 0;
-    attempt < ROWS_ADD_POLL_ATTEMPTS && table.getRowModel().rows.length < rowCount;
+    attempt < ROWS_ADD_POLL_ATTEMPTS && isCurrent() && !getIsLoaded();
     attempt += 1
   ) {
     // oxlint-disable-next-line promise/avoid-new -- setTimeout has no promise form in browsers
@@ -1191,18 +1137,18 @@ interface PasteTarget {
 
 /**
  * Where a paste lands. A single value pasted over a multi-cell selection fills the whole
- * selection; anything else pastes from the focused cell down and to the right.
+ * selection; anything else pastes from the anchor cell down and to the right.
  */
 const getPasteTarget = (
   table: DataGridTable,
-  focusedCell: CellPosition,
+  anchor: CellPosition,
   clipboardRows: string[][],
   dataColumnIds: string[],
 ): PasteTarget => {
   const target = {
-    columnIndex: dataColumnIds.indexOf(focusedCell.columnId),
+    columnIndex: dataColumnIds.indexOf(anchor.columnId),
     isFill: false,
-    rowIndex: getRowIndexById(table, focusedCell.rowId),
+    rowIndex: getRowIndexById(table, anchor.rowId),
     values: clipboardRows,
   };
   const singleValue = clipboardRows.length === 1 ? clipboardRows[0] : undefined;
@@ -1237,23 +1183,66 @@ const getPasteTarget = (
 };
 
 interface PastePlan {
+  /** Cut cells the move empties: unwritten by this paste, and still holding their cut value. */
+  clears: CellUpdate[];
   endColumnIndex: number;
   endRowIndex: number;
-  movedSourceCells: CellPosition[];
   skippedCount: number;
+  unplacedCount: number;
   updates: CellUpdate[];
 }
 
-/** Parses each pasted field for its target column; fields a column can't take are skipped. */
-const planPaste = (table: DataGridTable, target: PasteTarget, dataColumnIds: string[]) => {
+const countFields = (rows: readonly (readonly string[])[]): number =>
+  rows.reduce((count, row) => count + row.length, 0);
+
+/** Cut sources a move clears: each one this paste didn't write, unchanged since the cut. */
+const getMovedSourceClears = (
+  table: DataGridTable,
+  sources: readonly CutCell[],
+  updates: readonly CellUpdate[],
+): CellUpdate[] => {
+  const written = new Set(updates.map((update) => getCellKey(update.rowId, update.columnId)));
+  const { rowsById } = table.getCoreRowModel();
+  return sources.flatMap((source) => {
+    const row = rowsById[source.rowId];
+    const isUnchanged =
+      row !== undefined &&
+      getIsSameCellValue(
+        getRowCellValue(row, source.columnId),
+        source.value,
+        getColumnVariant(table, source.columnId),
+      );
+    return isUnchanged && !written.has(getCellKey(source.rowId, source.columnId))
+      ? [
+          {
+            columnId: source.columnId,
+            rowId: source.rowId,
+            value: getEmptyValueForColumn(table, source.columnId),
+          },
+        ]
+      : [];
+  });
+};
+
+/**
+ * Parses each pasted field for its target column; fields a column can't take are skipped, fields
+ * past the last row or column are unplaced. A move takes its sources by position from the cut.
+ */
+const planPaste = (
+  table: DataGridTable,
+  target: PasteTarget,
+  dataColumnIds: string[],
+  moving: PendingCut | null,
+): PastePlan => {
   const { rows } = table.getRowModel();
-  const cutCellGrid = table.atoms.cutCellGrid.get();
   const columnsById = table.getAllFlatColumnsById();
+  const sources: CutCell[] = [];
   const plan: PastePlan = {
+    clears: [],
     endColumnIndex: target.columnIndex,
     endRowIndex: target.rowIndex,
-    movedSourceCells: [],
     skippedCount: 0,
+    unplacedCount: 0,
     updates: [],
   };
 
@@ -1261,12 +1250,14 @@ const planPaste = (table: DataGridTable, target: PasteTarget, dataColumnIds: str
     const rowIndex = target.rowIndex + pasteRowIndex;
     const rowId = rows[rowIndex]?.id;
     if (!rowId) {
+      plan.unplacedCount += countFields(target.values.slice(pasteRowIndex));
       break;
     }
     for (const [pasteColumnIndex, text] of pasteRow.entries()) {
       const columnIndex = target.columnIndex + pasteColumnIndex;
       const columnId = dataColumnIds[columnIndex];
       if (!columnId) {
+        plan.unplacedCount += pasteRow.length - pasteColumnIndex;
         break;
       }
       plan.endRowIndex = Math.max(plan.endRowIndex, rowIndex);
@@ -1282,154 +1273,354 @@ const planPaste = (table: DataGridTable, target: PasteTarget, dataColumnIds: str
         continue;
       }
       plan.updates.push({ columnId, rowId, value: parsed.value });
-      const sourceCell = target.isFill
-        ? cutCellGrid[0]?.[0]
-        : cutCellGrid[pasteRowIndex]?.[pasteColumnIndex];
-      if (sourceCell) {
-        plan.movedSourceCells.push(sourceCell);
+      const source = target.isFill
+        ? moving?.cells[0]?.[0]
+        : moving?.cells[pasteRowIndex]?.[pasteColumnIndex];
+      if (source) {
+        sources.push(source);
       }
     }
   }
+  plan.clears = getMovedSourceClears(table, sources, plan.updates);
   return plan;
 };
 
+/** Where `text` lands from `anchor`; null when the anchor's row or column is gone. */
+const getAnchoredTarget = (
+  table: DataGridTable,
+  anchor: CellPosition,
+  text: string,
+): PasteTarget | null => {
+  const dataColumnIds = getDataColumnIds(table);
+  const target = getPasteTarget(table, anchor, parseTsv(text, dataColumnIds.length), dataColumnIds);
+  return target.rowIndex === -1 || target.columnIndex === -1 ? null : target;
+};
+
+/**
+ * Writes the paste and a move's cleared sources in one `updateCells`, so it is one write, then
+ * selects what it covered and ends the cut.
+ */
 const applyPaste = (
   table: DataGridTable,
   target: PasteTarget,
-  plan: PastePlan,
-  dataColumnIds: string[],
-) => {
-  const written = new Set(plan.updates.map((update) => getCellKey(update.rowId, update.columnId)));
-  const clearedSources = plan.movedSourceCells
-    .filter((cell) => !written.has(getCellKey(cell.rowId, cell.columnId)))
-    .map((cell) => ({ ...cell, value: getEmptyValueForColumn(table, cell.columnId) }));
-  table.resetCutCellGrid(true);
-  updateCells(table, [...plan.updates, ...clearedSources]);
-
-  const { rows } = table.getRowModel();
-  const anchorRowId = rows[target.rowIndex]?.id;
-  const anchorColumnId = dataColumnIds[target.columnIndex];
-  const focusRowId = rows[plan.endRowIndex]?.id;
-  const focusColumnId = dataColumnIds[plan.endColumnIndex];
-  if (anchorRowId && anchorColumnId && focusRowId && focusColumnId) {
-    table.select({
-      anchor: { columnId: anchorColumnId, rowId: anchorRowId },
-      focus: { columnId: focusColumnId, rowId: focusRowId },
-      type: "range",
-    });
-  }
-
-  const pasted = pluralize(plan.updates.length, "cell");
-  notify(table, {
-    message:
-      plan.skippedCount > 0 ? `${pasted} pasted, ${plan.skippedCount} skipped` : `${pasted} pasted`,
-    variant: "success",
-  });
-};
-
-const pasteCells = async (table: DataGridTable, { expandRows = false }: PasteCellsOptions = {}) => {
-  const focusedCell = table.getFocusedCell();
-  if (getIsTableReadOnly(table) || !focusedCell) {
-    return;
-  }
-
-  const pasteDialog = table.atoms.pasteDialog.get();
+  text: string,
+): Extract<PasteOutcome, { kind: "applied" }> => {
   const dataColumnIds = getDataColumnIds(table);
-  const focused = { columnId: focusedCell.column.id, rowId: focusedCell.row.id };
+  const cut = table.atoms.pendingCut.get();
+  const moving = cut?.text === text.replaceAll("\r\n", "\n") ? cut : null;
+  const plan = planPaste(table, target, dataColumnIds, moving);
+  endCut(table);
 
-  try {
-    const clipboardText = pasteDialog.clipboardText || (await navigator.clipboard.readText());
-    if (!clipboardText) {
-      return;
-    }
-    const clipboardRows = parseTsv(clipboardText, dataColumnIds.length);
-    let target = getPasteTarget(table, focused, clipboardRows, dataColumnIds);
-    if (target.rowIndex === -1 || target.columnIndex === -1) {
-      return;
-    }
-
-    const rowCount = table.getRowModel().rows.length;
-    const rowsNeeded = target.rowIndex + target.values.length - rowCount;
-    const { onRowsAdd } = table.options;
-    if (rowsNeeded > 0 && onRowsAdd) {
-      if (!expandRows && !pasteDialog.clipboardText) {
-        table.setPasteDialog({ clipboardText, open: true, rowsNeeded });
-        return;
-      }
-      if (expandRows) {
-        const run = await runRowAdd(table, rowsNeeded, async () => {
-          await onRowsAdd(rowsNeeded);
-          await waitForRowCount(table, rowCount + rowsNeeded);
-        });
-        if (run.kind === "refused") {
-          return;
-        }
-        // New rows that land above the focused row shift it down: find it again by id, so
-        // the values go where the paste started (a row that is gone pastes nothing).
-        target = getPasteTarget(table, focused, clipboardRows, dataColumnIds);
-      }
-    }
-
-    const plan = planPaste(table, target, dataColumnIds);
-    if (plan.updates.length > 0) {
-      applyPaste(table, target, plan, dataColumnIds);
-    } else if (plan.skippedCount > 0) {
-      notify(table, {
-        message: `${pluralize(plan.skippedCount, "cell")} skipped: values don't fit the columns`,
-        variant: "error",
+  if (plan.updates.length > 0) {
+    updateCells(table, [...plan.updates, ...plan.clears]);
+    const { rows } = table.getRowModel();
+    const anchorRowId = rows[target.rowIndex]?.id;
+    const anchorColumnId = dataColumnIds[target.columnIndex];
+    const focusRowId = rows[plan.endRowIndex]?.id;
+    const focusColumnId = dataColumnIds[plan.endColumnIndex];
+    if (anchorRowId && anchorColumnId && focusRowId && focusColumnId) {
+      table.select({
+        anchor: { columnId: anchorColumnId, rowId: anchorRowId },
+        focus: { columnId: focusColumnId, rowId: focusRowId },
+        type: "range",
       });
     }
-    if (pasteDialog.open) {
-      table.resetPasteDialog(true);
+  }
+  return {
+    kind: "applied",
+    moved: moving !== null,
+    pastedCount: plan.updates.length,
+    skippedCount: plan.skippedCount,
+    unplacedCount: plan.unplacedCount,
+  };
+};
+
+type PasteEvent =
+  | { kind: "add-rows"; run: symbol }
+  | {
+      anchor: CellPosition;
+      kind: "ask";
+      rowsNeeded: number;
+      rowsToAdd: number;
+      text: string;
     }
-  } catch (error) {
-    notify(table, {
-      message: error instanceof Error ? error.message : "Failed to paste. Please try again.",
-      variant: "error",
-    });
+  | { kind: "cancel" }
+  | { kind: "keep-rows" }
+  | { kind: "settle"; run: symbol }
+  | { kind: "start" };
+
+type PasteStep = { kind: "ok"; next: PasteState } | { kind: "refused"; reason: PasteRefusal };
+
+const IDLE_PASTE: PasteState = { status: "idle" };
+
+const okStep = (next: PasteState): PasteStep => ({ kind: "ok", next });
+const refusedStep = (reason: PasteRefusal): PasteStep => ({ kind: "refused", reason });
+
+/** The paste's one transition function: every legal move, and why the rest are refused. */
+const stepPaste = (state: PasteState, event: PasteEvent): PasteStep => {
+  switch (event.kind) {
+    case "start": {
+      return state.status === "idle" ? okStep(state) : refusedStep("busy");
+    }
+    case "ask": {
+      const { anchor, rowsNeeded, rowsToAdd, text } = event;
+      return state.status === "idle"
+        ? okStep({ anchor, rowsNeeded, rowsToAdd, status: "confirming", text })
+        : refusedStep("busy");
+    }
+    case "add-rows":
+    case "keep-rows": {
+      if (state.status !== "confirming") {
+        return refusedStep(state.status === "idle" ? "nothing-waiting" : "busy");
+      }
+      return okStep(
+        event.kind === "add-rows"
+          ? { ...state, run: event.run, status: "adding-rows" }
+          : IDLE_PASTE,
+      );
+    }
+    case "cancel": {
+      return okStep(IDLE_PASTE);
+    }
+    case "settle": {
+      return state.status === "adding-rows" && state.run === event.run
+        ? okStep(IDLE_PASTE)
+        : refusedStep("nothing-waiting");
+    }
+    default: {
+      return event satisfies never;
+    }
   }
 };
 
+/** Steps the paste; only a step's result is ever written to the slice. */
+const runPasteStep = (table: DataGridTable, event: PasteEvent): PasteStep => {
+  const state = table.atoms.paste.get();
+  const step = stepPaste(state, event);
+  if (step.kind === "ok" && step.next !== state) {
+    setStateSlice(table, "paste", step.next);
+  }
+  return step;
+};
+
+/** Every paste toast; null for an ending that needs none. */
+const getPasteNotice = (outcome: PasteOutcome): DataGridNotice | null => {
+  switch (outcome.kind) {
+    case "applied": {
+      const { moved, pastedCount, skippedCount, unplacedCount } = outcome;
+      const extra = [
+        skippedCount > 0 && pastedCount > 0 ? `${skippedCount} skipped` : null,
+        unplacedCount > 0 ? `${unplacedCount} didn't fit` : null,
+      ].filter((part) => part !== null);
+      if (pastedCount > 0) {
+        const done = `${pluralize(pastedCount, "cell")} ${moved ? "moved" : "pasted"}`;
+        return { message: [done, ...extra].join(", "), variant: "success" };
+      }
+      if (skippedCount === 0) {
+        return null;
+      }
+      const skipped = `${pluralize(skippedCount, "cell")} skipped: values don't fit the columns`;
+      return { message: [skipped, ...extra].join(", "), variant: "error" };
+    }
+    case "confirming": {
+      return null;
+    }
+    case "cancelled": {
+      return outcome.addedRowCount > 0
+        ? {
+            message: `Paste cancelled; ${pluralize(outcome.addedRowCount, "new row")} left empty`,
+            variant: "error",
+          }
+        : null;
+    }
+    case "refused": {
+      return outcome.reason === "empty-clipboard"
+        ? { message: "The clipboard has no text to paste", variant: "error" }
+        : null;
+    }
+    case "failed": {
+      // The host's own error toast reports a failed row add.
+      return outcome.step === "add-rows" ? null : { message: outcome.message, variant: "error" };
+    }
+    default: {
+      return outcome satisfies never;
+    }
+  }
+};
+
+const finishPaste = (table: DataGridTable, outcome: PasteOutcome): PasteOutcome => {
+  const notice = getPasteNotice(outcome);
+  if (notice) {
+    notify(table, notice);
+  }
+  return outcome;
+};
+
+/** The focused data cell of an editable grid: where a paste lands. */
+const getPasteAnchor = (table: DataGridTable): CellPosition | null => {
+  const { focus } = table.getSelection();
+  return focus &&
+    !getIsTableReadOnly(table) &&
+    getIsDataColumn(table.getAllFlatColumnsById()[focus.columnId])
+    ? focus
+    : null;
+};
+
+const pasteCells = async (table: DataGridTable): Promise<PasteOutcome> => {
+  const anchor = getPasteAnchor(table);
+  if (!anchor) {
+    return finishPaste(table, { kind: "refused", reason: "no-target" });
+  }
+  const started = runPasteStep(table, { kind: "start" });
+  if (started.kind === "refused") {
+    return finishPaste(table, started);
+  }
+
+  let text: string;
+  try {
+    text = await getClipboard(table).readText();
+  } catch (error) {
+    return finishPaste(table, {
+      kind: "failed",
+      message: error instanceof Error ? error.message : "Couldn't read the clipboard",
+      step: "read-clipboard",
+    });
+  }
+  if (!text) {
+    return finishPaste(table, { kind: "refused", reason: "empty-clipboard" });
+  }
+  // Another paste may have started while the clipboard was read.
+  const resumed = runPasteStep(table, { kind: "start" });
+  if (resumed.kind === "refused") {
+    return finishPaste(table, resumed);
+  }
+
+  const target = getAnchoredTarget(table, anchor, text);
+  if (!target) {
+    return finishPaste(table, { kind: "refused", reason: "no-target" });
+  }
+  const { maxRowsAdd, onRowsAdd } = table.options;
+  const rowsNeeded = target.rowIndex + target.values.length - table.getRowModel().rows.length;
+  const rowsToAdd = Math.min(rowsNeeded, maxRowsAdd ?? rowsNeeded);
+  if (rowsToAdd > 0 && onRowsAdd) {
+    const asked = runPasteStep(table, { anchor, kind: "ask", rowsNeeded, rowsToAdd, text });
+    return finishPaste(
+      table,
+      asked.kind === "refused" ? asked : { kind: "confirming", rowsNeeded, rowsToAdd },
+    );
+  }
+  return finishPaste(table, applyPaste(table, target, text));
+};
+
+/** The paste of `text` from `anchor` once the rows are in: gone anchors paste nothing. */
+const pasteAt = (table: DataGridTable, anchor: CellPosition, text: string): PasteOutcome => {
+  // New rows that land above the anchor shift it down: it is found again by id.
+  const target = getAnchoredTarget(table, anchor, text);
+  return target
+    ? applyPaste(table, target, text)
+    : { kind: "failed", message: "The row this paste started from is gone", step: "find-anchor" };
+};
+
+const getIsCurrentRun = (table: DataGridTable, run: symbol): boolean => {
+  const paste = table.atoms.paste.get();
+  return paste.status === "adding-rows" && paste.run === run;
+};
+
+/**
+ * Adds the rows the paste asked for, holding the grid's one row add, then pastes once they load.
+ * A run cancelled meanwhile writes nothing and leaves the paste alone.
+ */
+const addRowsAndPaste = async (
+  table: DataGridTable,
+  onRowsAdd: (count: number) => Promise<readonly string[]>,
+  { anchor, rowsToAdd, text }: Extract<PasteState, { status: "confirming" }>,
+  run: symbol,
+): Promise<PasteOutcome> => {
+  const isCurrent = () => getIsCurrentRun(table, run);
+  let added: RowAddRun<readonly string[]>;
+  try {
+    added = await runRowAdd(table, rowsToAdd, async () => {
+      const rowIds = await onRowsAdd(rowsToAdd);
+      await waitForRows(table, rowIds, isCurrent);
+      return rowIds;
+    });
+  } catch (error) {
+    if (!isCurrent()) {
+      return finishPaste(table, { addedRowCount: 0, kind: "cancelled" });
+    }
+    runPasteStep(table, { kind: "settle", run });
+    return finishPaste(table, {
+      kind: "failed",
+      message: error instanceof Error ? error.message : "Couldn't add rows",
+      step: "add-rows",
+    });
+  }
+  if (!isCurrent()) {
+    const addedRowCount = added.kind === "done" ? added.value.length : 0;
+    return finishPaste(table, { addedRowCount, kind: "cancelled" });
+  }
+  runPasteStep(table, { kind: "settle", run });
+  return finishPaste(
+    table,
+    added.kind === "done" ? pasteAt(table, anchor, text) : { kind: "refused", reason: "busy" },
+  );
+};
+
+const confirmPaste = async (table: DataGridTable, choice: PasteChoice): Promise<PasteOutcome> => {
+  const asked = table.atoms.paste.get();
+  const onRowsAdd = choice === "add-rows" ? table.options.onRowsAdd : undefined;
+  // A row add already running holds the grid's one add: Continue waits for it.
+  if (onRowsAdd && asked.status === "confirming" && table.atoms.rowAdd.get().kind === "adding") {
+    return finishPaste(table, { kind: "refused", reason: "busy" });
+  }
+  const run = Symbol("paste");
+  const step = runPasteStep(table, onRowsAdd ? { kind: "add-rows", run } : { kind: "keep-rows" });
+  // Only a confirming paste takes a choice; the check narrows `asked`.
+  if (step.kind === "refused" || asked.status !== "confirming") {
+    return finishPaste(table, {
+      kind: "refused",
+      reason: step.kind === "refused" ? step.reason : "nothing-waiting",
+    });
+  }
+  return onRowsAdd
+    ? await addRowsAndPaste(table, onRowsAdd, asked, run)
+    : finishPaste(table, pasteAt(table, asked.anchor, asked.text));
+};
+
+/**
+ * Copy, cut, clear and paste. A cut is a `PendingCut` until a paste, copy, clear or Escape ends
+ * it; a paste that needs rows asks first (`paste` is `confirming`), then adds them once.
+ */
 const dataGridClipboardFeature: TableFeature = {
   constructTableAPIs: (table) => {
     const instance = asDataGrid(table);
-    const setCutCellGrid = (updater: Updater<(CellPosition | null)[][]>) =>
-      setStateSlice(instance, "cutCellGrid", updater);
-    const setPasteDialog = (updater: Updater<PasteDialogState>) =>
-      setStateSlice(instance, "pasteDialog", updater);
-
     assignTableAPIs("dataGridClipboardFeature", table, {
+      table_cancelCut: { fn: () => endCut(instance) },
+      table_cancelPaste: {
+        fn: () => {
+          runPasteStep(instance, { kind: "cancel" });
+        },
+      },
       table_clearSelectedCells: { fn: () => clearSelectedCells(instance) },
+      table_confirmPaste: { fn: (choice: PasteChoice) => confirmPaste(instance, choice) },
       table_copySelectedCells: { fn: () => writeSelectedCells(instance, false) },
       table_cutSelectedCells: { fn: () => writeSelectedCells(instance, true) },
-      table_getCutCellGrid: { fn: () => instance.atoms.cutCellGrid.get() },
-      table_pasteCells: { fn: (options?: PasteCellsOptions) => pasteCells(instance, options) },
-      table_resetCutCellGrid: {
-        fn: (defaultState?: boolean) =>
-          setCutCellGrid(defaultState ? [] : (instance.initialState.cutCellGrid ?? [])),
+      table_getCutColumnIds: {
+        fn: (rowId: string) => instance.atoms.pendingCut.get()?.columnIdsByRow.get(rowId),
       },
-      table_resetPasteDialog: {
-        fn: (defaultState?: boolean) =>
-          setPasteDialog(
-            defaultState
-              ? DEFAULT_PASTE_DIALOG
-              : (instance.initialState.pasteDialog ?? DEFAULT_PASTE_DIALOG),
-          ),
-      },
-      table_setCutCellGrid: { fn: setCutCellGrid },
-      table_setPasteDialog: { fn: setPasteDialog },
+      table_pasteCells: { fn: () => pasteCells(instance) },
     });
   },
   getDefaultTableOptions: (table) => {
     const options: TableOptions_DataGridClipboard = {
-      onCutCellGridChange: makeStateUpdater("cutCellGrid", table),
-      onPasteDialogChange: makeStateUpdater("pasteDialog", table),
+      onPasteChange: makeStateUpdater("paste", table),
+      onPendingCutChange: makeStateUpdater("pendingCut", table),
     };
     return options;
   },
   getInitialState: (initialState) => ({
-    cutCellGrid: [],
-    pasteDialog: DEFAULT_PASTE_DIALOG,
+    paste: IDLE_PASTE,
+    pendingCut: null,
     ...initialState,
   }),
 };
