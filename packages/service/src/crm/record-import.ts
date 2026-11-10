@@ -8,6 +8,7 @@ import { attributeErrorData } from "@repo/contract/error-data";
 import { canonicalJson } from "@repo/contract/crm/value-text";
 import { isKeyColumn } from "@repo/contract/object/object-schema";
 import type {
+  ImportConflictPolicy,
   ImportFailure,
   ImportRecordsInput,
   ImportRefusedData,
@@ -20,7 +21,7 @@ import type { SourceRow } from "../datasource/source";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { NewObjectActivity } from "./activity-log";
 import { recordActivity } from "./activity-log";
-import { assertCan } from "./capabilities";
+import { assertCan, capabilitiesOf, isRequiredOnCreate } from "./capabilities";
 import { liveColumnOf } from "./drift";
 import type { AttributeRow, ObjectRow } from "./dto";
 import { badRequest, badValue, toClientError } from "./errors";
@@ -53,6 +54,20 @@ interface Plan {
   inserts: ParsedRow[];
   skipped: number;
   updates: (ParsedRow & { recordId: string })[];
+}
+
+/** What one parsed row does, decided from what its match found. */
+type RowOutcome =
+  | (Omit<ImportFailure, "index"> & { kind: "fail" })
+  | { kind: "insert" }
+  | { kind: "skip" }
+  | { kind: "update"; recordId: string; writes: ValueWrite[] };
+
+interface OutcomeRules {
+  match: Match;
+  object: Pick<ObjectRow, "labelPlural" | "labelSingular" | "primaryKey">;
+  onConflict: ImportConflictPolicy;
+  required: readonly AttributeRow[];
 }
 
 const keyAttributesOf = (scope: RecordScope) =>
@@ -105,8 +120,8 @@ const valueOf = (writes: readonly ValueWrite[], target: AttributeRow): JsonValue
   writes.find((write) => write.target.id === target.id)?.value ?? null;
 
 const requiredOf = (scope: RecordScope) =>
-  scope.attributes.filter(
-    (row) => hasLiveColumn(row) && !row.isNullable && !row.hasDefault && !row.isReadOnly,
+  scope.attributes.filter((row) =>
+    isRequiredOnCreate(row, capabilitiesOf(row, scope.dto).writable),
   );
 
 const lookUp = async (
@@ -159,35 +174,63 @@ const lookUp = async (
 
 const matchName = (match: Match) => (match.kind === "value" ? match.attribute.label : "the key");
 
+const failed = (message: string, attribute: AttributeRow | null): RowOutcome => ({
+  attributeId: attribute?.id ?? null,
+  kind: "fail",
+  message,
+});
+
 /** An update drops the key, which the match found the record by. */
-const settleMatch = (
-  plan: Plan,
-  onConflict: ImportRecordsInput["onConflict"],
+const matchedOutcome = (
   row: ParsedRow,
   recordId: string,
-  object: Pick<ObjectRow, "primaryKey">,
-): "conflict" | null => {
+  { match, object, onConflict }: OutcomeRules,
+  matchAttribute: AttributeRow | null,
+): RowOutcome => {
   switch (onConflict) {
     case "skip": {
-      plan.skipped += 1;
-      return null;
+      return { kind: "skip" };
     }
     case "error": {
-      return "conflict";
+      return failed(
+        `A ${object.labelSingular.toLowerCase()} with this ${matchName(match).toLowerCase()} exists already (${recordId}).`,
+        matchAttribute,
+      );
     }
     case "update": {
       const writes = row.writes.filter((write) => !isKeyColumn(object, write.target.columnName));
-      if (writes.length === 0) {
-        plan.skipped += 1;
-      } else {
-        plan.updates.push({ index: row.index, recordId, writes });
-      }
-      return null;
+      return writes.length === 0 ? { kind: "skip" } : { kind: "update", recordId, writes };
     }
     default: {
       return onConflict satisfies never;
     }
   }
+};
+
+/** `repeated`: an earlier row of the batch matched the same record. */
+const rowOutcome = (
+  row: ParsedRow,
+  found: readonly SourceRow[],
+  repeated: boolean,
+  rules: OutcomeRules,
+): RowOutcome => {
+  const { match } = rules;
+  const matchAttribute = match.kind === "value" ? match.attribute : (match.attributes[0] ?? null);
+  if (repeated) {
+    return failed("It matches the same record as an earlier row.", matchAttribute);
+  }
+  const [record, ...others] = found;
+  if (!record) {
+    const missing = rules.required.find((target) => valueOf(row.writes, target) === null);
+    return missing ? failed(`${missing.label} is required.`, missing) : { kind: "insert" };
+  }
+  if (others.length > 0 || record.id === null) {
+    return failed(
+      `It matches several ${rules.object.labelPlural.toLowerCase()} by ${matchName(match)}: match by an attribute whose values are unique.`,
+      matchAttribute,
+    );
+  }
+  return matchedOutcome(row, record.id, rules, matchAttribute);
 };
 
 const planOf = async (
@@ -196,15 +239,12 @@ const planOf = async (
   match: Match,
 ): Promise<Plan> => {
   const plan: Plan = { failures: [], inserts: [], skipped: 0, updates: [] };
-  const fail = (index: number, message: string, attribute: AttributeRow | null = null) => {
-    plan.failures.push({ attributeId: attribute?.id ?? null, index, message });
-  };
   const parsed: ParsedRow[] = [];
   for (const [index, values] of input.rows.entries()) {
     try {
       const writes = parseValues(scope, values, "create");
       if (writes.every((write) => write.value === null)) {
-        fail(index, "It has no values.");
+        plan.failures.push({ attributeId: null, index, message: "It has no values." });
       } else {
         parsed.push({ index, writes });
       }
@@ -213,43 +253,41 @@ const planOf = async (
     }
   }
   const matched = await lookUp(scope, match, parsed);
-  const required = requiredOf(scope);
+  const rules: OutcomeRules = {
+    match,
+    object: scope.object,
+    onConflict: input.onConflict,
+    required: requiredOf(scope),
+  };
   const firstAt = new Map<string, number>();
-  const matchAttribute = match.kind === "value" ? match.attribute : (match.attributes[0] ?? null);
   for (const row of parsed) {
     const found = matched.get(row.index);
-    const earlier = found ? firstAt.get(found.text) : undefined;
-    if (found && earlier !== undefined) {
-      fail(row.index, "It matches the same record as an earlier row.", matchAttribute);
-      continue;
-    }
-    if (found) {
+    const repeated = found !== undefined && firstAt.has(found.text);
+    if (found && !repeated) {
       firstAt.set(found.text, row.index);
     }
-    const [record, ...others] = found?.found ?? [];
-    if (!record) {
-      const missing = required.find((target) => valueOf(row.writes, target) === null);
-      if (missing) {
-        fail(row.index, `${missing.label} is required.`, missing);
-      } else {
-        plan.inserts.push(row);
+    const outcome = rowOutcome(row, found?.found ?? [], repeated, rules);
+    switch (outcome.kind) {
+      case "fail": {
+        const { attributeId, message } = outcome;
+        plan.failures.push({ attributeId, index: row.index, message });
+        break;
       }
-      continue;
-    }
-    if (others.length > 0 || record.id === null) {
-      fail(
-        row.index,
-        `It matches several ${scope.object.labelPlural.toLowerCase()} by ${matchName(match)}: match by an attribute whose values are unique.`,
-        matchAttribute,
-      );
-      continue;
-    }
-    if (settleMatch(plan, input.onConflict, row, record.id, scope.object) === "conflict") {
-      fail(
-        row.index,
-        `A ${scope.object.labelSingular.toLowerCase()} with this ${matchName(match).toLowerCase()} exists already (${record.id}).`,
-        matchAttribute,
-      );
+      case "insert": {
+        plan.inserts.push(row);
+        break;
+      }
+      case "skip": {
+        plan.skipped += 1;
+        break;
+      }
+      case "update": {
+        plan.updates.push({ index: row.index, recordId: outcome.recordId, writes: outcome.writes });
+        break;
+      }
+      default: {
+        throw outcome satisfies never;
+      }
     }
   }
   plan.failures.sort((a, b) => a.index - b.index);
