@@ -27,16 +27,10 @@ export type AgentSessionStatus = "idle" | "rescheduling" | "running" | "terminat
 export interface AgentSession {
   id: string;
   status: AgentSessionStatus;
-  title: string | null;
-  agentVersion: number;
-  vaultIds: readonly string[];
-  /** Its spend cap in US cents; null once removed. */
-  budgetCents: number | null;
   /** What it has spent so far at list prices, in US cents; null before the platform reports it. */
   costCents: number | null;
   metadata: Readonly<Record<string, string>>;
   archivedAt: string | null;
-  createdAt: string;
 }
 
 export interface CreateAgentSession {
@@ -44,18 +38,9 @@ export interface CreateAgentSession {
   vaultIds: readonly string[];
   /** A hard cap on its spend, in whole US cents. Every session has one: workflow runs fan out. */
   budgetCents: number;
-  agentVersion?: number;
   /** agent.md names only a placeholder; the vault's credential must be for this same URL. */
-  mcpServerUrl?: string;
+  mcpServerUrl: string;
   metadata?: Readonly<Record<string, string>>;
-}
-
-export interface UpdateAgentSession {
-  title?: string;
-  /** Above what it has spent; a budget is never removed. One paused at its budget resumes. */
-  budgetCents?: number;
-  /** Merged into its metadata: a string sets the key, null removes it. */
-  metadata?: Readonly<Record<string, string | null>>;
 }
 
 export interface AgentVault {
@@ -181,7 +166,6 @@ export class AgentPlatformError extends Error {
 export interface AgentPlatform {
   createSession: (input: CreateAgentSession) => Promise<AgentSession>;
   getSession: (sessionId: string) => Promise<AgentSession | null>;
-  updateSession: (sessionId: string, input: UpdateAgentSession) => Promise<AgentSession>;
   // A session waiting on us or paused at its budget refuses a message as "rejected". Never retried:
   // the platform takes no idempotency key, so a resend may post twice.
   sendEvents: (sessionId: string, events: readonly AgentUserEvent[]) => Promise<string[]>;
@@ -194,15 +178,14 @@ export interface AgentPlatform {
     sessionId: string,
     options?: { order?: "asc" | "desc" },
   ) => AsyncIterable<AgentEvent>;
-  archiveSession: (sessionId: string) => Promise<void>;
   /** "gone" when it already was. Refused while running. */
   deleteSession: (sessionId: string) => Promise<"deleted" | "gone">;
   createVault: (input: CreateAgentVault) => Promise<AgentVault>;
   putCredential: (vaultId: string, input: PutAgentCredential) => Promise<string>;
   updateCredential: (vaultId: string, credentialId: string, token: string) => Promise<void>;
   deleteVault: (vaultId: string) => Promise<"deleted" | "gone">;
-  /** `body` is the raw request body, unparsed. */
-  unwrapWebhook: (body: string, headers: Headers, signingKey: string) => AgentWebhookEvent;
+  /** `body` is the raw request body, unparsed; null when the delivery doesn't verify. */
+  unwrapWebhook: (body: string, headers: Headers, signingKey: string) => AgentWebhookEvent | null;
 }
 
 const failureOf = (status: number | undefined): AgentPlatformFailure => {
@@ -283,16 +266,11 @@ const textOf = (blocks: readonly { type: string; text?: string }[] | undefined) 
   (blocks ?? []).map((block) => (block.type === "text" ? (block.text ?? "") : "")).join("");
 
 const toSession = (session: BetaManagedAgentsSession): AgentSession => ({
-  agentVersion: session.agent.version,
   archivedAt: session.archived_at,
-  budgetCents: session.budget ? cents(session.budget.max_list_cost) : null,
   costCents: cents(session.usage.list_cost),
-  createdAt: session.created_at,
   id: session.id,
   metadata: session.metadata,
   status: session.status,
-  title: session.title,
-  vaultIds: session.vault_ids,
 });
 
 const toVault = (vault: BetaManagedAgentsVault): AgentVault => ({
@@ -582,21 +560,13 @@ export const createAgentPlatform = ({
 }: AgentPlatformOptions): AgentPlatform => {
   const { sessions, vaults } = client.beta;
 
-  const agentOf = (input: CreateAgentSession): SessionCreateParams["agent"] =>
-    input.mcpServerUrl === undefined
-      ? { id: agentId, type: "agent", version: input.agentVersion }
-      : {
-          id: agentId,
-          mcp_servers: [{ name: DATAEMBED_MCP_SERVER, type: "url", url: input.mcpServerUrl }],
-          type: "agent_with_overrides",
-          version: input.agentVersion,
-        };
+  const agentOf = (input: CreateAgentSession): SessionCreateParams["agent"] => ({
+    id: agentId,
+    mcp_servers: [{ name: DATAEMBED_MCP_SERVER, type: "url", url: input.mcpServerUrl }],
+    type: "agent_with_overrides",
+  });
 
   return {
-    archiveSession: async (sessionId) => {
-      await call(() => sessions.archive(sessionId));
-    },
-
     createSession: async (input) =>
       toSession(
         await call(() =>
@@ -689,10 +659,8 @@ export const createAgentPlatform = ({
           headers: Object.fromEntries(headers),
           key: signingKey,
         });
-      } catch (error) {
-        throw new AgentPlatformError("unauthorized", "The webhook delivery doesn't verify", {
-          cause: error,
-        });
+      } catch {
+        return null;
       }
       return toAgentWebhookEvent(payload);
     },
@@ -705,20 +673,6 @@ export const createAgentPlatform = ({
         }),
       );
     },
-
-    updateSession: async (sessionId, input) =>
-      toSession(
-        await call(() =>
-          sessions.update(sessionId, {
-            budget:
-              input.budgetCents === undefined
-                ? undefined
-                : { max_list_cost: budgetAmount(input.budgetCents), type: "limit" },
-            metadata: input.metadata,
-            title: input.title,
-          }),
-        ),
-      ),
   };
 };
 

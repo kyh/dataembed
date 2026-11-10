@@ -188,8 +188,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     const { row, sessionId, vaultId } = await platformIdsOf(job.id);
     assert.deepEqual(row.principal, { kind: "person", scope: "admin", userId: fixture.userId });
     assert.deepEqual(row.spec, { task: "Fill the industry of each company." });
-    const session = await fake.getSession(sessionId);
-    assert.equal(session?.budgetCents, job.budgetCents);
+    assert.equal(fake.created(sessionId).budgetCents, job.budgetCents);
     const [system, message] = fake.sent(sessionId);
     assert.match(system?.kind === "system" ? system.text : "", /a job, not a conversation.*Jo/su);
     assert.deepEqual(message, { kind: "message", text: "Fill the industry of each company." });

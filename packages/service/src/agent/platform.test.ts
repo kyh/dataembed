@@ -130,17 +130,6 @@ const failureOf = async (work: Promise<unknown>): Promise<AgentPlatformFailure |
   return "other";
 };
 
-const unwrapFailure = (
-  unwrap: () => AgentWebhookEvent,
-): AgentPlatformFailure | "other" | "verified" => {
-  try {
-    unwrap();
-  } catch (error) {
-    return error instanceof AgentPlatformError ? error.failure : "other";
-  }
-  return "verified";
-};
-
 const collect = async (events: AsyncIterable<AgentEvent>) => {
   const all: AgentEvent[] = [];
   for await (const event of events) {
@@ -405,32 +394,34 @@ const MAPPED: readonly [JsonObject, AgentEvent][] = [
 ];
 
 describe("the agent platform", () => {
-  test("creates a session of the agent, in the environment, with its vaults and budget", async () => {
+  test("creates a session of the agent with our MCP endpoint, in the environment, with its vaults and budget", async () => {
     const { platform, requests } = stubbed(() => Response.json(SESSION));
     const session = await platform.createSession({
       budgetCents: 500,
+      mcpServerUrl: "https://preview.dataembed.test/api/mcp",
       metadata: { workspace: "acme" },
       title: "Ask",
       vaultIds: ["vlt_1"],
     });
     assert.deepEqual(session, {
-      agentVersion: 3,
       archivedAt: null,
-      budgetCents: 500,
       costCents: 12,
-      createdAt: "2026-11-08T10:00:00Z",
       id: "sesn_1",
       metadata: { workspace: "acme" },
       status: "idle",
-      title: "Ask",
-      vaultIds: ["vlt_1"],
     });
     const [request] = requests;
     assert.equal(request?.method, "POST");
     assert.equal(request?.url.pathname, "/v1/sessions");
     assert.match(request?.beta ?? "", /managed-agents-/u);
     assert.deepEqual(request?.body, {
-      agent: { id: "agent_1", type: "agent" },
+      agent: {
+        id: "agent_1",
+        mcp_servers: [
+          { name: "dataembed", type: "url", url: "https://preview.dataembed.test/api/mcp" },
+        ],
+        type: "agent_with_overrides",
+      },
       budget: { max_list_cost: { amount: "500", currency: "USD" }, type: "limit" },
       environment_id: "env_1",
       metadata: { workspace: "acme" },
@@ -439,67 +430,20 @@ describe("the agent platform", () => {
     });
   });
 
-  test("a pinned version, or our MCP endpoint of this deployment, goes with the agent", async () => {
-    const { platform, requests } = stubbed(() => Response.json(SESSION));
-    await platform.createSession({
-      agentVersion: 3,
-      budgetCents: 100,
-      mcpServerUrl: "https://preview.dataembed.test/api/mcp",
-      title: "Ask",
-      vaultIds: [],
-    });
-    assert.deepEqual(requests[0]?.body?.agent, {
-      id: "agent_1",
-      mcp_servers: [
-        { name: "dataembed", type: "url", url: "https://preview.dataembed.test/api/mcp" },
-      ],
-      type: "agent_with_overrides",
-      version: 3,
-    });
-  });
-
   test("a budget that isn't a positive whole number of cents is refused before any request", async () => {
     const { platform, requests } = stubbed(() => Response.json(SESSION));
     for (const budgetCents of [0, -5, 1.5, Number.NaN]) {
       await assert.rejects(
-        platform.createSession({ budgetCents, title: "Ask", vaultIds: [] }),
+        platform.createSession({
+          budgetCents,
+          mcpServerUrl: "https://www.dataembed.test/api/mcp",
+          title: "Ask",
+          vaultIds: [],
+        }),
         RangeError,
       );
     }
     assert.equal(requests.length, 0);
-  });
-
-  test("updates a session's title, metadata and budget, and leaves out what isn't changing", async () => {
-    const { platform, requests } = stubbed(() =>
-      Response.json({
-        ...SESSION,
-        budget: { max_list_cost: { amount: "900", currency: "USD" }, type: "limit" },
-      }),
-    );
-    const session = await platform.updateSession("sesn_1", {
-      budgetCents: 900,
-      metadata: { stale: null, workspace: "acme" },
-      title: "Renamed",
-    });
-    assert.equal(session.budgetCents, 900);
-    await platform.updateSession("sesn_1", { title: "Again" });
-    assert.deepEqual(
-      requests.map(({ body, method, url }) => [method, url.pathname, body]),
-      [
-        [
-          "POST",
-          "/v1/sessions/sesn_1",
-          {
-            budget: { max_list_cost: { amount: "900", currency: "USD" }, type: "limit" },
-            metadata: { stale: null, workspace: "acme" },
-            title: "Renamed",
-          },
-        ],
-        ["POST", "/v1/sessions/sesn_1", { title: "Again" }],
-      ],
-    );
-    await assert.rejects(platform.updateSession("sesn_1", { budgetCents: 0 }), RangeError);
-    assert.equal(requests.length, 2);
   });
 
   test("keeps a session's bearer in a vault: create, store, rotate, delete", async () => {
@@ -582,7 +526,11 @@ describe("the agent platform", () => {
     ];
     for (const [status, type, failure] of cases) {
       const { platform } = stubbed(() => apiError(status, type));
-      assert.equal(await failureOf(platform.archiveSession("sesn_1")), failure, `${status}`);
+      assert.equal(
+        await failureOf(platform.updateCredential("vlt_1", "vcrd_1", "dea_two")),
+        failure,
+        `${status}`,
+      );
     }
     const { platform } = stubbed(() => apiError(409, "conflict_error"));
     assert.equal(await failureOf(platform.deleteSession("sesn_1")), "conflict");
@@ -756,26 +704,14 @@ describe("the agent platform", () => {
     assert.equal(requests.length, 0);
   });
 
-  test("a webhook delivery that doesn't verify is unauthorized", () => {
+  test("a webhook delivery that doesn't verify unwraps to nothing", () => {
     const { platform } = stubbed(() => Response.json({}));
     const { body, headers } = signed(webhook("whe_2", "session.status_idled"));
     const otherKey = `whsec_${Buffer.from("another key, also of 32 bytes!!!").toString("base64")}`;
-    assert.equal(
-      unwrapFailure(() => platform.unwrapWebhook(body, headers, SIGNING_KEY)),
-      "verified",
-    );
-    assert.equal(
-      unwrapFailure(() => platform.unwrapWebhook(`${body} `, headers, SIGNING_KEY)),
-      "unauthorized",
-    );
-    assert.equal(
-      unwrapFailure(() => platform.unwrapWebhook(body, headers, otherKey)),
-      "unauthorized",
-    );
-    assert.equal(
-      unwrapFailure(() => platform.unwrapWebhook(body, new Headers(), SIGNING_KEY)),
-      "unauthorized",
-    );
+    assert.notEqual(platform.unwrapWebhook(body, headers, SIGNING_KEY), null);
+    assert.equal(platform.unwrapWebhook(`${body} `, headers, SIGNING_KEY), null);
+    assert.equal(platform.unwrapWebhook(body, headers, otherKey), null);
+    assert.equal(platform.unwrapWebhook(body, new Headers(), SIGNING_KEY), null);
   });
 });
 

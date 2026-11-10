@@ -144,8 +144,10 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     assert.equal(row.thread.title, "Which companies are in Berlin?");
     const session = await fake.getSession(row.anthropicSessionId);
     assert.ok(session);
-    assert.deepEqual(session.vaultIds, [row.vaultId]);
-    assert.equal(session.budgetCents, THREAD_BUDGET_CENTS);
+    const created = fake.created(session.id);
+    assert.deepEqual(created.vaultIds, [row.vaultId]);
+    assert.equal(created.budgetCents, THREAD_BUDGET_CENTS);
+    assert.equal(created.mcpServerUrl, agentMcpServerUrl());
     assert.equal(session.metadata.agent_session_id, row.id);
     assert.equal(session.metadata.kind, "thread");
     const [credential] = fake.credentials(row.vaultId);
