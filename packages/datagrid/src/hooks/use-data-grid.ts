@@ -436,16 +436,20 @@ export const useDataGrid = <TData extends RowData>({
     tableRef.current = table;
   });
 
-  // An edit whose record or field is gone ends unsaved, or the grid's keys would wait on it. New
-  // `data` or `columns` re-render the grid shell, so a check after each render sees them.
+  // An edit whose record or field is gone ends unsaved, and one whose column is hidden ends saved,
+  // or the grid's keys would wait on an editor that no longer renders. A hide can come from the
+  // consumer's controlled state as well as the grid's menu, and new `data`, `columns` or state
+  // re-render the grid shell, so a check after each render sees them all.
   React.useEffect(() => {
     const cell = table.getEditSession()?.cell;
-    if (
-      cell &&
-      (!table.getCoreRowModel().rowsById[cell.rowId] ||
-        !table.getAllFlatColumnsById()[cell.columnId])
-    ) {
+    if (!cell) {
+      return;
+    }
+    const column = table.getAllFlatColumnsById()[cell.columnId];
+    if (!column || !table.getCoreRowModel().rowsById[cell.rowId]) {
       table.endEdit(CANCEL);
+    } else if (!column.getIsVisible()) {
+      table.endEdit(COMMIT);
     }
   });
 
