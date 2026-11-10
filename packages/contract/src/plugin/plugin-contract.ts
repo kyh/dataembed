@@ -22,6 +22,7 @@ import {
   workspacePluginInfoSchema,
   workspacePluginManifestInput,
   workspacePluginRefInput,
+  workspacePluginResetSchema,
 } from "./workspace-plugin-schema";
 
 /** What every member sees of plugins: no record data and no credentials. */
@@ -42,7 +43,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Builds a plugin whose panels add sections to pages: home.main, shell.sidebar, record.aside or record.tabs (record panels take when: { objects }). The manifest follows plugins_manifest_schema: read it first. It is the person's own (Just me) until an owner or admin saves it for everyone. Prefer a spec body: nodes of the app's catalog showing data its bindings read through read tools (records.list), a node showing one with { $data: key, path }, a record panel's input naming its record with { $context: \"recordId\" } or \"object\". A frame body (HTML with inline scripts calling its declared procedures through window.dataembed) is only for what the catalog can't draw. Give default.order to place a panel. A manifest that can't work is refused with each problem and where it is: fix them and call again.",
+          "Builds a plugin whose panels add sections to pages: home.main, shell.sidebar, record.aside or record.tabs (record panels take when: { objects }). The manifest follows plugins_manifest_schema: read it first. It is the person's own (Just me, version mine) until an owner or admin saves it for everyone. Prefer a spec body: nodes of the app's catalog showing data its bindings read through read tools (records.list), a node showing one with { $data: key, path }, a record panel's input naming its record with { $context: \"recordId\" } or \"object\". A frame body (HTML with inline scripts calling its declared procedures through window.dataembed) is only for what the catalog can't draw. Give default.order to place a panel. A manifest that can't work is refused with each problem and where it is: fix them and call again.",
         summary: "Build a plugin",
       }),
       access({
@@ -79,7 +80,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "One plugin. A bundled one (origin bundled): its tier (core: always on; default: on until an admin turns it off), its state here (enabled, disabled, or needs_configuration: on but lacking setup; stateMessage says why), settings (JSON Schema and values), actions, and contributions (field types, view types, page sections, connection forms, sample databases) with their config and option schemas. A workspace plugin (origin workspace, id ws-…): its panels' bodies, whose version it is (audience), and diagnostics: what of it doesn't work now.",
+          "One plugin. A bundled one (origin bundled): its tier (core: always on; default: on until an admin turns it off), its state here (enabled, disabled, or needs_configuration: on but lacking setup; stateMessage says why), settings (JSON Schema and values), actions, and contributions (field types, view types, page sections, connection forms, sample databases) with their config and option schemas. A workspace plugin (origin workspace, id ws-…): its panels' bodies, which version the person sees (version: mine, only theirs; mine_over_everyone, theirs over everyone's; or everyone), and diagnostics: what of it doesn't work now.",
         summary: "Get a plugin",
       }),
       access(browse),
@@ -91,7 +92,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Every plugin: the bundled ones (origin bundled) with tier, state (enabled, disabled or needs_configuration; stateMessage says why), settings, actions and contributions, as plugins_get gives them (a field type's config schema is what attributes_update takes in config.plugin); then the workspace's own (origin workspace) the person sees, with their panels.",
+          "Every plugin: the bundled ones (origin bundled) with tier, state (enabled, disabled or needs_configuration; stateMessage says why), settings, actions and contributions, as plugins_get gives them (a field type's config schema is what attributes_update takes in config.plugin); then the workspace's own (origin workspace) the person sees, with their version and panels.",
         summary: "List plugins",
       }),
       access(browse),
@@ -125,7 +126,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Drops the person's own version of a workspace plugin: everyone's shows again, or a plugin only they had is gone. Undo brings it back.",
+          "Drops the person's own version of a workspace plugin: from mine_over_everyone, everyone's shows again (kind reverted, with it); from mine, only theirs, it is gone (kind removed). Refused on everyone's: none of it is theirs. Undo brings it back.",
         summary: "Reset a workspace plugin",
       }),
       access({
@@ -138,14 +139,7 @@ export const pluginContract = {
       }),
     )
     .input(workspacePluginRefInput)
-    .output(
-      z.object({
-        activityIds: activityIdsSchema,
-        plugin: workspacePluginInfoSchema
-          .nullable()
-          .describe("The plugin as the person sees it now; null once it is gone"),
-      }),
-    ),
+    .output(workspacePluginResetSchema),
 
   runAction: workspaceBase
     .meta(
@@ -170,7 +164,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Makes the person's own version of a workspace plugin everyone's: every member sees it, and theirs stops overriding it. Only when asked to share it. A frame's declared calls then run as whoever opens it.",
+          "Makes the person's own version of a workspace plugin (mine or mine_over_everyone) everyone's: every member sees it, and theirs stops overriding it. Refused on everyone's. Only when asked to share it. A frame's declared calls then run as whoever opens it.",
         summary: "Save a workspace plugin for everyone",
       }),
       access({
@@ -208,7 +202,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Replaces a workspace plugin's whole manifest (plugins_get gives it) for the person only: over everyone's version, theirs shows instead until plugins_reset. Checked as plugins_create checks it.",
+          "Replaces a workspace plugin's whole manifest (plugins_get gives it) for the person only: over everyone's version, theirs shows instead (mine_over_everyone) until plugins_reset. Checked as plugins_create checks it.",
         summary: "Change a workspace plugin",
       }),
       access({

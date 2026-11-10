@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { ChevronRightIcon, UserIcon, UsersIcon } from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
 import { Badge } from "@repo/ui/components/badge";
 import { Icon } from "@repo/ui/components/icon";
 import { Switch } from "@repo/ui/components/switch";
@@ -18,7 +18,13 @@ import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsSection } from "@/components/settings/settings-nav";
 import { orpc } from "@/orpc/client";
 
-import { BuiltInBadge, CATEGORY_LABELS, PluginStateBadge, PluginStateNote } from "./plugin-badges";
+import {
+  BuiltInBadge,
+  CATEGORY_LABELS,
+  PluginStateBadge,
+  PluginStateNote,
+  WorkspacePluginVersionBadge,
+} from "./plugin-badges";
 import { addsLine } from "./plugin-contributions";
 import { usePluginToggle } from "./plugin-mutations";
 import type { PluginToggle } from "./plugin-mutations";
@@ -113,19 +119,7 @@ const SwitchedPluginCard = ({ plugin }: { plugin: BundledPluginInfo }) => {
 };
 
 const WorkspacePluginCard = ({ plugin }: { plugin: WorkspacePluginInfo }) => (
-  <PluginCard
-    plugin={plugin}
-    footer={
-      <Badge variant="secondary">
-        {plugin.audience === "everyone" ? (
-          <UsersIcon data-icon="inline-start" />
-        ) : (
-          <UserIcon data-icon="inline-start" />
-        )}
-        {plugin.audience === "everyone" ? "Everyone" : "Just me"}
-      </Badge>
-    }
-  />
+  <PluginCard plugin={plugin} footer={<WorkspacePluginVersionBadge version={plugin.version} />} />
 );
 
 export const PluginList = () => {

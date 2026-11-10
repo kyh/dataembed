@@ -24,7 +24,7 @@ export const section = (id: string, spec: SectionSpec): LayoutContributionInfo =
     id,
     optionsSchema: null,
     plugin: isWorkspacePluginId(pluginId)
-      ? { audience: "me", id: pluginId, name: pluginId, origin: "workspace" }
+      ? { id: pluginId, name: pluginId, origin: "workspace" }
       : { id: pluginId, name: pluginId, origin: "bundled", tier: "core" },
     rank: spec.rank ?? 2,
     state: spec.state ?? "available",

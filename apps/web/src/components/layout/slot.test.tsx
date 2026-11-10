@@ -27,21 +27,19 @@ const contribution = (id: string, title: string): LayoutContributionInfo => ({
   icon: "chart-line",
   id,
   optionsSchema: null,
-  plugin: { audience: "everyone", id: "ws-pipeline", name: "Pipeline", origin: "workspace" },
+  plugin: { id: "ws-pipeline", name: "Pipeline", origin: "workspace" },
   rank: 20,
   state: "available",
   title,
 });
 
 const PLUGIN: WorkspacePluginDetail = {
-  audience: "everyone",
   description: "Open deals at a glance.",
   diagnostics: [],
   icon: "chart-line",
   id: "ws-pipeline",
   name: "Pipeline",
   origin: "workspace",
-  overridesEveryone: false,
   panels: [
     {
       body: { kind: "spec", spec: { root: { text: "Open deals", type: "heading" } } },
@@ -52,6 +50,7 @@ const PLUGIN: WorkspacePluginDetail = {
     },
   ],
   updatedAt: "2026-11-01T00:00:00.000Z",
+  version: "everyone",
 };
 
 const homeOf = (contributions: LayoutContributionInfo[]): Layout => ({

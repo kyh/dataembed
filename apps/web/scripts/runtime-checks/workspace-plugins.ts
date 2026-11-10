@@ -36,7 +36,7 @@ const homePlugin = (id: string, title: string, body: JsonObject): JsonObject => 
 const section = (page: Page, title: string) =>
   page.getByRole("main").getByRole("region", { exact: true, name: title });
 
-const pluginOf = z.object({ plugin: z.object({ audience: z.string() }) });
+const pluginOf = z.object({ plugin: z.object({ version: z.string() }) });
 
 /** What the browser logs as it reads a plugin that is gone. */
 const PLUGIN_GONE = /api\/orpc\/plugins\/get: .*404/u;
@@ -64,7 +64,7 @@ export const workspacePlugins: Check = {
           }),
         }),
       );
-      assert.equal(made.plugin.audience, "me", "the agent's plugin is its person's own");
+      assert.equal(made.plugin.version, "mine", "the agent's plugin is its person's own");
     } finally {
       await agent.close();
     }

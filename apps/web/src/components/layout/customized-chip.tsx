@@ -9,21 +9,28 @@ import { useLayoutEditorContext } from "./layout-editor";
 interface JustMeChipProps {
   onReset: () => void;
   onSaveForEveryone?: () => void;
+  pending?: boolean;
 }
 
-export const JustMeChip = ({ onReset, onSaveForEveryone }: JustMeChipProps) => (
+export const JustMeChip = ({ onReset, onSaveForEveryone, pending = false }: JustMeChipProps) => (
   <span className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs text-muted-foreground">
     Just me
     {onSaveForEveryone ? (
       <>
         <span aria-hidden="true">·</span>
-        <Button variant="link" size="xs" className="h-auto p-0" onClick={onSaveForEveryone}>
+        <Button
+          variant="link"
+          size="xs"
+          className="h-auto p-0"
+          disabled={pending}
+          onClick={onSaveForEveryone}
+        >
           Save for everyone
         </Button>
       </>
     ) : null}
     <span aria-hidden="true">·</span>
-    <Button variant="link" size="xs" className="h-auto p-0" onClick={onReset}>
+    <Button variant="link" size="xs" className="h-auto p-0" disabled={pending} onClick={onReset}>
       Reset
     </Button>
   </span>

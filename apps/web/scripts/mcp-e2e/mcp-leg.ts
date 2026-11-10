@@ -120,7 +120,7 @@ const contributionsOf = z.object({
   }),
 });
 const workspacePluginOf = z.object({
-  plugin: z.object({ audience: z.enum(["everyone", "me"]), overridesEveryone: z.boolean() }),
+  plugin: z.object({ version: z.enum(["everyone", "mine", "mine_over_everyone"]) }),
 });
 /** A board's options as JSON Schema: its group-by field names a select field. */
 const boardOptionsOf = z.object({
@@ -718,17 +718,23 @@ const runWorkspacePlugins = async (owner: Agent, approver: Approver) => {
   const made = workspacePluginOf.parse(
     await callOk(owner, "plugins_create", { manifest: workspacePlugin("Projects") }),
   );
-  assert.equal(made.plugin.audience, "me", "a new plugin is its author's own");
+  assert.equal(made.plugin.version, "mine", "a new plugin is its author's own");
   const saved = workspacePluginOf.parse(
     await callOk(owner, "plugins_save_for_everyone", { pluginId }),
   );
-  assert.equal(saved.plugin.audience, "everyone");
+  assert.equal(saved.plugin.version, "everyone");
   const changed = workspacePluginOf.parse(
     await callOk(owner, "plugins_update", { manifest: workspacePlugin("My projects") }),
   );
-  assert.ok(changed.plugin.overridesEveryone, "a change is the author's own over everyone's");
-  const reset = workspacePluginOf.parse(await callOk(owner, "plugins_reset", { pluginId }));
-  assert.equal(reset.plugin.audience, "everyone", "a reset shows everyone's again");
+  assert.equal(
+    changed.plugin.version,
+    "mine_over_everyone",
+    "a change is the author's own over everyone's",
+  );
+  const reset = workspacePluginOf
+    .extend({ kind: z.literal("reverted") })
+    .parse(await callOk(owner, "plugins_reset", { pluginId }));
+  assert.equal(reset.plugin.version, "everyone", "a reset shows everyone's again");
   z.object({ deleted: z.literal(true) }).parse(
     await callApproved(approver, owner, "plugins_delete", { pluginId }),
   );

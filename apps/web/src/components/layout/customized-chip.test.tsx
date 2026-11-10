@@ -10,6 +10,9 @@ import { JustMeChip } from "./customized-chip";
 
 const ignore = () => {};
 
+const disabledButtons = (markup: string) =>
+  markup.match(/<button[^>]*\sdisabled=""/gu)?.length ?? 0;
+
 describe("winning-layer markers", () => {
   test("the Just-me chip offers Save for everyone only to whoever may", () => {
     const admins = renderToStaticMarkup(<JustMeChip onReset={ignore} onSaveForEveryone={ignore} />);
@@ -19,6 +22,15 @@ describe("winning-layer markers", () => {
     const members = renderToStaticMarkup(<JustMeChip onReset={ignore} />);
     assert.doesNotMatch(members, /Save for everyone/u);
     assert.match(members, /Reset/u);
+  });
+
+  test("the Just-me chip holds its buttons while a change saves", () => {
+    const pending = renderToStaticMarkup(
+      <JustMeChip onReset={ignore} onSaveForEveryone={ignore} pending />,
+    );
+    assert.equal(disabledButtons(pending), 2);
+    const idle = renderToStaticMarkup(<JustMeChip onReset={ignore} onSaveForEveryone={ignore} />);
+    assert.equal(disabledButtons(idle), 0);
   });
 
   test("a Yours marker names the part it resets", () => {

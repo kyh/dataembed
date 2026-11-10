@@ -4,13 +4,16 @@ import { describe, test } from "node:test";
 import type { JsonObject } from "../crm/value-schema";
 import { jsonValueSchema } from "../crm/value-schema";
 import { accessAt } from "../index";
+import type { Layers } from "../layer/layer-schema";
 import { UI_SPEC_FIXTURE } from "./ui-spec.fixture";
+import type { ShownWorkspacePlugin } from "./workspace-plugin-schema";
 import {
   changedPluginName,
   isWorkspacePluginId,
   manifestSummaryOf,
   MAX_WORKSPACE_PLUGIN_PANELS,
   parseWorkspacePluginManifest,
+  shownWorkspacePlugin,
   workspacePluginDiagnostics,
   workspacePluginManifestSchema,
 } from "./workspace-plugin-schema";
@@ -137,6 +140,57 @@ describe("a workspace plugin's manifest", () => {
     assert.equal(isWorkspacePluginId("ws-pipeline"), true);
     assert.equal(isWorkspacePluginId("kanban"), false);
     assert.equal(isWorkspacePluginId(null), false);
+  });
+});
+
+describe("shownWorkspacePlugin", () => {
+  const ours = { name: "Ours", panels: [] };
+  const mine = { name: "Mine", panels: [] };
+  const theirs = { name: "Theirs", panels: [] };
+
+  test("is the reader's own while it was set over what everyone has now, else everyone's", () => {
+    const cases: (Layers & { expected: ShownWorkspacePlugin | null; name: string })[] = [
+      { everyone: {}, expected: null, me: {}, name: "none" },
+      {
+        everyone: { manifest: { value: ours } },
+        expected: { manifest: ours, version: "everyone" },
+        me: {},
+        name: "everyone's alone",
+      },
+      {
+        everyone: {},
+        expected: { manifest: mine, version: "mine" },
+        me: { manifest: { value: mine } },
+        name: "the reader's own alone",
+      },
+      {
+        everyone: { manifest: { value: ours } },
+        expected: { manifest: mine, version: "mine_over_everyone" },
+        me: { manifest: { base: ours, value: mine } },
+        name: "the reader's own over everyone's",
+      },
+      {
+        everyone: { manifest: { value: theirs } },
+        expected: { manifest: theirs, version: "everyone" },
+        me: { manifest: { base: ours, value: mine } },
+        name: "own over a version everyone has since changed",
+      },
+      {
+        everyone: {},
+        expected: null,
+        me: { manifest: { base: ours, value: mine } },
+        name: "own over a version everyone has since lost",
+      },
+      {
+        everyone: { manifest: { value: ours } },
+        expected: { manifest: ours, version: "everyone" },
+        me: { manifest: { value: mine } },
+        name: "own from before everyone had one",
+      },
+    ];
+    for (const { everyone, expected, me, name } of cases) {
+      assert.deepEqual(shownWorkspacePlugin({ everyone, me }), expected, name);
+    }
   });
 });
 

@@ -1,13 +1,7 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
-import {
-  CodeIcon,
-  LayoutTemplateIcon,
-  Trash2Icon,
-  TriangleAlertIcon,
-  UsersIcon,
-} from "lucide-react";
+import { CodeIcon, LayoutTemplateIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
@@ -17,6 +11,7 @@ import { toast } from "@repo/ui/components/sonner";
 import type {
   StoredPanel,
   WorkspacePluginDetail,
+  WorkspacePluginVersion,
 } from "@repo/contract/plugin/workspace-plugin-schema";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useUndo } from "@/components/activity/use-undo";
@@ -25,6 +20,7 @@ import { JustMeChip } from "@/components/layout/customized-chip";
 import { SettingsPanel, SettingsSection } from "@/components/settings/settings-nav";
 import { orpc } from "@/orpc/client";
 
+import { WorkspacePluginVersionBadge } from "./plugin-badges";
 import { panelLabel } from "./plugin-contributions";
 import { useSaveWorkspacePluginForEveryone } from "./plugin-mutations";
 
@@ -32,24 +28,41 @@ const frameCallsOf = (plugin: WorkspacePluginDetail) => [
   ...new Set(plugin.panels.flatMap(({ body }) => (body.kind === "frame" ? body.calls : []))),
 ];
 
-const AudienceControl = ({
-  onReset,
+const VERSION_NOTES = {
+  everyone: null,
+  mine: "Only you see it until an owner or admin saves it for everyone.",
+  mine_over_everyone: "You see your own version; everyone else sees everyone's.",
+} as const satisfies Record<WorkspacePluginVersion, string | null>;
+
+const VersionControl = ({
+  onRemove,
+  onRevert,
   onSaveForEveryone,
-  plugin,
+  pending,
+  version,
 }: {
-  onReset: () => void;
+  onRemove: () => void;
+  onRevert: () => void;
   onSaveForEveryone: () => void;
-  plugin: WorkspacePluginDetail;
+  pending: boolean;
+  version: WorkspacePluginVersion;
 }) => {
   const mayShare = useMayCall(["plugins", "saveForEveryone"]);
-  return plugin.audience === "everyone" ? (
-    <Badge variant="secondary">
-      <UsersIcon data-icon="inline-start" />
-      Everyone
-    </Badge>
-  ) : (
-    <JustMeChip onReset={onReset} onSaveForEveryone={mayShare ? onSaveForEveryone : undefined} />
-  );
+  const share = mayShare ? onSaveForEveryone : undefined;
+  switch (version) {
+    case "everyone": {
+      return <WorkspacePluginVersionBadge version={version} />;
+    }
+    case "mine": {
+      return <JustMeChip onReset={onRemove} onSaveForEveryone={share} pending={pending} />;
+    }
+    case "mine_over_everyone": {
+      return <JustMeChip onReset={onRevert} onSaveForEveryone={share} pending={pending} />;
+    }
+    default: {
+      return version satisfies never;
+    }
+  }
 };
 
 const Diagnostics = ({ plugin }: { plugin: WorkspacePluginDetail }) =>
@@ -125,15 +138,22 @@ export const WorkspacePluginPage = ({
   const save = useSaveWorkspacePluginForEveryone();
   const reset = useMutation(
     orpc.plugins.reset.mutationOptions({
-      onSuccess: ({ activityIds, plugin: after }) => {
-        if (after === null) {
-          alertDialog.close();
-          onGone("Plugin removed");
+      onSuccess: (result) => {
+        switch (result.kind) {
+          case "removed": {
+            alertDialog.close();
+            onGone("Plugin removed");
+            offerUndo(`${plugin.name} removed`, result.activityIds);
+            break;
+          }
+          case "reverted": {
+            offerUndo(`${plugin.name} reset to everyone's`, result.activityIds);
+            break;
+          }
+          default: {
+            result satisfies never;
+          }
         }
-        offerUndo(
-          after === null ? `${plugin.name} removed` : `${plugin.name} reset to everyone's`,
-          activityIds,
-        );
       },
     }),
   );
@@ -162,11 +182,7 @@ export const WorkspacePluginPage = ({
           : `Everyone in the workspace gets its sections. Its frames run their own code as whoever views them, and may call: ${calls.join(", ")}.`,
     });
   };
-  const confirmReset = () => {
-    if (plugin.overridesEveryone) {
-      reset.mutate(ref);
-      return;
-    }
+  const confirmRemove = () =>
     alertDialog.open(`Remove ${plugin.name}?`, {
       action: {
         label: "Remove",
@@ -177,7 +193,6 @@ export const WorkspacePluginPage = ({
       },
       description: "Only you have it, so resetting removes it. Undo brings it back.",
     });
-  };
   const confirmDelete = () =>
     alertDialog.open(`Delete ${plugin.name}?`, {
       action: {
@@ -202,7 +217,13 @@ export const WorkspacePluginPage = ({
       description={plugin.description}
       actions={
         <div className="flex items-center gap-2">
-          <AudienceControl plugin={plugin} onReset={confirmReset} onSaveForEveryone={confirmSave} />
+          <VersionControl
+            version={plugin.version}
+            pending={reset.isPending || save.isPending}
+            onRemove={confirmRemove}
+            onRevert={() => reset.mutate(ref)}
+            onSaveForEveryone={confirmSave}
+          />
           {mayDelete ? (
             <Button variant="destructive" size="sm" onClick={confirmDelete}>
               <Trash2Icon />
@@ -214,11 +235,9 @@ export const WorkspacePluginPage = ({
     >
       <div className="-mt-3 flex flex-wrap items-center gap-2">
         <Badge variant="secondary">Made in this workspace</Badge>
-        {plugin.overridesEveryone ? (
-          <span className="text-xs text-muted-foreground">
-            You see your own version; everyone else sees everyone&apos;s.
-          </span>
-        ) : null}
+        {VERSION_NOTES[plugin.version] === null ? null : (
+          <span className="text-xs text-muted-foreground">{VERSION_NOTES[plugin.version]}</span>
+        )}
       </div>
       <Diagnostics plugin={plugin} />
       <SettingsPanel
