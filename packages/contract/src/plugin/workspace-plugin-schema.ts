@@ -275,7 +275,7 @@ export const workspacePluginDiagnostics = (
     accessAt,
   );
 
-export type CheckedManifest =
+type CheckedManifest =
   | { diagnostics: WorkspacePluginDiagnostic[]; ok: false }
   | { manifest: WorkspacePluginManifest; ok: true };
 
