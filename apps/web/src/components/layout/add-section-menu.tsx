@@ -16,7 +16,7 @@ import {
 import { Icon } from "@repo/ui/components/icon";
 
 import type { SlotId } from "@repo/contract/plugin/slots";
-import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCallOnceKnown } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 
@@ -83,7 +83,7 @@ export const AddSectionMenu = ({ slot }: { slot: SlotId }) => {
             {off.map((candidate) => (
               <DropdownMenuLinkItem
                 key={candidate.id}
-                render={<Link href={settingsHref(slug, `plugins/${candidate.pluginId}`)} />}
+                render={<Link href={pluginSettingsHref(slug, candidate.pluginId)} />}
               >
                 Turn on the plugin of {candidate.title}
               </DropdownMenuLinkItem>

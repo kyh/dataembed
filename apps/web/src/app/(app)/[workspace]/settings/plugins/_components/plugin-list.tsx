@@ -11,7 +11,7 @@ import { Switch } from "@repo/ui/components/switch";
 import type { BundledPluginInfo, PluginInfo } from "@repo/contract/plugin/plugin-schema";
 import { isBundled } from "@repo/contract/plugin/plugin-schema";
 import type { WorkspacePluginInfo } from "@repo/contract/plugin/workspace-plugin-schema";
-import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
@@ -81,7 +81,7 @@ const PluginCard = ({
           {adds === null ? null : <span>{adds}</span>}
         </div>
         <Link
-          href={settingsHref(workspace, `plugins/${plugin.id}`)}
+          href={pluginSettingsHref(workspace, plugin.id)}
           className="flex shrink-0 items-center gap-0.5 rounded-sm text-sm font-medium whitespace-nowrap outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           {linkLabelOf(plugin)}

@@ -32,14 +32,34 @@ export const objectHref = (workspace: string, objectSlug: string): `/${string}` 
 
 export const sqlHref = (workspace: string): `/${string}` => workspacePath(workspace, "/sql");
 
+export type SettingsSection =
+  | "ai"
+  | "data-sources"
+  | "members"
+  | "objects"
+  | "plugins"
+  | "workspace";
+
 /** Nothing links to the bare `/<slug>/settings`: `next.config.ts` redirects it to General. */
-export const settingsHref = (workspace: string, section: string): `/${string}` =>
+export const settingsHref = (workspace: string, section: SettingsSection): `/${string}` =>
   workspacePath(workspace, `/settings/${section}`);
+
+const settingsPageHref = (workspace: string, section: SettingsSection, id: string): `/${string}` =>
+  `${settingsHref(workspace, section)}/${encodeURIComponent(id)}`;
+
+export const dataSourceSettingsHref = (workspace: string, dataSourceId: string) =>
+  settingsPageHref(workspace, "data-sources", dataSourceId);
+
+export const objectSettingsHref = (workspace: string, objectSlug: string) =>
+  settingsPageHref(workspace, "objects", objectSlug);
+
+export const pluginSettingsHref = (workspace: string, pluginId: string) =>
+  settingsPageHref(workspace, "plugins", pluginId);
 
 export interface SettingsSectionLink {
   icon: IconName;
   label: string;
-  section: string;
+  section: SettingsSection;
 }
 
 export const SETTINGS_SECTIONS: readonly SettingsSectionLink[] = [

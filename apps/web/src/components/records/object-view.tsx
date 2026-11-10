@@ -13,7 +13,7 @@ import type { View } from "@repo/contract/crm/view-schema";
 import { TABLE_VIEW_TYPE } from "@repo/contract/crm/view-schema";
 import type { CrmObject, ObjectWithSchema } from "@repo/contract/object/object-schema";
 import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
-import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { getActiveFilterGroup } from "@repo/datagrid/lib/filter-utils";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import type {
@@ -96,7 +96,7 @@ const PluginOffNotice = ({ viewType }: { viewType: ClientViewType }) => {
       {viewType.declaration.title.toLowerCase()} shows as a table.{" "}
       {mayTurnOn ? (
         <Link
-          href={settingsHref(slug, `plugins/${viewType.pluginId}`)}
+          href={pluginSettingsHref(slug, viewType.pluginId)}
           className="font-medium text-foreground underline-offset-2 hover:underline"
         >
           Turn on

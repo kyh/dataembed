@@ -4,7 +4,12 @@ import type { IncomingMessage } from "node:http";
 import { get } from "node:http";
 import { text } from "node:stream/consumers";
 
-import { SETTINGS_SECTIONS, settingsHref } from "@repo/contract/workspace/workspace-paths";
+import {
+  objectSettingsHref,
+  pluginSettingsHref,
+  SETTINGS_SECTIONS,
+  settingsHref,
+} from "@repo/contract/workspace/workspace-paths";
 import type { Page } from "playwright";
 
 import type { Person } from "../mcp-e2e/people";
@@ -42,8 +47,8 @@ const pagesOf = (slug: string) => [
   `/${slug}/objects/people`,
   `/${slug}/objects/deals`,
   ...SETTINGS_SECTIONS.map(({ section }) => settingsHref(slug, section)),
-  settingsHref(slug, "objects/companies"),
-  settingsHref(slug, "plugins/web-search"),
+  objectSettingsHref(slug, "companies"),
+  pluginSettingsHref(slug, "web-search"),
 ];
 
 export const mobile: Check = {

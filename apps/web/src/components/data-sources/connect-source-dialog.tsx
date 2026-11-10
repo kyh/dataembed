@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@repo/ui/compo
 import { toast } from "@repo/ui/components/sonner";
 
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
-import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { dataSourceSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import type { ConnectionFormProps } from "@repo/plugin-sdk/contributions/connection-forms";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { ContributionBoundary, UnknownContribution } from "@/plugins/contribution-boundary";
@@ -43,7 +43,7 @@ export const ConnectSourceDialog = ({
       if (onConnected) {
         onConnected(dataSource);
       } else {
-        router.push(settingsHref(workspace, `data-sources/${encodeURIComponent(dataSource.id)}`));
+        router.push(dataSourceSettingsHref(workspace, dataSource.id));
       }
     } else {
       toast.success("Connection saved");

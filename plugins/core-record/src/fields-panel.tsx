@@ -5,7 +5,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { Icon } from "@repo/ui/components/icon";
 
 import { referenceLabelOf } from "@repo/contract/record/record-schema";
-import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { objectSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { FieldInput, Link, useHost } from "@repo/plugin-sdk/app";
 import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
@@ -55,7 +55,7 @@ export const FieldsPanel = ({
         ))}
       </dl>
       <p className="px-1 text-xs text-muted-foreground">
-        <Link href={settingsHref(host.slug, `objects/${object.slug}`)} className="hover:underline">
+        <Link href={objectSettingsHref(host.slug, object.slug)} className="hover:underline">
           Manage fields
         </Link>
       </p>

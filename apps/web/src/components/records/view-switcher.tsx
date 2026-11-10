@@ -45,7 +45,7 @@ import { TABLE_VIEW_TYPE } from "@repo/contract/crm/view-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { BundledPluginInfo } from "@repo/contract/plugin/plugin-schema";
 import { whenFactsOf, whenHolds } from "@repo/contract/plugin/when";
-import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -475,7 +475,7 @@ export const ViewSwitcher = ({
                 return mayTurnOn ? (
                   <DropdownMenuItem
                     key={viewType.type}
-                    render={<Link href={settingsHref(slug, `plugins/${viewType.pluginId}`)} />}
+                    render={<Link href={pluginSettingsHref(slug, viewType.pluginId)} />}
                   >
                     <Icon name={declaration.icon} />
                     <span className="flex-1">{declaration.title} — turned off</span>
