@@ -4,6 +4,8 @@
 import { accessAt } from "@repo/contract";
 import type { Access, RoleRefusal, Scope } from "@repo/contract/access";
 import { roleCeiling, roleRefusal, scopeInfo, scopeReaches } from "@repo/contract/access";
+import type { ProcedurePath } from "@repo/contract/procedure-path";
+import { procedureNameOf } from "@repo/contract/procedure-path";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { ORPCError } from "@orpc/server";
 
@@ -47,10 +49,10 @@ export const assertProcedureAccess = (caller: ProcedureCaller, access: Access) =
 };
 
 /** Throws when there is none, so a wrong path fails where it is resolved (at module load). */
-export const procedureAccess = (...path: readonly string[]): Access => {
+export const procedureAccess = (...path: ProcedurePath): Access => {
   const declared = accessAt(path);
   if (!declared) {
-    throw new Error(`No procedure at ${path.join(".")} declares an access.`);
+    throw new Error(`No procedure at ${procedureNameOf(path)} declares an access.`);
   }
   return declared;
 };
