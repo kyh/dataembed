@@ -18,7 +18,6 @@ import { customerEndpoint } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { closeTestPools } from "../testing/workspace-fixture";
-import { deleteAttribute } from "./attributes";
 import { getDataSource, syncDataSourceRef, testDataSource, updateConnection } from "./data-sources";
 import { getObject, updateObject } from "./objects";
 import {
@@ -149,7 +148,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
       assert.equal(attributeOf(synced, "account_id").type, "record_reference");
     });
 
-    test("a referenced column can't be deleted; related records skip stale references", async () => {
+    test("related records skip stale references", async () => {
       const accountCode = attributeOf(deals, "account_code");
       await db
         .update(attribute)
@@ -164,10 +163,6 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
           type: "record_reference",
         })
         .where(eq(attribute.id, accountCode.id));
-      await assert.rejects(
-        deleteAttribute(workspace(), { attribute: "code", object: "accounts" }),
-        hasCode("CONFLICT", /Deals › Account code points at Code/u),
-      );
       // The referenced column drifts away upstream: related records still load.
       await db
         .update(attribute)

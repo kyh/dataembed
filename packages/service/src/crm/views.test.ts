@@ -287,6 +287,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
       options: { groupBy: "status", hideEmptyGroups: true },
       type: BOARD,
     });
+    await alterSalesSample(fixture.organizationId, "ALTER TABLE tasks DROP COLUMN status");
     await deleteAttribute(fixture.workspace, { attribute: "status", object: "tasks" });
     const tasks = await getObject(fixture.workspace, "tasks");
     assert.deepEqual(viewNamed(tasks, "Board").config.options[BOARD], {
@@ -539,6 +540,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
     });
     const [priority] = view.config.columns;
     assert.ok(priority, "the view lists the field");
+    await alterSalesSample(fixture.organizationId, "ALTER TABLE tickets DROP COLUMN priority");
     await deleteAttribute(fixture.workspace, { attribute: "priority", object: "tickets" });
     await saveViewForEveryone(fixture.workspace, {
       config: { rowHeight: "tall" },

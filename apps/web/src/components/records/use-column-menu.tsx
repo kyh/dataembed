@@ -12,7 +12,6 @@ import { columnPath } from "@repo/contract/crm/view-layer";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
-import { useMayCall } from "@repo/plugin-sdk/app";
 import { useDeleteAttribute } from "@/components/fields/use-attribute-mutations";
 import { attributeActionsFor } from "@/components/plugins/use-plugins";
 
@@ -31,7 +30,7 @@ interface ColumnMenuOptions {
 /**
  * Items appended to each attribute column's header menu: edit the field, the plugin actions that
  * apply to its type (e.g. "Run AI column"), "Reset column" while its width, pin or visibility is
- * the viewer's own, and, for those who may delete fields, delete it.
+ * the viewer's own, and, for admins, delete a field whose column is gone.
  */
 export const useColumnMenu = ({
   actions,
@@ -41,15 +40,14 @@ export const useColumnMenu = ({
   onEditField,
   onRunAction,
 }: ColumnMenuOptions) => {
-  const deleteAttribute = useDeleteAttribute();
-  const mayDelete = useMayCall(["attributes", "delete"]);
+  const deleteFor = useDeleteAttribute();
   return useCallback(
     (column: Column<DataGridFeatures, RecordRow>) => {
       const attribute = attributesById.get(column.id);
       if (!attribute) {
         return null;
       }
-      const deletable = mayDelete && !attribute.isPrimaryKey;
+      const remove = deleteFor(attribute);
       const path = columnPath(attribute.id);
       return (
         <>
@@ -72,11 +70,8 @@ export const useColumnMenu = ({
               Reset column
             </DropdownMenuItem>
           ) : null}
-          {deletable ? (
-            <DropdownMenuItem
-              variant="destructive"
-              onClick={() => deleteAttribute(attribute, object)}
-            >
+          {remove ? (
+            <DropdownMenuItem variant="destructive" onClick={remove}>
               <Trash2Icon />
               Delete field
             </DropdownMenuItem>
@@ -84,16 +79,6 @@ export const useColumnMenu = ({
         </>
       );
     },
-    [
-      actions,
-      attributesById,
-      deleteAttribute,
-      mayDelete,
-      mine,
-      object,
-      onEditField,
-      onRunAction,
-      reset,
-    ],
+    [actions, attributesById, deleteFor, mine, object, onEditField, onRunAction, reset],
   );
 };

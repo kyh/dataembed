@@ -407,6 +407,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     });
     const { attributes } = await getObject(fixture.workspace, "companies");
     const name = attributes.find((attribute) => attribute.slug === "name");
+    await alterSalesSample(fixture.organizationId, "ALTER TABLE companies DROP COLUMN industry");
     await deleteAttribute(fixture.workspace, { attribute: "industry", object: "companies" });
     const afterDelete = await read(fixture.workspace);
     assert.deepEqual(sectionOf(afterDelete, FIELDS).options, { attributes: [name?.id] });

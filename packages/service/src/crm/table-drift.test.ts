@@ -21,6 +21,7 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { until } from "../testing/timing";
 import { closeTestPools } from "../testing/workspace-fixture";
+import { deleteAttribute, updateAttribute } from "./attributes";
 import { getObject, listObjects } from "./objects";
 import { aggregateRecords } from "./record-aggregate";
 import { importRecords } from "./record-import";
@@ -344,5 +345,47 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
         recovered.introspectedAt > failed.introspectedAt,
       "the sync moved introspectedAt",
     );
+  });
+
+  test("a field is deleted only once its column is gone; a sync keeps it deleted, and a column back is a new field", async () => {
+    const { workspace } = fixture.owner;
+    const sync = () => syncDataSourceRef(workspace, fixture.dataSourceId);
+    const nicknameOf = async () => {
+      const { attributes } = await getObject(workspace, "contacts");
+      return attributes.find((attribute) => attribute.columnName === "nickname");
+    };
+    await fixture.customer.unsafe(
+      `CREATE TABLE ${fixture.S}.contacts (id int PRIMARY KEY, nickname text)`,
+    );
+    await sync();
+    const first = await nicknameOf();
+    assert.ok(first);
+    await updateAttribute(workspace, { attribute: first.id, label: "Alias", object: "contacts" });
+    await assert.rejects(
+      deleteAttribute(workspace, { attribute: first.id, object: "contacts" }),
+      hasCode("BAD_REQUEST", /still in its table/u),
+    );
+    await assert.rejects(
+      deleteAttribute(workspace, { attribute: "id", object: "contacts" }),
+      hasCode("BAD_REQUEST", /key column/u),
+    );
+
+    await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.contacts DROP COLUMN nickname`);
+    await sync();
+    const gone = await nicknameOf();
+    assert.equal(gone?.drift, "missing");
+    assert.deepEqual(
+      await deleteAttribute(workspace, { attribute: first.id, object: "contacts" }),
+      { deleted: true },
+    );
+    await sync();
+    assert.equal(await nicknameOf(), undefined, "a sync doesn't bring back a gone column's field");
+
+    await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.contacts ADD COLUMN nickname text`);
+    await sync();
+    const back = await nicknameOf();
+    assert.ok(back);
+    assert.notEqual(back.id, first.id);
+    assert.deepEqual([back.label, back.drift], [first.label, "ok"], "its settings were forgotten");
   });
 });

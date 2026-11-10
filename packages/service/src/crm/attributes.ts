@@ -1,14 +1,16 @@
-// Every attribute is a column a sync found: deleting one only removes its metadata, no DDL.
+// Every attribute is a column a sync found: one is deleted only once its column is gone, and that
+// removes only its metadata, no DDL.
 import type { AttributeFields, ConfigActivityBody } from "@repo/contract/activity/activity-schema";
 import { findRef } from "@repo/contract/crm/attribute-ref";
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
+import { attributeDeleteProblem } from "@repo/contract/crm/attribute-schema";
 import type {
   AttributeRefInput,
   ReorderAttributesInput,
   UpdateAttributeInput,
 } from "@repo/contract/object/object-schema";
 import { isKeyColumn } from "@repo/contract/object/object-schema";
-import { and, eq, inArray, ne, sql } from "@repo/db";
+import { and, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
@@ -197,44 +199,36 @@ export const undoAttributeChange = async (
   return logAttributeChanges(tx, workspace, [{ changes: undone, row: updated ?? row }], entryId);
 };
 
-const assertNotReferenced = async (organizationId: string, row: AttributeRow) => {
-  const referencing = await db
-    .select({ label: attribute.label, objectLabel: crmObject.labelPlural })
-    .from(attribute)
-    .innerJoin(
-      crmObject,
-      and(
-        eq(crmObject.organizationId, attribute.organizationId),
-        eq(crmObject.id, attribute.objectId),
-      ),
-    )
-    .where(
-      and(
-        eq(attribute.organizationId, organizationId),
-        eq(attribute.type, "record_reference"),
-        ne(attribute.id, row.id),
-        sql`${attribute.config} -> 'reference' ->> 'targetObjectId' = ${row.objectId}`,
-        sql`${attribute.config} -> 'reference' -> 'targetColumns' @> jsonb_build_array(${row.columnName}::text)`,
-      ),
-    );
-  if (referencing.length > 0) {
-    const names = referencing.map((reference) => `${reference.objectLabel} › ${reference.label}`);
-    const one = names.length === 1;
-    throw conflict(
-      `${names.join(", ")} ${one ? "points" : "point"} at ${row.label}. Delete ${one ? "that field" : "those fields"} first.`,
-    );
-  }
-};
-
 export const deleteAttribute = async (workspace: WorkspaceContext, input: AttributeRefInput) => {
   const { object, row } = await requireAttributeOf(workspace.organizationId, input);
-  if (isKeyColumn(object, row.columnName)) {
-    throw badRequest("Key columns can't be deleted.");
-  }
-  await assertNotReferenced(workspace.organizationId, row);
-  await db
-    .delete(attribute)
-    .where(and(eq(attribute.organizationId, workspace.organizationId), eq(attribute.id, row.id)));
+  await db.transaction(async (tx) => {
+    // The object before the attribute, as a sync locks them: a sync that finds the column back
+    // runs wholly before or after this check.
+    const [lockedObject] = await tx
+      .select({ primaryKey: crmObject.primaryKey })
+      .from(crmObject)
+      .where(
+        and(eq(crmObject.organizationId, workspace.organizationId), eq(crmObject.id, object.id)),
+      )
+      .for("no key update");
+    const locked = await lockAttribute(tx, workspace.organizationId, row.id);
+    if (!lockedObject || !locked) {
+      throw notFound("No such attribute in this workspace.");
+    }
+    const problem = attributeDeleteProblem({
+      drift: locked.drift,
+      isPrimaryKey: isKeyColumn(lockedObject, locked.columnName),
+      label: locked.label,
+    });
+    if (problem !== null) {
+      throw badRequest(problem);
+    }
+    await tx
+      .delete(attribute)
+      .where(
+        and(eq(attribute.organizationId, workspace.organizationId), eq(attribute.id, locked.id)),
+      );
+  });
   return { deleted: true };
 };
 

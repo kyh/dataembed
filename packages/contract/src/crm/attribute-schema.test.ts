@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { attributeConfigSchema, attributeSchema, newOptionColor } from "./attribute-schema";
+import {
+  attributeConfigSchema,
+  attributeDeleteProblem,
+  attributeSchema,
+  newOptionColor,
+} from "./attribute-schema";
 
 describe("newOptionColor", () => {
   test("new options take the most distinct colors first, then cycle", () => {
@@ -43,5 +48,24 @@ describe("attributeSchema", () => {
       writable: { create: true, update: true },
     });
     assert.deepEqual(attribute.config.options, options);
+  });
+});
+
+describe("attributeDeleteProblem", () => {
+  test("a field is deleted only once its column is gone, a key field never", () => {
+    const cases = [
+      { drift: "ok", expected: /still in its table.*isHidden/u, isPrimaryKey: false },
+      { drift: "missing", expected: null, isPrimaryKey: false },
+      { drift: "ok", expected: /key column/u, isPrimaryKey: true },
+      { drift: "missing", expected: /key column/u, isPrimaryKey: true },
+    ] as const;
+    for (const { drift, expected, isPrimaryKey } of cases) {
+      const problem = attributeDeleteProblem({ drift, isPrimaryKey, label: "Nickname" });
+      if (expected === null) {
+        assert.equal(problem, null);
+      } else {
+        assert.match(problem ?? "", expected, `${drift}, key: ${isPrimaryKey}`);
+      }
+    }
   });
 });
