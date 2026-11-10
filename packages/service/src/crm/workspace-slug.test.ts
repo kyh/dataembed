@@ -3,35 +3,10 @@ import { describe, test } from "node:test";
 
 import { isWorkspaceSlug } from "@repo/contract/workspace/workspace-paths";
 
-import {
-  FALLBACK_WORKSPACE_SLUG,
-  randomSlugSuffix,
-  slugify,
-  workspaceSlug,
-} from "./workspace-slug";
+import { FALLBACK_WORKSPACE_SLUG, randomSlugSuffix, workspaceSlug } from "./workspace-slug";
 
-describe("slugify", () => {
-  test("lowercases and hyphenates every run of other characters", () => {
-    assert.equal(slugify("Hello World"), "hello-world");
-    assert.equal(slugify("hello\tworld\nagain"), "hello-world-again");
-    assert.equal(slugify("  My Cool -- Project!  "), "my-cool-project");
-    assert.equal(slugify("hello@world!"), "hello-world");
-    assert.equal(slugify("Project 123"), "project-123");
-  });
-
-  test("keeps the base letter of accented characters", () => {
-    assert.equal(slugify("café latte"), "cafe-latte");
-    assert.equal(slugify("José Müller"), "jose-muller");
-  });
-
-  test("leaves nothing for scripts with no ASCII base, and no hyphen at either end", () => {
-    assert.equal(slugify("李明"), "");
-    assert.equal(slugify("Иван"), "");
-    assert.equal(slugify(""), "");
-    assert.equal(slugify("-hello-"), "hello");
-    assert.equal(slugify("!hello!"), "hello");
-  });
-});
+/** The slug before its suffix. */
+const baseOf = (name: string) => workspaceSlug(name, "abc123").slice(0, -"-abc123".length);
 
 describe("workspaceSlug", () => {
   test("is the name's slug, then the suffix", () => {
@@ -40,9 +15,25 @@ describe("workspaceSlug", () => {
     assert.equal(workspaceSlug("Café Ünited", "000000"), "cafe-united-000000");
   });
 
+  test("lowercases the name and hyphenates every run of other characters", () => {
+    assert.equal(baseOf("Hello World"), "hello-world");
+    assert.equal(baseOf("hello\tworld\nagain"), "hello-world-again");
+    assert.equal(baseOf("  My Cool -- Project!  "), "my-cool-project");
+    assert.equal(baseOf("hello@world!"), "hello-world");
+    assert.equal(baseOf("Project 123"), "project-123");
+  });
+
+  test("keeps the base letter of accented characters, and no hyphen at either end", () => {
+    assert.equal(baseOf("café latte"), "cafe-latte");
+    assert.equal(baseOf("José Müller"), "jose-muller");
+    assert.equal(baseOf("-hello-"), "hello");
+    assert.equal(baseOf("!hello!"), "hello");
+  });
+
   test("falls back for a name with no ASCII letters or digits", () => {
-    assert.equal(workspaceSlug("李明", "abcdef"), `${FALLBACK_WORKSPACE_SLUG}-abcdef`);
-    assert.equal(workspaceSlug("!!!", "abcdef"), `${FALLBACK_WORKSPACE_SLUG}-abcdef`);
+    for (const name of ["李明", "Иван", "", "!!!"]) {
+      assert.equal(workspaceSlug(name, "abcdef"), `${FALLBACK_WORKSPACE_SLUG}-abcdef`, name);
+    }
   });
 
   test("bounds a long name without leaving a dangling hyphen", () => {

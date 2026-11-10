@@ -22,6 +22,7 @@ import { crmObject, dataSource } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 
 import { scheduleBackground } from "../background";
+import { testConnectionDetails } from "../datasource/open";
 import { getPluginRegistry } from "../plugins/registry";
 import { buildSample, dropSample, sampleAvailable } from "../sample/sample-database";
 import type { WorkspaceContext } from "../workspace/workspace-context";
@@ -33,7 +34,7 @@ import { requireDataSourceRef } from "./metadata";
 import { dataSourceNameTaken, freeName, NAME_INDEXES, violatesIndex } from "./names";
 import { recordHealth } from "./source-health";
 import { canOpenSecrets } from "./source-handles";
-import { evictSource, openSource, sealSecrets, testConnection } from "./sources";
+import { evictSource, openSource, sealSecrets } from "./sources";
 import { syncRecorded } from "./table-sync";
 
 /** One sample per workspace: the partial unique index on `data_source.sample_built_at`. */
@@ -165,7 +166,7 @@ export const createDataSource = async (
   input: CreateDataSourceInput,
 ) => {
   await assertNameFree(workspace.organizationId, input.name);
-  assertConnects(await testConnection(input));
+  assertConnects(await testConnectionDetails(input));
   const row = await storingName(input.name, () => insertSource(workspace.organizationId, input));
   return { dataSource: await dto(await browse(row), workspace) };
 };
@@ -285,7 +286,7 @@ export const updateConnection = async (
 ) => {
   const row = await requireConnected(workspace, input.dataSource);
   const settings = await settingsAfter(row, input);
-  const checked = await testConnection({
+  const checked = await testConnectionDetails({
     accessMode: settings.accessMode,
     connection: input.connection,
     schemas: settings.schemas,

@@ -19,7 +19,12 @@ import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { conflict, isUniqueViolation, notFound } from "./errors";
 import { loadAttributeRowsByObject, sameColumns } from "./metadata";
 import type { NewAttributeRow } from "./metadata-store";
-import { insertAttributeRows, insertObjectRow, objectNamesOf } from "./metadata-store";
+import {
+  insertAttributeRows,
+  insertObjectRow,
+  nextPositionOf,
+  objectNamesOf,
+} from "./metadata-store";
 import { freeName, withSuffix } from "./names";
 import { designateKey } from "./object-key";
 import { prepareFirstObjects } from "./sample-presets";
@@ -70,8 +75,6 @@ const tableSnapshot = async (source: DataSourceRow): Promise<ImportTable[]> => {
   }));
 };
 
-const plainTypeOf = (column: ImportColumn): AttributeType => column.plainType;
-
 const configOf = (column: ImportColumn, type: AttributeType): AttributeConfig => {
   if ((type === "select" || type === "multi_select") && column.enumValues) {
     return {
@@ -93,7 +96,7 @@ const columnAttributeRow = (
   column: ImportColumn,
   place: { label: string; position: number; slug: string },
 ): NewAttributeRow => {
-  const type = plainTypeOf(column);
+  const type = column.plainType;
   const { label, position, slug } = place;
   return {
     columnName: column.name,
@@ -248,7 +251,7 @@ const linkReferences = async (
         !target ||
         !row ||
         !column.references ||
-        row.type !== plainTypeOf(column) ||
+        row.type !== column.plainType ||
         !sameColumns(target.primaryKey, [column.references.column])
       ) {
         continue;
@@ -307,7 +310,7 @@ const unlinkReferences = async (
       ) {
         continue;
       }
-      const type = plainTypeOf(column);
+      const type = column.plainType;
       const config = configOf(column, type);
       await tx.update(attribute).set({ config, type }).where(eq(attribute.id, row.id));
       attributes[index] = { ...row, config, type };
@@ -377,7 +380,7 @@ const syncedConfig = (
 
 /** A select whose list is gone upstream becomes its plain type again, so new values can be written. */
 const typeChangeOf = (row: AttributeRow, column: ImportColumn) => {
-  const plain = plainTypeOf(column);
+  const plain = column.plainType;
   if (row.sourceType !== column.sourceType || row.isArray !== column.isArray) {
     return { config: syncedConfig(row, column, plain), type: plain };
   }
@@ -456,7 +459,7 @@ const syncObject = async (
       labels: new Set(attributes.map((row) => row.labelKey)),
       slugs: new Set(attributes.map((row) => row.slug)),
     },
-    Math.max(-1, ...attributes.map((row) => row.position)) + 1,
+    nextPositionOf(attributes),
   );
   await tx
     .update(crmObject)

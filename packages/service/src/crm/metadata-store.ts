@@ -33,7 +33,7 @@ export const insertObjectRow = async (executor: DbExecutor, row: NewObjectRow) =
   return inserted;
 };
 
-const nextPositionOf = (rows: readonly { position: number }[]) => {
+export const nextPositionOf = (rows: readonly { position: number }[]) => {
   let last = -1;
   for (const row of rows) {
     last = Math.max(last, row.position);
