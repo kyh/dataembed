@@ -805,7 +805,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
         object: "deals",
       });
       const entry = entries.find(({ id }) => deleted.activityIds.includes(id));
-      assert.ok(entry?.kind === "view_deleted", "the delete is listed");
+      assert.ok(entry?.kind === "view_deleted" && entry.cleared !== true, "the delete is listed");
       return entry.layers.map(({ userId }) => userId);
     };
     assert.deepEqual(
@@ -827,6 +827,22 @@ describe("views", { skip: dbSuiteSkip }, () => {
       undoActivity(fixture.workspace, { activityIds: undone.activityIds }),
       hasCode("BAD_REQUEST"),
     );
+    await deleteView(fixture.workspace, { object: "deals", view: view.id });
+  });
+
+  test("a view renamed again since keeps its name when the first rename is undone", async () => {
+    const { view } = await make({ name: "First" });
+    const rename = (name: string) =>
+      saveViewForEveryone(fixture.workspace, { name, object: "deals", view: view.id });
+    const second = await rename("Second");
+    const third = await rename("Third");
+    await assert.rejects(
+      undoActivity(fixture.workspace, { activityIds: second.activityIds }),
+      hasCode("CONFLICT", /changed again since/u),
+    );
+    assert.ok(viewNamed(await getObject(fixture.workspace, "deals"), "Third"));
+    await undoActivity(fixture.workspace, { activityIds: third.activityIds });
+    assert.ok(viewNamed(await getObject(fixture.workspace, "deals"), "Second"));
     await deleteView(fixture.workspace, { object: "deals", view: view.id });
   });
 

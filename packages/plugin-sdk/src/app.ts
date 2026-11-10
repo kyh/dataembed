@@ -7,6 +7,7 @@ import type { QueryKey } from "@tanstack/react-query";
 import type { RouterUtils } from "@orpc/tanstack-query";
 
 import type { ContractClient, ContractPath } from "@repo/contract";
+import type { ActivityEntry } from "@repo/contract/activity/activity-schema";
 import type { AgentCall } from "@repo/contract/agent-catalog";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
@@ -192,6 +193,11 @@ export interface TimeAgoProps {
   value: string;
 }
 
+export interface ActivityUndoProps {
+  className?: string;
+  entry: Pick<ActivityEntry, "id" | "undo">;
+}
+
 export interface AggregateChartProps {
   className?: string;
   /** Shown when no record matches. */
@@ -218,6 +224,8 @@ export interface ReadFallbackProps {
 }
 
 export interface HostComponents {
+  /** An activity entry's Undo button, "Undone by …", or nothing when it can't be undone. */
+  ActivityUndo: ComponentType<ActivityUndoProps>;
   AggregateChart: ComponentType<AggregateChartProps>;
   AggregateStat: ComponentType<AggregateStatProps>;
   /** The record page's editable field: writable → the type's Editor; else FieldValue (locked). */
@@ -295,6 +303,8 @@ export const useMayCallOnceKnown = (path: ContractPath): boolean => {
   return role !== undefined && mayCall(path, role);
 };
 
+export const ActivityUndo = (props: ActivityUndoProps) =>
+  createElement(useHost().components.ActivityUndo, props);
 export const AggregateChart = (props: AggregateChartProps) =>
   createElement(useHost().components.AggregateChart, props);
 export const AggregateStat = (props: AggregateStatProps) =>

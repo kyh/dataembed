@@ -1,5 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 
+import { conflict } from "./errors";
+
 /** A settings row's fields that a write changed, as an activity entry logs them. */
 export interface FieldChanges<T> {
   after: Partial<T>;
@@ -23,15 +25,21 @@ export const changedFields = <T extends object>(
   return isEmpty(changes) ? null : changes;
 };
 
+/** An undo that finds nothing it changed still as it left it. */
+export const changedAgainSince = (subject: string) =>
+  conflict(`${subject} changed again since, so there is nothing left to undo.`);
+
 /**
  * Each field's `before` again, where it still holds the change's `after`: a field changed since is
- * left alone. Itself a change, so undoing an undo redoes it.
+ * left alone, and when every one is, `changedAgainSince(subject)` is thrown. Itself a change, so
+ * undoing an undo redoes it.
  */
 export const undoneFields = <T extends object>(
   now: T,
   changes: FieldChanges<T>,
   keys: readonly (keyof T)[],
-): FieldChanges<T> | null => {
+  subject: string,
+): FieldChanges<T> => {
   const undone: FieldChanges<T> = { after: {}, before: {} };
   for (const key of keys) {
     const before = changes.before[key];
@@ -41,5 +49,8 @@ export const undoneFields = <T extends object>(
       undone.before[key] = now[key];
     }
   }
-  return isEmpty(undone) ? null : undone;
+  if (isEmpty(undone)) {
+    throw changedAgainSince(subject);
+  }
+  return undone;
 };

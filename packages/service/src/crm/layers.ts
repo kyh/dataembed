@@ -22,7 +22,8 @@ import { actingPersonId } from "../workspace/workspace-context";
 import type { NewActivity } from "./activity-log";
 import { logConfigActivity } from "./activity-log";
 import type { DbExecutor } from "./db-executor";
-import { badRequest, conflict, firstIssueText, notFound } from "./errors";
+import { changedAgainSince } from "./config-changes";
+import { badRequest, firstIssueText, notFound } from "./errors";
 
 type LayerRow = typeof layer.$inferSelect;
 
@@ -347,7 +348,7 @@ export const undoLayerChange = async (
     entryId,
   );
   if (written.activityIds.length === 0) {
-    throw conflict("It changed again since, so there is nothing left to undo.");
+    throw changedAgainSince("It");
   }
   return written;
 };

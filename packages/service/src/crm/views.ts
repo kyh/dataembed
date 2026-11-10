@@ -64,6 +64,7 @@ import type { NewActivity } from "./activity-log";
 import { logConfigActivity } from "./activity-log";
 import { attributeRefRefusal, fieldKind } from "./attribute-refs";
 import { isSortable } from "./capabilities";
+import { undoneFields } from "./config-changes";
 import { mergeConfigPatch } from "./config-patch";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, ObjectRow, ViewRow } from "./dto";
@@ -834,6 +835,8 @@ export const reorderViews = async (workspace: WorkspaceContext, input: ReorderVi
   return { activityIds, ok: true };
 };
 
+const VIEW_FIELDS = ["name", "position"] as const satisfies readonly (keyof ViewFields)[];
+
 const viewFieldsOfRow = (row: ViewRow): Required<ViewFields> => ({
   name: row.name,
   position: row.position,
@@ -851,38 +854,16 @@ const undoViewUpdate = async (
   if (!row) {
     throw notFound("That view was deleted since.");
   }
-  const now = viewFieldsOfRow(row);
-  const restored: ViewFields = {};
-  if (after.name !== undefined && before.name !== undefined && now.name === after.name) {
-    restored.name = before.name;
-  }
-  if (
-    after.position !== undefined &&
-    before.position !== undefined &&
-    now.position === after.position
-  ) {
-    restored.position = before.position;
-  }
-  if (Object.keys(restored).length === 0) {
-    throw conflict("The view changed again since, so there is nothing left to undo.");
-  }
+  const undone = undoneFields(viewFieldsOfRow(row), { after, before }, VIEW_FIELDS, "The view");
   await tx
     .update(view)
-    .set(restored)
+    .set(undone.after)
     .where(and(eq(view.organizationId, workspace.organizationId), eq(view.id, viewId)));
   return await logViewActivity(
     tx,
     workspace,
     objectId,
-    {
-      after: restored,
-      before: {
-        ...(restored.name !== undefined && { name: now.name }),
-        ...(restored.position !== undefined && { position: now.position }),
-      },
-      kind: "view_updated",
-      viewId,
-    },
+    { after: undone.after, before: undone.before, kind: "view_updated", viewId },
     entryId,
   );
 };

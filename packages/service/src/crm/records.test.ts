@@ -419,7 +419,11 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
     });
     assert.ok(entry.kind === "comment");
     assert.equal(entry.message, "Met them at the conference.");
-    assert.deepEqual(entry.undo, { reason: "A note isn't a change to undo.", undoable: false });
+    assert.deepEqual(entry.undo, {
+      code: "final",
+      reason: "A note isn't a change to undo.",
+      state: "refused",
+    });
     const events = await recordTimeline(fixture.workspace, {
       limit: 10,
       object: "companies",

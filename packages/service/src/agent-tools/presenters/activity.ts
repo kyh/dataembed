@@ -71,7 +71,15 @@ const presentBody = (slugs: ReadonlyMap<string, string>, entry: ActivityEntry): 
   switch (entry.kind) {
     case "record_created":
     case "record_updated": {
-      const presented: JsonObject = {
+      if (entry.cleared === true) {
+        return {
+          cleared: true,
+          fields: entry.changes.map(
+            (change) => slugs.get(change.attributeId) ?? change.attributeId,
+          ),
+        };
+      }
+      return {
         changes: Object.fromEntries(
           entry.changes.map((change: LoggedValue) => [
             slugs.get(change.attributeId) ?? change.attributeId,
@@ -79,10 +87,6 @@ const presentBody = (slugs: ReadonlyMap<string, string>, entry: ActivityEntry): 
           ]),
         ),
       };
-      if (entry.cleared) {
-        presented.cleared = true;
-      }
-      return presented;
     }
     case "record_deleted": {
       return {};
@@ -91,16 +95,14 @@ const presentBody = (slugs: ReadonlyMap<string, string>, entry: ActivityEntry): 
       return { message: entry.message };
     }
     case "layer_updated": {
-      const presented: JsonObject = {
-        after: toJson(entry.after),
-        audience: entry.audience,
-        before: toJson(entry.before),
-        target: toJson(entry.target),
-      };
-      if (entry.cleared) {
-        presented.cleared = true;
-      }
-      return presented;
+      return entry.cleared === true
+        ? { audience: entry.audience, cleared: true, target: toJson(entry.target) }
+        : {
+            after: toJson(entry.after),
+            audience: entry.audience,
+            before: toJson(entry.before),
+            target: toJson(entry.target),
+          };
     }
     case "view_created": {
       return { name: entry.name, viewId: entry.viewId };
@@ -109,7 +111,11 @@ const presentBody = (slugs: ReadonlyMap<string, string>, entry: ActivityEntry): 
       return { after: toJson(entry.after), before: toJson(entry.before), viewId: entry.viewId };
     }
     case "view_deleted": {
-      return { name: entry.view.name, viewId: entry.view.id };
+      return {
+        name: entry.view.name,
+        viewId: entry.view.id,
+        ...(entry.cleared === true && { cleared: true }),
+      };
     }
     case "schema_changed": {
       return { summary: entry.summary };
@@ -149,7 +155,7 @@ const presentEntry = (
     id: entry.id,
     kind: entry.kind,
     ...presentBody(slugs, entry),
-    undo: entry.undo.undoable ? true : entry.undo.reason,
+    undo: toJson(entry.undo),
   };
   if (entry.objectId) {
     presented.object = objects.get(entry.objectId) ?? entry.objectId;
@@ -162,9 +168,6 @@ const presentEntry = (
   }
   if (entry.revertsId) {
     presented.reverts = entry.revertsId;
-  }
-  if (entry.revertedBy) {
-    presented.undoneBy = entry.revertedBy.id;
   }
   return presented;
 };

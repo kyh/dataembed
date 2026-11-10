@@ -297,10 +297,7 @@ export const undoObjectChange = async (
   if (!row) {
     throw notFound("That object is gone.");
   }
-  const undone = undoneFields(objectFieldsOf(row), change, OBJECT_FIELDS);
-  if (undone === null) {
-    throw conflict("The object changed again since, so there is nothing left to undo.");
-  }
+  const undone = undoneFields(objectFieldsOf(row), change, OBJECT_FIELDS, "The object");
   const { labelAttributeId, labelPlural } = undone.after;
   if (labelAttributeId !== undefined && labelAttributeId !== null) {
     const [named] = await tx

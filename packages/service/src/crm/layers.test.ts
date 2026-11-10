@@ -115,7 +115,7 @@ describe("layers", { skip: dbSuiteSkip }, () => {
     const [entryId = ""] = activityIds;
     const owners = await listActivity(fixture.workspace, { kinds: ["layer_updated"], limit: 50 });
     const entry = owners.entries.find((candidate) => candidate.id === entryId);
-    assert.ok(entry?.kind === "layer_updated");
+    assert.ok(entry?.kind === "layer_updated" && entry.cleared !== true);
     assert.equal(entry.audience, "me");
     assert.deepEqual(entry.after, { "section:undo/me": { value: { hidden: true } } });
     const members = await listActivity(member, { kinds: ["layer_updated"], limit: 50 });

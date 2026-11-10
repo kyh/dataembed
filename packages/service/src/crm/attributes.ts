@@ -180,10 +180,7 @@ export const undoAttributeChange = async (
   if (!row) {
     throw notFound("That field was deleted since.");
   }
-  const undone = undoneFields(attributeFieldsOf(row), change, ATTRIBUTE_FIELDS);
-  if (undone === null) {
-    throw conflict("The field changed again since, so there is nothing left to undo.");
-  }
+  const undone = undoneFields(attributeFieldsOf(row), change, ATTRIBUTE_FIELDS, "The field");
   const { label } = undone.after;
   let updated: AttributeRow | undefined;
   try {

@@ -288,7 +288,7 @@ const isMyUndoableChange = (entry: ActivityEntry, layout: Layout) =>
   entry.target.kind === layout.surface &&
   (entry.target.kind !== "record" || entry.target.objectId === layout.object?.id) &&
   entry.revertsId === null &&
-  entry.undo.undoable;
+  entry.undo.state === "undoable";
 
 /** An undo's own entry is passed over, so pressing it again goes further back. */
 const UndoButton = () => {
