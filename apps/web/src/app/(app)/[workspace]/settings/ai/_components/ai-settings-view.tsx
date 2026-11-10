@@ -15,8 +15,9 @@ import { ConnectedAppsPanel } from "./connected-apps-panel";
 
 /**
  * Settings → AI & agents: keys and setup for bring-your-own agents, and the changes agents asked
- * for that wait for approval. `origin` is the app's canonical one (`pageOrigin`), as members' invite
- * links use: a preview URL's own origin would name an MCP server its OAuth metadata doesn't.
+ * for that wait for approval. `origin` is what the MCP server calls itself (`APP_URL`, as in
+ * `MCP_RESOURCE`), not the address bar's host: an MCP URL on another alias of the app is a resource
+ * the OAuth check refuses.
  */
 export const AiSettingsView = ({ origin }: { origin: string }) => {
   // The page prefetches the keys for the same people (`mayCall`).
