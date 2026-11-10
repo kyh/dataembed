@@ -5,7 +5,7 @@ import type * as React from "react";
 
 import { cn } from "cn";
 
-import { useDataGridCounts } from "../../hooks/use-data-grid-counts";
+import { useSelectedRowIds } from "../../hooks/use-data-grid-selection";
 import type { DataGridFeatures } from "../../lib/data-grid-features";
 
 /** Pinned, so the server's render and the viewer's hydration agree (any locale's digits differ). */
@@ -37,7 +37,8 @@ export const DataGridRowCount = <TData extends RowData>({
   total,
   ...props
 }: DataGridRowCountProps<TData>) => {
-  const { loadedRowCount, selectedRowCount } = useDataGridCounts(table);
+  const selectedRowCount = useSelectedRowIds(table).length;
+  const loadedRowCount = table.getRowModel().rows.length;
   const count = total ?? loadedRowCount;
   const label = count === 1 ? noun.one : noun.other;
   const totalText = `${isTotalEstimate ? "~" : ""}${numberFormat.format(count)} ${label}`;

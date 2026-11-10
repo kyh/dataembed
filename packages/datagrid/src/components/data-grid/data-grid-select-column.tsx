@@ -59,16 +59,17 @@ const SelectAllHeader = <TData extends RowData>({
   table,
 }: Pick<HeaderContext<DataGridFeatures, TData>, "table">) => {
   const onCheckedChange = React.useCallback(
-    (checked: boolean) => table.toggleAllPageRowsSelected(checked),
+    (checked: boolean) => table.select({ checked, type: "all-rows" }),
     [table],
   );
   return (
     <Subscribe
-      source={table.atoms.rowSelection}
+      source={table.store}
       selector={() => {
-        const hasSelection = table.getIsSomeRowsSelected();
-        const isAllSelected = hasSelection && table.getIsAllPageRowsSelected();
-        return { checked: isAllSelected, indeterminate: hasSelection && !isAllSelected };
+        const selection = table.getSelection();
+        const checkedCount = selection.kind === "rows" ? selection.rowIds.length : 0;
+        const isAllChecked = checkedCount > 0 && checkedCount === table.getRowModel().rows.length;
+        return { checked: isAllChecked, indeterminate: checkedCount > 0 && !isAllChecked };
       }}
     >
       {({ checked, indeterminate }) => (
@@ -96,30 +97,28 @@ const SelectRowCell = <TData extends RowData>({
   const rowNumber = showRowNumbers ? row.getDisplayIndex() + 1 : undefined;
 
   const toggle = React.useCallback(
-    (checked: boolean, shiftKey: boolean) => {
-      table.setFocusedCell(row.id, column.id);
-      row.getToggleSelectedHandler()({ shiftKey, target: { checked } });
-    },
-    [column.id, row, table],
+    (extend: boolean) =>
+      table.select({ cell: { columnId: column.id, rowId: row.id }, extend, type: "toggle-row" }),
+    [column.id, row.id, table],
   );
 
-  const onCheckedChange = React.useCallback((checked: boolean) => toggle(checked, false), [toggle]);
+  const onCheckedChange = React.useCallback(() => toggle(false), [toggle]);
 
-  // Shift-click selects the range from the last toggled row, in place of the checkbox's own toggle.
+  // Shift-click toggles the run from the last toggled row, in place of the checkbox's own toggle.
   const onClick = React.useCallback<CheckboxClick>(
     (event) => {
       if (event.shiftKey) {
         event.preventBaseUIHandler();
-        toggle(!row.getIsSelected(), true);
+        toggle(true);
       }
     },
-    [row, toggle],
+    [toggle],
   );
 
   return (
     <SelectCheckbox
       aria-label={rowNumber === undefined ? "Select row" : `Select row ${rowNumber}`}
-      checked={row.getIsSelected()}
+      checked={table.getIsSelected(row.id)}
       rowNumber={rowNumber}
       onCheckedChange={onCheckedChange}
       onClick={onClick}
@@ -137,7 +136,8 @@ export interface DataGridSelectColumnOptions<TData extends RowData> extends Omit
 
 /**
  * The row-selection column (`id: "select"`): a select-all header and per-row checkboxes with
- * Shift-click ranges. Selection covers loaded rows; read it from `state.rowSelection`.
+ * Shift-click runs. Only loaded rows count; read them with `useSelectedRowIds(table)` (or
+ * `table.getSelection()`).
  */
 export const getDataGridSelectColumn = <TData extends RowData>({
   enableHiding = false,

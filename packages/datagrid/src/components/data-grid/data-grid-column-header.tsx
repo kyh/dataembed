@@ -239,7 +239,7 @@ export const DataGridColumnHeader = <TData extends RowData>({
   const onTriggerPointerDown = React.useCallback(
     (event: React.PointerEvent<HTMLButtonElement>) => {
       if (!getIsEventOnScrollbar(event) && event.button === 0) {
-        table.clearSelection();
+        table.select({ cell: null, type: "focus" });
       }
     },
     [table],

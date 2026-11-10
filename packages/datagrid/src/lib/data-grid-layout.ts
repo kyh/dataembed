@@ -1,9 +1,5 @@
 import type { RowHeight } from "@repo/contract/crm/view-schema";
-import type {
-  CellSelectionBounds,
-  CellSelectionRange,
-  CellSelectionState,
-} from "@tanstack/react-table";
+import type { CellSelectionBounds, CellSelectionRange } from "@tanstack/react-table";
 
 import type { CellPosition, ColumnWindow } from "./data-grid-types";
 
@@ -53,27 +49,19 @@ export const getRowCellSelectionKey = (bounds: CellSelectionBounds[], rowIndex: 
 };
 
 /** The focused cell is the anchor of the most recent selection range. */
-export const getFocusedCellPosition = (ranges: CellSelectionState): CellPosition | null => {
+export const getFocusedCellPosition = (
+  ranges: readonly CellSelectionRange[],
+): CellPosition | null => {
   const range = ranges.at(-1);
   return range ? { columnId: range.anchorColumnId, rowId: range.anchorRowId } : null;
 };
 
 /** The moving end of the most recent selection range. */
-export const getSelectionEdgePosition = (ranges: CellSelectionState): CellPosition | null => {
+export const getSelectionEdgePosition = (
+  ranges: readonly CellSelectionRange[],
+): CellPosition | null => {
   const range = ranges.at(-1);
   return range ? { columnId: range.focusColumnId, rowId: range.focusRowId } : null;
-};
-
-export const getHasCellRangeSelection = (ranges: CellSelectionState): boolean => {
-  const range = ranges.at(-1);
-  if (!range) {
-    return false;
-  }
-  return (
-    ranges.length > 1 ||
-    range.anchorRowId !== range.focusRowId ||
-    range.anchorColumnId !== range.focusColumnId
-  );
 };
 
 export const swapItems = <TItem>(items: TItem[], first: TItem, second: TItem): TItem[] =>

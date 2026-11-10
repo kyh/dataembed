@@ -3,7 +3,6 @@ import { describe, it } from "node:test";
 
 import {
   getCellRange,
-  getHasCellRangeSelection,
   getIsSameCell,
   getRowApartIndex,
   getRowKeys,
@@ -35,8 +34,6 @@ describe("cell positions", () => {
       focusColumnId: "b",
       focusRowId: "2",
     });
-    assert.equal(getHasCellRangeSelection([getCellRange(A1)]), false);
-    assert.equal(getHasCellRangeSelection([getCellRange(A1, B2)]), true);
   });
 });
 

@@ -3,14 +3,7 @@ import * as React from "react";
 
 import { getIsEventOnScrollbar, getIsInPopover } from "../lib/data-grid-dom";
 import type { DataGridFeatures } from "../lib/data-grid-features";
-import {
-  getCellKey,
-  getCellRange,
-  getFocusedCellPosition,
-  getHasCellRangeSelection,
-  getIsSameCell,
-  getSelectionEdgePosition,
-} from "../lib/data-grid-layout";
+import { getCellKey, getIsSameCell, getSelectionEdgePosition } from "../lib/data-grid-layout";
 import type { CellPosition } from "../lib/data-grid-types";
 import type { DataGridController } from "./data-grid-controller";
 
@@ -81,28 +74,24 @@ const onCellClick = <TData extends RowData>(
   if (event.button === 2 || !table) {
     return;
   }
-  const { columnId, rowId } = cell;
-  const ranges = table.atoms.cellSelection.get();
-  const focused = getFocusedCellPosition(ranges);
+  const before = table.getSelection();
 
   if (event.ctrlKey || event.metaKey) {
-    table.selectCellRange(getCellRange(cell), {
-      mode: table.getIsCellSelected(rowId, columnId) ? "exclude" : "include",
-    });
+    table.select({ cell, type: "toggle-cell" });
     controller.focusCellElement(cell);
     return;
   }
-  if (event.shiftKey && focused) {
-    table.extendCellSelectionTo(cell);
-    controller.focusCellElement(focused, false);
+  if (event.shiftKey && before.focus) {
+    table.select({ to: cell, type: "extend" });
+    controller.focusCellElement(before.focus, false);
     return;
   }
 
-  table.clearRowSelection();
-  if (!getHasCellRangeSelection(ranges) && getIsSameCell(focused, cell)) {
+  if (before.kind === "none" && getIsSameCell(before.focus, cell)) {
     startEditAt(table, cell);
   } else {
-    controller.focusCell(rowId, columnId);
+    table.select({ anchor: cell, type: "range" });
+    controller.focusCellElement(cell);
   }
 };
 
@@ -131,9 +120,7 @@ const onCellContextMenu = <TData extends RowData>(
   if (!table) {
     return;
   }
-  if (!table.getIsCellSelected(cell.rowId, cell.columnId)) {
-    table.setFocusedCell(cell.rowId, cell.columnId);
-  }
+  table.select({ cell, type: "target" });
   table.openContextMenu({ x: event.clientX, y: event.clientY });
 };
 
@@ -400,7 +387,10 @@ export const useDataGridDragSelection = <TData extends RowData>(
   }, [controller]);
 };
 
-/** A mousedown outside the grid (and outside its popovers) blurs the cell and clears selection. */
+/**
+ * A mousedown outside the grid (and outside its popovers) blurs the cell and drops cell ranges.
+ * Checked rows stay, so a page reading them (say, the copilot's composer) still has them.
+ */
 export const useDataGridOutsideClick = <TData extends RowData>(
   controller: DataGridController<TData>,
 ): void => {
@@ -422,12 +412,7 @@ export const useDataGridOutsideClick = <TData extends RowData>(
       if (isInsidePopover) {
         return;
       }
-      const table = controller.tableRef.current;
-      const hasSelection = table?.getHasCellRangeSelection() || table?.getIsSomeRowsSelected();
       controller.blurCell();
-      if (hasSelection) {
-        table?.clearSelection();
-      }
     };
     document.addEventListener("mousedown", onMouseDown);
     return () => document.removeEventListener("mousedown", onMouseDown);

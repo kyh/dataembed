@@ -13,7 +13,6 @@ import {
   createSortedRowModel,
   makeStateUpdater,
   metaHelper,
-  rowSelectionFeature,
   rowSortingFeature,
   setStateSlice,
   sortFn_alphanumeric,
@@ -55,13 +54,20 @@ import type {
 } from "./data-grid-edit";
 import {
   getCellKey,
-  getCellRange,
-  getFocusedCellPosition,
-  getHasCellRangeSelection,
   getIsSameCell,
   getRowHeightValue,
+  getSelectionEdgePosition,
   getTabTargetCell,
 } from "./data-grid-layout";
+import {
+  getSelectionContext,
+  getSelectionTargetCells,
+  NO_CHECKED_ROWS,
+  parseSelection,
+  serializeSelection,
+  transitionSelection,
+} from "./data-grid-selection";
+import type { CheckedRows, GridSelection, SelectionEvent } from "./data-grid-selection";
 import type {
   CellChange,
   CellHistoryState,
@@ -264,7 +270,6 @@ interface Table_DataGridClipboard {
   copySelectedCells: () => Promise<void>;
   cutSelectedCells: () => Promise<void>;
   getCutCellGrid: () => (CellPosition | null)[][];
-  getSelectedCells: () => CellPosition[];
   pasteCells: (options?: PasteCellsOptions) => Promise<void>;
   resetCutCellGrid: (defaultState?: boolean) => void;
   resetPasteDialog: (defaultState?: boolean) => void;
@@ -274,25 +279,27 @@ interface Table_DataGridClipboard {
 
 interface TableState_DataGridSelection {
   cellDragAnchor: CellPosition | null;
+  checkedRows: CheckedRows;
   contextMenu: ContextMenuState;
 }
 
 interface TableOptions_DataGridSelection {
   onCellDragAnchorChange?: OnChangeFn<CellPosition | null>;
+  onCheckedRowsChange?: OnChangeFn<CheckedRows>;
   onContextMenuChange?: OnChangeFn<ContextMenuState>;
 }
 
 interface Table_DataGridSelection {
-  clearRowSelection: () => void;
-  clearSelection: () => void;
   closeContextMenu: () => void;
   endCellDrag: () => void;
-  extendCellSelectionTo: (cell: CellPosition) => void;
   getCellDragAnchor: () => CellPosition | null;
-  getHasCellRangeSelection: () => boolean;
-  getIsCellSelected: (rowId: string, columnId: string) => boolean;
+  /** Whether the selection highlights the row (checked), or the cell: what commands act on. */
+  getIsSelected: (rowId: string, columnId?: string) => boolean;
+  /** What is selected; the same object until that changes. */
+  getSelection: () => GridSelection;
   openContextMenu: (position: { x: number; y: number }) => void;
-  selectAllDataCells: () => void;
+  /** The one way to change the selection (`lib/data-grid-selection.ts` names the gestures). */
+  select: (event: SelectionEvent) => GridSelection;
   startCellDrag: (cell: CellPosition) => void;
 }
 
@@ -451,9 +458,7 @@ const applyEditStep = (table: DataGridTable, step: EditStep): EditOutcome => {
       return { kind: "refused", reason: step.reason };
     }
     case "open": {
-      const { cell } = step.session;
-      table.clearRowSelection();
-      table.setFocusedCell(cell.rowId, cell.columnId);
+      table.select({ anchor: step.session.cell, type: "range" });
       setStateSlice(table, "editSession", step.session);
       return STARTED;
     }
@@ -487,11 +492,10 @@ const runEdit = (table: DataGridTable, event: EditEvent): EditOutcome =>
  * person types; an end writes the pick or the draft through `updateCells` (read-only check,
  * no-op skip, undo history), so an editor closed untouched writes nothing.
  *
- * A focus move or a new range commits the open edit: a guard on `cellSelection` ends the session
- * when the focused cell leaves it or a range appears, so callers that move focus never end
- * sessions by hand. The guard assumes `cellSelection` is uncontrolled (the grid never passes it
- * as state). Row selection is controlled and publishes after React commits, so
- * `onRowSelectionChange` ends the session itself.
+ * A focus move, a new range or a checked row commits the open edit: a guard on the selection's
+ * slices ends the session once the selection is anything but its lone focused cell, so callers
+ * that move focus never end sessions by hand. The guard holds because both slices are the grid's
+ * own: `useDataGrid` takes neither as state.
  */
 const dataGridCellEditingFeature: TableFeature = {
   assignCellPrototype: (prototype, table) => {
@@ -553,18 +557,19 @@ const dataGridCellEditingFeature: TableFeature = {
   getInitialState: (initialState) => ({ editSession: null, ...initialState }),
   initTableInstanceData: (table) => {
     const instance = asDataGrid(table);
-    // Lives as long as the table: both atoms belong to it.
-    instance.atoms.cellSelection.subscribe(() => {
+    const endOffSelection = () => {
       const session = instance.atoms.editSession.get();
-      const ranges = instance.atoms.cellSelection.get();
-      if (
-        session &&
-        (getHasCellRangeSelection(ranges) ||
-          !getIsSameCell(getFocusedCellPosition(ranges), session.cell))
-      ) {
+      if (!session) {
+        return;
+      }
+      const selection = instance.getSelection();
+      if (selection.kind !== "none" || !getIsSameCell(selection.focus, session.cell)) {
         runEdit(instance, { cell: null, end: COMMIT, kind: "end" });
       }
-    });
+    };
+    // Live as long as the table: the atoms belong to it.
+    instance.atoms.cellSelection.subscribe(endOffSelection);
+    instance.atoms.checkedRows.subscribe(endOffSelection);
   },
 };
 
@@ -654,7 +659,7 @@ const replayHistory = (table: DataGridTable, direction: "redo" | "undo") => {
 
   const [first] = updates;
   if (first && table.getRowModel().rowsById[first.rowId]) {
-    table.setFocusedCell(first.rowId, first.columnId);
+    table.select({ cell: { columnId: first.columnId, rowId: first.rowId }, type: "focus" });
   }
   notify(table, {
     message: `${direction === "undo" ? "Undid" : "Redid"} changes to ${pluralize(updates.length, "cell")}`,
@@ -708,12 +713,9 @@ const deleteRows = async (table: DataGridTable, rowIds: string[]) => {
   );
 
   forgetRowsInHistory(table, rowIdSet);
-  table.clearRowSelection();
+  table.select({ cell: focusTarget, type: "focus" });
   if (focusTarget) {
-    table.setFocusedCell(focusTarget.rowId, focusTarget.columnId);
     table.options.onCellFocus?.(focusTarget);
-  } else {
-    table.resetCellSelection(true);
   }
 };
 
@@ -892,28 +894,22 @@ const navigate = (
   direction: NavigationDirection,
   options: NavigateOptions = {},
 ): CellPosition | null => {
-  const ranges = table.atoms.cellSelection.get();
-  const activeRange = ranges.at(-1);
-  if (!activeRange) {
+  const selection = table.getSelection();
+  if (!selection.focus) {
     return null;
   }
 
   if (!options.extend) {
-    const from = { columnId: activeRange.anchorColumnId, rowId: activeRange.anchorRowId };
-    const target = getNavigationTarget(table, from, direction, options);
-    if (target) {
-      table.setFocusedCell(target.rowId, target.columnId);
-    }
+    const target = getNavigationTarget(table, selection.focus, direction, options);
+    table.select(target ? { anchor: target, type: "range" } : { type: "clear" });
     return target;
   }
 
-  const from = { columnId: activeRange.focusColumnId, rowId: activeRange.focusRowId };
-  const target = getNavigationTarget(table, from, direction, options);
+  const from =
+    selection.kind === "cells" ? getSelectionEdgePosition(selection.ranges) : selection.focus;
+  const target = from && getNavigationTarget(table, from, direction, options);
   if (target) {
-    table.setCellSelection([
-      ...ranges.slice(0, -1),
-      { ...activeRange, focusColumnId: target.columnId, focusRowId: target.rowId },
-    ]);
+    table.select({ to: target, type: "extend" });
   }
   return target;
 };
@@ -947,41 +943,6 @@ const dataGridNavigationFeature: TableFeature = {
   getInitialState: (initialState) => ({ focusedHeaderColumnId: null, ...initialState }),
 };
 
-const getSelectedCells = (table: DataGridTable): CellPosition[] => {
-  const bounds = table.getCellSelectionBounds();
-  if (bounds.length === 0) {
-    return [];
-  }
-
-  const { rows } = table.getRowModel();
-  const columnIdsByIndex = new Map<number, string>();
-  for (const [columnId, columnIndex] of Object.entries(table.getCellSelectionColumnIndexes())) {
-    columnIdsByIndex.set(columnIndex, columnId);
-  }
-  const dataColumnIds = new Set(getDataColumnIds(table));
-
-  const cells: CellPosition[] = [];
-  for (const bound of bounds) {
-    for (let rowIndex = bound.minRowIndex; rowIndex <= bound.maxRowIndex; rowIndex += 1) {
-      const rowId = rows[rowIndex]?.id;
-      if (!rowId) {
-        continue;
-      }
-      for (
-        let columnIndex = bound.minColumnIndex;
-        columnIndex <= bound.maxColumnIndex;
-        columnIndex += 1
-      ) {
-        const columnId = columnIdsByIndex.get(columnIndex);
-        if (columnId && dataColumnIds.has(columnId)) {
-          cells.push({ columnId, rowId });
-        }
-      }
-    }
-  }
-  return cells;
-};
-
 interface SerializedCells {
   cellCount: number;
   cellGrid: (CellPosition | null)[][];
@@ -990,7 +951,7 @@ interface SerializedCells {
 
 /** The selection as TSV (plus the cell grid a cut needs to clear its source after pasting). */
 const serializeSelectedCells = (table: DataGridTable): SerializedCells | null => {
-  const cells = getSelectedCells(table);
+  const cells = getSelectionTargetCells(table);
   if (cells.length === 0) {
     return null;
   }
@@ -1057,7 +1018,7 @@ const writeSelectedCells = async (table: DataGridTable, isCut: boolean) => {
 };
 
 const clearSelectedCells = (table: DataGridTable) => {
-  const cells = getSelectedCells(table);
+  const cells = getSelectionTargetCells(table);
   if (cells.length === 0 || getIsTableReadOnly(table)) {
     return;
   }
@@ -1069,9 +1030,7 @@ const clearSelectedCells = (table: DataGridTable) => {
       value: getEmptyValueForColumn(table, columnId),
     })),
   );
-  if (table.getHasCellRangeSelection()) {
-    table.clearSelection();
-  }
+  table.select({ type: "clear" });
   if (table.atoms.cutCellGrid.get().length > 0) {
     table.resetCutCellGrid(true);
   }
@@ -1117,7 +1076,7 @@ const getPasteTarget = (
     values: clipboardRows,
   };
   const singleValue = clipboardRows.length === 1 ? clipboardRows[0] : undefined;
-  const selectedCells = getSelectedCells(table);
+  const selectedCells = getSelectionTargetCells(table);
   if (singleValue?.length !== 1 || singleValue[0] === undefined || selectedCells.length < 2) {
     return target;
   }
@@ -1223,7 +1182,11 @@ const applyPaste = (
   const focusRowId = rows[plan.endRowIndex]?.id;
   const focusColumnId = dataColumnIds[plan.endColumnIndex];
   if (anchorRowId && anchorColumnId && focusRowId && focusColumnId) {
-    table.selectCellRange({ anchorColumnId, anchorRowId, focusColumnId, focusRowId });
+    table.select({
+      anchor: { columnId: anchorColumnId, rowId: anchorRowId },
+      focus: { columnId: focusColumnId, rowId: focusRowId },
+      type: "range",
+    });
   }
 
   const pasted = pluralize(plan.updates.length, "cell");
@@ -1305,7 +1268,6 @@ const dataGridClipboardFeature: TableFeature = {
       table_copySelectedCells: { fn: () => writeSelectedCells(instance, false) },
       table_cutSelectedCells: { fn: () => writeSelectedCells(instance, true) },
       table_getCutCellGrid: { fn: () => instance.atoms.cutCellGrid.get() },
-      table_getSelectedCells: { fn: () => getSelectedCells(instance) },
       table_pasteCells: { fn: (options?: PasteCellsOptions) => pasteCells(instance, options) },
       table_resetCutCellGrid: {
         fn: (defaultState?: boolean) =>
@@ -1337,57 +1299,58 @@ const dataGridClipboardFeature: TableFeature = {
   }),
 };
 
-const clearRowSelection = (table: DataGridTable) => {
-  if (table.getIsSomeRowsSelected()) {
-    table.setRowSelection({});
+const select = (table: DataGridTable, event: SelectionEvent): GridSelection => {
+  const before = table.getSelection();
+  const state = { anchorRowId: table.atoms.checkedRows.get().anchorRowId, selection: before };
+  const next = transitionSelection(state, event, getSelectionContext(table));
+  if (next === state) {
+    return before;
+  }
+  const { cellSelection, checkedRows } = serializeSelection(next);
+  table._reactivity.batch(() => {
+    setStateSlice(table, "cellSelection", cellSelection);
+    setStateSlice(table, "checkedRows", checkedRows);
+  });
+  return table.getSelection();
+};
+
+const getIsSelected = (table: DataGridTable, rowId: string, columnId?: string): boolean => {
+  const selection = table.getSelection();
+  switch (selection.kind) {
+    case "none": {
+      return false;
+    }
+    case "rows": {
+      const isChecked =
+        table.atoms.checkedRows.get().rowIds[rowId] === true &&
+        table.getRowModel().rowsById[rowId] !== undefined;
+      return columnId === undefined
+        ? isChecked
+        : isChecked && getIsDataColumn(table.getAllFlatColumnsById()[columnId]);
+    }
+    case "cells": {
+      const cell =
+        columnId === undefined
+          ? undefined
+          : table.getRowModel().rowsById[rowId]?.getAllCellsByColumnId()[columnId];
+      return cell?.getIsSelected() ?? false;
+    }
+    default: {
+      return selection satisfies never;
+    }
   }
 };
 
-const selectAllDataCells = (table: DataGridTable) => {
-  const { rows } = table.getRowModel();
-  const dataColumnIds = getDataColumnIds(table);
-  const anchorRowId = rows[0]?.id;
-  const focusRowId = rows.at(-1)?.id;
-  const [anchorColumnId] = dataColumnIds;
-  const focusColumnId = dataColumnIds.at(-1);
-  if (!anchorRowId || !focusRowId || !anchorColumnId || !focusColumnId) {
-    return;
-  }
-  const allRange = { anchorColumnId, anchorRowId, focusColumnId, focusRowId };
-  const focusedCell = getFocusedCellPosition(table.atoms.cellSelection.get());
-  // The focused cell stays the active (last) range so focus doesn't jump.
-  table.setCellSelection(focusedCell ? [allRange, getCellRange(focusedCell)] : [allRange]);
-};
-
-const getIsCellSelected = (table: DataGridTable, rowId: string, columnId: string): boolean => {
-  const ranges = table.atoms.cellSelection.get();
-  if (!getHasCellRangeSelection(ranges)) {
-    return false;
-  }
-  if (table.getIsSomeRowsSelected() && !table.atoms.rowSelection.get()[rowId]) {
-    return false;
-  }
-  const row = table.getRowModel().rowsById[rowId];
-  return row?.getAllCellsByColumnId()[columnId]?.getIsSelected() ?? false;
-};
-
+/**
+ * The grid's selection (`lib/data-grid-selection.ts`): checked rows in a `checkedRows` slice next
+ * to TanStack's cell ranges, read as one `GridSelection` in which checked loaded rows win. Raw cell
+ * selection writes can't make it lie: ranges are ignored while rows are checked, and the next
+ * `select` overwrites them.
+ */
 const dataGridSelectionFeature: TableFeature = {
   constructTableAPIs: (table) => {
     const instance = asDataGrid(table);
     assignTableAPIs("dataGridSelectionFeature", table, {
-      table_clearRowSelection: { fn: () => clearRowSelection(instance) },
-      table_clearSelection: {
-        fn: () => {
-          const focusedCell = getFocusedCellPosition(instance.atoms.cellSelection.get());
-          if (focusedCell) {
-            instance.setFocusedCell(focusedCell.rowId, focusedCell.columnId);
-          } else {
-            instance.resetCellSelection(true);
-          }
-          clearRowSelection(instance);
-          setStateSlice(instance, "cellDragAnchor", null);
-        },
-      },
       table_closeContextMenu: {
         fn: () => {
           const contextMenu = instance.atoms.contextMenu.get();
@@ -1403,46 +1366,44 @@ const dataGridSelectionFeature: TableFeature = {
           }
         },
       },
-      table_extendCellSelectionTo: {
-        fn: (cell: CellPosition) => {
-          instance.setCellSelection((ranges) => {
-            const activeRange = ranges.at(-1);
-            const extended = activeRange
-              ? { ...activeRange, focusColumnId: cell.columnId, focusRowId: cell.rowId }
-              : getCellRange(cell);
-            return [...ranges.slice(0, -1), extended];
-          });
-        },
-      },
       table_getCellDragAnchor: { fn: () => instance.atoms.cellDragAnchor.get() },
-      table_getHasCellRangeSelection: {
-        fn: () => getHasCellRangeSelection(instance.atoms.cellSelection.get()),
+      table_getIsSelected: {
+        fn: (rowId: string, columnId?: string) => getIsSelected(instance, rowId, columnId),
       },
-      table_getIsCellSelected: {
-        fn: (rowId: string, columnId: string) => getIsCellSelected(instance, rowId, columnId),
+      table_getSelection: {
+        fn: () =>
+          parseSelection(
+            instance.atoms.cellSelection.get(),
+            instance.atoms.checkedRows.get(),
+            instance.getRowModel().rows.map((row) => row.id),
+          ),
+        memoDeps: () => [
+          instance.atoms.cellSelection.get(),
+          instance.atoms.checkedRows.get(),
+          instance.getRowModel().rows,
+        ],
       },
       table_openContextMenu: {
         fn: ({ x, y }: { x: number; y: number }) =>
           setStateSlice(instance, "contextMenu", { open: true, x, y }),
       },
-      table_selectAllDataCells: { fn: () => selectAllDataCells(instance) },
+      table_select: { fn: (event: SelectionEvent) => select(instance, event) },
       table_startCellDrag: {
-        fn: (cell: CellPosition) => {
-          clearRowSelection(instance);
-          setStateSlice(instance, "cellDragAnchor", cell);
-        },
+        fn: (cell: CellPosition) => setStateSlice(instance, "cellDragAnchor", cell),
       },
     });
   },
   getDefaultTableOptions: (table) => {
     const options: TableOptions_DataGridSelection = {
       onCellDragAnchorChange: makeStateUpdater("cellDragAnchor", table),
+      onCheckedRowsChange: makeStateUpdater("checkedRows", table),
       onContextMenuChange: makeStateUpdater("contextMenu", table),
     };
     return options;
   },
   getInitialState: (initialState) => ({
     cellDragAnchor: null,
+    checkedRows: NO_CHECKED_ROWS,
     contextMenu: DEFAULT_CONTEXT_MENU,
     ...initialState,
   }),
@@ -1463,7 +1424,6 @@ export const dataGridFeatures = tableFeatures({
   dataGridNavigationFeature,
   dataGridRowHeightFeature,
   dataGridSelectionFeature,
-  rowSelectionFeature,
   rowSortingFeature,
   sortFns: {
     alphanumeric: sortFn_alphanumeric,

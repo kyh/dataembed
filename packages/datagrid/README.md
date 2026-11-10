@@ -181,9 +181,9 @@ export const RecordsGrid = ({ savedColumns }: { savedColumns: ViewColumn[] }) =>
         )}
       />
       <DataGridActionBar table={grid.table}>
-        <ActionBarItem onClick={() => grid.table.deleteRows(grid.table.getSelectedRowIds())}>
-          Delete
-        </ActionBarItem>
+        {(rowIds) => (
+          <ActionBarItem onClick={() => grid.table.deleteRows([...rowIds])}>Delete</ActionBarItem>
+        )}
       </DataGridActionBar>
     </div>
   );
@@ -221,9 +221,15 @@ Persist the layout back to the view with `getViewColumns(layout, attributeIds)` 
   re-arms it) as the viewport nears the last loaded row; pass it only while there is a next page.
 - **Left to right.** The grid lays out and navigates left to right only, on any page: its
   wrapper sets `dir="ltr"`, and it takes no direction option.
-- **Selection.** Row selection (`state.rowSelection`, `table.getSelectedRowIds()`) covers loaded
-  rows. The action bar (rendered next to `<DataGrid>`; it portals to the page) shows while any
-  row is selected.
+- **Selection.** The grid owns it, and it is one of three kinds: `none` (a lone focused cell),
+  `cells` (ranges) or `rows` (checked rows, which win over any ranges). Read it with
+  `table.getSelection()` or `useSelectedRowIds(table)` (`hooks/use-data-grid-selection`), and
+  change it only with `table.select(event)` (`lib/data-grid-selection.ts` names the events). What
+  `table.getIsSelected(rowId, columnId?)` highlights is what copy, cut, clear, fill and row
+  deletes act on. Only loaded rows count: a checked row that leaves `data` drops out. Checked rows
+  survive focus leaving the grid (a click outside it, a header); Escape, a plain click or the
+  action bar's close clears them. The action bar (rendered next to `<DataGrid>`; it portals to
+  the page) shows while rows are checked, and renders its children with their ids.
 - **Notices.** Copy/paste/clear/undo status shows as a sonner toast.
 
 ## Editing

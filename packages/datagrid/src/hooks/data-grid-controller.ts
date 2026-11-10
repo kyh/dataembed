@@ -53,6 +53,7 @@ export interface DataGridController<TData extends RowData> {
   /** Whether `onRowAdd` is set (Shift+Enter inserts a row, the footer shows "Add row"). */
   canAddRow: boolean;
   dataGridRef: React.RefObject<HTMLDivElement | null>;
+  /** Moves focus to the cell (checked rows stay) and onto its element. */
   focusCell: (rowId: string, columnId: string) => void;
   focusCellElement: (cell: CellPosition, shouldScroll?: boolean) => void;
   footerRef: React.RefObject<HTMLDivElement | null>;

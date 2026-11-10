@@ -6,12 +6,13 @@ import { constructTable, tableFeatures } from "@tanstack/react-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import { storeReactivityBindings } from "@tanstack/table-core/store-reactivity-bindings";
 
-import { getColumnMoveTarget, moveColumnBy } from "./data-grid-columns";
+import { getColumnMoveTarget, moveColumnBy, SELECT_COLUMN_ID } from "./data-grid-columns";
 import { CANCEL, COMMIT, getEditEndForClose } from "./data-grid-edit";
 import type { EditSeed } from "./data-grid-edit";
 import { dataGridFeatures } from "./data-grid-features";
 import type { DataGridFeatures } from "./data-grid-features";
-import type { CellUpdate, DataGridNotice } from "./data-grid-types";
+import { getCellRange } from "./data-grid-layout";
+import type { CellPosition, CellUpdate, DataGridNotice } from "./data-grid-types";
 
 interface TestRow {
   id: string;
@@ -118,6 +119,7 @@ interface GridOptions {
   canEditCells?: boolean;
   columns?: ColumnDef<DataGridFeatures, TestRow>[];
   readOnly?: boolean;
+  rows?: TestRow[];
 }
 
 const createGrid = (options: GridOptions = {}) => {
@@ -126,7 +128,7 @@ const createGrid = (options: GridOptions = {}) => {
   const notices: DataGridNotice[] = [];
   const table = constructTable({
     columns: options.columns ?? COLUMNS,
-    data: ROWS,
+    data: options.rows ?? ROWS,
     // Vanilla (non-React) reactivity, as `useTable` would install React's.
     features: tableFeatures({
       ...dataGridFeatures,
@@ -182,8 +184,8 @@ describe("data grid writes", () => {
 
   it("clears the selected cells to each variant's empty value, then the range and cut", () => {
     const { notices, table, writes } = createGrid();
-    table.setFocusedCell("r1", "name");
-    table.extendCellSelectionTo({ columnId: "tags", rowId: "r1" });
+    table.select({ anchor: { columnId: "name", rowId: "r1" }, type: "range" });
+    table.select({ to: { columnId: "tags", rowId: "r1" }, type: "extend" });
     table.setCutCellGrid([[{ columnId: "name", rowId: "r2" }]]);
     table.clearSelectedCells();
     assert.deepEqual(writes, [
@@ -193,7 +195,7 @@ describe("data grid writes", () => {
         { columnId: "tags", rowId: "r1", value: [] },
       ],
     ]);
-    assert.equal(table.getHasCellRangeSelection(), false);
+    assert.equal(table.getSelection().kind, "none");
     assert.deepEqual(table.getCutCellGrid(), []);
     assert.deepEqual(notices, [{ message: "3 cells cleared", variant: "success" }]);
   });
@@ -335,27 +337,243 @@ describe("row deletion", () => {
   });
 });
 
+const SELECTION_COLUMNS: ColumnDef<DataGridFeatures, TestRow>[] = [
+  { cell: () => "", enableCellSelection: false, id: SELECT_COLUMN_ID },
+  ...COLUMNS.slice(0, 3),
+];
+
+const FOUR_ROWS: TestRow[] = ["r1", "r2", "r3", "r4"].map((id) => ({
+  id,
+  values: { name: `Name ${id}`, stage: "lead", tags: ["smb"] },
+}));
+
+const createSelectionGrid = (options: Omit<GridOptions, "columns" | "rows"> = {}) =>
+  createGrid({ ...options, columns: SELECTION_COLUMNS, rows: FOUR_ROWS });
+
+type SelectionTable = ReturnType<typeof createSelectionGrid>["table"];
+
+const at = (rowId: string, columnId = "name"): CellPosition => ({ columnId, rowId });
+
+const checkedRowIds = (table: SelectionTable) => {
+  const selection = table.getSelection();
+  return selection.kind === "rows" ? selection.rowIds : [];
+};
+
+const checkRow = (table: SelectionTable, rowId: string, extend = false) =>
+  table.select({ cell: at(rowId, SELECT_COLUMN_ID), extend, type: "toggle-row" });
+
+/** The data cells the selection highlights, as `row:column`. */
+const highlighted = (table: SelectionTable) =>
+  table
+    .getRowModel()
+    .rows.flatMap((row) =>
+      ["name", "stage", "tags"]
+        .filter((columnId) => table.getIsSelected(row.id, columnId))
+        .map((columnId) => `${row.id}:${columnId}`),
+    );
+
+const cleared = (writes: CellUpdate[][]) =>
+  writes.flat().map((update) => `${update.rowId}:${update.columnId}`);
+
 describe("data grid selection", () => {
-  it("marks cells selected only within a range, not the lone focused cell", () => {
-    const { table } = createGrid();
-    table.setFocusedCell("r1", "name");
-    assert.equal(table.getIsCellSelected("r1", "name"), false);
-    table.extendCellSelectionTo({ columnId: "stage", rowId: "r2" });
-    assert.equal(table.getIsCellSelected("r1", "name"), true);
-    assert.equal(table.getIsCellSelected("r2", "stage"), true);
-    assert.equal(table.getIsCellSelected("r2", "tags"), false);
+  it("reads a lone focus as nothing selected, and an extended range as exactly its rectangle", () => {
+    const { table } = createSelectionGrid();
+    table.select({ anchor: at("r1"), type: "range" });
+    assert.deepEqual(table.getSelection(), { focus: at("r1"), kind: "none" });
+    assert.deepEqual(highlighted(table), []);
+
+    table.select({ to: at("r2", "stage"), type: "extend" });
+    assert.equal(table.getSelection().kind, "cells");
+    assert.deepEqual(highlighted(table), ["r1:name", "r1:stage", "r2:name", "r2:stage"]);
   });
 
-  it("clears ranges and row selection but keeps the focused cell", () => {
-    const { table } = createGrid();
-    table.setFocusedCell("r1", "name");
-    table.extendCellSelectionTo({ columnId: "stage", rowId: "r2" });
-    table.setRowSelection({ r2: true });
-    table.clearSelection();
-    assert.equal(table.getHasCellRangeSelection(), false);
-    assert.equal(table.getIsSomeRowsSelected(), false);
-    assert.equal(table.getFocusedCell()?.row.id, "r1");
-    assert.equal(table.getFocusedCell()?.column.id, "name");
+  it("checks a row in place of ranges, and checks or unchecks a Shift run from the anchor row", () => {
+    const { table } = createSelectionGrid();
+    table.select({ anchor: at("r1"), focus: at("r2", "stage"), type: "range" });
+    checkRow(table, "r1");
+    assert.deepEqual(table.getSelection(), {
+      focus: at("r1", SELECT_COLUMN_ID),
+      kind: "rows",
+      rowIds: ["r1"],
+    });
+
+    checkRow(table, "r3", true);
+    assert.deepEqual(table.getSelection(), {
+      focus: at("r3", SELECT_COLUMN_ID),
+      kind: "rows",
+      rowIds: ["r1", "r2", "r3"],
+    });
+
+    checkRow(table, "r2", true);
+    assert.deepEqual(table.getSelection(), {
+      focus: at("r2", SELECT_COLUMN_ID),
+      kind: "rows",
+      rowIds: ["r1"],
+    });
+  });
+
+  it("selects every loaded data cell on Ctrl+A, unchecking the rows", () => {
+    const { table } = createSelectionGrid();
+    checkRow(table, "r2");
+    table.select({ type: "all-cells" });
+    assert.equal(table.getSelection().kind, "cells");
+    assert.equal(table.getIsSelected("r2"), false);
+    assert.equal(highlighted(table).length, 12);
+  });
+
+  it("keeps checked rows' cells as cells on Ctrl-click, adding the cell, then taking it out", () => {
+    const { table } = createSelectionGrid();
+    checkRow(table, "r1");
+    checkRow(table, "r2");
+    const rowCells = ["r1:name", "r1:stage", "r1:tags", "r2:name", "r2:stage", "r2:tags"];
+
+    table.select({ cell: at("r4", "tags"), type: "toggle-cell" });
+    assert.equal(table.getSelection().kind, "cells");
+    assert.deepEqual(highlighted(table), [...rowCells, "r4:tags"]);
+
+    table.select({ cell: at("r4", "tags"), type: "toggle-cell" });
+    assert.deepEqual(highlighted(table), rowCells);
+  });
+
+  it("clears exactly what it highlights: checked rows, ranges, a Ctrl-click mix, or the focused cell", () => {
+    const cases: [string, (table: SelectionTable) => void][] = [
+      [
+        "rows",
+        (table) => {
+          checkRow(table, "r2");
+          checkRow(table, "r3");
+        },
+      ],
+      [
+        "cells",
+        (table) => table.select({ anchor: at("r1"), focus: at("r2", "stage"), type: "range" }),
+      ],
+      [
+        "a mix",
+        (table) => {
+          table.select({ anchor: at("r1"), focus: at("r3", "tags"), type: "range" });
+          table.select({ cell: at("r2", "stage"), type: "toggle-cell" });
+          table.select({ cell: at("r4"), type: "toggle-cell" });
+        },
+      ],
+    ];
+    for (const [name, setUp] of cases) {
+      const { table, writes } = createSelectionGrid();
+      setUp(table);
+      const shown = highlighted(table);
+      assert.ok(shown.length > 1, name);
+      table.clearSelectedCells();
+      assert.deepEqual(cleared(writes).toSorted(), shown.toSorted(), name);
+    }
+
+    const { table, writes } = createSelectionGrid();
+    table.select({ anchor: at("r2", "stage"), type: "range" });
+    assert.deepEqual(highlighted(table), []);
+    table.clearSelectedCells();
+    assert.deepEqual(cleared(writes), ["r2:stage"]);
+  });
+
+  it("keeps checked rows while focus moves or leaves; a range or a clear unchecks them", () => {
+    const { table } = createSelectionGrid();
+    checkRow(table, "r1");
+    table.select({ cell: at("r3", "stage"), type: "focus" });
+    assert.deepEqual(table.getSelection(), {
+      focus: at("r3", "stage"),
+      kind: "rows",
+      rowIds: ["r1"],
+    });
+    table.select({ cell: null, type: "focus" });
+    assert.deepEqual(table.getSelection(), { focus: null, kind: "rows", rowIds: ["r1"] });
+
+    checkRow(table, "r2");
+    table.select({ type: "clear" });
+    assert.deepEqual(table.getSelection(), { focus: at("r2", SELECT_COLUMN_ID), kind: "none" });
+
+    checkRow(table, "r2");
+    table.select({ anchor: at("r4"), type: "range" });
+    assert.deepEqual(table.getSelection(), { focus: at("r4"), kind: "none" });
+  });
+
+  it("drops a checked row that leaves the data, and reads none once none is left", () => {
+    const { table } = createSelectionGrid();
+    checkRow(table, "r1");
+    checkRow(table, "r2");
+    const withRows = (ids: string[]) =>
+      table.setOptions((previous) => ({
+        ...previous,
+        data: FOUR_ROWS.filter((row) => ids.includes(row.id)),
+      }));
+
+    withRows(["r1", "r3", "r4"]);
+    assert.deepEqual(checkedRowIds(table), ["r1"]);
+    assert.equal(table.getIsSelected("r2"), false);
+    withRows(["r3", "r4"]);
+    assert.equal(table.getSelection().kind, "none");
+  });
+
+  it("ignores a raw cell selection write while rows are checked, and overwrites it on the next", () => {
+    const { table } = createSelectionGrid();
+    checkRow(table, "r1");
+    const shown = highlighted(table);
+    table.selectCellRange(getCellRange(at("r3"), at("r4", "tags")));
+    table.setFocusedCell("r4", "name");
+    assert.equal(table.getSelection().kind, "rows");
+    assert.deepEqual(highlighted(table), shown);
+
+    table.select({ cell: at("r2", "stage"), type: "focus" });
+    assert.deepEqual(table.atoms.cellSelection.get(), [getCellRange(at("r2", "stage"))]);
+    assert.deepEqual(highlighted(table), shown);
+  });
+
+  it("keeps the selection on a right-click inside it, and selects just the cell outside it", () => {
+    const { table } = createSelectionGrid();
+    table.select({ anchor: at("r1"), focus: at("r2", "stage"), type: "range" });
+    const cells = table.getSelection();
+    assert.equal(table.select({ cell: at("r2"), type: "target" }), cells);
+    assert.deepEqual(table.select({ cell: at("r4", "tags"), type: "target" }), {
+      focus: at("r4", "tags"),
+      kind: "none",
+    });
+
+    checkRow(table, "r1");
+    assert.equal(table.select({ cell: at("r1", "stage"), type: "target" }).kind, "rows");
+    assert.deepEqual(table.select({ cell: at("r3"), type: "target" }), {
+      focus: at("r3"),
+      kind: "none",
+    });
+  });
+
+  it("checks and unchecks every loaded row from the header, and does nothing without rows", () => {
+    const { table } = createSelectionGrid();
+    table.select({ checked: true, type: "all-rows" });
+    assert.deepEqual(checkedRowIds(table), ["r1", "r2", "r3", "r4"]);
+    table.select({ checked: false, type: "all-rows" });
+    assert.equal(table.getSelection().kind, "none");
+
+    const empty = createGrid({ columns: SELECTION_COLUMNS, rows: [] }).table;
+    const before = empty.getSelection();
+    assert.equal(empty.select({ checked: true, type: "all-rows" }), before);
+  });
+
+  it("returns the same selection until it changes, and writes nothing for an event that changes nothing", () => {
+    const { table } = createSelectionGrid();
+    assert.equal(table.getSelection(), table.getSelection());
+    const focused = table.select({ anchor: at("r1"), type: "range" });
+    assert.equal(table.getSelection(), focused);
+
+    const stored = table.atoms.cellSelection.get();
+    assert.equal(table.select({ cell: at("r1"), type: "focus" }), focused);
+    assert.equal(table.select({ type: "clear" }), focused);
+    assert.equal(table.atoms.cellSelection.get(), stored);
+  });
+
+  it("keeps the rows checked when onRowsDelete leaves them in the data", async () => {
+    const { deletes, table } = createSelectionGrid();
+    checkRow(table, "r1");
+    checkRow(table, "r2");
+    await table.deleteRows(["r1", "r2"]);
+    assert.deepEqual(deletes, [["r1", "r2"]]);
+    assert.deepEqual(checkedRowIds(table), ["r1", "r2"]);
   });
 });
 
@@ -483,20 +701,28 @@ describe("edit sessions", () => {
     assert.notEqual(table.getEditSession()?.seed, seed, "each session gets its own seed");
   });
 
-  it("drops ranges and checked rows on open, and commits when a range appears mid-edit", () => {
+  it("drops ranges and checked rows on open, and commits when either appears mid-edit", () => {
     const { table, writes } = createEditGrid();
-    table.setFocusedCell("r1", "name");
-    table.extendCellSelectionTo({ columnId: "stage", rowId: "r2" });
-    table.setRowSelection({ r2: true });
+    const lone = { focus: { columnId: "name", rowId: "r1" }, kind: "none" };
     const cell = cellAt(table, "r1", "name");
+    table.select({ anchor: { columnId: "name", rowId: "r1" }, type: "range" });
+    table.select({ to: { columnId: "stage", rowId: "r2" }, type: "extend" });
     cell.startEdit();
-    assert.equal(table.getHasCellRangeSelection(), false);
-    assert.equal(table.getIsSomeRowsSelected(), false);
-
+    assert.deepEqual(table.getSelection(), lone);
     cell.setDraft("Acme Inc");
-    table.extendCellSelectionTo({ columnId: "name", rowId: "r2" });
+    table.select({ to: { columnId: "name", rowId: "r2" }, type: "extend" });
     assert.equal(table.getEditSession(), null);
-    assert.deepEqual(writes, [[{ columnId: "name", rowId: "r1", value: "Acme Inc" }]]);
+
+    table.select({ checked: true, type: "all-rows" });
+    cell.startEdit();
+    assert.deepEqual(table.getSelection(), lone);
+    cell.setDraft("Acme Corp");
+    table.select({ checked: true, type: "all-rows" });
+    assert.equal(table.getEditSession(), null);
+    assert.deepEqual(writes, [
+      [{ columnId: "name", rowId: "r1", value: "Acme Inc" }],
+      [{ columnId: "name", rowId: "r1", value: "Acme Corp" }],
+    ]);
   });
 
   it("refuses another cell's draft and end", () => {

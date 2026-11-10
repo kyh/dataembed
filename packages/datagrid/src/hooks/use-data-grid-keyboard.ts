@@ -4,7 +4,7 @@ import * as React from "react";
 import { moveColumnBy } from "../lib/data-grid-columns";
 import { getCellElement } from "../lib/data-grid-dom";
 import type { DataGridFeatures } from "../lib/data-grid-features";
-import { getFocusedCellPosition } from "../lib/data-grid-layout";
+import { getSelectionTargetRows } from "../lib/data-grid-selection";
 import type { CellPosition, NavigationDirection } from "../lib/data-grid-types";
 import type { DataGridController } from "./data-grid-controller";
 
@@ -89,8 +89,8 @@ const focusColumnHeader = <TData extends RowData>(
   if (!trigger || !table) {
     return false;
   }
-  table.resetCellSelection(true);
-  table.clearRowSelection();
+  // Checked rows stay; an edit still open commits (the selection guard).
+  table.select({ cell: null, type: "focus" });
   trigger.focus();
   return true;
 };
@@ -139,7 +139,6 @@ const enterBodyFromHeader = <TData extends RowData>(
   if (!firstRowId || !columnId) {
     return;
   }
-  controller.tableRef.current?.clearRowSelection();
   controller.focusCell(firstRowId, columnId);
 };
 
@@ -230,18 +229,6 @@ const handleHeaderKeyDown = <TData extends RowData>(
   return true;
 };
 
-/** The checked rows, else the rows of the selected cells, else the focused cell's row. */
-const getRowIdsToDelete = <TData extends RowData>(table: GridTable<TData>): string[] => {
-  if (table.getIsSomeRowsSelected()) {
-    return table.getSelectedRowIds();
-  }
-  if (table.getHasCellRangeSelection()) {
-    return table.getCellSelectionRowIds();
-  }
-  const focusedCell = getFocusedCellPosition(table.atoms.cellSelection.get());
-  return focusedCell ? [focusedCell.rowId] : [];
-};
-
 /** Ctrl+Backspace / Ctrl+Delete deletes the selected rows (or the focused cell's row). */
 const handleRowsDeleteKeyDown = <TData extends RowData>(
   table: GridTable<TData>,
@@ -251,7 +238,7 @@ const handleRowsDeleteKeyDown = <TData extends RowData>(
   if (!getIsModifierPressed(event) || !isDeleteKey || !table.getCanDeleteRows()) {
     return false;
   }
-  const rowIds = getRowIdsToDelete(table);
+  const rowIds = getSelectionTargetRows(table);
   if (rowIds.length > 0) {
     event.preventDefault();
     void table.deleteRows(rowIds);
@@ -307,13 +294,13 @@ const handleCommandKeyDown = <TData extends RowData>(
   isUtilityCellFocused: boolean,
 ): boolean => {
   const canEdit = !table.getIsReadOnly();
-  const canCopy = !isUtilityCellFocused || table.getIsSomeRowsSelected();
+  const canCopy = !isUtilityCellFocused || table.getSelection().kind === "rows";
   const clear = canEdit && !isUtilityCellFocused ? () => table.clearSelectedCells() : null;
   const redo = canEdit ? () => table.redo() : null;
   const commands = new Map<string, (() => void) | null>([
     ["Backspace", clear],
     ["Delete", clear],
-    ["mod+a", () => table.selectAllDataCells()],
+    ["mod+a", () => table.select({ type: "all-cells" })],
     [
       "mod+c",
       canCopy
@@ -455,12 +442,8 @@ const handleNavigationKeyDown = <TData extends RowData>(
   }
 
   event.preventDefault();
-  const extend = event.shiftKey && !isTab;
-  if (!extend && table.getHasCellRangeSelection()) {
-    table.clearSelection();
-  }
   table.navigate(direction, {
-    extend,
+    extend: event.shiftKey && !isTab,
     pageSize: controller.rowVirtualizerRef.current?.getVirtualItems().length,
   });
 };
@@ -480,7 +463,7 @@ const onDataGridKeyDown = <TData extends RowData>(
   if (handleRowsDeleteKeyDown(table, event)) {
     return;
   }
-  const focusedCell = getFocusedCellPosition(table.atoms.cellSelection.get());
+  const focusedCell = table.getSelection().focus;
   if (!focusedCell) {
     return;
   }
@@ -514,11 +497,11 @@ const onGlobalKeyDown = <TData extends RowData>(
   if (
     container.contains(target) &&
     event.key === "Escape" &&
-    (table.getHasCellRangeSelection() || table.getIsSomeRowsSelected())
+    table.getSelection().kind !== "none"
   ) {
     event.preventDefault();
     event.stopPropagation();
-    table.clearSelection();
+    table.select({ type: "clear" });
   }
 };
 
