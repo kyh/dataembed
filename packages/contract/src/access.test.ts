@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import type { Access } from "./access";
-import { highestScope, isIrreversible, roleCeiling, scopeReaches, scopesUpTo } from "./access";
+import {
+  highestScope,
+  isIrreversible,
+  roleCeiling,
+  roleRefusal,
+  scopeReaches,
+  scopesUpTo,
+} from "./access";
 import { agentCatalog, invalidationsOf, leavesWorkspace, procedureAt } from "./agent-catalog";
 import { actsInWorkspace } from "./base";
 import { accessAt, contract } from "./index";
@@ -74,6 +81,24 @@ describe("access", () => {
     assert.equal(highestScope(["offline_access", "read", "write"]), "write");
     // Grants naming no level parse to nothing.
     assert.equal(highestScope(["records:read", "schema:write"]), null);
+  });
+
+  test("an agent tool holds callers to its role; who else may call is no role's", () => {
+    const adminTool: Access = { callers: "agents", kind: "read", scope: "admin" };
+    const ownersTool: Access = { callers: "agents", kind: "read", ownerOnly: true, scope: "admin" };
+    const writeTool: Access = { callers: "agents", kind: "read", scope: "write" };
+    assert.equal(roleRefusal(writeTool, "member"), null);
+    assert.equal(roleRefusal(writeTool, null), null);
+    assert.equal(roleRefusal(adminTool, "member"), "admins");
+    assert.equal(roleRefusal(adminTool, null), "admins");
+    assert.equal(roleRefusal(adminTool, "admin"), null);
+    assert.equal(roleRefusal(ownersTool, "admin"), "owners");
+    assert.equal(roleRefusal(ownersTool, "owner"), null);
+    assert.equal(
+      roleRefusal({ callers: "people", kind: "read", reason: "In Settings." }, null),
+      null,
+    );
+    assert.equal(roleRefusal({ callers: "anyone", kind: "read" }, "member"), null);
   });
 
   test("an exclusion says why", () => {

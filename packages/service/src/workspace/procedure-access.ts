@@ -2,8 +2,8 @@
 // they could never grant. Two boundaries apply it: the router to every call, and the plugin APIs to
 // plugin code, which reaches the services in-process. Services check only what depends on input.
 import { accessAt } from "@repo/contract";
-import type { Access, Scope } from "@repo/contract/access";
-import { roleCeiling, scopeInfo, scopeReaches } from "@repo/contract/access";
+import type { Access, RoleRefusal, Scope } from "@repo/contract/access";
+import { roleCeiling, roleRefusal, scopeInfo, scopeReaches } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { ORPCError } from "@orpc/server";
 
@@ -17,8 +17,10 @@ export const grantRefusal = (role: MemberRole | null, scope: Scope, verb: "allow
     ? null
     : `Only owners and admins can ${verb} ${scopeName(scope)}.`;
 
-const OWNERS_ONLY = "Only a workspace owner can do this.";
-const ADMINS_ONLY = "Only workspace owners and admins can do this. Ask an owner or admin.";
+const ROLE_REFUSALS: Record<RoleRefusal, string> = {
+  admins: "Only workspace owners and admins can do this. Ask an owner or admin.",
+  owners: "Only a workspace owner can do this.",
+};
 
 export type ProcedureCaller = Pick<WorkspaceContext, "actor" | "role" | "scope">;
 
@@ -30,16 +32,11 @@ export const accessRefusal = (caller: ProcedureCaller, access: Access): string |
   if (access.callers === "people") {
     return caller.actor.type === "user" ? null : access.reason;
   }
-  if (access.ownerOnly === true && caller.role !== "owner") {
-    return OWNERS_ONLY;
+  const role = roleRefusal(access, caller.role);
+  if (role !== null) {
+    return ROLE_REFUSALS[role];
   }
-  if (!scopeReaches(roleCeiling(caller.role), access.scope)) {
-    return ADMINS_ONLY;
-  }
-  if (!hasScope(caller, access.scope)) {
-    return scopeRefusal(caller, access.scope);
-  }
-  return null;
+  return hasScope(caller, access.scope) ? null : scopeRefusal(caller, access.scope);
 };
 
 export const assertProcedureAccess = (caller: ProcedureCaller, access: Access) => {

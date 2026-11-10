@@ -134,5 +134,22 @@ export type Access = AgentAccess | PeopleAccess | PublicAccess;
 export const isIrreversible = (access: Access) =>
   access.kind === "write" && access.irreversible === true;
 
+/** Who alone may make a call the caller's role falls short of. Only agent tools ask for a role. */
+export type RoleRefusal = "admins" | "owners";
+
+/**
+ * The role half of the server's access check, shared so a page offers a control only to those
+ * whose call it would take.
+ */
+export const roleRefusal = (access: Access, role: MemberRole | null): RoleRefusal | null => {
+  if (access.callers !== "agents") {
+    return null;
+  }
+  if (access.ownerOnly === true && role !== "owner") {
+    return "owners";
+  }
+  return scopeReaches(roleCeiling(role), access.scope) ? null : "admins";
+};
+
 /** `getAccess` is undefined for a procedure that declares none, which the middleware refuses. */
 export const [access, getAccess] = defineMeta("access", (incoming: Access) => incoming);
