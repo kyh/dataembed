@@ -5,8 +5,13 @@ import { runInNewContext } from "node:vm";
 import type { MessagePort } from "node:worker_threads";
 import { MessageChannel } from "node:worker_threads";
 
+import type { ProcedurePath } from "../agent-catalog";
+import { agentCatalog } from "../agent-catalog";
 import type { JsonObject, JsonValue } from "../crm/value-schema";
+import type { ContractPath } from "../index";
 import { accessAt } from "../index";
+import { mayCall } from "../procedure-access";
+import { MEMBER_ROLES } from "../workspace/workspace-schema";
 import type { FrameApi, FrameCallAccess, FrameMessage, HostMessage } from "./frame-bridge";
 import {
   FRAME_CONNECT,
@@ -35,6 +40,8 @@ const ACCESS = new Map<string, FrameCallAccess>([
   ],
 ]);
 const fakeAccessAt = (path: readonly string[]) => ACCESS.get(path.join("."));
+
+const isContractPath = (path: ProcedurePath): path is ContractPath => accessAt(path) !== undefined;
 
 const parsedFrame = (message: JsonObject) => frameMessageSchema.safeParse(message);
 const parsedHost = (message: JsonObject) => hostMessageSchema.safeParse(message);
@@ -180,6 +187,18 @@ describe("frameCallAllowed", () => {
       assert.notEqual(frameCallProblem(name, accessAt), null, name);
     }
     assert.equal(frameCallProblem("records.update", accessAt), null);
+  });
+
+  test("a panel never needs the viewer's role: every role may call what a panel may", () => {
+    const panelCallable = agentCatalog().filter(
+      (tool) => frameCallProblem(tool.path.join("."), accessAt) === null,
+    );
+    assert.ok(panelCallable.length > 0);
+    for (const { path } of panelCallable) {
+      for (const role of MEMBER_ROLES) {
+        assert.ok(isContractPath(path) && mayCall(path, role), `${path.join(".")} as ${role}`);
+      }
+    }
   });
 });
 

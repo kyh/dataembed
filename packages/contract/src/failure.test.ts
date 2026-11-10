@@ -1,0 +1,71 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { ORPCError } from "@orpc/client";
+
+import type { Failure } from "./failure";
+import { failureOf, isRetryable } from "./failure";
+
+const TRANSIENT_MESSAGE = "This couldn't load. Trying again usually fixes it.";
+
+describe("failureOf", () => {
+  test("sorts each code by the way back", () => {
+    const kinds = {
+      BAD_GATEWAY: "transient",
+      BAD_REQUEST: "invalid",
+      CONFLICT: "stale",
+      FORBIDDEN: "forbidden",
+      GATEWAY_TIMEOUT: "transient",
+      NOT_FOUND: "missing",
+      PENDING_APPROVAL: "blocked",
+      PRECONDITION_FAILED: "blocked",
+      SERVICE_UNAVAILABLE: "transient",
+      SOMETHING_NEW: "transient",
+      SQL_ERROR: "invalid",
+      TOO_MANY_REQUESTS: "transient",
+      UNAUTHORIZED: "forbidden",
+    } satisfies Record<string, Failure["kind"]>;
+    for (const [code, kind] of Object.entries(kinds)) {
+      assert.equal(failureOf(new ORPCError(code, { message: "Why" })).kind, kind, code);
+    }
+  });
+
+  test("a changed list or table is stale, whatever the code", () => {
+    assert.equal(
+      failureOf(new ORPCError("BAD_REQUEST", { data: { reason: "list-changed" } })).kind,
+      "stale",
+    );
+    assert.equal(
+      failureOf(new ORPCError("PRECONDITION_FAILED", { data: { reason: "table-changed" } })).kind,
+      "stale",
+    );
+  });
+
+  test("keeps the service's message, but says plainly when anything else went wrong", () => {
+    assert.deepEqual(
+      failureOf(
+        new ORPCError("SERVICE_UNAVAILABLE", {
+          message: "The database isn't available right now. Try again in a moment.",
+        }),
+      ),
+      {
+        kind: "transient",
+        message: "The database isn't available right now. Try again in a moment.",
+      },
+    );
+    for (const thrown of [
+      new ORPCError("INTERNAL_SERVER_ERROR", { message: "boom at line 12" }),
+      new TypeError("Failed to fetch"),
+      Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }),
+      "a thrown string",
+    ]) {
+      assert.deepEqual(failureOf(thrown), { kind: "transient", message: TRANSIENT_MESSAGE });
+    }
+  });
+});
+
+test("only a stale or transient failure is worth retrying", () => {
+  const retryable = (["missing", "forbidden", "invalid", "blocked", "stale", "transient"] as const)
+    .filter((kind) => isRetryable({ kind, message: "" }))
+    .toSorted();
+  assert.deepEqual(retryable, ["stale", "transient"]);
+});

@@ -12,8 +12,9 @@ import { Kbd } from "@repo/ui/components/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 
 import type { AgentThread } from "@repo/contract/agent/agent-schema";
-import { useHost, usePageContext } from "@repo/plugin-sdk/app";
+import { ReadFallback, useHost, usePageContext } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
+import { readStateOf } from "@repo/plugin-sdk/read-state";
 
 import { CopilotComposer } from "./copilot-composer";
 import { CopilotError } from "./copilot-error";
@@ -146,9 +147,11 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
   const [view, setView] = useState<"chat" | "history">("chat");
   const [activeId, setActiveId] = useState<string | null>(() => readStoredThreadId(slug));
   const [started, setStarted] = useState<AgentThread | null>(null);
-  const threads = useQuery(orpc.agent.list.queryOptions({ input: { workspace: slug } }));
+  const threads = readStateOf(
+    useQuery(orpc.agent.list.queryOptions({ input: { workspace: slug } })),
+  );
 
-  const listed = threads.data?.threads ?? [];
+  const listed = threads.kind === "ready" ? threads.data.threads : [];
   // A thread just started shows before the list refetches with it.
   const active =
     listed.find((thread) => thread.id === activeId) ?? (started?.id === activeId ? started : null);
@@ -163,20 +166,13 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
     if (active) {
       return <ThreadConversation key={active.id} thread={active} onNew={() => openThread(null)} />;
     }
-    if (threads.isPending) {
-      return <LoadingState className="m-4" label="Loading conversations" />;
-    }
-    if (threads.error) {
+    if (threads.kind !== "ready") {
       return (
-        <div className="p-3">
-          <CopilotError
-            message="Couldn't load your conversations."
-            retryLabel="Try again"
-            onRetry={() => {
-              void threads.refetch();
-            }}
-          />
-        </div>
+        <ReadFallback
+          className="p-3"
+          read={threads}
+          loading={<LoadingState className="m-4" label="Loading conversations" />}
+        />
       );
     }
     return (
@@ -214,10 +210,8 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
       {view === "history" ? (
         <div className="min-h-0 flex-1 overflow-y-auto">
           <ThreadList
-            threads={listed}
+            threads={threads}
             activeId={activeId}
-            isPending={threads.isPending}
-            loadError={threads.error}
             onOpen={(thread) => openThread(thread.id)}
             onDeleted={(threadId) => {
               if (threadId === activeId) {

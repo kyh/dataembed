@@ -16,14 +16,23 @@ export type PanelContribution<O extends z.ZodObject = z.ZodObject> = PanelDeclar
   options?: O;
 };
 
+/** How a field's save ended. Here, not in field-type-app, because the service compiles this file. */
+export type FieldSaveResult =
+  | { readonly kind: "saved" }
+  | { readonly kind: "refused"; readonly reason: string };
+
 export interface RecordSlotContext {
   attributes: readonly Attribute[];
   object: CrmObject;
   record: RecordRow;
   recordId: string;
   referenceLabels: ReferenceLabels;
-  /** Saves one field as the page does: optimistic, then its write's invalidations. */
-  save: (attribute: Attribute, value: JsonValue, label?: string) => void;
+  /**
+   * Saves one field as the page does: optimistic, then its write's invalidations. Resolves once
+   * those reads land and never rejects; `refused` carries the message people and agents read (the
+   * error toast still shows it).
+   */
+  save: (attribute: Attribute, value: JsonValue, label?: string) => Promise<FieldSaveResult>;
 }
 
 /** A section may move only between additive slots of one surface, so a moved section's context type never changes. */

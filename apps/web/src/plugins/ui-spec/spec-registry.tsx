@@ -9,7 +9,7 @@ import { findRef } from "@repo/contract/crm/attribute-ref";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { isText, jsonValueSchema } from "@repo/contract/crm/value-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { CrmObject, ObjectWithSchema } from "@repo/contract/object/object-schema";
 import type { DataRef, UiNode, UiNodeOf } from "@repo/contract/plugin/ui-spec";
 import { valueAt } from "@repo/contract/plugin/ui-spec";
 import {
@@ -20,10 +20,13 @@ import { recordTitle } from "@repo/contract/record/record-title";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 import { Link, RecordLink, useHost } from "@repo/plugin-sdk/app";
+import type { ReadState } from "@repo/plugin-sdk/read-state";
+import { joinReads, readStateOf, unreadable } from "@repo/plugin-sdk/read-state";
 import { Badge } from "@repo/ui/components/badge";
 import { Skeleton } from "@repo/ui/components/skeleton";
+import { ReadFallback } from "@/components/app/read-fallback";
 import { AggregateResultChart } from "@/components/charts/aggregate-chart";
-import { statValue } from "@/components/charts/aggregate-stat";
+import { measureShown } from "@/components/charts/aggregate-stat";
 import { NO_VALUE } from "@/components/charts/measure-text";
 import { StatCard } from "@/components/charts/stat-card";
 import type { Aggregate } from "@/components/charts/use-aggregate";
@@ -31,53 +34,62 @@ import { orpc } from "@/orpc/client";
 
 import { SpecButton } from "./spec-button";
 import type { BindingState } from "./use-spec-data";
-import { useSpecScope } from "./use-spec-data";
+import { useBindings } from "./use-spec-data";
 
 const isNumber = (value: JsonValue | DataRef | undefined): value is number =>
   typeof value === "number";
 
-const isBoolean = (value: JsonValue | undefined): value is boolean => typeof value === "boolean";
+/** What a `$data` ref shows: one value, or nothing where its binding holds none. */
+type Scalar = string | number | boolean | null;
 
-/** What a node shows for a literal or a `$data` ref: nothing yet while its binding reads. */
-type Shown = { status: "pending" } | { status: "shown"; value: JsonValue | undefined };
+const isScalar = (value: JsonValue): value is Scalar => value === null || typeof value !== "object";
 
-const useShown = (value: string | number | DataRef): Shown => {
-  const { bindings } = useSpecScope();
+/** A literal shows at once; a ref shows its binding's read, or says to point it at one value. */
+const useShown = (value: string | number | DataRef): ReadState<Scalar | undefined> => {
+  const bindingOf = useBindings();
   if (isText(value) || isNumber(value)) {
-    return { status: "shown", value };
+    return { data: value, kind: "ready" };
   }
-  const binding = bindings.get(value.$data);
-  if (binding?.status === "pending") {
-    return { status: "pending" };
+  const binding = bindingOf(value.$data);
+  if (binding.status === "unavailable") {
+    return unreadable(binding.reason);
   }
-  return {
-    status: "shown",
-    value: binding?.status === "success" ? valueAt(binding.data, value.path) : undefined,
-  };
+  if (binding.read.kind !== "ready") {
+    return binding.read;
+  }
+  const shown = valueAt(binding.read.data, value.path);
+  if (shown === undefined || isScalar(shown)) {
+    return { data: shown, kind: "ready" };
+  }
+  const at = value.path === undefined ? value.$data : `${value.$data}.${value.path}`;
+  return unreadable(
+    `${at} is ${Array.isArray(shown) ? "a list" : "an object"}: point path at one value`,
+  );
 };
 
-const textOf = (value: JsonValue | undefined): string => {
-  if (value === undefined) {
+/** NO_VALUE only where the value is empty. */
+const textOf = (value: Scalar | undefined): string => {
+  if (value === undefined || value === null) {
     return NO_VALUE;
-  }
-  if (isText(value)) {
-    return value;
   }
   if (isNumber(value)) {
     return formatNumberCellValue(value);
   }
-  if (isBoolean(value)) {
-    return value ? "Yes" : "No";
+  if (isText(value)) {
+    return value;
   }
-  return NO_VALUE;
+  return value ? "Yes" : "No";
 };
 
 const ShownText = ({ value }: { value: string | DataRef }) => {
   const shown = useShown(value);
-  return shown.status === "pending" ? (
-    <Skeleton className="inline-block h-4 w-24 align-middle" />
+  return shown.kind === "ready" ? (
+    textOf(shown.data)
   ) : (
-    textOf(shown.value)
+    <ReadFallback
+      read={shown}
+      loading={<Skeleton className="inline-block h-4 w-24 align-middle" />}
+    />
   );
 };
 
@@ -155,78 +167,70 @@ const numberFormatOf = (node: UiNodeOf<"stat">): Intl.NumberFormatOptions => {
   }
 };
 
-const statText = (node: UiNodeOf<"stat">, shown: Shown) => {
-  if (shown.status === "pending") {
-    return null;
-  }
-  return isNumber(shown.value)
-    ? formatNumberCellValue(shown.value, numberFormatOf(node))
-    : NO_VALUE;
+const Stat = ({ node }: { node: UiNodeOf<"stat"> }) => {
+  const shown = useShown(node.value);
+  return (
+    <StatCard
+      label={node.label}
+      show={(value) =>
+        isNumber(value) ? formatNumberCellValue(value, numberFormatOf(node)) : textOf(value)
+      }
+      state={shown}
+    />
+  );
 };
 
-const Stat = ({ node }: { node: UiNodeOf<"stat"> }) => (
-  <StatCard label={node.label} value={statText(node, useShown(node.value))} />
-);
+/** The object a records binding names, read with its fields; always one query, whatever the binding. */
+const useBoundObject = (key: string, binding: BindingState): ReadState<ObjectWithSchema> => {
+  const { slug } = useHost();
+  const named = binding.status === "readable" ? binding.input.object : undefined;
+  const object = named !== undefined && isText(named) ? named : null;
+  const read = readStateOf(
+    useQuery(
+      orpc.objects.get.queryOptions({
+        input: object === null ? skipToken : { object, workspace: slug },
+      }),
+    ),
+  );
+  if (binding.status === "unavailable") {
+    return unreadable(binding.reason);
+  }
+  return object === null
+    ? unreadable(`${key} names its object (a slug, or { "$context": "object" })`)
+    : read;
+};
 
 const recordPageSchema = z.object({
   rows: z.array(z.object({ id: z.string(), values: z.record(z.string(), jsonValueSchema) })),
 });
 
-type Records =
-  | { status: "pending" }
-  | { reason: string; status: "unavailable" }
-  | {
-      attributes: readonly Attribute[];
-      object: CrmObject;
-      rows: z.infer<typeof recordPageSchema>["rows"];
-      status: "ready";
-    };
+interface BoundRecords {
+  attributes: readonly Attribute[];
+  object: CrmObject;
+  rows: z.infer<typeof recordPageSchema>["rows"];
+}
 
-const useBoundObject = (binding: BindingState | undefined) => {
-  const { slug } = useHost();
-  const objectRef = binding && binding.status !== "unavailable" ? binding.input.object : undefined;
-  return useQuery(
-    orpc.objects.get.queryOptions({
-      input:
-        objectRef !== undefined && isText(objectRef)
-          ? { object: objectRef, workspace: slug }
-          : skipToken,
-    }),
-  );
+const useBoundRecords = (key: string): ReadState<BoundRecords> => {
+  const binding = useBindings()(key);
+  const object = useBoundObject(key, binding);
+  if (binding.status === "unavailable") {
+    return unreadable(binding.reason);
+  }
+  return joinReads(binding.read, object, (answer, { attributes, object: crmObject }) => {
+    const page = recordPageSchema.safeParse(answer);
+    return page.success
+      ? { data: { attributes, object: crmObject, rows: page.data.rows }, kind: "ready" }
+      : unreadable(`${key} isn't a page of records`);
+  });
 };
-
-const useRecords = (key: string): Records => {
-  const binding = useSpecScope().bindings.get(key);
-  const schema = useBoundObject(binding);
-  if (binding === undefined || binding.status === "unavailable") {
-    return { reason: binding?.reason ?? `No binding ${key}`, status: "unavailable" };
-  }
-  if (binding.status === "error" || schema.isError) {
-    return { reason: "Couldn't load", status: "unavailable" };
-  }
-  if (binding.status === "pending" || !schema.isSuccess) {
-    return { status: "pending" };
-  }
-  const page = recordPageSchema.safeParse(binding.data);
-  return page.success
-    ? { ...schema.data, rows: page.data.rows, status: "ready" }
-    : { reason: `${key} isn't a page of records`, status: "unavailable" };
-};
-
-const RecordsFallback = ({ records }: { records: Exclude<Records, { status: "ready" }> }) =>
-  records.status === "pending" ? (
-    <Skeleton className="h-16 w-full" />
-  ) : (
-    <Notice>{records.reason}</Notice>
-  );
 
 const RecordList = ({ node }: { node: UiNodeOf<"recordList"> }) => {
   const { fields } = useHost();
-  const records = useRecords(node.data);
-  if (records.status !== "ready") {
-    return <RecordsFallback records={records} />;
+  const records = useBoundRecords(node.data);
+  if (records.kind !== "ready") {
+    return <ReadFallback read={records} loading={<Skeleton className="h-16 w-full" />} />;
   }
-  const { attributes, object, rows } = records;
+  const { attributes, object, rows } = records.data;
   if (rows.length === 0) {
     return <Notice>{node.empty ?? `No ${object.labelPlural.toLowerCase()}`}</Notice>;
   }
@@ -245,11 +249,11 @@ const RecordList = ({ node }: { node: UiNodeOf<"recordList"> }) => {
 
 const RecordTable = ({ node }: { node: UiNodeOf<"recordTable"> }) => {
   const { fields } = useHost();
-  const records = useRecords(node.data);
-  if (records.status !== "ready") {
-    return <RecordsFallback records={records} />;
+  const records = useBoundRecords(node.data);
+  if (records.kind !== "ready") {
+    return <ReadFallback read={records} loading={<Skeleton className="h-16 w-full" />} />;
   }
-  const { attributes, object, rows } = records;
+  const { attributes, object, rows } = records.data;
   if (rows.length === 0) {
     return <Notice>{node.empty ?? `No ${object.labelPlural.toLowerCase()}`}</Notice>;
   }
@@ -288,61 +292,49 @@ const RecordTable = ({ node }: { node: UiNodeOf<"recordTable"> }) => {
   );
 };
 
-const useAggregateBinding = (key: string): Aggregate => {
-  const binding = useSpecScope().bindings.get(key);
-  const schema = useBoundObject(binding);
-  if (binding === undefined || binding.status === "unavailable") {
-    return { reason: binding?.reason ?? `No binding ${key}`, status: "unavailable" };
-  }
-  if (binding.status === "error" || schema.isError) {
-    return { reason: "Couldn't load", status: "unavailable" };
-  }
-  if (binding.status === "pending" || !schema.isSuccess) {
-    return { status: "pending" };
+const useBoundAggregate = (key: string): Aggregate => {
+  const binding = useBindings()(key);
+  const object = useBoundObject(key, binding);
+  if (binding.status === "unavailable") {
+    return unreadable(binding.reason);
   }
   const input = aggregateRecordsInput.safeParse(binding.input);
-  const result = aggregateResultSchema.safeParse(binding.data);
-  return input.success && result.success
-    ? {
-        attributes: schema.data.attributes,
-        input: input.data,
-        result: result.data,
-        status: "ready",
-      }
-    : { reason: `${key} isn't an aggregate of records`, status: "unavailable" };
+  return joinReads(binding.read, object, (answer, { attributes }) => {
+    const result = aggregateResultSchema.safeParse(answer);
+    return input.success && result.success
+      ? { data: { attributes, input: input.data, result: result.data }, kind: "ready" }
+      : unreadable(`${key} isn't an aggregate of records`);
+  });
 };
 
 const SpecChart = ({ node }: { node: UiNodeOf<"chart"> }) => {
-  const aggregate = useAggregateBinding(node.data);
-  switch (aggregate.status) {
-    case "pending": {
-      return <Skeleton className="aspect-video w-full" />;
-    }
-    case "unavailable": {
-      return <Notice>{aggregate.reason}</Notice>;
-    }
-    case "ready": {
-      return (
-        <AggregateResultChart
-          attributes={aggregate.attributes}
-          empty={node.empty}
-          groupBy={aggregate.input.groupBy}
-          kind={node.kind ?? "bar"}
-          measures={aggregate.input.measures}
-          result={aggregate.result}
-        />
-      );
-    }
-    default: {
-      return aggregate satisfies never;
-    }
+  const aggregate = useBoundAggregate(node.data);
+  if (aggregate.kind !== "ready") {
+    return <ReadFallback read={aggregate} loading={<Skeleton className="aspect-video w-full" />} />;
   }
+  const { attributes, input, result } = aggregate.data;
+  return (
+    <AggregateResultChart
+      attributes={attributes}
+      empty={node.empty}
+      groupBy={input.groupBy}
+      kind={node.kind ?? "bar"}
+      measures={input.measures}
+      result={result}
+    />
+  );
 };
 
 const SpecAggregateStat = ({ node }: { node: UiNodeOf<"aggregateStat"> }) => {
-  const aggregate = useAggregateBinding(node.data);
+  const aggregate = useBoundAggregate(node.data);
   const { fields } = useHost();
-  return <StatCard label={node.label} value={statValue(aggregate, fields.format, node.measure)} />;
+  return (
+    <StatCard
+      label={node.label}
+      show={(answer) => measureShown(answer, fields.format, node.measure)}
+      state={aggregate}
+    />
+  );
 };
 
 const SpecLink = ({ node }: { node: UiNodeOf<"link"> }) => {

@@ -16,6 +16,7 @@ import type {
 } from "@repo/plugin-sdk/app";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { NavLink as SidebarNavLink } from "@/components/app/nav-link";
+import { ReadFallback } from "@/components/app/read-fallback";
 import { SidebarNavigate } from "@/components/app/sidebar-navigate";
 import { TimeAgo } from "@/components/app/time-ago";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -57,6 +58,7 @@ const COMPONENTS: HostComponents = {
   FieldValue,
   Link,
   NavLink,
+  ReadFallback,
   RecordLink,
   TimeAgo,
 };

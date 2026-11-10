@@ -14,9 +14,9 @@ import { recordTitle } from "@repo/contract/record/record-title";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import type { RecordSlotContext } from "@repo/plugin-sdk/contributions/panels";
 import { ErrorState } from "@/components/app/error-state";
-import { routeErrorKind } from "@/components/app/route-error-kind";
 import { PageHeader } from "@/components/app/page-header";
 import { useSetPageContext } from "@/components/app/page-context";
+import { PageFailure } from "@/components/app/route-error";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { formatFieldValue } from "@/components/fields/format-field-value";
 import { CustomizeButton } from "@/components/layout/customize-button";
@@ -78,36 +78,26 @@ const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => 
     sections: shownSectionIds(editor.layout),
   });
 
+  const allRecords = {
+    href: objectHref(workspace, object.slug),
+    label: `All ${object.labelPlural.toLowerCase()}`,
+  };
   if (deleted) {
     // Shown until the list opens, and if this page is ever shown again (Next keeps page state).
     return (
       <ErrorState
         title={`${object.labelSingular} deleted`}
         message={`This ${object.labelSingular.toLowerCase()} was deleted.`}
-        back={{
-          href: objectHref(workspace, object.slug),
-          label: `All ${object.labelPlural.toLowerCase()}`,
-        }}
+        back={allRecords}
         withHeader
       />
     );
   }
-  // A refetch that failed for a while (after a save, on refocus) keeps the record loaded before it
-  // on screen. A first load that failed, or an answer that the record is gone or out of reach,
-  // shows the error instead.
-  const failure = record.error === null ? null : routeErrorKind(record.error);
-  if (record.data === undefined || failure === "missing" || failure === "forbidden") {
-    return record.isError ? (
-      <>
-        <PageHeader
-          breadcrumbs={[{ href: objectHref(workspace, object.slug), label: object.labelPlural }]}
-          title="Not found"
-        />
-        <p className="p-8 text-sm text-muted-foreground">{record.error.message}</p>
-      </>
-    ) : (
-      <RecordViewSkeleton />
-    );
+  if (record.kind === "loading") {
+    return <RecordViewSkeleton />;
+  }
+  if (record.kind !== "ready") {
+    return <PageFailure read={record} back={allRecords} withHeader />;
   }
 
   const { record: row } = record.data;

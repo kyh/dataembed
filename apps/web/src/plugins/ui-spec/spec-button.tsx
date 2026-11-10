@@ -1,60 +1,58 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 
-import type { ContractPath } from "@repo/contract";
 import { accessAt } from "@repo/contract";
-import type { ProcedurePath } from "@repo/contract/agent-catalog";
+import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { procedurePathOf } from "@repo/contract/plugin/frame-bridge";
-import type { UiNodeOf } from "@repo/contract/plugin/ui-spec";
+import type { SpecContext, UiNodeOf } from "@repo/contract/plugin/ui-spec";
 import { actionProblem, resolveInput } from "@repo/contract/plugin/ui-spec";
-import { mayCall } from "@repo/contract/procedure-access";
-import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { useHost } from "@repo/plugin-sdk/app";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
-import { orpc, procedureUtilsAt } from "@/orpc/client";
+import { procedureUtilsAt } from "@/orpc/client";
 
-import { useSpecScope } from "./use-spec-data";
+import { useSpecContext } from "./use-spec-data";
 
-const isContractPath = (path: ProcedurePath): path is ContractPath => accessAt(path) !== undefined;
+type ButtonState =
+  | { reason: string; status: "blocked" }
+  | { confirm: boolean; status: "ready"; variables: JsonObject };
 
-const roleOf = (summary: WorkspaceSummary) => summary.workspace.role;
-
-/** Why the viewer can't press it now; null when they can. */
-const useBlocked = (call: string, path: ProcedurePath, ready: boolean): string | null => {
-  const { slug } = useHost();
-  const role = useQuery({
-    ...orpc.workspace.get.queryOptions({ input: { workspace: slug } }),
-    select: roleOf,
-  }).data;
-  const problem = actionProblem(call, accessAt);
+/**
+ * Never reads the viewer's role: every role may call what a panel may (frame-bridge.test holds
+ * the contract to it), so only the spec itself or the page can block the button.
+ */
+const buttonStateOf = (
+  action: UiNodeOf<"button">["action"],
+  context: SpecContext | null,
+  workspace: string,
+): ButtonState => {
+  const problem = actionProblem(action.call, accessAt);
   if (problem !== null) {
-    return problem;
+    return { reason: problem, status: "blocked" };
   }
-  if (!ready) {
-    return "It works on a record's page";
+  const input = resolveInput(action.input ?? {}, context);
+  if (input === null) {
+    return { reason: "It works on a record's page", status: "blocked" };
   }
-  if (role === undefined) {
-    return "Checking what your role may do";
-  }
-  return isContractPath(path) && mayCall(path, role) ? null : "Your role can't do this";
+  return {
+    confirm: accessAt(procedurePathOf(action.call))?.destructive === true,
+    status: "ready",
+    variables: { ...input, workspace },
+  };
 };
 
 /** A `destructive` write asks first, though the activity log can still undo it. */
 export const SpecButton = ({ node }: { node: UiNodeOf<"button"> }) => {
   const { slug } = useHost();
-  const { context } = useSpecScope();
-  const path = procedurePathOf(node.action.call);
-  const input = resolveInput(node.action.input ?? {}, context);
-  const blocked = useBlocked(node.action.call, path, input !== null);
-  const write = useMutation(procedureUtilsAt(path).mutationOptions());
+  const state = buttonStateOf(node.action, useSpecContext(), slug);
+  const write = useMutation(procedureUtilsAt(procedurePathOf(node.action.call)).mutationOptions());
   const press = () => {
-    if (input === null || blocked !== null) {
+    if (state.status !== "ready") {
       return;
     }
-    const variables = { ...input, workspace: slug };
-    if (accessAt(path)?.destructive) {
+    const { variables } = state;
+    if (state.confirm) {
       alertDialog.open(`${node.label}?`, {
         action: {
           label: node.label,
@@ -74,9 +72,9 @@ export const SpecButton = ({ node }: { node: UiNodeOf<"button"> }) => {
       variant={node.variant ?? "default"}
       size="sm"
       loading={write.isPending}
-      disabled={blocked !== null}
+      disabled={state.status === "blocked"}
       focusableWhenDisabled
-      title={blocked ?? undefined}
+      title={state.status === "blocked" ? state.reason : undefined}
       onClick={press}
     >
       {node.label}

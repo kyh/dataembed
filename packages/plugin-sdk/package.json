@@ -9,6 +9,7 @@
     "./app": "./src/app.ts",
     "./errors": "./src/errors.ts",
     "./contributions/*": "./src/contributions/*.ts",
+    "./read-state": "./src/read-state.ts",
     "./testing": "./src/testing.ts",
     "./util": "./src/util.ts"
   },
@@ -25,6 +26,7 @@
   },
   "devDependencies": {
     "@kyh/tsconfig": "catalog:",
+    "@orpc/client": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "tsx": "catalog:",

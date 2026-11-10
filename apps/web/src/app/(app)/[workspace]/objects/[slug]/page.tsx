@@ -3,17 +3,17 @@ import { Suspense } from "react";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
-import { NotFoundState } from "@/components/app/error-state";
+import { backHome, FailureState } from "@/components/app/error-state";
 import { RecordsView, RecordsViewSkeleton } from "@/components/records/records-view";
-import { fetchOrMissing, HydrateClient, orpc, prefetch, prefetchSettled } from "@/orpc/server";
+import { fetchRead, HydrateClient, orpc, prefetch, prefetchSettled } from "@/orpc/server";
 
 export const metadata: Metadata = {
   title: "Records",
 };
 
 // The slug is URL data and the records are per-viewer, so the gate, the prefetch and the grid
-// stream in behind Suspense; the skeleton prerenders. An unknown slug renders its not-found
-// state here, on the server, rather than failing the grid's read during SSR.
+// stream in behind Suspense; the skeleton prerenders. An unknown or unreadable slug renders its
+// failure here, on the server, rather than failing the grid's read during SSR.
 const Gated = async ({ params }: Pick<PageProps<"/[workspace]/objects/[slug]">, "params">) => {
   const { slug, workspace } = await params;
   await requireMember(workspace, objectHref(workspace, slug));
@@ -21,11 +21,11 @@ const Gated = async ({ params }: Pick<PageProps<"/[workspace]/objects/[slug]">, 
   // workspace.get settles first: the admin-only column menu items render from it
   // (useMayCall).
   const [schema] = await Promise.all([
-    fetchOrMissing(orpc.objects.get.queryOptions({ input: { object: slug, workspace } })),
+    fetchRead(orpc.objects.get.queryOptions({ input: { object: slug, workspace } })),
     prefetchSettled(orpc.workspace.get.queryOptions({ input: { workspace } })),
   ]);
-  if (schema.missing !== undefined) {
-    return <NotFoundState message={schema.missing} withHeader workspace={workspace} />;
+  if (schema.kind === "unavailable") {
+    return <FailureState failure={schema.failure} back={backHome(workspace)} withHeader />;
   }
   return (
     <HydrateClient>

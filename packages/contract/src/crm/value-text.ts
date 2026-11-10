@@ -82,6 +82,10 @@ export const isSameDecimal = (a: string, b: string) => {
         first.point === second.point;
 };
 
+/** The one wording of a written value's refusal: the record service's, and the inline editor's. */
+export const valueRefusalText = (label: string, problem: string | undefined): string =>
+  `${label}: ${problem ?? "Invalid value"}`;
+
 export const valueText = (value: JsonValue | undefined): string => {
   if (value === undefined || value === null) {
     return "";

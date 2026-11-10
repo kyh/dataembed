@@ -12,9 +12,12 @@ import { Button, buttonVariants } from "@repo/ui/components/button";
 import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
+import { failureOf } from "@repo/contract/failure";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { recordHref } from "@repo/contract/record/record-schema";
 import type { RecordSlotContext } from "@repo/plugin-sdk/contributions/panels";
+import { readFailureOf } from "@repo/plugin-sdk/read-state";
+import { ReadFallback } from "@/components/app/read-fallback";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { formatFieldValue } from "@/components/fields/format-field-value";
 import { LayoutEditorProvider, useLayoutEditor } from "@/components/layout/layout-editor";
@@ -110,12 +113,7 @@ const PeekSkeleton = () => (
 );
 
 const PeekFailed = ({ error, resetErrorBoundary }: FallbackProps) => (
-  <div className="flex flex-col items-start gap-2 p-4 text-sm text-muted-foreground">
-    <p>{error instanceof Error ? error.message : "This record couldn't load."}</p>
-    <Button variant="outline" size="sm" onClick={resetErrorBoundary}>
-      Retry
-    </Button>
-  </div>
+  <ReadFallback className="p-4" read={readFailureOf(failureOf(error), resetErrorBoundary)} />
 );
 
 const PeekedRecordView = ({
@@ -142,12 +140,11 @@ const PeekedRecordView = ({
     onDeleted: () => dispatch({ kind: "back" }),
     recordId: entry.recordId,
   });
-  if (record.data === undefined) {
-    return record.isError ? (
-      <p className="p-4 text-sm text-muted-foreground">{record.error.message}</p>
-    ) : (
-      <PeekSkeleton />
-    );
+  if (record.kind === "loading") {
+    return <PeekSkeleton />;
+  }
+  if (record.kind !== "ready") {
+    return <ReadFallback className="p-4" read={record} />;
   }
   const title = recordTitle(object, attributes, record.data.record.values, formatFieldValue);
   const context: RecordSlotContext = {

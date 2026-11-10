@@ -1,8 +1,7 @@
 import { z } from "zod";
 
 import { iconNameSchema } from "../icon";
-import type { RecordSlotId } from "./slots";
-import { slotIdSchema } from "./slots";
+import { recordSlotIdSchema, slotIdSchema, WHEN_NEEDS_RECORD_SLOT } from "./slots";
 import { localIdSchema, pluginIdSchema, workspacePluginIdSchema } from "./type-id";
 import { contributionWhenSchema } from "./when";
 
@@ -14,11 +13,6 @@ export const pluginIdentitySchema = z.strictObject({
   name: z.string().trim().min(1).max(60),
 });
 export type PluginIdentity = z.infer<typeof pluginIdentitySchema>;
-
-export const recordSlotIdSchema = slotIdSchema.extract([
-  "record.aside",
-  "record.tabs",
-] satisfies RecordSlotId[]);
 
 const panelFields = {
   default: z
@@ -43,7 +37,7 @@ export const pagePanelDeclarationSchema = z.strictObject(
   {
     error: (issue) =>
       issue.code === "unrecognized_keys" && issue.keys.includes("when")
-        ? "Only a record page's panels (record.aside, record.tabs) take a when"
+        ? WHEN_NEEDS_RECORD_SLOT
         : undefined,
   },
 );

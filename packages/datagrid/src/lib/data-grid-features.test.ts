@@ -114,6 +114,7 @@ const EDIT_COLUMNS: ColumnDef<DataGridFeatures, TestRow>[] = [
 interface GridOptions {
   /** Where `onRowsAdd` puts new rows; omit for a grid without it. */
   addRowsAt?: "end" | "start";
+  canDeleteRows?: boolean;
   canEditCells?: boolean;
   columns?: ColumnDef<DataGridFeatures, TestRow>[];
   readOnly?: boolean;
@@ -141,9 +142,12 @@ const createGrid = (options: GridOptions = {}) => {
     onNotice: (notice) => {
       notices.push(notice);
     },
-    onRowsDelete: (rowIds) => {
-      deletes.push(rowIds);
-    },
+    onRowsDelete:
+      options.canDeleteRows === false
+        ? undefined
+        : (rowIds) => {
+            deletes.push(rowIds);
+          },
     readOnly: options.readOnly,
   });
   const { addRowsAt } = options;
@@ -314,13 +318,20 @@ describe("row deletion", () => {
     assert.deepEqual(deletes, [["r1", "r2"]]);
   });
 
-  it("is off in read-only grids, like every other write", async () => {
+  it("is on wherever onRowsDelete is given, even where cells can't be edited", async () => {
     for (const options of [{ readOnly: true }, { canEditCells: false }]) {
       const { deletes, table } = createGrid(options);
-      assert.equal(table.getCanDeleteRows(), false);
+      assert.equal(table.getCanDeleteRows(), true);
       await table.deleteRows(["r1"]);
-      assert.deepEqual(deletes, []);
+      assert.deepEqual(deletes, [["r1"]]);
     }
+  });
+
+  it("is off without onRowsDelete", async () => {
+    const { deletes, table } = createGrid({ canDeleteRows: false });
+    assert.equal(table.getCanDeleteRows(), false);
+    await table.deleteRows(["r1"]);
+    assert.deepEqual(deletes, []);
   });
 });
 

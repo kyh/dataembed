@@ -7,11 +7,12 @@ import { z } from "zod";
 
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import { RecordLink, useHost } from "@repo/plugin-sdk/app";
+import { ReadFallback, RecordLink, useHost } from "@repo/plugin-sdk/app";
 import type {
   FieldCellProps,
   FieldEditorProps,
 } from "@repo/plugin-sdk/contributions/field-type-app";
+import { readStateOf } from "@repo/plugin-sdk/read-state";
 import {
   Command,
   CommandEmpty,
@@ -77,25 +78,27 @@ const RecordPicker = ({
   const { orpc, slug } = useHost();
   const [query, setQuery] = useState("");
   const debounced = useDebouncedValue(query, 200);
-  const results = useQuery({
-    ...orpc.records.search.queryOptions({
-      input: { limit: 20, object: target.id, query: debounced, workspace: slug },
+  const results = readStateOf(
+    useQuery({
+      ...orpc.records.search.queryOptions({
+        input: { limit: 20, object: target.id, query: debounced, workspace: slug },
+      }),
+      placeholderData: keepPreviousData,
     }),
-    placeholderData: keepPreviousData,
-  });
+  );
   const plural = target.labelPlural.toLowerCase();
 
   return (
     <Command shouldFilter={false} className="w-72">
       <CommandInput value={query} onValueChange={setQuery} placeholder={`Search ${plural}…`} />
       <CommandList>
-        {results.isPending ? (
+        {results.kind === "loading" ? (
           <div className="flex justify-center py-6">
             <Spinner />
           </div>
         ) : (
           <CommandEmpty>
-            {results.isError ? results.error.message : `No ${plural} found.`}
+            {results.kind === "ready" ? `No ${plural} found.` : <ReadFallback read={results} />}
           </CommandEmpty>
         )}
         {selectedId === null ? null : (
@@ -107,7 +110,7 @@ const RecordPicker = ({
           </CommandGroup>
         )}
         <CommandGroup>
-          {(results.data?.results ?? []).map((result) => (
+          {(results.kind === "ready" ? results.data.results : []).map((result) => (
             <CommandItem
               key={result.id}
               value={result.id}

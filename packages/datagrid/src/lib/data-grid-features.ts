@@ -189,7 +189,10 @@ interface TableOptions_DataGridData<TData extends RowData> {
    */
   onCellsUpdate?: (updates: CellUpdate[]) => void;
   onCellHistoryChange?: OnChangeFn<CellHistoryState>;
-  /** Deletes rows (Ctrl+Backspace, context menu) unless the grid is read-only. Omit to disable. */
+  /**
+   * Deletes rows (Ctrl+Backspace, context menu), read-only grid or not: deleting is a grant of its
+   * own. Omit to disable.
+   */
   onRowsDelete?: (rowIds: string[], rows: TData[]) => Promise<void> | void;
   /** Status messages (copy, paste, undo, …); `useDataGrid` shows them as sonner toasts. */
   onNotice?: (notice: DataGridNotice) => void;
@@ -200,7 +203,7 @@ interface TableOptions_DataGridData<TData extends RowData> {
 interface Table_DataGridData {
   /** Deletes the given loaded rows through `onRowsDelete`, when `getCanDeleteRows()`. */
   deleteRows: (rowIds: string[]) => Promise<void>;
-  /** Whether rows can be deleted: `onRowsDelete` is set and the grid is not read-only. */
+  /** Whether rows can be deleted: `onRowsDelete` is set. */
   getCanDeleteRows: () => boolean;
   getCanRedo: () => boolean;
   getCanUndo: () => boolean;
@@ -681,8 +684,7 @@ const getDeleteFocusTarget = (table: DataGridTable, rows: DataGridRow[], rowIds:
   return nextRow && columnId ? { columnId, rowId: nextRow.id } : null;
 };
 
-const getCanDeleteRows = (table: DataGridTable): boolean =>
-  !getIsTableReadOnly(table) && Boolean(table.options.onRowsDelete);
+const getCanDeleteRows = (table: DataGridTable): boolean => Boolean(table.options.onRowsDelete);
 
 const deleteRows = async (table: DataGridTable, rowIds: string[]) => {
   if (!getCanDeleteRows(table) || rowIds.length === 0) {

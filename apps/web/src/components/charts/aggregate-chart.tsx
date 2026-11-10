@@ -14,6 +14,7 @@ import { aggregateSeries, aggregateTitle } from "@repo/contract/record/aggregate
 import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 import type { AggregateChartProps } from "@repo/plugin-sdk/app";
 import { useHost } from "@repo/plugin-sdk/app";
+import { ReadFallback } from "@/components/app/read-fallback";
 
 import { measureText } from "./measure-text";
 import { SeriesChart } from "./series-chart";
@@ -82,28 +83,24 @@ export const AggregateResultChart = ({
 /** The host's `AggregateChart`: reads the aggregate as the viewer and charts it. */
 export const AggregateChart = ({ className, empty, input, kind = "bar" }: AggregateChartProps) => {
   const aggregate = useAggregate(input);
-  switch (aggregate.status) {
-    case "pending": {
-      return <Skeleton className={cn("aspect-video w-full", className)} />;
-    }
-    case "unavailable": {
-      return <p className="text-sm text-muted-foreground">{aggregate.reason}</p>;
-    }
-    case "ready": {
-      return (
-        <AggregateResultChart
-          attributes={aggregate.attributes}
-          className={className}
-          empty={empty}
-          groupBy={aggregate.input.groupBy}
-          kind={kind}
-          measures={aggregate.input.measures}
-          result={aggregate.result}
-        />
-      );
-    }
-    default: {
-      return aggregate satisfies never;
-    }
+  if (aggregate.kind !== "ready") {
+    return (
+      <ReadFallback
+        read={aggregate}
+        loading={<Skeleton className={cn("aspect-video w-full", className)} />}
+      />
+    );
   }
+  const { attributes, input: parsed, result } = aggregate.data;
+  return (
+    <AggregateResultChart
+      attributes={attributes}
+      className={className}
+      empty={empty}
+      groupBy={parsed.groupBy}
+      kind={kind}
+      measures={parsed.measures}
+      result={result}
+    />
+  );
 };

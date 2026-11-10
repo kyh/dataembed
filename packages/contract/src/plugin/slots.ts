@@ -60,9 +60,19 @@ export const SLOT_IDS = [
   "record.tabs",
 ] as const satisfies readonly SlotId[];
 export const slotIdSchema = z.enum(SLOT_IDS);
-export type RecordSlotId = Extract<SlotId, `record.${string}`>;
+export type RecordSlotId = {
+  [Slot in SlotId]: (typeof SLOTS)[Slot]["surface"] extends "record" ? Slot : never;
+}[SlotId];
 
 export const slotsOf = (surface: LayoutSurface): readonly SlotId[] =>
   SLOT_IDS.filter((slot) => SLOTS[slot].surface === surface);
+
+/** A record page's slots: only their panels see a record, so only they take a `when`. */
+export const isRecordSlot = (slot: SlotId): slot is RecordSlotId =>
+  SLOTS[slot].surface === "record";
+
+export const recordSlotIdSchema = slotIdSchema.extract(SLOT_IDS.filter(isRecordSlot));
+
+export const WHEN_NEEDS_RECORD_SLOT = `Only a record page's panels (${recordSlotIdSchema.options.join(", ")}) take a when`;
 
 export const isAdditiveSlot = (slot: SlotId): boolean => SLOTS[slot].cardinality === "additive";

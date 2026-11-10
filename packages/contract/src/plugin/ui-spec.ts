@@ -13,6 +13,7 @@ import { chartKindSchema } from "../record/aggregate-series";
 import type { FrameCallAccess } from "./frame-bridge";
 import { frameCallProblem, procedureNameSchema, procedurePathOf } from "./frame-bridge";
 import type { SlotId } from "./slots";
+import { isRecordSlot } from "./slots";
 
 export const UI_SPEC_LIMITS = {
   bindings: 20,
@@ -45,7 +46,9 @@ const dataRefSchema = z
       .optional()
       .describe('Where in its answer, dot-separated: "total.count", "rows.0.id"'),
   })
-  .describe("A binding's answer, or the value at path in it");
+  .describe(
+    "A binding's answer, or the value at path in it: one text, number or yes/no, — where it holds none; a list or object there says to point path at one value",
+  );
 export type DataRef = z.infer<typeof dataRefSchema>;
 
 const inputSchema = jsonObjectSchema.describe(
@@ -489,7 +492,7 @@ export const validateUiSpec = (
   accessAt: AccessAt,
   slot: SlotId,
 ): UiSpecDiagnostic[] => {
-  const recordPanel = slot.startsWith("record.");
+  const recordPanel = isRecordSlot(slot);
   const bindings = new Map(Object.entries(spec.data ?? {}));
   const diagnostics: UiSpecDiagnostic[] = [];
   for (const [key, binding] of bindings) {

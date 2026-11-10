@@ -4,8 +4,8 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
-import { NotFoundState } from "@/components/app/error-state";
-import { fetchOrMissing, HydrateClient, orpc, prefetchSettled } from "@/orpc/server";
+import { backHome, FailureState } from "@/components/app/error-state";
+import { fetchRead, HydrateClient, orpc, prefetchSettled } from "@/orpc/server";
 
 import { PluginDetail } from "../_components/plugin-detail";
 
@@ -20,11 +20,11 @@ const Gated = async ({
   await requireMember(workspace, pluginSettingsHref(workspace, pluginId));
   // workspace.get settles first: the admin-only controls render from it (useMayCall).
   const [plugin] = await Promise.all([
-    fetchOrMissing(orpc.plugins.get.queryOptions({ input: { pluginId, workspace } })),
+    fetchRead(orpc.plugins.get.queryOptions({ input: { pluginId, workspace } })),
     prefetchSettled(orpc.workspace.get.queryOptions({ input: { workspace } })),
   ]);
-  if (plugin.missing !== undefined) {
-    return <NotFoundState message={plugin.missing} withHeader={false} workspace={workspace} />;
+  if (plugin.kind === "unavailable") {
+    return <FailureState failure={plugin.failure} back={backHome(workspace)} withHeader={false} />;
   }
   return (
     <HydrateClient>

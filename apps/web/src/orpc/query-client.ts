@@ -13,23 +13,18 @@ import { z } from "zod";
 import type { ReadTarget } from "@repo/contract/access";
 import { invalidationsOf, leavesWorkspace } from "@repo/contract/agent-catalog";
 import { tableChangedData } from "@repo/contract/error-data";
+import { failureOf } from "@repo/contract/failure";
 import { showError } from "@/lib/show-error";
 
 // oRPC's serializer, not JSON: a Date (Map, BigInt…) must reach the client as one, not a string.
 const hydration = createHydrationOptions();
 
-/** Same answer on every try: a retry only delays the error (~7 s before "Not found" shows). */
-const DETERMINISTIC_CODES: ReadonlySet<string> = new Set([
-  "BAD_REQUEST",
-  "CONFLICT",
-  "FORBIDDEN",
-  "NOT_FOUND",
-  "PRECONDITION_FAILED",
-  "UNAUTHORIZED",
-]);
-
+/**
+ * Only a transient failure: a final one answers the same on every try (a retry only delays it),
+ * and a stale one waits for a click, once the table sync it started has settled.
+ */
 export const shouldRetryQuery = (failureCount: number, error: Error): boolean =>
-  !(error instanceof ORPCError && DETERMINISTIC_CODES.has(error.code)) && failureCount < 2;
+  failureOf(error).kind === "transient" && failureCount < 2;
 
 /**
  * On the server a query gets one try: a read the page didn't prefetch fails at once (the browser

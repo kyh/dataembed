@@ -31,18 +31,7 @@ import {
   timestampCell,
   urlCell,
 } from "./grid";
-import {
-  CurrencyEditor,
-  DateEditor,
-  EmailEditor,
-  JsonEditor,
-  LongTextEditor,
-  NumberEditor,
-  PhoneEditor,
-  TextEditor,
-  TimestampEditor,
-  UrlEditor,
-} from "./inline-input";
+import { inlineEditor } from "./inline-input";
 import { CheckboxEditor, MultiSelectEditor, SelectEditor } from "./option-editors";
 import { ReferenceCell, ReferenceEditor } from "./reference";
 import { validateOptionsConfig, validatePartsConfig, validateReferenceConfig } from "./validate";
@@ -55,20 +44,24 @@ export const CORE_FIELD_BINDINGS = {
   },
   currency: {
     ConfigForm: CurrencyConfig,
-    Editor: CurrencyEditor,
+    Editor: inlineEditor("currency"),
     format: formatCurrency,
     grid: { builtin: currencyCell, defaultWidth: 140 },
     validateConfig: validatePartsConfig,
   },
-  date: { Editor: DateEditor, format: formatDate, grid: { builtin: dateCell, defaultWidth: 140 } },
-  email: { Editor: EmailEditor, grid: { builtin: shortTextCell, defaultWidth: 180 } },
+  date: {
+    Editor: inlineEditor("date"),
+    format: formatDate,
+    grid: { builtin: dateCell, defaultWidth: 140 },
+  },
+  email: { Editor: inlineEditor("email"), grid: { builtin: shortTextCell, defaultWidth: 180 } },
   json: {
-    Editor: JsonEditor,
+    Editor: inlineEditor("json"),
     grid: { builtin: longTextCell, codec: jsonCodec, defaultWidth: 260 },
     multiline: true,
   },
   long_text: {
-    Editor: LongTextEditor,
+    Editor: inlineEditor("long_text"),
     grid: { builtin: longTextCell, defaultWidth: 260 },
     multiline: true,
   },
@@ -80,14 +73,14 @@ export const CORE_FIELD_BINDINGS = {
     validateConfig: validateOptionsConfig,
   },
   number: {
-    Editor: NumberEditor,
+    Editor: inlineEditor("number"),
     format: formatNumber,
     grid: { builtin: numberCell, defaultWidth: 140 },
   },
-  phone: { Editor: PhoneEditor, grid: { builtin: shortTextCell, defaultWidth: 180 } },
+  phone: { Editor: inlineEditor("phone"), grid: { builtin: shortTextCell, defaultWidth: 180 } },
   rating: {
     ConfigForm: RatingConfig,
-    Editor: NumberEditor,
+    Editor: inlineEditor("rating"),
     format: formatNumber,
     grid: { builtin: ratingCell, defaultWidth: 110 },
     validateConfig: validatePartsConfig,
@@ -106,11 +99,11 @@ export const CORE_FIELD_BINDINGS = {
     grid: { builtin: selectCell, defaultWidth: 180 },
     validateConfig: validateOptionsConfig,
   },
-  text: { Editor: TextEditor, grid: { builtin: shortTextCell, defaultWidth: 180 } },
+  text: { Editor: inlineEditor("text"), grid: { builtin: shortTextCell, defaultWidth: 180 } },
   timestamp: {
-    Editor: TimestampEditor,
+    Editor: inlineEditor("timestamp"),
     format: formatTimestamp,
     grid: { builtin: timestampCell, defaultWidth: 180 },
   },
-  url: { Editor: UrlEditor, grid: { builtin: urlCell, defaultWidth: 180 } },
+  url: { Editor: inlineEditor("url"), grid: { builtin: urlCell, defaultWidth: 180 } },
 } satisfies { readonly [I in LocalIdsOf<typeof manifest, "fieldTypes">]: FieldTypeAppBinding };
