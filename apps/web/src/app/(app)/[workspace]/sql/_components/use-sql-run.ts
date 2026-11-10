@@ -41,7 +41,7 @@ export type SqlRunEvent =
   | { error: unknown; kind: "refused" };
 
 /** A refusal's words, and where in `sql` it points when it's the database's (SQL_ERROR). */
-const failureOf = (sql: string, { error }: Extract<SqlRunEvent, { kind: "refused" }>) => {
+const refusalOf = (sql: string, { error }: Extract<SqlRunEvent, { kind: "refused" }>) => {
   const data =
     error instanceof ORPCError && error.code === "SQL_ERROR"
       ? sqlErrorData.safeParse(error.data)
@@ -78,7 +78,7 @@ export const nextRun = (run: SqlRun, event: SqlRunEvent): SqlRun => {
     case "refused": {
       return run.phase === "running"
         ? {
-            ...failureOf(run.target.sql, event),
+            ...refusalOf(run.target.sql, event),
             id: run.id,
             phase: "failed",
             target: run.target,

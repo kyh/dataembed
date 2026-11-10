@@ -10,9 +10,9 @@ import type { TraceStatus } from "@repo/ui/components/ai/trace";
 
 import { agentToolNamed } from "@repo/contract/agent-catalog";
 import { jsonText } from "@repo/contract/crm/value-text";
-import { useHost } from "@repo/plugin-sdk/app";
+import { ReadFallback, useHost } from "@repo/plugin-sdk/app";
+import { readStateOf } from "@repo/plugin-sdk/read-state";
 
-import { CopilotError } from "./copilot-error";
 import type { ToolCall } from "./thread-state";
 import { approvalGroups, describeToolCall, heldOutcome } from "./tool-display";
 import type { ApprovalValue, ToolIcon } from "./tool-display";
@@ -159,13 +159,15 @@ const POLL_MS = 5000;
  */
 const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) => {
   const { applyAgentCalls, orpc, showError, slug } = useHost();
-  const held = useQuery({
-    ...orpc.approvals.get.queryOptions({ input: { approval: approvalId, workspace: slug } }),
-    refetchInterval: (query) => {
-      const shown = query.state.data?.approval;
-      return shown?.status === "approved" && shown.run.state === "running" ? POLL_MS : false;
-    },
-  });
+  const held = readStateOf(
+    useQuery({
+      ...orpc.approvals.get.queryOptions({ input: { approval: approvalId, workspace: slug } }),
+      refetchInterval: (query) => {
+        const shown = query.state.data?.approval;
+        return shown?.status === "approved" && shown.run.state === "running" ? POLL_MS : false;
+      },
+    }),
+  );
   const approve = useMutation(
     orpc.approvals.approve.mutationOptions({
       onSuccess: async ({ approval }) => {
@@ -181,21 +183,13 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
     }),
   );
   const reject = useMutation(orpc.approvals.reject.mutationOptions());
-  // A failed poll keeps the answer it had: only a call with none shows the error.
-  if (held.data === undefined) {
-    return held.isError ? (
+  // A failed poll keeps the answer it had (readStateOf): only a call with none shows why.
+  if (held.kind !== "ready") {
+    return (
       <>
         <ToolRow call={call} status="pending" />
-        <CopilotError
-          message="Couldn't load this approval."
-          retryLabel="Try again"
-          onRetry={() => {
-            void held.refetch();
-          }}
-        />
+        {held.kind === "loading" ? null : <ReadFallback read={held} />}
       </>
-    ) : (
-      <ToolRow call={call} status="pending" />
     );
   }
   const { approval } = held.data;
