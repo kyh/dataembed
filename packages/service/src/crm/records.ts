@@ -8,6 +8,7 @@ import type { FilterVariant } from "@repo/contract/crm/attribute-schema";
 import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
 import type { JsonValue, Provenance, RecordRow } from "@repo/contract/crm/value-schema";
+import { sameJson } from "@repo/contract/crm/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { MAX_CREATE_RECORDS } from "@repo/contract/record/record-schema";
 import type {
@@ -601,8 +602,6 @@ export const openWrite = async (
   return scope;
 };
 
-const sameValue = (a: JsonValue, b: JsonValue) => JSON.stringify(a) === JSON.stringify(b);
-
 export const createConflictOf = (scope: RecordScope, cause: unknown) => {
   if (cause instanceof DataSourceError && cause.conflict) {
     const { id, repeated } = cause.conflict;
@@ -727,7 +726,7 @@ export const updatedEntries = (
       if (provenance) {
         return [{ ...change, provenance }];
       }
-      return sameValue(change.before, change.after) ? [] : [change];
+      return sameJson(change.before, change.after) ? [] : [change];
     });
     return changes.length > 0 ? [{ body: { changes, kind: "record_updated" }, recordId }] : [];
   });

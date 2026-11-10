@@ -5,7 +5,7 @@ import { ORPCError } from "@orpc/server";
 import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { attributeErrorData } from "@repo/contract/error-data";
-import { canonicalJson } from "@repo/contract/layer/layers";
+import { canonicalJson } from "@repo/contract/crm/value-text";
 import { isKeyColumn } from "@repo/contract/object/object-schema";
 import type {
   ImportFailure,

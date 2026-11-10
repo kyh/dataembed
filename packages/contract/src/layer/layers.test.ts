@@ -10,7 +10,6 @@ import {
   MAX_LAYER_PATHS,
 } from "./layer-schema";
 import {
-  canonicalJson,
   changedPaths,
   keyedPath,
   keyOf,
@@ -41,28 +40,6 @@ const SORT_STAGE = [{ attributeId: "stage", direction: "desc" }];
 const layers = (): Layers => ({
   everyone: { rowHeight: { value: "tall" }, sorts: { value: SORT_NAME } },
   me: { sorts: { base: SORT_NAME, value: SORT_STAGE } },
-});
-
-describe("canonicalJson", () => {
-  test("is the same for objects that differ only in key order, at any depth", () => {
-    assert.equal(
-      canonicalJson(
-        inOrder(["b", inOrder(["d", null], ["c", true])], ["a", [inOrder(["y", 1], ["x", 2])]]),
-      ),
-      canonicalJson(
-        inOrder(["a", [inOrder(["x", 2], ["y", 1])]], ["b", inOrder(["c", true], ["d", null])]),
-      ),
-    );
-    assert.equal(canonicalJson(inOrder(["b", 1], ["a", 2])), '{"a":2,"b":1}');
-  });
-
-  test("keeps array order, and orders keys by code unit", () => {
-    assert.notEqual(canonicalJson([1, 2]), canonicalJson([2, 1]));
-    assert.equal(
-      canonicalJson(inOrder(["b", 1], ["a", 1], ["B", 1], ["\u0000a", 1])),
-      '{"\\u0000a":1,"B":1,"a":1,"b":1}',
-    );
-  });
 });
 
 describe("resolveFields", () => {

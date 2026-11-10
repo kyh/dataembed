@@ -99,6 +99,31 @@ export const valueText = (value: JsonValue | undefined): string => {
 export const jsonText = (value: JsonValue | undefined, indent?: number): string =>
   value === undefined || value === null ? "" : JSON.stringify(value, null, indent);
 
+// Code-unit order, not localeCompare: collation can rank distinct keys equal, leaving their order
+// to the input's.
+export const byCodeUnit = (a: string, b: string) => Number(a > b) - Number(a < b);
+
+const sortedKeys = (value: JsonValue): JsonValue => {
+  if (Array.isArray(value)) {
+    return value.map(sortedKeys);
+  }
+  if (!isJsonObject(value)) {
+    return value;
+  }
+  return Object.fromEntries(
+    Object.entries(value)
+      .toSorted(([a], [b]) => byCodeUnit(a, b))
+      .map(([key, nested]) => [key, sortedKeys(nested)]),
+  );
+};
+
+/** Postgres jsonb hands objects back in its own key order. */
+export const canonicalJson = (value: JsonValue) => JSON.stringify(sortedKeys(value));
+
+/** Equal whatever their key order; absent is not null. */
+export const sameJson = (a: JsonValue | undefined, b: JsonValue | undefined) =>
+  a === b || (a !== undefined && b !== undefined && canonicalJson(a) === canonicalJson(b));
+
 /** Null for empty text (the field is cleared), undefined for text that isn't JSON. */
 export const jsonFromText = (text: string): JsonValue | undefined => {
   const trimmed = text.trim();

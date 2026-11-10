@@ -17,7 +17,7 @@ import {
   CLEARED_ACTIVITY_KINDS,
 } from "@repo/contract/activity/activity-schema";
 import type { LayerFields } from "@repo/contract/layer/layer-schema";
-import { canonicalJson } from "@repo/contract/layer/layers";
+import { sameJson } from "@repo/contract/crm/value-text";
 import {
   manifestSummaryOf,
   WORKSPACE_PLUGIN_LAYER_PATH,
@@ -258,7 +258,7 @@ interface Refusal {
 }
 
 const realChanges = (changes: readonly RecordChange[]) =>
-  changes.filter((change) => canonicalJson(change.before) !== canonicalJson(change.after));
+  changes.filter((change) => !sameJson(change.before, change.after));
 
 const refused = (reason: string): Refusal => ({ code: "BAD_REQUEST", reason });
 

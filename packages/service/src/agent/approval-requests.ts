@@ -19,7 +19,7 @@ import type {
 import { APPROVAL_TTL_MS, PENDING_APPROVAL } from "@repo/contract/approval/approval-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
-import { canonicalJson } from "@repo/contract/layer/layers";
+import { canonicalJson } from "@repo/contract/crm/value-text";
 import { procedureNameOf } from "@repo/contract/procedure-path";
 import { db } from "@repo/db/drizzle-client";
 import { pendingApproval } from "@repo/db/drizzle-schema";
