@@ -124,7 +124,7 @@ describe("a board's group-by field", () => {
     const html = render(new QueryClient(), [NAME, makeSelect({ isHidden: true })], onStage);
     assert.doesNotMatch(html, new RegExp(GONE, "u"));
     assert.doesNotMatch(html, /data-table/u);
-    assert.match(html, /aria-label="Lead, 0 cards"/u);
+    assert.match(html, /aria-label="Lead, loading"/u);
     assert.match(html, /Group by: Stage/u);
   });
 

@@ -10,6 +10,8 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { RecordPage } from "@repo/contract/record/record-schema";
 import type { PluginHost } from "@repo/plugin-sdk/app";
 import type { ViewQuery } from "@repo/plugin-sdk/contributions/view-types";
+import type { NotReady, QueryRead } from "@repo/plugin-sdk/read-state";
+import { readStateOf } from "@repo/plugin-sdk/read-state";
 
 import type { BoardColumn } from "./columns";
 import { groupOf } from "./columns";
@@ -47,12 +49,69 @@ export const columnListOptions = (
     }),
   });
 
+/** Load more, while the column has pages left to read. */
+export interface ColumnMore {
+  load: () => void;
+  loading: boolean;
+}
+
+/**
+ * What a column's own read shows beside the cards the board passes it. `idle`: not near the
+ * viewport yet, so not read. A failed refresh keeps what was read (`readStateOf`).
+ */
+export type ColumnPhase =
+  | { kind: "idle" }
+  | NotReady
+  | { kind: "loaded"; more: ColumnMore | null; total: RecordPage["total"] };
+
+export interface ColumnQuery extends QueryRead<ColumnPages> {
+  fetchNextPage: () => void;
+  hasNextPage: boolean;
+  isFetchingNextPage: boolean;
+}
+
+const IDLE: ColumnPhase = { kind: "idle" };
+
+export const columnPhaseOf = (query: ColumnQuery, near: boolean): ColumnPhase => {
+  const read = readStateOf(query);
+  switch (read.kind) {
+    case "loading": {
+      // A column not near has its query disabled: it would stay loading forever.
+      return near ? read : IDLE;
+    }
+    case "ready": {
+      return {
+        kind: "loaded",
+        more: query.hasNextPage
+          ? {
+              load: () => {
+                query.fetchNextPage();
+              },
+              loading: query.isFetchingNextPage,
+            }
+          : null,
+        total: read.data.pages[0]?.total ?? null,
+      };
+    }
+    case "failed":
+    case "unavailable": {
+      return read;
+    }
+    default: {
+      return read satisfies never;
+    }
+  }
+};
+
 export const useBoardColumn = (
   orpc: PluginHost["orpc"],
   params: ColumnListParams,
   column: Pick<BoardColumn, "value">,
   near: boolean,
-) => useInfiniteQuery({ ...columnListOptions(orpc, params, column), enabled: near });
+): ColumnPhase => {
+  const query = useInfiniteQuery({ ...columnListOptions(orpc, params, column), enabled: near });
+  return columnPhaseOf(query, near);
+};
 
 // Latches: a column reads its records once it is within a screen's width of the viewport.
 export const useNearViewport = (ref: RefObject<HTMLElement | null>) => {

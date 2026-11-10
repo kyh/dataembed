@@ -19,6 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@repo/ui/components/select";
+import { Skeleton } from "@repo/ui/components/skeleton";
 import { Switch } from "@repo/ui/components/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 import { cn } from "cn";
@@ -28,7 +29,7 @@ import type { RecordRow } from "@repo/contract/crm/value-schema";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { countLabel, pluralize } from "@repo/contract/text";
-import { useHost } from "@repo/plugin-sdk/app";
+import { ReadFallback, useHost } from "@repo/plugin-sdk/app";
 import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
 import type { ViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
 
@@ -52,7 +53,7 @@ import { cardsOf, compareRows } from "./move";
 import type { MoveFocus } from "./move-focus";
 import { createMoveFocus } from "./move-focus";
 import { NewCard, useAddCard } from "./new-card";
-import type { ColumnListParams } from "./use-board-column";
+import type { ColumnListParams, ColumnPhase } from "./use-board-column";
 import {
   columnListOptions,
   useBoardColumn,
@@ -150,6 +151,45 @@ const MissingGroupBy = ({
   </span>
 );
 
+/** What the column's list is called: its known total, or why it has none yet. */
+const listLabelOf = (label: string, phase: ColumnPhase, shown: number) => {
+  switch (phase.kind) {
+    case "idle":
+    case "loading": {
+      return `${label}, loading`;
+    }
+    case "failed":
+    case "unavailable": {
+      return `${label}, not loaded`;
+    }
+    case "loaded": {
+      return phase.total
+        ? `${label}, ${pluralize(phase.total.count, "card")}`
+        : `${label}, ${pluralize(shown, "card")} shown`;
+    }
+    default: {
+      return phase satisfies never;
+    }
+  }
+};
+
+/** In place of cards not read yet: a skeleton, or why they couldn't be (Try again if it helps). */
+const ColumnUnread = ({ phase }: { phase: Exclude<ColumnPhase, { kind: "loaded" }> }) => {
+  switch (phase.kind) {
+    case "idle":
+    case "loading": {
+      return <Skeleton className="h-16 w-full shrink-0 rounded-lg" />;
+    }
+    case "failed":
+    case "unavailable": {
+      return <ReadFallback className="px-0.5" read={phase} />;
+    }
+    default: {
+      return phase satisfies never;
+    }
+  }
+};
+
 interface ColumnProps {
   adding: boolean;
   columns: readonly BoardColumn[];
@@ -186,10 +226,9 @@ const Column = ({
   const { orpc } = useHost();
   const ref = useRef<HTMLDivElement>(null);
   const near = useNearViewport(ref);
-  const query = useBoardColumn(orpc, params, column, near);
-  const total = query.data?.pages[0]?.total ?? null;
-  const count = countLabel(total, true);
-  const known = total?.count ?? cards.length;
+  const phase = useBoardColumn(orpc, params, column, near);
+  const count = countLabel(phase.kind === "loaded" ? phase.total : null, true);
+  const more = phase.kind === "loaded" ? phase.more : null;
   let footer: ReactNode = null;
   if (newCard && adding) {
     footer = (
@@ -246,8 +285,9 @@ const Column = ({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      {phase.kind === "loaded" ? null : <ColumnUnread phase={phase} />}
       <ul
-        aria-label={`${column.label}, ${pluralize(known, "card")}`}
+        aria-label={listLabelOf(column.label, phase, cards.length)}
         className="flex min-h-12 flex-1 flex-col gap-2 overflow-y-auto"
       >
         {cards.map((card) => (
@@ -265,15 +305,8 @@ const Column = ({
           />
         ))}
       </ul>
-      {query.hasNextPage ? (
-        <Button
-          variant="ghost"
-          size="xs"
-          loading={query.isFetchingNextPage}
-          onClick={() => {
-            void query.fetchNextPage();
-          }}
-        >
+      {more ? (
+        <Button variant="ghost" size="xs" loading={more.loading} onClick={() => more.load()}>
           Load more
         </Button>
       ) : null}
