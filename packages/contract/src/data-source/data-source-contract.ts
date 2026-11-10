@@ -102,7 +102,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          "The workspace's data sources (the sample too, if used): access mode, schemas, object count and health (ok; syncing; sync_failed: sync it; connection_failed: test it, or update its connection; credentials_unreadable: update its connection), and whether the sample database is offered. Connection details need the admin scope.",
+          "The workspace's data sources (the sample too, if used): access mode, schemas, object count and health (ok; syncing; sync_failed: sync it; connection_failed: test it, or update its connection; credentials_unreadable: update its connection), and whether the sample is offered. Connection details need the admin scope.",
         summary: "List data sources",
       }),
       access(schemaReads),
