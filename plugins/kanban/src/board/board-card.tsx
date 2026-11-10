@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import { EllipsisIcon } from "lucide-react";
 import {
   DropdownMenu,
@@ -15,7 +15,6 @@ import { KanbanItem, KanbanItemHandle } from "@repo/ui/components/kanban";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
 import { recordHref } from "@repo/contract/workspace/workspace-paths";
 import { FieldValue, RecordLink, useHost } from "@repo/plugin-sdk/app";
 import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
@@ -35,14 +34,14 @@ interface BoardCardProps {
   fields: readonly Attribute[];
   movable: boolean;
   moveFocus: MoveFocus;
-  object: CrmObject;
-  onMove: (column: BoardColumn) => void;
+  /** Stable for the board's life, as every other prop is while its card doesn't change. */
+  onMove: (recordId: string, column: BoardColumn) => void;
   title: string;
 }
 
 // The whole card drags by a button underneath its content, which takes the keyboard: Space picks
 // it up, the arrows move it, Space drops it.
-export const BoardCard = ({
+const BoardCardBody = ({
   card,
   columns,
   context,
@@ -50,11 +49,11 @@ export const BoardCard = ({
   fields,
   movable,
   moveFocus,
-  object,
   onMove,
   title,
 }: BoardCardProps) => {
   const { navigate, slug } = useHost();
+  const { object } = context;
   const menu = useRef<HTMLButtonElement>(null);
   const others = columns.filter((column) => column.value !== current.value);
   useEffect(() => {
@@ -95,7 +94,10 @@ export const BoardCard = ({
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent>
                   {others.map((column) => (
-                    <DropdownMenuItem key={columnKeyOf(column)} onClick={() => onMove(column)}>
+                    <DropdownMenuItem
+                      key={columnKeyOf(column)}
+                      onClick={() => onMove(card.id, column)}
+                    >
                       {column.label}
                     </DropdownMenuItem>
                   ))}
@@ -127,6 +129,8 @@ export const BoardCard = ({
     </KanbanItem>
   );
 };
+
+export const BoardCard = memo(BoardCardBody);
 
 export const CardPreview = ({ title }: { title: string }) => (
   <div className="w-64 rounded-lg border bg-card p-2.5 text-sm font-medium shadow-lg">{title}</div>

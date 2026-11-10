@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useRef, useState } from "react";
+import { useCallback, useId, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { EllipsisIcon, EyeOffIcon, LockIcon, PlusIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
@@ -260,8 +260,7 @@ const Column = ({
             fields={fields}
             movable={movable}
             moveFocus={moveFocus}
-            object={context.object}
-            onMove={(target) => onMove(card.id, target)}
+            onMove={onMove}
             title={titleOf(card)}
           />
         ))}
@@ -308,9 +307,20 @@ const Board = ({
 }: BoardViewProps & { groupBy: Attribute; options: BoardOptions }) => {
   const host = useHost();
   const hideEmptyId = useId();
-  const label = attributes.find((attribute) => attribute.id === object.labelAttributeId) ?? null;
-  const fields = cardFieldsOf(config, attributes, groupBy.id, label?.id ?? null);
-  const { capped, columns } = boardColumnsOf(groupBy, options);
+  const label = useMemo(
+    () => attributes.find((attribute) => attribute.id === object.labelAttributeId) ?? null,
+    [attributes, object.labelAttributeId],
+  );
+  const labelId = label?.id ?? null;
+  const fields = useMemo(
+    () => cardFieldsOf(config, attributes, groupBy.id, labelId),
+    [config, attributes, groupBy.id, labelId],
+  );
+  const { hiddenGroups } = options;
+  const { capped, columns } = useMemo(
+    () => boardColumnsOf(groupBy, { hiddenGroups }),
+    [groupBy, hiddenGroups],
+  );
 
   const attributeIds = [
     ...new Set([
@@ -325,27 +335,38 @@ const Board = ({
     () => ({ attributeIds: idsKey.split(","), groupBy, object, query, workspace: host.slug }),
     [groupBy, host.slug, idsKey, object, query],
   );
-  const loaded: LoadedColumn[] = columns.map((column) => ({
-    column,
-    key: columnListOptions(host.orpc, params, column).queryKey,
-  }));
-  const data = useColumnsData(loaded.map((column) => column.key));
+  const loaded = useMemo<LoadedColumn[]>(
+    () =>
+      columns.map((column) => ({
+        column,
+        key: columnListOptions(host.orpc, params, column).queryKey,
+      })),
+    [columns, params, host.orpc],
+  );
+  const keys = useMemo(() => loaded.map((column) => column.key), [loaded]);
+  const data = useColumnsData(keys);
   const totalOf = (column: BoardColumn) => {
     const index = loaded.findIndex((candidate) => candidate.column.value === column.value);
     return data[index]?.pages[0]?.total?.count ?? null;
   };
   const shown = shownColumns(columns, options, totalOf);
 
-  const cached = Object.fromEntries(
-    loaded.map((column, index) => [columnKeyOf(column.column), cardsOf(data[index])]),
+  const cached = useMemo(
+    () =>
+      Object.fromEntries(
+        loaded.map((column, index) => [columnKeyOf(column.column), cardsOf(data[index])]),
+      ),
+    [loaded, data],
   );
   const [announcement, setAnnouncement] = useState("");
   const [addingTo, setAddingTo] = useState<string | null>(null);
   // oxlint-disable-next-line react/hook-use-state -- made once for the board's life: nothing sets it
   const [moveFocus] = useState(createMoveFocus);
 
-  const titleOf = (card: RecordRow) =>
-    recordTitle(object, attributes, card.values, host.fields.format);
+  const titleOf = useCallback(
+    (card: RecordRow) => recordTitle(object, attributes, card.values, host.fields.format),
+    [object, attributes, host.fields.format],
+  );
   const labels = useMemo(() => mergedLabels(data), [data]);
   const context = useMemo<FieldValueContext>(
     () => ({
@@ -366,23 +387,35 @@ const Board = ({
   });
   const addCard = useAddCard({ columns: loaded, groupBy, object });
 
-  const byKey = new Map(loaded.map((column) => [columnKeyOf(column.column), column.column]));
-  const cardWithId = (recordId: string) =>
-    Object.values(cached)
-      .flat()
-      .find((card) => card.id === recordId);
-  const titleById = (recordId: string) => {
-    const card = cardWithId(recordId);
-    return card ? titleOf(card) : "Card";
-  };
-  const columnLabelOf = (key: string) => byKey.get(key)?.label ?? "a column";
+  const byKey = useMemo(
+    () => new Map(loaded.map((column) => [columnKeyOf(column.column), column.column])),
+    [loaded],
+  );
+  const cardWithId = useCallback(
+    (recordId: string) =>
+      Object.values(cached)
+        .flat()
+        .find((card) => card.id === recordId),
+    [cached],
+  );
+  const titleById = useCallback(
+    (recordId: string) => {
+      const card = cardWithId(recordId);
+      return card ? titleOf(card) : "Card";
+    },
+    [cardWithId, titleOf],
+  );
+  const columnLabelOf = useCallback((key: string) => byKey.get(key)?.label ?? "a column", [byKey]);
 
-  const moveTo = (recordId: string, column: BoardColumn) => {
-    const card = cardWithId(recordId);
-    moveFocus.follow(recordId, columnKeyOf(column));
-    void move(recordId, column);
-    setAnnouncement(`Moved ${card ? titleOf(card) : "the card"} to ${column.label}`);
-  };
+  const moveTo = useCallback(
+    (recordId: string, column: BoardColumn) => {
+      const card = cardWithId(recordId);
+      moveFocus.follow(recordId, columnKeyOf(column));
+      void move(recordId, column);
+      setAnnouncement(`Moved ${card ? titleOf(card) : "the card"} to ${column.label}`);
+    },
+    [cardWithId, move, moveFocus, titleOf],
+  );
 
   const movable = groupBy.writable.update;
   const canAdd = groupBy.writable.create && label?.writable.create === true;

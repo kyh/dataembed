@@ -1,5 +1,6 @@
 "use client";
 
+import { useCallback } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
@@ -99,7 +100,7 @@ export const useMoveCard = ({
     await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
   };
 
-  const mutation = useMutation(
+  const { mutateAsync } = useMutation(
     orpc.records.update.mutationOptions<MoveInFlight>({
       meta: { updated: columns.map((loaded) => loaded.key) },
       onError: (_failure, _input, move) => {
@@ -158,16 +159,19 @@ export const useMoveCard = ({
   );
 
   /** Settles once the server has answered, and never rejects. */
-  return async (recordId: string, column: BoardColumn): Promise<void> => {
-    try {
-      await mutation.mutateAsync({
-        object: object.id,
-        recordId,
-        values: { [groupBy.id]: column.value },
-        workspace: slug,
-      });
-    } catch {
-      // A failed move is answered by the host's error toast and onError's undo.
-    }
-  };
+  return useCallback(
+    async (recordId: string, column: BoardColumn): Promise<void> => {
+      try {
+        await mutateAsync({
+          object: object.id,
+          recordId,
+          values: { [groupBy.id]: column.value },
+          workspace: slug,
+        });
+      } catch {
+        // A failed move is answered by the host's error toast and onError's undo.
+      }
+    },
+    [groupBy.id, mutateAsync, object.id, slug],
+  );
 };

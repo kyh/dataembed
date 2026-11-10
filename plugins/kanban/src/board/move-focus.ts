@@ -7,6 +7,8 @@ type Focusable = Pick<HTMLElement, "focus">;
  */
 export const createMoveFocus = () => {
   const columnMenus = new Map<string, Focusable>();
+  // One ref callback per column: a new one each render would detach and attach the menu again.
+  const columnMenuRefs = new Map<string, (menu: Focusable | null) => () => void>();
   let following: { columnKey: string; recordId: string } | null = null;
 
   const take = (recordId: string) => {
@@ -24,13 +26,21 @@ export const createMoveFocus = () => {
         menu?.focus();
       }
     },
-    columnMenu: (columnKey: string) => (menu: Focusable | null) => {
-      if (menu) {
-        columnMenus.set(columnKey, menu);
+    columnMenu: (columnKey: string) => {
+      const known = columnMenuRefs.get(columnKey);
+      if (known) {
+        return known;
       }
-      return () => {
-        columnMenus.delete(columnKey);
+      const ref = (menu: Focusable | null) => {
+        if (menu) {
+          columnMenus.set(columnKey, menu);
+        }
+        return () => {
+          columnMenus.delete(columnKey);
+        };
       };
+      columnMenuRefs.set(columnKey, ref);
+      return ref;
     },
     follow: (recordId: string, columnKey: string) => {
       following = { columnKey, recordId };
