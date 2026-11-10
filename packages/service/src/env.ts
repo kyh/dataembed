@@ -4,27 +4,33 @@ import { z } from "zod";
 // boot; `.env.example` documents each. Platform vars (`NODE_ENV`, `PORT`, `VERCEL_*`) aren't app
 // configuration, so they stay raw at their read sites.
 
-const proxyEntry = z.union([z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6()]);
-
-const trustedProxies = z
-  .string()
-  .optional()
-  .transform((value) =>
-    (value ?? "")
-      .split(",")
-      .map((entry) => entry.trim())
-      .filter(Boolean),
-  )
-  .pipe(z.array(proxyEntry));
-
 /** Blank reads as unset: it disables, never crashes. */
-const clientIpHeader = z
+const optionalText = z
   .string()
   .optional()
-  .transform((value) => {
-    const name = value?.trim().toLowerCase();
-    return name === "" ? undefined : name;
-  })
+  .transform((value) => value?.trim() || undefined);
+
+/** Comma-separated; blank entries drop out. */
+const commaList = (entryOf: (entry: string) => string = (entry) => entry) =>
+  z
+    .string()
+    .optional()
+    .transform((value) =>
+      (value ?? "")
+        .split(",")
+        .map((entry) => entryOf(entry.trim()))
+        .filter(Boolean),
+    );
+
+/** Only the exact words: a typo fails boot rather than reading as off. */
+const flag = z.stringbool({ case: "sensitive", falsy: ["false"], truthy: ["true"] }).default(false);
+
+const trustedProxies = commaList().pipe(
+  z.array(z.union([z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6()])),
+);
+
+const clientIpHeader = optionalText
+  .transform((name) => name?.toLowerCase())
   .pipe(
     z
       .string()
@@ -33,45 +39,22 @@ const clientIpHeader = z
   );
 
 /** Anything after the host (a trailing slash, a path) is dropped, so URLs built on it come out right. */
-const origin = z
-  .string()
-  .optional()
-  .transform((value) => value?.trim() || undefined)
-  .pipe(
-    z
-      .url({ protocol: /^https?$/u })
-      .transform((url) => new URL(url).origin)
-      .optional(),
-  );
+const origin = optionalText.pipe(
+  z
+    .url({ protocol: /^https?$/u })
+    .transform((url) => new URL(url).origin)
+    .optional(),
+);
 
-const optionalText = z
-  .string()
-  .optional()
-  .transform((value) => value?.trim() || undefined);
-
-const emailSet = z
-  .string()
-  .optional()
-  .transform((value) =>
-    (value ?? "")
-      .split(",")
-      .map((entry) => entry.trim().toLowerCase())
-      .filter(Boolean),
-  )
+const emailSet = commaList((entry) => entry.toLowerCase())
   .pipe(z.array(z.email()))
   .transform((emails): ReadonlySet<string> => new Set(emails));
 
-const postgresUrl = z
-  .string()
-  .optional()
-  .transform((value) => value?.trim() || undefined)
-  .pipe(z.url({ protocol: /^postgres(?:ql)?$/u }).optional());
+const postgresUrl = optionalText.pipe(z.url({ protocol: /^postgres(?:ql)?$/u }).optional());
 
 const envSchema = z.object({
   AGENT_MCP_ORIGIN: origin,
-  AGENT_PLATFORM_FAKE: z
-    .stringbool({ case: "sensitive", falsy: ["false"], truthy: ["true"] })
-    .default(false),
+  AGENT_PLATFORM_FAKE: flag,
 
   ANTHROPIC_AGENT_ID: z.string().optional(),
   ANTHROPIC_API_KEY: z.string().optional(),
@@ -88,9 +71,7 @@ const envSchema = z.object({
   CRON_SECRET: optionalText,
 
   DATA_ENCRYPTION_KEY: z.string().optional(),
-  DATA_SOURCE_ALLOW_PRIVATE_HOSTS: z
-    .stringbool({ case: "sensitive", falsy: ["false"], truthy: ["true"] })
-    .default(false),
+  DATA_SOURCE_ALLOW_PRIVATE_HOSTS: flag,
 
   EMAIL_FROM: z.string().default("Dataembed <onboarding@resend.dev>"),
 
