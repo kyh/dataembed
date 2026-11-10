@@ -1,20 +1,19 @@
-import type { CreatedApiKey } from "@repo/contract/ai/ai-schema";
-import { createApiKeyInput } from "@repo/contract/ai/ai-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import { createApiKeyInput, createdApiKeySchema } from "@repo/contract/ai/ai-schema";
 import { call } from "@orpc/server";
 
 import { appRouter } from "../../root-router";
 import type { Presenters } from "./presenter";
-import { presenter, toJson } from "./presenter";
-
-export const presentCreatedKey = ({ apiKey, token }: CreatedApiKey): JsonValue => ({
-  apiKey: toJson(apiKey),
-  note: "The token is shown once: store it now; it can't be read again.",
-  token,
-});
+import { answerPresenter, toJson } from "./presenter";
 
 export const apiKeyPresenters = {
-  "apiKeys.create": presenter(createApiKeyInput, async (input, { context }) =>
-    presentCreatedKey(await call(appRouter.apiKeys.create, input, { context })),
+  "apiKeys.create": answerPresenter(
+    createApiKeyInput,
+    (input, context) => call(appRouter.apiKeys.create, input, { context }),
+    createdApiKeySchema,
+    ({ apiKey, token }) => ({
+      apiKey: toJson(apiKey),
+      note: "The token is shown once: store it now; it can't be read again.",
+      token,
+    }),
   ),
 } satisfies Presenters;

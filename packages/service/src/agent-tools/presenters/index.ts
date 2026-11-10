@@ -27,11 +27,10 @@ const passThrough = (path: ProcedurePath): Presenter => {
   );
 };
 
-const PRESENTERS: ReadonlyMap<string, Presenter> = new Map(
+const NAMESPACE_PRESENTERS: ReadonlyMap<string, Presenter> = new Map(
   Object.entries({
     ...activityPresenters,
     ...apiKeyPresenters,
-    ...approvalPresenters,
     ...jobPresenters,
     ...layoutPresenters,
     ...objectPresenters,
@@ -43,6 +42,14 @@ const PRESENTERS: ReadonlyMap<string, Presenter> = new Map(
     ...workspacePresenters,
   }),
 );
+
+/** An approval answers what the call it held answered, as the call's own tool would. */
+const PRESENTERS: ReadonlyMap<string, Presenter> = new Map([
+  ...NAMESPACE_PRESENTERS,
+  ...Object.entries(
+    approvalPresenters((procedure) => NAMESPACE_PRESENTERS.get(procedure)?.presentResult),
+  ),
+]);
 
 export const hasOwnPresenter = (path: ProcedurePath) => PRESENTERS.has(procedureNameOf(path));
 
