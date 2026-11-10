@@ -13,7 +13,6 @@ import { isKeyColumn } from "@repo/contract/object/object-schema";
 import { and, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
-import { nameKey } from "@repo/contract/workspace/display-name";
 
 import { bindColumn } from "../datasource/type-map";
 import { registeredFieldType } from "../plugins/registry";
@@ -28,7 +27,8 @@ import { toAttribute, toCrmObject } from "./dto";
 import { badRequest, conflict, listChanged, notFound } from "./errors";
 import { parseAttributeConfig } from "./field-types";
 import { loadObjectSchema, noSuchAttribute, resolveAttribute, resolveAttributes } from "./metadata";
-import { fieldLabelTaken, NAME_INDEXES, storableLabel, violatesIndex } from "./names";
+import { attributeLabelColumns } from "./metadata-store";
+import { fieldLabelTaken, NAME_INDEXES, storableLabel, withNameIndex } from "./names";
 
 const requireFieldType = (type: string) => {
   const definition = registeredFieldType(type);
@@ -127,42 +127,39 @@ export const updateAttribute = async (workspace: WorkspaceContext, input: Update
   const { dataSource, object, row } = await requireAttributeOf(workspace.organizationId, input);
   const label =
     input.label === undefined ? row.label : storableLabel(input.label, "A field's name");
-  let written: { activityIds: string[]; updated: AttributeRow } | null;
-  try {
-    written = await db.transaction(async (tx) => {
-      const locked = await lockAttribute(tx, workspace.organizationId, row.id);
-      const [updated] = await tx
-        .update(attribute)
-        .set({
-          config: input.config ? nextConfig(row, input.config) : row.config,
-          description: input.description === undefined ? row.description : input.description,
-          isHidden: input.isHidden ?? row.isHidden,
-          label,
-          labelKey: nameKey(label),
-        })
-        .where(
-          and(eq(attribute.organizationId, workspace.organizationId), eq(attribute.id, row.id)),
-        )
-        .returning();
-      if (!locked || !updated) {
-        return null;
-      }
-      const changes = changedFields(
-        attributeFieldsOf(locked),
-        attributeFieldsOf(updated),
-        ATTRIBUTE_FIELDS,
-      );
-      const activityIds =
-        changes === null
-          ? []
-          : await logAttributeChanges(tx, workspace, [{ changes, row: updated }]);
-      return { activityIds, updated };
-    });
-  } catch (error) {
-    throw violatesIndex(error, NAME_INDEXES.field)
-      ? fieldLabelTaken(object.labelPlural, label)
-      : error;
-  }
+  const written = await withNameIndex(
+    NAME_INDEXES.field,
+    () => fieldLabelTaken(object.labelPlural, label),
+    () =>
+      db.transaction(async (tx) => {
+        const locked = await lockAttribute(tx, workspace.organizationId, row.id);
+        const [updated] = await tx
+          .update(attribute)
+          .set({
+            config: input.config ? nextConfig(row, input.config) : row.config,
+            description: input.description === undefined ? row.description : input.description,
+            isHidden: input.isHidden ?? row.isHidden,
+            ...attributeLabelColumns(label),
+          })
+          .where(
+            and(eq(attribute.organizationId, workspace.organizationId), eq(attribute.id, row.id)),
+          )
+          .returning();
+        if (!locked || !updated) {
+          return null;
+        }
+        const changes = changedFields(
+          attributeFieldsOf(locked),
+          attributeFieldsOf(updated),
+          ATTRIBUTE_FIELDS,
+        );
+        const activityIds =
+          changes === null
+            ? []
+            : await logAttributeChanges(tx, workspace, [{ changes, row: updated }]);
+        return { activityIds, updated };
+      }),
+  );
   if (!written) {
     throw notFound("No such attribute in this workspace.");
   }
@@ -184,18 +181,18 @@ export const undoAttributeChange = async (
   }
   const undone = undoneFields(attributeFieldsOf(row), change, ATTRIBUTE_FIELDS, "The field");
   const { label } = undone.after;
-  let updated: AttributeRow | undefined;
-  try {
-    [updated] = await tx
-      .update(attribute)
-      .set({ ...undone.after, ...(label !== undefined && { labelKey: nameKey(label) }) })
-      .where(and(eq(attribute.organizationId, workspace.organizationId), eq(attribute.id, row.id)))
-      .returning();
-  } catch (error) {
-    throw label !== undefined && violatesIndex(error, NAME_INDEXES.field)
-      ? conflict(`Another field is called "${label}" now.`)
-      : error;
-  }
+  const [updated] = await withNameIndex(
+    NAME_INDEXES.field,
+    () => conflict(`Another field is called "${label ?? row.label}" now.`),
+    () =>
+      tx
+        .update(attribute)
+        .set({ ...undone.after, ...(label !== undefined && attributeLabelColumns(label)) })
+        .where(
+          and(eq(attribute.organizationId, workspace.organizationId), eq(attribute.id, row.id)),
+        )
+        .returning(),
+  );
   return logAttributeChanges(tx, workspace, [{ changes: undone, row: updated ?? row }], entryId);
 };
 

@@ -28,6 +28,19 @@ export const storableLabel = (label: string, what: string) => {
 export const violatesIndex = (cause: unknown, index: string) =>
   uniqueViolationOf(cause)?.constraint_name === index;
 
+/** A concurrent writer that took the name first fails `write` on the index: that is `onTaken`. */
+export const withNameIndex = async <T>(
+  index: (typeof NAME_INDEXES)[keyof typeof NAME_INDEXES],
+  onTaken: () => Error,
+  write: () => Promise<T>,
+): Promise<T> => {
+  try {
+    return await write();
+  } catch (error) {
+    throw violatesIndex(error, index) ? onTaken() : error;
+  }
+};
+
 export const fieldLabelTaken = (objectLabel: string, label: string) =>
   nameTaken(
     `${objectLabel} already has a field called "${label}" (field names can't repeat, whatever their case). Pick another name.`,

@@ -14,7 +14,6 @@ import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject, dataSource } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 import { pluralize } from "@repo/contract/text";
-import { nameKey } from "@repo/contract/workspace/display-name";
 
 import { DataSourceError } from "../datasource/errors";
 import type { KeyCheck, ObjectBinding } from "../datasource/source";
@@ -27,7 +26,8 @@ import type { DbExecutor, DbTransaction } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toCrmObject, toObjectSchema } from "./dto";
 import { badRequest, conflict, listChanged, notFound } from "./errors";
-import { NAME_INDEXES, objectNameTaken, storableLabel, violatesIndex } from "./names";
+import { objectNameColumns } from "./metadata-store";
+import { NAME_INDEXES, objectNameTaken, storableLabel, withNameIndex } from "./names";
 import {
   bindingOf,
   loadObjectSchema,
@@ -242,9 +242,8 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
         isHidden: input.isHidden ?? object.isHidden,
         labelAttributeId:
           labelAttribute === undefined ? object.labelAttributeId : (labelAttribute?.id ?? null),
-        labelPlural,
         labelSingular,
-        nameKey: nameKey(labelPlural),
+        ...objectNameColumns(labelPlural),
       })
       .where(
         and(eq(crmObject.organizationId, workspace.organizationId), eq(crmObject.id, object.id)),
@@ -258,12 +257,11 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
       changes === null ? [] : await logObjectChanges(tx, workspace, [{ changes, row }]);
     return { activityIds, row };
   };
-  let written: { activityIds: string[]; row: ObjectRow } | null;
-  try {
-    written = await db.transaction(renamed);
-  } catch (error) {
-    throw violatesIndex(error, NAME_INDEXES.object) ? objectNameTaken(labelPlural) : error;
-  }
+  const written = await withNameIndex(
+    NAME_INDEXES.object,
+    () => objectNameTaken(labelPlural),
+    () => db.transaction(renamed),
+  );
   if (!written) {
     throw notFound("No such object in this workspace.");
   }
@@ -314,23 +312,18 @@ export const undoObjectChange = async (
       throw conflict("The field that named its records was deleted since.");
     }
   }
-  let updated: ObjectRow | undefined;
-  try {
-    [updated] = await tx
-      .update(crmObject)
-      .set({
-        ...undone.after,
-        ...(labelPlural !== undefined && { nameKey: nameKey(labelPlural) }),
-      })
-      .where(
-        and(eq(crmObject.organizationId, workspace.organizationId), eq(crmObject.id, objectId)),
-      )
-      .returning();
-  } catch (error) {
-    throw labelPlural !== undefined && violatesIndex(error, NAME_INDEXES.object)
-      ? conflict(`Another object is called "${labelPlural}" now.`)
-      : error;
-  }
+  const [updated] = await withNameIndex(
+    NAME_INDEXES.object,
+    () => conflict(`Another object is called "${labelPlural ?? row.labelPlural}" now.`),
+    () =>
+      tx
+        .update(crmObject)
+        .set({ ...undone.after, ...(labelPlural !== undefined && objectNameColumns(labelPlural)) })
+        .where(
+          and(eq(crmObject.organizationId, workspace.organizationId), eq(crmObject.id, objectId)),
+        )
+        .returning(),
+  );
   return logObjectChanges(tx, workspace, [{ changes: undone, row: updated ?? row }], entryId);
 };
 
