@@ -2,8 +2,8 @@ import { z } from "zod";
 
 import { SIGN_UP_NOT_APPROVED } from "@repo/contract/waitlist/waitlist-schema";
 
-import type { PageSearchParams } from "./next-path";
-import { firstSearchParam } from "./next-path";
+import type { PageSearchParams } from "@/auth/next-path";
+import { firstSearchParam } from "@/auth/next-path";
 
 export type Via = "email" | "github";
 

@@ -12,7 +12,7 @@ import { z } from "zod";
 
 import { PASSWORD_MIN_LENGTH } from "@repo/contract/password";
 import { emailLocalPart } from "@repo/contract/workspace/display-name";
-import { DEFAULT_NEXT_PATH, safeNextPath } from "@/app/(auth)/_components/next-path";
+import { DEFAULT_NEXT_PATH, safeNextPath } from "@/auth/next-path";
 import { authClient } from "@/auth/auth-client";
 import { WaitlistForm } from "@/components/waitlist/waitlist-form";
 

@@ -1,15 +1,14 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { redirect } from "next/navigation";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { readAuthorizationRequest } from "@repo/service/oauth/authorization-request";
 import { authorizeWithWorkspace } from "@repo/service/oauth/workspace-pick";
 import { landingWorkspace } from "@repo/service/workspace/resolve-workspace";
 
-import { authPageHref, oauthQueryOf } from "@/app/(auth)/_components/next-path";
+import { oauthQueryOf } from "@/auth/next-path";
+import { requireUser } from "@/auth/require-user";
 import { StartAgain } from "@/components/oauth/start-again";
 import { WorkspacePicker } from "@/components/oauth/workspace-picker";
-import { getSession } from "@/lib/auth-server";
 import { fetchQuery, orpc } from "@/orpc/server";
 
 export const metadata: Metadata = {
@@ -29,10 +28,7 @@ const Picker = async ({ searchParams }: Pick<PageProps<"/oauth/workspace">, "sea
   if (query === null || request === null) {
     return <StartAgain />;
   }
-  const session = await getSession();
-  if (!session?.user) {
-    redirect(authPageHref("/auth/login", null, query));
-  }
+  const session = await requireUser({ oauthQuery: query });
   const [{ workspaces }, lastUsed] = await Promise.all([
     fetchQuery(orpc.workspace.list.queryOptions({ input: {} })),
     landingWorkspace(session),

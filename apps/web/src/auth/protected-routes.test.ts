@@ -1,12 +1,17 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
+import { NextRequest } from "next/server";
 import { z } from "zod";
 
 import { WORKSPACE_SLUG_SOURCE } from "@repo/contract/workspace/workspace-paths";
-import { config } from "@/proxy";
+import { config, proxy } from "@/proxy";
 
-import { isProtectedPath, loginPathFor } from "./protected-routes";
+import { isProtectedPath } from "./protected-routes";
+
+/** Where the proxy sends a visitor with no session cookie. */
+const redirectOf = (path: string) =>
+  proxy(new NextRequest(`http://localhost${path}`)).headers.get("location");
 
 describe("protected routes", () => {
   it("gates the app's entry and every page of a workspace", () => {
@@ -76,10 +81,11 @@ describe("protected routes", () => {
     }
   });
 
-  it("sends signed-out visitors to login with an encoded next", () => {
+  it("sends signed-out visitors to login with an encoded next, none for the app's entry", () => {
     assert.equal(
-      loginPathFor("/acme-k3x9q0/objects/deals"),
-      "/auth/login?next=%2Facme-k3x9q0%2Fobjects%2Fdeals",
+      redirectOf("/acme-k3x9q0/objects/deals"),
+      "http://localhost/auth/login?next=%2Facme-k3x9q0%2Fobjects%2Fdeals",
     );
+    assert.equal(redirectOf("/workspaces"), "http://localhost/auth/login");
   });
 });

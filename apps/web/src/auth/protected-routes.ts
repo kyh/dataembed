@@ -9,5 +9,3 @@ import { isAtOrBelow } from "@/lib/paths";
 
 export const isProtectedPath = (pathname: string): pathname is `/${string}` =>
   isAtOrBelow(pathname, APP_ENTRY_PATH) || workspaceOfPath(pathname) !== null;
-
-export const loginPathFor = (next: `/${string}`) => `/auth/login?next=${encodeURIComponent(next)}`;

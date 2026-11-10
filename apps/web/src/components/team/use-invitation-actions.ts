@@ -6,7 +6,7 @@ import { invitationPath } from "@repo/contract/workspace/workspace-schema";
 import { useMutation } from "@tanstack/react-query";
 
 import { authClient } from "@/auth/auth-client";
-import { loginPathFor } from "@/auth/protected-routes";
+import { authPageHref } from "@/auth/next-path";
 import { orpc } from "@/orpc/client";
 
 /* What the invitation page does. */
@@ -37,6 +37,6 @@ export const useSignInAsInvitee = (invitationId: string) =>
       await authClient.signOut();
     },
     onSettled: () => {
-      window.location.assign(loginPathFor(invitationPath(invitationId)));
+      window.location.assign(authPageHref("/auth/login", invitationPath(invitationId)));
     },
   });

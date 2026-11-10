@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { UpdatePasswordForm } from "@/app/(auth)/_components/auth-form";
-import { firstSearchParam } from "@/app/(auth)/_components/next-path";
+import { firstSearchParam } from "@/auth/next-path";
 
 export const metadata: Metadata = {
   title: "Update Password",

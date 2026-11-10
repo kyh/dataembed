@@ -5,10 +5,10 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { readAuthorizationRequest } from "@repo/service/oauth/authorization-request";
 import { pickOf } from "@repo/service/oauth/workspace-pick";
 
-import { authPageHref, oauthQueryOf } from "@/app/(auth)/_components/next-path";
+import { oauthQueryOf } from "@/auth/next-path";
+import { requireUser } from "@/auth/require-user";
 import { ConsentForm } from "@/components/oauth/consent-form";
 import { StartAgain } from "@/components/oauth/start-again";
-import { getSession } from "@/lib/auth-server";
 
 export const metadata: Metadata = {
   title: "Connect an app",
@@ -27,10 +27,7 @@ const Consent = async ({ searchParams }: Pick<PageProps<"/oauth/consent">, "sear
   if (query === null || request === null) {
     return <StartAgain />;
   }
-  const session = await getSession();
-  if (!session?.user) {
-    redirect(authPageHref("/auth/login", null, query));
-  }
+  const session = await requireUser({ oauthQuery: query });
   const pick = await pickOf(session.user.id, query);
   if (pick.kind !== "picked") {
     redirect(`/oauth/workspace?${query}`);
