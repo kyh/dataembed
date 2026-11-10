@@ -219,6 +219,18 @@ describe("an edit session", () => {
     assert.equal(leave(focused(acme), globex), VIEWING);
   });
 
+  test("a draft typed back to where it started follows a change underneath, unannounced", () => {
+    const back = step(
+      typed(acme, "Acme Inc"),
+      { badInput: false, kind: "type", text: "Acme" },
+      acme,
+    );
+    assert.deepEqual(viewOf(back, globex), { notice: { kind: "none" }, text: "Globex" });
+    assert.equal(leave(back, globex), VIEWING);
+    const again = step(back, { badInput: false, kind: "type", text: "Globex Ltd" }, globex);
+    assert.deepEqual(viewOf(again, globex), { notice: { kind: "none" }, text: "Globex Ltd" });
+  });
+
   test("a change underneath that matches the draft needs no notice and no save", () => {
     const draft = typed(acme, "Globex");
     assert.deepEqual(viewOf(draft, globex), { notice: { kind: "none" }, text: "Globex" });

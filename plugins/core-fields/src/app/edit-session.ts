@@ -272,6 +272,10 @@ const left = (field: EditField, from: string, text: string, badInput: boolean): 
   }
 };
 
+/** Text typed back to where it started is no edit of the person's: the field follows again. */
+const drafted = (from: string, text: string): EditSession =>
+  text === from ? FOCUSED : { from, kind: "editing", text };
+
 const onFocus = (session: EditSession): EditSession =>
   session.kind === "viewing" || session.kind === "saving" ? FOCUSED : session;
 
@@ -284,18 +288,18 @@ const onType = (
 ): EditSession => {
   switch (session.kind) {
     case "editing": {
-      return { ...session, text };
+      return drafted(session.from, text);
     }
     case "invalid": {
       const decision = decide(field, session.from, text, badInput);
       return decision.kind === "invalid"
         ? { ...session, reason: decision.reason, text }
-        : { from: session.from, kind: "editing", text };
+        : drafted(session.from, text);
     }
     case "viewing":
     case "focused":
     case "saving": {
-      return { from: savedText(field), kind: "editing", text };
+      return drafted(savedText(field), text);
     }
     default: {
       return session satisfies never;
