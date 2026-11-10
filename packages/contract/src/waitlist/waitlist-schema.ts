@@ -3,10 +3,6 @@ import { z } from "zod";
 import { emailDeliverySchema } from "../email-delivery";
 import { emailSchema } from "../workspace/workspace-schema";
 
-export const WAITLIST_STATUSES = ["pending", "approved"] as const;
-export const waitlistStatusSchema = z.enum(WAITLIST_STATUSES);
-export type WaitlistStatus = z.infer<typeof waitlistStatusSchema>;
-
 export const OPERATOR_PATH = "/operator";
 
 /** Also the `?error=` a refused GitHub sign-in lands with. */

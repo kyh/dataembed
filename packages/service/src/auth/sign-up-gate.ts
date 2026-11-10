@@ -1,7 +1,7 @@
 // Checked in better-auth's `user.create.before`, which every sign-up goes through. On Vercel with
 // no operator listed it fails closed: nobody can approve, so only invitations get in.
 import { SIGN_UP_NOT_APPROVED } from "@repo/contract/waitlist/waitlist-schema";
-import { and, eq, sql } from "@repo/db";
+import { and, eq, isNotNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { waitlist } from "@repo/db/drizzle-schema";
 import { invitation } from "@repo/db/drizzle-schema-auth";
@@ -34,7 +34,7 @@ const approvedOnWaitlist = async (address: string) => {
   const [row] = await db
     .select({ id: waitlist.id })
     .from(waitlist)
-    .where(and(eq(sql`lower(${waitlist.email})`, address), eq(waitlist.status, "approved")))
+    .where(and(eq(sql`lower(${waitlist.email})`, address), isNotNull(waitlist.approvedAt)))
     .limit(1);
   return row !== undefined;
 };

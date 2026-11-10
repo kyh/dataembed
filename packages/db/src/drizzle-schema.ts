@@ -22,7 +22,6 @@ import {
 } from "@repo/contract/data-source/data-source-schema";
 import type { LayerFields } from "@repo/contract/layer/layer-schema";
 import { LAYER_TARGET_KINDS } from "@repo/contract/layer/layer-schema";
-import { WAITLIST_STATUSES } from "@repo/contract/waitlist/waitlist-schema";
 import { sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
@@ -72,7 +71,6 @@ export const approvalRequesterKindEnum = pgEnum(
   "approval_requester_kind",
   APPROVAL_REQUESTER_KINDS,
 );
-export const waitlistStatusEnum = pgEnum("waitlist_status", WAITLIST_STATUSES);
 
 export const dataSource = pgTable.withRLS(
   "data_source",
@@ -503,20 +501,15 @@ export const layer = pgTable.withRLS(
 export const waitlist = pgTable.withRLS(
   "waitlist",
   {
+    /** When an operator let it in; null while it waits. */
     approvedAt: timestamp("approved_at", { withTimezone: true }),
     approvedBy: text("approved_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     email: text("email").notNull(),
     id: uuid("id").defaultRandom().primaryKey(),
-    status: waitlistStatusEnum("status").default("pending").notNull(),
   },
   (table) => [
     uniqueIndex("waitlist_email_idx").on(sql`lower(${table.email})`),
     index("waitlist_approved_by_idx").on(table.approvedBy),
-    // Approved exactly when it says when: the list reads one and trusts the other.
-    check(
-      "waitlist_approved_at_check",
-      sql`(${table.status} = 'approved') = (${table.approvedAt} is not null)`,
-    ),
   ],
 );
