@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
+import { schemaRanData } from "@repo/contract/error-data";
 import type { newColumnSchema, schemaChangeInput } from "@repo/contract/schema/schema-op-schema";
 import { ORPCError } from "@orpc/server";
 import { eq } from "@repo/db";
@@ -19,9 +20,13 @@ import { agentPrincipal } from "../testing/agent-sessions";
 import { approvedRun } from "../testing/approvals";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
+import { customerDatabaseUrl } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
+import type { PgProxy } from "../testing/pg-proxy";
+import { startPgProxy, targetOf } from "../testing/pg-proxy";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
+import { until } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 
@@ -50,6 +55,22 @@ const toDeals = (...columns: Column[]): Change => ({
   columns,
   target: { kind: "object", object: "deals" },
 });
+
+/** Its SQL ran: a client reads the objects again and doesn't repeat it. */
+const ranButNotSetUp = (error: Error) => {
+  assert.ok(error instanceof ORPCError, String(error));
+  assert.equal(error.code, "PRECONDITION_FAILED", error.message);
+  assert.ok(schemaRanData.safeParse(error.data).success, JSON.stringify(error.data));
+  assert.match(error.message, /Don't make this change again\./u);
+  return true;
+};
+
+const schemaChangesOn = async (organizationId: string, column: string) => {
+  const logged = await db.query.activity.findMany({
+    where: { kind: "schema_changed", organizationId },
+  });
+  return logged.filter((entry) => JSON.stringify(entry.payload).includes(column));
+};
 
 describe("schema changes", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
@@ -289,7 +310,91 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
 
   test("a column the database has already is a conflict", async () => {
     await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.deals ADD COLUMN unsynced text`);
-    await refusedWith(apply(toDeals({ name: "unsynced", type: "text" })), "CONFLICT");
+    await assert.rejects(apply(toDeals({ name: "unsynced", type: "text" })), (error: Error) => {
+      assert.ok(error instanceof ORPCError, String(error));
+      assert.equal(error.code, "CONFLICT", error.message);
+      assert.match(error.message, /nothing ran/u);
+      return true;
+    });
+  });
+
+  test("fields that can't be set up once the SQL ran: schema-ran, all or none, logged on the object", async () => {
+    // The sync names this unsynced column first, so the new one can't take its name.
+    await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.deals ADD COLUMN deal_notes text`);
+    await assert.rejects(
+      apply(toDeals({ label: "Deal notes", name: "remarks", type: "email" })),
+      ranButNotSetUp,
+    );
+    assert.equal(await hasColumn("deals", "remarks"), true);
+    const remarks = await fieldOf("deals", "remarks");
+    assert.deepEqual([remarks.label, remarks.type], ["Remarks", "text"]);
+    assert.equal((await fieldOf("deals", "deal_notes")).label, "Deal notes");
+    const { object: deals } = await owner().objects.get({
+      object: "deals",
+      workspace: workspace(),
+    });
+    const logged = await schemaChangesOn(fixture.owner.organizationId, "remarks");
+    assert.deepEqual(
+      logged.map((entry) => entry.objectId),
+      [deals.id],
+    );
+    await until(async () => {
+      const row = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });
+      return row?.syncClaimedAt === null;
+    }, "the sync it started ends");
+  });
+
+  describe("when the sync after the SQL fails", () => {
+    let proxy: PgProxy;
+    let proxied: ConnectedFixture;
+
+    before(async () => {
+      proxy = await startPgProxy(targetOf(customerDatabaseUrl()));
+      proxied = await createConnectedFixture(FIXTURE, {
+        via: { host: "127.0.0.1", port: proxy.port },
+      });
+      await db
+        .update(dataSource)
+        .set({ accessMode: "schema_write" })
+        .where(eq(dataSource.id, proxied.dataSourceId));
+    });
+
+    after(async () => {
+      try {
+        await proxied.remove();
+      } finally {
+        await proxy.close();
+      }
+    });
+
+    test("it is schema-ran, logged on the object, and the sync it started finds the column", async () => {
+      const client = clientOf(proxied.owner.userId);
+      const slug = proxied.owner.slug;
+      // The introspection query, never the DDL.
+      proxy.addRule({ action: { kind: "kill" }, match: /pg_relation_is_updatable/u, once: true });
+      await assert.rejects(
+        client.schema.change({
+          ...toDeals({ name: "contact_email", type: "email" }),
+          workspace: slug,
+        }),
+        ranButNotSetUp,
+      );
+      const columns = await proxied.customer.unsafe(
+        "SELECT 1 FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'deals' AND column_name = 'contact_email'",
+        [proxied.schema],
+      );
+      assert.equal(columns.length, 1);
+      const { object: deals } = await client.objects.get({ object: "deals", workspace: slug });
+      const logged = await schemaChangesOn(proxied.owner.organizationId, "contact_email");
+      assert.deepEqual(
+        logged.map((entry) => entry.objectId),
+        [deals.id],
+      );
+      await until(async () => {
+        const { attributes } = await client.objects.get({ object: "deals", workspace: slug });
+        return attributes.some((one) => one.columnName === "contact_email");
+      }, "the sync it started finds the column");
+    });
   });
 
   test("invalid changes are refused before anything runs", async () => {

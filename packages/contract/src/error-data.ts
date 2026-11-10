@@ -19,3 +19,7 @@ export const tableChangedData = z.object({
   attributeId: z.string().optional(),
   reason: z.literal(TABLE_CHANGED_REASON),
 });
+
+export const SCHEMA_RAN_REASON = "schema-ran" as const;
+/** A schema change's SQL ran but its fields weren't set up: it stands, and a sync has started. */
+export const schemaRanData = z.object({ reason: z.literal(SCHEMA_RAN_REASON) });

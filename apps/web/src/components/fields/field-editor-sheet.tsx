@@ -1,7 +1,6 @@
 "use client";
 
 import { createElement, useMemo, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
 import { useStore } from "@tanstack/react-form";
 import { Button } from "@repo/ui/components/button";
 import { FieldError, FieldGroup } from "@repo/ui/components/field";
@@ -37,9 +36,12 @@ import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { parseObjectSchema } from "@/components/forms/json-schema";
 import { SchemaFields } from "@/components/forms/json-schema-form";
-import type { SchemaChange } from "@/components/schema/sql-preview";
-import { SchemaPreviewPanel, useSchemaPreview } from "@/components/schema/sql-preview";
-import { orpc } from "@/orpc/client";
+import {
+  SchemaPreviewPanel,
+  useSchemaChange,
+  useSchemaPreview,
+} from "@/components/schema/schema-change";
+import { NOTHING_PREVIEWED } from "@/components/schema/schema-change-state";
 import type { ClientFieldType } from "@/plugins/registry";
 import { appRegistry } from "@/plugins/registry";
 
@@ -339,50 +341,54 @@ const AddFieldForm = ({
   object,
   onDone,
 }: Omit<FieldSettingsFormProps, "attribute">) => {
-  const workspace = useWorkspaceSlug();
   const typeOptions = appRegistry.fieldTypes
     .filter((fieldType) => fieldType.declaration.offered !== false)
     .map((fieldType) => ({ label: fieldType.declaration.label, value: fieldType.type }));
-  const apply = useMutation(orpc.schema.change.mutationOptions({ meta: { errorToast: false } }));
+  const schemaChange = useSchemaChange();
   const [config, setConfig] = useState<AttributeConfigInput>({});
   const form = useAppForm({
     defaultValues: NEW_FIELD,
-    onSubmit: ({ value }) => {
-      const column = newColumnOf(value, config, null);
-      if (column === null) {
+    onSubmit: async ({ meta: { preview } }) => {
+      if (preview.kind !== "ready") {
         return;
       }
-      apply.mutate(
-        { columns: [column], target: { kind: "object", object: object.id }, workspace },
-        {
-          onSuccess: () => {
-            toast.success(`${column.label} added to ${object.labelPlural}`);
-            onDone();
-          },
-        },
-      );
+      const outcome = await schemaChange.apply(preview);
+      switch (outcome.kind) {
+        case "applied": {
+          const labels = outcome.result.attributes.map((attribute) => attribute.label);
+          toast.success(`${labels.join(", ")} added to ${object.labelPlural}`);
+          break;
+        }
+        case "ran": {
+          toast.warning(outcome.message);
+          break;
+        }
+        case "refused": {
+          return;
+        }
+        default: {
+          return outcome satisfies never;
+        }
+      }
+      onDone();
     },
+    onSubmitMeta: NOTHING_PREVIEWED,
   });
   const draft = useStore(form.store, (state) => state.values);
   const fieldType = appRegistry.fieldType(draft.type);
   const problem =
     takenNameError(object, attributes, null, draft.label) ?? configError(fieldType, config, true);
   const column = newColumnOf(draft, config, problem);
-  const change: SchemaChange | null =
-    column === null ? null : { columns: [column], target: { kind: "object", object: object.id } };
-  const preview = useSchemaPreview(change);
-  const ready =
-    change !== null &&
-    !preview.isError &&
-    !preview.isPlaceholderData &&
-    preview.data?.refusal === null;
+  const preview = useSchemaPreview(
+    column === null ? null : { columns: [column], target: { kind: "object", object: object.id } },
+  );
 
   return (
     <form
       className="flex min-h-0 flex-1 flex-col"
       onSubmit={(event) => {
         event.preventDefault();
-        void form.handleSubmit();
+        void form.handleSubmit({ preview });
       }}
     >
       <SheetHeader>
@@ -429,18 +435,20 @@ const AddFieldForm = ({
           <TypeConfig
             attribute={null}
             attributes={attributes}
-            disabled={apply.isPending}
+            disabled={schemaChange.applying}
             fieldType={fieldType}
             object={object}
             value={config}
             onChange={setConfig}
           />
-          {change === null ? null : <SchemaPreviewPanel preview={preview} />}
+          <SchemaPreviewPanel preview={preview} />
         </FieldGroup>
       </div>
       <SheetFooter className="flex-row items-center justify-end border-t">
-        {apply.error ? <FieldError className="mr-auto">{apply.error.message}</FieldError> : null}
-        <Button type="submit" disabled={!ready} loading={apply.isPending}>
+        {schemaChange.refusal === null ? null : (
+          <FieldError className="mr-auto">{schemaChange.refusal}</FieldError>
+        )}
+        <Button type="submit" disabled={preview.kind !== "ready"} loading={schemaChange.applying}>
           Add column
         </Button>
       </SheetFooter>

@@ -12,8 +12,8 @@ import type {
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { schemaChangeInput } from "@repo/contract/schema/schema-op-schema";
 import { TimeAgo } from "@/components/app/time-ago";
-import type { SchemaChange } from "@/components/schema/sql-preview";
-import { SchemaPreviewPanel, useSchemaPreview } from "@/components/schema/sql-preview";
+import { SchemaPreviewPanel, useSchemaPreview } from "@/components/schema/schema-change";
+import type { SchemaChange } from "@/components/schema/schema-change-state";
 
 type Pending = Extract<Approval, { status: "pending" }>;
 

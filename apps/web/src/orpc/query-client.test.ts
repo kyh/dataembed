@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { setImmediate as settle } from "node:timers/promises";
 
 import { ORPCError } from "@orpc/client";
-import { TABLE_CHANGED_REASON } from "@repo/contract/error-data";
+import { SCHEMA_RAN_REASON, TABLE_CHANGED_REASON } from "@repo/contract/error-data";
 import { MutationObserver, QueryObserver } from "@tanstack/react-query";
 import type { MutationOptions, QueryClient, QueryKey } from "@tanstack/react-query";
 import { toast } from "@repo/ui/components/sonner";
@@ -377,6 +377,41 @@ describe("a table gone from its database", () => {
     await settle();
     assert.equal(objects.fetches(), 0);
     await assert.rejects(write(tableGone));
+    context.mock.timers.tick(TABLE_SYNC_SETTLE_MS);
+    await settle();
+    assert.equal(objects.fetches(), 2);
+  });
+});
+
+/** A schema change refused once its SQL ran (`schemaRanData`). */
+const ranButNotSetUp = () =>
+  Promise.reject(
+    new ORPCError("PRECONDITION_FAILED", {
+      data: { reason: SCHEMA_RAN_REASON },
+      message: "Added notes to public.deals, but its fields weren't set up.",
+    }),
+  );
+
+describe("a schema change that ran without its fields set up", () => {
+  test("reads the objects again, now and once the sync it started had time", async (context) => {
+    context.mock.timers.enable({ apis: ["setTimeout"] });
+    const queryClient = createQueryClient();
+    const objects = await showRead(
+      queryClient,
+      orpc.objects.list.queryKey({ input: { workspace } }),
+    );
+    await assert.rejects(
+      run(
+        queryClient,
+        orpc.records.updateMany.mutationOptions({
+          meta: { errorToast: false },
+          mutationFn: ranButNotSetUp,
+        }),
+        cellEdit,
+      ),
+    );
+    await settle();
+    assert.equal(objects.fetches(), 1);
     context.mock.timers.tick(TABLE_SYNC_SETTLE_MS);
     await settle();
     assert.equal(objects.fetches(), 2);

@@ -4,6 +4,7 @@
 import {
   LIST_CHANGED_REASON,
   NAME_TAKEN_REASON,
+  SCHEMA_RAN_REASON,
   TABLE_CHANGED_REASON,
 } from "@repo/contract/error-data";
 import { ORPCError } from "@orpc/server";
@@ -113,6 +114,14 @@ export const tableChanged = (message: string, cause?: unknown, attribute?: Refus
       : { reason: TABLE_CHANGED_REASON },
     message,
   });
+
+/**
+ * `SCHEMA_RAN_REASON`: a schema change's SQL committed, then setting it up failed. It stands and a
+ * sync has started, so a client reads the objects again and never repeats it. The cause is logged,
+ * never worded: it may itself say nothing changed.
+ */
+export const schemaRan = (message: string, cause: unknown) =>
+  new ORPCError("PRECONDITION_FAILED", { cause, data: { reason: SCHEMA_RAN_REASON }, message });
 
 export const toClientError = (cause: unknown, attributeOf?: ColumnAttribute) => {
   if (cause instanceof DataSourceError) {

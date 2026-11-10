@@ -1,6 +1,7 @@
 // Applying runs the change in the source, then syncs it, so each column becomes a field and a new
-// table an object; those then take the types, settings and names asked for. Logged as
-// `schema_changed`, which nothing undoes.
+// table an object; those then take the types, settings and names asked for, all or none. Logged as
+// `schema_changed` once per change that ran, which nothing undoes. The SQL's commit is the point of
+// no return: a failure after it is `schemaRan`, the change stands, and a sync starts.
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
 import type {
   NewColumn,
@@ -24,9 +25,10 @@ import type { SqlQuery } from "../datasource/sql";
 import { registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { insertActivity } from "./activity-log";
+import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject } from "./dto";
-import { badRequest, conflict, forbidden } from "./errors";
+import { badRequest, conflict, forbidden, schemaRan } from "./errors";
 import type { RegisteredFieldType } from "./field-types";
 import { parseAttributeConfig } from "./field-types";
 import {
@@ -38,7 +40,7 @@ import {
 import { fieldLabelTaken, objectNameTaken, storableLabel } from "./names";
 import { singularize } from "./slugs";
 import { openSource } from "./sources";
-import { syncRecorded } from "./table-sync";
+import { syncInBackground, syncRecorded } from "./table-sync";
 
 interface PlannedColumn {
   config: AttributeConfig;
@@ -49,15 +51,17 @@ interface PlannedColumn {
   name: string;
 }
 
-interface Plan {
+interface PlanBase {
   columns: PlannedColumn[];
-  label: string | null;
-  refusal: string | null;
   source: DataSourceRow;
   statements: SqlQuery[];
   summary: string;
   table: DdlTable;
 }
+
+type Plan =
+  | (PlanBase & { kind: "addColumns"; object: ObjectRow })
+  | (PlanBase & { kind: "createTable"; label: string | null });
 
 const offeredFieldType = (type: string) => {
   const definition = registeredFieldType(type);
@@ -206,8 +210,8 @@ const planAddColumns = async (
   const table = { schema: object.sourceSchema, table: object.sourceTable };
   return {
     columns: planned,
-    label: null,
-    refusal: refusalOf(source),
+    kind: "addColumns",
+    object,
     source,
     statements: addColumnsStatements(table, [first, ...rest]),
     summary: `Added ${planned.map((column) => column.name).join(", ")} to ${table.schema}.${table.table}`,
@@ -254,8 +258,8 @@ const planCreateTable = async (
   });
   return {
     columns: planned,
+    kind: "createTable",
     label,
-    refusal: refusalOf(source),
     source,
     statements: createTableStatements(
       table,
@@ -276,7 +280,10 @@ export const previewSchemaChange = async (
   input: SchemaChangeInput,
 ): Promise<SchemaPreview> => {
   const plan = await planChange(workspace, input);
-  return { refusal: plan.refusal, statements: plan.statements.map((query) => query.text) };
+  return {
+    refusal: refusalOf(plan.source),
+    statements: plan.statements.map((query) => query.text),
+  };
 };
 
 const DUPLICATES: ReadonlySet<string> = new Set(["42701", "42P07"]);
@@ -286,7 +293,7 @@ const isDuplicate = (causes: readonly Error[]) =>
 
 const alreadyThere = (plan: Plan) =>
   conflict(
-    `${plan.table.schema}.${plan.table.table} has that already: sync ${plan.source.name} to see it.`,
+    `${plan.table.schema}.${plan.table.table} has a column or table of that name already, so nothing ran: sync ${plan.source.name} to see it.`,
   );
 
 /** Best effort: the change stands whether or not its entry is written. */
@@ -314,13 +321,14 @@ const logSchemaChange = async (
 
 /** A reference keeps what the sync linked: its foreign key is the reference. */
 const finishColumn = async (
+  executor: DbExecutor,
   workspace: WorkspaceContext,
   row: AttributeRow,
   column: PlannedColumn,
 ) => {
   const label = column.label ?? row.label;
   const reference = column.ddl.kind === "reference";
-  const [updated] = await db
+  const [updated] = await executor
     .update(attribute)
     .set({
       config: reference ? row.config : column.config,
@@ -333,13 +341,18 @@ const finishColumn = async (
   return updated ?? row;
 };
 
-const nameObject = async (workspace: WorkspaceContext, object: ObjectRow, label: string) => {
-  const [named] = await db
+const nameObject = async (
+  executor: DbExecutor,
+  workspace: WorkspaceContext,
+  object: ObjectRow,
+  label: string,
+) => {
+  const [named] = await executor
     .update(crmObject)
     .set({ labelPlural: label, labelSingular: singularize(label), nameKey: nameKey(label) })
     .where(and(eq(crmObject.organizationId, workspace.organizationId), eq(crmObject.id, object.id)))
     .returning();
-  await db
+  await executor
     .update(view)
     .set({ name: `All ${label.toLowerCase()}` })
     .where(and(eq(view.organizationId, workspace.organizationId), eq(view.objectId, object.id)));
@@ -356,41 +369,71 @@ const syncedObject = (workspace: WorkspaceContext, plan: Plan) =>
     },
   });
 
+/** All or none: a planned column the sync made no field of fails the whole setup. */
+const finish = (workspace: WorkspaceContext, plan: Plan, object: ObjectRow) =>
+  db.transaction(async (tx): Promise<SchemaChangeResult> => {
+    const named =
+      plan.kind === "createTable" && plan.label !== null
+        ? await nameObject(tx, workspace, object, plan.label)
+        : object;
+    const synced = await loadAttributeRows(tx, workspace.organizationId, named.id);
+    const rows = new Map(synced.map((row) => [row.columnName, row]));
+    const projected = toCrmObject(named, plan.source);
+    const attributes = [];
+    for (const column of plan.columns) {
+      const row = rows.get(column.name);
+      if (!row) {
+        throw new Error(`The sync made no field of ${column.name}.`);
+      }
+      attributes.push(toAttribute(await finishColumn(tx, workspace, row, column), projected));
+    }
+    return { attributes, object: projected };
+  });
+
+/** Logged whatever happens, on the object it made or changed. */
+const setUp = async (workspace: WorkspaceContext, plan: Plan): Promise<SchemaChangeResult> => {
+  let object: ObjectRow | undefined;
+  try {
+    await syncRecorded(plan.source);
+    object = await syncedObject(workspace, plan);
+    if (!object) {
+      throw new Error(`The sync made no object of ${plan.table.schema}.${plan.table.table}.`);
+    }
+    return await finish(workspace, plan, object);
+  } finally {
+    const changed = plan.kind === "addColumns" ? plan.object.id : null;
+    await logSchemaChange(workspace, plan, object?.id ?? changed);
+  }
+};
+
+const notSetUp = (plan: Plan, cause: unknown) => {
+  console.error(`[schema] "${plan.summary}" ran, but setting it up failed`, cause);
+  const source = plan.source.name;
+  const unset =
+    plan.kind === "addColumns"
+      ? `its fields weren't set up: they show once a sync of ${source} finds them (one has started), named and typed from their columns`
+      : `its object wasn't set up: it shows once a sync of ${source} finds it (one has started), its fields named and typed from their columns`;
+  return schemaRan(`${plan.summary}, but ${unset}. Don't make this change again.`, cause);
+};
+
 export const applySchemaChange = async (
   workspace: WorkspaceContext,
   input: SchemaChangeInput,
 ): Promise<SchemaChangeResult> => {
   const plan = await planChange(workspace, input);
-  if (plan.refusal !== null) {
-    throw forbidden(plan.refusal);
+  const refusal = refusalOf(plan.source);
+  if (refusal !== null) {
+    throw forbidden(refusal);
   }
   try {
     await openSource(plan.source).applySchema(plan.statements);
   } catch (error) {
     throw isDuplicate(causesOf(error)) ? alreadyThere(plan) : error;
   }
-  let object: ObjectRow | undefined;
   try {
-    await syncRecorded(plan.source);
-    object = await syncedObject(workspace, plan);
-  } finally {
-    await logSchemaChange(workspace, plan, object?.id ?? null);
+    return await setUp(workspace, plan);
+  } catch (error) {
+    syncInBackground(plan.source, "asked");
+    throw notSetUp(plan, error);
   }
-  if (!object) {
-    throw new Error(`The sync made no object of ${plan.table.schema}.${plan.table.table}.`);
-  }
-  if (plan.label !== null) {
-    object = await nameObject(workspace, object, plan.label);
-  }
-  const synced = await loadAttributeRows(db, workspace.organizationId, object.id);
-  const rows = new Map(synced.map((row) => [row.columnName, row]));
-  const projected = toCrmObject(object, plan.source);
-  const attributes = [];
-  for (const column of plan.columns) {
-    const row = rows.get(column.name);
-    if (row) {
-      attributes.push(toAttribute(await finishColumn(workspace, row, column), projected));
-    }
-  }
-  return { attributes, object: projected };
 };
