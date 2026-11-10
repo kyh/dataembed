@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -26,6 +26,7 @@ import { ObjectVisibilitySwitch } from "@/components/objects/object-visibility-s
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsBackLink, SettingsSection } from "@/components/settings/settings-nav";
 import { orpc } from "@/orpc/client";
+import { invalidateReads } from "@/orpc/query-client";
 import { ContributionBoundary, UnknownContribution } from "@/plugins/contribution-boundary";
 import { appRegistry } from "@/plugins/registry";
 
@@ -319,11 +320,18 @@ const SourceDetail = ({ id, onDisconnected }: { id: string; onDisconnected: () =
       query.state.data?.dataSource.health.state === "syncing" ? SYNC_POLL_MS : false,
   });
   const { dataSource } = source.data;
+  const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: { workspace } }));
+  // A background sync is no mutation and commits its tables all at once, so they are read again
+  // here when it ends rather than polled while it runs.
+  const queryClient = useQueryClient();
   const syncing = dataSource.health.state === "syncing";
-  const objects = useSuspenseQuery({
-    ...orpc.objects.list.queryOptions({ input: { workspace } }),
-    refetchInterval: syncing ? SYNC_POLL_MS : false,
-  });
+  const wasSyncing = useRef(syncing);
+  useEffect(() => {
+    if (wasSyncing.current && !syncing) {
+      void invalidateReads(queryClient, ["objects"]);
+    }
+    wasSyncing.current = syncing;
+  }, [queryClient, syncing]);
   const may = useSourceActionAccess();
   const actions = useSourceActions(dataSource);
 
