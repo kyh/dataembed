@@ -180,8 +180,9 @@ const wordsFor = (
 };
 
 /**
- * The board's drag session, outside React: dnd-kit announces synchronously right after each
- * handler, before a render, so the words come from `said`, never from rendered state.
+ * The board's drag session, outside React. dnd-kit announces synchronously right after each
+ * handler, before a render and before any other step, so the words come from `said` (the last
+ * step's outcome), never from rendered state.
  */
 const createDragStore = () => {
   let session: KanbanSession = IDLE;
