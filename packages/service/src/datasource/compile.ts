@@ -48,7 +48,7 @@ export interface RowPlan {
   values: { alias: string; column: PgColumn }[];
 }
 
-interface PlannedQuery extends SqlQuery {
+export interface PlannedQuery extends SqlQuery {
   plan: RowPlan;
 }
 

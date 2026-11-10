@@ -1165,7 +1165,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         );
       });
 
-      test("updateMany writes locked rows a statement per set of columns, a row twice in the order given", async () => {
+      test("updateMany writes a run of rows that set the same columns a statement, a row twice in the order given", async () => {
         await admin.unsafe(
           `CREATE TABLE ${S}.lines (deal int, line int, body text, tags text[], n int NOT NULL DEFAULT 0, PRIMARY KEY (deal, line));
            INSERT INTO ${S}.lines (deal, line, body)
@@ -1207,8 +1207,8 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         assert.equal(rowsBefore.get('["1","1"]')?.values.body, "line 1.1");
         assert.equal(
           await statementsOn("lines"),
-          3,
-          "a round per repeat, a statement per column set",
+          4,
+          "a run ends where the columns change or a row comes again",
         );
         const [stored] = await admin.unsafe(
           `SELECT tags, n FROM ${S}.lines WHERE deal = 1 AND line = 1`,
@@ -1225,25 +1225,30 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
            BEGIN UPDATE ${S}.trig_base SET name = NEW.name WHERE id = OLD.id; RETURN NEW; END $$;
            CREATE TRIGGER trig_view_update INSTEAD OF UPDATE ON ${S}.trig_view
              FOR EACH ROW EXECUTE FUNCTION ${S}.trig_view_update();
-           CREATE TABLE ${S}.picky (id int PRIMARY KEY, name text NOT NULL);
-           INSERT INTO ${S}.picky VALUES (1, 'a'), (2, 'b'), (3, 'c');
            CREATE FUNCTION ${S}.refuse_batches() RETURNS trigger LANGUAGE plpgsql AS $$
            BEGIN
              IF current_query() LIKE '%unnest%' THEN
-               RAISE EXCEPTION 'no batches' USING ERRCODE = 'feature_not_supported';
+               RAISE EXCEPTION 'no batches' USING ERRCODE = TG_ARGV[0];
              END IF;
              RETURN NULL;
-           END $$;
-           CREATE TRIGGER refuse_batches BEFORE UPDATE ON ${S}.picky
-             FOR EACH STATEMENT EXECUTE FUNCTION ${S}.refuse_batches();`,
+           END $$;`,
         );
         await logStatements("trig_view", "UPDATE");
-        await logStatements("picky", "UPDATE");
+        const refusals = ["feature_not_supported", "unique_violation", "exclusion_violation"];
+        for (const refusal of refusals) {
+          await admin.unsafe(
+            `CREATE TABLE ${S}.picky_${refusal} (id int PRIMARY KEY, name text NOT NULL);
+             INSERT INTO ${S}.picky_${refusal} VALUES (1, 'a'), (2, 'b'), (3, 'c');
+             CREATE TRIGGER refuse_batches BEFORE UPDATE ON ${S}.picky_${refusal}
+               FOR EACH STATEMENT EXECUTE FUNCTION ${S}.refuse_batches('${refusal}');`,
+          );
+          await logStatements(`picky_${refusal}`, "UPDATE");
+        }
         const renames = [
           { recordId: "3", values: { name: "C" } },
           { recordId: "1", values: { name: "A" } },
         ];
-        for (const table of ["trig_view", "picky"]) {
+        for (const table of ["trig_view", ...refusals.map((refusal) => `picky_${refusal}`)]) {
           const { rows } = await source.writer.updateMany(idName(table), renames);
           assert.deepEqual(
             rows.map((row) => [row.id, row.values.name]),
@@ -1260,10 +1265,61 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
           ["A", "b", "C"],
         );
         assert.equal(await statementsOn("trig_view"), 1);
-        assert.equal(await statementsOn("picky"), 2, "row by row once the batch is refused");
+        for (const refusal of refusals) {
+          assert.equal(
+            await statementsOn(`picky_${refusal}`),
+            2,
+            `row by row once the batch is refused: ${refusal}`,
+          );
+        }
       });
 
-      test("insert batches rows that name their ids, returning every row in the order given", async () => {
+      test("a row trigger that changes rows the batch goes on to update: written row by row", async () => {
+        await admin.unsafe(
+          `CREATE TABLE ${S}.addresses (id int PRIMARY KEY, label text NOT NULL, is_default boolean NOT NULL);
+           INSERT INTO ${S}.addresses VALUES (1, 'a', true), (2, 'b', false);
+           CREATE FUNCTION ${S}.one_default() RETURNS trigger LANGUAGE plpgsql AS $$
+           BEGIN
+             UPDATE ${S}.addresses SET is_default = false WHERE id <> NEW.id AND is_default;
+             RETURN NEW;
+           END $$;
+           CREATE TRIGGER one_default BEFORE UPDATE OF is_default ON ${S}.addresses
+             FOR EACH ROW WHEN (NEW.is_default) EXECUTE FUNCTION ${S}.one_default();`,
+        );
+        const addresses: ObjectBinding = {
+          columns: [
+            bindColumn({ isArray: false, name: "id", sourceType: "int4" }),
+            bindColumn({ isArray: false, name: "label", sourceType: "text" }),
+            bindColumn({ isArray: false, name: "is_default", sourceType: "bool" }),
+          ],
+          primaryKey: ["id"],
+          schema,
+          table: "addresses",
+        };
+        const { rows } = await source.writer.updateMany(addresses, [
+          { recordId: "2", values: { is_default: true, label: "B" } },
+          { recordId: "1", values: { is_default: false, label: "A" } },
+        ]);
+        assert.deepEqual(
+          rows.map((row) => [row.id, row.values.label, row.values.is_default]),
+          [
+            ["2", "B", true],
+            ["1", "A", false],
+          ],
+        );
+        const stored = await admin.unsafe(
+          `SELECT id, label, is_default FROM ${S}.addresses ORDER BY id`,
+        );
+        assert.deepEqual(
+          stored.map((row) => [row.id, row.label, row.is_default]),
+          [
+            [1, "A", false],
+            [2, "B", true],
+          ],
+        );
+      });
+
+      test("insert batches runs of rows that name their ids, returning every row in the order given", async () => {
         await admin.unsafe(
           `CREATE TABLE ${S}.named (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text NOT NULL, rank int);`,
         );
@@ -1282,24 +1338,24 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         assert.ok(one && two && three && four && five);
         const rows = await source.writer.insert(named, [
           { id: one, name: "one" },
+          { id: two, name: "two" },
           { name: "generated" },
-          { id: two, name: "two", rank: 2 },
-          { id: three, name: "three" },
+          { id: three, name: "three", rank: 3 },
         ]);
         assert.deepEqual(
           rows.map((row) => [row.values.name, row.values.rank]),
           [
             ["one", null],
+            ["two", null],
             ["generated", null],
-            ["two", 2],
-            ["three", null],
+            ["three", 3],
           ],
         );
-        assert.deepEqual([rows[0]?.id, rows[2]?.id, rows[3]?.id], [one, two, three]);
+        assert.deepEqual([rows[0]?.id, rows[1]?.id, rows[3]?.id], [one, two, three]);
         assert.equal(
           await statementsOn("named"),
           3,
-          "a statement per column set, one per unnamed row",
+          "a statement per run of named rows writing the same columns, one per other row",
         );
 
         // Read back lowercase, these ids can't be matched to the rows given: written row by row.
@@ -1361,6 +1417,39 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
           ],
         );
         assert.equal(await statementsOn("labels"), 3);
+      });
+
+      test("insert writes its rows in the order given, so a row may reference one given before it", async () => {
+        await admin.unsafe(
+          `CREATE TABLE ${S}.staff (id int PRIMARY KEY, name text NOT NULL, manager int REFERENCES ${S}.staff (id));`,
+        );
+        await logStatements("staff", "INSERT");
+        const staff: ObjectBinding = {
+          columns: [
+            bindColumn({ isArray: false, name: "id", sourceType: "int4" }),
+            bindColumn({ isArray: false, name: "name", sourceType: "text" }),
+            bindColumn({ isArray: false, name: "manager", sourceType: "int4" }),
+          ],
+          primaryKey: ["id"],
+          schema,
+          table: "staff",
+        };
+        const rows = await source.writer.insert(staff, [
+          { id: 10, manager: null, name: "chief" },
+          { id: 11, name: "lead" },
+          { id: 12, manager: 11, name: "engineer" },
+          { id: 13, manager: 12, name: "intern" },
+        ]);
+        assert.deepEqual(
+          rows.map((row) => [row.id, row.values.manager]),
+          [
+            ["10", null],
+            ["11", null],
+            ["12", 11],
+            ["13", 12],
+          ],
+        );
+        assert.equal(await statementsOn("staff"), 3, "the last two rows share one statement");
       });
     });
 
