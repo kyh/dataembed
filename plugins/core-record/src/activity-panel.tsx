@@ -1,14 +1,7 @@
 "use client";
 
 import type { LucideIcon } from "lucide-react";
-import {
-  ArrowRightIcon,
-  MessageSquareIcon,
-  PencilIcon,
-  PlusIcon,
-  Trash2Icon,
-  Undo2Icon,
-} from "lucide-react";
+import { ArrowRightIcon, MessageSquareIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useIsHydrated } from "@base-ui/utils/hydration";
 import { Button } from "@repo/ui/components/button";
@@ -22,11 +15,15 @@ import type {
   RecordActivityKind,
   RecordChange,
 } from "@repo/contract/activity/activity-schema";
-import { commentInput, RECORD_ACTIVITY_KINDS } from "@repo/contract/activity/activity-schema";
+import {
+  ACTIVITY_VALUES_KEPT_DAYS,
+  commentInput,
+  RECORD_ACTIVITY_KINDS,
+} from "@repo/contract/activity/activity-schema";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import { sameJson, valueText } from "@repo/contract/crm/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import { ReadFallback, TimeAgo, useHost } from "@repo/plugin-sdk/app";
+import { ActivityUndo, ReadFallback, TimeAgo, useHost } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
 import type { ReadState } from "@repo/plugin-sdk/read-state";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
@@ -127,28 +124,33 @@ const summaryOf = (entry: ActivityEntry, object: CrmObject): string => {
   }
 };
 
-const EntryUndo = ({ entry }: { entry: ActivityEntry }) => {
-  const { orpc, slug } = useHost();
-  const undo = useMutation(orpc.activity.undo.mutationOptions());
-  if (entry.revertedBy) {
+const UpdateLines = ({
+  attributesById,
+  entry,
+}: {
+  attributesById: ReadonlyMap<string, Attribute>;
+  entry: Extract<ActivityEntry, { kind: "record_updated" }>;
+}) => {
+  if (entry.cleared === true) {
+    const labels = entry.changes.map(
+      ({ attributeId }) => attributesById.get(attributeId)?.label ?? "A removed field",
+    );
     return (
-      <span className="text-xs text-muted-foreground">Undone by {entry.revertedBy.actorName}</span>
+      <p className="mt-1.5 text-xs text-muted-foreground">
+        {`${labels.join(", ")}: values cleared after ${ACTIVITY_VALUES_KEPT_DAYS} days`}
+      </p>
     );
   }
-  if (!entry.undo.undoable) {
-    return null;
-  }
   return (
-    <Button
-      variant="ghost"
-      size="xs"
-      className="h-auto px-1 text-muted-foreground"
-      loading={undo.isPending}
-      onClick={() => undo.mutate({ activityIds: [entry.id], workspace: slug })}
-    >
-      <Undo2Icon />
-      Undo
-    </Button>
+    <ul className="mt-1.5 flex flex-col gap-1">
+      {entry.changes.map((change) => (
+        <ChangeLine
+          key={change.attributeId}
+          change={change}
+          attribute={attributesById.get(change.attributeId)}
+        />
+      ))}
+    </ul>
   );
 };
 
@@ -172,7 +174,7 @@ const EntryItem = ({
           <span className="font-medium">{entry.actor.name}</span>
           <span className="text-muted-foreground">{summaryOf(entry, object)}</span>
           <TimeAgo value={entry.createdAt} className="text-xs text-muted-foreground" />
-          <EntryUndo entry={entry} />
+          <ActivityUndo entry={entry} className="h-auto px-1" />
         </p>
         {entry.kind === "comment" ? (
           <p className="mt-1.5 rounded-md border bg-muted/40 px-3 py-2 text-sm whitespace-pre-wrap">
@@ -180,15 +182,7 @@ const EntryItem = ({
           </p>
         ) : null}
         {entry.kind === "record_updated" ? (
-          <ul className="mt-1.5 flex flex-col gap-1">
-            {entry.changes.map((change) => (
-              <ChangeLine
-                key={change.attributeId}
-                change={change}
-                attribute={attributesById.get(change.attributeId)}
-              />
-            ))}
-          </ul>
+          <UpdateLines attributesById={attributesById} entry={entry} />
         ) : null}
       </div>
     </li>

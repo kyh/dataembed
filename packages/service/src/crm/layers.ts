@@ -15,14 +15,14 @@ import { and, eq, inArray, isNull, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { crmObject, layer, view } from "@repo/db/drizzle-schema";
 import { member, organization } from "@repo/db/drizzle-schema-auth";
-import { z } from "zod";
 
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { actingPersonId } from "../workspace/workspace-context";
 import type { NewActivity } from "./activity-log";
-import { logConfigActivity } from "./activity-log";
+import { insertActivity } from "./activity-log";
 import type { DbExecutor } from "./db-executor";
-import { badRequest, conflict, firstIssueText, notFound } from "./errors";
+import { changedAgainSince } from "./config-changes";
+import { badRequest, firstIssueText, notFound, warnUnreadableOnce } from "./errors";
 
 type LayerRow = typeof layer.$inferSelect;
 
@@ -49,8 +49,6 @@ const isTarget = (organizationId: string, target: LayerTarget) => {
 const isReadBy = (userId: string | null) =>
   userId === null ? isNull(layer.userId) : or(isNull(layer.userId), eq(layer.userId, userId));
 
-const unreadable = new Set<string>();
-
 const fieldsOf = (row: LayerRow | undefined): LayerFields => {
   if (!row) {
     return {};
@@ -59,10 +57,7 @@ const fieldsOf = (row: LayerRow | undefined): LayerFields => {
   if (parsed.success) {
     return parsed.data;
   }
-  if (!unreadable.has(row.id)) {
-    unreadable.add(row.id);
-    console.warn(`[layers] unreadable layer ${row.id}`, z.prettifyError(parsed.error));
-  }
+  warnUnreadableOnce("layers", `layer ${row.id}`, parsed.error);
   return {};
 };
 
@@ -319,7 +314,7 @@ export const writeLayersIn = async (
       );
     }
   }
-  return { activityIds: await logConfigActivity(tx, workspace, entries), after, deltas };
+  return { activityIds: await insertActivity(tx, workspace, entries), after, deltas };
 };
 
 export const writeLayers = (
@@ -347,14 +342,14 @@ export const undoLayerChange = async (
     entryId,
   );
   if (written.activityIds.length === 0) {
-    throw conflict("It changed again since, so there is nothing left to undo.");
+    throw changedAgainSince("It");
   }
   return written;
 };
 
 export const viewLayersOf = async (tx: DbExecutor, organizationId: string, viewId: string) => {
   const rows = await tx
-    .select({ fields: layer.fields, userId: layer.userId })
+    .select({ fields: layer.fields, id: layer.id, userId: layer.userId })
     .from(layer)
     .where(
       and(
@@ -363,9 +358,14 @@ export const viewLayersOf = async (tx: DbExecutor, organizationId: string, viewI
         eq(layer.viewId, viewId),
       ),
     );
+  // Skipped, not read as empty: restoring an empty layer would wipe what the row held.
   return rows.flatMap((row) => {
     const fields = layerFieldsSchema.safeParse(row.fields);
-    return fields.success ? [{ fields: fields.data, userId: row.userId }] : [];
+    if (fields.success) {
+      return [{ fields: fields.data, userId: row.userId }];
+    }
+    warnUnreadableOnce("layers", `layer ${row.id}`, fields.error);
+    return [];
   });
 };
 

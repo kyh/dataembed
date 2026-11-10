@@ -287,6 +287,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
       options: { groupBy: "status", hideEmptyGroups: true },
       type: BOARD,
     });
+    await alterSalesSample(fixture.organizationId, "ALTER TABLE tasks DROP COLUMN status");
     await deleteAttribute(fixture.workspace, { attribute: "status", object: "tasks" });
     const tasks = await getObject(fixture.workspace, "tasks");
     assert.deepEqual(viewNamed(tasks, "Board").config.options[BOARD], {
@@ -539,6 +540,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
     });
     const [priority] = view.config.columns;
     assert.ok(priority, "the view lists the field");
+    await alterSalesSample(fixture.organizationId, "ALTER TABLE tickets DROP COLUMN priority");
     await deleteAttribute(fixture.workspace, { attribute: "priority", object: "tickets" });
     await saveViewForEveryone(fixture.workspace, {
       config: { rowHeight: "tall" },
@@ -805,7 +807,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
         object: "deals",
       });
       const entry = entries.find(({ id }) => deleted.activityIds.includes(id));
-      assert.ok(entry?.kind === "view_deleted", "the delete is listed");
+      assert.ok(entry?.kind === "view_deleted" && entry.cleared !== true, "the delete is listed");
       return entry.layers.map(({ userId }) => userId);
     };
     assert.deepEqual(
@@ -827,6 +829,22 @@ describe("views", { skip: dbSuiteSkip }, () => {
       undoActivity(fixture.workspace, { activityIds: undone.activityIds }),
       hasCode("BAD_REQUEST"),
     );
+    await deleteView(fixture.workspace, { object: "deals", view: view.id });
+  });
+
+  test("a view renamed again since keeps its name when the first rename is undone", async () => {
+    const { view } = await make({ name: "First" });
+    const rename = (name: string) =>
+      saveViewForEveryone(fixture.workspace, { name, object: "deals", view: view.id });
+    const second = await rename("Second");
+    const third = await rename("Third");
+    await assert.rejects(
+      undoActivity(fixture.workspace, { activityIds: second.activityIds }),
+      hasCode("CONFLICT", /changed again since/u),
+    );
+    assert.ok(viewNamed(await getObject(fixture.workspace, "deals"), "Third"));
+    await undoActivity(fixture.workspace, { activityIds: third.activityIds });
+    assert.ok(viewNamed(await getObject(fixture.workspace, "deals"), "Second"));
     await deleteView(fixture.workspace, { object: "deals", view: view.id });
   });
 

@@ -30,6 +30,7 @@ import { useAppForm } from "@repo/ui/lib/form";
 import { cn } from "cn";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import { attributeDeleteProblem } from "@repo/contract/crm/attribute-schema";
 import { refusalReasonOf } from "@repo/contract/error-data";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { updateObjectInput } from "@repo/contract/object/object-schema";
@@ -251,16 +252,8 @@ const FieldTypeName = ({ type }: { type: string }) => {
   );
 };
 
-const FieldsTable = ({
-  attributes,
-  mayDelete,
-  object,
-}: {
-  attributes: Attribute[];
-  mayDelete: boolean;
-  object: CrmObject;
-}) => {
-  const deleteAttribute = useDeleteAttribute();
+const FieldsTable = ({ attributes, object }: { attributes: Attribute[]; object: CrmObject }) => {
+  const deleteFor = useDeleteAttribute();
   const workspace = useWorkspaceSlug();
   const [editing, setEditing] = useState<Attribute | null>(null);
   const ordered = attributes.toSorted((a, b) => a.position - b.position);
@@ -330,115 +323,121 @@ const FieldsTable = ({
             </tr>
           </thead>
           <tbody className="divide-y">
-            {ordered.map((attribute, index) => (
-              <tr key={attribute.id} className={cn(attribute.isHidden && "text-muted-foreground")}>
-                <td className="px-3 py-1.5">
-                  <div className="flex">
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label={`Move ${attribute.label} up`}
-                      disabled={index === 0 || reorder.isPending}
-                      onClick={() => move(index, -1)}
-                    >
-                      <ArrowUpIcon />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label={`Move ${attribute.label} down`}
-                      disabled={index === ordered.length - 1 || reorder.isPending}
-                      onClick={() => move(index, 1)}
-                    >
-                      <ArrowDownIcon />
-                    </Button>
-                  </div>
-                </td>
-                <td className="px-3 py-1.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-medium">{attribute.label}</span>
-                    {attribute.id === object.labelAttributeId ? <Flag>Name</Flag> : null}
-                    {attribute.isPrimaryKey ? <Flag>Key</Flag> : null}
-                    {attribute.isReadOnly ? <Flag>Read-only</Flag> : null}
-                    {attribute.isHidden ? <Flag>Hidden</Flag> : null}
-                    {attribute.drift === "missing" ? (
-                      <Flag tone="warn">Missing in source</Flag>
+            {ordered.map((attribute, index) => {
+              const remove = deleteFor(attribute);
+              return (
+                <tr
+                  key={attribute.id}
+                  className={cn(attribute.isHidden && "text-muted-foreground")}
+                >
+                  <td className="px-3 py-1.5">
+                    <div className="flex">
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={`Move ${attribute.label} up`}
+                        disabled={index === 0 || reorder.isPending}
+                        onClick={() => move(index, -1)}
+                      >
+                        <ArrowUpIcon />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={`Move ${attribute.label} down`}
+                        disabled={index === ordered.length - 1 || reorder.isPending}
+                        onClick={() => move(index, 1)}
+                      >
+                        <ArrowDownIcon />
+                      </Button>
+                    </div>
+                  </td>
+                  <td className="px-3 py-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-medium">{attribute.label}</span>
+                      {attribute.id === object.labelAttributeId ? <Flag>Name</Flag> : null}
+                      {attribute.isPrimaryKey ? <Flag>Key</Flag> : null}
+                      {attribute.isReadOnly ? <Flag>Read-only</Flag> : null}
+                      {attribute.isHidden ? <Flag>Hidden</Flag> : null}
+                      {attribute.drift === "missing" ? (
+                        <Flag tone="warn">Missing in source</Flag>
+                      ) : null}
+                    </div>
+                    {attribute.description ? (
+                      <p className="max-w-md truncate text-xs text-muted-foreground">
+                        {attribute.description}
+                      </p>
                     ) : null}
-                  </div>
-                  {attribute.description ? (
-                    <p className="max-w-md truncate text-xs text-muted-foreground">
-                      {attribute.description}
-                    </p>
-                  ) : null}
-                </td>
-                <td className="px-3 py-1.5">
-                  <FieldTypeName type={attribute.type} />
-                </td>
-                <td className="px-3 py-1.5 text-xs text-muted-foreground">
-                  <span className="font-mono">
-                    {attribute.columnName} · {attribute.sourceType}
-                    {attribute.isArray ? "[]" : ""}
-                  </span>
-                </td>
-                <td className="px-3 py-1.5">
-                  <div className="flex justify-end gap-0.5">
-                    <Tooltip>
-                      <TooltipTrigger
-                        render={
-                          <Button
-                            variant="ghost"
-                            size="icon-xs"
-                            aria-label={`Edit ${attribute.label}`}
-                            onClick={() => setEditing(attribute)}
-                          />
-                        }
-                      >
-                        <PencilIcon />
-                      </TooltipTrigger>
-                      <TooltipContent>Edit</TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger
-                        render={
-                          <Button
-                            variant="ghost"
-                            size="icon-xs"
-                            aria-label={
-                              attribute.isHidden
-                                ? `Show ${attribute.label}`
-                                : `Hide ${attribute.label}`
-                            }
-                            onClick={() => toggleHidden(attribute)}
-                          />
-                        }
-                      >
-                        {attribute.isHidden ? <EyeIcon /> : <EyeOffIcon />}
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        {attribute.isHidden ? "Show everywhere" : "Hide everywhere"}
-                      </TooltipContent>
-                    </Tooltip>
-                    {!mayDelete || attribute.isPrimaryKey ? null : (
+                  </td>
+                  <td className="px-3 py-1.5">
+                    <FieldTypeName type={attribute.type} />
+                  </td>
+                  <td className="px-3 py-1.5 text-xs text-muted-foreground">
+                    <span className="font-mono">
+                      {attribute.columnName} · {attribute.sourceType}
+                      {attribute.isArray ? "[]" : ""}
+                    </span>
+                  </td>
+                  <td className="px-3 py-1.5">
+                    <div className="flex justify-end gap-0.5">
                       <Tooltip>
                         <TooltipTrigger
                           render={
                             <Button
                               variant="ghost"
                               size="icon-xs"
-                              aria-label={`Delete ${attribute.label}`}
-                              onClick={() => deleteAttribute(attribute, object)}
+                              aria-label={`Edit ${attribute.label}`}
+                              onClick={() => setEditing(attribute)}
                             />
                           }
                         >
-                          <Trash2Icon />
+                          <PencilIcon />
                         </TooltipTrigger>
-                        <TooltipContent>Delete</TooltipContent>
+                        <TooltipContent>Edit</TooltipContent>
                       </Tooltip>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            ))}
+                      <Tooltip>
+                        <TooltipTrigger
+                          render={
+                            <Button
+                              variant="ghost"
+                              size="icon-xs"
+                              aria-label={
+                                attribute.isHidden
+                                  ? `Show ${attribute.label}`
+                                  : `Hide ${attribute.label}`
+                              }
+                              onClick={() => toggleHidden(attribute)}
+                            />
+                          }
+                        >
+                          {attribute.isHidden ? <EyeIcon /> : <EyeOffIcon />}
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          {attribute.isHidden ? "Show everywhere" : "Hide everywhere"}
+                        </TooltipContent>
+                      </Tooltip>
+                      {remove ? (
+                        <Tooltip>
+                          <TooltipTrigger
+                            render={
+                              <Button
+                                variant="ghost"
+                                size="icon-xs"
+                                aria-label={`Delete ${attribute.label}`}
+                                onClick={remove}
+                              />
+                            }
+                          >
+                            <Trash2Icon />
+                          </TooltipTrigger>
+                          <TooltipContent>Delete</TooltipContent>
+                        </Tooltip>
+                      ) : null}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -495,10 +494,13 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
       ) : null}
       <GeneralForm key={JSON.stringify(object)} object={object} attributes={attributes} />
       {isAdmin ? <VisibilityForm object={object} /> : null}
-      <FieldsTable mayDelete={mayDeleteFields} object={object} attributes={attributes} />
-      {mayDeleteFields ? null : (
-        <AdminOnlyNote>Only workspace admins can delete its fields.</AdminOnlyNote>
-      )}
+      <FieldsTable object={object} attributes={attributes} />
+      {!mayDeleteFields &&
+      attributes.some((attribute) => attributeDeleteProblem(attribute) === null) ? (
+        <AdminOnlyNote>
+          Only workspace admins can delete a field whose column is gone.
+        </AdminOnlyNote>
+      ) : null}
     </SettingsSection>
   );
 };

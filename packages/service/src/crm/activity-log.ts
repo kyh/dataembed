@@ -4,9 +4,8 @@
 import { randomUUID } from "node:crypto";
 
 import type {
-  ActivityBody,
-  ConfigActivityBody,
   ImportActivityBody,
+  LoggedActivityBody,
   RecordActivityBody,
 } from "@repo/contract/activity/activity-schema";
 import { db } from "@repo/db/drizzle-client";
@@ -19,7 +18,7 @@ import { causeOf, objectLogName } from "./write-failures";
 
 const RECORD_ACTIVITY_DEADLINE_MS = 3000;
 
-export interface NewActivity<TBody extends ActivityBody = ActivityBody> {
+export interface NewActivity<TBody extends LoggedActivityBody = LoggedActivityBody> {
   body: TBody;
   objectId: string | null;
   recordId: string | null;
@@ -85,12 +84,6 @@ export const insertActivityRow = async (
   }
   return row;
 };
-
-export const logConfigActivity = (
-  executor: DbExecutor,
-  workspace: WorkspaceContext,
-  entries: readonly NewActivity<ConfigActivityBody>[],
-) => insertActivity(executor, workspace, entries);
 
 /** Never rejects: the write stands. */
 export const recordActivity = async (

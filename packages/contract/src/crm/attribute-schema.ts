@@ -191,5 +191,28 @@ export type Attribute = z.infer<typeof attributeSchema>;
 export const hasLiveColumn = (attribute: Pick<Attribute, "drift">): boolean =>
   attribute.drift === "ok";
 
+/**
+ * A sync adds a field for every column without one, so a field is deleted only once its column is
+ * gone, a key field never. Null when it may be.
+ */
+export const attributeDeleteProblem = (
+  attribute: Pick<Attribute, "drift" | "isPrimaryKey" | "label">,
+): string | null => {
+  if (attribute.isPrimaryKey) {
+    return `${attribute.label} is a key column, which is never deleted.`;
+  }
+  switch (attribute.drift) {
+    case "ok": {
+      return `${attribute.label}'s column is still in its table, so the next sync would add the field back: hide it instead (isHidden).`;
+    }
+    case "missing": {
+      return null;
+    }
+    default: {
+      return attribute.drift satisfies never;
+    }
+  }
+};
+
 export const isVisibleAttribute = (attribute: Pick<Attribute, "isHidden">): boolean =>
   !attribute.isHidden;

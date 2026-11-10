@@ -25,6 +25,16 @@ export const conflict = (message: string) => new ORPCError("CONFLICT", { message
 export const preconditionFailed = (message: string) =>
   new ORPCError("PRECONDITION_FAILED", { message });
 
+const REFUSAL_ERRORS = { BAD_REQUEST: badRequest, CONFLICT: conflict, FORBIDDEN: forbidden };
+
+/** Why a change is refused, as data: a read shows it before the write throws it. */
+export interface Refusal {
+  code: keyof typeof REFUSAL_ERRORS;
+  reason: string;
+}
+
+export const refusalError = ({ code, reason }: Refusal) => REFUSAL_ERRORS[code](reason);
+
 /** Its reason tells a client to read the names again. */
 export const nameTaken = (message: string, cause?: unknown) =>
   new ORPCError("CONFLICT", {
@@ -44,6 +54,21 @@ export interface RefusedAttribute {
 
 export const badValue = (attribute: RefusedAttribute, message: string) =>
   new ORPCError("BAD_REQUEST", { data: { attributeId: attribute.id }, message });
+
+const warnedUnreadable = new Set<string>();
+
+/** Once per stored row, and its issue paths only: a stored payload can quote customer values. */
+export const warnUnreadableOnce = (scope: string, id: string, error: z.ZodError) => {
+  const key = `${scope} ${id}`;
+  if (warnedUnreadable.has(key)) {
+    return;
+  }
+  warnedUnreadable.add(key);
+  console.warn(
+    `[${scope}] unreadable ${id}`,
+    error.issues.map((issue) => issue.path.join(".")),
+  );
+};
 
 export const firstIssueText = (error: z.ZodError) => {
   const [issue] = error.issues;

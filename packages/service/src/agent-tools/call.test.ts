@@ -10,11 +10,12 @@ import { selectOptionColorSchema } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute as attributeTable } from "@repo/db/drizzle-schema";
+import { activity as activityTable, attribute as attributeTable } from "@repo/db/drizzle-schema";
 import { invitation as invitationTable } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
 import { hashApprovalInput } from "../agent/approval-requests";
+import { clearOldActivityValues } from "../crm/activity";
 import { updateAttribute } from "../crm/attributes";
 import { agentPrincipal } from "../testing/agent-sessions";
 import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
@@ -1314,6 +1315,70 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
           ["record_created", { job_title: { after: null }, name: { after: "Kim Park" } }],
         ],
       );
+    } finally {
+      await dropSalesColumn(fixture.organizationId, "people", "summary");
+    }
+  });
+
+  test("activity_list names a cleared edit's fields, never its values, and who undid an edit", async () => {
+    await addSalesColumn(fixture.organizationId, "people", "summary text");
+    try {
+      const created = z.object({ record: recordSchema }).parse(
+        await ok(copilot, "records_create", {
+          object: "people",
+          records: [{ values: { name: "Lee Ray" } }],
+        }),
+      );
+      const recordId = created.record.id;
+      const write = (summary: string) =>
+        ok(copilot, "records_update", { object: "people", recordId, values: { summary } });
+      await write("Old");
+      await write("New");
+      const listed = z.object({
+        entries: z.array(
+          z.object({
+            changes: z.unknown().optional(),
+            cleared: z.literal(true).optional(),
+            fields: z.array(z.string()).optional(),
+            id: z.string(),
+            kind: z.string(),
+            reverts: z.string().optional(),
+            setAgain: z.unknown().optional(),
+            undo: z.json(),
+          }),
+        ),
+      });
+      const first = listed.parse(
+        await ok(copilot, "activity_list", { object: "people", recordId }),
+      );
+      const [newest, old] = first.entries;
+      assert.ok(newest && old);
+      await ok(copilot, "activity_undo", { activityIds: [newest.id] });
+      await db
+        .update(activityTable)
+        .set({ createdAt: new Date(Date.now() - 91 * 24 * 60 * 60 * 1000) })
+        .where(eq(activityTable.id, old.id));
+      await clearOldActivityValues();
+      const then = listed.parse(await ok(copilot, "activity_list", { object: "people", recordId }));
+      const undoneBy = then.entries.find((entry) => entry.reverts === newest.id);
+      assert.ok(undoneBy, "the undo's own entry");
+      const undone = then.entries.find((entry) => entry.id === newest.id);
+      assert.deepEqual(
+        z.object({ by: z.object({ id: z.string() }), state: z.string() }).parse(undone?.undo),
+        {
+          by: { id: undoneBy.id },
+          state: "undone",
+        },
+      );
+      const cleared = then.entries.find((entry) => entry.id === old.id);
+      assert.deepEqual(
+        [cleared?.cleared, cleared?.fields, cleared?.changes, cleared?.setAgain],
+        [true, ["summary"], undefined, undefined],
+      );
+      assert.deepEqual(z.object({ code: z.string(), state: z.string() }).parse(cleared?.undo), {
+        code: "cleared",
+        state: "refused",
+      });
     } finally {
       await dropSalesColumn(fixture.organizationId, "people", "summary");
     }

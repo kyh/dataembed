@@ -114,8 +114,8 @@ export const attributeContract = {
     .meta(
       openapi({
         description:
-          "Deletes an attribute: its column stays in the table, untouched, and data_sources_sync adds it back (hide it with attributes_update to keep it out of the way). Its settings can't be restored: confirm with the user first.",
-        summary: "Delete an attribute",
+          "Deletes a field whose column is gone from its table (missing in objects_get), and its settings for good: confirm with the user first. A column that comes back returns as a new field. A key field, or one whose column is still there, is refused: hide it with attributes_update (isHidden).",
+        summary: "Delete a missing attribute",
       }),
       access({
         callers: "agents",

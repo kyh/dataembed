@@ -33,7 +33,8 @@ export const recordTimeline = async (
 ) => {
   const { entries } = await listActivity(workspace, input);
   return entries.map((entry) => {
-    const changes: readonly LoggedChange[] = "changes" in entry ? entry.changes : [];
+    const changes: readonly LoggedChange[] =
+      "changes" in entry && entry.cleared !== true ? entry.changes : [];
     return { actor: entry.actor, changes, id: entry.id, kind: entry.kind, undo: entry.undo };
   });
 };

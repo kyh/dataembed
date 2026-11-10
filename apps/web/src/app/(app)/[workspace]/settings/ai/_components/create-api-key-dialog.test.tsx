@@ -17,6 +17,8 @@ const TOKEN = "de_secret-token";
 const SUMMARY: WorkspaceSummary = {
   dataSourceCount: 0,
   objectCount: 0,
+  optionalPluginsOn: 0,
+  ownDataSourceCount: 0,
   workspace: { id: "org", name: "Workspace", role: "owner", slug: WORKSPACE },
 };
 

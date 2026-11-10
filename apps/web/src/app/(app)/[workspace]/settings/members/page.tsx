@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Skeleton } from "@repo/ui/components/skeleton";
+import { mayCall } from "@repo/contract/procedure-access";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
@@ -19,7 +20,7 @@ export const metadata: Metadata = {
 const managesTeam = async (workspace: string) => {
   try {
     const team = await fetchQuery(orpc.workspace.members.queryOptions({ input: { workspace } }));
-    return team.canInvite;
+    return mayCall(["workspace", "invitations"], team.viewerRole);
   } catch {
     return false;
   }

@@ -37,6 +37,7 @@ import {
   requireDataSourceRef,
   requireObjectRow,
 } from "./metadata";
+import { attributeLabelColumns, objectNameColumns } from "./metadata-store";
 import { fieldLabelTaken, objectNameTaken, storableLabel } from "./names";
 import { singularize } from "./slugs";
 import { openSource } from "./sources";
@@ -332,8 +333,7 @@ const finishColumn = async (
     .update(attribute)
     .set({
       config: reference ? row.config : column.config,
-      label,
-      labelKey: nameKey(label),
+      ...attributeLabelColumns(label),
       type: reference ? row.type : column.definition.type,
     })
     .where(and(eq(attribute.organizationId, workspace.organizationId), eq(attribute.id, row.id)))
@@ -349,7 +349,7 @@ const nameObject = async (
 ) => {
   const [named] = await executor
     .update(crmObject)
-    .set({ labelPlural: label, labelSingular: singularize(label), nameKey: nameKey(label) })
+    .set({ ...objectNameColumns(label), labelSingular: singularize(label) })
     .where(and(eq(crmObject.organizationId, workspace.organizationId), eq(crmObject.id, object.id)))
     .returning();
   await executor

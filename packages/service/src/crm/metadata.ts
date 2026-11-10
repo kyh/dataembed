@@ -29,16 +29,20 @@ const objectNamed = (organizationId: string, ref: string) => {
   );
 };
 
+/** Why `ref` names no object, with the slugs it could have named. */
+export const noObjectNamed = (ref: string, slugs: readonly string[]) =>
+  `No object "${ref}" in this workspace. Its objects' slugs: ${nameList(slugs.toSorted())}.`;
+
 const noSuchObject = async (executor: DbExecutor, organizationId: string, ref: string) => {
-  const slugs = await executor
+  const rows = await executor
     .select({ slug: crmObject.slug })
     .from(crmObject)
-    .where(eq(crmObject.organizationId, organizationId))
-    .orderBy(asc(crmObject.slug));
+    .where(eq(crmObject.organizationId, organizationId));
   return notFound(
-    `No object "${ref}" in this workspace. Its objects' slugs: ${nameList(
-      slugs.map((object) => object.slug),
-    )}.`,
+    noObjectNamed(
+      ref,
+      rows.map((object) => object.slug),
+    ),
   );
 };
 

@@ -1,22 +1,23 @@
-// Every attribute is a column a sync found: deleting one only removes its metadata, no DDL.
+// Every attribute is a column a sync found: one is deleted only once its column is gone, and that
+// removes only its metadata, no DDL.
 import type { AttributeFields, ConfigActivityBody } from "@repo/contract/activity/activity-schema";
 import { findRef } from "@repo/contract/crm/attribute-ref";
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
+import { attributeDeleteProblem } from "@repo/contract/crm/attribute-schema";
 import type {
   AttributeRefInput,
   ReorderAttributesInput,
   UpdateAttributeInput,
 } from "@repo/contract/object/object-schema";
 import { isKeyColumn } from "@repo/contract/object/object-schema";
-import { and, eq, inArray, ne, sql } from "@repo/db";
+import { and, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
-import { nameKey } from "@repo/contract/workspace/display-name";
 
 import { bindColumn } from "../datasource/type-map";
 import { registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { logConfigActivity } from "./activity-log";
+import { insertActivity } from "./activity-log";
 import type { FieldChanges } from "./config-changes";
 import { changedFields, undoneFields } from "./config-changes";
 import { mergeConfigPatch } from "./config-patch";
@@ -26,7 +27,8 @@ import { toAttribute, toCrmObject } from "./dto";
 import { badRequest, conflict, listChanged, notFound } from "./errors";
 import { parseAttributeConfig } from "./field-types";
 import { loadObjectSchema, noSuchAttribute, resolveAttribute, resolveAttributes } from "./metadata";
-import { fieldLabelTaken, NAME_INDEXES, storableLabel, violatesIndex } from "./names";
+import { attributeLabelColumns } from "./metadata-store";
+import { fieldLabelTaken, NAME_INDEXES, storableLabel, withNameIndex } from "./names";
 
 const requireFieldType = (type: string) => {
   const definition = registeredFieldType(type);
@@ -110,7 +112,7 @@ const logAttributeChanges = (
   changed: readonly { changes: FieldChanges<AttributeFields>; row: AttributeRow }[],
   revertsId?: string,
 ) =>
-  logConfigActivity(
+  insertActivity(
     executor,
     workspace,
     changed.map(({ changes, row }) => ({
@@ -125,42 +127,39 @@ export const updateAttribute = async (workspace: WorkspaceContext, input: Update
   const { dataSource, object, row } = await requireAttributeOf(workspace.organizationId, input);
   const label =
     input.label === undefined ? row.label : storableLabel(input.label, "A field's name");
-  let written: { activityIds: string[]; updated: AttributeRow } | null;
-  try {
-    written = await db.transaction(async (tx) => {
-      const locked = await lockAttribute(tx, workspace.organizationId, row.id);
-      const [updated] = await tx
-        .update(attribute)
-        .set({
-          config: input.config ? nextConfig(row, input.config) : row.config,
-          description: input.description === undefined ? row.description : input.description,
-          isHidden: input.isHidden ?? row.isHidden,
-          label,
-          labelKey: nameKey(label),
-        })
-        .where(
-          and(eq(attribute.organizationId, workspace.organizationId), eq(attribute.id, row.id)),
-        )
-        .returning();
-      if (!locked || !updated) {
-        return null;
-      }
-      const changes = changedFields(
-        attributeFieldsOf(locked),
-        attributeFieldsOf(updated),
-        ATTRIBUTE_FIELDS,
-      );
-      const activityIds =
-        changes === null
-          ? []
-          : await logAttributeChanges(tx, workspace, [{ changes, row: updated }]);
-      return { activityIds, updated };
-    });
-  } catch (error) {
-    throw violatesIndex(error, NAME_INDEXES.field)
-      ? fieldLabelTaken(object.labelPlural, label)
-      : error;
-  }
+  const written = await withNameIndex(
+    NAME_INDEXES.field,
+    () => fieldLabelTaken(object.labelPlural, label),
+    () =>
+      db.transaction(async (tx) => {
+        const locked = await lockAttribute(tx, workspace.organizationId, row.id);
+        const [updated] = await tx
+          .update(attribute)
+          .set({
+            config: input.config ? nextConfig(row, input.config) : row.config,
+            description: input.description === undefined ? row.description : input.description,
+            isHidden: input.isHidden ?? row.isHidden,
+            ...attributeLabelColumns(label),
+          })
+          .where(
+            and(eq(attribute.organizationId, workspace.organizationId), eq(attribute.id, row.id)),
+          )
+          .returning();
+        if (!locked || !updated) {
+          return null;
+        }
+        const changes = changedFields(
+          attributeFieldsOf(locked),
+          attributeFieldsOf(updated),
+          ATTRIBUTE_FIELDS,
+        );
+        const activityIds =
+          changes === null
+            ? []
+            : await logAttributeChanges(tx, workspace, [{ changes, row: updated }]);
+        return { activityIds, updated };
+      }),
+  );
   if (!written) {
     throw notFound("No such attribute in this workspace.");
   }
@@ -180,64 +179,53 @@ export const undoAttributeChange = async (
   if (!row) {
     throw notFound("That field was deleted since.");
   }
-  const undone = undoneFields(attributeFieldsOf(row), change, ATTRIBUTE_FIELDS);
-  if (undone === null) {
-    throw conflict("The field changed again since, so there is nothing left to undo.");
-  }
+  const undone = undoneFields(attributeFieldsOf(row), change, ATTRIBUTE_FIELDS, "The field");
   const { label } = undone.after;
-  let updated: AttributeRow | undefined;
-  try {
-    [updated] = await tx
-      .update(attribute)
-      .set({ ...undone.after, ...(label !== undefined && { labelKey: nameKey(label) }) })
-      .where(and(eq(attribute.organizationId, workspace.organizationId), eq(attribute.id, row.id)))
-      .returning();
-  } catch (error) {
-    throw label !== undefined && violatesIndex(error, NAME_INDEXES.field)
-      ? conflict(`Another field is called "${label}" now.`)
-      : error;
-  }
+  const [updated] = await withNameIndex(
+    NAME_INDEXES.field,
+    () => conflict(`Another field is called "${label ?? row.label}" now.`),
+    () =>
+      tx
+        .update(attribute)
+        .set({ ...undone.after, ...(label !== undefined && attributeLabelColumns(label)) })
+        .where(
+          and(eq(attribute.organizationId, workspace.organizationId), eq(attribute.id, row.id)),
+        )
+        .returning(),
+  );
   return logAttributeChanges(tx, workspace, [{ changes: undone, row: updated ?? row }], entryId);
-};
-
-const assertNotReferenced = async (organizationId: string, row: AttributeRow) => {
-  const referencing = await db
-    .select({ label: attribute.label, objectLabel: crmObject.labelPlural })
-    .from(attribute)
-    .innerJoin(
-      crmObject,
-      and(
-        eq(crmObject.organizationId, attribute.organizationId),
-        eq(crmObject.id, attribute.objectId),
-      ),
-    )
-    .where(
-      and(
-        eq(attribute.organizationId, organizationId),
-        eq(attribute.type, "record_reference"),
-        ne(attribute.id, row.id),
-        sql`${attribute.config} -> 'reference' ->> 'targetObjectId' = ${row.objectId}`,
-        sql`${attribute.config} -> 'reference' -> 'targetColumns' @> jsonb_build_array(${row.columnName}::text)`,
-      ),
-    );
-  if (referencing.length > 0) {
-    const names = referencing.map((reference) => `${reference.objectLabel} › ${reference.label}`);
-    const one = names.length === 1;
-    throw conflict(
-      `${names.join(", ")} ${one ? "points" : "point"} at ${row.label}. Delete ${one ? "that field" : "those fields"} first.`,
-    );
-  }
 };
 
 export const deleteAttribute = async (workspace: WorkspaceContext, input: AttributeRefInput) => {
   const { object, row } = await requireAttributeOf(workspace.organizationId, input);
-  if (isKeyColumn(object, row.columnName)) {
-    throw badRequest("Key columns can't be deleted.");
-  }
-  await assertNotReferenced(workspace.organizationId, row);
-  await db
-    .delete(attribute)
-    .where(and(eq(attribute.organizationId, workspace.organizationId), eq(attribute.id, row.id)));
+  await db.transaction(async (tx) => {
+    // The object before the attribute, as a sync locks them: a sync that finds the column back
+    // runs wholly before or after this check.
+    const [lockedObject] = await tx
+      .select({ primaryKey: crmObject.primaryKey })
+      .from(crmObject)
+      .where(
+        and(eq(crmObject.organizationId, workspace.organizationId), eq(crmObject.id, object.id)),
+      )
+      .for("no key update");
+    const locked = await lockAttribute(tx, workspace.organizationId, row.id);
+    if (!lockedObject || !locked) {
+      throw notFound("No such attribute in this workspace.");
+    }
+    const problem = attributeDeleteProblem({
+      drift: locked.drift,
+      isPrimaryKey: isKeyColumn(lockedObject, locked.columnName),
+      label: locked.label,
+    });
+    if (problem !== null) {
+      throw badRequest(problem);
+    }
+    await tx
+      .delete(attribute)
+      .where(
+        and(eq(attribute.organizationId, workspace.organizationId), eq(attribute.id, locked.id)),
+      );
+  });
   return { deleted: true };
 };
 

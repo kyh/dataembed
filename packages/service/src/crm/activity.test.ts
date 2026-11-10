@@ -12,6 +12,7 @@ import { inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
 
+import { getPluginRegistry } from "../plugins/registry";
 import { customerAdmin } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
@@ -126,6 +127,11 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     const summary = await getWorkspaceSummary(key);
     assert.equal(summary.workspace.role, "owner");
     assert.equal(summary.objectCount, 3);
+    assert.equal(summary.ownDataSourceCount, 1, "the Sales tables were connected, not a sample");
+    const optional = [...getPluginRegistry().plugins.values()].filter(
+      ({ manifest }) => manifest.tier !== "core",
+    );
+    assert.equal(summary.optionalPluginsOn, optional.length, "nobody turned one off");
     assert.equal("activity" in summary, false, "the activity is its own read");
   });
 
@@ -187,7 +193,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     const record = await company("Before");
     const edited = await rename(fixture.workspace, record.id, "After");
     const fresh = await entryOf(record.id, edited);
-    assert.deepEqual(fresh.undo, { undoable: true });
+    assert.deepEqual(fresh.undo, { state: "undoable" });
 
     const { activityIds } = await undoActivity(fixture.workspace, { activityIds: [edited] });
     const [undone] = activityIds;
@@ -198,8 +204,8 @@ describe("activity", { skip: dbSuiteSkip }, () => {
       hasCode("CONFLICT", /undid it already/u),
     );
     const original = await entryOf(record.id, edited);
-    assert.equal(original.revertedBy?.id, undone);
-    assert.equal(original.undo.undoable, false);
+    assert.ok(original.undo.state === "undone");
+    assert.equal(original.undo.by.id, undone);
     const undoEntry = await entryOf(record.id, undone);
     assert.equal(undoEntry.revertsId, edited);
 
@@ -350,7 +356,9 @@ describe("activity", { skip: dbSuiteSkip }, () => {
       hasCode("FORBIDDEN", /Only the person who made it/u),
     );
     const membersFeed = await listActivity(member(), { limit: 50 });
-    assert.equal(membersFeed.entries.find((entry) => entry.id === owners)?.undo.undoable, false);
+    const ownersEntry = membersFeed.entries.find((entry) => entry.id === owners);
+    assert.ok(ownersEntry?.undo.state === "refused");
+    assert.equal(ownersEntry.undo.code, "forbidden");
     const members = await rename(member(), record.id, "By the member");
     await undoActivity(member(), { activityIds: [members] });
     assert.equal(await nameOf(record.id), "By the owner");
@@ -425,10 +433,18 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     const record = await company("Old");
     const old = await rename(fixture.workspace, record.id, "Older");
     const recent = await rename(fixture.workspace, record.id, "Oldest");
+    const { entries } = await listActivity(fixture.workspace, {
+      kinds: ["record_created"],
+      limit: 1,
+      object: "companies",
+      recordId: record.id,
+    });
+    const [created] = entries;
+    assert.ok(created);
     await db
       .update(activity)
       .set({ createdAt: new Date(Date.now() - 91 * DAY_MS) })
-      .where(inArray(activity.id, [old]));
+      .where(inArray(activity.id, [old, created.id]));
     assert.equal(
       await clearOldActivityValues(new Date(), 0),
       0,
@@ -436,10 +452,14 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     );
     assert.ok((await clearOldActivityValues()) >= 1);
     const cleared = await entryOf(record.id, old);
-    assert.ok(cleared.kind === "record_updated");
-    assert.equal(cleared.cleared, true);
-    assert.deepEqual(cleared.changes, [{ after: null, attributeId: nameId, before: null }]);
-    assert.equal(cleared.undo.undoable, false);
+    assert.ok(cleared.kind === "record_updated" && cleared.cleared === true);
+    assert.deepEqual(cleared.changes, [{ attributeId: nameId }]);
+    assert.ok(cleared.undo.state === "refused");
+    assert.equal(cleared.undo.code, "cleared");
+    const clearedCreate = await entryOf(record.id, created.id);
+    assert.ok(clearedCreate.kind === "record_created" && clearedCreate.cleared === true);
+    assert.ok(clearedCreate.undo.state === "refused");
+    assert.equal(clearedCreate.undo.code, "final", "a create stays final once cleared");
     await assert.rejects(
       undoActivity(fixture.workspace, { activityIds: [old] }),
       hasCode("BAD_REQUEST", /cleared/u),
@@ -485,12 +505,12 @@ describe("activity", { skip: dbSuiteSkip }, () => {
       "view_deleted",
     ]);
     for (const entry of cleared) {
-      assert.equal(entry.undo.undoable, false, entry.kind);
-      if (entry.kind === "layer_updated") {
-        assert.deepEqual([entry.cleared, entry.before, entry.after], [true, {}, {}]);
-      }
+      assert.ok(entry.undo.state === "refused", entry.kind);
+      assert.equal(entry.undo.code, "cleared", entry.kind);
+      assert.ok("cleared" in entry && entry.cleared === true, entry.kind);
+      assert.ok(!("before" in entry) && !("after" in entry) && !("layers" in entry), entry.kind);
       if (entry.kind === "view_deleted") {
-        assert.deepEqual([entry.cleared, entry.layers, entry.view.name], [true, [], "Acme only"]);
+        assert.equal(entry.view.name, "Acme only");
       }
     }
     await assert.rejects(
@@ -528,8 +548,8 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     const [logged] = entries;
     assert.ok(logged?.kind === "attribute_updated");
     assert.deepEqual(
-      [logged.name, logged.before, logged.after, logged.undo.undoable],
-      ["Website", { label }, { label: "Website" }, true],
+      [logged.name, logged.before, logged.after, logged.undo.state],
+      ["Website", { label }, { label: "Website" }, "undoable"],
     );
     const undone = await undoActivity(fixture.workspace, { activityIds: renamed.activityIds });
     const back = await domainNow();

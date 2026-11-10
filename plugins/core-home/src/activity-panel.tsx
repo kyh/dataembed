@@ -1,15 +1,13 @@
 "use client";
 
-import { Undo2Icon } from "lucide-react";
-import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
-import { Button } from "@repo/ui/components/button";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { Icon } from "@repo/ui/components/icon";
 
 import type { ActivityEntry } from "@repo/contract/activity/activity-schema";
 import { HOME_FEED_SIZE } from "@repo/contract/activity/activity-schema";
 import { changedPluginName } from "@repo/contract/plugin/workspace-plugin-schema";
 import { formatCount, pluralNoun } from "@repo/contract/text";
-import { RecordLink, TimeAgo, useHost } from "@repo/plugin-sdk/app";
+import { ActivityUndo, RecordLink, TimeAgo, useHost } from "@repo/plugin-sdk/app";
 
 type LayerEntry = Extract<ActivityEntry, { kind: "layer_updated" }>;
 
@@ -32,7 +30,7 @@ const targetName = (entry: LayerEntry) => {
       return `the ${entry.objectLabel?.toLowerCase() ?? "record"} page`;
     }
     case "plugin": {
-      const name = changedPluginName(entry);
+      const name = entry.cleared === true ? null : changedPluginName(entry);
       return name === null ? "a plugin" : `the ${name} plugin`;
     }
     default: {
@@ -108,23 +106,6 @@ const describe = (entry: ActivityEntry): EntryPhrase => {
   }
 };
 
-const UndoEntry = ({ id }: { id: string }) => {
-  const { orpc, slug } = useHost();
-  const undo = useMutation(orpc.activity.undo.mutationOptions());
-  return (
-    <Button
-      variant="ghost"
-      size="xs"
-      className="shrink-0 text-muted-foreground"
-      loading={undo.isPending}
-      onClick={() => undo.mutate({ activityIds: [id], workspace: slug })}
-    >
-      <Undo2Icon />
-      Undo
-    </Button>
-  );
-};
-
 export const ActivityPanel = () => {
   const { orpc, slug } = useHost();
   const { entries } = useSuspenseQuery(
@@ -172,7 +153,7 @@ export const ActivityPanel = () => {
                 label
               )}
             </span>
-            {entry.undo.undoable ? <UndoEntry id={entry.id} /> : null}
+            <ActivityUndo entry={entry} className="shrink-0" />
             <TimeAgo value={entry.createdAt} className="shrink-0 text-xs text-muted-foreground" />
           </li>
         );

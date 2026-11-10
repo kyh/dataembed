@@ -4,32 +4,30 @@ import { LogOutIcon } from "lucide-react";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 
+import type { Permit } from "@repo/contract/workspace/workspace-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 
 import { useLeaveWorkspace } from "./use-team-mutations";
 
-/**
- * Leave the workspace, behind a confirm. The last owner can't: someone else must be made an owner
- * first (or the workspace deleted), so the button is disabled and says why.
- */
+/** Leave the workspace, behind a confirm; where the server would refuse, disabled with its reason. */
 export const LeaveWorkspace = ({
-  canLeave,
+  leave,
   workspaceName,
 }: {
-  canLeave: boolean;
+  leave: Permit;
   workspaceName: string;
 }) => {
   const workspace = useWorkspaceSlug();
-  const leave = useLeaveWorkspace();
+  const leaveWorkspace = useLeaveWorkspace();
   // Stays busy after success: another workspace is opening.
-  const leaving = leave.isPending || leave.isSuccess;
+  const leaving = leaveWorkspace.isPending || leaveWorkspace.isSuccess;
 
   const confirmLeave = () =>
     alertDialog.open(`Leave ${workspaceName}?`, {
       action: {
         label: "Leave workspace",
         onClick: async () => {
-          await leave.mutateAsync({ workspace });
+          await leaveWorkspace.mutateAsync({ workspace });
         },
         variant: "destructive",
       },
@@ -47,16 +45,14 @@ export const LeaveWorkspace = ({
           Leave workspace
         </h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          {canLeave
-            ? `Stop being a member of ${workspaceName}.`
-            : "You're its only owner. Make someone else an owner before you leave, or delete the workspace in General."}
+          {leave.allowed ? `Stop being a member of ${workspaceName}.` : leave.reason}
         </p>
       </div>
       <Button
         type="button"
         variant="outline"
         size="sm"
-        disabled={!canLeave || leaving}
+        disabled={!leave.allowed || leaving}
         loading={leaving}
         onClick={confirmLeave}
       >

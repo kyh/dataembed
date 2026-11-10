@@ -9,6 +9,14 @@ export type NewAttributeRow = Omit<typeof attribute.$inferInsert, "labelKey">;
 
 type NewObjectRow = Omit<typeof crmObject.$inferInsert, "nameKey">;
 
+/** A name is written with the key its unique index compares (`names.ts`). */
+export const attributeLabelColumns = (label: string) => ({ label, labelKey: nameKey(label) });
+
+export const objectNameColumns = (labelPlural: string) => ({
+  labelPlural,
+  nameKey: nameKey(labelPlural),
+});
+
 export const insertAttributeRows = async (
   executor: DbExecutor,
   rows: readonly NewAttributeRow[],
@@ -18,14 +26,14 @@ export const insertAttributeRows = async (
   }
   return await executor
     .insert(attribute)
-    .values(rows.map((row) => ({ ...row, labelKey: nameKey(row.label) })))
+    .values(rows.map((row) => ({ ...row, ...attributeLabelColumns(row.label) })))
     .returning();
 };
 
 export const insertObjectRow = async (executor: DbExecutor, row: NewObjectRow) => {
   const [inserted] = await executor
     .insert(crmObject)
-    .values({ ...row, nameKey: nameKey(row.labelPlural) })
+    .values({ ...row, ...objectNameColumns(row.labelPlural) })
     .returning();
   if (!inserted) {
     throw new Error("Inserting the object returned no row.");

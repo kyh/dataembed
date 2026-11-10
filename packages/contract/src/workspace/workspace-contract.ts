@@ -231,7 +231,7 @@ export const workspaceContract = {
     .meta(
       openapi({
         description:
-          "The workspace's members, with what the person the call acts for may do to each (change role, remove) and to themselves (leave).",
+          "The workspace's members, with what the person the call acts for may do to each (changeRole with the roles they may give, remove) and to themselves (leave), or why not.",
         summary: "List members",
       }),
       access({ callers: "agents", idempotent: true, kind: "read", scope: "read" }),
@@ -242,7 +242,7 @@ export const workspaceContract = {
     .meta(
       openapi({
         description:
-          "Removes a member, by email: they lose access at once, the API keys they made and the apps they connected stop working, and their pending invitations to the workspace are revoked. Only an owner removes an owner; nobody removes themselves (that is workspace_leave).",
+          "Removes a member, by email: they lose access at once, the API keys they made and the apps they connected stop working, and their pending invitations to the workspace are revoked. workspace_members says whom you may remove; nobody removes themselves (workspace_leave).",
         summary: "Remove a member",
       }),
       access({
@@ -301,7 +301,7 @@ export const workspaceContract = {
     .meta(
       openapi({
         description:
-          "Gives a member, by email, another role. Only an owner gives or takes the owner role, and the only owner can't be demoted; nobody changes their own role.",
+          "Gives a member, by email, another role: one workspace_members lists in their changeRole.",
         summary: "Change a member's role",
       }),
       access({

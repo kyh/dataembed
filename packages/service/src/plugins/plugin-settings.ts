@@ -5,7 +5,7 @@ import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { PluginManifest } from "@repo/plugin-sdk/manifest";
 import { z } from "zod";
 
-import { badRequest } from "../crm/errors";
+import { badRequest, warnUnreadableOnce } from "../crm/errors";
 
 const jsonSchemas = new WeakMap<z.ZodObject, JsonObject>();
 
@@ -28,8 +28,6 @@ const titleOf = (manifest: PluginManifest, key: string) => {
   return (parsed.success ? parsed.data.properties[key]?.title : undefined) ?? key;
 };
 
-const warned = new Set<string>();
-
 const fittingValues = (manifest: PluginManifest, stored: JsonObject): JsonObject =>
   Object.fromEntries(
     Object.entries(manifest.settings.shape).flatMap(([key, schema]) => {
@@ -37,16 +35,15 @@ const fittingValues = (manifest: PluginManifest, stored: JsonObject): JsonObject
       if (value === undefined) {
         return [];
       }
-      if (schema.safeParse(value).success) {
+      const parsed = schema.safeParse(value);
+      if (parsed.success) {
         return [[key, value]];
       }
-      const warning = `${manifest.id}/${key}`;
-      if (!warned.has(warning)) {
-        warned.add(warning);
-        console.warn(
-          `[plugins] ${manifest.id}: the stored "${key}" setting no longer fits; its default applies`,
-        );
-      }
+      warnUnreadableOnce(
+        "plugins",
+        `setting ${manifest.id}/${key}, so its default applies`,
+        parsed.error,
+      );
       return [];
     }),
   );

@@ -1,14 +1,16 @@
-// Undo is an exhaustive switch over the kinds (`planOf`, `undoConfig`). Each entry is undone at most
-// once (its undo names it, under a unique index); undoing an undo redoes the change. People undo
-// their own entries; owners and admins anyone's but what someone changed only for themselves.
+// An entry's undo state is decided only by `verdictOf`, for the list and the undo alike. Each entry
+// is undone at most once (its undo names it, under a unique index); undoing an undo redoes the
+// change. People undo their own entries; owners and admins anyone's but what someone changed only
+// for themselves.
 import { roleCeiling, scopeReaches } from "@repo/contract/access";
 import type {
   ActivityBody,
   ActivityEntry,
   ActivityPage,
-  ConfigActivityBody,
   ListActivityInput,
   RecordChange,
+  UndoneBy,
+  UndoRefusalCode,
   UndoState,
 } from "@repo/contract/activity/activity-schema";
 import {
@@ -34,7 +36,15 @@ import { hasScope, scopeRefusal } from "../workspace/workspace-context";
 import type { ActivityRow } from "./activity-log";
 import { undoAttributeChange } from "./attributes";
 import type { DbExecutor } from "./db-executor";
-import { badRequest, conflict, forbidden, isUniqueViolation, notFound } from "./errors";
+import type { Refusal } from "./errors";
+import {
+  badRequest,
+  conflict,
+  isUniqueViolation,
+  notFound,
+  refusalError,
+  warnUnreadableOnce,
+} from "./errors";
 import { undoLayerChange } from "./layers";
 import { requireObjectRow } from "./metadata";
 import { undoObjectChange } from "./objects";
@@ -50,22 +60,13 @@ interface ParsedRow extends ListedRow {
   body: ActivityBody;
 }
 
-const unreadable = new Set<string>();
-
 const parsedRows = (rows: readonly ListedRow[]): ParsedRow[] =>
   rows.flatMap((listed) => {
     const parsed = activityBodySchema.safeParse({ ...listed.row.payload, kind: listed.row.kind });
     if (parsed.success) {
       return [{ ...listed, body: parsed.data }];
     }
-    if (!unreadable.has(listed.row.id)) {
-      unreadable.add(listed.row.id);
-      // The issue paths only: the payload holds customer data.
-      console.warn(
-        `[activity] unreadable entry ${listed.row.id}`,
-        parsed.error.issues.map((issue) => issue.path.join(".")),
-      );
-    }
+    warnUnreadableOnce("activity", `entry ${listed.row.id}`, parsed.error);
     return [];
   });
 
@@ -136,9 +137,10 @@ const selectListed = (read: "list" | "whole") =>
       ),
     );
 
-type RevertedBy = NonNullable<ActivityEntry["revertedBy"]>;
-
-const revertsOf = async (workspace: WorkspaceContext, ids: readonly string[]) => {
+const revertsOf = async (
+  workspace: WorkspaceContext,
+  ids: readonly string[],
+): Promise<ReadonlyMap<string, UndoneBy>> => {
   const rows =
     ids.length === 0
       ? []
@@ -158,7 +160,7 @@ const revertsOf = async (workspace: WorkspaceContext, ids: readonly string[]) =>
             ),
           );
   return new Map(
-    rows.flatMap((row): [string, RevertedBy][] =>
+    rows.flatMap((row): [string, UndoneBy][] =>
       row.revertsId === null
         ? []
         : [
@@ -246,71 +248,92 @@ const pluginDeletedAmong = (organizationId: string, rows: readonly ParsedRow[]) 
     rows.flatMap(({ body, row }) => (changesPlugin(body) ? [row.id] : [])),
   );
 
-const REFUSAL_ERRORS = {
-  BAD_REQUEST: badRequest,
-  CONFLICT: conflict,
-  FORBIDDEN: forbidden,
-} satisfies Record<string, (message: string) => Error>;
+type Refused = Extract<UndoState, { state: "refused" }>;
 
-interface Refusal {
-  code: keyof typeof REFUSAL_ERRORS;
-  reason: string;
-}
+const refused = (code: UndoRefusalCode, reason: string): Refused => ({
+  code,
+  reason,
+  state: "refused",
+});
+
+const CLEARED = refused(
+  "cleared",
+  `Its values were cleared after ${ACTIVITY_VALUES_KEPT_DAYS} days, so it can't be undone.`,
+);
+const PLUGIN_DELETED = refused(
+  "plugin_deleted",
+  "Its plugin was deleted since, and a delete is final.",
+);
+
+type Kept<TBody> = TBody extends { cleared: true } ? never : TBody;
+
+/** What an undo can put back: its values are kept. */
+type UndoableBody = Kept<
+  Extract<
+    ActivityBody,
+    {
+      kind:
+        | "attribute_updated"
+        | "layer_updated"
+        | "object_updated"
+        | "record_updated"
+        | "view_deleted"
+        | "view_updated";
+    }
+  >
+>;
+
+type Verdict =
+  | Exclude<UndoState, { state: "undoable" }>
+  | { body: UndoableBody; state: "undoable" };
 
 const realChanges = (changes: readonly RecordChange[]) =>
   changes.filter((change) => !sameJson(change.before, change.after));
 
-const refused = (reason: string): Refusal => ({ code: "BAD_REQUEST", reason });
+const undoable = (body: UndoableBody): Verdict => ({ body, state: "undoable" });
 
-const CLEARED = refused(
-  `Its values were cleared after ${ACTIVITY_VALUES_KEPT_DAYS} days, so it can't be undone.`,
-);
-const PLUGIN_DELETED: Refusal = {
-  code: "CONFLICT",
-  reason: "Its plugin was deleted since, and a delete is final.",
-};
-
-const kindRefusal = (body: ActivityBody): Refusal | null => {
+const byKind = (body: ActivityBody): Verdict => {
   switch (body.kind) {
     case "record_updated": {
       if (body.cleared === true) {
         return CLEARED;
       }
       return realChanges(body.changes).length === 0
-        ? refused("It set values the fields already held: there is nothing to undo.")
-        : null;
+        ? refused("no_change", "It set values the fields already held: there is nothing to undo.")
+        : undoable(body);
     }
     case "layer_updated":
     case "view_deleted": {
-      return body.cleared === true ? CLEARED : null;
+      return body.cleared === true ? CLEARED : undoable(body);
     }
     case "attribute_updated":
     case "object_updated":
     case "view_updated": {
-      return null;
+      return undoable(body);
     }
     case "record_created": {
-      return refused("A created record isn't undone: delete it instead.");
+      return refused("final", "A created record isn't undone: delete it instead.");
     }
     case "view_created": {
-      return refused("A created view isn't undone: delete it instead.");
+      return refused("final", "A created view isn't undone: delete it instead.");
     }
     case "record_deleted": {
-      return refused("A deleted record can't be brought back.");
+      return refused("final", "A deleted record can't be brought back.");
     }
     case "comment": {
-      return refused("A note isn't a change to undo.");
+      return refused("final", "A note isn't a change to undo.");
     }
     case "schema_changed": {
-      return refused("A schema change can't be undone.");
+      return refused("final", "A schema change can't be undone.");
     }
     case "records_imported": {
       return refused(
+        "final",
         "An import isn't undone as a whole: undo the edits it returned, delete the records it added.",
       );
     }
     case "plugin_deleted": {
-      return refused("A deleted plugin can't be brought back.");
+      return refused("final", "A deleted plugin can't be brought back.");
     }
     default: {
       throw body satisfies never;
@@ -332,47 +355,82 @@ const undoableByMaker = (body: ActivityBody) =>
 const permissionRefusal = (
   workspace: WorkspaceContext,
   { body, row }: ParsedRow,
-): Refusal | null => {
+): Refused | null => {
   if (!hasScope(workspace, "write")) {
-    return { code: "FORBIDDEN", reason: scopeRefusal(workspace, "write") };
+    return refused("forbidden", scopeRefusal(workspace, "write"));
   }
   const own = row.userId !== null && row.userId === workspace.userId;
   if (body.kind === "layer_updated" && body.audience === "me") {
-    return own ? null : { code: "FORBIDDEN", reason: "Only the person who made it can undo it." };
+    return own ? null : refused("forbidden", "Only the person who made it can undo it.");
   }
   const makers = undoableByMaker(body);
   if (actsAsAdmin(workspace) || (own && makers)) {
     return null;
   }
-  return {
-    code: "FORBIDDEN",
-    reason: makers
+  return refused(
+    "forbidden",
+    makers
       ? "Only the person who made it, or a workspace owner or admin, can undo it."
       : "Only workspace owners and admins can undo a change made for everyone.",
-  };
+  );
 };
 
 interface EntryNow {
   pluginDeleted: boolean;
-  revertedBy: RevertedBy | undefined;
+  undoneBy: UndoneBy | undefined;
 }
 
-const refusalOf = (
+/** Undone, then the kind's own finality, then a plugin deleted since, then who may undo it. */
+const verdictOf = (
   workspace: WorkspaceContext,
   entry: ParsedRow,
-  { pluginDeleted, revertedBy }: EntryNow,
-): Refusal | null => {
-  if (revertedBy) {
-    return { code: "CONFLICT", reason: `${revertedBy.actorName} undid it already.` };
+  { pluginDeleted, undoneBy }: EntryNow,
+): Verdict => {
+  if (undoneBy !== undefined) {
+    return { by: undoneBy, state: "undone" };
   }
-  return (
-    kindRefusal(entry.body) ??
-    (pluginDeleted ? PLUGIN_DELETED : permissionRefusal(workspace, entry))
-  );
+  const kind = byKind(entry.body);
+  if (kind.state !== "undoable") {
+    return kind;
+  }
+  return (pluginDeleted ? PLUGIN_DELETED : permissionRefusal(workspace, entry)) ?? kind;
 };
 
-const undoStateOf = (refusal: Refusal | null): UndoState =>
-  refusal === null ? { undoable: true } : { reason: refusal.reason, undoable: false };
+const verdictsOf = async (workspace: WorkspaceContext, rows: readonly ParsedRow[]) => {
+  const [reverts, pluginDeleted] = await Promise.all([
+    revertsOf(
+      workspace,
+      rows.map(({ row }) => row.id),
+    ),
+    pluginDeletedAmong(workspace.organizationId, rows),
+  ]);
+  return rows.map((entry) => ({
+    entry,
+    verdict: verdictOf(workspace, entry, {
+      pluginDeleted: pluginDeleted.has(entry.row.id),
+      undoneBy: reverts.get(entry.row.id),
+    }),
+  }));
+};
+
+const undoStateOf = (verdict: Verdict): UndoState =>
+  verdict.state === "undoable" ? { state: "undoable" } : verdict;
+
+const ERROR_CODES = {
+  cleared: "BAD_REQUEST",
+  final: "BAD_REQUEST",
+  forbidden: "FORBIDDEN",
+  no_change: "BAD_REQUEST",
+  plugin_deleted: "CONFLICT",
+} as const satisfies Record<UndoRefusalCode, Refusal["code"]>;
+
+const cantUndo = (id: string, verdict: Exclude<Verdict, { state: "undoable" }>) =>
+  verdict.state === "undone"
+    ? conflict(`Can't undo ${id}: ${verdict.by.actorName} undid it already.`)
+    : refusalError({
+        code: ERROR_CODES[verdict.code],
+        reason: `Can't undo ${id}: ${verdict.reason}`,
+      });
 
 const summarizedManifests = (fields: LayerFields): LayerFields =>
   Object.fromEntries(
@@ -388,19 +446,23 @@ const summarizedManifests = (fields: LayerFields): LayerFields =>
 const bodyFor = (workspace: WorkspaceContext, body: ActivityBody): ActivityBody => {
   switch (body.kind) {
     case "view_deleted": {
-      return {
-        ...body,
-        layers: body.layers.filter(({ userId }) => userId === null || userId === workspace.userId),
-      };
+      return body.cleared === true
+        ? body
+        : {
+            ...body,
+            layers: body.layers.filter(
+              ({ userId }) => userId === null || userId === workspace.userId,
+            ),
+          };
     }
     case "layer_updated": {
-      return body.target.kind === "plugin"
-        ? {
+      return body.cleared === true || body.target.kind !== "plugin"
+        ? body
+        : {
             ...body,
             after: summarizedManifests(body.after),
             before: summarizedManifests(body.before),
-          }
-        : body;
+          };
     }
     default: {
       return body;
@@ -412,18 +474,14 @@ const toEntries = async (
   workspace: WorkspaceContext,
   rows: readonly ParsedRow[],
 ): Promise<ActivityEntry[]> => {
-  const viewIds = rows.flatMap(({ body }) => viewIdOf(body) ?? []);
-  const [reverts, viewNames, pluginDeleted] = await Promise.all([
-    revertsOf(
-      workspace,
-      rows.map(({ row }) => row.id),
+  const [judged, viewNames] = await Promise.all([
+    verdictsOf(workspace, rows),
+    viewNamesOf(
+      workspace.organizationId,
+      rows.flatMap(({ body }) => viewIdOf(body) ?? []),
     ),
-    viewNamesOf(workspace.organizationId, viewIds),
-    pluginDeletedAmong(workspace.organizationId, rows),
   ]);
-  return rows.map((entry) => {
-    const { body, objectLabel, row } = entry;
-    const revertedBy = reverts.get(row.id);
+  return judged.map(({ entry: { body, objectLabel, row }, verdict }) => {
     const viewId = viewIdOf(body);
     return {
       ...bodyFor(workspace, body),
@@ -434,11 +492,8 @@ const toEntries = async (
       objectId: row.objectId,
       objectLabel,
       recordId: row.recordId,
-      revertedBy: revertedBy ?? null,
       revertsId: row.revertsId,
-      undo: undoStateOf(
-        refusalOf(workspace, entry, { pluginDeleted: pluginDeleted.has(row.id), revertedBy }),
-      ),
+      undo: undoStateOf(verdict),
       viewName: viewId === null ? null : (viewNames.get(viewId) ?? null),
     };
   });
@@ -501,18 +556,19 @@ export const commentOn = async (
   return { entry };
 };
 
-type RecordUpdateEntry = ParsedRow & {
-  body: Extract<ActivityBody, { kind: "record_updated" }>;
+type UndoableEntry = ListedRow & { body: UndoableBody };
+type RecordUpdateEntry = UndoableEntry & {
+  body: Extract<UndoableBody, { kind: "record_updated" }>;
   recordId: string;
 };
-type ConfigEntry = ParsedRow & { body: ConfigActivityBody };
+type ConfigEntry = UndoableEntry & { body: Exclude<UndoableBody, { kind: "record_updated" }> };
 
 interface UndoPlan {
   config: ConfigEntry[];
   records: RecordUpdateEntry[];
 }
 
-const planOf = (entries: readonly ParsedRow[]): UndoPlan => {
+const planOf = (entries: readonly UndoableEntry[]): UndoPlan => {
   const plan: UndoPlan = { config: [], records: [] };
   for (const entry of entries) {
     const { body } = entry;
@@ -531,15 +587,6 @@ const planOf = (entries: readonly ParsedRow[]): UndoPlan => {
       case "view_deleted": {
         plan.config.push({ ...entry, body });
         break;
-      }
-      case "comment":
-      case "plugin_deleted":
-      case "record_created":
-      case "record_deleted":
-      case "records_imported":
-      case "schema_changed":
-      case "view_created": {
-        throw badRequest(kindRefusal(body)?.reason ?? "It can't be undone.");
       }
       default: {
         throw body satisfies never;
@@ -589,7 +636,7 @@ const undoConfig = async (
       // Again with its layer locked: a delete that committed meanwhile would come back otherwise.
       const deleted = await pluginDeletedSince(tx, workspace.organizationId, [row.id]);
       if (deleted.size > 0) {
-        throw conflict(`Can't undo ${row.id}: ${PLUGIN_DELETED.reason}`);
+        throw cantUndo(row.id, PLUGIN_DELETED);
       }
       return activityIds;
     }
@@ -608,9 +655,6 @@ const undoConfig = async (
         throw notFound("That object is gone.");
       }
       return undoObjectChange(tx, workspace, row.id, row.objectId, body);
-    }
-    case "view_created": {
-      throw badRequest(kindRefusal(body)?.reason ?? "It can't be undone.");
     }
     default: {
       throw body satisfies never;
@@ -640,6 +684,7 @@ const undoConfigChanges = async (workspace: WorkspaceContext, entries: readonly 
   }
 };
 
+/** Refused with the verdict the list shows; a change made since is found only while undoing. */
 export const undoActivity = async (
   workspace: WorkspaceContext,
   input: { activityIds: readonly string[] },
@@ -659,20 +704,14 @@ export const undoActivity = async (
   if (missing !== undefined) {
     throw notFound(`No activity entry ${missing} in this workspace.`);
   }
-  const [reverts, pluginDeleted] = await Promise.all([
-    revertsOf(workspace, ids),
-    pluginDeletedAmong(workspace.organizationId, rows),
-  ]);
-  for (const entry of rows) {
-    const refusal = refusalOf(workspace, entry, {
-      pluginDeleted: pluginDeleted.has(entry.row.id),
-      revertedBy: reverts.get(entry.row.id),
-    });
-    if (refusal !== null) {
-      throw REFUSAL_ERRORS[refusal.code](`Can't undo ${entry.row.id}: ${refusal.reason}`);
+  const entries: UndoableEntry[] = [];
+  for (const { entry, verdict } of await verdictsOf(workspace, rows)) {
+    if (verdict.state !== "undoable") {
+      throw cantUndo(entry.row.id, verdict);
     }
+    entries.push({ ...entry, body: verdict.body });
   }
-  const plan = planOf(rows);
+  const plan = planOf(entries);
   if (plan.records.length > 0 && plan.config.length > 0) {
     throw badRequest("Undo record changes and settings changes in separate calls.");
   }

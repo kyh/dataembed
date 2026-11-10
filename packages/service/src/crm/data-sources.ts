@@ -31,7 +31,7 @@ import type { DataSourceRow } from "./dto";
 import { toDataSource } from "./dto";
 import { badRequest, conflict, toClientError } from "./errors";
 import { requireDataSourceRef } from "./metadata";
-import { dataSourceNameTaken, freeName, NAME_INDEXES, violatesIndex } from "./names";
+import { dataSourceNameTaken, freeName, NAME_INDEXES, violatesIndex, withNameIndex } from "./names";
 import { recordHealth } from "./source-health";
 import { canOpenSecrets } from "./source-handles";
 import { evictSource, openSource, sealSecrets } from "./sources";
@@ -110,13 +110,8 @@ const assertNameFree = async (organizationId: string, name: string, exceptId?: s
   }
 };
 
-const storingName = async <T>(name: string, write: () => Promise<T>) => {
-  try {
-    return await write();
-  } catch (error) {
-    throw violatesIndex(error, NAME_INDEXES.dataSource) ? dataSourceNameTaken(name) : error;
-  }
-};
+const storingName = <T>(name: string, write: () => Promise<T>) =>
+  withNameIndex(NAME_INDEXES.dataSource, () => dataSourceNameTaken(name), write);
 
 interface NewSource {
   accessMode: AccessMode;
@@ -201,19 +196,21 @@ export const createSample = async (workspace: WorkspaceContext) => {
   const { name } = freeName(`${sample.declaration.title} sample`, taken, []);
   let row: DataSourceRow;
   try {
-    row = await insertSource(organizationId, {
-      accessMode: "schema_write",
-      connection: { ...built.connection, password: built.password },
-      name,
-      sampleBuiltAt: new Date(),
-      schemas: [built.schema],
-    });
+    row = await storingName(name, () =>
+      insertSource(organizationId, {
+        accessMode: "schema_write",
+        connection: { ...built.connection, password: built.password },
+        name,
+        sampleBuiltAt: new Date(),
+        schemas: [built.schema],
+      }),
+    );
   } catch (error) {
     const raced = violatesIndex(error, SAMPLE_INDEX) ? await sampleRowOf(organizationId) : null;
     if (raced) {
       return { dataSource: await dto(raced, workspace) };
     }
-    throw violatesIndex(error, NAME_INDEXES.dataSource) ? dataSourceNameTaken(name) : error;
+    throw error;
   }
   return { dataSource: await dto(await browse(row), workspace) };
 };

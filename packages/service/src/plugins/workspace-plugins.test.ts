@@ -200,7 +200,9 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
       limit: 1,
     });
     assert.deepEqual(
-      entries.map((entry) => (entry.kind === "layer_updated" ? entry.after : null)),
+      entries.map((entry) =>
+        entry.kind === "layer_updated" && entry.cleared !== true ? entry.after : null,
+      ),
       [{ manifest: { base: summaryOf("Board"), value: summaryOf("Renamed") } }],
       "the log lists a manifest's panels, not their bodies",
     );
@@ -309,7 +311,7 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
       [
         "Pipeline",
         "ws-two",
-        { reason: "A deleted plugin can't be brought back.", undoable: false },
+        { code: "final", reason: "A deleted plugin can't be brought back.", state: "refused" },
       ],
     );
     await assert.rejects(
@@ -331,8 +333,9 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(
       entries.filter((entry) => madeBefore.has(entry.id)).map((entry) => entry.undo),
       [...madeBefore].map(() => ({
+        code: "plugin_deleted",
         reason: "Its plugin was deleted since, and a delete is final.",
-        undoable: false,
+        state: "refused",
       })),
     );
 

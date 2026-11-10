@@ -1,8 +1,7 @@
 "use client";
 
 import { ArrowRightIcon, CheckIcon } from "lucide-react";
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { useIsHydrated } from "@base-ui/utils/hydration";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { Icon } from "@repo/ui/components/icon";
 
 import { isListed } from "@repo/contract/object/object-schema";
@@ -44,30 +43,16 @@ const StepCards = ({ steps }: { steps: readonly Step[] }) => (
   </div>
 );
 
-// Whether a database of their own is connected and whether a plugin is on are optional probes, not
-// prefetched: other pages may have them cached before this page hydrates, so they count only once
-// it has, or the hydrating render would differ from the server's.
 const SetupSteps = () => {
   const { orpc, slug } = useHost();
-  const hydrated = useIsHydrated();
-  const sources = useQuery({
-    ...orpc.dataSources.list.queryOptions({ input: { workspace: slug } }),
-    retry: false,
-  });
-  const ownDatabase = (sources.data?.dataSources ?? []).some((source) => source.sample === null);
-  const plugins = useQuery({
-    ...orpc.plugins.list.queryOptions({ input: { workspace: slug } }),
-    retry: false,
-  });
-  const pluginsOn = (plugins.data?.plugins ?? []).some(
-    (plugin) =>
-      plugin.origin === "bundled" && plugin.tier !== "core" && plugin.status.state !== "disabled",
-  );
+  const summary = useSuspenseQuery(
+    orpc.workspace.get.queryOptions({ input: { workspace: slug } }),
+  ).data;
   return (
     <StepCards
       steps={setupSteps(slug, {
-        ownDatabase: hydrated && ownDatabase,
-        pluginsOn: hydrated && pluginsOn,
+        ownDatabase: summary.ownDataSourceCount > 0,
+        pluginsOn: summary.optionalPluginsOn > 0,
       })}
     />
   );

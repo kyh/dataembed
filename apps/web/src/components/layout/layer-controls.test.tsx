@@ -79,11 +79,13 @@ const CHANGED = homeWith(
 const OWNER: WorkspaceSummary = {
   dataSourceCount: 0,
   objectCount: 0,
+  optionalPluginsOn: 0,
+  ownDataSourceCount: 0,
   workspace: { id: "w1", name: "Acme", role: "owner", slug: "acme" },
 };
 const MEMBER: WorkspaceSummary = { ...OWNER, workspace: { ...OWNER.workspace, role: "member" } };
 
-type LayerEntry = Extract<ActivityEntry, { kind: "layer_updated" }>;
+type LayerEntry = Extract<ActivityEntry, { cleared?: false; kind: "layer_updated" }>;
 
 /** A change to a layer as the feed lists it: the viewer's own to the home page, unless told. */
 const layerChange = (
@@ -101,10 +103,9 @@ const layerChange = (
   objectId: null,
   objectLabel: null,
   recordId: null,
-  revertedBy: null,
   revertsId: null,
   target: { kind: "home" },
-  undo: { undoable: true },
+  undo: { state: "undoable" },
   viewName: null,
   ...change,
 });
@@ -291,7 +292,13 @@ describe("a page's layer controls in edit mode", () => {
         layerChange("undo-entry", { revertsId: "older" }),
         layerChange("sidebar", { target: { kind: "shell" } }),
         layerChange("everyones", { audience: "everyone" }),
-        layerChange("refused", { undo: { reason: "Changed since.", undoable: false } }),
+        layerChange("refused", {
+          undo: {
+            code: "forbidden",
+            reason: "Only the person who made it can undo it.",
+            state: "refused",
+          },
+        }),
         layerChange("latest-mine"),
         layerChange("older"),
       ],

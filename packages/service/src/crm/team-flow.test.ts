@@ -292,6 +292,16 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     const asAdmin = asPerson(admin);
     const asOwner = asPerson(owner);
     const onlyOwners = refused("FORBIDDEN", /^Only an owner gives or takes the owner role\.$/u);
+    const adminView = await asAdmin.workspace.members({ workspace: owner.slug });
+    assert.deepEqual(adminView.members.find((row) => row.userId === owner.id)?.changeRole, {
+      allowed: false,
+      reason: "Only an owner gives or takes the owner role.",
+    });
+    assert.deepEqual(
+      adminView.members.find((row) => row.userId === plain.id)?.changeRole,
+      { allowed: true, roles: ["admin", "member"] },
+      "the picker offers what the write takes",
+    );
     await assert.rejects(
       asAdmin.workspace.updateMemberRole({
         email: owner.email,
@@ -388,6 +398,11 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       asDeputy.workspace.removeMember({ email: boss.email, workspace: boss.slug }),
       refused("FORBIDDEN", /^Only an owner removes an owner\.$/u),
     );
+    const deputyView = await asDeputy.workspace.members({ workspace: boss.slug });
+    assert.deepEqual(deputyView.members.find((row) => row.userId === boss.id)?.remove, {
+      allowed: false,
+      reason: "Only an owner removes an owner.",
+    });
     await assert.rejects(
       asPerson(helper).workspace.removeMember({ email: boss.email, workspace: boss.slug }),
       refused("FORBIDDEN", /Ask an owner or admin/u),
@@ -396,9 +411,14 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       asDeputy.workspace.removeMember({ email: deputy.email, workspace: boss.slug }),
       refused("FORBIDDEN", /Nobody removes themselves/u),
     );
+    const { leave } = await asBoss.workspace.members({ workspace: boss.slug });
+    assert.equal(leave.allowed, false);
     await assert.rejects(
       asBoss.workspace.leave({ workspace: boss.slug }),
-      refused("BAD_REQUEST", /only owner/u),
+      (error: Error) =>
+        refused("BAD_REQUEST", /only owner/u)(error) &&
+        !leave.allowed &&
+        error.message === leave.reason,
     );
     assert.equal(await roleIn(boss.organizationId, boss.id), "owner");
     // With two owners, an owner removes the other; an admin still removes a member.

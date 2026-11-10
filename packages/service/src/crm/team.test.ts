@@ -25,6 +25,8 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import { createDataSource } from "./data-sources";
 import { listRecords } from "./records";
+import type { Team } from "./team-rules";
+import { actionsOn } from "./team-rules";
 import {
   deleteWorkspace,
   getInvitation,
@@ -121,63 +123,43 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
     await other.remove();
   });
 
-  test("an admin may manage members but not the owner", async () => {
-    const view = await listMembers(contextOf(admin, "admin"));
-    assert.equal(view.viewerRole, "admin");
-    assert.deepEqual(view.assignableRoles, ["admin", "member"]);
-    assert.equal(view.canInvite, true);
-    assert.equal(view.canLeave, true);
-    assert.deepEqual(
-      view.members.map((row) => [row.name, row.role, row.isYou, row.canManage]),
-      [
-        ["Olive Owner", "owner", false, false],
-        ["Ada Admin", "admin", true, false],
-        ["Max Member", "member", false, true],
-      ],
-    );
-    const [first] = view.members;
-    assert.equal(first?.userId, owner.userId);
-    assert.ok(first && !Number.isNaN(Date.parse(first.joinedAt)));
-  });
-
-  test("the last owner can't be demoted, removed or leave; a member manages nobody", async () => {
-    const asOwner = await listMembers(
-      contextOf({ name: "Olive Owner", userId: owner.userId }, "owner"),
-    );
-    assert.equal(asOwner.viewerRole, "owner");
-    assert.deepEqual(asOwner.assignableRoles, ["owner", "admin", "member"]);
-    assert.equal(asOwner.canLeave, false);
-    const self = asOwner.members.find((row) => row.isYou);
-    assert.equal(self?.canManage, false);
-    assert.ok(asOwner.members.filter((row) => !row.isYou).every((row) => row.canManage));
-
-    const asMember = await listMembers(contextOf(plain, "member"));
-    assert.equal(asMember.canInvite, false);
-    assert.equal(asMember.canLeave, true);
-    assert.deepEqual(asMember.assignableRoles, []);
-    assert.ok(asMember.members.every((row) => !row.canManage));
-  });
-
-  test("a role list reads as its strongest role; a second owner can be managed by an owner", async () => {
+  test("members are listed strongest role first, a role list read as its strongest, each with what the rules allow the viewer", async () => {
     const coOwner = await join("Bea Both", "member,owner");
     try {
+      const view = await listMembers(contextOf(admin, "admin"));
+      assert.equal(view.viewerRole, "admin");
+      assert.deepEqual(view.leave, { allowed: true });
+      assert.deepEqual(
+        view.members.map((row) => [row.name, row.role, row.isYou]),
+        [
+          ["Bea Both", "owner", false],
+          ["Olive Owner", "owner", false],
+          ["Ada Admin", "admin", true],
+          ["Max Member", "member", false],
+        ],
+      );
+      const team: Team = { owners: 2, viewer: { role: "admin", userId: admin.userId } };
+      for (const row of view.members) {
+        assert.deepEqual(
+          { changeRole: row.changeRole, remove: row.remove },
+          actionsOn(team, row),
+          row.name,
+        );
+      }
+      const olive = view.members.find((row) => row.userId === owner.userId);
+      assert.ok(olive && !Number.isNaN(Date.parse(olive.joinedAt)));
+
       const asOwner = await listMembers(
         contextOf({ name: "Olive Owner", userId: owner.userId }, "owner"),
       );
-      assert.equal(asOwner.canLeave, true, "another owner remains");
-      const both = asOwner.members.find((row) => row.userId === coOwner.userId);
-      assert.deepEqual([both?.role, both?.canManage], ["owner", true]);
-      assert.deepEqual(
-        asOwner.members.map((row) => row.name),
-        ["Bea Both", "Olive Owner", "Ada Admin", "Max Member"],
-      );
-      const asAdmin = await listMembers(contextOf(admin, "admin"));
-      assert.ok(
-        asAdmin.members.filter((row) => row.role === "owner").every((row) => !row.canManage),
-      );
+      assert.deepEqual(asOwner.leave, { allowed: true }, "another owner remains");
     } finally {
       await db.delete(member).where(eq(member.id, coOwner.memberId));
     }
+    const lastOwner = await listMembers(
+      contextOf({ name: "Olive Owner", userId: owner.userId }, "owner"),
+    );
+    assert.equal(lastOwner.leave.allowed, false);
   });
 
   test("a person's workspaces are listed by name, with the slugs their pages are at", async () => {
