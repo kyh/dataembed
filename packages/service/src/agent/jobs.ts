@@ -188,7 +188,7 @@ export const listJobs = async (
     .orderBy(desc(agentSession.createdAt), desc(agentSession.id))
     .limit(MAX_JOBS_LISTED);
   let syncs = 0;
-  const current = await Promise.all(
+  const read = await Promise.all(
     rows.map((row) => {
       if (!isAtWork(row) || syncs >= MAX_SYNCS_PER_LIST) {
         return row;
@@ -197,6 +197,8 @@ export const listJobs = async (
       return synced(runtime, row, { staleAfterMs: LIST_SYNC_AFTER_MS, sync });
     }),
   );
+  // A job retired while its sync ran is gone, not a reason to refuse the whole list.
+  const current = read.filter((row) => row.deletedAt === null);
   const facts = await factsOf(current);
   return current.map((row) => toJob(workspace, row, facts(row)));
 };
