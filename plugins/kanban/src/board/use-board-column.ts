@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { RefObject } from "react";
 import { notifyManager, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import type { QueryKey } from "@tanstack/react-query";
@@ -79,22 +79,39 @@ export const useNearViewport = (ref: RefObject<HTMLElement | null>) => {
 const sameData = (a: readonly unknown[], b: readonly unknown[]) =>
   a.length === b.length && a.every((data, index) => data === b[index]);
 
-// The board drags cards between columns, so it reads every column's pages. `read` returns the
-// same array while nothing changed, as useSyncExternalStore requires.
+// The board drags cards between columns, so it reads every column's pages. `keys` must be
+// memoized: it names what is hashed and listened to. `read` returns the same array while nothing
+// changed, as useSyncExternalStore requires.
 export const useColumnsData = (keys: readonly QueryKey[]): readonly (ColumnPages | undefined)[] => {
   const queryClient = useQueryClient();
+  const cache = queryClient.getQueryCache();
+  const hashes = useMemo(
+    () => keys.map((queryKey) => queryClient.defaultQueryOptions({ queryKey }).queryHash),
+    [keys, queryClient],
+  );
   const latest = useRef<readonly (ColumnPages | undefined)[]>([]);
   const subscribe = useCallback(
-    // Scheduled: the cache also speaks while a column's observer is created, during a render.
-    (notify: () => void) => queryClient.getQueryCache().subscribe(notifyManager.batchCalls(notify)),
-    [queryClient],
+    (notify: () => void) => {
+      const watched = new Set(hashes);
+      // Scheduled: the cache also speaks while a column's observer is created, during a render.
+      const changed = notifyManager.batchCalls(notify);
+      return cache.subscribe((event) => {
+        if (event.type !== "added" && event.type !== "removed" && event.type !== "updated") {
+          return;
+        }
+        if (watched.has(event.query.queryHash)) {
+          changed();
+        }
+      });
+    },
+    [cache, hashes],
   );
   const read = useCallback(() => {
-    const next = keys.map((key) => queryClient.getQueryData<ColumnPages>(key));
+    const next = hashes.map((hash) => cache.get<ColumnPages>(hash)?.state.data);
     if (!sameData(latest.current, next)) {
       latest.current = next;
     }
     return latest.current;
-  }, [keys, queryClient]);
+  }, [cache, hashes]);
   return useSyncExternalStore(subscribe, read, read);
 };
