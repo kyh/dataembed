@@ -121,13 +121,14 @@ export interface NamedAttribute {
   slug: string;
 }
 
-const LISTED_SLUGS = 40;
+const NAMES_LISTED = 40;
 
-const slugList = (attributes: readonly NamedAttribute[]) =>
-  listSome(
-    attributes.filter((row) => !row.isHidden).map((row) => row.slug),
-    LISTED_SLUGS,
-  );
+/** The names a refusal offers instead: capped, so a 300-column table doesn't flood an agent. */
+export const nameList = (names: readonly string[]) =>
+  names.length === 0 ? "none" : listSome(names, NAMES_LISTED);
+
+export const slugList = (attributes: readonly Pick<NamedAttribute, "slug">[]) =>
+  nameList(attributes.map((row) => row.slug));
 
 export const findAttribute = <TAttribute extends NamedAttribute>(
   attributes: readonly TAttribute[],
@@ -146,7 +147,10 @@ export const noSuchAttribute = (
   objectLabel: string,
   attributes: readonly NamedAttribute[],
   ref: string,
-) => `${objectLabel} has no attribute "${ref.trim()}". Its attributes: ${slugList(attributes)}.`;
+) =>
+  `${objectLabel} has no attribute "${ref.trim()}". Its attributes: ${slugList(
+    attributes.filter((row) => !row.isHidden),
+  )}.`;
 
 export const resolveAttribute = <TAttribute extends NamedAttribute>(
   objectLabel: string,

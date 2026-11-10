@@ -8,6 +8,7 @@ import { db } from "@repo/db/drizzle-client";
 import type { ResolvedTarget } from "@repo/plugin-sdk/server";
 
 import { assertCan } from "../crm/capabilities";
+import { assertTablePresent } from "../crm/drift";
 import { toAttribute, toCrmObject } from "../crm/dto";
 import { badRequest } from "../crm/errors";
 import { loadObjectSchema, resolveAttribute } from "../crm/metadata";
@@ -17,11 +18,16 @@ import type { RegisteredAction } from "./registry";
 
 type TargetField = keyof ActionTarget;
 
-const TARGET_FIELDS = [
-  "object",
-  "recordIds",
-  "attributeId",
-] as const satisfies readonly TargetField[];
+// A record, so a field added to ActionTarget fails to compile until it is listed here.
+const TARGET_FIELD_SET = {
+  attributeId: true,
+  object: true,
+  recordIds: true,
+} as const satisfies Record<TargetField, true>;
+
+const TARGET_FIELDS = Object.keys(TARGET_FIELD_SET).filter((field): field is TargetField =>
+  Object.hasOwn(TARGET_FIELD_SET, field),
+);
 
 const TAKES: Record<ActionTargetKind, readonly TargetField[]> = {
   attribute: ["object", "attributeId"],
@@ -80,6 +86,9 @@ export const resolveActionTarget = async (
     throw passTarget(action, "object");
   }
   const schema = await loadObjectSchema(db, workspace.organizationId, target.object);
+  if (action.requires.length > 0) {
+    assertTablePresent({ object: schema.object, source: schema.dataSource });
+  }
   const object = toCrmObject(schema.object, schema.dataSource);
   const attributes = schema.attributes.map((row) => toAttribute(row, object));
   switch (action.target) {

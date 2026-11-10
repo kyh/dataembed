@@ -3,8 +3,9 @@
 // A view of a type this build doesn't know, or whose plugin is off, still reads (as a table) and
 // renames, but views of it can't be made or switched to.
 import type { ConfigActivityBody, ViewFields } from "@repo/contract/activity/activity-schema";
-import { resolveAttributeRefs } from "@repo/contract/crm/attribute-ref";
+import { eligibleAttributes, resolveAttributeRefs } from "@repo/contract/crm/attribute-ref";
 import { isVisibleAttribute } from "@repo/contract/crm/attribute-schema";
+import { activeFilterGroup } from "@repo/contract/crm/filter-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import {
@@ -48,6 +49,7 @@ import {
   withEveryone,
   withMine,
 } from "@repo/contract/layer/layers";
+import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, asc, eq, inArray, max, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { crmObject, view } from "@repo/db/drizzle-schema";
@@ -59,7 +61,7 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import { actingPersonId } from "../workspace/workspace-context";
 import type { NewActivity } from "./activity-log";
 import { logConfigActivity } from "./activity-log";
-import { attributeRefRefusal, fieldKind, slugList } from "./attribute-refs";
+import { attributeRefRefusal, fieldKind } from "./attribute-refs";
 import { isSortable } from "./capabilities";
 import { mergeConfigPatch } from "./config-patch";
 import type { DbExecutor } from "./db-executor";
@@ -82,19 +84,28 @@ import {
   writeLayers,
   writeLayersIn,
 } from "./layers";
-import { loadAttributeRows, requireObjectRow, resolveAttribute } from "./metadata";
+import {
+  loadAttributeRows,
+  nameList,
+  requireObjectRow,
+  resolveAttribute,
+  slugList,
+} from "./metadata";
 import type { RegisteredViewType } from "./view-types";
 
 type Viewer = Pick<WorkspaceContext, "organizationId" | "userId">;
 
 const viewTarget = (viewId: string): LayerTarget => ({ kind: "view", viewId });
 
-const sanitized = (config: ViewConfig, attributes: readonly AttributeRow[]) =>
-  sanitizeViewConfig(config, attributes, {
+/** A condition without its value is no condition: a view stores and shows only what filters. */
+const sanitized = (config: ViewConfig, attributes: readonly AttributeRow[]): ViewConfig => {
+  const kept = sanitizeViewConfig(config, attributes, {
     filterVariantOf: (row) => registeredFieldType(row.type)?.filterVariant,
     isSortable,
     viewTypeOf: (type) => getPluginRegistry().viewTypes.get(type),
   });
+  return { ...kept, filter: activeFilterGroup(kept.filter) };
+};
 
 const sharedOf = ({ columns, filter, rowHeight, sorts }: ViewConfig): ViewSharedConfig => ({
   columns,
@@ -273,9 +284,7 @@ const resolveViewOptions = (
   for (const [key, field] of viewType.attributeRefs) {
     const required = !declaration.options.shape[key]?.safeParse().success;
     if (required && resolved.options[key] === undefined) {
-      const eligible = attributes.filter(
-        (row) => field.types.length === 0 || field.types.includes(row.type),
-      );
+      const eligible = eligibleAttributes(field.types, attributes);
       throw badRequest(
         eligible.length === 0
           ? `${object.labelPlural} has no ${fieldKind(field.types)} for ${key}: add one first.`
@@ -390,8 +399,8 @@ const findViewRow = (
   if (byId) {
     return byId;
   }
-  const name = ref.toLowerCase();
-  const named = rows.filter((row) => row.name.toLowerCase() === name);
+  const key = nameKey(ref);
+  const named = rows.filter((row) => nameKey(row.name) === key);
   const [only] = named;
   if (only && named.length === 1) {
     return only;
@@ -410,17 +419,29 @@ const noSuchView = (
   ref: string,
 ) =>
   notFound(
-    `${object.labelPlural} has no view "${ref}". Its views: ${rows.map((row) => row.name).join(", ")}.`,
+    `${object.labelPlural} has no view "${ref}". Its views: ${nameList(rows.map((row) => row.name))}.`,
   );
 
+const requireViewIn = (
+  object: Pick<ObjectRow, "labelPlural">,
+  rows: readonly ViewRow[],
+  ref: string,
+) => {
+  const row = findViewRow(object, rows, ref);
+  if (!row) {
+    throw noSuchView(object, rows, ref);
+  }
+  return row;
+};
+
+/** A view to change, with the attributes its change resolves against. */
 const resolveViewRow = async (workspace: WorkspaceContext, ref: ViewRefInput) => {
   const object = await requireObjectRow(db, workspace.organizationId, ref.object);
-  const rows = await loadViewRows(db, workspace.organizationId, [object.id]);
-  const row = findViewRow(object, rows, ref.view);
-  if (!row) {
-    throw noSuchView(object, rows, ref.view);
-  }
-  return { object, row };
+  const [rows, attributes] = await Promise.all([
+    loadViewRows(db, workspace.organizationId, [object.id]),
+    loadAttributeRows(db, workspace.organizationId, object.id),
+  ]);
+  return { attributes, object, row: requireViewIn(object, rows, ref.view) };
 };
 
 // Parents only, and first. The workspace's row `FOR KEY SHARE`, so its delete waits here before its
@@ -523,15 +544,16 @@ const shownOrder = (columns: readonly ViewColumn[], attributes: readonly Attribu
 const columnsChange = (
   attributes: readonly AttributeRow[],
   write: LayerWrite,
+  current: ResolvedView,
   columns: readonly ViewColumn[],
 ): ViewLayerChange => {
   const asked = columnsById(columns);
-  const current = columnsById(write.resolveWith({}).config.columns);
+  const shown = columnsById(current.config.columns);
   const below = columnsById(write.below.config.columns);
   const change: ViewLayerChange = { reset: [], set: {} };
-  for (const attributeId of new Set([...asked.keys(), ...current.keys()])) {
+  for (const attributeId of new Set([...asked.keys(), ...shown.keys()])) {
     const column = asked.get(attributeId) ?? { attributeId, hidden: false };
-    if (sameColumn(column, current.get(attributeId))) {
+    if (sameColumn(column, shown.get(attributeId))) {
       continue;
     }
     if (sameColumn(column, below.get(attributeId))) {
@@ -606,7 +628,7 @@ const viewChange = (
   if (columns === undefined) {
     return { reset: [], set };
   }
-  const written = columnsChange(attributes, write, next.columns);
+  const written = columnsChange(attributes, write, current, next.columns);
   return { reset: written.reset, set: { ...set, ...written.set } };
 };
 
@@ -623,12 +645,13 @@ const withoutGoneColumns = (
   );
 };
 
+/** The current type is read only when a type is asked for: most updates don't switch. */
 const assertSwitchable = async (
   organizationId: string,
-  current: string,
   type: string | undefined,
+  currentType: () => Promise<string>,
 ) => {
-  if (type !== undefined && type !== current) {
+  if (type !== undefined && type !== (await currentType())) {
     await assertViewTypeOn(db, organizationId, requireViewType(type));
   }
 };
@@ -652,11 +675,13 @@ const assertTypeWritten = async (
 // can still be changed otherwise.
 export const updateView = async (workspace: WorkspaceContext, input: UpdateViewInput) => {
   actingPersonId(workspace);
-  const { object, row } = await resolveViewRow(workspace, input);
-  const attributes = await loadAttributeRows(db, workspace.organizationId, row.objectId);
+  const { attributes, object, row } = await resolveViewRow(workspace, input);
   const target = viewTarget(row.id);
-  const before = resolvedView(await readLayers(db, workspace, target), attributes);
-  await assertSwitchable(workspace.organizationId, before.type, input.type);
+  await assertSwitchable(
+    workspace.organizationId,
+    input.type,
+    async () => resolvedView(await readLayers(db, workspace, target), attributes).type,
+  );
   const { activityIds, after } = await writeLayers(workspace, target, ["me"], (layers) => {
     const reset =
       input.reset === undefined ? [] : pathsOf(input.reset, liveMine(layers), object, attributes);
@@ -679,15 +704,12 @@ export const saveViewForEveryone = async (
   workspace: WorkspaceContext,
   input: SaveViewForEveryoneInput,
 ) => {
-  const { object, row } = await resolveViewRow(workspace, input);
-  const attributes = await loadAttributeRows(db, workspace.organizationId, row.objectId);
+  const { attributes, object, row } = await resolveViewRow(workspace, input);
   const target = viewTarget(row.id);
-  const { everyone } = await readLayers(db, workspace, target);
-  await assertSwitchable(
-    workspace.organizationId,
-    everyonesView(everyone, attributes).type,
-    input.type,
-  );
+  await assertSwitchable(workspace.organizationId, input.type, async () => {
+    const { everyone } = await readLayers(db, workspace, target);
+    return everyonesView(everyone, attributes).type;
+  });
   const writes: Audience[] =
     input.promote !== undefined && workspace.userId !== null ? ["everyone", "me"] : ["everyone"];
   const { activityIds, after, renamed } = await db.transaction(async (tx) => {
@@ -752,13 +774,10 @@ export const saveViewForEveryone = async (
 };
 
 export const deleteView = async (workspace: WorkspaceContext, ref: ViewRefInput) => {
-  const { object, row } = await resolveViewRow(workspace, ref);
+  const object = await requireObjectRow(db, workspace.organizationId, ref.object);
   const activityIds = await db.transaction(async (tx) => {
-    const rows = await lockObjectViews(tx, workspace.organizationId, row.objectId);
-    const locked = rows.find(({ id }) => id === row.id);
-    if (!locked) {
-      throw notFound("No such view in this workspace.");
-    }
+    const rows = await lockObjectViews(tx, workspace.organizationId, object.id);
+    const row = requireViewIn(object, rows, ref.view);
     if (rows.length <= 1) {
       throw badRequest(
         `${object.labelPlural}' last view can't be deleted: an object always has a view.`,
@@ -766,15 +785,10 @@ export const deleteView = async (workspace: WorkspaceContext, ref: ViewRefInput)
     }
     const layers = await viewLayersOf(tx, workspace.organizationId, row.id);
     await tx.delete(view).where(eq(view.id, row.id));
-    return await logViewActivity(tx, workspace, row.objectId, {
+    return await logViewActivity(tx, workspace, object.id, {
       kind: "view_deleted",
       layers,
-      view: {
-        createdBy: locked.createdBy,
-        id: locked.id,
-        name: locked.name,
-        position: locked.position,
-      },
+      view: { createdBy: row.createdBy, id: row.id, name: row.name, position: row.position },
     });
   });
   return { activityIds, deleted: true };

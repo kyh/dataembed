@@ -39,7 +39,10 @@ export interface ViewTypeProps<O extends z.ZodObject = z.ZodObject> {
   Header: ComponentType<ViewHeaderProps>;
   object: CrmObject;
   objects: ReadonlyMap<string, CrmObject>;
-  /** Shows at once; saved, best effort, to the viewer's own (Just me) layer after a short pause. */
+  /**
+   * Shows at once; saved, best effort, to the viewer's own (Just me) layer after a short pause; one
+   * that fails shows Not saved, with Retry and Discard, in the host's `Toolbar`.
+   */
   onConfigChange: (change: (previous: ViewSharedConfig) => ViewSharedConfig) => void;
   onEditField: (attribute: Attribute) => void;
   /** Merged into the stored options, saved like `onConfigChange`. */

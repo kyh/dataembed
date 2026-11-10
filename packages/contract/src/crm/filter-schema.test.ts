@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import type { ConditionNeed, FilterCondition, FilterGroup } from "./filter-schema";
 import {
   MAX_FILTER_CONDITIONS,
   MAX_SORTS,
+  activeFilterGroup,
+  conditionStatus,
   filterConditionSchema,
   filterGroupSchema,
   formatRelativeDate,
@@ -61,6 +64,77 @@ describe("filterConditionSchema", () => {
     assert.ok(!isValuelessOperator("eq"));
     assert.ok(isListOperator("inArray") && isListOperator("notInArray"));
     assert.ok(!isListOperator("isBetween"));
+  });
+});
+
+type Condition = Pick<FilterCondition, "operator" | "value">;
+
+describe("conditionStatus", () => {
+  it("calls a condition with something to compare active, a malformed one too", () => {
+    const active: Condition[] = [
+      { operator: "isEmpty", value: "" },
+      { operator: "iLike", value: " " },
+      { operator: "iLike", value: "acme" },
+      { operator: "inArray", value: ["a", ""] },
+      { operator: "inArray", value: [" "] },
+      { operator: "isBetween", value: ["10", ""] },
+      { operator: "isBetween", value: ["", "20"] },
+      { operator: "isBetween", value: ["1", "9"] },
+      { operator: "isRelativeToToday", value: "-7 days" },
+      { operator: "isRelativeToToday", value: "+1 month" },
+      { operator: "eq", value: "abc" },
+    ];
+    for (const condition of active) {
+      assert.deepEqual(conditionStatus(condition), { kind: "active" }, JSON.stringify(condition));
+    }
+  });
+
+  it("says what an incomplete one still needs", () => {
+    const incomplete: [Condition, ConditionNeed][] = [
+      [{ operator: "iLike", value: "" }, "value"],
+      [{ operator: "inArray", value: [] }, "value"],
+      [{ operator: "inArray", value: ["", ""] }, "value"],
+      [{ operator: "isBetween", value: ["", ""] }, "range"],
+      [{ operator: "isBetween", value: [" ", ""] }, "range"],
+      [{ operator: "isRelativeToToday", value: "" }, "relativeDate"],
+      [{ operator: "isRelativeToToday", value: "  " }, "relativeDate"],
+      [{ operator: "isRelativeToToday", value: "12345 days" }, "relativeDate"],
+    ];
+    for (const [condition, needs] of incomplete) {
+      assert.deepEqual(
+        conditionStatus(condition),
+        { kind: "incomplete", needs },
+        JSON.stringify(condition),
+      );
+    }
+  });
+});
+
+describe("activeFilterGroup", () => {
+  const draft: FilterGroup = {
+    conditions: [
+      { attributeId: "stage", operator: "inArray", value: [] },
+      { attributeId: "name", operator: "iLike", value: "acme" },
+      { attributeId: "name", operator: "iLike", value: "" },
+      { attributeId: "amount", operator: "isBetween", value: ["10", ""] },
+    ],
+    join: "or",
+  };
+
+  it("keeps the active conditions in order, and the join", () => {
+    assert.deepEqual(activeFilterGroup(draft), {
+      conditions: [
+        { attributeId: "name", operator: "iLike", value: "acme" },
+        { attributeId: "amount", operator: "isBetween", value: ["10", ""] },
+      ],
+      join: "or",
+    });
+    assert.deepEqual(activeFilterGroup(activeFilterGroup(draft)), activeFilterGroup(draft));
+  });
+
+  it("leaves a group the schema takes, though the draft wasn't one", () => {
+    assert.ok(!filterGroupSchema.safeParse(draft).success);
+    assert.ok(filterGroupSchema.safeParse(activeFilterGroup(draft)).success);
   });
 });
 

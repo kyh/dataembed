@@ -3,12 +3,14 @@ import { describe, test } from "node:test";
 
 import { attributeRef, attributeRefFields } from "@repo/contract/crm/attribute-ref";
 import type { Attribute, FilterVariant } from "@repo/contract/crm/attribute-schema";
+import { filterGroupSchema } from "@repo/contract/crm/filter-schema";
 import type { ViewConfig } from "@repo/contract/crm/view-schema";
 import { z } from "zod";
 
 import type { ViewTypeOf } from "./view-config";
 import {
   changesOptions,
+  newViewConfigOf,
   optionChanges,
   sanitizeDraft,
   savableConfig,
@@ -57,6 +59,35 @@ describe("savableConfig", () => {
     assert.deepEqual(savableConfig(draft).filter.conditions, [
       { attributeId: KEEP, operator: "iLike", value: "acme" },
     ]);
+  });
+
+  test("keeps a range open at one end: it filters from that end", () => {
+    const from: ViewConfig["filter"] = {
+      conditions: [{ attributeId: KEEP, operator: "isBetween", value: ["10", ""] }],
+      join: "and",
+    };
+    assert.deepEqual(savableConfig({ ...config, filter: from }).filter, from);
+  });
+});
+
+describe("newViewConfigOf", () => {
+  test("starts a view from the draft's complete rows, a fresh select row left out", () => {
+    const draft: ViewConfig = {
+      ...config,
+      filter: {
+        conditions: [
+          { attributeId: KEEP, operator: "inArray", value: [] },
+          ...config.filter.conditions,
+          { attributeId: OTHER, operator: "iLike", value: "" },
+        ],
+        join: "or",
+      },
+      options: { "kanban/board": { groupBy: KEEP } },
+    };
+    const started = newViewConfigOf(draft);
+    assert.deepEqual(started.filter, { conditions: config.filter.conditions, join: "or" });
+    assert.ok(filterGroupSchema.safeParse(started.filter).success);
+    assert.deepEqual(Object.keys(started).toSorted(), ["columns", "filter", "rowHeight", "sorts"]);
   });
 });
 

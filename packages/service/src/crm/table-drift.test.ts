@@ -8,10 +8,13 @@ import { TABLE_CHANGED_REASON } from "@repo/contract/error-data";
 import { aggregateRecordsInput } from "@repo/contract/record/aggregate-schema";
 import { importRecordsInput } from "@repo/contract/record/import-schema";
 import { ORPCError } from "@orpc/server";
+import { z } from "zod";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { dataSource } from "@repo/db/drizzle-schema";
 
+import { resolveActionTarget } from "../plugins/action-target";
+import type { RegisteredAction } from "../plugins/registry";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -117,6 +120,34 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
       ["ok", "ok"],
     );
     assert.equal(await missingNow("old_invoices"), true);
+  });
+
+  test("an action on a missing table starts a sync, so it runs again once the table is back", async () => {
+    await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.invoices RENAME TO gone_invoices`);
+    await syncDataSourceRef(fixture.owner.workspace, fixture.dataSourceId);
+    await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.gone_invoices RENAME TO invoices`);
+    await readAgo(MISMATCH_RESYNC_MS + 10_000);
+    const fill: RegisteredAction = {
+      agent: false,
+      attributeTypes: [],
+      description: "Fills invoices.",
+      icon: "sparkles",
+      id: "fill",
+      input: z.object({}),
+      pluginId: "test",
+      prepare: () => () => Promise.resolve({ kind: "result" }),
+      requires: ["update"],
+      target: "object",
+      title: "Fill",
+    };
+    const target = { object: "invoices" };
+    await assert.rejects(
+      resolveActionTarget(fixture.owner.workspace, fill, target),
+      tableChanged(/is gone from its database/u),
+    );
+    await until(async () => (await missingNow("invoices")) === false, "invoices is back");
+    const resolved = await resolveActionTarget(fixture.owner.workspace, fill, target);
+    assert.equal(resolved.kind, "object");
   });
 
   test("listing objects syncs a source read long ago: new tables and columns appear", async () => {

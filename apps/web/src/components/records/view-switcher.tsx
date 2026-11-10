@@ -55,15 +55,19 @@ import { appRegistry } from "@/plugins/registry";
 
 import type { NewViewTarget } from "./new-view-dialog";
 import { NewViewDialog } from "./new-view-dialog";
-import { sharedConfigOf } from "./view-config";
+import type { ViewCustomization } from "./use-view-customization";
+import type { ViewSaveOutcome } from "./use-view-layer";
+import { newViewConfigOf } from "./view-config";
 
 interface ViewSwitcherProps {
   active: View;
   attributes: readonly Attribute[];
   /** The open view's draft: "Duplicate" and "New view" copy it. */
   config: ViewConfig;
+  /** The open view's: its tab menu saves for everyone and resets through it. */
+  customization: ViewCustomization;
   /** Saves the open view's pending changes (before its type is switched). */
-  flush: () => Promise<void>;
+  flush: () => Promise<ViewSaveOutcome>;
   object: CrmObject;
   onRenamingChange: (viewId: string | null) => void;
   onSelect: (viewId: string) => void;
@@ -143,6 +147,7 @@ export const ViewSwitcher = ({
   active,
   attributes,
   config,
+  customization: { reset: resetMine, saveForEveryone: shareMine },
   flush,
   object,
   onRenamingChange: setRenamingId,
@@ -186,7 +191,7 @@ export const ViewSwitcher = ({
     }
     create.mutate(
       {
-        config: sharedConfigOf(config),
+        config: newViewConfigOf(config),
         name: viewType.type === TABLE_VIEW_TYPE ? "New view" : viewType.declaration.title,
         object: object.id,
         type: viewType.type,
@@ -206,7 +211,10 @@ export const ViewSwitcher = ({
       setDialog({ kind: "change", view, viewType });
       return;
     }
-    await flush();
+    // A switch remounts the view, which would drop a draft the view refused.
+    if ((await flush()) === "failed") {
+      return;
+    }
     update.mutate(
       { object: object.id, type: viewType.type, view: view.id, workspace: slug },
       {
@@ -219,7 +227,7 @@ export const ViewSwitcher = ({
   const duplicate = (view: View) =>
     create.mutate(
       {
-        config: sharedConfigOf(config),
+        config: newViewConfigOf(config),
         name: `${view.name} copy`,
         object: object.id,
         options: config.options[view.type] ?? {},
@@ -233,22 +241,6 @@ export const ViewSwitcher = ({
         },
       },
     );
-
-  const share = async (view: View) => {
-    await flush();
-    saveForEveryone.mutate(
-      { object: object.id, promote: true, view: view.id, workspace: slug },
-      { onSuccess: ({ activityIds }) => offerUndo("Saved for everyone", activityIds) },
-    );
-  };
-
-  const resetMine = async (view: View) => {
-    await flush();
-    update.mutate(
-      { object: object.id, reset: true, view: view.id, workspace: slug },
-      { onSuccess: ({ activityIds }) => offerUndo("Back to everyone's", activityIds) },
-    );
-  };
 
   const confirmDelete = (view: View) => {
     alertDialog.open(`Delete the “${view.name}” view?`, {
@@ -341,22 +333,14 @@ export const ViewSwitcher = ({
               <ChevronDownIcon className="size-3.5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent className="w-48">
-              {changed && mayShare ? (
-                <DropdownMenuItem
-                  onClick={() => {
-                    void share(view);
-                  }}
-                >
+              {changed && shareMine ? (
+                <DropdownMenuItem onClick={shareMine}>
                   <UsersIcon />
                   Save for everyone
                 </DropdownMenuItem>
               ) : null}
               {changed ? (
-                <DropdownMenuItem
-                  onClick={() => {
-                    void resetMine(view);
-                  }}
-                >
+                <DropdownMenuItem onClick={() => resetMine()}>
                   <RotateCcwIcon />
                   Reset my changes
                 </DropdownMenuItem>
@@ -508,7 +492,7 @@ export const ViewSwitcher = ({
       ) : null}
       <NewViewDialog
         attributes={attributes}
-        config={sharedConfigOf(config)}
+        config={newViewConfigOf(config)}
         flush={flush}
         object={object}
         onDone={onSelect}

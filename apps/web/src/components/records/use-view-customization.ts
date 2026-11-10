@@ -9,6 +9,8 @@ import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
+import type { ViewSaveOutcome } from "./use-view-layer";
+
 export interface ViewCustomization {
   mine: readonly string[];
   /** All parts when none are named. */
@@ -17,10 +19,10 @@ export interface ViewCustomization {
   saveForEveryone?: () => void;
 }
 
-/** Each saves the draft's pending changes first (`flush`). */
+/** Each saves the draft first (`flush`); Save for everyone only once it's saved. */
 export const useViewCustomization = (
   view: Pick<View, "id" | "mine" | "objectId">,
-  flush: () => Promise<void>,
+  flush: () => Promise<ViewSaveOutcome>,
 ): ViewCustomization => {
   const workspace = useWorkspaceSlug();
   const offerUndo = useUndo();
@@ -32,14 +34,14 @@ export const useViewCustomization = (
   // Kept while the view and the viewer's rights stay: the grid's column menu depends on it.
   return useMemo(() => {
     const ref = { object: objectId, view: id, workspace };
-    /** Runs `write` once the draft's pending changes are saved (`flush` never rejects). */
-    const afterFlush = (write: () => void) => {
+    /** Runs `write` once the draft's pending changes settle (`flush` never rejects). */
+    const afterFlush = (write: (outcome: ViewSaveOutcome) => void) => {
       const run = async () => {
-        await flush();
-        write();
+        write(await flush());
       };
       void run();
     };
+    // Reset is a way back from a refused save, so it goes ahead whatever the flush says.
     const reset = (paths?: readonly string[]) =>
       afterFlush(() =>
         update(
@@ -47,13 +49,17 @@ export const useViewCustomization = (
           { onSuccess: ({ activityIds }) => offerUndo("Back to everyone's", activityIds) },
         ),
       );
+    // A refused draft isn't what the view stores: promoting would save what the screen doesn't
+    // show. The retry's toast and the Not saved chip say why.
     const saveForEveryone = () =>
-      afterFlush(() =>
-        share(
-          { ...ref, promote: true },
-          { onSuccess: ({ activityIds }) => offerUndo("Saved for everyone", activityIds) },
-        ),
-      );
+      afterFlush((outcome) => {
+        if (outcome === "saved") {
+          share(
+            { ...ref, promote: true },
+            { onSuccess: ({ activityIds }) => offerUndo("Saved for everyone", activityIds) },
+          );
+        }
+      });
     return { mine, reset, saveForEveryone: mayShare ? saveForEveryone : undefined };
   }, [flush, id, mayShare, mine, objectId, offerUndo, share, update, workspace]);
 };

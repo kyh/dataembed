@@ -3,14 +3,12 @@ import type { AttributeRefField, RefResolution } from "@repo/contract/crm/attrib
 import type { PluginRegistry } from "../plugins/registry";
 import { registeredFieldType } from "../plugins/registry";
 import type { AttributeRow } from "./dto";
+import { slugList } from "./metadata";
 
 export const fieldKind = (types: readonly string[], registry?: PluginRegistry) => {
   const labels = types.map((type) => registeredFieldType(type, registry)?.label ?? type);
   return labels.length === 0 ? "field" : `${labels.join(" or ")} field`;
 };
-
-export const slugList = (attributes: readonly AttributeRow[]) =>
-  attributes.length === 0 ? "none" : attributes.map((row) => row.slug).join(", ");
 
 export const attributeRefRefusal = (
   failure: Extract<RefResolution<AttributeRow>, { ok: false }>,

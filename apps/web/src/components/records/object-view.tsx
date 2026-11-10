@@ -7,6 +7,7 @@ import Link from "next/link";
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import { isVisibleAttribute } from "@repo/contract/crm/attribute-schema";
+import { activeFilterGroup } from "@repo/contract/crm/filter-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { View } from "@repo/contract/crm/view-schema";
@@ -14,7 +15,6 @@ import { TABLE_VIEW_TYPE } from "@repo/contract/crm/view-schema";
 import type { CrmObject, ObjectWithSchema } from "@repo/contract/object/object-schema";
 import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
-import { getActiveFilterGroup } from "@repo/datagrid/lib/filter-utils";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import type {
   HostViewTypeProps,
@@ -182,12 +182,13 @@ export const ObjectView = ({
     [visible],
   );
   // Sanitized against every attribute (hidden ones too), as the server reads a view.
-  const { config, flush, setOptions, update } = useViewLayer(view, schema.attributes);
+  const { config, discard, flush, saveStatus, setOptions, update } = useViewLayer(
+    view,
+    schema.attributes,
+  );
   const customization = useViewCustomization(view, flush);
   // Search is this viewer's lookup: sent with the list, never saved into the shared view.
   const [searchText, setSearchText] = useState("");
-  // Bumped to clear the search box (it keeps its own text while typing).
-  const [searchResetKey, setSearchResetKey] = useState(0);
   const { plugins } = usePluginCatalog();
   const actions = useObjectActions(object.id);
   const { dialog: actionDialog, run: runAction } = useActionRunner(object);
@@ -206,7 +207,7 @@ export const ObjectView = ({
   const viewType = appRegistry.viewType(view.type);
   const query = useMemo<ViewQuery>(
     () => ({
-      filter: getActiveFilterGroup(config.filter),
+      filter: activeFilterGroup(config.filter),
       search: searchText.trim(),
       sorts: config.sorts,
       timeZone: viewerTimeZone(),
@@ -222,10 +223,7 @@ export const ObjectView = ({
     () => (mayAddField ? () => setAddingField(true) : null),
     [mayAddField],
   );
-  const clearSearch = useCallback(() => {
-    setSearchText("");
-    setSearchResetKey((key) => key + 1);
-  }, []);
+  const clearSearch = useCallback(() => setSearchText(""), []);
   const onOptionsChange = useCallback(
     (options: JsonObject) => setOptions(view.type, options),
     [setOptions, view.type],
@@ -314,6 +312,7 @@ export const ObjectView = ({
             active={view}
             attributes={schema.attributes}
             config={config}
+            customization={customization}
             flush={flush}
             object={object}
             onRenamingChange={onRenamingViewChange}
@@ -328,11 +327,16 @@ export const ObjectView = ({
         customization,
         filter: config.filter,
         filterFields,
+        onDiscardChanges: discard,
         onFilterChange: (filter) => update((previous) => ({ ...previous, filter })),
+        onRetrySave: () => {
+          void flush();
+        },
         onSearch: setSearchText,
         onSortsChange: (sorts) => update((previous) => ({ ...previous, sorts })),
+        saveStatus,
+        search: searchText,
         searchPlaceholder: `Search ${object.labelPlural.toLowerCase()}`,
-        searchResetKey,
         setupPlugins: pluginsNeedingSetup(plugins, visible, object),
         sortFields,
         sorts: config.sorts,
@@ -342,6 +346,7 @@ export const ObjectView = ({
       actions,
       config,
       customization,
+      discard,
       filterFields,
       flush,
       object,
@@ -350,8 +355,9 @@ export const ObjectView = ({
       plugins,
       renamingViewId,
       runAction,
+      saveStatus,
       schema.attributes,
-      searchResetKey,
+      searchText,
       sortFields,
       update,
       view,

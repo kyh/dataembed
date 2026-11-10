@@ -113,8 +113,14 @@ export const findRef = <T extends RefAttribute>(
   );
 };
 
-const takes = (field: AttributeRefSpec, type: string) =>
-  field.types.length === 0 || field.types.includes(type);
+/** Whether a field or action declaring `types` takes an attribute of `type`: empty takes any. */
+export const acceptsType = (types: readonly string[], type: string): boolean =>
+  types.length === 0 || types.includes(type);
+
+export const eligibleAttributes = <T extends { type: string }>(
+  types: readonly string[],
+  attributes: readonly T[],
+): T[] => attributes.filter((attribute) => acceptsType(types, attribute.type));
 
 const namesSchema = z.array(z.string());
 
@@ -142,8 +148,8 @@ export const resolveAttributeRefs = <T extends RefAttribute>(
     const ids: string[] = [];
     for (const name of names) {
       const found = findRef(attributes, name);
-      if (!found || !takes(field, found.type)) {
-        const eligible = attributes.filter((attribute) => takes(field, attribute.type));
+      if (!found || !acceptsType(field.types, found.type)) {
+        const eligible = eligibleAttributes(field.types, attributes);
         return { eligible, found, key, name, ok: false, reason: found ? "wrong_type" : "unknown" };
       }
       ids.push(found.id);
@@ -161,7 +167,7 @@ export const sanitizeAttributeRefs = (
   const byId = new Map(attributes.map((attribute) => [attribute.id, attribute]));
   const keeps = (field: AttributeRefField, id: string) => {
     const attribute = byId.get(id);
-    return attribute !== undefined && takes(field, attribute.type);
+    return attribute !== undefined && acceptsType(field.types, attribute.type);
   };
   return Object.fromEntries(
     Object.entries(options).flatMap(([key, value]): [string, JsonValue][] => {

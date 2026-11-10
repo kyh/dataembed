@@ -1,6 +1,9 @@
 "use client";
 
 import {
+  activeFilterGroup,
+  CONDITION_NEEDS,
+  conditionStatus,
   FILTER_OPERATOR_LABELS,
   filterJoinSchema,
   MAX_FILTER_CONDITIONS,
@@ -16,19 +19,18 @@ import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/pop
 import { Sortable, SortableContent, SortableOverlay } from "@repo/ui/components/sortable";
 import { cn } from "cn";
 
+import { useBufferedValue } from "../../hooks/use-buffered-value";
 import { useListKeys } from "../../hooks/use-list-keys";
 import { useMenuShortcut } from "../../hooks/use-menu-shortcut";
-import {
-  coerceFilterValue,
-  getDefaultFilterCondition,
-  getIsCompleteCondition,
-} from "../../lib/filter-utils";
+import { coerceFilterValue, getDefaultFilterCondition } from "../../lib/filter-utils";
 import type { FilterField } from "../../lib/filter-utils";
 import { DataGridFilterValue } from "./data-grid-filter-value";
 import { FieldPicker, getIsRemoveKey, ItemSelect, MenuRow } from "./data-grid-menu-parts";
 
 const JOIN_ITEMS = filterJoinSchema.options.map((join) => ({ label: join, value: join }));
 const GRID_COLUMNS = "grid-cols-[4.5rem_9rem_10rem_minmax(11rem,1fr)_2rem_2rem]";
+/** Typing reaches `onChange` once it pauses this long, so each keystroke isn't a query. */
+const TYPING_PAUSE_MS = 300;
 
 interface KeyedCondition {
   condition: FilterCondition;
@@ -94,6 +96,7 @@ interface ConditionRowProps {
   join: FilterJoin;
   menuId: string;
   onConditionChange: (index: number, condition: FilterCondition) => void;
+  onConditionInput: (index: number, condition: FilterCondition) => void;
   onJoinChange: (join: FilterJoin) => void;
   onRemove: (index: number) => void;
 }
@@ -105,12 +108,14 @@ const ConditionRow = ({
   join,
   menuId,
   onConditionChange,
+  onConditionInput,
   onJoinChange,
   onRemove,
 }: ConditionRowProps) => {
   const { condition, key } = item;
   const field = fields.find((candidate) => candidate.id === condition.attributeId);
   const rowId = `${menuId}-${key}`;
+  const status = conditionStatus(condition);
 
   return (
     <MenuRow
@@ -144,9 +149,15 @@ const ConditionRow = ({
             field={field}
             inputId={`${rowId}-value`}
             onValueChange={(value) => onConditionChange(index, { ...condition, value })}
+            onValueInput={(value) => onConditionInput(index, { ...condition, value })}
           />
         ) : null}
       </div>
+      {field && status.kind === "incomplete" ? (
+        <p className="col-start-2 col-end-5 row-start-2 text-xs text-muted-foreground">
+          Not applied: needs {CONDITION_NEEDS[status.needs]}
+        </p>
+      ) : null}
     </MenuRow>
   );
 };
@@ -167,8 +178,10 @@ export interface DataGridFilterMenuProps extends Omit<
 /**
  * A Notion-style filter list over the contract's `FilterGroup`: conditions joined by and/or,
  * each a field, an operator (per the field's filter variant) and a value; drag to reorder.
- * Controlled — `onChange` gets every edit, including incomplete conditions; send
- * `getActiveFilterGroup(value)` to the server.
+ * Controlled — `onChange` gets every edit, incomplete conditions included, and never drops one:
+ * picks at once, typing once it pauses, when the menu closes or when it unmounts. Query
+ * `activeFilterGroup(value)` from `@repo/contract/crm/filter-schema`; a row still missing its
+ * value says it isn't applied.
  */
 export const DataGridFilterMenu = ({
   className,
@@ -182,43 +195,54 @@ export const DataGridFilterMenu = ({
   const menuId = React.useId();
   const [open, setOpen] = React.useState(false);
   const addButtonRef = React.useRef<HTMLButtonElement>(null);
-  const { conditions, join } = value;
+  const filter = useBufferedValue(value, onChange, TYPING_PAUSE_MS);
+  const { conditions, join } = filter.value;
   const listKeys = useListKeys(conditions.length);
   const items = conditions.map((condition, index) => ({
     condition,
     key: listKeys.keys[index] ?? String(index),
   }));
-  const activeCount = conditions.filter(getIsCompleteCondition).length;
+  const activeCount = activeFilterGroup(filter.value).conditions.length;
 
-  useMenuShortcut("f", enableShortcut && !disabled, () => setOpen((previous) => !previous));
+  useMenuShortcut("f", enableShortcut && !disabled, () => {
+    filter.flush();
+    setOpen((previous) => !previous);
+  });
 
-  const setConditions = (next: FilterCondition[]) => onChange({ conditions: next, join });
+  const withConditions = (next: FilterCondition[]): FilterGroup => ({ conditions: next, join });
+
+  const withCondition = (index: number, condition: FilterCondition) =>
+    withConditions(conditions.map((item, itemIndex) => (itemIndex === index ? condition : item)));
 
   const onAdd = () => {
     const [field] = fields;
     if (field && conditions.length < MAX_FILTER_CONDITIONS) {
-      listKeys.append();
-      setConditions([...conditions, getDefaultFilterCondition(field)]);
+      filter.commit(withConditions([...conditions, getDefaultFilterCondition(field)]));
     }
   };
 
   const onRemove = (index: number) => {
     listKeys.remove(index);
-    setConditions(conditions.filter((_, itemIndex) => itemIndex !== index));
+    filter.commit(withConditions(conditions.filter((_, itemIndex) => itemIndex !== index)));
     addButtonRef.current?.focus();
   };
 
   const onConditionChange = (index: number, condition: FilterCondition) =>
-    setConditions(conditions.map((item, itemIndex) => (itemIndex === index ? condition : item)));
+    filter.commit(withCondition(index, condition));
+
+  const onConditionInput = (index: number, condition: FilterCondition) =>
+    filter.input(withCondition(index, condition));
 
   const onReorder = (next: KeyedCondition[]) => {
     listKeys.reorder(next.map(getItemKey));
-    setConditions(next.map((item) => item.condition));
+    filter.commit(withConditions(next.map((item) => item.condition)));
   };
 
-  const onReset = () => {
-    listKeys.reset();
-    onChange({ conditions: [], join: "and" });
+  const onReset = () => filter.commit({ conditions: [], join: "and" });
+
+  const onOpenChange = (next: boolean) => {
+    filter.flush();
+    setOpen(next);
   };
 
   const onTriggerKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
@@ -232,7 +256,7 @@ export const DataGridFilterMenu = ({
 
   return (
     <Sortable value={items} getItemValue={getItemKey} onValueChange={onReorder}>
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover open={open} onOpenChange={onOpenChange}>
         <PopoverTrigger
           render={<Button variant="outline" disabled={disabled} onKeyDown={onTriggerKeyDown} />}
         >
@@ -273,7 +297,8 @@ export const DataGridFilterMenu = ({
                   join={join}
                   menuId={menuId}
                   onConditionChange={onConditionChange}
-                  onJoinChange={(nextJoin) => onChange({ conditions, join: nextJoin })}
+                  onConditionInput={onConditionInput}
+                  onJoinChange={(nextJoin) => filter.commit({ conditions, join: nextJoin })}
                   onRemove={onRemove}
                 />
               ))}

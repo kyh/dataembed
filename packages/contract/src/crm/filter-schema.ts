@@ -176,6 +176,46 @@ export const filterGroupOf = (attributeId: z.ZodString) =>
 export const filterGroupSchema = filterGroupOf(attributeRefSchema);
 export type FilterGroup = z.infer<typeof filterGroupSchema>;
 
+export type ConditionNeed = "range" | "relativeDate" | "value";
+export type ConditionStatus = { kind: "active" } | { kind: "incomplete"; needs: ConditionNeed };
+
+/** Follows the word "needs"; the grid's hint and the MCP note share it. */
+export const CONDITION_NEEDS: Record<ConditionNeed, string> = {
+  range: "a from or to value",
+  relativeDate: 'a relative date such as "-7 days"',
+  value: "a value",
+};
+
+const ACTIVE: ConditionStatus = { kind: "active" };
+
+const incomplete = (needs: ConditionNeed): ConditionStatus => ({ kind: "incomplete", needs });
+
+// Must match compile-filter.ts, which ignores exactly the conditions this calls incomplete: values
+// and lists as given, isBetween's ends trimmed (one blank end leaves that side open), relative
+// dates parsed. A value that is there but malformed is active, for the compiler to refuse.
+export const conditionStatus = ({
+  operator,
+  value,
+}: Pick<FilterCondition, "operator" | "value">): ConditionStatus => {
+  if (isValuelessOperator(operator)) {
+    return ACTIVE;
+  }
+  const values = Array.isArray(value) ? value : [value];
+  if (operator === "isBetween") {
+    return values.some((end) => end.trim() !== "") ? ACTIVE : incomplete("range");
+  }
+  if (operator === "isRelativeToToday") {
+    return parseRelativeDate(values[0] ?? "") === null ? incomplete("relativeDate") : ACTIVE;
+  }
+  return values.some((item) => item !== "") ? ACTIVE : incomplete("value");
+};
+
+/** The group minus incomplete conditions: what a query sends and a view stores. */
+export const activeFilterGroup = (group: FilterGroup): FilterGroup => ({
+  conditions: group.conditions.filter((condition) => conditionStatus(condition).kind === "active"),
+  join: group.join,
+});
+
 export const sortDirectionSchema = z.enum(["asc", "desc"]);
 export type SortDirection = z.infer<typeof sortDirectionSchema>;
 

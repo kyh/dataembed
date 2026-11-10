@@ -1,7 +1,8 @@
 // Semantics the grid, agents and MCP rely on: negative operators include NULL rows (as the grid
-// filters); a condition with no value is ignored; `inArray` on an array column means overlap; dates
-// are calendar days in the query's zone, `timestamp` read as UTC wall time; relative dates count
-// whole calendar units; NULL booleans count as false (an empty checkbox is unchecked).
+// filters); a condition `conditionStatus` (contract filter-schema) calls incomplete is ignored;
+// `inArray` on an array column means overlap; dates are calendar days in the query's zone,
+// `timestamp` read as UTC wall time; relative dates count whole calendar units; NULL booleans
+// count as false (an empty checkbox is unchecked).
 import type { FilterOperator } from "@repo/contract/crm/filter-schema";
 import { parseRelativeDate } from "@repo/contract/crm/filter-schema";
 import { isCalendarDate } from "@repo/contract/crm/value-schema";
@@ -426,7 +427,7 @@ const dateCondition = (context: FilterContext, column: PgColumn, condition: Sour
   }
   if (operator === "isRelativeToToday") {
     const text = scalarValue(condition.value, column);
-    return text === null ? null : relativeCondition(context, column, text);
+    return text === null || text.trim() === "" ? null : relativeCondition(context, column, text);
   }
   throw unsupported(operator, column);
 };
