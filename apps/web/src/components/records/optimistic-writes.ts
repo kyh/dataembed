@@ -1,11 +1,11 @@
 import { hashKey } from "@tanstack/react-query";
 import type { DataTag, InfiniteData, QueryClient, QueryKey } from "@tanstack/react-query";
-import { getIsSameJsonValue } from "@repo/datagrid/lib/data-grid-values";
 
 import type { z } from "zod";
 
 import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import { recordValuesInput } from "@repo/contract/crm/value-schema";
+import { sameJson } from "@repo/contract/crm/value-text";
 import type {
   RecordPage,
   ReferenceLabels,
@@ -58,7 +58,7 @@ type Settled =
 const revertWrite = (current: Values, { before, written }: RowWrite): Record<string, JsonValue> =>
   Object.fromEntries(
     Object.entries(current).flatMap(([key, value]): [string, JsonValue][] => {
-      const undone = key in written && getIsSameJsonValue(value, written[key]);
+      const undone = key in written && sameJson(value, written[key]);
       if (!undone) {
         return [[key, value]];
       }

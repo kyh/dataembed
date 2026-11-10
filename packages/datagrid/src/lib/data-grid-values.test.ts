@@ -14,7 +14,6 @@ import {
   formatPinnedDateTime,
   getEmptyCellValue,
   getIsSameCellValue,
-  getIsSameJsonValue,
   getIsSameNumberCellValue,
   getNumberCellValue,
   getOptionIndex,
@@ -411,10 +410,15 @@ describe("cell value coercion", () => {
     assert.equal(getEmptyCellValue(), null);
   });
 
-  it("compares JSON values structurally", () => {
-    assert.ok(getIsSameJsonValue(["a"], ["a"]));
-    assert.ok(getIsSameJsonValue(undefined, null));
-    assert.ok(!getIsSameJsonValue("1", 1));
+  it("compares cell values structurally, an empty cell as null", () => {
+    assert.ok(getIsSameCellValue(["a"], ["a"]));
+    const reordered = Object.fromEntries([
+      ["b", 2],
+      ["a", 1],
+    ]);
+    assert.ok(getIsSameCellValue({ a: 1, b: 2 }, reordered));
+    assert.ok(getIsSameCellValue(undefined, null));
+    assert.ok(!getIsSameCellValue("1", 1));
   });
 
   it("parses calendar dates without a time zone shift", () => {

@@ -5,6 +5,7 @@ import {
   isSameDecimal,
   jsonFromText,
   parseDecimal,
+  sameJson,
 } from "@repo/contract/crm/value-text";
 
 import type { CellOpts, CellSelectOption, CellValue, CellVariant } from "./data-grid-types";
@@ -28,10 +29,6 @@ const isNumberValue = (value: CellValue): value is number => typeof value === "n
 const isBooleanValue = (value: CellValue): value is boolean => typeof value === "boolean";
 
 export const toJsonValue = (value: CellValue): JsonValue => value ?? null;
-
-/** Structural equality for JSON values (key order matters, which is fine for cell values). */
-export const getIsSameJsonValue = (a: CellValue, b: CellValue): boolean =>
-  a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 export const getTextCellValue = (value: CellValue): string => {
   if (value === null || value === undefined) {
@@ -73,7 +70,7 @@ export const getIsSameCellValue = (
   next: CellValue,
   variant?: CellVariant,
 ): boolean => {
-  if (getIsSameJsonValue(current, next)) {
+  if (sameJson(toJsonValue(current), toJsonValue(next))) {
     return true;
   }
   if (variant !== "number") {

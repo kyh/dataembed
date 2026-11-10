@@ -1035,9 +1035,6 @@ importers:
       '@repo/contract':
         specifier: workspace:^
         version: link:../../packages/contract
-      '@repo/datagrid':
-        specifier: workspace:*
-        version: link:../../packages/datagrid
       '@repo/plugin-sdk':
         specifier: workspace:^
         version: link:../../packages/plugin-sdk
