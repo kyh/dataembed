@@ -42,17 +42,6 @@ export interface CellUpdate extends CellPosition {
   value: JsonValue;
 }
 
-/** One cell write with the value it replaced, kept for undo/redo. */
-export interface CellChange extends CellPosition {
-  next: JsonValue;
-  previous: JsonValue;
-}
-
-export interface CellHistoryState {
-  redo: CellChange[][];
-  undo: CellChange[][];
-}
-
 export type SvgIcon = React.ComponentType<React.SVGProps<SVGSVGElement>>;
 
 export interface CellSelectOption {
@@ -125,7 +114,7 @@ export interface DataGridCellProps<TData extends RowData> {
   width: number;
 }
 
-/** A short status message from a grid action (copy, paste, undo, …), shown as a toast by default. */
+/** A short status message from a grid action (copy, paste, …), shown as a toast by default. */
 export interface DataGridNotice {
   message: string;
   variant: "error" | "success";

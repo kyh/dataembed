@@ -69,8 +69,6 @@ import {
 } from "./data-grid-selection";
 import type { CheckedRows, GridSelection, SelectionEvent } from "./data-grid-selection";
 import type {
-  CellChange,
-  CellHistoryState,
   CellPosition,
   CellUpdate,
   ContextMenuState,
@@ -100,21 +98,20 @@ import {
 
 /**
  * The data grid as TanStack Table v9 features. All grid state (focus, the edit session,
- * clipboard, undo history, …) lives in each table instance's atoms, so grids never share state.
+ * clipboard, …) lives in each table instance's atoms, so grids never share state.
  *
  * Writes go through one path: `table.updateCells(updates)` → `options.onCellsUpdate(updates)`,
  * keyed by row id. The grid never mutates `data`; the caller persists the updates and feeds the
- * new rows back (optimistically, for a snappy grid).
+ * new rows back (optimistically, for a snappy grid). It keeps no undo history either: undo is the
+ * caller's (`onUndo`), which can refuse a value changed since and a hand-rolled inverse can't.
  */
 
 const DEFAULT_ROW_HEIGHT: RowHeight = "short";
-const MAX_UNDO_STEPS = 100;
 const DEFAULT_PAGE_SIZE = 10;
 const HORIZONTAL_PAGE_SIZE = 5;
 const ROWS_ADD_POLL_INTERVAL_MS = 100;
 const ROWS_ADD_POLL_ATTEMPTS = 50;
 const DEFAULT_CONTEXT_MENU: ContextMenuState = { open: false, x: 0, y: 0 };
-const EMPTY_HISTORY: CellHistoryState = { redo: [], undo: [] };
 
 interface NavigateOptions {
   extend?: boolean;
@@ -189,17 +186,19 @@ interface Column_DataGridColumnOrdering {
 }
 
 interface TableState_DataGridData {
-  cellHistory: CellHistoryState;
   rowAdd: RowAdd;
 }
 
 interface TableOptions_DataGridData<TData extends RowData> {
   /**
-   * Persists cell writes: single edits, paste, fill, clear, cut and undo/redo, keyed by row id.
-   * Without it the grid is read-only.
+   * Persists cell writes: single edits, paste, fill, clear and cut, keyed by row id. Without it
+   * the grid is read-only.
    */
   onCellsUpdate?: (updates: CellUpdate[]) => void;
-  onCellHistoryChange?: OnChangeFn<CellHistoryState>;
+  /** Ctrl/Cmd+Shift+Z and Ctrl/Cmd+Y on an editable grid: redoes what `onUndo` undid. */
+  onRedo?: () => void;
+  /** Ctrl/Cmd+Z on an editable grid: undoes the caller's last write. Omit for no undo. */
+  onUndo?: () => void;
   /**
    * Adds one row ("Add row", Shift+Enter, `table.addRow()`). One add runs at a time: presses while
    * it runs are refused. Return the new row's id (and optionally a column) to focus it, or `null`
@@ -216,7 +215,7 @@ interface TableOptions_DataGridData<TData extends RowData> {
     rowIds: string[],
     rows: TData[],
   ) => Promise<RowsDeleteOutcome> | RowsDeleteOutcome;
-  /** Status messages (copy, paste, undo, …); `useDataGrid` shows them as sonner toasts. */
+  /** Status messages (copy, paste, …); `useDataGrid` shows them as sonner toasts. */
   onNotice?: (notice: DataGridNotice) => void;
   /** Read-only grid: selection and copy still work. */
   readOnly?: boolean;
@@ -231,20 +230,16 @@ interface Table_DataGridData {
   addRow: (options?: { columnId?: string }) => Promise<void>;
   /**
    * The one delete path: the given loaded rows, through `onRowsDelete`. Never rejects. Only on
-   * `deleted` does it forget those rows' undo steps, clear the selection and focus the next row;
+   * `deleted` does it clear the selection and focus the next row;
    * `kept` changes nothing, and a throw is `kept` plus an error notice.
    */
   deleteRows: (rowIds: string[]) => Promise<RowsDeleteOutcome>;
   /** Whether rows can be deleted: `onRowsDelete` is set. */
   getCanDeleteRows: () => boolean;
-  getCanRedo: () => boolean;
-  getCanUndo: () => boolean;
   getIsReadOnly: () => boolean;
   /** What an add control shows: the one row add, or `unavailable`. */
   getRowAddStatus: () => RowAddStatus;
   notify: (notice: DataGridNotice) => void;
-  redo: () => void;
-  undo: () => void;
   /** Writes cells through `onCellsUpdate`; returns the updates that were accepted. */
   updateCells: (updates: CellUpdate | CellUpdate[]) => CellUpdate[];
 }
@@ -527,7 +522,7 @@ const runEdit = (table: DataGridTable, event: EditEvent): EditOutcome =>
 /**
  * The cell edit session: one at a time, on the focused cell alone. Editors push drafts as the
  * person types; an end writes the pick or the draft through `updateCells` (read-only check,
- * no-op skip, undo history), so an editor closed untouched writes nothing.
+ * no-op skip), so an editor closed untouched writes nothing.
  *
  * A focus move, a new range or a checked row commits the open edit: a guard on the selection's
  * slices ends the session once the selection is anything but its lone focused cell, so callers
@@ -624,13 +619,6 @@ const notify = (table: DataGridTable, notice: DataGridNotice) => {
   table.options.onNotice?.(notice);
 };
 
-const recordHistory = (table: DataGridTable, changes: CellChange[]) => {
-  setStateSlice(table, "cellHistory", (history) => ({
-    redo: [],
-    undo: [...history.undo, changes].slice(-MAX_UNDO_STEPS),
-  }));
-};
-
 const updateCells = (table: DataGridTable, updates: CellUpdate | CellUpdate[]): CellUpdate[] => {
   const updateList = Array.isArray(updates) ? updates : [updates];
   if (getIsTableReadOnly(table) || updateList.length === 0) {
@@ -638,7 +626,7 @@ const updateCells = (table: DataGridTable, updates: CellUpdate | CellUpdate[]): 
   }
 
   const { rowsById } = table.getCoreRowModel();
-  const changes: CellChange[] = [];
+  const accepted: CellUpdate[] = [];
   const seen = new Set<string>();
   for (const { columnId, rowId, value } of updateList) {
     const row = rowsById[rowId];
@@ -649,68 +637,13 @@ const updateCells = (table: DataGridTable, updates: CellUpdate | CellUpdate[]): 
     seen.add(key);
     const previous = toJsonValue(getRowCellValue(row, columnId));
     if (!getIsSameCellValue(previous, value, getColumnVariant(table, columnId))) {
-      changes.push({ columnId, next: value, previous, rowId });
+      accepted.push({ columnId, rowId, value });
     }
   }
-  if (changes.length === 0) {
-    return [];
+  if (accepted.length > 0) {
+    table.options.onCellsUpdate?.(accepted);
   }
-
-  recordHistory(table, changes);
-  const accepted = changes.map(({ columnId, next, rowId }) => ({ columnId, rowId, value: next }));
-  table.options.onCellsUpdate?.(accepted);
   return accepted;
-};
-
-const replayHistory = (table: DataGridTable, direction: "redo" | "undo") => {
-  if (getIsTableReadOnly(table)) {
-    return;
-  }
-  const history = table.atoms.cellHistory.get();
-  const changes = history[direction].at(-1);
-  if (!changes) {
-    notify(table, { message: `Nothing to ${direction}`, variant: "success" });
-    return;
-  }
-
-  const remaining = history[direction].slice(0, -1);
-  setStateSlice(
-    table,
-    "cellHistory",
-    direction === "undo"
-      ? { redo: [...history.redo, changes], undo: remaining }
-      : { redo: remaining, undo: [...history.undo, changes] },
-  );
-
-  const updates = changes
-    .filter((change) => getCanEditCell(table, change.columnId))
-    .map((change) => ({
-      columnId: change.columnId,
-      rowId: change.rowId,
-      value: direction === "undo" ? change.previous : change.next,
-    }));
-  if (updates.length === 0) {
-    return;
-  }
-  table.options.onCellsUpdate?.(updates);
-
-  const [first] = updates;
-  if (first && table.getRowModel().rowsById[first.rowId]) {
-    table.select({ cell: { columnId: first.columnId, rowId: first.rowId }, type: "focus" });
-  }
-  notify(table, {
-    message: `${direction === "undo" ? "Undid" : "Redid"} changes to ${pluralize(updates.length, "cell")}`,
-    variant: "success",
-  });
-};
-
-/** Drops undo entries that touch deleted rows; replaying them would write to missing records. */
-const forgetRowsInHistory = (table: DataGridTable, rowIds: Set<string>) => {
-  const keep = (changes: CellChange[]) => changes.every((change) => !rowIds.has(change.rowId));
-  setStateSlice(table, "cellHistory", (history) => ({
-    redo: history.redo.filter(keep),
-    undo: history.undo.filter(keep),
-  }));
 };
 
 const getDeleteFocusTarget = (table: DataGridTable, rows: DataGridRow[], rowIds: Set<string>) => {
@@ -767,7 +700,6 @@ const deleteRows = async (table: DataGridTable, rowIds: string[]): Promise<RowsD
 
   const outcome = await askToDeleteRows(table, onRowsDelete, deletedRows);
   if (outcome === "deleted") {
-    forgetRowsInHistory(table, rowIdSet);
     table.select({ type: "clear" });
     table.select({ cell: focusTarget, type: "focus" });
     if (focusTarget) {
@@ -858,36 +790,26 @@ const dataGridDataFeature: TableFeature = {
   },
   constructTableAPIs: (table) => {
     const instance = asDataGrid(table);
-    const getHistory = () => instance.atoms.cellHistory.get();
 
     assignTableAPIs("dataGridDataFeature", table, {
       table_addRow: { fn: (options?: { columnId?: string }) => addRow(instance, options) },
       table_deleteRows: { fn: (rowIds: string[]) => deleteRows(instance, rowIds) },
       table_getCanDeleteRows: { fn: () => getCanDeleteRows(instance) },
-      table_getCanRedo: { fn: () => getHistory().redo.length > 0 },
-      table_getCanUndo: { fn: () => getHistory().undo.length > 0 },
       table_getIsReadOnly: { fn: () => getIsTableReadOnly(instance) },
       table_getRowAddStatus: { fn: () => getRowAddStatus(instance) },
       table_notify: { fn: (notice: DataGridNotice) => notify(instance, notice) },
-      table_redo: { fn: () => replayHistory(instance, "redo") },
-      table_undo: { fn: () => replayHistory(instance, "undo") },
       table_updateCells: {
         fn: (updates: CellUpdate | CellUpdate[]) => updateCells(instance, updates),
       },
     });
   },
   getDefaultTableOptions: (table) => {
-    const options: Pick<
-      TableOptions_DataGridData<RowData>,
-      "onCellHistoryChange" | "onRowAddChange"
-    > = {
-      onCellHistoryChange: makeStateUpdater("cellHistory", table),
+    const options: Pick<TableOptions_DataGridData<RowData>, "onRowAddChange"> = {
       onRowAddChange: makeStateUpdater("rowAdd", table),
     };
     return options;
   },
   getInitialState: (initialState) => ({
-    cellHistory: EMPTY_HISTORY,
     rowAdd: IDLE_ROW_ADD,
     ...initialState,
   }),

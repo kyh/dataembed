@@ -306,37 +306,6 @@ describe("data grid writes", () => {
     assert.deepEqual(readOnly.writes, []);
     assert.equal(readOnly.table.getIsReadOnly(), true);
   });
-
-  it("undoes and redoes through onCellsUpdate", () => {
-    const { table, writes } = createGrid();
-    table.updateCells({ columnId: "name", rowId: "r1", value: "Acme Inc" });
-    assert.equal(table.getCanUndo(), true);
-
-    table.undo();
-    assert.deepEqual(writes.at(-1), [{ columnId: "name", rowId: "r1", value: "Acme" }]);
-    assert.equal(table.getCanUndo(), false);
-    assert.equal(table.getCanRedo(), true);
-
-    table.redo();
-    assert.deepEqual(writes.at(-1), [{ columnId: "name", rowId: "r1", value: "Acme Inc" }]);
-    assert.equal(table.getCanRedo(), false);
-  });
-
-  it("keeps the last 100 undo steps", () => {
-    const { table, writes } = createGrid();
-    for (let step = 0; step <= 100; step += 1) {
-      table.updateCells({ columnId: "name", rowId: "r1", value: `step ${step}` });
-    }
-    let undoCount = 0;
-    while (table.getCanUndo()) {
-      table.undo();
-      undoCount += 1;
-    }
-    assert.equal(undoCount, 100);
-    // The oldest step (step 0) was dropped, so the first redo replays step 1.
-    table.redo();
-    assert.deepEqual(writes.at(-1), [{ columnId: "name", rowId: "r1", value: "step 1" }]);
-  });
 });
 
 type TestGrid = ReturnType<typeof createGrid>;
@@ -534,9 +503,8 @@ describe("paste over a number", () => {
   it("writes nothing for the number the cell holds, as a double or as text", async () => {
     for (const row of ROWS) {
       for (const columnId of ["amount", "ratio"]) {
-        const { table, writes } = await pasteInto(row.id, columnId, String(row.values[columnId]));
+        const { writes } = await pasteInto(row.id, columnId, String(row.values[columnId]));
         assert.deepEqual(writes, [], `${row.id} ${columnId}`);
-        assert.equal(table.getCanUndo(), false, "nothing to undo");
       }
     }
   });
@@ -674,23 +642,19 @@ describe("row deletion", () => {
 
   it("changes nothing when onRowsDelete keeps the rows", async () => {
     const { deletes, table } = createGrid({ deleteAnswer: "kept" });
-    table.updateCells({ columnId: "name", rowId: "r1", value: "Acme Inc" });
     table.select({ anchor: { columnId: "stage", rowId: "r2" }, type: "range" });
     table.select({ checked: true, type: "all-rows" });
     const selection = table.getSelection();
     assert.equal(await table.deleteRows(["r1", "r2"]), "kept");
     assert.deepEqual(deletes, [["r1", "r2"]]);
-    assert.equal(table.getCanUndo(), true);
     assert.equal(table.getSelection(), selection);
   });
 
-  it("forgets the rows' undo steps, clears the selection and focuses the next row once deleted", async () => {
+  it("clears the selection and focuses the next row once deleted", async () => {
     const { table } = createGrid();
-    table.updateCells({ columnId: "name", rowId: "r1", value: "Acme Inc" });
     table.select({ anchor: { columnId: "stage", rowId: "r1" }, type: "range" });
     table.select({ checked: true, type: "all-rows" });
     assert.equal(await table.deleteRows(["r1"]), "deleted");
-    assert.equal(table.getCanUndo(), false);
     assert.deepEqual(table.getSelection(), {
       focus: { columnId: "stage", rowId: "r2" },
       kind: "none",
@@ -699,11 +663,8 @@ describe("row deletion", () => {
 
   it("keeps the rows and says so when onRowsDelete throws", async () => {
     const { notices, table } = createGrid({ deleteAnswer: new Error("offline") });
-    table.updateCells({ columnId: "name", rowId: "r1", value: "Acme Inc" });
-    notices.length = 0;
     assert.equal(await table.deleteRows(["r1", "r2"]), "kept");
     assert.deepEqual(notices, [{ message: "Couldn't delete 2 rows", variant: "error" }]);
-    assert.equal(table.getCanUndo(), true);
   });
 });
 
@@ -1019,7 +980,6 @@ describe("edit sessions", () => {
       reason: "not-editing",
     });
     assert.deepEqual(writes, []);
-    assert.equal(table.getCanUndo(), false);
   });
 
   it("writes nothing for an editor closed untouched, even after the value changed underneath", () => {

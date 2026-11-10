@@ -281,7 +281,8 @@ const handleCommandKeyDown = <TData extends RowData>(
   const canEdit = !table.getIsReadOnly();
   const canCopy = !isUtilityCellFocused || table.getSelection().kind === "rows";
   const clear = canEdit && !isUtilityCellFocused ? () => table.clearSelectedCells() : null;
-  const redo = canEdit ? () => table.redo() : null;
+  const { onRedo, onUndo } = table.options;
+  const redo = canEdit && onRedo ? onRedo : null;
   const commands = new Map<string, (() => void) | null>([
     ["Backspace", clear],
     ["Delete", clear],
@@ -312,7 +313,7 @@ const handleCommandKeyDown = <TData extends RowData>(
         : null,
     ],
     ["mod+y", redo],
-    ["mod+z", canEdit ? () => table.undo() : null],
+    ["mod+z", canEdit && onUndo ? onUndo : null],
     [
       "shift+Enter",
       // Held while adding or repeating, so the cell wrapper's Enter doesn't open an editor.

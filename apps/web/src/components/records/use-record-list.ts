@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -15,13 +15,15 @@ import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import type { RecordPage, ReferenceLabels } from "@repo/contract/record/record-schema";
 import { withTotal } from "@repo/contract/record/record-schema";
 import { pluralize } from "@repo/contract/text";
-import { useUndo } from "@/components/activity/use-undo";
+import { undoToast } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
 import type { WriteInFlight } from "./optimistic-writes";
 import { listRows, optimisticWrites } from "./optimistic-writes";
 import { rowsStatusOf } from "./rows-status";
+import type { UndoDirection, UndoStep } from "./undo-steps";
+import { NO_UNDO_STEPS, took, undid, wrote } from "./undo-steps";
 import type { NewRowsAt } from "./written-records";
 import { withCreatedRows } from "./written-records";
 
@@ -65,6 +67,49 @@ const mergeLabels = (pages: RecordPage[]): ReferenceLabels => {
 };
 
 /**
+ * Undo and redo of the grid's writes, from the keyboard or a write's toast, one path: each step
+ * is a write's activity entries, taken back by `activity.undo`, which refuses a value changed
+ * since (CONFLICT, the mutation's own error toast).
+ */
+const useUndoSteps = (workspace: string) => {
+  const steps = useRef(NO_UNDO_STEPS);
+  const { mutateAsync } = useMutation(orpc.activity.undo.mutationOptions());
+
+  const run = async (direction: UndoDirection, step: UndoStep) => {
+    steps.current = took(steps.current, direction, step);
+    try {
+      const { activityIds } = await mutateAsync({ activityIds: [...step], workspace });
+      steps.current = undid(steps.current, direction, activityIds);
+      toast.success(direction === "undo" ? "Undone" : "Redone");
+    } catch {
+      // The mutation cache's error toast says why; a refused step stays out of the stacks.
+    }
+  };
+  const latest = (direction: UndoDirection) => {
+    const step = steps.current[direction].at(-1);
+    if (step) {
+      void run(direction, step);
+    } else {
+      toast(`Nothing to ${direction}`);
+    }
+  };
+
+  return {
+    redo: () => latest("redo"),
+    undo: () => latest("undo"),
+    wrote: (message: string, step: UndoStep) => {
+      steps.current = wrote(steps.current, step);
+      const offer = undoToast(message, step, () => {
+        void run("undo", step);
+      });
+      if (offer) {
+        toast.success(offer.message, { action: offer.action });
+      }
+    },
+  };
+};
+
+/**
  * Writes put their answers into the loaded rows and only mark the list stale (`meta.updated`): a
  * re-sort would move the rows a person just touched away mid-edit.
  */
@@ -88,7 +133,7 @@ export const useRecordList = (params: RecordListParams) => {
   const { queryKey } = options;
   const query = useInfiniteQuery({ ...options, placeholderData: keepPreviousData });
   const meta = { updated: [queryKey] };
-  const offerUndo = useUndo();
+  const undo = useUndoSteps(workspace);
 
   const pages = useMemo(() => query.data?.pages ?? [], [query.data]);
   const loadedRows = useMemo(() => pages.flatMap((page) => page.rows), [pages]);
@@ -109,7 +154,7 @@ export const useRecordList = (params: RecordListParams) => {
       onMutate: ({ updates }) => writes.start(updates),
       onSuccess: ({ activityIds, records }, _input, write) => {
         writes.stored(write, records);
-        offerUndo(`Updated ${pluralize(records.length, "record")}`, activityIds);
+        undo.wrote(`Updated ${pluralize(records.length, "record")}`, activityIds);
       },
     }),
   );
@@ -158,11 +203,13 @@ export const useRecordList = (params: RecordListParams) => {
 
   return {
     create,
+    redo: undo.redo,
     referenceLabels,
     remove,
     rows,
     status,
     total,
+    undo: undo.undo,
     updateMany,
   };
 };

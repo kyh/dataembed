@@ -19,7 +19,7 @@ globals:
 @import "@repo/datagrid/styles.css";
 ```
 
-Sonner toasts (copy / paste / clear / undo notices) need a `<Toaster />` from
+Sonner toasts (copy / paste / clear notices) need a `<Toaster />` from
 `@repo/ui/components/sonner` somewhere on the page.
 
 ## Usage
@@ -134,7 +134,7 @@ export const RecordsGrid = ({ savedColumns }: { savedColumns: ViewColumn[] }) =>
     getRowId: (row) => row.id,
     // The server sorts; header-menu sorts flow into the same SortItem[] state.
     manualSorting: true,
-    // Persist edits (edit, paste, fill, clear, cut, undo/redo). Update the cache
+    // Persist edits (edit, paste, fill, clear, cut). Update the cache
     // optimistically so the grid shows the new value right away.
     onCellsUpdate: (updates: CellUpdate[]) => updateCells(updates),
     onColumnOrderChange: (updater) =>
@@ -194,14 +194,14 @@ Persist the layout back to the view with `getViewColumns(layout, attributeIds)` 
 
 ## Contracts
 
-- **Row ids.** `getRowId` is required. Edits, selection, focus and undo history are keyed by
+- **Row ids.** `getRowId` is required. Edits, selection and focus are keyed by
   row id and column id, never by index, so server re-sorts and refetches can't misplace them.
 - **Values.** Data column accessors return JSON values (`RecordRow.values[attributeId]`);
   `undefined` means "no value". Writes are `JsonValue`: text and URLs are strings, numbers are
   numbers, checkboxes booleans, select an option value, multi-select a string array, dates
   `"YYYY-MM-DD"` (ISO instants for `withTime` date cells). Cleared cells become `null` (`false`
   for checkbox, `[]` for multi-select).
-- **Writes.** Every write (typing, paste, fill, clear, cut, undo, redo) calls
+- **Writes.** Every write (typing, paste, fill, clear, cut) calls
   `onCellsUpdate(updates)` once per user action with only the cells that changed. The grid does
   not keep its own copy of the data: update `data` (optimistically) or the edit reverts on the
   next render. Without `onCellsUpdate`, or with `readOnly`, the grid is read-only: no edits or
@@ -225,14 +225,16 @@ Persist the layout back to the view with `getViewColumns(layout, attributeIds)` 
   (`table.confirmPaste(choice)` is refused unless the dialog is asking), and backs out with
   `table.cancelPaste()` at any point; a backed-out paste writes nothing.
 - **Row deletes.** `onRowsDelete(rowIds, rows)` confirms, deletes and reports its own failure,
-  then answers `"deleted"` or `"kept"`. Only `"deleted"` drops those rows' undo steps, the
-  selection and the focus on them; a throw keeps the rows and shows an error notice. Every delete
-  goes through it: Ctrl/Cmd+Backspace, the context menu and an action bar's
-  `table.deleteRows(rowIds)`, which deletes only loaded rows.
+  then answers `"deleted"` or `"kept"`. Only `"deleted"` drops the selection and the focus on
+  them; a throw keeps the rows and shows an error notice. Every delete goes through it:
+  Ctrl/Cmd+Backspace, the context menu and an action bar's `table.deleteRows(rowIds)`, which
+  deletes only loaded rows.
 - **Read-only per column.** `enableCellEditing: false` on a column def. Custom cells are
   read-only unless `enableCellEditing: true`. Paste skips custom cells.
-- **Undo/redo.** Client-side history of the last 100 cell edits (a paste, fill or clear is one
-  step), replayed through `onCellsUpdate`. Row adds and deletes are not undoable.
+- **Undo/redo.** The grid keeps no history: Ctrl/Cmd+Z calls `onUndo`, Ctrl/Cmd+Shift+Z and
+  Ctrl/Cmd+Y call `onRedo`, on an editable grid, and do nothing without them. Undo is the
+  caller's, so it can refuse a value changed since (the app's goes through `activity.undo`); a
+  grid that replayed old values would overwrite it.
 - **Server mode.** Pass `manualSorting: true` so the grid never sorts locally; filtering and
   search always happen outside the grid (it has no filter or search feature, and Ctrl/Cmd+F is
   the browser's).
@@ -253,7 +255,7 @@ Persist the layout back to the view with `getViewColumns(layout, attributeIds)` 
   survive focus leaving the grid (a click outside it, a header); Escape, a plain click or the
   action bar's close clears them. The action bar (rendered next to `<DataGrid>`; it portals to
   the page) shows while rows are checked, and renders its children with their ids.
-- **Notices.** Copy/paste/clear/undo status shows as a sonner toast. A paste reports the cells it
+- **Notices.** Copy/paste/clear status shows as a sonner toast. A paste reports the cells it
   skipped (values a column can't take) and the cells that didn't fit (past the last row or
   column).
 
@@ -283,10 +285,11 @@ Arrows / Tab / Home / End / PageUp / PageDown move (Shift extends, Ctrl/Cmd jump
 Alt+Up/Down pages like PageUp/PageDown, Alt+PageUp/PageDown pages sideways); Enter, F2 or typing
 edits, Enter commits and moves down, Escape cancels an edit, else a pending cut, else clears the
 selection;
-Delete/Backspace clears; Ctrl/Cmd+C, X, V copy, cut, paste (TSV); Ctrl/Cmd+Z undo,
-Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y redo; Ctrl/Cmd+A selects all; Shift+F10 or the context-menu key
-opens the cell menu; Shift+Enter adds a row (with `onRowAdd`); Ctrl/Cmd+Backspace deletes selected
-rows (with `onRowsDelete`); Ctrl/Cmd+Shift+F and Ctrl/Cmd+Shift+S toggle the filter and sort menus.
+Delete/Backspace clears; Ctrl/Cmd+C, X, V copy, cut, paste (TSV); Ctrl/Cmd+Z undoes (with
+`onUndo`), Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y redoes (with `onRedo`); Ctrl/Cmd+A selects all; Shift+F10
+or the context-menu key opens the cell menu; Shift+Enter adds a row (with `onRowAdd`);
+Ctrl/Cmd+Backspace deletes selected rows (with `onRowsDelete`); Ctrl/Cmd+Shift+F and
+Ctrl/Cmd+Shift+S toggle the filter and sort menus.
 From a focused header (ArrowUp from the first row), Left/Right/Home/End/Tab move between headers,
 Shift+Left/Right reorders the column, Alt+Left/Right resizes it, ArrowDown returns to the body.
 

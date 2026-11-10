@@ -74,7 +74,7 @@ export interface UseDataGridProps<TData extends RowData> extends Omit<
   | "state"
 > {
   /**
-   * The row's stable id (e.g. the record id). Edits, selection, focus and undo are keyed by
+   * The row's stable id (e.g. the record id). Edits, selection and focus are keyed by
    * it, so it must survive server-side sorting and refetches.
    */
   getRowId: (row: TData, index: number) => string;

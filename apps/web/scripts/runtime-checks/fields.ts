@@ -654,6 +654,7 @@ export const exactNumbers: Check = {
     await page.setViewportSize(EVERY_COLUMN);
     await visit(run, page, `/${slug}/objects/companies`);
     const unitDigits = await stored(units);
+    const scoreDigits = await stored(score);
     await cutCell(page, cellOf(units));
     await cellOf(score).click();
     await page.keyboard.press("ControlOrMeta+v");
@@ -661,6 +662,18 @@ export const exactNumbers: Check = {
     await eventually(async () => {
       assert.deepEqual(await stored(score), unitDigits, "a cut pasted elsewhere moves its digits");
       assert.equal(await stored(units), null, "and empties where it came from");
+    });
+    await page.keyboard.press("ControlOrMeta+z");
+    await shown(toast(page, "Undone"));
+    await eventually(async () => {
+      assert.deepEqual(await stored(score), scoreDigits, "Ctrl+Z undoes the move in the database");
+      assert.deepEqual(await stored(units), unitDigits, "both of its cells");
+    });
+    await page.keyboard.press("ControlOrMeta+Shift+z");
+    await shown(toast(page, "Redone"));
+    await eventually(async () => {
+      assert.deepEqual(await stored(score), unitDigits, "and Ctrl+Shift+Z redoes it");
+      assert.equal(await stored(units), null);
     });
     await cutCell(page, cellOf(rate));
     await page.keyboard.press("Escape");

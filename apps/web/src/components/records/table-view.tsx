@@ -189,6 +189,7 @@ export const TableView = ({
       onConfigChange((previous) => withLayout(previous, "columnSizing", updater, layoutOf)),
     onColumnVisibilityChange: (updater) =>
       onConfigChange((previous) => withLayout(previous, "columnVisibility", updater, layoutOf)),
+    onRedo: list.redo,
     onRowAdd: canAdd ? addRecord : undefined,
     onRowHeightChange: (updater) =>
       onConfigChange((previous) => ({
@@ -210,6 +211,7 @@ export const TableView = ({
         ...previous,
         sorts: getSortItems(functionalUpdate(updater, getSortingState(previous.sorts))),
       })),
+    onUndo: list.undo,
     readOnly: !object.writeAccess.update.allowed,
     state: { ...layout, rowHeight: config.rowHeight, sorting },
   });
