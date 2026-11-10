@@ -3,7 +3,6 @@ import { z } from "zod";
 
 import type { AgentAccess } from "../access";
 import { access } from "../access";
-import { activityIdsSchema } from "../activity/activity-schema";
 import { workspaceBase } from "../base";
 import { jsonObjectSchema } from "../crm/value-schema";
 import {
@@ -19,10 +18,10 @@ import {
   updatePluginSettingsInput,
 } from "./plugin-schema";
 import {
-  workspacePluginInfoSchema,
   workspacePluginManifestInput,
   workspacePluginRefInput,
   workspacePluginResetSchema,
+  writtenPluginSchema,
 } from "./workspace-plugin-schema";
 
 /** What every member sees of plugins: no record data and no credentials. */
@@ -30,11 +29,6 @@ const browse: AgentAccess = { callers: "agents", idempotent: true, kind: "read",
 
 /** A workspace plugin's sections come and go from layouts with it, and each write is logged. */
 const WORKSPACE_PLUGIN_READS = ["plugins", "layouts", "activity"] as const;
-
-const writtenPlugin = z.object({
-  activityIds: activityIdsSchema,
-  plugin: workspacePluginInfoSchema,
-});
 
 const changedPlugin = z.object({ plugin: bundledPluginInfoSchema });
 
@@ -54,7 +48,7 @@ export const pluginContract = {
       }),
     )
     .input(workspacePluginManifestInput)
-    .output(writtenPlugin),
+    .output(writtenPluginSchema),
 
   delete: workspaceBase
     .meta(
@@ -176,7 +170,7 @@ export const pluginContract = {
       }),
     )
     .input(workspacePluginRefInput)
-    .output(writtenPlugin),
+    .output(writtenPluginSchema),
 
   setEnabled: workspaceBase
     .meta(
@@ -214,7 +208,7 @@ export const pluginContract = {
       }),
     )
     .input(workspacePluginManifestInput)
-    .output(writtenPlugin),
+    .output(writtenPluginSchema),
 
   updateSettings: workspaceBase
     .meta(

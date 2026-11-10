@@ -182,6 +182,12 @@ export const workspacePluginInfoSchema = z.object({
 });
 export type WorkspacePluginInfo = z.infer<typeof workspacePluginInfoSchema>;
 
+export const writtenPluginSchema = z.object({
+  activityIds: activityIdsSchema,
+  plugin: workspacePluginInfoSchema,
+});
+export type WrittenPlugin = z.infer<typeof writtenPluginSchema>;
+
 export const workspacePluginResetSchema = z.discriminatedUnion("kind", [
   z.object({ activityIds: activityIdsSchema, kind: z.literal("removed") }),
   z.object({

@@ -15,6 +15,7 @@ import type {
   WorkspacePluginManifest,
   WorkspacePluginReset,
   WorkspacePluginVersion,
+  WrittenPlugin,
 } from "@repo/contract/plugin/workspace-plugin-schema";
 import {
   parseWorkspacePluginManifest,
@@ -242,11 +243,6 @@ const parsedManifest = (manifest: JsonObject) => {
   }
   return { id: parsed.manifest.id, value: workableJson(parsed.manifest) };
 };
-
-interface WrittenPlugin {
-  activityIds: string[];
-  plugin: WorkspacePluginInfo;
-}
 
 const writeMine = async (
   workspace: WorkspaceContext,
