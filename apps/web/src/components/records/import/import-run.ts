@@ -179,15 +179,15 @@ const restOf = (request: ImportRequest, batches: readonly Batch[], from: number)
 });
 
 /** Settles once the run is stopped, so a check can drop the answer it waits for. */
-const stoppedOf = (signal: AbortSignal) => {
-  const stopped = Promise.withResolvers<null>();
-  if (signal.aborted) {
-    stopped.resolve(null);
-  } else {
-    signal.addEventListener("abort", () => stopped.resolve(null), { once: true });
-  }
-  return stopped.promise;
-};
+const stoppedOf = (signal: AbortSignal) =>
+  // oxlint-disable-next-line promise/avoid-new -- an event has no promise to return, and Promise.withResolvers is newer than Next's browser targets (and not in its polyfills)
+  new Promise<null>((resolve) => {
+    if (signal.aborted) {
+      resolve(null);
+    } else {
+      signal.addEventListener("abort", () => resolve(null), { once: true });
+    }
+  });
 
 const runCheck = async (
   request: ImportRequest,
