@@ -11,7 +11,7 @@ import { useRouter } from "next/navigation";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { toast } from "@repo/ui/components/sonner";
 
-import { agentCatalog } from "@repo/contract/agent-catalog";
+import { agentToolAt } from "@repo/contract/agent-catalog";
 import type { Approval } from "@repo/contract/approval/approval-schema";
 import { approvalRefInput } from "@repo/contract/approval/approval-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -26,9 +26,6 @@ const POLL_MS = 5000;
 
 const isRunning = (approval: Approval) =>
   approval.status === "approved" && approval.run.state === "running";
-
-const toolPathOf = (procedure: string) =>
-  agentCatalog().find((tool) => tool.path.join(".") === procedure)?.path;
 
 /**
  * The changes agents asked for that can't be undone, newest first: waiting for an owner or admin,
@@ -59,7 +56,7 @@ export const ApprovalsPanel = () => {
             throw run satisfies never;
           }
         }
-        const path = toolPathOf(approval.procedure);
+        const path = agentToolAt(approval.procedure)?.path;
         if (path) {
           // A failed change may have run partway or met changes made meanwhile, so its reads are
           // stale either way. One that ran and took someone out of the workspace may have taken

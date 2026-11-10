@@ -3,15 +3,16 @@
 // in a call's input, and its only URL is a literal https link. It calls only what a frame may.
 import { z } from "zod";
 
-import type { ProcedurePath } from "../agent-catalog";
 import { attributeRefSchema, recordIdSchema } from "../crm/ref-schema";
 import type { JsonObject, JsonValue } from "../crm/value-schema";
 import { isJsonObject, isText, jsonObjectSchema } from "../crm/value-schema";
 import { slugSchema } from "../object/object-schema";
 import { MAX_AGGREGATE_MEASURES } from "../record/aggregate-schema";
+import type { ProcedurePath } from "../procedure-path";
+import { procedureNameSchema, procedurePathOf } from "../procedure-path";
 import { chartKindSchema } from "../record/aggregate-series";
 import type { FrameCallAccess } from "./frame-bridge";
-import { frameCallProblem, procedureNameSchema, procedurePathOf } from "./frame-bridge";
+import { frameCallProblem } from "./frame-bridge";
 import type { SlotId } from "./slots";
 
 export const UI_SPEC_LIMITS = {

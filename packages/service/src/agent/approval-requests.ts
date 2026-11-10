@@ -20,6 +20,7 @@ import { APPROVAL_TTL_MS, PENDING_APPROVAL } from "@repo/contract/approval/appro
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import { canonicalJson } from "@repo/contract/layer/layers";
+import { procedureNameOf } from "@repo/contract/procedure-path";
 import { db } from "@repo/db/drizzle-client";
 import { pendingApproval } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
@@ -141,7 +142,7 @@ export const holdForApproval = async ({ access, context, input, organizationId }
     throw new ORPCError("BAD_REQUEST", { message: "This operation takes a JSON object." });
   }
   const own = ownFields(fields.data);
-  const procedure = tool.path.join(".");
+  const procedure = procedureNameOf(tool.path);
   const inputHash = hashApprovalInput(own);
   if (context.approval !== undefined) {
     if (context.approval.procedure === procedure && context.approval.inputHash === inputHash) {

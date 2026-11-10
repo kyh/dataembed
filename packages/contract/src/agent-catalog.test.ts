@@ -3,15 +3,18 @@ import { describe, test } from "node:test";
 
 import {
   agentCatalog,
+  agentToolAt,
   agentToolNamed,
   callSubject,
   callTitle,
+  excludedOperations,
   maskWriteOnly,
   ownInputOf,
   procedureAt,
   SUBJECT_FIELDS,
   WRITE_ONLY_MASK,
 } from "./agent-catalog";
+import { procedureNameOf } from "./procedure-path";
 
 const toolNamed = (name: string) => {
   const tool = agentToolNamed(name);
@@ -24,6 +27,17 @@ describe("agent catalog", () => {
     for (const tool of agentCatalog()) {
       assert.equal("workspace" in ownInputOf(procedureAt(tool.path)).shape, false, tool.name);
     }
+  });
+
+  test("a tool is found by its name and by its procedure's, and only a tool is", () => {
+    for (const tool of agentCatalog()) {
+      assert.equal(agentToolNamed(tool.name), tool);
+      assert.equal(agentToolAt(procedureNameOf(tool.path)), tool, tool.name);
+    }
+    for (const operation of excludedOperations()) {
+      assert.equal(agentToolAt(procedureNameOf(operation.path)), undefined);
+    }
+    assert.equal(agentToolAt("records_list"), undefined);
   });
 
   test("no subject field is ever a secret", () => {

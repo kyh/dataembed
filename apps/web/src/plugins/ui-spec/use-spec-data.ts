@@ -6,9 +6,9 @@ import type { UseQueryResult } from "@tanstack/react-query";
 
 import { accessAt } from "@repo/contract";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
-import { procedurePathOf } from "@repo/contract/plugin/frame-bridge";
 import type { DataBinding, SpecContext, UiSpec } from "@repo/contract/plugin/ui-spec";
 import { bindingProblem, resolveInput } from "@repo/contract/plugin/ui-spec";
+import { procedurePathOf } from "@repo/contract/procedure-path";
 import { useHost } from "@repo/plugin-sdk/app";
 import { procedureUtilsAt } from "@/orpc/client";
 

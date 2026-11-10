@@ -4,11 +4,11 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 
 import type { ContractPath } from "@repo/contract";
 import { accessAt } from "@repo/contract";
-import type { ProcedurePath } from "@repo/contract/agent-catalog";
-import { procedurePathOf } from "@repo/contract/plugin/frame-bridge";
 import type { UiNodeOf } from "@repo/contract/plugin/ui-spec";
 import { actionProblem, resolveInput } from "@repo/contract/plugin/ui-spec";
 import { mayCall } from "@repo/contract/procedure-access";
+import type { ProcedurePath } from "@repo/contract/procedure-path";
+import { procedurePathOf } from "@repo/contract/procedure-path";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { useHost } from "@repo/plugin-sdk/app";
 import { alertDialog } from "@repo/ui/components/alert-dialog";

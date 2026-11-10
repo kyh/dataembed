@@ -1,3 +1,8 @@
+import type { ProcedurePath } from "@repo/contract/procedure-path";
+import { procedureNameOf } from "@repo/contract/procedure-path";
+import type { AnyRouter } from "@orpc/server";
+import { getRouter, Procedure } from "@orpc/server";
+
 import { activityRouter } from "./routers/activity-router";
 import { agentRouter } from "./routers/agent-router";
 import { apiKeysRouter } from "./routers/api-keys-router";
@@ -33,4 +38,13 @@ export const featureRouters = {
   views: viewsRouter,
   waitlist: waitlistRouter,
   workspace: workspaceRouter,
+};
+
+/** Throws when there is none: every path the catalog holds names one. */
+export const procedureAtPath = (router: AnyRouter, path: ProcedurePath) => {
+  const procedure = getRouter(router, path);
+  if (!(procedure instanceof Procedure)) {
+    throw new TypeError(`No procedure at ${procedureNameOf(path)}.`);
+  }
+  return procedure;
 };

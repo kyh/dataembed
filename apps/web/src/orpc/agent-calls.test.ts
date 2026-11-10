@@ -5,7 +5,8 @@ import { setImmediate as settle } from "node:timers/promises";
 import { QueryObserver } from "@tanstack/react-query";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
-import type { AgentCall, ProcedurePath } from "@repo/contract/agent-catalog";
+import type { AgentCall } from "@repo/contract/agent-catalog";
+import type { ProcedurePath } from "@repo/contract/procedure-path";
 
 import { applyAgentCalls } from "./agent-calls";
 import { orpc } from "./client";

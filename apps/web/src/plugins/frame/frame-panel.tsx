@@ -4,10 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useIsHydrated } from "@base-ui/utils/hydration";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { agentToolNamed, callTitle, toolNameOf } from "@repo/contract/agent-catalog";
+import { agentToolAt, callTitle } from "@repo/contract/agent-catalog";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { FrameBody, FrameNavigateTarget } from "@repo/contract/plugin/frame-bridge";
-import { FRAME_SANDBOX, frameDocument, procedurePathOf } from "@repo/contract/plugin/frame-bridge";
+import { FRAME_SANDBOX, frameDocument } from "@repo/contract/plugin/frame-bridge";
 import type { SpecContext } from "@repo/contract/plugin/ui-spec";
 import { recordHref } from "@repo/contract/record/record-schema";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
@@ -69,7 +69,7 @@ const clampHeight = (height: number) => Math.min(Math.ceil(height), MAX_HEIGHT);
 
 /** A call as the viewer reads it: "Update a record: deals · 7". */
 const callShown = (call: string, input: JsonObject) => {
-  const tool = agentToolNamed(toolNameOf(procedurePathOf(call)));
+  const tool = agentToolAt(call);
   return tool === undefined ? call : callTitle(tool, input);
 };
 
