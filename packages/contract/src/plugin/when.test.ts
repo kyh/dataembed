@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { contributionWhenSchema, whenFactsOf, whenHolds } from "./when";
+import { contributionStateOf, contributionWhenSchema, whenFactsOf, whenHolds } from "./when";
 
 describe("whenHolds", () => {
   const facts = whenFactsOf({ slug: "deals" }, [{ type: "text" }, { type: "ai-enrich/ai" }]);
@@ -27,6 +27,21 @@ describe("whenHolds", () => {
   test("every condition given must hold", () => {
     assert.equal(whenHolds({ attributeTypes: ["text"], objects: ["deals"] }, facts), true);
     assert.equal(whenHolds({ attributeTypes: ["select"], objects: ["deals"] }, facts), false);
+  });
+});
+
+describe("contributionStateOf", () => {
+  const facts = whenFactsOf({ slug: "deals" }, [{ type: "text" }]);
+  const failing = { objects: ["people"] };
+
+  test("a plugin that is off wins over when, holding or not", () => {
+    assert.equal(contributionStateOf({ on: false, when: failing }, facts), "plugin_off");
+    assert.equal(contributionStateOf({ on: false, when: undefined }, facts), "plugin_off");
+  });
+
+  test("on, it is available where its when holds and not applicable elsewhere", () => {
+    assert.equal(contributionStateOf({ on: true, when: failing }, facts), "not_applicable");
+    assert.equal(contributionStateOf({ on: true, when: undefined }, facts), "available");
   });
 });
 

@@ -48,3 +48,17 @@ export const whenHolds = (when: ContributionWhen | undefined, facts: WhenFacts):
     when.attributeTypes.some((type) => facts.attributeTypes.has(type))) &&
   (when?.objects === undefined ||
     (facts.objectSlug !== null && when.objects.includes(facts.objectSlug)));
+
+export const contributionStateSchema = z.enum(["available", "plugin_off", "not_applicable"]);
+export type ContributionState = z.infer<typeof contributionStateSchema>;
+
+/** A plugin that is off wins over `when`. */
+export const contributionStateOf = (
+  contribution: { on: boolean; when: ContributionWhen | undefined },
+  facts: WhenFacts,
+): ContributionState => {
+  if (!contribution.on) {
+    return "plugin_off";
+  }
+  return whenHolds(contribution.when, facts) ? "available" : "not_applicable";
+};

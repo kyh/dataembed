@@ -26,6 +26,9 @@ export const forbidden = (message: string) => new ORPCError("FORBIDDEN", { messa
 
 export const conflict = (message: string) => new ORPCError("CONFLICT", { message });
 
+export const preconditionFailed = (message: string) =>
+  new ORPCError("PRECONDITION_FAILED", { message });
+
 /** `NAME_TAKEN_REASON` tells a client to read the names again. */
 export const nameTaken = (message: string, cause?: unknown) =>
   new ORPCError("CONFLICT", { cause, data: { reason: NAME_TAKEN_REASON }, message });

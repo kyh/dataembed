@@ -9,7 +9,6 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import { parseContributionId } from "@repo/contract/plugin/type-id";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import type { RecordSlotContext } from "@repo/plugin-sdk/contributions/panels";
@@ -28,9 +27,6 @@ import {
 } from "@/components/layout/layout-editor";
 import { panelOptionsParser } from "@/components/layout/panel-options";
 import { Slot, shownSectionIds } from "@/components/layout/slot";
-import { PluginSetupNotice } from "@/components/plugins/plugin-setup-notice";
-import { pluginsNeedingSetup } from "@/components/plugins/plugins-needing-setup";
-import { usePluginCatalog } from "@/components/plugins/use-plugins";
 import { orpc } from "@/orpc/client";
 
 import { RecordTitleCard } from "./record-title-card";
@@ -65,7 +61,6 @@ const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => 
     onDeleted: () => router.replace(objectHref(workspace, object.slug)),
     recordId,
   });
-  const { plugins } = usePluginCatalog();
   const editor = useLayoutEditor(
     { object: slug, surface: "record" },
     panelOptionsParser(attributes),
@@ -128,13 +123,6 @@ const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => 
         title={title}
         actions={
           <>
-            <PluginSetupNotice
-              plugins={pluginsNeedingSetup(plugins, attributes, object).filter((plugin) =>
-                attributes.some(
-                  (attribute) => parseContributionId(attribute.type).pluginId === plugin.id,
-                ),
-              )}
-            />
             {object.writeAccess.delete.allowed ? (
               <Button variant="ghost" size="sm" onClick={confirmDelete} loading={deleting}>
                 <Trash2Icon />

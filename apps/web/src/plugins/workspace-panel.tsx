@@ -8,7 +8,7 @@ import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import type { PageSlot } from "@/components/layout/section-frame";
 import { orpc } from "@/orpc/client";
 
-import { UnknownContribution } from "./contribution-boundary";
+import { RemovedContribution, UnknownContribution } from "./contribution-boundary";
 import { FramePanel } from "./frame/frame-panel";
 import { salvageSpec } from "./ui-spec/salvage-spec";
 import { SpecPanel } from "./ui-spec/spec-panel";
@@ -42,7 +42,7 @@ export const WorkspacePanel = ({
       ? plugin.panels.find((candidate) => `${plugin.id}/${candidate.id}` === sectionId)
       : undefined;
   if (panel === undefined) {
-    return <UnknownContribution title={title} />;
+    return <RemovedContribution title={title} />;
   }
   if (panel.body.kind === "frame") {
     return <FramePanel body={panel.body} context={specContextOf(context)} title={title} />;

@@ -80,7 +80,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "One plugin. A bundled one (origin bundled): its tier (core: always on; default: on until an admin turns it off), its state here (enabled, disabled, or needs_configuration: on but lacking setup; stateMessage says why), settings (JSON Schema and values), actions, and contributions (field types, view types, page sections, connection forms, sample databases) with their config and option schemas. A workspace plugin (origin workspace, id ws-…): its panels' bodies, which version the person sees (version: mine, only theirs; mine_over_everyone, theirs over everyone's; or everyone), and diagnostics: what of it doesn't work now.",
+          "One plugin. A bundled one (origin bundled): its tier (core: always on; default: on until an admin turns it off), its status (state enabled, disabled or needs_configuration: on but lacking setup, reason says why; byDefault: following its tier), settings (JSON Schema and values), actions, and contributions (field types, view types, page sections, connection forms, sample databases) with their config and option schemas. A workspace plugin (origin workspace, id ws-…): its panels' bodies, which version the person sees (version: mine, only theirs; mine_over_everyone, theirs over everyone's; or everyone), and diagnostics: what of it doesn't work now.",
         summary: "Get a plugin",
       }),
       access(browse),
@@ -92,7 +92,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Every plugin: the bundled ones (origin bundled) with tier, state (enabled, disabled or needs_configuration; stateMessage says why), settings, actions and contributions, as plugins_get gives them (a field type's config schema is what attributes_update takes in config.plugin); then the workspace's own (origin workspace) the person sees, with their version and panels.",
+          "Every plugin: the bundled ones (origin bundled) with tier, status (enabled, disabled or needs_configuration; reason says why), settings, actions and contributions, as plugins_get gives them (a field type's config schema is what attributes_update takes in config.plugin); then the workspace's own (origin workspace) the person sees, with their version and panels.",
         summary: "List plugins",
       }),
       access(browse),
@@ -182,7 +182,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Turns a plugin on or off for the workspace: turning one off hides its actions and field types. Built-in plugins are always on and refuse.",
+          "Turns a plugin on or off for the workspace and answers its status. Off hides its actions, view types (their views show as tables), page sections and copilot instructions, and stops its agent sessions; nothing is deleted. Built-in plugins are always on and refuse.",
         summary: "Enable or disable a plugin",
       }),
       access({

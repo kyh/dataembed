@@ -8,8 +8,7 @@ import { db } from "@repo/db/drizzle-client";
 import { member, user } from "@repo/db/drizzle-schema-auth";
 
 import type { AgentRequestPrincipal } from "../orpc-context";
-import { isPluginEnabled } from "../plugins/installation-store";
-import { getPluginRegistry } from "../plugins/registry";
+import { loadPluginAvailability } from "../plugins/availability";
 import { grantorStanding, standingColumns } from "../workspace/standing";
 import { verifyAgentToken } from "./agent-token";
 
@@ -34,9 +33,6 @@ const grantorOf = async (organizationId: string, userId: string) => {
   return row;
 };
 
-const pluginOffMessage = (pluginId: BundledId) =>
-  `The ${getPluginRegistry().plugins.get(pluginId)?.manifest.name ?? pluginId} plugin is turned off in this workspace.`;
-
 export const agentSessionPrincipal = async (
   agentSessionId: string,
   organizationId: string,
@@ -57,17 +53,17 @@ export const agentSessionPrincipal = async (
     return refuse("This agent session can't act.");
   }
   const { scope, userId } = acting.data;
-  const pluginId = SESSION_PLUGIN[session.kind];
-  const [grantor, on] = await Promise.all([
+  const [grantor, availability] = await Promise.all([
     grantorOf(organizationId, userId),
-    isPluginEnabled(organizationId, pluginId),
+    loadPluginAvailability(organizationId),
   ]);
   const person = grantorStanding("agent", grantor, new Date());
   if (person.kind !== "member") {
     return refuse(person.message);
   }
-  if (!on) {
-    return refuse(pluginOffMessage(pluginId));
+  const pluginOff = availability.refusal(SESSION_PLUGIN[session.kind]);
+  if (pluginOff !== null) {
+    return refuse(pluginOff);
   }
   return {
     ok: true,

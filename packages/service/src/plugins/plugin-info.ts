@@ -9,10 +9,9 @@ import type {
 import { contributionId } from "@repo/contract/plugin/type-id";
 import { z } from "zod";
 
+import { pluginStatusOf } from "./availability";
 import type { InstallationState } from "./installation-store";
-import { followsDefault, isEnabled } from "./installation-store";
 import { effectiveSettings, settingsJsonSchema } from "./plugin-settings";
-import { unreadyReason } from "./readiness";
 import type { LoadedPlugin, PluginRegistry, RegisteredAction } from "./registry";
 
 const schemaCache = new WeakMap<z.ZodType, JsonObject>();
@@ -105,29 +104,17 @@ export interface PluginInfoSource {
   registry: PluginRegistry;
 }
 
-/** A plugin that is off needs nothing yet: its readiness shows once it's turned on. */
-const stateOf = ({
+export const toPluginInfo = ({
   installation,
   plugin,
-}: PluginInfoSource): Pick<BundledPluginInfo, "state" | "stateMessage"> => {
-  if (!isEnabled(plugin.manifest, installation)) {
-    return { state: "disabled", stateMessage: null };
-  }
-  const unready = unreadyReason(plugin.manifest);
-  return unready === null
-    ? { state: "enabled", stateMessage: null }
-    : { state: "needs_configuration", stateMessage: unready };
-};
-
-export const toPluginInfo = (source: PluginInfoSource): BundledPluginInfo => {
-  const { installation, plugin, registry } = source;
+  registry,
+}: PluginInfoSource): BundledPluginInfo => {
   const { manifest } = plugin;
   return {
     actions: [...plugin.actions.values()].map(toActionInfo),
     category: manifest.category,
     contributions: contributionsOf(plugin, registry),
     description: manifest.description,
-    followsDefault: followsDefault(manifest, installation),
     icon: manifest.icon,
     id: manifest.id,
     name: manifest.name,
@@ -136,7 +123,7 @@ export const toPluginInfo = (source: PluginInfoSource): BundledPluginInfo => {
       schema: settingsJsonSchema(manifest.settings),
       values: effectiveSettings(manifest, installation.settings),
     },
-    ...stateOf(source),
+    status: pluginStatusOf(manifest, installation.enabled),
     tier: manifest.tier,
   };
 };

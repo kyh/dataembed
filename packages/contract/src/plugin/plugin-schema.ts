@@ -68,10 +68,20 @@ export type PluginActionInfo = z.infer<typeof pluginActionInfoSchema>;
 const pluginCategorySchema = z.enum(["agents", "ai", "data", "views"]);
 export type PluginCategory = z.infer<typeof pluginCategorySchema>;
 
-// `needs_configuration`: on, but what it needs (AI on the deployment) isn't there. Core plugins are
-// never `disabled`.
-const pluginStateSchema = z.enum(["enabled", "disabled", "needs_configuration"]);
-export type PluginState = z.infer<typeof pluginStateSchema>;
+// A reason only where something is missing, and `byDefault` only while on: a plugin an admin turned
+// off has neither. `needs_configuration` is on, but what it needs (AI on the deployment) isn't there;
+// core plugins are never `disabled`.
+export const pluginStatusSchema = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("disabled") }),
+  /** `byDefault`: on because nobody turned it off here; always for core. */
+  z.object({ byDefault: z.boolean(), state: z.literal("enabled") }),
+  z.object({
+    byDefault: z.boolean(),
+    reason: z.string(),
+    state: z.literal("needs_configuration"),
+  }),
+]);
+export type PluginStatus = z.infer<typeof pluginStatusSchema>;
 
 const contributionInfoBase = {
   description: z.string().nullable(),
@@ -111,15 +121,12 @@ export const bundledPluginInfoSchema = z.object({
   category: pluginCategorySchema,
   contributions: z.array(pluginContributionInfoSchema),
   description: z.string(),
-  /** Nobody turned it on or off here; always for core. */
-  followsDefault: z.boolean(),
   icon: iconNameSchema,
   id: z.string(),
   name: z.string(),
   origin: z.literal("bundled"),
   settings: z.object({ schema: jsonObjectSchema, values: jsonObjectSchema }),
-  state: pluginStateSchema,
-  stateMessage: z.string().nullable(),
+  status: pluginStatusSchema,
   tier: pluginTierSchema,
 });
 export type BundledPluginInfo = z.infer<typeof bundledPluginInfoSchema>;

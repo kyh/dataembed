@@ -80,7 +80,6 @@ describe("plugin app registry", () => {
     for (const type of CORE_ATTRIBUTE_TYPES) {
       const fieldType = appRegistry.fieldType(type);
       assert.equal(fieldType?.pluginId, "core-fields", type);
-      assert.equal(fieldType.core, true, type);
       assert.ok(fieldType.binding.Editor, type);
       assert.ok(fieldType.binding.grid.defaultWidth > 0, type);
     }

@@ -21,7 +21,6 @@ import type { DdlColumn, DdlTable } from "../datasource/ddl";
 import { addColumnsStatements, createTableStatements, isKeySourceType } from "../datasource/ddl";
 import { causesOf } from "../datasource/driver-error";
 import type { SqlQuery } from "../datasource/sql";
-import { isPluginEnabled } from "../plugins/installation-store";
 import { registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { insertActivity } from "./activity-log";
@@ -60,15 +59,10 @@ interface Plan {
   table: DdlTable;
 }
 
-const offeredFieldType = async (organizationId: string, type: string) => {
+const offeredFieldType = (type: string) => {
   const definition = registeredFieldType(type);
   if (!definition?.offered) {
     throw badRequest(`"${type}" isn't a field type a column can be added as.`);
-  }
-  if (!(definition.core || (await isPluginEnabled(organizationId, definition.pluginId)))) {
-    throw badRequest(
-      `Turn on the ${definition.pluginName} plugin to add ${definition.label} fields.`,
-    );
   }
   return definition;
 };
@@ -140,7 +134,7 @@ const planColumn = async (
   source: DataSourceRow,
   column: NewColumn,
 ): Promise<PlannedColumn> => {
-  const definition = await offeredFieldType(workspace.organizationId, column.type);
+  const definition = offeredFieldType(column.type);
   const { reference: _reference, ...settings } = column.config;
   // A reference's config is the link the sync reads off its foreign key (`finishColumn`).
   const config =

@@ -13,8 +13,8 @@ import { agentSession } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 
 import { workspaceNotes } from "../agent-tools/workspace-notes";
-import { conflict, forbidden, notFound } from "../crm/errors";
-import { isPluginEnabled } from "../plugins/installation-store";
+import { conflict, notFound, preconditionFailed } from "../crm/errors";
+import { loadPluginAvailability } from "../plugins/availability";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { actingPersonId } from "../workspace/workspace-context";
 import { THREAD_BUDGET_CENTS } from "./budgets";
@@ -126,8 +126,10 @@ export const startThread = async (
   const { platform } = requireRuntime(runtime);
   const userId = actingPersonId(workspace);
   const { organizationId } = workspace;
-  if (!(await isPluginEnabled(organizationId, "copilot"))) {
-    throw forbidden("The Copilot plugin is turned off in this workspace.");
+  const availability = await loadPluginAvailability(organizationId);
+  const copilotOff = availability.refusal("copilot");
+  if (copilotOff !== null) {
+    throw preconditionFailed(copilotOff);
   }
   const context = await threadContext(workspace, slug);
   const principal: AgentSessionPrincipal = { kind: "person", userId };
