@@ -12,7 +12,12 @@ import type { EditSeed } from "./data-grid-edit";
 import { dataGridFeatures } from "./data-grid-features";
 import type { DataGridFeatures } from "./data-grid-features";
 import { getCellRange } from "./data-grid-layout";
-import type { CellPosition, CellUpdate, DataGridNotice } from "./data-grid-types";
+import type {
+  CellPosition,
+  CellUpdate,
+  DataGridNotice,
+  RowsDeleteOutcome,
+} from "./data-grid-types";
 
 interface TestRow {
   id: string;
@@ -118,6 +123,8 @@ interface GridOptions {
   canDeleteRows?: boolean;
   canEditCells?: boolean;
   columns?: ColumnDef<DataGridFeatures, TestRow>[];
+  /** What `onRowsDelete` answers, or throws (default `deleted`). */
+  deleteAnswer?: RowsDeleteOutcome | Error;
   readOnly?: boolean;
   rows?: TestRow[];
 }
@@ -149,6 +156,11 @@ const createGrid = (options: GridOptions = {}) => {
         ? undefined
         : (rowIds) => {
             deletes.push(rowIds);
+            const { deleteAnswer = "deleted" } = options;
+            if (deleteAnswer instanceof Error) {
+              throw deleteAnswer;
+            }
+            return deleteAnswer;
           },
     readOnly: options.readOnly,
   });
@@ -316,7 +328,7 @@ describe("row deletion", () => {
   it("deletes loaded rows in display order through onRowsDelete", async () => {
     const { deletes, table } = createGrid();
     assert.equal(table.getCanDeleteRows(), true);
-    await table.deleteRows(["r2", "missing", "r1"]);
+    assert.equal(await table.deleteRows(["r2", "missing", "r1"]), "deleted");
     assert.deepEqual(deletes, [["r1", "r2"]]);
   });
 
@@ -332,8 +344,42 @@ describe("row deletion", () => {
   it("is off without onRowsDelete", async () => {
     const { deletes, table } = createGrid({ canDeleteRows: false });
     assert.equal(table.getCanDeleteRows(), false);
-    await table.deleteRows(["r1"]);
+    assert.equal(await table.deleteRows(["r1"]), "kept");
     assert.deepEqual(deletes, []);
+  });
+
+  it("changes nothing when onRowsDelete keeps the rows", async () => {
+    const { deletes, table } = createGrid({ deleteAnswer: "kept" });
+    table.updateCells({ columnId: "name", rowId: "r1", value: "Acme Inc" });
+    table.select({ anchor: { columnId: "stage", rowId: "r2" }, type: "range" });
+    table.select({ checked: true, type: "all-rows" });
+    const selection = table.getSelection();
+    assert.equal(await table.deleteRows(["r1", "r2"]), "kept");
+    assert.deepEqual(deletes, [["r1", "r2"]]);
+    assert.equal(table.getCanUndo(), true);
+    assert.equal(table.getSelection(), selection);
+  });
+
+  it("forgets the rows' undo steps, clears the selection and focuses the next row once deleted", async () => {
+    const { table } = createGrid();
+    table.updateCells({ columnId: "name", rowId: "r1", value: "Acme Inc" });
+    table.select({ anchor: { columnId: "stage", rowId: "r1" }, type: "range" });
+    table.select({ checked: true, type: "all-rows" });
+    assert.equal(await table.deleteRows(["r1"]), "deleted");
+    assert.equal(table.getCanUndo(), false);
+    assert.deepEqual(table.getSelection(), {
+      focus: { columnId: "stage", rowId: "r2" },
+      kind: "none",
+    });
+  });
+
+  it("keeps the rows and says so when onRowsDelete throws", async () => {
+    const { notices, table } = createGrid({ deleteAnswer: new Error("offline") });
+    table.updateCells({ columnId: "name", rowId: "r1", value: "Acme Inc" });
+    notices.length = 0;
+    assert.equal(await table.deleteRows(["r1", "r2"]), "kept");
+    assert.deepEqual(notices, [{ message: "Couldn't delete 2 rows", variant: "error" }]);
+    assert.equal(table.getCanUndo(), true);
   });
 });
 
@@ -565,15 +611,6 @@ describe("data grid selection", () => {
     assert.equal(table.select({ cell: at("r1"), type: "focus" }), focused);
     assert.equal(table.select({ type: "clear" }), focused);
     assert.equal(table.atoms.cellSelection.get(), stored);
-  });
-
-  it("keeps the rows checked when onRowsDelete leaves them in the data", async () => {
-    const { deletes, table } = createSelectionGrid();
-    checkRow(table, "r1");
-    checkRow(table, "r2");
-    await table.deleteRows(["r1", "r2"]);
-    assert.deepEqual(deletes, [["r1", "r2"]]);
-    assert.deepEqual(checkedRowIds(table), ["r1", "r2"]);
   });
 });
 

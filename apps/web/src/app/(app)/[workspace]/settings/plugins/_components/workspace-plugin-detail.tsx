@@ -1,8 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { CodeIcon, LayoutTemplateIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
+import type { AlertHandle } from "@repo/ui/components/alert-dialog";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
@@ -136,12 +138,14 @@ export const WorkspacePluginPage = ({
   const mayDelete = useMayCall(["plugins", "delete"]);
   const ref = { pluginId: plugin.id, workspace };
   const save = useSaveWorkspacePluginForEveryone();
+  // Opening one dialog replaces another, so only the last one opened can still be shown.
+  const [dialog, setDialog] = useState<AlertHandle | null>(null);
   const reset = useMutation(
     orpc.plugins.reset.mutationOptions({
       onSuccess: (result) => {
         switch (result.kind) {
           case "removed": {
-            alertDialog.close();
+            dialog?.close();
             onGone("Plugin removed");
             offerUndo(`${plugin.name} removed`, result.activityIds);
             break;
@@ -160,7 +164,7 @@ export const WorkspacePluginPage = ({
   const remove = useMutation(
     orpc.plugins.delete.mutationOptions({
       onSuccess: () => {
-        alertDialog.close();
+        dialog?.close();
         onGone("Plugin deleted");
         toast.success(`${plugin.name} deleted`);
       },
@@ -169,42 +173,50 @@ export const WorkspacePluginPage = ({
 
   const confirmSave = () => {
     const calls = frameCallsOf(plugin);
-    alertDialog.open(`Save ${plugin.name} for everyone?`, {
-      action: {
-        label: "Save for everyone",
-        onClick: async () => {
-          await save.mutateAsync(ref);
+    setDialog(
+      alertDialog.open(`Save ${plugin.name} for everyone?`, {
+        action: {
+          label: "Save for everyone",
+          onClick: async () => {
+            await save.mutateAsync(ref);
+          },
         },
-      },
-      description:
-        calls.length === 0
-          ? "Everyone in the workspace gets its sections."
-          : `Everyone in the workspace gets its sections. Its frames run their own code as whoever views them, and may call: ${calls.join(", ")}.`,
-    });
+        description:
+          calls.length === 0
+            ? "Everyone in the workspace gets its sections."
+            : `Everyone in the workspace gets its sections. Its frames run their own code as whoever views them, and may call: ${calls.join(", ")}.`,
+      }),
+    );
   };
-  const confirmRemove = () =>
-    alertDialog.open(`Remove ${plugin.name}?`, {
-      action: {
-        label: "Remove",
-        onClick: async () => {
-          await reset.mutateAsync(ref);
+  const confirmRemove = () => {
+    setDialog(
+      alertDialog.open(`Remove ${plugin.name}?`, {
+        action: {
+          label: "Remove",
+          onClick: async () => {
+            await reset.mutateAsync(ref);
+          },
+          variant: "destructive",
         },
-        variant: "destructive",
-      },
-      description: "Only you have it, so resetting removes it. Undo brings it back.",
-    });
-  const confirmDelete = () =>
-    alertDialog.open(`Delete ${plugin.name}?`, {
-      action: {
-        label: "Delete",
-        onClick: async () => {
-          await remove.mutateAsync(ref);
+        description: "Only you have it, so resetting removes it. Undo brings it back.",
+      }),
+    );
+  };
+  const confirmDelete = () => {
+    setDialog(
+      alertDialog.open(`Delete ${plugin.name}?`, {
+        action: {
+          label: "Delete",
+          onClick: async () => {
+            await remove.mutateAsync(ref);
+          },
+          variant: "destructive",
         },
-        variant: "destructive",
-      },
-      description:
-        "It goes for everyone, with every member's own version of it. This can't be undone.",
-    });
+        description:
+          "It goes for everyone, with every member's own version of it. This can't be undone.",
+      }),
+    );
+  };
 
   return (
     <SettingsSection

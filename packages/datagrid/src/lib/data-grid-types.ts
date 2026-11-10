@@ -131,6 +131,9 @@ export interface DataGridNotice {
   variant: "error" | "success";
 }
 
+/** How `onRowsDelete` answered. `kept`: nothing was deleted (declined, or a failure it reported). */
+export type RowsDeleteOutcome = "deleted" | "kept";
+
 export interface ContextMenuState {
   open: boolean;
   x: number;

@@ -78,6 +78,7 @@ import type {
   DataGridNotice,
   NavigationDirection,
   PasteDialogState,
+  RowsDeleteOutcome,
 } from "./data-grid-types";
 import {
   getEmptyCellValue,
@@ -196,10 +197,14 @@ interface TableOptions_DataGridData<TData extends RowData> {
   onCellsUpdate?: (updates: CellUpdate[]) => void;
   onCellHistoryChange?: OnChangeFn<CellHistoryState>;
   /**
-   * Deletes rows (Ctrl+Backspace, context menu), read-only grid or not: deleting is a grant of its
-   * own. Omit to disable.
+   * Confirms, deletes and reports its own failure, then answers: only `deleted` moves the grid on,
+   * and a throw keeps the rows. Every delete comes here (Ctrl+Backspace, the context menu,
+   * `table.deleteRows`), read-only grid or not: deleting is a grant of its own. Omit to disable.
    */
-  onRowsDelete?: (rowIds: string[], rows: TData[]) => Promise<void> | void;
+  onRowsDelete?: (
+    rowIds: string[],
+    rows: TData[],
+  ) => Promise<RowsDeleteOutcome> | RowsDeleteOutcome;
   /** Status messages (copy, paste, undo, …); `useDataGrid` shows them as sonner toasts. */
   onNotice?: (notice: DataGridNotice) => void;
   /** Read-only grid: selection and copy still work. */
@@ -207,8 +212,12 @@ interface TableOptions_DataGridData<TData extends RowData> {
 }
 
 interface Table_DataGridData {
-  /** Deletes the given loaded rows through `onRowsDelete`, when `getCanDeleteRows()`. */
-  deleteRows: (rowIds: string[]) => Promise<void>;
+  /**
+   * The one delete path: the given loaded rows, through `onRowsDelete`. Never rejects. Only on
+   * `deleted` does it forget those rows' undo steps, clear the selection and focus the next row;
+   * `kept` changes nothing, and a throw is `kept` plus an error notice.
+   */
+  deleteRows: (rowIds: string[]) => Promise<RowsDeleteOutcome>;
   /** Whether rows can be deleted: `onRowsDelete` is set. */
   getCanDeleteRows: () => boolean;
   getCanRedo: () => boolean;
@@ -691,15 +700,36 @@ const getDeleteFocusTarget = (table: DataGridTable, rows: DataGridRow[], rowIds:
 
 const getCanDeleteRows = (table: DataGridTable): boolean => Boolean(table.options.onRowsDelete);
 
-const deleteRows = async (table: DataGridTable, rowIds: string[]) => {
-  if (!getCanDeleteRows(table) || rowIds.length === 0) {
-    return;
+/** `onRowsDelete`'s answer; a throw keeps the rows, with an error notice. */
+const askToDeleteRows = async (
+  table: DataGridTable,
+  onRowsDelete: NonNullable<DataGridTable["options"]["onRowsDelete"]>,
+  rows: readonly DataGridRow[],
+): Promise<RowsDeleteOutcome> => {
+  try {
+    return await onRowsDelete(
+      rows.map((row) => row.id),
+      rows.map((row) => row.original),
+    );
+  } catch {
+    notify(table, {
+      message: `Couldn't delete ${pluralize(rows.length, "row")}`,
+      variant: "error",
+    });
+    return "kept";
+  }
+};
+
+const deleteRows = async (table: DataGridTable, rowIds: string[]): Promise<RowsDeleteOutcome> => {
+  const { onRowsDelete } = table.options;
+  if (!onRowsDelete || rowIds.length === 0) {
+    return "kept";
   }
   const rowIdSet = new Set(rowIds);
   const { rows } = table.getRowModel();
   const deletedRows = rows.filter((row) => rowIdSet.has(row.id));
   if (deletedRows.length === 0) {
-    return;
+    return "kept";
   }
   const focusTarget = getDeleteFocusTarget(table, rows, rowIdSet);
   const session = table.atoms.editSession.get();
@@ -707,16 +737,16 @@ const deleteRows = async (table: DataGridTable, rowIds: string[]) => {
     table.endEdit(rowIdSet.has(session.cell.rowId) ? CANCEL : COMMIT);
   }
 
-  await table.options.onRowsDelete?.(
-    deletedRows.map((row) => row.id),
-    deletedRows.map((row) => row.original),
-  );
-
-  forgetRowsInHistory(table, rowIdSet);
-  table.select({ cell: focusTarget, type: "focus" });
-  if (focusTarget) {
-    table.options.onCellFocus?.(focusTarget);
+  const outcome = await askToDeleteRows(table, onRowsDelete, deletedRows);
+  if (outcome === "deleted") {
+    forgetRowsInHistory(table, rowIdSet);
+    table.select({ type: "clear" });
+    table.select({ cell: focusTarget, type: "focus" });
+    if (focusTarget) {
+      table.options.onCellFocus?.(focusTarget);
+    }
   }
+  return outcome;
 };
 
 const dataGridDataFeature: TableFeature = {

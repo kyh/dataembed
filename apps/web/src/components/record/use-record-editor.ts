@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
+import type { AlertHandle } from "@repo/ui/components/alert-dialog";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
@@ -53,6 +54,7 @@ export const useRecordEditor = ({
       },
     }),
   );
+  const [dialog, setDialog] = useState<AlertHandle | null>(null);
   // The record's own reads go before the delete invalidates the rest: read again on the way out,
   // they would 404.
   const remove = useMutation(
@@ -60,7 +62,7 @@ export const useRecordEditor = ({
       onSuccess: () => {
         // The confirm dialog awaits the delete, which stays pending until its reads land: what it
         // confirmed on is gone now.
-        alertDialog.close();
+        dialog?.close();
         setDeleted(true);
         queryClient.removeQueries({
           queryKey: orpc.records.key({ input: { object: object.id, recordId } }),
@@ -96,17 +98,20 @@ export const useRecordEditor = ({
     }
   };
 
-  const confirmDelete = () =>
-    alertDialog.open(`Delete this ${object.labelSingular.toLowerCase()}?`, {
-      action: {
-        label: "Delete",
-        onClick: async () => {
-          await remove.mutateAsync({ object: object.id, recordIds: [recordId], workspace });
+  const confirmDelete = () => {
+    setDialog(
+      alertDialog.open(`Delete this ${object.labelSingular.toLowerCase()}?`, {
+        action: {
+          label: "Delete",
+          onClick: async () => {
+            await remove.mutateAsync({ object: object.id, recordIds: [recordId], workspace });
+          },
+          variant: "destructive",
         },
-        variant: "destructive",
-      },
-      description: "This can't be undone.",
-    });
+        description: "This can't be undone.",
+      }),
+    );
+  };
 
   return {
     confirmDelete,

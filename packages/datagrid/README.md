@@ -150,7 +150,10 @@ export const RecordsGrid = ({ savedColumns }: { savedColumns: ViewColumn[] }) =>
       return { columnId: "name", rowId: record.id };
     },
     onRowHeightChange: (updater) => setRowHeight((h) => functionalUpdate(updater, h)),
-    onRowsDelete: (rowIds) => deleteRecords(rowIds),
+    onRowsDelete: async (rowIds) => {
+      await deleteRecords(rowIds);
+      return "deleted";
+    },
     onSortingChange: (updater) => setSorts(getSortItems(functionalUpdate(updater, sorting))),
     state: { ...layout, rowHeight, sorting },
   });
@@ -211,6 +214,11 @@ Persist the layout back to the view with `getViewColumns(layout, attributeIds)` 
   `onRowsAdd(count)` adds the rows a paste needs beyond the loaded ones, in one call; without it
   a paste stops at the last loaded row. A paste fills the rows below the focused cell, so put
   those rows after the last loaded row.
+- **Row deletes.** `onRowsDelete(rowIds, rows)` confirms, deletes and reports its own failure,
+  then answers `"deleted"` or `"kept"`. Only `"deleted"` drops those rows' undo steps, the
+  selection and the focus on them; a throw keeps the rows and shows an error notice. Every delete
+  goes through it: Ctrl/Cmd+Backspace, the context menu and an action bar's
+  `table.deleteRows(rowIds)`, which deletes only loaded rows.
 - **Read-only per column.** `enableCellEditing: false` on a column def. Custom cells are
   read-only unless `enableCellEditing: true`. Paste skips custom cells.
 - **Undo/redo.** Client-side history of the last 100 cell edits (a paste, fill or clear is one

@@ -73,7 +73,7 @@ const ContextMenu = <TData extends RowData>({
 
   const onClear = React.useCallback(() => table.clearSelectedCells(), [table]);
 
-  // `onRowsDelete` owns confirming and reporting the delete (it may only open a dialog).
+  // `onRowsDelete` confirms and reports; the grid moves on only once it answers `deleted`.
   const onDelete = React.useCallback(() => {
     void table.deleteRows(getSelectionTargetRows(table));
   }, [table]);

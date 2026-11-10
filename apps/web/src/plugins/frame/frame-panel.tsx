@@ -74,30 +74,23 @@ const callShown = (call: string, input: JsonObject) => {
 };
 
 /** False too when another dialog takes this one's place, or `signal` aborts. */
-const confirmWrite = (title: string, call: string, input: JsonObject, signal: AbortSignal) => {
-  const answer = Promise.withResolvers<boolean>();
+const confirmWrite = async (
+  title: string,
+  call: string,
+  input: JsonObject,
+  signal: AbortSignal,
+) => {
   if (signal.aborted) {
-    answer.resolve(false);
-    return answer.promise;
+    return false;
   }
-  // `onClose` runs as soon as this dialog isn't the one shown, so until then closing is ours.
-  let shown = true;
-  const dismiss = () => {
-    if (shown) {
-      alertDialog.close();
-    }
-  };
-  alertDialog.open(`Let ${title} make this change?`, {
-    action: { label: "Allow", onClick: () => answer.resolve(true), variant: "destructive" },
+  const dialog = alertDialog.open(`Let ${title} make this change?`, {
+    action: { label: "Allow", variant: "destructive" },
     description: `${callShown(call, input)}. It may overwrite what's stored; undo it from the activity log.`,
-    onClose: () => {
-      shown = false;
-      signal.removeEventListener("abort", dismiss);
-      answer.resolve(false);
-    },
   });
-  signal.addEventListener("abort", dismiss, { once: true });
-  return answer.promise;
+  signal.addEventListener("abort", dialog.close, { once: true });
+  const outcome = await dialog.outcome;
+  signal.removeEventListener("abort", dialog.close);
+  return outcome === "confirmed";
 };
 
 const FrameDocument = ({

@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { PencilIcon, PlugZapIcon, RefreshCwIcon, UnplugIcon } from "lucide-react";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
+import type { AlertHandle } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
 import { toast } from "@repo/ui/components/sonner";
@@ -270,32 +271,36 @@ interface SourceActionsProps {
 const SourceActions = ({ actions, offered, onDisconnected, source }: SourceActionsProps) => {
   const router = useRouter();
   const workspace = useWorkspaceSlug();
+  const [dialog, setDialog] = useState<AlertHandle | null>(null);
   const disconnect = useMutation(
     orpc.dataSources.delete.mutationOptions({
       onSuccess: () => {
         // The confirm dialog awaits the delete, which stays pending until its reads land: the
         // page it confirmed on is gone now.
-        alertDialog.close();
+        dialog?.close();
         onDisconnected();
         toast.success(`${source.name} disconnected`);
         router.push(settingsHref(workspace, "data-sources"));
       },
     }),
   );
-  const confirmDisconnect = () =>
-    alertDialog.open(`Disconnect ${source.name}?`, {
-      action: {
-        label: "Disconnect",
-        onClick: async () => {
-          await disconnect.mutateAsync({ dataSource: source.id, workspace });
+  const confirmDisconnect = () => {
+    setDialog(
+      alertDialog.open(`Disconnect ${source.name}?`, {
+        action: {
+          label: "Disconnect",
+          onClick: async () => {
+            await disconnect.mutateAsync({ dataSource: source.id, workspace });
+          },
+          variant: "destructive",
         },
-        variant: "destructive",
-      },
-      description:
-        source.sample === null
-          ? "Its objects, views and activity in dataembed are removed. Your database isn't touched."
-          : "The sample database is deleted, with its objects, views and activity. This can't be undone.",
-    });
+        description:
+          source.sample === null
+            ? "Its objects, views and activity in dataembed are removed. Your database isn't touched."
+            : "The sample database is deleted, with its objects, views and activity. This can't be undone.",
+      }),
+    );
+  };
 
   return (
     <>

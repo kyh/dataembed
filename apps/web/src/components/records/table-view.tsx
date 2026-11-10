@@ -23,6 +23,7 @@ import { DataGridViewMenu } from "@repo/datagrid/components/data-grid/data-grid-
 import { useDataGrid } from "@repo/datagrid/hooks/use-data-grid";
 import { useSelectedRowIds } from "@repo/datagrid/hooks/use-data-grid-selection";
 import { getDisplayColumns } from "@repo/datagrid/lib/data-grid-columns";
+import type { RowsDeleteOutcome } from "@repo/datagrid/lib/data-grid-types";
 import type { GridColumnLayout } from "@repo/datagrid/lib/view-layout";
 import {
   getGridColumnLayout,
@@ -144,21 +145,19 @@ export const TableView = ({
     return record ? { columnId: focusColumnId, rowId: record.id } : null;
   };
 
-  const confirmDelete = (recordIds: readonly string[]) =>
-    alertDialog.open(`Delete ${recordCount(object, recordIds.length)}?`, {
+  const deleteRecords = async (recordIds: string[]): Promise<RowsDeleteOutcome> => {
+    const dialog = alertDialog.open(`Delete ${recordCount(object, recordIds.length)}?`, {
       action: {
         label: "Delete",
         onClick: async () => {
-          await list.remove.mutateAsync({
-            object: object.id,
-            recordIds: [...recordIds],
-            workspace,
-          });
+          await list.remove.mutateAsync({ object: object.id, recordIds, workspace });
         },
         variant: "destructive",
       },
       description: "They're deleted from your database. This can't be undone.",
     });
+    return (await dialog.outcome) === "confirmed" ? "deleted" : "kept";
+  };
 
   const grid = useDataGrid<RecordRow>({
     columns,
@@ -206,7 +205,7 @@ export const TableView = ({
           });
         }
       : undefined,
-    onRowsDelete: object.writeAccess.delete.allowed ? confirmDelete : undefined,
+    onRowsDelete: object.writeAccess.delete.allowed ? deleteRecords : undefined,
     onSortingChange: (updater) =>
       onConfigChange((previous) => ({
         ...previous,
@@ -307,7 +306,12 @@ export const TableView = ({
                 </ActionBarItem>
               ))}
               {object.writeAccess.delete.allowed ? (
-                <ActionBarItem className="text-destructive" onClick={() => confirmDelete(rowIds)}>
+                <ActionBarItem
+                  className="text-destructive"
+                  onClick={() => {
+                    void grid.table.deleteRows([...rowIds]);
+                  }}
+                >
                   <Trash2Icon />
                   Delete
                 </ActionBarItem>

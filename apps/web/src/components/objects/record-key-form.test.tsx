@@ -20,10 +20,6 @@ describe("RecordKeyForm", () => {
       sent.push({ body: String(init.body), url });
       return Promise.resolve(Response.json({ json: { object } }));
     });
-    const opened: Parameters<typeof alertDialog.open>[] = [];
-    t.mock.method(alertDialog, "open", (...args: Parameters<typeof alertDialog.open>) => {
-      opened.push(args);
-    });
     const client = new QueryClient({
       defaultOptions: { mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false } },
     });
@@ -55,17 +51,19 @@ describe("RecordKeyForm", () => {
       (button) => button.textContent === "Save key",
     );
     await settled(() => save?.click());
-    await settledUntil(() => opened.length > 0);
-    const [title, options] = opened[0] ?? [];
-    assert.equal(title, "Save this record key?");
+    await settledUntil(() => alertDialog.getSnapshot().kind === "asking");
+    const view = alertDialog.getSnapshot();
+    assert.ok(view.kind === "asking");
+    assert.equal(view.prompt.title, "Save this record key?");
     assert.equal(
-      options?.description,
+      view.prompt.description,
       "Email will identify each person. A key can't be changed once it's saved.",
     );
     assert.equal(sent.length, 0, "nothing is saved before the confirmation");
 
-    await settled(() => options?.action?.onClick?.());
+    await settled(() => view.confirm());
     await settledUntil(() => sent.length > 0);
+    await settledUntil(() => alertDialog.getSnapshot().kind === "closed");
     assert.match(sent[0]?.url ?? "", /\/api\/orpc\/objects\/setKey$/u);
     assert.deepEqual(JSON.parse(sent[0]?.body ?? "null").json, {
       object: object.id,
