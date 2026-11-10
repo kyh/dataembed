@@ -143,11 +143,19 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
       "audit_log",
       "contacts",
     ]);
+    const writtenAt = () =>
+      db.query.crmObject.findMany({
+        columns: { id: true, updatedAt: true },
+        orderBy: { id: "asc" },
+        where: { dataSourceId },
+      });
+    const synced = await writtenAt();
     assert.deepEqual(await syncDataSourceRef(fixture.workspace, dataSourceId), {
       added: 0,
       missing: 0,
       tables: 0,
     });
+    assert.deepEqual(await writtenAt(), synced, "a sync that changes nothing writes no object");
     const again = await listObjects(fixture.workspace);
     assert.deepEqual(
       again.objects.filter((object) => object.dataSourceId === dataSourceId).map(({ id }) => id),

@@ -155,6 +155,23 @@ const writeFlagsOf = (table: ImportTable) => ({
   canUpdate: table.privileges.update,
 });
 
+/** What a sync records of a present table on its object. */
+const tableFactsOf = (table: ImportTable) =>
+  ({
+    approxRows: table.approxRows,
+    ...writeFlagsOf(table),
+    drift: "ok",
+    relationKind: table.kind,
+  }) satisfies Partial<ObjectRow>;
+
+const matchesTable = (object: ObjectRow, facts: ReturnType<typeof tableFactsOf>) =>
+  object.approxRows === facts.approxRows &&
+  object.canDelete === facts.canDelete &&
+  object.canInsert === facts.canInsert &&
+  object.canUpdate === facts.canUpdate &&
+  object.drift === facts.drift &&
+  object.relationKind === facts.relationKind;
+
 const insertTableObject = async (
   tx: DbTransaction,
   source: DataSourceRow,
@@ -461,15 +478,11 @@ const syncObject = async (
     },
     nextPositionOf(attributes),
   );
-  await tx
-    .update(crmObject)
-    .set({
-      approxRows: table.approxRows,
-      ...writeFlagsOf(table),
-      drift: "ok",
-      relationKind: table.kind,
-    })
-    .where(eq(crmObject.id, object.id));
+  // Most syncs change nothing: an unchanged row isn't written, as an unchanged attribute isn't.
+  const facts = tableFactsOf(table);
+  if (!matchesTable(object, facts)) {
+    await tx.update(crmObject).set(facts).where(eq(crmObject.id, object.id));
+  }
   const keyed =
     object.primaryKey === null && table.primaryKey !== null
       ? await designateKey(tx, object, table.primaryKey)
