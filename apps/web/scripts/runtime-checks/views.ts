@@ -260,6 +260,7 @@ export const groupByAndPlugin: Check = {
     await absent(page.getByText(STAGE_GONE));
     await shown(page.getByRole("combobox", { name: "Group by" }).getByText("Group by: Stage"));
 
+    await changeSample(run.owner, workspace, "ALTER TABLE deals DROP COLUMN stage");
     await visit(run, page, objectSettingsHref(slug, "deals"));
     await page.getByRole("button", { exact: true, name: "Delete Stage" }).click();
     await page
