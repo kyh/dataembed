@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { DEFAULT_CURRENCY, DEFAULT_RATING_MAX } from "@repo/contract/crm/select-options";
@@ -17,8 +17,7 @@ import {
   SelectValue,
 } from "@repo/ui/components/select";
 
-import type { DraftOption } from "./select-options-editor";
-import { draftOptionsOf, SelectOptionsEditor, toSelectOptions } from "./select-options-editor";
+import { SelectOptionsEditor } from "./select-options-editor";
 
 export const CurrencyConfig = ({ disabled, onChange, value }: FieldConfigFormProps) => {
   const id = useId();
@@ -59,24 +58,16 @@ export const RatingConfig = ({ disabled, onChange, value }: FieldConfigFormProps
   );
 };
 
-// The rows being edited live here, since a new row has no name yet; the config holds the options
-// they make.
-export const SelectOptionsConfig = ({ disabled, onChange, value }: FieldConfigFormProps) => {
-  const [drafts, setDrafts] = useState<DraftOption[]>(() => draftOptionsOf(value.options));
-  return (
-    <Field>
-      <FieldLabel>Options</FieldLabel>
-      <SelectOptionsEditor
-        value={drafts}
-        disabled={disabled}
-        onChange={(next) => {
-          setDrafts(next);
-          onChange({ ...value, options: toSelectOptions(next) });
-        }}
-      />
-    </Field>
-  );
-};
+export const SelectOptionsConfig = ({ disabled, onChange, value }: FieldConfigFormProps) => (
+  <Field>
+    <FieldLabel>Options</FieldLabel>
+    <SelectOptionsEditor
+      defaultValue={value.options ?? []}
+      disabled={disabled}
+      onChange={(options) => onChange({ ...value, options })}
+    />
+  </Field>
+);
 
 /** The object a reference links to: its column's foreign key says which, so it is only shown. */
 export const ReferenceTargetConfig = ({
