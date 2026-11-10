@@ -291,7 +291,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
         "https://crm.example.com",
       );
     const checked = await importAsAgent(true);
-    assert.ok(checked.ok, checked.ok ? "" : checked.message);
+    assert.ok(checked.kind === "ran", checked.text);
     const presented = presentedSchema.parse(checked.value);
     assert.equal(presented.inserted, 1);
     assert.deepEqual(presented.failures, [
@@ -299,7 +299,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
     ]);
     assert.equal(presented.object, "people");
     const refused = await importAsAgent(false);
-    assert.ok(!refused.ok);
-    assert.match(refused.message, /^Row 2: Name is required\. The batch wrote nothing/u);
+    assert.equal(refused.kind, "failed");
+    assert.match(refused.text, /^Row 2: Name is required\. The batch wrote nothing/u);
   });
 });

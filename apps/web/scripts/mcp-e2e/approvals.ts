@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { ranApprovalSchema } from "@repo/contract/approval/approval-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
-import { pendingApprovalIdIn } from "@repo/service/agent-tools/tool-errors";
 import { z } from "zod";
 
 import type { Agent } from "./agents";
@@ -27,7 +26,7 @@ const answeredOf = z.object({
 /** An irreversible call the gate holds: the approval it waits as, which its tool error names. */
 export const callHeld = async (agent: Agent, name: string, args: JsonObject = {}) => {
   const outcome = await agent.call(name, args);
-  const approval = outcome.isError ? pendingApprovalIdIn(outcome.text) : null;
+  const approval = outcome.isError ? outcome.approval : null;
   assert.ok(approval, `${agent.label} ${name} should wait for approval: ${outcome.text}`);
   return approval;
 };

@@ -8,23 +8,23 @@ import type { JsonObject } from "@repo/contract/crm/value-schema";
 // Folding an event again changes nothing, since a reconnect may resend some, and the agent's
 // message replaces the text its deltas built.
 
-export type ToolCallState =
-  | "awaitingConfirmation"
-  /** Didn't run: it can't be undone, so it waits for an owner or admin (`approvalId`). */
-  | "awaitingApproval"
-  | "denied"
-  | "done"
-  | "failed"
-  | "running";
+/** Where a call stands. Denied, done, failed and held are final: no later event moves them. */
+export type ToolCallStep =
+  /** A sandbox or web tool the agent's policy asks the person about. */
+  | { kind: "asking" }
+  | { kind: "running" }
+  | { kind: "denied" }
+  | { kind: "done"; result: string }
+  | { kind: "failed"; result: string }
+  /** Didn't run: it can't be undone, so it waits for an owner or admin. */
+  | { approvalId: string; kind: "held" };
 
 export interface ToolCall {
-  approvalId: string | null;
   id: string;
   input: JsonObject;
   name: string;
-  result: string | null;
   runner: ThreadToolRunner;
-  state: ToolCallState;
+  step: ToolCallStep;
 }
 
 export type ThreadItem =
@@ -96,8 +96,33 @@ const withDelta = (
   };
 };
 
-const toolState = (event: Extract<ThreadEvent, { kind: "toolUse" }>): ToolCallState =>
-  event.awaitingConfirmation ? "awaitingConfirmation" : "running";
+type StepEvent = Extract<
+  ThreadEvent,
+  { kind: "approvalPending" | "toolConfirmation" | "toolResult" }
+>;
+
+const stepAfter = (step: ToolCallStep, event: StepEvent): ToolCallStep => {
+  if (step.kind !== "asking" && step.kind !== "running") {
+    return step;
+  }
+  switch (event.kind) {
+    case "toolConfirmation": {
+      if (step.kind === "running") {
+        return step;
+      }
+      return event.result === "allow" ? { kind: "running" } : { kind: "denied" };
+    }
+    case "toolResult": {
+      return { kind: event.isError ? "failed" : "done", result: event.summary };
+    }
+    case "approvalPending": {
+      return { approvalId: event.approvalId, kind: "held" };
+    }
+    default: {
+      throw event satisfies never;
+    }
+  }
+};
 
 export const threadReducer = (state: ThreadState, action: ThreadAction): ThreadState => {
   switch (action.kind) {
@@ -121,36 +146,21 @@ export const threadReducer = (state: ThreadState, action: ThreadAction): ThreadS
         return state;
       }
       const call: ToolCall = {
-        approvalId: null,
         id: action.id,
         input: action.input,
         name: action.name,
-        result: null,
         runner: action.runner,
-        state: toolState(action),
+        step: { kind: action.awaitingConfirmation ? "asking" : "running" },
       };
       return { ...state, items: [...state.items, { call, id: action.id, kind: "tool" }] };
     }
-    case "toolResult": {
-      return withCall(state, action.toolUseId, (call) => ({
-        ...call,
-        result: action.summary,
-        state: action.isError ? "failed" : "done",
-      }));
-    }
-    case "approvalPending": {
-      return withCall(state, action.toolUseId, (call) => ({
-        ...call,
-        approvalId: action.approvalId,
-        state: "awaitingApproval",
-      }));
-    }
+    case "toolResult":
+    case "approvalPending":
     case "toolConfirmation": {
-      return withCall(state, action.toolUseId, (call) =>
-        call.state === "awaitingConfirmation"
-          ? { ...call, state: action.result === "allow" ? "running" : "denied" }
-          : call,
-      );
+      return withCall(state, action.toolUseId, (call) => ({
+        ...call,
+        step: stepAfter(call.step, action),
+      }));
     }
     case "status": {
       return {

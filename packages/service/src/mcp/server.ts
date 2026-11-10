@@ -28,6 +28,7 @@ import {
 
 import type { AgentPrincipal } from "../agent-tools/call";
 import { callAgentTool } from "../agent-tools/call";
+import type { AgentCallOutcome } from "../agent-tools/call-outcome";
 import type { AgentTool } from "../agent-tools/registry";
 import { isAgentToken } from "../agent/agent-token";
 import { authenticateAgentToken } from "../agent/session-principal";
@@ -56,6 +57,25 @@ const errorResult = (message: string): CallToolResult => ({
   content: [{ text: message, type: "text" }],
   isError: true,
 });
+
+// A held call's approval is data too, so a client follows it with approvals_get without reading
+// the sentence; the text stays, since a thread's history keeps only text.
+const toolResultOf = (outcome: AgentCallOutcome): CallToolResult => {
+  switch (outcome.kind) {
+    case "ran": {
+      return textResult(outcome.text);
+    }
+    case "held": {
+      return { ...errorResult(outcome.text), structuredContent: { approval: outcome.approval } };
+    }
+    case "failed": {
+      return errorResult(outcome.text);
+    }
+    default: {
+      throw outcome satisfies never;
+    }
+  }
+};
 
 const workspaceOf = (principal: AgentPrincipal): WorkspaceContext => {
   switch (principal.kind) {
@@ -105,8 +125,7 @@ const createMcpServer = ({ instructions, origin, principal, tools }: Serving) =>
     if (!tool) {
       return errorResult(`There is no tool named ${params.name}.`);
     }
-    const outcome = await callAgentTool(principal, tool, params.arguments ?? {}, origin);
-    return outcome.ok ? textResult(outcome.text) : errorResult(outcome.message);
+    return toolResultOf(await callAgentTool(principal, tool, params.arguments ?? {}, origin));
   });
   return server;
 };

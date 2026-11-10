@@ -23,19 +23,26 @@ export const Trace = ({ className, ...props }: ComponentProps<"div">) => (
 );
 
 const StatusIcon = ({ icon, status }: { icon: ReactNode; status: TraceStatus }) => {
-  if (status === "running") {
-    return <Spinner className="size-3.5" />;
+  switch (status) {
+    case "running": {
+      return <Spinner className="size-3.5" />;
+    }
+    case "error": {
+      return <CircleAlertIcon />;
+    }
+    case "denied": {
+      return <BanIcon />;
+    }
+    case "pending": {
+      return <CircleDashedIcon />;
+    }
+    case "done": {
+      return icon;
+    }
+    default: {
+      throw status satisfies never;
+    }
   }
-  if (status === "error") {
-    return <CircleAlertIcon />;
-  }
-  if (status === "denied") {
-    return <BanIcon />;
-  }
-  if (status === "pending") {
-    return <CircleDashedIcon />;
-  }
-  return icon;
 };
 
 interface TraceLineProps {

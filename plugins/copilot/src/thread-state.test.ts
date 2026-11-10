@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
 
 import { EMPTY_THREAD, threadReducer } from "./thread-state";
-import type { ThreadAction } from "./thread-state";
+import type { ThreadAction, ThreadState } from "./thread-state";
 
 const fold = (actions: readonly ThreadAction[]) => {
   let state = EMPTY_THREAD;
@@ -30,6 +30,27 @@ const ask: ThreadEvent = {
   runner: "sandbox",
 };
 
+const allow: ThreadEvent = { id: "c1", kind: "toolConfirmation", result: "allow", toolUseId: "t1" };
+const listed: ThreadEvent = {
+  id: "r1",
+  isError: false,
+  kind: "toolResult",
+  summary: "a.txt",
+  toolUseId: "t1",
+};
+const use: ThreadEvent = {
+  ...ask,
+  awaitingConfirmation: false,
+  name: "records_delete",
+  runner: "dataembed",
+};
+const held: ThreadEvent = { approvalId: "a1", id: "p1", kind: "approvalPending", toolUseId: "t1" };
+
+const stepOf = (state: ThreadState) => {
+  const [item] = state.items;
+  return item?.kind === "tool" ? item.call.step : assert.fail("no call");
+};
+
 describe("a thread as the panel shows it", () => {
   test("deltas build the agent's message block by block; the message replaces them", () => {
     const streaming = fold([delta(0, "Ber"), delta(1, "!"), delta(0, "lin")]);
@@ -50,52 +71,43 @@ describe("a thread as the panel shows it", () => {
     const events: ThreadEvent[] = [
       { id: "m0", kind: "message", role: "person", text: "List files" },
       ask,
-      { id: "c1", kind: "toolConfirmation", result: "allow", toolUseId: "t1" },
-      { id: "r1", isError: false, kind: "toolResult", summary: "a.txt", toolUseId: "t1" },
+      allow,
+      listed,
     ];
     assert.deepEqual(fold([...events, ...events]), fold(events));
   });
 
   test("a call goes from asking to running to done; a denied one stays denied", () => {
-    const asked = fold([ask]);
-    assert.equal(
-      asked.items[0]?.kind === "tool" && asked.items[0].call.state,
-      "awaitingConfirmation",
-    );
-    const allowed = fold([
-      ask,
-      { id: "c1", kind: "toolConfirmation", result: "allow", toolUseId: "t1" },
-    ]);
-    assert.equal(allowed.items[0]?.kind === "tool" && allowed.items[0].call.state, "running");
-    const done = threadReducer(allowed, {
-      id: "r1",
-      isError: false,
-      kind: "toolResult",
-      summary: "a.txt",
-      toolUseId: "t1",
-    });
-    assert.deepEqual(
-      done.items[0]?.kind === "tool" && [done.items[0].call.state, done.items[0].call.result],
-      ["done", "a.txt"],
-    );
+    assert.deepEqual(stepOf(fold([ask])), { kind: "asking" });
+    const allowed = fold([ask, allow]);
+    assert.deepEqual(stepOf(allowed), { kind: "running" });
+    assert.deepEqual(stepOf(threadReducer(allowed, listed)), { kind: "done", result: "a.txt" });
     const denied = fold([
       ask,
       { id: "c1", kind: "toolConfirmation", result: "deny", toolUseId: "t1" },
       { id: "c2", kind: "toolConfirmation", result: "allow", toolUseId: "t1" },
     ]);
-    assert.equal(denied.items[0]?.kind === "tool" && denied.items[0].call.state, "denied");
+    assert.deepEqual(stepOf(denied), { kind: "denied" });
   });
 
   test("a held call waits for its approval", () => {
-    const held = fold([
-      { ...ask, awaitingConfirmation: false, name: "records_delete", runner: "dataembed" },
-      { approvalId: "a1", id: "p1", kind: "approvalPending", toolUseId: "t1" },
-    ]);
-    const [item] = held.items;
-    assert.deepEqual(item?.kind === "tool" && [item.call.state, item.call.approvalId], [
-      "awaitingApproval",
-      "a1",
-    ]);
+    assert.deepEqual(stepOf(fold([use, held])), { approvalId: "a1", kind: "held" });
+  });
+
+  test("a settled call takes no later event", () => {
+    const failed: ThreadEvent = { ...listed, id: "r2", isError: true, summary: "Boom" };
+    assert.deepEqual(
+      stepOf(
+        fold([
+          ask,
+          { id: "c1", kind: "toolConfirmation", result: "deny", toolUseId: "t1" },
+          failed,
+        ]),
+      ),
+      { kind: "denied" },
+    );
+    assert.deepEqual(stepOf(fold([use, held, listed])), { approvalId: "a1", kind: "held" });
+    assert.deepEqual(stepOf(fold([use, listed, failed])), { kind: "done", result: "a.txt" });
   });
 
   test("statuses say where it stands; a failure shows until it works again", () => {

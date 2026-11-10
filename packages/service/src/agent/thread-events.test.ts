@@ -6,7 +6,7 @@ import { PENDING_APPROVAL } from "@repo/contract/approval/approval-schema";
 import { threadEventSchema } from "@repo/contract/agent/thread-event-schema";
 import { ORPCError } from "@orpc/server";
 
-import { agentToolErrorMessage } from "../agent-tools/tool-errors";
+import { outcomeOfError } from "../agent-tools/call-outcome";
 import type { AgentEvent } from "./platform";
 import { toThreadEvent, withoutPageContext, withPageContext } from "./thread-events";
 
@@ -97,7 +97,7 @@ describe("a thread's events as the panel sees them", () => {
   test("a held call reads as the approval it waits as; other results as a summary", () => {
     const approvalId = "0b8e9c0a-6a43-4f0e-9d0f-2f6f2c1b7e11";
     const name = toolNameOf(["objects", "delete"]);
-    const held = agentToolErrorMessage(
+    const { text: held } = outcomeOfError(
       name,
       new ORPCError(PENDING_APPROVAL, {
         data: {

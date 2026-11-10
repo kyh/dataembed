@@ -14,7 +14,7 @@ import { useHost, usePageContext } from "@repo/plugin-sdk/app";
 import { CopilotComposer } from "./copilot-composer";
 import { CopilotError } from "./copilot-error";
 import { CopilotMarkdown } from "./copilot-markdown";
-import { HeldChange, ToolConfirmation, ToolRow } from "./thread-items";
+import { CallBlock } from "./thread-items";
 import type { ThreadItem, ThreadState, ToolCall } from "./thread-state";
 import { toTurnContext } from "./turn-context";
 import { useStickToBottom } from "./use-stick-to-bottom";
@@ -39,20 +39,6 @@ const toBlocks = (items: readonly ThreadItem[]): Block[] => {
     }
   }
   return blocks;
-};
-
-const CallBlock = ({ call, thread }: { call: ToolCall; thread: string }) => {
-  if (call.state === "awaitingConfirmation") {
-    return <ToolConfirmation call={call} thread={thread} />;
-  }
-  return (
-    <>
-      <ToolRow call={call} />
-      {call.approvalId !== null && call.state === "awaitingApproval" ? (
-        <HeldChange approvalId={call.approvalId} call={call} />
-      ) : null}
-    </>
-  );
 };
 
 const Notice = ({ children, onNew }: { children: ReactNode; onNew?: () => void }) => (
@@ -108,7 +94,7 @@ export const ThreadConversation = ({ onNew, thread }: ThreadConversationProps) =
 
   const running = state.status === "running";
   const waitsForPerson = state.items.some(
-    (item) => item.kind === "tool" && item.call.state === "awaitingConfirmation",
+    (item) => item.kind === "tool" && item.call.step.kind === "asking",
   );
   const stopped =
     state.status === "ended" || (state.status === "idle" && state.stopReason === "budgetReached");

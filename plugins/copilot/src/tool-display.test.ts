@@ -9,9 +9,11 @@ import {
   WRITE_ONLY_MASK,
 } from "@repo/contract/agent-catalog";
 
+import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
+import type { Approval } from "@repo/contract/approval/approval-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 
-import { approvalGroups, describeToolCall, proposedRecords } from "./tool-display";
+import { approvalGroups, describeToolCall, heldOutcome, proposedRecords } from "./tool-display";
 import type { ApprovalValue } from "./tool-display";
 
 const shownAs = (text: string) => ({ kind: "text", text });
@@ -688,5 +690,99 @@ describe("approvalGroups", () => {
     ]);
     assert.deepEqual(approvalGroups("some_tool", {}), []);
     assert.deepEqual(approvalGroups("some_tool"), []);
+  });
+});
+
+describe("heldOutcome", () => {
+  const asked: Omit<Extract<Approval, { status: "expired" }>, "expiresAt" | "status"> = {
+    agentSessionId: "s1",
+    createdAt: "2026-11-09T10:00:00Z",
+    id: "a1",
+    input: { name: "Renamed" },
+    procedure: "workspace.rename",
+    requester: { kind: "agent", label: "Copilot via Rae" },
+    summary: "Rename the workspace",
+  };
+  const decided = { decidedAt: "2026-11-09T10:05:00Z", decidedByName: "Ada" };
+  const waiting = `It can't be undone, so it waits for an owner or admin to approve it in ${AI_SETTINGS_LOCATION}.`;
+  const blocked = "You can't approve this change. Only a workspace owner can do this.";
+
+  test("a held call's row follows its approval, saying what became of it", () => {
+    const cases: [Approval, ReturnType<typeof heldOutcome>][] = [
+      [
+        {
+          ...asked,
+          decide: { approve: { ok: true }, reject: { ok: true } },
+          expiresAt: "2026-11-10T10:00:00Z",
+          status: "pending",
+        },
+        { note: waiting, status: "pending" },
+      ],
+      [
+        {
+          ...asked,
+          decide: { approve: { ok: false, reason: blocked }, reject: { ok: true } },
+          expiresAt: "2026-11-10T10:00:00Z",
+          status: "pending",
+        },
+        { note: blocked, status: "pending" },
+      ],
+      [
+        {
+          ...asked,
+          decide: {
+            approve: { ok: false, reason: "Only owners and admins…" },
+            reject: { ok: false, reason: "Only owners and admins…" },
+          },
+          expiresAt: "2026-11-10T10:00:00Z",
+          status: "pending",
+        },
+        { note: waiting, status: "pending" },
+      ],
+      [
+        { ...asked, ...decided, run: { state: "succeeded" }, status: "approved" },
+        { note: "Approved by Ada: it ran.", status: "done" },
+      ],
+      [
+        {
+          ...asked,
+          ...decided,
+          decidedByName: null,
+          run: { state: "succeeded" },
+          status: "approved",
+        },
+        { note: "Approved: it ran.", status: "done" },
+      ],
+      [
+        { ...asked, ...decided, run: { state: "running" }, status: "approved" },
+        { note: "Approved by Ada: it's running.", status: "running" },
+      ],
+      [
+        { ...asked, ...decided, run: { error: "Gone.", state: "failed" }, status: "approved" },
+        { note: "Approved, but the change failed: Gone.", status: "error" },
+      ],
+      [
+        { ...asked, ...decided, run: { state: "unknown" }, status: "approved" },
+        {
+          note: "Approved by Ada, but it stopped before saying whether it ran.",
+          status: "pending",
+        },
+      ],
+      [
+        { ...asked, ...decided, status: "rejected" },
+        { note: "Rejected by Ada: it won't run.", status: "denied" },
+      ],
+      [
+        { ...asked, ...decided, decidedByName: null, status: "rejected" },
+        { note: "Rejected: it won't run.", status: "denied" },
+      ],
+      [
+        { ...asked, expiresAt: "2026-11-10T10:00:00Z", status: "expired" },
+        { note: "Nobody approved it in time: it didn't run.", status: "denied" },
+      ],
+    ];
+    for (const [approval, expected] of cases) {
+      assert.deepEqual(heldOutcome(approval), expected, JSON.stringify(approval));
+    }
   });
 });

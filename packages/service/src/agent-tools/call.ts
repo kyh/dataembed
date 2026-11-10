@@ -1,6 +1,6 @@
 // One agent tool call, for MCP and the copilot alike: through the app router as the caller, so
-// auth, scopes and DTO projections are the router's own. Every failure is a tool error.
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+// auth, scopes and DTO projections are the router's own. It ends ran, held (an irreversible call
+// waits for approval) or failed.
 import { db } from "@repo/db/drizzle-client";
 
 import { databaseUnavailable, notFound } from "../crm/errors";
@@ -8,14 +8,11 @@ import { isDatabaseUnavailable } from "../datasource/driver-error";
 import type { ORPCContext, RequestPrincipal } from "../orpc-context";
 import { MAX_READ_RESULT_CHARS } from "./compact";
 import type { PresentView } from "./presenters/presenter";
+import type { AgentCallOutcome } from "./call-outcome";
+import { invalidInputMessage, outcomeOfError } from "./call-outcome";
 import type { AgentTool, AgentToolInput } from "./registry";
-import { agentToolErrorMessage, invalidInputMessage } from "./tool-errors";
 
 export type AgentPrincipal = Extract<RequestPrincipal, { kind: "agent" | "api_key" | "oauth" }>;
-
-type AgentCallOutcome =
-  | { ok: true; text: string; value: JsonValue }
-  | { message: string; ok: false };
 
 const organizationOf = (principal: AgentPrincipal) => {
   switch (principal.kind) {
@@ -91,14 +88,14 @@ export const callAgentTool = async (
   try {
     const presented = await tool.present(args, { context, view: await viewOf(principal, origin) });
     if (!presented.ok) {
-      return { message: invalidInputMessage(tool.name, presented.issues), ok: false };
+      return { kind: "failed", text: invalidInputMessage(tool.name, presented.issues) };
     }
-    const { length } = presented.text;
-    if (tool.access.kind === "read" && length > MAX_READ_RESULT_CHARS) {
-      return { message: tooLarge(tool, length), ok: false };
+    const { text, value } = presented;
+    if (tool.access.kind === "read" && text.length > MAX_READ_RESULT_CHARS) {
+      return { kind: "failed", text: tooLarge(tool, text.length) };
     }
-    return presented;
+    return { kind: "ran", text, value };
   } catch (error) {
-    return { message: agentToolErrorMessage(tool.name, error), ok: false };
+    return outcomeOfError(tool.name, error);
   }
 };

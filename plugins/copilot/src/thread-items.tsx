@@ -9,13 +9,12 @@ import { TraceCode, TraceItem } from "@repo/ui/components/ai/trace";
 import type { TraceStatus } from "@repo/ui/components/ai/trace";
 
 import { agentToolNamed } from "@repo/contract/agent-catalog";
-import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
-import type { Approval } from "@repo/contract/approval/approval-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { useHost } from "@repo/plugin-sdk/app";
 
-import type { ToolCall, ToolCallState } from "./thread-state";
-import { approvalGroups, describeToolCall } from "./tool-display";
+import { CopilotError } from "./copilot-error";
+import type { ToolCall } from "./thread-state";
+import { approvalGroups, describeToolCall, heldOutcome } from "./tool-display";
 import type { ApprovalValue, ToolIcon } from "./tool-display";
 
 const TOOL_ICONS: Record<ToolIcon, ReactNode> = {
@@ -31,18 +30,16 @@ const formatInput = (value: JsonValue | undefined) => {
   return text === "{}" ? "" : text;
 };
 
-const TRACE_STATUS: Record<ToolCallState, TraceStatus> = {
-  awaitingApproval: "pending",
-  awaitingConfirmation: "pending",
-  denied: "denied",
-  done: "done",
-  failed: "error",
-  running: "running",
-};
-
-export const ToolRow = ({ call }: { call: ToolCall }) => {
+const ToolRow = ({
+  call,
+  result,
+  status,
+}: {
+  call: ToolCall;
+  result?: string;
+  status: TraceStatus;
+}) => {
   const display = describeToolCall(call.name, call.input);
-  const status = TRACE_STATUS[call.state];
   const labels: Record<TraceStatus, string> = {
     denied: display.denied,
     done: display.done,
@@ -53,13 +50,11 @@ export const ToolRow = ({ call }: { call: ToolCall }) => {
   const input = formatInput(display.input);
   return (
     <TraceItem status={status} icon={TOOL_ICONS[display.icon]} label={labels[status]}>
-      {input || call.result ? (
+      {input || result ? (
         <div className="flex flex-col gap-1.5">
           {input ? <TraceCode>{input}</TraceCode> : null}
-          {call.result ? (
-            <TraceCode className={cn(call.state === "failed" && "text-destructive")}>
-              {call.result}
-            </TraceCode>
+          {result ? (
+            <TraceCode className={cn(status === "error" && "text-destructive")}>{result}</TraceCode>
           ) : null}
         </div>
       ) : null}
@@ -133,7 +128,7 @@ const ProposedValues = ({ call }: { call: ToolCall }) => {
 };
 
 /** A step the agent's policy asks about (a sandbox or web tool): the person allows or denies it. */
-export const ToolConfirmation = ({ call, thread }: { call: ToolCall; thread: string }) => {
+const ToolConfirmation = ({ call, thread }: { call: ToolCall; thread: string }) => {
   const { orpc, slug } = useHost();
   const confirm = useMutation(orpc.agent.confirmTool.mutationOptions());
   const display = describeToolCall(call.name, call.input);
@@ -161,54 +156,12 @@ export const ToolConfirmation = ({ call, thread }: { call: ToolCall; thread: str
 /** While an approved change runs, so its outcome shows when it lands. */
 const POLL_MS = 5000;
 
-const byName = ({ decidedByName }: { decidedByName: string | null }) =>
-  decidedByName ? ` by ${decidedByName}` : "";
-
-const approvedLine = (approval: Extract<Approval, { status: "approved" }>) => {
-  const { run } = approval;
-  switch (run.state) {
-    case "succeeded": {
-      return `Approved${byName(approval)}: it ran.`;
-    }
-    case "running": {
-      return `Approved${byName(approval)}: it's running.`;
-    }
-    case "failed": {
-      return `Approved, but the change failed: ${run.error}`;
-    }
-    case "unknown": {
-      return `Approved${byName(approval)}, but it stopped before saying whether it ran.`;
-    }
-    default: {
-      throw run satisfies never;
-    }
-  }
-};
-
-const decidedLine = (approval: Exclude<Approval, { status: "pending" }>) => {
-  switch (approval.status) {
-    case "approved": {
-      return approvedLine(approval);
-    }
-    case "rejected": {
-      return `Rejected${byName(approval)}: it won't run.`;
-    }
-    case "expired": {
-      return "Nobody approved it in time: it didn't run.";
-    }
-    default: {
-      throw approval satisfies never;
-    }
-  }
-};
-
-/** Why this reader sees no Approve: what blocks them, or who decides. */
-const waitingLine = ({ decide }: Extract<Approval, { status: "pending" }>) =>
-  !decide.approve.ok && decide.reject.ok
-    ? decide.approve.reason
-    : `It can't be undone, so it waits for an owner or admin to approve it in ${AI_SETTINGS_LOCATION}.`;
-
-export const HeldChange = ({ approvalId, call }: { approvalId: string; call: ToolCall }) => {
+/**
+ * A call held for approval follows it: the card while this person may approve it, else a row that
+ * says what became of it. The decisions' effects live in the mutations' own options, so they run
+ * after the card is gone.
+ */
+const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) => {
   const { applyAgentCalls, orpc, showError, slug } = useHost();
   const held = useQuery({
     ...orpc.approvals.get.queryOptions({ input: { approval: approvalId, workspace: slug } }),
@@ -232,34 +185,78 @@ export const HeldChange = ({ approvalId, call }: { approvalId: string; call: Too
     }),
   );
   const reject = useMutation(orpc.approvals.reject.mutationOptions());
-  const approval = held.data?.approval;
-  if (approval === undefined) {
-    return null;
+  if (held.isPending) {
+    return <ToolRow call={call} status="pending" />;
   }
-  if (approval.status !== "pending") {
-    return <p className="text-xs text-muted-foreground">{decidedLine(approval)}</p>;
+  if (held.isError) {
+    return (
+      <>
+        <ToolRow call={call} status="pending" />
+        <CopilotError
+          message="Couldn't load this approval."
+          retryLabel="Try again"
+          onRetry={() => {
+            void held.refetch();
+          }}
+        />
+      </>
+    );
   }
-  if (!approval.decide.approve.ok) {
-    return <p className="text-xs text-muted-foreground">{waitingLine(approval)}</p>;
+  const { approval } = held.data;
+  if (approval.status === "pending" && approval.decide.approve.ok) {
+    let responding: "approve" | "deny" | null = null;
+    if (approve.isPending) {
+      responding = "approve";
+    } else if (reject.isPending) {
+      responding = "deny";
+    }
+    return (
+      <ApprovalCard
+        title={approval.summary}
+        description="It can't be undone. Approved, it runs at once as the copilot."
+        tone="destructive"
+        approveLabel="Approve and run"
+        denyLabel="Reject"
+        responding={responding}
+        onApprove={() => approve.mutate({ approval: approval.id, workspace: slug })}
+        onDeny={() => reject.mutate({ approval: approval.id, workspace: slug })}
+      >
+        <ProposedValues call={call} />
+      </ApprovalCard>
+    );
   }
-  let responding: "approve" | "deny" | null = null;
-  if (approve.isPending) {
-    responding = "approve";
-  } else if (reject.isPending) {
-    responding = "deny";
-  }
+  const outcome = heldOutcome(approval);
   return (
-    <ApprovalCard
-      title={approval.summary}
-      description="It can't be undone. Approved, it runs at once as the copilot."
-      tone="destructive"
-      approveLabel="Approve and run"
-      denyLabel="Reject"
-      responding={responding}
-      onApprove={() => approve.mutate({ approval: approval.id, workspace: slug })}
-      onDeny={() => reject.mutate({ approval: approval.id, workspace: slug })}
-    >
-      <ProposedValues call={call} />
-    </ApprovalCard>
+    <>
+      <ToolRow call={call} status={outcome.status} />
+      <p className="text-xs text-muted-foreground">{outcome.note}</p>
+    </>
   );
+};
+
+export const CallBlock = ({ call, thread }: { call: ToolCall; thread: string }) => {
+  const { step } = call;
+  switch (step.kind) {
+    case "asking": {
+      return <ToolConfirmation call={call} thread={thread} />;
+    }
+    case "held": {
+      return <HeldCall approvalId={step.approvalId} call={call} />;
+    }
+    case "running": {
+      return <ToolRow call={call} status="running" />;
+    }
+    case "denied": {
+      return <ToolRow call={call} status="denied" />;
+    }
+    case "done": {
+      return <ToolRow call={call} status="done" result={step.result} />;
+    }
+    case "failed": {
+      return <ToolRow call={call} status="error" result={step.result} />;
+    }
+    default: {
+      throw step satisfies never;
+    }
+  }
 };

@@ -1,4 +1,8 @@
+import type { TraceStatus } from "@repo/ui/components/ai/trace";
+
 import { agentToolNamed, callTitle, maskWriteOnly } from "@repo/contract/agent-catalog";
+import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
+import type { Approval } from "@repo/contract/approval/approval-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { isJsonObject, isText, jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import { humanize } from "@repo/contract/text";
@@ -216,4 +220,64 @@ export const approvalGroups = (toolName: string, input?: JsonValue): ApprovalGro
       heading: record.heading,
     })),
   ].filter((group) => group.fields.length > 0);
+};
+
+interface HeldOutcome {
+  note: string;
+  status: TraceStatus;
+}
+
+const byName = ({ decidedByName }: { decidedByName: string | null }) =>
+  decidedByName ? ` by ${decidedByName}` : "";
+
+const approvedOutcome = (approval: Extract<Approval, { status: "approved" }>): HeldOutcome => {
+  const { run } = approval;
+  switch (run.state) {
+    case "succeeded": {
+      return { note: `Approved${byName(approval)}: it ran.`, status: "done" };
+    }
+    case "running": {
+      return { note: `Approved${byName(approval)}: it's running.`, status: "running" };
+    }
+    case "failed": {
+      return { note: `Approved, but the change failed: ${run.error}`, status: "error" };
+    }
+    case "unknown": {
+      return {
+        note: `Approved${byName(approval)}, but it stopped before saying whether it ran.`,
+        status: "pending",
+      };
+    }
+    default: {
+      throw run satisfies never;
+    }
+  }
+};
+
+/** What became of a held call: its row's status and the line under it. */
+export const heldOutcome = (approval: Approval): HeldOutcome => {
+  switch (approval.status) {
+    case "pending": {
+      const { approve, reject } = approval.decide;
+      return {
+        note:
+          !approve.ok && reject.ok
+            ? approve.reason
+            : `It can't be undone, so it waits for an owner or admin to approve it in ${AI_SETTINGS_LOCATION}.`,
+        status: "pending",
+      };
+    }
+    case "approved": {
+      return approvedOutcome(approval);
+    }
+    case "rejected": {
+      return { note: `Rejected${byName(approval)}: it won't run.`, status: "denied" };
+    }
+    case "expired": {
+      return { note: "Nobody approved it in time: it didn't run.", status: "denied" };
+    }
+    default: {
+      throw approval satisfies never;
+    }
+  }
 };

@@ -1,6 +1,7 @@
 import { toolNameOf } from "@repo/contract/agent-catalog";
 import type { PendingApprovalData } from "@repo/contract/approval/approval-schema";
 import { PENDING_APPROVAL, pendingApprovalData } from "@repo/contract/approval/approval-schema";
+import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { ORPCError, ValidationError } from "@orpc/server";
 
 interface Issue {
@@ -34,17 +35,34 @@ const PENDING_APPROVAL_ID =
 export const pendingApprovalIdIn = (message: string) =>
   PENDING_APPROVAL_ID.exec(message)?.groups?.id ?? null;
 
+/** What became of one agent tool call. `text` is what the agent reads, whatever happened. */
+export type AgentCallOutcome =
+  | { kind: "ran"; text: string; value: JsonValue }
+  /** Can't be undone: it waits for an owner or admin. Nothing ran. */
+  | { approval: PendingApprovalData["approval"]; kind: "held"; text: string }
+  /** Refused (input, access, read limit) or broke (logged). A write that broke may have been saved. */
+  | { kind: "failed"; text: string };
+
 // Service errors carry messages written for callers and pass through; other faults stay in the log.
-export const agentToolErrorMessage = (toolName: string, cause: unknown) => {
+export const outcomeOfError = (
+  toolName: string,
+  cause: unknown,
+): Exclude<AgentCallOutcome, { kind: "ran" }> => {
   if (cause instanceof ORPCError) {
     const pending = pendingApprovalData.safeParse(cause.data);
     if (cause.code === PENDING_APPROVAL && pending.success) {
-      return pendingMessage(toolName, pending.data);
+      const { approval } = pending.data;
+      return { approval, kind: "held", text: pendingMessage(toolName, pending.data) };
     }
-    return cause.cause instanceof ValidationError
-      ? invalidInputMessage(toolName, cause.cause.issues)
-      : cause.message;
+    const text =
+      cause.cause instanceof ValidationError
+        ? invalidInputMessage(toolName, cause.cause.issues)
+        : cause.message;
+    return { kind: "failed", text };
   }
   console.error(`[agent-tools] ${toolName} failed`, cause);
-  return `${toolName} failed unexpectedly. Try again, or tell the person it isn't working.`;
+  return {
+    kind: "failed",
+    text: `${toolName} failed unexpectedly. Try again, or tell the person it isn't working.`,
+  };
 };

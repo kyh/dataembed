@@ -4,7 +4,7 @@ import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { isJsonObject, jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import { truncate } from "@repo/contract/text";
 
-import { pendingApprovalIdIn } from "../agent-tools/tool-errors";
+import { pendingApprovalIdIn } from "../agent-tools/call-outcome";
 import type { AgentEvent, AgentToolRunner } from "./platform";
 import { DATAEMBED_MCP_SERVER } from "./platform";
 

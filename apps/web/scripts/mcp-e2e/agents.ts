@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import type { DpopSession, OAuthClientProvider } from "@modelcontextprotocol/client";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { pendingApprovalData } from "@repo/contract/approval/approval-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { z } from "zod";
@@ -19,6 +20,8 @@ export const calledTools = new Set<string>();
 export type Era = "legacy" | "modern";
 
 interface ToolOutcome {
+  /** The approval a held call waits as, from its structured content. */
+  approval: string | null;
   isError: boolean;
   json: JsonValue;
   text: string;
@@ -80,7 +83,12 @@ export const connectAgent = async (
       if (known.has(name)) {
         calledTools.add(name);
       }
-      return { isError: parsed.isError === true, json: parseJson(text), text };
+      return {
+        approval: pendingApprovalData.safeParse(result.structuredContent).data?.approval.id ?? null,
+        isError: parsed.isError === true,
+        json: parseJson(text),
+        text,
+      };
     },
     close: () => client.close(),
     label,
