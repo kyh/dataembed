@@ -317,15 +317,15 @@ export const handleMcpRequest = async (request: Request): Promise<Response> => {
   if (!authorization || authorization.scheme === "Unknown") {
     return unauthorized(NO_CREDENTIAL, null);
   }
-  // Before authenticate, so a stream probe skips the token lookup and the DPoP replay write.
+  const authenticated = await authenticate(request, authorization);
+  if (!authenticated.ok) {
+    return unauthorized(authenticated.message, authenticated);
+  }
+  // After authenticate: a client finds OAuth from the 401 challenge, whatever method it probes with.
   if (request.method !== "POST") {
     return jsonRpcError(405, "This MCP server is stateless: send JSON-RPC requests with POST.", {
       headers: { allow: "POST" },
     });
-  }
-  const authenticated = await authenticate(request, authorization);
-  if (!authenticated.ok) {
-    return unauthorized(authenticated.message, authenticated);
   }
   const { principal } = authenticated;
   const workspace = workspaceOf(principal);
