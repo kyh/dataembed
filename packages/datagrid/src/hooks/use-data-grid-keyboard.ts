@@ -11,7 +11,7 @@ import type { DataGridController } from "./data-grid-controller";
 /**
  * Spreadsheet keyboard handling: arrows/Home/End/Page keys and Tab navigate (Alt+arrows and
  * Alt+PageUp/PageDown page), Shift extends the selection, Escape clears it, Delete clears
- * cells, Ctrl+C/X/V/Z/Y/A, Ctrl+Delete deletes rows, Shift+Enter inserts a row, Shift+F10 / the
+ * cells, Ctrl+C/X/V/Z/Y/A, Ctrl+Delete deletes rows, Shift+Enter adds a row, Shift+F10 / the
  * context-menu key opens the cell menu. Header cells: arrows move between headers, Shift+arrows
  * reorder columns, Alt+arrows resize them, ArrowDown enters the body. Starting an edit (Enter,
  * F2, typing) is the cell wrapper's job.
@@ -267,27 +267,11 @@ const handleContextMenuKeyDown = <TData extends RowData>(
   return true;
 };
 
-const insertRowBelow = <TData extends RowData>(
-  controller: DataGridController<TData>,
-  event: KeyboardEvent,
-  focusedCell: CellPosition,
-  isUtilityCellFocused: boolean,
-) => {
-  const columnId = isUtilityCellFocused
-    ? controller.getNavigableColumnIds()[0]
-    : focusedCell.columnId;
-  void controller.addRow(
-    { afterRowId: focusedCell.rowId, event, reason: "insert-below" },
-    (result) => columnId ?? result.columnId,
-  );
-};
-
 /**
  * Commands on the focused cell / selection. Returns whether the key was a command, in which
  * case the event has been handled (and default-prevented when acted on).
  */
 const handleCommandKeyDown = <TData extends RowData>(
-  controller: DataGridController<TData>,
   table: GridTable<TData>,
   event: KeyboardEvent,
   focusedCell: CellPosition,
@@ -330,9 +314,16 @@ const handleCommandKeyDown = <TData extends RowData>(
     ["mod+z", canEdit ? () => table.undo() : null],
     [
       "shift+Enter",
-      canEdit && controller.canAddRow
-        ? () => insertRowBelow(controller, event, focusedCell, isUtilityCellFocused)
-        : null,
+      // Held while adding or repeating, so the cell wrapper's Enter doesn't open an editor.
+      table.getRowAddStatus().kind === "unavailable"
+        ? null
+        : () => {
+            if (!event.repeat) {
+              void table.addRow({
+                columnId: isUtilityCellFocused ? undefined : focusedCell.columnId,
+              });
+            }
+          },
     ],
   ]);
 
@@ -476,7 +467,7 @@ const onDataGridKeyDown = <TData extends RowData>(
     event.preventDefault();
     return;
   }
-  if (handleCommandKeyDown(controller, table, event, focusedCell, isUtilityCellFocused)) {
+  if (handleCommandKeyDown(table, event, focusedCell, isUtilityCellFocused)) {
     return;
   }
   handleNavigationKeyDown(controller, table, event, focusedCell);

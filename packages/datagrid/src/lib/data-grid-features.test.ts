@@ -16,6 +16,7 @@ import type {
   CellPosition,
   CellUpdate,
   DataGridNotice,
+  RowAddResult,
   RowsDeleteOutcome,
 } from "./data-grid-types";
 
@@ -125,6 +126,7 @@ interface GridOptions {
   columns?: ColumnDef<DataGridFeatures, TestRow>[];
   /** What `onRowsDelete` answers, or throws (default `deleted`). */
   deleteAnswer?: RowsDeleteOutcome | Error;
+  onRowAdd?: () => Promise<RowAddResult | null> | RowAddResult | null;
   readOnly?: boolean;
   rows?: TestRow[];
 }
@@ -133,6 +135,7 @@ const createGrid = (options: GridOptions = {}) => {
   const writes: CellUpdate[][] = [];
   const deletes: string[][] = [];
   const notices: DataGridNotice[] = [];
+  const focuses: CellPosition[] = [];
   const table = constructTable({
     columns: options.columns ?? COLUMNS,
     data: options.rows ?? ROWS,
@@ -142,6 +145,9 @@ const createGrid = (options: GridOptions = {}) => {
       coreReactivityFeature: storeReactivityBindings(),
     }),
     getRowId: (row) => row.id,
+    onCellFocus: (cell) => {
+      focuses.push(cell);
+    },
     onCellsUpdate:
       options.canEditCells === false
         ? undefined
@@ -151,6 +157,7 @@ const createGrid = (options: GridOptions = {}) => {
     onNotice: (notice) => {
       notices.push(notice);
     },
+    onRowAdd: options.onRowAdd,
     onRowsDelete:
       options.canDeleteRows === false
         ? undefined
@@ -179,7 +186,35 @@ const createGrid = (options: GridOptions = {}) => {
     };
     table.setOptions((previous) => ({ ...previous, onRowsAdd }));
   }
-  return { deletes, notices, table, writes };
+  return { deletes, focuses, notices, table, writes };
+};
+
+interface Gate<T> {
+  readonly promise: Promise<T>;
+  readonly reject: (failure: Error) => void;
+  readonly resolve: (value: T) => void;
+}
+
+/** A promise the test settles when it chooses. */
+const gate = <T>(): Gate<T> => {
+  const settlers: { reject: (failure: Error) => void; resolve: (value: T) => void }[] = [];
+  // oxlint-disable-next-line promise/avoid-new -- a handler the test answers when it chooses
+  const promise = new Promise<T>((resolve, reject) => {
+    settlers.push({ reject, resolve });
+  });
+  return {
+    promise,
+    reject: (failure) => {
+      for (const settler of settlers) {
+        settler.reject(failure);
+      }
+    },
+    resolve: (value) => {
+      for (const settler of settlers) {
+        settler.resolve(value);
+      }
+    },
+  };
 };
 
 describe("data grid writes", () => {
@@ -288,6 +323,49 @@ describe("paste overflow", () => {
     assert.deepEqual(await pasteBelowLastRow("start"), [
       [{ columnId: "name", rowId: "r2", value: "a" }],
     ]);
+  });
+
+  it("holds the grid's one row add while it adds rows for a paste", async () => {
+    const counts = { rowAdds: 0, rowsAdds: 0 };
+    const { table, writes } = createGrid({
+      onRowAdd: () => {
+        counts.rowAdds += 1;
+        return null;
+      },
+    });
+    const rowsLoaded = gate<null>();
+    table.setOptions((previous) => ({
+      ...previous,
+      onRowsAdd: async (count: number) => {
+        counts.rowsAdds += 1;
+        await rowsLoaded.promise;
+        const added = Array.from({ length: count }, (_, index) => ({
+          id: `new${index + 1}`,
+          values: {},
+        }));
+        table.setOptions((current) => ({ ...current, data: [...current.data, ...added] }));
+      },
+    }));
+    table.select({ anchor: { columnId: "name", rowId: "r2" }, type: "range" });
+    table.setPasteDialog({ clipboardText: "a\nb\nc", open: true, rowsNeeded: 2 });
+
+    const paste = table.pasteCells({ expandRows: true });
+    assert.deepEqual(table.getRowAddStatus(), { count: 2, kind: "adding" });
+    await table.addRow();
+    await table.pasteCells({ expandRows: true });
+    assert.deepEqual(counts, { rowAdds: 0, rowsAdds: 1 });
+
+    rowsLoaded.resolve(null);
+    await paste;
+    assert.deepEqual(writes, [
+      [
+        { columnId: "name", rowId: "r2", value: "a" },
+        { columnId: "name", rowId: "new1", value: "b" },
+        { columnId: "name", rowId: "new2", value: "c" },
+      ],
+    ]);
+    assert.deepEqual(table.getRowAddStatus(), { kind: "idle" });
+    assert.equal(table.atoms.pasteDialog.get().open, false);
   });
 });
 
@@ -849,5 +927,107 @@ describe("edit sessions", () => {
     cell.setDraft(null);
     cell.endEdit(COMMIT);
     assert.deepEqual(writes, [[{ columnId: "amount", rowId: "r1", value: null }]]);
+  });
+});
+
+describe("adding a row", () => {
+  it("calls onRowAdd once for presses made while it runs, then is ready again", async () => {
+    const answer = gate<RowAddResult | null>();
+    const calls: number[] = [];
+    const { focuses, table } = createGrid({
+      onRowAdd: () => {
+        calls.push(calls.length);
+        return answer.promise;
+      },
+    });
+    const first = table.addRow();
+    await table.addRow();
+    assert.equal(calls.length, 1);
+    assert.deepEqual(table.getRowAddStatus(), { count: 1, kind: "adding" });
+
+    answer.resolve({ rowId: "new1" });
+    await first;
+    assert.deepEqual(table.getRowAddStatus(), { kind: "idle" });
+    assert.deepEqual(table.getSelection().focus, { columnId: "name", rowId: "new1" });
+    assert.deepEqual(focuses, [{ columnId: "name", rowId: "new1" }]);
+  });
+
+  it("focuses the handler's column, else the first data column; the caller's column wins", async () => {
+    const cases: [RowAddResult, { columnId?: string }, string][] = [
+      [{ columnId: "stage", rowId: "new1" }, {}, "stage"],
+      [{ rowId: "new1" }, {}, "name"],
+      [{ columnId: "stage", rowId: "new1" }, { columnId: "tags" }, "tags"],
+    ];
+    for (const [added, options, columnId] of cases) {
+      const { table } = createGrid({ onRowAdd: () => added });
+      await table.addRow(options);
+      assert.deepEqual(table.getSelection().focus, { columnId, rowId: "new1" });
+    }
+  });
+
+  it("still focuses the new row when nothing was focused at the press", async () => {
+    const { focuses, table } = createGrid({ onRowAdd: () => ({ rowId: "new1" }) });
+    table.select({ anchor: { columnId: "name", rowId: "r1" }, type: "range" });
+    table.select({ cell: null, type: "focus" });
+    await table.addRow();
+    assert.deepEqual(focuses, [{ columnId: "name", rowId: "new1" }]);
+  });
+
+  it("leaves focus where the person moved it, or an open editor, while the row was being added", async () => {
+    const moved = gate<RowAddResult | null>();
+    const elsewhere = createGrid({ onRowAdd: () => moved.promise });
+    elsewhere.table.select({ anchor: { columnId: "name", rowId: "r1" }, type: "range" });
+    const movedAdd = elsewhere.table.addRow();
+    elsewhere.table.select({ cell: { columnId: "name", rowId: "r2" }, type: "focus" });
+    moved.resolve({ rowId: "new1" });
+    await movedAdd;
+    assert.deepEqual(elsewhere.table.getSelection().focus, { columnId: "name", rowId: "r2" });
+    assert.deepEqual(elsewhere.focuses, []);
+
+    const edited = gate<RowAddResult | null>();
+    const editing = createGrid({ onRowAdd: () => edited.promise });
+    editing.table.select({ anchor: { columnId: "name", rowId: "r1" }, type: "range" });
+    const editedAdd = editing.table.addRow();
+    cellAt(editing.table, "r1", "name").startEdit();
+    edited.resolve({ rowId: "new1" });
+    await editedAdd;
+    assert.deepEqual(editing.table.getEditSession()?.cell, { columnId: "name", rowId: "r1" });
+    assert.deepEqual(editing.focuses, []);
+  });
+
+  it("keeps focus and is ready again when the handler returns null or throws; the next press calls it again", async () => {
+    const answers: (RowAddResult | null | Error)[] = [null, new Error("offline")];
+    const calls: number[] = [];
+    const { focuses, table } = createGrid({
+      onRowAdd: () => {
+        calls.push(calls.length);
+        const answer = answers.shift() ?? null;
+        return answer instanceof Error ? Promise.reject(answer) : answer;
+      },
+    });
+    table.select({ anchor: { columnId: "name", rowId: "r1" }, type: "range" });
+    await table.addRow();
+    await table.addRow();
+    assert.equal(calls.length, 2);
+    assert.deepEqual(table.getRowAddStatus(), { kind: "idle" });
+    assert.deepEqual(table.getSelection().focus, { columnId: "name", rowId: "r1" });
+    assert.deepEqual(focuses, []);
+  });
+
+  it("is unavailable without onRowAdd or in a read-only grid; addRow calls nothing", async () => {
+    assert.deepEqual(createGrid().table.getRowAddStatus(), { kind: "unavailable" });
+    const calls: number[] = [];
+    for (const options of [{ readOnly: true }, { canEditCells: false }]) {
+      const { table } = createGrid({
+        ...options,
+        onRowAdd: () => {
+          calls.push(calls.length);
+          return null;
+        },
+      });
+      assert.deepEqual(table.getRowAddStatus(), { kind: "unavailable" });
+      await table.addRow();
+    }
+    assert.deepEqual(calls, []);
   });
 });

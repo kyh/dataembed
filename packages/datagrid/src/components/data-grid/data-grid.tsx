@@ -9,6 +9,7 @@ import type { Range, Virtualizer } from "@tanstack/react-virtual";
 import { PlusIcon } from "lucide-react";
 import * as React from "react";
 
+import { pluralize } from "@repo/contract/text";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { Spinner } from "@repo/ui/components/spinner";
 import { cn } from "cn";
@@ -23,7 +24,7 @@ import {
   getRowWindowIndexes,
   parseColumnWindowKey,
 } from "../../lib/data-grid-layout";
-import type { ColumnWindow } from "../../lib/data-grid-types";
+import type { ColumnWindow, RowAdd } from "../../lib/data-grid-types";
 import type { ColumnMenuItemsRenderer } from "./data-grid-column-header";
 import { DataGridContextMenu } from "./data-grid-context-menu";
 import { DataGridHeader } from "./data-grid-header";
@@ -71,7 +72,7 @@ const EMPTY_INSETS: ViewportInsets = { end: 0, start: 0 };
 
 /**
  * Measures the sticky header and footer so scrolling keeps the focused row clear of both. The
- * footer mounts with `onRowAdd`, so the measuring restarts when it comes or goes.
+ * footer mounts while rows can be added, so the measuring restarts when it comes or goes.
  */
 const useViewportInsets = (
   dataGridRef: React.RefObject<HTMLDivElement | null>,
@@ -305,27 +306,29 @@ const LoadingMoreRow = ({ rowSize, top }: { rowSize: number; top: number }) => (
 
 interface AddRowFooterProps {
   footerRef: React.RefObject<HTMLDivElement | null>;
-  onRowAdd: NonNullable<UseDataGridReturn<RowData>["onRowAdd"]>;
+  onAdd: () => void;
+  rowAdd: RowAdd;
   rowIndex: number;
   width: number;
 }
 
-const AddRowFooter = ({ footerRef, onRowAdd, rowIndex, width }: AddRowFooterProps) => {
-  const onClick = React.useCallback(
-    (event: React.MouseEvent<HTMLDivElement>) => {
-      void onRowAdd(event);
-    },
-    [onRowAdd],
-  );
+const getAddingLabel = (count: number) =>
+  count > 1 ? `Adding ${pluralize(count, "row")}…` : "Adding row…";
+
+/** Stays focusable while adding: the grid's one row add refuses presses meanwhile. */
+const AddRowFooter = ({ footerRef, onAdd, rowAdd, rowIndex, width }: AddRowFooterProps) => {
   const onKeyDown = React.useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
-        void onRowAdd(event);
+        if (!event.repeat) {
+          onAdd();
+        }
       }
     },
-    [onRowAdd],
+    [onAdd],
   );
+  const isAdding = rowAdd.kind === "adding";
 
   return (
     <div
@@ -340,12 +343,16 @@ const AddRowFooter = ({ footerRef, onRowAdd, rowIndex, width }: AddRowFooterProp
           tabIndex={0}
           className="relative flex h-9 grow items-center bg-muted/30 transition-colors hover:bg-muted/50 focus:bg-muted/50 focus:outline-none"
           style={{ minWidth: width, width }}
-          onClick={onClick}
+          aria-busy={isAdding || undefined}
+          aria-disabled={isAdding || undefined}
+          onClick={onAdd}
           onKeyDown={onKeyDown}
         >
           <div className="sticky inset-s-0 flex items-center gap-2 px-3 text-muted-foreground">
-            <PlusIcon className="size-3.5" />
-            <span className="text-sm">Add row</span>
+            {isAdding ? <Spinner className="size-3.5" /> : <PlusIcon className="size-3.5" />}
+            <span className="text-sm">
+              {rowAdd.kind === "adding" ? getAddingLabel(rowAdd.count) : "Add row"}
+            </span>
           </div>
         </div>
       </div>
@@ -446,7 +453,6 @@ const DataGridViewport = <TData extends RowData>({
   isLoading = false,
   isLoadingMore = false,
   onEndReached,
-  onRowAdd,
   renderColumnMenuItems,
   rowVirtualizerRef,
   table,
@@ -455,8 +461,12 @@ const DataGridViewport = <TData extends RowData>({
   const rowSize = table.getRowSize();
   const leafColumns = table.getAllLeafColumns();
   const headerGroups = table.getHeaderGroups();
-  const addRow = table.getIsReadOnly() ? undefined : onRowAdd;
-  const insets = useViewportInsets(dataGridRef, headerRef, footerRef, addRow !== undefined);
+  const rowAdd = table.getRowAddStatus();
+  const hasFooter = rowAdd.kind !== "unavailable";
+  const insets = useViewportInsets(dataGridRef, headerRef, footerRef, hasFooter);
+  const onAdd = React.useCallback(() => {
+    void table.addRow();
+  }, [table]);
   const getPinnedRowIndex = React.useCallback(() => {
     const rowId = table.getEditSession()?.cell.rowId;
     return rowId === undefined ? -1 : getRowIndexById(table, rowId);
@@ -511,7 +521,7 @@ const DataGridViewport = <TData extends RowData>({
     <div
       role="grid"
       aria-label="Data grid"
-      aria-rowcount={rows.length + 1 + (addRow ? 1 : 0)}
+      aria-rowcount={rows.length + 1 + (hasFooter ? 1 : 0)}
       aria-colcount={table.getVisibleLeafColumns().length}
       aria-busy={isLoading || isLoadingMore || undefined}
       aria-multiselectable="true"
@@ -551,14 +561,15 @@ const DataGridViewport = <TData extends RowData>({
           {emptyState}
         </div>
       ) : null}
-      {addRow ? (
+      {rowAdd.kind === "unavailable" ? null : (
         <AddRowFooter
           footerRef={footerRef}
-          onRowAdd={addRow}
+          onAdd={onAdd}
+          rowAdd={rowAdd}
           rowIndex={rows.length + 2}
           width={totalWidth}
         />
-      ) : null}
+      )}
     </div>
   );
 };

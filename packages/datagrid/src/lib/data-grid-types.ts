@@ -145,3 +145,18 @@ export interface PasteDialogState {
   open: boolean;
   rowsNeeded: number;
 }
+
+/** The row a handler added, and the column to focus in it when the handler has a preference. */
+export interface RowAddResult {
+  columnId?: string;
+  rowId: string;
+}
+
+/**
+ * The grid's one row add: "Add row", Shift+Enter or an outside button add 1; a paste that needs
+ * rows adds `count`.
+ */
+export type RowAdd = { kind: "idle" } | { count: number; kind: "adding" };
+
+/** What an add control shows. `unavailable`: no `onRowAdd`, or the grid is read-only. */
+export type RowAddStatus = RowAdd | { kind: "unavailable" };

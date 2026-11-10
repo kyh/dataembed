@@ -5,26 +5,6 @@ import type * as React from "react";
 import type { DataGridFeatures } from "../lib/data-grid-features";
 import type { CellPosition } from "../lib/data-grid-types";
 
-/** The cell (and column, when it is a different one) to focus after a row was added. */
-export interface RowAddResult {
-  columnId?: string;
-  rowId: string;
-}
-
-export type RowAddTrigger =
-  | {
-      event?: React.KeyboardEvent<HTMLDivElement> | React.MouseEvent<HTMLDivElement>;
-      reason: "add-row-press";
-    }
-  | { afterRowId: string; event: KeyboardEvent; reason: "insert-below" };
-
-/** What `onRowAdd` receives: why a row is being added, and `cancel()` to keep focus put. */
-export type RowAddEventDetails = RowAddTrigger & { cancel: () => void };
-
-export type RowAddHandler = (
-  details: RowAddEventDetails,
-) => Promise<RowAddResult | null> | RowAddResult | null;
-
 export interface PendingFocus {
   cell: CellPosition;
   shouldScroll: boolean;
@@ -41,17 +21,7 @@ export interface RevealCellOptions {
  * are stable for the grid's lifetime.
  */
 export interface DataGridController<TData extends RowData> {
-  /**
-   * Calls `onRowAdd` unless the grid is read-only, then focuses `getColumnId(result)` in the new
-   * row unless the handler returned `null` or called `cancel()`.
-   */
-  addRow: (
-    trigger: RowAddTrigger,
-    getColumnId: (result: RowAddResult) => string | undefined,
-  ) => Promise<void>;
   blurCell: () => void;
-  /** Whether `onRowAdd` is set (Shift+Enter inserts a row, the footer shows "Add row"). */
-  canAddRow: boolean;
   dataGridRef: React.RefObject<HTMLDivElement | null>;
   /** Moves focus to the cell (checked rows stay) and onto its element. */
   focusCell: (rowId: string, columnId: string) => void;

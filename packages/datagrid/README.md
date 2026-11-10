@@ -210,10 +210,14 @@ Persist the layout back to the view with `getViewColumns(layout, attributeIds)` 
   not keep its own copy of the data: update `data` (optimistically) or the edit reverts on the
   next render. Without `onCellsUpdate`, or with `readOnly`, the grid is read-only: no edits, row
   adds or row deletes (selection and copy still work).
-- **Row adds.** `onRowAdd` adds one row (the footer's "Add row", Shift+Enter).
-  `onRowsAdd(count)` adds the rows a paste needs beyond the loaded ones, in one call; without it
-  a paste stops at the last loaded row. A paste fills the rows below the focused cell, so put
-  those rows after the last loaded row.
+- **Row adds.** `onRowAdd` adds one row: the footer's "Add row", Shift+Enter, or an outside Add
+  button through `table.addRow()` (with `table.getRowAddStatus()` for its state). One add runs at
+  a time: presses while it runs are ignored (a held key adds one row), and the footer and the
+  paste dialog show it's busy. Focus lands in the new row (in the handler's column, or the column
+  Shift+Enter was pressed in) unless the person moved it or opened an editor meanwhile; a `null`
+  or throwing handler keeps focus put. `onRowsAdd(count)` adds the rows a paste needs beyond the
+  loaded ones, in one call, holding the same add; without it a paste stops at the last loaded
+  row. A paste fills the rows below the focused cell, so put those rows after the last loaded row.
 - **Row deletes.** `onRowsDelete(rowIds, rows)` confirms, deletes and reports its own failure,
   then answers `"deleted"` or `"kept"`. Only `"deleted"` drops those rows' undo steps, the
   selection and the focus on them; a throw keeps the rows and shows an error notice. Every delete

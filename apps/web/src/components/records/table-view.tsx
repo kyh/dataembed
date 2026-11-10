@@ -215,6 +215,7 @@ export const TableView = ({
     state: { ...layout, rowHeight: config.rowHeight, sorting },
   });
 
+  const rowAdd = grid.table.getRowAddStatus();
   const selectedRowIds = useSelectedRowIds(grid.table);
   useEffect(() => onSelectionChange(selectedRowIds), [onSelectionChange, selectedRowIds]);
   // Keyed on content: `query` is rebuilt on every view-config edit, and a column resize mustn't
@@ -231,7 +232,16 @@ export const TableView = ({
   return (
     <RecordsGridProvider value={gridContext}>
       <Header
-        add={canAdd ? { onClick: () => grid.onRowAdd?.(), pending: list.creating } : undefined}
+        add={
+          rowAdd.kind === "unavailable"
+            ? undefined
+            : {
+                onClick: () => {
+                  void grid.table.addRow();
+                },
+                pending: rowAdd.kind === "adding",
+              }
+        }
         count={countLabel(list.total, filtered)}
       />
       <Toolbar>

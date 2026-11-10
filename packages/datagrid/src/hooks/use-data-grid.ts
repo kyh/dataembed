@@ -1,6 +1,5 @@
 import { useIsHydrated } from "@base-ui/utils/hydration";
 import { useIsoLayoutEffect } from "@base-ui/utils/useIsoLayoutEffect";
-import { useValueAsRef } from "@base-ui/utils/useValueAsRef";
 import { useTable } from "@tanstack/react-table";
 import type {
   ColumnDef,
@@ -30,14 +29,7 @@ import { dataGridFeatures } from "../lib/data-grid-features";
 import type { DataGridFeatures } from "../lib/data-grid-features";
 import { getFocusedCellPosition, getIsSameCell } from "../lib/data-grid-layout";
 import type { CellPosition, DataGridNotice } from "../lib/data-grid-types";
-import type {
-  DataGridController,
-  PendingFocus,
-  RevealCellOptions,
-  RowAddHandler,
-  RowAddResult,
-  RowAddTrigger,
-} from "./data-grid-controller";
+import type { DataGridController, PendingFocus, RevealCellOptions } from "./data-grid-controller";
 import { useDataGridFocus } from "./use-data-grid-focus";
 import { useDataGridKeyboard } from "./use-data-grid-keyboard";
 import {
@@ -56,12 +48,16 @@ const selectGridLayoutState = (state: TableState<DataGridFeatures>) => ({
   columnPinning: state.columnPinning,
   columnSizing: state.columnSizing,
   columnVisibility: state.columnVisibility,
+  rowAdd: state.rowAdd,
   rowHeight: state.rowHeight,
   sorting: state.sorting,
 });
 
-/** The grid owns its selection: read it with `table.getSelection()`, change it with `table.select()`. */
-type GridOwnedState = "cellSelection" | "checkedRows";
+/**
+ * The grid owns its selection (read it with `table.getSelection()`, change it with
+ * `table.select()`) and its one row add (`table.getRowAddStatus()`, `table.addRow()`).
+ */
+type GridOwnedState = "cellSelection" | "checkedRows" | "rowAdd";
 
 export interface UseDataGridProps<TData extends RowData> extends Omit<
   TableOptions<DataGridFeatures, TData>,
@@ -71,6 +67,7 @@ export interface UseDataGridProps<TData extends RowData> extends Omit<
   | "onCellSelectionChange"
   | "onCheckedRowsChange"
   | "onNotice"
+  | "onRowAddChange"
   | "state"
 > {
   /**
@@ -78,11 +75,6 @@ export interface UseDataGridProps<TData extends RowData> extends Omit<
    * it, so it must survive server-side sorting and refetches.
    */
   getRowId: (row: TData, index: number) => string;
-  /**
-   * Adds one row (the footer's "Add row", Shift+Enter). Return the new row's id (and optionally
-   * a column) to focus it once it is in `data`; `null` keeps focus put.
-   */
-  onRowAdd?: RowAddHandler;
   state?: Omit<NonNullable<TableOptions<DataGridFeatures, TData>["state"]>, GridOwnedState>;
 }
 
@@ -106,9 +98,6 @@ export interface UseDataGridReturn<TData extends RowData> {
   dataGridRef: React.RefObject<HTMLDivElement | null>;
   footerRef: React.RefObject<HTMLDivElement | null>;
   headerRef: React.RefObject<HTMLDivElement | null>;
-  onRowAdd?: (
-    event?: React.KeyboardEvent<HTMLDivElement> | React.MouseEvent<HTMLDivElement>,
-  ) => Promise<void>;
   rowVirtualizerRef: React.RefObject<Virtualizer<HTMLDivElement, Element> | null>;
   table: DataGridTable<TData>;
 }
@@ -130,7 +119,6 @@ const showNoticeToast = ({ message, variant }: DataGridNotice) => {
 export const useDataGrid = <TData extends RowData>({
   columns,
   data,
-  onRowAdd: onRowAddProp,
   ...props
 }: UseDataGridProps<TData>): UseDataGridReturn<TData> => {
   const dataGridRef = React.useRef<HTMLDivElement>(null);
@@ -140,8 +128,6 @@ export const useDataGrid = <TData extends RowData>({
   const rowVirtualizerRef = React.useRef<Virtualizer<HTMLDivElement, Element>>(null);
   const columnVirtualizerRef = React.useRef<Virtualizer<HTMLDivElement, Element>>(null);
   const pendingFocusRef = React.useRef<PendingFocus | null>(null);
-  const onRowAddRef = useValueAsRef(onRowAddProp);
-  const canAddRow = Boolean(onRowAddProp);
 
   const getFocusedCell = React.useCallback(
     () => getFocusedCellPosition(tableRef.current?.atoms.cellSelection.get() ?? []),
@@ -245,38 +231,8 @@ export const useDataGrid = <TData extends RowData>({
     [focusCellElement],
   );
 
-  const addRow = React.useCallback(
-    async (trigger: RowAddTrigger, getColumnId: (result: RowAddResult) => string | undefined) => {
-      const handler = onRowAddRef.current;
-      if (!handler || tableRef.current?.getIsReadOnly()) {
-        return;
-      }
-      let isCanceled = false;
-      let result: RowAddResult | null = null;
-      try {
-        result = await handler({
-          ...trigger,
-          cancel: () => {
-            isCanceled = true;
-          },
-        });
-      } catch {
-        // The handler reports its own errors; the grid just keeps focus where it was.
-        return;
-      }
-      const columnId = result && !isCanceled ? getColumnId(result) : undefined;
-      if (result && columnId) {
-        const cell = { columnId, rowId: result.rowId };
-        tableRef.current?.select({ anchor: cell, type: "range" });
-        focusCellElement(cell);
-      }
-    },
-    [focusCellElement, onRowAddRef],
-  );
-
   const controller = React.useMemo<DataGridController<TData>>(
     () => ({
-      addRow,
       blurCell: () => {
         const table = tableRef.current;
         if (table?.getEditSession() && document.activeElement instanceof HTMLElement) {
@@ -285,7 +241,6 @@ export const useDataGrid = <TData extends RowData>({
         // Commits an edit still open (the selection guard); checked rows stay.
         table?.select({ cell: null, type: "focus" });
       },
-      canAddRow,
       dataGridRef,
       focusCell,
       focusCellElement,
@@ -314,8 +269,6 @@ export const useDataGrid = <TData extends RowData>({
       tableRef,
     }),
     [
-      addRow,
-      canAddRow,
       focusCell,
       focusCellElement,
       getColumnIds,
@@ -417,15 +370,6 @@ export const useDataGrid = <TData extends RowData>({
     columnSizeVars[`--col-${header.column.id}-size`] = header.column.getSize();
   }
 
-  const onRowAdd = React.useCallback(
-    (event?: React.KeyboardEvent<HTMLDivElement> | React.MouseEvent<HTMLDivElement>) =>
-      addRow(
-        { event, reason: "add-row-press" },
-        (result) => result.columnId ?? getNavigableColumnIds()[0],
-      ),
-    [addRow, getNavigableColumnIds],
-  );
-
   return {
     adjustLayout,
     columnSizeVars,
@@ -435,7 +379,6 @@ export const useDataGrid = <TData extends RowData>({
     dataGridRef,
     footerRef,
     headerRef,
-    onRowAdd: canAddRow ? onRowAdd : undefined,
     rowVirtualizerRef,
     table,
   };

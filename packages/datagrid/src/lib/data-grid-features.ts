@@ -78,6 +78,9 @@ import type {
   DataGridNotice,
   NavigationDirection,
   PasteDialogState,
+  RowAdd,
+  RowAddResult,
+  RowAddStatus,
   RowsDeleteOutcome,
 } from "./data-grid-types";
 import {
@@ -187,6 +190,7 @@ interface Column_DataGridColumnOrdering {
 
 interface TableState_DataGridData {
   cellHistory: CellHistoryState;
+  rowAdd: RowAdd;
 }
 
 interface TableOptions_DataGridData<TData extends RowData> {
@@ -196,6 +200,13 @@ interface TableOptions_DataGridData<TData extends RowData> {
    */
   onCellsUpdate?: (updates: CellUpdate[]) => void;
   onCellHistoryChange?: OnChangeFn<CellHistoryState>;
+  /**
+   * Adds one row ("Add row", Shift+Enter, `table.addRow()`). One add runs at a time: presses while
+   * it runs are refused. Return the new row's id (and optionally a column) to focus it, or `null`
+   * to keep focus put; a throw keeps focus put too (the handler reports its own error).
+   */
+  onRowAdd?: () => Promise<RowAddResult | null> | RowAddResult | null;
+  onRowAddChange?: OnChangeFn<RowAdd>;
   /**
    * Confirms, deletes and reports its own failure, then answers: only `deleted` moves the grid on,
    * and a throw keeps the rows. Every delete comes here (Ctrl+Backspace, the context menu,
@@ -213,6 +224,12 @@ interface TableOptions_DataGridData<TData extends RowData> {
 
 interface Table_DataGridData {
   /**
+   * Adds a row through `onRowAdd`, unless one is being added, then focuses `columnId` (else the
+   * handler's column, else the first data column) in it, unless focus moved or an editor opened
+   * meanwhile.
+   */
+  addRow: (options?: { columnId?: string }) => Promise<void>;
+  /**
    * The one delete path: the given loaded rows, through `onRowsDelete`. Never rejects. Only on
    * `deleted` does it forget those rows' undo steps, clear the selection and focus the next row;
    * `kept` changes nothing, and a throw is `kept` plus an error notice.
@@ -223,6 +240,8 @@ interface Table_DataGridData {
   getCanRedo: () => boolean;
   getCanUndo: () => boolean;
   getIsReadOnly: () => boolean;
+  /** What an add control shows: the one row add, or `unavailable`. */
+  getRowAddStatus: () => RowAddStatus;
   notify: (notice: DataGridNotice) => void;
   redo: () => void;
   undo: () => void;
@@ -264,8 +283,9 @@ interface TableOptions_DataGridClipboard {
   onCutCellGridChange?: OnChangeFn<(CellPosition | null)[][]>;
   onPasteDialogChange?: OnChangeFn<PasteDialogState>;
   /**
-   * Adds `count` empty rows when a paste needs more rows than are loaded. The paste fills the
-   * rows below the focused one, so add them after the last loaded row.
+   * Adds `count` empty rows when a paste needs more rows than are loaded, holding the grid's one
+   * row add while they load. The paste fills the rows below the focused one, so add them after
+   * the last loaded row.
    */
   onRowsAdd?: (count: number) => Promise<void> | void;
 }
@@ -749,6 +769,76 @@ const deleteRows = async (table: DataGridTable, rowIds: string[]): Promise<RowsD
   return outcome;
 };
 
+const IDLE_ROW_ADD: RowAdd = { kind: "idle" };
+const UNAVAILABLE_ROW_ADD: RowAddStatus = { kind: "unavailable" };
+
+type RowAddRun<T> = { kind: "done"; value: T } | { kind: "refused" };
+
+/**
+ * Holds the grid's one row add while `add` runs, or refuses while another holds it. The slot is
+ * taken before the first await, so two presses in one tick start one add.
+ */
+const runRowAdd = async <T>(
+  table: DataGridTable,
+  count: number,
+  add: () => Promise<T> | T,
+): Promise<RowAddRun<T>> => {
+  if (table.atoms.rowAdd.get().kind === "adding") {
+    return { kind: "refused" };
+  }
+  setStateSlice(table, "rowAdd", { count, kind: "adding" });
+  try {
+    return { kind: "done", value: await add() };
+  } finally {
+    setStateSlice(table, "rowAdd", IDLE_ROW_ADD);
+  }
+};
+
+const getRowAddStatus = (table: DataGridTable): RowAddStatus =>
+  table.options.onRowAdd && !getIsTableReadOnly(table)
+    ? table.atoms.rowAdd.get()
+    : UNAVAILABLE_ROW_ADD;
+
+/** The row `onRowAdd` added; null when refused, kept put, or failed (the handler reports why). */
+const addOneRow = async (
+  table: DataGridTable,
+  onRowAdd: NonNullable<DataGridTable["options"]["onRowAdd"]>,
+): Promise<RowAddResult | null> => {
+  try {
+    const run = await runRowAdd(table, 1, onRowAdd);
+    return run.kind === "done" ? run.value : null;
+  } catch {
+    return null;
+  }
+};
+
+/** Nothing focused counts as the same: an outside Add button blurs the grid as it's pressed. */
+const getIsSamePosition = (a: CellPosition | null, b: CellPosition | null) =>
+  a === null || b === null ? a === b : getIsSameCell(a, b);
+
+const addRow = async (table: DataGridTable, options: { columnId?: string } = {}) => {
+  const { onRowAdd } = table.options;
+  if (!onRowAdd || getIsTableReadOnly(table)) {
+    return;
+  }
+  const pressedAt = table.getSelection().focus;
+  const added = await addOneRow(table, onRowAdd);
+  if (
+    !added ||
+    table.atoms.editSession.get() ||
+    !getIsSamePosition(table.getSelection().focus, pressedAt)
+  ) {
+    return;
+  }
+  const columnId = options.columnId ?? added.columnId ?? getDataColumnIds(table)[0];
+  if (!columnId) {
+    return;
+  }
+  const cell = { columnId, rowId: added.rowId };
+  table.select({ anchor: cell, type: "range" });
+  table.options.onCellFocus?.(cell);
+};
+
 const dataGridDataFeature: TableFeature = {
   assignCellPrototype: (prototype, table) => {
     assignPrototypeAPIs("dataGridDataFeature", prototype, table, {
@@ -763,11 +853,13 @@ const dataGridDataFeature: TableFeature = {
     const getHistory = () => instance.atoms.cellHistory.get();
 
     assignTableAPIs("dataGridDataFeature", table, {
+      table_addRow: { fn: (options?: { columnId?: string }) => addRow(instance, options) },
       table_deleteRows: { fn: (rowIds: string[]) => deleteRows(instance, rowIds) },
       table_getCanDeleteRows: { fn: () => getCanDeleteRows(instance) },
       table_getCanRedo: { fn: () => getHistory().redo.length > 0 },
       table_getCanUndo: { fn: () => getHistory().undo.length > 0 },
       table_getIsReadOnly: { fn: () => getIsTableReadOnly(instance) },
+      table_getRowAddStatus: { fn: () => getRowAddStatus(instance) },
       table_notify: { fn: (notice: DataGridNotice) => notify(instance, notice) },
       table_redo: { fn: () => replayHistory(instance, "redo") },
       table_undo: { fn: () => replayHistory(instance, "undo") },
@@ -777,12 +869,20 @@ const dataGridDataFeature: TableFeature = {
     });
   },
   getDefaultTableOptions: (table) => {
-    const options: Pick<TableOptions_DataGridData<RowData>, "onCellHistoryChange"> = {
+    const options: Pick<
+      TableOptions_DataGridData<RowData>,
+      "onCellHistoryChange" | "onRowAddChange"
+    > = {
       onCellHistoryChange: makeStateUpdater("cellHistory", table),
+      onRowAddChange: makeStateUpdater("rowAdd", table),
     };
     return options;
   },
-  getInitialState: (initialState) => ({ cellHistory: EMPTY_HISTORY, ...initialState }),
+  getInitialState: (initialState) => ({
+    cellHistory: EMPTY_HISTORY,
+    rowAdd: IDLE_ROW_ADD,
+    ...initialState,
+  }),
 };
 
 const getHorizontalTarget = (
@@ -1257,8 +1357,13 @@ const pasteCells = async (table: DataGridTable, { expandRows = false }: PasteCel
         return;
       }
       if (expandRows) {
-        await onRowsAdd(rowsNeeded);
-        await waitForRowCount(table, rowCount + rowsNeeded);
+        const run = await runRowAdd(table, rowsNeeded, async () => {
+          await onRowsAdd(rowsNeeded);
+          await waitForRowCount(table, rowCount + rowsNeeded);
+        });
+        if (run.kind === "refused") {
+          return;
+        }
         // New rows that land above the focused row shift it down: find it again by id, so
         // the values go where the paste started (a row that is gone pastes nothing).
         target = getPasteTarget(table, focused, clipboardRows, dataColumnIds);
