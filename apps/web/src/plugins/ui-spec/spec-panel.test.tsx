@@ -8,18 +8,20 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
+import { accessAt } from "@repo/contract";
 import type { SpecContext, UiSpec } from "@repo/contract/plugin/ui-spec";
-import { resolveInput, uiSpecSchema } from "@repo/contract/plugin/ui-spec";
+import { resolveInput, uiSpecSchema, validateUiSpec } from "@repo/contract/plugin/ui-spec";
 import { UI_SPEC_FIXTURE } from "@repo/contract/plugin/ui-spec.fixture";
 import type { AggregateResult } from "@repo/contract/record/aggregate-schema";
 import type { RecordPage } from "@repo/contract/record/record-schema";
 import { recordHref } from "@repo/contract/record/record-schema";
-import type { MemberRole, WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
+import { failureOf } from "@repo/contract/failure";
 import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 import type { HostComponents } from "@repo/plugin-sdk/app";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
+import { NO_VALUE } from "@/components/charts/measure-text";
 import { orpc, procedureUtilsAt } from "@/orpc/client";
 
 import { SpecPanel } from "./spec-panel";
@@ -69,12 +71,6 @@ const AGGREGATES = {
   },
 } satisfies Record<string, AggregateResult>;
 
-const summaryOf = (role: MemberRole): WorkspaceSummary => ({
-  dataSourceCount: 1,
-  objectCount: 2,
-  workspace: { id: "workspace-1", name: "Acme", role, slug: WORKSPACE },
-});
-
 /** Links as anchors, so a test reads where they go. */
 const COMPONENTS: HostComponents = {
   ...fakeHost().components,
@@ -88,7 +84,6 @@ interface Answers {
   /** The fixture's aggregates are read. */
   aggregates?: boolean;
   deals?: RecordPage;
-  role?: MemberRole;
 }
 
 /**
@@ -96,7 +91,7 @@ interface Answers {
  * reading none of it again. `clear()` leaves a finished mutation's collection timer running, which
  * holds the process open: mutations are never collected.
  */
-const clientWith = ({ aggregates = false, deals, role }: Answers) => {
+const clientWith = ({ aggregates = false, deals }: Answers) => {
   const client = new QueryClient({
     defaultOptions: {
       mutations: { gcTime: Number.POSITIVE_INFINITY, retry: false },
@@ -123,12 +118,21 @@ const clientWith = ({ aggregates = false, deals, role }: Answers) => {
     orpc.objects.get.queryKey({ input: { object: "deals", workspace: WORKSPACE } }),
     DEALS,
   );
-  if (role) {
-    client.setQueryData(orpc.workspace.get.queryKey({ input: { workspace: WORKSPACE } }), {
-      ...summaryOf(role),
-    });
-  }
   return client;
+};
+
+const countOf = (html: string, fragment: string) => html.split(fragment).length - 1;
+
+/** React escapes the quotes a diagnostic's words carry. */
+const asHtml = (text: string) => text.replaceAll('"', "&quot;");
+
+/** What the oRPC route answers when a handler throws. */
+const SERVER_FAULT = {
+  code: "INTERNAL_SERVER_ERROR",
+  data: {},
+  defined: false,
+  message: "boom",
+  status: 500,
 };
 
 const Providers = ({ children, client }: { children: ReactNode; client: QueryClient }) => (
@@ -154,7 +158,7 @@ const render = (spec: UiSpec, context: SpecContext | null, answers: Answers) => 
 
 describe("a spec panel", () => {
   test("draws every node of the catalog with the app's components", () => {
-    const html = render(FIXTURE, COMPANY, { aggregates: true, deals: OPEN_DEALS, role: "member" });
+    const html = render(FIXTURE, COMPANY, { aggregates: true, deals: OPEN_DEALS });
     const shown = {
       aggregateStat: [">All deals&#x27; value</span>", 'tabular-nums">15000</span>'],
       badge: ">42</span>",
@@ -185,36 +189,105 @@ describe("a spec panel", () => {
         assert.ok(html.includes(fragment), `${type}: ${fragment}`);
       }
     }
-    assert.ok(html.includes('aria-disabled="false"'), "the member may update records");
+    assert.ok(html.includes('aria-disabled="false"'), "any member may press it at once");
   });
 
   test("shows a placeholder where a binding is still reading", () => {
-    const html = render(FIXTURE, COMPANY, { role: "member" });
+    const html = render(FIXTURE, COMPANY, {});
     assert.ok(html.includes('data-slot="skeleton"'));
     assert.ok(!html.includes("Acme renewal"));
     assert.ok(html.includes(">Pipeline</h2>"), "literal text shows at once");
   });
 
-  test("off a record page, what needs the record says so, and its button waits", () => {
-    const html = render(FIXTURE, null, { deals: OPEN_DEALS, role: "member" });
-    assert.ok(html.includes("It shows on a record&#x27;s page"));
+  test("off a record page, every node that needs the record says so, and its button waits", () => {
+    const html = render(FIXTURE, null, { deals: OPEN_DEALS });
+    assert.equal(
+      countOf(html, "It shows on a record&#x27;s page"),
+      5,
+      "the stat, badge, list, table and chart",
+    );
     assert.ok(html.includes('title="It works on a record&#x27;s page"'));
+    assert.ok(!html.includes(`>${NO_VALUE}<`));
     assert.ok(!html.includes("Acme renewal"));
   });
 
-  test("a button waits for the viewer's role", () => {
-    const html = render(FIXTURE, COMPANY, { deals: OPEN_DEALS });
-    assert.ok(html.includes('aria-disabled="true"'));
-    assert.ok(html.includes('title="Checking what your role may do"'));
+  test("a refused binding says why in every node bound to it; only an empty value shows —", () => {
+    const refused = uiSpecSchema.parse({
+      data: { deals: { input: { object: "deals" }, procedure: "records.update" } },
+      root: {
+        children: [
+          { data: "deals", type: "recordList" },
+          { label: "Deals", type: "stat", value: { $data: "deals" } },
+          { text: { $data: "deals" }, type: "text" },
+        ],
+        type: "stack",
+      },
+    });
+    assert.equal(
+      countOf(render(refused, COMPANY, {}), "records.update writes: a binding only reads"),
+      3,
+    );
+
+    const pointed = uiSpecSchema.parse({
+      data: { openDeals: FIXTURE.data?.openDeals },
+      root: {
+        children: [
+          { label: "Lost", type: "stat", value: { $data: "openDeals", path: "nope" } },
+          { text: { $data: "openDeals", path: "rows" }, type: "text" },
+        ],
+        type: "stack",
+      },
+    });
+    const html = render(pointed, COMPANY, { deals: OPEN_DEALS });
+    assert.ok(html.includes(`tabular-nums">${NO_VALUE}</span>`));
+    assert.ok(html.includes("openDeals.rows is a list: point path at one value"));
   });
 
-  test("never reads through a procedure a spec may not, whatever was stored", () => {
+  test("a stored records binding that names no object says what the agent was told", () => {
     const spec = uiSpecSchema.parse({
-      data: { deals: { input: { object: "deals" }, procedure: "records.update" } },
+      data: { deals: { input: {}, procedure: "records.list" } },
       root: { data: "deals", type: "recordList" },
     });
-    const html = render(spec, COMPANY, { role: "member" });
-    assert.ok(html.includes("records.update writes: a binding only reads"));
+    const messages = validateUiSpec(spec, accessAt, "record.tabs").map(({ message }) => message);
+    assert.equal(messages.length, 1);
+    const html = render(spec, COMPANY, {});
+    assert.ok(html.includes(asHtml(messages[0] ?? "")), html);
+    assert.ok(!html.includes('data-slot="skeleton"'));
+  });
+
+  test("a failed read says so wherever it shows, and Try again reads it again", async (t) => {
+    const lists: string[] = [];
+    t.mock.method(globalThis, "fetch", (url: string) => {
+      lists.push(url);
+      return Promise.resolve(
+        lists.length === 1
+          ? Response.json({ json: SERVER_FAULT }, { status: 500 })
+          : Response.json({ json: OPEN_DEALS }),
+      );
+    });
+    const client = clientWith({ aggregates: true });
+    const page = await mount(
+      <Providers client={client}>
+        <SpecPanel spec={FIXTURE} context={COMPANY} />
+      </Providers>,
+    );
+    t.after(async () => {
+      await page.unmount();
+      client.clear();
+    });
+    const retries = () =>
+      [...page.container.querySelectorAll("button")].filter(
+        (button) => button.textContent === "Try again",
+      );
+
+    await settledUntil(() => retries().length > 0);
+    assert.equal(retries().length, 4, "the stat, badge, list and table");
+    assert.ok(page.container.textContent?.includes(failureOf(SERVER_FAULT).message));
+
+    await settled(() => retries()[0]?.click());
+    await settledUntil(() => page.container.textContent?.includes("Acme renewal") === true);
+    assert.equal(retries().length, 0);
+    assert.ok(lists.every((url) => url.endsWith("/api/orpc/records/list")));
   });
 });
 
@@ -229,7 +302,7 @@ describe("a spec panel's button", () => {
     t.mock.method(alertDialog, "open", (...args: Parameters<typeof alertDialog.open>) => {
       opened.push(args);
     });
-    const client = clientWith({ aggregates: true, deals: OPEN_DEALS, role: "member" });
+    const client = clientWith({ aggregates: true, deals: OPEN_DEALS });
     const page = await mount(
       <Providers client={client}>
         <SpecPanel spec={FIXTURE} context={COMPANY} />

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
+import { ORPCError } from "@orpc/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import type { ChartOptions } from "@repo/bundled-plugins/core/core-views";
@@ -60,9 +61,16 @@ const Pass = ({ children }: { children?: ReactNode }) => children;
 const Header = () => null;
 const Table = ({ notice }: { notice?: ReactNode }) => <div data-table="">{notice}</div>;
 
-/** A query client holding the chart's aggregate (what the view's options read) and its object. */
-const clientWith = (result: AggregateResult | null) => {
-  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+type Answer = AggregateResult | ORPCError<string, unknown> | null;
+
+/**
+ * A query client holding the chart's aggregate (what the view's options read), or its failure, and
+ * its object. renderToString only ever mounts, and a mount would read a failed query again.
+ */
+const clientWith = (result: Answer) => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retryOnMount: false, staleTime: Infinity } },
+  });
   const input = aggregateRecordsInput.parse({
     filter: QUERY.filter,
     groupBy: [{ attributeId: CLOSED.id, bucket: "quarter" }],
@@ -71,11 +79,14 @@ const clientWith = (result: AggregateResult | null) => {
     search: QUERY.search,
     timeZone: QUERY.timeZone,
   });
-  if (result) {
-    client.setQueryData(
-      orpc.records.aggregate.queryKey({ input: { ...input, workspace: WORKSPACE } }),
-      result,
-    );
+  const aggregate = orpc.records.aggregate.queryOptions({
+    input: { ...input, workspace: WORKSPACE },
+  });
+  if (result instanceof ORPCError) {
+    const query = client.getQueryCache().build(client, aggregate);
+    query.setState({ ...query.state, error: result, status: "error" });
+  } else if (result) {
+    client.setQueryData(aggregate.queryKey, result);
   }
   client.setQueryData(
     orpc.objects.get.queryKey({ input: { object: OBJECT.slug, workspace: WORKSPACE } }),
@@ -84,7 +95,7 @@ const clientWith = (result: AggregateResult | null) => {
   return client;
 };
 
-const render = (options: ChartOptions | null, result: AggregateResult | null = RESULT) => {
+const render = (options: ChartOptions | null, result: Answer = RESULT) => {
   const client = clientWith(result);
   try {
     return renderToString(
@@ -140,6 +151,13 @@ describe("the chart view", () => {
     }
     assert.ok(html.includes('<figure aria-label="Sum of Amount by Closed"'));
     assert.ok(html.includes("More groups match than the chart shows."));
+  });
+
+  test("a failed aggregate read says so, with Try again", () => {
+    const html = render(OPTIONS, new ORPCError("SERVICE_UNAVAILABLE", { message: "boom" }));
+    assert.ok(html.includes(">boom<"));
+    assert.ok(html.includes(">Try again</button>"));
+    assert.ok(!html.includes("<figure"));
   });
 
   test("counts until its function has a number field to measure", () => {

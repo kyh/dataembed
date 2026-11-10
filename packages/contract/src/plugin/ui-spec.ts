@@ -45,7 +45,9 @@ const dataRefSchema = z
       .optional()
       .describe('Where in its answer, dot-separated: "total.count", "rows.0.id"'),
   })
-  .describe("A binding's answer, or the value at path in it");
+  .describe(
+    "A binding's answer, or the value at path in it: one text, number or yes/no, — where it holds none; a list or object there says to point path at one value",
+  );
 export type DataRef = z.infer<typeof dataRefSchema>;
 
 const inputSchema = jsonObjectSchema.describe(
