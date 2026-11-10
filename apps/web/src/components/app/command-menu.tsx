@@ -3,7 +3,7 @@
 import { createContext, use, useCallback, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import {
   Command,
@@ -32,9 +32,7 @@ import { buildCommandGroups } from "./command-items";
 import type { CommandRun, ObjectRecords } from "./command-items";
 import { useWorkspaceSlug } from "./workspace-provider";
 
-/** The record search runs over this many objects (the first with record pages, in list order). */
-const SEARCHED_OBJECTS = 8;
-/** And lists this many of each one's best matches. */
+/** The record search lists this many of each object's best matches. */
 const RECORDS_PER_OBJECT = 5;
 
 interface CommandMenuState {
@@ -79,28 +77,23 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
 
   // Like the sidebar, the menu leaves out tables an admin hid and tables gone from their database.
   const listed = (objects.data?.objects ?? []).filter(isListed);
-  // Objects without a key have no record pages, so their records aren't offered.
-  const searchable = listed
-    .filter((object) => object.primaryKey !== null)
-    .slice(0, SEARCHED_OBJECTS);
-  const searches = useQueries({
-    queries: searchable.map((object) =>
-      orpc.records.search.queryOptions({
-        enabled: searched !== "",
-        input: { limit: RECORDS_PER_OBJECT, object: object.id, query: searched, workspace: slug },
-        placeholderData: keepPreviousData,
-      }),
-    ),
-  });
-  // A search that failed leaves its object's records out.
-  const results = searchable.flatMap((object, index): ObjectRecords[] => {
-    const search = searches[index];
-    return search?.data && !search.isError ? [{ object, records: search.data.results }] : [];
+  // With no object named, the search picks the listed objects with record pages itself.
+  const search = useQuery(
+    orpc.records.search.queryOptions({
+      enabled: searched !== "",
+      input: { limit: RECORDS_PER_OBJECT, query: searched, workspace: slug },
+      placeholderData: keepPreviousData,
+    }),
+  );
+  // A search that failed leaves the records out.
+  const found = search.data && !search.isError ? search.data.results : [];
+  const results = listed.flatMap((object): ObjectRecords[] => {
+    const records = found.filter((record) => record.object === object.slug);
+    return records.length > 0 ? [{ object, records }] : [];
   });
   // The records shown don't answer the typed text yet; a search pending 400 ms is slow, and only
   // then shows the loading row (each keystroke restarts the wait).
-  const searching =
-    text !== "" && (searched !== text || searches.some((search) => search.isFetching));
+  const searching = text !== "" && (searched !== text || search.isFetching);
   const pending = searching ? text : null;
   const pendingAWhile = useDebouncedValue(pending, 400);
   const slow = pending !== null && pendingAWhile === pending;

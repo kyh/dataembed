@@ -410,7 +410,13 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       object: "companies",
       query: "zet",
     });
-    assert.deepEqual(results, [{ id: zetaId, label: "Zeta Labs" }]);
+    assert.deepEqual(results, [{ id: zetaId, label: "Zeta Labs", object: "companies" }]);
+    const everywhere = await searchRecords(fixture.workspace, { limit: 5, query: "zeta labs" });
+    assert.deepEqual(
+      everywhere.results.find((result) => result.id === zetaId),
+      { id: zetaId, label: "Zeta Labs", object: "companies" },
+      "a search that names no object looks through the listed ones",
+    );
 
     const { entry } = await commentOn(fixture.workspace, {
       message: "Met them at the conference.",

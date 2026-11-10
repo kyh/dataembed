@@ -10,7 +10,12 @@ import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
 import type { JsonValue, Provenance, RecordRow } from "@repo/contract/crm/value-schema";
 import { sameJson, valueText } from "@repo/contract/crm/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import { MAX_CREATE_RECORDS, referenceIdOf } from "@repo/contract/record/record-schema";
+import { isListed } from "@repo/contract/object/object-schema";
+import {
+  MAX_CREATE_RECORDS,
+  referenceIdOf,
+  SEARCHED_OBJECTS,
+} from "@repo/contract/record/record-schema";
 import type {
   ListRecordsInput,
   RecordPage,
@@ -60,6 +65,7 @@ import {
   sameColumns,
 } from "./metadata";
 import { requireKey } from "./object-key";
+import { listObjects } from "./objects";
 import { openSource } from "./sources";
 import { toStorableJson, toStorableProvenance } from "./storable-text";
 import { viewConfigFor } from "./views";
@@ -968,12 +974,16 @@ export const deleteRecords = (
   });
 
 /** Matches the label's text, so number and date labels match too ("2020" finds 2020-05-01). */
-const searchColumnLabels = async (
-  scope: RecordScope,
-  labelColumn: string | null,
+const searchObject = async (
+  workspace: WorkspaceContext,
+  object: string,
   query: string,
   limit: number,
 ): Promise<RecordSearchResult[]> => {
+  const scope = await openScope(workspace, object);
+  requireKey(scope.object);
+  const { label } = scope;
+  const labelColumn = label && hasLiveColumn(label) ? label.columnName : null;
   let search: { columns: string[]; text: string } | null = null;
   if (query) {
     search = { columns: labelColumn ? [labelColumn] : searchColumnsOf(scope), text: query };
@@ -996,20 +1006,27 @@ const searchColumnLabels = async (
       return [];
     }
     const text = labelColumn ? labelText(row.values[labelColumn]) : null;
-    return [{ id: row.id, label: text || row.id }];
+    return [{ id: row.id, label: text || row.id, object: scope.object.slug }];
   });
 };
 
+/** `limit` is per object; one that names none searches the first listed ones with a key. */
 export const searchRecords = async (
   workspace: WorkspaceContext,
-  input: { limit: number; object: string; query: string },
+  input: { limit: number; object?: string; query: string },
 ): Promise<{ results: RecordSearchResult[] }> => {
-  const scope = await openScope(workspace, input.object);
-  requireKey(scope.object);
-  const { label } = scope;
   const query = input.query.trim();
-  const labelColumn = label && hasLiveColumn(label) ? label.columnName : null;
-  return { results: await searchColumnLabels(scope, labelColumn, query, input.limit) };
+  if (input.object) {
+    return { results: await searchObject(workspace, input.object, query, input.limit) };
+  }
+  const { objects } = await listObjects(workspace);
+  const searched = objects
+    .filter((object) => isListed(object) && object.primaryKey !== null)
+    .slice(0, SEARCHED_OBJECTS);
+  const found = await Promise.all(
+    searched.map((object) => searchObject(workspace, object.id, query, input.limit)),
+  );
+  return { results: found.flat() };
 };
 
 const inverseReferences = (organizationId: string, objectId: string) =>

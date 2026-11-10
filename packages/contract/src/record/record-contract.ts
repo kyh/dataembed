@@ -20,6 +20,7 @@ import {
   recordSearchResultSchema,
   referenceLabelsSchema,
   relatedRecordsSchema,
+  SEARCHED_OBJECTS,
   searchRecordsInput,
   updateRecordInput,
   updateRecordsInput,
@@ -123,7 +124,7 @@ export const recordContract = {
     .meta(
       openapi({
         description:
-          'An object\'s records a page at a time, filtered, sorted and searched (search: free text across its text attributes). A condition names an attribute by slug with an operator from workspace_describe\'s filterOperators: { attributeId: "industry", operator: "inArray", value: ["software"] }; a select takes option values, a reference the ids of records it points at. viewId starts from a saved view; group lists one column of a board. Each record has its id, label, url and non-empty values by slug; the first page has the total (an estimate when exact is false), nextCursor the next page.',
+          'An object\'s records a page at a time, filtered, sorted and searched. A condition names an attribute by slug with an operator from workspace_describe\'s filterOperators: { attributeId: "industry", operator: "inArray", value: ["software"] }; a select takes option values, a reference the ids of records it points at. viewId starts from a saved view; group lists one column of a board. Each record has its id, label, url and non-empty values by slug; the first page has the total (an estimate when exact is false), nextCursor the next page.',
         summary: "List records",
       }),
       access(reads),
@@ -146,8 +147,7 @@ export const recordContract = {
   search: workspaceBase
     .meta(
       openapi({
-        description:
-          "Finds an object's records by their label (the attribute that names them), best matches first: how to turn a name into a record id, e.g. for a reference value. To match other attributes, use records_list.",
+        description: `Finds records by their label (the attribute that names them), best matches first: how to turn a name into a record id, e.g. for a reference value. Without object, it searches the first ${SEARCHED_OBJECTS} objects not hidden, limit each; results name their object. To match other attributes, use records_list.`,
         summary: "Search records",
       }),
       access(reads),
@@ -159,7 +159,7 @@ export const recordContract = {
     .meta(
       openapi({
         description:
-          "Changes the values given on one record and keeps the rest. provenance keeps the evidence for a value with the change. Never write back a value a list or a write result shortened (named in truncated): read it whole with records_get first. activity_undo with its activityIds puts the values back.",
+          "Changes the values given on one record and keeps the rest. Never write back a value a list or a write result shortened (named in truncated): read it whole with records_get first. activity_undo with its activityIds puts the values back.",
         summary: "Update a record",
       }),
       access(changes),
