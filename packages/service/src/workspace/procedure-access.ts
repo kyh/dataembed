@@ -19,8 +19,10 @@ export const grantRefusal = (role: MemberRole | null, scope: Scope, verb: "allow
     ? null
     : `Only owners and admins can ${verb} ${scopeName(scope)}.`;
 
+export const ADMINS_ONLY = "Only workspace owners and admins can do this. Ask an owner or admin.";
+
 const ROLE_REFUSALS: Record<RoleRefusal, string> = {
-  admins: "Only workspace owners and admins can do this. Ask an owner or admin.",
+  admins: ADMINS_ONLY,
   owners: "Only a workspace owner can do this.",
 };
 

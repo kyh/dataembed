@@ -36,7 +36,8 @@ import { hasScope, scopeRefusal } from "../workspace/workspace-context";
 import type { ActivityRow } from "./activity-log";
 import { undoAttributeChange } from "./attributes";
 import type { DbExecutor } from "./db-executor";
-import { badRequest, conflict, forbidden, isUniqueViolation, notFound } from "./errors";
+import type { Refusal } from "./errors";
+import { badRequest, conflict, isUniqueViolation, notFound, refusalError } from "./errors";
 import { undoLayerChange } from "./layers";
 import { requireObjectRow } from "./metadata";
 import { undoObjectChange } from "./objects";
@@ -417,18 +418,21 @@ const verdictsOf = async (workspace: WorkspaceContext, rows: readonly ParsedRow[
 const undoStateOf = (verdict: Verdict): UndoState =>
   verdict.state === "undoable" ? { state: "undoable" } : verdict;
 
-const REFUSAL_ERRORS = {
-  cleared: badRequest,
-  final: badRequest,
-  forbidden,
-  no_change: badRequest,
-  plugin_deleted: conflict,
-} satisfies Record<UndoRefusalCode, (message: string) => Error>;
+const ERROR_CODES = {
+  cleared: "BAD_REQUEST",
+  final: "BAD_REQUEST",
+  forbidden: "FORBIDDEN",
+  no_change: "BAD_REQUEST",
+  plugin_deleted: "CONFLICT",
+} as const satisfies Record<UndoRefusalCode, Refusal["code"]>;
 
 const cantUndo = (id: string, verdict: Exclude<Verdict, { state: "undoable" }>) =>
   verdict.state === "undone"
     ? conflict(`Can't undo ${id}: ${verdict.by.actorName} undid it already.`)
-    : REFUSAL_ERRORS[verdict.code](`Can't undo ${id}: ${verdict.reason}`);
+    : refusalError({
+        code: ERROR_CODES[verdict.code],
+        reason: `Can't undo ${id}: ${verdict.reason}`,
+      });
 
 const summarizedManifests = (fields: LayerFields): LayerFields =>
   Object.fromEntries(

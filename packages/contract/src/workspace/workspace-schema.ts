@@ -34,23 +34,41 @@ export const workspaceListSchema = z.object({
 });
 export type WorkspaceList = z.infer<typeof workspaceListSchema>;
 
+const refusedSchema = z.object({ allowed: z.literal(false), reason: z.string() });
+
+export const permitSchema = z.discriminatedUnion("allowed", [
+  z.object({ allowed: z.literal(true) }),
+  refusedSchema,
+]);
+export type Permit = z.infer<typeof permitSchema>;
+
+export const roleChangeSchema = z.discriminatedUnion("allowed", [
+  z.object({
+    allowed: z.literal(true),
+    /** Strongest first, theirs included: the picker's options. */
+    roles: z.array(memberRoleSchema),
+  }),
+  refusedSchema,
+]);
+export type RoleChange = z.infer<typeof roleChangeSchema>;
+
+/** What the person the call acts for may do now: by their role, not the credential's scope. */
 export const workspaceMemberSchema = z.object({
-  canManage: z.boolean(),
+  changeRole: roleChangeSchema,
   email: z.string(),
   /** The membership id. */
   id: z.string(),
   isYou: z.boolean(),
   joinedAt: z.string(),
   name: z.string(),
+  remove: permitSchema,
   role: memberRoleSchema,
   userId: z.string(),
 });
 export type WorkspaceMember = z.infer<typeof workspaceMemberSchema>;
 
 export const workspaceMembersSchema = z.object({
-  assignableRoles: z.array(memberRoleSchema),
-  canInvite: z.boolean(),
-  canLeave: z.boolean(),
+  leave: permitSchema,
   /** Owners, then admins, then members; by name within each. */
   members: z.array(workspaceMemberSchema),
   viewerRole: memberRoleSchema,
@@ -160,6 +178,6 @@ export const memberEmailInput = z.object({ email: emailSchema });
 
 export const updateMemberRoleInput = z.object({
   email: emailSchema.describe("The member's address"),
-  role: memberRoleSchema.describe("Their new role; only an owner gives or takes the owner role"),
+  role: memberRoleSchema.describe("Their new role"),
 });
 export type UpdateMemberRoleInput = z.infer<typeof updateMemberRoleInput>;

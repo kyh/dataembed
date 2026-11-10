@@ -7,6 +7,7 @@ import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 import { toast } from "@repo/ui/components/sonner";
 
+import { mayCall } from "@repo/contract/procedure-access";
 import type { WorkspaceMember, WorkspaceMembers } from "@repo/contract/workspace/workspace-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
@@ -68,14 +69,12 @@ const MemberRow = ({
   headingRef,
   manages,
   member,
-  team,
   workspaceName,
 }: {
   headingRef: HeadingRef;
-  /** The viewer is an owner or admin: roles show as pickers, and rows get actions. */
+  /** The viewer is an owner or admin: rows get actions, and a role they can't change says why. */
   manages: boolean;
   member: WorkspaceMember;
-  team: WorkspaceMembers;
   workspaceName: string;
 }) => (
   <tr className="border-b last:border-0">
@@ -87,14 +86,12 @@ const MemberRow = ({
     </td>
     <td className="py-3 pr-3 align-middle break-all text-muted-foreground">{member.email}</td>
     <td className="py-3 pr-3 align-middle">
-      {manages ? (
-        <RoleSelect
-          assignableRoles={team.assignableRoles}
-          headingRef={headingRef}
-          member={member}
-        />
+      {member.changeRole.allowed ? (
+        <RoleSelect headingRef={headingRef} member={member} roles={member.changeRole.roles} />
       ) : (
-        ROLE_LABELS[member.role]
+        <span title={manages ? member.changeRole.reason : undefined}>
+          {ROLE_LABELS[member.role]}
+        </span>
       )}
     </td>
     <td className="py-3 pr-3 align-middle whitespace-nowrap">
@@ -102,7 +99,7 @@ const MemberRow = ({
     </td>
     {manages ? (
       <td className="py-3 text-right align-middle">
-        {member.canManage ? (
+        {member.remove.allowed ? (
           <RemoveButton headingRef={headingRef} member={member} workspaceName={workspaceName} />
         ) : null}
       </td>
@@ -127,7 +124,7 @@ const MembersTable = ({
   team: WorkspaceMembers;
   workspaceName: string;
 }) => {
-  const manages = team.canInvite;
+  const manages = mayCall(["workspace", "invite"], team.viewerRole);
   return (
     <SettingsTable columns={manages ? [...MEMBER_COLUMNS, ACTIONS_COLUMN] : MEMBER_COLUMNS}>
       {team.members.map((member) => (
@@ -136,7 +133,6 @@ const MembersTable = ({
           headingRef={headingRef}
           manages={manages}
           member={member}
-          team={team}
           workspaceName={workspaceName}
         />
       ))}
@@ -158,7 +154,8 @@ export const MembersView = ({ origin }: { origin: string }) => {
   ).data;
   const [inviting, setInviting] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  useFocusHeadingWhenControlsGo(headingRef, team.canInvite);
+  const manages = mayCall(["workspace", "invite"], team.viewerRole);
+  useFocusHeadingWhenControlsGo(headingRef, manages);
 
   return (
     <SettingsSection
@@ -166,7 +163,7 @@ export const MembersView = ({ origin }: { origin: string }) => {
       title="Members"
       description={`Everyone in ${workspace.name}. Owners and admins invite people and manage their roles.`}
       actions={
-        team.canInvite ? (
+        manages ? (
           <Button type="button" size="sm" onClick={() => setInviting(true)}>
             <UserPlusIcon />
             Invite people
@@ -175,12 +172,12 @@ export const MembersView = ({ origin }: { origin: string }) => {
       }
     >
       <MembersTable headingRef={headingRef} team={team} workspaceName={workspace.name} />
-      {team.canInvite ? (
+      {manages ? (
         <PendingInvitations origin={origin} />
       ) : (
         <AdminOnlyNote>Only owners and admins can invite people or change roles.</AdminOnlyNote>
       )}
-      <LeaveWorkspace canLeave={team.canLeave} workspaceName={workspace.name} />
+      <LeaveWorkspace leave={team.leave} workspaceName={workspace.name} />
       <InviteDialog
         finalFocus={headingRef}
         open={inviting}

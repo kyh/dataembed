@@ -1,7 +1,8 @@
 // The `workspace.*` procedures are the one way to change a workspace and its team (better-auth's
 // organization endpoints are disabled). Each change locks the workspace's row first (`lockTeam`) and
 // reads the acting person's role again under it, so concurrent changes can't leave a workspace
-// without an owner or act on a role just taken away.
+// without an owner or act on a role just taken away. Who may change whose role, remove whom and
+// leave is `team-rules.ts`'s, which the members read projects too.
 import { randomBytes, randomUUID } from "node:crypto";
 
 import { ROLE_RANK, roleReaches } from "@repo/contract/access";
@@ -47,6 +48,7 @@ import { revokeMemberGrants } from "../oauth/connected-apps";
 import { isWorkspaceMember } from "../workspace/membership";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { actingPersonId, strongestRole } from "../workspace/workspace-context";
+import { ADMINS_ONLY } from "../workspace/procedure-access";
 import { releaseSource } from "./data-sources";
 import type { DbTransaction } from "./db-executor";
 import type { DataSourceRow } from "./dto";
@@ -60,17 +62,13 @@ import {
   invitationStatusAt,
   openAt,
 } from "./invitations";
+import type { Team } from "./team-rules";
+import { actionsOn, assertTeamChange, leavePermission } from "./team-rules";
 import { randomSlugSuffix, workspaceSlug } from "./workspace-slug";
 
 /** The role an invitation grants (owner invitations are refused when created). */
 const invitedRole = (role: string | null): InvitedRole =>
   strongestRole(role) === "admin" ? "admin" : "member";
-
-const ASSIGNABLE_ROLES: Record<MemberRole, MemberRole[]> = {
-  admin: ["admin", "member"],
-  member: [],
-  owner: ["owner", "admin", "member"],
-};
 
 export const listWorkspaces = async (userId: string): Promise<WorkspaceList> => {
   const rows = await db
@@ -112,31 +110,24 @@ export const listMembers = async (workspace: WorkspaceContext): Promise<Workspac
     .from(member)
     .innerJoin(user, eq(user.id, member.userId))
     .where(eq(member.organizationId, workspace.organizationId));
-  const viewer = rows.find((row) => row.userId === viewerId);
-  const viewerRole = strongestRole(viewer?.role ?? workspace.role);
-  const owners = rows.filter((row) => strongestRole(row.role) === "owner").length;
-  const members = rows.map((row): WorkspaceMember => {
-    const role = strongestRole(row.role);
-    const isYou = row.userId === viewerId;
-    return {
-      canManage:
-        roleReaches(viewerRole, "admin") && !isYou && (role !== "owner" || viewerRole === "owner"),
-      email: row.email,
-      id: row.id,
-      isYou,
-      joinedAt: row.joinedAt.toISOString(),
-      name: row.name,
-      role,
-      userId: row.userId,
-    };
-  });
-  return {
-    assignableRoles: [...ASSIGNABLE_ROLES[viewerRole]],
-    canInvite: roleReaches(viewerRole, "admin"),
-    canLeave: !(viewerRole === "owner" && owners <= 1),
-    members: members.toSorted(byRoleThenName),
-    viewerRole,
+  const seats = rows.map((row) => ({ ...row, role: strongestRole(row.role) }));
+  const viewer = seats.find((seat) => seat.userId === viewerId);
+  const viewerRole = viewer?.role ?? strongestRole(workspace.role);
+  const team: Team = {
+    owners: seats.filter((seat) => seat.role === "owner").length,
+    viewer: { role: viewerRole, userId: viewerId },
   };
+  const members = seats.map((seat): WorkspaceMember => ({
+    ...actionsOn(team, seat),
+    email: seat.email,
+    id: seat.id,
+    isYou: seat.userId === viewerId,
+    joinedAt: seat.joinedAt.toISOString(),
+    name: seat.name,
+    role: seat.role,
+    userId: seat.userId,
+  }));
+  return { leave: leavePermission(team), members: members.toSorted(byRoleThenName), viewerRole };
 };
 
 type InvitationRow = typeof invitation.$inferSelect;
@@ -376,7 +367,7 @@ const actingMember = async (tx: DbTransaction, workspace: WorkspaceContext) => {
 const managingMember = async (tx: DbTransaction, workspace: WorkspaceContext) => {
   const acting = await actingMember(tx, workspace);
   if (!roleReaches(acting.role, "admin")) {
-    throw forbidden("Only workspace owners and admins can do this. Ask an owner or admin.");
+    throw forbidden(ADMINS_ONLY);
   }
   return acting;
 };
@@ -397,6 +388,13 @@ const ownerCount = async (tx: DbTransaction, organizationId: string) => {
   return rows.filter((row) => strongestRole(row.role) === "owner").length;
 };
 
+/** The team as it stands under its lock, the acting person first: no longer a member wins. */
+const lockedTeam = async (tx: DbTransaction, workspace: WorkspaceContext) => {
+  await lockTeam(tx, workspace.organizationId);
+  const viewer = await actingMember(tx, workspace);
+  return { owners: await ownerCount(tx, workspace.organizationId), viewer };
+};
+
 // Invitations to their address awaiting an answer are revoked too: accepting revokes the others, but
 // one left open would let them rejoin without anyone asking.
 const endMembership = async (tx: DbTransaction, organizationId: string, ending: TeamMember) => {
@@ -409,21 +407,14 @@ const endMembership = async (tx: DbTransaction, organizationId: string, ending: 
   return tombstoneSessions(tx, { organizationId, userId: ending.userId });
 };
 
-/** Only an owner gives or takes the owner role, so a workspace keeps an owner. */
 export const updateMemberRole = async (
   workspace: WorkspaceContext,
   input: UpdateMemberRoleInput,
 ): Promise<{ member: WorkspaceMember }> => {
   await db.transaction(async (tx) => {
-    await lockTeam(tx, workspace.organizationId);
-    const acting = await managingMember(tx, workspace);
+    const team = await lockedTeam(tx, workspace);
     const target = await memberByEmail(tx, workspace.organizationId, input.email);
-    if (target.userId === acting.userId) {
-      throw forbidden("Nobody changes their own role: another owner or admin does.");
-    }
-    if ((target.role === "owner" || input.role === "owner") && acting.role !== "owner") {
-      throw forbidden("Only an owner gives or takes the owner role.");
-    }
+    assertTeamChange(team, { kind: "changeRole", target, to: input.role });
     await tx
       .update(member)
       .set({ role: input.role })
@@ -445,15 +436,9 @@ export const removeMember = async (
   agents: AgentRuntime | null = deploymentAgentRuntime(),
 ): Promise<{ removed: true }> => {
   const retired = await db.transaction(async (tx) => {
-    await lockTeam(tx, workspace.organizationId);
-    const acting = await managingMember(tx, workspace);
+    const team = await lockedTeam(tx, workspace);
     const target = await memberByEmail(tx, workspace.organizationId, email);
-    if (target.userId === acting.userId) {
-      throw forbidden("Nobody removes themselves: leave the workspace instead.");
-    }
-    if (target.role === "owner" && acting.role !== "owner") {
-      throw forbidden("Only an owner removes an owner.");
-    }
+    assertTeamChange(team, { kind: "remove", target });
     return endMembership(tx, workspace.organizationId, target);
   });
   purgeRetired(agents, retired);
@@ -466,14 +451,9 @@ export const leaveWorkspace = async (
   agents: AgentRuntime | null = deploymentAgentRuntime(),
 ): Promise<{ left: true }> => {
   const retired = await db.transaction(async (tx) => {
-    await lockTeam(tx, workspace.organizationId);
-    const leaving = await actingMember(tx, workspace);
-    if (leaving.role === "owner" && (await ownerCount(tx, workspace.organizationId)) <= 1) {
-      throw badRequest(
-        "You're the workspace's only owner. Make someone else an owner before you leave, or delete the workspace.",
-      );
-    }
-    return endMembership(tx, workspace.organizationId, leaving);
+    const team = await lockedTeam(tx, workspace);
+    assertTeamChange(team, { kind: "leave" });
+    return endMembership(tx, workspace.organizationId, team.viewer);
   });
   purgeRetired(agents, retired);
   return { left: true };

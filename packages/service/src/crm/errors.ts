@@ -25,6 +25,16 @@ export const conflict = (message: string) => new ORPCError("CONFLICT", { message
 export const preconditionFailed = (message: string) =>
   new ORPCError("PRECONDITION_FAILED", { message });
 
+const REFUSAL_ERRORS = { BAD_REQUEST: badRequest, CONFLICT: conflict, FORBIDDEN: forbidden };
+
+/** Why a change is refused, as data: a read shows it before the write throws it. */
+export interface Refusal {
+  code: keyof typeof REFUSAL_ERRORS;
+  reason: string;
+}
+
+export const refusalError = ({ code, reason }: Refusal) => REFUSAL_ERRORS[code](reason);
+
 /** Its reason tells a client to read the names again. */
 export const nameTaken = (message: string, cause?: unknown) =>
   new ORPCError("CONFLICT", {
