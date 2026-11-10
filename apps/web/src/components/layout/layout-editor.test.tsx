@@ -27,6 +27,7 @@ import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import { createQueryClient } from "@/orpc/query-client";
 
+import type { EditMode } from "./edit-mode";
 import type { LayoutEditor } from "./layout-editor";
 import { LayoutEditorProvider, LayoutEditorToolbar, useLayoutEditor } from "./layout-editor";
 import { Slot } from "./slot";
@@ -89,6 +90,23 @@ const readSchema = z.object({ json: z.object({ surface: z.enum(["home", "shell"]
 
 const SLOT_OF = { home: "home.main", shell: "shell.sidebar" } as const;
 
+const EDITING: EditMode = { kind: "editing" };
+const VIEWING: EditMode = { blocked: null, kind: "viewing" };
+/** Another layout is in edit mode: Customize is disabled. */
+const BLOCKED: EditMode = { blocked: "elsewhere", kind: "viewing" };
+/** In edit mode, waiting for another layout's to end. */
+const WAITING: EditMode = { kind: "paused", reason: "elsewhere" };
+
+/** Clicks an element, as a person would, and waits for what that set off. */
+const click = (element: Element | null | undefined) =>
+  settled(() => {
+    assert.ok(element instanceof HTMLElement, "the element to click");
+    element.click();
+  });
+
+/** The items of the open menu (it portals into the document's body). */
+const menuItems = () => [...document.querySelectorAll('[role="menuitem"]')];
+
 /**
  * A server holding every write until the test answers it, the way `layouts.update` answers: with
  * the home layout as `answer(layout)` says. A read of a layout (each write invalidates them)
@@ -141,9 +159,11 @@ const holdCalls = async (t: TestContext) => {
 };
 
 const Editor = ({
+  children,
   onEditor,
   target,
 }: {
+  children?: ReactNode;
   onEditor: (editor: LayoutEditor) => void;
   target: LayoutTarget;
 }) => {
@@ -154,15 +174,20 @@ const Editor = ({
   return (
     <LayoutEditorProvider editor={editor}>
       <LayoutEditorToolbar />
+      {children}
     </LayoutEditorProvider>
   );
 };
 
 /**
- * A page's editor beside the sidebar's, as the app has them: `showPage` hides and shows the page
- * as Next does a route the person left and came back to.
+ * A page's editor beside the sidebar's, as the app has them, in the document (menus portal into
+ * it): `showPage` hides and shows the page as Next does a route the person left and came back to.
+ * The page is `home`, its main slot drawn only when `withSlot`.
  */
-const mountWorkspace = async (t: TestContext) => {
+const mountWorkspace = async (
+  t: TestContext,
+  { home = layoutOf("home", "home.main"), withSlot = false } = {},
+) => {
   // The app's, so a save invalidates the layouts as there. `clear()` leaves a finished
   // mutation's collection timer running, which holds the process open.
   const queryClient = createQueryClient();
@@ -173,7 +198,7 @@ const mountWorkspace = async (t: TestContext) => {
     queries: { ...defaults.queries, staleTime: Infinity },
   });
   queryClient.setQueryData(orpc.layouts.get.queryKey({ input: { ...HOME, workspace } }), {
-    layout: layoutOf("home", "home.main"),
+    layout: home,
   });
   queryClient.setQueryData(orpc.layouts.get.queryKey({ input: { ...SHELL, workspace } }), {
     layout: layoutOf("shell", "shell.sidebar"),
@@ -190,16 +215,20 @@ const mountWorkspace = async (t: TestContext) => {
       <WorkspaceSlug value={workspace}>
         <PluginHostContext value={fakeHost({ orpc, slug: workspace })}>
           <Activity mode={mode}>
-            <Editor target={HOME} onEditor={(editor) => editors.set(HOME, editor)} />
+            <Editor target={HOME} onEditor={(editor) => editors.set(HOME, editor)}>
+              {withSlot ? <Slot context={{}} slot="home.main" /> : null}
+            </Editor>
           </Activity>
           <Editor target={SHELL} onEditor={(editor) => editors.set(SHELL, editor)} />
         </PluginHostContext>
       </WorkspaceSlug>
     </QueryClientProvider>
   );
-  const { render, unmount } = await mount(tree("visible"));
+  const { container, render, unmount } = await mount(tree("visible"));
+  document.body.append(container);
   t.after(async () => {
     await unmount();
+    container.remove();
     queryClient.clear();
   });
   return {
@@ -225,15 +254,14 @@ describe("a layout's edit mode", () => {
   test("a page shown again in edit mode takes edit mode back", async (t) => {
     const { page, showPage, sidebar } = await mountWorkspace(t);
     await settled(() => page().dispatch({ type: "start" }));
-    assert.equal(sidebar().editingElsewhere, true);
+    assert.deepEqual(sidebar().mode, BLOCKED);
 
     await showPage(false);
-    assert.equal(sidebar().editingElsewhere, false, "a hidden page holds nothing");
+    assert.deepEqual(sidebar().mode, VIEWING, "a hidden page holds nothing");
 
     await showPage(true);
-    assert.notEqual(page().editing, null);
-    assert.equal(page().editingElsewhere, false);
-    assert.equal(sidebar().editingElsewhere, true, "the sidebar's Customize is disabled again");
+    assert.deepEqual(page().mode, EDITING);
+    assert.deepEqual(sidebar().mode, BLOCKED, "the sidebar's Customize is disabled again");
   });
 
   test("a page shown while another layout edits waits in edit mode, and carries on after", async (t) => {
@@ -243,14 +271,60 @@ describe("a layout's edit mode", () => {
     await settled(() => sidebar().dispatch({ type: "start" }));
 
     await showPage(true);
-    assert.notEqual(page().editing, null);
-    assert.equal(page().editingElsewhere, true);
-    assert.equal(sidebar().editingElsewhere, false, "the sidebar keeps what it claimed");
+    assert.deepEqual(page().mode, WAITING);
+    assert.deepEqual(sidebar().mode, EDITING, "the sidebar keeps what it claimed");
 
-    await settled(() => sidebar().leave());
-    assert.equal(sidebar().editing, null);
-    assert.equal(page().editingElsewhere, false);
-    assert.equal(sidebar().editingElsewhere, true, "the page holds edit mode again");
+    await settled(() => sidebar().dispatch({ type: "stop" }));
+    assert.deepEqual(page().mode, EDITING);
+    assert.deepEqual(sidebar().mode, BLOCKED, "the page holds edit mode again");
+  });
+
+  test("a page waiting for another layout saves nothing", async (t) => {
+    await holdCalls(t);
+    const { page, queryClient, showPage, sidebar } = await mountWorkspace(t);
+    await settled(() => page().dispatch({ type: "start" }));
+    await showPage(false);
+    await settled(() => sidebar().dispatch({ type: "start" }));
+    await showPage(true);
+
+    await settled(() => page().dispatch({ op: HIDE_ONE, type: "op" }));
+    assert.deepEqual(page().mode, WAITING);
+    assert.equal(queryClient.isMutating(), 0, "nothing is saved");
+  });
+
+  test("Done on a waiting page leaves the other layout in edit mode", async (t) => {
+    const { page, showPage, sidebar } = await mountWorkspace(t);
+    await settled(() => page().dispatch({ type: "start" }));
+    await showPage(false);
+    await settled(() => sidebar().dispatch({ type: "start" }));
+    await showPage(true);
+
+    await settled(() => page().dispatch({ type: "stop" }));
+    assert.deepEqual(page().mode, BLOCKED);
+    assert.deepEqual(sidebar().mode, EDITING);
+  });
+
+  test("a section being configured doesn't reopen after the page waited for another layout", async (t) => {
+    const stored = layoutOf("home", "home.main");
+    const options = { properties: {}, type: "object" };
+    const home: Layout = {
+      ...stored,
+      contributions: stored.contributions.map((contribution) =>
+        contribution.id === ONE ? { ...contribution, optionsSchema: options } : contribution,
+      ),
+    };
+    const { page, showPage, sidebar } = await mountWorkspace(t, { home, withSlot: true });
+    await settled(() => page().dispatch({ type: "start" }));
+    await click(document.querySelector('button[aria-label="One options"]'));
+    await click(menuItems().find((item) => item.textContent === "Configure…"));
+    assert.match(document.querySelector('[role="dialog"]')?.textContent ?? "", /Configure One/u);
+
+    await showPage(false);
+    await settled(() => sidebar().dispatch({ type: "start" }));
+    await showPage(true);
+    await settled(() => sidebar().dispatch({ type: "stop" }));
+    assert.deepEqual(page().mode, EDITING);
+    assert.equal(document.querySelector('[role="dialog"]'), null);
   });
 
   test("a waiting page offers only Done, and shows no frames", async (t) => {
@@ -295,8 +369,8 @@ describe("a layout's edit mode", () => {
     await settled(() =>
       document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Escape" })),
     );
-    assert.equal(sidebar().editing, null);
-    assert.notEqual(page().editing, null);
+    assert.deepEqual(sidebar().mode, BLOCKED);
+    assert.deepEqual(page().mode, EDITING);
   });
 
   test("a change is saved for the viewer at once, and shows until the saved layout is read", async (t) => {
@@ -340,11 +414,11 @@ describe("a layout's edit mode", () => {
     const { page, queryClient } = await mountWorkspace(t);
     await settled(() => page().dispatch({ type: "start" }));
     await settled(() => {
-      const { dispatch, leave } = page();
-      leave();
+      const { dispatch } = page();
+      dispatch({ type: "stop" });
       dispatch({ op: HIDE_ONE, type: "op" });
     });
-    assert.equal(page().editing, null);
+    assert.deepEqual(page().mode, VIEWING);
     assert.equal(queryClient.isMutating(), 0, "nothing is saved");
   });
 

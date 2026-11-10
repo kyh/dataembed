@@ -21,6 +21,7 @@ import {
 import { panelOptionsParser } from "@/components/layout/panel-options";
 import { Slot } from "@/components/layout/slot";
 import { WorkspaceSwitcher } from "@/components/team/workspace-switcher";
+import { shortcutHint } from "@/hooks/use-mod-shortcut";
 import { orpc } from "@/orpc/client";
 
 import { useOpenCommandMenu } from "./command-menu";
@@ -73,10 +74,10 @@ const asideCandidates = (layout: Layout) =>
  * first candidate by default order.
  */
 const SidePanelSwitch = () => {
-  const { dispatch, editing, layout, wide } = useLayoutEditorContext();
+  const { dispatch, layout, mode } = useLayoutEditorContext();
   const id = useId();
   const [first] = asideCandidates(layout);
-  if (!editing || !wide || !first) {
+  if (mode.kind !== "editing" || !first) {
     return null;
   }
   const aside = layout.slots.find((slot) => slot.slot === "shell.aside");
@@ -140,7 +141,7 @@ const SearchButton = ({ onNavigate }: { onNavigate?: () => void }) => {
     >
       <SearchIcon />
       Search
-      <Kbd className="ml-auto">⌘K</Kbd>
+      <Kbd className="ml-auto">{shortcutHint("commandMenu")}</Kbd>
     </button>
   );
 };

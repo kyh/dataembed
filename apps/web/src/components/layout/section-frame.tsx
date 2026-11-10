@@ -63,6 +63,7 @@ interface SectionFrameProps {
   /** The section's content, shown inert (none for a tab: its frame is a chip). */
   children?: ReactNode;
   index: number;
+  onConfigure: () => void;
   section: ResolvedSection;
   siblings: readonly ResolvedSection[];
   slot: PageSlot;
@@ -79,7 +80,14 @@ export const isConfigurable = (contribution: LayoutContributionInfo | undefined)
   );
 };
 
-export const SectionFrame = ({ children, index, section, siblings, slot }: SectionFrameProps) => {
+export const SectionFrame = ({
+  children,
+  index,
+  onConfigure,
+  section,
+  siblings,
+  slot,
+}: SectionFrameProps) => {
   const { dispatch, layout, moveFocus, reset, saveForEveryone } = useLayoutEditorContext();
   const mayShare = useMayCall(["layouts", "saveForEveryone"]);
   const menu = useRef<HTMLButtonElement>(null);
@@ -157,9 +165,7 @@ export const SectionFrame = ({ children, index, section, siblings, slot }: Secti
               {hidden ? "Show" : "Hide"}
             </DropdownMenuItem>
             {configurable ? (
-              <DropdownMenuItem onClick={() => dispatch({ id: section.id, type: "configure" })}>
-                Configure…
-              </DropdownMenuItem>
+              <DropdownMenuItem onClick={onConfigure}>Configure…</DropdownMenuItem>
             ) : null}
             {mine ? (
               <DropdownMenuItem onClick={() => op({ id: section.id, op: "reset" })}>
