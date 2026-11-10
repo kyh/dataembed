@@ -310,6 +310,10 @@ const DATE_TIME_FORMAT: Intl.DateTimeFormatOptions = {
   month: "numeric",
   year: "numeric",
 };
+// Built on first use, so a server render never resolves a viewer locale, then kept: an options
+// object passed to toLocaleString builds a new formatter on every call, and every date cell calls.
+let dateFormat: Intl.DateTimeFormat | undefined;
+let dateTimeFormat: Intl.DateTimeFormat | undefined;
 
 /**
  * A date cell's text, and the app's one display format for dates and times. With `withTime`, an
@@ -325,9 +329,12 @@ export const formatDateForDisplay = (
     return isTextValue(value) ? value : "";
   }
   const isDay = isTextValue(value) && isCalendarDate(value);
-  return options?.withTime && !isDay
-    ? date.toLocaleString(undefined, DATE_TIME_FORMAT)
-    : date.toLocaleDateString(undefined, DATE_FORMAT);
+  if (options?.withTime && !isDay) {
+    dateTimeFormat ??= new Intl.DateTimeFormat(undefined, DATE_TIME_FORMAT);
+    return dateTimeFormat.format(date);
+  }
+  dateFormat ??= new Intl.DateTimeFormat(undefined, DATE_FORMAT);
+  return dateFormat.format(date);
 };
 
 const PINNED_DATE_FORMAT = new Intl.DateTimeFormat("en-US", { timeZone: "UTC" });
