@@ -5,7 +5,7 @@ import { filterOperatorSchema } from "../crm/filter-schema";
 import { objectRefSchema } from "../crm/ref-schema";
 import { jsonObjectSchema, jsonValueSchema } from "../crm/value-schema";
 import { viewTypeStateSchema } from "../crm/view-schema";
-import { accessModeSchema, dataSourceStatusSchema } from "../data-source/data-source-schema";
+import { accessModeSchema, sourceHealthSchema } from "../data-source/data-source-schema";
 import { WRITE_REFUSAL_REASONS } from "../object/object-schema";
 import { actionTargetKindSchema } from "../plugin/plugin-schema";
 
@@ -92,10 +92,10 @@ export type DescribedViewType = z.infer<typeof describedViewTypeSchema>;
 
 const describedDataSourceSchema = z.object({
   accessMode: accessModeSchema,
+  health: sourceHealthSchema,
   name: z.string(),
   objects: z.array(z.string()),
   sample: z.literal(true).optional(),
-  status: dataSourceStatusSchema,
 });
 export type DescribedDataSource = z.infer<typeof describedDataSourceSchema>;
 

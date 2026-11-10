@@ -34,8 +34,8 @@ import {
   updateRecord,
   updateRecords,
 } from "./records";
-import { syncDataSourceRef } from "./data-sources";
-import { MISMATCH_RESYNC_MS, STALE_SYNC_MS } from "./table-sync";
+import { getDataSource, syncDataSourceRef } from "./data-sources";
+import { MISMATCH_RESYNC_MS, STALE_SYNC_MS } from "./source-health";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.customers (id int PRIMARY KEY, name text NOT NULL);
@@ -60,7 +60,12 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
   const readAgo = (msAgo: number) =>
     db
       .update(dataSource)
-      .set({ introspectedAt: new Date(Date.now() - msAgo) })
+      .set({
+        introspectedAt: new Date(Date.now() - msAgo),
+        syncClaimedAt: null,
+        syncError: null,
+        syncFailedAt: null,
+      })
       .where(eq(dataSource.id, fixture.dataSourceId));
 
   const objectNamed = async (slug: string) => {
@@ -274,30 +279,41 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
     assert.deepEqual(await groupsOf(), []);
   });
 
-  test("a background sync that fails is recorded on the source; one that works clears it", async () => {
+  test("a background sync that fails is recorded in the source's health; one that works clears it", async () => {
     const sourceRow = async () => {
       const row = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });
       assert.ok(row);
       return row;
     };
-    const { secrets } = await sourceRow();
-    await db
-      .update(dataSource)
-      .set({ secrets: "no longer opens" })
-      .where(eq(dataSource.id, fixture.dataSourceId));
+    const stateNow = async () => {
+      const { dataSource: source } = await getDataSource(
+        fixture.owner.workspace,
+        fixture.dataSourceId,
+      );
+      return source.health.state;
+    };
+    const original = await sourceRow();
+    // A new secret version, so the next statement opens a pool on the changed connection.
+    const connectTo = (connection: typeof original.connection, versionsAhead: number) =>
+      db
+        .update(dataSource)
+        .set({ connection, secretVersion: original.secretVersion + versionsAhead })
+        .where(eq(dataSource.id, fixture.dataSourceId));
+    await connectTo({ ...original.connection, port: 1 }, 1);
     await readAgo(STALE_SYNC_MS + 60_000);
     await listObjects(fixture.owner.workspace);
-    await until(async () => {
-      const row = await sourceRow();
-      return row.status === "error";
-    }, "the failure is recorded");
-    const failed = await sourceRow();
-    assert.match(failed.lastError ?? "", /stored password/u);
+    await until(async () => (await stateNow()) === "sync_failed", "the failure is recorded");
 
-    await db.update(dataSource).set({ secrets }).where(eq(dataSource.id, fixture.dataSourceId));
+    await connectTo(original.connection, 2);
+    const failed = await sourceRow();
     await syncDataSourceRef(fixture.owner.workspace, fixture.dataSourceId);
+    assert.equal(await stateNow(), "ok");
     const recovered = await sourceRow();
-    assert.equal(recovered.status, "ok");
-    assert.equal(recovered.lastError, null);
+    assert.ok(
+      failed.introspectedAt &&
+        recovered.introspectedAt &&
+        recovered.introspectedAt > failed.introspectedAt,
+      "the sync moved introspectedAt",
+    );
   });
 });

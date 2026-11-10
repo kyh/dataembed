@@ -19,7 +19,7 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { deleteAttribute } from "./attributes";
-import { syncDataSourceRef, testDataSource, updateConnection } from "./data-sources";
+import { getDataSource, syncDataSourceRef, testDataSource, updateConnection } from "./data-sources";
 import { getObject, updateObject } from "./objects";
 import {
   getRecord,
@@ -470,15 +470,13 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
         })
         .where(eq(dataSource.id, row.id));
 
-      const failed = await testDataSource(workspace(), row.id);
-      assert.deepEqual(failed, {
+      const { dataSource: unreadable } = await getDataSource(workspace(), row.id);
+      assert.deepEqual(unreadable.health, { state: "credentials_unreadable" });
+      assert.deepEqual(await testDataSource(workspace(), row.id), {
         kind: "auth",
         message: "The stored credentials can't be read anymore. Enter them again.",
         ok: false,
       });
-      const recorded = await db.query.dataSource.findFirst({ where: { id: row.id } });
-      assert.equal(recorded?.status, "error");
-      assert.equal(recorded?.lastError, failed.ok ? null : failed.message);
       await assert.rejects(
         listRecords(workspace(), { object: "accounts" }),
         hasCode("PRECONDITION_FAILED"),
@@ -491,8 +489,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
         },
         dataSource: row.name,
       });
-      assert.equal(updated.status, "ok");
-      assert.equal(updated.lastError, null);
+      assert.deepEqual(updated.health, { state: "ok" });
       const page = await listRecords(workspace(), { object: "accounts" });
       assert.equal(page.rows.length, 2);
       const retested = await testDataSource(workspace(), row.id);

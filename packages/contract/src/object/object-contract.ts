@@ -33,7 +33,7 @@ export const objectContract = {
     .meta(
       openapi({
         description:
-          "One object with every attribute (hidden ones too, flagged), its key (primaryKey; null: records are listed, not opened or changed, until objects_set_key) and table, which record writes it takes and, when one is refused, why (writeRefusal), and its saved views with their config (columns, filter, sorts) by attribute slug, as views_update takes it back.",
+          "One object with every attribute (hidden ones too, flagged), its key (primaryKey; null: records only listed until objects_set_key) and table, which record writes it takes and, when one is refused, why (writeRefusal), and its saved views with their config (columns, filter, sorts) by attribute slug, as views_update takes it back.",
         summary: "Get an object",
       }),
       access({ callers: "agents", idempotent: true, kind: "read", scope: "read" }),

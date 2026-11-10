@@ -1,6 +1,7 @@
 // Credentials are sealed apart from the settings and never leave the server (`toDataSource` reports
-// only `secretsSet`). A new connection always comes with its credentials: stored ones are never sent
-// to a host other than the one they were entered for.
+// only `secretsSet`, and in `health` whether they can still be read). A new connection always comes
+// with its credentials: stored ones are never sent to a host other than the one they were entered
+// for.
 import { randomUUID } from "node:crypto";
 
 import type {
@@ -32,6 +33,7 @@ import { badRequest, conflict, toClientError } from "./errors";
 import { requireDataSourceRef } from "./metadata";
 import { dataSourceNameTaken, freeName, NAME_INDEXES, violatesIndex } from "./names";
 import { applySamplePresets } from "./sample-presets";
+import { recordHealth } from "./source-health";
 import { canOpenSecrets } from "./source-handles";
 import { evictSource, openSource, sealSecrets, testConnection } from "./sources";
 import { syncRecorded } from "./table-sync";
@@ -132,7 +134,6 @@ const insertSource = async (organizationId: string, source: NewSource) => {
     .insert(dataSource)
     .values({
       accessMode: source.accessMode,
-      checkedAt: new Date(),
       connection,
       id,
       name: source.name,
@@ -141,7 +142,6 @@ const insertSource = async (organizationId: string, source: NewSource) => {
       sampleBuiltAt: source.sampleBuiltAt,
       schemas: source.schemas,
       secrets: sealSecrets(credentials, organizationId, id),
-      status: "ok",
     })
     .returning();
   if (!row) {
@@ -150,16 +150,23 @@ const insertSource = async (organizationId: string, source: NewSource) => {
   return row;
 };
 
-/** A failed sync leaves the source connected, with its last error, so the person can sync again. */
-const browse = async (row: DataSourceRow): Promise<DataSourceRow> => {
+const syncs = async (row: DataSourceRow) => {
   try {
     await syncRecorded(row);
+    return true;
   } catch (error) {
     if (!(toClientError(error) instanceof ORPCError)) {
       console.error("[data-sources] reading the tables of a new source", error);
     }
+    return false;
   }
-  return (await db.query.dataSource.findFirst({ where: { id: row.id } })) ?? row;
+};
+
+/** A failed sync leaves the source connected, the failure in its health, so it can be synced again. */
+const browse = async (row: DataSourceRow) => {
+  const synced = await syncs(row);
+  const reread = await db.query.dataSource.findFirst({ where: { id: row.id } });
+  return { row: reread ?? row, synced };
 };
 
 export const createDataSource = async (
@@ -169,7 +176,8 @@ export const createDataSource = async (
   await assertNameFree(workspace.organizationId, input.name);
   assertConnects(await testConnection(input));
   const row = await storingName(input.name, () => insertSource(workspace.organizationId, input));
-  return { dataSource: await dto(await browse(row), workspace) };
+  const { row: browsed } = await browse(row);
+  return { dataSource: await dto(browsed, workspace) };
 };
 
 const sampleRowOf = (organizationId: string) =>
@@ -214,10 +222,10 @@ export const createSample = async (workspace: WorkspaceContext, options: Registr
     throw violatesIndex(error, NAME_INDEXES.dataSource) ? dataSourceNameTaken(name) : error;
   }
   const browsed = await browse(row);
-  if (browsed.status === "ok") {
-    await applySamplePresets(browsed, sample);
+  if (browsed.synced) {
+    await applySamplePresets(browsed.row, sample);
   }
-  return { dataSource: await dto(browsed, workspace) };
+  return { dataSource: await dto(browsed.row, workspace) };
 };
 
 const settingsAfter = async (
@@ -262,8 +270,13 @@ const saveSource = async (
   return updated;
 };
 
-const resyncedAfter = async (before: DataSourceRow, after: DataSourceRow) =>
-  before.schemas.join("\u0000") === after.schemas.join("\u0000") ? after : await browse(after);
+const resyncedAfter = async (before: DataSourceRow, after: DataSourceRow) => {
+  if (before.schemas.join("\u0000") === after.schemas.join("\u0000")) {
+    return after;
+  }
+  const { row } = await browse(after);
+  return row;
+};
 
 export const updateDataSource = async (
   workspace: WorkspaceContext,
@@ -275,33 +288,33 @@ export const updateDataSource = async (
 };
 
 // All or nothing. The new connection is tested, with the access it will have, before anything is
-// saved; credentials always come with it, as stored ones never go to another host.
+// saved; credentials always come with it, as stored ones never go to another host. It is always
+// synced: another host or user can mean other tables and privileges, and the sync's claim replaces
+// any taken on the old connection, whose outcome the new secret version drops.
 export const updateConnection = async (
   workspace: WorkspaceContext,
   input: UpdateConnectionInput,
 ) => {
   const row = await requireConnected(workspace, input.dataSource);
   const settings = await settingsAfter(row, input);
-  assertConnects(
-    await testConnection({
-      accessMode: settings.accessMode,
-      connection: input.connection,
-      schemas: settings.schemas,
-    }),
-  );
+  const checked = await testConnection({
+    accessMode: settings.accessMode,
+    connection: input.connection,
+    schemas: settings.schemas,
+  });
+  assertConnects(checked);
   const { connection, credentials } = storedPartsOf(input.connection);
   const updated = await saveSource(workspace, row, {
     ...settings,
-    checkedAt: new Date(),
     connection,
-    lastError: null,
     secretVersion: row.secretVersion + 1,
     secrets: sealSecrets(credentials, workspace.organizationId, row.id),
-    status: "ok",
   });
+  await recordHealth(updated, { kind: "checked", result: checked });
   // What the old settings opened; the next call opens anew under the new secret version.
   evictSource(row);
-  return { dataSource: await dto(await resyncedAfter(row, updated), workspace) };
+  const { row: browsed } = await browse(updated);
+  return { dataSource: await dto(browsed, workspace) };
 };
 
 /** A failed drop leaves the sample's schema and role for the next build, which replaces them. */
@@ -326,18 +339,12 @@ export const deleteDataSource = async (workspace: WorkspaceContext, ref: string)
   return { deleted: true };
 };
 
-const recordCheck = async (row: DataSourceRow, result: TestConnectionResult) => {
-  await db
-    .update(dataSource)
-    .set({
-      checkedAt: new Date(),
-      lastError: result.ok ? null : result.message,
-      status: result.ok ? "ok" : "error",
-    })
-    .where(eq(dataSource.id, row.id));
-};
-
-const testStored = async (row: DataSourceRow): Promise<TestConnectionResult> => {
+// Unreadable credentials aren't recorded: the source's health says so until they're entered again.
+export const testDataSource = async (
+  workspace: WorkspaceContext,
+  ref: string,
+): Promise<TestConnectionResult> => {
+  const row = await requireDataSourceRef(db, workspace.organizationId, ref);
   if (!canOpenSecrets(row)) {
     return {
       kind: "auth",
@@ -345,16 +352,8 @@ const testStored = async (row: DataSourceRow): Promise<TestConnectionResult> => 
       ok: false,
     };
   }
-  return await openSource(row).reader.test(row.schemas);
-};
-
-export const testDataSource = async (
-  workspace: WorkspaceContext,
-  ref: string,
-): Promise<TestConnectionResult> => {
-  const row = await requireDataSourceRef(db, workspace.organizationId, ref);
-  const result = await testStored(row);
-  await recordCheck(row, result);
+  const result = await openSource(row).reader.test(row.schemas);
+  await recordHealth(row, { kind: "checked", result });
   return result;
 };
 

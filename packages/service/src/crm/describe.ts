@@ -303,11 +303,11 @@ export const describeWorkspace = async (
     dataSources: dataSources.map((source) => {
       const entry: DescribedDataSource = {
         accessMode: source.accessMode,
+        health: source.health,
         name: source.name,
         objects: objects
           .filter((object) => object.dataSourceId === source.id)
           .map((object) => object.slug),
-        status: source.status,
       };
       if (source.sample) {
         entry.sample = true;

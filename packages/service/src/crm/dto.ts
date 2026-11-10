@@ -9,6 +9,7 @@ import { isKeyColumn, toKeyColumns } from "@repo/contract/object/object-schema";
 import type { attribute, crmObject, dataSource, view } from "@repo/db/drizzle-schema";
 
 import { capabilitiesOf, writeAccessOf } from "./capabilities";
+import { healthOf } from "./source-health";
 
 export type AttributeRow = typeof attribute.$inferSelect;
 export type DataSourceRow = typeof dataSource.$inferSelect;
@@ -88,18 +89,17 @@ export const toDataSource = (
 ) => {
   const projected: DataSource = {
     accessMode: row.accessMode,
-    checkedAt: row.checkedAt?.toISOString() ?? null,
+    checkedAt: row.checkedAt.toISOString(),
     connection: connection ? connectionOfStored(row.connection) : null,
     createdAt: row.createdAt.toISOString(),
+    health: healthOf(row),
     id: row.id,
     introspectedAt: row.introspectedAt?.toISOString() ?? null,
-    lastError: row.lastError,
     name: row.name,
     objectCount: counts.objects,
     sample: row.sampleBuiltAt === null ? null : { builtAt: row.sampleBuiltAt.toISOString() },
     schemas: row.schemas,
     secretsSet: row.secrets !== null,
-    status: row.status,
   };
   return projected;
 };

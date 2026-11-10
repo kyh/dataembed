@@ -84,8 +84,10 @@ export const createConnectedFixture = async (
       ...customerConnection(schema, via),
       name: `Fixture ${schema}`,
     });
-    if (dataSource.lastError !== null) {
-      throw new Error(`The fixture's tables couldn't be read: ${dataSource.lastError}`);
+    if (dataSource.health.state !== "ok") {
+      throw new Error(
+        `The fixture's tables couldn't be read: ${JSON.stringify(dataSource.health)}`,
+      );
     }
     const sync = async () => {
       const row = await db.query.dataSource.findFirst({ where: { id: dataSource.id } });

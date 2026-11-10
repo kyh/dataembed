@@ -523,7 +523,6 @@ export const introspectSchemas = async (
         columnDetail(column, context),
       ),
       comment: relation.comment,
-      importedObjectId: null,
       kind: RELATION_KINDS[relation.relkind],
       name: relation.name,
       primaryKey: key,

@@ -2,6 +2,7 @@ import type {
   ConnectionWarning,
   TestConnectionResult,
 } from "@repo/contract/data-source/data-source-schema";
+import { canWriteRows } from "@repo/contract/data-source/data-source-schema";
 
 import type {
   AggregateQuery,
@@ -72,6 +73,12 @@ const NO_SCHEMA_PRIVILEGE: ConnectionWarning = {
     "Schema changes are allowed, but this user can't create in these schemas: grant it CREATE on them, or choose read & write.",
 };
 
+const READ_ONLY_SERVER: ConnectionWarning = {
+  code: "read_only_server",
+  message:
+    "This server only allows reads (a replica, or default_transaction_read_only is on), so record writes will fail: connect to the primary, or choose read-only.",
+};
+
 const withTimeZone = <T extends { timeZone: string }>(query: T): T =>
   query.timeZone ? query : { ...query, timeZone: "UTC" };
 
@@ -129,12 +136,14 @@ export const createPostgresReader = (operations: Operations): SourceReader => {
       ]);
       const warnings = [
         ...(facts?.overprivileged === "true" ? [OVERPRIVILEGED] : []),
+        ...(facts?.read_only === "true" && canWriteRows(options.accessMode)
+          ? [READ_ONLY_SERVER]
+          : []),
         ...(privilege?.can_create === "false" ? [NO_SCHEMA_PRIVILEGE] : []),
       ];
       const version = versionOf(facts?.version ?? "");
       return {
         ok: true,
-        readOnly: facts?.read_only === "true",
         server: version === null ? "PostgreSQL" : `PostgreSQL ${version}`,
         warnings,
       };

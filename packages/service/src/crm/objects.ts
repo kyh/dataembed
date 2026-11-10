@@ -37,20 +37,8 @@ import {
 } from "./metadata";
 import { designateKey } from "./object-key";
 import { openSource } from "./sources";
-import { STALE_SYNC_MS, syncInBackground } from "./table-sync";
+import { syncInBackground } from "./table-sync";
 import { loadViewRows, toViews } from "./views";
-
-/** So tables made or dropped in the database show up without anyone syncing. */
-const syncStaleSources = (
-  sources: readonly Pick<DataSourceRow, "id" | "introspectedAt" | "organizationId">[],
-) => {
-  const readBefore = new Date(Date.now() - STALE_SYNC_MS);
-  for (const source of sources) {
-    if (source.introspectedAt === null || source.introspectedAt < readBefore) {
-      syncInBackground(source, readBefore);
-    }
-  }
-};
 
 export const listObjects = async (workspace: WorkspaceContext) => {
   const [rows, sources, fieldCounts] = await Promise.all([
@@ -65,6 +53,8 @@ export const listObjects = async (workspace: WorkspaceContext) => {
         id: dataSource.id,
         introspectedAt: dataSource.introspectedAt,
         organizationId: dataSource.organizationId,
+        syncClaimedAt: dataSource.syncClaimedAt,
+        syncFailedAt: dataSource.syncFailedAt,
       })
       .from(dataSource)
       .where(eq(dataSource.organizationId, workspace.organizationId)),
@@ -76,7 +66,10 @@ export const listObjects = async (workspace: WorkspaceContext) => {
       )
       .groupBy(attribute.objectId),
   ]);
-  syncStaleSources(sources);
+  // So tables made or dropped in the database show up without anyone syncing.
+  for (const source of sources) {
+    syncInBackground(source, "listed");
+  }
   const accessModes = new Map(sources.map((source) => [source.id, source]));
   const visibleFields = new Map(fieldCounts.map((row) => [row.objectId, row.count]));
   return {

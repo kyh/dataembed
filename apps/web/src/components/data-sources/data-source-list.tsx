@@ -18,7 +18,7 @@ import { appRegistry } from "@/plugins/registry";
 
 import { ConnectChoice, UseSampleButton } from "./connect-choice";
 import { ConnectSourceDialog } from "./connect-source-dialog";
-import { AccessPill, SourcePill, StatusPill } from "./data-source-badges";
+import { AccessPill, SourcePill, StatusPill, SYNC_POLL_MS } from "./data-source-badges";
 
 const SourceSummary = ({ source }: { source: DataSource }) => {
   const summary =
@@ -33,7 +33,13 @@ const SourceSummary = ({ source }: { source: DataSource }) => {
 export const DataSourceList = () => {
   const workspace = useWorkspaceSlug();
   const [connecting, setConnecting] = useState(false);
-  const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
+  const sources = useSuspenseQuery({
+    ...orpc.dataSources.list.queryOptions({ input: { workspace } }),
+    refetchInterval: (query) =>
+      query.state.data?.dataSources.some((source) => source.health.state === "syncing")
+        ? SYNC_POLL_MS
+        : false,
+  });
   const mayConnect = useMayCall(["dataSources", "create"]);
   const mayUseSample = useMayCall(["dataSources", "createSample"]);
   const form = appRegistry.connectionForm;

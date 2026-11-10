@@ -7,31 +7,26 @@ import { DEFAULT_CURRENCY } from "@repo/contract/crm/select-options";
 import type { DataSourceSync } from "@repo/contract/data-source/data-source-schema";
 import { isKeyColumn } from "@repo/contract/object/object-schema";
 import { humanize } from "@repo/contract/text";
-import { and, asc, eq, isNull, lt, or } from "@repo/db";
+import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute, crmObject, dataSource } from "@repo/db/drizzle-schema";
-import { ORPCError } from "@orpc/server";
+import { attribute, crmObject } from "@repo/db/drizzle-schema";
 
 import { scheduleBackground } from "../background";
 import { postgresTypeMap } from "../datasource/type-map";
 import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "../datasource/source";
 import type { DbTransaction } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
-import { conflict, isUniqueViolation, toClientError } from "./errors";
+import { conflict, isUniqueViolation, notFound } from "./errors";
 import { loadAttributeRowsByObject, sameColumns } from "./metadata";
 import type { NewAttributeRow } from "./metadata-store";
 import { insertAttributeRows, insertObjectRow, objectNamesOf } from "./metadata-store";
 import { freeName, withSuffix } from "./names";
 import { designateKey } from "./object-key";
 import { singularize, toSlug, uniqueSlug } from "./slugs";
+import type { SyncAttempt, SyncCandidate } from "./source-health";
+import { recordHealth, startSync } from "./source-health";
 import { openSourceHandle } from "./source-handles";
 import { insertDefaultView } from "./views";
-
-/** How long a source's tables are taken as read: listing objects syncs a source read before. */
-export const STALE_SYNC_MS = 5 * 60 * 1000;
-
-/** The sync a vanished table's statement asks for is then already done, or under way. */
-export const MISMATCH_RESYNC_MS = 30 * 1000;
 
 const LABEL_COLUMNS = [
   "name",
@@ -58,10 +53,6 @@ export const tableKey = (schema: string, table: string) => `${schema}\u0000${tab
 const tableSnapshot = async (source: DataSourceRow): Promise<ImportTable[]> => {
   const { attributeType } = postgresTypeMap;
   const tables = await openSourceHandle(source).reader.introspect(source.schemas);
-  await db
-    .update(dataSource)
-    .set({ introspectedAt: new Date() })
-    .where(eq(dataSource.id, source.id));
   return tables.map((table) => ({
     ...table,
     columns: table.columns.map((column) => ({
@@ -524,60 +515,35 @@ export const syncDataSource = async (source: DataSourceRow): Promise<DataSourceS
   });
 };
 
-const syncFailureMessage = (cause: unknown) => {
-  const failure = toClientError(cause);
-  return failure instanceof ORPCError
-    ? failure.message
-    : "Its tables couldn't be read. Sync it to try again.";
-};
-
-export const syncRecorded = async (source: DataSourceRow): Promise<DataSourceSync> => {
-  const recordOnSource = (outcome: Pick<DataSourceRow, "lastError" | "status">) =>
-    db.update(dataSource).set(outcome).where(eq(dataSource.id, source.id));
+const runSync = async ({ source, startedAt }: SyncAttempt): Promise<DataSourceSync> => {
   try {
     const sync = await syncDataSource(source);
-    if (source.status === "error") {
-      await recordOnSource({ lastError: null, status: "ok" });
-    }
+    await recordHealth(source, { kind: "synced", startedAt });
     return sync;
   } catch (error) {
-    await recordOnSource({ lastError: syncFailureMessage(error), status: "error" });
+    await recordHealth(source, { cause: error, kind: "syncFailed" });
     throw error;
   }
 };
 
-/** One conditional update, so of the requests that find it stale at once only one syncs it. */
-const claimSync = async (
-  source: Pick<DataSourceRow, "id" | "organizationId">,
-  readBefore: Date,
-) => {
-  const [claimed] = await db
-    .update(dataSource)
-    .set({ introspectedAt: new Date() })
-    .where(
-      and(
-        eq(dataSource.organizationId, source.organizationId),
-        eq(dataSource.id, source.id),
-        or(isNull(dataSource.introspectedAt), lt(dataSource.introspectedAt, readBefore)),
-      ),
-    )
-    .returning();
-  return claimed ?? null;
+export const syncRecorded = async (source: DataSourceRow): Promise<DataSourceSync> => {
+  const attempt = await startSync(source, "asked");
+  if (attempt === null) {
+    throw notFound("That data source was disconnected.");
+  }
+  return await runSync(attempt);
 };
 
-export const syncInBackground = (
-  source: Pick<DataSourceRow, "id" | "organizationId">,
-  readBefore: Date,
-) => {
+export const syncInBackground = (source: SyncCandidate, trigger: "listed" | "mismatch") => {
   scheduleBackground(async () => {
-    const claimed = await claimSync(source, readBefore);
-    if (claimed) {
-      await syncRecorded(claimed);
+    const attempt = await startSync(source, trigger);
+    if (attempt) {
+      await runSync(attempt);
     }
   }, `sync data source ${source.id}`);
 };
 
-/** After a statement or a refusal finds a table or column gone: at most one claim per window. */
-export const resyncSoon = (source: Pick<DataSourceRow, "id" | "organizationId">) => {
-  syncInBackground(source, new Date(Date.now() - MISMATCH_RESYNC_MS));
+/** After a statement or a refusal finds a table or column gone. */
+export const resyncSoon = (source: SyncCandidate) => {
+  syncInBackground(source, "mismatch");
 };

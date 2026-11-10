@@ -14,6 +14,7 @@ import { dataSource } from "@repo/db/drizzle-schema";
 import { member } from "@repo/db/drizzle-schema-auth";
 import type { z } from "zod";
 
+import { recordHealth } from "../crm/source-health";
 import { agentPrincipal } from "../testing/agent-sessions";
 import { approvedRun } from "../testing/approvals";
 import type { ConnectedFixture } from "../testing/connected-source";
@@ -178,16 +179,19 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
   });
 
   test("the sync after a change records how it went on the source: a failure shown before is cleared", async () => {
-    await db
-      .update(dataSource)
-      .set({ lastError: "Its tables couldn't be read.", status: "error" })
-      .where(eq(dataSource.id, fixture.dataSourceId));
+    const row = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });
+    assert.ok(row);
+    assert.equal(await recordHealth(row, { cause: new Error("x"), kind: "syncFailed" }), true);
+    const stateNow = async () => {
+      const got = await owner().dataSources.get({
+        dataSource: fixture.dataSourceId,
+        workspace: workspace(),
+      });
+      return got.dataSource.health.state;
+    };
+    assert.equal(await stateNow(), "sync_failed");
     await added(toDeals({ name: "next_step", type: "text" }));
-    const [source] = await db
-      .select({ lastError: dataSource.lastError, status: dataSource.status })
-      .from(dataSource)
-      .where(eq(dataSource.id, fixture.dataSourceId));
-    assert.deepEqual(source, { lastError: null, status: "ok" });
+    assert.equal(await stateNow(), "ok");
   });
 
   test("a reference is a foreign key to the target's key, linked as a reference", async () => {

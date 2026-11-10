@@ -102,7 +102,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          "The workspace's data sources (every connected Postgres, and the sample database if it uses it) with status, last error, access mode, schemas and object count, and whether this deployment offers the sample database. Connection details only for owners and admins, with the admin scope.",
+          "The workspace's data sources (the sample too, if used): access mode, schemas, object count and health (ok; syncing; sync_failed: sync it; connection_failed: test it, or update its connection; credentials_unreadable: update its connection), and whether the sample database is offered. Connection details need the admin scope.",
         summary: "List data sources",
       }),
       access(schemaReads),
@@ -118,7 +118,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          "Reads a data source's tables again: new tables become objects, new columns attributes, and removed tables and columns are flagged missing (nothing is deleted). Tables are also read again on their own when they were last read over 5 minutes ago, or a query found one changed.",
+          "Reads a data source's tables again: new tables become objects, new columns attributes, and removed tables and columns are flagged missing (nothing is deleted). Tables are also read again on their own when they were last read over 5 minutes ago, or a query found one changed. Its outcome is recorded in the source's health.",
         summary: "Sync a data source",
       }),
       access({
@@ -141,7 +141,7 @@ export const dataSourceContract = {
       }),
       access({
         callers: "agents",
-        // The outcome is recorded on the source: its status, last error and when it was checked.
+        // The outcome is recorded on the source: its health and when it was checked.
         invalidates: ["dataSources"],
         kind: "write",
         openWorld: true,
@@ -155,7 +155,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          "Tests connection details before saving them; nothing is stored. It answers the server and any warnings (an overprivileged user, schema_write asked of a user that can't create in the schemas); failures say why (auth, tls, unreachable, timeout, …). data_sources_test tests a saved one.",
+          "Tests connection details before saving them; nothing is stored. It answers the server and any warnings (an overprivileged user, writes asked of a read-only server or replica, schema_write asked of a user that can't create in the schemas); failures say why (auth, tls, unreachable, timeout, …). data_sources_test tests a saved one.",
         summary: "Test connection details",
       }),
       access({

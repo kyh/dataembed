@@ -95,7 +95,7 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
     assert.equal(connected.connection, null);
     assert.equal(connected.secretsSet, true);
     assert.equal(connected.name, `Fixture ${fixture.schema}`);
-    assert.equal(connected.status, "ok");
+    assert.equal(connected.health.state, "ok");
     assert.equal(connected.objectCount, 1);
     assert.deepEqual(connected.schemas, [fixture.schema]);
     const { dataSource } = await client.dataSources.get({
@@ -185,7 +185,7 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
       dataSource: fixture.dataSourceId,
       workspace: fixture.owner.slug,
     });
-    assert.equal(dataSource.status, "ok");
+    assert.equal(dataSource.health.state, "ok");
     const updated = await db.query.dataSource.findFirst({
       where: { id: fixture.dataSourceId },
     });
@@ -240,7 +240,7 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
       name: renamed,
     });
     assert.deepEqual(
-      [dataSource.name, dataSource.accessMode, dataSource.status],
+      [dataSource.name, dataSource.accessMode, dataSource.health.state],
       [renamed, "read_only", "ok"],
     );
     await owner.dataSources.updateConnection({
