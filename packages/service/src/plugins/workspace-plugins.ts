@@ -34,6 +34,7 @@ import type { DbExecutor } from "../crm/db-executor";
 import type { LayerChangeEntry, PluginLayers } from "../crm/layers";
 import { deletePluginLayers, readPluginLayers, undoLayerChange, writeLayers } from "../crm/layers";
 import type { WorkspaceContext } from "../workspace/workspace-context";
+import { inputJsonSchema } from "./json-schema";
 
 const targetOf = (pluginId: string): LayerTarget => ({ kind: "plugin", pluginId });
 
@@ -265,8 +266,8 @@ export const updateWorkspacePlugin = (
   input: { manifest: JsonObject },
 ): Promise<WrittenPlugin> => writeMine(workspace, input.manifest, "present");
 
-export const WORKSPACE_PLUGIN_MANIFEST_JSON_SCHEMA: JsonObject = jsonObjectSchema.parse(
-  z.toJSONSchema(workspacePluginManifestSchema, { io: "input" }),
+export const WORKSPACE_PLUGIN_MANIFEST_JSON_SCHEMA: JsonObject = inputJsonSchema(
+  workspacePluginManifestSchema,
 );
 
 export const saveWorkspacePluginForEveryone = async (

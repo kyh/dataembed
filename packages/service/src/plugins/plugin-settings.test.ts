@@ -4,7 +4,8 @@ import { describe, test } from "node:test";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { z } from "zod";
 
-import { applySettingsUpdate, effectiveSettings, settingsJsonSchema } from "./plugin-settings";
+import { inputJsonSchema } from "./json-schema";
+import { applySettingsUpdate, effectiveSettings } from "./plugin-settings";
 
 // Plugins rely on this and don't re-check their settings.
 const manifest = definePluginManifest({
@@ -74,10 +75,10 @@ describe("applySettingsUpdate", () => {
   });
 });
 
-describe("settingsJsonSchema", () => {
+describe("the settings' JSON Schema", () => {
   test("is the input side, with titles and examples, converted once", () => {
-    const schema = settingsJsonSchema(manifest.settings);
-    assert.equal(schema, settingsJsonSchema(manifest.settings));
+    const schema = inputJsonSchema(manifest.settings);
+    assert.equal(schema, inputJsonSchema(manifest.settings));
     assert.equal(Object.hasOwn(schema, "required"), false, "every setting is optional to send");
     assert.deepEqual(
       z
