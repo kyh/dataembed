@@ -20,8 +20,6 @@ import type { groupCellUpdates } from "./grid-fields";
 export interface TableGrid {
   columns: ColumnDef<DataGridFeatures, RecordRow>[];
   groupCellUpdates: typeof groupCellUpdates;
-  /** Select and open, which the view's layout leaves where they are. */
-  leadingColumnIds: readonly string[];
   recordActions: PluginActionInfo[];
   renderColumnMenuItems: ColumnMenuItemsRenderer<RecordRow>;
 }

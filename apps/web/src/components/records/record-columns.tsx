@@ -12,7 +12,6 @@ import { valueText } from "@repo/contract/crm/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { isAddressableRecordId } from "@repo/contract/record/record-schema";
 import { getDataGridSelectColumn } from "@repo/datagrid/components/data-grid/data-grid-select-column";
-import { SELECT_COLUMN_ID } from "@repo/datagrid/lib/data-grid-columns";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import { RecordPeekLink } from "@/components/record/record-peek";
 import { appRegistry } from "@/plugins/registry";
@@ -23,8 +22,6 @@ type RecordColumn = ColumnDef<DataGridFeatures, RecordRow>;
 
 const OPEN_COLUMN_ID = "open";
 const ADD_FIELD_COLUMN_ID = "add-field";
-
-export const LEADING_COLUMN_IDS = [SELECT_COLUMN_ID, OPEN_COLUMN_ID];
 
 /** For a type this build lacks. */
 const UNKNOWN_TYPE_WIDTH = 180;

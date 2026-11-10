@@ -3,6 +3,7 @@ import { useIsoLayoutEffect } from "@base-ui/utils/useIsoLayoutEffect";
 import { useTable } from "@tanstack/react-table";
 import type {
   ColumnDef,
+  OnChangeFn,
   ReactTable,
   RowData,
   Table,
@@ -29,6 +30,8 @@ import { dataGridFeatures } from "../lib/data-grid-features";
 import type { DataGridFeatures } from "../lib/data-grid-features";
 import { getFocusedCellPosition, getIsSameCell } from "../lib/data-grid-layout";
 import type { CellPosition, DataGridNotice } from "../lib/data-grid-types";
+import { getViewHandlers, getViewState } from "../lib/view-layout";
+import type { GridView, ViewColumnIds, ViewHandlers, ViewState } from "../lib/view-layout";
 import type { DataGridController, PendingFocus, RevealCellOptions } from "./data-grid-controller";
 import { useDataGridFocus } from "./use-data-grid-focus";
 import { useDataGridKeyboard } from "./use-data-grid-keyboard";
@@ -60,6 +63,9 @@ const selectGridLayoutState = (state: TableState<DataGridFeatures>) => ({
  */
 type GridOwnedState = "cellSelection" | "checkedRows" | "paste" | "pendingCut" | "rowAdd";
 
+/** What `view` controls: pass a view, or leave them to the grid. */
+type ViewOwnedState = keyof ViewState;
+
 export interface UseDataGridProps<TData extends RowData> extends Omit<
   TableOptions<DataGridFeatures, TData>,
   | "autoResetCellSelection"
@@ -72,13 +78,25 @@ export interface UseDataGridProps<TData extends RowData> extends Omit<
   | "onPendingCutChange"
   | "onRowAddChange"
   | "state"
+  | keyof ViewHandlers
 > {
   /**
    * The row's stable id (e.g. the record id). Edits, selection and focus are keyed by
    * it, so it must survive server-side sorting and refetches.
    */
   getRowId: (row: TData, index: number) => string;
-  state?: Omit<NonNullable<TableOptions<DataGridFeatures, TData>["state"]>, GridOwnedState>;
+  /** The grid's resizes, reorders, pins, hides, sorts and row height, as updates to `view`. */
+  onViewChange?: OnChangeFn<GridView>;
+  state?: Omit<
+    NonNullable<TableOptions<DataGridFeatures, TData>["state"]>,
+    GridOwnedState | ViewOwnedState
+  >;
+  /**
+   * A saved view the grid lays out by: its columns by data column id (the utility columns before
+   * the first data column stay first, pinned), its sorts and its row height. Without it the grid
+   * keeps them itself.
+   */
+  view?: GridView;
 }
 
 /** The grid-shell state `useDataGrid` re-renders on (available as `table.state`). */
@@ -113,15 +131,32 @@ const showNoticeToast = ({ message, variant }: DataGridNotice) => {
   }
 };
 
+/** A view lists the data columns; the utility columns before the first one stay put. */
+const getViewColumnIds = <TData extends RowData>(
+  columns: readonly ColumnDef<DataGridFeatures, TData>[],
+): ViewColumnIds => {
+  const isData = (column: ColumnDef<DataGridFeatures, TData>) =>
+    column.enableCellSelection !== false;
+  const idsOf = (defs: readonly ColumnDef<DataGridFeatures, TData>[]) =>
+    defs.flatMap((column) => (column.id === undefined ? [] : [column.id]));
+  const firstData = columns.findIndex(isData);
+  return {
+    attributeIds: idsOf(columns.filter(isData)),
+    leadingColumnIds: idsOf(firstData === -1 ? columns : columns.slice(0, firstData)),
+  };
+};
+
 /**
  * Creates a data grid: a TanStack table with the grid features plus the focus, keyboard and
- * pointer behavior. Spread the result into `<DataGrid {...grid} />`. Pass controlled state
- * (`state` + `on*Change`) for anything a saved view persists, and `manualSorting` when the
- * server sorts.
+ * pointer behavior. Spread the result into `<DataGrid {...grid} />`. Pass a saved `view` (with
+ * `onViewChange`) for the layout it persists, and `manualSorting` when the server sorts.
  */
 export const useDataGrid = <TData extends RowData>({
   columns,
   data,
+  onViewChange,
+  state,
+  view,
   ...props
 }: UseDataGridProps<TData>): UseDataGridReturn<TData> => {
   const dataGridRef = React.useRef<HTMLDivElement>(null);
@@ -307,9 +342,29 @@ export const useDataGrid = <TData extends RowData>({
     [],
   );
 
+  const viewColumnIds = React.useMemo(() => getViewColumnIds(tableColumns), [tableColumns]);
+  const viewColumns = view?.columns;
+  const viewRowHeight = view?.rowHeight;
+  const viewSorts = view?.sorts;
+  // Keyed on the view's parts: a slice whose identity changes every render re-renders the grid.
+  const viewState = React.useMemo(
+    () =>
+      viewColumns && viewRowHeight && viewSorts
+        ? getViewState(
+            { columns: viewColumns, rowHeight: viewRowHeight, sorts: viewSorts },
+            viewColumnIds,
+          )
+        : null,
+    [viewColumnIds, viewColumns, viewRowHeight, viewSorts],
+  );
+  // Only with a view: an `on*Change` left undefined would replace the grid's own state updater.
+  const viewHandlers =
+    viewState && onViewChange ? getViewHandlers(onViewChange, viewColumnIds) : null;
+
   const table = useTable<DataGridFeatures, TData, DataGridLayoutState>(
     {
       ...props,
+      ...viewHandlers,
       autoResetCellSelection: false,
       columnResizeMode: "onChange",
       columns: tableColumns,
@@ -318,6 +373,7 @@ export const useDataGrid = <TData extends RowData>({
       features: dataGridFeatures,
       onCellFocus: (cell) => focusCellElement(cell),
       onNotice: showNoticeToast,
+      state: { ...state, ...viewState },
     },
     selectGridLayoutState,
   );

@@ -81,8 +81,8 @@ export interface DataGridSortMenuProps extends Omit<
 
 /**
  * Multi-key sort over the contract's `SortItem[]`, first key first; drag to reorder.
- * Controlled. To drive the grid's header menus from the same state, map with
- * `getSortingState` / `getSortItems` from `lib/view-layout`.
+ * Controlled. To drive the grid's header menus from the same state, pass it as the sorts of
+ * `useDataGrid`'s `view`.
  */
 export const DataGridSortMenu = ({
   className,

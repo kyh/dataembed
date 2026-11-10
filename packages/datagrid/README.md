@@ -27,10 +27,9 @@ Sonner toasts (copy / paste / clear notices) need a `<Toaster />` from
 ```tsx
 "use client";
 
-import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
+import type { FilterGroup } from "@repo/contract/crm/filter-schema";
 import { activeFilterGroup } from "@repo/contract/crm/filter-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
-import type { RowHeight, ViewColumn } from "@repo/contract/crm/view-schema";
 import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";
 import { DataGridActionBar } from "@repo/datagrid/components/data-grid/data-grid-action-bar";
 import { DataGridFilterMenu } from "@repo/datagrid/components/data-grid/data-grid-filter-menu";
@@ -43,7 +42,7 @@ import { useDataGrid } from "@repo/datagrid/hooks/use-data-grid";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import type { CellUpdate } from "@repo/datagrid/lib/data-grid-types";
 import type { FilterField } from "@repo/datagrid/lib/filter-utils";
-import { getGridColumnLayout, getSortingState, getSortItems } from "@repo/datagrid/lib/view-layout";
+import type { GridView } from "@repo/datagrid/lib/view-layout";
 import { ActionBarItem } from "@repo/ui/components/action-bar";
 import { DropdownMenuItem } from "@repo/ui/components/dropdown-menu";
 import { functionalUpdate } from "@tanstack/react-table";
@@ -67,17 +66,16 @@ const FIELDS: FilterField[] = [
   { id: "stage", label: "Stage", options: STAGES, variant: "select" },
 ];
 
-export const RecordsGrid = ({ savedColumns }: { savedColumns: ViewColumn[] }) => {
+export const RecordsGrid = ({ savedView }: { savedView: GridView }) => {
   const [filter, setFilter] = React.useState<FilterGroup>({ conditions: [], join: "and" });
-  const [sorts, setSorts] = React.useState<SortItem[]>([]);
-  const [rowHeight, setRowHeight] = React.useState<RowHeight>("short");
-  const [layout, setLayout] = React.useState(() => getGridColumnLayout(savedColumns));
+  // The view's columns, sorts and row height: save it back as it changes.
+  const [view, setView] = React.useState(savedView);
 
   // Your query: send activeFilterGroup(filter) + sorts, page with a cursor, and answer its
   // load as a GridRowsStatus (the app's `rowsStatusOf` maps an infinite query).
   const { rows, status, updateCells } = useRecordsQuery({
     filter: activeFilterGroup(filter),
-    sorts,
+    sorts: view.sorts,
   });
 
   const columns = React.useMemo<ColumnDef<DataGridFeatures, RecordRow>[]>(
@@ -125,47 +123,37 @@ export const RecordsGrid = ({ savedColumns }: { savedColumns: ViewColumn[] }) =>
     [],
   );
 
-  const sorting = React.useMemo(() => getSortingState(sorts), [sorts]);
-
   const grid = useDataGrid({
     columns,
     data: rows,
     enablePaste: true,
     getRowId: (row) => row.id,
-    // The server sorts; header-menu sorts flow into the same SortItem[] state.
+    // The server sorts; header-menu sorts flow into the view's sorts.
     manualSorting: true,
     // Persist edits (edit, paste, fill, clear, cut). Update the cache
     // optimistically so the grid shows the new value right away.
     onCellsUpdate: (updates: CellUpdate[]) => updateCells(updates),
-    onColumnOrderChange: (updater) =>
-      setLayout((l) => ({ ...l, columnOrder: functionalUpdate(updater, l.columnOrder) })),
-    onColumnPinningChange: (updater) =>
-      setLayout((l) => ({ ...l, columnPinning: functionalUpdate(updater, l.columnPinning) })),
-    onColumnSizingChange: (updater) =>
-      setLayout((l) => ({ ...l, columnSizing: functionalUpdate(updater, l.columnSizing) })),
-    onColumnVisibilityChange: (updater) =>
-      setLayout((l) => ({
-        ...l,
-        columnVisibility: functionalUpdate(updater, l.columnVisibility),
-      })),
     onRowAdd: async () => {
       const record = await createRecord();
       return { columnId: "name", rowId: record.id };
     },
-    onRowHeightChange: (updater) => setRowHeight((h) => functionalUpdate(updater, h)),
     onRowsDelete: async (rowIds) => {
       await deleteRecords(rowIds);
       return "deleted";
     },
-    onSortingChange: (updater) => setSorts(getSortItems(functionalUpdate(updater, sorting))),
-    state: { ...layout, rowHeight, sorting },
+    onViewChange: (updater) => setView((previous) => functionalUpdate(updater, previous)),
+    view,
   });
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
         <DataGridFilterMenu fields={FIELDS} value={filter} onChange={setFilter} />
-        <DataGridSortMenu fields={FIELDS} value={sorts} onChange={setSorts} />
+        <DataGridSortMenu
+          fields={FIELDS}
+          value={view.sorts}
+          onChange={(sorts) => setView((previous) => ({ ...previous, sorts }))}
+        />
         <DataGridRowHeightMenu table={grid.table} />
         <DataGridViewMenu table={grid.table} />
         <DataGridRowCount table={grid.table} status={status} className="ms-auto" />
@@ -189,8 +177,9 @@ export const RecordsGrid = ({ savedColumns }: { savedColumns: ViewColumn[] }) =>
 };
 ```
 
-Persist the layout back to the view with `getViewColumns(layout, attributeIds)` and
-`sorts` as-is.
+`view` lists data columns by id; the utility columns before the first one (select, open) stay
+first and pinned, and a column change writes back every data column, widths clamped to what the
+view schema keeps. Without `view` the grid keeps its layout, sorts and row height itself.
 
 ## Contracts
 

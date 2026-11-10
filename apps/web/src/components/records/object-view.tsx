@@ -34,7 +34,7 @@ import { appRegistry } from "@/plugins/registry";
 
 import { groupCellUpdates, useGridFields } from "./grid-fields";
 import { ImportDialog } from "./import/import-dialog";
-import { buildRecordColumns, LEADING_COLUMN_IDS } from "./record-columns";
+import { buildRecordColumns } from "./record-columns";
 import { TableView } from "./table-view";
 import { useColumnMenu } from "./use-column-menu";
 import { useViewCustomization } from "./use-view-customization";
@@ -284,7 +284,6 @@ export const ObjectView = ({
     () => ({
       columns,
       groupCellUpdates,
-      leadingColumnIds: LEADING_COLUMN_IDS,
       recordActions: actions.filter(
         (action) =>
           action.target === "records" &&
