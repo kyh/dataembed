@@ -1,7 +1,6 @@
 // No revisions and no compare-and-set: the last write to a path wins, and undo goes through the
 // activity log (`undoPatch`).
-import type { JsonValue } from "../crm/value-schema";
-import { isJsonObject } from "../crm/value-schema";
+import { byCodeUnit, sameJson } from "../crm/value-text";
 import type {
   LayerChange,
   LayerDelta,
@@ -11,31 +10,6 @@ import type {
   Layers,
   LayerValues,
 } from "./layer-schema";
-
-// Code-unit order, not localeCompare: collation can rank distinct keys equal, leaving their order
-// to the input's.
-const byCodeUnit = (a: string, b: string) => Number(a > b) - Number(a < b);
-
-const sortedKeys = (value: JsonValue): JsonValue => {
-  if (Array.isArray(value)) {
-    return value.map(sortedKeys);
-  }
-  if (!isJsonObject(value)) {
-    return value;
-  }
-  return Object.fromEntries(
-    Object.entries(value)
-      .toSorted(([a], [b]) => byCodeUnit(a, b))
-      .map(([key, nested]) => [key, sortedKeys(nested)]),
-  );
-};
-
-/** Postgres jsonb hands objects back in its own key order. */
-export const canonicalJson = (value: JsonValue) => JSON.stringify(sortedKeys(value));
-
-/** Absent is not null. */
-const sameJson = (a: JsonValue | undefined, b: JsonValue | undefined) =>
-  a === undefined || b === undefined ? a === b : canonicalJson(a) === canonicalJson(b);
 
 const entryAt = (fields: LayerFields, path: string): LayerEntry | undefined =>
   Object.hasOwn(fields, path) ? fields[path] : undefined;

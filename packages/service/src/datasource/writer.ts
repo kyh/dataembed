@@ -6,7 +6,7 @@
 // row. A key the database doesn't enforce is checked by the writes that would break it.
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { canWriteRows } from "@repo/contract/data-source/data-source-schema";
-import { canonicalJson } from "@repo/contract/layer/layers";
+import { sameJson } from "@repo/contract/crm/value-text";
 import { truncate } from "@repo/contract/text";
 
 import {
@@ -167,7 +167,7 @@ const assertExpected = (updates: readonly RowUpdate[], before: ReadonlyMap<strin
     const row = before.get(recordId);
     for (const [column, expected] of Object.entries(expect)) {
       const found = row?.values[column] ?? null;
-      if (canonicalJson(found) !== canonicalJson(expected)) {
+      if (!sameJson(found, expected)) {
         throw staleError(
           `changed since: it holds ${truncate(JSON.stringify(found), STALE_VALUE_CHARS)} now.`,
           column,

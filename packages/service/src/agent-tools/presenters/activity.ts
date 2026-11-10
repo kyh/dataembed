@@ -1,7 +1,7 @@
 import type { ActivityEntry, RecordChange } from "@repo/contract/activity/activity-schema";
 import { listActivityInput } from "@repo/contract/activity/activity-schema";
 import type { JsonObject, JsonValue, Provenance } from "@repo/contract/crm/value-schema";
-import { canonicalJson } from "@repo/contract/layer/layers";
+import { sameJson } from "@repo/contract/crm/value-text";
 import { call } from "@orpc/server";
 
 import { appRouter } from "../../root-router";
@@ -47,7 +47,7 @@ const presentChange = (change: LoggedValue): JsonObject => {
     truncated.after = after.cutFrom;
   }
   if (change.before !== undefined) {
-    if (canonicalJson(change.before) === canonicalJson(change.after)) {
+    if (sameJson(change.before, change.after)) {
       presented.setAgain = true;
     } else {
       const before = shortenedValue(change.before, LIST_TEXT_LIMIT);

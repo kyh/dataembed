@@ -5,6 +5,11 @@ const DECIMAL_TEXT = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/u;
 const ISO_TIMESTAMP_INPUT =
   /^(?<date>\d{4}-\d{2}-\d{2})(?:[Tt ](?<hour>\d{2}):(?<minute>\d{2})(?::(?<second>\d{2})(?:\.\d{1,9})?)?(?:[Zz]|[+-](?<offsetHour>\d{2})(?::?(?<offsetMinute>\d{2}))?)?)?$/u;
 
+const URL_OR_DOMAIN = /^(?:https?:\/\/)?[^\s/?#@]+\.[^\s/?#@]+(?:[/?#]\S*)?$/iu;
+/** A scheme, not a bare domain's port (`acme.com:8080`). */
+const URL_SCHEME = /^(?<scheme>[a-z][a-z\d+.-]*):(?!\d+(?:[/?#]|$))/iu;
+const WEB_SCHEMES = new Set(["http", "https"]);
+
 const inRange = (text: string | undefined, max: number) =>
   text === undefined || Number(text) <= max;
 
@@ -98,6 +103,61 @@ export const valueText = (value: JsonValue | undefined): string => {
 
 export const jsonText = (value: JsonValue | undefined, indent?: number): string =>
   value === undefined || value === null ? "" : JSON.stringify(value, null, indent);
+
+// Code-unit order, not localeCompare: collation can rank distinct keys equal, leaving their order
+// to the input's.
+export const byCodeUnit = (a: string, b: string) => Number(a > b) - Number(a < b);
+
+const sortedKeys = (value: JsonValue): JsonValue => {
+  if (Array.isArray(value)) {
+    return value.map(sortedKeys);
+  }
+  if (!isJsonObject(value)) {
+    return value;
+  }
+  return Object.fromEntries(
+    Object.entries(value)
+      .toSorted(([a], [b]) => byCodeUnit(a, b))
+      .map(([key, nested]) => [key, sortedKeys(nested)]),
+  );
+};
+
+/** Postgres jsonb hands objects back in its own key order. */
+export const canonicalJson = (value: JsonValue) => JSON.stringify(sortedKeys(value));
+
+/** Equal whatever their key order; absent is not null. */
+export const sameJson = (a: JsonValue | undefined, b: JsonValue | undefined) =>
+  a === b || (a !== undefined && b !== undefined && canonicalJson(a) === canonicalJson(b));
+
+/**
+ * A url field value's shape: an http(s) URL or a bare host (`acme.com/pricing`) whose host has a
+ * dot, so `localhost` and `N/A` aren't one. Text like `javascript:x.y` still passes: `webLink`
+ * decides what opens.
+ */
+export const isUrlOrDomain = (text: string) => URL_OR_DOMAIN.test(text);
+
+export type WebLink = { href: string; kind: "link" } | { kind: "blocked" };
+
+const BLOCKED: WebLink = { kind: "blocked" };
+
+/**
+ * A url field's text as a link, a bare domain read as https. Only http(s) opens: a url value is
+ * checked for its shape alone (`isUrlOrDomain`), so this is what keeps `javascript:` and the like
+ * from rendering as links. Blocked for any other scheme or text no browser reads as a URL; null
+ * for blank text.
+ */
+export const webLink = (text: string): WebLink | null => {
+  const trimmed = text.trim();
+  if (trimmed === "") {
+    return null;
+  }
+  const scheme = URL_SCHEME.exec(trimmed)?.groups?.scheme?.toLowerCase();
+  if (scheme !== undefined && !WEB_SCHEMES.has(scheme)) {
+    return BLOCKED;
+  }
+  const href = scheme === undefined ? `https://${trimmed}` : trimmed;
+  return URL.canParse(href) ? { href, kind: "link" } : BLOCKED;
+};
 
 /** Null for empty text (the field is cleared), undefined for text that isn't JSON. */
 export const jsonFromText = (text: string): JsonValue | undefined => {

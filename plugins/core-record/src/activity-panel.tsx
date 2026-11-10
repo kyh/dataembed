@@ -14,7 +14,6 @@ import { useIsHydrated } from "@base-ui/utils/hydration";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { useAppForm } from "@repo/ui/lib/form";
-import { getIsSameJsonValue } from "@repo/datagrid/lib/data-grid-values";
 
 import type {
   ActivityEntry,
@@ -25,7 +24,7 @@ import type {
 } from "@repo/contract/activity/activity-schema";
 import { commentInput, RECORD_ACTIVITY_KINDS } from "@repo/contract/activity/activity-schema";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import { valueText } from "@repo/contract/crm/value-text";
+import { sameJson, valueText } from "@repo/contract/crm/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { ReadFallback, TimeAgo, useHost } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
@@ -73,7 +72,7 @@ const ChangeLine = ({
       <span className="text-muted-foreground italic">{note}</span>
     </li>
   );
-  if (getIsSameJsonValue(change.before, change.after)) {
+  if (sameJson(change.before, change.after)) {
     return noted("set again");
   }
   return (

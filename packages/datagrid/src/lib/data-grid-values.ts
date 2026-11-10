@@ -3,16 +3,17 @@ import { isCalendarDate } from "@repo/contract/crm/value-schema";
 import {
   isDecimalText,
   isSameDecimal,
+  isUrlOrDomain,
   jsonFromText,
   parseDecimal,
+  sameJson,
+  webLink,
 } from "@repo/contract/crm/value-text";
 
 import type { CellOpts, CellSelectOption, CellValue, CellVariant } from "./data-grid-types";
 
-const DOMAIN_PATTERN = /^[\w.-]+\.[a-z]{2,}(?:\/\S*)?$/iu;
 const ISO_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/u;
 const TIME_OF_DAY_PATTERN = /^(?<hours>\d{2}):(?<minutes>\d{2})(?::\d{2}(?:\.\d+)?)?$/u;
-const UNSAFE_PROTOCOL_PATTERN = /^(?:javascript|data|vbscript|file):/iu;
 const TSV_SPECIAL_PATTERN = /[\t\n\r]/u;
 const TRAILING_CR_PATTERN = /\r$/u;
 
@@ -28,10 +29,6 @@ const isNumberValue = (value: CellValue): value is number => typeof value === "n
 const isBooleanValue = (value: CellValue): value is boolean => typeof value === "boolean";
 
 export const toJsonValue = (value: CellValue): JsonValue => value ?? null;
-
-/** Structural equality for JSON values (key order matters, which is fine for cell values). */
-export const getIsSameJsonValue = (a: CellValue, b: CellValue): boolean =>
-  a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 export const getTextCellValue = (value: CellValue): string => {
   if (value === null || value === undefined) {
@@ -73,7 +70,7 @@ export const getIsSameCellValue = (
   next: CellValue,
   variant?: CellVariant,
 ): boolean => {
-  if (getIsSameJsonValue(current, next)) {
+  if (sameJson(toJsonValue(current), toJsonValue(next))) {
     return true;
   }
   if (variant !== "number") {
@@ -421,18 +418,6 @@ export const getTimestampDraft = ({
   return next.getTime() === current?.getTime() ? null : next.toISOString();
 };
 
-/** A safe `href` for a URL cell, or `""` for empty and dangerous (javascript:, data:, …) URLs. */
-export const getUrlHref = (url: string): string => {
-  const trimmed = url.trim();
-  if (trimmed === "" || UNSAFE_PROTOCOL_PATTERN.test(trimmed)) {
-    return "";
-  }
-  if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-    return trimmed;
-  }
-  return `https://${trimmed}`;
-};
-
 /** Cell text for the clipboard. Multi-select values copy as JSON so they paste back intact. */
 export const serializeCellValue = (value: CellValue, variant: CellVariant | undefined): string => {
   if (variant === "multi-select") {
@@ -530,10 +515,8 @@ const parsePastedUrl = (text: string): PastedValue => {
   if (text === "") {
     return { value: null };
   }
-  if (text.startsWith("[") || text.startsWith("{")) {
-    return null;
-  }
-  return URL.canParse(text) || DOMAIN_PATTERN.test(text) ? { value: text } : null;
+  const trimmed = text.trim();
+  return isUrlOrDomain(trimmed) && webLink(trimmed)?.kind === "link" ? { value: text } : null;
 };
 
 /**

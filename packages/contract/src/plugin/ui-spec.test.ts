@@ -4,7 +4,8 @@ import { z } from "zod";
 
 import type { JsonObject } from "../crm/value-schema";
 import { accessAt } from "../index";
-import type { SpecAccess, UiNode, UiNodeType, UiSpec } from "./ui-spec";
+import type { FrameCallAccess } from "./frame-bridge";
+import type { UiNode, UiNodeType, UiSpec } from "./ui-spec";
 import {
   actionProblem,
   bindingProblem,
@@ -17,7 +18,7 @@ import {
 } from "./ui-spec";
 import { UI_SPEC_FIXTURE } from "./ui-spec.fixture";
 
-const ACCESS = new Map<string, SpecAccess>([
+const ACCESS = new Map<string, FrameCallAccess>([
   ["records.list", { callers: "agents", kind: "read" }],
   ["records.aggregate", { callers: "agents", kind: "read" }],
   ["objects.get", { callers: "agents", kind: "read" }],

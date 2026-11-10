@@ -14,14 +14,12 @@ import {
   formatPinnedDateTime,
   getEmptyCellValue,
   getIsSameCellValue,
-  getIsSameJsonValue,
   getIsSameNumberCellValue,
   getNumberCellValue,
   getOptionIndex,
   getOptionsCellValue,
   getTextCellValue,
   getTimestampDraft,
-  getUrlHref,
   parseLocalDate,
   parseNumberCellText,
   parsePastedCellValue,
@@ -411,10 +409,15 @@ describe("cell value coercion", () => {
     assert.equal(getEmptyCellValue(), null);
   });
 
-  it("compares JSON values structurally", () => {
-    assert.ok(getIsSameJsonValue(["a"], ["a"]));
-    assert.ok(getIsSameJsonValue(undefined, null));
-    assert.ok(!getIsSameJsonValue("1", 1));
+  it("compares cell values structurally, an empty cell as null", () => {
+    assert.ok(getIsSameCellValue(["a"], ["a"]));
+    const reordered = Object.fromEntries([
+      ["b", 2],
+      ["a", 1],
+    ]);
+    assert.ok(getIsSameCellValue({ a: 1, b: 2 }, reordered));
+    assert.ok(getIsSameCellValue(undefined, null));
+    assert.ok(!getIsSameCellValue("1", 1));
   });
 
   it("parses calendar dates without a time zone shift", () => {
@@ -433,12 +436,6 @@ describe("cell value coercion", () => {
     // ...and are written back as they were read.
     assert.equal(early && formatDateToString(early), "0050-01-01");
     assert.equal(formatDateToString(new Date(2026, 9, 5)), "2026-10-05");
-  });
-
-  it("refuses dangerous URLs and adds a scheme to bare domains", () => {
-    assert.equal(getUrlHref(["javascript", "alert(1)"].join(":")), "");
-    assert.equal(getUrlHref("example.com"), "https://example.com");
-    assert.equal(getUrlHref("http://example.com"), "http://example.com");
   });
 });
 
@@ -472,6 +469,13 @@ describe("clipboard", () => {
     assert.deepEqual(parsePastedCellValue("example.com", { variant: "url" }), {
       value: "example.com",
     });
+    assert.equal(
+      parsePastedCellValue(["javascript", "alert(1)"].join(":"), { variant: "url" }),
+      null,
+    );
+    for (const text of ["mailto:a@b.co", "N/A", "{}", "localhost:3000"]) {
+      assert.equal(parsePastedCellValue(text, { variant: "url" }), null, text);
+    }
     assert.deepEqual(parsePastedCellValue("", { variant: "short-text" }), { value: null });
     assert.deepEqual(parsePastedCellValue('["a","b"]'), { value: "a, b" });
   });

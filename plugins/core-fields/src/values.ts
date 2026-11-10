@@ -5,15 +5,13 @@ import { z } from "zod";
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
 import { DEFAULT_RATING_MAX, selectOptionList } from "@repo/contract/crm/select-options";
 import { isCalendarDate, jsonValueSchema } from "@repo/contract/crm/value-schema";
-import { isIsoTimestamp, isNumericText } from "@repo/contract/crm/value-text";
+import { isIsoTimestamp, isNumericText, isUrlOrDomain } from "@repo/contract/crm/value-text";
 
 const TEXT_MAX = 10_000;
 const LONG_TEXT_MAX = 200_000;
 const OPTION_VALUE_MAX = 200;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 const PHONE = /^\+?[\d\s().\-–]{3,40}(?:\s*(?:x|ext\.?)\s*\d{1,6})?$/iu;
-/** An http(s) URL, or a bare host with an optional path (`acme.com`, `acme.com/pricing`). */
-const URL_OR_DOMAIN = /^(?:https?:\/\/)?[^\s/?#@]+\.[^\s/?#@]+(?:[/?#]\S*)?$/iu;
 
 const NUMBER_EXPECTED = "enter a number like 12000 or 0.5";
 const AMOUNT_EXPECTED = "enter an amount like 12000 or 99.95, without a currency sign";
@@ -120,7 +118,7 @@ const urlSchema = z
   .string()
   .trim()
   .max(2000)
-  .regex(URL_OR_DOMAIN, "Enter a URL or domain like acme.com");
+  .refine(isUrlOrDomain, "Enter a URL or domain like acme.com");
 const textSchema = z.string().max(TEXT_MAX);
 const longTextSchema = z.string().max(LONG_TEXT_MAX);
 const referenceSchema = z.union([z.string().trim().min(1).max(1000), z.number()]);

@@ -4,13 +4,14 @@ import { useIsHydrated } from "@base-ui/utils/hydration";
 import type { RowData } from "@tanstack/react-table";
 import * as React from "react";
 
+import { webLink } from "@repo/contract/crm/value-text";
+
 import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
-import { getTextCellValue, getUrlHref } from "../../../lib/data-grid-values";
+import { getTextCellValue } from "../../../lib/data-grid-values";
 import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
 import { TextCellEditor } from "./text-cell-editor";
 
-const DANGEROUS_URL_MESSAGE =
-  "This URL uses a blocked protocol (javascript:, data:, vbscript:, file:)";
+const BLOCKED_LINK_MESSAGE = "Not an http or https link";
 
 const parseUrl = (text: string) => {
   const trimmed = text.trim();
@@ -31,13 +32,14 @@ export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) 
   const { cell, focus } = props;
   const isFocused = focus.kind === "focused";
   const value = getTextCellValue(cell.getValue<CellValue>());
-  const href = getUrlHref(value);
-  const isDangerous = value !== "" && href === "";
+  const link = webLink(value);
+  const href = link?.kind === "link" ? link.href : undefined;
+  const isBlocked = link?.kind === "blocked";
   const isHydrated = useIsHydrated();
   const openHint = isHydrated && getIsApplePlatform() ? "⌘-click to open" : "Ctrl-click to open";
 
-  const notifyDangerous = React.useCallback(() => {
-    cell.table.notify({ message: DANGEROUS_URL_MESSAGE, variant: "error" });
+  const notifyBlocked = React.useCallback(() => {
+    cell.table.notify({ message: BLOCKED_LINK_MESSAGE, variant: "error" });
   }, [cell]);
 
   const onKeyDown = React.useCallback(
@@ -49,11 +51,11 @@ export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) 
       event.preventDefault();
       if (href) {
         window.open(href, "_blank", "noopener,noreferrer");
-      } else if (isDangerous) {
-        notifyDangerous();
+      } else if (isBlocked) {
+        notifyBlocked();
       }
     },
-    [href, isDangerous, isFocused, notifyDangerous],
+    [href, isBlocked, isFocused, notifyBlocked],
   );
 
   // The pointer that pressed the link last; its click opens the link when it was a tap.
@@ -75,12 +77,12 @@ export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) 
       }
       // A tap or Ctrl/Cmd-click opens the link, without toggling the cell in the grid's selection.
       event.stopPropagation();
-      if (isDangerous) {
+      if (isBlocked) {
         event.preventDefault();
-        notifyDangerous();
+        notifyBlocked();
       }
     },
-    [isDangerous, notifyDangerous],
+    [isBlocked, notifyBlocked],
   );
 
   const onLinkMouseDown = React.useCallback((event: React.MouseEvent<HTMLAnchorElement>) => {
@@ -94,12 +96,12 @@ export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) 
 
   const onLinkAuxClick = React.useCallback(
     (event: React.MouseEvent<HTMLAnchorElement>) => {
-      if (event.button === 1 && isDangerous) {
+      if (event.button === 1 && isBlocked) {
         event.preventDefault();
-        notifyDangerous();
+        notifyBlocked();
       }
     },
-    [isDangerous, notifyDangerous],
+    [isBlocked, notifyBlocked],
   );
 
   if (focus.kind === "editing") {
@@ -111,16 +113,16 @@ export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) 
   }
   return (
     <DataGridCellWrapper<TData> {...props} onKeyDown={onKeyDown}>
-      {value ? (
+      {link ? (
         <div data-slot="data-grid-cell-content" className="size-full overflow-hidden">
           <a
             tabIndex={-1}
-            data-focused={isFocused && !isDangerous ? "" : undefined}
-            data-invalid={isDangerous ? "" : undefined}
-            href={href || undefined}
+            data-focused={isFocused && !isBlocked ? "" : undefined}
+            data-invalid={isBlocked ? "" : undefined}
+            href={href}
             target="_blank"
             rel="noopener noreferrer"
-            title={isDangerous ? DANGEROUS_URL_MESSAGE : openHint}
+            title={isBlocked ? BLOCKED_LINK_MESSAGE : openHint}
             className="truncate text-primary underline decoration-primary/30 underline-offset-2 hover:decoration-primary/60 data-focused:text-foreground data-focused:decoration-foreground/50 data-invalid:cursor-not-allowed data-invalid:text-destructive data-invalid:decoration-destructive/50"
             onClick={onLinkClick}
             onMouseDown={onLinkMouseDown}

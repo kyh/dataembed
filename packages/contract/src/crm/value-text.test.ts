@@ -1,17 +1,25 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import type { JsonObject, JsonValue } from "./value-schema";
 import {
+  canonicalJson,
   isDecimalText,
   isIsoTimestamp,
   isNumericText,
   isSameDecimal,
+  isUrlOrDomain,
   jsonFromText,
   jsonText,
   parseDecimal,
+  sameJson,
   significantDigits,
   valueText,
+  webLink,
 } from "./value-text";
+
+/** An object with its keys in the order given: the linter sorts an object literal's. */
+const inOrder = (...entries: [string, JsonValue][]): JsonObject => Object.fromEntries(entries);
 
 describe("date and time validation", () => {
   test("isIsoTimestamp checks the date against the calendar, early years included", () => {
@@ -160,5 +168,74 @@ describe("jsonText and jsonFromText", () => {
     assert.equal(jsonFromText('"text"'), "text");
     assert.equal(jsonFromText("  "), null);
     assert.equal(jsonFromText("{plan: team"), undefined);
+  });
+});
+
+describe("canonicalJson", () => {
+  test("is the same for objects that differ only in key order, at any depth", () => {
+    assert.equal(
+      canonicalJson(
+        inOrder(["b", inOrder(["d", null], ["c", true])], ["a", [inOrder(["y", 1], ["x", 2])]]),
+      ),
+      canonicalJson(
+        inOrder(["a", [inOrder(["x", 2], ["y", 1])]], ["b", inOrder(["c", true], ["d", null])]),
+      ),
+    );
+    assert.equal(canonicalJson(inOrder(["b", 1], ["a", 2])), '{"a":2,"b":1}');
+  });
+
+  test("keeps array order, and orders keys by code unit", () => {
+    assert.notEqual(canonicalJson([1, 2]), canonicalJson([2, 1]));
+    assert.equal(
+      canonicalJson(inOrder(["b", 1], ["a", 1], ["B", 1], ["\u0000a", 1])),
+      '{"\\u0000a":1,"B":1,"a":1,"b":1}',
+    );
+  });
+});
+
+describe("sameJson", () => {
+  test("ignores key order, keeps array order, and tells absent from null", () => {
+    assert.ok(sameJson(inOrder(["b", 1], ["a", [1, 2]]), inOrder(["a", [1, 2]], ["b", 1])));
+    assert.ok(!sameJson([1, 2], [2, 1]));
+    assert.ok(!sameJson("1", 1));
+    assert.ok(!sameJson(undefined, null));
+  });
+});
+
+describe("isUrlOrDomain", () => {
+  test("takes an http(s) URL or a dotted host with an optional path", () => {
+    for (const text of ["acme.com", "acme.com/pricing", "https://acme.com?a=1", "a.b.co:8080"]) {
+      assert.ok(isUrlOrDomain(text), text);
+    }
+  });
+
+  test("refuses a dotless host, spaces and placeholders", () => {
+    for (const text of ["N/A", "-", "TBD", "{}", "localhost:3000", "http://localhost", "a b.co"]) {
+      assert.ok(!isUrlOrDomain(text), text);
+    }
+  });
+});
+
+describe("webLink", () => {
+  test("opens http(s) only, reading a bare domain as https", () => {
+    assert.deepEqual(webLink(" acme.com/about "), { href: "https://acme.com/about", kind: "link" });
+    assert.deepEqual(webLink("acme.com:8080"), { href: "https://acme.com:8080", kind: "link" });
+    assert.deepEqual(webLink("HTTP://localhost:3000"), {
+      href: "HTTP://localhost:3000",
+      kind: "link",
+    });
+  });
+
+  test("blocks other schemes and text that isn't a URL; blank text is no link", () => {
+    for (const text of [
+      ["javascript", "alert(1)"].join(":"),
+      "mailto:a@b.co",
+      "data:text/html,hi",
+      "ftp://acme.com",
+      "not a url",
+    ]) {
+      assert.deepEqual(webLink(text), { kind: "blocked" }, text);
+    }
+    assert.equal(webLink("  "), null);
   });
 });

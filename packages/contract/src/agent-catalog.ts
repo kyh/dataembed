@@ -14,6 +14,7 @@ import { accessAt, contract } from "./index";
 import type { ProcedurePath } from "./procedure-path";
 import { procedureNameOf } from "./procedure-path";
 import { pluralize, truncate } from "./text";
+import { unwrapped } from "./zod-walk";
 
 /** `failed`: refused, or broke. */
 export interface AgentCall {
@@ -44,27 +45,15 @@ const snake = (name: string) => name.replaceAll(/[A-Z]/gu, (letter) => `_${lette
 export const toolNameOf = ([namespace, procedure]: ProcedurePath) =>
   `${snake(namespace)}_${snake(procedure)}`;
 
-const unwrapped = (schema: z.ZodType): z.ZodType => {
-  if (
-    schema instanceof z.ZodOptional ||
-    schema instanceof z.ZodNullable ||
-    schema instanceof z.ZodDefault
-  ) {
-    const inner = schema.unwrap();
-    return inner instanceof z.ZodType ? unwrapped(inner) : schema;
-  }
-  return schema;
-};
-
-const isWriteOnly = (schema: z.ZodType): boolean => {
-  if (schema.meta()?.writeOnly === true) {
+const isWriteOnly = (schema: z.core.$ZodType): boolean => {
+  if (z.globalRegistry.get(schema)?.writeOnly === true) {
     return true;
   }
   const inner = unwrapped(schema);
   return inner !== schema && isWriteOnly(inner);
 };
 
-const isFreeForm = (schema: z.ZodType) => {
+const isFreeForm = (schema: z.core.$ZodType) => {
   const inner = unwrapped(schema);
   return inner instanceof z.ZodRecord && inner.valueType === jsonValueSchema;
 };

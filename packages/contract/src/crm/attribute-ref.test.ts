@@ -49,6 +49,24 @@ describe("attributeRef", () => {
     assert.deepEqual(attributeRefFieldsOfJsonSchema(jsonSchema), expected);
     assert.deepEqual(attributeRefFieldsOfJsonSchema({}), new Map());
   });
+
+  test("a nullable reference is one too", () => {
+    const nullable = z.object({
+      owner: attributeRef().nullable(),
+      watchers: z.array(attributeRef({ types: ["user"] })).nullable(),
+    });
+    const expected = new Map([
+      ["owner", { many: false, types: [] }],
+      ["watchers", { many: true, types: ["user"] }],
+    ]);
+    assert.deepEqual(attributeRefFields(nullable), expected);
+    assert.deepEqual(
+      attributeRefFieldsOfJsonSchema(
+        jsonObjectSchema.parse(z.toJSONSchema(nullable, { io: "input" })),
+      ),
+      expected,
+    );
+  });
 });
 
 describe("resolveAttributeRefs", () => {

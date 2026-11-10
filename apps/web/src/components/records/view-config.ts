@@ -1,5 +1,5 @@
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type {
   SanitizeViewContext,
   ViewConfig,
@@ -7,7 +7,7 @@ import type {
 } from "@repo/contract/crm/view-schema";
 import { sanitizeViewConfig, viewSharedConfigSchema } from "@repo/contract/crm/view-schema";
 import { activeFilterGroup } from "@repo/contract/crm/filter-schema";
-import { canonicalJson } from "@repo/contract/layer/layers";
+import { sameJson } from "@repo/contract/crm/value-text";
 
 export type ViewTypeOf = SanitizeViewContext<Attribute>["viewTypeOf"];
 
@@ -43,8 +43,6 @@ export const sharedConfigOf = ({
 export const newViewConfigOf = (config: ViewConfig): ViewSharedConfig =>
   sharedConfigOf(savableConfig(config));
 
-const canonical = (value: JsonValue | undefined) => canonicalJson(value ?? null);
-
 type SharedPart = keyof ViewSharedConfig;
 
 /** A part that doesn't parse can't be compared: it counts as changed, for the server to judge. */
@@ -71,13 +69,13 @@ export const sharedConfigChanges = (
 };
 
 export const changesOptions = (saved: ViewConfig, next: ViewConfig, type: string) =>
-  canonical(saved.options[type] ?? {}) !== canonical(next.options[type] ?? {});
+  !sameJson(saved.options[type] ?? {}, next.options[type] ?? {});
 
 export const optionChanges = (saved: ViewConfig, next: ViewConfig, type: string): JsonObject => {
   const stored = saved.options[type] ?? {};
   return Object.fromEntries(
     Object.entries(next.options[type] ?? {}).filter(
-      ([name, value]) => canonical(value) !== canonical(stored[name]),
+      ([name, value]) => !sameJson(value, stored[name] ?? null),
     ),
   );
 };
