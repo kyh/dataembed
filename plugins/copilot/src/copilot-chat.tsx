@@ -13,7 +13,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/too
 import { cn } from "cn";
 
 import type { AgentThread } from "@repo/contract/agent/agent-schema";
-import { ReadFallback, useHost, usePageContext } from "@repo/plugin-sdk/app";
+import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { ReadFallback, useHost } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 
@@ -22,7 +23,6 @@ import { CopilotError } from "./copilot-error";
 import { CopilotWelcome } from "./copilot-welcome";
 import { ThreadConversation } from "./thread-conversation";
 import { ThreadList } from "./thread-list";
-import { toTurnContext } from "./turn-context";
 
 /** Where the conversation last open in `workspace` is remembered: each has its own threads. */
 const threadKeyOf = (workspace: string) => `dataembed:copilot-thread:${workspace}`;
@@ -97,7 +97,6 @@ const NewConversation = ({
   onStarted: (thread: AgentThread) => void;
   unavailable: string | null;
 }) => {
-  const pageContext = usePageContext();
   const { orpc, slug } = useHost();
   // A failure shows in the conversation, with a retry.
   const starting = useMutation(
@@ -106,14 +105,10 @@ const NewConversation = ({
       onSuccess: ({ thread }) => onStarted(thread),
     }),
   );
-  const start = (message: string) => {
-    starting.mutate({
-      context: toTurnContext(pageContext, window.location.pathname),
-      message,
-      workspace: slug,
-    });
+  const start = (message: string, context: JsonObject) => {
+    starting.mutate({ context, message, workspace: slug });
   };
-  const sent = starting.isPending || starting.isError ? starting.variables.message : null;
+  const sent = starting.isPending || starting.isError ? starting.variables : null;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -123,14 +118,14 @@ const NewConversation = ({
         ) : (
           <div className="flex flex-col gap-5 px-3 py-4">
             <Message from="user">
-              <MessageContent>{sent}</MessageContent>
+              <MessageContent>{sent.message}</MessageContent>
             </Message>
             {starting.isPending ? <LoadingState label="Starting the conversation" /> : null}
             {starting.error ? (
               <CopilotError
                 message={starting.error.message}
                 retryLabel="Try again"
-                onRetry={() => start(sent)}
+                onRetry={() => starting.mutate(sent)}
               />
             ) : null}
           </div>

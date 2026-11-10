@@ -10,6 +10,7 @@ import { Trace } from "@repo/ui/components/ai/trace";
 import { Button } from "@repo/ui/components/button";
 
 import type { AgentThread } from "@repo/contract/agent/agent-schema";
+import type { JsonObject } from "@repo/contract/crm/value-schema";
 
 import { CopilotComposer } from "./copilot-composer";
 import { CopilotError } from "./copilot-error";
@@ -152,13 +153,7 @@ const composerStatus = (
 };
 
 /** `onResend` only while the composer would take a message. */
-const OutboxBubble = ({
-  onResend,
-  outbox,
-}: {
-  onResend: ((text: string) => void) | null;
-  outbox: Outbox;
-}) => {
+const OutboxBubble = ({ onResend, outbox }: { onResend: (() => void) | null; outbox: Outbox }) => {
   switch (outbox.kind) {
     case "empty": {
       return null;
@@ -177,11 +172,7 @@ const OutboxBubble = ({
             <MessageContent>{outbox.text}</MessageContent>
           </Message>
           {onResend ? (
-            <CopilotError
-              message={outbox.message}
-              retryLabel="Try again"
-              onRetry={() => onResend(outbox.text)}
-            />
+            <CopilotError message={outbox.message} retryLabel="Try again" onRetry={onResend} />
           ) : (
             <CopilotError message={outbox.message} />
           )}
@@ -200,15 +191,19 @@ interface ThreadConversationProps {
 }
 
 export const ThreadConversation = ({ onNew, thread }: ThreadConversationProps) => {
-  const { retry, send, sending, state, stop } = useThread(thread.id);
+  const { resend, retry, send, sending, state, stop } = useThread(thread.id);
   const { contentRef, scrollRef, scrollToBottom } = useStickToBottom();
   const phase = threadPhase(state);
   const status = composerStatus(phase, sending, stop);
   const blocks = toBlocks(state.items);
 
-  const sendMessage = (message: string) => {
+  const sendMessage = (message: string, context: JsonObject) => {
     scrollToBottom();
-    send(message);
+    send(message, context);
+  };
+  const resendMessage = () => {
+    scrollToBottom();
+    resend();
   };
 
   return (
@@ -244,7 +239,10 @@ export const ThreadConversation = ({ onNew, thread }: ThreadConversationProps) =
               </Trace>
             ),
           )}
-          <OutboxBubble outbox={state.outbox} onResend={acceptsSend(status) ? sendMessage : null} />
+          <OutboxBubble
+            outbox={state.outbox}
+            onResend={acceptsSend(status) ? resendMessage : null}
+          />
           <PhaseFooter phase={phase} onNew={onNew} onRetry={retry} />
         </div>
       </div>

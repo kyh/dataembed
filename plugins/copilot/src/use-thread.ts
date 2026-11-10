@@ -8,11 +8,11 @@ import {
   threadEventSchema,
   threadEventsPath,
 } from "@repo/contract/agent/thread-event-schema";
-import { useHost, usePageContext } from "@repo/plugin-sdk/app";
+import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { useHost } from "@repo/plugin-sdk/app";
 
 import { followFinishedCalls } from "./copilot-writes";
 import { EMPTY_THREAD, threadReducer } from "./thread-state";
-import { toTurnContext } from "./turn-context";
 
 const parsedEvent = (data: string) => {
   try {
@@ -26,7 +26,6 @@ const parsedEvent = (data: string) => {
 // the workspace) stops it, and `retry` opens it afresh.
 export const useThread = (threadId: string) => {
   const { applyAgentCalls, orpc, slug } = useHost();
-  const pageContext = usePageContext();
   const [state, dispatch] = useReducer(threadReducer, EMPTY_THREAD);
   const reopen = useRef<(() => void) | null>(null);
   // A failed send shows on its own bubble, with a retry.
@@ -70,22 +69,23 @@ export const useThread = (threadId: string) => {
     };
   }, [applyAgentCalls, slug, threadId]);
 
-  const send = (text: string) => {
-    dispatch({ kind: "send", text });
-    sending.mutate(
-      {
-        context: toTurnContext(pageContext, window.location.pathname),
-        message: text,
-        thread: threadId,
-        workspace: slug,
-      },
-      { onError: (error) => dispatch({ kind: "sendFailed", message: error.message }) },
-    );
+  const post = (variables: NonNullable<typeof sending.variables>) => {
+    dispatch({ kind: "send", text: variables.message });
+    sending.mutate(variables, {
+      onError: (error) => dispatch({ kind: "sendFailed", message: error.message }),
+    });
   };
 
   return {
+    /** The failed send again, with the page it was written on. */
+    resend: () => {
+      if (sending.variables) {
+        post(sending.variables);
+      }
+    },
     retry: () => reopen.current?.(),
-    send,
+    send: (text: string, context: JsonObject) =>
+      post({ context, message: text, thread: threadId, workspace: slug }),
     sending: sending.isPending,
     state,
     stop: () => interrupt.mutate({ thread: threadId, workspace: slug }),
