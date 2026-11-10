@@ -8,11 +8,7 @@ export default definePluginServer(manifest, (api) => {
   api.actions.register({
     description:
       "Finds records on the web from a description in plain words, and adds each match as a new record with the fields its page states, skipping ones already there. It runs as a job.",
-    execute: async ({ ctx, input, target }) => {
-      const { object } = target;
-      if (!object) {
-        throw new Error("Choose the object to add records to.");
-      }
+    execute: async ({ ctx, input, target: { object } }) => {
       const { maxResults } = ctx.settings;
       const limit = Math.min(input.limit ?? maxResults, maxResults);
       const job = await ctx.agent.startJob({

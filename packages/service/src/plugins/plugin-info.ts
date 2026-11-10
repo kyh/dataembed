@@ -32,7 +32,6 @@ const toJsonSchema = (schema: z.ZodType): JsonObject => {
 export const toActionInfo = (action: RegisteredAction): PluginActionInfo => ({
   attributeTypes: action.attributeTypes,
   description: action.description,
-  destructive: action.destructive,
   icon: action.icon,
   id: action.id,
   input: toJsonSchema(action.input),

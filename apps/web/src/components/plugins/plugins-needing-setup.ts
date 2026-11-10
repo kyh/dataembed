@@ -1,20 +1,10 @@
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { BundledPluginInfo, PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
+import type { ActionPlace } from "@repo/contract/plugin/action-offer";
+import { actionOfferProblem } from "@repo/contract/plugin/action-offer";
+import type { BundledPluginInfo } from "@repo/contract/plugin/plugin-schema";
 import { parseContributionId } from "@repo/contract/plugin/type-id";
 
-export type ObjectCapabilities = Pick<CrmObject, "writeAccess">;
-
-/** Mirrors the server's rule (`offeredActions` in the plugin runtime). */
-const offersObjectAction = (
-  action: PluginActionInfo,
-  object: ObjectCapabilities,
-  attributes: readonly Pick<Attribute, "type">[],
-) =>
-  action.target === "object" &&
-  action.requires.every((write) => object.writeAccess[write].allowed) &&
-  (action.attributeTypes.length === 0 ||
-    attributes.some((attribute) => action.attributeTypes.includes(attribute.type)));
+export type ObjectCapabilities = ActionPlace["object"];
 
 /**
  * On, not ready, and relevant to this object. An unready plugin's actions are hidden, so this says
@@ -29,5 +19,9 @@ export const pluginsNeedingSetup = (
     (plugin) =>
       plugin.state === "needs_configuration" &&
       (attributes.some((attribute) => parseContributionId(attribute.type).pluginId === plugin.id) ||
-        plugin.actions.some((action) => offersObjectAction(action, object, attributes))),
+        plugin.actions.some(
+          (action) =>
+            action.target === "object" &&
+            actionOfferProblem(action, { attributes, object }) === null,
+        )),
   );

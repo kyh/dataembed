@@ -67,6 +67,8 @@ const manifest = definePluginManifest({
 const echoInput = z.object({ text: z.string().min(1).describe("What to echo") });
 const renameInput = z.object({ name: z.string().min(1), recordId: z.string().min(1) });
 
+const scoredOn: string[] = [];
+
 const testKit = definePluginServer(manifest, (api) => {
   api.actions.register({
     description: "Echoes its input with the plugin's view of the workspace.",
@@ -89,11 +91,11 @@ const testKit = definePluginServer(manifest, (api) => {
   });
   api.actions.register({
     description: "Renames a company through the record service.",
-    execute: async ({ ctx, input, target }) => {
-      const nameAttribute = target.attributes.find((attribute) => attribute.slug === "name");
-      assert.ok(target.object && nameAttribute);
+    execute: async ({ ctx, input, target: { attributes, object } }) => {
+      const nameAttribute = attributes.find((attribute) => attribute.slug === "name");
+      assert.ok(nameAttribute);
       const record = await ctx.records.update({
-        object: target.object.id,
+        object: object.id,
         recordId: input.recordId,
         values: { [nameAttribute.id]: input.name },
       });
@@ -108,10 +110,10 @@ const testKit = definePluginServer(manifest, (api) => {
   api.actions.register({
     attributeTypes: [SCORED_TYPE],
     description: "Scores the target records' field.",
-    execute: async ({ ctx, target }) => {
-      const { attribute, object } = target;
-      assert.ok(object && attribute);
-      const recordIds = [...new Set(target.recordIds)];
+    execute: async ({ ctx, target: { attributes, object, recordIds } }) => {
+      const attribute = attributes.find((candidate) => candidate.slug === "score");
+      assert.ok(attribute);
+      scoredOn.push(object.slug);
       for (const recordId of recordIds) {
         await ctx.records.update({
           object: object.id,
@@ -210,7 +212,7 @@ const capabilityKit = definePluginServer(capabilityManifest, (api) => {
   api.actions.register({
     description: "Adds records to the object.",
     execute: ({ target }) => {
-      insertedInto.push(target.object?.slug ?? "");
+      insertedInto.push(target.object.slug);
       return Promise.resolve({ kind: "result" });
     },
     icon: "plus",
@@ -484,6 +486,49 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       }),
       /has no attribute/u,
     );
+    const scored = scoredOn.length;
+    for (const recordIds of [undefined, []]) {
+      await assert.rejects(
+        run({
+          actionId: "score",
+          input: {},
+          pluginId: "test-kit",
+          target: { object: "companies", recordIds },
+        }),
+        hasCode(
+          "BAD_REQUEST",
+          /^Select the companies to run "Score" on: pass target\.recordIds\.$/u,
+        ),
+      );
+    }
+    assert.equal(scoredOn.length, scored, "execute never ran");
+    await assert.rejects(
+      run({
+        actionId: "column-tool",
+        input: {},
+        pluginId: "test-kit",
+        target: { attributeId: nameAttribute, object: "companies", recordIds: ["1"] },
+      }),
+      hasCode("BAD_REQUEST", /takes no target\.recordIds\./u),
+    );
+    await assert.rejects(
+      run({
+        actionId: "echo",
+        input: { text: "x" },
+        pluginId: "test-kit",
+        target: { object: "companies" },
+      }),
+      hasCode("BAD_REQUEST", /^"Echo" runs on the workspace and takes no target\.object\.$/u),
+    );
+    await assert.rejects(
+      run({
+        actionId: "score",
+        input: {},
+        pluginId: "test-kit",
+        target: { object: "people", recordIds: ["1"] },
+      }),
+      hasCode("BAD_REQUEST", '"Score" doesn\'t apply to People.'),
+    );
   });
 
   test("writes through the plugin with the caller's scope", async () => {
@@ -519,11 +564,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
         actionId: "score",
         input: {},
         pluginId: "test-kit",
-        target: {
-          attributeId: scoreAttributeId,
-          object: "companies",
-          recordIds: [recordId, recordId],
-        },
+        target: { object: "companies", recordIds: [recordId, recordId] },
       },
       options,
     );

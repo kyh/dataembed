@@ -1,7 +1,7 @@
 // Nothing is installed at runtime: bundled plugins are compiled in and enabled per workspace. A
 // setup runs once against a collecting API, and what the compiler can't see is validated strictly.
 // Actions are stored with their generics erased behind closures that parse JSON with the plugin's
-// own schemas.
+// own schemas; `isTargetOf` is the one place an action's target kind is erased and checked back.
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 import { BUNDLED_SERVERS } from "@repo/bundled-plugins/server";
 import type { AttributeRefField } from "@repo/contract/crm/attribute-ref";
@@ -31,6 +31,7 @@ import type {
   PluginServerApi,
   PluginServerDefinition,
   ResolvedTarget,
+  ResolvedTargetOf,
 } from "@repo/plugin-sdk/server";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
@@ -66,7 +67,6 @@ export interface RegisteredAction {
   agent: boolean;
   attributeTypes: string[];
   description: string;
-  destructive: boolean;
   icon: string;
   id: string;
   input: z.ZodObject;
@@ -104,6 +104,11 @@ const invalidActionInput = (title: string, error: z.ZodError) =>
     },
     message: `Invalid input for "${title}": ${firstIssueText(error)}`,
   });
+
+const isTargetOf = <K extends ActionTargetKind>(
+  kind: K,
+  target: ResolvedTarget,
+): target is ResolvedTargetOf<K> => target.kind === kind;
 
 const loadError = (code: PluginLoadErrorCode, pluginId: string, detail: string) =>
   new PluginLoadError(code, pluginId, detail);
@@ -228,7 +233,6 @@ const loadPlugin = (
             agent: action.agent ?? true,
             attributeTypes: action.attributeTypes ?? [],
             description: action.description,
-            destructive: action.destructive ?? false,
             icon: action.icon,
             id: action.id,
             input: action.input,
@@ -238,7 +242,14 @@ const loadPlugin = (
               if (!parsed.success) {
                 throw invalidActionInput(action.title, parsed.error);
               }
-              return ({ ctx, target }) => action.execute({ ctx, input: parsed.data, target });
+              return ({ ctx, target }) => {
+                if (!isTargetOf(action.target, target)) {
+                  throw new Error(
+                    `"${action.title}" runs on a ${action.target} target, not a ${target.kind} one.`,
+                  );
+                }
+                return action.execute({ ctx, input: parsed.data, target });
+              };
             },
             requires: action.requires ?? [],
             target: action.target,

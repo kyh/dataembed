@@ -9,7 +9,7 @@ import type {
   WriteAccess,
   WriteRefusal,
 } from "@repo/contract/object/object-schema";
-import { objectCapabilitySchema } from "@repo/contract/object/object-schema";
+import { objectCapabilitySchema, refusedWriteMessage } from "@repo/contract/object/object-schema";
 
 import { registeredFieldType } from "../plugins/registry";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
@@ -115,12 +115,6 @@ export const writeAccessOf = (
   return { delete: answer("delete"), insert: answer("insert"), update: answer("update") };
 };
 
-const REFUSED_VERBS = {
-  delete: "deleted",
-  insert: "created",
-  update: "edited",
-} as const satisfies Record<ObjectCapability, string>;
-
 export const assertCan = (
   object: Pick<CrmObject, "labelPlural" | "writeAccess">,
   write: ObjectCapability,
@@ -129,7 +123,7 @@ export const assertCan = (
   if (access.allowed) {
     return;
   }
-  const message = `Records of ${object.labelPlural} can't be ${REFUSED_VERBS[write]}. ${access.message}`;
+  const message = refusedWriteMessage(object, write, access);
   switch (access.reason) {
     case "table_missing": {
       throw tableChanged(message);

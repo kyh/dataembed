@@ -1,32 +1,24 @@
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { ActionOutcome, PluginContext, ResolvedTarget } from "@repo/plugin-sdk/server";
-import { definePluginServer } from "@repo/plugin-sdk/server";
+import type { ActionOutcome, PluginContext } from "@repo/plugin-sdk/server";
+import { ActionRefusalError, definePluginServer } from "@repo/plugin-sdk/server";
 
 import { fillColumnInput, fillRecordsInput } from "./fill/input";
 import type { FillScope } from "./fill/task";
 import { fillTask, fillTotal } from "./fill/task";
 import { manifest } from "./manifest";
 
-/** The target's object, which an attribute or records action always has. */
-const objectOf = (target: ResolvedTarget): CrmObject => {
-  if (!target.object) {
-    throw new Error("Choose an object to fill.");
-  }
-  return target.object;
-};
-
 const promptFor = (attribute: Attribute, given: string | undefined) => {
   const prompt = given ?? attribute.config.ai?.prompt;
   if (prompt === undefined) {
-    throw new Error(`Write a prompt: ${attribute.label} has none saved.`);
+    throw new ActionRefusalError(`Write a prompt: ${attribute.label} has none saved.`);
   }
   return prompt;
 };
 
 const assertWritable = (attribute: Attribute) => {
   if (!attribute.writable.update) {
-    throw new Error(`${attribute.label} can't be changed, so it can't be filled.`);
+    throw new ActionRefusalError(`${attribute.label} can't be changed, so it can't be filled.`);
   }
 };
 
@@ -63,12 +55,7 @@ export default definePluginServer(manifest, (api) => {
   api.actions.register({
     description:
       "Fills this field for each record with AI: the empty ones (or all), from a prompt (or the one saved on the field), citing the sources behind each value. It runs as a job.",
-    execute: async ({ ctx, input, target }) => {
-      const object = objectOf(target);
-      const { attribute } = target;
-      if (!attribute) {
-        throw new Error("Choose the field to fill.");
-      }
+    execute: async ({ ctx, input, target: { attribute, object } }) => {
       assertWritable(attribute);
       const prompt = promptFor(attribute, input.prompt);
       const page = await ctx.records.list({
@@ -113,27 +100,23 @@ export default definePluginServer(manifest, (api) => {
   api.actions.register({
     description:
       "Fills one field of the selected records with AI, from a prompt (or the one saved on the field), citing the sources behind each value. It runs as a job.",
-    execute: ({ ctx, input, target }) => {
-      const object = objectOf(target);
+    execute: ({ ctx, input, target: { attributes, object, recordIds } }) => {
       const ref = input.attribute.toLowerCase();
-      const attribute = target.attributes.find(
+      const attribute = attributes.find(
         (candidate) =>
           candidate.id === input.attribute ||
           candidate.slug === input.attribute ||
           candidate.label.toLowerCase() === ref,
       );
       if (!attribute) {
-        throw new Error(`${object.labelPlural} have no field "${input.attribute}".`);
+        throw new ActionRefusalError(`${object.labelPlural} have no field "${input.attribute}".`);
       }
       assertWritable(attribute);
-      if (target.recordIds.length === 0) {
-        throw new Error(`Select the ${object.labelPlural.toLowerCase()} to fill.`);
-      }
       return startFill(ctx, {
         attribute,
         object,
         prompt: promptFor(attribute, input.prompt),
-        scope: { kind: "records", recordIds: target.recordIds },
+        scope: { kind: "records", recordIds },
       });
     },
     icon: "sparkles",

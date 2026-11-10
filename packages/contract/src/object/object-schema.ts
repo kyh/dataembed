@@ -72,6 +72,19 @@ export const writeRefusalOf = (access: CrmObject["writeAccess"]): WriteRefusal |
   return null;
 };
 
+const REFUSED_VERBS = {
+  delete: "deleted",
+  insert: "created",
+  update: "edited",
+} as const satisfies Record<ObjectCapability, string>;
+
+/** How a refused write is worded, wherever it is refused: running it, or offering what needs it. */
+export const refusedWriteMessage = (
+  object: Pick<CrmObject, "labelPlural">,
+  write: ObjectCapability,
+  refusal: WriteRefusal,
+) => `Records of ${object.labelPlural} can't be ${REFUSED_VERBS[write]}. ${refusal.message}`;
+
 export const isListed = (object: Pick<CrmObject, "isHidden" | "missing">) =>
   !object.isHidden && !object.missing;
 

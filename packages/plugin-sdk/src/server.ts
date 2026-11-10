@@ -89,13 +89,22 @@ export interface PluginContext<TSettings extends object = Readonly<Record<string
   workspace: PluginWorkspace;
 }
 
-export interface ResolvedTarget {
-  attribute: Attribute | null;
-  /** All attributes of `object` (empty for workspace actions). */
-  attributes: Attribute[];
-  object: CrmObject | null;
-  recordIds: string[];
-}
+/** What the host resolved and checked before `execute`: exactly the action's target kind. */
+export type ResolvedTarget =
+  | { kind: "workspace" }
+  | (ObjectSchema & { kind: "object" })
+  | (ObjectSchema & {
+      kind: "records";
+      /** Canonical, distinct, 1 to 500, each found. */
+      recordIds: readonly [string, ...string[]];
+    })
+  | (ObjectSchema & {
+      /** Of `object`, of a type in `attributeTypes`. */
+      attribute: Attribute;
+      kind: "attribute";
+    });
+
+export type ResolvedTargetOf<K extends ActionTargetKind> = Extract<ResolvedTarget, { kind: K }>;
 
 export type ActionOutcome =
   | { data?: JsonValue; kind: "result"; message?: string }
@@ -103,35 +112,46 @@ export type ActionOutcome =
 
 type UntypedSettings = Readonly<Record<string, JsonValue>>;
 
+/**
+ * The caller asked for something the action can't do, worded for them: a 400, not logged. Anything
+ * else `execute` throws is a failure, logged and answered as a 500.
+ */
+export class ActionRefusalError extends Error {
+  override name = "ActionRefusalError";
+}
+
+/** `execute` refuses what its caller asked wrong with `ActionRefusalError`. */
 export interface ActionDefinition<
   TInput extends z.ZodObject = z.ZodObject,
   TSettings extends object = UntypedSettings,
+  K extends ActionTargetKind = ActionTargetKind,
 > {
   /** Copilot and MCP can call it (default true). */
   agent?: boolean;
-  /** For `attribute` targets: which attribute types it applies to (full ids; empty = any). */
+  /**
+   * Full field type ids (empty = any): for an attribute action, its attribute's type; for an object
+   * or records action, a type the object must have a field of.
+   */
   attributeTypes?: string[];
   description: string;
-  /** Writes or deletes customer data in a way that deserves a confirmation step. */
-  destructive?: boolean;
   execute: (args: {
     ctx: PluginContext<TSettings>;
     input: z.output<TInput>;
-    target: ResolvedTarget;
+    target: ResolvedTargetOf<K>;
   }) => Promise<ActionOutcome>;
   icon: string;
   id: string;
   input: TInput;
   /** Without these the action isn't listed for the object and is refused before `execute`. */
   requires?: readonly ObjectCapability[];
-  target: ActionTargetKind;
+  target: K;
   title: string;
 }
 
 export interface PluginServerApi<M extends PluginManifest = PluginManifest> {
   actions: {
-    register: <TInput extends z.ZodObject>(
-      definition: ActionDefinition<TInput, SettingsOf<M>>,
+    register: <TInput extends z.ZodObject, K extends ActionTargetKind>(
+      definition: ActionDefinition<TInput, SettingsOf<M>, K>,
     ) => void;
   };
   fieldTypes: {

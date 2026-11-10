@@ -20,9 +20,7 @@ const actionTargetSchema = z
     object: objectRefSchema.optional(),
     recordIds: z.array(recordIdSchema).max(MAX_RECORDS_PER_WRITE).optional(),
   })
-  .describe(
-    "What the action runs on: an object for object actions, plus record ids for records actions, plus an attribute for attribute actions; nothing for workspace actions",
-  );
+  .describe("Fields by the action's target kind; leave out those it doesn't take");
 export type ActionTarget = z.infer<typeof actionTargetSchema>;
 
 export const runActionInput = z.object({
@@ -55,7 +53,6 @@ export const pluginActionInfoSchema = z.object({
   /** Empty: any. */
   attributeTypes: z.array(z.string()),
   description: z.string(),
-  destructive: z.boolean(),
   icon: z.string(),
   id: z.string(),
   /** JSON Schema. */

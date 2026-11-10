@@ -24,8 +24,10 @@ import type {
 import { useSetPageContext } from "@/components/app/page-context";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AddFieldSheet, FieldEditorSheet } from "@/components/fields/field-editor-sheet";
+import { actionOfferProblem } from "@repo/contract/plugin/action-offer";
+import { useActionRunner } from "@/components/plugins/action-runner";
 import { pluginsNeedingSetup } from "@/components/plugins/plugins-needing-setup";
-import { actionAppliesTo } from "@/components/plugins/use-plugins";
+import { useObjectActions, usePluginCatalog } from "@/components/plugins/use-plugins";
 import { ContributionBoundary } from "@/plugins/contribution-boundary";
 import type { ClientViewType } from "@/plugins/registry";
 import { appRegistry } from "@/plugins/registry";
@@ -35,7 +37,6 @@ import { ImportDialog } from "./import/import-dialog";
 import { buildRecordColumns, LEADING_COLUMN_IDS } from "./record-columns";
 import { TableView } from "./table-view";
 import { useColumnMenu } from "./use-column-menu";
-import { usePluginRunner } from "./use-plugin-runner";
 import { useViewCustomization } from "./use-view-customization";
 import { useViewLayer } from "./use-view-layer";
 import type { TableGrid, ViewFrame } from "./view-frame";
@@ -187,8 +188,9 @@ export const ObjectView = ({
   const [searchText, setSearchText] = useState("");
   // Bumped to clear the search box (it keeps its own text while typing).
   const [searchResetKey, setSearchResetKey] = useState(0);
-  const runner = usePluginRunner(object);
-  const { actions, plugins, run: runAction } = runner;
+  const { plugins } = usePluginCatalog();
+  const actions = useObjectActions(object.id);
+  const { dialog: actionDialog, run: runAction } = useActionRunner(object);
   const [editing, setEditing] = useState<Attribute | null>(null);
   const [selected, setSelected] = useState<readonly string[]>([]);
   const { filterFields, sortFields } = useGridFields(visible);
@@ -289,18 +291,15 @@ export const ObjectView = ({
       recordActions: actions.filter(
         (action) =>
           action.target === "records" &&
-          actionAppliesTo(
-            action,
-            visible.map((attribute) => attribute.type),
-          ),
+          actionOfferProblem(action, { attributes: visible, object }) === null,
       ),
       renderColumnMenuItems,
     }),
-    [actions, columns, renderColumnMenuItems, visible],
+    [actions, columns, object, renderColumnMenuItems, visible],
   );
   const frame = useMemo<ViewFrame>(
-    () => ({ clearSearch, grid, props, runner }),
-    [clearSearch, grid, props, runner],
+    () => ({ clearSearch, grid, props, runAction }),
+    [clearSearch, grid, props, runAction],
   );
 
   const chrome = useMemo<Chrome>(
@@ -389,7 +388,7 @@ export const ObjectView = ({
         attributes={schema.attributes}
         object={object}
       />
-      {runner.dialog}
+      {actionDialog}
     </ViewFrameContext>
   );
 };

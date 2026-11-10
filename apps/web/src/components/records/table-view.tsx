@@ -80,8 +80,7 @@ export const TableView = ({
   Toolbar,
 }: TableViewProps) => {
   const workspace = useWorkspaceSlug();
-  const { clearSearch, grid: frameGrid, runner } = useViewFrame();
-  const { run: runAction } = runner;
+  const { clearSearch, grid: frameGrid, runAction } = useViewFrame();
   const { columns, groupCellUpdates, leadingColumnIds, recordActions } = frameGrid;
   const attributes = useMemo(() => allAttributes.filter(isVisibleAttribute), [allAttributes]);
   const attributesById = useMemo(

@@ -151,7 +151,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Runs a plugin action on its target: an object (object actions), records of it (records actions, with recordIds), one of its attributes (attribute actions), or nothing (workspace actions). input follows the action's JSON Schema. It answers within 40 seconds with its result, or with the job it started for longer work (follow it with jobs_get). Actions may use paid AI or search services and may change records.",
+          "Runs a plugin action on what its target kind (plugins_list_actions) names: workspace → no target; object → target.object; records → target.object and target.recordIds (at least one); attribute → target.object and target.attributeId. A target field its kind doesn't take is refused, not ignored, and a call the action can't work with is refused with what to fix. input follows the action's JSON Schema. It answers within 40 seconds with its result, or with the job it started for longer work (follow it with jobs_get). Actions may use paid AI or search services and may change records.",
         summary: "Run a plugin action",
       }),
       access({

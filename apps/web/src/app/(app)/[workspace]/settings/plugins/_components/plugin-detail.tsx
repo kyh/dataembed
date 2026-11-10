@@ -49,7 +49,6 @@ const PluginContributions = ({ plugin }: { plugin: BundledPluginInfo }) => {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm font-medium">{action.title}</span>
                 <Badge variant="secondary">{TARGET_LABELS[action.target]}</Badge>
-                {action.destructive ? <Badge variant="destructive">Asks first</Badge> : null}
               </div>
               <p className="text-sm text-muted-foreground">{action.description}</p>
             </div>

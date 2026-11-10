@@ -1,4 +1,5 @@
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { ActionPlace } from "@repo/contract/plugin/action-offer";
+import { actionOfferProblem } from "@repo/contract/plugin/action-offer";
 import type {
   ActionResult,
   BundledPluginInfo,
@@ -86,35 +87,26 @@ export const getPluginInfo = async (
   return toPluginInfo({ installation, plugin, registry });
 };
 
-interface OfferedOn {
-  attributes: readonly { type: string }[];
-  object: CrmObject;
-}
-
 /** Anyone but a person signed in runs only the actions offered to agents. */
 const offeredTo = (workspace: WorkspaceContext, action: RegisteredAction) =>
   workspace.actor.type === "user" || action.agent;
 
-const offeredActions = (workspace: WorkspaceContext, plugin: LoadedPlugin, on: OfferedOn | null) =>
-  [...plugin.actions.values()].filter((action) => {
-    if (!offeredTo(workspace, action)) {
-      return false;
-    }
-    if (!on) {
-      return action.target === "workspace";
-    }
-    return (
-      action.target !== "workspace" &&
-      action.requires.every((write) => on.object.writeAccess[write].allowed) &&
-      (action.attributeTypes.length === 0 ||
-        on.attributes.some((attribute) => action.attributeTypes.includes(attribute.type)))
-    );
-  });
+/** Listed exactly where running would admit it (`actionOfferProblem`). */
+const offeredActions = (
+  workspace: WorkspaceContext,
+  plugin: LoadedPlugin,
+  on: ActionPlace | null,
+) =>
+  [...plugin.actions.values()].filter(
+    (action) =>
+      offeredTo(workspace, action) &&
+      (on === null ? action.target === "workspace" : actionOfferProblem(action, on) === null),
+  );
 
 /** Installations are read once per call, however many targets. */
 export const listPluginActionsByTarget = async (
   workspace: WorkspaceContext,
-  targets: readonly (OfferedOn | null)[],
+  targets: readonly (ActionPlace | null)[],
   options: RegistryOptions = {},
 ): Promise<PluginActionInfo[][]> => {
   const installationOf = await loadInstallations(workspace.organizationId);

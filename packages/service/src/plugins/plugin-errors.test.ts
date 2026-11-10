@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { ORPCError } from "@orpc/server";
+import { ActionRefusalError } from "@repo/plugin-sdk/server";
 import { DrizzleQueryError } from "drizzle-orm/errors";
 
 import { DATABASE_ERROR_MESSAGE, pluginFailureMessage, toPluginClientError } from "./plugin-errors";
@@ -41,6 +42,17 @@ describe("plugin failure messages", () => {
     assert.equal(client.code, "INTERNAL_SERVER_ERROR");
     assert.equal(client.message, `AI attributes: ${DATABASE_ERROR_MESSAGE}`);
     assert.ok(!client.message.includes('"activity"'));
+  });
+
+  test("a plugin's refusal is the caller's to fix: a 400 in its words, not logged", (t) => {
+    const logged = t.mock.method(console, "error", () => null);
+    const client = toPluginClientError(
+      new ActionRefusalError("Write a prompt: Industry has none saved.\n  at x"),
+      "AI enrich",
+    );
+    assert.equal(client.code, "BAD_REQUEST");
+    assert.equal(client.message, "Write a prompt: Industry has none saved.");
+    assert.equal(logged.mock.callCount(), 0);
   });
 
   test("service errors and plugin-authored messages are kept", () => {
