@@ -2,10 +2,10 @@
 import type { CoreAttributeType } from "@repo/contract/crm/attribute-schema";
 import { isCalendarDate } from "@repo/contract/crm/value-schema";
 import { isEmailText, isIsoTimestamp, isNumericText } from "@repo/contract/crm/value-text";
+import { MAX_LABEL_LENGTH } from "@repo/contract/object/object-schema";
 import type { NewColumn } from "@repo/contract/schema/schema-op-schema";
 import {
   columnNameSchema,
-  MAX_LABEL_LENGTH,
   MAX_SQL_NAME_LENGTH,
   NEW_TABLE_COLUMNS,
   toSqlName,

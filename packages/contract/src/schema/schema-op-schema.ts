@@ -8,12 +8,10 @@ import {
 } from "../crm/attribute-schema";
 import { objectRefSchema } from "../crm/ref-schema";
 import { dataSourceRefInput } from "../data-source/data-source-schema";
-import { crmObjectSchema } from "../object/object-schema";
+import { crmObjectSchema, MAX_LABEL_LENGTH } from "../object/object-schema";
 
 /** Postgres's `NAMEDATALEN` - 1: it cuts longer names. */
 export const MAX_SQL_NAME_LENGTH = 63;
-/** A new field's or object's name, as the field and object forms take it. */
-export const MAX_LABEL_LENGTH = 80;
 const SQL_NAME = /^[a-z_][a-z0-9_]*$/u;
 const SYSTEM_COLUMNS: ReadonlySet<string> = new Set([
   "cmax",

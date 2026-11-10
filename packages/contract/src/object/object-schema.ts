@@ -130,6 +130,9 @@ export const slugSchema = z
 
 export const objectRefInput = z.object({ object: objectRefSchema });
 
+/** The longest name a field or object takes, from a form, a schema change or an import alike. */
+export const MAX_LABEL_LENGTH = 80;
+
 export const updateObjectInput = z.object({
   description: z.string().max(500).nullable().optional(),
   icon: objectIconSchema.optional(),
@@ -144,8 +147,8 @@ export const updateObjectInput = z.object({
     .nullable()
     .optional()
     .describe("The attribute whose value names a record; null for none"),
-  labelPlural: z.string().trim().min(1).max(80).optional(),
-  labelSingular: z.string().trim().min(1).max(80).optional(),
+  labelPlural: z.string().trim().min(1).max(MAX_LABEL_LENGTH).optional(),
+  labelSingular: z.string().trim().min(1).max(MAX_LABEL_LENGTH).optional(),
   object: objectRefSchema,
 });
 export type UpdateObjectInput = z.infer<typeof updateObjectInput>;
@@ -169,7 +172,7 @@ export const updateAttributeInput = attributeRefInput.extend({
     .describe("Only the parts to change; they are merged into the stored config"),
   description: z.string().max(500).nullable().optional(),
   isHidden: z.boolean().optional().describe("Hidden fields are left out everywhere in the app"),
-  label: z.string().trim().min(1).max(80).optional(),
+  label: z.string().trim().min(1).max(MAX_LABEL_LENGTH).optional(),
 });
 export type UpdateAttributeInput = z.infer<typeof updateAttributeInput>;
 
