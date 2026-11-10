@@ -12,7 +12,7 @@ import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
 
-import { postgresTypeMap } from "../datasource/type-map";
+import { bindColumn } from "../datasource/type-map";
 import { registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { logConfigActivity } from "./activity-log";
@@ -63,7 +63,7 @@ const optionValues = (config: AttributeConfig) =>
 /** The only single selects a sync keeps; a text array's options are whatever people list. */
 const optionsFromDatabase = (row: AttributeRow) =>
   row.type === "select" ||
-  postgresTypeMap.bindColumn({
+  bindColumn({
     isArray: row.isArray,
     name: row.columnName,
     sourceType: row.sourceType,

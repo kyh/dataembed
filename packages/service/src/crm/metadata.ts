@@ -6,7 +6,7 @@ import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, asc, eq, inArray } from "@repo/db";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
 
-import { postgresTypeMap } from "../datasource/type-map";
+import { bindColumn } from "../datasource/type-map";
 import type { ObjectBinding } from "../datasource/source";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
@@ -227,7 +227,7 @@ export const bindingOf = (
   attributes: readonly AttributeRow[],
 ): ObjectBinding => ({
   columns: attributes.filter(hasLiveColumn).map((row) =>
-    postgresTypeMap.bindColumn({
+    bindColumn({
       isArray: row.isArray,
       name: row.columnName,
       sourceType: row.sourceType,

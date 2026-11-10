@@ -22,14 +22,13 @@ import type {
   ListQuery,
   ObjectBinding,
   SourceCondition,
-  StoredColumn,
 } from "./source";
 import { causesOf } from "./driver-error";
 import { createExternalSource } from "./open";
 import type { ExternalConnection } from "./pool-cache";
 import { closeExternalPools, evictExternalPool, getExternalPool } from "./pool-cache";
 import { runTransaction } from "./transaction";
-import { postgresTypeMap } from "./type-map";
+import { bindColumn } from "./type-map";
 
 const schema = `ds_it_${randomBytes(4).toString("hex")}`;
 const S = `"${schema}"`;
@@ -51,8 +50,6 @@ const connection = (overrides: Partial<ExternalConnection> = {}): ExternalConnec
     ...overrides,
   };
 };
-
-const bindColumn = (column: StoredColumn) => postgresTypeMap.bindColumn(column);
 
 const isDeadlock = (error: Error) =>
   causesOf(error).some((cause) => "code" in cause && cause.code === "40P01");

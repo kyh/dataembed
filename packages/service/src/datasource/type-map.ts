@@ -3,7 +3,7 @@
 // (also its cast), or anything else as `schema.name`, compared as text and read-only.
 import type { AttributeType } from "@repo/contract/crm/attribute-schema";
 
-import type { ColumnBinding, ColumnKind, SourceTypeMap } from "./source";
+import type { ColumnBinding, ColumnKind } from "./source";
 import { quoteIdent } from "./sql";
 
 interface PgTypeInfo {
@@ -69,10 +69,11 @@ export const pgTypeInfo = (sourceType: string): PgTypeInfo => {
   return BUILTIN_TYPES.get(sourceType) ?? OTHER;
 };
 
-export const isWritableType = (sourceType: string) => {
-  const { cast, kind } = pgTypeInfo(sourceType);
-  return kind !== "other" || cast !== "text";
-};
+/** A type we know nothing of is compared as text and never written. */
+export const isWritableColumn = ({ cast, kind }: { cast: string; kind: ColumnKind }) =>
+  kind !== "other" || cast !== "text";
+
+export const isWritableType = (sourceType: string) => isWritableColumn(pgTypeInfo(sourceType));
 
 const NAME_TOKEN_SPLIT = /[^a-zA-Z0-9]+|(?<=[a-z0-9])(?=[A-Z])/u;
 
@@ -106,8 +107,18 @@ const textAttributeType = (name: string): AttributeType => {
   return "text";
 };
 
-/** Foreign keys and CHECK lists are decided by the introspector before this runs. */
-const attributeType: SourceTypeMap["attributeType"] = ({ isArray, kind, name, sourceType }) => {
+/** The attribute type a column suggests: foreign keys and CHECK lists are decided before this. */
+export const attributeTypeOf = ({
+  isArray,
+  kind,
+  name,
+  sourceType,
+}: {
+  isArray: boolean;
+  kind: ColumnKind;
+  name: string;
+  sourceType: string;
+}): AttributeType => {
   if (isArray) {
     return kind === "text" || kind === "enum" ? "multi_select" : "json";
   }
@@ -146,11 +157,16 @@ const attributeType: SourceTypeMap["attributeType"] = ({ isArray, kind, name, so
   }
 };
 
-const bindColumn: SourceTypeMap["bindColumn"] = ({ isArray, name, sourceType }): ColumnBinding => ({
+export interface StoredColumn {
+  isArray: boolean;
+  name: string;
+  sourceType: string;
+}
+
+/** The binding of a stored column, without another catalog round trip. */
+export const bindColumn = ({ isArray, name, sourceType }: StoredColumn): ColumnBinding => ({
   column: name,
   isArray,
   kind: pgTypeInfo(sourceType).kind,
   sourceType,
 });
-
-export const postgresTypeMap: SourceTypeMap = { attributeType, bindColumn };

@@ -12,7 +12,7 @@ import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
 
 import { scheduleBackground } from "../background";
-import { postgresTypeMap } from "../datasource/type-map";
+import { attributeTypeOf } from "../datasource/type-map";
 import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "../datasource/source";
 import type { DbTransaction } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
@@ -52,7 +52,6 @@ interface ImportTable extends Omit<IntrospectedTableDetail, "columns"> {
 export const tableKey = (schema: string, table: string) => `${schema}\u0000${table}`;
 
 const tableSnapshot = async (source: DataSourceRow): Promise<ImportTable[]> => {
-  const { attributeType } = postgresTypeMap;
   const tables = await openSourceHandle(source).reader.introspect(source.schemas);
   return tables.map((table) => ({
     ...table,
@@ -60,7 +59,7 @@ const tableSnapshot = async (source: DataSourceRow): Promise<ImportTable[]> => {
       ...column,
       plainType:
         column.attributeType === "record_reference"
-          ? attributeType({
+          ? attributeTypeOf({
               isArray: column.isArray,
               kind: column.kind,
               name: column.name,

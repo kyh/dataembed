@@ -14,6 +14,7 @@ import type { PgColumn } from "./binding";
 import { validationError } from "./errors";
 import type { SqlParam } from "./sql";
 import { arrayLiteral } from "./sql";
+import { isWritableColumn } from "./type-map";
 
 const INTEGER_TEXT = /^[+-]?\d+$/u;
 const PG_TIMESTAMP_TEXT =
@@ -193,7 +194,7 @@ export const valueToParam = (column: PgColumn, value: JsonValue): SqlParam => {
   if (value === null) {
     return null;
   }
-  if (column.kind === "other" && column.cast === "text") {
+  if (!isWritableColumn(column)) {
     throw validationError(`"${column.column}" is read-only.`, column.column);
   }
   if (!column.isArray) {

@@ -1,6 +1,5 @@
 // A reader only ever sees column names from our metadata, never user-typed identifiers, and still
 // re-checks each against the binding.
-import type { AttributeType } from "@repo/contract/crm/attribute-schema";
 import type { FilterJoin, FilterOperator, SortDirection } from "@repo/contract/crm/filter-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type {
@@ -144,24 +143,6 @@ export interface IntrospectedColumnDetail extends IntrospectedColumn {
 
 export interface IntrospectedTableDetail extends Omit<IntrospectedTable, "columns"> {
   columns: IntrospectedColumnDetail[];
-}
-
-export interface StoredColumn {
-  isArray: boolean;
-  name: string;
-  sourceType: string;
-}
-
-export interface SourceTypeMap {
-  /** The attribute type a column suggests (references and CHECK lists are decided before). */
-  attributeType: (column: {
-    isArray: boolean;
-    kind: ColumnKind;
-    name: string;
-    sourceType: string;
-  }) => AttributeType;
-  /** The binding of a stored column, without another catalog round trip. */
-  bindColumn: (column: StoredColumn) => ColumnBinding;
 }
 
 export interface SourceReader {

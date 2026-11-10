@@ -4,17 +4,16 @@ import { describe, test } from "node:test";
 import type { ColumnKind } from "./source";
 import { pgColumnOf } from "./binding";
 import {
+  attributeTypeOf,
+  bindColumn,
   enumSourceType,
   isAllowedCast,
   isWritableType,
   pgTypeInfo,
-  postgresTypeMap,
 } from "./type-map";
 
-const { attributeType, bindColumn } = postgresTypeMap;
-
 const map = (name: string, kind: ColumnKind, sourceType = "text", isArray = false) =>
-  attributeType({ isArray, kind, name, sourceType });
+  attributeTypeOf({ isArray, kind, name, sourceType });
 
 describe("pgTypeInfo", () => {
   test("maps builtin types to kinds and casts", () => {
@@ -96,7 +95,7 @@ describe("casts and writability", () => {
   });
 });
 
-describe("attributeType", () => {
+describe("attributeTypeOf", () => {
   test("uses name hints for text columns", () => {
     assert.equal(map("email", "text"), "email");
     assert.equal(map("workEmail", "text"), "email");

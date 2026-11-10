@@ -13,7 +13,7 @@ import { createApiKey } from "../api-keys/api-keys";
 import { DataSourceError } from "../datasource/errors";
 import { createExternalSource } from "../datasource/open";
 import { evictExternalPool } from "../datasource/pool-cache";
-import { postgresTypeMap } from "../datasource/type-map";
+import { bindColumn } from "../datasource/type-map";
 import type { ObjectBinding } from "../datasource/source";
 import { heldAs } from "../testing/approvals";
 import type { ConnectedFixture } from "../testing/connected-source";
@@ -204,8 +204,8 @@ describe("designating a key", { skip: dbSuiteSkip }, () => {
     // A key designated before the duplicates appeared (the checks above prevent it now).
     const binding: ObjectBinding = {
       columns: [
-        postgresTypeMap.bindColumn({ isArray: false, name: "code", sourceType: "text" }),
-        postgresTypeMap.bindColumn({ isArray: false, name: "label", sourceType: "text" }),
+        bindColumn({ isArray: false, name: "code", sourceType: "text" }),
+        bindColumn({ isArray: false, name: "label", sourceType: "text" }),
       ],
       primaryKey: ["code"],
       schema: fixture.schema,

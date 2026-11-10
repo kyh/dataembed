@@ -14,7 +14,7 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import type { AggregateQuery, AggregateRow, ObjectBinding } from "./source";
 import { createExternalSource } from "./open";
 import { closeExternalPools } from "./pool-cache";
-import { postgresTypeMap } from "./type-map";
+import { bindColumn } from "./type-map";
 
 const schema = `agg_it_${randomBytes(4).toString("hex")}`;
 const S = `"${schema}"`;
@@ -85,7 +85,7 @@ describe("aggregates (integration)", { skip: dbSuiteSkip }, () => {
       { isArray: false, name: "closed_at", sourceType: "timestamptz" },
       { isArray: false, name: "local_at", sourceType: "timestamp" },
       { isArray: true, name: "tags", sourceType: "text" },
-    ].map((column) => postgresTypeMap.bindColumn(column)),
+    ].map((column) => bindColumn(column)),
     primaryKey: ["id"],
     schema,
     table: "deals",

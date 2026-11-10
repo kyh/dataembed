@@ -12,7 +12,7 @@ import { rowEstimatesSql } from "./compile";
 import type { TransactionScope } from "./transaction";
 import type { SqlQuery } from "./sql";
 import { arrayLiteral } from "./sql";
-import { enumSourceType, isWritableType, pgTypeInfo, postgresTypeMap } from "./type-map";
+import { attributeTypeOf, enumSourceType, isWritableType, pgTypeInfo } from "./type-map";
 
 const MAX_RELATIONS = 2000;
 const MAX_COLUMNS = 500;
@@ -380,7 +380,7 @@ interface ColumnContext {
   types: ReadonlyMap<number, TypeRow>;
 }
 
-const attributeTypeOf = (
+const introspectedTypeOf = (
   column: z.infer<typeof columnSchema>,
   resolved: ResolvedType,
   context: ColumnContext,
@@ -393,7 +393,7 @@ const attributeTypeOf = (
   if (checkValues && !resolved.isArray) {
     return "select";
   }
-  return postgresTypeMap.attributeType({
+  return attributeTypeOf({
     isArray: resolved.isArray,
     kind,
     name: column.name,
@@ -411,7 +411,7 @@ const columnDetail = (
     kind === "text" && !resolved.isArray ? (context.checks.get(column.name) ?? null) : null;
   const isGenerated = column.generated !== "" || column.identity === "a";
   return {
-    attributeType: attributeTypeOf(column, resolved, context, checkValues),
+    attributeType: introspectedTypeOf(column, resolved, context, checkValues),
     comment: column.comment,
     defaultExpression: column.default_expression,
     enumValues:
