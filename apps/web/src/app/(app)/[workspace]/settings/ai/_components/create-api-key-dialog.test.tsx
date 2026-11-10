@@ -1,4 +1,4 @@
-import { mount, settled, settledUntil } from "@/testing/client-render";
+import { click, mount, settled, settledUntil } from "@/testing/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -92,7 +92,7 @@ describe("CreateApiKeyDialog", () => {
     const name = document.body.querySelector('[role="dialog"] input');
     assert.ok(name instanceof HTMLInputElement);
     await settled(() => typeInto(name, "Script"));
-    await settled(() => buttonNamed("Create key")?.click());
+    await click(buttonNamed("Create key"));
     await settledUntil(() => sent.some((url) => url.endsWith("/apiKeys/create")));
 
     await pressEscape();
@@ -104,7 +104,7 @@ describe("CreateApiKeyDialog", () => {
     await settledUntil(() => dialogTitle() === "“Script” is ready");
     assert.ok(document.body.textContent?.includes(TOKEN));
 
-    await settled(() => buttonNamed("Done")?.click());
+    await click(buttonNamed("Done"));
     assert.deepEqual(openChanges, [false]);
   });
 });

@@ -1,4 +1,4 @@
-import { settled } from "@/testing/client-render";
+import { click, menuItems, settled } from "@/testing/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -136,7 +136,7 @@ const openMenu = async (
       </QueryClientProvider>,
     ),
   );
-  return [...document.querySelectorAll('[role="menuitem"]')];
+  return menuItems();
 };
 
 describe("an attribute column's menu", () => {
@@ -147,7 +147,7 @@ describe("an attribute column's menu", () => {
     });
     const resetColumn = items.find((item) => item.textContent === "Reset column");
     assert.ok(resetColumn instanceof HTMLElement, "Reset column is offered");
-    await settled(() => resetColumn.click());
+    await click(resetColumn);
     assert.deepEqual(resets, [[columnPath(NAME.id)]]);
   });
 
