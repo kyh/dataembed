@@ -31,7 +31,10 @@ type Presented =
 export interface Presenter {
   input: z.ZodObject;
   present: (args: z.output<z.ZodObject>, call: PresenterCall) => Promise<Presented>;
-  /** An approved call's stored answer, answerPresenter as `present` shapes a live one; absent: as stored. */
+  /**
+   * Shapes an approved call's stored answer the way `present` shapes a live one (answerPresenter
+   * sets both); absent, the approval answers it as stored.
+   */
   presentResult?: (result: JsonValue, view: PresentView) => JsonValue | undefined;
 }
 
