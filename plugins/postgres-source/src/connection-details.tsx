@@ -17,6 +17,13 @@ const Detail = ({ children, label }: { children: ReactNode; label: string }) => 
   </div>
 );
 
+const PasswordState = ({ source }: ConnectionDetailsProps) => {
+  if (source.health.state === "credentials_unreadable") {
+    return <span className="text-destructive">Can&apos;t be read: enter it again</span>;
+  }
+  return source.secretsSet ? "Set (encrypted)" : "Not set";
+};
+
 // The server shows a connection only to those who may manage credentials. The password and the
 // CA's certificate are never shown.
 export const ConnectionDetails = ({ source }: ConnectionDetailsProps) => {
@@ -34,7 +41,9 @@ export const ConnectionDetails = ({ source }: ConnectionDetailsProps) => {
       <Detail label="User">
         <span className="font-mono">{settings.username}</span>
       </Detail>
-      <Detail label="Password">{source.secretsSet ? "Set (encrypted)" : "Not set"}</Detail>
+      <Detail label="Password">
+        <PasswordState source={source} />
+      </Detail>
       <Detail label="Encryption">{ENCRYPTION_LABELS[settings.sslMode]}</Detail>
       <Detail label="CA">{settings.ca === null ? "System CAs" : "Custom CA"}</Detail>
     </dl>

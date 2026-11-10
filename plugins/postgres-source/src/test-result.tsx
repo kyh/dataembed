@@ -32,10 +32,7 @@ export const TestResultPanel = ({ result }: { result: TestConnectionResult }) =>
           <CircleCheckIcon className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
           <div>
             <p className="font-medium">Connected</p>
-            <p className="text-xs text-muted-foreground">
-              {result.server}
-              {result.readOnly ? " · the server only allows reads" : ""}
-            </p>
+            <p className="text-xs text-muted-foreground">{result.server}</p>
           </div>
         </div>
         {result.warnings.map((warning) => (

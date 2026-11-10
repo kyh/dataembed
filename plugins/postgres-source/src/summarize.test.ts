@@ -7,18 +7,17 @@ import { summarize } from "./summarize";
 
 const source = (connection: DataSource["connection"]): DataSource => ({
   accessMode: "read_only",
-  checkedAt: null,
+  checkedAt: "2026-01-01T00:00:00.000Z",
   connection,
   createdAt: "2026-01-01T00:00:00.000Z",
+  health: { state: "ok" },
   id: "ds_1",
   introspectedAt: null,
-  lastError: null,
   name: "Production",
   objectCount: 0,
   sample: null,
   schemas: ["public"],
   secretsSet: true,
-  status: "ok",
 });
 
 describe("summarize", () => {

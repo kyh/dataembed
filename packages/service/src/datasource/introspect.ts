@@ -3,6 +3,7 @@
 // driver type parser is involved. Requires PostgreSQL 12+.
 import type { AttributeType } from "@repo/contract/crm/attribute-schema";
 import type { IntrospectedTable } from "@repo/contract/data-source/data-source-schema";
+import { toKeyColumns } from "@repo/contract/object/object-schema";
 import { z } from "zod";
 
 import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "./source";
@@ -348,14 +349,14 @@ type KeyRow = z.infer<typeof keySchema>;
 const chooseKey = (keys: readonly KeyRow[]) => {
   const primary = keys.find((key) => key.is_primary);
   if (primary) {
-    return primary.columns;
+    return toKeyColumns(primary.columns);
   }
   const [best] = keys
     .filter((key) => key.all_not_null && key.columns.length > 0)
     .toSorted(
       (a, b) => a.columns.length - b.columns.length || a.index_name.localeCompare(b.index_name),
     );
-  return best ? best.columns : null;
+  return best ? toKeyColumns(best.columns) : null;
 };
 
 const validSchemas = (schemas: readonly string[]) => {
@@ -371,7 +372,6 @@ const validSchemas = (schemas: readonly string[]) => {
 interface ColumnContext {
   checks: ReadonlyMap<string, string[]>;
   enumLabels: ReadonlyMap<number, string[]>;
-  key: readonly string[];
   references: ReadonlyMap<
     string,
     { reference: IntrospectedColumnDetail["references"]; single: boolean }
@@ -421,7 +421,6 @@ const columnDetail = (
     isArray: resolved.isArray,
     isGenerated,
     isNullable: !column.not_null,
-    isPrimaryKey: context.key.includes(column.name),
     isUpdatable:
       context.relationUpdatable &&
       column.can_update &&
@@ -513,7 +512,6 @@ export const introspectSchemas = async (
     const context: ColumnContext = {
       checks: checksOf(checks.get(relation.oid) ?? []),
       enumLabels,
-      key: key ?? [],
       references: referencesOf(foreignKeys.get(relation.oid) ?? []),
       relationUpdatable: hasBit(relation.updatable, UPDATABLE_UPDATE),
       types,
@@ -525,7 +523,6 @@ export const introspectSchemas = async (
         columnDetail(column, context),
       ),
       comment: relation.comment,
-      importedObjectId: null,
       kind: RELATION_KINDS[relation.relkind],
       name: relation.name,
       primaryKey: key,

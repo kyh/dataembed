@@ -1,12 +1,14 @@
 import type { ConfigActivityBody, ObjectFields } from "@repo/contract/activity/activity-schema";
 import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import type {
+  KeyColumns,
   ListedObject,
   ObjectWithSchema,
   ReorderObjectsInput,
   SetObjectKeyInput,
   UpdateObjectInput,
 } from "@repo/contract/object/object-schema";
+import { toKeyColumns } from "@repo/contract/object/object-schema";
 import { and, asc, count, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject, dataSource } from "@repo/db/drizzle-schema";
@@ -32,23 +34,11 @@ import {
   loadSchemaOf,
   requireObjectRow,
   resolveAttribute,
-  sameColumns,
 } from "./metadata";
+import { designateKey } from "./object-key";
 import { openSource } from "./sources";
-import { STALE_SYNC_MS, syncInBackground } from "./table-sync";
+import { syncInBackground } from "./table-sync";
 import { loadViewRows, toViews } from "./views";
-
-/** So tables made or dropped in the database show up without anyone syncing. */
-const syncStaleSources = (
-  sources: readonly Pick<DataSourceRow, "id" | "introspectedAt" | "organizationId">[],
-) => {
-  const readBefore = new Date(Date.now() - STALE_SYNC_MS);
-  for (const source of sources) {
-    if (source.introspectedAt === null || source.introspectedAt < readBefore) {
-      syncInBackground(source, readBefore);
-    }
-  }
-};
 
 export const listObjects = async (workspace: WorkspaceContext) => {
   const [rows, sources, fieldCounts] = await Promise.all([
@@ -63,6 +53,8 @@ export const listObjects = async (workspace: WorkspaceContext) => {
         id: dataSource.id,
         introspectedAt: dataSource.introspectedAt,
         organizationId: dataSource.organizationId,
+        syncClaimedAt: dataSource.syncClaimedAt,
+        syncFailedAt: dataSource.syncFailedAt,
       })
       .from(dataSource)
       .where(eq(dataSource.organizationId, workspace.organizationId)),
@@ -74,7 +66,10 @@ export const listObjects = async (workspace: WorkspaceContext) => {
       )
       .groupBy(attribute.objectId),
   ]);
-  syncStaleSources(sources);
+  // So tables made or dropped in the database show up without anyone syncing.
+  for (const source of sources) {
+    syncInBackground(source, "listed");
+  }
   const accessModes = new Map(sources.map((source) => [source.id, source]));
   const visibleFields = new Map(fieldCounts.map((row) => [row.objectId, row.count]));
   return {
@@ -110,7 +105,7 @@ export const getObject = async (
   };
 };
 
-const keyAttributes = (attributes: readonly AttributeRow[], primaryKey: readonly string[]) => {
+const keyAttributes = (attributes: readonly AttributeRow[], primaryKey: KeyColumns) => {
   if (new Set(primaryKey).size !== primaryKey.length) {
     throw badRequest("Each key column can appear once.");
   }
@@ -276,71 +271,20 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
   return { activityIds: written.activityIds, object: toCrmObject(written.row, source) };
 };
 
-/**
- * A key is set once: a record's activity and the references to it name it by its key, so another
- * key would leave them naming other records.
- */
-const refuseOtherKey = (
-  object: Pick<ObjectRow, "labelPlural" | "primaryKey">,
-  columns: readonly string[],
-) => {
-  if (object.primaryKey !== null && !sameColumns(object.primaryKey, columns)) {
-    const key = object.primaryKey.map((column) => `"${column}"`).join(" + ");
-    throw badRequest(
-      `${object.labelPlural} already has a key, ${key}, and a key can't be changed.`,
-    );
-  }
-};
-
 export const setObjectKey = async (workspace: WorkspaceContext, input: SetObjectKeyInput) => {
   const {
     attributes,
     dataSource: source,
     object,
   } = await loadObjectSchema(db, workspace.organizationId, input.object);
-  refuseOtherKey(object, input.primaryKey);
-  if (object.primaryKey !== null) {
-    return { object: toCrmObject(object, source) };
+  const columns = toKeyColumns(input.primaryKey);
+  if (columns === null) {
+    throw badRequest("Name at least one key column.");
   }
-  const key = keyAttributes(attributes, input.primaryKey);
-  await verifyKey(source, object, attributes, key);
-  const columns = key.map((row) => row.columnName);
-  const keyed = await db.transaction(async (tx) => {
-    const locked = await lockObject(tx, workspace.organizationId, object.id);
-    if (!locked) {
-      return null;
-    }
-    refuseOtherKey(locked, columns);
-    if (locked.primaryKey !== null) {
-      return locked;
-    }
-    await tx
-      .update(attribute)
-      .set({
-        isPrimaryKey: inArray(
-          attribute.id,
-          key.map((row) => row.id),
-        ),
-      })
-      .where(
-        and(
-          eq(attribute.organizationId, workspace.organizationId),
-          eq(attribute.objectId, object.id),
-        ),
-      );
-    const [row] = await tx
-      .update(crmObject)
-      .set({ primaryKey: columns })
-      .where(
-        and(eq(crmObject.organizationId, workspace.organizationId), eq(crmObject.id, object.id)),
-      )
-      .returning();
-    return row ?? null;
-  });
-  if (!keyed) {
-    throw notFound("No such object in this workspace.");
+  if (object.primaryKey === null) {
+    await verifyKey(source, object, attributes, keyAttributes(attributes, columns));
   }
-  return { object: toCrmObject(keyed, source) };
+  return { object: toCrmObject(await designateKey(db, object, columns), source) };
 };
 
 export const undoObjectChange = async (

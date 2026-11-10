@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import { TABLE_CHANGED_REASON } from "@repo/contract/error-data";
+import { aggregateRecordsInput } from "@repo/contract/record/aggregate-schema";
+import { importRecordsInput } from "@repo/contract/record/import-schema";
 import { ORPCError } from "@orpc/server";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -17,15 +19,35 @@ import { hasCode } from "../testing/errors";
 import { until } from "../testing/timing";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { getObject, listObjects } from "./objects";
-import { createRecords, getRecord, listRecords } from "./records";
-import { syncDataSourceRef } from "./data-sources";
-import { MISMATCH_RESYNC_MS, STALE_SYNC_MS } from "./table-sync";
+import { aggregateRecords } from "./record-aggregate";
+import { importRecords } from "./record-import";
+import {
+  canonicalRecordIds,
+  commentOnRecord,
+  createRecords,
+  deleteRecords,
+  getRecord,
+  getRecords,
+  listRecords,
+  relatedRecords,
+  searchRecords,
+  updateRecord,
+  updateRecords,
+} from "./records";
+import { getDataSource, syncDataSourceRef } from "./data-sources";
+import { MISMATCH_RESYNC_MS, STALE_SYNC_MS } from "./source-health";
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.customers (id int PRIMARY KEY, name text NOT NULL);
 INSERT INTO ${S}.customers VALUES (1, 'Ann');
 CREATE TABLE ${S}.invoices (id int PRIMARY KEY, total numeric);
+CREATE TABLE ${S}.leads (id int PRIMARY KEY, name text, score int);
+INSERT INTO ${S}.leads VALUES (1, 'Lee', 7);
+CREATE TABLE ${S}.notes (id int PRIMARY KEY, lead_id int REFERENCES ${S}.leads (id));
+INSERT INTO ${S}.notes VALUES (1, 1);
 `;
+
+type Refused = Parameters<typeof assert.rejects>[0];
 
 const tableChanged = (message?: RegExp) => (error: Error) =>
   hasCode("PRECONDITION_FAILED", message)(error) &&
@@ -38,7 +60,12 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
   const readAgo = (msAgo: number) =>
     db
       .update(dataSource)
-      .set({ introspectedAt: new Date(Date.now() - msAgo) })
+      .set({
+        introspectedAt: new Date(Date.now() - msAgo),
+        syncClaimedAt: null,
+        syncError: null,
+        syncFailedAt: null,
+      })
       .where(eq(dataSource.id, fixture.dataSourceId));
 
   const objectNamed = async (slug: string) => {
@@ -132,41 +159,161 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
       async () => (await missingNow("customers")) === true,
       "customers is flagged missing",
     );
-    // Flagged missing, its records are refused before the source is asked.
-    await assert.rejects(
-      listRecords(fixture.owner.workspace, { object: "customers" }),
-      tableChanged(/is gone from its database/u),
-    );
-    await assert.rejects(
-      getRecord(fixture.owner.workspace, { object: "customers", recordId: "1" }),
-      tableChanged(/is gone from its database/u),
-    );
   });
 
-  test("a background sync that fails is recorded on the source; one that works clears it", async () => {
+  test("every record operation refuses a table flagged missing before the source is asked", async () => {
+    const { workspace } = fixture.owner;
+    const object = "customers";
+    const importing = (dryRun: boolean) =>
+      importRecords(
+        workspace,
+        importRecordsInput.parse({ dryRun, object, rows: [{ name: "Bo" }] }),
+      );
+    const operations: [string, Refused][] = [
+      ["list", () => listRecords(workspace, { object })],
+      ["get", () => getRecord(workspace, { object, recordId: "1" })],
+      ["getMany", () => getRecords(workspace, { object, recordIds: ["1"] })],
+      ["search", () => searchRecords(workspace, { limit: 5, object, query: "Ann" })],
+      ["related", () => relatedRecords(workspace, { object, recordId: "1" })],
+      ["aggregate", () => aggregateRecords(workspace, aggregateRecordsInput.parse({ object }))],
+      ["create", () => createRecords(workspace, { object, records: [{ values: {} }] })],
+      ["update", () => updateRecord(workspace, { object, recordId: "1", values: {} })],
+      [
+        "updateMany",
+        () => updateRecords(workspace, { object, updates: [{ recordId: "1", values: {} }] }),
+      ],
+      ["delete", () => deleteRecords(workspace, { object, recordIds: ["1"] })],
+      ["import (dry run)", () => importing(true)],
+      ["import", () => importing(false)],
+      ["comment", () => commentOnRecord(workspace, { message: "Hi", object, recordId: "1" })],
+      ["canonical ids", () => canonicalRecordIds(workspace, object, ["1"])],
+    ];
+    for (const [name, operation] of operations) {
+      await assert.rejects(operation, tableChanged(/is gone from its database/u), name);
+    }
+  });
+
+  test("a column flagged missing is refused wherever a statement names it", async () => {
+    const { workspace } = fixture.owner;
+    const object = "leads";
+    await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.leads DROP COLUMN score`);
+    await syncDataSourceRef(workspace, fixture.dataSourceId);
+    const { attributes } = await getObject(workspace, object);
+    const score = attributes.find((attribute) => attribute.columnName === "score");
+    assert.equal(score?.drift, "missing");
+    const attributeId = score.id;
+    const refusesScore = (error: Error) =>
+      tableChanged(/^Score no longer exists in .+\.leads: it can't be filtered/u)(error) &&
+      error instanceof ORPCError &&
+      error.data?.attributeId === attributeId;
+    const statements: [string, Refused][] = [
+      [
+        "filter",
+        () =>
+          listRecords(workspace, {
+            filter: { conditions: [{ attributeId, operator: "eq", value: "7" }], join: "and" },
+            object,
+          }),
+      ],
+      [
+        "sort",
+        () => listRecords(workspace, { object, sorts: [{ attributeId, direction: "asc" }] }),
+      ],
+      [
+        "group",
+        () =>
+          aggregateRecords(
+            workspace,
+            aggregateRecordsInput.parse({ groupBy: [{ attributeId }], object }),
+          ),
+      ],
+      [
+        "measure",
+        () =>
+          aggregateRecords(
+            workspace,
+            aggregateRecordsInput.parse({ measures: [{ attributeId, fn: "sum" }], object }),
+          ),
+      ],
+      ["update", () => updateRecord(workspace, { object, recordId: "1", values: { score: 8 } })],
+      ["create", () => createRecords(workspace, { object, records: [{ values: { score: 8 } }] })],
+      [
+        "import match",
+        () =>
+          importRecords(
+            workspace,
+            importRecordsInput.parse({ match: ["score"], object, rows: [{ name: "Kim" }] }),
+          ),
+      ],
+      [
+        "import rows",
+        () =>
+          importRecords(
+            workspace,
+            importRecordsInput.parse({ dryRun: true, object, rows: [{ id: 2, score: 8 }] }),
+          ),
+      ],
+    ];
+    for (const [name, statement] of statements) {
+      await assert.rejects(statement, refusesScore, name);
+    }
+    const page = await listRecords(workspace, { object });
+    assert.deepEqual(
+      page.rows.map((row) => [row.id, attributeId in row.values]),
+      [["1", false]],
+    );
+    await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.leads ADD COLUMN score int`);
+    await syncDataSourceRef(workspace, fixture.dataSourceId);
+  });
+
+  test("a gone table reached through a reference is left out, not refused", async () => {
+    const { workspace } = fixture.owner;
+    const groupsOf = async () => {
+      const { related } = await relatedRecords(workspace, { object: "leads", recordId: "1" });
+      return related.map((group) => group.object.slug);
+    };
+    assert.deepEqual(await groupsOf(), ["notes"]);
+    await fixture.customer.unsafe(`DROP TABLE ${fixture.S}.notes`);
+    await syncDataSourceRef(workspace, fixture.dataSourceId);
+    assert.equal(await missingNow("notes"), true);
+    assert.deepEqual(await groupsOf(), []);
+  });
+
+  test("a background sync that fails is recorded in the source's health; one that works clears it", async () => {
     const sourceRow = async () => {
       const row = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });
       assert.ok(row);
       return row;
     };
-    const { secrets } = await sourceRow();
-    await db
-      .update(dataSource)
-      .set({ secrets: "no longer opens" })
-      .where(eq(dataSource.id, fixture.dataSourceId));
+    const stateNow = async () => {
+      const { dataSource: source } = await getDataSource(
+        fixture.owner.workspace,
+        fixture.dataSourceId,
+      );
+      return source.health.state;
+    };
+    const original = await sourceRow();
+    // A new secret version, so the next statement opens a pool on the changed connection.
+    const connectTo = (connection: typeof original.connection, versionsAhead: number) =>
+      db
+        .update(dataSource)
+        .set({ connection, secretVersion: original.secretVersion + versionsAhead })
+        .where(eq(dataSource.id, fixture.dataSourceId));
+    await connectTo({ ...original.connection, port: 1 }, 1);
     await readAgo(STALE_SYNC_MS + 60_000);
     await listObjects(fixture.owner.workspace);
-    await until(async () => {
-      const row = await sourceRow();
-      return row.status === "error";
-    }, "the failure is recorded");
-    const failed = await sourceRow();
-    assert.match(failed.lastError ?? "", /stored password/u);
+    await until(async () => (await stateNow()) === "sync_failed", "the failure is recorded");
 
-    await db.update(dataSource).set({ secrets }).where(eq(dataSource.id, fixture.dataSourceId));
+    await connectTo(original.connection, 2);
+    const failed = await sourceRow();
     await syncDataSourceRef(fixture.owner.workspace, fixture.dataSourceId);
+    assert.equal(await stateNow(), "ok");
     const recovered = await sourceRow();
-    assert.equal(recovered.status, "ok");
-    assert.equal(recovered.lastError, null);
+    assert.ok(
+      failed.introspectedAt &&
+        recovered.introspectedAt &&
+        recovered.introspectedAt > failed.introspectedAt,
+      "the sync moved introspectedAt",
+    );
   });
 });

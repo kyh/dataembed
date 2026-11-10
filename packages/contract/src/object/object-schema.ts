@@ -35,6 +35,18 @@ export const writeAccessSchema = z.discriminatedUnion("allowed", [
 ]);
 export type WriteAccess = z.infer<typeof writeAccessSchema>;
 
+/** Key columns in order. Never empty: null is how an object says it has none. */
+export const keyColumnsSchema = z.tuple([z.string()], z.string());
+export type KeyColumns = z.infer<typeof keyColumnsSchema>;
+
+export const toKeyColumns = (columns: readonly string[]): KeyColumns | null => {
+  const [first, ...rest] = columns;
+  return first === undefined ? null : [first, ...rest];
+};
+
+export const isKeyColumn = (object: { primaryKey: readonly string[] | null }, columnName: string) =>
+  object.primaryKey?.includes(columnName) ?? false;
+
 export const crmObjectSchema = z.object({
   approxRows: z.number().nullable(),
   color: z.string().nullable(),
@@ -48,8 +60,11 @@ export const crmObjectSchema = z.object({
   labelSingular: z.string(),
   missing: z.boolean(),
   position: z.number(),
-  /** Null when the table has no usable key: no record pages (`writeAccess` says what's writable). */
-  primaryKey: z.array(z.string()).nullable(),
+  /**
+   * Null while keyless: its rows are listed with display-only ids, with no record pages and no
+   * writes. Set once, by a person or by a sync finding the table's own key, and never changed.
+   */
+  primaryKey: keyColumnsSchema.nullable(),
   slug: z.string(),
   sourceSchema: z.string(),
   sourceTable: z.string(),

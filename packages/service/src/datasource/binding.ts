@@ -47,9 +47,7 @@ export const columnOf = (object: ObjectBinding, name: string): PgColumn => {
 };
 
 export const keyColumnsOf = (object: ObjectBinding) =>
-  object.primaryKey === null || object.primaryKey.length === 0
-    ? null
-    : object.primaryKey.map((name) => columnOf(object, name));
+  object.primaryKey === null ? null : object.primaryKey.map((name) => columnOf(object, name));
 
 // Native where it can be, so indexes apply and database values cast back exactly; types with an
 // ordering of their own (citext, name), json and unmodelled ones compare by their text.

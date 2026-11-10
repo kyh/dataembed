@@ -93,9 +93,14 @@ export const connectSalesSample = async (organizationId: string) => {
     ...customerConnection(schema),
     name: "Sales",
   });
+  if (dataSource.health.state !== "ok") {
+    throw new Error(
+      `The Sales sample's tables couldn't be read: ${JSON.stringify(dataSource.health)}`,
+    );
+  }
   const row = await db.query.dataSource.findFirst({ where: { id: dataSource.id } });
-  if (!row || row.status !== "ok") {
-    throw new Error(`The Sales sample's tables couldn't be read: ${row?.lastError ?? "no source"}`);
+  if (!row) {
+    throw new Error("The Sales sample's data source is gone.");
   }
   await applySamplePresets(row, sample);
   return row;

@@ -486,7 +486,10 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
       .where(and(eq(crmObject.organizationId, fixture.organizationId), eq(crmObject.id, notes.id)));
     await assert.rejects(
       read(fixture.workspace, "notes"),
-      hasCode("BAD_REQUEST", "Notes has no record pages: it has no key."),
+      hasCode(
+        "BAD_REQUEST",
+        "Notes has no key, so its records can be listed but not opened or changed until an owner or admin sets one.",
+      ),
     );
   });
 

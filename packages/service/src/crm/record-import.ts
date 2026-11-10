@@ -6,6 +6,7 @@ import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { attributeErrorData } from "@repo/contract/error-data";
 import { canonicalJson } from "@repo/contract/layer/layers";
+import { isKeyColumn } from "@repo/contract/object/object-schema";
 import type {
   ImportFailure,
   ImportRecordsInput,
@@ -20,15 +21,16 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { NewObjectActivity } from "./activity-log";
 import { recordActivity } from "./activity-log";
 import { assertCan } from "./capabilities";
-import type { AttributeRow } from "./dto";
+import { liveColumnOf } from "./drift";
+import type { AttributeRow, ObjectRow } from "./dto";
 import { badRequest, badValue, toClientError } from "./errors";
 import type { LoadObjectRows } from "./metadata";
 import { resolveAttributes } from "./metadata";
+import { requireKey } from "./object-key";
 import type { CanonicalUpdate, RecordScope, ValueWrite } from "./records";
 import {
   columnValues,
   createConflictOf,
-  keyOf,
   loggedWrite,
   lookUpRows,
   openWrite,
@@ -54,7 +56,7 @@ interface Plan {
 }
 
 const keyAttributesOf = (scope: RecordScope) =>
-  keyOf(scope).map(
+  requireKey(scope.object).map(
     (column) =>
       scope.attributes.find((row) => row.columnName === column && hasLiveColumn(row)) ?? null,
   );
@@ -79,9 +81,7 @@ const matchOf = (scope: RecordScope, refs: readonly string[] | undefined): Match
       `Match ${scope.object.labelPlural.toLowerCase()} by their key, or by one other attribute.`,
     );
   }
-  if (!hasLiveColumn(only)) {
-    throw badValue(only, `${only.label} no longer exists in the source table.`);
-  }
+  liveColumnOf(scope, only);
   if (only.isArray) {
     throw badValue(only, `${only.label} holds a list, so rows can't be matched by it.`);
   }
@@ -165,7 +165,7 @@ const settleMatch = (
   onConflict: ImportRecordsInput["onConflict"],
   row: ParsedRow,
   recordId: string,
-  keyIds: ReadonlySet<string>,
+  object: Pick<ObjectRow, "primaryKey">,
 ): "conflict" | null => {
   switch (onConflict) {
     case "skip": {
@@ -176,9 +176,7 @@ const settleMatch = (
       return "conflict";
     }
     case "update": {
-      const writes = row.writes.filter(
-        (write) => !keyIds.has(write.target.id) && !write.target.isPrimaryKey,
-      );
+      const writes = row.writes.filter((write) => !isKeyColumn(object, write.target.columnName));
       if (writes.length === 0) {
         plan.skipped += 1;
       } else {
@@ -217,7 +215,6 @@ const planOf = async (
   const matched = await lookUp(scope, match, parsed);
   const required = requiredOf(scope);
   const firstAt = new Map<string, number>();
-  const keyIds = new Set(match.kind === "key" ? match.attributes.map((row) => row.id) : []);
   const matchAttribute = match.kind === "value" ? match.attribute : (match.attributes[0] ?? null);
   for (const row of parsed) {
     const found = matched.get(row.index);
@@ -247,7 +244,7 @@ const planOf = async (
       );
       continue;
     }
-    if (settleMatch(plan, input.onConflict, row, record.id, keyIds) === "conflict") {
+    if (settleMatch(plan, input.onConflict, row, record.id, scope.object) === "conflict") {
       fail(
         row.index,
         `A ${scope.object.labelSingular.toLowerCase()} with this ${matchName(match).toLowerCase()} exists already (${record.id}).`,

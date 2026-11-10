@@ -300,12 +300,19 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
         create.mutate({ ...checked.connection, workspace: slug });
         return;
       }
+      // A password that can't be read is saved again with the connection, as a changed one is.
+      const unreadable = source.health.state === "credentials_unreadable";
       const moved =
+        unreadable ||
         draft.password !== "" ||
         !sameEndpoint(connection, source) ||
         accessMode !== source.accessMode;
       if (moved && draft.password === "") {
-        setProblem("Enter the password to save the changed connection details or access.");
+        setProblem(
+          unreadable
+            ? "The saved password can't be read anymore: enter it again."
+            : "Enter the password to save the changed connection details or access.",
+        );
         return;
       }
       const changes = { dataSource: source.id, name, schemas, workspace: slug };
@@ -366,7 +373,9 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
           form={form}
           id={id}
           disabled={busy}
-          secretsSet={source?.secretsSet ?? false}
+          secretsSet={
+            source?.secretsSet === true && source.health.state !== "credentials_unreadable"
+          }
         />
       </div>
       {result ? <TestResultPanel result={result} /> : null}

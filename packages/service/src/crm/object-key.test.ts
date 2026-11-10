@@ -42,6 +42,8 @@ INSERT INTO ${S}.tickets (id, code, nick, handle, note) VALUES
 CREATE VIEW ${S}.ticket_view AS SELECT id, handle, note FROM ${S}.tickets;
 CREATE TABLE ${S}.dupes (code text NOT NULL, label text);
 INSERT INTO ${S}.dupes VALUES ('x', 'one'), ('x', 'two'), ('y', 'three');
+CREATE TABLE ${S}.pairs (id int NOT NULL, handle text NOT NULL);
+INSERT INTO ${S}.pairs VALUES (1, 'p-1'), (2, 'p-2');
 `;
 
 after(async () => {
@@ -142,16 +144,44 @@ describe("designating a key", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(same.object.primaryKey, ["handle"]);
     await assert.rejects(
       setObjectKey(fixture.owner.workspace, { object: tickets.object.id, primaryKey: ["id"] }),
-      hasCode("BAD_REQUEST", `Tickets already has a key, "handle", and a key can't be changed.`),
+      hasCode("CONFLICT", `Tickets already has a key, "handle", and a key can't be changed.`),
+    );
+    // Its values repeat, so a scan would refuse duplicates: the key's answer comes first.
+    await assert.rejects(
+      setObjectKey(fixture.owner.workspace, { object: tickets.object.id, primaryKey: ["code"] }),
+      hasCode("CONFLICT", /already has a key/u),
     );
     await assert.rejects(
       setObjectKey(fixture.owner.workspace, {
         object: ticketView.object.id,
         primaryKey: ["handle", "id"],
       }),
-      hasCode("BAD_REQUEST", /already has a key, "id" \+ "handle"/u),
+      hasCode("CONFLICT", /already has a key, "id" \+ "handle"/u),
     );
     assert.deepEqual(await activityOf(), logged, "the record's activity stays");
+  });
+
+  test("of two keys designated at once, one wins and the other is refused", async () => {
+    const pairs = await getObject(fixture.owner.workspace, "pairs");
+    assert.equal(pairs.object.primaryKey, null);
+    const designate = (primaryKey: string[]) =>
+      setObjectKey(fixture.owner.workspace, { object: pairs.object.id, primaryKey });
+    const attempts = [designate(["id"]), designate(["handle"])];
+    const settled = await Promise.allSettled(attempts);
+    const won = settled.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
+    const [winner] = won;
+    assert.equal(won.length, 1);
+    assert.ok(winner?.object.primaryKey);
+    const lost = attempts[settled.findIndex((result) => result.status === "rejected")];
+    assert.ok(lost);
+    await assert.rejects(lost, hasCode("CONFLICT", /already has a key/u));
+    const keyed = await getObject(fixture.owner.workspace, "pairs");
+    assert.deepEqual(keyed.object.primaryKey, winner.object.primaryKey);
+    assert.deepEqual(
+      keyed.attributes.filter((row) => row.isPrimaryKey).map((row) => row.columnName),
+      winner.object.primaryKey,
+    );
+    await designate(winner.object.primaryKey);
   });
 
   test("a delete matching more rows than requested rolls back", async () => {

@@ -5,31 +5,28 @@ import type { AttributeConfig, AttributeType } from "@repo/contract/crm/attribut
 import { newOptionColor } from "@repo/contract/crm/attribute-schema";
 import { DEFAULT_CURRENCY } from "@repo/contract/crm/select-options";
 import type { DataSourceSync } from "@repo/contract/data-source/data-source-schema";
+import { isKeyColumn } from "@repo/contract/object/object-schema";
 import { humanize } from "@repo/contract/text";
-import { and, asc, eq, inArray, isNull, lt, or } from "@repo/db";
+import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute, crmObject, dataSource } from "@repo/db/drizzle-schema";
-import { ORPCError } from "@orpc/server";
+import { attribute, crmObject } from "@repo/db/drizzle-schema";
 
 import { scheduleBackground } from "../background";
 import { postgresTypeMap } from "../datasource/type-map";
 import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "../datasource/source";
 import type { DbTransaction } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
-import { conflict, isUniqueViolation, toClientError } from "./errors";
+import { conflict, isUniqueViolation, notFound } from "./errors";
 import { loadAttributeRowsByObject, sameColumns } from "./metadata";
 import type { NewAttributeRow } from "./metadata-store";
 import { insertAttributeRows, insertObjectRow, objectNamesOf } from "./metadata-store";
 import { freeName, withSuffix } from "./names";
+import { designateKey } from "./object-key";
 import { singularize, toSlug, uniqueSlug } from "./slugs";
+import type { SyncAttempt, SyncCandidate } from "./source-health";
+import { recordHealth, startSync } from "./source-health";
 import { openSourceHandle } from "./source-handles";
 import { insertDefaultView } from "./views";
-
-/** How long a source's tables are taken as read: listing objects syncs a source read before. */
-export const STALE_SYNC_MS = 5 * 60 * 1000;
-
-/** The sync a vanished table's statement asks for is then already done, or under way. */
-export const MISMATCH_RESYNC_MS = 30 * 1000;
 
 const LABEL_COLUMNS = [
   "name",
@@ -56,10 +53,6 @@ export const tableKey = (schema: string, table: string) => `${schema}\u0000${tab
 const tableSnapshot = async (source: DataSourceRow): Promise<ImportTable[]> => {
   const { attributeType } = postgresTypeMap;
   const tables = await openSourceHandle(source).reader.introspect(source.schemas);
-  await db
-    .update(dataSource)
-    .set({ introspectedAt: new Date() })
-    .where(eq(dataSource.id, source.id));
   return tables.map((table) => ({
     ...table,
     columns: table.columns.map((column) => ({
@@ -95,7 +88,6 @@ const configOf = (column: ImportColumn, type: AttributeType): AttributeConfig =>
   return {};
 };
 
-/** Flagged by the object's key, not the table's: a column a keyed table's key gained isn't one. */
 const columnAttributeRow = (
   object: ObjectRow,
   column: ImportColumn,
@@ -110,7 +102,6 @@ const columnAttributeRow = (
     hasDefault: column.hasDefault,
     isArray: column.isArray,
     isNullable: column.isNullable,
-    isPrimaryKey: object.primaryKey?.includes(column.name) ?? false,
     isReadOnly: !column.isUpdatable,
     label,
     objectId: object.id,
@@ -122,14 +113,18 @@ const columnAttributeRow = (
   };
 };
 
-const labelAttributeOf = (attributes: readonly AttributeRow[]) => {
+const labelAttributeOf = (object: ObjectRow, attributes: readonly AttributeRow[]) => {
   for (const name of LABEL_COLUMNS) {
     const match = attributes.find((row) => row.columnName === name && !row.isArray);
     if (match) {
       return match;
     }
   }
-  return attributes.find((row) => row.type === "text" && !row.isPrimaryKey && !row.isArray) ?? null;
+  return (
+    attributes.find(
+      (row) => row.type === "text" && !isKeyColumn(object, row.columnName) && !row.isArray,
+    ) ?? null
+  );
 };
 
 /** A column whose label another field has ("Notes" beside `notes`) is labelled "Notes (notes)". */
@@ -191,7 +186,7 @@ const insertTableObject = async (
     { labels: new Set(), slugs: new Set() },
     0,
   );
-  const label = labelAttributeOf(attributes);
+  const label = labelAttributeOf(object, attributes);
   if (label) {
     await tx
       .update(crmObject)
@@ -208,10 +203,12 @@ const insertTableObject = async (
 };
 
 /**
- * Before any attribute, as `setObjectKey` locks its object, and in `reorderObjects`' order, so an
- * overlapping sync or key designation waits its turn instead of deadlocking or working from a key
- * read before the other committed. No stronger than the sync's updates of them: a rename holding
- * an attribute logs its activity with a key share on the object, which must not wait for the sync.
+ * Before any attribute, and in `reorderObjects`' order, so an overlapping sync waits its turn
+ * instead of deadlocking. A key designation is one UPDATE of the object row: it waits for this
+ * lock and then sees any key the sync recorded (and the sync sees one designated first), and it
+ * writes no attribute, so nothing orders it against the sync's attribute updates. No stronger
+ * than the sync's updates of them: a rename holding an attribute logs its activity with a key
+ * share on the object, which must not wait for the sync.
  */
 const lockObjectsOfSource = (tx: DbTransaction, organizationId: string, sourceId: string) =>
   tx
@@ -403,25 +400,6 @@ const matchesColumn = (row: AttributeRow, column: ImportColumn) =>
   row.isReadOnly === !column.isUpdatable &&
   row.sourceType === column.sourceType;
 
-/** Only while none is recorded: a key designated meanwhile (`setObjectKey`) stands. */
-const recordFoundKey = async (tx: DbTransaction, object: ObjectRow, primaryKey: string[]) => {
-  const [keyed] = await tx
-    .update(crmObject)
-    .set({ primaryKey })
-    .where(and(eq(crmObject.id, object.id), isNull(crmObject.primaryKey)))
-    .returning();
-  if (!keyed) {
-    return object;
-  }
-  await tx
-    .update(attribute)
-    .set({ isPrimaryKey: inArray(attribute.columnName, primaryKey) })
-    .where(
-      and(eq(attribute.organizationId, object.organizationId), eq(attribute.objectId, object.id)),
-    );
-  return keyed;
-};
-
 /**
  * A gone table's object is flagged `missing`, never deleted, and `ok` again once it's back. A key
  * the table gained is recorded on an object that has none; a recorded key never changes.
@@ -491,7 +469,7 @@ const syncObject = async (
     .where(eq(crmObject.id, object.id));
   const keyed =
     object.primaryKey === null && table.primaryKey !== null
-      ? await recordFoundKey(tx, object, table.primaryKey)
+      ? await designateKey(tx, object, table.primaryKey)
       : object;
   return { added: added.length, missing, object: keyed };
 };
@@ -537,55 +515,35 @@ export const syncDataSource = async (source: DataSourceRow): Promise<DataSourceS
   });
 };
 
-const syncFailureMessage = (cause: unknown) => {
-  const failure = toClientError(cause);
-  return failure instanceof ORPCError
-    ? failure.message
-    : "Its tables couldn't be read. Sync it to try again.";
-};
-
-export const syncRecorded = async (source: DataSourceRow): Promise<DataSourceSync> => {
-  const recordOnSource = (outcome: Pick<DataSourceRow, "lastError" | "status">) =>
-    db.update(dataSource).set(outcome).where(eq(dataSource.id, source.id));
+const runSync = async ({ source, startedAt }: SyncAttempt): Promise<DataSourceSync> => {
   try {
     const sync = await syncDataSource(source);
-    if (source.status === "error") {
-      await recordOnSource({ lastError: null, status: "ok" });
-    }
+    await recordHealth(source, { kind: "synced", startedAt });
     return sync;
   } catch (error) {
-    await recordOnSource({ lastError: syncFailureMessage(error), status: "error" });
+    await recordHealth(source, { cause: error, kind: "syncFailed" });
     throw error;
   }
 };
 
-/** One conditional update, so of the requests that find it stale at once only one syncs it. */
-const claimSync = async (
-  source: Pick<DataSourceRow, "id" | "organizationId">,
-  readBefore: Date,
-) => {
-  const [claimed] = await db
-    .update(dataSource)
-    .set({ introspectedAt: new Date() })
-    .where(
-      and(
-        eq(dataSource.organizationId, source.organizationId),
-        eq(dataSource.id, source.id),
-        or(isNull(dataSource.introspectedAt), lt(dataSource.introspectedAt, readBefore)),
-      ),
-    )
-    .returning();
-  return claimed ?? null;
+export const syncRecorded = async (source: DataSourceRow): Promise<DataSourceSync> => {
+  const attempt = await startSync(source, "asked");
+  if (attempt === null) {
+    throw notFound("That data source was disconnected.");
+  }
+  return await runSync(attempt);
 };
 
-export const syncInBackground = (
-  source: Pick<DataSourceRow, "id" | "organizationId">,
-  readBefore: Date,
-) => {
+export const syncInBackground = (source: SyncCandidate, trigger: "listed" | "mismatch") => {
   scheduleBackground(async () => {
-    const claimed = await claimSync(source, readBefore);
-    if (claimed) {
-      await syncRecorded(claimed);
+    const attempt = await startSync(source, trigger);
+    if (attempt) {
+      await runSync(attempt);
     }
   }, `sync data source ${source.id}`);
+};
+
+/** After a statement or a refusal finds a table or column gone. */
+export const resyncSoon = (source: SyncCandidate) => {
+  syncInBackground(source, "mismatch");
 };

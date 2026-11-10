@@ -70,6 +70,9 @@ export const objectPresenters = {
         if (object.missing) {
           listed.missing = true;
         }
+        if (object.primaryKey === null) {
+          listed.keyless = true;
+        }
         const refusal = writeRefusalOf(object.writeAccess);
         if (refusal) {
           listed.writeRefusal = refusal.reason;

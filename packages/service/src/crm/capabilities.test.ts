@@ -34,7 +34,6 @@ const row = (patch: Partial<AttributeRow> = {}): AttributeRow => ({
   isArray: false,
   isHidden: false,
   isNullable: true,
-  isPrimaryKey: false,
   isReadOnly: false,
   label: "Name",
   labelKey: "name",
@@ -66,11 +65,14 @@ const facts = (patch: Partial<ObjectFacts> = {}): ObjectFacts => ({
 const accessOf = (patch: Partial<ObjectFacts> = {}, accessMode: AccessMode = "read_write") =>
   writeAccessOf(facts(patch), { accessMode });
 
-type ObjectAccess = Pick<CrmObject, "writeAccess">;
+type ObjectAccess = Pick<CrmObject, "primaryKey" | "writeAccess">;
 
-const writable: ObjectAccess = { writeAccess: accessOf() };
-const readOnlySource: ObjectAccess = { writeAccess: accessOf({}, "read_only") };
-const keyless: ObjectAccess = { writeAccess: accessOf({ primaryKey: null }) };
+const writable: ObjectAccess = { primaryKey: ["id"], writeAccess: accessOf() };
+const readOnlySource: ObjectAccess = {
+  primaryKey: ["id"],
+  writeAccess: accessOf({}, "read_only"),
+};
+const keyless: ObjectAccess = { primaryKey: null, writeAccess: accessOf({ primaryKey: null }) };
 
 const writes = (attribute: AttributeRow, object: ObjectAccess) =>
   capabilitiesOf(attribute, object).writable;
@@ -265,9 +267,9 @@ describe("writable", () => {
   });
 
   test("a key column is set when a record is created, never changed after", () => {
-    const key = row({ isPrimaryKey: true });
+    const key = row({ columnName: "id" });
     assert.deepEqual(writes(key, writable), { create: true, update: false });
-    assert.match(valueWriteRefusal(key, "update") ?? "", /part of the record's key/u);
+    assert.match(valueWriteRefusal(key, writable, "update") ?? "", /part of the record's key/u);
   });
 
   test("read-only and missing columns take no writes", () => {
@@ -332,11 +334,11 @@ describe("what agents are told", () => {
     describeAttribute(toAttribute(attribute, object), new Map(), "full");
 
   test("a key column is created with its record, then fixed, and needed unless it has a default", () => {
-    const key = described(row({ isNullable: false, isPrimaryKey: true }));
+    const key = described(row({ columnName: "id", isNullable: false }));
     assert.equal(key.createOnly, true);
     assert.equal(key.readOnly, undefined);
     assert.equal(key.required, true);
-    const generated = described(row({ hasDefault: true, isNullable: false, isPrimaryKey: true }));
+    const generated = described(row({ columnName: "id", hasDefault: true, isNullable: false }));
     assert.equal(generated.required, undefined);
   });
 

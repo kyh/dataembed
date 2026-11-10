@@ -12,7 +12,7 @@ import { ATTRIBUTE_DRIFTS } from "@repo/contract/crm/attribute-schema";
 import type { Actor, JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import {
   ACCESS_MODES,
-  DATA_SOURCE_STATUSES,
+  CONNECTION_ERROR_KINDS,
   DEFAULT_ACCESS_MODE,
   RELATION_KINDS,
 } from "@repo/contract/data-source/data-source-schema";
@@ -55,7 +55,7 @@ const updatedAt = () =>
     .notNull();
 
 export const accessModeEnum = pgEnum("access_mode", ACCESS_MODES);
-export const dataSourceStatusEnum = pgEnum("data_source_status", DATA_SOURCE_STATUSES);
+export const connectionErrorKindEnum = pgEnum("connection_error_kind", CONNECTION_ERROR_KINDS);
 export const relationKindEnum = pgEnum("relation_kind", RELATION_KINDS);
 export const attributeDriftEnum = pgEnum("attribute_drift", ATTRIBUTE_DRIFTS);
 export const activityKindEnum = pgEnum("activity_kind", ACTIVITY_KINDS);
@@ -73,13 +73,17 @@ export const dataSource = pgTable.withRLS(
   "data_source",
   {
     accessMode: accessModeEnum("access_mode").default(DEFAULT_ACCESS_MODE).notNull(),
-    checkedAt: timestamp("checked_at", { withTimezone: true }),
+    // Health evidence: written only by `crm/source-health.ts`, read through its `healthOf`.
+    checkedAt: timestamp("checked_at", { withTimezone: true }).defaultNow().notNull(),
     /** Never a secret; parsed on every read (`connectionOfStored`). */
     connection: jsonb("connection").$type<JsonObject>().notNull(),
+    /** Why the last connection check failed, client-safe; a committed sync clears it. */
+    connectionError: text("connection_error"),
+    connectionErrorKind: connectionErrorKindEnum("connection_error_kind"),
     createdAt: createdAt(),
     id: uuid("id").defaultRandom().primaryKey(),
+    /** When the last sync that committed started. */
     introspectedAt: timestamp("introspected_at", { withTimezone: true }),
-    lastError: text("last_error"),
     name: text("name").notNull(),
     nameKey: text("name_key").notNull(),
     organizationId: organizationId(),
@@ -93,7 +97,11 @@ export const dataSource = pgTable.withRLS(
     secretVersion: integer("secret_version").default(1).notNull(),
     /** AES-256-GCM envelope of its credentials, bound to the row (`dataSourceSecretAad`). */
     secrets: text("secrets"),
-    status: dataSourceStatusEnum("status").default("ok").notNull(),
+    /** The sync under way: the background-sync lease, cleared by its outcome. */
+    syncClaimedAt: timestamp("sync_claimed_at", { withTimezone: true }),
+    /** Why the last sync failed, client-safe. */
+    syncError: text("sync_error"),
+    syncFailedAt: timestamp("sync_failed_at", { withTimezone: true }),
     updatedAt: updatedAt(),
   },
   (table) => [
@@ -102,6 +110,15 @@ export const dataSource = pgTable.withRLS(
     uniqueIndex("data_source_org_sample_idx")
       .on(table.organizationId)
       .where(sql`${table.sampleBuiltAt} IS NOT NULL`),
+    // A cause is written whole or not at all: health reads one column of a pair and trusts the other.
+    check(
+      "data_source_connection_error_check",
+      sql`(${table.connectionError} is null) = (${table.connectionErrorKind} is null)`,
+    ),
+    check(
+      "data_source_sync_error_check",
+      sql`(${table.syncError} is null) = (${table.syncFailedAt} is null)`,
+    ),
   ],
 );
 
@@ -130,7 +147,10 @@ export const crmObject = pgTable.withRLS(
     nameKey: text("name_key").notNull(),
     organizationId: organizationId(),
     position: integer("position").default(0).notNull(),
-    /** Key columns in order. Null ⇒ read-only, no record pages. */
+    /**
+     * Key columns in order, never empty (`object_primary_key_check`): null while keyless. Written
+     * at insert, then only by `designateKey`; read as `KeyColumns` through `toKeyColumns`.
+     */
     primaryKey: text("primary_key").array(),
     relationKind: relationKindEnum("relation_kind").notNull(),
     slug: text("slug").notNull(),
@@ -153,6 +173,12 @@ export const crmObject = pgTable.withRLS(
       table.sourceSchema,
       table.sourceTable,
     ),
+    // Null is how an object has no key, so an empty one would be a second spelling. No upper
+    // bound: a table's own key can have up to 32 columns. Not array_length, which is null for {}.
+    check(
+      "object_primary_key_check",
+      sql`${table.primaryKey} is null or cardinality(${table.primaryKey}) > 0`,
+    ),
   ],
 );
 
@@ -169,7 +195,6 @@ export const attribute = pgTable.withRLS(
     isArray: boolean("is_array").default(false).notNull(),
     isHidden: boolean("is_hidden").default(false).notNull(),
     isNullable: boolean("is_nullable").default(true).notNull(),
-    isPrimaryKey: boolean("is_primary_key").default(false).notNull(),
     isReadOnly: boolean("is_read_only").default(false).notNull(),
     label: text("label").notNull(),
     labelKey: text("label_key").notNull(),

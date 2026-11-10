@@ -5,9 +5,11 @@ import type { View } from "@repo/contract/crm/view-schema";
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import { connectionOfStored } from "@repo/contract/data-source/postgres-connection";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { isKeyColumn, toKeyColumns } from "@repo/contract/object/object-schema";
 import type { attribute, crmObject, dataSource, view } from "@repo/db/drizzle-schema";
 
 import { capabilitiesOf, writeAccessOf } from "./capabilities";
+import { healthOf } from "./source-health";
 
 export type AttributeRow = typeof attribute.$inferSelect;
 export type DataSourceRow = typeof dataSource.$inferSelect;
@@ -28,7 +30,7 @@ export const toCrmObject = (row: ObjectRow, source: Pick<DataSourceRow, "accessM
     labelSingular: row.labelSingular,
     missing: row.drift === "missing",
     position: row.position,
-    primaryKey: row.primaryKey,
+    primaryKey: toKeyColumns(row.primaryKey ?? []),
     slug: row.slug,
     sourceSchema: row.sourceSchema,
     sourceTable: row.sourceTable,
@@ -49,7 +51,7 @@ export const toAttribute = (row: AttributeRow, object: CrmObject) => {
     isArray: row.isArray,
     isHidden: row.isHidden,
     isNullable: row.isNullable,
-    isPrimaryKey: row.isPrimaryKey,
+    isPrimaryKey: isKeyColumn(object, row.columnName),
     isReadOnly: row.isReadOnly,
     label: row.label,
     objectId: row.objectId,
@@ -87,18 +89,17 @@ export const toDataSource = (
 ) => {
   const projected: DataSource = {
     accessMode: row.accessMode,
-    checkedAt: row.checkedAt?.toISOString() ?? null,
+    checkedAt: row.checkedAt.toISOString(),
     connection: connection ? connectionOfStored(row.connection) : null,
     createdAt: row.createdAt.toISOString(),
+    health: healthOf(row),
     id: row.id,
     introspectedAt: row.introspectedAt?.toISOString() ?? null,
-    lastError: row.lastError,
     name: row.name,
     objectCount: counts.objects,
     sample: row.sampleBuiltAt === null ? null : { builtAt: row.sampleBuiltAt.toISOString() },
     schemas: row.schemas,
     secretsSet: row.secrets !== null,
-    status: row.status,
   };
   return projected;
 };

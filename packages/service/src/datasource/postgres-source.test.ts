@@ -311,7 +311,33 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       const result = await source.reader.test();
       assert.ok(result.ok);
       assert.match(result.server, /^PostgreSQL \d+(?:\.\d+)?$/u);
-      assert.equal(result.readOnly, false);
+      assert.ok(!result.warnings.some((warning) => warning.code === "read_only_server"));
+    });
+
+    test("warns when writes are asked of a server that only allows reads", async () => {
+      const role = `de_ro_${randomBytes(4).toString("hex")}`;
+      await admin.unsafe(`CREATE ROLE ${role} LOGIN PASSWORD 'read-only-pass'`);
+      await admin.unsafe(`ALTER ROLE ${role} SET default_transaction_read_only = on`);
+      try {
+        const codesUnder = async (accessMode: ExternalConnection["accessMode"]) => {
+          const reader = sourceFor({
+            accessMode,
+            password: () => "read-only-pass",
+            username: role,
+          });
+          try {
+            const result = await reader.reader.test();
+            assert.ok(result.ok, JSON.stringify(result));
+            return result.warnings.map((warning) => warning.code);
+          } finally {
+            await reader.close();
+          }
+        };
+        assert.deepEqual(await codesUnder("read_write"), ["read_only_server"]);
+        assert.deepEqual(await codesUnder("read_only"), []);
+      } finally {
+        await admin.unsafe(`DROP ROLE ${role}`);
+      }
     });
 
     test("under schema_write, checks CREATE on the schemas", async () => {
@@ -489,7 +515,6 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       assert.equal(columns.total?.isGenerated, true);
       assert.equal(columns.title?.comment, "What the deal is called");
       assert.equal(columns.title?.isNullable, false);
-      assert.equal(columns.id?.isPrimaryKey, true);
       assert.equal(columns.stage?.defaultExpression, `'lead'::${schema}.stage`);
       assert.deepEqual(
         ["id", "stage", "total", "title"].map((name) => columns[name]?.hasDefault),

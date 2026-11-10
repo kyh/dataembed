@@ -1,5 +1,6 @@
 import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import { isUuid } from "@repo/contract/crm/ref-schema";
+import { toKeyColumns } from "@repo/contract/object/object-schema";
 import { listSome } from "@repo/contract/text";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, asc, eq, inArray } from "@repo/db";
@@ -228,7 +229,7 @@ export const bindingOf = (
       sourceType: row.sourceType,
     }),
   ),
-  primaryKey: object.primaryKey,
+  primaryKey: toKeyColumns(object.primaryKey ?? []),
   schema: object.sourceSchema,
   table: object.sourceTable,
 });

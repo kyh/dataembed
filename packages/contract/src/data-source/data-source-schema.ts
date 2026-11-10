@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { AttributeType } from "../crm/attribute-schema";
+import type { KeyColumns } from "../object/object-schema";
 import { connectionInput, identifierSchema, postgresConnection } from "./postgres-connection";
 
 /** Each level includes the ones before it. */
@@ -12,9 +13,34 @@ export const DEFAULT_ACCESS_MODE = "read_write" satisfies AccessMode;
 
 export const canWriteRows = (mode: AccessMode) => mode !== "read_only";
 
-export const DATA_SOURCE_STATUSES = ["ok", "error"] as const;
-export const dataSourceStatusSchema = z.enum(DATA_SOURCE_STATUSES);
-export type DataSourceStatus = z.infer<typeof dataSourceStatusSchema>;
+/** Raw driver errors never reach the client. */
+export const CONNECTION_ERROR_KINDS = [
+  "auth",
+  "tls",
+  "unreachable",
+  "timeout",
+  "blocked_host",
+  "database_not_found",
+  "permission",
+  "unknown",
+] as const;
+export const connectionErrorKindSchema = z.enum(CONNECTION_ERROR_KINDS);
+export type ConnectionErrorKind = z.infer<typeof connectionErrorKindSchema>;
+
+/** The worst cause first: each failure has its one fix. */
+export const sourceHealthSchema = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("ok") }),
+  z.object({ since: z.string(), state: z.literal("syncing") }),
+  z.object({ at: z.string(), message: z.string(), state: z.literal("sync_failed") }),
+  z.object({
+    at: z.string(),
+    kind: connectionErrorKindSchema,
+    message: z.string(),
+    state: z.literal("connection_failed"),
+  }),
+  z.object({ state: z.literal("credentials_unreadable") }),
+]);
+export type SourceHealth = z.infer<typeof sourceHealthSchema>;
 
 const schemasSchema = z
   .array(identifierSchema)
@@ -68,19 +94,19 @@ export const dataSourceRefInput = z.object({ dataSource: dataSourceRefSchema });
 /** Never its credentials or their ciphertext. */
 export const dataSourceSchema = z.object({
   accessMode: accessModeSchema,
-  checkedAt: z.string().nullable(),
+  checkedAt: z.string(),
   /** For callers whose call may manage credentials, else null. */
   connection: postgresConnection.nullable(),
   createdAt: z.string(),
+  health: sourceHealthSchema,
   id: z.string(),
+  /** When the last sync that committed started. */
   introspectedAt: z.string().nullable(),
-  lastError: z.string().nullable(),
   name: z.string(),
   objectCount: z.number(),
   sample: z.object({ builtAt: z.string() }).nullable(),
   schemas: z.array(z.string()),
   secretsSet: z.boolean(),
-  status: dataSourceStatusSchema,
 });
 export type DataSource = z.infer<typeof dataSourceSchema>;
 
@@ -91,21 +117,8 @@ export const dataSourceSyncSchema = z.object({
 });
 export type DataSourceSync = z.infer<typeof dataSourceSyncSchema>;
 
-/** Raw driver errors never reach the client. */
-const connectionErrorKindSchema = z.enum([
-  "auth",
-  "tls",
-  "unreachable",
-  "timeout",
-  "blocked_host",
-  "database_not_found",
-  "permission",
-  "unknown",
-]);
-export type ConnectionErrorKind = z.infer<typeof connectionErrorKindSchema>;
-
 const connectionWarningSchema = z.object({
-  code: z.enum(["no_schema_privilege", "overprivileged"]),
+  code: z.enum(["no_schema_privilege", "overprivileged", "read_only_server"]),
   message: z.string(),
 });
 export type ConnectionWarning = z.infer<typeof connectionWarningSchema>;
@@ -113,7 +126,6 @@ export type ConnectionWarning = z.infer<typeof connectionWarningSchema>;
 export const testConnectionResultSchema = z.discriminatedUnion("ok", [
   z.object({
     ok: z.literal(true),
-    readOnly: z.boolean(),
     server: z.string(),
     warnings: z.array(connectionWarningSchema),
   }),
@@ -126,7 +138,6 @@ export interface IntrospectedColumn {
   isArray: boolean;
   isGenerated: boolean;
   isNullable: boolean;
-  isPrimaryKey: boolean;
   name: string;
   references: { schema: string; table: string; column: string } | null;
   sourceType: string;
@@ -147,7 +158,7 @@ export interface IntrospectedTable {
   comment: string | null;
   kind: (typeof RELATION_KINDS)[number];
   name: string;
-  primaryKey: string[] | null;
+  primaryKey: KeyColumns | null;
   privileges: { delete: boolean; insert: boolean; select: boolean; update: boolean };
   schema: string;
 }

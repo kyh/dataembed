@@ -98,7 +98,7 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
     const owner = await createTestWorkspace();
     try {
       const { dataSource } = await createSample(owner.workspace);
-      assert.equal(dataSource.status, "ok", dataSource.lastError ?? "");
+      assert.equal(dataSource.health.state, "ok", JSON.stringify(dataSource.health));
       assert.deepEqual(
         [dataSource.name, dataSource.accessMode, dataSource.schemas],
         ["Sales sample", "schema_write", [sampleName(owner.organizationId)]],
