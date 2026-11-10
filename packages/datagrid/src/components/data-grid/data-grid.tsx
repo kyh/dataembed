@@ -369,7 +369,9 @@ const TailRow = ({ rowSize, tail, top }: { rowSize: number; tail: GridTail; top:
           className={className}
           style={{ height: rowSize, top }}
         >
-          <span className="truncate">{tail.read.failure.message}</span>
+          <span className="truncate">
+            Couldn&apos;t load more rows: {tail.read.failure.message}
+          </span>
           <RetryButton read={tail.read} />
         </div>
       );

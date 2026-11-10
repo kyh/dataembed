@@ -91,6 +91,7 @@ describe("the grid's load status", () => {
       total: null,
     });
     assert.ok(slot(failed, "data-grid-more-failed"));
+    assert.match(failed, /Couldn&#x27;t load more rows: This couldn&#x27;t load\./u);
     assert.match(failed, /Try again/u);
     assert.doesNotMatch(failed, /aria-busy/u);
 
