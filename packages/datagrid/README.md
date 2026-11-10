@@ -208,8 +208,9 @@ Persist the layout back to the view with `getViewColumns(layout, attributeIds)` 
 - **Writes.** Every write (typing, paste, fill, clear, cut, undo, redo) calls
   `onCellsUpdate(updates)` once per user action with only the cells that changed. The grid does
   not keep its own copy of the data: update `data` (optimistically) or the edit reverts on the
-  next render. Without `onCellsUpdate`, or with `readOnly`, the grid is read-only: no edits, row
-  adds or row deletes (selection and copy still work).
+  next render. Without `onCellsUpdate`, or with `readOnly`, the grid is read-only: no edits or
+  row adds. Selection and copy still work, and so do row deletes, which `onRowsDelete` grants on
+  its own.
 - **Row adds.** `onRowAdd` adds one row: the footer's "Add row", Shift+Enter, or an outside Add
   button through `table.addRow()` (with `table.getRowAddStatus()` for its state). One add runs at
   a time: presses while it runs are ignored (a held key adds one row), and the footer and the
