@@ -68,8 +68,8 @@ export const NO_DRAFT: EditDraft = { kind: "none" };
 
 const COMMIT_DOWN: EditEnd = { kind: "commit", move: "down" };
 
-/** What Enter does in an editor: commit, commit and move down, commit with Ctrl/Cmd, or nothing. */
-export type EditorEnter = "commit" | "commit-down" | "mod-commit" | "none";
+/** What Enter does in an editor: commit, commit and move down, or commit with Ctrl/Cmd. */
+export type EditorEnter = "commit" | "commit-down" | "mod-commit";
 
 type EditKeyEvent = Pick<KeyboardEvent, "ctrlKey" | "isComposing" | "key" | "metaKey" | "shiftKey">;
 
@@ -94,9 +94,6 @@ const getEditEndForEnter = (event: EditKeyEvent, enter: EditorEnter): EditEnd | 
     }
     case "mod-commit": {
       return event.ctrlKey || event.metaKey ? COMMIT : null;
-    }
-    case "none": {
-      return null;
     }
     default: {
       return enter satisfies never;

@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { CANCEL, COMMIT, getEditEndForClose, getEditEndForKey } from "./data-grid-edit";
+import {
+  CANCEL,
+  COMMIT,
+  getEditEndForClose,
+  getEditEndForKey,
+  getEditEndForTab,
+} from "./data-grid-edit";
 import type { EditEnd, EditorEnter } from "./data-grid-edit";
 
 const key = (
@@ -24,11 +30,11 @@ const key = (
 describe("getEditEndForKey", () => {
   const cases: [string, ReturnType<typeof key>, EditorEnter, EditEnd | null][] = [
     ["Escape cancels", key("Escape"), "commit-down", CANCEL],
-    ["Tab commits and moves right", key("Tab"), "none", { kind: "commit", move: "tab" }],
+    ["Tab commits and moves right", key("Tab"), "commit-down", { kind: "commit", move: "tab" }],
     [
       "Shift+Tab commits and moves left",
       key("Tab", { shiftKey: true }),
-      "none",
+      "mod-commit",
       { kind: "commit", move: "shift+tab" },
     ],
     ["Enter commits in place", key("Enter"), "commit", COMMIT],
@@ -46,7 +52,6 @@ describe("getEditEndForKey", () => {
       "mod-commit",
       COMMIT,
     ],
-    ["Enter is the editor's own", key("Enter"), "none", null],
     ["a typed character is the editor's", key("a"), "commit-down", null],
     ["Enter while an IME composes", key("Enter", { isComposing: true }), "commit-down", null],
     ["Escape while an IME composes", key("Escape", { isComposing: true }), "commit-down", null],
@@ -56,6 +61,22 @@ describe("getEditEndForKey", () => {
       assert.deepEqual(getEditEndForKey(event, enter), expected);
     });
   }
+});
+
+describe("getEditEndForTab", () => {
+  it("commits and moves on Tab and Shift+Tab, and leaves other keys to the editor", () => {
+    assert.deepEqual(getEditEndForTab(key("Tab")), { kind: "commit", move: "tab" });
+    assert.deepEqual(getEditEndForTab(key("Tab", { shiftKey: true })), {
+      kind: "commit",
+      move: "shift+tab",
+    });
+    assert.equal(getEditEndForTab(key("Enter")), null);
+    assert.equal(getEditEndForTab(key("Escape")), null);
+  });
+
+  it("leaves Tab to an IME composing", () => {
+    assert.equal(getEditEndForTab(key("Tab", { isComposing: true })), null);
+  });
 });
 
 describe("getEditEndForClose", () => {
