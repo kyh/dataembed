@@ -7,10 +7,10 @@ import { agentSession } from "@repo/db/drizzle-schema";
 import { serveCron } from "../cron";
 import { env } from "../env";
 import { expireApprovals } from "./approval-state";
-import { purgeAgentSession, releaseJobSession } from "./retire";
+import { purgeAgentSession, retiredColumns } from "./retire";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { deploymentAgentRuntime } from "./runtime";
-import { syncAgentSession } from "./session-state";
+import { releaseJobSession, syncAgentSession } from "./session-state";
 
 /** Sessions synced per run: the platform is read once or twice for each, all at once. */
 const SYNC_BATCH = 25;
@@ -94,7 +94,7 @@ const retireStrandedStarts = async (sweep: Sweep) => {
 
 const purgeRetiredSessions = async (runtime: AgentRuntime, sweep: Sweep) => {
   const rows = await db
-    .select({ id: agentSession.id })
+    .select(retiredColumns)
     .from(agentSession)
     .where(and(sessionsOf(sweep), isNotNull(agentSession.deletedAt)))
     .orderBy(asc(agentSession.deletedAt))
@@ -102,13 +102,13 @@ const purgeRetiredSessions = async (runtime: AgentRuntime, sweep: Sweep) => {
   return settleEach(
     rows,
     (row) => `delete agent session ${row.id}`,
-    (row) => purgeAgentSession(runtime.platform, row.id),
+    (row) => purgeAgentSession(runtime.platform, row),
   );
 };
 
 const releaseEndedJobs = async (runtime: AgentRuntime, sweep: Sweep) => {
   const rows = await db
-    .select({ id: agentSession.id })
+    .select()
     .from(agentSession)
     .where(
       and(
@@ -124,7 +124,7 @@ const releaseEndedJobs = async (runtime: AgentRuntime, sweep: Sweep) => {
   return settleEach(
     rows,
     (row) => `release the session of job ${row.id}`,
-    (row) => releaseJobSession(runtime.platform, row.id),
+    (row) => releaseJobSession(runtime.platform, row),
   );
 };
 
@@ -133,16 +133,24 @@ export const runAgentCron = async (
   { now = new Date(), organizationId }: Partial<Sweep> = {},
 ): Promise<AgentCronSummary> => {
   const sweep = { now, organizationId };
-  const retired = await retireStrandedStarts(sweep);
-  const expired = await expireApprovals(sweep);
-  if (runtime === null) {
+  // Only the purge waits: it deletes what this run's retire tombstoned. The other steps read rows
+  // that don't overlap, and a release a sync schedules meanwhile is idempotent.
+  const retiring = retireStrandedStarts(sweep);
+  const [retired, expired, swept] = await Promise.all([
+    retiring,
+    expireApprovals(sweep),
+    runtime === null
+      ? null
+      : Promise.all([
+          syncAtWork(runtime, sweep),
+          retiring.then(() => purgeRetiredSessions(runtime, sweep)),
+          releaseEndedJobs(runtime, sweep),
+        ]),
+  ]);
+  if (swept === null) {
     return { expired, failed: 0, purged: 0, released: 0, retired, synced: 0 };
   }
-  const synced = await syncAtWork(runtime, sweep);
-  const [purged, released] = await Promise.all([
-    purgeRetiredSessions(runtime, sweep),
-    releaseEndedJobs(runtime, sweep),
-  ]);
+  const [synced, purged, released] = swept;
   return {
     expired,
     failed: synced.failed + purged.failed + released.failed,

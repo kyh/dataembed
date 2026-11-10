@@ -80,7 +80,7 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
     rotations = [];
     runtime = {
       background: () => {
-        // The cron awaits its own work; nothing here runs after a response.
+        // Nothing runs after a response here: the cron retries what one would have done.
       },
       platform: {
         ...fake,
@@ -107,7 +107,7 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
     assert.equal(summary.synced, 0);
   });
 
-  test("syncs a job at work, rotating its token, and ends and releases one whose turn ended", async () => {
+  test("syncs a job at work, rotating its token, and ends one whose turn ended, then releases it", async () => {
     const working = await startedJob();
     const done = await startedJob();
     fake.emit(working.sessionId, [{ kind: "status", status: "running" }]);
@@ -115,7 +115,9 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
     const summary = await run();
     assert.ok(summary.synced >= 2);
     assert.ok(rotations.includes(working.vaultId), "a working session gets a fresh token");
-    assert.ok(summary.released >= 1, "an ended job's session is released in the same run");
+    const unreleased = await rowOf(done.id);
+    assert.equal(unreleased?.status, "ended");
+    await run();
     const ended = await rowOf(done.id);
     assert.deepEqual(
       [ended?.status, ended?.anthropicSessionId, ended?.vaultId],

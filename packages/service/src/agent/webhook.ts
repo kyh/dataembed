@@ -6,7 +6,6 @@ import { db } from "@repo/db/drizzle-client";
 import { env } from "../env";
 import { orpcErrorResponse } from "../error-status";
 import { AGENT_UNAVAILABLE_MESSAGE } from "./availability";
-import { AgentPlatformError } from "./platform";
 import type { AgentWebhookEvent } from "./platform";
 import type { AgentRuntime } from "./runtime";
 import { deploymentAgentRuntime } from "./runtime";
@@ -16,17 +15,6 @@ export interface AgentWebhookOptions {
   runtime?: AgentRuntime | null;
   signingKey?: string;
 }
-
-const unwrapped = (runtime: AgentRuntime, body: string, headers: Headers, signingKey: string) => {
-  try {
-    return runtime.platform.unwrapWebhook(body, headers, signingKey);
-  } catch (error) {
-    if (error instanceof AgentPlatformError && error.failure === "unauthorized") {
-      return null;
-    }
-    throw error;
-  }
-};
 
 const syncSession = async (runtime: AgentRuntime, event: AgentWebhookEvent) => {
   if (event.kind !== "session") {
@@ -54,7 +42,7 @@ export const serveAgentWebhook = async (
     return orpcErrorResponse("SERVICE_UNAVAILABLE", AGENT_UNAVAILABLE_MESSAGE);
   }
   try {
-    const event = unwrapped(runtime, await request.text(), request.headers, signingKey);
+    const event = runtime.platform.unwrapWebhook(await request.text(), request.headers, signingKey);
     if (event === null) {
       return orpcErrorResponse("UNAUTHORIZED", "The delivery doesn't verify.");
     }

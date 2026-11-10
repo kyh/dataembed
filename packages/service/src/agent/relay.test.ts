@@ -81,7 +81,12 @@ const eventsOf = (frames: readonly Frame[]): ThreadEvent[] =>
 
 const isReady = (frame: Frame) => frame.event === THREAD_EVENTS_READY;
 
-const NEW_SESSION = { budgetCents: 500, title: "Ask", vaultIds: ["vlt_1"] };
+const NEW_SESSION = {
+  budgetCents: 500,
+  mcpServerUrl: "https://www.dataembed.test/api/mcp",
+  title: "Ask",
+  vaultIds: ["vlt_1"],
+};
 
 const textsOf = (events: readonly ThreadEvent[]) =>
   events.flatMap((event) => (event.kind === "message" ? [event.text] : []));

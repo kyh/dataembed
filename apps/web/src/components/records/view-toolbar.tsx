@@ -141,7 +141,7 @@ export const YoursPart = ({ part, path }: { part: string; path: string }) => {
   return <YoursMarker part={part} onReset={() => customization.reset([path])} />;
 };
 
-const ObjectJobs = () => <ActiveJobs object={useViewFrame().props.object.id} />;
+const ObjectJobs = () => <ActiveJobs object={useViewFrame().props.object} />;
 
 export const ViewToolbar = ({
   children,

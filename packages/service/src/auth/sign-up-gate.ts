@@ -3,12 +3,12 @@
 import { SIGN_UP_NOT_APPROVED } from "@repo/contract/waitlist/waitlist-schema";
 import { and, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { waitlist } from "@repo/db/drizzle-schema";
 import { invitation } from "@repo/db/drizzle-schema-auth";
 import { APIError } from "better-auth/api";
 
 import { openAt } from "../crm/invitations";
 import { env } from "../env";
+import { isApprovedAddress } from "../waitlist/waitlist";
 import { isOperatorAddress } from "./operators";
 
 export type SignUpGate = { kind: "invite-only"; operators: ReadonlySet<string> } | { kind: "open" };
@@ -30,15 +30,6 @@ export const SIGN_UP_GATE = signUpGateOf({
 export const SIGN_UP_NOT_APPROVED_MESSAGE =
   "Dataembed is invite-only for now: join the waitlist, and we'll email you once you're in.";
 
-const approvedOnWaitlist = async (address: string) => {
-  const [row] = await db
-    .select({ id: waitlist.id })
-    .from(waitlist)
-    .where(and(eq(sql`lower(${waitlist.email})`, address), eq(waitlist.status, "approved")))
-    .limit(1);
-  return row !== undefined;
-};
-
 const invitedToAWorkspace = async (address: string) => {
   const [row] = await db
     .select({ id: invitation.id })
@@ -55,7 +46,7 @@ export const signUpAllowed = async (email: string, gate: SignUpGate = SIGN_UP_GA
   const address = email.trim().toLowerCase();
   return (
     isOperatorAddress(address, gate.operators) ||
-    (await approvedOnWaitlist(address)) ||
+    (await isApprovedAddress(address)) ||
     (await invitedToAWorkspace(address))
   );
 };

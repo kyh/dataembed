@@ -11,6 +11,19 @@ export const AGENT_SESSION_STATUSES = ["starting", "running", "idle", "ended", "
 export const agentSessionStatusSchema = z.enum(AGENT_SESSION_STATUSES);
 export type AgentSessionStatus = z.infer<typeof agentSessionStatusSchema>;
 
+/** Why a finished session ended; a stop the platform added later is stored as `other`. */
+export const AGENT_SESSION_ENDINGS = [
+  "endTurn",
+  "cancelled",
+  "budgetReached",
+  "retriesExhausted",
+  "refusal",
+  "terminated",
+  "gone",
+  "other",
+] as const;
+export type AgentSessionEnding = (typeof AGENT_SESSION_ENDINGS)[number];
+
 /**
  * A job keeps the scope of the call that started it, so one an API key with write started never
  * acts with its person's admin; a thread holds its person's role's ceiling.

@@ -1,19 +1,19 @@
 // A retired session's row is tombstoned first, so its token is refused at once; its platform half
 // is deleted after the response, then its row. A failed purge keeps the tombstone for the agent
-// cron. An ended job is released instead: its platform half goes, its row stays.
+// cron.
 import { setTimeout as sleep } from "node:timers/promises";
 
 import type { SQL } from "@repo/db";
 import { and, eq, isNotNull, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSession } from "@repo/db/drizzle-schema";
-import { mapWithConcurrency } from "@repo/plugin-sdk/util";
 import { ORPCError } from "@orpc/server";
 
 import type { DbExecutor } from "../crm/db-executor";
 import { DeadlineError, withDeadline } from "../deadline";
+import { mapWithConcurrency } from "../map-with-concurrency";
 import type { AgentPlatform } from "./platform";
-import type { AgentRuntime } from "./runtime";
+import type { AgentRuntime, AgentSessionRow } from "./runtime";
 
 const STOP_POLL_MS = 2000;
 const STOP_POLLS = 10;
@@ -39,12 +39,9 @@ const deleteOnceStopped = async (platform: AgentPlatform, sessionId: string) => 
   throw new Error(`Agent session ${sessionId} didn't stop, so it wasn't deleted`);
 };
 
-interface PlatformHalf {
-  anthropicSessionId: string | null;
-  vaultId: string | null;
-}
+type PlatformHalf = Pick<AgentSessionRow, "anthropicSessionId" | "vaultId">;
 
-const deletePlatformHalf = async (platform: AgentPlatform, half: PlatformHalf) => {
+export const deletePlatformHalf = async (platform: AgentPlatform, half: PlatformHalf) => {
   if (half.anthropicSessionId !== null) {
     await deleteOnceStopped(platform, half.anthropicSessionId);
   }
@@ -53,34 +50,21 @@ const deletePlatformHalf = async (platform: AgentPlatform, half: PlatformHalf) =
   }
 };
 
-/** Anything already gone counts as deleted, so a failed purge is retried whole. */
-export const purgeAgentSession = async (platform: AgentPlatform, agentSessionId: string) => {
-  const row = await db.query.agentSession.findFirst({ where: { id: agentSessionId } });
-  if (!row || row.deletedAt === null) {
-    return;
-  }
-  await deletePlatformHalf(platform, row);
-  await db.delete(agentSession).where(eq(agentSession.id, agentSessionId));
+/** Nothing records a part on a tombstoned row, so the row as it was retired names all of it. */
+export type RetiredRow = PlatformHalf & Pick<AgentSessionRow, "id">;
+
+export const retiredColumns = {
+  anthropicSessionId: agentSession.anthropicSessionId,
+  id: agentSession.id,
+  vaultId: agentSession.vaultId,
 };
 
-/** No transcript of the customer data it read outlives it; the row keeps what it did and spent. */
-export const releaseJobSession = async (platform: AgentPlatform, agentSessionId: string) => {
-  const row = await db.query.agentSession.findFirst({ where: { id: agentSessionId } });
-  if (!row || row.kind === "thread") {
-    return;
-  }
-  if (row.deletedAt !== null) {
-    await purgeAgentSession(platform, agentSessionId);
-    return;
-  }
-  if (row.status !== "ended" && row.status !== "failed") {
-    return;
-  }
+/** Anything already gone counts as deleted, so a failed purge is retried whole. */
+export const purgeAgentSession = async (platform: AgentPlatform, row: RetiredRow) => {
   await deletePlatformHalf(platform, row);
   await db
-    .update(agentSession)
-    .set({ anthropicSessionId: null, vaultId: null })
-    .where(eq(agentSession.id, agentSessionId));
+    .delete(agentSession)
+    .where(and(eq(agentSession.id, row.id), isNotNull(agentSession.deletedAt)));
 };
 
 export type RetiredSessions = { organizationId: string; userId?: string } | { userId: string };
@@ -93,29 +77,33 @@ const matching = (filter: RetiredSessions): SQL | undefined =>
   );
 
 /** In `executor`, so the tokens are refused from the moment the membership's end commits. */
-export const tombstoneSessions = async (executor: DbExecutor, filter: RetiredSessions) => {
-  const rows = await executor
+export const tombstoneSessions = (
+  executor: DbExecutor,
+  filter: RetiredSessions,
+): Promise<RetiredRow[]> =>
+  executor
     .update(agentSession)
     .set({ deletedAt: new Date() })
     .where(matching(filter))
-    .returning({ id: agentSession.id });
-  return rows.map((row) => row.id);
-};
+    .returning(retiredColumns);
 
 /** Purges tombstoned sessions after the response; with AI off, the agent cron does it later. */
-export const purgeRetired = (runtime: AgentRuntime | null, agentSessionIds: readonly string[]) => {
+export const purgeRetired = (runtime: AgentRuntime | null, rows: readonly RetiredRow[]) => {
   if (runtime === null) {
     return;
   }
-  for (const id of agentSessionIds) {
-    runtime.background(() => purgeAgentSession(runtime.platform, id), `delete agent session ${id}`);
+  for (const row of rows) {
+    runtime.background(
+      () => purgeAgentSession(runtime.platform, row),
+      `delete agent session ${row.id}`,
+    );
   }
 };
 
 export const retireSessions = async (runtime: AgentRuntime | null, filter: RetiredSessions) => {
-  const ids = await tombstoneSessions(db, filter);
-  purgeRetired(runtime, ids);
-  return ids;
+  const rows = await tombstoneSessions(db, filter);
+  purgeRetired(runtime, rows);
+  return rows;
 };
 
 export const retireSession = async (runtime: AgentRuntime | null, agentSessionId: string) => {
@@ -125,7 +113,7 @@ export const retireSession = async (runtime: AgentRuntime | null, agentSessionId
     .where(and(eq(agentSession.id, agentSessionId), isNull(agentSession.deletedAt)))
     .returning();
   if (retired) {
-    purgeRetired(runtime, [retired.id]);
+    purgeRetired(runtime, [retired]);
   }
   return retired;
 };
@@ -143,15 +131,15 @@ export const purgeWorkspaceSessions = async (
     return;
   }
   const rows = await db
-    .select({ id: agentSession.id })
+    .select(retiredColumns)
     .from(agentSession)
     .where(and(eq(agentSession.organizationId, organizationId), isNotNull(agentSession.deletedAt)));
-  const purges = mapWithConcurrency(rows, WORKSPACE_PURGE_CONCURRENCY, async ({ id }) => {
+  const purges = mapWithConcurrency(rows, WORKSPACE_PURGE_CONCURRENCY, async (row) => {
     try {
-      await purgeAgentSession(runtime.platform, id);
+      await purgeAgentSession(runtime.platform, row);
     } catch (error) {
       console.error(
-        `[agent] couldn't delete agent session ${id}; the agent cron retries it`,
+        `[agent] couldn't delete agent session ${row.id}; the agent cron retries it`,
         error,
       );
     }

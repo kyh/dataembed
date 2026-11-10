@@ -55,6 +55,7 @@ const fillJob = async (run: Run, page: Page, slug: string) => {
   await page.getByRole("button", { exact: true, name: "Cancel" }).click();
   await shown(page.getByText("Stopping", { exact: true }));
   await gone(job);
+  await shown(page.getByRole("button", { name: "Fill Domain · Cancelled" }));
   const { jobs } = await rpcOk(run.owner, "jobs/list", { object: "companies" }, jobsOf, slug);
   assert.deepEqual(
     jobs.map(({ status, title }) => [title, status]),

@@ -4,9 +4,10 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, test } from "node:test";
 
+import type { Job } from "@repo/contract/job/job-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { activity } from "@repo/db/drizzle-schema";
+import { activity, agentSession } from "@repo/db/drizzle-schema";
 import { user } from "@repo/db/drizzle-schema-auth";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { definePluginServer } from "@repo/plugin-sdk/server";
@@ -14,7 +15,7 @@ import { z } from "zod";
 
 import { getObject } from "../crm/objects";
 import { createPluginRegistry } from "../plugins/registry";
-import { runPluginAction } from "../plugins/runtime";
+import { runPluginAction, setPluginEnabled } from "../plugins/runtime";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { createFakeAgentPlatform } from "../testing/fake-agent-platform";
@@ -30,7 +31,7 @@ import {
 } from "../testing/workspace-fixture";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import { FILL_BUDGET_MAX_CENTS, IMPORT_BUDGET_CENTS, jobBudgetCents } from "./budgets";
-import { cancelJob, getJob, listJobs, startJob } from "./jobs";
+import { cancelJob, getJob, jobStarter, listJobs, startJob } from "./jobs";
 import { AgentPlatformError } from "./platform";
 import type { AgentRuntime } from "./runtime";
 import { authenticateAgentToken } from "./session-principal";
@@ -162,6 +163,8 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
 
   test("a start provisions the job for its person, with the call's scope, and tells it what it is", async () => {
     const job = await started();
+    assert.ok(job.status === "running", job.status);
+    assert.ok(!("endedAt" in job));
     assert.deepEqual(
       {
         budgetCents: job.budgetCents,
@@ -185,10 +188,11 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     const { row, sessionId, vaultId } = await platformIdsOf(job.id);
     assert.deepEqual(row.principal, { kind: "person", scope: "admin", userId: fixture.userId });
     assert.deepEqual(row.spec, { task: "Fill the industry of each company." });
-    const session = await fake.getSession(sessionId);
-    assert.equal(session?.budgetCents, job.budgetCents);
+    assert.equal(fake.created(sessionId).budgetCents, job.budgetCents);
     const [system, message] = fake.sent(sessionId);
-    assert.match(system?.kind === "system" ? system.text : "", /a job, not a conversation.*Jo/su);
+    const context = system?.kind === "system" ? system.text : "";
+    assert.match(context, /a job, not a conversation.*Jo/su);
+    assert.match(context, /up to 40 records, more than 20: start a workflow run/u);
     assert.deepEqual(message, { kind: "message", text: "Fill the industry of each company." });
     const [credential] = fake.credentials(vaultId);
     assert.ok(credential);
@@ -233,6 +237,25 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     );
   });
 
+  test("a job whose plugin is off is refused before anything is made", async () => {
+    const rows = () =>
+      db
+        .select({ id: agentSession.id })
+        .from(agentSession)
+        .where(eq(agentSession.organizationId, fixture.organizationId));
+    const existing = await rows();
+    await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "ai-enrich" });
+    try {
+      await assert.rejects(
+        started(),
+        hasCode("PRECONDITION_FAILED", /The AI fields plugin \(ai-enrich\) is turned off/u),
+      );
+    } finally {
+      await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "ai-enrich" });
+    }
+    assert.deepEqual(await rows(), existing);
+  });
+
   test("a start the platform refuses leaves no job: what it made goes after the response", async () => {
     const listed = await listJobs(runtime, fixture.workspace, {});
     let vaultId = "";
@@ -264,7 +287,8 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
         pluginId: "job-kit",
         target: { object: "companies" },
       },
-      { agents: runtime, registry },
+      jobStarter(runtime, fixture.workspace),
+      { registry },
     );
     assert.equal(result.kind, "job");
     assert.ok(result.kind === "job");
@@ -272,6 +296,13 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(
       [result.job.title, result.job.objectId, result.job.progress],
       ["Fill the industry", companies, { done: 0, total: 12 }],
+    );
+    const { sessionId } = await platformIdsOf(result.job.id);
+    const [system] = fake.sent(sessionId);
+    assert.doesNotMatch(
+      system?.kind === "system" ? system.text : "",
+      /start a workflow run/u,
+      "a few records need no fan-out",
     );
   });
 
@@ -358,7 +389,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
       ["ended", "endTurn", 120],
     );
     const read = await getJob(runtime, fixture.workspace, { job: job.id, waitSeconds: 0 });
-    assert.deepEqual([read.status, read.canCancel, read.costCents], ["done", false, 120]);
+    assert.deepEqual([read.status, "canCancel" in read, read.costCents], ["done", false, 120]);
 
     await afterResponse();
     assert.equal(await fake.getSession(sessionId), null);
@@ -440,10 +471,8 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
 
     fake.emit(sessionId, [{ kind: "status", status: "running" }]);
     const stopping = await cancelJob(runtime, fixture.workspace, job.id);
-    assert.deepEqual(
-      [stopping.status, stopping.cancelRequested, stopping.canCancel],
-      ["running", true, false],
-    );
+    assert.equal(stopping.status, "stopping");
+    assert.ok(!("canCancel" in stopping));
     assert.deepEqual(
       fake
         .sent(sessionId)
@@ -469,6 +498,72 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     await afterResponse();
     const released = await rowOf(job.id);
     assert.equal(released.anthropicSessionId, null);
+  });
+
+  test("a cancel as it starts ends it once it has started, and releases it", async () => {
+    const midStart: Job[] = [];
+    let sessionId = "";
+    runtime = {
+      ...runtime,
+      platform: {
+        ...fake,
+        sendEvents: async (id, events) => {
+          const sent = await fake.sendEvents(id, events);
+          if (sessionId === "") {
+            sessionId = id;
+            const row = await db.query.agentSession.findFirst({
+              where: { anthropicSessionId: id },
+            });
+            assert.ok(row);
+            midStart.push(await cancelJob(runtime, fixture.workspace, row.id));
+          }
+          return sent;
+        },
+      },
+    };
+    const job = await started();
+    assert.deepEqual(
+      midStart.map((cancelled) => cancelled.status),
+      ["stopping"],
+    );
+    assert.ok(job.status === "cancelled", job.status);
+    assert.ok(job.endedAt);
+
+    await afterResponse();
+    const row = await rowOf(job.id);
+    assert.deepEqual(
+      [row.status, row.stopReason, row.anthropicSessionId, row.vaultId],
+      ["ended", "cancelled", null, null],
+    );
+    assert.ok(row.endedAt);
+    assert.equal(await fake.getSession(sessionId), null);
+    const listed = await listJobs(runtime, fixture.workspace, {});
+    assert.equal(listed.find((listedJob) => listedJob.id === job.id)?.status, "cancelled");
+  });
+
+  test("a stale copy can't bring a finished job back", async () => {
+    const job = await started();
+    const { sessionId } = await platformIdsOf(job.id);
+    const stale = await rowOf(job.id);
+    const cancelled = await cancelJob(runtime, fixture.workspace, job.id);
+    assert.equal(cancelled.status, "cancelled");
+    fake.emit(sessionId, [{ kind: "status", status: "running" }]);
+    const answered = await syncAgentSession(runtime, stale);
+    assert.deepEqual([answered?.status, answered?.stopReason], ["ended", "cancelled"]);
+    const row = await rowOf(job.id);
+    assert.deepEqual([row.status, row.stopReason], ["ended", "cancelled"]);
+  });
+
+  test("a stop this code doesn't know is a failure, never done", async (t) => {
+    t.mock.method(console, "warn", () => {});
+    const job = await started();
+    fake.emit(await sessionIdOf(job.id), [
+      { kind: "idle", stopReason: { kind: "other", type: "brand_new" } },
+    ]);
+    const ended = await synced(job.id);
+    assert.deepEqual([ended?.status, ended?.stopReason], ["failed", "other"]);
+    const read = await getJob(runtime, fixture.workspace, { job: job.id, waitSeconds: 0 });
+    assert.equal(read.status, "failed");
   });
 
   test("another workspace's job is not found", async () => {

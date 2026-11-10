@@ -2,8 +2,7 @@
 // the real one: a stream carries only what happens after it opens; an event we send streams twice
 // under one id (queued, then processed), a custom tool result once; an idle session waiting on us
 // or paused at its budget takes only settle events, and an interrupt at the budget is dropped
-// unseen; an archived session takes no events, a running one can't be deleted, and a vault holds
-// one credential per MCP server.
+// unseen; a running session can't be deleted, and a vault holds one credential per MCP server.
 import { randomBytes } from "node:crypto";
 
 import { AgentPlatformError, sessionBudgetCents } from "../agent/platform";
@@ -16,6 +15,7 @@ import type {
   AgentUserEvent,
   AgentVault,
   AgentWebhookEvent,
+  CreateAgentSession,
 } from "../agent/platform";
 
 type RecordedEvent = Extract<AgentEvent, { id: string }>;
@@ -41,6 +41,8 @@ export interface FakeCredential {
 }
 
 export interface FakeAgentPlatform extends AgentPlatform {
+  /** What the session was created with: its title, budget and vaults never change. */
+  created: (sessionId: string) => CreateAgentSession;
   emit: (sessionId: string, events: readonly FakeAgentEvent[]) => void;
   respond: (script: FakeAgentScript) => void;
   sent: (sessionId: string) => readonly AgentUserEvent[];
@@ -56,6 +58,7 @@ interface FakeStream {
 type Pause = { kind: "requiresAction"; eventIds: Set<string> } | { kind: "budgetReached" };
 
 interface FakeSession {
+  created: CreateAgentSession;
   session: AgentSession;
   history: RecordedEvent[];
   pause: Pause | null;
@@ -174,19 +177,6 @@ const resolve = (fake: FakeSession, event: AgentUserEvent) => {
   }
 };
 
-const patched = (
-  metadata: Readonly<Record<string, string>>,
-  patch: Readonly<Record<string, string | null>>,
-) => {
-  const next: Record<string, string> = {};
-  for (const [key, value] of Object.entries({ ...metadata, ...patch })) {
-    if (value !== null) {
-      next[key] = value;
-    }
-  }
-  return next;
-};
-
 const subscribe = (
   fake: FakeSession,
   previews: boolean,
@@ -232,13 +222,7 @@ const subscribe = (
   })();
 };
 
-export interface FakeAgentPlatformOptions {
-  agentVersion?: number;
-}
-
-export const createFakeAgentPlatform = ({
-  agentVersion = 1,
-}: FakeAgentPlatformOptions = {}): FakeAgentPlatform => {
+export const createFakeAgentPlatform = (): FakeAgentPlatform => {
   const sessions = new Map<string, FakeSession>();
   const vaults = new Map<string, FakeVault>();
   const deliveries = new Map<string, FakeDelivery>();
@@ -316,27 +300,17 @@ export const createFakeAgentPlatform = ({
   };
 
   return {
-    archiveSession: (sessionId) =>
-      answer(() => {
-        const fake = sessionOf(sessionId);
-        fake.session.archivedAt ??= new Date().toISOString();
-      }),
-
     createSession: (input) =>
       answer(() => {
+        sessionBudgetCents(input.budgetCents);
         const session: AgentSession = {
-          agentVersion: input.agentVersion ?? agentVersion,
           archivedAt: null,
-          budgetCents: sessionBudgetCents(input.budgetCents),
           costCents: null,
-          createdAt: new Date().toISOString(),
           id: nextId("sesn"),
-          metadata: { ...input.metadata },
           status: "idle",
-          title: input.title,
-          vaultIds: [...input.vaultIds],
         };
         sessions.set(session.id, {
+          created: { ...input, vaultIds: [...input.vaultIds] },
           history: [],
           pause: null,
           sent: [],
@@ -357,6 +331,8 @@ export const createFakeAgentPlatform = ({
         vaults.set(vault.id, { credentials: new Map(), vault });
         return { ...vault };
       }),
+
+    created: (sessionId) => ({ ...sessionOf(sessionId).created }),
 
     credentials: (vaultId) =>
       [...vaultOf(vaultId).credentials.values()].map((credential) => ({ ...credential })),
@@ -417,9 +393,6 @@ export const createFakeAgentPlatform = ({
     sendEvents: (sessionId, events) =>
       answer(() => {
         const fake = sessionOf(sessionId);
-        if (fake.session.archivedAt !== null) {
-          throw new AgentPlatformError("conflict", `Session ${sessionId} is archived`);
-        }
         if (fake.pause !== null && !events.every(isSettle)) {
           throw new AgentPlatformError(
             "rejected",
@@ -463,7 +436,7 @@ export const createFakeAgentPlatform = ({
         headers.get("webhook-signature") !== signatureOf(signingKey) ||
         delivery.signature !== signatureOf(signingKey)
       ) {
-        throw new AgentPlatformError("unauthorized", "The webhook delivery doesn't verify");
+        return null;
       }
       return { ...delivery.event };
     },
@@ -475,32 +448,6 @@ export const createFakeAgentPlatform = ({
           throw new AgentPlatformError("notFound", `No credential ${credentialId} in ${vaultId}`);
         }
         credential.token = token;
-      }),
-
-    updateSession: (sessionId, input) =>
-      answer(() => {
-        const fake = sessionOf(sessionId);
-        const { session } = fake;
-        if (input.budgetCents !== undefined) {
-          const budgetCents = sessionBudgetCents(input.budgetCents);
-          if (budgetCents <= (session.costCents ?? 0)) {
-            throw new AgentPlatformError(
-              "rejected",
-              `Session ${sessionId} spent ${session.costCents ?? 0}¢: a budget of ${budgetCents}¢ isn't above it`,
-            );
-          }
-          session.budgetCents = budgetCents;
-        }
-        if (input.title !== undefined) {
-          session.title = input.title;
-        }
-        if (input.metadata !== undefined) {
-          session.metadata = patched(session.metadata, input.metadata);
-        }
-        if (input.budgetCents !== undefined && fake.pause?.kind === "budgetReached") {
-          record(fake, { kind: "status", status: "running" });
-        }
-        return { ...session };
       }),
   };
 };

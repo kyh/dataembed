@@ -27,6 +27,7 @@ import { AGENT_UNAVAILABLE_MESSAGE } from "./availability";
 import { THREAD_BUDGET_CENTS } from "./budgets";
 import { AgentPlatformError } from "./platform";
 import type { AgentPlatform } from "./platform";
+import { retireSession } from "./retire";
 import { authenticateAgentToken } from "./session-principal";
 import type { AgentRuntime } from "./runtime";
 import { agentMcpServerUrl } from "./runtime";
@@ -143,14 +144,16 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     assert.equal(row.thread.title, "Which companies are in Berlin?");
     const session = await fake.getSession(row.anthropicSessionId);
     assert.ok(session);
-    assert.deepEqual(session.vaultIds, [row.vaultId]);
-    assert.equal(session.budgetCents, THREAD_BUDGET_CENTS);
-    assert.equal(session.metadata.agent_session_id, row.id);
-    assert.equal(session.metadata.kind, "thread");
+    const created = fake.created(session.id);
+    assert.deepEqual(created.vaultIds, [row.vaultId]);
+    assert.equal(created.budgetCents, THREAD_BUDGET_CENTS);
+    assert.equal(created.mcpServerUrl, agentMcpServerUrl());
+    assert.equal(created.metadata?.agent_session_id, row.id);
+    assert.equal(created.metadata?.kind, "thread");
     const [credential] = fake.credentials(row.vaultId);
     assert.ok(credential);
     assert.equal(credential.mcpServerUrl, agentMcpServerUrl());
-    assert.equal(session.metadata.credential_id, credential.id);
+    assert.equal(row.credentialId, credential.id);
     const acting = await authenticateAgentToken(credential.token);
     assert.ok(acting.ok);
     assert.deepEqual(
@@ -222,6 +225,33 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
       lines.some((line) => line.includes(`session ${made.sessionId}`)),
       "the session left behind is logged by its id",
     );
+  });
+
+  test("a thread deleted once its session is told what to do is refused, and what was made goes", async () => {
+    let made = { sessionId: "", vaultId: "" };
+    runtime = {
+      ...runtime,
+      platform: {
+        ...runtime.platform,
+        sendEvents: async (sessionId, events) => {
+          const sent = await fake.sendEvents(sessionId, events);
+          const row = await db.query.agentSession.findFirst({
+            where: { anthropicSessionId: sessionId },
+          });
+          assert.ok(row?.vaultId);
+          made = { sessionId, vaultId: row.vaultId };
+          await retireSession(runtime, row.id);
+          return sent;
+        },
+      },
+    };
+    assert.equal(
+      await codeOf(startThread(runtime, fixture.workspace, fixture.slug, { message: "Hi" })),
+      "CONFLICT",
+    );
+    await afterResponse();
+    assert.equal(await fake.getSession(made.sessionId), null);
+    assert.throws(() => fake.credentials(made.vaultId), { name: "AgentPlatformError" });
   });
 
   test("a message rotates the session's token, then sends with the page; paused, it waits", async () => {

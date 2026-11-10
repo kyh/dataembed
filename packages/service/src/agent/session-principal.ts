@@ -19,6 +19,12 @@ const SESSION_PLUGIN: Record<AgentSessionKind, BundledId> = {
   thread: "copilot",
 };
 
+/** Why a session of this kind can't start or act now, or null when it can. */
+export const sessionPluginOff = async (organizationId: string, kind: AgentSessionKind) => {
+  const availability = await loadPluginAvailability(organizationId);
+  return availability.refusal(SESSION_PLUGIN[kind]);
+};
+
 type SessionAuth = { ok: true; principal: AgentRequestPrincipal } | { message: string; ok: false };
 
 const refuse = (message: string): SessionAuth => ({ message, ok: false });
@@ -53,15 +59,14 @@ export const agentSessionPrincipal = async (
     return refuse("This agent session can't act.");
   }
   const { scope, userId } = acting.data;
-  const [grantor, availability] = await Promise.all([
+  const [grantor, pluginOff] = await Promise.all([
     grantorOf(organizationId, userId),
-    loadPluginAvailability(organizationId),
+    sessionPluginOff(organizationId, session.kind),
   ]);
   const person = grantorStanding("agent", grantor, new Date());
   if (person.kind !== "member") {
     return refuse(person.message);
   }
-  const pluginOff = availability.refusal(SESSION_PLUGIN[session.kind]);
   if (pluginOff !== null) {
     return refuse(pluginOff);
   }

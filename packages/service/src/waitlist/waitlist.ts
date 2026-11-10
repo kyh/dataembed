@@ -1,13 +1,13 @@
-// Addresses are stored lower-cased, one row each; `auth/sign-up-gate.ts` lets an approved one in.
+// Addresses are stored lower-cased, one row each, approved exactly when `approved_at` is set;
+// `auth/sign-up-gate.ts` lets an approved one in.
 import type {
   WaitlistApproved,
   WaitlistEntries,
   WaitlistEntry,
   WaitlistOutcome,
-  WaitlistStatus,
 } from "@repo/contract/waitlist/waitlist-schema";
 import type { SQL } from "@repo/db";
-import { and, asc, desc, eq, exists, sql } from "@repo/db";
+import { and, asc, desc, eq, exists, isNotNull, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { waitlist } from "@repo/db/drizzle-schema";
 import { user } from "@repo/db/drizzle-schema-auth";
@@ -17,6 +17,15 @@ import type { EmailMessage } from "../auth/send-email";
 import { deliverEmail } from "../auth/send-email";
 
 const byAddress = (email: string) => eq(sql`lower(${waitlist.email})`, email.toLowerCase());
+
+export const isApprovedAddress = async (email: string) => {
+  const [row] = await db
+    .select({ id: waitlist.id })
+    .from(waitlist)
+    .where(and(byAddress(email), isNotNull(waitlist.approvedAt)))
+    .limit(1);
+  return row !== undefined;
+};
 
 export const joinWaitlist = async (email: string) => {
   await db.insert(waitlist).values({ email: email.toLowerCase() }).onConflictDoNothing();
@@ -30,7 +39,6 @@ export const approveAddress = async (
   const approval = {
     approvedAt: new Date(),
     approvedBy,
-    status: "approved",
   } satisfies Partial<typeof waitlist.$inferInsert>;
   const added = await db
     .insert(waitlist)
@@ -43,7 +51,7 @@ export const approveAddress = async (
   const approved = await db
     .update(waitlist)
     .set(approval)
-    .where(and(byAddress(email), eq(waitlist.status, "pending")))
+    .where(and(byAddress(email), isNull(waitlist.approvedAt)))
     .returning({ id: waitlist.id });
   return approved.length > 0 ? "approved" : "already_approved";
 };
@@ -53,22 +61,16 @@ const toEntry = ({
   createdAt,
   email,
   signedUp,
-  status,
 }: {
   approvedAt: Date | null;
   createdAt: Date;
   email: string;
   signedUp: boolean;
-  status: WaitlistStatus;
 }): WaitlistEntry => {
   const common = { createdAt: createdAt.toISOString(), email, signedUp };
-  if (status === "pending") {
-    return { ...common, status };
-  }
-  if (approvedAt === null) {
-    throw new Error(`The waitlist has ${email} approved, but not when.`);
-  }
-  return { ...common, approvedAt: approvedAt.toISOString(), status };
+  return approvedAt === null
+    ? { ...common, status: "pending" }
+    : { ...common, approvedAt: approvedAt.toISOString(), status: "approved" };
 };
 
 const entries = async (where?: SQL) => {
@@ -83,13 +85,12 @@ const entries = async (where?: SQL) => {
           .from(user)
           .where(eq(sql`lower(${user.email})`, sql`lower(${waitlist.email})`)),
       )}`,
-      status: waitlist.status,
     })
     .from(waitlist)
     .where(where)
     .orderBy(
-      asc(waitlist.status),
-      asc(sql`case when ${waitlist.status} = 'pending' then ${waitlist.createdAt} end`),
+      asc(sql`${waitlist.approvedAt} is not null`),
+      asc(sql`case when ${waitlist.approvedAt} is null then ${waitlist.createdAt} end`),
       desc(waitlist.approvedAt),
       // approvedAt is the app's clock, in milliseconds: two approvals can share one.
       desc(waitlist.createdAt),

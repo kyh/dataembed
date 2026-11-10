@@ -11,7 +11,12 @@ import type {
 } from "../agent/platform";
 import { createFakeAgentPlatform } from "./fake-agent-platform";
 
-const NEW_SESSION = { budgetCents: 500, title: "Ask", vaultIds: ["vlt_1"] };
+const NEW_SESSION = {
+  budgetCents: 500,
+  mcpServerUrl: "https://www.dataembed.test/api/mcp",
+  title: "Ask",
+  vaultIds: ["vlt_1"],
+};
 
 const failureOf = async (work: Promise<unknown>): Promise<AgentPlatformFailure | "other"> => {
   try {
@@ -20,17 +25,6 @@ const failureOf = async (work: Promise<unknown>): Promise<AgentPlatformFailure |
     return error instanceof AgentPlatformError ? error.failure : "other";
   }
   return "other";
-};
-
-const unwrapFailure = (
-  unwrap: () => AgentWebhookEvent,
-): AgentPlatformFailure | "other" | "verified" => {
-  try {
-    unwrap();
-  } catch (error) {
-    return error instanceof AgentPlatformError ? error.failure : "other";
-  }
-  return "verified";
 };
 
 const take = async (events: AsyncIterable<AgentEvent>, count: number) => {
@@ -59,15 +53,11 @@ const kindsOf = async (events: AsyncIterable<AgentEvent>) => {
 
 describe("the fake agent platform", () => {
   test("a session starts idle, with what it was made with", async () => {
-    const platform = createFakeAgentPlatform({ agentVersion: 4 });
-    const session = await platform.createSession(NEW_SESSION);
+    const platform = createFakeAgentPlatform();
+    const session = await platform.createSession({ ...NEW_SESSION, metadata: { kind: "fill" } });
     assert.deepEqual(await platform.getSession(session.id), session);
     assert.equal(session.status, "idle");
-    assert.equal(session.agentVersion, 4);
-    assert.equal(session.budgetCents, 500);
-    assert.deepEqual(session.vaultIds, ["vlt_1"]);
-    const pinned = await platform.createSession({ ...NEW_SESSION, agentVersion: 2 });
-    assert.equal(pinned.agentVersion, 2);
+    assert.deepEqual(platform.created(session.id), { ...NEW_SESSION, metadata: { kind: "fill" } });
     await assert.rejects(platform.createSession({ ...NEW_SESSION, budgetCents: 0 }), RangeError);
   });
 
@@ -254,7 +244,7 @@ describe("the fake agent platform", () => {
     assert.equal(platform.sent(id).length, 3);
   });
 
-  test("a session paused at its budget drops an interrupt unseen; only a raised budget resumes it", async () => {
+  test("a session paused at its budget takes no message, and drops an interrupt unseen", async () => {
     const platform = createFakeAgentPlatform();
     const { id } = await platform.createSession(NEW_SESSION);
     platform.emit(id, [
@@ -269,29 +259,6 @@ describe("the fake agent platform", () => {
     const before = await kindsOf(platform.listEvents(id));
     await platform.sendEvents(id, [{ kind: "interrupt" }]);
     assert.deepEqual(await kindsOf(platform.listEvents(id)), before);
-
-    assert.equal(await failureOf(platform.updateSession(id, { budgetCents: 500 })), "rejected");
-    const paused = await platform.getSession(id);
-    assert.equal(paused?.budgetCents, 500);
-    const raised = await platform.updateSession(id, { budgetCents: 900 });
-    assert.equal(raised.budgetCents, 900);
-    assert.equal(raised.status, "running");
-    await platform.sendEvents(id, [{ kind: "message", text: "more" }]);
-  });
-
-  test("an update changes only what it names; metadata merges, null removing a key", async () => {
-    const platform = createFakeAgentPlatform();
-    const { id } = await platform.createSession({ ...NEW_SESSION, metadata: { a: "1", b: "2" } });
-    const updated = await platform.updateSession(id, { metadata: { a: null, c: "3" } });
-    assert.deepEqual(updated.metadata, { b: "2", c: "3" });
-    assert.equal(updated.title, "Ask");
-    assert.equal(updated.budgetCents, 500);
-    const renamed = await platform.updateSession(id, { title: "Renamed" });
-    assert.equal(renamed.title, "Renamed");
-    assert.equal(
-      await failureOf(platform.updateSession("sesn_missing", { title: "x" })),
-      "notFound",
-    );
   });
 
   test("a vault holds one bearer per MCP server, rotated in place", async () => {
@@ -335,10 +302,7 @@ describe("the fake agent platform", () => {
       [body, "whsec_other"],
     ];
     for (const [sentBody, key] of unverified) {
-      assert.equal(
-        unwrapFailure(() => platform.unwrapWebhook(sentBody, headers, key)),
-        "unauthorized",
-      );
+      assert.equal(platform.unwrapWebhook(sentBody, headers, key), null);
     }
   });
 
@@ -357,19 +321,12 @@ describe("the fake agent platform", () => {
     assert.deepEqual(await onDelete, []);
   });
 
-  test("an archived session takes no events; a running one can't be deleted", async () => {
+  test("a running session can't be deleted", async () => {
     const platform = createFakeAgentPlatform();
     const { id } = await platform.createSession(NEW_SESSION);
     platform.emit(id, [{ kind: "status", status: "running" }]);
     assert.equal(await failureOf(platform.deleteSession(id)), "conflict");
     platform.emit(id, [{ kind: "idle", stopReason: { kind: "endTurn" } }]);
-    await platform.archiveSession(id);
-    const archived = await platform.getSession(id);
-    assert.notEqual(archived?.archivedAt, null);
-    assert.equal(
-      await failureOf(platform.sendEvents(id, [{ kind: "message", text: "hi" }])),
-      "conflict",
-    );
     assert.equal(await platform.deleteSession(id), "deleted");
     assert.equal(await platform.deleteSession(id), "gone");
   });
@@ -382,7 +339,6 @@ describe("the fake agent platform", () => {
       "notFound",
     );
     assert.equal(await failureOf(platform.streamEvents("sesn_missing")), "notFound");
-    assert.equal(await failureOf(platform.archiveSession("sesn_missing")), "notFound");
     assert.equal(await failureOf(collect(platform.listEvents("sesn_missing"))), "notFound");
   });
 });

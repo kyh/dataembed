@@ -9,12 +9,12 @@ import type {
 } from "@repo/contract/plugin/plugin-schema";
 import { truncate } from "@repo/contract/text";
 import { db } from "@repo/db/drizzle-client";
+import type { AgentApi } from "@repo/plugin-sdk/server";
 
 import { toCrmObject } from "../crm/dto";
 import { badRequest, forbidden, notFound, preconditionFailed } from "../crm/errors";
 import { loadObjectSchema } from "../crm/metadata";
 import { withDeadline } from "../deadline";
-import type { AgentRuntime } from "../agent/runtime";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { resolveActionTarget } from "./action-target";
 import { pluginRefusal, pluginStatusOf } from "./availability";
@@ -54,9 +54,14 @@ interface RequestCall {
   workspace: WorkspaceContext;
 }
 
-const requestContext = (call: RequestCall, timeoutMs: number, agents?: AgentRuntime | null) =>
+/** Instructions are read as every agent session starts: a job started there would start more. */
+const NO_JOBS: AgentApi = {
+  startJob: () => Promise.reject(forbidden("Only an action can start a job.")),
+};
+
+const requestContext = (call: RequestCall, timeoutMs: number, agent: AgentApi) =>
   createPluginContext({
-    agents,
+    agent,
     initiator: call.workspace,
     installation: call.installation,
     plugin: call.plugin,
@@ -147,14 +152,12 @@ const requireUsable = async (
   return { installation, options, plugin, workspace };
 };
 
-export interface ActionRunOptions extends RegistryOptions {
-  agents?: AgentRuntime | null;
-}
-
+/** `agent` starts the action's jobs as `workspace`'s person. */
 export const runPluginAction = async (
   workspace: WorkspaceContext,
   input: RunActionInput,
-  options: ActionRunOptions = {},
+  agent: AgentApi,
+  options: RegistryOptions = {},
 ): Promise<ActionResult> => {
   const plugin = requirePlugin(registryOf(options), input.pluginId);
   const action = plugin.actions.get(input.actionId);
@@ -167,7 +170,7 @@ export const runPluginAction = async (
   const call = await requireUsable(workspace, plugin, options);
   const execute = action.prepare(input.input);
   const target = await resolveActionTarget(workspace, action, input.target);
-  const ctx = requestContext(call, ACTION_TIMEOUT_MS, options.agents);
+  const ctx = requestContext(call, ACTION_TIMEOUT_MS, agent);
   try {
     const outcome = await withDeadline(execute({ ctx, target }), ctx.signal, {
       message: ACTION_TIMEOUT_MESSAGE,
@@ -240,6 +243,7 @@ export const collectPluginInstructions = async (
         const ctx = requestContext(
           { installation, options, plugin, workspace },
           INSTRUCTIONS_TIMEOUT_MS,
+          NO_JOBS,
         );
         const parts = await withDeadline(
           Promise.all(plugin.instructions.map((contribute) => contribute({ ctx }))),

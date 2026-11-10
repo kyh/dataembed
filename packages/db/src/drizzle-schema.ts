@@ -2,7 +2,11 @@
 // never points into another workspace; the few single-column ones only null their own column.
 import type { ActivityPayload } from "@repo/contract/activity/activity-schema";
 import { ACTIVITY_KINDS, CLEARED_ACTIVITY_KINDS } from "@repo/contract/activity/activity-schema";
-import { AGENT_SESSION_KINDS, AGENT_SESSION_STATUSES } from "@repo/contract/agent/agent-schema";
+import {
+  AGENT_SESSION_ENDINGS,
+  AGENT_SESSION_KINDS,
+  AGENT_SESSION_STATUSES,
+} from "@repo/contract/agent/agent-schema";
 import {
   APPROVAL_REQUESTER_KINDS,
   APPROVAL_STATUSES,
@@ -18,7 +22,6 @@ import {
 } from "@repo/contract/data-source/data-source-schema";
 import type { LayerFields } from "@repo/contract/layer/layer-schema";
 import { LAYER_TARGET_KINDS } from "@repo/contract/layer/layer-schema";
-import { WAITLIST_STATUSES } from "@repo/contract/waitlist/waitlist-schema";
 import { sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
@@ -62,12 +65,12 @@ export const activityKindEnum = pgEnum("activity_kind", ACTIVITY_KINDS);
 export const layerTargetEnum = pgEnum("layer_target", LAYER_TARGET_KINDS);
 export const agentSessionKindEnum = pgEnum("agent_session_kind", AGENT_SESSION_KINDS);
 export const agentSessionStatusEnum = pgEnum("agent_session_status", AGENT_SESSION_STATUSES);
+export const agentSessionEndingEnum = pgEnum("agent_session_ending", AGENT_SESSION_ENDINGS);
 export const approvalStatusEnum = pgEnum("approval_status", APPROVAL_STATUSES);
 export const approvalRequesterKindEnum = pgEnum(
   "approval_requester_kind",
   APPROVAL_REQUESTER_KINDS,
 );
-export const waitlistStatusEnum = pgEnum("waitlist_status", WAITLIST_STATUSES);
 
 export const dataSource = pgTable.withRLS(
   "data_source",
@@ -149,7 +152,8 @@ export const crmObject = pgTable.withRLS(
     position: integer("position").default(0).notNull(),
     /**
      * Key columns in order, never empty (`object_primary_key_check`): null while keyless. Written
-     * at insert, then only by `designateKey`; read as `KeyColumns` through `toKeyColumns`.
+     * at insert, then only by `designateKey`, keyless to keyed (`objects.setKey`, or a sync that
+     * finds the table keyed); read as `KeyColumns` through `toKeyColumns`.
      */
     primaryKey: text("primary_key").array(),
     relationKind: relationKindEnum("relation_kind").notNull(),
@@ -230,6 +234,8 @@ export const agentSession = pgTable.withRLS(
     cancelRequestedAt: timestamp("cancel_requested_at", { withTimezone: true }),
     costCents: integer("cost_cents").default(0).notNull(),
     createdAt: createdAt(),
+    /** The vault credential holding its MCP token, rotated in place; recorded with its session. */
+    credentialId: text("credential_id"),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     endedAt: timestamp("ended_at", { withTimezone: true }),
     id: uuid("id").defaultRandom().primaryKey(),
@@ -240,8 +246,9 @@ export const agentSession = pgTable.withRLS(
     principal: jsonb("principal").$type<JsonObject>().notNull(),
     progressTotal: integer("progress_total"),
     spec: jsonb("spec").$type<JsonObject>(),
+    /** Written only by `agent/session-state.ts`, read through its `phaseOf`. */
     status: agentSessionStatusEnum("status").default("starting").notNull(),
-    stopReason: text("stop_reason"),
+    stopReason: agentSessionEndingEnum("stop_reason"),
     title: text("title").notNull(),
     updatedAt: updatedAt(),
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
@@ -251,6 +258,20 @@ export const agentSession = pgTable.withRLS(
     index("agent_session_org_kind_idx").on(table.organizationId, table.kind, table.createdAt),
     index("agent_session_user_idx").on(table.userId),
     index("agent_session_object_idx").on(table.objectId),
+    // One row, one phase: the job list, the cron and the token check each read it without
+    // re-checking. Push never alters a check, so a changed one takes a new name.
+    check(
+      "agent_session_finished_check",
+      sql`(${table.status} in ('ended', 'failed')) = (${table.endedAt} is not null and ${table.stopReason} is not null)`,
+    ),
+    check(
+      "agent_session_working_check",
+      sql`${table.status} not in ('running', 'idle') or ${table.anthropicSessionId} is not null`,
+    ),
+    check(
+      "agent_session_kind_check",
+      sql`(${table.kind} = 'thread' or ${table.status} <> 'idle') and (${table.kind} <> 'thread' or ${table.cancelRequestedAt} is null)`,
+    ),
   ],
 );
 
@@ -367,7 +388,6 @@ export const view = pgTable.withRLS(
   },
   (table) => [
     index("view_object_idx").on(table.objectId),
-    index("view_org_idx").on(table.organizationId),
     index("view_created_by_idx").on(table.createdBy),
     uniqueIndex("view_org_id_idx").on(table.organizationId, table.id),
     foreignKey({
@@ -482,20 +502,15 @@ export const layer = pgTable.withRLS(
 export const waitlist = pgTable.withRLS(
   "waitlist",
   {
+    /** When an operator let it in; null while it waits. */
     approvedAt: timestamp("approved_at", { withTimezone: true }),
     approvedBy: text("approved_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     email: text("email").notNull(),
     id: uuid("id").defaultRandom().primaryKey(),
-    status: waitlistStatusEnum("status").default("pending").notNull(),
   },
   (table) => [
     uniqueIndex("waitlist_email_idx").on(sql`lower(${table.email})`),
     index("waitlist_approved_by_idx").on(table.approvedBy),
-    // Approved exactly when it says when: the list reads one and trusts the other.
-    check(
-      "waitlist_approved_at_check",
-      sql`(${table.status} = 'approved') = (${table.approvedAt} is not null)`,
-    ),
   ],
 );

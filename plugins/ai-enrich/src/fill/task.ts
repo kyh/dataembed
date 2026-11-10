@@ -13,9 +13,6 @@ export interface FillRequest {
   scope: FillScope;
 }
 
-/** Past this many records, a fill fans out into a workflow run (as agent.md says). */
-export const FAN_OUT_AFTER = 20;
-
 export const fillTotal = (scope: FillScope) =>
   scope.kind === "records" ? scope.recordIds.length : scope.total;
 
@@ -40,7 +37,7 @@ const recordsLine = ({ attribute, object, scope }: FillRequest) => {
 export const fillTask = (request: FillRequest): string => {
   const { attribute, object, prompt } = request;
   const singular = object.labelSingular.toLowerCase();
-  const steps = [
+  return [
     `Fill the field ${attribute.label} ("${attribute.slug}", a ${attribute.type} field) of ${object.labelPlural.toLowerCase()} ("${object.slug}").`,
     `What to write in it, in the words of the person who asked:\n<prompt>\n${prompt}\n</prompt>`,
     `The records: ${recordsLine(request)}`,
@@ -51,14 +48,6 @@ export const fillTask = (request: FillRequest): string => {
       `- When you can't find an answer you trust, leave it as it is: never guess.`,
     ].join("\n"),
     `Change nothing else: no other field and no other record.`,
-  ];
-  if (fillTotal(request.scope) > FAN_OUT_AFTER) {
-    steps.push(
-      `There are more than ${FAN_OUT_AFTER}: start a workflow run that works through them in batches, and wait for it to end.`,
-    );
-  }
-  steps.push(
     `When you are done, end your turn with a short summary: how many you filled, and how many you left and why.`,
-  );
-  return steps.join("\n\n");
+  ].join("\n\n");
 };

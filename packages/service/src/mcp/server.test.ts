@@ -14,6 +14,7 @@ import {
 import { Server } from "@modelcontextprotocol/server";
 import { DEFAULT_KEY_SCOPE } from "@repo/contract/access";
 import type { Scope } from "@repo/contract/access";
+import type { AgentSessionKind } from "@repo/contract/agent/agent-schema";
 import { pendingApprovalData } from "@repo/contract/approval/approval-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { invitationLink } from "@repo/contract/workspace/workspace-paths";
@@ -170,8 +171,8 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     return client;
   };
 
-  const sessionToken = async (userId: string) => {
-    const agentSessionId = await createAgentSession(fixture.organizationId, userId);
+  const sessionToken = async (userId: string, kind: AgentSessionKind = "thread") => {
+    const agentSessionId = await createAgentSession(fixture.organizationId, userId, kind);
     const subject = { agentSessionId, organizationId: fixture.organizationId, userId };
     return { agentSessionId, token: mintAgentToken(subject) };
   };
@@ -575,12 +576,21 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       await db.delete(agentSession).where(eq(agentSession.id, deleted.agentSessionId));
       assert.equal(await refusalOf(deleted.token), ended);
 
-      const stopped = await sessionToken(adminId);
+      const stopped = await sessionToken(adminId, "fill");
       await db
         .update(agentSession)
         .set({ cancelRequestedAt: new Date() })
         .where(eq(agentSession.id, stopped.agentSessionId));
       assert.equal(await refusalOf(stopped.token), "This agent session was stopped.");
+
+      // An approval is replayed as the job that asked, after it ended.
+      const finished = await sessionToken(adminId, "fill");
+      await db
+        .update(agentSession)
+        .set({ endedAt: new Date(), status: "ended", stopReason: "endTurn" })
+        .where(eq(agentSession.id, finished.agentSessionId));
+      const replayed = await ping({ authorization: `Bearer ${finished.token}` });
+      assert.equal(replayed.status, 200);
 
       const leaverId = await addMember(fixture.organizationId, "member", "Lee");
       try {

@@ -12,7 +12,7 @@ export const jobContract = {
     .meta(
       openapi({
         description:
-          "Stops a running job: from now on it can't change anything, and it ends at its next step. What it changed so far stays (undo it from the activity log). Whoever started it, or an owner or admin.",
+          "Stops a running job: it can't change anything from now on, and is stopping until its next step. What it changed stays (undo it from the activity log). Stopping or ended, it is answered as is. Whoever started it, or an owner or admin.",
         summary: "Cancel a job",
       }),
       access({
@@ -30,7 +30,7 @@ export const jobContract = {
     .meta(
       openapi({
         description:
-          "One job: what it does, whether it is running, done, cancelled, out of budget or failed, its progress (records changed of those it set out to) and its spend. With waitSeconds it answers once the job ends, or when the wait is up.",
+          "One job: what it does, whether it is running, stopping, done, cancelled, out of budget or failed, its progress (records changed of those it set out to) and its spend. With waitSeconds it answers once the job ends, or when the wait is up.",
         summary: "Get a job",
       }),
       access({ callers: "agents", idempotent: true, kind: "read", scope: "read" }),
@@ -42,7 +42,7 @@ export const jobContract = {
     .meta(
       openapi({
         description:
-          "The workspace's jobs, newest first (the last 50): AI fills and imports from the web, running or ended, with their progress. Pass object for the jobs working on one object.",
+          "The workspace's jobs, newest first (the last 50): AI fills and imports from the web, with status and progress. Pass object for one object's jobs.",
         summary: "List jobs",
       }),
       access({ callers: "agents", idempotent: true, kind: "read", scope: "read" }),

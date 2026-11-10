@@ -35,9 +35,6 @@ const signedInAs = (userId: string, email: string, emailVerified: boolean) => {
   });
 };
 
-const breaksCheck = (error: Error) =>
-  error.cause instanceof Error && error.cause.message.includes("waitlist_approved_at_check");
-
 const rowOf = async (email: string) => {
   const [row] = await db.select().from(waitlist).where(eq(waitlist.email, email));
   return row;
@@ -86,13 +83,13 @@ describe("the waitlist", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(await client.waitlist.join({ email: address }), { joined: true });
     const rows = await db.select().from(waitlist).where(eq(waitlist.email, address));
     assert.equal(rows.length, 1);
-    assert.equal(rows[0]?.status, "pending");
+    assert.equal(rows[0]?.approvedAt, null);
 
     const letIn = newAddress();
     await approveAddress(letIn, null);
     assert.deepEqual(await client.waitlist.join({ email: letIn }), { joined: true });
     const row = await rowOf(letIn);
-    assert.equal(row?.status, "approved");
+    assert.ok(row?.approvedAt, "it stays approved");
   });
 
   test("joining is limited per client address", async () => {
@@ -122,17 +119,6 @@ describe("the waitlist", { skip: dbSuiteSkip }, () => {
       await assert.rejects(client.waitlist.approve({ email }), { code: "FORBIDDEN", message });
     }
     assert.equal(await rowOf(email), undefined);
-  });
-
-  test("an entry is approved exactly when it says when", async () => {
-    await assert.rejects(
-      db.insert(waitlist).values({ email: newAddress(), status: "approved" }),
-      breaksCheck,
-    );
-    await assert.rejects(
-      db.insert(waitlist).values({ approvedAt: new Date(), email: newAddress() }),
-      breaksCheck,
-    );
   });
 
   test("lists those waiting, oldest first, then those let in, latest first", async () => {

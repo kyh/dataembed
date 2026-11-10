@@ -37,6 +37,7 @@ describe("the in-memory agent (AGENT_PLATFORM_FAKE)", () => {
       const vault = await platform.createVault({ displayName: "test", metadata: {} });
       const session = await platform.createSession({
         budgetCents: 100,
+        mcpServerUrl: "https://www.dataembed.test/api/mcp",
         metadata: { kind: "thread" },
         title: "Thread",
         vaultIds: [vault.id],
@@ -60,6 +61,7 @@ describe("the in-memory agent (AGENT_PLATFORM_FAKE)", () => {
       assert.ok(platform);
       const session = await platform.createSession({
         budgetCents: 100,
+        mcpServerUrl: "https://www.dataembed.test/api/mcp",
         metadata: { kind: "fill" },
         title: "Fill Domain",
         vaultIds: [],
