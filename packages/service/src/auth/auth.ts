@@ -22,7 +22,8 @@ import { startBackground } from "../background";
 import { APP_URL, VERCEL_PRODUCTION_URL } from "./app-url";
 import { clientIpConfig, SPOOFABLE_CLIENT_IP_WARNING } from "./client-ip";
 import { DISABLED_OAUTH_PATHS, oauthPlugins } from "./oauth";
-import { sendEmail, sendsFromTestSender, TEST_SENDER_WARNING } from "./send-email";
+import type { EmailMessage } from "./send-email";
+import { deliverEmail, EMAIL_MODE, emailModeWarning } from "./send-email";
 import { assertSignUpAllowed } from "./sign-up-gate";
 
 // Only proxy OAuth callbacks on Vercel deployments that know their
@@ -44,14 +45,37 @@ const clientIp = clientIpConfig({
 if (clientIp.spoofable && process.env.NODE_ENV === "production") {
   console.warn(`[auth] ${SPOOFABLE_CLIENT_IP_WARNING}`);
 }
-if (sendsFromTestSender(env)) {
-  console.warn(`[auth] ${TEST_SENDER_WARNING}`);
+const emailWarning = emailModeWarning(EMAIL_MODE);
+if (emailWarning) {
+  console.warn(`[auth] ${emailWarning}`);
 }
 if (process.env.VERCEL && env.OPERATOR_EMAILS.size === 0) {
   console.warn(
     "[auth] OPERATOR_EMAILS is unset: sign-up is invite-only and nobody can let people in from the waitlist, so only invitations get in",
   );
 }
+
+/** A credential link that didn't go out fails its request, so the person sees it and asks again. */
+const sendLink = async (message: EmailMessage) => {
+  const delivery = await deliverEmail(message);
+  switch (delivery) {
+    case "sent":
+    case "logged": {
+      return;
+    }
+    case "off":
+    case "failed": {
+      throw new Error(`The ${message.label} email didn't go out (${delivery}).`);
+    }
+    default: {
+      throw delivery satisfies never;
+    }
+  }
+};
+
+// Without a provider better-auth gets no senders, so it refuses a reset or a verification up front
+// rather than promising a link.
+const sendsEmail = EMAIL_MODE.kind !== "off";
 
 export const clientAddressOf = (headers: Headers) =>
   getIP(headers, { advanced: { ipAddress: clientIp.ipAddress } });
@@ -167,24 +191,30 @@ const createAuth = () =>
         await revokePersonGrants(user.id);
       },
       revokeSessionsOnPasswordReset: true,
-      sendResetPassword: async ({ user, url }) => {
-        await sendEmail({
-          subject: "Reset your Dataembed password",
-          text: `Click the link below to reset your Dataembed password:\n\n${url}\n\nIf you didn't request this, you can safely ignore this email.`,
-          to: user.email,
-        });
-      },
+      sendResetPassword: sendsEmail
+        ? async ({ user, url }) => {
+            await sendLink({
+              label: "password reset",
+              subject: "Reset your Dataembed password",
+              text: `Click the link below to reset your Dataembed password:\n\n${url}\n\nIf you didn't request this, you can safely ignore this email.`,
+              to: user.email,
+            });
+          }
+        : undefined,
     },
     // Operators verify their address before they act (`operators.ts`); nobody else is asked to.
-    emailVerification: {
-      sendVerificationEmail: async ({ user, url }) => {
-        await sendEmail({
-          subject: "Verify your Dataembed email address",
-          text: `Click the link below to verify your email address on Dataembed:\n\n${url}\n\nIf you didn't request this, you can safely ignore this email.`,
-          to: user.email,
-        });
-      },
-    },
+    emailVerification: sendsEmail
+      ? {
+          sendVerificationEmail: async ({ user, url }) => {
+            await sendLink({
+              label: "verification",
+              subject: "Verify your Dataembed email address",
+              text: `Click the link below to verify your email address on Dataembed:\n\n${url}\n\nIf you didn't request this, you can safely ignore this email.`,
+              to: user.email,
+            });
+          },
+        }
+      : undefined,
     // Where a sign-in that can't finish on our pages lands with `?error=` (a GitHub sign-up the
     // gate refused among them): the register page explains it.
     onAPIError: { errorURL: "/auth/register" },

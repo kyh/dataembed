@@ -1,7 +1,9 @@
 // Addresses are stored lower-cased, one row each; `auth/sign-up-gate.ts` lets an approved one in.
 import type {
+  WaitlistApproved,
   WaitlistEntries,
   WaitlistEntry,
+  WaitlistOutcome,
   WaitlistStatus,
 } from "@repo/contract/waitlist/waitlist-schema";
 import type { SQL } from "@repo/db";
@@ -11,8 +13,8 @@ import { waitlist } from "@repo/db/drizzle-schema";
 import { user } from "@repo/db/drizzle-schema-auth";
 
 import { APP_URL } from "../auth/app-url";
-import { sendEmail } from "../auth/send-email";
-import { env } from "../env";
+import type { EmailMessage } from "../auth/send-email";
+import { deliverEmail } from "../auth/send-email";
 
 const byAddress = (email: string) => eq(sql`lower(${waitlist.email})`, email.toLowerCase());
 
@@ -20,8 +22,11 @@ export const joinWaitlist = async (email: string) => {
   await db.insert(waitlist).values({ email: email.toLowerCase() }).onConflictDoNothing();
 };
 
-/** Whether this let it in, rather than finding it let in already. `approvedBy` null: the dev seed. */
-export const approveAddress = async (email: string, approvedBy: string | null) => {
+/** Whether this let it in, or found it let in already. `approvedBy` null: the dev seed. */
+export const approveAddress = async (
+  email: string,
+  approvedBy: string | null,
+): Promise<WaitlistOutcome["kind"]> => {
   const approval = {
     approvedAt: new Date(),
     approvedBy,
@@ -33,14 +38,14 @@ export const approveAddress = async (email: string, approvedBy: string | null) =
     .onConflictDoNothing()
     .returning({ id: waitlist.id });
   if (added.length > 0) {
-    return true;
+    return "approved";
   }
   const approved = await db
     .update(waitlist)
     .set(approval)
     .where(and(byAddress(email), eq(waitlist.status, "pending")))
     .returning({ id: waitlist.id });
-  return approved.length > 0;
+  return approved.length > 0 ? "approved" : "already_approved";
 };
 
 const toEntry = ({
@@ -94,39 +99,41 @@ const entries = async (where?: SQL) => {
 
 export const listWaitlist = async (): Promise<WaitlistEntries> => ({ entries: await entries() });
 
-export const APPROVAL_EMAIL_SUBJECT = "You're in: create your Dataembed account";
+const approvalEmail = (email: string): EmailMessage => ({
+  label: "waitlist approval",
+  subject: "You're in: create your Dataembed account",
+  text: `You're off the Dataembed waitlist. Create your account with this address (${email}):
 
-const approvalEmailText = (email: string, registerUrl: string) =>
-  `You're off the Dataembed waitlist. Create your account with this address (${email}):
+${APP_URL}/auth/register
 
-${registerUrl}
+Sign up with a password, or with GitHub if this is your GitHub account's address.`,
+  to: email,
+});
 
-Sign up with a password, or with GitHub if this is your GitHub account's address.`;
-
-/** Never fails the approval, which stands either way: the person can sign up without the email. */
-const sendApprovalEmail = async (email: string) => {
-  if (!env.RESEND_API_KEY && process.env.NODE_ENV === "production") {
-    console.warn("[waitlist] approval email not sent (RESEND_API_KEY is unset)");
-    return;
-  }
-  try {
-    await sendEmail({
-      subject: APPROVAL_EMAIL_SUBJECT,
-      text: approvalEmailText(email, `${APP_URL}/auth/register`),
-      to: email,
-    });
-  } catch (error) {
-    console.error("[waitlist] sending an approval email failed; the approval stands", error);
+const letIn = async (operatorId: string, email: string): Promise<WaitlistOutcome> => {
+  const kind = await approveAddress(email, operatorId);
+  switch (kind) {
+    case "approved": {
+      return { emailDelivery: await deliverEmail(approvalEmail(email)), kind };
+    }
+    case "already_approved": {
+      return { kind };
+    }
+    default: {
+      throw kind satisfies never;
+    }
   }
 };
 
-export const approveForOperator = async (operatorId: string, email: string) => {
-  if (await approveAddress(email, operatorId)) {
-    await sendApprovalEmail(email);
-  }
+/** The approval stands whatever became of its email: the person can sign up without it. */
+export const approveForOperator = async (
+  operatorId: string,
+  email: string,
+): Promise<WaitlistApproved> => {
+  const outcome = await letIn(operatorId, email);
   const [entry] = await entries(byAddress(email));
-  if (!entry) {
-    throw new Error("The approved address isn't on the waitlist.");
+  if (entry?.status !== "approved") {
+    throw new Error("The approved address isn't approved on the waitlist.");
   }
-  return { entry };
+  return { entry, outcome };
 };

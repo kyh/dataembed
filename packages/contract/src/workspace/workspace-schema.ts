@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { emailDeliverySchema } from "../email-delivery";
+
 /** A stored role that lists several reads as its strongest. */
 export const MEMBER_ROLES = ["owner", "admin", "member"] as const;
 export const memberRoleSchema = z.enum(MEMBER_ROLES);
@@ -88,7 +90,10 @@ export const pendingInvitationSchema = invitationSchema.extend({
 export type PendingInvitation = z.infer<typeof pendingInvitationSchema>;
 
 /** Just sent, so open: it carries no status. */
-export const sentInvitationSchema = z.object({ invitation: invitationSchema });
+export const sentInvitationSchema = z.object({
+  emailDelivery: emailDeliverySchema,
+  invitation: invitationSchema,
+});
 export type SentInvitation = z.infer<typeof sentInvitationSchema>;
 
 export const pendingInvitationsSchema = z.object({

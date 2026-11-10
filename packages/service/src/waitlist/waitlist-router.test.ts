@@ -17,7 +17,7 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
 import { closeTestPools } from "../testing/workspace-fixture";
-import { APPROVAL_EMAIL_SUBJECT, approveAddress, joinWaitlist } from "./waitlist";
+import { approveAddress, joinWaitlist } from "./waitlist";
 
 /** Client addresses of this file's calls, one per test (their counters are removed after). */
 const ADDRESSES = { join: "198.51.100.21", limited: "198.51.100.22", other: "198.51.100.23" };
@@ -155,32 +155,23 @@ describe("the waitlist", { skip: dbSuiteSkip }, () => {
   });
 
   test("letting in approves an address, or adds it approved, and emails it the first time only", async (t) => {
-    const logged = t.mock.method(console, "log", () => {});
-    const sent = (to: string) =>
-      logged.mock.calls.filter(({ arguments: [line] }) => String(line).includes(to)).length;
-    const subjects = () =>
-      logged.mock.calls.filter(({ arguments: [line] }) =>
-        String(line).includes(APPROVAL_EMAIL_SUBJECT),
-      ).length;
-
+    t.mock.method(console, "log", () => {});
     const waiting = newAddress();
     await joinWaitlist(waiting);
-    const { entry } = await operator().waitlist.approve({ email: waiting.toUpperCase() });
-    assert.equal(entry.email, waiting);
-    assert.equal(entry.status, "approved");
-    assert.equal(subjects(), 1);
-    assert.ok(sent(waiting) > 0);
+    const first = await operator().waitlist.approve({ email: waiting.toUpperCase() });
+    assert.equal(first.entry.email, waiting);
+    assert.deepEqual(first.outcome, { emailDelivery: "logged", kind: "approved" });
     const row = await rowOf(waiting);
     assert.equal(row?.approvedBy, operatorId);
 
-    const again = await operator().waitlist.approve({ email: waiting });
-    assert.deepEqual(again.entry, entry);
-    assert.equal(subjects(), 1);
+    assert.deepEqual(await operator().waitlist.approve({ email: waiting }), {
+      entry: first.entry,
+      outcome: { kind: "already_approved" },
+    });
 
     const unseen = newAddress();
     const added = await operator().waitlist.approve({ email: unseen });
-    assert.equal(added.entry.status, "approved");
-    assert.equal(subjects(), 2);
+    assert.deepEqual(added.outcome, { emailDelivery: "logged", kind: "approved" });
     const entries = await listed();
     assert.ok(entries.some(({ email, status }) => email === unseen && status === "approved"));
   });

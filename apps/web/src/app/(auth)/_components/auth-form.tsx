@@ -253,6 +253,9 @@ export const AuthForm = ({
   );
 };
 
+/** better-auth's refusal when it has no way to send the link: this deployment sends no email. */
+const RESET_PASSWORD_DISABLED = "RESET_PASSWORD_DISABLED";
+
 export const RequestPasswordResetForm = () => {
   const [emailSent, setEmailSent] = useState(false);
 
@@ -265,7 +268,11 @@ export const RequestPasswordResetForm = () => {
         email: value.email,
         fetchOptions: {
           onError: (ctx) => {
-            toast.error(ctx.error.message);
+            toast.error(
+              ctx.error.code === RESET_PASSWORD_DISABLED
+                ? "This deployment sends no email, so passwords can't be reset here. Ask whoever runs it."
+                : ctx.error.message,
+            );
           },
           onSuccess: () => {
             setEmailSent(true);

@@ -8,6 +8,7 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { toast } from "@repo/ui/components/sonner";
 
 import { invitationLink } from "@repo/contract/workspace/workspace-paths";
+import type { EmailDelivery } from "@repo/contract/email-delivery";
 import type { PendingInvitation } from "@repo/contract/workspace/workspace-schema";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { CopyButton } from "@/components/app/code-snippet";
@@ -17,8 +18,28 @@ import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";
 import { orpc } from "@/orpc/client";
 
 import { LocalDate } from "./local-date";
-import { ROLE_LABELS } from "./team-labels";
+import { INVITATION_EMAIL_NOTES, ROLE_LABELS } from "./team-labels";
 import { useResendInvitation, useRevokeInvitation } from "./use-team-mutations";
+
+/** What Resend did: an open invitation is renewed with its link, an expired one replaced. */
+const toastResent = ({ email, status }: PendingInvitation, emailDelivery: EmailDelivery) => {
+  const renewed = status === "open";
+  if (emailDelivery === "sent") {
+    toast.success(
+      renewed ? `Invitation to ${email} sent again` : `New invitation sent to ${email}`,
+      {
+        description: renewed
+          ? "Its link works for another 7 days."
+          : "The new link works for 7 days.",
+      },
+    );
+    return;
+  }
+  toast.warning(
+    renewed ? `Invitation to ${email} renewed for 7 days` : `New invitation to ${email} made`,
+    { description: INVITATION_EMAIL_NOTES[emailDelivery] },
+  );
+};
 
 const InvitationRow = ({
   invitation,
@@ -28,7 +49,7 @@ const InvitationRow = ({
   origin: string;
 }) => {
   const workspace = useWorkspaceSlug();
-  // Inviting the address again sends its invitation again, for another full term.
+  // Inviting the address again renews an open invitation, or replaces an expired one, for 7 days.
   const resend = useResendInvitation();
   const revoke = useRevokeInvitation();
   const busy = resend.isPending || revoke.isPending;
@@ -64,14 +85,7 @@ const InvitationRow = ({
               resend.mutate(
                 { email: invitation.email, role: invitation.role, workspace },
                 {
-                  onSuccess: () =>
-                    invitation.status === "open"
-                      ? toast.success(`Invitation to ${invitation.email} sent again`, {
-                          description: "Its link works for another 7 days.",
-                        })
-                      : toast.success(`New invitation sent to ${invitation.email}`, {
-                          description: "The new link works for 7 days.",
-                        }),
+                  onSuccess: ({ emailDelivery }) => toastResent(invitation, emailDelivery),
                 },
               )
             }

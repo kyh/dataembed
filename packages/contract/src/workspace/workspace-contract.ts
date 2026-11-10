@@ -163,7 +163,7 @@ export const workspaceContract = {
     .meta(
       openapi({
         description:
-          "Invitations to the workspace waiting for an answer: open, with its link (whoever opens it joins with its role), or expired, with none (workspace_invite sends that address a new one).",
+          "Invitations to the workspace waiting for an answer: open, with its link (whoever opens it joins with its role), or expired, with none (workspace_invite gives that address a new one).",
         summary: "List pending invitations",
       }),
       access({
@@ -179,7 +179,7 @@ export const workspaceContract = {
     .meta(
       openapi({
         description:
-          "Invites an address to the workspace as an admin or a member, and emails it the invitation's link (valid 7 days). Inviting an address with an open invitation sends that one again with the role given (an expired one is replaced by a new link). An address that already belongs to a member is refused. The answer has the invitation's link.",
+          "Invites an address to the workspace as an admin or a member with a link valid 7 days, emailed to it if the deployment sends email. Inviting an address with an open invitation renews that one with the role given (an expired one is replaced by a new link). An address that already belongs to a member is refused. The answer has the link and emailDelivery: sent, logged (a development server's log), off (no email here) or failed; unless sent, give the link to whoever asked, to pass on.",
         summary: "Invite someone",
       }),
       access({

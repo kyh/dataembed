@@ -22,21 +22,26 @@ import { isRefusal } from "@/lib/show-error";
 
 import { InvitationLinkBox } from "./invitation-link-box";
 import { LocalDate } from "./local-date";
-import { INVITED_ROLES, ROLE_DESCRIPTIONS, ROLE_LABELS } from "./team-labels";
+import {
+  INVITATION_EMAIL_NOTES,
+  INVITED_ROLES,
+  ROLE_DESCRIPTIONS,
+  ROLE_LABELS,
+} from "./team-labels";
 import { useInviteMember } from "./use-team-mutations";
 
 /** Focus moves to the title, since the controls that held it are gone. */
 const InvitationReady = ({
-  invitation,
   onDone,
   onInviteAnother,
   origin,
+  sent: { emailDelivery, invitation },
   workspaceName,
 }: {
-  invitation: SentInvitation["invitation"];
   onDone: () => void;
   onInviteAnother: () => void;
   origin: string;
+  sent: SentInvitation;
   workspaceName: string;
 }) => {
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -51,7 +56,7 @@ const InvitationReady = ({
         </DialogTitle>
         <DialogDescription className="[overflow-wrap:anywhere]">
           {invitation.email} can join {workspaceName} as {roleInSentence(invitation.role)} with this
-          link. Share this link if the email doesn&apos;t arrive.
+          link. {INVITATION_EMAIL_NOTES[emailDelivery]}
         </DialogDescription>
       </DialogHeader>
       <div className="flex min-w-0 flex-col gap-2">
@@ -87,7 +92,7 @@ interface InviteDialogProps {
 }
 
 /**
- * The link shows whether or not an email went out: this page can't know delivery worked. A refusal
+ * The link shows whatever became of the email, which the answer's `emailDelivery` tells. A refusal
  * of the viewer's standing (`isRefusal`) leaves only Close: sending again would be refused again.
  */
 export const InviteDialog = ({
@@ -122,17 +127,15 @@ export const InviteDialog = ({
     }
   };
 
-  const invitation = invite.data?.invitation;
-
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="sm:max-w-md" finalFocus={finalFocus}>
-        {invitation ? (
+        {invite.data ? (
           <InvitationReady
-            invitation={invitation}
             onDone={() => close(false)}
             onInviteAnother={reset}
             origin={origin}
+            sent={invite.data}
             workspaceName={workspaceName}
           />
         ) : (
@@ -148,8 +151,8 @@ export const InviteDialog = ({
             <DialogHeader>
               <DialogTitle>Invite people</DialogTitle>
               <DialogDescription className="[overflow-wrap:anywhere]">
-                They get an email with a link to join {workspaceName}, and you get the link to share
-                yourself.
+                You get a link to {workspaceName} to share with them; we email it too when this
+                deployment sends email.
               </DialogDescription>
             </DialogHeader>
             <FieldGroup>

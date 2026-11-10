@@ -94,7 +94,9 @@ Hosted only, on Vercel: one project whose root directory is `apps/web`. Set:
 - `DATA_ENCRYPTION_KEY` (32 random bytes, base64) from the first deploy, so stored credentials
   survive an auth-secret rotation.
 - `RESEND_API_KEY` and `EMAIL_FROM` (an address on a domain verified with Resend), so password
-  resets, invitations and verification links reach people.
+  resets, invitations and verification links reach people. Without a key production sends no
+  email: invitations and let-ins answer with their links, password reset is off, and operators
+  can't verify their address.
 
 ### The waitlist
 

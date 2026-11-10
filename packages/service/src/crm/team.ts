@@ -42,7 +42,8 @@ import {
 } from "../agent/retire";
 import { revokeKeysMadeBy } from "../api-keys/api-keys";
 import { APP_URL } from "../auth/app-url";
-import { INVITATION_EXPIRES_IN_SECONDS, sendInvitationEmail } from "../auth/invitation-email";
+import { INVITATION_EXPIRES_IN_SECONDS, invitationEmail } from "../auth/invitation-email";
+import { deliverEmail } from "../auth/send-email";
 import { revokeMemberGrants } from "../oauth/connected-apps";
 import { isWorkspaceMember } from "../workspace/membership";
 import type { WorkspaceContext } from "../workspace/workspace-context";
@@ -550,19 +551,21 @@ export const inviteMember = async (
     }
     return { invitation: saved, inviter: person, workspaceName: team.name };
   });
-  await sendInvitationEmail(
-    {
-      email,
-      id: sent.invitation.id,
-      inviterEmail: sent.inviter.email,
-      inviterEmailVerified: sent.inviter.emailVerified,
-      inviterName: sent.inviter.name,
-      role: input.role,
-      workspaceName: sent.workspaceName,
-    },
-    APP_URL,
+  const emailDelivery = await deliverEmail(
+    invitationEmail(
+      {
+        email,
+        id: sent.invitation.id,
+        inviterEmail: sent.inviter.email,
+        inviterEmailVerified: sent.inviter.emailVerified,
+        inviterName: sent.inviter.name,
+        role: input.role,
+        workspaceName: sent.workspaceName,
+      },
+      APP_URL,
+    ),
   );
-  return { invitation: invitationTermOf(sent.invitation, sent.inviter.name) };
+  return { emailDelivery, invitation: invitationTermOf(sent.invitation, sent.inviter.name) };
 };
 
 export const revokeInvitation = async (

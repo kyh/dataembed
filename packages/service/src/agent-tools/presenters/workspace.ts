@@ -9,9 +9,10 @@ import type { Presenters, PresentView } from "./presenter";
 import { NO_INPUT, presenter, toJson } from "./presenter";
 
 export const presentSentInvitation = (
-  { invitation }: SentInvitation,
+  { emailDelivery, invitation }: SentInvitation,
   { origin }: PresentView,
 ): JsonValue => ({
+  emailDelivery,
   invitation: toJson({ ...invitation, url: invitationLink(origin, invitation.id) }),
 });
 

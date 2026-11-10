@@ -7,14 +7,14 @@ import { toast } from "@repo/ui/components/sonner";
 import { OPERATOR_PATH } from "@repo/contract/waitlist/waitlist-schema";
 import { authClient } from "@/auth/auth-client";
 
-type Sending = "idle" | "sending" | "sent";
+type Sending = "idle" | "sending" | "sent" | "sending-again";
 
-/** An operator whose address isn't verified yet: sends the link that verifies it. */
+/** An operator whose address isn't verified yet: sends the link that verifies it, again if asked. */
 export const VerifyEmail = ({ email }: { email: string }) => {
   const [sending, setSending] = useState<Sending>("idle");
 
   const send = async () => {
-    setSending("sending");
+    setSending(sending === "sent" ? "sending-again" : "sending");
     const { error } = await authClient.sendVerificationEmail({
       callbackURL: OPERATOR_PATH,
       email,
@@ -33,10 +33,22 @@ export const VerifyEmail = ({ email }: { email: string }) => {
         {email} is one of this deployment&apos;s operators. Verify it before you let anyone in: we
         email a link to it.
       </p>
-      {sending === "sent" ? (
-        <output className="text-sm">
-          Sent. Open the link in the email, and you&apos;re back here.
-        </output>
+      {sending === "sent" || sending === "sending-again" ? (
+        <div className="flex flex-col items-start gap-2">
+          <output className="text-sm">
+            Sent to {email}: open the link in it to come back here.
+          </output>
+          <Button
+            type="button"
+            variant="ghost"
+            loading={sending === "sending-again"}
+            onClick={() => {
+              void send();
+            }}
+          >
+            Send another link
+          </Button>
+        </div>
       ) : (
         <Button
           type="button"

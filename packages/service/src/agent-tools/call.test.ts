@@ -776,7 +776,10 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     };
     const email = `${randomUUID()}@example.com`;
     const invited = z
-      .object({ invitation: z.object({ id: z.string(), url: z.string() }) })
+      .object({
+        emailDelivery: z.literal("logged"),
+        invitation: z.object({ id: z.string(), url: z.string() }),
+      })
       .parse(
         await presentApproved("workspace_invite", "workspace.invite", { email, role: "member" }),
       );
