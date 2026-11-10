@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import type { Scope } from "@repo/contract/access";
 import { excludedOperations, toolNameOf } from "@repo/contract/agent-catalog";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { pluginStatusSchema } from "@repo/contract/plugin/plugin-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { agentToolsFor } from "@repo/service/agent-tools/registry";
 import { z } from "zod";
@@ -111,7 +112,7 @@ const presentedObjectOf = z.object({
   attributes: z.array(describedAttribute),
   views: z.array(z.object({ config: z.unknown(), id: z.string() }).loose()),
 });
-const pluginOf = z.object({ plugin: z.object({ state: z.string(), tier: z.string() }) });
+const pluginOf = z.object({ plugin: z.object({ status: pluginStatusSchema, tier: z.string() }) });
 const contributionsOf = z.object({
   plugin: z.object({
     contributions: z.array(
@@ -171,7 +172,11 @@ const readTheWorkspace = async (owner: Agent) => {
   await callOk(owner, "plugins_get", { pluginId: "web-search" });
   const coreViews = await callOk(owner, "plugins_get", { pluginId: "core-views" });
   const builtIn = pluginOf.parse(coreViews);
-  assert.deepEqual(builtIn.plugin, { state: "enabled", tier: "core" }, "a built-in plugin");
+  assert.deepEqual(
+    builtIn.plugin,
+    { status: { byDefault: true, state: "enabled" }, tier: "core" },
+    "a built-in plugin",
+  );
   assert.ok(
     contributionsOf
       .parse(coreViews)
