@@ -175,6 +175,7 @@ export const attributeSchema = attributeCapabilitiesSchema.extend({
   isArray: z.boolean(),
   isHidden: z.boolean(),
   isNullable: z.boolean(),
+  /** Part of its object's key (derived from the object's primaryKey). */
   isPrimaryKey: z.boolean(),
   isReadOnly: z.boolean(),
   label: z.string(),

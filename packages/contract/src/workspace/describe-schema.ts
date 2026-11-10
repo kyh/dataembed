@@ -65,12 +65,13 @@ const describedObjectSchema = z.object({
   dataSource: z.string(),
   description: z.string().optional(),
   hidden: z.literal(true).optional(),
+  /** No key: its records can be listed but not opened or changed. */
+  keyless: z.literal(true).optional(),
   labelAttribute: z.string().nullable(),
   /** Its table is gone: its records can't be read until it is back. */
   missing: z.literal(true).optional(),
   moreAttributes: z.string().optional(),
   name: z.string(),
-  note: z.string().optional(),
   singular: z.string(),
   slug: z.string(),
   table: z.string(),

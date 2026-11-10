@@ -489,7 +489,6 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
       assert.equal(columns.total?.isGenerated, true);
       assert.equal(columns.title?.comment, "What the deal is called");
       assert.equal(columns.title?.isNullable, false);
-      assert.equal(columns.id?.isPrimaryKey, true);
       assert.equal(columns.stage?.defaultExpression, `'lead'::${schema}.stage`);
       assert.deepEqual(
         ["id", "stage", "total", "title"].map((name) => columns[name]?.hasDefault),

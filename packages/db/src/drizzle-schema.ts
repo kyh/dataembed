@@ -130,7 +130,10 @@ export const crmObject = pgTable.withRLS(
     nameKey: text("name_key").notNull(),
     organizationId: organizationId(),
     position: integer("position").default(0).notNull(),
-    /** Key columns in order. Null ⇒ read-only, no record pages. */
+    /**
+     * Key columns in order, never empty (`object_primary_key_check`): null while keyless. Set once,
+     * only by `designateKey`; read as `KeyColumns` through `toKeyColumns`.
+     */
     primaryKey: text("primary_key").array(),
     relationKind: relationKindEnum("relation_kind").notNull(),
     slug: text("slug").notNull(),
@@ -153,6 +156,12 @@ export const crmObject = pgTable.withRLS(
       table.sourceSchema,
       table.sourceTable,
     ),
+    // Null is how an object has no key, so an empty one would be a second spelling. No upper
+    // bound: a table's own key can have up to 32 columns. Not array_length, which is null for {}.
+    check(
+      "object_primary_key_check",
+      sql`${table.primaryKey} is null or cardinality(${table.primaryKey}) > 0`,
+    ),
   ],
 );
 
@@ -169,7 +178,6 @@ export const attribute = pgTable.withRLS(
     isArray: boolean("is_array").default(false).notNull(),
     isHidden: boolean("is_hidden").default(false).notNull(),
     isNullable: boolean("is_nullable").default(true).notNull(),
-    isPrimaryKey: boolean("is_primary_key").default(false).notNull(),
     isReadOnly: boolean("is_read_only").default(false).notNull(),
     label: text("label").notNull(),
     labelKey: text("label_key").notNull(),

@@ -26,6 +26,7 @@ import {
   syncDataSourceRef,
   updateConnection,
 } from "./data-sources";
+import { describeWorkspace } from "./describe";
 import { getObject, listObjects, setObjectKey } from "./objects";
 import { getRecord, listRecords, updateRecord } from "./records";
 import { createRecord, recordTimeline } from "../testing/records";
@@ -291,8 +292,16 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     assert.ok(page.rows.every((row) => row.id.startsWith("~")));
     await assert.rejects(
       getRecord(fixture.workspace, { object: "audit_log", recordId: page.rows[0]?.id ?? "" }),
-      hasCode("BAD_REQUEST"),
+      hasCode(
+        "BAD_REQUEST",
+        "Audit log has no key, so its records can be listed but not opened or changed until an owner or admin sets one.",
+      ),
     );
+    const {
+      objects: [described],
+    } = await describeWorkspace(fixture.workspace, { object: "audit_log" });
+    assert.equal(described?.keyless, true);
+    assert.equal(described !== undefined && "note" in described, false);
   });
 
   test("designating a key makes a keyless table addressable", async () => {
@@ -453,7 +462,8 @@ ALTER TABLE ${S}.accounts ADD COLUMN level_code text REFERENCES ${S}.levels (cod
     );
     await syncDataSourceRef(fixture.workspace, dataSourceId);
     const tiers = await getObject(fixture.workspace, "tiers");
-    // Its key makes `code` NOT NULL, so the sync changes that field as the designation flags it.
+    // The table gains a key of its own (`code`); the designation, queued first, records `name`,
+    // which the sync then keeps.
     await customer.unsafe(`ALTER TABLE ${S}.tiers ADD PRIMARY KEY (code)`);
 
     const { designating, syncing } = await db.transaction(async (tx) => {

@@ -208,7 +208,7 @@ const describeObject = (
     described.writeRefusal = refusal.reason;
   }
   if (object.primaryKey === null) {
-    described.note = "No primary key: records can be listed but not opened or changed.";
+    described.keyless = true;
   }
   if (attributes.length > maxAttributes) {
     described.moreAttributes = `${attributes.length - maxAttributes} more; describe the workspace with object "${object.slug}" for all of them.`;

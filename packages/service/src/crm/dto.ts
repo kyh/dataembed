@@ -5,6 +5,7 @@ import type { View } from "@repo/contract/crm/view-schema";
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import { connectionOfStored } from "@repo/contract/data-source/postgres-connection";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { isKeyColumn, toKeyColumns } from "@repo/contract/object/object-schema";
 import type { attribute, crmObject, dataSource, view } from "@repo/db/drizzle-schema";
 
 import { capabilitiesOf, writeAccessOf } from "./capabilities";
@@ -28,7 +29,7 @@ export const toCrmObject = (row: ObjectRow, source: Pick<DataSourceRow, "accessM
     labelSingular: row.labelSingular,
     missing: row.drift === "missing",
     position: row.position,
-    primaryKey: row.primaryKey,
+    primaryKey: toKeyColumns(row.primaryKey ?? []),
     slug: row.slug,
     sourceSchema: row.sourceSchema,
     sourceTable: row.sourceTable,
@@ -49,7 +50,7 @@ export const toAttribute = (row: AttributeRow, object: CrmObject) => {
     isArray: row.isArray,
     isHidden: row.isHidden,
     isNullable: row.isNullable,
-    isPrimaryKey: row.isPrimaryKey,
+    isPrimaryKey: isKeyColumn(object, row.columnName),
     isReadOnly: row.isReadOnly,
     label: row.label,
     objectId: row.objectId,

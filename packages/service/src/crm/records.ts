@@ -64,6 +64,7 @@ import {
   resolveKeyedAttributes,
   sameColumns,
 } from "./metadata";
+import { requireKey } from "./object-key";
 import { openSource } from "./sources";
 import { toStorableJson, toStorableProvenance } from "./storable-text";
 import { MISMATCH_RESYNC_MS, syncInBackground } from "./table-sync";
@@ -120,19 +121,9 @@ export const openScope = async (
   };
 };
 
-export const keyOf = (scope: RecordScope) => {
-  const key = scope.binding.primaryKey;
-  if (!key || key.length === 0) {
-    throw badRequest(
-      `${scope.object.labelPlural} has no key, so its records can't be opened or changed. Set a key for it first.`,
-    );
-  }
-  return key;
-};
-
 const checkRecordId = (scope: RecordScope, recordId: string) => {
   try {
-    decodeRecordId(recordId, keyOf(scope).length);
+    decodeRecordId(recordId, requireKey(scope.object).length);
     assertWritableRecordId(recordId);
   } catch (error) {
     throw toClientError(error);
@@ -460,7 +451,7 @@ export const lookUpRows = async (
   if (unique.length === 0) {
     return found;
   }
-  keyOf(scope);
+  requireKey(scope.object);
   const rows = await run(scope, () =>
     scope.handle.reader.getMany(scope.binding, unique, [...select]),
   );
@@ -542,7 +533,7 @@ export const parseValues = (
 ): ValueWrite[] =>
   resolveKeyedAttributes(scope.object.labelPlural, scope.attributes, values).map(
     ({ attribute: target, value: raw }) => {
-      const refusal = valueWriteRefusal(target, mode);
+      const refusal = valueWriteRefusal(target, scope.object, mode);
       if (refusal !== null) {
         throw badValue(target, refusal);
       }
@@ -876,7 +867,7 @@ const revertedFields = (scope: RecordScope, changes: readonly RecordChange[]) =>
         `A field this change wrote is gone from ${scope.object.labelPlural}, so it can't be undone.`,
       );
     }
-    const refusal = valueWriteRefusal(target, "update");
+    const refusal = valueWriteRefusal(target, scope.object, "update");
     if (refusal !== null) {
       throw badValue(target, refusal);
     }
@@ -935,7 +926,7 @@ export const deleteRecords = (
   loggedWrite("delete", input.object, async (write) => {
     const scope = await openWrite(workspace, write);
     assertCan(scope.dto, "delete");
-    const key = keyOf(scope);
+    const key = requireKey(scope.object);
     for (const recordId of input.recordIds) {
       checkRecordId(scope, recordId);
     }
@@ -993,7 +984,7 @@ export const searchRecords = async (
   input: { limit: number; object: string; query: string },
 ): Promise<{ results: RecordSearchResult[] }> => {
   const scope = await openScope(workspace, input.object);
-  keyOf(scope);
+  requireKey(scope.object);
   const { label } = scope;
   const query = input.query.trim();
   const labelColumn = label && hasLiveColumn(label) ? label.columnName : null;

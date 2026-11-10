@@ -6,6 +6,7 @@ import type {
   ReorderAttributesInput,
   UpdateAttributeInput,
 } from "@repo/contract/object/object-schema";
+import { isKeyColumn } from "@repo/contract/object/object-schema";
 import { and, eq, inArray, ne, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
@@ -234,8 +235,8 @@ const assertNotReferenced = async (organizationId: string, row: AttributeRow) =>
 };
 
 export const deleteAttribute = async (workspace: WorkspaceContext, input: AttributeRefInput) => {
-  const { row } = await requireAttributeOf(workspace.organizationId, input);
-  if (row.isPrimaryKey) {
+  const { object, row } = await requireAttributeOf(workspace.organizationId, input);
+  if (isKeyColumn(object, row.columnName)) {
     throw badRequest("Key columns can't be deleted.");
   }
   await assertNotReferenced(workspace.organizationId, row);

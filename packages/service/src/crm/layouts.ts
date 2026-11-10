@@ -36,6 +36,7 @@ import type { AttributeRow, ObjectRow } from "./dto";
 import { badRequest } from "./errors";
 import { readLayers, writeLayers } from "./layers";
 import { loadAttributeRows, requireObjectRow } from "./metadata";
+import { requireKey } from "./object-key";
 
 interface LayoutOptions {
   registry?: PluginRegistry;
@@ -79,9 +80,7 @@ const targetOf = async (
     return { attributes: [], object: null, surface };
   }
   const row = await requireObjectRow(db, workspace.organizationId, object);
-  if (row.primaryKey === null) {
-    throw badRequest(`${row.labelPlural} has no record pages: it has no key.`);
-  }
+  requireKey(row);
   return {
     attributes: await loadAttributeRows(db, workspace.organizationId, row.id),
     object: row,

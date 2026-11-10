@@ -33,7 +33,7 @@ export const objectContract = {
     .meta(
       openapi({
         description:
-          "One object with every attribute (hidden ones too, flagged), its key and table, which record writes it takes and, when one is refused, why (writeRefusal), and its saved views with their config (columns, filter, sorts) by attribute slug, as views_update takes it back.",
+          "One object with every attribute (hidden ones too, flagged), its key (primaryKey; null: records are listed, not opened or changed, until objects_set_key) and table, which record writes it takes and, when one is refused, why (writeRefusal), and its saved views with their config (columns, filter, sorts) by attribute slug, as views_update takes it back.",
         summary: "Get an object",
       }),
       access({ callers: "agents", idempotent: true, kind: "read", scope: "read" }),
@@ -45,7 +45,7 @@ export const objectContract = {
     .meta(
       openapi({
         description:
-          "The objects in the workspace's order (objects_reorder): each one's slug, name and data source, whether an admin hid it, whether its table is gone (missing), and why its records can't be written (writeRefusal). workspace_describe (object) and objects_get have their attributes.",
+          "The objects in the workspace's order (objects_reorder): each one's slug, name and data source, whether an admin hid it, whether its table is gone (missing), whether it has no key (keyless), and why its records can't be written (writeRefusal). workspace_describe (object) and objects_get have their attributes.",
         summary: "List objects",
       }),
       access({ callers: "agents", idempotent: true, kind: "read", scope: "read" }),
@@ -74,7 +74,7 @@ export const objectContract = {
     .meta(
       openapi({
         description:
-          "Gives a table or view without a key one, so its records can be opened and changed: columns that are unique together and never empty in the live table, which is checked first. A key is set once: it can't be changed or removed after, so confirm the columns with the user first.",
+          "Gives a table or view without a key one, so its records can be opened and changed: columns that are unique together and never empty in the live table, which is checked first. A key is set once: it can't be changed or removed after, so confirm the columns with the user first. Sending the key it already has changes nothing; another is refused.",
         summary: "Set an object's key",
       }),
       access({

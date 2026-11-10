@@ -9,7 +9,11 @@ import type {
   WriteAccess,
   WriteRefusal,
 } from "@repo/contract/object/object-schema";
-import { objectCapabilitySchema, refusedWriteMessage } from "@repo/contract/object/object-schema";
+import {
+  isKeyColumn,
+  objectCapabilitySchema,
+  refusedWriteMessage,
+} from "@repo/contract/object/object-schema";
 
 import { registeredFieldType } from "../plugins/registry";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
@@ -104,7 +108,7 @@ export const writeAccessOf = (
   if (refused.length === objectCapabilitySchema.options.length) {
     return refuseAll(notPermitted);
   }
-  if (object.primaryKey === null || object.primaryKey.length === 0) {
+  if (object.primaryKey === null) {
     return refuseAll({
       message: `${object.labelPlural} has no key, so its records can't be opened or changed: an owner or admin sets one in Settings → Objects.`,
       reason: "no_key",
@@ -145,11 +149,15 @@ export const assertCan = (
 export const isSortable = (row: AttributeRow): boolean =>
   hasLiveColumn(row) && registeredFieldType(row.type)?.sortable === true;
 
-export const valueWriteRefusal = (row: AttributeRow, mode: WriteMode): string | null => {
+export const valueWriteRefusal = (
+  row: AttributeRow,
+  object: Pick<ObjectRow, "primaryKey">,
+  mode: WriteMode,
+): string | null => {
   if (row.isReadOnly) {
     return `${row.label} is read-only.`;
   }
-  if (mode === "update" && row.isPrimaryKey) {
+  if (mode === "update" && isKeyColumn(object, row.columnName)) {
     return `${row.label} is part of the record's key and can't be changed.`;
   }
   return hasLiveColumn(row) ? null : `${row.label} no longer exists in the source table.`;
@@ -160,13 +168,12 @@ const OBJECT_WRITE = {
   update: "update",
 } as const satisfies Record<WriteMode, ObjectCapability>;
 
-const isWritable = (row: AttributeRow, object: Pick<CrmObject, "writeAccess">, mode: WriteMode) =>
-  valueWriteRefusal(row, mode) === null && object.writeAccess[OBJECT_WRITE[mode]].allowed;
+type ObjectWrites = Pick<CrmObject, "primaryKey" | "writeAccess">;
 
-export const capabilitiesOf = (
-  row: AttributeRow,
-  object: Pick<CrmObject, "writeAccess">,
-): AttributeCapabilities => {
+const isWritable = (row: AttributeRow, object: ObjectWrites, mode: WriteMode) =>
+  valueWriteRefusal(row, object, mode) === null && object.writeAccess[OBJECT_WRITE[mode]].allowed;
+
+export const capabilitiesOf = (row: AttributeRow, object: ObjectWrites): AttributeCapabilities => {
   const filterable = hasLiveColumn(row);
   return {
     filterVariant: filterable ? (registeredFieldType(row.type)?.filterVariant ?? null) : null,

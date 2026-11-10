@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { AttributeType } from "../crm/attribute-schema";
+import type { KeyColumns } from "../object/object-schema";
 import { connectionInput, identifierSchema, postgresConnection } from "./postgres-connection";
 
 /** Each level includes the ones before it. */
@@ -126,7 +127,6 @@ export interface IntrospectedColumn {
   isArray: boolean;
   isGenerated: boolean;
   isNullable: boolean;
-  isPrimaryKey: boolean;
   name: string;
   references: { schema: string; table: string; column: string } | null;
   sourceType: string;
@@ -147,7 +147,7 @@ export interface IntrospectedTable {
   comment: string | null;
   kind: (typeof RELATION_KINDS)[number];
   name: string;
-  primaryKey: string[] | null;
+  primaryKey: KeyColumns | null;
   privileges: { delete: boolean; insert: boolean; select: boolean; update: boolean };
   schema: string;
 }

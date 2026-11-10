@@ -15,6 +15,7 @@ import type {
   IntrospectedTable,
   TestConnectionResult,
 } from "@repo/contract/data-source/data-source-schema";
+import type { KeyColumns } from "@repo/contract/object/object-schema";
 
 export type ColumnKind =
   | "text"
@@ -37,7 +38,7 @@ export interface ColumnBinding {
 export interface ObjectBinding {
   columns: ColumnBinding[];
   /** Key columns in order; null ⇒ rows have no stable id (read-only object). */
-  primaryKey: string[] | null;
+  primaryKey: KeyColumns | null;
   schema: string;
   table: string;
 }
