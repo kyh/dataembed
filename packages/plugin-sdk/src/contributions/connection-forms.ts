@@ -9,6 +9,7 @@ export interface ConnectionFormContribution extends ContributionBase {
 }
 
 export interface ConnectionFormProps {
+  /** Once the save has refreshed the reads it changed (its mutation's `onSettled`). */
   onSaved: (saved: { created: boolean; dataSource: DataSource }) => void;
   /** The stored source to edit; null to connect a new one. */
   source: DataSource | null;
