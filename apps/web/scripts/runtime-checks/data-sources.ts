@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 
+import { objectSettingsHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import type { Locator, Page } from "playwright";
 
 import {
@@ -70,7 +71,7 @@ const editConnection = async (page: Page) => {
 
 /** Each table became an object as it connected; its fields say where each is stored. */
 const syncedTable = async (page: Page, slug: string) => {
-  await page.goto(`/${slug}/settings/objects/accounts`);
+  await page.goto(objectSettingsHref(slug, "accounts"));
   await settled(page);
   await shown(page.getByText("id · int4"));
 };
@@ -130,7 +131,7 @@ export const dataSources: Check = {
     await connectTheSample(page, slug);
     await join(admin, viewer, slug);
 
-    const list = `/${slug}/settings/data-sources`;
+    const list = settingsHref(slug, "data-sources");
     await visit(run, page, list);
     const sample = page.getByRole("link").filter({ hasText: "Sales sample" });
     await shown(sample.getByText("Sample", { exact: true }));

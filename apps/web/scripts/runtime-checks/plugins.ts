@@ -1,13 +1,15 @@
 /** Settings → Plugins, and a plugin's own settings form. */
 import assert from "node:assert/strict";
 
+import { pluginSettingsHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
+
 import type { Check } from "./harness";
 import { eventually, gone, open, reload, shown, toast } from "./harness";
 
 export const pluginsPage: Check = {
   id: 1,
   run: async (run) => {
-    const { close, page } = await open(run, run.owner, `/${run.shared.slug}/settings/plugins`);
+    const { close, page } = await open(run, run.owner, settingsHref(run.shared.slug, "plugins"));
     const builtIn = page.getByRole("list", { exact: true, name: "Built-in" });
     const switched = page.getByRole("list", { exact: true, name: "Plugins" });
     await shown(page.getByRole("heading", { name: "Built-in" }));
@@ -40,7 +42,7 @@ export const pluginsPage: Check = {
 export const workspaceInstructions: Check = {
   id: 2,
   run: async (run) => {
-    const path = `/${run.shared.slug}/settings/plugins/copilot-instructions`;
+    const path = pluginSettingsHref(run.shared.slug, "copilot-instructions");
     const text = `Call companies by their legal name (${Date.now().toString(36)}).`;
     const owner = await open(run, run.owner, path);
     const box = owner.page.getByLabel("Workspace instructions");

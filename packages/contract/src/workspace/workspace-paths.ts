@@ -32,20 +32,32 @@ export const objectHref = (workspace: string, objectSlug: string): `/${string}` 
 
 export const sqlHref = (workspace: string): `/${string}` => workspacePath(workspace, "/sql");
 
-export type SettingsSection =
-  | "ai"
-  | "data-sources"
-  | "members"
-  | "objects"
-  | "plugins"
-  | "workspace";
+export const SETTINGS_SECTIONS = [
+  { icon: "settings", label: "General", section: "workspace" },
+  { icon: "users", label: "Members", section: "members" },
+  { icon: "database", label: "Data sources", section: "data-sources" },
+  { icon: "layers", label: "Objects", section: "objects" },
+  { icon: "plug", label: "Plugins", section: "plugins" },
+  { icon: "bot", label: "AI & agents", section: "ai" },
+] as const satisfies readonly { icon: IconName; label: string; section: string }[];
+
+export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]["section"];
+
+export interface SettingsSectionLink {
+  icon: IconName;
+  label: string;
+  section: SettingsSectionId;
+}
 
 /** Nothing links to the bare `/<slug>/settings`: `next.config.ts` redirects it to General. */
-export const settingsHref = (workspace: string, section: SettingsSection): `/${string}` =>
+export const settingsHref = (workspace: string, section: SettingsSectionId): `/${string}` =>
   workspacePath(workspace, `/settings/${section}`);
 
-const settingsPageHref = (workspace: string, section: SettingsSection, id: string): `/${string}` =>
-  `${settingsHref(workspace, section)}/${encodeURIComponent(id)}`;
+const settingsPageHref = (
+  workspace: string,
+  section: SettingsSectionId,
+  id: string,
+): `/${string}` => `${settingsHref(workspace, section)}/${encodeURIComponent(id)}`;
 
 export const dataSourceSettingsHref = (workspace: string, dataSourceId: string) =>
   settingsPageHref(workspace, "data-sources", dataSourceId);
@@ -55,21 +67,6 @@ export const objectSettingsHref = (workspace: string, objectSlug: string) =>
 
 export const pluginSettingsHref = (workspace: string, pluginId: string) =>
   settingsPageHref(workspace, "plugins", pluginId);
-
-export interface SettingsSectionLink {
-  icon: IconName;
-  label: string;
-  section: SettingsSection;
-}
-
-export const SETTINGS_SECTIONS: readonly SettingsSectionLink[] = [
-  { icon: "settings", label: "General", section: "workspace" },
-  { icon: "users", label: "Members", section: "members" },
-  { icon: "database", label: "Data sources", section: "data-sources" },
-  { icon: "layers", label: "Objects", section: "objects" },
-  { icon: "plug", label: "Plugins", section: "plugins" },
-  { icon: "bot", label: "AI & agents", section: "ai" },
-];
 
 export const workspaceOfPath = (pathname: string): string | null => {
   const [, first = ""] = pathname.split("/", 2);

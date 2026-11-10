@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 
 import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import type { Page } from "playwright";
 import { z } from "zod";
 
@@ -75,7 +76,7 @@ export const workspacePlugins: Check = {
     await shown(section(member.page, "Objects"));
     await absent(section(member.page, title));
 
-    await owner.page.goto(`/${slug}/settings/plugins/${pluginId}`);
+    await owner.page.goto(pluginSettingsHref(slug, pluginId));
     await settled(owner.page);
     await owner.page.getByRole("button", { exact: true, name: "Save for everyone" }).click();
     await owner.page
