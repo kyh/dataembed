@@ -47,7 +47,6 @@ export const sourceRefSchema = z.object({
   /** http(s) only: sources are written by AI and plugins and rendered as links. */
   url: z.url({ protocol: /^https?$/u }).max(2000),
 });
-export type SourceRef = z.infer<typeof sourceRefSchema>;
 
 export const provenanceSchema = z.object({
   actor: actorSchema.optional(),

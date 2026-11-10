@@ -14,7 +14,6 @@ import {
   keyedPath,
   keyOf,
   layerDelta,
-  layerInfoOf,
   liveMine,
   promote,
   resolveFields,
@@ -73,11 +72,6 @@ describe("resolveFields", () => {
       me: { columnOrder: { base: inOrder(["b", 2], ["a", 1]), value: { a: 2 } } },
     };
     assert.deepEqual(resolveFields(reordered).mine, ["columnOrder"]);
-  });
-
-  test("layer info: whether Everyone sets anything, and the live paths that are mine", () => {
-    assert.deepEqual(layerInfoOf(layers()), { customized: true, mine: ["sorts"] });
-    assert.deepEqual(layerInfoOf({ everyone: {}, me: {} }), { customized: false, mine: [] });
   });
 });
 

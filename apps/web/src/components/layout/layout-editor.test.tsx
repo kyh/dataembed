@@ -18,7 +18,8 @@ import type {
   LayoutOp,
   LayoutTarget,
 } from "@repo/contract/layout/layout-schema";
-import { keepOptions, resolveLayout } from "@repo/contract/layout/resolve-layout";
+import { keepOptions } from "@repo/contract/layout/layout.fixture";
+import { resolveLayout } from "@repo/contract/layout/resolve-layout";
 import type { SlotId } from "@repo/contract/plugin/slots";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";

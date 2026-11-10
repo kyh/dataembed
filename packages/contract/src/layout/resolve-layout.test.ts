@@ -9,6 +9,7 @@ import {
   DOCK,
   NOTES,
   FIELDS,
+  keepOptions,
   NAV_HOME,
   NAV_OBJECTS,
   NAV_SETTINGS,
@@ -19,7 +20,7 @@ import {
   SHELL_SECTIONS,
 } from "./layout.fixture";
 import type { ResolveLayoutInput } from "./resolve-layout";
-import { byDefaultPlace, keepOptions, resolveLayout, UNPLACED_ORDER } from "./resolve-layout";
+import { byDefaultPlace, resolveLayout, UNPLACED_ORDER } from "./resolve-layout";
 
 const resolve = (overrides: Partial<ResolveLayoutInput> = {}) =>
   resolveLayout({
@@ -257,9 +258,7 @@ describe("resolveLayout: diagnostics", () => {
     assert.equal(sectionIn(slots, FIELDS).optionsFrom, "everyone");
   });
 
-  test("keepOptions passes options through as given", () => {
-    assert.deepEqual(keepOptions(FIELDS, { anything: 1 }), { ok: true, options: { anything: 1 } });
-    assert.deepEqual(keepOptions(FIELDS), { ok: true, options: {} });
+  test("a section's options are what the parser answers", () => {
     const { slots } = resolve({
       layers: { everyone: doc({ items: { [FIELDS]: { options: { odd: true } } } }), me: doc() },
       parseOptions: keepOptions,

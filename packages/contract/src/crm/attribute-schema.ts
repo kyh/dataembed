@@ -96,7 +96,6 @@ export const aiFillConfigSchema = z.object({
     )
     .describe("What AI writes into the field for each record"),
 });
-export type AiFillConfig = z.infer<typeof aiFillConfigSchema>;
 
 const attributeConfigParts = {
   ai: aiFillConfigSchema.optional(),

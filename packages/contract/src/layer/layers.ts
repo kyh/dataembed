@@ -6,7 +6,6 @@ import type {
   LayerDelta,
   LayerEntry,
   LayerFields,
-  LayerInfo,
   Layers,
   LayerValues,
 } from "./layer-schema";
@@ -49,11 +48,6 @@ export const resolveFields = (layers: Layers): ResolvedFields => {
     mine: sortedPaths(Object.keys(live)),
   };
 };
-
-export const layerInfoOf = (layers: Layers): LayerInfo => ({
-  customized: Object.keys(layers.everyone).length > 0,
-  mine: resolveFields(layers).mine,
-});
 
 const keptBy = (fields: LayerFields, { reset = [], set = {} }: LayerChange) =>
   Object.entries(fields).filter(([path]) => !reset.includes(path) && !Object.hasOwn(set, path));

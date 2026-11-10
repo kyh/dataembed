@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import type { AppliedOps, ApplyLayoutOpsInput } from "./apply-layout-ops";
-import { applyLayoutOps, describeLayoutOp, withoutSection } from "./apply-layout-ops";
+import { applyLayoutOps, withoutSection } from "./apply-layout-ops";
 import type { LayoutDoc, LayoutOp } from "./layout-schema";
 import { EMPTY_LAYOUT_DOC, MAX_LAYOUT_SECTIONS, MAX_SECTION_OPTIONS_CHARS } from "./layout-schema";
 import {
@@ -217,7 +217,7 @@ describe("applyLayoutOps", () => {
   });
 });
 
-describe("withoutSection and describeLayoutOp", () => {
+describe("withoutSection", () => {
   test("withoutSection drops the item and every pinned place", () => {
     assert.deepEqual(
       withoutSection(
@@ -229,36 +229,5 @@ describe("withoutSection and describeLayoutOp", () => {
       ),
       { items: { [RELATED]: { hidden: true } }, order: { "record.aside": [FIELDS] } },
     );
-  });
-
-  test("each op reads as a line", () => {
-    const titles = new Map([
-      [ACTIVITY, "Activity"],
-      [FIELDS, "Fields"],
-      [RELATED, "Related records"],
-    ]);
-    const titleOf = (id: string) => titles.get(id) ?? id;
-    const lines = (
-      [
-        { id: RELATED, op: "hide" },
-        { id: RELATED, op: "show" },
-        { after: FIELDS, id: ACTIVITY, op: "move", slot: "record.aside" },
-        { before: FIELDS, id: RELATED, op: "move" },
-        { id: RELATED, op: "move" },
-        { id: FIELDS, op: "configure", options: {} },
-        { id: RELATED, op: "reset" },
-        { op: "reset" },
-      ] satisfies LayoutOp[]
-    ).map((op) => describeLayoutOp(op, titleOf));
-    assert.deepEqual(lines, [
-      "Hide Related records",
-      "Show Related records",
-      "Move Activity to the sidebar, after Fields",
-      "Move Related records before Fields",
-      "Move Related records to the end",
-      "Configure Fields",
-      "Reset Related records",
-      "Reset the whole layout",
-    ]);
   });
 });

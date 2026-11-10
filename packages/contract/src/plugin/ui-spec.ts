@@ -76,7 +76,6 @@ const actionSchema = z
     input: inputSchema.optional(),
   })
   .describe("The write the button makes; one that may overwrite data asks the viewer first");
-export type SpecAction = z.infer<typeof actionSchema>;
 
 const linkTargetSchema = z.union([
   z.strictObject({ object: slugSchema, recordId: recordIdSchema }).describe("A record's page"),
@@ -85,7 +84,6 @@ const linkTargetSchema = z.union([
     .strictObject({ href: z.url({ protocol: /^https$/u }).max(2000) })
     .describe("A page outside the app, opened in a new tab"),
 ]);
-export type SpecLinkTarget = z.infer<typeof linkTargetSchema>;
 
 const headingNodeSchema = z
   .strictObject({

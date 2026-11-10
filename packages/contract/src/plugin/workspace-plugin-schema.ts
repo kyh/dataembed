@@ -28,7 +28,6 @@ const specBodySchema = z.strictObject({
 });
 
 export const panelBodySchema = z.discriminatedUnion("kind", [specBodySchema, frameBodySchema]);
-export type PanelBody = z.infer<typeof panelBodySchema>;
 
 /** One object, not a union by slot, so agents read its schema once. */
 const workspacePanelSchema = recordPanelDeclarationSchema
@@ -213,7 +212,6 @@ export const workspacePluginManifestInput = z.object({
     "The whole plugin, as plugins_manifest_schema gives its schema: identity, and panels with their bodies",
   ),
 });
-export type WorkspacePluginManifestInput = z.infer<typeof workspacePluginManifestInput>;
 
 export const workspacePluginRefInput = z.object({ pluginId: workspacePluginIdSchema });
 

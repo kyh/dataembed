@@ -13,7 +13,6 @@ export const OPERATOR_PATH = "/operator";
 export const SIGN_UP_NOT_APPROVED = "SIGN_UP_NOT_APPROVED";
 
 export const waitlistEmailInput = z.object({ email: emailSchema });
-export type WaitlistEmailInput = z.infer<typeof waitlistEmailInput>;
 
 const entryFields = {
   createdAt: z.string(),

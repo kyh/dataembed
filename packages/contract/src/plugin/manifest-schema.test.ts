@@ -3,21 +3,14 @@ import { describe, test } from "node:test";
 import { z } from "zod";
 
 import type { JsonObject } from "../crm/value-schema";
-import { panelDeclarationSchema, pluginIdentitySchema } from "./manifest-schema";
-import { recordSlotIdSchema, SLOT_IDS, slotsOf } from "./slots";
+import { pluginIdentitySchema, recordPanelDeclarationSchema } from "./manifest-schema";
+import { recordSlotIdSchema, slotsOf } from "./slots";
 
 const identity = {
   description: "The open deals by stage.",
   icon: "chart-line",
   id: "ws-pipeline",
   name: "Pipeline",
-};
-
-const panel = { icon: "chart-line", id: "chart", title: "Pipeline" };
-
-const messagesOf = (declaration: JsonObject) => {
-  const parsed = panelDeclarationSchema.safeParse(declaration);
-  return parsed.success ? [] : parsed.error.issues.map((issue) => issue.message);
 };
 
 describe("plugin identity", () => {
@@ -37,50 +30,41 @@ describe("plugin identity", () => {
   });
 });
 
-describe("panel declarations", () => {
-  test("the record slots are the record surface's, and every slot takes a panel", () => {
+describe("record panel declarations", () => {
+  const panel = { icon: "chart-line", id: "chart", slot: "record.tabs", title: "Pipeline" };
+
+  test("the record slots are the record surface's", () => {
     assert.deepEqual(recordSlotIdSchema.options, slotsOf("record"));
-    for (const slot of SLOT_IDS) {
-      assert.deepEqual(messagesOf({ ...panel, slot }), [], slot);
-    }
   });
 
-  test("a record panel may say where it shows; another slot's may not", () => {
+  test("may say where they show", () => {
     const when = { objects: ["deals"] };
-    assert.deepEqual(panelDeclarationSchema.parse({ ...panel, slot: "record.tabs", when }), {
-      ...panel,
-      slot: "record.tabs",
-      when,
-    });
-    assert.deepEqual(messagesOf({ ...panel, slot: "home.main", when }), [
-      "Only a record page's panels (record.aside, record.tabs) take a when",
-    ]);
+    assert.deepEqual(recordPanelDeclarationSchema.parse({ ...panel, when }), { ...panel, when });
   });
 
   test("a placed panel's order, its ids and its texts are checked", () => {
     assert.equal(
-      panelDeclarationSchema.safeParse({ ...panel, default: { order: 10 }, slot: "home.main" })
-        .success,
+      recordPanelDeclarationSchema.safeParse({ ...panel, default: { order: 10 } }).success,
       true,
     );
     const bads: JsonObject[] = [
       { default: { order: 1.5 } },
       { id: "Chart" },
-      { slot: "home.footer" },
+      { slot: "home.main" },
       { title: "x".repeat(61) },
       { options: {} },
     ];
     for (const bad of bads) {
-      assert.notDeepEqual(
-        messagesOf({ ...panel, slot: "home.main", ...bad }),
-        [],
+      assert.equal(
+        recordPanelDeclarationSchema.safeParse({ ...panel, ...bad }).success,
+        false,
         JSON.stringify(bad),
       );
     }
   });
 
   test("converts to JSON Schema, for the agents that declare one", () => {
-    assert.doesNotThrow(() => z.toJSONSchema(panelDeclarationSchema));
+    assert.doesNotThrow(() => z.toJSONSchema(recordPanelDeclarationSchema));
     assert.doesNotThrow(() => z.toJSONSchema(pluginIdentitySchema));
   });
 });

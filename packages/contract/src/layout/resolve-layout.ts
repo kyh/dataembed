@@ -28,12 +28,6 @@ export interface ResolveLayoutInput {
 
 export type ResolvedLayout = Pick<Layout, "diagnostics" | "offered" | "slots">;
 
-/**
- * For a diff of placement only (the copilot's approval card). The server parses options on write,
- * so nothing trusts this parser's answer.
- */
-export const keepOptions: OptionsParser = (_id, options) => ({ ok: true, options: options ?? {} });
-
 export interface Placement {
   contribution: LayoutContributionInfo;
   hidden: boolean;

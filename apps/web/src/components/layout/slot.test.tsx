@@ -11,7 +11,8 @@ import type {
   ResolvedSection,
   ResolvedSlot,
 } from "@repo/contract/layout/layout-schema";
-import { keepOptions, resolveLayout } from "@repo/contract/layout/resolve-layout";
+import { keepOptions } from "@repo/contract/layout/layout.fixture";
+import { resolveLayout } from "@repo/contract/layout/resolve-layout";
 import { SLOT_IDS } from "@repo/contract/plugin/slots";
 import type { WorkspacePluginDetail } from "@repo/contract/plugin/workspace-plugin-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";

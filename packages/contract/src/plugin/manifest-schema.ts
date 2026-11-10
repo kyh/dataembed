@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { iconNameSchema } from "../icon";
-import { recordSlotIdSchema, slotIdSchema, WHEN_NEEDS_RECORD_SLOT } from "./slots";
+import { recordSlotIdSchema, slotIdSchema } from "./slots";
 import { localIdSchema, pluginIdSchema, workspacePluginIdSchema } from "./type-id";
 import { contributionWhenSchema } from "./when";
 
@@ -32,20 +32,10 @@ export const recordPanelDeclarationSchema = z.strictObject({
   when: contributionWhenSchema.optional(),
 });
 
-export const pagePanelDeclarationSchema = z.strictObject(
-  { ...panelFields, slot: slotIdSchema.exclude(recordSlotIdSchema.options) },
-  {
-    error: (issue) =>
-      issue.code === "unrecognized_keys" && issue.keys.includes("when")
-        ? WHEN_NEEDS_RECORD_SLOT
-        : undefined,
-  },
-);
-
-export const panelDeclarationSchema = z.discriminatedUnion("slot", [
-  recordPanelDeclarationSchema,
-  pagePanelDeclarationSchema,
-]);
+const pagePanelDeclarationSchema = z.strictObject({
+  ...panelFields,
+  slot: slotIdSchema.exclude(recordSlotIdSchema.options),
+});
 
 /** `when?: never` keeps a condition off every other slot's panel at compile time too. */
 export type PanelDeclaration =

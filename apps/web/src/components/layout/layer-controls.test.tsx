@@ -19,7 +19,8 @@ import type {
   LayoutTarget,
 } from "@repo/contract/layout/layout-schema";
 import { EMPTY_LAYOUT_DOC } from "@repo/contract/layout/layout-schema";
-import { keepOptions, resolveLayout } from "@repo/contract/layout/resolve-layout";
+import { keepOptions } from "@repo/contract/layout/layout.fixture";
+import { resolveLayout } from "@repo/contract/layout/resolve-layout";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
