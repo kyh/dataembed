@@ -51,9 +51,20 @@ describe("attributeRef", () => {
   });
 
   test("a nullable reference is one too", () => {
+    const nullable = z.object({
+      owner: attributeRef().nullable(),
+      watchers: z.array(attributeRef({ types: ["user"] })).nullable(),
+    });
+    const expected = new Map([
+      ["owner", { many: false, types: [] }],
+      ["watchers", { many: true, types: ["user"] }],
+    ]);
+    assert.deepEqual(attributeRefFields(nullable), expected);
     assert.deepEqual(
-      attributeRefFields(z.object({ owner: attributeRef().nullable() })),
-      new Map([["owner", { many: false, types: [] }]]),
+      attributeRefFieldsOfJsonSchema(
+        jsonObjectSchema.parse(z.toJSONSchema(nullable, { io: "input" })),
+      ),
+      expected,
     );
   });
 });

@@ -48,7 +48,7 @@ export const attributeRefFields = (options: z.ZodObject): ReadonlyMap<string, At
     }),
   );
 
-const refPropertySchema = z.union([
+const plainRefPropertySchema = z.union([
   z.object({ [ATTRIBUTE_REF_KEY]: refSpecSchema }).transform((property): AttributeRefField => ({
     many: false,
     types: property[ATTRIBUTE_REF_KEY].types,
@@ -59,6 +59,13 @@ const refPropertySchema = z.union([
       many: true,
       types: property.items[ATTRIBUTE_REF_KEY].types,
     })),
+]);
+/** A nullable option's JSON Schema is `anyOf: [<the option>, { type: "null" }]`. */
+const refPropertySchema = z.union([
+  plainRefPropertySchema,
+  z
+    .object({ anyOf: z.tuple([plainRefPropertySchema, z.object({ type: z.literal("null") })]) })
+    .transform((property) => property.anyOf[0]),
 ]);
 const propertiesSchema = z.object({ properties: z.record(z.string(), z.unknown()) });
 
