@@ -9,7 +9,7 @@ import type { AgentAccess, PeopleAccess, ReadTarget } from "./access";
 import { getAccess } from "./access";
 import { workspaceInput } from "./base";
 import type { JsonObject, JsonValue } from "./crm/value-schema";
-import { jsonObjectSchema, jsonValueSchema } from "./crm/value-schema";
+import { isJsonObject, isText, jsonValueSchema } from "./crm/value-schema";
 import { accessAt, contract } from "./index";
 import type { ProcedurePath } from "./procedure-path";
 import { procedureNameOf } from "./procedure-path";
@@ -234,35 +234,34 @@ const NESTED_SUBJECTS = ["target", "manifest"] as const;
 
 const MAX_SUBJECT_PART = 80;
 
-const textSchema = z.string().trim().min(1);
-const flagSchema = z.boolean();
-const listSchema = z.array(jsonValueSchema);
+const isFlag = (value: JsonValue): value is boolean => typeof value === "boolean";
 
-const subjectPart = (field: (typeof SUBJECT_FIELDS)[number], value: JsonValue | undefined) => {
-  const text = textSchema.safeParse(value);
-  if (text.success) {
-    return truncate(text.data, MAX_SUBJECT_PART);
+/** The input is JSON already, so guards narrow it: a parse would walk every subtree again. */
+const subjectPart = (field: (typeof SUBJECT_FIELDS)[number], value: JsonValue) => {
+  if (isText(value) && value.trim() !== "") {
+    return truncate(value.trim(), MAX_SUBJECT_PART);
   }
-  const flag = flagSchema.safeParse(value);
-  if (!flag.success) {
+  if (!isFlag(value)) {
     return null;
   }
   if (field === "enabled") {
-    return flag.data ? "on" : "off";
+    return value ? "on" : "off";
   }
-  return String(flag.data);
+  return String(value);
 };
 
 const subjectParts = (fields: Readonly<JsonObject>): string[] => {
   const parts: string[] = [];
   for (const field of SUBJECT_FIELDS) {
-    const part = subjectPart(field, fields[field]);
+    const value = fields[field];
+    const part = value === undefined ? null : subjectPart(field, value);
     if (part !== null) {
       parts.push(part);
     }
   }
   for (const [field, noun] of Object.entries(COUNTED_FIELDS)) {
-    const count = listSchema.safeParse(fields[field]).data?.length ?? 0;
+    const value = fields[field];
+    const count = Array.isArray(value) ? value.length : 0;
     if (count > 0) {
       parts.push(pluralize(count, noun));
     }
@@ -271,15 +270,14 @@ const subjectParts = (fields: Readonly<JsonObject>): string[] => {
 };
 
 export const callSubject = (input: JsonValue | undefined): string => {
-  const fields = jsonObjectSchema.safeParse(input).data;
-  if (!fields) {
+  if (input === undefined || !isJsonObject(input)) {
     return "";
   }
   const nested = NESTED_SUBJECTS.flatMap((field) => {
-    const inner = jsonObjectSchema.safeParse(fields[field]).data;
-    return inner ? subjectParts(inner) : [];
+    const inner = input[field];
+    return inner !== undefined && isJsonObject(inner) ? subjectParts(inner) : [];
   });
-  return [...subjectParts(fields), ...nested].join(" · ");
+  return [...subjectParts(input), ...nested].join(" · ");
 };
 
 export const callTitle = (tool: Pick<AgentToolInfo, "summary">, input: JsonValue | undefined) => {
@@ -297,12 +295,11 @@ export const maskWriteOnly = (
     if (tool.writeOnly.includes(path)) {
       return WRITE_ONLY_MASK;
     }
-    const fields = jsonObjectSchema.safeParse(value).data;
-    if (!fields) {
+    if (!isJsonObject(value)) {
       return value;
     }
     return Object.fromEntries(
-      Object.entries(fields).map(([key, inner]) => [
+      Object.entries(value).map(([key, inner]) => [
         key,
         mask(inner, path ? `${path}.${key}` : key),
       ]),
