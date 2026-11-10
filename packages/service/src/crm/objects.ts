@@ -25,7 +25,7 @@ import type { FieldChanges } from "./config-changes";
 import { changedFields, undoneFields } from "./config-changes";
 import type { DbExecutor, DbTransaction } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
-import { toAttribute, toCrmObject } from "./dto";
+import { toCrmObject, toObjectSchema } from "./dto";
 import { badRequest, conflict, listChanged, notFound } from "./errors";
 import { NAME_INDEXES, objectNameTaken, storableLabel, violatesIndex } from "./names";
 import {
@@ -93,15 +93,13 @@ export const getObject = async (
 ): Promise<ObjectWithSchema> => {
   const object = await requireObjectRow(db, workspace.organizationId, ref);
   // Its views' rows need only its id: they are read with its attributes and data source.
-  const [{ attributes, dataSource: source }, viewRows] = await Promise.all([
+  const [schema, viewRows] = await Promise.all([
     loadSchemaOf(db, object),
     loadViewRows(db, workspace.organizationId, [object.id]),
   ]);
-  const projected = toCrmObject(object, source);
   return {
-    attributes: attributes.map((row) => toAttribute(row, projected)),
-    object: projected,
-    views: await toViews(db, workspace, viewRows, attributes),
+    ...toObjectSchema(schema),
+    views: await toViews(db, workspace, viewRows, schema.attributes),
   };
 };
 

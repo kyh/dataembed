@@ -9,7 +9,7 @@ import type { ResolvedTarget } from "@repo/plugin-sdk/server";
 
 import { assertCan } from "../crm/capabilities";
 import { assertTablePresent } from "../crm/drift";
-import { toAttribute, toCrmObject } from "../crm/dto";
+import { toObjectSchema } from "../crm/dto";
 import { badRequest } from "../crm/errors";
 import { loadObjectSchema, resolveAttribute } from "../crm/metadata";
 import { canonicalRecordIds } from "../crm/records";
@@ -89,8 +89,7 @@ export const resolveActionTarget = async (
   if (action.requires.length > 0) {
     assertTablePresent({ object: schema.object, source: schema.dataSource });
   }
-  const object = toCrmObject(schema.object, schema.dataSource);
-  const attributes = schema.attributes.map((row) => toAttribute(row, object));
+  const { attributes, object } = toObjectSchema(schema);
   switch (action.target) {
     case "object": {
       assertOffered(action, { attributes, object });
