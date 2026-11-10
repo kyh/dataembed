@@ -19,7 +19,7 @@ import { member, organization } from "@repo/db/drizzle-schema-auth";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { actingPersonId } from "../workspace/workspace-context";
 import type { NewActivity } from "./activity-log";
-import { logConfigActivity } from "./activity-log";
+import { insertActivity } from "./activity-log";
 import type { DbExecutor } from "./db-executor";
 import { changedAgainSince } from "./config-changes";
 import { badRequest, firstIssueText, notFound, warnUnreadableOnce } from "./errors";
@@ -314,7 +314,7 @@ export const writeLayersIn = async (
       );
     }
   }
-  return { activityIds: await logConfigActivity(tx, workspace, entries), after, deltas };
+  return { activityIds: await insertActivity(tx, workspace, entries), after, deltas };
 };
 
 export const writeLayers = (

@@ -4,7 +4,6 @@
 import { randomUUID } from "node:crypto";
 
 import type {
-  ConfigActivityBody,
   ImportActivityBody,
   LoggedActivityBody,
   RecordActivityBody,
@@ -85,12 +84,6 @@ export const insertActivityRow = async (
   }
   return row;
 };
-
-export const logConfigActivity = (
-  executor: DbExecutor,
-  workspace: WorkspaceContext,
-  entries: readonly NewActivity<ConfigActivityBody>[],
-) => insertActivity(executor, workspace, entries);
 
 /** Never rejects: the write stands. */
 export const recordActivity = async (

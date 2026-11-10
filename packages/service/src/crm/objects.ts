@@ -19,7 +19,7 @@ import { DataSourceError } from "../datasource/errors";
 import type { KeyCheck, ObjectBinding } from "../datasource/source";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { assertAdmin } from "../workspace/workspace-context";
-import { logConfigActivity } from "./activity-log";
+import { insertActivity } from "./activity-log";
 import type { FieldChanges } from "./config-changes";
 import { changedFields, undoneFields } from "./config-changes";
 import type { DbExecutor, DbTransaction } from "./db-executor";
@@ -32,7 +32,7 @@ import {
   bindingOf,
   loadObjectSchema,
   loadSchemaOf,
-  nameList,
+  noObjectNamed,
   requireObjectRow,
   resolveAttribute,
 } from "./metadata";
@@ -198,7 +198,7 @@ const logObjectChanges = (
   }[],
   revertsId?: string,
 ) =>
-  logConfigActivity(
+  insertActivity(
     executor,
     workspace,
     changed.map(({ changes, row }) => ({
@@ -350,7 +350,10 @@ export const reorderObjects = async (workspace: WorkspaceContext, input: Reorder
       );
       if (!row) {
         throw listChanged(
-          `No object "${name}" in this workspace. Its objects' slugs: ${nameList(rows.map((candidate) => candidate.slug))}.`,
+          noObjectNamed(
+            name,
+            rows.map((candidate) => candidate.slug),
+          ),
         );
       }
       if (seen.has(row.id)) {

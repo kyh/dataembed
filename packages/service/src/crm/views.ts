@@ -61,7 +61,7 @@ import { getPluginRegistry, registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { actingPersonId } from "../workspace/workspace-context";
 import type { NewActivity } from "./activity-log";
-import { logConfigActivity } from "./activity-log";
+import { insertActivity } from "./activity-log";
 import { attributeRefRefusal, fieldKind } from "./attribute-refs";
 import { isSortable } from "./capabilities";
 import { undoneFields } from "./config-changes";
@@ -459,7 +459,7 @@ const logViewActivity = (
   objectId: string,
   body: NewActivity<ConfigActivityBody>["body"],
   revertsId?: string,
-) => logConfigActivity(tx, workspace, [{ body, objectId, recordId: null, revertsId }]);
+) => insertActivity(tx, workspace, [{ body, objectId, recordId: null, revertsId }]);
 
 export const createView = async (workspace: WorkspaceContext, input: CreateViewInput) => {
   const object = await requireObjectRow(db, workspace.organizationId, input.object);
@@ -811,7 +811,7 @@ export const reorderViews = async (workspace: WorkspaceContext, input: ReorderVi
       .update(view)
       .set({ position: sql`(CASE ${view.id} ${sql.join(positions, sql` `)} END)::integer` })
       .where(and(eq(view.organizationId, workspace.organizationId), inArray(view.id, [...ids])));
-    return await logConfigActivity(
+    return await insertActivity(
       tx,
       workspace,
       ordered.flatMap((row, position) =>

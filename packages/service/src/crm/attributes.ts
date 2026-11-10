@@ -17,7 +17,7 @@ import { attribute, crmObject } from "@repo/db/drizzle-schema";
 import { bindColumn } from "../datasource/type-map";
 import { registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { logConfigActivity } from "./activity-log";
+import { insertActivity } from "./activity-log";
 import type { FieldChanges } from "./config-changes";
 import { changedFields, undoneFields } from "./config-changes";
 import { mergeConfigPatch } from "./config-patch";
@@ -112,7 +112,7 @@ const logAttributeChanges = (
   changed: readonly { changes: FieldChanges<AttributeFields>; row: AttributeRow }[],
   revertsId?: string,
 ) =>
-  logConfigActivity(
+  insertActivity(
     executor,
     workspace,
     changed.map(({ changes, row }) => ({
