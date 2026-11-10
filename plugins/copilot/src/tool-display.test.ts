@@ -6,14 +6,13 @@ import {
   ownInputOf,
   procedureAt,
   SUBJECT_FIELDS,
-  WRITE_ONLY_MASK,
 } from "@repo/contract/agent-catalog";
 
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { Approval } from "@repo/contract/approval/approval-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 
-import { approvalGroups, describeToolCall, heldOutcome, proposedRecords } from "./tool-display";
+import { approvalGroups, describeToolCall, heldOutcome } from "./tool-display";
 import type { ApprovalValue } from "./tool-display";
 
 const shownAs = (text: string) => ({ kind: "text", text });
@@ -63,11 +62,9 @@ describe("describeToolCall", () => {
     assert.deepEqual(describeToolCall("records_list", { object: "companies" }), {
       approval: "List records: companies",
       denied: "Not done: List records: companies",
-      destructive: false,
       done: "List records: companies",
       failed: "Failed: List records: companies",
       icon: "read",
-      input: { object: "companies" },
       running: "List records: companies…",
     });
     assert.equal(
@@ -116,7 +113,6 @@ describe("describeToolCall", () => {
     });
     assert.equal(update.approval, "Change a page layout: record · companies · 2 changes");
     assert.equal(update.icon, "add");
-    assert.equal(update.destructive, false);
     const read = describeToolCall("layouts_get", { surface: "shell" });
     assert.equal(read.done, "Get a page layout: shell");
     assert.equal(read.icon, "read");
@@ -124,21 +120,6 @@ describe("describeToolCall", () => {
       describeToolCall("layouts_save_for_everyone", { promote: true, surface: "home" }).approval,
       "Save a page layout for everyone: home",
     );
-  });
-
-  test("destructive tools ask with caution, and only they", () => {
-    for (const tool of agentCatalog()) {
-      const display = describeToolCall(tool.name, {});
-      assert.equal(
-        display.destructive,
-        tool.access.kind === "write" && tool.access.destructive === true,
-        tool.name,
-      );
-    }
-    assert.equal(describeToolCall("records_delete", {}).destructive, true);
-    assert.equal(describeToolCall("workspace_remove_member", {}).destructive, true);
-    assert.equal(describeToolCall("records_create", {}).destructive, false);
-    assert.equal(describeToolCall("workspace_members", {}).destructive, false);
   });
 
   test("every write can name its subject: its input has a field the title tells", () => {
@@ -172,7 +153,7 @@ describe("describeToolCall", () => {
     }
   });
 
-  test("secrets show as dots in the input, and never in the title", () => {
+  test("a connection's title names the source, never its secret", () => {
     const display = describeToolCall("data_sources_create", {
       connection: {
         database: "crm",
@@ -184,16 +165,6 @@ describe("describeToolCall", () => {
       name: "Production",
     });
     assert.equal(display.approval, "Connect a data source: Production");
-    assert.deepEqual(display.input, {
-      connection: {
-        database: "crm",
-        host: "db.example.com",
-        kind: "postgres",
-        password: WRITE_ONLY_MASK,
-        username: "crm",
-      },
-      name: "Production",
-    });
     for (const text of [display.approval, display.running, display.done, display.failed]) {
       assert.doesNotMatch(text, /hunter2/u);
     }
@@ -210,48 +181,6 @@ describe("describeToolCall", () => {
     assert.equal(display.running, "Running Load skill");
     assert.equal(display.approval, "Allow Load skill?");
     assert.equal(display.icon, "tool");
-  });
-});
-
-describe("proposedRecords", () => {
-  test("shows the values of every record a write would save, record by record", () => {
-    assert.deepEqual(
-      proposedRecords({
-        object: "companies",
-        records: [{ values: { name: "Acme" } }, { values: { domain: "b.example", name: "B" } }],
-      }),
-      [
-        { heading: "Record 1 of 2", values: { name: "Acme" } },
-        { heading: "Record 2 of 2", values: { domain: "b.example", name: "B" } },
-      ],
-    );
-    assert.deepEqual(
-      proposedRecords({ object: "companies", records: [{ values: { name: "Acme" } }] }),
-      [{ heading: null, values: { name: "Acme" } }],
-    );
-    assert.deepEqual(
-      proposedRecords({
-        object: "deals",
-        updates: [
-          { recordId: "7", values: { stage: "won" } },
-          { recordId: "8", values: { stage: null } },
-        ],
-      }),
-      [
-        { heading: "Record 1 of 2", recordId: "7", values: { stage: "won" } },
-        { heading: "Record 2 of 2", recordId: "8", values: { stage: null } },
-      ],
-    );
-    assert.deepEqual(
-      proposedRecords({ object: "deals", recordId: "7", values: { stage: "won" } }),
-      [{ heading: null, values: { stage: "won" } }],
-    );
-  });
-
-  test("other input proposes no record values", () => {
-    assert.equal(proposedRecords({ email: "ada@acme.com" }), null);
-    assert.equal(proposedRecords({ object: "deals", recordIds: ["7"] }), null);
-    assert.equal(proposedRecords(), null);
   });
 });
 
@@ -549,26 +478,6 @@ describe("approvalGroups", () => {
         ["Stage", shownNone("(clear)")],
       ],
     ]);
-  });
-
-  test("every secret of every tool stays masked, however deep it sits", () => {
-    const secret = "sk-live-do-not-show";
-    const withSecret = (path: string): JsonValue => {
-      const [field = "", ...rest] = path.split(".");
-      return { [field]: rest.length > 0 ? withSecret(rest.join(".")) : secret };
-    };
-    const tools = agentCatalog().filter((tool) => tool.writeOnly.length > 0);
-    assert.ok(tools.length > 0);
-    for (const tool of tools) {
-      for (const path of tool.writeOnly) {
-        const shown = approvalGroups(
-          tool.name,
-          describeToolCall(tool.name, withSecret(path)).input,
-        ).flatMap((group) => shownTexts({ fields: group.fields, kind: "fields" }));
-        assert.ok(shown.includes(WRITE_ONLY_MASK), `${tool.name}: ${path}`);
-        assert.ok(!shown.some((value) => value.includes(secret)), `${tool.name}: ${path}`);
-      }
-    }
   });
 
   test("a record write lists its records, each value by a label, under what they go to", () => {

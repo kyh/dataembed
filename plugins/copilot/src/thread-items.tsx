@@ -9,7 +9,7 @@ import { TraceCode, TraceItem } from "@repo/ui/components/ai/trace";
 import type { TraceStatus } from "@repo/ui/components/ai/trace";
 
 import { agentToolNamed } from "@repo/contract/agent-catalog";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import { jsonText } from "@repo/contract/crm/value-text";
 import { useHost } from "@repo/plugin-sdk/app";
 
 import { CopilotError } from "./copilot-error";
@@ -23,11 +23,6 @@ const TOOL_ICONS: Record<ToolIcon, ReactNode> = {
   outside: <GlobeIcon />,
   read: <DatabaseIcon />,
   tool: <WrenchIcon />,
-};
-
-const formatInput = (value: JsonValue | undefined) => {
-  const text = value === undefined ? "" : JSON.stringify(value, null, 2);
-  return text === "{}" ? "" : text;
 };
 
 const ToolRow = ({
@@ -47,7 +42,8 @@ const ToolRow = ({
     pending: display.approval,
     running: display.running,
   };
-  const input = formatInput(display.input);
+  const shown = jsonText(call.input, 2);
+  const input = shown === "{}" ? "" : shown;
   return (
     <TraceItem status={status} icon={TOOL_ICONS[display.icon]} label={labels[status]}>
       {input || result ? (
@@ -109,7 +105,7 @@ const ApprovalRows = ({ value }: { value: ApprovalValue }) => {
 };
 
 const ProposedValues = ({ call }: { call: ToolCall }) => {
-  const groups = approvalGroups(call.name, describeToolCall(call.name, call.input).input);
+  const groups = approvalGroups(call.name, call.input);
   if (groups.length === 0) {
     return null;
   }
@@ -185,11 +181,9 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
     }),
   );
   const reject = useMutation(orpc.approvals.reject.mutationOptions());
-  if (held.isPending) {
-    return <ToolRow call={call} status="pending" />;
-  }
-  if (held.isError) {
-    return (
+  // A failed poll keeps the answer it had: only a call with none shows the error.
+  if (held.data === undefined) {
+    return held.isError ? (
       <>
         <ToolRow call={call} status="pending" />
         <CopilotError
@@ -200,6 +194,8 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
           }}
         />
       </>
+    ) : (
+      <ToolRow call={call} status="pending" />
     );
   }
   const { approval } = held.data;
