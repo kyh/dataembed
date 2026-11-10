@@ -217,7 +217,6 @@ export const DataGridFilterMenu = ({
   const onAdd = () => {
     const [field] = fields;
     if (field && conditions.length < MAX_FILTER_CONDITIONS) {
-      listKeys.append();
       filter.commit(withConditions([...conditions, getDefaultFilterCondition(field)]));
     }
   };
@@ -239,10 +238,7 @@ export const DataGridFilterMenu = ({
     filter.commit(withConditions(next.map((item) => item.condition)));
   };
 
-  const onReset = () => {
-    listKeys.reset();
-    filter.commit({ conditions: [], join: "and" });
-  };
+  const onReset = () => filter.commit({ conditions: [], join: "and" });
 
   const onOpenChange = (next: boolean) => {
     filter.flush();
