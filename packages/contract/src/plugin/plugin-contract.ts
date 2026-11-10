@@ -37,7 +37,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Builds a plugin whose panels add sections to pages: home.main, shell.sidebar, record.aside or record.tabs (record panels take when: { objects }). The manifest follows plugins_manifest_schema: read it first. It is the person's own (Just me, version mine) until an owner or admin saves it for everyone. Prefer a spec body: nodes of the app's catalog showing data its bindings read through read tools (records.list), a node showing one with { $data: key, path }, a record panel's input naming its record with { $context: \"recordId\" } or \"object\". A frame body (HTML with inline scripts calling its declared procedures through window.dataembed) is only for what the catalog can't draw. Give default.order to place a panel. A manifest that can't work is refused with each problem and where it is: fix them and call again.",
+          "Builds a plugin whose panels add sections to pages: home.main, shell.sidebar, record.aside or record.tabs (record panels take when: { objects }). The manifest follows plugins_manifest_schema: read it first. It is the person's own (Just me, version mine) until an owner or admin saves it for everyone. Prefer a spec body: nodes of the app's catalog showing data its bindings read through read tools (records.list), a node showing one with { $data: key, path }, a record panel's input naming its record with { $context: \"recordId\" } or \"object\". A frame body (HTML with inline scripts calling its declared procedures through window.dataembed) is only for what the catalog can't draw. Give default.order to place a panel. A manifest that can't work is refused, naming each problem and where: fix them and call again.",
         summary: "Build a plugin",
       }),
       access({
@@ -97,7 +97,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "The plugin actions you can run with plugins_run_action: for an object (on it, its records or an attribute), or without one the workspace-wide ones. Each comes with its target kind and the JSON Schema of its input. Only on, ready plugins' actions offered to agents are listed.",
+          "The plugin actions you can run with plugins_run_action: for an object (on it, its records or an attribute), or without one the workspace-wide ones. Each has its target kind and its input's JSON Schema. Only on, ready plugins' actions offered to agents are listed.",
         summary: "List plugin actions",
       }),
       access(browse),
@@ -176,7 +176,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Turns a plugin on or off for the workspace and answers its status. Off hides its actions, view types (their views show as tables), page sections and copilot instructions, and stops its agent sessions; nothing is deleted. Built-in plugins are always on and refuse.",
+          "Turns a plugin on or off for the workspace; answers its status. Off hides its actions, view types (their views show as tables), page sections and copilot instructions and stops its agent sessions, deleting nothing. Core plugins (always on) refuse.",
         summary: "Enable or disable a plugin",
       }),
       access({

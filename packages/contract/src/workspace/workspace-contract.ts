@@ -96,7 +96,7 @@ export const workspaceContract = {
     .meta(
       openapi({
         description:
-          "Deletes the workspace for everyone, with its members, invitations, API keys, objects, views and settings, and drops its sample database; connected databases aren't touched. confirmName must be the workspace's name as workspace_get shows it; otherwise nothing happens. The credential making the call stops working with it.",
+          "Deletes the workspace for everyone, with its members, invitations, API keys, objects, views and settings, and drops its sample database; connected databases aren't touched. confirmName must be its name as workspace_get shows it, or nothing happens. The calling credential stops working with it.",
         summary: "Delete the workspace",
       }),
       access({
@@ -178,7 +178,7 @@ export const workspaceContract = {
     .meta(
       openapi({
         description:
-          "Invites an address to the workspace as an admin or a member with a link valid 7 days, emailed to it if the deployment sends email. Inviting an address with an open invitation renews that one with the role given (an expired one is replaced by a new link). An address that already belongs to a member is refused. The answer has the link and emailDelivery: sent, logged (a development server's log), off (no email here) or failed; unless sent, give the link to whoever asked, to pass on.",
+          "Invites an address to the workspace as an admin or a member with a link valid 7 days, emailed if the deployment sends email. An open invitation to it is renewed with the role given (an expired one gets a new link); a member's address is refused. The answer has the link and emailDelivery: sent, logged (a dev server's log), off or failed; unless sent, give the link to whoever asked.",
         summary: "Invite someone",
       }),
       access({
@@ -197,7 +197,7 @@ export const workspaceContract = {
     .meta(
       openapi({
         description:
-          "Ends the membership of the person the call acts for, and revokes every API key they made and every app they connected in the workspace, the credential making this call included: it gets this answer, and its next call is refused. The workspace's only owner can't leave.",
+          "Ends the membership of the person the call acts for, and revokes every API key they made and app they connected in the workspace, this call's credential included: it gets this answer, and its next call is refused. The workspace's only owner can't leave.",
         summary: "Leave the workspace",
       }),
       access({
@@ -281,7 +281,7 @@ export const workspaceContract = {
     .meta(
       openapi({
         description:
-          "Revokes the invitation to an address that is open or expired: its link stops working. Refused (not found) when there is none.",
+          "Revokes an address's open or expired invitation: its link stops working. NOT_FOUND when there is none.",
         summary: "Revoke an invitation",
       }),
       access({

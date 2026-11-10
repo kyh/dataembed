@@ -53,7 +53,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          "Gives the workspace the sample database: a Sales schema (companies, people, deals, with a Pipeline board) of its own on dataembed's sample server, that it may change rows and schema of. It stays after the workspace connects its own database, until it is disconnected. Calling it again returns the same one. It fails when this deployment has no sample server (data_sources_list says whether it has one). If its first sync failed (no objects), data_sources_sync sets it up.",
+          "Gives the workspace the sample database: its own Sales schema (companies, people, deals, with a Pipeline board) on dataembed's sample server, rows and schema changeable. It stays after the workspace connects its own database, until disconnected. Calling it again returns the same one. It fails with no sample server here (data_sources_list says). If its first sync failed (no objects), data_sources_sync sets it up.",
         summary: "Use the sample database",
       }),
       access({
@@ -118,7 +118,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          "Reads a data source's tables again: new tables become objects, new columns attributes, and removed tables and columns are flagged missing (nothing is deleted). Tables are also read again on their own when they were last read over 5 minutes ago, or a query found one changed. Its outcome is recorded in the source's health. A sample's sync that creates its objects also sets up their icons, field formats and views, once.",
+          "Reads a data source's tables again: new tables become objects, new columns attributes, and removed tables and columns are flagged missing (nothing is deleted). Tables are also read again on their own when last read over 5 minutes ago or a query found one changed. Its outcome is recorded in the source's health. A sample's first objects also get its icons, field formats and views.",
         summary: "Sync a data source",
       }),
       access({
@@ -190,7 +190,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          "Points a connected data source at another host, database or user, or changes its TLS or access mode (read_only: no row changes; read_write: rows; schema_write: rows and schema), and renames it or changes its schemas in the same save when given those. The password is always required, even for the access mode alone, and the connection is tested before anything is saved. The sample database can't be changed.",
+          "Points a connected data source at another host, database or user, or changes its TLS or access mode (read_only: no row changes; read_write: rows; schema_write: rows and schema), and renames it or changes its schemas in the same save if given. The password is always required, even for the access mode alone; the connection is tested before anything is saved. The sample database can't be changed.",
         summary: "Change a data source's connection",
       }),
       access({

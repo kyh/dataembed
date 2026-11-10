@@ -105,7 +105,7 @@ export const recordContract = {
   import: workspaceBase
     .meta(
       openapi({
-        description: `Imports 1–${MAX_IMPORT_ROWS} rows into an object's table, all or none (one call per batch of a larger file). A row matching a record by match is skipped, updated or failed as onConflict says; one matching several records fails. dryRun: true writes nothing and answers the counts and the failing rows: run it first. activity_undo with the activityIds it returns puts back the values of the records it updated; the records it added stay.`,
+        description: `Imports 1–${MAX_IMPORT_ROWS} rows into an object's table, all or none (one call per batch of a larger file). A row matching a record by match is skipped, updated or failed as onConflict says; one matching several records fails. dryRun: true writes nothing and answers the counts and the failing rows: run it first. activity_undo with its activityIds puts back the values of records it updated; records it added stay.`,
         summary: "Import records",
       }),
       access({
@@ -159,7 +159,7 @@ export const recordContract = {
     .meta(
       openapi({
         description:
-          "Changes the values given on one record and keeps the rest. provenance keeps the evidence for a value with the change. Never write back a value a list or a write result shortened (named in truncated): read it whole with records_get first. activity_undo with the activityIds it returns puts the values back.",
+          "Changes the values given on one record and keeps the rest. provenance keeps the evidence for a value with the change. Never write back a value a list or a write result shortened (named in truncated): read it whole with records_get first. activity_undo with its activityIds puts the values back.",
         summary: "Update a record",
       }),
       access(changes),
@@ -170,7 +170,7 @@ export const recordContract = {
   updateMany: workspaceBase
     .meta(
       openapi({
-        description: `Applies 1–${MAX_RECORDS_PER_WRITE} record updates of one object in one call, all or none (bulk edits, fixes across records): each changes the values it gives and keeps the rest. As with records_update, never write back a shortened value; activity_undo with the activityIds it returns undoes them all.`,
+        description: `Applies 1–${MAX_RECORDS_PER_WRITE} record updates of one object in one call, all or none (bulk edits, fixes across records): each changes the values it gives and keeps the rest. As with records_update, never write back a shortened value; activity_undo with its activityIds undoes them all.`,
         summary: "Update records",
       }),
       access(changes),
