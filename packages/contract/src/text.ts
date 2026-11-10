@@ -1,25 +1,27 @@
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /**
- * `max` in UTF-16 code units, what a `maxLength` counts. Cuts between characters as a reader sees
- * them, never inside an emoji sequence or a letter with its marks and joiners.
+ * The longest start of `text` within `max` UTF-16 code units, what a `maxLength` counts, without
+ * trailing spaces. Cuts between characters as a reader sees them, never inside an emoji sequence or
+ * a letter with its marks and joiners.
  */
-export const truncate = (text: string, max: number) => {
+export const cutText = (text: string, max: number) => {
   if (text.length <= max) {
-    return text;
+    return text.trimEnd();
   }
   let kept = "";
   for (const { segment } of graphemes.segment(text)) {
-    if (kept.length + segment.length > max - 1) {
+    if (kept.length + segment.length > max) {
       break;
     }
     kept += segment;
   }
-  return `${kept.trimEnd()}…`;
+  return kept.trimEnd();
 };
 
-export const oneLine = (text: string, max: number) =>
-  truncate(text.replaceAll(/\s+/gu, " ").trim(), max);
+/** `cutText` ending in an ellipsis, when anything was cut. */
+export const truncate = (text: string, max: number) =>
+  text.length <= max ? text : `${cutText(text, max - 1)}…`;
 
 export const firstLine = (text: string, max: number) => {
   const [line = ""] = text.trim().split("\n");
@@ -59,3 +61,22 @@ export const humanize = (name: string) => {
     .toLowerCase();
   return words === "" ? name : `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 };
+
+/**
+ * Words `humanize` would spell as a name: "apiKey" reads "API key", "recordIds" "Record IDs". Word
+ * ends by Unicode, as `\b` sees one at any non-ASCII letter: "Idée" holds no "ID".
+ */
+const INITIALISMS = /(?<![\p{L}\p{M}\p{N}])(?:api|ca|id|ssl|url)(?=s?(?![\p{L}\p{M}\p{N}]))/giu;
+
+/** A property key as a form or an approval card labels it. */
+export const fieldLabel = (key: string) =>
+  humanize(key).replaceAll(INITIALISMS, (word) => word.toUpperCase());
+
+/** NFKD first separates a letter from its marks, so the base letter stays ("café" → "cafe"). */
+export const asciiSlug = (text: string, separator: "_" | "-") =>
+  text
+    .normalize("NFKD")
+    .replaceAll(/\p{M}/gu, "")
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/gu, separator)
+    .replaceAll(separator === "_" ? /^_+|_+$/gu : /^-+|-+$/gu, "");

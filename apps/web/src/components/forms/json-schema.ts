@@ -5,7 +5,7 @@ import { z } from "zod";
 import { attributeRefFieldsOfJsonSchema } from "@repo/contract/crm/attribute-ref";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
-import { humanize } from "@repo/contract/text";
+import { fieldLabel } from "@repo/contract/text";
 
 const enumValueSchema = z.union([z.string(), z.number(), z.boolean()]);
 
@@ -81,7 +81,7 @@ const baseOf = (key: string, property: PropertySchema, required: boolean): Field
     defaultValue: property.default,
     description: property.description ?? null,
     key,
-    label: property.title ?? humanize(key),
+    label: property.title ?? fieldLabel(key),
     placeholder: example.success ? String(example.data) : null,
     required,
   };

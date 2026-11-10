@@ -9,6 +9,7 @@ import {
 import { objectRefSchema } from "../crm/ref-schema";
 import { dataSourceRefInput } from "../data-source/data-source-schema";
 import { crmObjectSchema } from "../object/object-schema";
+import { asciiSlug } from "../text";
 
 /** Postgres's `NAMEDATALEN` - 1: it cuts longer names. */
 const MAX_SQL_NAME_LENGTH = 63;
@@ -34,13 +35,7 @@ export const columnNameSchema = sqlNameSchema.refine(
 );
 
 export const toSqlName = (label: string) => {
-  const name = label
-    .normalize("NFKD")
-    .replaceAll(/\p{M}/gu, "")
-    .toLowerCase()
-    .replaceAll(/[^a-z0-9]+/gu, "_")
-    .replaceAll(/^_+|_+$/gu, "")
-    .slice(0, MAX_SQL_NAME_LENGTH);
+  const name = asciiSlug(label, "_").slice(0, MAX_SQL_NAME_LENGTH);
   return /^[0-9]/u.test(name) ? `_${name}`.slice(0, MAX_SQL_NAME_LENGTH) : name;
 };
 

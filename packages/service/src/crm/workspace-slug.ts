@@ -2,7 +2,7 @@
 // top-level page of the app has the shape `isWorkspaceSlug` checks.
 import { randomBytes } from "node:crypto";
 
-import { asciiSlug } from "./slugs";
+import { asciiSlug } from "@repo/contract/text";
 
 /** The base for a name that has no ASCII letters or digits ("李明"). */
 export const FALLBACK_WORKSPACE_SLUG = "workspace";

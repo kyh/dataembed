@@ -1,5 +1,6 @@
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { isDecimalText, valueText } from "@repo/contract/crm/value-text";
+import { asciiSlug } from "@repo/contract/text";
 
 /** Built in the browser, so capped: past it the export stops and says so. */
 export const MAX_EXPORT_ROWS = 50_000;
@@ -51,13 +52,7 @@ export const toJson = ({ columns, rows }: ExportTable): string => {
 
 /** `deals-2026-11-08.csv`, from a name of any characters. */
 export const exportFileName = (name: string, format: ExportFormat, date: Date) => {
-  const base =
-    name
-      .normalize("NFKD")
-      .replaceAll(/\p{M}/gu, "")
-      .toLowerCase()
-      .replaceAll(/[^a-z0-9]+/gu, "-")
-      .replaceAll(/^-+|-+$/gu, "") || "export";
+  const base = asciiSlug(name, "-") || "export";
   return `${base}-${date.toISOString().slice(0, 10)}.${format}`;
 };
 

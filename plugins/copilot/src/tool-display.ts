@@ -5,7 +5,7 @@ import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { Approval } from "@repo/contract/approval/approval-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { isJsonObject, isText, jsonObjectSchema } from "@repo/contract/crm/value-schema";
-import { humanize } from "@repo/contract/text";
+import { fieldLabel, humanize } from "@repo/contract/text";
 import { z } from "zod";
 
 interface ToolDisplay {
@@ -97,15 +97,6 @@ interface ApprovalGroup {
   fields: readonly ApprovalField[];
   heading: string | null;
 }
-
-/**
- * Words `humanize` would spell as a name: "apiKey" reads "API key", "recordIds" "Record IDs". Word
- * ends by Unicode, as `\b` sees one at any non-ASCII letter: "Idée" holds no "ID".
- */
-const INITIALISMS = /(?<![\p{L}\p{M}\p{N}])(?:api|ca|id|ssl|url)(?=s?(?![\p{L}\p{M}\p{N}]))/giu;
-
-const fieldLabel = (key: string) =>
-  humanize(key).replaceAll(INITIALISMS, (word) => word.toUpperCase());
 
 /** Keys that would read alike keep their spelling, or nothing tells them apart. */
 const labelled = (
