@@ -230,7 +230,6 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
       key: {
         creatorId: people[role],
         creatorRole: role,
-        expiresAt: null,
         id: randomUUID(),
         name: "Script",
         organizationId: fixture.organizationId,

@@ -114,7 +114,6 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     key: {
       creatorId: fixture.userId,
       creatorRole: "owner",
-      expiresAt: null,
       id: randomUUID(),
       name,
       organizationId: fixture.organizationId,

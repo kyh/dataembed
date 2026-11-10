@@ -66,7 +66,6 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
       key: {
         creatorId: fixture.userId,
         creatorRole: "owner",
-        expiresAt: stored?.expiresAt,
         id: apiKey.id,
         name: "Claude Code",
         organizationId: fixture.organizationId,

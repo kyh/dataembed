@@ -85,7 +85,6 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
       key: {
         creatorId: fixture.owner.userId,
         creatorRole: "member",
-        expiresAt: null,
         id: randomUUID(),
         name: "Script",
         organizationId: fixture.owner.organizationId,

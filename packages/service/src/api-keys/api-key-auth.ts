@@ -24,7 +24,6 @@ const BEARER = /^Bearer\s+(?<token>\S+)$/iu;
 export interface ApiKeyPrincipal {
   creatorId: string;
   creatorRole: MemberRole;
-  expiresAt: Date | null;
   id: string;
   name: string;
   organizationId: string;
@@ -134,7 +133,6 @@ const resolvedKey = async (found: LoadedKey, now: Date): Promise<ApiKeyAuthResul
     key: {
       creatorId: standing.creatorId,
       creatorRole: standing.creatorRole,
-      expiresAt: row.expiresAt,
       id: row.id,
       name: row.name,
       organizationId: row.organizationId,

@@ -446,7 +446,6 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
         key: {
           creatorId: fixture.userId,
           creatorRole: "owner",
-          expiresAt: null,
           id: randomUUID(),
           name: `${scope} key`,
           organizationId: fixture.organizationId,

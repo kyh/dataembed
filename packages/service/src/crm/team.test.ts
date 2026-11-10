@@ -241,7 +241,6 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
         key: {
           creatorId: creator.userId,
           creatorRole,
-          expiresAt: null,
           id: randomUUID(),
           name: "Script",
           organizationId: owner.organizationId,
