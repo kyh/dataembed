@@ -1,6 +1,7 @@
 // Two names are one when their `nameKey`s match (case, width and invisible characters aside). The
 // stored keys carry unique indexes, so concurrent writers can't both take a name (CONFLICT); import
 // and sync pick free names themselves, and again when a concurrent writer took one first.
+import { MAX_LABEL_LENGTH } from "@repo/contract/object/object-schema";
 import { cutText } from "@repo/contract/text";
 import {
   collapseDisplayText,
@@ -9,8 +10,6 @@ import {
 } from "@repo/contract/workspace/display-name";
 
 import { badRequest, nameTaken, uniqueViolationOf } from "./errors";
-
-const MAX_LABEL_LENGTH = 80;
 
 export const NAME_INDEXES = {
   dataSource: "data_source_org_name_key_idx",

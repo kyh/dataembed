@@ -41,7 +41,7 @@ copilot on Claude Managed Agents; it and external agents reach the app only over
   metadata (`src/crm`), the plugin runtime (`src/plugins`), the Managed Agents seam (`src/agent`),
   the waitlist, API keys, agent tools and the MCP server
 - `packages/plugin-sdk` - the plugin API: `./manifest`, `./server`, `./app`, `./errors`,
-  `./contributions/*`, plus shared helpers (`./util`, `./testing`)
+  `./contributions/*`, plus shared helpers (`./read-state`, `./testing`)
 - `packages/bundled-plugins` - the composition root: `BUNDLED_MANIFESTS` and the server and app
   maps (adding a plugin: ARCHITECTURE.md, Plugins)
 - `plugins/*` - the first-party plugins: core-fields, core-record, core-home, core-nav,

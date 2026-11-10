@@ -10,6 +10,7 @@ import {
   NEW_TABLE_COLUMNS,
   toSqlName,
 } from "@repo/contract/schema/schema-op-schema";
+import { cutText } from "@repo/contract/text";
 
 import type { CsvTable } from "./parse-csv";
 
@@ -64,7 +65,7 @@ export const inferColumns = (table: CsvTable): NewColumn[] => {
     const name = names[index] ?? `column_${index + 1}`;
     return {
       config: {},
-      label: header.trim().slice(0, MAX_LABEL_LENGTH) || name,
+      label: cutText(header.trim(), MAX_LABEL_LENGTH) || name,
       name,
       type: inferType(table.rows.map((row) => row[index] ?? "")),
     };
