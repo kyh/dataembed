@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { toolNameOf, WRITE_ONLY_MASK } from "@repo/contract/agent-catalog";
+import { agentCatalog, toolNameOf, WRITE_ONLY_MASK } from "@repo/contract/agent-catalog";
+import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { PENDING_APPROVAL } from "@repo/contract/approval/approval-schema";
 import { threadEventSchema } from "@repo/contract/agent/thread-event-schema";
 import { ORPCError } from "@orpc/server";
@@ -92,6 +93,33 @@ describe("a thread's events as the panel sees them", () => {
         runner: "sandbox",
       },
     );
+  });
+
+  test("every secret of every dataembed tool stays masked, however deep it sits", () => {
+    const secret = "sk-live-do-not-show";
+    const withSecret = (path: string): JsonObject => {
+      const [field = "", ...rest] = path.split(".");
+      return { [field]: rest.length > 0 ? withSecret(rest.join(".")) : secret };
+    };
+    const tools = agentCatalog().filter((tool) => tool.writeOnly.length > 0);
+    assert.ok(tools.length > 0);
+    for (const tool of tools) {
+      for (const path of tool.writeOnly) {
+        const use = JSON.stringify(
+          shown({
+            ...at,
+            input: withSecret(path),
+            kind: "toolUse",
+            name: tool.name,
+            permission: "allow",
+            runner: { kind: "mcp", server: "dataembed" },
+            threadId: null,
+          }),
+        );
+        assert.ok(use.includes(WRITE_ONLY_MASK), `${tool.name}: ${path}`);
+        assert.ok(!use.includes(secret), `${tool.name}: ${path}`);
+      }
+    }
   });
 
   test("a held call reads as the approval it waits as; other results as a summary", () => {

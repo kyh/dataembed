@@ -18,16 +18,35 @@ const BADGE_CHROME_WIDTH = 14;
 const BADGE_FONT = "500 12px";
 
 const badgeWidthCache = new Map<string, number>();
-let measureContext: CanvasRenderingContext2D | null = null;
+let measureContext: CanvasRenderingContext2D | null | undefined;
 
-const measureTextWidth = (text: string): number => {
-  measureContext ??= document.createElement("canvas").getContext("2d");
-  if (!measureContext) {
-    return text.length * 7;
-  }
-  measureContext.font = `${BADGE_FONT} ${getComputedStyle(document.body).fontFamily}`;
-  return measureContext.measureText(text).width;
+/**
+ * Widths measured before the page's fonts loaded used a fallback, so they're dropped; the font is
+ * set again for a canvas that resolved it early.
+ */
+const remeasureOnceFontsLoad = async (context: CanvasRenderingContext2D, font: string) => {
+  await document.fonts.ready;
+  context.font = font;
+  badgeWidthCache.clear();
 };
+
+/** Made on the first measure, when the body's font is known. */
+const getMeasureContext = (): CanvasRenderingContext2D | null => {
+  if (measureContext !== undefined) {
+    return measureContext;
+  }
+  const context = document.createElement("canvas").getContext("2d");
+  measureContext = context;
+  if (context) {
+    const font = `${BADGE_FONT} ${getComputedStyle(document.body).fontFamily}`;
+    context.font = font;
+    void remeasureOnceFontsLoad(context, font);
+  }
+  return context;
+};
+
+const measureTextWidth = (text: string): number =>
+  getMeasureContext()?.measureText(text).width ?? text.length * 7;
 
 const measureBadgeWidth = (label: string): number => {
   const cached = badgeWidthCache.get(label);
@@ -35,10 +54,7 @@ const measureBadgeWidth = (label: string): number => {
     return cached;
   }
   const width = Math.ceil(BADGE_CHROME_WIDTH + measureTextWidth(label));
-  // Measurements taken with a fallback font would stick; only cache once fonts are ready.
-  if (document.fonts.status !== "loading") {
-    badgeWidthCache.set(label, width);
-  }
+  badgeWidthCache.set(label, width);
   return width;
 };
 

@@ -1,6 +1,6 @@
 import type { TraceStatus } from "@repo/ui/components/ai/trace";
 
-import { agentToolNamed, callTitle, maskWriteOnly } from "@repo/contract/agent-catalog";
+import { agentToolNamed, callTitle } from "@repo/contract/agent-catalog";
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { Approval } from "@repo/contract/approval/approval-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
@@ -11,12 +11,9 @@ import { z } from "zod";
 interface ToolDisplay {
   approval: string;
   denied: string;
-  destructive: boolean;
   done: string;
   failed: string;
   icon: ToolIcon;
-  /** Secrets masked. */
-  input: JsonValue | undefined;
   running: string;
 }
 
@@ -29,16 +26,13 @@ export const describeToolCall = (toolName: string, input?: JsonValue): ToolDispl
     return {
       approval: `Allow ${name}?`,
       denied: `Didn't run ${name}`,
-      destructive: false,
       done: `Ran ${name}`,
       failed: `Couldn't run ${name}`,
       icon: "tool",
-      input,
       running: `Running ${name}`,
     };
   }
-  const shown = maskWriteOnly(tool, input);
-  const title = callTitle(tool, shown);
+  const title = callTitle(tool, input);
   const { destructive, kind, openWorld } = tool.access;
   let icon: ToolIcon = "add";
   if (kind === "read") {
@@ -51,11 +45,9 @@ export const describeToolCall = (toolName: string, input?: JsonValue): ToolDispl
   return {
     approval: title,
     denied: `Not done: ${title}`,
-    destructive: kind === "write" && destructive === true,
     done: title,
     failed: `Failed: ${title}`,
     icon,
-    input: shown,
     running: `${title}…`,
   };
 };
@@ -73,8 +65,7 @@ const proposedInput = z.union([
   valuesOf,
 ]);
 
-/** Pass the input as shown (`ToolDisplay.input`): secrets masked. */
-export const proposedRecords = (input?: JsonValue): ProposedRecord[] | null => {
+const proposedRecords = (input?: JsonValue): ProposedRecord[] | null => {
   const parsed = proposedInput.safeParse(input);
   if (!parsed.success) {
     return null;
@@ -202,10 +193,7 @@ const recordFields = ({ recordId, values }: ProposedRecord): readonly ApprovalFi
 
 const RECORD_FIELDS: ReadonlySet<string> = new Set(["records", "updates", "values"]);
 
-/**
- * Every value whole, since the person approves exactly these. Pass the input as shown
- * (`ToolDisplay.input`): secrets masked.
- */
+/** Every value whole, since the person approves exactly these. */
 export const approvalGroups = (toolName: string, input?: JsonValue): ApprovalGroup[] => {
   const freeForm = agentToolNamed(toolName)?.freeForm ?? [];
   const records = proposedRecords(input);

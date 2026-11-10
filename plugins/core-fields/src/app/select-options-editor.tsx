@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import {
@@ -22,57 +22,62 @@ const Swatch = ({ color }: { color: SelectOptionColor }) => (
   <SelectOptionBadge color={color} className="size-4 rounded-full p-0" aria-hidden />
 );
 
-/** An option being edited. `locked` options keep their stored value (only label/color change). */
-export interface DraftOption {
+/** A row being edited: an existing option keeps its `stored` value; a new one (null) stores its label. */
+interface DraftOption {
   color: SelectOptionColor;
   key: string;
   label: string;
-  locked: boolean;
-  value: string;
+  stored: string | null;
 }
 
-export const draftOptionsOf = (options: readonly SelectOption[] | undefined): DraftOption[] =>
-  (options ?? []).map((option) => ({ ...option, key: option.value, locked: true }));
+const draftsOf = (options: readonly SelectOption[]): DraftOption[] =>
+  options.map(({ color, label, value }) => ({ color, key: value, label, stored: value }));
 
-/** New options store their label as their value; existing ones keep the value they have. */
-export const toSelectOptions = (drafts: DraftOption[]): SelectOption[] =>
-  drafts
-    .filter((draft) => draft.label.trim() !== "")
-    .map((draft) => ({
-      color: draft.color,
-      label: draft.label.trim(),
-      value: draft.locked ? draft.value : draft.label.trim(),
-    }));
+const optionsOf = (drafts: readonly DraftOption[]): SelectOption[] =>
+  drafts.flatMap(({ color, label, stored }) => {
+    const name = label.trim();
+    return name === "" ? [] : [{ color, label: name, value: stored ?? name }];
+  });
 
 interface SelectOptionsEditorProps {
+  defaultValue: readonly SelectOption[];
   disabled?: boolean;
-  onChange: (next: DraftOption[]) => void;
-  value: DraftOption[];
+  onChange: (next: SelectOption[]) => void;
 }
 
-export const SelectOptionsEditor = ({ disabled, onChange, value }: SelectOptionsEditorProps) => {
+/** The rows live here: a new row has no name yet, so no option holds it. */
+export const SelectOptionsEditor = ({
+  defaultValue,
+  disabled,
+  onChange,
+}: SelectOptionsEditorProps) => {
+  const [drafts, setDrafts] = useState(() => draftsOf(defaultValue));
   const counter = useRef(0);
 
-  const patch = (key: string, change: Partial<DraftOption>) =>
-    onChange(value.map((draft) => (draft.key === key ? { ...draft, ...change } : draft)));
+  const change = (next: DraftOption[]) => {
+    setDrafts(next);
+    onChange(optionsOf(next));
+  };
+
+  const patch = (key: string, edit: Partial<Pick<DraftOption, "color" | "label">>) =>
+    change(drafts.map((draft) => (draft.key === key ? { ...draft, ...edit } : draft)));
 
   const add = () => {
     counter.current += 1;
-    onChange([
-      ...value,
+    change([
+      ...drafts,
       {
-        color: newOptionColor(value.length),
+        color: newOptionColor(drafts.length),
         key: `new-${counter.current}`,
         label: "",
-        locked: false,
-        value: "",
+        stored: null,
       },
     ]);
   };
 
   return (
     <div className="flex flex-col gap-1.5">
-      {value.map((draft) => (
+      {drafts.map((draft) => (
         <div key={draft.key} className="flex items-center gap-1.5">
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -108,7 +113,7 @@ export const SelectOptionsEditor = ({ disabled, onChange, value }: SelectOptions
             maxLength={80}
             disabled={disabled}
             aria-label="Option name"
-            autoFocus={!draft.locked && draft.label === ""}
+            autoFocus={draft.stored === null && draft.label === ""}
             onChange={(event) => patch(draft.key, { label: event.target.value })}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
@@ -123,7 +128,7 @@ export const SelectOptionsEditor = ({ disabled, onChange, value }: SelectOptions
             size="icon-sm"
             disabled={disabled}
             aria-label={`Remove ${draft.label || "option"}`}
-            onClick={() => onChange(value.filter((candidate) => candidate.key !== draft.key))}
+            onClick={() => change(drafts.filter((candidate) => candidate.key !== draft.key))}
           >
             <Trash2Icon />
           </Button>

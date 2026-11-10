@@ -2,7 +2,7 @@
 // writes them.
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
-import { jsonValueSchema } from "@repo/contract/crm/value-schema";
+import { jsonFromText } from "@repo/contract/crm/value-text";
 
 import type { CsvTable } from "./parse-csv";
 
@@ -45,15 +45,6 @@ export const autoMapColumns = (
 // What an export writes before a cell a spreadsheet would run as a formula (`export-rows.ts`).
 const GUARDED_FORMULA = /^'[=+\-@\t\r]/u;
 
-const parsedJson = (text: string): JsonValue | undefined => {
-  try {
-    const parsed = jsonValueSchema.safeParse(JSON.parse(text));
-    return parsed.success ? parsed.data : undefined;
-  } catch {
-    return undefined;
-  }
-};
-
 const isJsonColumn = (attribute: Pick<Attribute, "sourceType">) =>
   attribute.sourceType === "json" || attribute.sourceType === "jsonb";
 
@@ -67,7 +58,7 @@ export const cellValue = (
   }
   const text = GUARDED_FORMULA.test(cell) ? cell.slice(1) : cell;
   if (attribute.isArray) {
-    const list = text.trimStart().startsWith("[") ? parsedJson(text) : undefined;
+    const list = text.trimStart().startsWith("[") ? jsonFromText(text) : undefined;
     return Array.isArray(list)
       ? list
       : text
@@ -76,7 +67,7 @@ export const cellValue = (
           .filter((item) => item !== "");
   }
   if (isJsonColumn(attribute)) {
-    return parsedJson(text) ?? text;
+    return jsonFromText(text) ?? text;
   }
   return text;
 };

@@ -27,18 +27,22 @@ const sourceHref = (workspace: string, objects: readonly CrmObject[], source: Da
   return first ? objectHref(workspace, first.slug) : dataSourceSettingsHref(workspace, source.id);
 };
 
-/** Objects read afresh: the write that made them may still be refreshing the cached list. */
+/**
+ * `refreshed`: the write that made the source has refreshed its reads, so a cached list is current
+ * (and an unobserved one, left stale, is read again). A caller inside that write's `onSuccess` runs
+ * before the refresh, so it reads the list afresh.
+ */
 const useOpenConnectedSource = () => {
   const workspace = useWorkspaceSlug();
   const router = useRouter();
   const queryClient = useQueryClient();
-  return async (source: DataSource) => {
+  return async (source: DataSource, { refreshed }: { refreshed: boolean }) => {
+    const options = orpc.objects.list.queryOptions({ input: { workspace } });
     let objects: CrmObject[] = [];
     try {
-      ({ objects } = await queryClient.fetchQuery({
-        ...orpc.objects.list.queryOptions({ input: { workspace } }),
-        staleTime: 0,
-      }));
+      ({ objects } = await queryClient.fetchQuery(
+        refreshed ? options : { ...options, staleTime: 0 },
+      ));
     } catch {
       // Its page in settings says what there is.
     }
@@ -73,10 +77,11 @@ export const UseSampleButton = ({ size }: Pick<React.ComponentProps<typeof Butto
   const workspace = useWorkspaceSlug();
   const mayUse = useMayCall(["dataSources", "createSample"]);
   const open = useOpenConnectedSource();
-  // Pending until the sample's first object is open.
+  // `onSettled` runs after the cache's refresh and before the mutation settles, so it reads the
+  // refreshed list and stays pending until the sample's first object is open.
   const create = useMutation(
     orpc.dataSources.createSample.mutationOptions({
-      onSuccess: ({ dataSource }) => open(dataSource),
+      onSettled: (created) => (created ? open(created.dataSource, { refreshed: true }) : undefined),
     }),
   );
   return (
@@ -152,7 +157,7 @@ export const ConnectChoice = () => {
           open={connecting}
           onOpenChange={setConnecting}
           onConnected={(dataSource) => {
-            void open(dataSource);
+            void open(dataSource, { refreshed: false });
           }}
         />
       ) : null}

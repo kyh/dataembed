@@ -1,6 +1,11 @@
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { isCalendarDate } from "@repo/contract/crm/value-schema";
-import { isDecimalText, isSameDecimal, parseDecimal } from "@repo/contract/crm/value-text";
+import {
+  isDecimalText,
+  isSameDecimal,
+  jsonFromText,
+  parseDecimal,
+} from "@repo/contract/crm/value-text";
 
 import type { CellOpts, CellSelectOption, CellValue, CellVariant } from "./data-grid-types";
 
@@ -451,17 +456,8 @@ const matchSelectOption = (text: string, options: CellSelectOption[]): string | 
   )?.value;
 };
 
-const parseJsonText = (text: string): JsonValue | undefined => {
-  try {
-    // SAFETY: JSON.parse only ever produces JSON values.
-    return JSON.parse(text) as JsonValue;
-  } catch {
-    return undefined;
-  }
-};
-
 const parseMultiSelectText = (text: string): string[] => {
-  const parsed = text.startsWith("[") ? parseJsonText(text) : undefined;
+  const parsed = text.startsWith("[") ? jsonFromText(text) : undefined;
   if (isJsonArray(parsed)) {
     return getOptionsCellValue(parsed);
   }
@@ -470,7 +466,7 @@ const parseMultiSelectText = (text: string): string[] => {
 
 /** Text pasted into a text cell, with values copied from typed cells made readable. */
 const parseTextValue = (text: string): string => {
-  const parsed = text.startsWith("[") ? parseJsonText(text) : undefined;
+  const parsed = text.startsWith("[") ? jsonFromText(text) : undefined;
   if (isJsonArray(parsed) && parsed.every(isTextValue)) {
     return parsed.join(", ");
   }

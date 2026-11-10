@@ -96,7 +96,7 @@ const answeredOf = (attempt: Submitting, answer: AuthAnswer): SignInAttempt => {
 
 /**
  * The attempt `event` moves `attempt` to, or null when it may not: a start while one is in
- * flight, an answer to nothing, a restore of a page that wasn't leaving.
+ * flight, an answer to nothing, a restore of a page with nothing in flight.
  */
 export const nextAttempt = (attempt: SignInAttempt, event: SignInEvent): SignInAttempt | null => {
   switch (event.type) {
