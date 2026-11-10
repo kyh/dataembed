@@ -39,7 +39,7 @@ import type {
 import { registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { NewRecordActivity } from "./activity-log";
-import { insertActivity, recordActivity } from "./activity-log";
+import { insertActivityRow, recordActivity } from "./activity-log";
 import type { WriteMode } from "./capabilities";
 import { assertCan, isSortable, valueWriteRefusal } from "./capabilities";
 import { assertTablePresent, liveColumnOf } from "./drift";
@@ -1065,15 +1065,9 @@ export const commentOnRecord = (
     if (!row) {
       throw missingRecord(scope, input.recordId);
     }
-    const [entry] = await insertActivity(db, workspace, [
-      {
-        body: { kind: "comment", message: input.message },
-        objectId: scope.object.id,
-        recordId: row.id,
-      },
-    ]);
-    if (!entry) {
-      throw new Error("The comment's insert returned no row.");
-    }
-    return entry;
+    return await insertActivityRow(db, workspace, {
+      body: { kind: "comment", message: input.message },
+      objectId: scope.object.id,
+      recordId: row.id,
+    });
   });

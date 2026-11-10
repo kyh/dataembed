@@ -44,7 +44,7 @@ const rowOf = (
   return {
     actor: workspace.actor,
     agentSessionId: workspace.agentSession?.id ?? null,
-    // Made here, not by the database: a multi-row INSERT's RETURNING order isn't promised.
+    // Made here, not by the database, so an insert names its entries without RETURNING them.
     id: randomUUID(),
     kind,
     objectId,
@@ -56,32 +56,41 @@ const rowOf = (
   };
 };
 
-/** A second undo of one entry fails the unique `reverts_id`. */
+/**
+ * The entries' ids, in order. Nothing is read back: a plugin's entries hold whole manifests, an
+ * import's hundreds of rows. A second undo of one entry fails the unique `reverts_id`.
+ */
 export const insertActivity = async (
   executor: DbExecutor,
   workspace: WorkspaceContext,
   entries: readonly NewActivity[],
-): Promise<ActivityRow[]> => {
+): Promise<string[]> => {
   if (entries.length === 0) {
     return [];
   }
   const rows = entries.map((entry) => rowOf(workspace, entry));
-  const inserted = await executor.insert(activity).values(rows).returning();
-  const byId = new Map(inserted.map((row) => [row.id, row]));
-  return rows.flatMap(({ id }) => {
-    const row = byId.get(id);
-    return row ? [row] : [];
-  });
+  await executor.insert(activity).values(rows);
+  return rows.map((row) => row.id);
 };
 
-export const logConfigActivity = async (
+/** For an entry shown as soon as it is written (a comment), read back whole. */
+export const insertActivityRow = async (
+  executor: DbExecutor,
+  workspace: WorkspaceContext,
+  entry: NewActivity,
+): Promise<ActivityRow> => {
+  const [row] = await executor.insert(activity).values(rowOf(workspace, entry)).returning();
+  if (!row) {
+    throw new Error("The activity insert returned no row.");
+  }
+  return row;
+};
+
+export const logConfigActivity = (
   executor: DbExecutor,
   workspace: WorkspaceContext,
   entries: readonly NewActivity<ConfigActivityBody>[],
-) => {
-  const rows = await insertActivity(executor, workspace, entries);
-  return rows.map((row) => row.id);
-};
+) => insertActivity(executor, workspace, entries);
 
 /** Never rejects: the write stands. */
 export const recordActivity = async (
@@ -90,7 +99,7 @@ export const recordActivity = async (
   entries: readonly NewObjectActivity[],
 ): Promise<string[]> => {
   try {
-    const rows = await withDeadline(
+    return await withDeadline(
       insertActivity(
         db,
         workspace,
@@ -99,7 +108,6 @@ export const recordActivity = async (
       RECORD_ACTIVITY_DEADLINE_MS,
       { message: "Logging the activity took too long." },
     );
-    return rows.map((row) => row.id);
   } catch (error) {
     // `causeOf` names no values: the entries hold customer data.
     console.warn(
