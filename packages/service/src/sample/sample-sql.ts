@@ -6,9 +6,9 @@ const SAMPLE_NAME = /^sample_[0-9a-f]{16}$/u;
 const PASSWORD = /^[\w-]{32,}$/u;
 
 /** The rest is when it was built (epoch milliseconds). */
-export const SAMPLE_COMMENT_PREFIX = "dataembed sample";
+const SAMPLE_COMMENT_PREFIX = "dataembed sample";
 
-export const SAMPLE_CONNECTION_LIMIT = 4;
+const SAMPLE_CONNECTION_LIMIT = 4;
 
 const checkedName = (name: string) => {
   if (!SAMPLE_NAME.test(name)) {

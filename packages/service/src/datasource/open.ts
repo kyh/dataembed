@@ -63,7 +63,7 @@ export const createExternalSource = (
 const PEM_BLOCK = /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/gu;
 
 /** A certificate that doesn't parse would fail every TLS handshake with a less helpful error. */
-export const assertReadableCa = (ca: string | null) => {
+const assertReadableCa = (ca: string | null) => {
   if (ca === null) {
     return;
   }
