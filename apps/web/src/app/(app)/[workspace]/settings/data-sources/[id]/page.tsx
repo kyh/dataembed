@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Skeleton } from "@repo/ui/components/skeleton";
-import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { dataSourceSettingsHref } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
 import { NotFoundState } from "@/components/app/error-state";
@@ -16,7 +16,7 @@ const Gated = async ({
   params,
 }: Pick<PageProps<"/[workspace]/settings/data-sources/[id]">, "params">) => {
   const { id, workspace } = await params;
-  await requireMember(workspace, settingsHref(workspace, `data-sources/${encodeURIComponent(id)}`));
+  await requireMember(workspace, dataSourceSettingsHref(workspace, id));
   prefetch(orpc.objects.list.queryOptions({ input: { workspace } }));
   // workspace.get settles first: the admin-only controls render from it (useMayCall).
   const [source] = await Promise.all([

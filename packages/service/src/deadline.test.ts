@@ -33,26 +33,17 @@ describe("withDeadline", () => {
     await assert.rejects(withDeadline(Promise.reject(new Error("boom")), 1000), /boom/u);
   });
 
-  test("a signal: stops waiting once it aborts and the grace has passed", async () => {
+  test("a signal: stops waiting once it aborts", async () => {
     const started = Date.now();
     await assert.rejects(
-      withDeadline(hung(), AbortSignal.timeout(30), { graceMs: 40, message: "Too slow" }),
+      withDeadline(hung(), AbortSignal.timeout(30), { message: "Too slow" }),
       isDeadline("Too slow"),
     );
     const elapsed = Date.now() - started;
-    assert.ok(elapsed >= 60 && elapsed < 1000, `${elapsed} ms`);
+    assert.ok(elapsed >= 25 && elapsed < 1000, `${elapsed} ms`);
   });
 
-  test("a signal: work that reacts to the abort finishes within the grace", async () => {
-    const signal = AbortSignal.timeout(20);
-    const polite = (async () => {
-      await sleep(40);
-      return "wrapped up";
-    })();
-    assert.equal(await withDeadline(polite, signal, { graceMs: 500 }), "wrapped up");
-  });
-
-  test("a signal already aborted, without grace, fails at once", async () => {
+  test("a signal already aborted fails at once", async () => {
     const started = Date.now();
     await assert.rejects(withDeadline(hung(), AbortSignal.abort()), DeadlineError);
     assert.ok(Date.now() - started < 500);
@@ -73,23 +64,20 @@ describe("withDeadline", () => {
     assert.ok(elapsed >= 25 && elapsed < 1000, `${elapsed} ms`);
   });
 
-  test("ms plus a grace, with the error the caller makes", async () => {
+  test("ms, with the error the caller makes", async () => {
     const started = Date.now();
     await assert.rejects(
-      withDeadline(hung(), 20, { error: () => new RangeError("Too slow"), graceMs: 30 }),
+      withDeadline(hung(), 20, { error: () => new RangeError("Too slow") }),
       /^RangeError: Too slow$/u,
     );
-    assert.ok(Date.now() - started >= 45);
+    assert.ok(Date.now() - started >= 15);
   });
 
   test("work that settles first leaves no timer behind", async () => {
     const timers = openTimers();
     assert.equal(await withDeadline(Promise.resolve("done"), 60_000), "done");
-    assert.equal(await withDeadline(sleep(10, "slept"), 60_000, { graceMs: 60_000 }), "slept");
+    assert.equal(await withDeadline(sleep(10, "slept"), 60_000), "slept");
     await assert.rejects(withDeadline(Promise.reject(new Error("boom")), 60_000), /boom/u);
-    // Settled within the grace after its signal aborted: the grace's timer goes too.
-    const aborted = AbortSignal.abort();
-    assert.equal(await withDeadline(sleep(10, "polite"), aborted, { graceMs: 60_000 }), "polite");
     assert.equal(openTimers(), timers);
   });
 });

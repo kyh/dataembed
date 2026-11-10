@@ -9,7 +9,7 @@ import { Icon } from "@repo/ui/components/icon";
 
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import { formatCount, pluralNoun } from "@repo/contract/text";
-import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { dataSourceSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { SettingsSection } from "@/components/settings/settings-nav";
@@ -69,7 +69,7 @@ export const DataSourceList = () => {
           {sources.data.dataSources.map((source) => (
             <li key={source.id}>
               <Link
-                href={settingsHref(workspace, `data-sources/${encodeURIComponent(source.id)}`)}
+                href={dataSourceSettingsHref(workspace, source.id)}
                 className="flex items-center gap-3 px-4 py-3 outline-none hover:bg-accent/40 focus-visible:bg-accent/40"
               >
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/40">

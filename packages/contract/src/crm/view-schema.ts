@@ -8,7 +8,7 @@ import { sanitizeAttributeRefs } from "./attribute-ref";
 import type { Attribute, FilterVariant } from "./attribute-schema";
 import { hasLiveColumn } from "./attribute-schema";
 import { keptCondition } from "./filter-conditions";
-import type { FilterCondition } from "./filter-schema";
+import type { FilterCondition, FilterGroup } from "./filter-schema";
 import {
   filterGroupOf,
   filterGroupSchema,
@@ -48,7 +48,11 @@ const viewTypeIdSchema = typeIdSchema.describe(
 const viewSharedConfigOf = (attributeId: z.ZodString) =>
   z.object({
     columns: viewColumnsOf(attributeId).default([]),
-    filter: filterGroupOf(attributeId).default({ conditions: [], join: "and" }),
+    // A function: zod clones a default only one level deep, so parses would share `conditions`.
+    filter: filterGroupOf(attributeId).default((): FilterGroup => ({
+      conditions: [],
+      join: "and",
+    })),
     rowHeight: rowHeightSchema.default("short"),
     sorts: sortListOf(attributeId).default([]),
   });
@@ -81,13 +85,7 @@ export const viewConfigPatchSchema = z.object({
   sorts: sortListSchema.optional(),
 });
 
-export const emptyViewConfig = (): ViewConfig => ({
-  columns: [],
-  filter: { conditions: [], join: "and" },
-  options: {},
-  rowHeight: "short",
-  sorts: [],
-});
+export const emptyViewConfig = (): ViewConfig => viewConfigSchema.parse({});
 
 export type ViewAttribute = Pick<Attribute, "config" | "drift" | "id" | "label" | "slug" | "type">;
 

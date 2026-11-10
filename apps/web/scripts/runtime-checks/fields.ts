@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 
 import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { objectSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import type { Locator, Page } from "playwright";
 import { z } from "zod";
 
@@ -78,7 +79,7 @@ export const fieldEditor: Check = {
       workspace,
       "ALTER TABLE companies ADD COLUMN revenue numeric, ADD COLUMN tier text CHECK (tier IN ('Gold', 'Silver')), ADD COLUMN parent uuid REFERENCES companies (id), ADD COLUMN notes jsonb",
     );
-    const settings = `/${slug}/settings/objects/companies`;
+    const settings = objectSettingsHref(slug, "companies");
     const { close, page } = await open(run, run.owner, settings);
 
     await page.getByRole("button", { exact: true, name: "Edit Revenue" }).click();

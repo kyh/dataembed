@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  dataSourceSettingsHref,
   isWorkspaceSlug,
   objectHref,
+  objectSettingsHref,
+  pluginSettingsHref,
   sameOriginPath,
   settingsHref,
   sqlHref,
@@ -47,9 +50,15 @@ describe("workspace paths", () => {
     assert.equal(objectHref("acme-k3x9q0", "deals"), "/acme-k3x9q0/objects/deals");
     assert.equal(sqlHref("acme-k3x9q0"), "/acme-k3x9q0/sql");
     assert.equal(settingsHref("acme-k3x9q0", "members"), "/acme-k3x9q0/settings/members");
+    assert.equal(objectSettingsHref("acme-k3x9q0", "deals"), "/acme-k3x9q0/settings/objects/deals");
     assert.equal(
-      settingsHref("acme-k3x9q0", "objects/deals"),
-      "/acme-k3x9q0/settings/objects/deals",
+      pluginSettingsHref("acme-k3x9q0", "web-search"),
+      "/acme-k3x9q0/settings/plugins/web-search",
+    );
+    assert.equal(
+      dataSourceSettingsHref("acme-k3x9q0", "a/b c"),
+      "/acme-k3x9q0/settings/data-sources/a%2Fb%20c",
+      "an id is one segment, whatever it holds",
     );
   });
 

@@ -35,7 +35,11 @@ import { listChangedData } from "@repo/contract/error-data";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { updateObjectInput } from "@repo/contract/object/object-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
-import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
+import {
+  objectHref,
+  objectSettingsHref,
+  settingsHref,
+} from "@repo/contract/workspace/workspace-paths";
 import type { ObjectIconName } from "@repo/contract/icon";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useUndo } from "@/components/activity/use-undo";
@@ -88,7 +92,7 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
       onSuccess: ({ activityIds, object: saved }) => {
         offerUndo("Object saved", activityIds);
         if (saved.slug !== object.slug) {
-          router.replace(settingsHref(workspace, `objects/${saved.slug}`));
+          router.replace(objectSettingsHref(workspace, saved.slug));
         }
       },
     }),

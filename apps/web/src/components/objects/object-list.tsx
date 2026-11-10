@@ -13,7 +13,7 @@ import { SettingsSection } from "@/components/settings/settings-nav";
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import { listChangedData } from "@repo/contract/error-data";
 import { formatCount } from "@repo/contract/text";
-import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { objectSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { showError } from "@/lib/show-error";
@@ -115,7 +115,7 @@ export const ObjectList = () => {
                   </td>
                   <td className="px-4 py-2">
                     <Link
-                      href={settingsHref(workspace, `objects/${object.slug}`)}
+                      href={objectSettingsHref(workspace, object.slug)}
                       className="flex items-center gap-2 font-medium outline-none focus-visible:underline"
                     >
                       <Icon name={object.icon} className="size-4 text-muted-foreground" />

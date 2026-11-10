@@ -12,7 +12,7 @@ import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import type { IconName } from "@repo/contract/icon";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { isListed } from "@repo/contract/object/object-schema";
-import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { dataSourceSettingsHref, objectHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
@@ -24,9 +24,7 @@ import { ConnectSourceDialog } from "./connect-source-dialog";
 /** Its settings page when no object is listed (no tables, or unreadable ones). */
 const sourceHref = (workspace: string, objects: readonly CrmObject[], source: DataSource) => {
   const first = objects.find((object) => object.dataSourceId === source.id && isListed(object));
-  return first
-    ? objectHref(workspace, first.slug)
-    : settingsHref(workspace, `data-sources/${encodeURIComponent(source.id)}`);
+  return first ? objectHref(workspace, first.slug) : dataSourceSettingsHref(workspace, source.id);
 };
 
 /** Objects read afresh: the write that made them may still be refreshing the cached list. */

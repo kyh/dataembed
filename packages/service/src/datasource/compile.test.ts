@@ -8,10 +8,12 @@ import {
   compileGetMany,
   compileKeyCheck,
   compileInsert,
+  compileInsertBatch,
   compileList,
   compileLockRows,
   compileMatchIds,
   compileUpdate,
+  compileUpdateBatch,
   nextCursorOf,
   readRow,
   REQUESTED_ALIAS,
@@ -656,6 +658,37 @@ describe("other statements", () => {
       /^UPDATE "crm"\."notes" SET "body" = \$1::text WHERE \("deal_id", "day"\) IN \(SELECT \* FROM unnest\(\$2::text::int8\[\], \$3::text::date\[\]\)\) RETURNING /u,
     );
     assert.throws(() => compileUpdate(deals, "1", {}), VALIDATION_ERROR);
+  });
+
+  test("a batch writes its rows in one statement, a list per column", () => {
+    const updated = compileUpdateBatch(notes, [
+      { recordId: '["1","2024-01-01"]', values: { body: "x" } },
+      { recordId: '["2","2024-01-02"]', values: { body: null } },
+    ]);
+    assert.match(
+      updated.text,
+      /^UPDATE "crm"\."notes" SET "body" = "~match"\."~c0" FROM unnest\(\$1::text::text\[\], \$2::text::text\[\], \$3::text::text\[\], \$4::text::text\[\]\) AS "~match"\("~requested", "~k0", "~k1", "~c0"\) WHERE "deal_id" = "~match"\."~k0"::int8 AND "day" = "~match"\."~k1"::date RETURNING "~match"\."~requested" AS "requested", /u,
+    );
+    assert.deepEqual(updated.params.slice(1), [
+      '{"1","2"}',
+      '{"2024-01-01","2024-01-02"}',
+      '{"x",NULL}',
+    ]);
+
+    const inserted = compileInsertBatch(deals, [
+      { score: 1, tags: ["a"] },
+      { score: null, tags: [] },
+    ]);
+    assert.match(
+      inserted.text,
+      /^INSERT INTO "crm"\."deals" \("score", "tags"\) SELECT "~match"\."~c0"::int4, "~match"\."~c1"::text\[\] FROM unnest\(\$1::text::text\[\], \$2::text::text\[\]\) AS "~match"\("~c0", "~c1"\) RETURNING /u,
+    );
+    assert.deepEqual(inserted.params, ['{"1",NULL}', String.raw`{"{\"a\"}","{}"}`]);
+    assert.throws(
+      () => compileInsertBatch(deals, [{ score: 1 }, { title: "x" }]),
+      VALIDATION_ERROR,
+      "every row writes the same columns",
+    );
   });
 
   test("delete and getMany address records by id", () => {

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 
+import { objectSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import type { Locator, Page } from "playwright";
 import { z } from "zod";
 
@@ -249,7 +250,7 @@ export const groupByAndPlugin: Check = {
     const pipeline = page.url();
     await shown(card(page, GLOBEX));
 
-    await visit(run, page, `/${slug}/settings/objects/deals`);
+    await visit(run, page, objectSettingsHref(slug, "deals"));
     await page.getByRole("button", { exact: true, name: "Hide Stage" }).click();
     await shown(page.getByRole("button", { exact: true, name: "Show Stage" }));
     await page.goto(pipeline);
@@ -258,7 +259,7 @@ export const groupByAndPlugin: Check = {
     await absent(page.getByText(STAGE_GONE));
     await shown(page.getByRole("combobox", { name: "Group by" }).getByText("Group by: Stage"));
 
-    await visit(run, page, `/${slug}/settings/objects/deals`);
+    await visit(run, page, objectSettingsHref(slug, "deals"));
     await page.getByRole("button", { exact: true, name: "Delete Stage" }).click();
     await page
       .getByRole("alertdialog")

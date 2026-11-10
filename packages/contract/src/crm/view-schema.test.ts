@@ -18,7 +18,6 @@ import {
   saveViewForEveryoneInput,
   updateViewInput,
   viewConfigPatchSchema,
-  viewConfigSchema,
   viewSchema,
 } from "./view-schema";
 import { z } from "zod";
@@ -220,9 +219,17 @@ const attributeDescriptions = (parts: (typeof viewSharedConfigSchema)["shape"]) 
 ];
 
 describe("view config schemas", () => {
-  it("options default to {}, so a config stored before a type had any still reads", () => {
-    const parsed = viewConfigSchema.parse({});
-    assert.deepEqual(parsed, emptyViewConfig());
+  it("every part has a default, so a config stored before a part existed still reads", () => {
+    const empty = emptyViewConfig();
+    assert.deepEqual(empty, {
+      columns: [],
+      filter: { conditions: [], join: "and" },
+      options: {},
+      rowHeight: "short",
+      sorts: [],
+    });
+    empty.filter.conditions.push({ attributeId: "a", operator: "isEmpty", value: "" });
+    assert.deepEqual(emptyViewConfig().filter.conditions, [], "each parse has its own");
   });
 
   it("a patch changes only the shared parts: options aren't one of its keys", () => {
