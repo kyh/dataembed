@@ -8,6 +8,7 @@ import type {
 import { sanitizeViewConfig, viewSharedConfigSchema } from "@repo/contract/crm/view-schema";
 import { activeFilterGroup } from "@repo/contract/crm/filter-schema";
 import { sameJson } from "@repo/contract/crm/value-text";
+import { changedEntries } from "@repo/contract/layer/layers";
 
 export type ViewTypeOf = SanitizeViewContext<Attribute>["viewTypeOf"];
 
@@ -71,11 +72,5 @@ export const sharedConfigChanges = (
 export const changesOptions = (saved: ViewConfig, next: ViewConfig, type: string) =>
   !sameJson(saved.options[type] ?? {}, next.options[type] ?? {});
 
-export const optionChanges = (saved: ViewConfig, next: ViewConfig, type: string): JsonObject => {
-  const stored = saved.options[type] ?? {};
-  return Object.fromEntries(
-    Object.entries(next.options[type] ?? {}).filter(
-      ([name, value]) => !sameJson(value, stored[name] ?? null),
-    ),
-  );
-};
+export const optionChanges = (saved: ViewConfig, next: ViewConfig, type: string): JsonObject =>
+  changedEntries(next.options[type] ?? {}, saved.options[type] ?? {});

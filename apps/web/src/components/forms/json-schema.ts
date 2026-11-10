@@ -216,10 +216,3 @@ export const submittableValues = (
       return blank === "reset" ? [[field.key, null]] : [];
     }),
   );
-
-export const changedValues = (submitted: JsonObject, stored: JsonObject): JsonObject =>
-  Object.fromEntries(
-    Object.entries(submitted).filter(
-      ([key, value]) => JSON.stringify(value) !== JSON.stringify(stored[key] ?? null),
-    ),
-  );

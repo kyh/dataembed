@@ -6,13 +6,7 @@ import { attributeRef } from "@repo/contract/crm/attribute-ref";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 
-import {
-  changedValues,
-  fieldError,
-  initialValuesOf,
-  parseObjectSchema,
-  submittableValues,
-} from "./json-schema";
+import { fieldError, initialValuesOf, parseObjectSchema, submittableValues } from "./json-schema";
 
 /** The JSON Schema a plugin's zod input, settings or options become on the wire. */
 const schemaOf = (schema: z.ZodType): JsonObject =>
@@ -125,13 +119,6 @@ describe("schema-driven form", () => {
     const values = { limit: null, title: "Leads" };
     assert.deepEqual(submittableValues(fields, values), { title: "Leads" });
     assert.deepEqual(submittableValues(fields, values, "reset"), { limit: null, title: "Leads" });
-  });
-
-  test("a form over stored values submits only what changed", () => {
-    const stored = { limit: 4, title: "Leads" };
-    assert.deepEqual(changedValues({ limit: 4, title: "Leads" }, stored), {});
-    assert.deepEqual(changedValues({ limit: null, title: "Leads" }, stored), { limit: null });
-    assert.deepEqual(changedValues({ limit: 4, title: "Deals" }, stored), { title: "Deals" });
   });
 
   test("treats a schema it can't read as having no fields", () => {

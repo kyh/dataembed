@@ -10,6 +10,7 @@ import {
   MAX_LAYER_PATHS,
 } from "./layer-schema";
 import {
+  changedEntries,
   changedPaths,
   keyedPath,
   keyOf,
@@ -150,6 +151,24 @@ describe("promote", () => {
       rowHeight: "tall",
       sorts: SORT_STAGE,
     });
+  });
+});
+
+describe("changedEntries", () => {
+  test("keeps only what differs from the stored values, an unset one reading as null", () => {
+    const stored = { limit: 4, title: "Leads" };
+    assert.deepEqual(changedEntries({ limit: 4, title: "Leads" }, stored), {});
+    assert.deepEqual(changedEntries({ limit: null, title: "Leads" }, stored), { limit: null });
+    assert.deepEqual(changedEntries({ limit: 4, title: "Deals" }, stored), { title: "Deals" });
+    assert.deepEqual(changedEntries({ sort: null }, stored), {});
+  });
+
+  test("a nested value in another key order is unchanged", () => {
+    const stored = { group: inOrder(["by", "stage"], ["empty", false]) };
+    assert.deepEqual(
+      changedEntries({ group: inOrder(["empty", false], ["by", "stage"]) }, stored),
+      {},
+    );
   });
 });
 
