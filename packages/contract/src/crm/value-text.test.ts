@@ -8,6 +8,7 @@ import {
   isIsoTimestamp,
   isNumericText,
   isSameDecimal,
+  isUrlOrDomain,
   jsonFromText,
   jsonText,
   parseDecimal,
@@ -198,6 +199,20 @@ describe("sameJson", () => {
     assert.ok(!sameJson([1, 2], [2, 1]));
     assert.ok(!sameJson("1", 1));
     assert.ok(!sameJson(undefined, null));
+  });
+});
+
+describe("isUrlOrDomain", () => {
+  test("takes an http(s) URL or a dotted host with an optional path", () => {
+    for (const text of ["acme.com", "acme.com/pricing", "https://acme.com?a=1", "a.b.co:8080"]) {
+      assert.ok(isUrlOrDomain(text), text);
+    }
+  });
+
+  test("refuses a dotless host, spaces and placeholders", () => {
+    for (const text of ["N/A", "-", "TBD", "{}", "localhost:3000", "http://localhost", "a b.co"]) {
+      assert.ok(!isUrlOrDomain(text), text);
+    }
   });
 });
 

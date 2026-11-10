@@ -473,7 +473,9 @@ describe("clipboard", () => {
       parsePastedCellValue(["javascript", "alert(1)"].join(":"), { variant: "url" }),
       null,
     );
-    assert.equal(parsePastedCellValue("mailto:a@b.co", { variant: "url" }), null);
+    for (const text of ["mailto:a@b.co", "N/A", "{}", "localhost:3000"]) {
+      assert.equal(parsePastedCellValue(text, { variant: "url" }), null, text);
+    }
     assert.deepEqual(parsePastedCellValue("", { variant: "short-text" }), { value: null });
     assert.deepEqual(parsePastedCellValue('["a","b"]'), { value: "a, b" });
   });

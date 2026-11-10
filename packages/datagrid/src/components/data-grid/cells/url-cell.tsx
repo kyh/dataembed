@@ -11,7 +11,7 @@ import { getTextCellValue } from "../../../lib/data-grid-values";
 import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
 import { TextCellEditor } from "./text-cell-editor";
 
-const BLOCKED_LINK_MESSAGE = "Only http and https links open";
+const BLOCKED_LINK_MESSAGE = "Not an http or https link";
 
 const parseUrl = (text: string) => {
   const trimmed = text.trim();

@@ -3,6 +3,7 @@ import { isCalendarDate } from "@repo/contract/crm/value-schema";
 import {
   isDecimalText,
   isSameDecimal,
+  isUrlOrDomain,
   jsonFromText,
   parseDecimal,
   sameJson,
@@ -514,7 +515,8 @@ const parsePastedUrl = (text: string): PastedValue => {
   if (text === "") {
     return { value: null };
   }
-  return webLink(text)?.kind === "link" ? { value: text } : null;
+  const trimmed = text.trim();
+  return isUrlOrDomain(trimmed) && webLink(trimmed)?.kind === "link" ? { value: text } : null;
 };
 
 /**
