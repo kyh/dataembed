@@ -19,8 +19,9 @@ export const metadata: Metadata = { robots: noIndex };
 
 /**
  * Signed out, it frames nothing: a layout can't know its path, so the page below redirects to sign
- * in and back. The sidebar and side panel hydrate from the server's snapshot: a client fetch could
- * answer before the page's boundary hydrates, which would then show data the server never rendered.
+ * in and back. The shell hydrates from the server's snapshot, once, above the page's own boundary: a
+ * client fetch could answer before the page's boundary hydrates, which would then show data the
+ * server never rendered.
  */
 const WorkspaceFrame = async ({ children, params }: LayoutProps<"/[workspace]">) => {
   const { workspace } = await params;
@@ -42,28 +43,18 @@ const WorkspaceFrame = async ({ children, params }: LayoutProps<"/[workspace]">)
       <PageContextProvider>
         <PluginHostProvider>
           <RecordPeekProvider>
-            <AppShell
-              aside={
-                <HydrateClient queries={snapshot}>
-                  <ShellAside />
-                </HydrateClient>
-              }
-              sidebar={{
-                sections: (
-                  <HydrateClient queries={snapshot}>
-                    <SidebarSections />
-                  </HydrateClient>
-                ),
-                user: <UserMenu email={session.user.email} name={session.user.name} />,
-                workspace: (
-                  <HydrateClient queries={snapshot}>
-                    <WorkspaceName />
-                  </HydrateClient>
-                ),
-              }}
-            >
-              {children}
-            </AppShell>
+            <HydrateClient queries={snapshot}>
+              <AppShell
+                aside={<ShellAside />}
+                sidebar={{
+                  sections: <SidebarSections />,
+                  user: <UserMenu email={session.user.email} name={session.user.name} />,
+                  workspace: <WorkspaceName />,
+                }}
+              >
+                {children}
+              </AppShell>
+            </HydrateClient>
           </RecordPeekProvider>
         </PluginHostProvider>
       </PageContextProvider>
