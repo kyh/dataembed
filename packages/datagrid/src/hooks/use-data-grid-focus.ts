@@ -196,7 +196,7 @@ const useFocusFollowsState = <TData extends RowData>(controller: DataGridControl
         isEdgeChanged &&
         edgeCell &&
         !table.getCellDragAnchor() &&
-        !table.getIsSomeRowsSelected()
+        table.getSelection().kind !== "rows"
       ) {
         controller.revealCell(edgeCell, { shouldFocus: false, shouldScroll: true });
       }

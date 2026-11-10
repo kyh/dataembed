@@ -13,6 +13,7 @@ import type { SpecContext } from "@repo/contract/plugin/ui-spec";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
+import type { AlertHandle } from "@repo/ui/components/alert-dialog";
 
 import type { PeekedRecord } from "@/components/record/record-peek-stack";
 import { RecordPeekContext } from "@/components/record/use-record-peek";
@@ -256,17 +257,22 @@ describe("a frame panel", () => {
     const viewer = viewerOnPage(t);
     t.mock.method(globalThis, "fetch", () => assert.fail("a declined write calls nothing"));
     const asked: string[] = [];
+    const handles: AlertHandle[] = [];
     const { open } = alertDialog;
     t.mock.method(alertDialog, "open", (...args: Parameters<typeof alertDialog.open>) => {
       const [title, { description }] = args;
       asked.push(`${String(title)} ${String(description)}`);
-      open(...args);
+      const handle = open(...args);
+      handles.push(handle);
+      return handle;
     });
     const { iframe } = await mountPanel(t, COMPANY, { ...BODY, calls: ["records.update"] });
     const { inbox, port } = await connect(iframe);
     t.after(() => {
       port.close();
-      alertDialog.close();
+      for (const handle of handles) {
+        handle.close();
+      }
     });
     await settledUntil(() => inbox.length > 0);
     inbox.splice(0);
@@ -287,12 +293,16 @@ describe("a frame panel", () => {
     assert.deepEqual(asked, [
       "Let Pipeline make this change? Update a record: companies · 7. It may overwrite what's stored; undo it from the activity log.",
     ]);
-    await settled(() => alertDialog.open("Something else?", {}));
+    await settled(() => alertDialog.open("Something else?", { action: { label: "OK" } }));
     await settledUntil(() => inbox.length > 0);
     assert.deepEqual(inbox.splice(0), [declined(1)], "another dialog took its place");
 
     await update(2);
-    await settled(() => alertDialog.close());
+    await settled(() => {
+      const view = alertDialog.getSnapshot();
+      assert.ok(view.kind === "asking");
+      view.cancel();
+    });
     await settledUntil(() => inbox.length > 0);
     assert.deepEqual(inbox.splice(0), [declined(2)], "asked again, not left waiting");
   });

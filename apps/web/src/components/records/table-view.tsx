@@ -1,10 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { ReactNode } from "react";
 import { InfoIcon, Trash2Icon } from "lucide-react";
 import { functionalUpdate } from "@tanstack/react-table";
-import type { RowSelectionState, Updater } from "@tanstack/react-table";
+import type { Updater } from "@tanstack/react-table";
 import { ActionBarItem } from "@repo/ui/components/action-bar";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Icon } from "@repo/ui/components/icon";
@@ -14,7 +14,6 @@ import { isVisibleAttribute } from "@repo/contract/crm/attribute-schema";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
 import type { ViewSharedConfig } from "@repo/contract/crm/view-schema";
 import { recordCount } from "@repo/contract/object/object-schema";
-import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import { countLabel } from "@repo/contract/text";
 import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";
 import { DataGridActionBar } from "@repo/datagrid/components/data-grid/data-grid-action-bar";
@@ -22,7 +21,9 @@ import { DataGridRowCount } from "@repo/datagrid/components/data-grid/data-grid-
 import { DataGridRowHeightMenu } from "@repo/datagrid/components/data-grid/data-grid-row-height-menu";
 import { DataGridViewMenu } from "@repo/datagrid/components/data-grid/data-grid-view-menu";
 import { useDataGrid } from "@repo/datagrid/hooks/use-data-grid";
+import { useSelectedRowIds } from "@repo/datagrid/hooks/use-data-grid-selection";
 import { getDisplayColumns } from "@repo/datagrid/lib/data-grid-columns";
+import type { RowsDeleteOutcome } from "@repo/datagrid/lib/data-grid-types";
 import type { GridColumnLayout } from "@repo/datagrid/lib/view-layout";
 import {
   getGridColumnLayout,
@@ -89,7 +90,6 @@ export const TableView = ({
     [attributes],
   );
   const attributeIds = useMemo(() => attributes.map((attribute) => attribute.id), [attributes]);
-  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const { height, ref: gridAreaRef } = useElementHeight();
 
   const filtered = query.filter.conditions.length > 0 || query.search !== "";
@@ -115,12 +115,6 @@ export const TableView = ({
     },
     object.labelPlural,
   );
-
-  const changeSelection = (updater: Updater<RowSelectionState>) => {
-    const next = functionalUpdate(updater, rowSelection);
-    setRowSelection(next);
-    onSelectionChange(Object.keys(next));
-  };
 
   const gridContext = useMemo<RecordsGridContextValue>(
     () => ({
@@ -151,19 +145,19 @@ export const TableView = ({
     return record ? { columnId: focusColumnId, rowId: record.id } : null;
   };
 
-  const confirmDelete = (recordIds: string[]) =>
-    alertDialog.open(`Delete ${recordCount(object, recordIds.length)}?`, {
+  const deleteRecords = async (recordIds: string[]): Promise<RowsDeleteOutcome> => {
+    const dialog = alertDialog.open(`Delete ${recordCount(object, recordIds.length)}?`, {
       action: {
         label: "Delete",
         onClick: async () => {
           await list.remove.mutateAsync({ object: object.id, recordIds, workspace });
-          setRowSelection({});
-          onSelectionChange([]);
         },
         variant: "destructive",
       },
       description: "They're deleted from your database. This can't be undone.",
     });
+    return (await dialog.outcome) === "confirmed" ? "deleted" : "kept";
+  };
 
   const grid = useDataGrid<RecordRow>({
     columns,
@@ -201,7 +195,6 @@ export const TableView = ({
         ...previous,
         rowHeight: functionalUpdate(updater, previous.rowHeight),
       })),
-    onRowSelectionChange: changeSelection,
     onRowsAdd: canAdd
       ? async (count) => {
           await createRecord({
@@ -212,23 +205,43 @@ export const TableView = ({
           });
         }
       : undefined,
-    onRowsDelete: object.writeAccess.delete.allowed ? confirmDelete : undefined,
+    onRowsDelete: object.writeAccess.delete.allowed ? deleteRecords : undefined,
     onSortingChange: (updater) =>
       onConfigChange((previous) => ({
         ...previous,
         sorts: getSortItems(functionalUpdate(updater, getSortingState(previous.sorts))),
       })),
     readOnly: !object.writeAccess.update.allowed,
-    state: { ...layout, rowHeight: config.rowHeight, rowSelection, sorting },
+    state: { ...layout, rowHeight: config.rowHeight, sorting },
   });
 
-  const runOnSelection = (action: PluginActionInfo) =>
-    runAction(action, { object: object.id, recordIds: grid.table.getSelectedRowIds() });
+  const rowAdd = grid.table.getRowAddStatus();
+  const selectedRowIds = useSelectedRowIds(grid.table);
+  useEffect(() => onSelectionChange(selectedRowIds), [onSelectionChange, selectedRowIds]);
+  // Keyed on content: `query` is rebuilt on every view-config edit, and a column resize mustn't
+  // uncheck rows.
+  const listKey = JSON.stringify([query.filter, query.search, query.sorts]);
+  const selectedForListKey = useRef(listKey);
+  useEffect(() => {
+    if (selectedForListKey.current !== listKey) {
+      selectedForListKey.current = listKey;
+      grid.table.select({ type: "clear" });
+    }
+  }, [grid.table, listKey]);
 
   return (
     <RecordsGridProvider value={gridContext}>
       <Header
-        add={canAdd ? { onClick: () => grid.onRowAdd?.(), pending: list.creating } : undefined}
+        add={
+          rowAdd.kind === "unavailable"
+            ? undefined
+            : {
+                onClick: () => {
+                  void grid.table.addRow();
+                },
+                pending: rowAdd.kind === "adding",
+              }
+        }
         count={countLabel(list.total, filtered)}
       />
       <Toolbar>
@@ -291,24 +304,30 @@ export const TableView = ({
           }
         />
         <DataGridActionBar table={grid.table}>
-          {recordActions.map((action) => (
-            <ActionBarItem
-              key={`${action.pluginId}:${action.id}`}
-              onClick={() => runOnSelection(action)}
-            >
-              <Icon name={action.icon} />
-              {action.title}
-            </ActionBarItem>
-          ))}
-          {object.writeAccess.delete.allowed ? (
-            <ActionBarItem
-              className="text-destructive"
-              onClick={() => confirmDelete(grid.table.getSelectedRowIds())}
-            >
-              <Trash2Icon />
-              Delete
-            </ActionBarItem>
-          ) : null}
+          {(rowIds) => (
+            <>
+              {recordActions.map((action) => (
+                <ActionBarItem
+                  key={`${action.pluginId}:${action.id}`}
+                  onClick={() => runAction(action, { object: object.id, recordIds: [...rowIds] })}
+                >
+                  <Icon name={action.icon} />
+                  {action.title}
+                </ActionBarItem>
+              ))}
+              {object.writeAccess.delete.allowed ? (
+                <ActionBarItem
+                  className="text-destructive"
+                  onClick={() => {
+                    void grid.table.deleteRows([...rowIds]);
+                  }}
+                >
+                  <Trash2Icon />
+                  Delete
+                </ActionBarItem>
+              ) : null}
+            </>
+          )}
         </DataGridActionBar>
       </div>
     </RecordsGridProvider>

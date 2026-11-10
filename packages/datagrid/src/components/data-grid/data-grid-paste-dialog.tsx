@@ -98,7 +98,13 @@ const PasteDialog = <TData extends RowData>({
           <Button variant="outline" onClick={() => table.resetPasteDialog(true)}>
             Cancel
           </Button>
-          <Button onClick={onContinue}>Continue</Button>
+          <Subscribe source={table.atoms.rowAdd}>
+            {(rowAdd) => (
+              <Button loading={rowAdd.kind === "adding"} onClick={onContinue}>
+                Continue
+              </Button>
+            )}
+          </Subscribe>
         </DialogFooter>
       </DialogContent>
     </Dialog>

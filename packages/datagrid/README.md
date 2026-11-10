@@ -150,7 +150,10 @@ export const RecordsGrid = ({ savedColumns }: { savedColumns: ViewColumn[] }) =>
       return { columnId: "name", rowId: record.id };
     },
     onRowHeightChange: (updater) => setRowHeight((h) => functionalUpdate(updater, h)),
-    onRowsDelete: (rowIds) => deleteRecords(rowIds),
+    onRowsDelete: async (rowIds) => {
+      await deleteRecords(rowIds);
+      return "deleted";
+    },
     onSortingChange: (updater) => setSorts(getSortItems(functionalUpdate(updater, sorting))),
     state: { ...layout, rowHeight, sorting },
   });
@@ -181,9 +184,9 @@ export const RecordsGrid = ({ savedColumns }: { savedColumns: ViewColumn[] }) =>
         )}
       />
       <DataGridActionBar table={grid.table}>
-        <ActionBarItem onClick={() => grid.table.deleteRows(grid.table.getSelectedRowIds())}>
-          Delete
-        </ActionBarItem>
+        {(rowIds) => (
+          <ActionBarItem onClick={() => grid.table.deleteRows([...rowIds])}>Delete</ActionBarItem>
+        )}
       </DataGridActionBar>
     </div>
   );
@@ -205,12 +208,22 @@ Persist the layout back to the view with `getViewColumns(layout, attributeIds)` 
 - **Writes.** Every write (typing, paste, fill, clear, cut, undo, redo) calls
   `onCellsUpdate(updates)` once per user action with only the cells that changed. The grid does
   not keep its own copy of the data: update `data` (optimistically) or the edit reverts on the
-  next render. Without `onCellsUpdate`, or with `readOnly`, the grid is read-only: no edits, row
-  adds or row deletes (selection and copy still work).
-- **Row adds.** `onRowAdd` adds one row (the footer's "Add row", Shift+Enter).
-  `onRowsAdd(count)` adds the rows a paste needs beyond the loaded ones, in one call; without it
-  a paste stops at the last loaded row. A paste fills the rows below the focused cell, so put
-  those rows after the last loaded row.
+  next render. Without `onCellsUpdate`, or with `readOnly`, the grid is read-only: no edits or
+  row adds. Selection and copy still work, and so do row deletes, which `onRowsDelete` grants on
+  its own.
+- **Row adds.** `onRowAdd` adds one row: the footer's "Add row", Shift+Enter, or an outside Add
+  button through `table.addRow()` (with `table.getRowAddStatus()` for its state). One add runs at
+  a time: presses while it runs are ignored (a held key adds one row), and the footer and the
+  paste dialog show it's busy. Focus lands in the new row (in the handler's column, or the column
+  Shift+Enter was pressed in) unless the person moved it or opened an editor meanwhile; a `null`
+  or throwing handler keeps focus put. `onRowsAdd(count)` adds the rows a paste needs beyond the
+  loaded ones, in one call, holding the same add; without it a paste stops at the last loaded
+  row. A paste fills the rows below the focused cell, so put those rows after the last loaded row.
+- **Row deletes.** `onRowsDelete(rowIds, rows)` confirms, deletes and reports its own failure,
+  then answers `"deleted"` or `"kept"`. Only `"deleted"` drops those rows' undo steps, the
+  selection and the focus on them; a throw keeps the rows and shows an error notice. Every delete
+  goes through it: Ctrl/Cmd+Backspace, the context menu and an action bar's
+  `table.deleteRows(rowIds)`, which deletes only loaded rows.
 - **Read-only per column.** `enableCellEditing: false` on a column def. Custom cells are
   read-only unless `enableCellEditing: true`. Paste skips custom cells.
 - **Undo/redo.** Client-side history of the last 100 cell edits (a paste, fill or clear is one
@@ -221,9 +234,15 @@ Persist the layout back to the view with `getViewColumns(layout, attributeIds)` 
   re-arms it) as the viewport nears the last loaded row; pass it only while there is a next page.
 - **Left to right.** The grid lays out and navigates left to right only, on any page: its
   wrapper sets `dir="ltr"`, and it takes no direction option.
-- **Selection.** Row selection (`state.rowSelection`, `table.getSelectedRowIds()`) covers loaded
-  rows. The action bar (rendered next to `<DataGrid>`; it portals to the page) shows while any
-  row is selected.
+- **Selection.** The grid owns it, and it is one of three kinds: `none` (a lone focused cell),
+  `cells` (ranges) or `rows` (checked rows, which win over any ranges). Read it with
+  `table.getSelection()` or `useSelectedRowIds(table)` (`hooks/use-data-grid-selection`), and
+  change it only with `table.select(event)` (`lib/data-grid-selection.ts` names the events). What
+  `table.getIsSelected(rowId, columnId?)` highlights is what copy, cut, clear, fill and row
+  deletes act on. Only loaded rows count: a checked row that leaves `data` drops out. Checked rows
+  survive focus leaving the grid (a click outside it, a header); Escape, a plain click or the
+  action bar's close clears them. The action bar (rendered next to `<DataGrid>`; it portals to
+  the page) shows while rows are checked, and renders its children with their ids.
 - **Notices.** Copy/paste/clear/undo status shows as a sonner toast.
 
 ## Editing

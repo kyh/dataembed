@@ -54,7 +54,10 @@ export const CheckboxCell = <TData extends RowData>(props: DataGridCellProps<TDa
   const onCheckboxMouseDown = React.useCallback(
     (event: React.MouseEvent<HTMLElement>) => {
       event.stopPropagation();
-      cell.table.setFocusedCell(cell.row.id, cell.column.id);
+      cell.table.select({
+        anchor: { columnId: cell.column.id, rowId: cell.row.id },
+        type: "range",
+      });
     },
     [cell],
   );

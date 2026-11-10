@@ -14,6 +14,7 @@ import {
 } from "@repo/ui/components/dropdown-menu";
 
 import type { DataGridFeatures } from "../../lib/data-grid-features";
+import { getSelectionTargetRows } from "../../lib/data-grid-selection";
 import type { ContextMenuState } from "../../lib/data-grid-types";
 
 interface DataGridContextMenuProps<TData extends RowData> {
@@ -72,9 +73,9 @@ const ContextMenu = <TData extends RowData>({
 
   const onClear = React.useCallback(() => table.clearSelectedCells(), [table]);
 
-  // `onRowsDelete` owns confirming and reporting the delete (it may only open a dialog).
+  // `onRowsDelete` confirms and reports; the grid moves on only once it answers `deleted`.
   const onDelete = React.useCallback(() => {
-    void table.deleteRows([...new Set(table.getSelectedCells().map((cell) => cell.rowId))]);
+    void table.deleteRows(getSelectionTargetRows(table));
   }, [table]);
 
   return (

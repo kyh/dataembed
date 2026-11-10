@@ -4,14 +4,14 @@ import * as React from "react";
 import { moveColumnBy } from "../lib/data-grid-columns";
 import { getCellElement } from "../lib/data-grid-dom";
 import type { DataGridFeatures } from "../lib/data-grid-features";
-import { getFocusedCellPosition } from "../lib/data-grid-layout";
+import { getSelectionTargetRows } from "../lib/data-grid-selection";
 import type { CellPosition, NavigationDirection } from "../lib/data-grid-types";
 import type { DataGridController } from "./data-grid-controller";
 
 /**
  * Spreadsheet keyboard handling: arrows/Home/End/Page keys and Tab navigate (Alt+arrows and
  * Alt+PageUp/PageDown page), Shift extends the selection, Escape clears it, Delete clears
- * cells, Ctrl+C/X/V/Z/Y/A, Ctrl+Delete deletes rows, Shift+Enter inserts a row, Shift+F10 / the
+ * cells, Ctrl+C/X/V/Z/Y/A, Ctrl+Delete deletes rows, Shift+Enter adds a row, Shift+F10 / the
  * context-menu key opens the cell menu. Header cells: arrows move between headers, Shift+arrows
  * reorder columns, Alt+arrows resize them, ArrowDown enters the body. Starting an edit (Enter,
  * F2, typing) is the cell wrapper's job.
@@ -89,8 +89,8 @@ const focusColumnHeader = <TData extends RowData>(
   if (!trigger || !table) {
     return false;
   }
-  table.resetCellSelection(true);
-  table.clearRowSelection();
+  // Checked rows stay; an edit still open commits (the selection guard).
+  table.select({ cell: null, type: "focus" });
   trigger.focus();
   return true;
 };
@@ -139,7 +139,6 @@ const enterBodyFromHeader = <TData extends RowData>(
   if (!firstRowId || !columnId) {
     return;
   }
-  controller.tableRef.current?.clearRowSelection();
   controller.focusCell(firstRowId, columnId);
 };
 
@@ -230,18 +229,6 @@ const handleHeaderKeyDown = <TData extends RowData>(
   return true;
 };
 
-/** The checked rows, else the rows of the selected cells, else the focused cell's row. */
-const getRowIdsToDelete = <TData extends RowData>(table: GridTable<TData>): string[] => {
-  if (table.getIsSomeRowsSelected()) {
-    return table.getSelectedRowIds();
-  }
-  if (table.getHasCellRangeSelection()) {
-    return table.getCellSelectionRowIds();
-  }
-  const focusedCell = getFocusedCellPosition(table.atoms.cellSelection.get());
-  return focusedCell ? [focusedCell.rowId] : [];
-};
-
 /** Ctrl+Backspace / Ctrl+Delete deletes the selected rows (or the focused cell's row). */
 const handleRowsDeleteKeyDown = <TData extends RowData>(
   table: GridTable<TData>,
@@ -251,7 +238,7 @@ const handleRowsDeleteKeyDown = <TData extends RowData>(
   if (!getIsModifierPressed(event) || !isDeleteKey || !table.getCanDeleteRows()) {
     return false;
   }
-  const rowIds = getRowIdsToDelete(table);
+  const rowIds = getSelectionTargetRows(table);
   if (rowIds.length > 0) {
     event.preventDefault();
     void table.deleteRows(rowIds);
@@ -280,40 +267,24 @@ const handleContextMenuKeyDown = <TData extends RowData>(
   return true;
 };
 
-const insertRowBelow = <TData extends RowData>(
-  controller: DataGridController<TData>,
-  event: KeyboardEvent,
-  focusedCell: CellPosition,
-  isUtilityCellFocused: boolean,
-) => {
-  const columnId = isUtilityCellFocused
-    ? controller.getNavigableColumnIds()[0]
-    : focusedCell.columnId;
-  void controller.addRow(
-    { afterRowId: focusedCell.rowId, event, reason: "insert-below" },
-    (result) => columnId ?? result.columnId,
-  );
-};
-
 /**
  * Commands on the focused cell / selection. Returns whether the key was a command, in which
  * case the event has been handled (and default-prevented when acted on).
  */
 const handleCommandKeyDown = <TData extends RowData>(
-  controller: DataGridController<TData>,
   table: GridTable<TData>,
   event: KeyboardEvent,
   focusedCell: CellPosition,
   isUtilityCellFocused: boolean,
 ): boolean => {
   const canEdit = !table.getIsReadOnly();
-  const canCopy = !isUtilityCellFocused || table.getIsSomeRowsSelected();
+  const canCopy = !isUtilityCellFocused || table.getSelection().kind === "rows";
   const clear = canEdit && !isUtilityCellFocused ? () => table.clearSelectedCells() : null;
   const redo = canEdit ? () => table.redo() : null;
   const commands = new Map<string, (() => void) | null>([
     ["Backspace", clear],
     ["Delete", clear],
-    ["mod+a", () => table.selectAllDataCells()],
+    ["mod+a", () => table.select({ type: "all-cells" })],
     [
       "mod+c",
       canCopy
@@ -343,9 +314,16 @@ const handleCommandKeyDown = <TData extends RowData>(
     ["mod+z", canEdit ? () => table.undo() : null],
     [
       "shift+Enter",
-      canEdit && controller.canAddRow
-        ? () => insertRowBelow(controller, event, focusedCell, isUtilityCellFocused)
-        : null,
+      // Held while adding or repeating, so the cell wrapper's Enter doesn't open an editor.
+      table.getRowAddStatus().kind === "unavailable"
+        ? null
+        : () => {
+            if (!event.repeat) {
+              void table.addRow({
+                columnId: isUtilityCellFocused ? undefined : focusedCell.columnId,
+              });
+            }
+          },
     ],
   ]);
 
@@ -455,12 +433,8 @@ const handleNavigationKeyDown = <TData extends RowData>(
   }
 
   event.preventDefault();
-  const extend = event.shiftKey && !isTab;
-  if (!extend && table.getHasCellRangeSelection()) {
-    table.clearSelection();
-  }
   table.navigate(direction, {
-    extend,
+    extend: event.shiftKey && !isTab,
     pageSize: controller.rowVirtualizerRef.current?.getVirtualItems().length,
   });
 };
@@ -480,7 +454,7 @@ const onDataGridKeyDown = <TData extends RowData>(
   if (handleRowsDeleteKeyDown(table, event)) {
     return;
   }
-  const focusedCell = getFocusedCellPosition(table.atoms.cellSelection.get());
+  const focusedCell = table.getSelection().focus;
   if (!focusedCell) {
     return;
   }
@@ -493,7 +467,7 @@ const onDataGridKeyDown = <TData extends RowData>(
     event.preventDefault();
     return;
   }
-  if (handleCommandKeyDown(controller, table, event, focusedCell, isUtilityCellFocused)) {
+  if (handleCommandKeyDown(table, event, focusedCell, isUtilityCellFocused)) {
     return;
   }
   handleNavigationKeyDown(controller, table, event, focusedCell);
@@ -514,11 +488,11 @@ const onGlobalKeyDown = <TData extends RowData>(
   if (
     container.contains(target) &&
     event.key === "Escape" &&
-    (table.getHasCellRangeSelection() || table.getIsSomeRowsSelected())
+    table.getSelection().kind !== "none"
   ) {
     event.preventDefault();
     event.stopPropagation();
-    table.clearSelection();
+    table.select({ type: "clear" });
   }
 };
 

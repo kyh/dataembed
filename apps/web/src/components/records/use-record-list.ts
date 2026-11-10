@@ -153,7 +153,6 @@ export const useRecordList = (params: RecordListParams) => {
 
   return {
     create,
-    creating: insertOnTop.isPending || insertAtEnd.isPending,
     query,
     referenceLabels,
     remove,

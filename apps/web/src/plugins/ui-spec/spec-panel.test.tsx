@@ -298,10 +298,6 @@ describe("a spec panel's button", () => {
       sent.push({ body: String(init.body), url });
       return Promise.resolve(Response.json({ json: { record: { id: "7", values: {} } } }));
     });
-    const opened: Parameters<typeof alertDialog.open>[] = [];
-    t.mock.method(alertDialog, "open", (...args: Parameters<typeof alertDialog.open>) => {
-      opened.push(args);
-    });
     const client = clientWith({ aggregates: true, deals: OPEN_DEALS });
     const page = await mount(
       <Providers client={client}>
@@ -317,13 +313,15 @@ describe("a spec panel's button", () => {
       (candidate) => candidate.textContent === "Mark as key account",
     );
     await settled(() => button?.click());
-    const [title, options] = opened[0] ?? [];
-    assert.equal(title, "Mark as key account?");
-    assert.equal(options?.action?.variant, "destructive");
+    const view = alertDialog.getSnapshot();
+    assert.ok(view.kind === "asking");
+    assert.equal(view.prompt.title, "Mark as key account?");
+    assert.equal(view.prompt.action.variant, "destructive");
     assert.equal(sent.length, 0);
 
-    await settled(() => options?.action?.onClick?.());
+    await settled(() => view.confirm());
     await settledUntil(() => sent.length > 0);
+    await settledUntil(() => alertDialog.getSnapshot().kind === "closed");
     assert.match(sent[0]?.url ?? "", /\/api\/orpc\/records\/update$/u);
     assert.deepEqual(JSON.parse(sent[0]?.body ?? "null").json, {
       object: "companies",
