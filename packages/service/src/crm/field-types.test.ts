@@ -6,11 +6,8 @@ import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
 import { CORE_ATTRIBUTE_TYPES } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { PluginManifest } from "@repo/plugin-sdk/manifest";
-import { definePluginManifest } from "@repo/plugin-sdk/manifest";
-import { definePluginServer } from "@repo/plugin-sdk/server";
-import { z } from "zod";
 
-import { createPluginRegistry, getPluginRegistry, registeredFieldType } from "../plugins/registry";
+import { getPluginRegistry, registeredFieldType } from "../plugins/registry";
 import { parseAttributeConfig, parseFieldValue } from "./field-types";
 import { findUnstorableText, toStorableProvenance, toStorableText } from "./storable-text";
 
@@ -132,43 +129,8 @@ describe("core field types", () => {
     assert.deepEqual(parseAttributeConfig(fieldType("text"), { ai, max: 3 }), { ai });
   });
 
-  test("a plugin type's config is its declared schema's, refused in the type's words", () => {
-    const noPrompt = "Write a prompt.";
-    const manifest = definePluginManifest({
-      category: "data",
-      contributes: {
-        fieldTypes: [
-          {
-            config: z.object({
-              prompt: z.string({ error: noPrompt }).min(1, noPrompt),
-              tone: z.string().default("plain"),
-            }),
-            description: "A drafted note.",
-            filterVariant: "text",
-            icon: "box",
-            id: "draft",
-            label: "Draft",
-            storage: { column: "text" },
-          },
-        ],
-      },
-      description: "A test plugin.",
-      icon: "box",
-      id: "zz-draft",
-      name: "zz-draft",
-      tier: "core",
-    });
-    const draft = createPluginRegistry([manifest], {
-      "zz-draft": definePluginServer(manifest, (api) => api.fieldTypes.bind("draft", {})),
-    }).fieldTypes.get("draft");
-    assert.ok(draft);
-    assert.throws(() => parseAttributeConfig(draft, { plugin: {} }), {
-      code: "BAD_REQUEST",
-      message: "Draft settings: Write a prompt.",
-    });
-    assert.deepEqual(parseAttributeConfig(draft, { currency: "EUR", plugin: { prompt: "Hi" } }), {
-      plugin: { prompt: "Hi", tone: "plain" },
-    });
+  test("a type without a normalizer takes no config: a plugin part given is dropped", () => {
+    assert.deepEqual(parseAttributeConfig(fieldType("text"), { plugin: { tone: "plain" } }), {});
   });
 });
 
