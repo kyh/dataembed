@@ -18,6 +18,7 @@ import {
 import { registeredFieldType } from "../plugins/registry";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { badRequest, forbidden, tableChanged } from "./errors";
+import { keylessMessage } from "./object-key";
 
 export type WriteMode = "create" | "update";
 
@@ -109,10 +110,7 @@ export const writeAccessOf = (
     return refuseAll(notPermitted);
   }
   if (object.primaryKey === null) {
-    return refuseAll({
-      message: `${object.labelPlural} has no key, so its records can't be opened or changed: an owner or admin sets one in Settings → Objects.`,
-      reason: "no_key",
-    });
+    return refuseAll({ message: keylessMessage(object), reason: "no_key" });
   }
   const answer = (write: ObjectCapability): WriteAccess =>
     granted[write] ? { allowed: true } : { allowed: false, ...notPermitted };

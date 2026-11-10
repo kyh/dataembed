@@ -47,12 +47,14 @@ export const designateKey = async (
   );
 };
 
+/** How every refusal of a keyless object is worded: its writes' `no_key` and `requireKey`. */
+export const keylessMessage = (object: Pick<ObjectRow, "labelPlural">) =>
+  `${object.labelPlural} has no key, so its records can be listed but not opened or changed until an owner or admin sets one.`;
+
 export const requireKey = (object: Pick<ObjectRow, "labelPlural" | "primaryKey">): KeyColumns => {
   const key = toKeyColumns(object.primaryKey ?? []);
   if (key === null) {
-    throw badRequest(
-      `${object.labelPlural} has no key, so its records can be listed but not opened or changed until an owner or admin sets one.`,
-    );
+    throw badRequest(keylessMessage(object));
   }
   return key;
 };
