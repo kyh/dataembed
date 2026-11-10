@@ -389,7 +389,6 @@ export const view = pgTable.withRLS(
   },
   (table) => [
     index("view_object_idx").on(table.objectId),
-    index("view_org_idx").on(table.organizationId),
     index("view_created_by_idx").on(table.createdBy),
     uniqueIndex("view_org_id_idx").on(table.organizationId, table.id),
     foreignKey({
