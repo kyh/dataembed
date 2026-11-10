@@ -15,7 +15,6 @@ import { db } from "@repo/db/drizzle-client";
 import { activity, agentSession } from "@repo/db/drizzle-schema";
 import { user } from "@repo/db/drizzle-schema-auth";
 import type { JobRequest } from "@repo/plugin-sdk/server";
-import { ORPCError } from "@orpc/server";
 
 import { forbidden, notFound } from "../crm/errors";
 import { requireObjectRow } from "../crm/metadata";
@@ -23,7 +22,7 @@ import { env } from "../env";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { actingPersonId } from "../workspace/workspace-context";
 import { jobBudgetCents } from "./budgets";
-import { AgentPlatformError } from "./platform";
+import { AgentPlatformError, agentPlatformClientError } from "./platform";
 import { retireSession } from "./retire";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { provisionSession, requireRuntime } from "./runtime";
@@ -242,23 +241,6 @@ export const cancelJob = async (
   return presentJob(workspace, cancelled);
 };
 
-const startFailure = (cause: unknown) => {
-  if (!(cause instanceof AgentPlatformError)) {
-    return cause;
-  }
-  console.error("[agent] a job couldn't start", cause);
-  return new ORPCError(
-    cause.failure === "unauthorized" ? "PRECONDITION_FAILED" : "SERVICE_UNAVAILABLE",
-    {
-      cause,
-      message:
-        cause.failure === "unauthorized"
-          ? "AI isn't set up right on this deployment: its Anthropic key was refused."
-          : "The job couldn't start: the agent platform didn't answer. Try again in a moment.",
-    },
-  );
-};
-
 // Imported on use: the notes are read through plugin contexts, and a plugin context starts a job.
 const notesFor = async (workspace: WorkspaceContext) => {
   const { workspaceNotes } = await import("../agent-tools/workspace-notes");
@@ -339,7 +321,7 @@ export const startJob = async (
     ]);
   } catch (error) {
     await retireSession(runtime, row.id);
-    throw startFailure(error);
+    throw error instanceof AgentPlatformError ? agentPlatformClientError(error) : error;
   }
   return toJob(initiator, await markStarted(live, row), { done: 0, startedBy });
 };

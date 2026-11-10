@@ -10,10 +10,10 @@ import { orpcErrorResponse, orpcErrorResponseOf } from "../error-status";
 import { createORPCContext } from "../orpc-context";
 import { resolveWorkspace } from "../workspace/resolve-workspace";
 import type { AgentEvent, AgentPlatform } from "./platform";
-import { AgentPlatformError } from "./platform";
+import { AgentPlatformError, agentPlatformClientError } from "./platform";
 import type { AgentRuntime } from "./runtime";
 import { deploymentAgentRuntime, requireRuntime } from "./runtime";
-import { ownThread, platformSessionOf } from "./sessions";
+import { ownThread, platformSessionOf, THREAD_ENDED } from "./sessions";
 import { toThreadEvent } from "./thread-events";
 
 /** A comment this often keeps proxies from closing a quiet connection. */
@@ -155,18 +155,14 @@ export const openThreadRelay = async (
 };
 
 const refusalOf = (cause: unknown) => {
-  if (cause instanceof ORPCError) {
-    return orpcErrorResponseOf(cause);
+  if (cause instanceof AgentPlatformError && cause.failure === "notFound") {
+    return orpcErrorResponse("NOT_FOUND", THREAD_ENDED);
   }
-  if (cause instanceof AgentPlatformError) {
-    return cause.failure === "notFound"
-      ? orpcErrorResponse("NOT_FOUND", "This conversation has ended. Start a new one.")
-      : orpcErrorResponse(
-          "SERVICE_UNAVAILABLE",
-          "The copilot's platform didn't answer. Try again.",
-        );
+  const error = cause instanceof AgentPlatformError ? agentPlatformClientError(cause) : cause;
+  if (error instanceof ORPCError) {
+    return orpcErrorResponseOf(error);
   }
-  throw cause;
+  throw error;
 };
 
 /** Anyone but the thread's person, still a member, is refused before the thread is looked up. */

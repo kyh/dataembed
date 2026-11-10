@@ -10,7 +10,6 @@ import { displayName } from "@repo/contract/workspace/display-name";
 import { and, desc, eq, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSession } from "@repo/db/drizzle-schema";
-import { ORPCError } from "@orpc/server";
 
 import { workspaceNotes } from "../agent-tools/workspace-notes";
 import { conflict, notFound, preconditionFailed } from "../crm/errors";
@@ -19,7 +18,7 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import { actingPersonId } from "../workspace/workspace-context";
 import { THREAD_BUDGET_CENTS } from "./budgets";
 import type { AgentPlatform, AgentUserEvent } from "./platform";
-import { AgentPlatformError } from "./platform";
+import { AgentPlatformError, agentPlatformClientError } from "./platform";
 import { retireSession } from "./retire";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { provisionSession, requireRuntime, rotateSessionToken } from "./runtime";
@@ -36,27 +35,14 @@ const toThread = (row: AgentSessionRow): AgentThread => ({
   updatedAt: row.updatedAt.toISOString(),
 });
 
-/** A refusal of the session's state (paused, ended) is the person's to act on; others are logged. */
+export const THREAD_ENDED = "This conversation has ended. Start a new one.";
+
+/** A refusal of the session's state (paused, ended) is the person's to act on, worded for them. */
 const platformFailure = (cause: unknown) => {
   if (!(cause instanceof AgentPlatformError)) {
     return cause;
   }
   switch (cause.failure) {
-    case "unauthorized": {
-      console.error("[agent] the platform refused the deployment's key", cause);
-      return new ORPCError("PRECONDITION_FAILED", {
-        cause,
-        message:
-          "The copilot isn't set up right on this deployment: its Anthropic key was refused.",
-      });
-    }
-    case "unavailable": {
-      console.error("[agent] the platform didn't answer", cause);
-      return new ORPCError("SERVICE_UNAVAILABLE", {
-        cause,
-        message: "The copilot's platform didn't answer. Try again in a moment.",
-      });
-    }
     case "rejected": {
       return conflict(
         "The copilot can't take that now: it waits for you to allow or deny a step, or this conversation has spent its budget.",
@@ -64,7 +50,11 @@ const platformFailure = (cause: unknown) => {
     }
     case "conflict":
     case "notFound": {
-      return conflict("This conversation has ended. Start a new one.");
+      return conflict(THREAD_ENDED);
+    }
+    case "unauthorized":
+    case "unavailable": {
+      return agentPlatformClientError(cause);
     }
     default: {
       throw cause.failure satisfies never;
@@ -169,7 +159,7 @@ const resume = async (
 ) => {
   const session = await platform.getSession(platformSessionOf(row));
   if (session === null || session.archivedAt !== null || session.status === "terminated") {
-    throw conflict("This conversation has ended. Start a new one.");
+    throw conflict(THREAD_ENDED);
   }
   await rotateSessionToken(platform, row, session);
   await platform.sendEvents(session.id, events);

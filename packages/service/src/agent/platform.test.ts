@@ -8,7 +8,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 
-import { AgentPlatformError, createAgentPlatform } from "./platform";
+import { AgentPlatformError, agentPlatformClientError, createAgentPlatform } from "./platform";
 import type { AgentEvent, AgentPlatformFailure, AgentWebhookEvent } from "./platform";
 
 interface SentRequest {
@@ -713,6 +713,20 @@ describe("the agent platform", () => {
     assert.equal(platform.unwrapWebhook(body, headers, otherKey), null);
     assert.equal(platform.unwrapWebhook(body, new Headers(), SIGNING_KEY), null);
   });
+});
+
+test("a refused key is a misconfiguration, never an outage; a refusal is a conflict", (t) => {
+  t.mock.method(console, "error", () => {});
+  const codes = (["unauthorized", "unavailable", "rejected", "conflict", "notFound"] as const).map(
+    (failure) => agentPlatformClientError(new AgentPlatformError(failure, "refused")).code,
+  );
+  assert.deepEqual(codes, [
+    "PRECONDITION_FAILED",
+    "SERVICE_UNAVAILABLE",
+    "CONFLICT",
+    "CONFLICT",
+    "CONFLICT",
+  ]);
 });
 
 const REPO = new URL("../../../../", import.meta.url);

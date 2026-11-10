@@ -16,6 +16,7 @@ import type {
 
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { ORPCError } from "@orpc/server";
 
 import { agentSettings } from "./availability";
 
@@ -162,6 +163,39 @@ export class AgentPlatformError extends Error {
     this.failure = failure;
   }
 }
+
+/**
+ * A refused key is a misconfiguration, never an outage. Every failure is logged: a caller that can
+ * word one for the person (a thread's paused or ended session) maps it before this.
+ */
+export const agentPlatformClientError = (cause: AgentPlatformError) => {
+  console.error("[agent] the platform failed a call", cause);
+  switch (cause.failure) {
+    case "unauthorized": {
+      return new ORPCError("PRECONDITION_FAILED", {
+        cause,
+        message: "AI isn't set up right on this deployment: its Anthropic key was refused.",
+      });
+    }
+    case "unavailable": {
+      return new ORPCError("SERVICE_UNAVAILABLE", {
+        cause,
+        message: "The agent platform didn't answer. Try again in a moment.",
+      });
+    }
+    case "conflict":
+    case "notFound":
+    case "rejected": {
+      return new ORPCError("CONFLICT", {
+        cause,
+        message: "The agent platform refused that: the session may have ended. Try again.",
+      });
+    }
+    default: {
+      throw cause.failure satisfies never;
+    }
+  }
+};
 
 export interface AgentPlatform {
   createSession: (input: CreateAgentSession) => Promise<AgentSession>;

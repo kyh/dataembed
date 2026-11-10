@@ -6,6 +6,7 @@ import type { AnyProcedure } from "@orpc/server";
 import { implement, ORPCError, os as builder } from "@orpc/server";
 
 import { holdForApproval } from "./agent/approval-requests";
+import { AgentPlatformError, agentPlatformClientError } from "./agent/platform";
 import { databaseUnavailable, isUniqueViolation, nameTaken, toClientError } from "./crm/errors";
 import { DataSourceError } from "./datasource/errors";
 import { isDatabaseUnavailable } from "./datasource/driver-error";
@@ -18,8 +19,8 @@ const base = builder.$context<ORPCContext>();
 
 /**
  * A raw unique violation (two requests claiming one name) becomes a retryable CONFLICT, and our
- * database unavailable SERVICE_UNAVAILABLE, an outage. An `ORPCError` passes through: its message
- * is more precise.
+ * database unavailable SERVICE_UNAVAILABLE, an outage. A source's or the agent platform's failure
+ * is mapped by its own module. An `ORPCError` passes through: its message is more precise.
  */
 const databaseFailuresAsClientErrors = base.middleware(async ({ next }) => {
   try {
@@ -30,6 +31,9 @@ const databaseFailuresAsClientErrors = base.middleware(async ({ next }) => {
     }
     if (error instanceof DataSourceError) {
       throw toClientError(error);
+    }
+    if (error instanceof AgentPlatformError) {
+      throw agentPlatformClientError(error);
     }
     if (isDatabaseUnavailable(error)) {
       console.error("[orpc] database unavailable", error);
