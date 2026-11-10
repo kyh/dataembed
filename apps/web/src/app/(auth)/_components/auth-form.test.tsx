@@ -8,8 +8,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { SIGN_UP_NOT_APPROVED } from "@repo/contract/waitlist/waitlist-schema";
 
-import { authErrorCodeOf } from "./auth-error";
 import { AuthForm } from "./auth-form";
+import { attemptOnLoad } from "./sign-in-attempt";
 
 const formHtml = (type: "login" | "register") =>
   renderToStaticMarkup(<AuthForm type={type} githubEnabled nextPath="/workspaces" />);
@@ -103,7 +103,7 @@ describe("AuthForm", () => {
           type="register"
           githubEnabled
           nextPath="/workspaces"
-          errorCode={SIGN_UP_NOT_APPROVED}
+          initial={attemptOnLoad({ error: SIGN_UP_NOT_APPROVED })}
         />,
       ),
     );
@@ -114,21 +114,15 @@ describe("AuthForm", () => {
 
   test("any other code says the sign-in didn't finish, and offers no waitlist", () => {
     const html = renderToStaticMarkup(
-      <AuthForm type="register" githubEnabled nextPath="/workspaces" errorCode="state_mismatch" />,
+      <AuthForm
+        type="register"
+        githubEnabled
+        nextPath="/workspaces"
+        initial={attemptOnLoad({ error: "state_mismatch" })}
+      />,
     );
     assert.match(html, /That sign-in didn&#x27;t finish \(state_mismatch\)/u);
     assert.doesNotMatch(html, /Join the waitlist/u);
     assert.doesNotMatch(formHtml("register"), /role="alert"/u);
-  });
-});
-
-describe("authErrorCodeOf", () => {
-  test("passes a code's shape, the first of several, and nothing else", () => {
-    assert.equal(authErrorCodeOf(SIGN_UP_NOT_APPROVED), SIGN_UP_NOT_APPROVED);
-    assert.equal(authErrorCodeOf(["state_mismatch", "other"]), "state_mismatch");
-    assert.equal(authErrorCodeOf([]), null);
-    assert.equal(authErrorCodeOf(""), null);
-    assert.equal(authErrorCodeOf("<b>you've been hacked</b>"), null);
-    assert.equal(authErrorCodeOf("x".repeat(65)), null);
   });
 });
