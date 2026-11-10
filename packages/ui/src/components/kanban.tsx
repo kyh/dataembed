@@ -181,8 +181,9 @@ const wordsFor = (
 
 /**
  * The board's drag session, outside React. dnd-kit announces synchronously right after each
- * handler, before a render and before any other step, so the words come from `said` (the last
- * step's outcome), never from rendered state.
+ * handler, before a render, so the words come from `said`, never from rendered state. `said` is
+ * the last pick, over, drop or cancel: a settle can run inside the drop's handler (an `onCardMove`
+ * that throws at once) and must not take its words.
  */
 const createDragStore = () => {
   let session: KanbanSession = IDLE;
@@ -193,7 +194,9 @@ const createDragStore = () => {
     said: () => said,
     step: (event: KanbanEvent, ids: KanbanColumns<string>) => {
       const next = stepKanban(session, event, ids);
-      said = next.outcome;
+      if (event.type !== "settled" && event.type !== "synced") {
+        said = next.outcome;
+      }
       if (next.session !== session) {
         ({ session } = next);
         for (const listener of listeners) {
