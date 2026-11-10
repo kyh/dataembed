@@ -73,23 +73,40 @@ const surfaceField = layoutSurfaceSchema.describe(
 const objectField = objectRefSchema
   .optional()
   .describe("The object whose record page it is (surface record only)");
-const targetsObject = ({ object, surface }: { object?: string; surface: LayoutSurface }) =>
-  (surface === "record") === (object !== undefined);
-const TARGET_MESSAGE = {
-  message: "A record page names its object; the shell and home don't",
-  path: ["object"],
+
+/** The page a layout is for; on the wire it stays flat (`LayoutTarget`), for agents. */
+export type LayoutPage =
+  | { object: string; surface: "record" }
+  | { surface: Exclude<LayoutSurface, "record"> };
+export const LAYOUT_PAGE_MESSAGE = "A record page names its object; the shell and home don't";
+
+/** Null when a record page names no object, or the shell or home names one. */
+export const layoutPageOf = ({
+  object,
+  surface,
+}: {
+  object?: string;
+  surface: LayoutSurface;
+}): LayoutPage | null => {
+  if (surface === "record") {
+    return object === undefined ? null : { object, surface };
+  }
+  return object === undefined ? { surface } : null;
 };
+const namesItsPage = (target: { object?: string; surface: LayoutSurface }) =>
+  layoutPageOf(target) !== null;
+const TARGET_MESSAGE = { message: LAYOUT_PAGE_MESSAGE, path: ["object"] };
 
 export const layoutTargetInput = z
   .object({ object: objectField, surface: surfaceField })
-  .refine(targetsObject, TARGET_MESSAGE);
+  .refine(namesItsPage, TARGET_MESSAGE);
 export type LayoutTarget = z.infer<typeof layoutTargetInput>;
 
 const opsField = z.array(layoutOpSchema).min(1).max(MAX_LAYOUT_OPS).describe("Applied in order");
 
 export const updateLayoutInput = z
   .object({ object: objectField, ops: opsField, surface: surfaceField })
-  .refine(targetsObject, TARGET_MESSAGE);
+  .refine(namesItsPage, TARGET_MESSAGE);
 export type UpdateLayoutInput = z.infer<typeof updateLayoutInput>;
 
 export const saveLayoutForEveryoneInput = z
@@ -106,7 +123,7 @@ export const saveLayoutForEveryoneInput = z
       ),
     surface: surfaceField,
   })
-  .refine(targetsObject, TARGET_MESSAGE)
+  .refine(namesItsPage, TARGET_MESSAGE)
   .refine((input) => input.ops !== undefined || input.promote !== undefined, {
     message: "Give ops, promote, or both",
   });

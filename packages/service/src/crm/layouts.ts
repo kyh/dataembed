@@ -13,7 +13,11 @@ import type {
   SaveLayoutForEveryoneInput,
   UpdateLayoutInput,
 } from "@repo/contract/layout/layout-schema";
-import { isCustomized } from "@repo/contract/layout/layout-schema";
+import {
+  isCustomized,
+  LAYOUT_PAGE_MESSAGE,
+  layoutPageOf,
+} from "@repo/contract/layout/layout-schema";
 import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
 import { resolveLayout, UNPLACED_ORDER } from "@repo/contract/layout/resolve-layout";
 import type { PanelDeclaration } from "@repo/contract/plugin/manifest-schema";
@@ -41,11 +45,11 @@ interface LayoutOptions {
   registry?: PluginRegistry;
 }
 
-interface Target {
-  attributes: readonly AttributeRow[];
-  object: ObjectRow | null;
-  surface: LayoutSurface;
-}
+/** A layout's page as read: a record page has its object's row; the shell and home have none. */
+type Target = { attributes: readonly AttributeRow[] } & (
+  | { object: ObjectRow; surface: "record" }
+  | { object: null; surface: Exclude<LayoutSurface, "record"> }
+);
 
 const panelOptionsParser =
   (registry: PluginRegistry, attributes: readonly AttributeRow[]): OptionsParser =>
@@ -68,22 +72,20 @@ const panelOptionsParser =
   };
 
 /** In-process callers are checked again; an object without a key has no record pages. */
-const targetOf = async (
-  workspace: WorkspaceContext,
-  { object, surface }: LayoutTarget,
-): Promise<Target> => {
-  if ((surface === "record") !== (object !== undefined)) {
-    throw badRequest("A record page names its object; the shell and home don't.");
+const targetOf = async (workspace: WorkspaceContext, input: LayoutTarget): Promise<Target> => {
+  const page = layoutPageOf(input);
+  if (page === null) {
+    throw badRequest(`${LAYOUT_PAGE_MESSAGE}.`);
   }
-  if (object === undefined) {
-    return { attributes: [], object: null, surface };
+  if (page.surface !== "record") {
+    return { attributes: [], object: null, surface: page.surface };
   }
-  const row = await requireObjectRow(db, workspace.organizationId, object);
+  const row = await requireObjectRow(db, workspace.organizationId, page.object);
   requireKey(row);
   return {
     attributes: await loadAttributeRows(db, workspace.organizationId, row.id),
     object: row,
-    surface,
+    surface: page.surface,
   };
 };
 
@@ -163,15 +165,10 @@ const contributionsOf = async (
   return [...bundled, ...own];
 };
 
-const layerTargetOf = ({ object, surface }: Target): LayerTarget => {
-  if (object !== null) {
-    return { kind: "record", objectId: object.id };
-  }
-  if (surface === "record") {
-    throw new Error("A record page's target names its object.");
-  }
-  return { kind: surface };
-};
+const layerTargetOf = (target: Target): LayerTarget =>
+  target.surface === "record"
+    ? { kind: "record", objectId: target.object.id }
+    : { kind: target.surface };
 
 const docsOf = (layers: Layers): Record<Audience, LayoutDoc> => ({
   everyone: layoutDocOf(valuesOf(layers.everyone)),
