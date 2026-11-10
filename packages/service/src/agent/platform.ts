@@ -30,7 +30,6 @@ export interface AgentSession {
   status: AgentSessionStatus;
   /** What it has spent so far at list prices, in US cents; null before the platform reports it. */
   costCents: number | null;
-  metadata: Readonly<Record<string, string>>;
   archivedAt: string | null;
 }
 
@@ -303,7 +302,6 @@ const toSession = (session: BetaManagedAgentsSession): AgentSession => ({
   archivedAt: session.archived_at,
   costCents: cents(session.usage.list_cost),
   id: session.id,
-  metadata: session.metadata,
   status: session.status,
 });
 

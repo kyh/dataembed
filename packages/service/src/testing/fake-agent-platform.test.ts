@@ -57,7 +57,6 @@ describe("the fake agent platform", () => {
     const session = await platform.createSession({ ...NEW_SESSION, metadata: { kind: "fill" } });
     assert.deepEqual(await platform.getSession(session.id), session);
     assert.equal(session.status, "idle");
-    assert.deepEqual(session.metadata, { kind: "fill" });
     assert.deepEqual(platform.created(session.id), { ...NEW_SESSION, metadata: { kind: "fill" } });
     await assert.rejects(platform.createSession({ ...NEW_SESSION, budgetCents: 0 }), RangeError);
   });

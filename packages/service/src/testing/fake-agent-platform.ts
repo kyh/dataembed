@@ -307,7 +307,6 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
           archivedAt: null,
           costCents: null,
           id: nextId("sesn"),
-          metadata: { ...input.metadata },
           status: "idle",
         };
         sessions.set(session.id, {

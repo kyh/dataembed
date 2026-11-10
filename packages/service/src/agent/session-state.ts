@@ -339,7 +339,7 @@ export const syncAgentSession = async (
     case "running":
     case "rescheduling": {
       if (rotate && !phase.cancelling) {
-        await rotateSessionToken(runtime.platform, row, session);
+        await rotateSessionToken(runtime.platform, row);
       }
       const synced = await write(row, AT_WORK, {
         costCents: session.costCents ?? row.costCents,

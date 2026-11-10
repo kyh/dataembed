@@ -121,12 +121,16 @@ const resume = async (
   row: AgentSessionRow,
   events: readonly AgentUserEvent[],
 ) => {
-  const session = await platform.getSession(platformSessionOf(row));
+  const sessionId = platformSessionOf(row);
+  // Rotating an ended session's token is harmless, so it doesn't wait for the read.
+  const [session] = await Promise.all([
+    platform.getSession(sessionId),
+    rotateSessionToken(platform, row),
+  ]);
   if (session === null || session.archivedAt !== null || session.status === "terminated") {
     throw conflict(THREAD_ENDED);
   }
-  await rotateSessionToken(platform, row, session);
-  await platform.sendEvents(session.id, events);
+  await platform.sendEvents(sessionId, events);
 };
 
 export const sendThreadMessage = async (

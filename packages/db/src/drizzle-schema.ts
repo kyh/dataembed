@@ -235,6 +235,8 @@ export const agentSession = pgTable.withRLS(
     cancelRequestedAt: timestamp("cancel_requested_at", { withTimezone: true }),
     costCents: integer("cost_cents").default(0).notNull(),
     createdAt: createdAt(),
+    /** The vault credential holding its MCP token, rotated in place; recorded with its session. */
+    credentialId: text("credential_id"),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     endedAt: timestamp("ended_at", { withTimezone: true }),
     id: uuid("id").defaultRandom().primaryKey(),

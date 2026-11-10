@@ -407,7 +407,6 @@ describe("the agent platform", () => {
       archivedAt: null,
       costCents: 12,
       id: "sesn_1",
-      metadata: { workspace: "acme" },
       status: "idle",
     });
     const [request] = requests;
