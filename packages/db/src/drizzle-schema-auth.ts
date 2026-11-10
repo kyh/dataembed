@@ -1,6 +1,8 @@
+import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -121,6 +123,9 @@ export const member = pgTable.withRLS(
   ],
 );
 
+/** better-auth's words; `expired` is never stored, only read from `expires_at`. */
+export const STORED_INVITATION_STATUSES = ["pending", "accepted", "rejected", "canceled"] as const;
+
 export const invitation = pgTable.withRLS(
   "invitation",
   {
@@ -135,12 +140,17 @@ export const invitation = pgTable.withRLS(
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
     role: text("role"),
-    status: text("status").default("pending").notNull(),
+    status: text("status", { enum: STORED_INVITATION_STATUSES }).default("pending").notNull(),
   },
   (table) => [
     index("invitation_organizationId_idx").on(table.organizationId),
     index("invitation_email_idx").on(table.email),
     index("invitation_inviterId_idx").on(table.inviterId),
+    // Push never alters an existing check, so a changed list needs a new name.
+    check(
+      "invitation_status_check",
+      sql`${table.status} in ('pending', 'accepted', 'rejected', 'canceled')`,
+    ),
   ],
 );
 

@@ -164,7 +164,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     assert.equal(inside.workspace.role, "member");
     await assert.rejects(
       asPerson(invitee).workspace.acceptInvitation({ id: sent.id }),
-      refused("BAD_REQUEST", /already accepted/u),
+      refused("CONFLICT", /already accepted/u),
     );
   });
 
@@ -181,7 +181,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     assert.equal(await statusOf(sent.id), "rejected");
     await assert.rejects(
       asPerson(invitee).workspace.acceptInvitation({ id: sent.id }),
-      refused("BAD_REQUEST", /declined/u),
+      refused("CONFLICT", /declined/u),
     );
     assert.equal(await isMemberOf(owner.organizationId, invitee.id), false);
   });
@@ -791,7 +791,6 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
         inviterId: host.id,
         organizationId: host.organizationId,
         role: "member",
-        status: "pending",
       })),
     );
     await assert.rejects(

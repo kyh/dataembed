@@ -15,7 +15,7 @@ import { FieldError, FieldGroup } from "@repo/ui/components/field";
 import { useAppForm } from "@repo/ui/lib/form";
 
 import { invitationLink } from "@repo/contract/workspace/workspace-paths";
-import type { InviteInput, PendingInvitation } from "@repo/contract/workspace/workspace-schema";
+import type { InviteInput, SentInvitation } from "@repo/contract/workspace/workspace-schema";
 import { inviteInput, roleInSentence } from "@repo/contract/workspace/workspace-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { isRefusal } from "@/lib/show-error";
@@ -33,7 +33,7 @@ const InvitationReady = ({
   origin,
   workspaceName,
 }: {
-  invitation: PendingInvitation;
+  invitation: SentInvitation["invitation"];
   onDone: () => void;
   onInviteAnother: () => void;
   origin: string;

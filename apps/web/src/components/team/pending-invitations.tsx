@@ -40,20 +40,20 @@ const InvitationRow = ({
       <td className="py-3 pr-3 align-middle">{ROLE_LABELS[invitation.role]}</td>
       <td className="py-3 pr-3 align-middle">{invitation.inviterName}</td>
       <td className="py-3 pr-3 align-middle whitespace-nowrap">
-        {invitation.expired ? (
-          <Badge variant="secondary">Expired</Badge>
-        ) : (
+        {invitation.status === "open" ? (
           <LocalDate value={invitation.expiresAt} />
+        ) : (
+          <Badge variant="secondary">Expired</Badge>
         )}
       </td>
       <td className="py-3 text-right align-middle">
         <div className="flex items-center justify-end gap-1">
-          {invitation.expired ? null : (
+          {invitation.status === "open" ? (
             <CopyButton
               label={`Copy the invitation link for ${invitation.email}`}
               value={invitationLink(origin, invitation.id)}
             />
-          )}
+          ) : null}
           <Button
             type="button"
             variant="ghost"
@@ -65,9 +65,13 @@ const InvitationRow = ({
                 { email: invitation.email, role: invitation.role, workspace },
                 {
                   onSuccess: () =>
-                    toast.success(`Invitation to ${invitation.email} sent again`, {
-                      description: "Its link works for another 7 days.",
-                    }),
+                    invitation.status === "open"
+                      ? toast.success(`Invitation to ${invitation.email} sent again`, {
+                          description: "Its link works for another 7 days.",
+                        })
+                      : toast.success(`New invitation sent to ${invitation.email}`, {
+                          description: "The new link works for 7 days.",
+                        }),
                 },
               )
             }

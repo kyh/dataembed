@@ -87,7 +87,7 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
     email: string;
     expiresInMs: number;
     role: string;
-    status: string;
+    status: (typeof invitation.$inferSelect)["status"];
   }) => {
     const id = randomUUID();
     await db.insert(invitation).values({
@@ -230,10 +230,10 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
       "accepted and canceled ones aren't pending",
     );
     assert.deepEqual(
-      [byId.get(live)?.expired, byId.get(live)?.role, byId.get(live)?.inviterName],
-      [false, "member", "Olive Owner"],
+      [byId.get(live)?.status, byId.get(live)?.role, byId.get(live)?.inviterName],
+      ["open", "member", "Olive Owner"],
     );
-    assert.deepEqual([byId.get(stale)?.expired, byId.get(stale)?.role], [true, "admin"]);
+    assert.deepEqual([byId.get(stale)?.status, byId.get(stale)?.role], ["expired", "admin"]);
 
     // Through the API: an owner or admin holding admin; members never.
     const keyOf = (creator: { userId: string }, creatorRole: MemberRole, scope: Scope) =>
@@ -286,7 +286,7 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
       inviterEmail: `${owner.userId}@example.com`,
       inviterName: "Olive Owner",
       role: "admin",
-      status: "pending",
+      status: "open",
       workspaceName: "Olive Owner's workspace",
       workspaceSlug: null,
     });
@@ -301,25 +301,10 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
       [false, true, owner.slug, null],
     );
 
-    const statusOf = async (status: string, expiresInMs: number) => {
-      const id = await invite({
-        email: "invitee@example.com",
-        expiresInMs,
-        role: "member",
-        status,
-      });
-      const shown = await getInvitation(outsider, id);
-      return shown.status;
-    };
-    assert.equal(await statusOf("pending", -DAY), "expired");
-    assert.equal(await statusOf("accepted", DAY), "accepted");
-    assert.equal(await statusOf("canceled", DAY), "canceled");
-    assert.equal(await statusOf("rejected", -DAY), "rejected");
-
     await assert.rejects(getInvitation(outsider, randomUUID()), hasCode("NOT_FOUND"));
   });
 
-  test("only the recipient of a pending invitation sees its inviter's address, once verified", async () => {
+  test("only the recipient of an open invitation sees its inviter's address, once verified", async () => {
     const recipient = { email: "recipient@example.com", id: other.userId };
     const pending = await invite({
       email: recipient.email,

@@ -9,7 +9,7 @@ import { authPageHref } from "@/auth/next-path";
 import { HomeButton, InvitationPanel } from "@/components/team/invitation-panel";
 import { InvitationView } from "@/components/team/invitation-view";
 import { getSession } from "@/lib/auth-server";
-import { fetchRead, orpc } from "@/orpc/server";
+import { fetchRead, HydrateClient, orpc } from "@/orpc/server";
 
 export const metadata: Metadata = {
   title: "Invitation",
@@ -65,7 +65,11 @@ const Invitation = async ({ params }: Pick<PageProps<"/invite/[id]">, "params">)
   if (invitation.kind === "unavailable") {
     return <Missing />;
   }
-  return <InvitationView email={session.user.email} invitation={invitation.data} />;
+  return (
+    <HydrateClient>
+      <InvitationView email={session.user.email} id={id} />
+    </HydrateClient>
+  );
 };
 
 const Page = ({ params }: PageProps<"/invite/[id]">) => (

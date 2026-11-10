@@ -1,4 +1,7 @@
-import type { InvitationDetails } from "@repo/contract/workspace/workspace-schema";
+import type {
+  InvitationDetails,
+  InvitationStatus,
+} from "@repo/contract/workspace/workspace-schema";
 
 /**
  * What an invitation link's page shows a signed-in person:
@@ -11,34 +14,20 @@ type InvitationState =
   | "accept"
   | "wrong-account"
   | "already-member"
-  | "expired"
-  | "accepted"
-  | "revoked"
-  | "declined";
+  | Exclude<InvitationStatus, "open">;
 
-export const invitationState = (
-  invitation: Pick<InvitationDetails, "alreadyMember" | "forYou" | "status">,
-): InvitationState => {
-  // First: accepting again would add them twice, and an accepted one is how they got in.
-  if (invitation.alreadyMember) {
+// Already a member first: accepting again would add them twice, and an accepted one is how they got
+// in.
+export const invitationState = ({
+  alreadyMember,
+  forYou,
+  status,
+}: Pick<InvitationDetails, "alreadyMember" | "forYou" | "status">): InvitationState => {
+  if (alreadyMember) {
     return "already-member";
   }
-  switch (invitation.status) {
-    case "pending": {
-      return invitation.forYou ? "accept" : "wrong-account";
-    }
-    case "expired":
-    case "accepted": {
-      return invitation.status;
-    }
-    case "canceled": {
-      return "revoked";
-    }
-    case "rejected": {
-      return "declined";
-    }
-    default: {
-      return invitation.status satisfies never;
-    }
+  if (status === "open") {
+    return forYou ? "accept" : "wrong-account";
   }
+  return status;
 };

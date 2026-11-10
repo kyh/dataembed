@@ -46,7 +46,7 @@ export const workspaceContract = {
       }),
       access({
         callers: "people",
-        invalidates: ["workspace.list"],
+        invalidates: ["workspace.list", "workspace.invitation"],
         irreversible: true,
         kind: "write",
         reason:
@@ -163,7 +163,7 @@ export const workspaceContract = {
     .meta(
       openapi({
         description:
-          "Invitations to the workspace still waiting for an answer, expired ones included (workspace_invite sends one again), each with its link: whoever opens it joins with the invitation's role.",
+          "Invitations to the workspace waiting for an answer: open, with its link (whoever opens it joins with its role), or expired, with none (workspace_invite sends that address a new one).",
         summary: "List pending invitations",
       }),
       access({
@@ -179,7 +179,7 @@ export const workspaceContract = {
     .meta(
       openapi({
         description:
-          "Invites an address to the workspace as an admin or a member, and emails it the invitation's link (valid 7 days). Inviting an address with a pending invitation sends that one again with the role given (an expired one is replaced by a new link). An address that already belongs to a member is refused. The answer has the invitation's link.",
+          "Invites an address to the workspace as an admin or a member, and emails it the invitation's link (valid 7 days). Inviting an address with an open invitation sends that one again with the role given (an expired one is replaced by a new link). An address that already belongs to a member is refused. The answer has the invitation's link.",
         summary: "Invite someone",
       }),
       access({
@@ -281,7 +281,8 @@ export const workspaceContract = {
   revokeInvitation: workspaceBase
     .meta(
       openapi({
-        description: "Revokes the pending invitation to an address: its link stops working.",
+        description:
+          "Revokes the invitation to an address that is open or expired: its link stops working. Refused (not found) when there is none.",
         summary: "Revoke an invitation",
       }),
       access({

@@ -18,11 +18,13 @@ export const presentSentInvitation = (
 export const workspacePresenters = {
   "workspace.invitations": presenter(NO_INPUT, async (input, { context, view }) => {
     const { invitations } = await call(appRouter.workspace.invitations, input, { context });
+    // An expired one's link is dead: inviting the address again sends a new one.
     return {
-      invitations: invitations.map((invitation) => ({
-        ...invitation,
-        url: invitationLink(view.origin, invitation.id),
-      })),
+      invitations: invitations.map((invitation) =>
+        invitation.status === "open"
+          ? { ...invitation, url: invitationLink(view.origin, invitation.id) }
+          : invitation,
+      ),
     };
   }),
   "workspace.invite": presenter(inviteInput, async (input, { context, view }) =>

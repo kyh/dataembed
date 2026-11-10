@@ -11,6 +11,7 @@ import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute as attributeTable } from "@repo/db/drizzle-schema";
+import { invitation as invitationTable } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
 import { hashApprovalInput } from "../agent/approval-requests";
@@ -727,13 +728,26 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       .object({ invitation: z.object({ email: z.string(), id: z.string() }) })
       .parse(await approvedAnswer(copilot, "workspace_invite", { email, role: "member" }));
     assert.equal(invited.invitation.email, email);
-    const listed = z
-      .object({ invitations: z.array(z.object({ email: z.string(), url: z.string() })) })
-      .parse(await ok(copilot, "workspace_invitations"));
-    assert.equal(
-      listed.invitations.find((invitation) => invitation.email === email)?.url,
-      `${ORIGIN}/invite/${invited.invitation.id}`,
-    );
+    const listedOf = async () =>
+      z
+        .object({
+          invitations: z.array(
+            z.object({ email: z.string(), status: z.string(), url: z.string().optional() }),
+          ),
+        })
+        .parse(await ok(copilot, "workspace_invitations"))
+        .invitations.find((invitation) => invitation.email === email);
+    assert.deepEqual(await listedOf(), {
+      email,
+      status: "open",
+      url: `${ORIGIN}/invite/${invited.invitation.id}`,
+    });
+    // An expired one's link is dead, so it has none.
+    await db
+      .update(invitationTable)
+      .set({ expiresAt: new Date(Date.now() - 60_000) })
+      .where(eq(invitationTable.id, invited.invitation.id));
+    assert.deepEqual(await listedOf(), { email, status: "expired" });
     await approvedAnswer(copilot, "workspace_revoke_invitation", { email });
 
     const minted = z
