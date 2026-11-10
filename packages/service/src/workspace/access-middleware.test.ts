@@ -19,7 +19,7 @@ import {
 } from "@repo/contract/access";
 import { PENDING_APPROVAL } from "@repo/contract/approval/approval-schema";
 import type { Actor } from "@repo/contract/crm/value-schema";
-import { actsInWorkspace } from "@repo/contract/base";
+import { actsInWorkspace, workspaceInput } from "@repo/contract/base";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -535,7 +535,7 @@ describe("callers without a credential, and scope refusals", () => {
     });
   });
 
-  test("a public procedure lets anyone through, and only a public one", async () => {
+  test("a public procedure lets anyone through", async () => {
     const base = os.$context<ORPCContext>();
     const forAnyone = base.meta(declareAccess({ callers: "anyone", kind: "read" }));
     const open = forAnyone.use(allowAnyone).handler(() => "reached");
@@ -563,22 +563,59 @@ describe("callers without a credential, and scope refusals", () => {
       code: "UNAUTHORIZED",
       message: "This API key has been revoked.",
     });
+  });
+
+  test("a procedure served by the wrong middleware fails closed, naming the right one", async () => {
+    const base = os.$context<ORPCContext>();
+    const anyone = base.meta(declareAccess({ callers: "anyone", kind: "read" }));
+    const people = base.meta(
+      declareAccess({ callers: "people", kind: "read", reason: "Only in the app." }),
+    );
+    const agents = base.meta(declareAccess({ callers: "agents", kind: "read", scope: "read" }));
     const context: ORPCContext = { headers: new Headers(), principal: { kind: "anonymous" } };
-    const forPeople = base
-      .meta(declareAccess({ callers: "people", kind: "read", reason: "Only in the app." }))
-      .use(allowAnyone)
-      .handler(() => "reached");
-    await assert.rejects(call(forPeople, undefined, { context }), {
-      code: "INTERNAL_SERVER_ERROR",
-    });
-    for (const misserved of [
-      forAnyone.use(requireSession).handler(() => "reached"),
-      forAnyone.use(requireWorkspace).handler(() => "reached"),
-    ]) {
-      await assert.rejects(call(misserved, undefined, { context }), {
-        code: "INTERNAL_SERVER_ERROR",
-        message: "This operation is open to anyone: it is served with allowAnyone.",
-      });
+    const rows: [() => Promise<string>, string][] = [
+      [
+        () =>
+          call(
+            anyone.use(requireWorkspace).handler(() => "reached"),
+            undefined,
+            { context },
+          ),
+        "This operation is served with allowAnyone.",
+      ],
+      [
+        () =>
+          call(
+            people.use(allowAnyone).handler(() => "reached"),
+            undefined,
+            { context },
+          ),
+        "This operation is served with requireSession.",
+      ],
+      [
+        () =>
+          call(
+            people
+              .use(requireSession)
+              .input(workspaceInput)
+              .handler(() => "reached"),
+            { workspace: "acme" },
+            { context },
+          ),
+        "This operation is served with requireWorkspace.",
+      ],
+      [
+        () =>
+          call(
+            agents.use(requireSession).handler(() => "reached"),
+            undefined,
+            { context },
+          ),
+        "This operation's access fits no middleware, so nobody may call it.",
+      ],
+    ];
+    for (const [misserved, message] of rows) {
+      await assert.rejects(misserved(), { code: "INTERNAL_SERVER_ERROR", message });
     }
   });
 

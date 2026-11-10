@@ -1,5 +1,5 @@
 import { contract } from "@repo/contract";
-import type { Access } from "@repo/contract/access";
+import type { Access, AgentAccess, PeopleAccess, PublicAccess } from "@repo/contract/access";
 import { getAccess } from "@repo/contract/access";
 import { actsInWorkspace, workspaceInput } from "@repo/contract/base";
 import type { AnyProcedure } from "@orpc/server";
@@ -61,9 +61,41 @@ const accessOf = (procedure: AnyProcedure): Access => {
   return declared;
 };
 
-const servedByAllowAnyone = () =>
+type Serving =
+  | { access: PublicAccess; by: "allowAnyone" }
+  | { access: PeopleAccess; by: "requireSession" }
+  | { access: AgentAccess | PeopleAccess; by: "requireWorkspace" };
+
+/**
+ * The one middleware that serves a procedure: none for a public one in a workspace, or one for
+ * agents outside any.
+ */
+const servingOf = (procedure: AnyProcedure): Serving | null => {
+  const access = accessOf(procedure);
+  const inWorkspace = actsInWorkspace(procedure);
+  switch (access.callers) {
+    case "anyone": {
+      return inWorkspace ? null : { access, by: "allowAnyone" };
+    }
+    case "people": {
+      return inWorkspace ? { access, by: "requireWorkspace" } : { access, by: "requireSession" };
+    }
+    case "agents": {
+      return inWorkspace ? { access, by: "requireWorkspace" } : null;
+    }
+    default: {
+      throw access satisfies never;
+    }
+  }
+};
+
+/** Served by the wrong middleware, a procedure fails closed. */
+const misserved = (serving: Serving | null) =>
   new ORPCError("INTERNAL_SERVER_ERROR", {
-    message: "This operation is open to anyone: it is served with allowAnyone.",
+    message:
+      serving === null
+        ? "This operation's access fits no middleware, so nobody may call it."
+        : `This operation is served with ${serving.by}.`,
   });
 
 /**
@@ -71,12 +103,9 @@ const servedByAllowAnyone = () =>
  * credential is still told so.
  */
 export const allowAnyone = base.middleware(({ context, next, procedure }) => {
-  const declared = accessOf(procedure);
-  if (actsInWorkspace(procedure) || declared.callers !== "anyone") {
-    throw new ORPCError("INTERNAL_SERVER_ERROR", {
-      message:
-        "This operation isn't open to anyone: it is served with requireSession or requireWorkspace.",
-    });
+  const serving = servingOf(procedure);
+  if (serving?.by !== "allowAnyone") {
+    throw misserved(serving);
   }
   const { principal } = context;
   if (principal.kind === "rejected") {
@@ -90,15 +119,11 @@ const isCredential = (principal: RequestPrincipal) =>
 
 /** On the implementer, so it runs before input validation. */
 export const requireSession = base.middleware(({ context, next, procedure }) => {
-  const declared = accessOf(procedure);
-  if (declared.callers === "anyone") {
-    throw servedByAllowAnyone();
+  const serving = servingOf(procedure);
+  if (serving?.by !== "requireSession") {
+    throw misserved(serving);
   }
-  if (actsInWorkspace(procedure) || declared.callers !== "people") {
-    throw new ORPCError("INTERNAL_SERVER_ERROR", {
-      message: "This operation acts in a workspace: it is served with requireWorkspace.",
-    });
-  }
+  const declared = serving.access;
   const { principal } = context;
   switch (principal.kind) {
     case "session": {
@@ -146,15 +171,11 @@ const workspaceOf = (context: ORPCContext, requested: string | null) => {
  * `reason` before any workspace is resolved, whatever slug they named.
  */
 export const requireWorkspace = base.middleware(async ({ context, next, procedure }, input) => {
-  const declared = accessOf(procedure);
-  if (declared.callers === "anyone") {
-    throw servedByAllowAnyone();
+  const serving = servingOf(procedure);
+  if (serving?.by !== "requireWorkspace") {
+    throw misserved(serving);
   }
-  if (!actsInWorkspace(procedure)) {
-    throw new ORPCError("INTERNAL_SERVER_ERROR", {
-      message: "This operation acts outside a workspace: it is served with requireSession.",
-    });
-  }
+  const declared = serving.access;
   if (declared.callers === "people" && isCredential(context.principal)) {
     throw new ORPCError("FORBIDDEN", { message: declared.reason });
   }
