@@ -1,6 +1,6 @@
 // Identifiers come only from the `ObjectBinding` (checked by `columnOf`, quoted by `quoteIdent`);
-// every value is a `$n::text::<cast>` parameter. Positional aliases (`v0…`, `k0…`, `s0…`) keep
-// arbitrary column names from colliding.
+// every value is a `$n::text::<cast>` parameter, or a text of a `$n::text::text[]` list cast the
+// same way. Positional aliases (`v0…`, `k0…`, `s0…`) keep arbitrary column names from colliding.
 import { MAX_SORTS } from "@repo/contract/crm/filter-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 
@@ -34,7 +34,7 @@ import {
   MAX_CURSOR_OFFSET,
 } from "./cursor";
 import { valueFromText, valueToParam } from "./normalize";
-import type { ParamList, SqlQuery } from "./sql";
+import type { ParamList, SqlParam, SqlQuery } from "./sql";
 import { createParamList, quoteIdent, quoteLiteral } from "./sql";
 
 const MAX_LIST_LIMIT = 200;
@@ -266,9 +266,44 @@ export const compileLockRows = (
 
 export const REQUESTED_ALIAS = "requested";
 
-/** Names inside `compileMatchIds`' id list, chosen not to collide with real column names. */
+/** Names inside a statement's own lists (ids, batched values), chosen not to collide with columns. */
 const MATCH_ALIAS = quoteIdent("~match");
 const matchColumn = (name: string) => `${MATCH_ALIAS}.${quoteIdent(`~${name}`)}`;
+
+/** A text read as `cast`, the way `ParamList.bind` reads a parameter. */
+const textAs = (text: string, cast: string, isArray: boolean) => {
+  if (isArray) {
+    return `${text}::${cast}[]`;
+  }
+  return cast === "text" ? text : `${text}::${cast}`;
+};
+
+interface ListColumn {
+  list: string;
+  name: string;
+}
+
+const unnestAs = (columns: readonly ListColumn[]) =>
+  `unnest(${columns.map(({ list }) => list).join(", ")}) AS ${MATCH_ALIAS}(${columns.map(({ name }) => quoteIdent(`~${name}`)).join(", ")})`;
+
+/** Each id as given (`~requested`) and its key's parts, with the condition that joins its row. */
+const idList = (params: ParamList, object: ObjectBinding, recordIds: readonly string[]) => {
+  const parts = keyPartsOf(object, recordIds);
+  const columns: ListColumn[] = [
+    { list: params.bindList(recordIds, "text"), name: "requested" },
+    ...parts.map((part, index) => ({
+      list: params.bindList(part.texts, "text"),
+      name: `k${index}`,
+    })),
+  ];
+  const on = parts
+    .map(
+      ({ comparable }, index) =>
+        `${comparable.expression} = ${textAs(matchColumn(`k${index}`), comparable.cast, false)}`,
+    )
+    .join(" AND ");
+  return { columns, on };
+};
 
 /** Compared the way the database compares the key ("01" finds the row whose id is 1); one statement. */
 export const compileMatchIds = (
@@ -277,23 +312,12 @@ export const compileMatchIds = (
   select: readonly string[],
 ): PlannedQuery => {
   const params = createParamList();
-  const parts = keyPartsOf(object, recordIds);
-  const requested = params.bindList(recordIds, "text");
-  const lists = parts.map((part) => params.bindList(part.texts, "text"));
-  const names = ["requested", ...parts.map((_, index) => `k${index}`)].map((name) =>
-    quoteIdent(`~${name}`),
-  );
-  const on = parts
-    .map(({ comparable }, index) => {
-      const text = matchColumn(`k${index}`);
-      return `${comparable.expression} = ${comparable.cast === "text" ? text : `${text}::${comparable.cast}`}`;
-    })
-    .join(" AND ");
+  const ids = idList(params, object, recordIds);
   const { list, plan } = selectPlan(object, select);
   return {
     params: params.values,
     plan,
-    text: `SELECT ${matchColumn("requested")} AS ${quoteIdent(REQUESTED_ALIAS)}, ${list} FROM unnest(${[requested, ...lists].join(", ")}) AS ${MATCH_ALIAS}(${names.join(", ")}) JOIN ${tableOf(object)} ON ${on}`,
+    text: `SELECT ${matchColumn("requested")} AS ${quoteIdent(REQUESTED_ALIAS)}, ${list} FROM ${unnestAs(ids.columns)} JOIN ${tableOf(object)} ON ${ids.on}`,
   };
 };
 
@@ -395,6 +419,78 @@ export const compileUpdate = (
     params: params.values,
     plan,
     text: `UPDATE ${tableOf(object)} SET ${setList} WHERE ${membership} RETURNING ${list}`,
+  };
+};
+
+/** Each column the rows write, as a list of their values in row order: every row writes the same. */
+const batchColumns = (
+  params: ParamList,
+  object: ObjectBinding,
+  rows: readonly Readonly<Record<string, JsonValue>>[],
+) => {
+  const columns = new Map<string, { column: PgColumn; texts: SqlParam[] }>();
+  for (const values of rows) {
+    for (const [name, value] of Object.entries(values)) {
+      const entry = columns.get(name) ?? { column: columnOf(object, name), texts: [] };
+      entry.texts.push(valueToParam(entry.column, value));
+      columns.set(name, entry);
+    }
+  }
+  const written = [...columns.values()];
+  if (written.length === 0 || written.some(({ texts }) => texts.length !== rows.length)) {
+    throw validationError("Every row of a batch must write the same columns.");
+  }
+  return written.map(({ column, texts }, index) => ({
+    column,
+    list: params.bindList(texts, "text"),
+    name: `c${index}`,
+    value: textAs(matchColumn(`c${index}`), column.cast, column.isArray),
+  }));
+};
+
+/**
+ * One UPDATE for rows that write the same columns. Each list row joins the row its key names and
+ * returns the id it was given (`REQUESTED_ALIAS`), so a key two rows share returns twice. A row two
+ * list rows name is updated only once, so each id is listed once.
+ */
+export const compileUpdateBatch = (
+  object: ObjectBinding,
+  updates: readonly { recordId: string; values: Readonly<Record<string, JsonValue>> }[],
+): PlannedQuery => {
+  const params = createParamList();
+  const ids = idList(
+    params,
+    object,
+    updates.map((update) => update.recordId),
+  );
+  const written = batchColumns(
+    params,
+    object,
+    updates.map((update) => update.values),
+  );
+  const setList = written
+    .map(({ column, value }) => `${quoteIdent(column.column)} = ${value}`)
+    .join(", ");
+  const { list, plan } = returningAll(object);
+  return {
+    params: params.values,
+    plan,
+    text: `UPDATE ${tableOf(object)} SET ${setList} FROM ${unnestAs([...ids.columns, ...written])} WHERE ${ids.on} RETURNING ${matchColumn("requested")} AS ${quoteIdent(REQUESTED_ALIAS)}, ${list}`,
+  };
+};
+
+/** One INSERT for rows that write the same columns; nothing promises RETURNING keeps their order. */
+export const compileInsertBatch = (
+  object: ObjectBinding,
+  rows: readonly Readonly<Record<string, JsonValue>>[],
+): PlannedQuery => {
+  const params = createParamList();
+  const written = batchColumns(params, object, rows);
+  const { list, plan } = returningAll(object);
+  return {
+    params: params.values,
+    plan,
+    text: `INSERT INTO ${tableOf(object)} (${written.map(({ column }) => quoteIdent(column.column)).join(", ")}) SELECT ${written.map(({ value }) => value).join(", ")} FROM ${unnestAs(written)} RETURNING ${list}`,
   };
 };
 

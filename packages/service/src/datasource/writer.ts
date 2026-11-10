@@ -1,6 +1,9 @@
 // Updates and deletes lock their rows first, in key order, so overlapping writes can't deadlock; a
 // relation that can't lock rows (some views, foreign tables) is written in the order its statements
-// meet the rows. A key the database doesn't enforce is checked by the writes that would break it.
+// meet the rows. Locked rows are updated by one statement per set of columns written, and inserts
+// that name their ids are batched the same way, so a write costs a few round trips, not one per row;
+// a relation that refuses a batch is written row by row. A key the database doesn't enforce is
+// checked by the writes that would break it.
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { canWriteRows } from "@repo/contract/data-source/data-source-schema";
 import { canonicalJson } from "@repo/contract/layer/layers";
@@ -22,11 +25,15 @@ import {
   compileDelete,
   compileGetMany,
   compileInsert,
+  compileInsertBatch,
   compileLockRows,
+  compileMatchIds,
   compilePlainDelete,
   compileUpdate,
+  compileUpdateBatch,
   explicitIdOf,
   readRow,
+  REQUESTED_ALIAS,
 } from "./compile";
 import type { RowPlan, TextRow } from "./compile";
 import { hasErrorCode } from "./connect";
@@ -85,8 +92,41 @@ const LOCK_UNSUPPORTED_CODES: ReadonlySet<string> = new Set(["0A000", "42809"]);
 const isLockUnsupported = (error: Error) =>
   hasErrorCode(error) && LOCK_UNSUPPORTED_CODES.has(error.code);
 
-/** A view whose `ON DELETE … DO INSTEAD` rule has no `RETURNING` refuses a `DELETE … RETURNING`. */
-const isReturningUnsupported = (error: Error) => hasErrorCode(error) && error.code === "0A000";
+/**
+ * 0A000: a view whose `ON DELETE … DO INSTEAD` rule has no `RETURNING` refuses a `DELETE …
+ * RETURNING`, and a relation may refuse a batched statement.
+ */
+const isUnsupported = (error: Error) => hasErrorCode(error) && error.code === "0A000";
+
+/**
+ * How a write reaches its rows, tried in this order, each a transaction of its own: a relation that
+ * refuses one is written the next way. `batched` locks the rows, then writes them a statement per
+ * set of columns; `locked` locks them, then writes a row per statement; `unlocked` writes a row per
+ * statement, in record order.
+ */
+const WRITE_MODES = ["batched", "locked", "unlocked"] as const;
+type WriteMode = (typeof WRITE_MODES)[number];
+
+/** Set before a refusal is rethrown: the mode to try the write again in. */
+interface StepDown {
+  next: WriteMode | null;
+}
+
+const steppingDown = async <T>(
+  stepDown: StepDown,
+  next: WriteMode,
+  isRefusal: (error: Error) => boolean,
+  work: () => Promise<T>,
+): Promise<T> => {
+  try {
+    return await work();
+  } catch (error) {
+    if (error instanceof Error && isRefusal(error)) {
+      stepDown.next = next;
+    }
+    throw error;
+  }
+};
 
 /** A deadlock (40P01) rolled back whole and its peer went on, so one retry meets it no more. */
 const onceMoreAfterDeadlock = async <T>(work: () => Promise<T>) => {
@@ -104,10 +144,6 @@ const onceMoreAfterDeadlock = async <T>(work: () => Promise<T>) => {
     throw error;
   }
 };
-
-interface LockOutcome {
-  lockUnsupported: boolean;
-}
 
 const keyNotUnique = (action: "Deleting" | "Updating") =>
   validationError(
@@ -131,10 +167,34 @@ const assertExpected = (updates: readonly RowUpdate[], before: ReadonlyMap<strin
   }
 };
 
+interface Indexed<T> {
+  index: number;
+  item: T;
+}
+
 /**
- * Compiled up front, so a bad value fails before anything is written. A lock the relation can't
- * take sets `outcome.lockUnsupported` and rethrows, for `lockedWrite` to retry without it.
+ * A batch per round and set of columns written. An id's nth update is in the nth round, and rounds
+ * run in order, so a row updated twice is updated in the order given.
  */
+const updateBatchesOf = (updates: readonly RowUpdate[]) => {
+  const rounds = new Map<string, number>();
+  const batches = new Map<
+    string,
+    { columns: string[]; members: Indexed<RowUpdate>[]; round: number }
+  >();
+  for (const [index, item] of updates.entries()) {
+    const round = rounds.get(item.recordId) ?? 0;
+    rounds.set(item.recordId, round + 1);
+    const columns = Object.keys(item.values).toSorted();
+    const key = JSON.stringify([round, columns]);
+    const batch = batches.get(key) ?? { columns, members: [], round };
+    batch.members.push({ index, item });
+    batches.set(key, batch);
+  }
+  return [...batches.values()].toSorted((a, b) => a.round - b.round);
+};
+
+/** Compiled up front, every way the write may be made, so a bad value fails before any is tried. */
 const planUpdates = (object: ObjectBinding, updates: readonly RowUpdate[]) => {
   const everyColumn = object.columns.map((column) => column.column);
   const statements = updates.map((update) =>
@@ -142,6 +202,20 @@ const planUpdates = (object: ObjectBinding, updates: readonly RowUpdate[]) => {
       ? compileGetMany(object, [update.recordId], everyColumn)
       : compileUpdate(object, update.recordId, update.values),
   );
+  const batches = updateBatchesOf(updates).map(({ columns, members }) => ({
+    members,
+    statement:
+      columns.length === 0
+        ? compileMatchIds(
+            object,
+            members.map(({ item }) => item.recordId),
+            everyColumn,
+          )
+        : compileUpdateBatch(
+            object,
+            members.map(({ item }) => item),
+          ),
+  }));
   const ids = [...new Set(updates.map((update) => update.recordId))];
   const written = [
     ...new Set(
@@ -189,19 +263,33 @@ const planUpdates = (object: ObjectBinding, updates: readonly RowUpdate[]) => {
     }
     return before;
   };
-  return async (
-    scope: TransactionScope,
-    lock: boolean,
-    outcome: LockOutcome,
-  ): Promise<UpdatedRows> => {
-    let before = new Map<string, SourceRow>();
-    try {
-      before = await readBefore(scope, lock);
-    } catch (error) {
-      outcome.lockUnsupported = lock && error instanceof Error && isLockUnsupported(error);
-      throw error;
+  const writeBatches = async (scope: TransactionScope, stepDown: StepDown) => {
+    const rows: SourceRow[] = [];
+    for (const { members, statement } of batches) {
+      const result = await steppingDown(stepDown, "locked", isUnsupported, () =>
+        scope.query(statement),
+      );
+      const byRequested = new Map<string, SourceRow>();
+      for (const text of result) {
+        const requested = text[REQUESTED_ALIAS];
+        if (requested !== undefined && requested !== null) {
+          if (byRequested.has(requested)) {
+            throw keyNotUnique("Updating");
+          }
+          byRequested.set(requested, readRow(statement.plan, text));
+        }
+      }
+      for (const { index, item } of members) {
+        const row = byRequested.get(item.recordId);
+        if (!row) {
+          throw notFoundError(`Record ${item.recordId} not found.`);
+        }
+        rows[index] = row;
+      }
     }
-    assertExpected(updates, before);
+    return rows;
+  };
+  const writeEach = async (scope: TransactionScope, lock: boolean) => {
     const rows: SourceRow[] = [];
     for (const index of lock ? inOrder : byRecord) {
       const compiled = statements[index];
@@ -215,23 +303,85 @@ const planUpdates = (object: ObjectBinding, updates: readonly RowUpdate[]) => {
       }
       rows[index] = readRow(compiled.plan, row);
     }
+    return rows;
+  };
+  return async (
+    scope: TransactionScope,
+    mode: WriteMode,
+    stepDown: StepDown,
+  ): Promise<UpdatedRows> => {
+    const before =
+      mode === "unlocked"
+        ? await readBefore(scope, false)
+        : await steppingDown(stepDown, "unlocked", isLockUnsupported, () =>
+            readBefore(scope, true),
+          );
+    assertExpected(updates, before);
+    const rows =
+      mode === "batched"
+        ? await writeBatches(scope, stepDown)
+        : await writeEach(scope, mode === "locked");
     return { before, rows };
   };
 };
 
-const planInsert = (object: ObjectBinding, rows: readonly Record<string, JsonValue>[]) => {
-  const compiled = rows.map((values) => compileInsert(object, values));
+type InsertRow = Readonly<Record<string, JsonValue>>;
+
+const unmatchedBatch = (stepDown: StepDown) => {
+  stepDown.next = "locked";
+  return queryError("The database returned new records under other ids than given.");
+};
+
+/**
+ * Rows that name their ids are batched by the columns they write and matched back by id; the rest
+ * are a statement each, since nothing promises a batch returns its rows in order. A batch whose ids
+ * come back spelled otherwise (a trigger's, or the database's own) is written row by row instead.
+ */
+const planInsert = (object: ObjectBinding, rows: readonly InsertRow[]) => {
+  const statements = rows.map((values) => compileInsert(object, values));
   const keyed = keyColumnsOf(object) !== null;
-  const named = rows.flatMap((values) => {
-    const id = keyed ? explicitIdOf(object, values) : null;
-    return id === null ? [] : [id];
-  });
+  const planned = rows.map((values) => ({
+    id: keyed ? explicitIdOf(object, values) : null,
+    values,
+  }));
+  const named = planned.flatMap(({ id }) => (id === null ? [] : [id]));
   const repeated = named.find((id, index) => named.indexOf(id) !== index);
   if (repeated !== undefined) {
     throw conflictError({ id: repeated, repeated: true });
   }
   const existing = named.length > 0 ? compileGetMany(object, named, []) : null;
-  return async (scope: TransactionScope) => {
+  const grouped = new Map<string, Indexed<{ id: string; values: InsertRow }>[]>();
+  const unnamed: number[] = [];
+  for (const [index, { id, values }] of planned.entries()) {
+    if (id === null) {
+      unnamed.push(index);
+    } else {
+      const key = JSON.stringify(Object.keys(values).toSorted());
+      const members = grouped.get(key) ?? [];
+      members.push({ index, item: { id, values } });
+      grouped.set(key, members);
+    }
+  }
+  const batches = [...grouped.values()].map((members) => ({
+    members,
+    statement: compileInsertBatch(
+      object,
+      members.map(({ item }) => item.values),
+    ),
+  }));
+  // Throwing rolls every insert back: a record nothing can address (a view's trigger returning a
+  // NULL key, an id too long to write to) isn't created, and neither are the others.
+  const insertedRow = (plan: RowPlan, text: TextRow) => {
+    const row = readRow(plan, text);
+    if (keyed && row.id === null) {
+      throw queryError("The database returned the new record without its key, so it wasn't saved.");
+    }
+    if (row.id !== null) {
+      assertWritableRecordId(row.id);
+    }
+    return row;
+  };
+  return async (scope: TransactionScope, mode: WriteMode, stepDown: StepDown) => {
     // An id that exists is a live record, which a create must not upsert (a view's trigger
     // might) or duplicate (a key the source doesn't enforce would let it).
     const [taken] = existing ? await scope.query(existing) : [];
@@ -240,23 +390,32 @@ const planInsert = (object: ObjectBinding, rows: readonly Record<string, JsonVal
       throw conflictError({ id, repeated: false });
     }
     const inserted: SourceRow[] = [];
-    for (const statement of compiled) {
-      const row = await firstRow(scope, statement);
-      if (!row) {
+    const batching = mode === "batched";
+    for (const { members, statement } of batching ? batches : []) {
+      const result = await steppingDown(stepDown, "locked", isUnsupported, () =>
+        scope.query(statement),
+      );
+      const waiting = new Map(members.map(({ index, item }) => [item.id, index]));
+      for (const text of result) {
+        const row = insertedRow(statement.plan, text);
+        const index = row.id === null ? undefined : waiting.get(row.id);
+        if (row.id === null || index === undefined) {
+          throw unmatchedBatch(stepDown);
+        }
+        waiting.delete(row.id);
+        inserted[index] = row;
+      }
+      if (waiting.size > 0) {
+        throw unmatchedBatch(stepDown);
+      }
+    }
+    for (const index of batching ? unnamed : statements.keys()) {
+      const statement = statements[index];
+      const text = statement ? await firstRow(scope, statement) : undefined;
+      if (!statement || !text) {
         throw notFoundError("The database did not return the inserted record.");
       }
-      const writtenRow = readRow(statement.plan, row);
-      // Throwing rolls every insert back: a record nothing can address (a view's trigger returning a
-      // NULL key, an id too long to write to) isn't created, and neither are the others.
-      if (keyed && writtenRow.id === null) {
-        throw queryError(
-          "The database returned the new record without its key, so it wasn't saved.",
-        );
-      }
-      if (writtenRow.id !== null) {
-        assertWritableRecordId(writtenRow.id);
-      }
-      inserted.push(writtenRow);
+      inserted[index] = insertedRow(statement.plan, text);
     }
     return inserted;
   };
@@ -273,25 +432,26 @@ export const createPostgresWriter = (operations: Operations): PostgresWriter => 
     return await run(work);
   };
 
-  const lockedWrite = async <T>(
-    work: (scope: TransactionScope, lock: boolean, outcome: LockOutcome) => Promise<T>,
+  const steppedWrite = async <T>(
+    work: (scope: TransactionScope, mode: WriteMode, stepDown: StepDown) => Promise<T>,
   ): Promise<T> => {
-    const attempt = async (lock: boolean): Promise<T> => {
-      const outcome: LockOutcome = { lockUnsupported: false };
+    const attempt = async (mode: WriteMode): Promise<T> => {
+      const stepDown: StepDown = { next: null };
       try {
-        return await write((scope) => work(scope, lock, outcome));
+        return await write((scope) => work(scope, mode, stepDown));
       } catch (error) {
-        if (outcome.lockUnsupported) {
-          return await attempt(false);
+        const { next } = stepDown;
+        if (next !== null && WRITE_MODES.indexOf(next) > WRITE_MODES.indexOf(mode)) {
+          return await attempt(next);
         }
         throw error;
       }
     };
-    return await onceMoreAfterDeadlock(async () => await attempt(true));
+    return await onceMoreAfterDeadlock(async () => await attempt("batched"));
   };
 
   const updateMany: PostgresWriter["updateMany"] = async (object, updates) =>
-    await lockedWrite(planUpdates(object, updates));
+    await steppedWrite(planUpdates(object, updates));
 
   // Where rows lock: locked first, in key order (as updates lock them), then exactly those deleted.
   // Otherwise rows lock as the DELETE meets them; a delete rule that can't return rows has its keys
@@ -344,7 +504,7 @@ export const createPostgresWriter = (operations: Operations): PostgresWriter => 
           try {
             return keysOf(remove.plan, await scope.query(remove));
           } catch (error) {
-            outcome.refused = error instanceof Error && isReturningUnsupported(error);
+            outcome.refused = error instanceof Error && isUnsupported(error);
             throw error;
           }
         });
@@ -366,14 +526,14 @@ export const createPostgresWriter = (operations: Operations): PostgresWriter => 
   };
 
   const insert: PostgresWriter["insert"] = async (object, rows) =>
-    await write(planInsert(object, rows));
+    await steppedWrite(planInsert(object, rows));
 
   const importRows: PostgresWriter["importRows"] = async (object, { inserts, updates }) => {
     const applyUpdates = planUpdates(object, updates);
     const applyInserts = planInsert(object, inserts);
-    return await lockedWrite(async (scope, lock, outcome) => {
-      const updated = await applyUpdates(scope, lock, outcome);
-      return { inserted: await applyInserts(scope), updated };
+    return await steppedWrite(async (scope, mode, stepDown) => {
+      const updated = await applyUpdates(scope, mode, stepDown);
+      return { inserted: await applyInserts(scope, mode, stepDown), updated };
     });
   };
 
