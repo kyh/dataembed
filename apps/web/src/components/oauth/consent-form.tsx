@@ -66,6 +66,7 @@ export const ConsentForm = ({
       <div className="flex flex-col gap-5 text-left">
         {scope === null ? null : (
           <ScopePicker
+            disabled={sending !== null}
             legend="What it can do"
             offered={offered}
             scope={scope}
