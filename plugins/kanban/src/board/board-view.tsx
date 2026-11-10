@@ -215,6 +215,8 @@ const Column = ({
   const ref = useRef<HTMLDivElement>(null);
   const near = useNearViewport(ref);
   const phase = useBoardColumn(orpc, params, column, near);
+  // A refusal (gone, or out of reach) outranks the cards the cache still holds.
+  const listed = phase.kind === "unavailable" ? NO_CARDS : cards;
   const count = countLabel(phase.kind === "loaded" ? phase.total : null, true);
   const more = phase.kind === "loaded" ? phase.more : null;
   let footer: ReactNode = null;
@@ -275,10 +277,10 @@ const Column = ({
       </div>
       {phase.kind === "loaded" ? null : <ColumnUnread phase={phase} />}
       <ul
-        aria-label={listLabelOf(column.label, phase, cards.length)}
+        aria-label={listLabelOf(column.label, phase, listed.length)}
         className="flex min-h-12 flex-1 flex-col gap-2 overflow-y-auto"
       >
-        {cards.map((card) => (
+        {listed.map((card) => (
           <BoardCard
             key={card.id}
             card={card}

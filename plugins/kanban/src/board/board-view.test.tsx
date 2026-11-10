@@ -176,6 +176,24 @@ const readAtOnce = (queryClient: QueryClient) => {
     );
 };
 
+describe("a column whose read is refused", () => {
+  test("says why and lists none of the cards the cache still holds", () => {
+    const queryClient = seeded();
+    const forbidden = Object.assign(new Error("No access to Lead"), {
+      code: "FORBIDDEN",
+      defined: true,
+    });
+    queryClient
+      .getQueryCache()
+      .find({ queryKey: columnKey("lead") })
+      ?.setState({ error: forbidden, status: "error" });
+    const html = render(queryClient, [NAME, makeSelect()], onStage);
+    assert.match(html, /No access to Lead/u);
+    assert.match(html, /aria-label="Lead, not loaded"/u);
+    assert.doesNotMatch(html, /Acme/u);
+  });
+});
+
 describe("a column hidden for being empty", () => {
   test("is still read: nothing else would see a card land in it", () => {
     const queryClient = seeded();
