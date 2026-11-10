@@ -225,7 +225,14 @@ export interface FrameCallAccess {
   scope?: Scope;
 }
 
-type FrameAccessAt = (path: ProcedurePath) => FrameCallAccess | undefined;
+/** How a panel (a spec or a frame) finds a procedure's access: the contract's `accessAt`. */
+export type PanelAccessAt = (path: ProcedurePath) => FrameCallAccess | undefined;
+
+export type FrameCallVerdict =
+  | { allowed: true; destructive: boolean; kind: Access["kind"]; path: ProcedurePath }
+  | { allowed: false; reason: string };
+
+const refused = (reason: string): FrameCallVerdict => ({ allowed: false, reason });
 
 /**
  * A panel never changes plugins: a frame shared with everyone could otherwise give each viewer a
@@ -236,45 +243,45 @@ const changesPlugins = (access: FrameCallAccess) =>
 
 /**
  * A frame does what an agent can and nothing more, and a panel any member may see holds no admin's
- * reach and no other host's. Checked when a plugin is saved and on every call.
+ * reach and no other host's. `access` is the procedure's: none, and there is no such procedure.
  */
-export const frameCallProblem = (name: string, accessAt: FrameAccessAt): string | null => {
-  const access = accessAt(procedurePathOf(name));
+export const panelCallVerdict = (
+  name: string,
+  access: FrameCallAccess | undefined,
+): FrameCallVerdict => {
   if (access === undefined) {
-    return `${name} isn't a procedure`;
+    return refused(`${name} isn't a procedure`);
   }
   if (access.callers !== "agents") {
-    return `${name} is for people only, in the app`;
+    return refused(`${name} is for people only, in the app`);
   }
   if (access.irreversible) {
-    return `${name} can't be undone, so a panel may not call it`;
+    return refused(`${name} can't be undone, so a panel may not call it`);
   }
   if (access.scope === "admin") {
-    return `${name} is for owners and admins, so a panel may not call it`;
+    return refused(`${name} is for owners and admins, so a panel may not call it`);
   }
   if (access.openWorld) {
-    return `${name} reaches outside the workspace, so a panel may not call it`;
+    return refused(`${name} reaches outside the workspace, so a panel may not call it`);
   }
-  return changesPlugins(access) ? `${name} changes plugins, so a panel may not call it` : null;
+  if (changesPlugins(access)) {
+    return refused(`${name} changes plugins, so a panel may not call it`);
+  }
+  const path = procedurePathOf(name);
+  return { allowed: true, destructive: access.destructive === true, kind: access.kind, path };
 };
 
-export type FrameCallVerdict =
-  | { allowed: true; destructive: boolean; kind: Access["kind"]; path: ProcedurePath }
-  | { allowed: false; reason: string };
+/** Checked when a plugin is saved and, with `frameCallAllowed`, on every call. */
+export const frameCallProblem = (name: string, accessAt: PanelAccessAt): string | null => {
+  const verdict = panelCallVerdict(name, accessAt(procedurePathOf(name)));
+  return verdict.allowed ? null : verdict.reason;
+};
 
 export const frameCallAllowed = (
   name: string,
   declared: readonly string[],
-  accessAt: FrameAccessAt,
-): FrameCallVerdict => {
-  if (!declared.includes(name)) {
-    return { allowed: false, reason: `${name} isn't among the calls this panel declares` };
-  }
-  const path = procedurePathOf(name);
-  const access = accessAt(path);
-  const problem = frameCallProblem(name, accessAt);
-  if (access === undefined || problem !== null) {
-    return { allowed: false, reason: problem ?? `${name} isn't a procedure` };
-  }
-  return { allowed: true, destructive: access.destructive === true, kind: access.kind, path };
-};
+  accessAt: PanelAccessAt,
+): FrameCallVerdict =>
+  declared.includes(name)
+    ? panelCallVerdict(name, accessAt(procedurePathOf(name)))
+    : refused(`${name} isn't among the calls this panel declares`);

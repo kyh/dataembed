@@ -8,8 +8,7 @@ import { jsonObjectSchema, jsonValueSchema } from "../crm/value-schema";
 import { iconNameSchema } from "../icon";
 import type { LayerFields, Layers } from "../layer/layer-schema";
 import { liveMine } from "../layer/layers";
-import type { ProcedurePath } from "../procedure-path";
-import type { FrameCallAccess } from "./frame-bridge";
+import type { PanelAccessAt } from "./frame-bridge";
 import { frameBodySchema, frameCallProblem } from "./frame-bridge";
 import { pluginIdentitySchema, recordPanelDeclarationSchema } from "./manifest-schema";
 import type { SlotId } from "./slots";
@@ -212,14 +211,12 @@ export type WorkspacePluginManifestInput = z.infer<typeof workspacePluginManifes
 
 export const workspacePluginRefInput = z.object({ pluginId: workspacePluginIdSchema });
 
-type AccessAt = (path: ProcedurePath) => FrameCallAccess | undefined;
-
 interface CheckedPanel {
   body: StoredPanelBody;
   slot: SlotId;
 }
 
-const frameDiagnostics = (calls: readonly string[], at: string, accessAt: AccessAt) =>
+const frameDiagnostics = (calls: readonly string[], at: string, accessAt: PanelAccessAt) =>
   calls.flatMap((name, index) => {
     const problem = frameCallProblem(name, accessAt);
     return problem === null ? [] : [{ message: problem, path: `${at}.calls[${index}]` }];
@@ -253,7 +250,7 @@ const specDiagnostics = (
   spec: JsonValue,
   slot: SlotId,
   at: string,
-  accessAt: AccessAt,
+  accessAt: PanelAccessAt,
 ): WorkspacePluginDiagnostic[] => {
   const parsed = uiSpecSchema.safeParse(spec);
   if (!parsed.success) {
@@ -267,7 +264,7 @@ const specDiagnostics = (
 
 export const workspacePluginDiagnostics = (
   panels: readonly CheckedPanel[],
-  accessAt: AccessAt,
+  accessAt: PanelAccessAt,
 ): WorkspacePluginDiagnostic[] =>
   panels.flatMap(({ body, slot }, index) => {
     const at = `panels[${index}].body`;

@@ -3,16 +3,16 @@
 // in a call's input, and its only URL is a literal https link. It calls only what a frame may.
 import { z } from "zod";
 
+import type { Access } from "../access";
 import { attributeRefSchema, recordIdSchema } from "../crm/ref-schema";
 import type { JsonObject, JsonValue } from "../crm/value-schema";
 import { isJsonObject, isText, jsonObjectSchema } from "../crm/value-schema";
 import { slugSchema } from "../object/object-schema";
 import { MAX_AGGREGATE_MEASURES } from "../record/aggregate-schema";
-import type { ProcedurePath } from "../procedure-path";
 import { procedureNameSchema, procedurePathOf } from "../procedure-path";
 import { chartKindSchema } from "../record/aggregate-series";
-import type { FrameCallAccess } from "./frame-bridge";
-import { frameCallProblem } from "./frame-bridge";
+import type { PanelAccessAt } from "./frame-bridge";
+import { panelCallVerdict } from "./frame-bridge";
 import type { SlotId } from "./slots";
 import { isRecordSlot } from "./slots";
 
@@ -285,30 +285,29 @@ export const uiSpecSchema = z
   });
 export type UiSpec = z.infer<typeof uiSpecSchema>;
 
-export type SpecAccess = FrameCallAccess;
-type AccessAt = (path: ProcedurePath) => SpecAccess | undefined;
+const WRONG_KIND = {
+  read: (name: string) => `${name} writes: a binding only reads (records.list, objects.get)`,
+  write: (name: string) => `${name} only reads: a button makes a write`,
+} satisfies Record<Access["kind"], (name: string) => string>;
 
-export const bindingProblem = (name: string, accessAt: AccessAt): string | null => {
+const specCallProblem = (
+  name: string,
+  accessAt: PanelAccessAt,
+  kind: Access["kind"],
+): string | null => {
   const access = accessAt(procedurePathOf(name));
-  if (access === undefined) {
-    return `${name} isn't a procedure`;
+  if (access !== undefined && access.kind !== kind) {
+    return WRONG_KIND[kind](name);
   }
-  if (access.kind !== "read") {
-    return `${name} writes: a binding only reads (records.list, objects.get)`;
-  }
-  return frameCallProblem(name, accessAt);
+  const verdict = panelCallVerdict(name, access);
+  return verdict.allowed ? null : verdict.reason;
 };
 
-export const actionProblem = (name: string, accessAt: AccessAt): string | null => {
-  const access = accessAt(procedurePathOf(name));
-  if (access === undefined) {
-    return `${name} isn't a procedure`;
-  }
-  if (access.kind !== "write") {
-    return `${name} only reads: a button makes a write`;
-  }
-  return frameCallProblem(name, accessAt);
-};
+export const bindingProblem = (name: string, accessAt: PanelAccessAt): string | null =>
+  specCallProblem(name, accessAt, "read");
+
+export const actionProblem = (name: string, accessAt: PanelAccessAt): string | null =>
+  specCallProblem(name, accessAt, "write");
 
 const isContextKey = (value: JsonValue | undefined): value is SpecContextKey =>
   SPEC_CONTEXT_KEYS.some((key) => key === value);
@@ -490,7 +489,7 @@ const laidOutDiagnostics = (
 /** Empty when it renders as written; every message says what to change. */
 export const validateUiSpec = (
   spec: UiSpec,
-  accessAt: AccessAt,
+  accessAt: PanelAccessAt,
   slot: SlotId,
 ): UiSpecDiagnostic[] => {
   const recordPanel = isRecordSlot(slot);
