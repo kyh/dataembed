@@ -1,0 +1,385 @@
+// What an approval's row says, for every reader and the cron sweep: its one state, what the reader
+// may decide, and the answer only the credential that asked reads. `approvals.ts` decides and
+// replays. Free of the routers, so the cron imports it without them.
+import type { Access } from "@repo/contract/access";
+import type { AgentToolInfo } from "@repo/contract/agent-catalog";
+import { agentCatalog, maskWriteOnly } from "@repo/contract/agent-catalog";
+import type {
+  Approval,
+  ApprovalRun,
+  ApprovalStatus,
+  RanApproval,
+  RejectedApproval,
+} from "@repo/contract/approval/approval-schema";
+import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
+import { isText, jsonObjectSchema } from "@repo/contract/crm/value-schema";
+import type { SQL } from "@repo/db";
+import { and, eq, lte, not, or } from "@repo/db";
+import { db } from "@repo/db/drizzle-client";
+import { pendingApproval } from "@repo/db/drizzle-schema";
+
+import { openSecret } from "../crypto/secret-box";
+import { accessRefusal, procedureAccess } from "../workspace/procedure-access";
+import type { WorkspaceContext } from "../workspace/workspace-context";
+import { adminRefusal } from "../workspace/workspace-context";
+import { approvalInputAad, approvalResultAad, hashApprovalInput } from "./approval-requests";
+
+/**
+ * Longer than the 90 s `maxDuration` of `/api/orpc` and `/api/v1`, the routes that serve
+ * `approvals.approve`: no outcome by then means none is coming. Raise it with them.
+ */
+export const RUN_DEADLINE_MS = 5 * 60_000;
+
+type ApprovalRow = typeof pendingApproval.$inferSelect;
+
+export type StoredApproval = Pick<
+  ApprovalRow,
+  | "agentSessionId"
+  | "createdAt"
+  | "decidedAt"
+  | "error"
+  | "expiresAt"
+  | "id"
+  | "input"
+  | "inputHash"
+  | "organizationId"
+  | "procedure"
+  | "requesterId"
+  | "requesterKind"
+  | "requesterLabel"
+  | "result"
+  | "status"
+  | "summary"
+> & { decidedByName: string | null };
+
+type StoredRun =
+  | { state: "running" }
+  | { sealed: JsonValue; state: "succeeded" }
+  | { error: string; state: "failed" }
+  | { state: "unknown" };
+
+export type ApprovalState =
+  | { status: "pending" }
+  | { status: "expired" }
+  | { decidedAt: Date; status: "rejected" }
+  | { decidedAt: Date; run: StoredRun; status: "approved" };
+
+/** What a replay came to, as `approvals.ts` records it. */
+export type Ran = { sealed: string; state: "succeeded" } | { error: string; state: "failed" };
+
+// The CHECKs on `pending_approval` guarantee these; a row breaking them is a bug, not a state.
+const decidedAtOf = (row: StoredApproval) => {
+  if (row.decidedAt === null) {
+    throw new Error(`Approval ${row.id} is ${row.status} but has no decided_at.`);
+  }
+  return row.decidedAt;
+};
+
+const runOf = (row: StoredApproval, decidedAt: Date, now: Date): StoredRun => {
+  if (row.error !== null) {
+    return { error: row.error, state: "failed" };
+  }
+  if (row.result !== null) {
+    return { sealed: row.result, state: "succeeded" };
+  }
+  return now.getTime() < decidedAt.getTime() + RUN_DEADLINE_MS
+    ? { state: "running" }
+    : { state: "unknown" };
+};
+
+export const approvalStateAt = (row: StoredApproval, now: Date): ApprovalState => {
+  switch (row.status) {
+    case "pending": {
+      return row.expiresAt <= now ? { status: "expired" } : { status: "pending" };
+    }
+    case "expired": {
+      return { status: "expired" };
+    }
+    case "rejected": {
+      return { decidedAt: decidedAtOf(row), status: "rejected" };
+    }
+    case "approved": {
+      const decidedAt = decidedAtOf(row);
+      return { decidedAt, run: runOf(row, decidedAt, now), status: "approved" };
+    }
+    default: {
+      throw row.status satisfies never;
+    }
+  }
+};
+
+export interface Refusal {
+  code: "CONFLICT" | "FORBIDDEN";
+  reason: string;
+}
+
+const conflict = (reason: string): Refusal => ({ code: "CONFLICT", reason });
+const forbidden = (reason: string): Refusal => ({ code: "FORBIDDEN", reason });
+
+const DECIDED = {
+  approved: "This change was already approved.",
+  expired: "This approval expired: ask the agent to make the change again.",
+  rejected: "This change was rejected.",
+} satisfies Record<Exclude<ApprovalStatus, "pending">, string>;
+
+/** Why an approval no longer waiting can't be decided: the same for a direct call and a lost race. */
+export const refusalOf = (state: Exclude<ApprovalState, { status: "pending" }>): Refusal =>
+  conflict(DECIDED[state.status]);
+
+export const SESSION_ENDED = "This agent session has ended.";
+
+export const requesterRefusal = (row: Pick<StoredApproval, "requesterLabel">, why: string) =>
+  conflict(`${row.requesterLabel} can no longer make this change: ${why}`);
+
+const toolAt = (procedure: string): AgentToolInfo | undefined =>
+  agentCatalog().find((tool) => tool.path.join(".") === procedure);
+
+const storedInput = (row: Pick<StoredApproval, "id" | "input" | "organizationId">) => {
+  try {
+    const text = openSecret(row.input, approvalInputAad(row.organizationId, row.id));
+    return jsonObjectSchema.safeParse(JSON.parse(text)).data ?? null;
+  } catch {
+    return null;
+  }
+};
+
+interface Held {
+  input: JsonObject | null;
+  tool: AgentToolInfo | undefined;
+}
+
+const heldIn = (row: StoredApproval): Held => ({
+  input: storedInput(row),
+  tool: toolAt(row.procedure),
+});
+
+const APPROVE_ACCESS = procedureAccess("approvals", "approve");
+const REJECT_ACCESS = procedureAccess("approvals", "reject");
+
+type Verdict<TOk extends object> = ({ ok: true } & TOk) | ({ ok: false } & Refusal);
+
+const deciderRefusal = (
+  reader: WorkspaceContext,
+  access: Access,
+  action: string,
+): Refusal | null => {
+  const people = accessRefusal(reader, access);
+  if (people !== null) {
+    return forbidden(people);
+  }
+  const admin = adminRefusal(reader, action);
+  return admin === null ? null : forbidden(admin);
+};
+
+const approvabilityOf = (
+  reader: WorkspaceContext,
+  row: StoredApproval,
+  { input, tool }: Held,
+): Verdict<{ input: JsonObject; tool: AgentToolInfo }> => {
+  const decider = deciderRefusal(reader, APPROVE_ACCESS, "approve changes agents ask for");
+  if (decider !== null) {
+    return { ok: false, ...decider };
+  }
+  if (!tool) {
+    return { ok: false, ...conflict("Agents can no longer make this change, so it can't run.") };
+  }
+  const access = accessRefusal(reader, tool.access);
+  if (access !== null) {
+    return { ok: false, ...forbidden(`You can't approve this change. ${access}`) };
+  }
+  if (input === null || hashApprovalInput(input) !== row.inputHash) {
+    return {
+      ok: false,
+      ...conflict(
+        "This approval's change can't be read back as it was asked for, so it can't run.",
+      ),
+    };
+  }
+  if (row.requesterKind === "agent" && row.agentSessionId === null) {
+    return { ok: false, ...requesterRefusal(row, SESSION_ENDED) };
+  }
+  return { input, ok: true, tool };
+};
+
+/**
+ * Whether `reader` may approve `row` as far as anything but the database can tell: what approve
+ * refuses with, and what the card offers. Only the requester's access now and a lost race remain.
+ */
+export const approvability = (reader: WorkspaceContext, row: StoredApproval) =>
+  approvabilityOf(reader, row, heldIn(row));
+
+export const rejectability = (reader: WorkspaceContext): Verdict<object> => {
+  const decider = deciderRefusal(reader, REJECT_ACCESS, "reject changes agents ask for");
+  return decider === null ? { ok: true } : { ok: false, ...decider };
+};
+
+type Decide = Extract<Approval, { status: "pending" }>["decide"];
+
+const verdictOf = (verdict: Verdict<object>): Decide["approve"] =>
+  verdict.ok ? { ok: true } : { ok: false, reason: verdict.reason };
+
+// For our agent, the session rather than its person: a job reading web pages must not read a key
+// minted in a thread.
+const askedBy = (
+  { actor, agentSession }: WorkspaceContext,
+  row: Pick<StoredApproval, "agentSessionId" | "requesterId" | "requesterKind">,
+) => {
+  switch (row.requesterKind) {
+    case "api_key": {
+      return actor.type === "api_key" && actor.id === row.requesterId;
+    }
+    case "agent": {
+      return (
+        actor.type === "agent" &&
+        actor.id === row.requesterId &&
+        row.agentSessionId !== null &&
+        agentSession?.id === row.agentSessionId
+      );
+    }
+    case "oauth": {
+      return actor.type === "oauth" && actor.id === row.requesterId;
+    }
+    default: {
+      throw row.requesterKind satisfies never;
+    }
+  }
+};
+
+const succeeded = (
+  reader: WorkspaceContext,
+  row: StoredApproval,
+  sealed: JsonValue,
+): Extract<ApprovalRun, { state: "succeeded" }> => {
+  if (!isText(sealed) || !askedBy(reader, row)) {
+    return { state: "succeeded" };
+  }
+  try {
+    const result: JsonValue = JSON.parse(
+      openSecret(sealed, approvalResultAad(row.organizationId, row.id)),
+    );
+    return { result, state: "succeeded" };
+  } catch {
+    return { state: "succeeded" };
+  }
+};
+
+const askedFields = (row: StoredApproval, { input, tool }: Held) => ({
+  agentSessionId: row.agentSessionId,
+  createdAt: row.createdAt.toISOString(),
+  id: row.id,
+  input: tool && input ? (maskWriteOnly(tool, input) ?? null) : null,
+  procedure: row.procedure,
+  requester: { kind: row.requesterKind, label: row.requesterLabel },
+  summary: row.summary,
+});
+
+interface Decided {
+  at: Date;
+  byName: string | null;
+}
+
+const decidedFields = ({ at, byName }: Decided) => ({
+  decidedAt: at.toISOString(),
+  decidedByName: byName,
+});
+
+export const approvalView = (
+  reader: WorkspaceContext,
+  row: StoredApproval,
+  now: Date,
+): Approval => {
+  const state = approvalStateAt(row, now);
+  const held = heldIn(row);
+  const asked = askedFields(row, held);
+  switch (state.status) {
+    case "pending": {
+      return {
+        ...asked,
+        decide: {
+          approve: verdictOf(approvabilityOf(reader, row, held)),
+          reject: verdictOf(rejectability(reader)),
+        },
+        expiresAt: row.expiresAt.toISOString(),
+        status: "pending",
+      };
+    }
+    case "expired": {
+      return { ...asked, expiresAt: row.expiresAt.toISOString(), status: "expired" };
+    }
+    case "rejected": {
+      return {
+        ...asked,
+        ...decidedFields({ at: state.decidedAt, byName: row.decidedByName }),
+        status: "rejected",
+      };
+    }
+    case "approved": {
+      const { run } = state;
+      return {
+        ...asked,
+        ...decidedFields({ at: state.decidedAt, byName: row.decidedByName }),
+        run: run.state === "succeeded" ? succeeded(reader, row, run.sealed) : run,
+        status: "approved",
+      };
+    }
+    default: {
+      throw state satisfies never;
+    }
+  }
+};
+
+/** Built from what ran, not read back: deleting the workspace takes this approval with it. */
+export const approvedView = (
+  reader: WorkspaceContext,
+  row: StoredApproval,
+  decided: Decided,
+  ran: Ran,
+): RanApproval => ({
+  ...askedFields(row, heldIn(row)),
+  ...decidedFields(decided),
+  run: ran.state === "succeeded" ? succeeded(reader, row, ran.sealed) : ran,
+  status: "approved",
+});
+
+export const rejectedView = (row: StoredApproval, decided: Decided): RejectedApproval => ({
+  ...askedFields(row, heldIn(row)),
+  ...decidedFields(decided),
+  status: "rejected",
+});
+
+/** The SQL twin of `expiresAt <= now` in `approvalStateAt`. */
+const lapsed = (now: Date) => lte(pendingApproval.expiresAt, now);
+
+const stored = (status: ApprovalStatus) => eq(pendingApproval.status, status);
+
+/** Each lists exactly the rows `approvalStateAt` reads as that status. */
+export const STATUS_FILTERS = {
+  approved: () => stored("approved"),
+  expired: (now: Date) => or(stored("expired"), and(stored("pending"), lapsed(now))),
+  pending: (now: Date) => and(stored("pending"), not(lapsed(now))),
+  rejected: () => stored("rejected"),
+} satisfies Record<ApprovalStatus, (now: Date) => SQL | undefined>;
+
+/** Stores what a lapsed pending approval already reads as. */
+export const expireApprovals = async ({
+  now,
+  organizationId,
+}: {
+  now: Date;
+  organizationId?: string;
+}) => {
+  const rows = await db
+    .update(pendingApproval)
+    .set({ status: "expired" })
+    .where(
+      and(
+        organizationId === undefined
+          ? undefined
+          : eq(pendingApproval.organizationId, organizationId),
+        stored("pending"),
+        lapsed(now),
+      ),
+    )
+    .returning({ id: pendingApproval.id });
+  return rows.length;
+};

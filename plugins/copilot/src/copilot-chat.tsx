@@ -6,6 +6,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { HistoryIcon, PlusIcon, XIcon } from "lucide-react";
 import { LoadingState } from "@repo/ui/components/ai/loading-state";
 import { Message, MessageContent } from "@repo/ui/components/ai/message";
+import type { PromptInputStatus } from "@repo/ui/components/ai/prompt-input";
 import { Button } from "@repo/ui/components/button";
 import { Kbd } from "@repo/ui/components/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
@@ -79,6 +80,14 @@ const HeaderButton = ({
   </Tooltip>
 );
 
+/** The welcome says in full why the copilot isn't available. */
+const startStatus = (unavailable: string | null, pending: boolean): PromptInputStatus => {
+  if (unavailable !== null) {
+    return { kind: "off", reason: "The copilot isn't available here." };
+  }
+  return pending ? { kind: "sending" } : { kind: "ready" };
+};
+
 const NewConversation = ({
   onStarted,
   unavailable,
@@ -126,11 +135,7 @@ const NewConversation = ({
         )}
       </div>
       <div className="shrink-0 p-3 pt-0">
-        <CopilotComposer
-          onSend={start}
-          disabled={unavailable !== null}
-          submitDisabled={starting.isPending}
-        />
+        <CopilotComposer onSend={start} status={startStatus(unavailable, starting.isPending)} />
       </div>
     </div>
   );

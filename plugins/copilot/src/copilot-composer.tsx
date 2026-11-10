@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AtSignIcon } from "lucide-react";
 import { PromptInput } from "@repo/ui/components/ai/prompt-input";
+import type { PromptInputStatus } from "@repo/ui/components/ai/prompt-input";
 
 import { useHost, usePageContext } from "@repo/plugin-sdk/app";
 
@@ -36,26 +37,14 @@ const ContextChip = () => {
 };
 
 interface CopilotComposerProps {
-  disabled?: boolean;
   onSend: (message: string) => void;
-  onStop?: () => void;
-  placeholder?: string;
-  /** A turn is running: Enter still sends (it steers the turn), the button stops it. */
-  running?: boolean;
-  submitDisabled?: boolean;
+  status: PromptInputStatus;
 }
 
-export const CopilotComposer = ({
-  disabled = false,
-  onSend,
-  onStop,
-  placeholder = "Ask about your workspace…",
-  running = false,
-  submitDisabled = false,
-}: CopilotComposerProps) => {
+export const CopilotComposer = ({ onSend, status }: CopilotComposerProps) => {
   const [value, setValue] = useState("");
   // autoFocus: a composer appears when the panel opens or a conversation is picked, and typing goes
-  // there.
+  // there. The text clears as it sends: until the thread echoes it, its bubble keeps it.
   return (
     <PromptInput
       autoFocus
@@ -65,11 +54,8 @@ export const CopilotComposer = ({
         setValue("");
         onSend(message);
       }}
-      onStop={onStop}
-      running={running}
-      disabled={disabled}
-      submitDisabled={submitDisabled}
-      placeholder={placeholder}
+      status={status}
+      placeholder="Ask about your workspace…"
       label="Message the copilot"
     >
       <ContextChip />

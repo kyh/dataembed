@@ -14,6 +14,7 @@ import {
 import { Server } from "@modelcontextprotocol/server";
 import { DEFAULT_KEY_SCOPE } from "@repo/contract/access";
 import type { Scope } from "@repo/contract/access";
+import { pendingApprovalData } from "@repo/contract/approval/approval-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { invitationLink } from "@repo/contract/workspace/workspace-schema";
@@ -26,6 +27,7 @@ import { z } from "zod";
 import { AGENT_TOKEN_TTL_MS, mintAgentToken } from "../agent/agent-token";
 import { approveApproval } from "../agent/approvals";
 import { NO_LONGER_A_MEMBER_MESSAGE } from "../agent/session-principal";
+import { pendingApprovalIdIn } from "../agent-tools/call-outcome";
 import { agentToolsFor, findAgentTool } from "../agent-tools/registry";
 import { createApiKey, revokeApiKey } from "../api-keys/api-keys";
 import { MCP_RESOURCE_METADATA_URL, OAUTH_SCOPES } from "../oauth/oauth-auth";
@@ -98,6 +100,16 @@ const callError = async (client: Client, name: string, args: JsonObject) => {
   const result = await client.callTool({ arguments: args, name });
   assert.equal(result.isError, true, `${name} should fail`);
   return textOf(result);
+};
+
+/** A held call: a tool error whose text and structured content name the same approval. */
+const callHeld = async (client: Client, name: string, args: JsonObject) => {
+  const result = await client.callTool({ arguments: args, name });
+  const text = textOf(result);
+  assert.equal(result.isError, true, `${name} should wait for approval: ${text}`);
+  const { approval } = pendingApprovalData.parse(result.structuredContent);
+  assert.equal(pendingApprovalIdIn(text), approval.id);
+  return { approval, text };
 };
 
 const JSON_RPC_HEADERS = {
@@ -611,37 +623,39 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
 
   test("an irreversible tool waits for approval: the tool error says so, and approvals_get tells", async () => {
     const client = await clientWith("Cleaner", "admin");
-    const message = await callError(client, "workspace_rename", { name: "Renamed by an agent" });
-    const approval = /\(approval (?<id>[\da-f-]{36}): /u.exec(message)?.groups?.id;
-    assert.ok(approval, message);
-    assert.match(message, /^workspace_rename hasn't run: it can't be undone/u);
+    const { approval, text } = await callHeld(client, "workspace_rename", {
+      name: "Renamed by an agent",
+    });
+    assert.match(text, /^workspace_rename hasn't run: it can't be undone/u);
     const waiting = z
-      .object({ approval: z.object({ result: z.null(), status: z.string() }) })
-      .parse(await callJson(client, "approvals_get", { approval }));
-    assert.equal(waiting.approval.status, "pending");
+      .object({ approval: z.object({ status: z.literal("pending") }).loose() })
+      .parse(await callJson(client, "approvals_get", { approval: approval.id }));
+    assert.equal("decide" in waiting.approval, false, "people decide, never a credential");
+    const ran = await client.callTool({ arguments: {}, name: "workspace_describe" });
+    assert.equal(ran.structuredContent, undefined, "only a held call carries data");
   });
 
   test("approvals_get presents what an approved call answered as its tool does, the invitation's link included", async () => {
     const client = await clientWith("Recruiter", "admin");
-    const message = await callError(client, "workspace_invite", {
+    const { approval } = await callHeld(client, "workspace_invite", {
       email: `invitee-${randomUUID()}@example.com`,
       role: "member",
     });
-    const approval = /\(approval (?<id>[\da-f-]{36}): /u.exec(message)?.groups?.id;
-    assert.ok(approval, message);
-    await approveApproval(fixture.workspace, approval, fixture.slug);
+    await approveApproval(fixture.workspace, approval.id, fixture.slug);
     const read = z
       .object({
         approval: z
           .object({
-            result: z.object({ invitation: z.object({ id: z.string(), url: z.string() }) }),
+            run: z.object({
+              result: z.object({ invitation: z.object({ id: z.string(), url: z.string() }) }),
+              state: z.literal("succeeded"),
+            }),
             status: z.literal("approved"),
           })
           .loose(),
       })
-      .parse(await callJson(client, "approvals_get", { approval }));
-    const { invitation } = read.approval.result;
+      .parse(await callJson(client, "approvals_get", { approval: approval.id }));
+    const { invitation } = read.approval.run.result;
     assert.equal(invitation.url, invitationLink(new URL(ENDPOINT).origin, invitation.id));
-    assert.equal("canApprove" in read.approval, false);
   });
 });

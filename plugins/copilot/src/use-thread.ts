@@ -1,18 +1,18 @@
 "use client";
 
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useReducer, useRef } from "react";
+import { useMutation } from "@tanstack/react-query";
 
 import {
   THREAD_EVENTS_READY,
   threadEventSchema,
   threadEventsPath,
 } from "@repo/contract/agent/thread-event-schema";
-import { useHost } from "@repo/plugin-sdk/app";
+import { useHost, usePageContext } from "@repo/plugin-sdk/app";
 
 import { followFinishedCalls } from "./copilot-writes";
 import { EMPTY_THREAD, threadReducer } from "./thread-state";
-
-export type ThreadConnection = "failed" | "live" | "loading";
+import { toTurnContext } from "./turn-context";
 
 const parsedEvent = (data: string) => {
   try {
@@ -24,16 +24,22 @@ const parsedEvent = (data: string) => {
 
 // The browser reconnects by itself where it left off. A refusal (the thread ended, the person left
 // the workspace) stops it, and `retry` opens it afresh.
-export const useThreadEvents = (threadId: string) => {
-  const { applyAgentCalls, slug } = useHost();
+export const useThread = (threadId: string) => {
+  const { applyAgentCalls, orpc, slug } = useHost();
+  const pageContext = usePageContext();
   const [state, dispatch] = useReducer(threadReducer, EMPTY_THREAD);
-  const [connection, setConnection] = useState<ThreadConnection>("loading");
   const reopen = useRef<(() => void) | null>(null);
+  // A failed send shows on its own bubble, with a retry.
+  const sending = useMutation(
+    orpc.agent.sendMessage.mutationOptions({ meta: { errorToast: false } }),
+  );
+  const interrupt = useMutation(orpc.agent.interrupt.mutationOptions());
 
   useEffect(() => {
     let source: EventSource | null = null;
     const open = () => {
       source?.close();
+      dispatch({ kind: "reopen" });
       const finished = followFinishedCalls(threadId);
       const opened = new EventSource(threadEventsPath(slug, threadId));
       source = opened;
@@ -50,14 +56,10 @@ export const useThreadEvents = (threadId: string) => {
       });
       opened.addEventListener(THREAD_EVENTS_READY, () => {
         finished.caughtUp();
-        setConnection("live");
+        dispatch({ kind: "caughtUp" });
       });
       opened.addEventListener("error", () => {
-        if (opened.readyState === EventSource.CLOSED) {
-          setConnection("failed");
-        } else {
-          dispatch({ kind: "reconnecting" });
-        }
+        dispatch({ kind: "streamError", retrying: opened.readyState !== EventSource.CLOSED });
       });
     };
     open();
@@ -68,10 +70,24 @@ export const useThreadEvents = (threadId: string) => {
     };
   }, [applyAgentCalls, slug, threadId]);
 
-  const retry = () => {
-    setConnection("loading");
-    reopen.current?.();
+  const send = (text: string) => {
+    dispatch({ kind: "send", text });
+    sending.mutate(
+      {
+        context: toTurnContext(pageContext, window.location.pathname),
+        message: text,
+        thread: threadId,
+        workspace: slug,
+      },
+      { onError: (error) => dispatch({ kind: "sendFailed", message: error.message }) },
+    );
   };
 
-  return { connection, retry, state };
+  return {
+    retry: () => reopen.current?.(),
+    send,
+    sending: sending.isPending,
+    state,
+    stop: () => interrupt.mutate({ thread: threadId, workspace: slug }),
+  };
 };

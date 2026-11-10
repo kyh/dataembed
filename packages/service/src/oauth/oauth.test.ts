@@ -47,7 +47,7 @@ import {
   registerClient,
   resetOAuthRateLimits,
 } from "../testing/oauth";
-import { answerOnceApproved, approvedRun } from "../testing/approvals";
+import { answerOnceApproved, approvedRun, failureOf } from "../testing/approvals";
 import { routerClientFor } from "../testing/router-client";
 import { WORKSPACE_PARAM } from "./workspace-pick";
 import { closeTestPools, setMemberRole } from "../testing/workspace-fixture";
@@ -669,7 +669,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       writeKey.connectedApps.revoke({ app: theirs.id, workspace: owner.slug }),
     );
     assert.equal(
-      notTheirs.error,
+      failureOf(notTheirs),
       "This key doesn't have the Admin scope (admin). Create a key with it.",
     );
     // Both apps registered as "Test MCP client": by name, the owner must say which (its id).
@@ -678,13 +678,13 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       owner.slug,
       ownerApp.connectedApps.revoke({ app: "test mcp client", workspace: owner.slug }),
     );
-    assert.match(ambiguous.error ?? "", /2 connected apps are named/u);
+    assert.match(failureOf(ambiguous), /2 connected apps are named/u);
     const disconnected = await approvedRun(
       asOwner,
       owner.slug,
       ownerApp.connectedApps.revoke({ app: theirs.id, workspace: owner.slug }),
     );
-    assert.equal(disconnected.error, null);
+    assert.deepEqual(disconnected.run, { state: "succeeded" });
     assert.equal(await works(memberTokens.access_token), false);
 
     // Revoking its own grant (named by the app's name, now the only one) ends the calling app,
@@ -694,7 +694,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       owner.slug,
       ownerApp.connectedApps.revoke({ app: "Test MCP client", workspace: owner.slug }),
     );
-    assert.equal(ended.error, null);
+    assert.deepEqual(ended.run, { state: "succeeded" });
     assert.equal(await works(ownerTokens.access_token), false);
     assert.equal(await isRevoked(child.apiKey.id), true);
     assert.equal(await isRevoked(grandchild.apiKey.id), true);
@@ -802,7 +802,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       owner.slug,
       leavingApp.workspace.leave({ workspace: owner.slug }),
     );
-    assert.equal(left.error, null);
+    assert.deepEqual(left.run, { state: "succeeded" });
     assert.equal(await works(leaving.access_token), false);
     assert.deepEqual(await grantsOf(leaver.id), []);
     await asPerson(owner).workspace.removeMember({ email: removed.email, workspace: owner.slug });

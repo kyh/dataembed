@@ -15,7 +15,7 @@ import { pluralize, truncate } from "./text";
 
 export type ProcedurePath = readonly [namespace: string, procedure: string];
 
-/** `failed`: refused, or held for approval. */
+/** `failed`: refused, or broke. */
 export interface AgentCall {
   failed: boolean;
   path: ProcedurePath;

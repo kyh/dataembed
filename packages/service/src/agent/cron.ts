@@ -1,11 +1,12 @@
 // Keeps agent sessions right when a webhook was missed or none is set up, and retries work a
 // response didn't finish. Each item is tried alone: a failure is logged and the next run retries.
-import { and, asc, eq, inArray, isNotNull, isNull, lt, lte, ne, or } from "@repo/db";
+import { and, asc, eq, inArray, isNotNull, isNull, lt, ne, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { agentSession, pendingApproval } from "@repo/db/drizzle-schema";
+import { agentSession } from "@repo/db/drizzle-schema";
 
 import { serveCron } from "../cron";
 import { env } from "../env";
+import { expireApprovals } from "./approval-state";
 import { purgeAgentSession, releaseJobSession } from "./retire";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { deploymentAgentRuntime } from "./runtime";
@@ -125,23 +126,6 @@ const releaseEndedJobs = async (runtime: AgentRuntime, sweep: Sweep) => {
     (row) => `release the session of job ${row.id}`,
     (row) => releaseJobSession(runtime.platform, row.id),
   );
-};
-
-const expireApprovals = async ({ now, organizationId }: Sweep) => {
-  const rows = await db
-    .update(pendingApproval)
-    .set({ status: "expired" })
-    .where(
-      and(
-        organizationId === undefined
-          ? undefined
-          : eq(pendingApproval.organizationId, organizationId),
-        eq(pendingApproval.status, "pending"),
-        lte(pendingApproval.expiresAt, now),
-      ),
-    )
-    .returning({ id: pendingApproval.id });
-  return rows.length;
 };
 
 export const runAgentCron = async (

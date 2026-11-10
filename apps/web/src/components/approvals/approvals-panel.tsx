@@ -1,6 +1,11 @@
 "use client";
 
-import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import {
+  useMutation,
+  useMutationState,
+  useQueryClient,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
 import { ShieldCheckIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
@@ -8,12 +13,19 @@ import { toast } from "@repo/ui/components/sonner";
 
 import { agentCatalog } from "@repo/contract/agent-catalog";
 import type { Approval } from "@repo/contract/approval/approval-schema";
+import { approvalRefInput } from "@repo/contract/approval/approval-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { EmptyNote } from "@/components/settings/settings-table";
 import { applyAgentCalls } from "@/orpc/agent-calls";
 import { orpc } from "@/orpc/client";
 
 import { ApprovalCard } from "./approval-card";
+
+/** While an approved change runs, so its outcome shows when it lands. */
+const POLL_MS = 5000;
+
+const isRunning = (approval: Approval) =>
+  approval.status === "approved" && approval.run.state === "running";
 
 const toolPathOf = (procedure: string) =>
   agentCatalog().find((tool) => tool.path.join(".") === procedure)?.path;
@@ -26,21 +38,33 @@ export const ApprovalsPanel = () => {
   const workspace = useWorkspaceSlug();
   const queryClient = useQueryClient();
   const router = useRouter();
-  const { data } = useSuspenseQuery(orpc.approvals.list.queryOptions({ input: { workspace } }));
+  const { data } = useSuspenseQuery({
+    ...orpc.approvals.list.queryOptions({ input: { workspace } }),
+    refetchInterval: (query) => (query.state.data?.approvals.some(isRunning) ? POLL_MS : false),
+  });
   const approve = useMutation(
     orpc.approvals.approve.mutationOptions({
       onSuccess: async ({ approval }) => {
-        if (approval.error === null) {
-          toast.success("Approved: the change ran");
-        } else {
-          toast.error(`Approved, but the change failed: ${approval.error}`);
+        const { run } = approval;
+        switch (run.state) {
+          case "succeeded": {
+            toast.success("Approved: the change ran");
+            break;
+          }
+          case "failed": {
+            toast.error(`Approved, but the change failed: ${run.error}`);
+            break;
+          }
+          default: {
+            throw run satisfies never;
+          }
         }
         const path = toolPathOf(approval.procedure);
         if (path) {
           // A failed change may have run partway or met changes made meanwhile, so its reads are
           // stale either way. One that ran and took someone out of the workspace may have taken
           // the viewer: the page, rendered again, says whether they still belong.
-          await applyAgentCalls(queryClient, [{ failed: approval.error !== null, path }], () =>
+          await applyAgentCalls(queryClient, [{ failed: run.state === "failed", path }], () =>
             router.refresh(),
           );
         }
@@ -53,6 +77,12 @@ export const ApprovalsPanel = () => {
         toast.success("Rejected: it won't run");
       },
     }),
+  );
+  const rejecting = new Set(
+    useMutationState({
+      filters: { mutationKey: orpc.approvals.reject.mutationKey(), status: "pending" },
+      select: (mutation) => approvalRefInput.safeParse(mutation.state.variables),
+    }).flatMap((input) => (input.success ? [input.data.approval] : [])),
   );
 
   const confirmApprove = (approval: Approval) => {
@@ -67,7 +97,6 @@ export const ApprovalsPanel = () => {
     });
   };
 
-  const busy = approve.isPending || reject.isPending;
   const { approvals } = data;
   return approvals.length === 0 ? (
     <EmptyNote icon={ShieldCheckIcon}>
@@ -79,7 +108,7 @@ export const ApprovalsPanel = () => {
         <li key={approval.id}>
           <ApprovalCard
             approval={approval}
-            busy={busy}
+            responding={rejecting.has(approval.id) ? "reject" : null}
             onApprove={() => confirmApprove(approval)}
             onReject={() => reject.mutate({ approval: approval.id, workspace })}
           />

@@ -8,7 +8,6 @@ import type { Scope } from "@repo/contract/access";
 import type { SelectOption } from "@repo/contract/crm/attribute-schema";
 import { selectOptionColorSchema } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
-import { ORPCError } from "@orpc/server";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute as attributeTable } from "@repo/db/drizzle-schema";
@@ -32,9 +31,9 @@ import {
 } from "../testing/workspace-fixture";
 import type { AgentPrincipal } from "./call";
 import { callAgentTool } from "./call";
+import { pendingApprovalIdIn } from "./call-outcome";
 import { MAX_READ_RESULT_CHARS } from "./compact";
 import { findAgentTool } from "./registry";
-import { agentToolErrorMessage } from "./tool-errors";
 
 // Agent tool calls end to end through the app router, as MCP and the copilot make them. The test
 // environment has no AI or search keys, so plugin actions report what they need.
@@ -65,7 +64,7 @@ const domainMissing = (described: JsonValue) =>
     .attributes.find((one) => one.slug === "domain")?.missing;
 
 const approvalAnswer = z.object({
-  approval: z.object({ error: z.string().nullable(), result: z.json() }),
+  approval: z.object({ run: z.object({ result: z.json(), state: z.literal("succeeded") }) }),
 });
 
 const outcomeOf = (principal: AgentPrincipal, name: string, args: JsonObject) => {
@@ -76,21 +75,23 @@ const outcomeOf = (principal: AgentPrincipal, name: string, args: JsonObject) =>
 
 const ok = async (principal: AgentPrincipal, name: string, args: JsonObject = {}) => {
   const outcome = await outcomeOf(principal, name, args);
-  assert.ok(outcome.ok, outcome.ok ? "" : `${name}: ${outcome.message}`);
-  return outcome.value;
+  return outcome.kind === "ran" ? outcome.value : assert.fail(`${name}: ${outcome.text}`);
 };
 
 const refused = async (principal: AgentPrincipal, name: string, args: JsonObject = {}) => {
   const outcome = await outcomeOf(principal, name, args);
-  assert.equal(outcome.ok, false, `${name} should fail`);
-  return outcome.ok ? "" : outcome.message;
+  assert.equal(outcome.kind, "failed", `${name} should fail: ${outcome.text}`);
+  return outcome.text;
 };
 
+/** The approval it waits as, which its text names for the copilot to read back. */
 const held = async (principal: AgentPrincipal, name: string, args: JsonObject) => {
-  const message = await refused(principal, name, args);
-  const approval = /\(approval (?<id>[\da-f-]{36}): /u.exec(message)?.groups?.id;
-  assert.ok(approval, message);
-  return approval;
+  const outcome = await outcomeOf(principal, name, args);
+  if (outcome.kind !== "held") {
+    return assert.fail(`${name} should wait for approval: ${outcome.text}`);
+  }
+  assert.equal(pendingApprovalIdIn(outcome.text), outcome.approval.id);
+  return outcome.approval.id;
 };
 
 describe("agent tool calls", { skip: dbSuiteSkip }, () => {
@@ -105,8 +106,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     });
     await owner.approvals.approve({ approval, workspace: fixture.slug });
     const read = approvalAnswer.parse(await ok(principal, "approvals_get", { approval }));
-    assert.equal(read.approval.error, null);
-    return read.approval.result;
+    return read.approval.run.result;
   };
 
   const keyWith = (name: string, scope: Scope): AgentPrincipal => ({
@@ -548,13 +548,6 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     assert.equal(record.values.name, "Unlogged");
   });
 
-  test("a service error is a tool error with its own message", () => {
-    assert.equal(
-      agentToolErrorMessage("records_update", new ORPCError("NOT_FOUND", { message: "Gone." })),
-      "Gone.",
-    );
-  });
-
   test("a write that fails on our side is a tool error naming the write the server log names", async (t) => {
     const logged = t.mock.method(console, "error", () => {});
     // Text our database refuses to compare (a NUL): a failure no code maps.
@@ -655,12 +648,14 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       sslMode: "disable",
       username: "nobody",
     };
-    const refusal = await refused(copilot, "data_sources_create", { connection, name: "Nowhere" });
-    assert.doesNotMatch(refusal, new RegExp(password, "u"));
+    const created = await outcomeOf(copilot, "data_sources_create", {
+      connection,
+      name: "Nowhere",
+    });
+    assert.doesNotMatch(created.text, new RegExp(password, "u"));
 
     const tested = await outcomeOf(copilot, "data_sources_test_connection", { connection });
-    const text = tested.ok ? JSON.stringify(tested.value) : tested.message;
-    assert.doesNotMatch(text, new RegExp(password, "u"));
+    assert.doesNotMatch(tested.text, new RegExp(password, "u"));
   });
 
   test("plugin actions say why they can't run", async () => {

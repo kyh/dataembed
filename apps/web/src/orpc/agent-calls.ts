@@ -8,7 +8,7 @@ import { invalidateReads } from "./query-client";
 
 /**
  * A call that left or deleted the workspace calls `leave` instead: the rest went with it. A failed
- * one (held for approval, refused) can't have left, and only invalidates.
+ * one (refused) can't have left, and only invalidates.
  */
 export const applyAgentCalls = async (
   queryClient: QueryClient,

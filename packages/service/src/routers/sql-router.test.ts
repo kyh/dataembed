@@ -161,7 +161,7 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
       limit: 1000,
       sql: `SELECT id, notes FROM ${fixture.S}.deals ORDER BY id`,
     });
-    assert.ok(outcome.ok, outcome.ok ? "" : outcome.message);
+    assert.ok(outcome.kind === "ran", outcome.text);
     assert.ok(outcome.text.length <= MAX_READ_RESULT_CHARS);
     const presented = presentedSchema.parse(outcome.value);
     assert.ok(presented.rows.length > 0 && presented.rows.length < ROWS);
@@ -194,7 +194,7 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
 
   test("as a tool, a refusal names the SQLSTATE and the position", async () => {
     const outcome = await asTool({ sql: `SELECT nope FROM ${fixture.S}.deals` });
-    assert.equal(outcome.ok, false);
-    assert.match(outcome.ok ? "" : outcome.message, /SQLSTATE 42703, at character 8/u);
+    assert.equal(outcome.kind, "failed");
+    assert.match(outcome.text, /SQLSTATE 42703, at character 8/u);
   });
 });

@@ -13,8 +13,6 @@ interface ApprovalCardProps {
   className?: string;
   denyLabel?: string;
   description?: ReactNode;
-  /** Disables both buttons, e.g. while the session is resuming. */
-  disabled?: boolean;
   icon?: ReactNode;
   onApprove: () => void;
   onDeny: () => void;
@@ -35,7 +33,6 @@ export const ApprovalCard = ({
   className,
   denyLabel = "Deny",
   description,
-  disabled = false,
   icon,
   onApprove,
   onDeny,
@@ -43,7 +40,7 @@ export const ApprovalCard = ({
   title,
   tone = "default",
 }: ApprovalCardProps) => {
-  const locked = disabled || responding !== null;
+  const locked = responding !== null;
   return (
     <section
       data-slot="approval-card"

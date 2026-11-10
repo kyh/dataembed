@@ -202,7 +202,7 @@ describe("records.aggregate", { skip: dbSuiteSkip }, () => {
       },
       "https://crm.example.com",
     );
-    assert.ok(outcome.ok, outcome.ok ? "" : outcome.message);
+    assert.ok(outcome.kind === "ran", outcome.text);
     const presented = groupsSchema.parse(outcome.value);
     const [first] = presented.groups;
     const company = slugOf("company_id");

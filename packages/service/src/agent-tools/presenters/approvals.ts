@@ -33,14 +33,29 @@ const RESULT_PRESENTERS = new Map<
 
 export const presentsApprovedResult = (procedure: string) => RESULT_PRESENTERS.has(procedure);
 
-/** Leaves out whether the reader may decide: people decide, never a credential. */
-const presentApproval = (
-  { canApprove: _approve, canReject: _reject, result, ...approval }: Approval,
-  view: PresentView,
-): JsonValue => {
-  const presented =
-    result === null ? null : (RESULT_PRESENTERS.get(approval.procedure)?.(result, view) ?? result);
-  return toJson({ ...approval, result: presented });
+const presentApproval = (approval: Approval, view: PresentView): JsonValue => {
+  switch (approval.status) {
+    case "pending": {
+      // Leaves out what the reader may decide: people decide, never a credential.
+      const { decide: _decide, ...waiting } = approval;
+      return toJson(waiting);
+    }
+    case "approved": {
+      const { run } = approval;
+      if (run.state !== "succeeded" || run.result === undefined) {
+        return toJson(approval);
+      }
+      const result = RESULT_PRESENTERS.get(approval.procedure)?.(run.result, view) ?? run.result;
+      return toJson({ ...approval, run: { ...run, result } });
+    }
+    case "rejected":
+    case "expired": {
+      return toJson(approval);
+    }
+    default: {
+      throw approval satisfies never;
+    }
+  }
 };
 
 export const approvalPresenters = {

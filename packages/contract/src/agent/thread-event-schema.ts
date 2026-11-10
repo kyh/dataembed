@@ -60,12 +60,19 @@ export const threadEventSchema = z.discriminatedUnion("kind", [
     result: z.enum(["allow", "deny"]),
     toolUseId: z.string(),
   }),
-  z.object({
-    id: z.string(),
-    kind: z.literal("status"),
-    status: z.enum(["running", "idle", "ended"]),
-    stopReason: z.enum(THREAD_STOP_REASONS).nullable(),
-  }),
+  z.discriminatedUnion("status", [
+    /** The agent is working. */
+    z.object({ id: z.string(), kind: z.literal("status"), status: z.literal("running") }),
+    /** The agent is waiting, and why: its turn ended, it needs the person, or it stopped. */
+    z.object({
+      id: z.string(),
+      kind: z.literal("status"),
+      status: z.literal("idle"),
+      stopReason: z.enum(THREAD_STOP_REASONS),
+    }),
+    /** The session is gone: nothing follows. */
+    z.object({ id: z.string(), kind: z.literal("status"), status: z.literal("ended") }),
+  ]),
   z.object({
     id: z.string(),
     kind: z.literal("error"),

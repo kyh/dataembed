@@ -19,16 +19,30 @@ export const pendingApprovalData = z.object({
 });
 export type PendingApprovalData = z.infer<typeof pendingApprovalData>;
 
-export const approvalSchema = z.object({
+const verdictSchema = z.discriminatedUnion("ok", [
+  z.object({ ok: z.literal(true) }),
+  z.object({ ok: z.literal(false), reason: z.string() }),
+]);
+
+const succeededRunSchema = z.object({
+  /** Only for the credential that asked; absent for anyone else. */
+  result: jsonValueSchema.optional(),
+  state: z.literal("succeeded"),
+});
+const failedRunSchema = z.object({ error: z.string(), state: z.literal("failed") });
+
+/** How an approved change went. `unknown`: it stopped before saying, so it may have run. */
+export const approvalRunSchema = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("running") }),
+  succeededRunSchema,
+  failedRunSchema,
+  z.object({ state: z.literal("unknown") }),
+]);
+export type ApprovalRun = z.infer<typeof approvalRunSchema>;
+
+const asked = {
   agentSessionId: z.string().nullable(),
-  /** An owner or admin, signed in, who could make the change themselves, while it waits. */
-  canApprove: z.boolean(),
-  canReject: z.boolean(),
   createdAt: z.string(),
-  decidedAt: z.string().nullable(),
-  decidedByName: z.string().nullable(),
-  error: z.string().nullable(),
-  expiresAt: z.string(),
   id: z.string(),
   input: jsonValueSchema.nullable(),
   procedure: z.string(),
@@ -36,12 +50,42 @@ export const approvalSchema = z.object({
     kind: approvalRequesterKindSchema,
     label: z.string(),
   }),
-  /** Only for the credential that asked, else null. */
-  result: jsonValueSchema.nullable(),
-  /** `expired` once a pending one is past `expiresAt`, whatever is stored. */
-  status: approvalStatusSchema,
   summary: z.string(),
+};
+const decided = {
+  decidedAt: z.string(),
+  /** Null once the person who decided is gone. */
+  decidedByName: z.string().nullable(),
+};
+
+export const ranApprovalSchema = z.object({
+  ...asked,
+  ...decided,
+  run: z.discriminatedUnion("state", [succeededRunSchema, failedRunSchema]),
+  status: z.literal("approved"),
 });
+export type RanApproval = z.infer<typeof ranApprovalSchema>;
+
+export const rejectedApprovalSchema = z.object({
+  ...asked,
+  ...decided,
+  status: z.literal("rejected"),
+});
+export type RejectedApproval = z.infer<typeof rejectedApprovalSchema>;
+
+/** `expired` once a pending one is past `expiresAt`, whatever is stored. */
+export const approvalSchema = z.discriminatedUnion("status", [
+  z.object({
+    ...asked,
+    /** What the reader may do now; a refusal says why, in the words the call would refuse with. */
+    decide: z.object({ approve: verdictSchema, reject: verdictSchema }),
+    expiresAt: z.string(),
+    status: z.literal("pending"),
+  }),
+  z.object({ ...asked, ...decided, run: approvalRunSchema, status: z.literal("approved") }),
+  rejectedApprovalSchema,
+  z.object({ ...asked, expiresAt: z.string(), status: z.literal("expired") }),
+]);
 export type Approval = z.infer<typeof approvalSchema>;
 
 export const listApprovalsInput = z.object({
