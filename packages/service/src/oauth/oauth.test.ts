@@ -49,7 +49,7 @@ import {
 } from "../testing/oauth";
 import { answerOnceApproved, approvedRun, failureOf } from "../testing/approvals";
 import { routerClientFor } from "../testing/router-client";
-import { WORKSPACE_PARAM } from "./workspace-pick";
+import { pickOf, pickRefusal, WORKSPACE_PARAM } from "./workspace-pick";
 import { closeTestPools, setMemberRole } from "../testing/workspace-fixture";
 import { oauthWorkspace } from "../workspace/resolve-workspace";
 import { createWorkspaceContext } from "../workspace/workspace-context";
@@ -407,6 +407,60 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     // Without a page to pick on, the app hears that the person has to act.
     const silent = await authorize(grace, { clientId: await newClientId(), prompt: "none" });
     assert.match(silent.url, /^http:\/\/127\.0\.0\.1:53682\/callback\?error=interaction_required/u);
+  });
+
+  test("the pick follows the request and the person's workspaces now", async () => {
+    const ada = await person("Ada");
+    const only = await pickOf(ada.id, null);
+    assert.ok(only.kind === "picked", only.kind);
+    assert.equal(only.workspace.id, ada.organizationId);
+    assert.equal(only.workspace.slug, ada.slug);
+    assert.equal(only.workspace.role, "owner");
+    const { workspace: second } = await asPerson(ada).workspace.create({ name: "Ada's second" });
+    assert.deepEqual(await pickOf(ada.id, null), { kind: "choose" });
+    const named = await pickOf(ada.id, `${WORKSPACE_PARAM}=${second.slug}`);
+    assert.ok(named.kind === "picked", named.kind);
+    assert.equal(named.workspace.id, second.id);
+    const stranger = await person("Stranger");
+    assert.deepEqual(await pickOf(ada.id, `${WORKSPACE_PARAM}=${stranger.slug}`), {
+      kind: "not-member",
+    });
+    const memberships = await db.delete(member).where(eq(member.userId, ada.id)).returning();
+    try {
+      assert.deepEqual(await pickOf(ada.id, null), { kind: "none" });
+      assert.deepEqual(await pickOf(ada.id, `${WORKSPACE_PARAM}=${second.slug}`), {
+        kind: "none",
+      });
+    } finally {
+      await db.insert(member).values(memberships);
+    }
+  });
+
+  test("removed after the consent page opened: the consent is refused and the picker continues the request", async () => {
+    const owner = await person("Ife");
+    const memberPerson = await person("Jo");
+    await joinAs(memberPerson, owner.organizationId, "member");
+    const authorization = await authorize(memberPerson, {
+      clientId: await newClientId(),
+      workspace: owner.slug,
+    });
+    const consentUrl = authorization.url;
+    assert.match(consentUrl, /^\/oauth\/consent\?/u);
+    await asPerson(owner).workspace.removeMember({
+      email: memberPerson.email,
+      workspace: owner.slug,
+    });
+    const query = consentUrl.slice(consentUrl.indexOf("?") + 1);
+    assert.deepEqual(await pickOf(memberPerson.id, query), { kind: "not-member" });
+    const refused = await giveConsent(memberPerson, consentUrl, { scope: STANDARD });
+    assert.equal(refused.status, 403);
+    assert.equal(await descriptionOf(refused), pickRefusal({ kind: "not-member" }));
+    assert.deepEqual(await grantsOf(memberPerson.id), []);
+    // The consent page sends this pick to the picker with its query, whose links go on from it.
+    assert.match(
+      await pickWorkspace(memberPerson, consentUrl, memberPerson.slug),
+      /^\/oauth\/consent\?/u,
+    );
   });
 
   test("the consent guard: a scope only up to the person's role's ceiling there, and always named", async () => {

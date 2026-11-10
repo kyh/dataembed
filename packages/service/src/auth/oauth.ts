@@ -17,12 +17,7 @@ import {
   OAUTH_SCOPES,
   OAUTH_TOKEN_PREFIX,
 } from "../oauth/oauth-auth";
-import {
-  grantWorkspace,
-  needsWorkspacePick,
-  requestedWorkspace,
-  requestedWorkspaceOf,
-} from "../oauth/workspace-pick";
+import { pickOfCurrentRequest, pickRefusal } from "../oauth/workspace-pick";
 
 const OAUTH_PAGES = {
   consent: "/oauth/consent",
@@ -116,7 +111,7 @@ const consentGuard = {
           }
           const refusal = await consentRefusal({
             personId: session.user.id,
-            requestedWorkspace: requestedWorkspaceOf(query),
+            query,
             scope: body.data.scope,
           });
           if (refusal !== null) {
@@ -150,17 +145,20 @@ export const oauthPlugins = () =>
       // reads it from the request's query.
       postLogin: {
         consentReferenceId: async ({ user }) => {
-          const workspace = await grantWorkspace(user.id, await requestedWorkspace());
-          if (workspace === null) {
+          const pick = await pickOfCurrentRequest(user.id);
+          if (pick.kind !== "picked") {
             throw new APIError("BAD_REQUEST", {
               error: "invalid_request",
-              error_description: "Pick the workspace to connect the app to first.",
+              error_description: pickRefusal(pick),
             });
           }
-          return workspace.organizationId;
+          return pick.workspace.id;
         },
         page: OAUTH_PAGES.workspace,
-        shouldRedirect: async ({ user }) => needsWorkspacePick(user.id, await requestedWorkspace()),
+        shouldRedirect: async ({ user }) => {
+          const pick = await pickOfCurrentRequest(user.id);
+          return pick.kind !== "picked";
+        },
       },
       prefix: { opaqueAccessToken: OAUTH_TOKEN_PREFIX },
       rateLimit: {

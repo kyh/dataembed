@@ -4,13 +4,10 @@ import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import type { Scope } from "@repo/contract/access";
 import { SCOPES } from "@repo/contract/access";
 import type { AppIdentity } from "@repo/contract/oauth/connected-apps-schema";
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { db } from "@repo/db/drizzle-client";
 
-import type { Session } from "../auth/auth";
 import { getAuth } from "../auth/auth";
 import { appIdentity } from "./oauth-auth";
-import { grantWorkspace, requestedWorkspaceOf } from "./workspace-pick";
 
 interface AuthorizationRequest {
   app: AppIdentity;
@@ -58,33 +55,4 @@ export const readAuthorizationRequest = async (
     redirectTo: redirectTarget(redirectUri),
     scopes: SCOPES.filter((scope) => requested.has(scope)),
   };
-};
-
-type ConsentRequest =
-  | (AuthorizationRequest & {
-      ok: true;
-      workspace: { id: string; name: string; role: MemberRole };
-    })
-  /** `expired`: start again from the app. `no-workspace`: none of theirs is named (or left). */
-  | { ok: false; reason: "expired" | "no-workspace" };
-
-export const readConsentRequest = async (
-  session: Session,
-  query: string,
-): Promise<ConsentRequest> => {
-  const request = await readAuthorizationRequest(query);
-  if (!request) {
-    return { ok: false, reason: "expired" };
-  }
-  const workspace = await grantWorkspace(session.user.id, requestedWorkspaceOf(query));
-  const organization = workspace
-    ? await db.query.organization.findFirst({
-        columns: { id: true, name: true },
-        where: { id: workspace.organizationId },
-      })
-    : undefined;
-  if (!workspace || !organization) {
-    return { ok: false, reason: "no-workspace" };
-  }
-  return { ...request, ok: true, workspace: { ...organization, role: workspace.role } };
 };

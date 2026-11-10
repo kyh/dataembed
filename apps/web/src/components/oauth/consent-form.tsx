@@ -2,18 +2,16 @@
 
 import { useState } from "react";
 import { Button } from "@repo/ui/components/button";
-import { toast } from "@repo/ui/components/sonner";
 
 import type { Scope } from "@repo/contract/access";
 import { roleCeiling, SCOPE_INFOS, scopeReaches, scopesUpTo } from "@repo/contract/access";
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import type { WorkspaceMembership } from "@repo/contract/workspace/workspace-schema";
 import type { AppIdentity as ConnectingApp } from "@repo/contract/oauth/connected-apps-schema";
-import { authClient } from "@/auth/auth-client";
 import { ScopePicker } from "@/components/scopes/scope-picker";
 import { ROLE_LABELS } from "@/components/team/team-labels";
 
 import { AppIdentity } from "./app-identity";
-import { denyConnection, oauthErrorMessage } from "./oauth-steps";
+import { useOAuthAnswer } from "./use-oauth-answer";
 
 interface ConsentFormProps {
   app: ConnectingApp;
@@ -21,7 +19,7 @@ interface ConsentFormProps {
   offlineAccess: boolean;
   redirectTo: string;
   requested: readonly Scope[];
-  workspace: { id: string; name: string; role: MemberRole };
+  workspace: Pick<WorkspaceMembership, "name" | "role">;
 }
 
 /**
@@ -43,29 +41,14 @@ export const ConsentForm = ({
   const [scope, setScope] = useState<Scope | null>(
     offered.findLast((info) => info.id !== "admin")?.id ?? offered[0]?.id ?? null,
   );
-  // Stays busy once answered: the browser is on its way back to the app.
-  const [answering, setAnswering] = useState(false);
+  const { send, sending } = useOAuthAnswer();
 
-  const allow = async (allowed: Scope) => {
-    setAnswering(true);
+  const allow = (allowed: Scope) => {
     const granted = scopesUpTo(allowed).filter((level) => requested.includes(level));
-    const { error } = await authClient.oauth2.consent({
-      accept: true,
+    send({
+      kind: "allow",
       scope: [...granted, ...(offlineAccess ? ["offline_access"] : [])].join(" "),
     });
-    if (error) {
-      setAnswering(false);
-      toast.error(oauthErrorMessage(error));
-    }
-  };
-
-  const deny = async () => {
-    setAnswering(true);
-    const refused = await denyConnection();
-    if (refused) {
-      setAnswering(false);
-      toast.error(refused);
-    }
   };
 
   return (
@@ -100,17 +83,22 @@ export const ConsentForm = ({
       </div>
       <div className="flex flex-col gap-2">
         <Button
-          loading={answering}
-          disabled={scope === null}
-          onClick={async () => {
+          loading={sending === "allow"}
+          disabled={sending !== null || scope === null}
+          onClick={() => {
             if (scope !== null) {
-              await allow(scope);
+              allow(scope);
             }
           }}
         >
           Allow
         </Button>
-        <Button variant="ghost" disabled={answering} onClick={deny}>
+        <Button
+          variant="ghost"
+          loading={sending === "deny"}
+          disabled={sending !== null}
+          onClick={() => send({ kind: "deny" })}
+        >
           Deny
         </Button>
       </div>

@@ -3,7 +3,6 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Button, buttonVariants } from "@repo/ui/components/button";
-import { toast } from "@repo/ui/components/sonner";
 import { cn } from "cn";
 
 import { NEW_WORKSPACE_PATH } from "@repo/contract/workspace/workspace-paths";
@@ -12,7 +11,7 @@ import type { AppIdentity as ConnectingApp } from "@repo/contract/oauth/connecte
 import { ROLE_LABELS } from "@/components/team/team-labels";
 
 import { AppIdentity } from "./app-identity";
-import { denyConnection } from "./oauth-steps";
+import { useOAuthAnswer } from "./use-oauth-answer";
 
 interface WorkspaceChoice extends WorkspaceMembership {
   /** The authorization request naming this workspace (`authorizeWithWorkspace`). */
@@ -43,25 +42,8 @@ export const WorkspacePicker = ({
       workspaces[0]?.slug ??
       "",
   );
-  // Stays busy once answered: the browser is on its way to the next step.
-  const [leaving, setLeaving] = useState(false);
+  const { send, sending } = useOAuthAnswer();
   const choice = workspaces.find((workspace) => workspace.slug === picked);
-
-  const proceed = () => {
-    if (choice) {
-      setLeaving(true);
-      window.location.assign(choice.href);
-    }
-  };
-
-  const cancel = async () => {
-    setLeaving(true);
-    const refused = await denyConnection();
-    if (refused) {
-      setLeaving(false);
-      toast.error(refused);
-    }
-  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -83,7 +65,7 @@ export const WorkspacePicker = ({
           , then connect {app.name} again.
         </p>
       ) : (
-        <fieldset className="flex flex-col gap-2">
+        <fieldset className="flex flex-col gap-2" disabled={sending !== null}>
           <legend className="mb-2 text-sm text-muted-foreground">
             It will work in the workspace you pick, as you, with your role there.
           </legend>
@@ -111,11 +93,24 @@ export const WorkspacePicker = ({
       )}
       <div className="flex flex-col gap-2">
         {workspaces.length === 0 ? null : (
-          <Button loading={leaving} disabled={choice === undefined} onClick={proceed}>
+          <Button
+            loading={sending === "continue"}
+            disabled={sending !== null || choice === undefined}
+            onClick={() => {
+              if (choice) {
+                send({ href: choice.href, kind: "continue" });
+              }
+            }}
+          >
             Continue
           </Button>
         )}
-        <Button variant="ghost" disabled={leaving} onClick={cancel}>
+        <Button
+          variant="ghost"
+          loading={sending === "deny"}
+          disabled={sending !== null}
+          onClick={() => send({ kind: "deny" })}
+        >
           Cancel
         </Button>
       </div>
