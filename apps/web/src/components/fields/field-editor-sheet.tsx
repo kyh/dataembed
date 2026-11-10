@@ -53,7 +53,6 @@ const patchOf = (config: AttributeConfigInput): AttributeConfigPatch => ({
   currency: config.currency,
   max: config.max,
   options: config.options,
-  plugin: config.plugin,
 });
 
 const configError = (

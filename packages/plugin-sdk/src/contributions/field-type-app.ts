@@ -73,6 +73,6 @@ export interface FieldTypeAppBinding {
   grid: FieldGridBinding;
   /** Too long for one line: left out of compact rows, clamped on cards. */
   multiline?: true;
-  /** First problem with a draft config, or null. Default: the declared config's first issue on `plugin`. */
+  /** First problem with a draft config, or null. Default: none. */
   validateConfig?: (config: AttributeConfigInput, context: { creating: boolean }) => string | null;
 }

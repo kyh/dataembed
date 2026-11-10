@@ -1,5 +1,5 @@
-// Objects merge key by key all the way down, so `{ plugin: { prompt } }` keeps the rest of a
-// plugin's config; lists and values replace whole. The caller validates the result.
+// Objects merge key by key all the way down, so a patch naming one nested part keeps its siblings;
+// lists and values replace whole. The caller validates the result.
 export type ConfigValue =
   | boolean
   | null
