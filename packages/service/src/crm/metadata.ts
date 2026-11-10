@@ -1,3 +1,5 @@
+import type { RefAttribute } from "@repo/contract/crm/attribute-ref";
+import { findRef } from "@repo/contract/crm/attribute-ref";
 import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import { isUuid } from "@repo/contract/crm/ref-schema";
 import { toKeyColumns } from "@repo/contract/object/object-schema";
@@ -118,28 +120,13 @@ export const requireDataSourceRef = async (
   return found;
 };
 
-export interface NamedAttribute {
-  id: string;
+/** Matched as the contract's `findRef` matches: by id, slug, then label. */
+export interface NamedAttribute extends RefAttribute {
   isHidden: boolean;
-  label: string;
-  slug: string;
 }
 
 export const slugList = (attributes: readonly Pick<NamedAttribute, "slug">[]) =>
   nameList(attributes.map((row) => row.slug));
-
-export const findAttribute = <TAttribute extends NamedAttribute>(
-  attributes: readonly TAttribute[],
-  ref: string,
-): TAttribute | undefined => {
-  const name = ref.trim();
-  const key = nameKey(name);
-  return (
-    attributes.find((row) => row.id === name) ??
-    attributes.find((row) => row.slug === name.toLowerCase()) ??
-    attributes.find((row) => nameKey(row.label) === key)
-  );
-};
 
 export const noSuchAttribute = (
   objectLabel: string,
@@ -155,8 +142,8 @@ export const resolveAttribute = <TAttribute extends NamedAttribute>(
   attributes: readonly TAttribute[],
   ref: string,
 ): TAttribute => {
-  const found = findAttribute(attributes, ref);
-  if (!found) {
+  const found = findRef(attributes, ref);
+  if (found === null) {
     throw badRequest(noSuchAttribute(objectLabel, attributes, ref));
   }
   return found;
