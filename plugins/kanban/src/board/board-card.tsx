@@ -34,7 +34,7 @@ interface BoardCardProps {
   fields: readonly Attribute[];
   movable: boolean;
   moveFocus: MoveFocus;
-  /** Stable for the board's life, as every other prop is while its card doesn't change. */
+  /** Stable while the board's data holds, so a drag or an announcement re-renders no card. */
   onMove: (recordId: string, column: BoardColumn) => void;
   title: string;
 }
