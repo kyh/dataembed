@@ -11,8 +11,7 @@ import type { InfiniteData } from "@tanstack/react-query";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
-import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
-import { recordValuesInput } from "@repo/contract/crm/value-schema";
+import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { RecordPage, ReferenceLabels } from "@repo/contract/record/record-schema";
 import { withTotal } from "@repo/contract/record/record-schema";
 import { pluralize } from "@repo/contract/text";
@@ -20,10 +19,10 @@ import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
-import type { OptimisticWrite } from "./optimistic-writes";
-import { withoutWrite, withWrite, writesOver } from "./optimistic-writes";
+import type { WriteInFlight } from "./optimistic-writes";
+import { listRows, optimisticWrites } from "./optimistic-writes";
 import type { NewRowsAt } from "./written-records";
-import { withCreatedRows, withWrittenRecords } from "./written-records";
+import { withCreatedRows } from "./written-records";
 
 const PAGE_SIZE = 100;
 
@@ -52,12 +51,6 @@ const mapPages = (
   data: ListData | undefined,
   mapPage: (page: RecordPage, index: number) => RecordPage,
 ): ListData | undefined => (data ? { ...data, pages: data.pages.map(mapPage) } : data);
-
-const mapRows = (data: ListData | undefined, mapRow: (row: RecordRow) => RecordRow) =>
-  mapPages(data, (page) => ({ ...page, rows: page.rows.map(mapRow) }));
-
-const replaceRows = (data: ListData | undefined, written: RecordRow[]) =>
-  mapPages(data, (page) => ({ ...page, rows: withWrittenRecords(page.rows, written) }));
 
 const mergeLabels = (pages: RecordPage[]): ReferenceLabels => {
   const merged: ReferenceLabels = {};
@@ -103,30 +96,14 @@ export const useRecordList = (params: RecordListParams) => {
   const setList = (update: (data: ListData | undefined) => ListData | undefined) =>
     queryClient.setQueryData(queryKey, update);
 
-  // Undone field by field on failure, so edits made while it was in flight stay (`revertWrite`).
+  const writes = optimisticWrites(queryClient, queryKey, listRows);
   const save = useMutation(
-    orpc.records.updateMany.mutationOptions<ReadonlyMap<string, OptimisticWrite>>({
+    orpc.records.updateMany.mutationOptions<WriteInFlight>({
       meta,
-      onError: (_failure, _input, writes) => {
-        if (writes) {
-          setList((data) => mapRows(data, (row) => withoutWrite(row, writes)));
-        }
-      },
-      onMutate: async ({ updates }) => {
-        await queryClient.cancelQueries({ queryKey });
-        const loaded = queryClient.getQueryData(queryKey)?.pages.flatMap((page) => page.rows);
-        const writes = writesOver(
-          loaded ?? [],
-          updates.map(({ recordId, values }) => {
-            const parsed = recordValuesInput.safeParse(values);
-            return { recordId, values: parsed.success ? parsed.data : {} };
-          }),
-        );
-        setList((data) => mapRows(data, (row) => withWrite(row, writes)));
-        return writes;
-      },
-      onSuccess: ({ activityIds, records }) => {
-        setList((data) => replaceRows(data, records));
+      onError: (_failure, _input, write) => writes.refused(write),
+      onMutate: ({ updates }) => writes.start(updates),
+      onSuccess: ({ activityIds, records }, _input, write) => {
+        writes.stored(write, records);
         offerUndo(`Updated ${pluralize(records.length, "record")}`, activityIds);
       },
     }),
