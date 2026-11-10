@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { Ref } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AtSignIcon } from "lucide-react";
 import { PromptInput } from "@repo/ui/components/ai/prompt-input";
@@ -34,13 +35,14 @@ const ContextChip = ({ context }: { context: PageContext }) => {
 };
 
 interface CopilotComposerProps {
+  inputRef: Ref<HTMLTextAreaElement>;
   /** With what the page shows as the message is sent: the copilot reads it for that turn. */
   onSend: (message: string, context: JsonObject) => void;
   status: PromptInputStatus;
 }
 
 // The only part of the copilot that follows the page, so a selection re-renders it alone.
-export const CopilotComposer = ({ onSend, status }: CopilotComposerProps) => {
+export const CopilotComposer = ({ inputRef, onSend, status }: CopilotComposerProps) => {
   const context = usePageContext();
   const [value, setValue] = useState("");
   // autoFocus: a composer appears when the panel opens or a conversation is picked, and typing goes
@@ -48,6 +50,7 @@ export const CopilotComposer = ({ onSend, status }: CopilotComposerProps) => {
   return (
     <PromptInput
       autoFocus
+      inputRef={inputRef}
       value={value}
       onChange={setValue}
       onSubmit={(message) => {

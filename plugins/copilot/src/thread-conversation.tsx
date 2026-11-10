@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { PlusIcon, TriangleAlertIcon } from "lucide-react";
 import { LoadingState } from "@repo/ui/components/ai/loading-state";
 import { Message, MessageContent } from "@repo/ui/components/ai/message";
@@ -186,11 +186,12 @@ const OutboxBubble = ({ onResend, outbox }: { onResend: (() => void) | null; out
 };
 
 interface ThreadConversationProps {
+  composerRef: Ref<HTMLTextAreaElement>;
   onNew: () => void;
   thread: AgentThread;
 }
 
-export const ThreadConversation = ({ onNew, thread }: ThreadConversationProps) => {
+export const ThreadConversation = ({ composerRef, onNew, thread }: ThreadConversationProps) => {
   const { resend, retry, send, sending, state, stop } = useThread(thread.id);
   const { contentRef, scrollRef, scrollToBottom } = useStickToBottom();
   const phase = threadPhase(state);
@@ -247,7 +248,7 @@ export const ThreadConversation = ({ onNew, thread }: ThreadConversationProps) =
         </div>
       </div>
       <div className="shrink-0 p-3 pt-0">
-        <CopilotComposer onSend={sendMessage} status={status} />
+        <CopilotComposer inputRef={composerRef} onSend={sendMessage} status={status} />
       </div>
     </div>
   );

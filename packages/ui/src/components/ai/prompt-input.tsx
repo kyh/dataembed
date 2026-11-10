@@ -1,6 +1,6 @@
 "use client";
 
-import type { KeyboardEvent, ReactNode } from "react";
+import type { KeyboardEvent, ReactNode, Ref } from "react";
 import { useId } from "react";
 import { ArrowUpIcon, SquareIcon } from "lucide-react";
 import { cn } from "cn";
@@ -29,6 +29,7 @@ interface PromptInputProps {
   /** Extra controls on the left of the toolbar (context chips, a model hint). */
   children?: ReactNode;
   className?: string;
+  inputRef?: Ref<HTMLTextAreaElement>;
   /** Accessible name of the textarea. */
   label?: string;
   onChange: (value: string) => void;
@@ -46,6 +47,7 @@ export const PromptInput = ({
   autoFocus = false,
   children,
   className,
+  inputRef,
   label = "Message",
   onChange,
   onSubmit,
@@ -84,6 +86,7 @@ export const PromptInput = ({
       }}
     >
       <textarea
+        ref={inputRef}
         aria-label={label}
         aria-describedby={status.kind === "blocked" ? helpId : undefined}
         autoFocus={autoFocus}
