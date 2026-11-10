@@ -116,7 +116,9 @@ describe("a slot", () => {
 
   test("says so where the plugin no longer has the panel", async (t) => {
     const container = await mountHome(t, homeOf([contribution("ws-pipeline/gone", "Gone")]));
-    await settledUntil(() => container.textContent?.includes("isn't available") === true);
+    await settledUntil(
+      () => container.textContent?.includes("Gone was removed from its plugin.") === true,
+    );
   });
 });
 
