@@ -15,13 +15,19 @@ import type {
   WorkspacePluginDetail,
   WorkspacePluginVersion,
 } from "@repo/contract/plugin/workspace-plugin-schema";
+import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { JustMeChip } from "@/components/layout/customized-chip";
-import { SettingsPanel, SettingsSection } from "@/components/settings/settings-nav";
+import {
+  SettingsBackLink,
+  SettingsPanel,
+  SettingsSection,
+} from "@/components/settings/settings-nav";
 import { orpc } from "@/orpc/client";
 
+import { ContributionRow } from "./contribution-row";
 import { WorkspacePluginVersionBadge, workspacePluginVersionLabel } from "./plugin-badges";
 import { panelLabel } from "./plugin-contributions";
 import { useSaveWorkspacePluginForEveryone } from "./plugin-mutations";
@@ -99,11 +105,11 @@ const Diagnostics = ({ plugin }: { plugin: WorkspacePluginDetail }) =>
   );
 
 const PanelRow = ({ panel }: { panel: StoredPanel }) => (
-  <li className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
-    <Icon name={panel.icon} className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-    <div className="flex min-w-0 flex-1 flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-medium">{panel.title}</span>
+  <ContributionRow
+    icon={panel.icon}
+    title={panel.title}
+    badges={
+      <>
         <Badge variant="secondary">{panelLabel(panel.slot)}</Badge>
         {panel.body.kind === "spec" ? (
           <Badge variant="outline">
@@ -116,27 +122,26 @@ const PanelRow = ({ panel }: { panel: StoredPanel }) => (
             Frame
           </Badge>
         )}
-      </div>
-      {panel.description ? (
-        <p className="text-sm text-muted-foreground">{panel.description}</p>
-      ) : null}
-      {panel.body.kind === "frame" ? (
-        <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-          Runs its own code, and may call{" "}
-          {panel.body.calls.length === 0 ? "nothing" : panel.body.calls.join(", ")}.
-        </p>
-      ) : (
-        <details className="text-xs">
-          <summary className="w-fit cursor-pointer text-muted-foreground hover:text-foreground">
-            Spec
-          </summary>
-          <pre className="mt-2 max-h-80 overflow-auto rounded-md bg-muted p-3 font-mono">
-            {JSON.stringify(panel.body.spec, null, 2)}
-          </pre>
-        </details>
-      )}
-    </div>
-  </li>
+      </>
+    }
+    description={panel.description}
+  >
+    {panel.body.kind === "frame" ? (
+      <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+        Runs its own code, and may call{" "}
+        {panel.body.calls.length === 0 ? "nothing" : panel.body.calls.join(", ")}.
+      </p>
+    ) : (
+      <details className="text-xs">
+        <summary className="w-fit cursor-pointer text-muted-foreground hover:text-foreground">
+          Spec
+        </summary>
+        <pre className="mt-2 max-h-80 overflow-auto rounded-md bg-muted p-3 font-mono">
+          {JSON.stringify(panel.body.spec, null, 2)}
+        </pre>
+      </details>
+    )}
+  </ContributionRow>
 );
 
 /** `onGone` takes over the page once the plugin no longer exists for the viewer. */
@@ -236,6 +241,7 @@ export const WorkspacePluginPage = ({
     <SettingsSection
       title={
         <span className="flex items-center gap-2">
+          <SettingsBackLink href={settingsHref(workspace, "plugins")} label="All plugins" />
           <Icon name={plugin.icon} className="size-5" />
           {plugin.name}
         </span>
