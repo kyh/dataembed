@@ -234,11 +234,24 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
   );
 };
 
-export const CallBlock = ({ call, thread }: { call: ToolCall; thread: string }) => {
+/** `answerable`: the turn waits on the person, so an ask is answered here; else it shows pending. */
+export const CallBlock = ({
+  answerable,
+  call,
+  thread,
+}: {
+  answerable: boolean;
+  call: ToolCall;
+  thread: string;
+}) => {
   const { step } = call;
   switch (step.kind) {
     case "asking": {
-      return <ToolConfirmation call={call} thread={thread} />;
+      return answerable ? (
+        <ToolConfirmation call={call} thread={thread} />
+      ) : (
+        <ToolRow call={call} status="pending" />
+      );
     }
     case "held": {
       return <HeldCall approvalId={step.approvalId} call={call} />;

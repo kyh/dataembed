@@ -110,7 +110,6 @@ export const toThreadEvent = (event: AgentEvent): ThreadEvent | null => {
         id: event.id,
         kind: "status",
         status: event.status === "terminated" ? "ended" : "running",
-        stopReason: null,
       };
     }
     case "idle": {

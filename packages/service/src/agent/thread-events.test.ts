@@ -133,13 +133,11 @@ describe("a thread's events as the panel sees them", () => {
       id: "sevt_1",
       kind: "status",
       status: "running",
-      stopReason: null,
     });
     assert.deepEqual(shown({ ...at, kind: "status", status: "terminated" }), {
       id: "sevt_1",
       kind: "status",
       status: "ended",
-      stopReason: null,
     });
     assert.deepEqual(shown({ ...at, kind: "idle", stopReason: { kind: "budgetReached" } }), {
       id: "sevt_1",

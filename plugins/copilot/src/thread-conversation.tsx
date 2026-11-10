@@ -1,24 +1,24 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useMutation } from "@tanstack/react-query";
 import { PlusIcon, TriangleAlertIcon } from "lucide-react";
 import { LoadingState } from "@repo/ui/components/ai/loading-state";
 import { Message, MessageContent } from "@repo/ui/components/ai/message";
+import { acceptsSend } from "@repo/ui/components/ai/prompt-input";
+import type { PromptInputStatus } from "@repo/ui/components/ai/prompt-input";
 import { Trace } from "@repo/ui/components/ai/trace";
 import { Button } from "@repo/ui/components/button";
 
 import type { AgentThread } from "@repo/contract/agent/agent-schema";
-import { useHost, usePageContext } from "@repo/plugin-sdk/app";
 
 import { CopilotComposer } from "./copilot-composer";
 import { CopilotError } from "./copilot-error";
 import { CopilotMarkdown } from "./copilot-markdown";
 import { CallBlock } from "./thread-items";
-import type { ThreadItem, ThreadState, ToolCall } from "./thread-state";
-import { toTurnContext } from "./turn-context";
+import { threadPhase } from "./thread-state";
+import type { Outbox, ThreadItem, ThreadPhase, ToolCall } from "./thread-state";
 import { useStickToBottom } from "./use-stick-to-bottom";
-import { useThreadEvents } from "./use-thread-events";
+import { useThread } from "./use-thread";
 
 type Block =
   | { item: Extract<ThreadItem, { kind: "message" }>; kind: "message" }
@@ -41,42 +41,157 @@ const toBlocks = (items: readonly ThreadItem[]): Block[] => {
   return blocks;
 };
 
+const NewConversationButton = ({ onNew }: { onNew: () => void }) => (
+  <Button type="button" variant="outline" size="xs" className="w-fit" onClick={onNew}>
+    <PlusIcon />
+    New conversation
+  </Button>
+);
+
 const Notice = ({ children, onNew }: { children: ReactNode; onNew?: () => void }) => (
   <div className="flex flex-col gap-2 rounded-lg border bg-card p-3 text-sm">
     <p className="flex items-start gap-2">
       <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden="true" />
       <span className="min-w-0 wrap-break-word">{children}</span>
     </p>
-    {onNew ? (
-      <Button type="button" variant="outline" size="xs" className="w-fit" onClick={onNew}>
-        <PlusIcon />
-        New conversation
-      </Button>
-    ) : null}
+    {onNew ? <NewConversationButton onNew={onNew} /> : null}
   </div>
 );
 
-const StopNotice = ({ onNew, state }: { onNew: () => void; state: ThreadState }) => {
-  if (state.status === "ended") {
-    return <Notice onNew={onNew}>This conversation has ended.</Notice>;
+const ENDED = "This conversation has ended.";
+
+interface PhaseFooterProps {
+  onNew: () => void;
+  onRetry: () => void;
+  phase: ThreadPhase;
+}
+
+const PhaseFooter = ({ onNew, onRetry, phase }: PhaseFooterProps) => {
+  switch (phase.kind) {
+    case "opening": {
+      return <LoadingState label="Loading conversation" />;
+    }
+    case "working": {
+      if (phase.showing === "reply") {
+        return null;
+      }
+      return (
+        <LoadingState label={phase.showing === "reconnecting" ? "Reconnecting" : "Thinking"} />
+      );
+    }
+    case "waitingForPerson":
+    case "ready": {
+      return null;
+    }
+    case "failed": {
+      return <Notice>{phase.message}</Notice>;
+    }
+    case "lost": {
+      return (
+        <CopilotError
+          message="Couldn't follow this conversation."
+          retryLabel="Try again"
+          onRetry={onRetry}
+        >
+          <NewConversationButton onNew={onNew} />
+        </CopilotError>
+      );
+    }
+    case "ended": {
+      return (
+        <Notice onNew={onNew}>{phase.error === null ? ENDED : `${ENDED} ${phase.error}`}</Notice>
+      );
+    }
+    case "outOfBudget": {
+      return (
+        <Notice onNew={onNew}>
+          This conversation has spent its budget, so the copilot stopped. Start a new one to keep
+          going.
+        </Notice>
+      );
+    }
+    default: {
+      throw phase satisfies never;
+    }
   }
-  if (state.status === "idle" && state.stopReason === "budgetReached") {
-    return (
-      <Notice onNew={onNew}>
-        This conversation has spent its budget, so the copilot stopped. Start a new one to keep
-        going.
-      </Notice>
-    );
-  }
-  if (state.error !== null) {
-    return <Notice>{state.error}</Notice>;
-  }
-  return null;
 };
 
-const lastIsStreaming = (items: readonly ThreadItem[]) => {
-  const last = items.at(-1);
-  return last?.kind === "message" && last.streaming !== null;
+const composerStatus = (
+  phase: ThreadPhase,
+  sending: boolean,
+  stop: () => void,
+): PromptInputStatus => {
+  switch (phase.kind) {
+    case "opening":
+    case "ready":
+    case "failed": {
+      return sending ? { kind: "sending" } : { kind: "ready" };
+    }
+    case "working": {
+      return { kind: "running", onStop: stop, sending };
+    }
+    case "waitingForPerson": {
+      return { kind: "blocked", reason: "Allow or deny the step above first." };
+    }
+    case "lost": {
+      return {
+        kind: "blocked",
+        reason: "Reconnect to this conversation first, or start a new one.",
+      };
+    }
+    case "ended": {
+      return { kind: "off", reason: ENDED };
+    }
+    case "outOfBudget": {
+      return { kind: "off", reason: "This conversation has spent its budget." };
+    }
+    default: {
+      throw phase satisfies never;
+    }
+  }
+};
+
+/** `onResend` only while the composer would take a message. */
+const OutboxBubble = ({
+  onResend,
+  outbox,
+}: {
+  onResend: ((text: string) => void) | null;
+  outbox: Outbox;
+}) => {
+  switch (outbox.kind) {
+    case "empty": {
+      return null;
+    }
+    case "sending": {
+      return (
+        <Message from="user" className="opacity-60">
+          <MessageContent>{outbox.text}</MessageContent>
+        </Message>
+      );
+    }
+    case "failed": {
+      return (
+        <>
+          <Message from="user">
+            <MessageContent>{outbox.text}</MessageContent>
+          </Message>
+          {onResend ? (
+            <CopilotError
+              message={outbox.message}
+              retryLabel="Try again"
+              onRetry={() => onResend(outbox.text)}
+            />
+          ) : (
+            <CopilotError message={outbox.message} />
+          )}
+        </>
+      );
+    }
+    default: {
+      throw outbox satisfies never;
+    }
+  }
 };
 
 interface ThreadConversationProps {
@@ -85,29 +200,15 @@ interface ThreadConversationProps {
 }
 
 export const ThreadConversation = ({ onNew, thread }: ThreadConversationProps) => {
-  const { orpc, slug } = useHost();
-  const pageContext = usePageContext();
-  const { connection, retry, state } = useThreadEvents(thread.id);
+  const { retry, send, sending, state, stop } = useThread(thread.id);
   const { contentRef, scrollRef, scrollToBottom } = useStickToBottom();
-  const send = useMutation(orpc.agent.sendMessage.mutationOptions());
-  const interrupt = useMutation(orpc.agent.interrupt.mutationOptions());
-
-  const running = state.status === "running";
-  const waitsForPerson = state.items.some(
-    (item) => item.kind === "tool" && item.call.step.kind === "asking",
-  );
-  const stopped =
-    state.status === "ended" || (state.status === "idle" && state.stopReason === "budgetReached");
+  const phase = threadPhase(state);
+  const status = composerStatus(phase, sending, stop);
   const blocks = toBlocks(state.items);
 
   const sendMessage = (message: string) => {
     scrollToBottom();
-    send.mutate({
-      context: toTurnContext(pageContext, window.location.pathname),
-      message,
-      thread: thread.id,
-      workspace: slug,
-    });
+    send(message);
   };
 
   return (
@@ -133,39 +234,22 @@ export const ThreadConversation = ({ onNew, thread }: ThreadConversationProps) =
             ) : (
               <Trace key={block.id}>
                 {block.calls.map((call) => (
-                  <CallBlock key={call.id} call={call} thread={thread.id} />
+                  <CallBlock
+                    key={call.id}
+                    answerable={phase.kind === "waitingForPerson"}
+                    call={call}
+                    thread={thread.id}
+                  />
                 ))}
               </Trace>
             ),
           )}
-          {send.isPending ? (
-            <Message from="user" className="opacity-60">
-              <MessageContent>{send.variables.message}</MessageContent>
-            </Message>
-          ) : null}
-          {connection === "loading" && blocks.length === 0 ? (
-            <LoadingState label="Loading conversation" />
-          ) : null}
-          {running && !lastIsStreaming(state.items) ? <LoadingState label="Thinking" /> : null}
-          {connection === "failed" ? (
-            <CopilotError
-              message="Couldn't follow this conversation."
-              retryLabel="Try again"
-              onRetry={retry}
-            />
-          ) : null}
-          <StopNotice state={state} onNew={onNew} />
+          <OutboxBubble outbox={state.outbox} onResend={acceptsSend(status) ? sendMessage : null} />
+          <PhaseFooter phase={phase} onNew={onNew} onRetry={retry} />
         </div>
       </div>
       <div className="shrink-0 p-3 pt-0">
-        <CopilotComposer
-          onSend={sendMessage}
-          onStop={() => interrupt.mutate({ thread: thread.id, workspace: slug })}
-          running={running}
-          disabled={stopped}
-          submitDisabled={send.isPending || waitsForPerson}
-          placeholder={waitsForPerson ? "Allow or deny the step above first" : undefined}
-        />
+        <CopilotComposer onSend={sendMessage} status={status} />
       </div>
     </div>
   );
