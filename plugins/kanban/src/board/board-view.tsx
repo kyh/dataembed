@@ -310,15 +310,7 @@ const Board = ({
   const hideEmptyId = useId();
   const label = attributes.find((attribute) => attribute.id === object.labelAttributeId) ?? null;
   const fields = cardFieldsOf(config, attributes, groupBy.id, label?.id ?? null);
-  const visible = boardColumnsOf(groupBy, options);
-  const optionColumns = visible.filter((column) => column.value !== null);
-  const capped = optionColumns.length > MAX_BOARD_COLUMNS;
-  const columns = capped
-    ? [
-        ...optionColumns.slice(0, MAX_BOARD_COLUMNS),
-        ...visible.filter((column) => column.value === null),
-      ]
-    : visible;
+  const { capped, columns } = boardColumnsOf(groupBy, options);
 
   const attributeIds = [
     ...new Set([

@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { ViewColumn } from "@repo/contract/crm/view-schema";
+import { makeAttribute } from "@repo/plugin-sdk/testing";
 
 import { boardOptions } from "../manifest";
 import {
@@ -10,34 +11,14 @@ import {
   cardFieldChoices,
   cardFieldsOf,
   columnKeyOf,
+  MAX_BOARD_COLUMNS,
   shownColumns,
   withFieldHidden,
   withGroupHidden,
 } from "./columns";
 
-const attribute = (id: string, extra: Partial<Attribute> = {}): Attribute => ({
-  columnName: id,
-  config: {},
-  description: null,
-  drift: "ok",
-  filterVariant: "text",
-  hasDefault: false,
-  id,
-  isArray: false,
-  isHidden: false,
-  isNullable: true,
-  isPrimaryKey: false,
-  isReadOnly: false,
-  label: id,
-  objectId: "deals",
-  position: 0,
-  slug: id,
-  sortable: true,
-  sourceType: "text",
-  type: "text",
-  writable: { create: true, update: true },
-  ...extra,
-});
+const attribute = (id: string, extra: Partial<Attribute> = {}): Attribute =>
+  makeAttribute({ id, objectId: "deals", slug: id, ...extra });
 
 const stage = attribute("stage", {
   config: {
@@ -57,7 +38,7 @@ const options = boardOptions.parse({ groupBy: "stage" });
 describe("board columns", () => {
   test("are the field's options in order, then the records holding none of them", () => {
     assert.deepEqual(
-      boardColumnsOf(stage, options).map((column) => [column.label, column.value]),
+      boardColumnsOf(stage, options).columns.map((column) => [column.label, column.value]),
       [
         ["Lead", "lead"],
         ["Proposal", "proposal"],
@@ -71,18 +52,18 @@ describe("board columns", () => {
     const hidden = withGroupHidden(withGroupHidden(options, "won", true), null, true);
     assert.deepEqual(hidden.hiddenGroups, ["won", null]);
     assert.deepEqual(
-      boardColumnsOf(stage, hidden).map((column) => column.value),
+      boardColumnsOf(stage, hidden).columns.map((column) => column.value),
       ["lead", "proposal"],
     );
     const shownAgain = withGroupHidden(hidden, "won", false);
     assert.deepEqual(
-      boardColumnsOf(stage, shownAgain).map((column) => column.value),
+      boardColumnsOf(stage, shownAgain).columns.map((column) => column.value),
       ["lead", "proposal", "won"],
     );
   });
 
   test("hide empty columns only once their totals say so", () => {
-    const columns = boardColumnsOf(stage, options);
+    const { columns } = boardColumnsOf(stage, options);
     const totals = new Map<string | null, number | null>([
       ["lead", 2],
       ["proposal", 0],
@@ -95,6 +76,29 @@ describe("board columns", () => {
       ["lead", "won"],
     );
     assert.equal(shownColumns(columns, { hideEmptyGroups: false }, totalOf).length, 4);
+  });
+
+  test("past the cap are the first options and No Stage, flagged capped", () => {
+    const many = attribute("phase", {
+      config: {
+        options: Array.from({ length: MAX_BOARD_COLUMNS + 2 }, (_, index) => ({
+          color: "gray",
+          label: `Phase ${index}`,
+          value: `phase${index}`,
+        })),
+      },
+      filterVariant: "select",
+      label: "Phase",
+      type: "select",
+    });
+    const board = boardColumnsOf(many, options);
+    assert.equal(board.capped, true);
+    assert.equal(board.columns.length, MAX_BOARD_COLUMNS + 1);
+    assert.equal(board.columns.at(-2)?.value, `phase${MAX_BOARD_COLUMNS - 1}`);
+    assert.equal(board.columns.at(-1)?.value, null);
+    assert.equal(boardColumnsOf(stage, options).capped, false);
+    const hiddenPastCap = withGroupHidden(withGroupHidden(options, "phase0", true), "phase1", true);
+    assert.equal(boardColumnsOf(many, hiddenPastCap).capped, false, "hidden ones don't count");
   });
 
   test("have keys no option value can take", () => {
