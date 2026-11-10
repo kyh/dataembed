@@ -152,7 +152,8 @@ export const crmObject = pgTable.withRLS(
     position: integer("position").default(0).notNull(),
     /**
      * Key columns in order, never empty (`object_primary_key_check`): null while keyless. Written
-     * at insert, then only by `designateKey`; read as `KeyColumns` through `toKeyColumns`.
+     * at insert, then only by `designateKey`, keyless to keyed (`objects.setKey`, or a sync that
+     * finds the table keyed); read as `KeyColumns` through `toKeyColumns`.
      */
     primaryKey: text("primary_key").array(),
     relationKind: relationKindEnum("relation_kind").notNull(),
