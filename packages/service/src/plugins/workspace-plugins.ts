@@ -144,6 +144,17 @@ const resolveOne = async (
 
 const missing = (pluginId: string) => notFound(`No plugin ${pluginId} in this workspace.`);
 
+const requireResolved = async (
+  reader: Pick<WorkspaceContext, "organizationId" | "userId">,
+  pluginId: string,
+) => {
+  const resolved = await resolveOne(reader, pluginId);
+  if (resolved === null) {
+    throw missing(pluginId);
+  }
+  return resolved;
+};
+
 const infoOf = ({
   id,
   manifest,
@@ -174,10 +185,7 @@ export const getWorkspacePlugin = async (
   workspace: WorkspaceContext,
   pluginId: string,
 ): Promise<WorkspacePluginDetail> => {
-  const resolved = await resolveOne(workspace, pluginId);
-  if (resolved === null) {
-    throw missing(pluginId);
-  }
+  const resolved = await requireResolved(workspace, pluginId);
   return {
     ...infoOf(resolved),
     diagnostics: workspacePluginDiagnostics(resolved.manifest.panels, accessAt),
@@ -226,14 +234,6 @@ const ownManifest = (pluginId: string, layers: Layers, verb: "reset" | "save for
   return shown.manifest;
 };
 
-const writtenInfo = async (workspace: WorkspaceContext, pluginId: string) => {
-  const resolved = await resolveOne(workspace, pluginId);
-  if (resolved === null) {
-    throw missing(pluginId);
-  }
-  return infoOf(resolved);
-};
-
 const parsedManifest = (manifest: JsonObject) => {
   const parsed = parseWorkspacePluginManifest(manifest);
   if (!parsed.ok) {
@@ -243,34 +243,40 @@ const parsedManifest = (manifest: JsonObject) => {
   return { id: parsed.manifest.id, value: workableJson(parsed.manifest) };
 };
 
-export const createWorkspacePlugin = async (
+interface WrittenPlugin {
+  activityIds: string[];
+  plugin: WorkspacePluginInfo;
+}
+
+const writeMine = async (
   workspace: WorkspaceContext,
-  input: { manifest: JsonObject },
-): Promise<{ activityIds: string[]; plugin: WorkspacePluginInfo }> => {
-  const { id, value } = parsedManifest(input.manifest);
+  manifest: JsonObject,
+  expect: "absent" | "present",
+): Promise<WrittenPlugin> => {
+  const { id, value } = parsedManifest(manifest);
   const { activityIds } = await writeLayers(workspace, targetOf(id), ["me"], (layers) => {
-    if (shownWorkspacePlugin(layers) !== null) {
+    const shown = shownWorkspacePlugin(layers) !== null;
+    if (expect === "absent" && shown) {
       throw conflict(`There is a plugin ${id} already: plugins_update changes it.`);
     }
-    return { ...layers, me: withMine(layers, { set: { [WORKSPACE_PLUGIN_LAYER_PATH]: value } }) };
-  });
-  return { activityIds, plugin: await writtenInfo(workspace, id) };
-};
-
-/** Over everyone's, theirs shows instead; one equal to everyone's follows it again. */
-export const updateWorkspacePlugin = async (
-  workspace: WorkspaceContext,
-  input: { manifest: JsonObject },
-): Promise<{ activityIds: string[]; plugin: WorkspacePluginInfo }> => {
-  const { id, value } = parsedManifest(input.manifest);
-  const { activityIds } = await writeLayers(workspace, targetOf(id), ["me"], (layers) => {
-    if (shownWorkspacePlugin(layers) === null) {
+    if (expect === "present" && !shown) {
       throw missing(id);
     }
     return { ...layers, me: withMine(layers, { set: { [WORKSPACE_PLUGIN_LAYER_PATH]: value } }) };
   });
-  return { activityIds, plugin: await writtenInfo(workspace, id) };
+  return { activityIds, plugin: infoOf(await requireResolved(workspace, id)) };
 };
+
+export const createWorkspacePlugin = (
+  workspace: WorkspaceContext,
+  input: { manifest: JsonObject },
+): Promise<WrittenPlugin> => writeMine(workspace, input.manifest, "absent");
+
+/** Over everyone's, theirs shows instead; one equal to everyone's follows it again. */
+export const updateWorkspacePlugin = (
+  workspace: WorkspaceContext,
+  input: { manifest: JsonObject },
+): Promise<WrittenPlugin> => writeMine(workspace, input.manifest, "present");
 
 export const WORKSPACE_PLUGIN_MANIFEST_JSON_SCHEMA: JsonObject = jsonObjectSchema.parse(
   z.toJSONSchema(workspacePluginManifestSchema, { io: "input" }),
@@ -279,7 +285,7 @@ export const WORKSPACE_PLUGIN_MANIFEST_JSON_SCHEMA: JsonObject = jsonObjectSchem
 export const saveWorkspacePluginForEveryone = async (
   workspace: WorkspaceContext,
   { pluginId }: { pluginId: string },
-): Promise<{ activityIds: string[]; plugin: WorkspacePluginInfo }> => {
+): Promise<WrittenPlugin> => {
   const { activityIds } = await writeLayers(
     workspace,
     targetOf(pluginId),
@@ -289,7 +295,7 @@ export const saveWorkspacePluginForEveryone = async (
       return promote(layers, [WORKSPACE_PLUGIN_LAYER_PATH]);
     },
   );
-  return { activityIds, plugin: await writtenInfo(workspace, pluginId) };
+  return { activityIds, plugin: infoOf(await requireResolved(workspace, pluginId)) };
 };
 
 export const resetWorkspacePlugin = async (
@@ -325,10 +331,7 @@ export const deleteWorkspacePlugin = async (
   workspace: WorkspaceContext,
   { pluginId }: { pluginId: string },
 ): Promise<{ deleted: boolean }> => {
-  const resolved = await resolveOne(workspace, pluginId);
-  if (resolved === null) {
-    throw missing(pluginId);
-  }
+  const resolved = await requireResolved(workspace, pluginId);
   const everyones =
     resolved.version === "mine_over_everyone"
       ? await resolveOne({ organizationId: workspace.organizationId, userId: null }, pluginId)
