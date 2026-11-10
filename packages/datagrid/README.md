@@ -73,9 +73,12 @@ export const RecordsGrid = ({ savedColumns }: { savedColumns: ViewColumn[] }) =>
   const [rowHeight, setRowHeight] = React.useState<RowHeight>("short");
   const [layout, setLayout] = React.useState(() => getGridColumnLayout(savedColumns));
 
-  // Your query: send activeFilterGroup(filter) + sorts, page with a cursor.
-  const { rows, total, fetchNextPage, hasNextPage, isFetchingNextPage, isPending, updateCells } =
-    useRecordsQuery({ filter: activeFilterGroup(filter), sorts });
+  // Your query: send activeFilterGroup(filter) + sorts, page with a cursor, and answer its
+  // load as a GridRowsStatus (the app's `rowsStatusOf` maps an infinite query).
+  const { rows, status, updateCells } = useRecordsQuery({
+    filter: activeFilterGroup(filter),
+    sorts,
+  });
 
   const columns = React.useMemo<ColumnDef<DataGridFeatures, RecordRow>[]>(
     () => [
@@ -165,19 +168,12 @@ export const RecordsGrid = ({ savedColumns }: { savedColumns: ViewColumn[] }) =>
         <DataGridSortMenu fields={FIELDS} value={sorts} onChange={setSorts} />
         <DataGridRowHeightMenu table={grid.table} />
         <DataGridViewMenu table={grid.table} />
-        <DataGridRowCount
-          table={grid.table}
-          isLoading={isPending}
-          total={total}
-          className="ms-auto"
-        />
+        <DataGridRowCount table={grid.table} status={status} className="ms-auto" />
       </div>
       <DataGrid
         {...grid}
         height={640}
-        isLoading={isPending}
-        isLoadingMore={isFetchingNextPage}
-        onEndReached={hasNextPage ? fetchNextPage : undefined}
+        status={status}
         emptyState="No records match these filters."
         renderColumnMenuItems={(column) => (
           <DropdownMenuItem onClick={() => openFieldEditor(column.id)}>Edit field</DropdownMenuItem>
@@ -239,8 +235,13 @@ Persist the layout back to the view with `getViewColumns(layout, attributeIds)` 
   step), replayed through `onCellsUpdate`. Row adds and deletes are not undoable.
 - **Server mode.** Pass `manualSorting: true` so the grid never sorts locally; filtering and
   search always happen outside the grid (it has no filter or search feature, and Ctrl/Cmd+F is
-  the browser's). `onEndReached` fires once per set of loaded rows (a new page or a new query
-  re-arms it) as the viewport nears the last loaded row; pass it only while there is a next page.
+  the browser's).
+- **Load status.** `status` (`lib/data-grid-rows-status`) is the grid's and the row count's one
+  load input: `loading` (skeleton rows), `failed` (why, with Try again only for a retryable
+  failure), `replacing` (the previous query's rows, dimmed, never paged) or `ready` with `more`:
+  `none`, `available` (the grid calls `load` once per set of loaded rows as the viewport nears the
+  last one), `loading` or `failed` (retried only by its Try again). The empty state shows only
+  when `ready` with no more pages and no rows. Rows already in hand pass `ALL_ROWS_LOADED`.
 - **Left to right.** The grid lays out and navigates left to right only, on any page: its
   wrapper sets `dir="ltr"`, and it takes no direction option.
 - **Selection.** The grid owns it, and it is one of three kinds: `none` (a lone focused cell),

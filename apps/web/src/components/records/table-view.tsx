@@ -32,7 +32,6 @@ import {
   getViewColumns,
 } from "@repo/datagrid/lib/view-layout";
 import type { HostViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
-import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { ExportMenu } from "@/components/app/export-menu";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { useElementHeight } from "@/hooks/use-element-height";
@@ -250,9 +249,7 @@ export const TableView = ({
         <DataGridViewMenu table={grid.table} />
         <DataGridRowCount
           table={grid.table}
-          isLoading={list.query.data === undefined}
-          total={list.total?.count}
-          isTotalEstimate={list.total?.exact === false}
+          status={list.status}
           noun={{
             one: object.labelSingular.toLowerCase(),
             other: object.labelPlural.toLowerCase(),
@@ -284,13 +281,10 @@ export const TableView = ({
         <DataGrid
           {...grid}
           height={height}
-          isLoading={list.query.isPending}
-          isLoadingMore={list.query.isFetchingNextPage}
-          onEndReached={list.query.hasNextPage ? list.query.fetchNextPage : undefined}
+          status={list.status}
           renderColumnMenuItems={frameGrid.renderColumnMenuItems}
           emptyState={
             <RecordsEmptyState
-              read={readStateOf(list.query)}
               filtered={filtered}
               object={object}
               onClearFilters={() => {

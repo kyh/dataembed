@@ -10,6 +10,7 @@ import { PlusIcon } from "lucide-react";
 import * as React from "react";
 
 import { pluralize } from "@repo/contract/text";
+import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { Spinner } from "@repo/ui/components/spinner";
 import { cn } from "cn";
@@ -24,6 +25,8 @@ import {
   getRowWindowIndexes,
   parseColumnWindowKey,
 } from "../../lib/data-grid-layout";
+import { endReached } from "../../lib/data-grid-rows-status";
+import type { EndLatch, GridRowsStatus, RowsFailure } from "../../lib/data-grid-rows-status";
 import type { ColumnWindow, RowAdd } from "../../lib/data-grid-types";
 import type { ColumnMenuItemsRenderer } from "./data-grid-column-header";
 import { DataGridContextMenu } from "./data-grid-context-menu";
@@ -34,8 +37,6 @@ import { DataGridRow, DataGridRowContext } from "./data-grid-row";
 const VIEWPORT_OFFSET = 1;
 const ROW_OVERSCAN = 6;
 const COLUMN_OVERSCAN = 2;
-/** `onEndReached` fires once the last rendered row is this close to the last loaded one. */
-const END_REACHED_THRESHOLD = 10;
 const SKELETON_ROW_COUNT = 8;
 
 type GridTable<TData extends RowData> = Table<DataGridFeatures, TData>;
@@ -45,22 +46,17 @@ type GridVirtualItems = ReturnType<GridVirtualizer["getVirtualItems"]>;
 
 export interface DataGridProps<TData extends RowData> extends UseDataGridReturn<TData> {
   className?: string;
-  /** Rendered in the body when there are no rows and nothing is loading. */
+  /** Rendered in the body once every row is loaded and none came back; dimmed while replaced. */
   emptyState?: React.ReactNode;
   /** Max height of the scroll area in px. Defaults to 600. */
   height?: number;
-  /** First load: shows skeleton rows under the header. */
-  isLoading?: boolean;
-  /** Shows a "Loading more…" row under the last row while the next page loads. */
-  isLoadingMore?: boolean;
-  /**
-   * Called when the rendered rows come within ten rows of the last loaded row, once per set of
-   * loaded rows (a new page or a new query re-arms it) — fetch the next page here (pass it only
-   * while there is one).
-   */
-  onEndReached?: () => void;
   /** Items appended to each data column's header menu ("Edit field", plugin actions, …). */
   renderColumnMenuItems?: ColumnMenuItemsRenderer<TData>;
+  /**
+   * Where the rows stand: loading, failed, replaced by a changed query, or ready, with any more
+   * pages the grid loads itself near the last loaded row. `ALL_ROWS_LOADED` for rows in hand.
+   */
+  status: GridRowsStatus;
 }
 
 interface ViewportInsets {
@@ -253,30 +249,83 @@ const useColumnWindow = <TData extends RowData>({
   return { columnVirtualizer, columnWindow };
 };
 
-/**
- * Calls `onEndReached` when the last rendered row nears the end, once per `rows` array: the same
- * number of rows from a new query (say, after a sort change) is a new array, so it fires again.
- */
+/** Loads the next page through the end-of-rows latch (`endReached`) as the viewport moves. */
 const useEndReached = <TData extends RowData>(
-  onEndReached: (() => void) | undefined,
+  status: GridRowsStatus,
   lastRenderedIndex: number,
   rows: GridRows<TData>,
-  isLoadingMore: boolean,
 ) => {
-  const fireEndReached = React.useEffectEvent(() => onEndReached?.());
-  const firedForRowsRef = React.useRef<GridRows<TData> | null>(null);
-  const hasHandler = onEndReached !== undefined;
-
+  const latchRef = React.useRef<EndLatch>(null);
+  // After every render: the latch makes a repeat free, and callers may rebuild `status` each time.
   React.useEffect(() => {
-    const isNearEnd =
-      rows.length > 0 && lastRenderedIndex >= rows.length - 1 - END_REACHED_THRESHOLD;
-    if (!hasHandler || isLoadingMore || !isNearEnd || firedForRowsRef.current === rows) {
-      return;
-    }
-    firedForRowsRef.current = rows;
-    fireEndReached();
-  }, [hasHandler, isLoadingMore, lastRenderedIndex, rows]);
+    const next = endReached(status, latchRef.current, { lastRenderedIndex, rows });
+    latchRef.current = next.latch;
+    next.load?.();
+  });
 };
+
+type GridTail = { kind: "none" } | { kind: "loading" } | { kind: "failed"; read: RowsFailure };
+
+/** What the body shows for a status. */
+type GridBody =
+  | { kind: "skeleton" }
+  | { kind: "failed"; read: RowsFailure }
+  /** The rows (or the empty state) of the previous query, dimmed. */
+  | { kind: "previous" }
+  | { kind: "empty" }
+  | { kind: "rows"; tail: GridTail };
+
+const NO_TAIL: GridTail = { kind: "none" };
+
+const bodyOf = (status: GridRowsStatus, rowCount: number): GridBody => {
+  switch (status.kind) {
+    case "loading": {
+      return { kind: "skeleton" };
+    }
+    case "failed": {
+      return { kind: "failed", read: status.read };
+    }
+    case "replacing": {
+      return { kind: "previous" };
+    }
+    case "ready": {
+      const { more } = status;
+      switch (more.kind) {
+        case "none": {
+          return rowCount === 0 ? { kind: "empty" } : { kind: "rows", tail: NO_TAIL };
+        }
+        case "available": {
+          return { kind: "rows", tail: NO_TAIL };
+        }
+        case "loading": {
+          return { kind: "rows", tail: { kind: "loading" } };
+        }
+        case "failed": {
+          return { kind: "rows", tail: { kind: "failed", read: more.read } };
+        }
+        default: {
+          return more satisfies never;
+        }
+      }
+    }
+    default: {
+      return status satisfies never;
+    }
+  }
+};
+
+const getIsBusy = (body: GridBody): boolean =>
+  body.kind === "skeleton" ||
+  body.kind === "previous" ||
+  (body.kind === "rows" && body.tail.kind === "loading");
+
+/** Try again, where another try may answer differently. */
+const RetryButton = ({ read }: { read: RowsFailure }) =>
+  read.kind === "failed" ? (
+    <Button variant="outline" size="xs" onClick={() => read.retry()}>
+      Try again
+    </Button>
+  ) : null;
 
 const SkeletonRows = ({ rowSize, width }: { rowSize: number; width: number }) => (
   <div data-slot="data-grid-skeleton-rows" className="absolute inset-x-0 top-0 flex flex-col">
@@ -292,17 +341,44 @@ const SkeletonRows = ({ rowSize, width }: { rowSize: number; width: number }) =>
   </div>
 );
 
-const LoadingMoreRow = ({ rowSize, top }: { rowSize: number; top: number }) => (
-  <div
-    role="status"
-    data-slot="data-grid-loading-more"
-    className="absolute inset-s-0 flex items-center gap-2 px-3 text-sm text-muted-foreground"
-    style={{ height: rowSize, top }}
-  >
-    <Spinner className="size-3.5" />
-    Loading more…
-  </div>
-);
+/** The row under the last loaded one: the next page loading, or why it didn't. */
+const TailRow = ({ rowSize, tail, top }: { rowSize: number; tail: GridTail; top: number }) => {
+  const className = "absolute inset-s-0 flex items-center gap-2 px-3 text-sm text-muted-foreground";
+  switch (tail.kind) {
+    case "none": {
+      return null;
+    }
+    case "loading": {
+      return (
+        <div
+          role="status"
+          data-slot="data-grid-loading-more"
+          className={className}
+          style={{ height: rowSize, top }}
+        >
+          <Spinner className="size-3.5" />
+          Loading more…
+        </div>
+      );
+    }
+    case "failed": {
+      return (
+        <div
+          role="alert"
+          data-slot="data-grid-more-failed"
+          className={className}
+          style={{ height: rowSize, top }}
+        >
+          <span className="truncate">{tail.read.failure.message}</span>
+          <RetryButton read={tail.read} />
+        </div>
+      );
+    }
+    default: {
+      return tail satisfies never;
+    }
+  }
+};
 
 interface AddRowFooterProps {
   footerRef: React.RefObject<HTMLDivElement | null>;
@@ -394,49 +470,76 @@ const VirtualRows = <TData extends RowData>({
 };
 
 interface DataGridBodyProps<TData extends RowData> extends VirtualRowsProps<TData> {
+  body: GridBody;
   bodyProps: React.ComponentProps<"div">;
-  isLoadingMore: boolean;
   rowContext: React.ComponentProps<typeof DataGridRowContext>["value"];
   rowSize: number;
   rowsHeight: number;
-  showSkeleton: boolean;
   totalWidth: number;
 }
 
+const getExtraRowCount = (body: GridBody): number => {
+  if (body.kind === "skeleton") {
+    return SKELETON_ROW_COUNT;
+  }
+  return body.kind === "rows" && body.tail.kind !== "none" ? 1 : 0;
+};
+
+/** Dims the previous query's answer, after a beat, so a fast answer doesn't flicker. */
+const getPreviousClassName = (body: GridBody) =>
+  cn("transition-opacity", body.kind === "previous" && "opacity-60 delay-150");
+
 const DataGridBody = <TData extends RowData>({
+  body,
   bodyProps,
-  isLoadingMore,
   rowContext,
   rowSize,
   rowsHeight,
-  showSkeleton,
   totalWidth,
   ...rowsProps
-}: DataGridBodyProps<TData>) => {
-  let extraHeight = 0;
-  if (showSkeleton) {
-    extraHeight = rowSize * SKELETON_ROW_COUNT;
-  } else if (isLoadingMore) {
-    extraHeight = rowSize;
-  }
+}: DataGridBodyProps<TData>) => (
+  <div
+    role="rowgroup"
+    data-slot="data-grid-body"
+    {...bodyProps}
+    className={cn("relative grid", getPreviousClassName(body))}
+    style={{ ...bodyProps.style, height: `${rowsHeight + rowSize * getExtraRowCount(body)}px` }}
+  >
+    <DataGridRowContext value={rowContext}>
+      <VirtualRows {...rowsProps} />
+    </DataGridRowContext>
+    {body.kind === "skeleton" ? <SkeletonRows rowSize={rowSize} width={totalWidth} /> : null}
+    {body.kind === "rows" ? <TailRow rowSize={rowSize} tail={body.tail} top={rowsHeight} /> : null}
+  </div>
+);
 
-  return (
-    <div
-      role="rowgroup"
-      data-slot="data-grid-body"
-      {...bodyProps}
-      className="relative grid"
-      style={{ ...bodyProps.style, height: `${rowsHeight + extraHeight}px` }}
-    >
-      <DataGridRowContext value={rowContext}>
-        <VirtualRows {...rowsProps} />
-      </DataGridRowContext>
-      {showSkeleton ? <SkeletonRows rowSize={rowSize} width={totalWidth} /> : null}
-      {isLoadingMore && rowsProps.rows.length > 0 ? (
-        <LoadingMoreRow rowSize={rowSize} top={rowsHeight} />
-      ) : null}
+const SLOT_CLASS_NAME =
+  "sticky inset-s-0 flex min-h-32 w-full items-center justify-center p-6 text-sm text-muted-foreground";
+
+/** Under the body: why the first page failed, or the empty state. */
+const BodySlot = ({
+  body,
+  emptyState,
+  rowCount,
+}: {
+  body: GridBody;
+  emptyState: React.ReactNode;
+  rowCount: number;
+}) => {
+  if (body.kind === "failed") {
+    return (
+      <div role="alert" data-slot="data-grid-failed" className={cn(SLOT_CLASS_NAME, "gap-2")}>
+        <span className="text-destructive">{body.read.failure.message}</span>
+        <RetryButton read={body.read} />
+      </div>
+    );
+  }
+  const isEmpty = body.kind === "empty" || (body.kind === "previous" && rowCount === 0);
+  return isEmpty && emptyState !== undefined ? (
+    <div data-slot="data-grid-empty" className={cn(SLOT_CLASS_NAME, getPreviousClassName(body))}>
+      {emptyState}
     </div>
-  );
+  ) : null;
 };
 
 const DataGridViewport = <TData extends RowData>({
@@ -450,11 +553,9 @@ const DataGridViewport = <TData extends RowData>({
   footerRef,
   headerRef,
   height = 600,
-  isLoading = false,
-  isLoadingMore = false,
-  onEndReached,
   renderColumnMenuItems,
   rowVirtualizerRef,
+  status,
   table,
 }: Omit<DataGridProps<TData>, "className">) => {
   const { rows } = table.getRowModel();
@@ -494,10 +595,9 @@ const DataGridViewport = <TData extends RowData>({
   const virtualRows = rowVirtualizer.getVirtualItems();
   const apartIndex = getRowApartIndex(virtualRows);
   useEndReached(
-    onEndReached,
+    status,
     virtualRows.findLast((item) => item.index !== apartIndex)?.index ?? -1,
     rows,
-    isLoadingMore,
   );
 
   // Keyed by content so the row context (and every memoized row) only changes when it must.
@@ -515,7 +615,7 @@ const DataGridViewport = <TData extends RowData>({
   );
 
   const totalWidth = table.getTotalSize();
-  const showEmptyState = !isLoading && rows.length === 0 && emptyState !== undefined;
+  const body = bodyOf(status, rows.length);
 
   return (
     <div
@@ -523,7 +623,7 @@ const DataGridViewport = <TData extends RowData>({
       aria-label="Data grid"
       aria-rowcount={rows.length + 1 + (hasFooter ? 1 : 0)}
       aria-colcount={table.getVisibleLeafColumns().length}
-      aria-busy={isLoading || isLoadingMore || undefined}
+      aria-busy={getIsBusy(body) || undefined}
       aria-multiselectable="true"
       data-slot="data-grid"
       tabIndex={0}
@@ -540,27 +640,19 @@ const DataGridViewport = <TData extends RowData>({
         renderColumnMenuItems={renderColumnMenuItems}
       />
       <DataGridBody
+        body={body}
         bodyProps={dataGridBodyProps}
         columnWindow={columnWindow}
-        isLoadingMore={isLoadingMore}
         isScrolling={isScrolling || deferredIsScrolling}
         leafColumns={leafColumns}
         rowContext={rowContext}
         rows={rows}
         rowSize={rowSize}
         rowsHeight={rowVirtualizer.getTotalSize()}
-        showSkeleton={isLoading && rows.length === 0}
         totalWidth={totalWidth}
         virtualRows={virtualRows}
       />
-      {showEmptyState ? (
-        <div
-          data-slot="data-grid-empty"
-          className="sticky inset-s-0 flex min-h-32 w-full items-center justify-center p-6 text-sm text-muted-foreground"
-        >
-          {emptyState}
-        </div>
-      ) : null}
+      <BodySlot body={body} emptyState={emptyState} rowCount={rows.length} />
       {rowAdd.kind === "unavailable" ? null : (
         <AddRowFooter
           footerRef={footerRef}
@@ -575,8 +667,8 @@ const DataGridViewport = <TData extends RowData>({
 };
 
 /**
- * The data grid. Spread `useDataGrid()`'s result into it; layout props (height, loading and
- * empty states, infinite loading, column menu items) are passed alongside. It is left to right
+ * The data grid. Spread `useDataGrid()`'s result into it; the rows' load `status` and layout props
+ * (height, the empty state, column menu items) are passed alongside. It is left to right
  * only: the keyboard, pointer and scroll math assume it, so the wrapper pins `dir="ltr"` and the
  * pinned columns' logical insets can't flip under a right-to-left page.
  */

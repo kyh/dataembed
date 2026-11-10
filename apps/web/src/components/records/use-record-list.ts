@@ -11,7 +11,7 @@ import type { InfiniteData } from "@tanstack/react-query";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import type { RecordPage, ReferenceLabels } from "@repo/contract/record/record-schema";
 import { withTotal } from "@repo/contract/record/record-schema";
 import { pluralize } from "@repo/contract/text";
@@ -21,10 +21,12 @@ import { orpc } from "@/orpc/client";
 
 import type { WriteInFlight } from "./optimistic-writes";
 import { listRows, optimisticWrites } from "./optimistic-writes";
+import { rowsStatusOf } from "./rows-status";
 import type { NewRowsAt } from "./written-records";
 import { withCreatedRows } from "./written-records";
 
 const PAGE_SIZE = 100;
+const NO_ROWS: RecordRow[] = [];
 
 type ListData = InfiniteData<RecordPage, string | undefined>;
 
@@ -89,9 +91,12 @@ export const useRecordList = (params: RecordListParams) => {
   const offerUndo = useUndo();
 
   const pages = useMemo(() => query.data?.pages ?? [], [query.data]);
-  const rows = useMemo(() => pages.flatMap((page) => page.rows), [pages]);
+  const loadedRows = useMemo(() => pages.flatMap((page) => page.rows), [pages]);
   const referenceLabels = useMemo(() => mergeLabels(pages), [pages]);
   const total = pages[0]?.total ?? null;
+  const status = rowsStatusOf(query, total);
+  // A refresh that finds the rows gone or out of reach fails the list: the grid shows why instead.
+  const rows = status.kind === "failed" ? NO_ROWS : loadedRows;
 
   const setList = (update: (data: ListData | undefined) => ListData | undefined) =>
     queryClient.setQueryData(queryKey, update);
@@ -153,10 +158,10 @@ export const useRecordList = (params: RecordListParams) => {
 
   return {
     create,
-    query,
     referenceLabels,
     remove,
     rows,
+    status,
     total,
     updateMany,
   };
