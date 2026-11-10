@@ -72,8 +72,12 @@ const createList = () => {
     return ask;
   };
   const search = (text: string) => observer.setOptions(optionsFor(text));
+  /** What a write's declared `invalidates` does: the loaded pages are read again. */
+  const invalidate = () => {
+    void client.invalidateQueries({ queryKey: ["records"] });
+  };
 
-  return { answer, asks, search, status, unsubscribe };
+  return { answer, asks, invalidate, search, status, unsubscribe };
 };
 
 const kindsOf = (status: GridRowsStatus) =>
@@ -155,6 +159,8 @@ describe("a paged list as the grid's status", () => {
     assert.equal(list.asks.length, 0);
 
     actOn(failed);
+    await ticks();
+    assert.equal(kindsOf(list.status()), "ready, more loading", "not failed while it retries");
     const retried = await list.answer((ask) => ask.page());
     assert.equal(retried.cursor, "2");
     assert.equal(kindsOf(list.status()), "ready, more none");
@@ -172,6 +178,28 @@ describe("a paged list as the grid's status", () => {
     actOn(list.status());
     const reread = await list.answer((ask) => ask.page());
     assert.equal(reread.cursor, undefined);
+    list.unsubscribe();
+  });
+
+  test("a refresh of the loaded pages isn't cancelled by asking for the next one", async () => {
+    const list = createList();
+    await list.answer((ask) => ask.page("2"));
+    list.invalidate();
+    await ticks();
+    assert.equal(kindsOf(list.status()), "ready, more loading");
+
+    const refreshed = await list.answer((ask) => ask.page("2"));
+    assert.equal(refreshed.cursor, undefined);
+    assert.equal(kindsOf(list.status()), "ready, more available");
+    list.unsubscribe();
+  });
+
+  test("a refresh that fails keeps the rows, and the next page", async () => {
+    const list = createList();
+    await list.answer((ask) => ask.page("2"));
+    list.invalidate();
+    await list.answer((ask) => ask.fail(new ORPCError("SERVICE_UNAVAILABLE")));
+    assert.equal(kindsOf(list.status()), "ready, more available");
     list.unsubscribe();
   });
 
