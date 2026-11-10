@@ -6,6 +6,7 @@
 import { z } from "zod";
 
 import { nameKey } from "../workspace/display-name";
+import { unwrapped } from "../zod-walk";
 import type { JsonObject, JsonValue } from "./value-schema";
 
 export const ATTRIBUTE_REF_KEY = "x-dataembed-attribute";
@@ -33,11 +34,6 @@ const refSpecOf = (schema: z.core.$ZodType): AttributeRefSpec | null => {
   const parsed = refSpecSchema.safeParse(z.globalRegistry.get(schema)?.[ATTRIBUTE_REF_KEY]);
   return parsed.success ? parsed.data : null;
 };
-
-const unwrapped = (schema: z.core.$ZodType): z.core.$ZodType =>
-  schema instanceof z.ZodOptional || schema instanceof z.ZodDefault
-    ? unwrapped(schema.unwrap())
-    : schema;
 
 export const attributeRefFields = (options: z.ZodObject): ReadonlyMap<string, AttributeRefField> =>
   new Map(
