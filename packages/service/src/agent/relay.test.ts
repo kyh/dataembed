@@ -203,7 +203,12 @@ describe("serving the relay", { skip: dbSuiteSkip }, () => {
         headers: person?.headers ?? { authorization: "Bearer de_not_a_session" },
       }),
       { thread, workspace },
-      on,
+      on && {
+        background: () => {
+          // The relay starts no work that outlives its response.
+        },
+        platform: on,
+      },
     );
 
   const statusOf = async (...args: Parameters<typeof serve>) => {

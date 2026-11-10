@@ -4,6 +4,8 @@
 import { db } from "@repo/db/drizzle-client";
 
 import { env } from "../env";
+import { orpcErrorResponse } from "../error-status";
+import { AGENT_UNAVAILABLE_MESSAGE } from "./availability";
 import { AgentPlatformError } from "./platform";
 import type { AgentWebhookEvent } from "./platform";
 import type { AgentRuntime } from "./runtime";
@@ -14,9 +16,6 @@ export interface AgentWebhookOptions {
   runtime?: AgentRuntime | null;
   signingKey?: string;
 }
-
-const answer = (status: number, message?: string) =>
-  message === undefined ? new Response(null, { status }) : Response.json({ message }, { status });
 
 const unwrapped = (runtime: AgentRuntime, body: string, headers: Headers, signingKey: string) => {
   try {
@@ -49,20 +48,23 @@ export const serveAgentWebhook = async (
   }: AgentWebhookOptions = {},
 ): Promise<Response> => {
   if (signingKey === undefined) {
-    return answer(401, "Agent webhooks aren't set up on this deployment.");
+    return orpcErrorResponse("UNAUTHORIZED", "Agent webhooks aren't set up on this deployment.");
   }
   if (runtime === null) {
-    return answer(503, "AI isn't available on this deployment.");
+    return orpcErrorResponse("SERVICE_UNAVAILABLE", AGENT_UNAVAILABLE_MESSAGE);
   }
   try {
     const event = unwrapped(runtime, await request.text(), request.headers, signingKey);
     if (event === null) {
-      return answer(401, "The delivery doesn't verify.");
+      return orpcErrorResponse("UNAUTHORIZED", "The delivery doesn't verify.");
     }
     await syncSession(runtime, event);
-    return answer(204);
+    return new Response(null, { status: 204 });
   } catch (error) {
     console.error("[agent] a webhook delivery failed", error);
-    return answer(500, "The delivery couldn't be handled; retry it.");
+    return orpcErrorResponse(
+      "INTERNAL_SERVER_ERROR",
+      "The delivery couldn't be handled; retry it.",
+    );
   }
 };

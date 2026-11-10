@@ -6,13 +6,13 @@ import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
 import { threadRefInput } from "@repo/contract/agent/agent-schema";
 import { ORPCError } from "@orpc/server";
 
-import { ERROR_STATUS_MAP } from "../error-status";
+import { orpcErrorResponse } from "../error-status";
 import { createORPCContext } from "../orpc-context";
 import { resolveWorkspace } from "../workspace/resolve-workspace";
-import { AGENT_UNAVAILABLE_MESSAGE } from "./availability";
 import type { AgentEvent, AgentPlatform } from "./platform";
 import { AgentPlatformError } from "./platform";
-import { deploymentAgentRuntime } from "./runtime";
+import type { AgentRuntime } from "./runtime";
+import { deploymentAgentRuntime, requireRuntime } from "./runtime";
 import { ownThread, platformSessionOf } from "./sessions";
 import { toThreadEvent } from "./thread-events";
 
@@ -124,19 +124,17 @@ export const openThreadRelay = async (
   });
 };
 
-const STATUS_BY_CODE = new Map<string, number>(Object.entries(ERROR_STATUS_MAP));
-
-const refusal = (status: number, code: string, message: string) =>
-  Response.json({ code, defined: false, message }, { status });
-
 const refusalOf = (cause: unknown) => {
   if (cause instanceof ORPCError) {
-    return refusal(STATUS_BY_CODE.get(cause.code) ?? 500, cause.code, cause.message);
+    return orpcErrorResponse(cause.code, cause.message);
   }
   if (cause instanceof AgentPlatformError) {
     return cause.failure === "notFound"
-      ? refusal(404, "NOT_FOUND", "This conversation has ended. Start a new one.")
-      : refusal(503, "SERVICE_UNAVAILABLE", "The copilot's platform didn't answer. Try again.");
+      ? orpcErrorResponse("NOT_FOUND", "This conversation has ended. Start a new one.")
+      : orpcErrorResponse(
+          "SERVICE_UNAVAILABLE",
+          "The copilot's platform didn't answer. Try again.",
+        );
   }
   throw cause;
 };
@@ -145,23 +143,20 @@ const refusalOf = (cause: unknown) => {
 export const serveThreadEvents = async (
   request: Request,
   params: { thread: string; workspace: string },
-  platform: AgentPlatform | null = deploymentAgentRuntime()?.platform ?? null,
+  runtime: AgentRuntime | null = deploymentAgentRuntime(),
 ): Promise<Response> => {
   try {
     const { principal } = await createORPCContext({ headers: request.headers });
     if (principal.kind !== "session") {
-      return refusal(401, "UNAUTHORIZED", "Sign in to follow a copilot conversation.");
+      return orpcErrorResponse("UNAUTHORIZED", "Sign in to follow a copilot conversation.");
     }
     const workspace = await resolveWorkspace(principal, params.workspace);
     const ref = threadRefInput.safeParse(params);
     if (!ref.success) {
-      return refusal(404, "NOT_FOUND", "No such conversation.");
+      return orpcErrorResponse("NOT_FOUND", "No such conversation.");
     }
     const sessionId = platformSessionOf(await ownThread(workspace, ref.data.thread));
-    if (platform === null) {
-      throw new ORPCError("PRECONDITION_FAILED", { message: AGENT_UNAVAILABLE_MESSAGE });
-    }
-    const body = await openThreadRelay(platform, sessionId, {
+    const body = await openThreadRelay(requireRuntime(runtime).platform, sessionId, {
       lastEventId: request.headers.get("last-event-id"),
       signal: request.signal,
     });

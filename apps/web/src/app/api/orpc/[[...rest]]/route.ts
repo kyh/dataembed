@@ -1,11 +1,11 @@
 import type { NextRequest } from "next/server";
 import { appRouter, createORPCContext } from "@repo/service";
-import { ERROR_STATUS_MAP } from "@repo/service/error-status";
+import { ERROR_STATUS_MAP, orpcErrorResponse } from "@repo/service/error-status";
 import { bearerToken } from "@repo/service/api-keys/api-key-auth";
 import { onError } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
 
-import { crossOriginBlocked, isCrossOrigin, jsonError, reportUnexpectedError } from "@/orpc/http";
+import { crossOriginBlocked, isCrossOrigin, reportUnexpectedError } from "@/orpc/http";
 
 // No CORS headers: the web app reaches this same-origin with its cookie, and credentialed CORS
 // would hand a cross-origin page authenticated access. GET, the one method a cookie-bearing
@@ -24,7 +24,7 @@ const handleRequest = async (req: NextRequest) => {
     return crossOriginBlocked();
   }
   if (bearerToken(req.headers) !== null) {
-    return jsonError(401, "UNAUTHORIZED", WEB_APP_ONLY);
+    return orpcErrorResponse("UNAUTHORIZED", WEB_APP_ONLY);
   }
 
   const { response } = await handler.handle(req, {
@@ -32,7 +32,7 @@ const handleRequest = async (req: NextRequest) => {
     prefix: "/api/orpc",
   });
 
-  return response ?? jsonError(404, "NOT_FOUND", "No procedure at this path.");
+  return response ?? orpcErrorResponse("NOT_FOUND", "No procedure at this path.");
 };
 
 export { handleRequest as GET, handleRequest as POST };
