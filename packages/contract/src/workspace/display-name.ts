@@ -37,7 +37,7 @@ export const workspaceNameProblem = (collapsed: string): "empty" | "too-long" | 
 const UNSEEN = /[\p{Default_Ignorable_Code_Point}\u115F\u1160\u2800\u3164\uFFA0]/gu;
 
 /** What a reader can type back from the page. */
-const asSeen = (text: string) => collapseDisplayText(text).replaceAll(UNSEEN, "");
+export const asSeen = (text: string) => collapseDisplayText(text).replaceAll(UNSEEN, "");
 
 /** A name stored with a joiner is confirmed by typing what it shows. */
 export const confirmsWorkspaceName = (typed: string, name: string) => {

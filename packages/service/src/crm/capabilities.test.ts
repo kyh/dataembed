@@ -339,6 +339,11 @@ describe("what agents are told", () => {
     assert.equal(generated.required, undefined);
   });
 
+  test("a column a create can't write isn't required, though it takes no null", () => {
+    assert.equal(described(row({ isNullable: false, isReadOnly: true })).required, undefined);
+    assert.equal(described(row({ drift: "missing", isNullable: false })).required, undefined);
+  });
+
   test("a missing column is read-only, unsortable and unfiltered", () => {
     const gone = described(row({ drift: "missing" }));
     assert.equal(gone.missing, true);

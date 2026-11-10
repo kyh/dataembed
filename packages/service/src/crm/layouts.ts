@@ -13,7 +13,11 @@ import type {
   SaveLayoutForEveryoneInput,
   UpdateLayoutInput,
 } from "@repo/contract/layout/layout-schema";
-import { isCustomized } from "@repo/contract/layout/layout-schema";
+import {
+  isCustomized,
+  LAYOUT_PAGE_MESSAGE,
+  layoutPageOf,
+} from "@repo/contract/layout/layout-schema";
 import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
 import { resolveLayout, UNPLACED_ORDER } from "@repo/contract/layout/resolve-layout";
 import type { PanelDeclaration } from "@repo/contract/plugin/manifest-schema";
@@ -24,9 +28,11 @@ import { contributionStateOf, whenFactsOf } from "@repo/contract/plugin/when";
 import { db } from "@repo/db/drizzle-client";
 import { z } from "zod";
 
+import type { PluginAvailability } from "../plugins/availability";
 import { loadPluginAvailability } from "../plugins/availability";
 import type { PluginRegistry, RegisteredPanel } from "../plugins/registry";
 import { registryOf } from "../plugins/registry";
+import type { ResolvedWorkspacePlugin } from "../plugins/workspace-plugins";
 import { resolveWorkspacePlugins } from "../plugins/workspace-plugins";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { actingPersonId } from "../workspace/workspace-context";
@@ -41,11 +47,12 @@ interface LayoutOptions {
   registry?: PluginRegistry;
 }
 
-interface Target {
-  attributes: readonly AttributeRow[];
-  object: ObjectRow | null;
-  surface: LayoutSurface;
-}
+/** A layout's page as read: a record page has its object's row; the shell and home have none. */
+type Page =
+  | { object: ObjectRow; surface: "record" }
+  | { object: null; surface: Exclude<LayoutSurface, "record"> };
+
+type Target = Page & { attributes: readonly AttributeRow[] };
 
 const panelOptionsParser =
   (registry: PluginRegistry, attributes: readonly AttributeRow[]): OptionsParser =>
@@ -68,23 +75,17 @@ const panelOptionsParser =
   };
 
 /** In-process callers are checked again; an object without a key has no record pages. */
-const targetOf = async (
-  workspace: WorkspaceContext,
-  { object, surface }: LayoutTarget,
-): Promise<Target> => {
-  if ((surface === "record") !== (object !== undefined)) {
-    throw badRequest("A record page names its object; the shell and home don't.");
+const pageOf = async (workspace: WorkspaceContext, input: LayoutTarget): Promise<Page> => {
+  const page = layoutPageOf(input);
+  if (page === null) {
+    throw badRequest(`${LAYOUT_PAGE_MESSAGE}.`);
   }
-  if (object === undefined) {
-    return { attributes: [], object: null, surface };
+  if (page.surface !== "record") {
+    return { object: null, surface: page.surface };
   }
-  const row = await requireObjectRow(db, workspace.organizationId, object);
+  const row = await requireObjectRow(db, workspace.organizationId, page.object);
   requireKey(row);
-  return {
-    attributes: await loadAttributeRows(db, workspace.organizationId, row.id),
-    object: row,
-    surface,
-  };
+  return { object: row, surface: page.surface };
 };
 
 const defaultOf = (declaration: Pick<PanelDeclaration, "default" | "slot">) => ({
@@ -93,42 +94,43 @@ const defaultOf = (declaration: Pick<PanelDeclaration, "default" | "slot">) => (
   slot: declaration.slot,
 });
 
-const bundledContributionsOf = async (
-  workspace: WorkspaceContext,
+/** What a page's contributions are assembled from besides its target. */
+interface ContributionReads {
+  availability: PluginAvailability;
+  plugins: readonly ResolvedWorkspacePlugin[];
+}
+
+const bundledContributionsOf = (
   slots: ReadonlySet<string>,
   facts: WhenFacts,
   registry: PluginRegistry,
-): Promise<LayoutContributionInfo[]> => {
-  const panels = [...registry.panels.values()].filter((panel) => slots.has(panel.declaration.slot));
-  if (panels.length === 0) {
-    return [];
-  }
-  const availability = await loadPluginAvailability(workspace.organizationId, { registry });
-  return panels.map((panel): LayoutContributionInfo => ({
-    default: defaultOf(panel.declaration),
-    description: panel.declaration.description ?? null,
-    icon: panel.declaration.icon,
-    id: panel.id,
-    optionsSchema: panel.optionsSchema,
-    plugin: { id: panel.pluginId, name: panel.pluginName, origin: "bundled", tier: panel.tier },
-    rank: panel.rank,
-    state: contributionStateOf(
-      { on: availability.isOn(panel.pluginId), when: panel.declaration.when },
-      facts,
-    ),
-    title: panel.declaration.title,
-  }));
-};
+  availability: PluginAvailability,
+): LayoutContributionInfo[] =>
+  [...registry.panels.values()]
+    .filter((panel) => slots.has(panel.declaration.slot))
+    .map((panel): LayoutContributionInfo => ({
+      default: defaultOf(panel.declaration),
+      description: panel.declaration.description ?? null,
+      icon: panel.declaration.icon,
+      id: panel.id,
+      optionsSchema: panel.optionsSchema,
+      plugin: { id: panel.pluginId, name: panel.pluginName, origin: "bundled", tier: panel.tier },
+      rank: panel.rank,
+      state: contributionStateOf(
+        { on: availability.isOn(panel.pluginId), when: panel.declaration.when },
+        facts,
+      ),
+      title: panel.declaration.title,
+    }));
 
 /** Ranked after bundled plugins, oldest first; never off (no switch), and takes no options. */
-const workspaceContributionsOf = async (
-  workspace: WorkspaceContext,
+const workspaceContributionsOf = (
   slots: ReadonlySet<string>,
   facts: WhenFacts,
   registry: PluginRegistry,
-): Promise<LayoutContributionInfo[]> => {
-  const plugins = await resolveWorkspacePlugins(workspace);
-  return plugins.flatMap((plugin, index) =>
+  plugins: readonly ResolvedWorkspacePlugin[],
+): LayoutContributionInfo[] =>
+  plugins.flatMap((plugin, index) =>
     plugin.manifest.panels
       .filter((panel) => slots.has(panel.slot))
       .map((panel): LayoutContributionInfo => ({
@@ -147,31 +149,22 @@ const workspaceContributionsOf = async (
         title: panel.title,
       })),
   );
-};
 
-const contributionsOf = async (
-  workspace: WorkspaceContext,
+const contributionsOf = (
   target: Target,
   registry: PluginRegistry,
-): Promise<LayoutContributionInfo[]> => {
+  { availability, plugins }: ContributionReads,
+): LayoutContributionInfo[] => {
   const slots: ReadonlySet<string> = new Set(slotsOf(target.surface));
   const facts = whenFactsOf(target.object, target.attributes);
-  const [bundled, own] = await Promise.all([
-    bundledContributionsOf(workspace, slots, facts, registry),
-    workspaceContributionsOf(workspace, slots, facts, registry),
-  ]);
-  return [...bundled, ...own];
+  return [
+    ...bundledContributionsOf(slots, facts, registry, availability),
+    ...workspaceContributionsOf(slots, facts, registry, plugins),
+  ];
 };
 
-const layerTargetOf = ({ object, surface }: Target): LayerTarget => {
-  if (object !== null) {
-    return { kind: "record", objectId: object.id };
-  }
-  if (surface === "record") {
-    throw new Error("A record page's target names its object.");
-  }
-  return { kind: surface };
-};
+const layerTargetOf = (page: Page): LayerTarget =>
+  page.surface === "record" ? { kind: "record", objectId: page.object.id } : { kind: page.surface };
 
 const docsOf = (layers: Layers): Record<Audience, LayoutDoc> => ({
   everyone: layoutDocOf(valuesOf(layers.everyone)),
@@ -213,30 +206,41 @@ const toLayout = (
   };
 };
 
-const openTarget = async (
-  workspace: WorkspaceContext,
-  input: LayoutTarget,
-  options: LayoutOptions,
-) => {
+/** Everything a page needs but its layers, read at once: each needs only the page. */
+const openPage = async (workspace: WorkspaceContext, page: Page, options: LayoutOptions) => {
   const registry = registryOf(options);
-  const target = await targetOf(workspace, input);
+  const [attributes, availability, plugins] = await Promise.all([
+    page.object === null ? [] : loadAttributeRows(db, workspace.organizationId, page.object.id),
+    loadPluginAvailability(workspace.organizationId, { registry }),
+    resolveWorkspacePlugins(workspace),
+  ]);
+  const target: Target = { ...page, attributes };
   return {
-    contributions: await contributionsOf(workspace, target, registry),
-    parseOptions: panelOptionsParser(registry, target.attributes),
+    contributions: contributionsOf(target, registry, { availability, plugins }),
+    parseOptions: panelOptionsParser(registry, attributes),
     registry,
     target,
   };
 };
 
-type OpenTarget = Awaited<ReturnType<typeof openTarget>>;
+type OpenTarget = Awaited<ReturnType<typeof openPage>>;
+
+const openTarget = async (
+  workspace: WorkspaceContext,
+  input: LayoutTarget,
+  options: LayoutOptions,
+): Promise<OpenTarget> => openPage(workspace, await pageOf(workspace, input), options);
 
 export const getLayout = async (
   workspace: WorkspaceContext,
   input: LayoutTarget,
   options: LayoutOptions = {},
 ): Promise<{ layout: Layout }> => {
-  const { contributions, parseOptions, target } = await openTarget(workspace, input, options);
-  const layers = await readLayers(db, workspace, layerTargetOf(target));
+  const page = await pageOf(workspace, input);
+  const [{ contributions, parseOptions, target }, layers] = await Promise.all([
+    openPage(workspace, page, options),
+    readLayers(db, workspace, layerTargetOf(page)),
+  ]);
   return { layout: toLayout(target, contributions, layers, parseOptions) };
 };
 

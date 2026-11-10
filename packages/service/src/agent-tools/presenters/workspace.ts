@@ -1,20 +1,10 @@
-import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { invitationLink } from "@repo/contract/workspace/workspace-paths";
-import type { SentInvitation } from "@repo/contract/workspace/workspace-schema";
-import { inviteInput } from "@repo/contract/workspace/workspace-schema";
+import { inviteInput, sentInvitationSchema } from "@repo/contract/workspace/workspace-schema";
 import { call } from "@orpc/server";
 
 import { appRouter } from "../../root-router";
-import type { Presenters, PresentView } from "./presenter";
-import { NO_INPUT, presenter, toJson } from "./presenter";
-
-export const presentSentInvitation = (
-  { emailDelivery, invitation }: SentInvitation,
-  { origin }: PresentView,
-): JsonValue => ({
-  emailDelivery,
-  invitation: toJson({ ...invitation, url: invitationLink(origin, invitation.id) }),
-});
+import type { Presenters } from "./presenter";
+import { NO_INPUT, presenter, answerPresenter, toJson } from "./presenter";
 
 export const workspacePresenters = {
   "workspace.invitations": presenter(NO_INPUT, async (input, { context, view }) => {
@@ -28,7 +18,13 @@ export const workspacePresenters = {
       ),
     };
   }),
-  "workspace.invite": presenter(inviteInput, async (input, { context, view }) =>
-    presentSentInvitation(await call(appRouter.workspace.invite, input, { context }), view),
+  "workspace.invite": answerPresenter(
+    inviteInput,
+    (input, context) => call(appRouter.workspace.invite, input, { context }),
+    sentInvitationSchema,
+    ({ emailDelivery, invitation }, { origin }) => ({
+      emailDelivery,
+      invitation: toJson({ ...invitation, url: invitationLink(origin, invitation.id) }),
+    }),
   ),
 } satisfies Presenters;

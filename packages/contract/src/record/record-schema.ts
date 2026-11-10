@@ -118,9 +118,12 @@ export const deleteRecordsInput = z.object({
   recordIds: z.array(recordIdSchema).min(1).max(MAX_RECORDS_PER_WRITE),
 });
 
+/** A search that names no object looks through this many: the first listed ones with a key. */
+export const SEARCHED_OBJECTS = 8;
+
 export const searchRecordsInput = z.object({
   limit: z.number().int().min(1).max(50).default(10),
-  object: objectRefSchema,
+  object: objectRefSchema.optional(),
   query: z.string().max(200).default(""),
 });
 
@@ -156,7 +159,12 @@ export const relatedRecordsSchema = z.object({
 });
 export type RelatedRecords = z.infer<typeof relatedRecordsSchema>;
 
-export const recordSearchResultSchema = z.object({ id: z.string(), label: z.string() });
+/** `object`: the slug of the object the record is in. */
+export const recordSearchResultSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  object: z.string(),
+});
 export type RecordSearchResult = z.infer<typeof recordSearchResultSchema>;
 
 /** A reference's value as the record id `ReferenceLabels` keys it by; null when empty. */

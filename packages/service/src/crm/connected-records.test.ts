@@ -331,7 +331,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
         object: "accounts",
         query: "2020",
       });
-      assert.deepEqual(results, [{ id: "1", label: "2020-03-01" }]);
+      assert.deepEqual(results, [{ id: "1", label: "2020-03-01", object: "accounts" }]);
       const numeric = await updateObject(workspace(), {
         labelAttribute: attributeOf(accounts, "code").id,
         object: accounts.object.id,
@@ -342,7 +342,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
         object: "accounts",
         query: "2",
       });
-      assert.deepEqual(byCode.results, [{ id: "1", label: "2" }]);
+      assert.deepEqual(byCode.results, [{ id: "1", label: "2", object: "accounts" }]);
     });
   });
 

@@ -21,6 +21,12 @@ export interface OperationOptions {
 
 export interface Operations {
   options: OperationOptions;
+  /** A READ ONLY transaction whatever the source's mode: a read that returned survives a lost COMMIT. */
+  read: <T>(
+    work: (scope: TransactionScope) => Promise<T>,
+    statementTimeoutMs?: number,
+  ) => Promise<T>;
+  /** In the source's own mode: for the writer and DDL. */
   run: <T>(
     work: (scope: TransactionScope) => Promise<T>,
     transactionOptions?: TransactionOptions,
@@ -28,9 +34,8 @@ export interface Operations {
   target: SourceTarget;
 }
 
-export const operationsOf = (target: SourceTarget, options: OperationOptions): Operations => ({
-  options,
-  run: async (work, transactionOptions = options) => {
+export const operationsOf = (target: SourceTarget, options: OperationOptions): Operations => {
+  const run: Operations["run"] = async (work, transactionOptions = options) => {
     try {
       return await runTransaction(await target.pool(), transactionOptions, work);
     } catch (error) {
@@ -43,9 +48,15 @@ export const operationsOf = (target: SourceTarget, options: OperationOptions): O
       }
       throw error;
     }
-  },
-  target,
-});
+  };
+  return {
+    options,
+    read: (work, statementTimeoutMs = options.statementTimeoutMs) =>
+      run(work, { accessMode: "read_only", statementTimeoutMs }),
+    run,
+    target,
+  };
+};
 
 export const firstRow = async (scope: TransactionScope, query: SqlQuery) => {
   const [row] = await scope.query(query);

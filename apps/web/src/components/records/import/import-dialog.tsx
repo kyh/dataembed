@@ -23,21 +23,25 @@ import { Spinner } from "@repo/ui/components/spinner";
 
 import { MAX_UNDO_ENTRIES } from "@repo/contract/activity/activity-schema";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { recordCount } from "@repo/contract/object/object-schema";
-import type { ImportConflictPolicy } from "@repo/contract/record/import-schema";
+import type {
+  ImportConflictPolicy,
+  ImportCounts,
+  ImportFailure,
+} from "@repo/contract/record/import-schema";
 import { importConflictPolicySchema } from "@repo/contract/record/import-schema";
 import { formatCount, pluralNoun } from "@repo/contract/text";
 import { useUndo } from "@/components/activity/use-undo";
 
 import type { CsvFile } from "./csv-file-input";
 import { CsvFileInput } from "./csv-file-input";
+import type { ImportMode, ImportRequest, ImportRun, SettledImportRun } from "./import-run";
+import { lineOf } from "./import-run";
 import type { ColumnMapping } from "./map-columns";
 import { autoMapColumns, importTargets, rowsOf } from "./map-columns";
 import { rowsLabel } from "./parse-csv";
-import type { ImportRowFailure, ImportRun, ImportTotals } from "./use-import-batches";
-import { useImportBatches } from "./use-import-batches";
+import { useImportRun } from "./use-import-run";
 
 const SKIP = "skip";
 const KEY = "key";
@@ -48,33 +52,35 @@ const POLICIES: readonly { label: string; value: ImportConflictPolicy }[] = [
   { label: "Stop the import", value: "error" },
 ];
 
-const summaryOf = (object: CrmObject, totals: ImportTotals, dryRun: boolean) => {
+const summaryOf = (object: CrmObject, counts: ImportCounts, mode: ImportMode) => {
+  const checking = mode === "check";
   const parts = [
-    totals.inserted > 0 && `${dryRun ? "adds" : "added"} ${recordCount(object, totals.inserted)}`,
-    totals.updated > 0 && `${dryRun ? "updates" : "updated"} ${formatCount(totals.updated)}`,
-    totals.skipped > 0 && `${dryRun ? "skips" : "skipped"} ${formatCount(totals.skipped)}`,
+    counts.inserted > 0 && `${checking ? "adds" : "added"} ${recordCount(object, counts.inserted)}`,
+    counts.updated > 0 && `${checking ? "updates" : "updated"} ${formatCount(counts.updated)}`,
+    counts.skipped > 0 && `${checking ? "skips" : "skipped"} ${formatCount(counts.skipped)}`,
   ].filter((part) => part !== false);
-  return `${dryRun ? "This import" : "The import"} ${parts.join(", ") || "changes nothing"}.`;
+  return `${checking ? "This import" : "The import"} ${parts.join(", ") || "changes nothing"}.`;
 };
-
-/** A row's line in the file, whose first line is the header. */
-const lineOf = (index: number) => index + 2;
 
 const sampleOf = (file: CsvFile, index: number) =>
   file.table.rows.find((row) => (row[index] ?? "").trim() !== "")?.[index] ?? "";
 
+/** A batch that lands counts every row it holds, so any count means rows before the rest. */
+const anyLanded = (written: ImportCounts) =>
+  written.inserted + written.updated + written.skipped > 0;
+
 const MappingRow = ({
-  file,
+  disabled,
   header,
-  index,
   onChange,
+  sample,
   targets,
   value,
 }: {
-  file: CsvFile;
+  disabled: boolean;
   header: string;
-  index: number;
   onChange: (attributeId: string | null) => void;
+  sample: string;
   targets: readonly Attribute[];
   value: string | null;
 }) => {
@@ -83,9 +89,13 @@ const MappingRow = ({
     <li className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-3">
       <div className="min-w-0">
         <p className="truncate font-medium">{header}</p>
-        <p className="truncate text-xs text-muted-foreground">{sampleOf(file, index) || "—"}</p>
+        <p className="truncate text-xs text-muted-foreground">{sample || "—"}</p>
       </div>
-      <Select value={value ?? SKIP} onValueChange={(next) => onChange(next === SKIP ? null : next)}>
+      <Select
+        disabled={disabled}
+        value={value ?? SKIP}
+        onValueChange={(next) => onChange(next === SKIP ? null : next)}
+      >
         <SelectTrigger aria-label={`Field for ${header}`} className="w-full">
           <SelectValue>{target?.label ?? "Don't import"}</SelectValue>
         </SelectTrigger>
@@ -102,13 +112,7 @@ const MappingRow = ({
   );
 };
 
-const Failures = ({
-  failures,
-  total,
-}: {
-  failures: readonly ImportRowFailure[];
-  total: number;
-}) => (
+const Failures = ({ failures, total }: { failures: readonly ImportFailure[]; total: number }) => (
   <div className="grid gap-2">
     <p className="font-medium text-destructive">
       {formatCount(total)} {pluralNoun(total, "row")} can&apos;t be imported
@@ -131,12 +135,19 @@ const Failures = ({
   </div>
 );
 
-const Progress = ({ run }: { run: Extract<ImportRun, { phase: "running" }> }) => (
+const progressText = (run: Extract<ImportRun, { phase: "checking" | "importing" }>) => {
+  if (run.phase === "importing" && run.stopping) {
+    return "Stopping after this batch…";
+  }
+  const verb = run.phase === "checking" ? "Checking" : "Importing";
+  return `${verb} ${formatCount(run.done)} of ${formatCount(run.total)} ${pluralNoun(run.total, "row")}…`;
+};
+
+const Progress = ({ run }: { run: Extract<ImportRun, { phase: "checking" | "importing" }> }) => (
   <output className="grid gap-2">
     <span className="flex items-center gap-2 text-muted-foreground">
       <Spinner className="size-4" />
-      {run.dryRun ? "Checking" : "Importing"} {formatCount(run.done)} of {formatCount(run.total)}{" "}
-      {pluralNoun(run.total, "row")}…
+      {progressText(run)}
     </span>
     <span className="h-1.5 overflow-hidden rounded-full bg-muted">
       <span
@@ -148,6 +159,7 @@ const Progress = ({ run }: { run: Extract<ImportRun, { phase: "running" }> }) =>
 );
 
 const MatchFields = ({
+  disabled,
   keyLabel,
   matchBy,
   matchable,
@@ -156,6 +168,7 @@ const MatchFields = ({
   onConflictChange,
   policies,
 }: {
+  disabled: boolean;
   keyLabel: string;
   matchBy: string;
   matchable: readonly Attribute[];
@@ -169,7 +182,11 @@ const MatchFields = ({
     <div className="grid gap-3 sm:grid-cols-2">
       <div className="grid gap-1.5">
         <FieldLabel>Find existing records by</FieldLabel>
-        <Select value={matchBy} onValueChange={(next) => onMatchByChange(next ?? KEY)}>
+        <Select
+          disabled={disabled}
+          value={matchBy}
+          onValueChange={(next) => onMatchByChange(next ?? KEY)}
+        >
           <SelectTrigger className="w-full">
             <SelectValue>
               {matchable.find((target) => target.id === matchBy)?.label ?? keyName}
@@ -188,6 +205,7 @@ const MatchFields = ({
       <div className="grid gap-1.5">
         <FieldLabel>When a row matches one</FieldLabel>
         <Select
+          disabled={disabled}
           value={onConflict}
           onValueChange={(next) => {
             const parsed = importConflictPolicySchema.safeParse(next);
@@ -219,33 +237,44 @@ const RunStatus = ({ object, run }: { object: CrmObject; run: ImportRun }) => {
     case "idle": {
       return null;
     }
-    case "running": {
+    case "checking":
+    case "importing": {
       return <Progress run={run} />;
     }
     case "checked": {
       return (
         <div className="grid gap-3">
-          <p>{summaryOf(object, run.totals, true)}</p>
-          {run.totals.failed > 0 ? (
-            <Failures failures={run.failures} total={run.totals.failed} />
+          <p>{summaryOf(object, run.would, "check")}</p>
+          {run.failed > 0 ? <Failures failures={run.failures} total={run.failed} /> : null}
+          {run.failed > 0 && run.next === null ? (
+            <p className="text-muted-foreground">Fix the file, then check it again.</p>
           ) : null}
         </div>
       );
     }
+    case "checkFailed": {
+      return <FieldError>{run.message}</FieldError>;
+    }
     case "imported": {
+      return <p>{summaryOf(object, run.written, "import")}</p>;
+    }
+    case "importStopped": {
       return (
         <p>
-          {summaryOf(object, run.totals, false)} {run.stopped ? "The rest wasn't imported." : ""}
+          {summaryOf(object, run.written, "import")} It stopped before the other{" "}
+          {rowsLabel(run.rest.rows.length)}.
         </p>
       );
     }
-    case "failed": {
-      const wrote = run.totals.inserted + run.totals.updated > 0;
+    case "importFailed": {
+      const wrote = run.written.inserted + run.written.updated > 0;
       return (
         <FieldError>
           {run.index === null ? "" : `Line ${lineOf(run.index)}: `}
           {run.message}{" "}
-          {wrote ? `Before it stopped, ${summaryOf(object, run.totals, false).toLowerCase()}` : ""}
+          {wrote
+            ? `Before it stopped, ${summaryOf(object, run.written, "import").toLowerCase()}`
+            : "Nothing was imported."}
         </FieldError>
       );
     }
@@ -257,62 +286,98 @@ const RunStatus = ({ object, run }: { object: CrmObject; run: ImportRun }) => {
 
 const RunActions = ({
   canCheck,
-  onCheck,
   onDone,
-  onImport,
+  onStart,
   onStop,
-  passing,
-  rows,
+  request,
   run,
 }: {
   canCheck: boolean;
-  onCheck: () => void;
   onDone: () => void;
-  onImport: (rows: readonly JsonObject[]) => void;
+  onStart: (request: ImportRequest) => void;
   onStop: () => void;
-  passing: readonly JsonObject[];
-  rows: readonly JsonObject[];
+  request: ImportRequest<"check">;
   run: ImportRun;
 }) => {
-  if (run.phase === "running") {
-    return (
-      <Button variant="ghost" onClick={onStop}>
-        Stop
-      </Button>
-    );
-  }
-  const finished = run.phase === "imported" || run.phase === "failed";
-  const leaveOut = run.phase === "checked" && run.totals.failed > 0;
-  return (
-    <>
-      <Button variant="ghost" onClick={onDone}>
-        {finished ? "Close" : "Cancel"}
-      </Button>
-      {run.phase === "idle" || run.phase === "failed" ? (
-        <Button disabled={!canCheck} onClick={onCheck}>
-          Check {rowsLabel(rows.length)}
-        </Button>
-      ) : null}
-      {run.phase === "checked" && !leaveOut ? (
-        <Button onClick={() => onImport(rows)}>Import {rowsLabel(rows.length)}</Button>
-      ) : null}
-      {leaveOut && run.listedAll && passing.length > 0 ? (
-        <Button onClick={() => onImport(passing)}>
-          Import {formatCount(passing.length)}, leave out {formatCount(run.totals.failed)}
-        </Button>
-      ) : null}
-    </>
+  const leave = (label: "Cancel" | "Close") => (
+    <Button variant="ghost" onClick={onDone}>
+      {label}
+    </Button>
   );
+  switch (run.phase) {
+    case "idle":
+    case "checkFailed": {
+      return (
+        <>
+          {leave("Cancel")}
+          <Button disabled={!canCheck} onClick={() => onStart(request)}>
+            Check {rowsLabel(request.rows.length)}
+          </Button>
+        </>
+      );
+    }
+    case "checking": {
+      return (
+        <Button variant="ghost" onClick={onStop}>
+          Stop
+        </Button>
+      );
+    }
+    case "importing": {
+      return (
+        <Button variant="ghost" disabled={run.stopping} onClick={onStop}>
+          {run.stopping ? "Stopping…" : "Stop"}
+        </Button>
+      );
+    }
+    case "checked": {
+      const { failed, next } = run;
+      return (
+        <>
+          {leave("Cancel")}
+          {next ? (
+            <Button onClick={() => onStart(next)}>
+              {failed === 0
+                ? `Import ${rowsLabel(next.rows.length)}`
+                : `Import ${formatCount(next.rows.length)}, leave out ${formatCount(failed)}`}
+            </Button>
+          ) : null}
+        </>
+      );
+    }
+    case "imported": {
+      return leave("Close");
+    }
+    case "importStopped":
+    case "importFailed": {
+      const { rest } = run;
+      return (
+        <>
+          {leave("Close")}
+          <Button onClick={() => onStart(rest)}>
+            {anyLanded(run.written)
+              ? `Check the other ${rowsLabel(rest.rows.length)}`
+              : `Check ${rowsLabel(rest.rows.length)}`}
+          </Button>
+        </>
+      );
+    }
+    default: {
+      return run satisfies never;
+    }
+  }
 };
 
 const ImportFlow = ({
   attributes,
   file,
+  importRun,
   object,
   onDone,
 }: {
   attributes: readonly Attribute[];
   file: CsvFile;
+  importRun: ReturnType<typeof useImportRun>;
   object: CrmObject;
   onDone: () => void;
 }) => {
@@ -322,32 +387,59 @@ const ImportFlow = ({
   );
   const [onConflict, setOnConflict] = useState<ImportConflictPolicy>("skip");
   const [matchBy, setMatchBy] = useState(KEY);
-  const batches = useImportBatches();
   const offerUndo = useUndo();
-  const { run } = batches;
-  const rows = useMemo(() => rowsOf(file.table, mapping, targets), [file, mapping, targets]);
+  const { run } = importRun;
+  const running = run.phase === "checking" || run.phase === "importing";
+  const rows = useMemo(
+    () => rowsOf(file.table, mapping, targets).map((values, index) => ({ index, values })),
+    [file, mapping, targets],
+  );
+  const samples = useMemo(
+    () => file.table.headers.map((_, index) => sampleOf(file, index)),
+    [file],
+  );
   const mapped = targets.filter((target) => mapping.includes(target.id));
-  const options = { match: matchBy === KEY ? undefined : [matchBy], onConflict };
-  const failed =
-    run.phase === "checked" ? new Set(run.failures.map((failure) => failure.index)) : null;
+  const request: ImportRequest<"check"> = {
+    mode: "check",
+    object: object.id,
+    options: { match: matchBy === KEY ? undefined : [matchBy], onConflict },
+    rows,
+  };
 
   /** A change to what the import does: what was checked no longer holds. */
   const change = (apply: () => void) => {
     apply();
-    batches.reset();
+    importRun.stop();
   };
-  const importRows = async (picked: readonly JsonObject[]) => {
-    const done = await batches.importRows(object.id, picked, options);
-    if (done.phase === "imported" && !done.stopped) {
-      const summary = summaryOf(object, done.totals, false);
-      if (done.activityIds.length > 0 && done.activityIds.length <= MAX_UNDO_ENTRIES) {
-        offerUndo(summary, done.activityIds);
-      } else {
-        toast.success(summary);
+  const settle = (done: SettledImportRun | null) => {
+    switch (done?.phase) {
+      case undefined:
+      case "idle":
+      case "checked":
+      case "checkFailed": {
+        return;
       }
-      onDone();
+      case "imported":
+      case "importStopped":
+      case "importFailed": {
+        const { activityIds } = done.written;
+        const summary = summaryOf(object, done.written, "import");
+        if (activityIds.length > 0 && activityIds.length <= MAX_UNDO_ENTRIES) {
+          offerUndo(summary, activityIds);
+        } else if (done.phase === "imported") {
+          toast.success(summary);
+        }
+        if (done.phase === "imported") {
+          onDone();
+        }
+        return;
+      }
+      default: {
+        return done satisfies never;
+      }
     }
   };
+  const start = async (next: ImportRequest) => settle(await importRun.start(next));
 
   return (
     <>
@@ -364,9 +456,9 @@ const ImportFlow = ({
           {file.table.headers.map((header, index) => (
             <MappingRow
               key={`${index}:${header}`}
-              file={file}
+              disabled={running}
               header={header}
-              index={index}
+              sample={samples[index] ?? ""}
               targets={targets}
               value={mapping[index] ?? null}
               onChange={(attributeId) =>
@@ -385,6 +477,7 @@ const ImportFlow = ({
           ))}
         </ul>
         <MatchFields
+          disabled={running}
           keyLabel={targets
             .filter((target) => target.isPrimaryKey)
             .map((target) => target.label)
@@ -403,17 +496,13 @@ const ImportFlow = ({
       <DialogFooter className="items-center">
         <RunActions
           canCheck={mapped.length > 0}
-          onCheck={() => {
-            void batches.check(object.id, rows, options);
-          }}
-          onDone={onDone}
-          onImport={(picked) => {
-            void importRows(picked);
-          }}
-          onStop={() => batches.cancel()}
-          passing={failed ? rows.filter((_, index) => !failed.has(index)) : rows}
-          rows={rows}
+          request={request}
           run={run}
+          onDone={onDone}
+          onStart={(next) => {
+            void start(next);
+          }}
+          onStop={() => importRun.stop()}
         />
       </DialogFooter>
     </>
@@ -429,26 +518,33 @@ interface ImportDialogProps {
 
 export const ImportDialog = ({ attributes, object, onOpenChange, open }: ImportDialogProps) => {
   const [file, setFile] = useState<CsvFile | null>(null);
+  const importRun = useImportRun();
+  const importing = importRun.run.phase === "importing";
+  // The flow's own close skips the guard below, which a stale `importing` would trip.
+  const finish = () => {
+    importRun.stop();
+    setFile(null);
+    onOpenChange(false);
+  };
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        onOpenChange(next);
-        if (!next) {
-          setFile(null);
+        if (next) {
+          onOpenChange(true);
+        } else if (!importing) {
+          finish();
         }
       }}
     >
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className="sm:max-w-2xl" showCloseButton={!importing}>
         {file ? (
           <ImportFlow
             attributes={attributes}
             file={file}
+            importRun={importRun}
             object={object}
-            onDone={() => {
-              onOpenChange(false);
-              setFile(null);
-            }}
+            onDone={finish}
           />
         ) : (
           <>

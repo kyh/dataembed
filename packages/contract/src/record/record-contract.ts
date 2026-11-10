@@ -20,6 +20,7 @@ import {
   recordSearchResultSchema,
   referenceLabelsSchema,
   relatedRecordsSchema,
+  SEARCHED_OBJECTS,
   searchRecordsInput,
   updateRecordInput,
   updateRecordsInput,
@@ -105,7 +106,7 @@ export const recordContract = {
   import: workspaceBase
     .meta(
       openapi({
-        description: `Imports 1–${MAX_IMPORT_ROWS} rows into an object's table, all or none (one call per batch of a larger file). A row matching a record by match is skipped, updated or failed as onConflict says; one matching several records fails. dryRun: true writes nothing and answers the counts and the failing rows: run it first. activity_undo with its activityIds puts back the values of records it updated; records it added stay.`,
+        description: `Imports 1–${MAX_IMPORT_ROWS} rows into an object's table, all or none (one call per batch of a larger file). A row matching a record by match is skipped, updated or failed per onConflict; one matching several fails. dryRun: true writes nothing and answers the counts and failing rows: run it first. Otherwise a failing row refuses the batch; a written one answers activityIds: activity_undo puts back what it updated, not what it added.`,
         summary: "Import records",
       }),
       access({
@@ -123,7 +124,7 @@ export const recordContract = {
     .meta(
       openapi({
         description:
-          'An object\'s records a page at a time, filtered, sorted and searched (search: free text across its text attributes). A condition names an attribute by slug with an operator from workspace_describe\'s filterOperators: { attributeId: "industry", operator: "inArray", value: ["software"] }; a select takes option values, a reference the ids of records it points at. viewId starts from a saved view; group lists one column of a board. Each record has its id, label, url and non-empty values by slug; the first page has the total (an estimate when exact is false), nextCursor the next page.',
+          'An object\'s records a page at a time, filtered, sorted and searched. A condition names an attribute by slug with an operator from workspace_describe\'s filterOperators: { attributeId: "industry", operator: "inArray", value: ["software"] }; a select takes option values, a reference the ids of records it points at. viewId starts from a saved view; group lists one column of a board. Each record has its id, label, url and non-empty values by slug; the first page has the total (an estimate when exact is false), nextCursor the next page.',
         summary: "List records",
       }),
       access(reads),
@@ -146,20 +147,24 @@ export const recordContract = {
   search: workspaceBase
     .meta(
       openapi({
-        description:
-          "Finds an object's records by their label (the attribute that names them), best matches first: how to turn a name into a record id, e.g. for a reference value. To match other attributes, use records_list.",
+        description: `Finds records by label (the attribute naming them), best first: how to turn a name into a record id, e.g. for a reference. Without object, the first ${SEARCHED_OBJECTS} objects not hidden, missing or keyless, limit each; results name their object, skipped those that failed. Other attributes: records_list.`,
         summary: "Search records",
       }),
       access(reads),
     )
     .input(searchRecordsInput)
-    .output(z.object({ results: z.array(recordSearchResultSchema) })),
+    .output(
+      z.object({
+        results: z.array(recordSearchResultSchema),
+        skipped: z.array(z.string()).optional(),
+      }),
+    ),
 
   update: workspaceBase
     .meta(
       openapi({
         description:
-          "Changes the values given on one record and keeps the rest. provenance keeps the evidence for a value with the change. Never write back a value a list or a write result shortened (named in truncated): read it whole with records_get first. activity_undo with its activityIds puts the values back.",
+          "Changes the values given on one record and keeps the rest. Never write back a value a list or a write result shortened (named in truncated): read it whole with records_get first. activity_undo with its activityIds puts the values back.",
         summary: "Update a record",
       }),
       access(changes),

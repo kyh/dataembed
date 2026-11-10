@@ -1,7 +1,9 @@
 // Names here are written by people other than the recipient, in an email from our domain, so a name
 // must not read as our words or work as a link: each sits on a labelled line, capped, without
 // invisible characters or quotes, link shapes defanged.
+import { truncate } from "@repo/contract/text";
 import {
+  asSeen,
   displayName,
   PERSON_NAME_MAX_LENGTH,
   WORKSPACE_NAME_MAX_LENGTH,
@@ -27,17 +29,17 @@ interface WorkspaceInvitation {
   workspaceName: string;
 }
 
-// Between "https:" and "//", or around a dot, these would hide a link from the defanging below but
-// not from a mail client.
-const DEFAULT_IGNORABLE = /\p{Default_Ignorable_Code_Point}/gu;
 const OTHER_FULL_STOPS = /[\uFF0E\u3002\uFF61\u2024]/gu;
 /** Double quotation marks and guillemets: a name could close the email's own quote with one. */
 const QUOTATION_MARKS = /["“”„‟«»‹›]/gu;
 const INNER_DOT = /(?<=\S)\.(?=\S)/gu;
 
+/**
+ * Starts from what a reader sees: an unseen character between "https:" and "//", or around a dot,
+ * would hide a link from the defanging below but not from a mail client.
+ */
 export const inertName = (text: string, max: number) =>
-  displayName(text, max)
-    .replaceAll(DEFAULT_IGNORABLE, "")
+  truncate(asSeen(text), max)
     .replaceAll(OTHER_FULL_STOPS, ".")
     .replaceAll(QUOTATION_MARKS, "")
     .replaceAll("://", "[://]")

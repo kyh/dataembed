@@ -6,6 +6,8 @@ import { recordValuesInput } from "../crm/value-schema";
 
 export const MAX_IMPORT_ROWS = 500;
 
+const count = z.number().int().nonnegative();
+
 export const MAX_IMPORT_FAILURES = 100;
 
 export const MAX_IMPORT_MATCH = 3;
@@ -47,15 +49,20 @@ export const importRefusedData = z.object({
 });
 export type ImportRefusedData = z.infer<typeof importRefusedData>;
 
-/** A batch with a failed row writes nothing, so only a dry run answers with failures. */
-export const importResultSchema = z.object({
-  /** Not the batch's own entry (its counts): that one isn't undone. */
-  activityIds: z.array(z.string()),
-  dryRun: z.boolean(),
-  failed: z.number().int().nonnegative(),
-  failures: z.array(importFailureSchema).max(MAX_IMPORT_FAILURES),
-  inserted: z.number().int().nonnegative(),
-  skipped: z.number().int().nonnegative(),
-  updated: z.number().int().nonnegative(),
-});
+export const importCountsSchema = z.object({ inserted: count, skipped: count, updated: count });
+export type ImportCounts = z.infer<typeof importCountsSchema>;
+
+export const importResultSchema = z.discriminatedUnion("dryRun", [
+  /** `failures` lists the first MAX_IMPORT_FAILURES failing rows; `failed` counts them all. */
+  importCountsSchema.extend({
+    dryRun: z.literal(true),
+    failed: count,
+    failures: z.array(importFailureSchema).max(MAX_IMPORT_FAILURES),
+  }),
+  /**
+   * A batch with a failing row is refused whole instead (BAD_REQUEST + importRefusedData).
+   * `activityIds`: its record_updated entries, not the batch's own (its counts), which isn't undone.
+   */
+  importCountsSchema.extend({ activityIds: z.array(z.string()), dryRun: z.literal(false) }),
+]);
 export type ImportResult = z.infer<typeof importResultSchema>;

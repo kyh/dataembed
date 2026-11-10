@@ -12,18 +12,12 @@ import {
 } from "@repo/contract/record/aggregate-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 
-import { queryError, validationError } from "./errors";
+import { assertBetween, queryError, validationError } from "./errors";
 import type { AggregateGroup, AggregateMeasure, AggregateQuery, AggregateResult } from "./source";
 import type { PgColumn } from "./binding";
 import { columnOf, comparableOf, tableOf } from "./binding";
 import type { TextRow } from "./compile";
-import { whereClause } from "./compile";
-import {
-  assertTimeZone,
-  compileFilter,
-  compileSearch,
-  createFilterContext,
-} from "./compile-filter";
+import { filterAndSearch, whereClause } from "./compile";
 import { numberFromText, valueFromText } from "./normalize";
 import type { SqlQuery } from "./sql";
 import { createParamList, quoteIdent } from "./sql";
@@ -146,27 +140,15 @@ const measurePlan = (query: AggregateQuery, measure: AggregateMeasure): Planned<
   };
 };
 
-const assertBetween = (count: number, min: number, max: number, what: string) => {
-  if (!Number.isInteger(count) || count < min || count > max) {
-    throw validationError(`${what} must be between ${min} and ${max}.`);
-  }
-};
-
 export const compileAggregate = (query: AggregateQuery): CompiledAggregate => {
   assertBetween(query.groupBy.length, 0, MAX_AGGREGATE_GROUPINGS, "Groupings");
   assertBetween(query.measures.length, 1, MAX_AGGREGATE_MEASURES, "Measures");
   assertBetween(query.limit, 1, MAX_AGGREGATE_GROUPS, "The number of groups");
   const params = createParamList();
-  const context = createFilterContext(query.object, params, {
-    now: query.now,
-    timeZone: assertTimeZone(query.timeZone),
-  });
+  const { context, parts } = filterAndSearch(params, query);
   const groups = query.groupBy.map((group) => groupOf(query, group, context.timeZone));
   const measures = query.measures.map((measure) => measurePlan(query, measure));
-  const where = whereClause([
-    compileFilter(context, query.filter),
-    compileSearch(context, query.search),
-  ]);
+  const where = whereClause(parts);
   const selected = [
     ...groups.map(({ expression }, index) => `(${expression})::text AS ${quoteIdent(`g${index}`)}`),
     ...measures.map(

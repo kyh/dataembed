@@ -155,22 +155,27 @@ const writeFlagsOf = (table: ImportTable) => ({
   canUpdate: table.privileges.update,
 });
 
-/** What a sync records of a present table on its object. */
-const tableFactsOf = (table: ImportTable) =>
-  ({
-    approxRows: table.approxRows,
-    ...writeFlagsOf(table),
-    drift: "ok",
-    relationKind: table.kind,
-  }) satisfies Partial<ObjectRow>;
+/** What a sync records of a present table on its object; `TableFacts` holds the two to one list. */
+const TABLE_FACTS = [
+  "approxRows",
+  "canDelete",
+  "canInsert",
+  "canUpdate",
+  "drift",
+  "relationKind",
+] as const satisfies readonly (keyof ObjectRow)[];
 
-const matchesTable = (object: ObjectRow, facts: ReturnType<typeof tableFactsOf>) =>
-  object.approxRows === facts.approxRows &&
-  object.canDelete === facts.canDelete &&
-  object.canInsert === facts.canInsert &&
-  object.canUpdate === facts.canUpdate &&
-  object.drift === facts.drift &&
-  object.relationKind === facts.relationKind;
+type TableFacts = Pick<ObjectRow, (typeof TABLE_FACTS)[number]>;
+
+const tableFactsOf = (table: ImportTable): TableFacts => ({
+  approxRows: table.approxRows,
+  ...writeFlagsOf(table),
+  drift: "ok",
+  relationKind: table.kind,
+});
+
+const matchesTable = (object: ObjectRow, facts: TableFacts) =>
+  TABLE_FACTS.every((fact) => object[fact] === facts[fact]);
 
 const insertTableObject = async (
   tx: DbTransaction,

@@ -37,7 +37,7 @@ export type CommandObject = Pick<
 
 export interface ObjectRecords {
   object: CommandObject;
-  records: readonly RecordSearchResult[];
+  records: readonly Pick<RecordSearchResult, "id" | "label">[];
 }
 
 export interface CommandSources {

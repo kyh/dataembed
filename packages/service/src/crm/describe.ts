@@ -32,6 +32,7 @@ import { getPluginRegistry } from "../plugins/registry";
 import { listPluginActionsByTarget } from "../plugins/runtime";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { hasScope } from "../workspace/workspace-context";
+import { isRequiredOnCreate } from "./capabilities";
 import { listDataSources } from "./data-sources";
 import { toAttribute } from "./dto";
 import { loadAttributeRowsByObject } from "./metadata";
@@ -61,7 +62,7 @@ const flagsOf = (attribute: Attribute): Partial<DescribedAttribute> => {
   } else if (!update) {
     flags.createOnly = true;
   }
-  if (!attribute.isNullable && !attribute.hasDefault) {
+  if (isRequiredOnCreate(attribute, attribute.writable)) {
     flags.required = true;
   }
   if (attribute.isArray) {
@@ -265,7 +266,7 @@ const runnableActions = async (
   );
 };
 
-/** Two queries whatever the number of objects. */
+/** Three round trips whatever the number of objects: attributes, views, then the views' layers. */
 const schemasOf = async (
   workspace: WorkspaceContext,
   objects: readonly CrmObject[],

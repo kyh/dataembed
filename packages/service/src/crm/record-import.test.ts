@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, test } from "node:test";
 
 import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { importRefusedData, importResultSchema } from "@repo/contract/record/import-schema";
+import { importRefusedData } from "@repo/contract/record/import-schema";
 import { ORPCError } from "@orpc/server";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -44,11 +44,26 @@ const peopleSchema = z.array(
   z.object({ email: z.string().nullable(), name: z.string(), team: z.string().nullable() }),
 );
 
-const presentedSchema = importResultSchema.omit({ failures: true }).extend({
-  failures: z.array(
-    z.object({ attribute: z.string().optional(), message: z.string(), row: z.number() }),
-  ),
+const presentedCounts = {
+  inserted: z.number(),
   object: z.string(),
+  skipped: z.number(),
+  updated: z.number(),
+};
+
+const checkedPresented = z.strictObject({
+  ...presentedCounts,
+  dryRun: z.literal(true),
+  failed: z.number(),
+  failures: z.array(
+    z.strictObject({ attribute: z.string().optional(), message: z.string(), row: z.number() }),
+  ),
+});
+
+const writtenPresented = z.strictObject({
+  ...presentedCounts,
+  activityIds: z.array(z.string()),
+  dryRun: z.literal(false),
 });
 
 describe("records.import", { skip: dbSuiteSkip }, () => {
@@ -120,7 +135,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
       { inserted: result.inserted, skipped: result.skipped, updated: result.updated },
       { inserted: 1, skipped: 1, updated: 0 },
     );
-    assert.equal(result.dryRun, true);
+    assert.ok(result.dryRun);
     assert.equal(result.failed, 4);
     assert.deepEqual(
       result.failures.map((failure) => failure.index),
@@ -131,7 +146,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
     assert.match(several ?? "", /matches several people by Email/u);
     assert.match(repeated ?? "", /same record as an earlier row/u);
     assert.match(empty ?? "", /no values/u);
-    assert.deepEqual(result.activityIds, []);
+    assert.ok(!("activityIds" in result), "a dry run has nothing to undo");
     assert.deepEqual(await people(), stored);
     assert.deepEqual(await importEntries(), []);
   });
@@ -141,8 +156,10 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
       match: ["email"],
       onConflict: "skip",
     });
+    assert.ok(!result.dryRun);
     assert.equal(result.skipped, 1);
     assert.deepEqual(result.activityIds, []);
+    assert.ok(!("failures" in result), "a written batch has no failures");
     assert.deepEqual(await importEntries(), []);
   });
 
@@ -192,6 +209,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
       ],
       { match: ["email"], onConflict: "update" },
     );
+    assert.ok(!result.dryRun);
     assert.deepEqual(
       { inserted: result.inserted, skipped: result.skipped, updated: result.updated },
       { inserted: 1, skipped: 0, updated: 1 },
@@ -224,6 +242,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
       ],
       { onConflict: "update" },
     );
+    assert.ok(!result.dryRun);
     assert.deepEqual(
       { inserted: result.inserted, updated: result.updated },
       { inserted: 1, updated: 1 },
@@ -267,7 +286,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
   test("an agent's import names each failing row from 1, its field by slug", async () => {
     const tool = findAgentTool("records_import");
     assert.ok(tool);
-    const importAsAgent = (dryRun: boolean) =>
+    const importAsAgent = (dryRun: boolean, rows: JsonObject[]) =>
       callAgentTool(
         {
           key: {
@@ -285,20 +304,27 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
           dryRun,
           match: ["email"],
           object: "people",
-          rows: [{ email: "cy@example.com", name: "Cy" }, { email: "dee@example.com" }],
+          rows,
         },
         "https://crm.example.com",
       );
-    const checked = await importAsAgent(true);
+    const rows: JsonObject[] = [
+      { email: "cy@example.com", name: "Cy" },
+      { email: "dee@example.com" },
+    ];
+    const checked = await importAsAgent(true, rows);
     assert.ok(checked.kind === "ran", checked.text);
-    const presented = presentedSchema.parse(checked.value);
+    const presented = checkedPresented.parse(checked.value);
     assert.equal(presented.inserted, 1);
     assert.deepEqual(presented.failures, [
       { attribute: "name", message: "Name is required.", row: 2 },
     ]);
     assert.equal(presented.object, "people");
-    const refused = await importAsAgent(false);
+    const refused = await importAsAgent(false, rows);
     assert.equal(refused.kind, "failed");
     assert.match(refused.text, /^Row 2: Name is required\. The batch wrote nothing/u);
+    const written = await importAsAgent(false, rows.slice(0, 1));
+    assert.ok(written.kind === "ran", written.text);
+    assert.equal(writtenPresented.parse(written.value).inserted, 1);
   });
 });

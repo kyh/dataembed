@@ -23,8 +23,7 @@ import { walkProcedureContractsSync } from "@orpc/server";
 import { z } from "zod";
 
 import { MCP_INSTRUCTIONS } from "../mcp/instructions";
-import { presentsApprovedResult } from "./presenters/approvals";
-import { hasOwnPresenter } from "./presenters/index";
+import { hasOwnPresenter, presenterOf } from "./presenters/index";
 import { AGENT_TOOLS, agentToolsFor, findAgentTool, listedTool } from "./registry";
 import type { AgentTool } from "./registry";
 
@@ -365,7 +364,7 @@ describe("the agent surface", () => {
     );
     for (const { name, path } of presented) {
       assert.ok(
-        presentsApprovedResult(path.join(".")),
+        presenterOf(path).presentResult,
         `${name} presents its result, but an approval of it answers it raw`,
       );
     }

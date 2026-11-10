@@ -15,7 +15,7 @@ export interface DdlTable {
 }
 
 /** Typed as one the key's equality compares with, so the foreign key holds. */
-export const KEY_COLUMN_TYPES = {
+const KEY_COLUMN_TYPES = {
   bpchar: "text",
   int2: "smallint",
   int4: "integer",
@@ -25,7 +25,7 @@ export const KEY_COLUMN_TYPES = {
   uuid: "uuid",
   varchar: "text",
 } as const;
-export type KeySourceType = keyof typeof KEY_COLUMN_TYPES;
+type KeySourceType = keyof typeof KEY_COLUMN_TYPES;
 
 export const isKeySourceType = (sourceType: string): sourceType is KeySourceType =>
   Object.hasOwn(KEY_COLUMN_TYPES, sourceType);

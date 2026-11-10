@@ -177,6 +177,19 @@ ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
     await syncDataSourceRef(fixture.owner.workspace, fixture.dataSourceId);
   });
 
+  test("a search that names no object answers without a table gone since the last sync, and names it", async () => {
+    await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.invoices RENAME TO away_invoices`);
+    // Read just now: the failed statement starts no sync, so invoices is still listed.
+    await readAgo(0);
+    const found = await searchRecords(fixture.owner.workspace, { limit: 5, query: "Ann" });
+    assert.deepEqual(found.skipped, ["invoices"]);
+    assert.deepEqual(
+      found.results.filter((result) => result.object === "customers"),
+      [{ id: "1", label: "Ann", object: "customers" }],
+    );
+    await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.away_invoices RENAME TO invoices`);
+  });
+
   test("a query on a dropped table syncs the source: its object is flagged missing", async () => {
     await fixture.customer.unsafe(`DROP TABLE ${fixture.S}.customers`);
     // Read longer ago than a mismatch waits for, not long enough to be stale for a listing.

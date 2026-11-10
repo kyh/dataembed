@@ -10,7 +10,12 @@ import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
 import type { JsonValue, Provenance, RecordRow } from "@repo/contract/crm/value-schema";
 import { sameJson, valueText } from "@repo/contract/crm/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import { MAX_CREATE_RECORDS, referenceIdOf } from "@repo/contract/record/record-schema";
+import { isListed } from "@repo/contract/object/object-schema";
+import {
+  MAX_CREATE_RECORDS,
+  referenceIdOf,
+  SEARCHED_OBJECTS,
+} from "@repo/contract/record/record-schema";
 import type {
   ListRecordsInput,
   RecordPage,
@@ -60,6 +65,7 @@ import {
   sameColumns,
 } from "./metadata";
 import { requireKey } from "./object-key";
+import { listObjects } from "./objects";
 import { openSource } from "./sources";
 import { toStorableJson, toStorableProvenance } from "./storable-text";
 import { viewConfigFor } from "./views";
@@ -499,6 +505,22 @@ export const lookUpRows = async (
 const missingRecord = (scope: RecordScope, recordId: string) =>
   notFound(`No ${scope.object.labelSingular.toLowerCase()} with id ${recordId}.`);
 
+/** Looks the ids up at once; the answer gives an id's stored row, refusing an id with none. */
+const requireRows = async (
+  scope: RecordScope,
+  recordIds: readonly string[],
+  select: readonly string[],
+) => {
+  const rows = await lookUpRows(scope, recordIds, select);
+  return (recordId: string): StoredRow => {
+    const row = rows.get(recordId);
+    if (!row) {
+      throw missingRecord(scope, recordId);
+    }
+    return row;
+  };
+};
+
 const fetchRecords = async (
   scope: RecordScope,
   recordIds: readonly string[],
@@ -698,18 +720,8 @@ export const canonicalRecordIds = async (
   for (const recordId of recordIds) {
     checkRecordId(scope, recordId);
   }
-  const rows = await lookUpRows(scope, recordIds, []);
-  return [
-    ...new Set(
-      recordIds.map((recordId) => {
-        const row = rows.get(recordId);
-        if (!row) {
-          throw missingRecord(scope, recordId);
-        }
-        return row.id;
-      }),
-    ),
-  ];
+  const rowOf = await requireRows(scope, recordIds, []);
+  return [...new Set(recordIds.map((recordId) => rowOf(recordId).id))];
 };
 
 interface RecordUpdate {
@@ -805,16 +817,13 @@ const updateAll = async (
   if (writing) {
     assertCan(scope.dto, "update");
   }
-  const rows = await lookUpRows(
+  const rowOf = await requireRows(
     scope,
     planned.map((update) => update.recordId),
     writing ? [] : selectColumns(scope, scope.attributes),
   );
   const located = planned.map((update) => {
-    const row = rows.get(update.recordId);
-    if (!row) {
-      throw missingRecord(scope, update.recordId);
-    }
+    const row = rowOf(update.recordId);
     return { row, update: { ...update, recordId: row.id } satisfies CanonicalUpdate };
   });
   const canonical = located.map(({ update }) => update);
@@ -965,12 +974,16 @@ export const deleteRecords = (
   });
 
 /** Matches the label's text, so number and date labels match too ("2020" finds 2020-05-01). */
-const searchColumnLabels = async (
-  scope: RecordScope,
-  labelColumn: string | null,
+const searchObject = async (
+  workspace: WorkspaceContext,
+  object: string,
   query: string,
   limit: number,
 ): Promise<RecordSearchResult[]> => {
+  const scope = await openScope(workspace, object);
+  requireKey(scope.object);
+  const { label } = scope;
+  const labelColumn = label && hasLiveColumn(label) ? label.columnName : null;
   let search: { columns: string[]; text: string } | null = null;
   if (query) {
     search = { columns: labelColumn ? [labelColumn] : searchColumnsOf(scope), text: query };
@@ -993,20 +1006,35 @@ const searchColumnLabels = async (
       return [];
     }
     const text = labelColumn ? labelText(row.values[labelColumn]) : null;
-    return [{ id: row.id, label: text || row.id }];
+    return [{ id: row.id, label: text || row.id, object: scope.object.slug }];
   });
 };
 
+/**
+ * `limit` is per object. One that names none searches the first listed ones with a key; an object
+ * whose search fails (its source down, its table gone but not yet flagged) is named in `skipped`
+ * instead of failing the others.
+ */
 export const searchRecords = async (
   workspace: WorkspaceContext,
-  input: { limit: number; object: string; query: string },
-): Promise<{ results: RecordSearchResult[] }> => {
-  const scope = await openScope(workspace, input.object);
-  requireKey(scope.object);
-  const { label } = scope;
+  input: { limit: number; object?: string; query: string },
+): Promise<{ results: RecordSearchResult[]; skipped?: string[] }> => {
   const query = input.query.trim();
-  const labelColumn = label && hasLiveColumn(label) ? label.columnName : null;
-  return { results: await searchColumnLabels(scope, labelColumn, query, input.limit) };
+  if (input.object) {
+    return { results: await searchObject(workspace, input.object, query, input.limit) };
+  }
+  const { objects } = await listObjects(workspace);
+  const searched = objects
+    .filter((object) => isListed(object) && object.primaryKey !== null)
+    .slice(0, SEARCHED_OBJECTS);
+  const settled = await Promise.allSettled(
+    searched.map((object) => searchObject(workspace, object.id, query, input.limit)),
+  );
+  const results = settled.flatMap((found) => (found.status === "fulfilled" ? found.value : []));
+  const skipped = searched
+    .filter((_, index) => settled[index]?.status === "rejected")
+    .map((object) => object.slug);
+  return skipped.length > 0 ? { results, skipped } : { results };
 };
 
 const inverseReferences = (organizationId: string, objectId: string) =>
@@ -1027,14 +1055,11 @@ export const relatedRecords = async (
   input: { object: string; recordId: string },
 ): Promise<{ related: RelatedRecords[] }> => {
   const scope = await openScope(workspace, input.object);
-  const [rows, references] = await Promise.all([
-    lookUpRows(scope, [input.recordId], []),
+  const [rowOf, references] = await Promise.all([
+    requireRows(scope, [input.recordId], []),
     inverseReferences(workspace.organizationId, scope.object.id),
   ]);
-  const record = rows.get(input.recordId);
-  if (!record) {
-    throw missingRecord(scope, input.recordId);
-  }
+  const record = rowOf(input.recordId);
   const liveColumns = new Set(scope.binding.columns.map((column) => column.column));
   const openOwner = reachedScopes(scope);
   const related = await Promise.all(
@@ -1053,24 +1078,16 @@ export const relatedRecords = async (
         return null;
       }
       const requested = liveAttributes(owner.attributes);
-      const [page, total] = await pageAndCount(
-        owner,
-        {
-          filter: {
-            conditions: [{ column: owning.columnName, operator: "eq", value: record.id }],
-            join: "and",
-          },
-          now: new Date(),
-          search: null,
-          timeZone: DEFAULT_TIME_ZONE,
-        },
-        {
-          cursor: null,
-          limit: RELATED_ROW_LIMIT,
-          select: selectColumns(owner, requested),
-          sorts: sourceSortsOf(owner, []),
-        },
-      );
+      const filter: SourceFilter = {
+        conditions: [{ column: owning.columnName, operator: "eq", value: record.id }],
+        join: "and",
+      };
+      const [page, total] = await pageAndCount(owner, rowsQueryOf(owner, filter, {}), {
+        cursor: null,
+        limit: RELATED_ROW_LIMIT,
+        select: selectColumns(owner, requested),
+        sorts: [],
+      });
       return {
         attribute: toAttribute(owning, owner.dto),
         attributes: owner.attributes.map((row) => toAttribute(row, owner.dto)),
@@ -1092,11 +1109,8 @@ export const commentOnRecord = (
   loggedWrite("comment", input.object, async (write) => {
     const scope = await openWrite(workspace, write);
     checkRecordId(scope, input.recordId);
-    const rows = await lookUpRows(scope, [input.recordId], []);
-    const row = rows.get(input.recordId);
-    if (!row) {
-      throw missingRecord(scope, input.recordId);
-    }
+    const rowOf = await requireRows(scope, [input.recordId], []);
+    const row = rowOf(input.recordId);
     return await insertActivityRow(db, workspace, {
       body: { kind: "comment", message: input.message },
       objectId: scope.object.id,
