@@ -8,6 +8,7 @@ import { Kbd } from "@repo/ui/components/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { shortcutHint } from "@/hooks/use-mod-shortcut";
 import { orpc } from "@/orpc/client";
 
 import { asideOccupantOf } from "./shell-aside";
@@ -49,7 +50,7 @@ export const AsideToggle = () => {
       </TooltipTrigger>
       <TooltipContent side="bottom">
         {occupant ? occupant.title : "Side panel"}
-        <Kbd>⌘J</Kbd>
+        <Kbd>{shortcutHint("sidePanel")}</Kbd>
       </TooltipContent>
     </Tooltip>
   );

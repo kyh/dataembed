@@ -1,9 +1,10 @@
 "use client";
 
-import { Suspense, useEffect } from "react";
+import { Suspense } from "react";
 import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
 
 import type { Layout } from "@repo/contract/layout/layout-schema";
+import { useModShortcut } from "@/hooks/use-mod-shortcut";
 import { ContributionBoundary, UnknownContribution } from "@/plugins/contribution-boundary";
 import { appRegistry } from "@/plugins/registry";
 
@@ -15,22 +16,6 @@ export const asideOccupantOf = (layout: Layout) => {
   return slot?.sections.find((section) => section.id === slot.occupant) ?? null;
 };
 
-const useAsideShortcut = (enabled: boolean) => {
-  useEffect(() => {
-    if (!enabled) {
-      return;
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() === "j" && (event.metaKey || event.ctrlKey) && !event.altKey) {
-        event.preventDefault();
-        toggleAside();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [enabled]);
-};
-
 const close = () => setAsideOpen(false);
 
 /** Docked, it's marked `data-side-panel`, whose keys edit mode's Escape leaves alone. */
@@ -39,7 +24,7 @@ const AsideOccupant = () => {
   const open = useAsideOpen();
   const isDesktop = useIsDesktop();
   const occupant = asideOccupantOf(layout);
-  useAsideShortcut(occupant !== null);
+  useModShortcut("sidePanel", occupant !== null, toggleAside);
   if (!occupant) {
     return null;
   }

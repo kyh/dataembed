@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, use, useCallback, useEffect, useMemo, useState } from "react";
+import { createContext, use, useCallback, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
@@ -25,6 +25,7 @@ import { isListed } from "@repo/contract/object/object-schema";
 import { SETTINGS_SECTIONS } from "@repo/contract/workspace/workspace-paths";
 import { useMayCallOnceKnown } from "@repo/plugin-sdk/app";
 import { useActionRunner } from "@/components/plugins/action-runner";
+import { useModShortcut } from "@/hooks/use-mod-shortcut";
 import { orpc } from "@/orpc/client";
 
 import { buildCommandGroups } from "./command-items";
@@ -53,16 +54,7 @@ const useCommandMenuState = () => {
 
 export const CommandMenuProvider = ({ children }: { children: ReactNode }) => {
   const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey) && !event.altKey) {
-        event.preventDefault();
-        setOpen((current) => !current);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  useModShortcut("commandMenu", true, () => setOpen((current) => !current));
   const state = useMemo(() => ({ open, setOpen }), [open]);
   return <CommandMenuContext value={state}>{children}</CommandMenuContext>;
 };
