@@ -38,6 +38,27 @@ const frame = (event: ThreadEvent) =>
 const recordedId = (event: AgentEvent) => ("id" in event ? event.id : null);
 
 /**
+ * What we send streams twice under one id, queued then processed (a custom tool result once), so
+ * the processed echo is never news. Live after a reopen it may be the echo of one queued before the
+ * browser's last event, which isn't in `sent`: relayed, its id would move `Last-Event-ID` back.
+ */
+const isProcessedEcho = (event: AgentEvent): boolean => {
+  switch (event.kind) {
+    case "userMessage":
+    case "systemMessage":
+    case "toolConfirmation": {
+      return event.processedAt !== null;
+    }
+    case "other": {
+      return event.type === "user.interrupt" && event.processedAt !== null;
+    }
+    default: {
+      return false;
+    }
+  }
+};
+
+/**
  * What the browser hasn't seen, oldest first. A reopen reads newest first, back to `lastEventId`,
  * so it costs only what was missed; an id the history no longer has replays all of it.
  */
@@ -92,9 +113,7 @@ export const openThreadRelay = async (
         }
       };
       heartbeat = setInterval(() => send(": keepalive\n\n"), HEARTBEAT_MS);
-      // Older events can't come live, since the stream opened after the browser saw them; the last
-      // one can, as the platform echoes a message again once it is processed.
-      const sent = new Set<string>(lastEventId === null ? [] : [lastEventId]);
+      const sent = new Set<string>();
       const relay = (event: AgentEvent) => {
         const id = recordedId(event);
         if (id !== null) {
@@ -115,7 +134,9 @@ export const openThreadRelay = async (
         }
         send(`event: ${THREAD_EVENTS_READY}\ndata: {}\n\n`);
         for await (const event of live) {
-          relay(event);
+          if (!isProcessedEcho(event)) {
+            relay(event);
+          }
         }
         if (!cancelled) {
           controller.close();

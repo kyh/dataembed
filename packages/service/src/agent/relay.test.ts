@@ -179,6 +179,29 @@ describe("the relay", () => {
     assert.deepEqual(textsOf(eventsOf(unknown)), ["One", "Two", "Three"], "all of it, by id");
   });
 
+  test("a reconnect doesn't send again a message the browser saw queued once it is processed", async () => {
+    const platform = createFakeAgentPlatform();
+    const { id } = await platform.createSession(NEW_SESSION);
+    platform.emit(id, [
+      { id: "sevt_a", kind: "agentMessage", text: "One" },
+      { id: "sevt_q", kind: "userMessage", processedAt: null, text: "Queued" },
+      { id: "sevt_b", kind: "agentMessage", text: "Two" },
+    ]);
+    const body = await openThreadRelay(platform, id, { lastEventId: "sevt_b" });
+    const reading = readFrames(body, (frames) => textsOf(eventsOf(frames)).includes("Three"));
+    await nextTurn();
+    platform.emit(id, [
+      { id: "sevt_q", kind: "userMessage", text: "Queued" },
+      { kind: "agentMessage", text: "Three" },
+    ]);
+    const frames = await reading;
+    assert.deepEqual(textsOf(eventsOf(frames)), ["Three"]);
+    assert.ok(
+      frames.every((frame) => frame.id !== "sevt_q"),
+      "Last-Event-ID never moves back",
+    );
+  });
+
   test("it closes on its own in time, so the browser reconnects", async () => {
     const platform = createFakeAgentPlatform();
     const { id } = await platform.createSession(NEW_SESSION);
