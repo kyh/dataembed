@@ -15,6 +15,7 @@ import * as React from "react";
 
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
+import { ItemSelect } from "@repo/ui/components/item-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { Sortable, SortableContent, SortableOverlay } from "@repo/ui/components/sortable";
 import { cn } from "cn";
@@ -25,7 +26,7 @@ import { useMenuShortcut } from "../../hooks/use-menu-shortcut";
 import { coerceFilterValue, getDefaultFilterCondition } from "../../lib/filter-utils";
 import type { FilterField } from "../../lib/filter-utils";
 import { DataGridFilterValue } from "./data-grid-filter-value";
-import { FieldPicker, getIsRemoveKey, ItemSelect, MenuRow } from "./data-grid-menu-parts";
+import { FieldPicker, getIsRemoveKey, MenuRow } from "./data-grid-menu-parts";
 
 const JOIN_ITEMS = filterJoinSchema.options.map((join) => ({ label: join, value: join }));
 const GRID_COLUMNS = "grid-cols-[4.5rem_9rem_10rem_minmax(11rem,1fr)_2rem_2rem]";
@@ -55,6 +56,8 @@ const JoinCell = ({ index, join, onJoinChange }: JoinCellProps) => {
   }
   return (
     <ItemSelect
+      size="sm"
+      alignItemWithTrigger={false}
       aria-label="Match all or any conditions"
       className="w-full"
       items={JOIN_ITEMS}
@@ -72,6 +75,8 @@ interface OperatorPickerProps {
 
 const OperatorPicker = ({ condition, field, onConditionChange }: OperatorPickerProps) => (
   <ItemSelect
+    size="sm"
+    alignItemWithTrigger={false}
     aria-label={`${field.label} operator`}
     className="w-full"
     items={OPERATORS_BY_VARIANT[field.variant].map((operator) => ({

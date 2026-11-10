@@ -11,14 +11,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
+import { ItemSelect } from "@repo/ui/components/item-select";
 import { Kanban, KanbanBoard, KanbanColumn, KanbanOverlay } from "@repo/ui/components/kanban";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@repo/ui/components/select";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { Switch } from "@repo/ui/components/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
@@ -109,28 +103,22 @@ const GroupBySelect = ({
   onPick: (attributeId: string) => void;
   value: string | null;
 }) => {
-  const choices = attributes.filter(canGroupBy);
+  const choices = attributes
+    .filter(canGroupBy)
+    .map((attribute) => ({ label: attribute.label, value: attribute.id }));
   const chosen = attributes.find((attribute) => attribute.id === value);
   return (
-    <Select
+    <ItemSelect
+      size="sm"
+      aria-label={label}
+      className="min-w-32"
+      items={choices}
+      placeholder={label}
       value={value}
-      onValueChange={(next) => {
-        if (next !== null) {
-          onPick(next);
-        }
-      }}
+      onValueChange={onPick}
     >
-      <SelectTrigger size="sm" aria-label={label} className="min-w-32">
-        <SelectValue placeholder={label}>{chosen ? `${label}: ${chosen.label}` : null}</SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        {choices.map((attribute) => (
-          <SelectItem key={attribute.id} value={attribute.id}>
-            {attribute.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      {chosen ? `${label}: ${chosen.label}` : null}
+    </ItemSelect>
   );
 };
 

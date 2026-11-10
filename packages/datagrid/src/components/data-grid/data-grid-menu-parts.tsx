@@ -15,14 +15,6 @@ import {
   FacetedList,
   FacetedTrigger,
 } from "@repo/ui/components/faceted";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@repo/ui/components/select";
 import { SortableItem, SortableItemHandle } from "@repo/ui/components/sortable";
 import { cn } from "cn";
 
@@ -152,47 +144,3 @@ export const FieldPicker = <TField extends MenuField>({
     </Faceted>
   );
 };
-
-interface ItemSelectProps<TValue extends string> {
-  "aria-label": string;
-  className: string;
-  id?: string;
-  items: { label: string; value: TValue }[];
-  onValueChange: (value: TValue) => void;
-  placeholder?: string;
-  value: TValue | null;
-}
-
-export const ItemSelect = <TValue extends string>({
-  "aria-label": ariaLabel,
-  className,
-  id,
-  items,
-  onValueChange,
-  placeholder,
-  value,
-}: ItemSelectProps<TValue>) => (
-  <Select
-    items={items}
-    value={value}
-    onValueChange={(next: string | null) => {
-      const item = items.find((candidate) => candidate.value === next);
-      if (item) {
-        onValueChange(item.value);
-      }
-    }}
-  >
-    <SelectTrigger id={id} size="sm" aria-label={ariaLabel} className={className}>
-      <SelectValue placeholder={placeholder} className="truncate" />
-    </SelectTrigger>
-    <SelectContent alignItemWithTrigger={false}>
-      <SelectGroup>
-        {items.map((item) => (
-          <SelectItem key={item.value} value={item.value}>
-            {item.label}
-          </SelectItem>
-        ))}
-      </SelectGroup>
-    </SelectContent>
-  </Select>
-);

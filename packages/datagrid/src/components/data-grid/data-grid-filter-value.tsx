@@ -29,6 +29,7 @@ import {
   FacetedTrigger,
 } from "@repo/ui/components/faceted";
 import { Input } from "@repo/ui/components/input";
+import { ItemSelect } from "@repo/ui/components/item-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { cn } from "cn";
 
@@ -38,7 +39,6 @@ import {
   parseLocalDate,
 } from "../../lib/data-grid-values";
 import type { FilterField } from "../../lib/filter-utils";
-import { ItemSelect } from "./data-grid-menu-parts";
 import { SelectOptionBadge } from "./select-option-badge";
 
 const BOOLEAN_ITEMS = [
@@ -111,6 +111,8 @@ const TypedValue = ({ condition, field, inputId, onValueInput }: FilterValueProp
 
 const BooleanValue = ({ condition, field, inputId, onValueChange }: FilterValueProps) => (
   <ItemSelect
+    size="sm"
+    alignItemWithTrigger={false}
     id={inputId}
     aria-label={`${field.label} value`}
     className="w-full"
@@ -233,6 +235,8 @@ const RelativeDateValue = ({
         }}
       />
       <ItemSelect
+        size="sm"
+        alignItemWithTrigger={false}
         aria-label="Unit"
         className="w-28"
         items={RELATIVE_UNIT_ITEMS}

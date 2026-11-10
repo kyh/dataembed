@@ -10,13 +10,7 @@ import {
   FieldError,
   FieldLabel,
 } from "@repo/ui/components/field";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@repo/ui/components/select";
+import { ItemSelect } from "@repo/ui/components/item-select";
 import { toFieldErrors } from "@repo/ui/lib/field-errors";
 import { useFieldContext } from "@repo/ui/lib/form-context";
 
@@ -57,36 +51,21 @@ export const SelectField = <Value extends string>({
     <Field data-invalid={isInvalid} className={cn("gap-1", className)}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <FieldContent>
-        <Select
+        <ItemSelect
+          id={id}
+          className={cn("w-full", triggerClassName)}
+          aria-describedby={isInvalid ? errorId : hintId}
+          aria-invalid={isInvalid}
+          disabled={disabled}
           items={options}
           name={field.name}
+          placeholder={placeholder}
           value={field.state.value}
-          disabled={disabled}
           onValueChange={(next) => {
-            const option = options.find((candidate) => candidate.value === next);
-            if (option === undefined) {
-              return;
-            }
-            field.handleChange(option.value);
+            field.handleChange(next);
             field.handleBlur();
           }}
-        >
-          <SelectTrigger
-            id={id}
-            className={cn("w-full", triggerClassName)}
-            aria-describedby={isInvalid ? errorId : hintId}
-            aria-invalid={isInvalid}
-          >
-            <SelectValue placeholder={placeholder} />
-          </SelectTrigger>
-          <SelectContent>
-            {options.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        />
       </FieldContent>
       {showsDescription && <FieldDescription id={descriptionId}>{description}</FieldDescription>}
       {isInvalid && <FieldError id={errorId} errors={toFieldErrors(field.state.meta.errors)} />}
