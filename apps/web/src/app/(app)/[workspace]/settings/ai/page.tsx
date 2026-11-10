@@ -30,7 +30,7 @@ const Gated = async ({ params }: Pick<PageProps<"/[workspace]/settings/ai">, "pa
   }
   return (
     <HydrateClient>
-      <AiSettingsView serverOrigin={origin} />
+      <AiSettingsView origin={origin} />
     </HydrateClient>
   );
 };
