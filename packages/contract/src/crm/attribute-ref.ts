@@ -169,20 +169,23 @@ export const sanitizeAttributeRefs = (
     const attribute = byId.get(id);
     return attribute !== undefined && acceptsType(field.types, attribute.type);
   };
-  return Object.fromEntries(
-    Object.entries(options).flatMap(([key, value]): [string, JsonValue][] => {
-      const field = fields.get(key);
-      const ids = field ? namesIn(field, value) : null;
-      if (!field || ids === null) {
-        return [[key, value]];
-      }
-      if (field.many) {
-        return [[key, ids.filter((id) => keeps(field, id))]];
-      }
-      // A single reference to an attribute that is gone reads as not set.
-      return ids.every((id) => keeps(field, id)) ? [[key, value]] : [];
-    }),
-  );
+  let dropped = false;
+  const entries = Object.entries(options).flatMap(([key, value]): [string, JsonValue][] => {
+    const field = fields.get(key);
+    const ids = field ? namesIn(field, value) : null;
+    if (!field || ids === null) {
+      return [[key, value]];
+    }
+    const kept = ids.filter((id) => keeps(field, id));
+    if (kept.length === ids.length) {
+      return [[key, value]];
+    }
+    dropped = true;
+    // A single reference to an attribute that is gone reads as not set.
+    return field.many ? [[key, kept]] : [];
+  });
+  // As given when nothing dropped, so what is keyed on it holds.
+  return dropped ? Object.fromEntries(entries) : options;
 };
 
 export const presentAttributeRefs = (

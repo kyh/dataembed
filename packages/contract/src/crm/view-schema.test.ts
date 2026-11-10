@@ -210,6 +210,36 @@ describe("sanitizeViewConfig", () => {
     const stored = config({ options: { "acme/gantt": { start: GONE, zoom: "week" } } });
     assert.deepEqual(sanitize(stored).options, stored.options);
   });
+
+  it("returns each part it drops nothing from as given", () => {
+    const stored = config({
+      columns: [{ attributeId: NAME, hidden: false }],
+      filter: {
+        conditions: [{ attributeId: STAGE, operator: "inArray", value: ["won"] }],
+        join: "and",
+      },
+      options: { "kanban/board": { groupBy: STAGE, shown: [NAME] } },
+      sorts: [{ attributeId: SCORE, direction: "desc" }],
+    });
+    const kept = sanitize(stored);
+    assert.equal(kept.columns, stored.columns);
+    assert.equal(kept.filter, stored.filter);
+    assert.equal(kept.options, stored.options);
+    assert.equal(kept.sorts, stored.sorts);
+
+    // A condition cut down to its live options is a new filter, though no condition dropped.
+    const trimmed = sanitize(
+      config({
+        ...stored,
+        filter: {
+          conditions: [{ attributeId: STAGE, operator: "inArray", value: ["won", "lost"] }],
+          join: "and",
+        },
+      }),
+    );
+    assert.deepEqual(trimmed.filter.conditions, stored.filter.conditions);
+    assert.equal(trimmed.columns, stored.columns);
+  });
 });
 
 const attributeDescriptions = (parts: (typeof viewSharedConfigSchema)["shape"]) => [
