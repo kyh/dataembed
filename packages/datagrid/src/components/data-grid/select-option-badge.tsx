@@ -10,6 +10,7 @@ import { cn } from "cn";
 import { useBadgeOverflow } from "../../hooks/use-badge-overflow";
 import { getLineCount } from "../../lib/data-grid-layout";
 import type { CellSelectOption } from "../../lib/data-grid-types";
+import { getOptionIndex } from "../../lib/data-grid-values";
 import { getSelectOptionColorClassName } from "../../lib/select-option-colors";
 
 interface SelectOptionBadgeProps extends React.ComponentProps<"span"> {
@@ -57,10 +58,7 @@ export const SelectOptionBadgeList = ({
   values,
   width,
 }: SelectOptionBadgeListProps) => {
-  const optionByValue = React.useMemo(
-    () => new Map(options.map((option) => [option.value, option])),
-    [options],
-  );
+  const optionByValue = getOptionIndex(options);
   const labels = React.useMemo(
     () => values.map((value) => optionByValue.get(value)?.label ?? value),
     [optionByValue, values],

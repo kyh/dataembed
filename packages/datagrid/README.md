@@ -99,7 +99,8 @@ export const RecordsGrid = ({ savedColumns }: { savedColumns: ViewColumn[] }) =>
         meta: { cell: { options: STAGES, variant: "select" }, label: "Stage" },
       },
       // A custom cell: no `meta.cell`, its own `cell` renderer (read-only unless
-      // `enableCellEditing: true`, in which case it edits via `cell.setValue()`).
+      // `enableCellEditing: true`; then it shows its editor while `cell.getEditSession()` is
+      // set and ends with `cell.endEdit({ kind: "pick", value })` or `cell.endEdit(CANCEL)`).
       {
         accessorFn: (row) => row.values.company,
         cell: ({ getValue }) => <RelationChip value={getValue()} />,
@@ -225,6 +226,26 @@ Persist the layout back to the view with `getViewColumns(layout, attributeIds)` 
   row is selected.
 - **Notices.** Copy/paste/clear/undo status shows as a sonner toast.
 
+## Editing
+
+One cell edits at a time, and it is always the lone focused cell: no range, no checked rows. The
+session lives in the editing feature (`lib/data-grid-edit.ts` names its states, refusals and
+keys), and every call returns an outcome instead of throwing:
+
+- `cell.startEdit(seed?)` opens the editor, on the stored value or on a typed character. It
+  clears checked rows and ranges first. A read-only cell refuses with `read-only`, a checkbox
+  (it toggles in place) with `no-editor`, the open cell with `already-editing`.
+- `cell.setDraft(value)` / `cell.resetDraft()` report what the editor would write. An editor
+  closed without a change writes nothing, even if the value changed underneath.
+- `cell.endEdit(end)` / `table.endEdit(end)` end it once: `commit` writes the draft (and may
+  move), `pick` writes its value now, `cancel` writes nothing. A later end is refused with
+  `not-editing`, and another cell's call with `other-cell`.
+- `table.getEditSession()` / `cell.getEditSession()` read it.
+
+Escape alone discards an edit. A focus move, a new range, a checked row, hiding the column or a
+click elsewhere commits it; a deleted row or column cancels it. Multi-select saves each toggle as
+it happens, so Escape keeps them.
+
 ## Keyboard
 
 Arrows / Tab / Home / End / PageUp / PageDown move (Shift extends, Ctrl/Cmd jumps to the edge;
@@ -240,7 +261,8 @@ Shift+Left/Right reorders the column, Alt+Left/Right resizes it, ArrowDown retur
 ## Layout
 
 - `src/lib/` — the grid's logic outside components: types (`data-grid-types`), value coercion
-  and TSV (`data-grid-values`), the TanStack features (`data-grid-features`), column helpers
+  and TSV (`data-grid-values`), the TanStack features (`data-grid-features`), the cell edit
+  session's states, transitions and editor keys (`data-grid-edit`), column helpers
   (`data-grid-columns`), selection and layout helpers (`data-grid-layout`), DOM focus, scroll and
   measuring helpers (`data-grid-dom`), filter AST helpers (`filter-utils`), view ⇄ grid state
   mapping (`view-layout`) and select option colors (`select-option-colors`). Tested with

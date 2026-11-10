@@ -7,30 +7,31 @@ import type { CellContext } from "@tanstack/react-table";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import { referenceLabelOf } from "@repo/contract/record/record-schema";
+import { CANCEL } from "@repo/datagrid/lib/data-grid-edit";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import type {
+  FieldCellEditing,
   FieldCellProps,
   FieldValueContext,
 } from "@repo/plugin-sdk/contributions/field-type-app";
 
 import { useRecordsGrid } from "./records-context";
 
+const IDLE: FieldCellEditing = { kind: "idle" };
+
 /**
  * A field type's own cell in the records grid (`binding.Cell`), adapted from the grid's cell: the
- * row's value, the field context, and, for a type that edits in place, the grid's edit state. A
+ * row's value, the field context, and, where the grid lets the cell edit, its edit session. A
  * commit writes like any cell edit; a label it names (a newly linked record) shows at once.
  */
 export const GridFieldCell = ({
   attribute,
   Cell,
   cell: context,
-  editable,
 }: {
   attribute: Attribute;
   Cell: ComponentType<FieldCellProps>;
   cell: CellContext<DataGridFeatures, RecordRow>;
-  /** The type edits in its cell, and the viewer may write the field. */
-  editable: boolean;
 }) => {
   const { object, objectsById, referenceLabels, rememberLabel } = useRecordsGrid();
   const { cell, row } = context;
@@ -43,20 +44,38 @@ export const GridFieldCell = ({
     }),
     [object, objectsById, referenceLabels],
   );
-  const commit = (value: JsonValue, label?: string) => {
-    const targetId = attribute.config.reference?.targetObjectId;
-    if (label !== undefined && targetId !== undefined && value !== null) {
-      rememberLabel(targetId, String(value), label);
+
+  const getEditing = (): FieldCellEditing | null => {
+    if (!cell.getCanEdit()) {
+      return null;
     }
-    cell.setValue(value);
-    cell.table.stopEditing();
+    if (!cell.getEditSession()) {
+      return IDLE;
+    }
+    return {
+      cancel: () => {
+        cell.endEdit(CANCEL);
+      },
+      commit: (value, label) => {
+        const outcome = cell.endEdit({ kind: "pick", value });
+        const targetId = attribute.config.reference?.targetObjectId;
+        if (
+          outcome.kind === "committed" &&
+          label !== undefined &&
+          targetId !== undefined &&
+          value !== null
+        ) {
+          rememberLabel(targetId, String(value), label);
+        }
+      },
+      kind: "editing",
+    };
   };
+
   return createElement(Cell, {
     attribute,
     context: fieldContext,
-    editing: editable
-      ? { active: cell.getIsEditing(), cancel: () => cell.table.stopEditing(), commit }
-      : null,
+    editing: getEditing(),
     recordId: row.id,
     value: context.getValue<JsonValue | undefined>() ?? null,
   });

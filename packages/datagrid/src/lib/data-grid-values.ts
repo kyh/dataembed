@@ -127,6 +127,27 @@ export const getOptionCellValue = (value: CellValue): string | null => {
   return isNumberValue(value) ? String(value) : null;
 };
 
+const optionIndexes = new WeakMap<
+  readonly CellSelectOption[],
+  ReadonlyMap<string, CellSelectOption>
+>();
+
+/**
+ * A select column's options by value. Built once per options array (column-level and stable in
+ * `columnDef.meta`), so every cell of the column shares it.
+ */
+export const getOptionIndex = (
+  options: readonly CellSelectOption[],
+): ReadonlyMap<string, CellSelectOption> => {
+  const cached = optionIndexes.get(options);
+  if (cached) {
+    return cached;
+  }
+  const index = new Map(options.map((option) => [option.value, option]));
+  optionIndexes.set(options, index);
+  return index;
+};
+
 export const getOptionsCellValue = (value: CellValue): string[] =>
   isJsonArray(value)
     ? value.flatMap((item) => {
@@ -367,6 +388,32 @@ export const combineDateAndTime = ({
     source?.getMilliseconds() ?? 0,
   );
   return combined;
+};
+
+/**
+ * What a date-time editor would write: the picked `day` (or, with none picked, the current day
+ * or else today, once the time changed) at the editor's time, as an ISO instant. Null when that
+ * is the stored instant, compared by time since the stored text may be spelled differently.
+ */
+export const getTimestampDraft = ({
+  current,
+  day,
+  initialTime,
+  now,
+  time,
+}: {
+  current: Date | null;
+  day: Date | null;
+  initialTime: string;
+  now: Date;
+  time: string;
+}): string | null => {
+  const target = day ?? (time === initialTime ? null : (current ?? now));
+  if (!target) {
+    return null;
+  }
+  const next = combineDateAndTime({ current, day: target, time });
+  return next.getTime() === current?.getTime() ? null : next.toISOString();
 };
 
 /** A safe `href` for a URL cell, or `""` for empty and dangerous (javascript:, data:, …) URLs. */

@@ -36,7 +36,7 @@ export interface RevealCellOptions {
 }
 
 /**
- * Focus and editing operations shared by the grid's keyboard, pointer and focus hooks, plus the
+ * Focus operations shared by the grid's keyboard, pointer and focus hooks, plus the
  * DOM refs the grid component attaches. All of them read the table through `tableRef`, so they
  * are stable for the grid's lifetime.
  */
@@ -68,6 +68,5 @@ export interface DataGridController<TData extends RowData> {
   selectRange: (start: CellPosition, end: CellPosition) => void;
   /** Lets one Tab press leave the grid instead of landing on its container. */
   skipDataGridTabStop: () => void;
-  startEditing: (rowId: string, columnId: string) => void;
   tableRef: React.RefObject<Table<DataGridFeatures, TData> | null>;
 }

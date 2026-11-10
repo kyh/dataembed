@@ -7,6 +7,8 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { storeReactivityBindings } from "@tanstack/table-core/store-reactivity-bindings";
 
 import { getColumnMoveTarget, moveColumnBy } from "./data-grid-columns";
+import { CANCEL, COMMIT, getEditEndForClose } from "./data-grid-edit";
+import type { EditSeed } from "./data-grid-edit";
 import { dataGridFeatures } from "./data-grid-features";
 import type { DataGridFeatures } from "./data-grid-features";
 import type { CellUpdate, DataGridNotice } from "./data-grid-types";
@@ -21,7 +23,9 @@ const ROWS: TestRow[] = [
     id: "r1",
     values: {
       amount: 1_234_567_890_123_456,
+      done: false,
       name: "Acme",
+      notes: "First call",
       ratio: 123_456_789.1234567,
       stage: "lead",
       tags: ["smb"],
@@ -31,7 +35,9 @@ const ROWS: TestRow[] = [
     id: "r2",
     values: {
       amount: "1234567890.123456",
+      done: true,
       name: "Globex",
+      notes: null,
       ratio: 1.2345678901234566e-7,
       stage: "won",
       tags: [],
@@ -81,6 +87,27 @@ const NUMBER_COLUMNS: ColumnDef<DataGridFeatures, TestRow>[] = [
     accessorFn: (row) => row.values.ratio,
     id: "ratio",
     meta: { cell: { variant: "number" }, label: "Ratio" },
+  },
+];
+
+const EDIT_COLUMNS: ColumnDef<DataGridFeatures, TestRow>[] = [
+  ...COLUMNS,
+  ...NUMBER_COLUMNS,
+  {
+    accessorFn: (row) => row.values.notes,
+    id: "notes",
+    meta: { cell: { variant: "long-text" }, label: "Notes" },
+  },
+  {
+    accessorFn: (row) => row.values.done,
+    id: "done",
+    meta: { cell: { variant: "checkbox" }, label: "Done" },
+  },
+  {
+    accessorFn: (row) => row.values.name,
+    enableCellEditing: false,
+    id: "locked",
+    meta: { cell: { variant: "short-text" }, label: "Locked" },
   },
 ];
 
@@ -357,5 +384,196 @@ describe("column moves", () => {
     table.getColumn("tags")?.pin("start");
     assert.equal(getColumnMoveTarget(table, "tags", 1), null);
     assert.equal(getColumnMoveTarget(table, "stage", 1)?.id, "custom");
+  });
+});
+
+type TestTable = ReturnType<typeof createGrid>["table"];
+
+const cellAt = (table: TestTable, rowId: string, columnId: string) => {
+  const cell = table.getCoreRowModel().rowsById[rowId]?.getAllCellsByColumnId()[columnId];
+  assert.ok(cell, `no cell ${rowId} ${columnId}`);
+  return cell;
+};
+
+const getFocus = (table: TestTable) => {
+  const focused = table.getFocusedCell();
+  return focused ? { columnId: focused.column.id, rowId: focused.row.id } : null;
+};
+
+const createEditGrid = (options: Omit<GridOptions, "columns"> = {}) =>
+  createGrid({ ...options, columns: EDIT_COLUMNS });
+
+describe("edit sessions", () => {
+  it("commits once on Enter, writes the draft and moves down; a trailing end is refused", () => {
+    const { table, writes } = createEditGrid();
+    const cell = cellAt(table, "r1", "name");
+    assert.deepEqual(cell.startEdit(), { kind: "started" });
+    assert.deepEqual(cell.setDraft("Acme Inc"), { kind: "drafted" });
+    assert.deepEqual(cell.endEdit({ kind: "commit", move: "down" }), {
+      kind: "committed",
+      written: { columnId: "name", rowId: "r1", value: "Acme Inc" },
+    });
+    assert.deepEqual(getFocus(table), { columnId: "name", rowId: "r2" });
+    assert.deepEqual(cell.endEdit(COMMIT), { kind: "refused", reason: "not-editing" });
+    assert.equal(writes.length, 1);
+  });
+
+  it("writes nothing on Escape, and the popover close after it is refused", () => {
+    const { table, writes } = createEditGrid();
+    const cell = cellAt(table, "r1", "name");
+    cell.startEdit();
+    cell.setDraft("Acme Inc");
+    assert.deepEqual(cell.endEdit(CANCEL), { kind: "cancelled" });
+    assert.deepEqual(cell.endEdit(getEditEndForClose("escape-key")), {
+      kind: "refused",
+      reason: "not-editing",
+    });
+    assert.deepEqual(writes, []);
+    assert.equal(table.getCanUndo(), false);
+  });
+
+  it("writes nothing for an editor closed untouched, even after the value changed underneath", () => {
+    const { table, writes } = createEditGrid();
+    cellAt(table, "r1", "name").startEdit();
+    const agentWrite = ROWS.map((row) =>
+      row.id === "r1" ? { ...row, values: { ...row.values, name: "Acme (enriched)" } } : row,
+    );
+    table.setOptions((previous) => ({ ...previous, data: agentWrite }));
+    assert.deepEqual(cellAt(table, "r1", "name").endEdit(COMMIT), {
+      kind: "committed",
+      written: null,
+    });
+    assert.deepEqual(writes, []);
+  });
+
+  it("commits the draft once when focus leaves the cell", () => {
+    const { table, writes } = createEditGrid();
+    const cell = cellAt(table, "r1", "name");
+    cell.startEdit();
+    cell.setDraft("Acme Inc");
+    table.setFocusedCell("r2", "name");
+    assert.equal(table.getEditSession(), null);
+
+    cell.startEdit();
+    cell.setDraft("Acme Corp");
+    table.resetCellSelection(true);
+    assert.equal(table.getEditSession(), null);
+    assert.deepEqual(writes, [
+      [{ columnId: "name", rowId: "r1", value: "Acme Inc" }],
+      [{ columnId: "name", rowId: "r1", value: "Acme Corp" }],
+    ]);
+  });
+
+  it("opens on the typed character", () => {
+    const { table } = createEditGrid();
+    const seed: EditSeed = { char: "z", kind: "typed" };
+    cellAt(table, "r1", "name").startEdit(seed);
+    assert.deepEqual(table.getEditSession()?.seed, { char: "z", kind: "typed" });
+    assert.notEqual(table.getEditSession()?.seed, seed, "each session gets its own seed");
+  });
+
+  it("drops ranges and checked rows on open, and commits when a range appears mid-edit", () => {
+    const { table, writes } = createEditGrid();
+    table.setFocusedCell("r1", "name");
+    table.extendCellSelectionTo({ columnId: "stage", rowId: "r2" });
+    table.setRowSelection({ r2: true });
+    const cell = cellAt(table, "r1", "name");
+    cell.startEdit();
+    assert.equal(table.getHasCellRangeSelection(), false);
+    assert.equal(table.getIsSomeRowsSelected(), false);
+
+    cell.setDraft("Acme Inc");
+    table.extendCellSelectionTo({ columnId: "name", rowId: "r2" });
+    assert.equal(table.getEditSession(), null);
+    assert.deepEqual(writes, [[{ columnId: "name", rowId: "r1", value: "Acme Inc" }]]);
+  });
+
+  it("refuses another cell's draft and end", () => {
+    const { table, writes } = createEditGrid();
+    cellAt(table, "r1", "name").startEdit();
+    const other = cellAt(table, "r2", "name");
+    assert.deepEqual(other.setDraft("x"), { kind: "refused", reason: "other-cell" });
+    assert.deepEqual(other.endEdit(COMMIT), { kind: "refused", reason: "other-cell" });
+    assert.equal(other.getEditSession(), null);
+    assert.notEqual(table.getEditSession(), null);
+    assert.deepEqual(writes, []);
+  });
+
+  it("refuses to open a cell without an editor, leaving focus where it was", () => {
+    const cases: { columnId: string; options?: GridOptions; reason: string }[] = [
+      { columnId: "name", options: { readOnly: true }, reason: "read-only" },
+      { columnId: "locked", reason: "read-only" },
+      { columnId: "custom", reason: "read-only" },
+      { columnId: "done", reason: "no-editor" },
+    ];
+    for (const { columnId, options, reason } of cases) {
+      const { table } = createEditGrid(options);
+      table.setFocusedCell("r2", "stage");
+      assert.deepEqual(
+        cellAt(table, "r1", columnId).startEdit(),
+        { kind: "refused", reason },
+        columnId,
+      );
+      assert.deepEqual(getFocus(table), { columnId: "stage", rowId: "r2" }, columnId);
+      assert.equal(table.getEditSession(), null, columnId);
+    }
+
+    const { table } = createEditGrid();
+    const cell = cellAt(table, "r1", "notes");
+    cell.startEdit();
+    cell.setDraft("Follow up");
+    assert.deepEqual(cell.startEdit(), { kind: "refused", reason: "already-editing" });
+    assert.deepEqual(table.getEditSession()?.draft, { kind: "value", value: "Follow up" });
+  });
+
+  it("writes a pick at once and ends; a pick of the stored value writes nothing", () => {
+    const { table, writes } = createEditGrid();
+    const cell = cellAt(table, "r1", "stage");
+    cell.startEdit();
+    assert.deepEqual(cell.endEdit({ kind: "pick", value: "won" }), {
+      kind: "committed",
+      written: { columnId: "stage", rowId: "r1", value: "won" },
+    });
+    assert.equal(table.getEditSession(), null);
+
+    cell.startEdit();
+    assert.deepEqual(cell.endEdit({ kind: "pick", value: "lead" }), {
+      kind: "committed",
+      written: null,
+    });
+    assert.deepEqual(writes, [[{ columnId: "stage", rowId: "r1", value: "won" }]]);
+  });
+
+  it("ends the edit before deleting rows: unwritten on its row, committed on another", async () => {
+    const edited = createEditGrid();
+    const cell = cellAt(edited.table, "r1", "name");
+    cell.startEdit();
+    cell.setDraft("Acme Inc");
+    await edited.table.deleteRows(["r1"]);
+    assert.equal(edited.table.getEditSession(), null);
+    assert.deepEqual(edited.writes, []);
+
+    const other = createEditGrid();
+    const otherCell = cellAt(other.table, "r1", "name");
+    otherCell.startEdit();
+    otherCell.setDraft("Acme Inc");
+    await other.table.deleteRows(["r2"]);
+    assert.equal(other.table.getEditSession(), null);
+    assert.deepEqual(other.writes, [[{ columnId: "name", rowId: "r1", value: "Acme Inc" }]]);
+    assert.deepEqual(other.deletes, [["r2"]]);
+  });
+
+  it("keeps the stored number when the typed text isn't one, and writes a cleared one", () => {
+    const { table, writes } = createEditGrid();
+    const cell = cellAt(table, "r1", "amount");
+    cell.startEdit();
+    cell.setDraft(5);
+    cell.resetDraft();
+    assert.deepEqual(cell.endEdit(COMMIT), { kind: "committed", written: null });
+
+    cell.startEdit();
+    cell.setDraft(null);
+    cell.endEdit(COMMIT);
+    assert.deepEqual(writes, [[{ columnId: "amount", rowId: "r1", value: null }]]);
   });
 });

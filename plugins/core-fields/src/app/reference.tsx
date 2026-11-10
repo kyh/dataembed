@@ -146,7 +146,7 @@ export const ReferenceCell = (props: FieldCellProps) => {
       {recordId === null ? null : (
         <ReferenceChip target={target} recordId={recordId} label={label} />
       )}
-      {editing?.active && target ? (
+      {editing?.kind === "editing" ? (
         <Popover
           open
           onOpenChange={(open) => {
@@ -161,12 +161,18 @@ export const ReferenceCell = (props: FieldCellProps) => {
             align="start"
             className="w-auto p-0"
           >
-            <RecordPicker
-              target={target}
-              selectedId={recordId}
-              onSelect={(id, picked) => editing.commit(id, picked)}
-              onClear={() => editing.commit(null)}
-            />
+            {target ? (
+              <RecordPicker
+                target={target}
+                selectedId={recordId}
+                onSelect={(id, picked) => editing.commit(id, picked)}
+                onClear={() => editing.commit(null)}
+              />
+            ) : (
+              <p className="px-3 py-2 text-sm text-muted-foreground">
+                The linked object isn’t available.
+              </p>
+            )}
           </PopoverContent>
         </Popover>
       ) : null}

@@ -4,6 +4,7 @@ import type { RowHeight } from "@repo/contract/crm/view-schema";
 import type { Cell, RowData } from "@tanstack/react-table";
 import type * as React from "react";
 
+import type { CellFocus } from "./data-grid-edit";
 import type { DataGridFeatures } from "./data-grid-features";
 
 export type NavigationDirection =
@@ -117,8 +118,7 @@ export interface ColumnWindow {
 export interface DataGridCellProps<TData extends RowData> {
   cell: Cell<DataGridFeatures, TData>;
   columnIndex: number;
-  isEditing: boolean;
-  isFocused: boolean;
+  focus: CellFocus;
   isSelected: boolean;
   readOnly: boolean;
   rowHeight: RowHeight;

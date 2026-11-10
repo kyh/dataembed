@@ -17,8 +17,10 @@ import {
   getIsSameJsonValue,
   getIsSameNumberCellValue,
   getNumberCellValue,
+  getOptionIndex,
   getOptionsCellValue,
   getTextCellValue,
+  getTimestampDraft,
   getUrlHref,
   parseLocalDate,
   parseNumberCellText,
@@ -390,6 +392,18 @@ describe("cell value coercion", () => {
     assert.deepEqual(getOptionsCellValue("a"), []);
   });
 
+  it("indexes a column's options by value once per options array", () => {
+    const options = [
+      { label: "Lead", value: "lead" },
+      { label: "Won", value: "won" },
+    ];
+    const index = getOptionIndex(options);
+    assert.equal(index.get("won")?.label, "Won");
+    assert.equal(index.get("lost"), undefined);
+    assert.equal(getOptionIndex(options), index);
+    assert.notEqual(getOptionIndex([...options]), index);
+  });
+
   it("clears to the variant's empty value", () => {
     assert.equal(getEmptyCellValue("checkbox"), false);
     assert.deepEqual(getEmptyCellValue("multi-select"), []);
@@ -581,5 +595,64 @@ describe("date-time cells", () => {
     assert.deepEqual(parsePastedCellValue("2026-03-11T02:00:00.000Z", { variant: "date" }), {
       value: "2026-03-10",
     });
+  });
+});
+
+describe("getTimestampDraft", () => {
+  // 14:30 EST on 2026-03-05.
+  const current = new Date("2026-03-05T19:30:00.000Z");
+  const now = new Date("2026-03-12T15:00:00.000Z");
+
+  it("moves the stored instant to a picked day, keeping its time of day", () => {
+    assert.equal(
+      getTimestampDraft({
+        current,
+        day: new Date(2026, 2, 20),
+        initialTime: "14:30",
+        now,
+        time: "14:30",
+      }),
+      "2026-03-20T18:30:00.000Z",
+    );
+  });
+
+  it("writes a changed time alone on the stored day", () => {
+    assert.equal(
+      getTimestampDraft({ current, day: null, initialTime: "14:30", now, time: "09:05" }),
+      "2026-03-05T14:05:00.000Z",
+    );
+  });
+
+  it("writes a time typed into an empty cell on today", () => {
+    assert.equal(
+      getTimestampDraft({ current: null, day: null, initialTime: "", now, time: "09:05" }),
+      "2026-03-12T13:05:00.000Z",
+    );
+  });
+
+  it("is null when nothing changed", () => {
+    assert.equal(
+      getTimestampDraft({ current, day: null, initialTime: "14:30", now, time: "14:30" }),
+      null,
+    );
+    assert.equal(
+      getTimestampDraft({ current: null, day: null, initialTime: "", now, time: "" }),
+      null,
+    );
+  });
+
+  it("is null for the stored instant spelled without milliseconds", () => {
+    const stored = parseLocalDate("2026-03-05T19:30:00Z");
+    assert.ok(stored);
+    assert.equal(
+      getTimestampDraft({
+        current: stored,
+        day: new Date(2026, 2, 5),
+        initialTime: "14:30",
+        now,
+        time: "14:30",
+      }),
+      null,
+    );
   });
 });

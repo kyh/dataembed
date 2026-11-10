@@ -1,6 +1,6 @@
 "use client";
 
-import type { RowData } from "@tanstack/react-table";
+import type { Cell, RowData } from "@tanstack/react-table";
 import { XIcon } from "lucide-react";
 import * as React from "react";
 
@@ -16,47 +16,52 @@ import {
 import { Popover, PopoverContent } from "@repo/ui/components/popover";
 
 import { getColumnLabel } from "../../../lib/data-grid-columns";
-import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
-import { getOptionsCellValue } from "../../../lib/data-grid-values";
-import { DataGridCellWrapper, stopEditingOnTab } from "../data-grid-cell-wrapper";
+import type { DataGridFeatures } from "../../../lib/data-grid-features";
+import type { CellSelectOption, CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
+import { getOptionIndex, getOptionsCellValue } from "../../../lib/data-grid-values";
+import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
 import { SelectOptionBadge, SelectOptionBadgeList } from "../select-option-badge";
 import { coverAnchor, NO_OPTIONS } from "./editor-layout";
+import { usePopoverEditEnds } from "./use-popover-edit-ends";
 
 const preventPointerDown = (event: React.PointerEvent) => {
   event.preventDefault();
   event.stopPropagation();
 };
 
-/** Tags edited in a searchable list; Backspace in the empty search removes the last tag. */
-export const MultiSelectCell = <TData extends RowData>(props: DataGridCellProps<TData>) => {
-  const { cell, isEditing, readOnly, rowHeight, width } = props;
-  const rawValue = cell.getValue<CellValue>();
-  const cellValues = React.useMemo(() => getOptionsCellValue(rawValue), [rawValue]);
-  // A local draft so quick successive toggles build on each other before `data` catches up.
-  const [values, setValues] = React.useState(cellValues);
-  const [syncedValues, setSyncedValues] = React.useState(cellValues);
-  if (syncedValues !== cellValues) {
-    setSyncedValues(cellValues);
-    setValues(cellValues);
+interface MultiSelectEditorProps<TData extends RowData> {
+  cell: Cell<DataGridFeatures, TData>;
+  label: string;
+  options: CellSelectOption[];
+  storedValues: string[];
+}
+
+/**
+ * The tag list and search of the open editor. It mounts with the popover, so every open starts
+ * from the stored tags and an empty search. Each toggle writes at once.
+ */
+const MultiSelectEditor = <TData extends RowData>({
+  cell,
+  label,
+  options,
+  storedValues,
+}: MultiSelectEditorProps<TData>) => {
+  // A local copy so quick successive toggles build on each other before `data` catches up.
+  const [values, setValues] = React.useState(storedValues);
+  const [syncedValues, setSyncedValues] = React.useState(storedValues);
+  if (syncedValues !== storedValues) {
+    setSyncedValues(storedValues);
+    setValues(storedValues);
   }
-  const cellOpts = cell.column.columnDef.meta?.cell;
-  const options = cellOpts?.variant === "multi-select" ? cellOpts.options : NO_OPTIONS;
-  const optionByValue = React.useMemo(
-    () => new Map(options.map((option) => [option.value, option])),
-    [options],
-  );
   const [search, setSearch] = React.useState("");
-  const wrapperRef = React.useRef<HTMLDivElement>(null);
-  const label = getColumnLabel(cell.column);
+  const optionByValue = getOptionIndex(options);
 
   const write = React.useCallback(
     (next: string[]) => {
-      if (!readOnly) {
-        setValues(next);
-        cell.setValue(next);
-      }
+      setValues(next);
+      cell.setValue(next);
     },
-    [cell, readOnly],
+    [cell],
   );
 
   const onToggle = React.useCallback(
@@ -65,27 +70,6 @@ export const MultiSelectCell = <TData extends RowData>(props: DataGridCellProps<
       setSearch("");
     },
     [values, write],
-  );
-
-  const onOpenChange = React.useCallback(
-    (open: boolean) => {
-      if (!open) {
-        setSearch("");
-        cell.table.stopEditing();
-      }
-    },
-    [cell],
-  );
-
-  // The popover isn't inside the cell wrapper, so its Tab is handled on the popover.
-  const onEditorKeyDown = React.useCallback(
-    (event: React.KeyboardEvent<HTMLDivElement>) => {
-      if (event.key === "Tab") {
-        setSearch("");
-        stopEditingOnTab(cell, event);
-      }
-    },
-    [cell],
   );
 
   const onInputKeyDown = React.useCallback(
@@ -99,6 +83,82 @@ export const MultiSelectCell = <TData extends RowData>(props: DataGridCellProps<
   );
 
   return (
+    <Command>
+      <div className="flex flex-wrap items-center gap-1 border-b px-3 py-1.5">
+        {values.map((value) => {
+          const option = optionByValue.get(value);
+          const optionLabel = option?.label ?? value;
+          return (
+            <SelectOptionBadge key={value} color={option?.color} className="gap-1">
+              {optionLabel}
+              <button
+                type="button"
+                aria-label={`Remove ${optionLabel}`}
+                onClick={() => onToggle(value)}
+                onPointerDown={preventPointerDown}
+              >
+                <XIcon className="size-3" />
+              </button>
+            </SelectOptionBadge>
+          );
+        })}
+      </div>
+      <CommandInput
+        aria-label={`Search ${label}`}
+        autoFocus
+        value={search}
+        onValueChange={setSearch}
+        onKeyDown={onInputKeyDown}
+        placeholder="Search..."
+      />
+      <CommandList>
+        <CommandEmpty>No options found.</CommandEmpty>
+        <CommandGroup>
+          {options.map((option) => (
+            <CommandItem
+              key={option.value}
+              value={option.label}
+              data-checked={values.includes(option.value)}
+              onSelect={() => onToggle(option.value)}
+            >
+              <SelectOptionBadge color={option.color}>{option.label}</SelectOptionBadge>
+            </CommandItem>
+          ))}
+        </CommandGroup>
+        {values.length > 0 && (
+          <>
+            <CommandSeparator />
+            <CommandGroup>
+              <CommandItem
+                onSelect={() => write([])}
+                className="justify-center text-muted-foreground"
+              >
+                Clear all
+              </CommandItem>
+            </CommandGroup>
+          </>
+        )}
+      </CommandList>
+    </Command>
+  );
+};
+
+/**
+ * Tags edited in a searchable list; Backspace in the empty search removes the last tag. Each
+ * toggle saves at once, so Escape keeps them. The cell shows the stored tags.
+ */
+export const MultiSelectCell = <TData extends RowData>(props: DataGridCellProps<TData>) => {
+  const { cell, focus, rowHeight, width } = props;
+  const rawValue = cell.getValue<CellValue>();
+  const values = React.useMemo(() => getOptionsCellValue(rawValue), [rawValue]);
+  const cellOpts = cell.column.columnDef.meta?.cell;
+  const options = cellOpts?.variant === "multi-select" ? cellOpts.options : NO_OPTIONS;
+  const wrapperRef = React.useRef<HTMLDivElement>(null);
+  const label = getColumnLabel(cell.column);
+
+  const { onOpenChange, onTabKeyDown } = usePopoverEditEnds(cell);
+
+  return (
     <>
       <DataGridCellWrapper<TData> {...props} ref={wrapperRef}>
         <SelectOptionBadgeList
@@ -108,7 +168,7 @@ export const MultiSelectCell = <TData extends RowData>(props: DataGridCellProps<
           width={width}
         />
       </DataGridCellWrapper>
-      <Popover open={isEditing} onOpenChange={onOpenChange}>
+      <Popover open={focus.kind === "editing"} onOpenChange={onOpenChange}>
         <PopoverContent
           aria-label={label}
           data-grid-cell-editor=""
@@ -116,65 +176,9 @@ export const MultiSelectCell = <TData extends RowData>(props: DataGridCellProps<
           align="start"
           sideOffset={coverAnchor}
           className="w-75 gap-0 rounded-none p-0"
-          onKeyDown={onEditorKeyDown}
+          onKeyDown={onTabKeyDown}
         >
-          <Command>
-            <div className="flex flex-wrap items-center gap-1 border-b px-3 py-1.5">
-              {values.map((value) => {
-                const option = optionByValue.get(value);
-                const optionLabel = option?.label ?? value;
-                return (
-                  <SelectOptionBadge key={value} color={option?.color} className="gap-1">
-                    {optionLabel}
-                    <button
-                      type="button"
-                      aria-label={`Remove ${optionLabel}`}
-                      onClick={() => onToggle(value)}
-                      onPointerDown={preventPointerDown}
-                    >
-                      <XIcon className="size-3" />
-                    </button>
-                  </SelectOptionBadge>
-                );
-              })}
-            </div>
-            <CommandInput
-              aria-label={`Search ${label}`}
-              autoFocus
-              value={search}
-              onValueChange={setSearch}
-              onKeyDown={onInputKeyDown}
-              placeholder="Search..."
-            />
-            <CommandList>
-              <CommandEmpty>No options found.</CommandEmpty>
-              <CommandGroup>
-                {options.map((option) => (
-                  <CommandItem
-                    key={option.value}
-                    value={option.label}
-                    data-checked={values.includes(option.value)}
-                    onSelect={() => onToggle(option.value)}
-                  >
-                    <SelectOptionBadge color={option.color}>{option.label}</SelectOptionBadge>
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-              {values.length > 0 && (
-                <>
-                  <CommandSeparator />
-                  <CommandGroup>
-                    <CommandItem
-                      onSelect={() => write([])}
-                      className="justify-center text-muted-foreground"
-                    >
-                      Clear all
-                    </CommandItem>
-                  </CommandGroup>
-                </>
-              )}
-            </CommandList>
-          </Command>
+          <MultiSelectEditor cell={cell} label={label} options={options} storedValues={values} />
         </PopoverContent>
       </Popover>
     </>

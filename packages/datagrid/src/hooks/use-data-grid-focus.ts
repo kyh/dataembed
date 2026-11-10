@@ -55,7 +55,7 @@ const useFocusOnEnter = <TData extends RowData>(controller: DataGridController<T
         !table ||
         !(relatedTarget instanceof Node) ||
         container.contains(relatedTarget) ||
-        table.getEditingCell()
+        table.getEditSession()
       ) {
         return;
       }
@@ -118,7 +118,7 @@ const useFocusRecovery = <TData extends RowData>(controller: DataGridController<
     }
     let frame = 0;
     const onFocusOut = (event: FocusEvent) => {
-      if (event.relatedTarget || controller.tableRef.current?.getEditingCell()) {
+      if (event.relatedTarget || controller.tableRef.current?.getEditSession()) {
         return;
       }
       cancelAnimationFrame(frame);
@@ -204,8 +204,8 @@ const useFocusFollowsState = <TData extends RowData>(controller: DataGridControl
 
     // Editors may live in portals outside the grid, so focus returns to the cell regardless.
     const editingSubscription = subscribeToClose(
-      table.atoms.editingCell,
-      (editingCell) => editingCell !== null,
+      table.atoms.editSession,
+      (session) => session !== null,
       () => {
         const focusedCell = controller.getFocusedCell();
         if (focusedCell) {

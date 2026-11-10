@@ -29,6 +29,7 @@ import {
   SELECT_COLUMN_ID,
 } from "../lib/data-grid-columns";
 import { getCellElement, getCellFocusTarget, scrollCellIntoView } from "../lib/data-grid-dom";
+import { CANCEL, COMMIT } from "../lib/data-grid-edit";
 import { dataGridFeatures } from "../lib/data-grid-features";
 import type { DataGridFeatures } from "../lib/data-grid-features";
 import { getCellRange, getFocusedCellPosition, getIsSameCell } from "../lib/data-grid-layout";
@@ -253,7 +254,7 @@ export const useDataGrid = <TData extends RowData>({
     }
     const isStale =
       !getIsSameCell(getFocusedCell(), pending.cell) ||
-      Boolean(tableRef.current?.getEditingCell()) ||
+      Boolean(tableRef.current?.getEditSession()) ||
       !dataGridRef.current?.contains(document.activeElement);
     if (
       isStale ||
@@ -266,7 +267,6 @@ export const useDataGrid = <TData extends RowData>({
   const focusCell = React.useCallback(
     (rowId: string, columnId: string) => {
       tableRef.current?.setFocusedCell(rowId, columnId);
-      tableRef.current?.setEditingCell(null);
       focusCellElement({ columnId, rowId });
     },
     [focusCellElement],
@@ -305,11 +305,11 @@ export const useDataGrid = <TData extends RowData>({
       addRow,
       blurCell: () => {
         const table = tableRef.current;
-        if (table?.getEditingCell() && document.activeElement instanceof HTMLElement) {
+        if (table?.getEditSession() && document.activeElement instanceof HTMLElement) {
           document.activeElement.blur();
         }
+        // Commits an edit still open (the selection guard).
         table?.resetCellSelection(true);
-        table?.setEditingCell(null);
       },
       canAddRow,
       dataGridRef,
@@ -337,10 +337,6 @@ export const useDataGrid = <TData extends RowData>({
           });
         }
       },
-      startEditing: (rowId, columnId) => {
-        const row = tableRef.current?.getCoreRowModel().rowsById[rowId];
-        row?.getAllCellsByColumnId()[columnId]?.startEditing();
-      },
       tableRef,
     }),
     [
@@ -366,7 +362,6 @@ export const useDataGrid = <TData extends RowData>({
       const focusedColumnId = getFocusedCell()?.columnId;
       if (focusedColumnId && table.atoms.columnVisibility.get()[focusedColumnId] === false) {
         table.resetCellSelection(true);
-        table.setEditingCell(null);
       }
       propsRef.current.onColumnVisibilityChange?.(updater);
     },
@@ -379,6 +374,8 @@ export const useDataGrid = <TData extends RowData>({
       if (!table) {
         return;
       }
+      // An edit never shares the grid with checked rows.
+      table.endEdit(COMMIT);
       const rowSelection = functionalUpdate(updater, table.atoms.rowSelection.get());
       const ranges = getRowSelectionRanges(table, rowSelection, getNavigableColumnIds());
       const focusedCell = getFocusedCell();
@@ -388,12 +385,9 @@ export const useDataGrid = <TData extends RowData>({
       }
       makeStateUpdater("rowSelection", table)(rowSelection);
       table.setCellSelection(ranges);
-      if (!focusedCell || getIsDataColumnId(focusedCell.columnId)) {
-        table.setEditingCell(null);
-      }
       propsRef.current.onRowSelectionChange?.(updater);
     },
-    [getFocusedCell, getIsDataColumnId, getNavigableColumnIds, propsRef],
+    [getFocusedCell, getNavigableColumnIds, propsRef],
   );
 
   // The select column is a utility column: out of cell selection and keyboard reordering.
@@ -440,6 +434,23 @@ export const useDataGrid = <TData extends RowData>({
 
   useIsoLayoutEffect(() => {
     tableRef.current = table;
+  });
+
+  // An edit whose record or field is gone ends unsaved, and one whose column is hidden ends saved,
+  // or the grid's keys would wait on an editor that no longer renders. A hide can come from the
+  // consumer's controlled state as well as the grid's menu, and new `data`, `columns` or state
+  // re-render the grid shell, so a check after each render sees them all.
+  React.useEffect(() => {
+    const cell = table.getEditSession()?.cell;
+    if (!cell) {
+      return;
+    }
+    const column = table.getAllFlatColumnsById()[cell.columnId];
+    if (!column || !table.getCoreRowModel().rowsById[cell.rowId]) {
+      table.endEdit(CANCEL);
+    } else if (!column.getIsVisible()) {
+      table.endEdit(COMMIT);
+    }
   });
 
   useDataGridKeyboard(controller);

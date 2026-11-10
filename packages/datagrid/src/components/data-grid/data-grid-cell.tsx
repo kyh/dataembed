@@ -4,6 +4,7 @@ import type { RowData } from "@tanstack/react-table";
 import * as React from "react";
 
 import { getHasCustomCell } from "../../lib/data-grid-columns";
+import { getIsSameCellFocus } from "../../lib/data-grid-edit";
 import type { CellValue, DataGridCellProps } from "../../lib/data-grid-types";
 import { CheckboxCell } from "./cells/checkbox-cell";
 import { CustomCell } from "./cells/custom-cell";
@@ -53,8 +54,7 @@ const getIsSameCell = <TData extends RowData>(
 ): boolean => {
   if (
     previous.columnIndex !== next.columnIndex ||
-    previous.isFocused !== next.isFocused ||
-    previous.isEditing !== next.isEditing ||
+    !getIsSameCellFocus(previous.focus, next.focus) ||
     previous.isSelected !== next.isSelected ||
     previous.readOnly !== next.readOnly ||
     previous.rowHeight !== next.rowHeight ||

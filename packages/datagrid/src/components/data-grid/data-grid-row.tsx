@@ -18,6 +18,7 @@ import * as React from "react";
 import { cn } from "cn";
 
 import { getHasCustomCell, getIsDataColumn } from "../../lib/data-grid-columns";
+import type { CellFocus, EditSeed } from "../../lib/data-grid-edit";
 import type { DataGridFeatures } from "../../lib/data-grid-features";
 import {
   getCellRange,
@@ -33,6 +34,8 @@ import { DataGridCellPreview } from "./data-grid-cell-preview";
 import { ColumnSpacer, getColumnCellLayout } from "./data-grid-column-cell";
 
 const EMPTY_CELL_SELECTION_BOUNDS: CellSelectionBounds[] = [];
+const NO_FOCUS: CellFocus = { kind: "none" };
+const FOCUSED: CellFocus = { kind: "focused" };
 
 interface DataGridRowContextValue {
   adjustLayout: boolean;
@@ -52,6 +55,8 @@ const useDataGridRowContext = (): DataGridRowContextValue => {
 interface RowState<TData extends RowData> {
   cellSelectionKey: string;
   editingColumnId: string | null;
+  /** The session's seed: stable for the session, so drafts typed into it re-render nothing. */
+  editSeed: EditSeed | null;
   focusedColumnId: string | null;
   isRowSelected: boolean;
   rowHeight: RowHeight;
@@ -72,13 +77,15 @@ const selectRowState = <TData extends RowData>(
     ? table.getCellSelectionBounds()
     : EMPTY_CELL_SELECTION_BOUNDS;
   const currentRow = table.getRowModel().rows[rowIndex];
+  const session = state.editSession?.cell.rowId === rowId ? state.editSession : null;
 
   return {
     cellSelectionKey:
       !isRowSelected && table.getIsSomeRowsSelected()
         ? ""
         : getRowCellSelectionKey(bounds, rowIndex),
-    editingColumnId: state.editingCell?.rowId === rowId ? state.editingCell.columnId : null,
+    editSeed: session?.seed ?? null,
+    editingColumnId: session?.cell.columnId ?? null,
     focusedColumnId:
       state.focusedHeaderColumnId === null && activeRange?.anchorRowId === rowId
         ? activeRange.anchorColumnId
@@ -107,7 +114,7 @@ const DataGridDataCell = <TData extends RowData>({
   }
   const isPreview = realRowId !== rowId;
 
-  if (isPreview && !props.isFocused && !props.isEditing && !getHasCustomCell(props.cell.column)) {
+  if (isPreview && props.focus.kind === "none" && !getHasCustomCell(props.cell.column)) {
     return (
       <DataGridCellPreview
         cell={props.cell}
@@ -187,11 +194,18 @@ const DataGridRowContent = <TData extends RowData>({
   const {
     cellSelectionKey,
     editingColumnId,
+    editSeed,
     focusedColumnId,
     isRowSelected,
     rowHeight,
     visibleCells,
   } = rowState;
+  const getFocus = (columnId: string): CellFocus => {
+    if (editSeed && editingColumnId === columnId) {
+      return { kind: "editing", seed: editSeed };
+    }
+    return focusedColumnId === columnId ? FOCUSED : NO_FOCUS;
+  };
 
   return (
     <div
@@ -247,8 +261,7 @@ const DataGridRowContent = <TData extends RowData>({
                 columnIndex={colIndex}
                 width={cell.column.getSize()}
                 rowHeight={rowHeight}
-                isFocused={isFocused}
-                isEditing={editingColumnId === columnId}
+                focus={getFocus(columnId)}
                 isSelected={cellSelectionKey !== "" && cell.getIsSelected()}
                 readOnly={readOnlyColumnIds.has(columnId)}
                 isScrolling={isScrolling}

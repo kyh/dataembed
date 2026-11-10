@@ -38,7 +38,7 @@ import { getColumnLabel, getColumnMoveTarget, moveColumnBy } from "../../lib/dat
 import { getColumnFitSize, getIsEventOnScrollbar } from "../../lib/data-grid-dom";
 import type { DataGridFeatures } from "../../lib/data-grid-features";
 import type { CellVariant, SvgIcon } from "../../lib/data-grid-types";
-import { getOptionsCellValue } from "../../lib/data-grid-values";
+import { getOptionIndex, getOptionsCellValue } from "../../lib/data-grid-values";
 
 /** Extra column-menu items (e.g. "Edit field", plugin actions), rendered below the built-ins. */
 export type ColumnMenuItemsRenderer<TData extends RowData> = (
@@ -73,11 +73,14 @@ const getBadgeContentSize = <TData extends RowData>(
   if (cellOpts?.variant !== "multi-select") {
     return 0;
   }
-  const labels = new Map(cellOpts.options.map((option) => [option.value, option.label]));
+  const optionByValue = getOptionIndex(cellOpts.options);
   let size = 0;
   for (const row of table.getRowModel().rows) {
     const values = getOptionsCellValue(row.getValue(column.id));
-    size = Math.max(size, getBadgeListWidth(values.map((value) => labels.get(value) ?? value)));
+    size = Math.max(
+      size,
+      getBadgeListWidth(values.map((value) => optionByValue.get(value)?.label ?? value)),
+    );
   }
   return size;
 };

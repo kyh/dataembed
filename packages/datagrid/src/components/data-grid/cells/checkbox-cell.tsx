@@ -8,14 +8,12 @@ import { Checkbox } from "@repo/ui/components/checkbox";
 import { getColumnLabel } from "../../../lib/data-grid-columns";
 import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
 import { getBooleanCellValue } from "../../../lib/data-grid-values";
-import { DataGridCellWrapper, getIsEditKey } from "../data-grid-cell-wrapper";
+import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
 
-// A double-click would start editing the cell, and a checkbox has no editor.
-const preventDefault = (event: React.SyntheticEvent) => event.preventDefault();
-
-/** Toggles in place (Space/Enter or a click on the focused cell); never enters edit mode. */
+/** Toggles in place (Space/Enter or a click on the focused cell); it has no editor to open. */
 export const CheckboxCell = <TData extends RowData>(props: DataGridCellProps<TData>) => {
-  const { cell, isFocused, readOnly } = props;
+  const { cell, focus, readOnly } = props;
+  const isFocused = focus.kind === "focused";
   const checked = getBooleanCellValue(cell.getValue<CellValue>());
   const wrapperRef = React.useRef<HTMLDivElement>(null);
 
@@ -28,18 +26,14 @@ export const CheckboxCell = <TData extends RowData>(props: DataGridCellProps<TDa
     [cell, readOnly],
   );
 
-  // Space/Enter toggle; the other keys that start an edit (typing, F2) do nothing, since a
-  // checkbox has no editor.
   const onWrapperKeyDown = React.useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
-      if (!isFocused || readOnly || !getIsEditKey(event)) {
+      if (!isFocused || readOnly || (event.key !== " " && event.key !== "Enter")) {
         return;
       }
       event.preventDefault();
-      if (event.key === " " || event.key === "Enter") {
-        event.stopPropagation();
-        onCheckedChange(!checked);
-      }
+      event.stopPropagation();
+      onCheckedChange(!checked);
     },
     [checked, isFocused, onCheckedChange, readOnly],
   );
@@ -75,7 +69,6 @@ export const CheckboxCell = <TData extends RowData>(props: DataGridCellProps<TDa
       {...props}
       ref={wrapperRef}
       onClick={onWrapperClick}
-      onDoubleClick={preventDefault}
       onKeyDown={onWrapperKeyDown}
       className="flex size-full justify-center"
     >
