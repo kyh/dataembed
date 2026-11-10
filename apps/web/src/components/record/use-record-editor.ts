@@ -9,6 +9,7 @@ import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
+import type { FieldSaveResult } from "@repo/plugin-sdk/contributions/panels";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -70,11 +71,29 @@ export const useRecordEditor = ({
     }),
   );
 
-  const save = (attribute: Attribute, value: JsonValue, label?: string) => {
+  // Never rejects: option and reference editors ignore the answer.
+  const save = async (
+    attribute: Attribute,
+    value: JsonValue,
+    label?: string,
+  ): Promise<FieldSaveResult> => {
     if (label !== undefined && attribute.config.reference) {
       references.remember(attribute.config.reference.targetObjectId, String(value), label);
     }
-    update.mutate({ object: object.id, recordId, values: { [attribute.id]: value }, workspace });
+    try {
+      await update.mutateAsync({
+        object: object.id,
+        recordId,
+        values: { [attribute.id]: value },
+        workspace,
+      });
+      return { kind: "saved" };
+    } catch (error) {
+      return {
+        kind: "refused",
+        reason: error instanceof Error ? error.message : "The save failed",
+      };
+    }
   };
 
   const confirmDelete = () =>

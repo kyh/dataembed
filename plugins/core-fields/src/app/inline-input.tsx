@@ -1,164 +1,192 @@
 "use client";
 
-import { useRef, useState } from "react";
-import type { KeyboardEvent } from "react";
+import { useId, useRef, useState } from "react";
+import type {
+  ChangeEvent,
+  ComponentType,
+  FocusEvent,
+  KeyboardEvent,
+  MouseEvent,
+  ReactNode,
+} from "react";
 import { useIsHydrated } from "@base-ui/utils/hydration";
 import { cn } from "cn";
+import { Button } from "@repo/ui/components/button";
+import { FieldError } from "@repo/ui/components/field";
 
-import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { FieldEditorProps } from "@repo/plugin-sdk/contributions/field-type-app";
 
-import { formatCurrency, formatNumber } from "./format";
-import type { InputKind } from "./input-text";
-import { toInputText, valueToCommit } from "./input-text";
+import type {
+  EditAction,
+  EditSession,
+  InputElement,
+  InputKind,
+  Notice,
+  Saving,
+} from "./edit-session";
+import { inputOf, step, VIEWING, viewOf } from "./edit-session";
 
 export const EDITOR_SURFACE =
-  "w-full min-w-0 rounded-md border border-transparent bg-transparent px-2 py-1 text-sm outline-none transition-colors hover:bg-muted/60 focus-visible:border-ring focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-ring/30";
+  "w-full min-w-0 rounded-md border border-transparent bg-transparent px-2 py-1 text-sm outline-none transition-colors hover:bg-muted/60 focus-visible:border-ring focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-ring/30 aria-invalid:border-destructive/50 aria-invalid:ring-2 aria-invalid:ring-destructive/20 aria-busy:text-muted-foreground";
+
+type TextElement = HTMLInputElement | HTMLTextAreaElement;
+
+// The field keeps its focus: a blur would save the draft the button is about to drop.
+const keepFocus = (event: MouseEvent) => event.preventDefault();
+
+const NoticeButton = ({ children, onClick }: { children: ReactNode; onClick: () => void }) => (
+  <Button variant="link" size="xs" className="h-auto p-0" onMouseDown={keepFocus} onClick={onClick}>
+    {children}
+  </Button>
+);
+
+const EditNotice = ({
+  id,
+  notice,
+  onDiscard,
+}: {
+  id: string;
+  notice: Notice;
+  onDiscard: () => void;
+}) => {
+  switch (notice.kind) {
+    case "none": {
+      return null;
+    }
+    case "invalid": {
+      return (
+        <div id={id} className="flex flex-wrap items-center gap-x-2 px-2">
+          <FieldError>{notice.reason}</FieldError>
+          <NoticeButton onClick={onDiscard}>Revert</NoticeButton>
+        </div>
+      );
+    }
+    case "changed": {
+      return (
+        <div id={id} className="flex flex-wrap items-center gap-x-2 px-2">
+          <p className="text-sm text-muted-foreground">
+            Changed while you were typing. Enter keeps yours.
+          </p>
+          <NoticeButton onClick={onDiscard}>Use new value</NoticeButton>
+        </div>
+      );
+    }
+    default: {
+      return notice satisfies never;
+    }
+  }
+};
 
 const InlineInput = ({
-  display,
+  attribute,
+  input,
   kind,
-  label,
-  multiline,
   onCommit,
   value,
-}: {
-  display: string;
-  kind: InputKind;
-  label: string;
-  multiline: boolean;
-  onCommit: (value: JsonValue) => void;
-  value: JsonValue;
-}) => {
-  // A timestamp's text depends on the viewer's zone: leave it empty until hydrated.
-  const hydrated = useIsHydrated();
-  const initial = kind === "datetime-local" && !hydrated ? "" : toInputText(kind, value);
-  const [text, setText] = useState(initial);
-  const [focused, setFocused] = useState(false);
-  const [baseline, setBaseline] = useState(initial);
-  if (baseline !== initial) {
-    // The saved value changed underneath (a save landed, or someone else edited): follow it.
-    setBaseline(initial);
-    setText(initial);
-  }
+}: FieldEditorProps & { input: InputElement; kind: InputKind }) => {
+  const field = { attribute, kind, value, viewer: useIsHydrated() };
+  const [session, setSession] = useState<EditSession>(VIEWING);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const areaRef = useRef<HTMLTextAreaElement>(null);
+  const noticeId = useId();
+  const { notice, text } = viewOf(session, field);
 
-  // Escape blurs to leave the field: the blur that follows must not save what was typed.
-  const cancelled = useRef(false);
-  const commit = (input: HTMLInputElement | HTMLTextAreaElement) => {
-    const next = cancelled.current
-      ? undefined
-      : valueToCommit(kind, text, initial, input.validity.badInput);
-    cancelled.current = false;
-    if (next === undefined) {
-      setText(initial);
-      // A part-typed date reads as "": over an empty field no state changes to redraw it.
-      input.value = initial;
-    } else {
-      onCommit(next);
+  const element = () => inputRef.current ?? areaRef.current;
+  const dispatch = (action: EditAction) => setSession((current) => step(current, action, field));
+  // A part-typed date reads as "": over an empty field no state changes to redraw it.
+  const clearPartTyped = () => {
+    const node = element();
+    if (node?.validity.badInput) {
+      node.value = "";
     }
   };
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+  const save = async (saving: Saving) => {
+    const result = await onCommit(saving.value);
+    dispatch({ kind: "settled", result, save: saving });
+  };
+  // Decided from this render's session, so one leave makes at most one write.
+  const leave = (badInput: boolean) => {
+    const next = step(session, { badInput, kind: "leave" }, field);
+    setSession(next);
+    if (next.kind === "saving" && next !== session) {
+      void save(next);
+    }
+  };
+  const discard = () => {
+    dispatch({ badInput: element()?.validity.badInput ?? false, kind: "discard" });
+    clearPartTyped();
+    element()?.focus();
+  };
+  const onKeyDown = (event: KeyboardEvent<TextElement>) => {
+    const { badInput } = event.currentTarget.validity;
     if (event.key === "Escape") {
-      cancelled.current = true;
-      event.currentTarget.blur();
-    } else if (event.key === "Enter" && (!multiline || event.metaKey || event.ctrlKey)) {
+      const next = step(session, { badInput, kind: "discard" }, field);
+      if (next.kind === "focused") {
+        // Dropping a draft stays in the field: a sheet around it mustn't step back too.
+        event.stopPropagation();
+        clearPartTyped();
+        setSession(next);
+      } else {
+        event.currentTarget.blur();
+      }
+    } else if (
+      event.key === "Enter" &&
+      (input.element === "input" || event.metaKey || event.ctrlKey)
+    ) {
       event.preventDefault();
-      event.currentTarget.blur();
+      // Text that can't save keeps the focus to be fixed; otherwise the blur leaves and saves.
+      if (step(session, { badInput, kind: "leave" }, field).kind === "invalid") {
+        leave(badInput);
+      } else {
+        event.currentTarget.blur();
+      }
     }
   };
 
-  // Numbers edit as text, not type="number": browsers report invalid number text as "", which
-  // would read as "cleared".
-  return multiline ? (
-    <textarea
-      aria-label={label}
-      className={cn(EDITOR_SURFACE, "field-sizing-content min-h-8 resize-none")}
-      value={text}
-      placeholder="Empty"
-      onChange={(event) => setText(event.target.value)}
-      onBlur={(event) => commit(event.currentTarget)}
-      onKeyDown={onKeyDown}
-    />
-  ) : (
-    <input
-      aria-label={label}
-      type={kind === "number" ? "text" : kind}
-      inputMode={kind === "number" ? "decimal" : undefined}
-      className={cn(EDITOR_SURFACE, "h-8 placeholder:text-muted-foreground/60")}
-      value={kind === "number" && !focused && display !== "" ? display : text}
-      placeholder="Empty"
-      onChange={(event) => setText(event.target.value)}
-      onFocus={() => setFocused(true)}
-      onBlur={(event) => {
-        setFocused(false);
-        commit(event.currentTarget);
-      }}
-      onKeyDown={onKeyDown}
-    />
+  const shared = {
+    "aria-busy": session.kind === "saving" || undefined,
+    "aria-describedby": notice.kind === "none" ? undefined : noticeId,
+    "aria-invalid": notice.kind === "invalid" || undefined,
+    "aria-label": attribute.label,
+    onBlur: (event: FocusEvent<TextElement>) => leave(event.currentTarget.validity.badInput),
+    onChange: (event: ChangeEvent<TextElement>) =>
+      dispatch({
+        badInput: event.currentTarget.validity.badInput,
+        kind: "type",
+        text: event.currentTarget.value,
+      }),
+    onFocus: () => dispatch({ kind: "focus" }),
+    onKeyDown,
+    placeholder: "Empty",
+    value: text,
+  };
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      {input.element === "textarea" ? (
+        <textarea
+          ref={areaRef}
+          {...shared}
+          className={cn(EDITOR_SURFACE, "field-sizing-content min-h-8 resize-none")}
+        />
+      ) : (
+        <input
+          ref={inputRef}
+          {...shared}
+          type={input.type}
+          inputMode={input.inputMode}
+          className={cn(EDITOR_SURFACE, "h-8 placeholder:text-muted-foreground/60")}
+        />
+      )}
+      <EditNotice id={noticeId} notice={notice} onDiscard={discard} />
+    </div>
   );
 };
 
-const lineEditorProps = (props: FieldEditorProps) => ({
-  display: "",
-  label: props.attribute.label,
-  multiline: false,
-  onCommit: props.onCommit,
-  value: props.value,
-});
-
-export const TextEditor = (props: FieldEditorProps) => (
-  <InlineInput {...lineEditorProps(props)} kind="text" />
-);
-
-export const EmailEditor = (props: FieldEditorProps) => (
-  <InlineInput {...lineEditorProps(props)} kind="email" />
-);
-
-export const PhoneEditor = (props: FieldEditorProps) => (
-  <InlineInput {...lineEditorProps(props)} kind="tel" />
-);
-
-export const UrlEditor = (props: FieldEditorProps) => (
-  <InlineInput {...lineEditorProps(props)} kind="url" />
-);
-
-export const DateEditor = (props: FieldEditorProps) => (
-  <InlineInput {...lineEditorProps(props)} kind="date" />
-);
-
-export const TimestampEditor = (props: FieldEditorProps) => (
-  <InlineInput {...lineEditorProps(props)} kind="datetime-local" />
-);
-
-export const LongTextEditor = (props: FieldEditorProps) => (
-  <InlineInput {...lineEditorProps(props)} kind="text" multiline />
-);
-
-export const JsonEditor = (props: FieldEditorProps) => (
-  <InlineInput {...lineEditorProps(props)} kind="json" multiline />
-);
-
-const emptyOr = (value: JsonValue, text: () => string) =>
-  value === null || value === "" ? "" : text();
-
-export const NumberEditor = (props: FieldEditorProps) => {
-  const viewer = useIsHydrated();
-  return (
-    <InlineInput
-      {...lineEditorProps(props)}
-      display={emptyOr(props.value, () => formatNumber(props.attribute, props.value, { viewer }))}
-      kind="number"
-    />
+/** A record field's editor for a type edited as text: it saves when the person leaves it. */
+export const inlineEditor = (kind: InputKind): ComponentType<FieldEditorProps> => {
+  const input = inputOf(kind);
+  const InlineEditor = (props: FieldEditorProps) => (
+    <InlineInput {...props} input={input} kind={kind} />
   );
-};
-
-export const CurrencyEditor = (props: FieldEditorProps) => {
-  const viewer = useIsHydrated();
-  return (
-    <InlineInput
-      {...lineEditorProps(props)}
-      display={emptyOr(props.value, () => formatCurrency(props.attribute, props.value, { viewer }))}
-      kind="number"
-    />
-  );
+  return InlineEditor;
 };

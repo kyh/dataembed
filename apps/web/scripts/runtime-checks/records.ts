@@ -116,6 +116,21 @@ export const peekStack: Check = {
     await shown(heading("Globex"));
     await gone(crumbs);
 
+    const writes: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().endsWith("/api/orpc/records/update")) {
+        writes.push(request.url());
+      }
+    });
+    const name = peek.getByLabel("Name", { exact: true });
+    await name.focus();
+    await page.keyboard.type("x");
+    await page.keyboard.press("Escape");
+    assert.equal(await name.inputValue(), "Globex", "Escape drops the draft");
+    await shown(heading("Globex"));
+    await settled(page);
+    assert.deepEqual(writes, [], "and writes nothing");
+
     await peek.getByRole("link", { exact: true, name: "Globex supplier portal" }).click();
     await shown(heading("Globex supplier portal"));
     await crumbs.getByRole("button", { exact: true, name: "Back" }).click();

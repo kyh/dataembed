@@ -22,6 +22,7 @@ import type { MemberRole, WorkspaceSummary } from "@repo/contract/workspace/work
 import type { ConnectionFormAppBinding } from "./contributions/connection-forms";
 import type { FieldTypeAppBinding, FieldValueContext } from "./contributions/field-type-app";
 import type {
+  FieldSaveResult,
   HostPanelOptionsFormProps,
   HostPanelProps,
   PanelAppBinding,
@@ -174,7 +175,7 @@ export interface FieldValueProps {
 }
 
 export interface FieldInputProps extends FieldValueProps {
-  onCommit: (value: JsonValue, label?: string) => void;
+  onCommit: (value: JsonValue, label?: string) => Promise<FieldSaveResult>;
 }
 
 export interface RecordLinkProps {

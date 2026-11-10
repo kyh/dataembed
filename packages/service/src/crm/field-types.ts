@@ -3,6 +3,7 @@ import type { AttributeConfig, FilterVariant } from "@repo/contract/crm/attribut
 import { attributeConfigSchema } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/crm/value-schema";
+import { valueRefusalText } from "@repo/contract/crm/value-text";
 import type { IconName } from "@repo/contract/icon";
 import type { PluginTier } from "@repo/contract/plugin/type-id";
 import { contributionId } from "@repo/contract/plugin/type-id";
@@ -123,19 +124,16 @@ export const parseFieldValue = (
   }
   const parsed = definition.value(target.config).safeParse(value);
   if (!parsed.success) {
-    throw badValue(
-      target,
-      `${target.label}: ${parsed.error.issues[0]?.message ?? "Invalid value"}`,
-    );
+    throw badValue(target, valueRefusalText(target.label, parsed.error.issues[0]?.message));
   }
   // Checked for every type, so a value our database can't store fails here, before anything is
   // written, instead of half-way through.
   const problem = findUnstorableText(parsed.data);
   if (problem === "nul") {
-    throw badValue(target, `${target.label}: text can't contain a NUL character.`);
+    throw badValue(target, valueRefusalText(target.label, "text can't contain a NUL character."));
   }
   if (problem === "malformed") {
-    throw badValue(target, `${target.label}: text contains an invalid character.`);
+    throw badValue(target, valueRefusalText(target.label, "text contains an invalid character."));
   }
   return parsed.data;
 };

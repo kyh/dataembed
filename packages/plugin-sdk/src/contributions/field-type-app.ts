@@ -7,6 +7,8 @@ import type { Attribute, AttributeConfigInput } from "@repo/contract/crm/attribu
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 
+import type { FieldSaveResult } from "./panels";
+
 export interface FieldValueContext {
   labelOf: (targetObjectId: string, recordId: string) => string;
   object: CrmObject;
@@ -31,8 +33,12 @@ export interface FieldCellProps {
   value: JsonValue;
 }
 
+/**
+ * `value` may change while the editor holds a draft (a save landing, a teammate, an agent): the
+ * editor keeps the draft.
+ */
 export interface FieldEditorProps extends Omit<FieldCellProps, "editing"> {
-  onCommit: (value: JsonValue, label?: string) => void;
+  onCommit: (value: JsonValue, label?: string) => Promise<FieldSaveResult>;
 }
 
 export interface FieldConfigFormProps {

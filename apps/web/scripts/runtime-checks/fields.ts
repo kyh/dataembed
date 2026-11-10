@@ -50,6 +50,21 @@ const objectBySlug = (person: Person, slug: string, object: string) =>
 const fieldRow = (page: Page, label: string): Locator =>
   page.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) });
 
+/** Why a record field holds what it can't save, under it. */
+const refusal = (page: Page, label: string, reason: string) =>
+  fieldRow(page, label).getByRole("alert").getByText(reason, { exact: true });
+
+const revert = (page: Page, label: string) =>
+  fieldRow(page, label).getByRole("button", { exact: true, name: "Revert" });
+
+const isFocused = (input: Locator) =>
+  input.evaluate((element) => element === document.activeElement);
+
+const leaveInput = async (page: Page) => {
+  await page.getByRole("heading").first().click();
+  await setTimeout(LEFT_MS, 0);
+};
+
 const addFieldFromGrid = async (page: Page) => {
   await page.getByRole("button", { exact: true, name: "Add field" }).click();
   const sheet = page.getByRole("dialog", { name: "New field" });
@@ -138,6 +153,38 @@ export const fieldEditor: Check = {
     await page.setViewportSize(DESKTOP);
     await visit(run, page, `/${slug}/objects/companies/${globex}`);
 
+    const storedRevenue = async () => {
+      const { record } = await rpcOk(
+        run.owner,
+        "records/get",
+        { object: "companies", recordId: globex },
+        recordOf,
+        slug,
+      );
+      return record.values[idOf("Revenue")];
+    };
+    const savedRevenue = await storedRevenue();
+    const revenueInput = page.getByLabel("Revenue", { exact: true });
+    await revenueInput.fill("12 apples");
+    await leaveInput(page);
+    assert.equal(await revenueInput.getAttribute("aria-invalid"), "true");
+    await shown(
+      refusal(
+        page,
+        "Revenue",
+        "Revenue: enter an amount like 12000 or 99.95, without a currency sign",
+      ),
+    );
+    assert.deepEqual(
+      await storedRevenue(),
+      savedRevenue,
+      "text that isn't an amount saves nothing",
+    );
+    await revert(page, "Revenue").click();
+    assert.equal(await revenueInput.inputValue(), "1200", "Revert shows the amount to edit");
+    await leaveInput(page);
+    assert.equal(await revenueInput.inputValue(), "€1,200.00", "and formats it once left");
+
     const reference = fieldRow(page, "Parent");
     await reference.getByRole("button", { exact: true, name: "Link a company" }).click();
     await page.getByPlaceholder("Search companies…").fill("Acme");
@@ -180,10 +227,7 @@ const isPartTyped = (input: Locator) =>
 
 const option = (value: string) => ({ color: "blue", label: value.toUpperCase(), value });
 
-const leaveInput = async (page: Page) => {
-  await page.getByRole("heading").first().click();
-  await setTimeout(LEFT_MS, 0);
-};
+const UNFINISHED_DATE = "Close date: finish the date or clear it";
 
 export const partTypedDate: Check = {
   id: 20,
@@ -215,8 +259,13 @@ export const partTypedDate: Check = {
     assert.equal(await isPartTyped(date), true, "one Backspace leaves a part-typed date");
     assert.equal(await date.inputValue(), "", "which reads as empty");
     await leaveInput(page);
-    assert.equal(await date.inputValue(), "2025-01-31", "leaving it shows the date again");
-    assert.equal(await stored(closeDate), "2025-01-31", "leaving it keeps the saved date");
+    assert.equal(await isPartTyped(date), true, "leaving it keeps what was typed");
+    assert.equal(await date.getAttribute("aria-invalid"), "true");
+    await shown(refusal(page, "Close date", UNFINISHED_DATE));
+    assert.equal(await stored(closeDate), "2025-01-31", "and the saved date");
+    await revert(page, "Close date").click();
+    assert.equal(await date.inputValue(), "2025-01-31", "Revert shows the date again");
+    assert.equal(await isPartTyped(date), false);
     await reload(page);
     assert.equal(await date.inputValue(), "2025-01-31", "the date survives a reload");
 
@@ -224,17 +273,31 @@ export const partTypedDate: Check = {
     await page.keyboard.press("Backspace");
     await page.keyboard.press("Enter");
     await setTimeout(LEFT_MS, 0);
-    assert.equal(await stored(closeDate), "2025-01-31", "Enter on a part-typed date keeps it");
+    assert.equal(await isFocused(date), true, "Enter on a part-typed date stays in it");
+    await shown(refusal(page, "Close date", UNFINISHED_DATE));
+    assert.equal(await stored(closeDate), "2025-01-31", "and keeps the saved date");
+    await page.keyboard.press("Escape");
+    assert.equal(await date.inputValue(), "2025-01-31", "Escape shows the date again");
+    assert.equal(await isFocused(date), true, "and stays in the field");
+    await page.keyboard.press("Escape");
+    assert.equal(await isFocused(date), false, "a second Escape leaves it");
 
     const stamp = page.getByLabel("Met at", { exact: true });
     const savedStamp = await stored(metAt);
+    const shownStamp = await stamp.inputValue();
     await stamp.focus();
     await page.keyboard.press("Backspace");
     assert.equal(await isPartTyped(stamp), true, "a timestamp is left part-typed too");
     await leaveInput(page);
+    await shown(refusal(page, "Met at", "Met at: finish the date or clear it"));
     assert.equal(await stored(metAt), savedStamp, "leaving it keeps the saved time");
-    assert.notEqual(await stamp.inputValue(), "", "and shows it again");
+    await revert(page, "Met at").click();
+    assert.equal(await stamp.inputValue(), shownStamp, "Revert shows it again");
 
+    await date.focus();
+    await page.keyboard.press("Backspace");
+    await leaveInput(page);
+    await shown(refusal(page, "Close date", UNFINISHED_DATE));
     await date.focus();
     for (const key of ["Backspace", "Tab", "Backspace", "Tab", "Backspace"]) {
       await page.keyboard.press(key);
@@ -242,7 +305,7 @@ export const partTypedDate: Check = {
     assert.equal(await isPartTyped(date), false, "every part cleared isn't part-typed");
     await leaveInput(page);
     await eventually(async () => {
-      assert.equal(await stored(closeDate), null, "a full clear still clears");
+      assert.equal(await stored(closeDate), null, "a full clear clears, flagged or not");
     });
 
     await date.focus();
@@ -250,7 +313,10 @@ export const partTypedDate: Check = {
     assert.equal(await isPartTyped(date), true, "a part-typed date on an empty field");
     await leaveInput(page);
     assert.equal(await stored(closeDate), null, "saves nothing");
-    assert.equal(await isPartTyped(date), false, "and leaves it empty");
+    assert.equal(await isPartTyped(date), true, "and keeps what was typed");
+    await shown(refusal(page, "Close date", UNFINISHED_DATE));
+    await revert(page, "Close date").click();
+    assert.equal(await isPartTyped(date), false, "Revert empties it");
 
     await date.focus();
     await page.keyboard.type("03152026");
