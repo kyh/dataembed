@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useStore } from "@tanstack/react-form";
 import { Button } from "@repo/ui/components/button";
 import {
@@ -32,8 +32,9 @@ import { rowsLabel } from "@/components/records/import/parse-csv";
 import { useImportBatches } from "@/components/records/import/use-import-batches";
 import { orpc } from "@/orpc/client";
 
-import type { SchemaChange } from "./sql-preview";
-import { SchemaPreviewPanel, useSchemaPreview } from "./sql-preview";
+import { SchemaPreviewPanel, useSchemaChange, useSchemaPreview } from "./schema-change";
+import type { SchemaChange } from "./schema-change-state";
+import { NOTHING_PREVIEWED } from "./schema-change-state";
 
 /** Besides its key and `created_at`. */
 const NAME_COLUMN: NewColumn = { config: {}, label: "Name", name: "name", type: "text" };
@@ -79,7 +80,7 @@ const CreateTableForm = ({
 }) => {
   const router = useRouter();
   const workspace = useWorkspaceSlug();
-  const apply = useMutation(orpc.schema.change.mutationOptions({ meta: { errorToast: false } }));
+  const schemaChange = useSchemaChange();
   const [csv, setCsv] = useState<CsvFile | null>(null);
   const columns = useMemo(() => columnsOf(csv), [csv]);
   const batches = useImportBatches();
@@ -92,17 +93,33 @@ const CreateTableForm = ({
   };
   const form = useAppForm({
     defaultValues,
-    onSubmit: async ({ value }) => {
-      const change = changeOf(value, columns);
-      if (change === null) {
+    onSubmit: async ({ meta: { preview } }) => {
+      if (preview.kind !== "ready") {
         return;
       }
-      // A refusal shows under the form (`apply.error`).
-      const created = await apply.mutateAsync({ ...change, workspace }).catch(() => null);
-      if (created === null) {
-        return;
+      const outcome = await schemaChange.apply(preview);
+      switch (outcome.kind) {
+        case "applied": {
+          break;
+        }
+        case "ran": {
+          toast.warning(
+            outcome.message,
+            csv
+              ? { description: "Its rows weren't imported: import the file into it once it shows." }
+              : undefined,
+          );
+          onDone();
+          return;
+        }
+        case "refused": {
+          return;
+        }
+        default: {
+          return outcome satisfies never;
+        }
       }
-      const { attributes, object } = created;
+      const { attributes, object } = outcome.result;
       if (csv) {
         const rows = rowsOf(
           csv.table,
@@ -126,23 +143,18 @@ const CreateTableForm = ({
       onDone();
       router.push(objectHref(workspace, object.slug));
     },
+    onSubmitMeta: NOTHING_PREVIEWED,
   });
   const draft = useStore(form.store, (state) => state.values);
   const source = sources.find((candidate) => candidate.id === draft.dataSource);
-  const change = changeOf(draft, columns);
-  const preview = useSchemaPreview(change);
-  const ready =
-    change !== null &&
-    !preview.isError &&
-    !preview.isPlaceholderData &&
-    preview.data?.refusal === null;
+  const preview = useSchemaPreview(changeOf(draft, columns));
 
   return (
     <form
       className="grid gap-6"
       onSubmit={(event) => {
         event.preventDefault();
-        void form.handleSubmit();
+        void form.handleSubmit({ preview });
       }}
     >
       <DialogHeader>
@@ -248,17 +260,19 @@ const CreateTableForm = ({
             )}
           </form.AppField>
         ) : null}
-        {change === null ? null : <SchemaPreviewPanel preview={preview} />}
+        <SchemaPreviewPanel preview={preview} />
       </FieldGroup>
       <DialogFooter className="items-center">
-        {apply.error ? <FieldError className="mr-auto">{apply.error.message}</FieldError> : null}
+        {schemaChange.refusal === null ? null : (
+          <FieldError className="mr-auto">{schemaChange.refusal}</FieldError>
+        )}
         <Button type="button" variant="ghost" onClick={onDone}>
           Cancel
         </Button>
         <Button
           type="submit"
-          disabled={!ready}
-          loading={apply.isPending || batches.run.phase === "running"}
+          disabled={preview.kind !== "ready"}
+          loading={schemaChange.applying || batches.run.phase === "running"}
         >
           {batches.run.phase === "running"
             ? `Importing ${formatCount(batches.run.done)} of ${rowsLabel(batches.run.total)}`

@@ -1,4 +1,3 @@
-import { ORPCError } from "@orpc/client";
 import { createHydrationOptions, generateOperationKey } from "@orpc/tanstack-query";
 import {
   defaultShouldDehydrateQuery,
@@ -12,7 +11,7 @@ import { z } from "zod";
 
 import type { ReadTarget } from "@repo/contract/access";
 import { invalidationsOf, leavesWorkspace } from "@repo/contract/agent-catalog";
-import { tableChangedData } from "@repo/contract/error-data";
+import { refusalReasonOf } from "@repo/contract/error-data";
 import { failureOf } from "@repo/contract/failure";
 import { showError } from "@/lib/show-error";
 
@@ -52,15 +51,21 @@ export const invalidateReads = async (
   ]);
 };
 
-/** About how long the sync a vanished table's refusal starts takes to flag its object missing. */
+/** About how long the sync a refusal starts takes to land what changed. */
 export const TABLE_SYNC_SETTLE_MS = 3000;
 
+const objectsOutOfDate = (error: Error) => {
+  const reason = refusalReasonOf(error);
+  return reason === "table-changed" || reason === "schema-ran";
+};
+
 /**
- * A vanished table or column (`tableChangedData`) makes the shown objects stale. Read now and again
- * once the sync the refusal started has flagged what went: the server answers before it runs.
+ * The shown objects don't match the source: a table or column vanished (`table-changed`), or a
+ * schema change ran without its fields being set up (`schema-ran`). Either way the refusal
+ * started a sync: read now and again once it has had time, since the server answers before it runs.
  */
 const refreshObjectsOn = (queryClient: QueryClient, error: Error) => {
-  if (!(error instanceof ORPCError) || !tableChangedData.safeParse(error.data).success) {
+  if (!objectsOutOfDate(error)) {
     return;
   }
   const refresh = () => {

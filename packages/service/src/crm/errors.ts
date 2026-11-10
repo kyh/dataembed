@@ -1,11 +1,7 @@
 // Services throw `ORPCError`s directly, so in-process callers get the API's code and message.
 // Data-source failures are translated by `toClientError`: in the oRPC middleware, and wherever
 // plugins reach a service directly (`ctx.records`, `ctx.objects`).
-import {
-  LIST_CHANGED_REASON,
-  NAME_TAKEN_REASON,
-  TABLE_CHANGED_REASON,
-} from "@repo/contract/error-data";
+import type { RefusalData } from "@repo/contract/error-data";
 import { ORPCError } from "@orpc/server";
 import postgres from "postgres";
 import type { z } from "zod";
@@ -26,13 +22,20 @@ export const forbidden = (message: string) => new ORPCError("FORBIDDEN", { messa
 
 export const conflict = (message: string) => new ORPCError("CONFLICT", { message });
 
-/** `NAME_TAKEN_REASON` tells a client to read the names again. */
+export const preconditionFailed = (message: string) =>
+  new ORPCError("PRECONDITION_FAILED", { message });
+
+/** Its reason tells a client to read the names again. */
 export const nameTaken = (message: string, cause?: unknown) =>
-  new ORPCError("CONFLICT", { cause, data: { reason: NAME_TAKEN_REASON }, message });
+  new ORPCError("CONFLICT", {
+    cause,
+    data: { reason: "name-taken" } satisfies RefusalData,
+    message,
+  });
 
 /** One was added or deleted since the caller read the list. */
 export const listChanged = (message: string) =>
-  new ORPCError("BAD_REQUEST", { data: { reason: LIST_CHANGED_REASON }, message });
+  new ORPCError("BAD_REQUEST", { data: { reason: "list-changed" } satisfies RefusalData, message });
 
 export interface RefusedAttribute {
   id: string;
@@ -101,13 +104,25 @@ export const databaseUnavailable = (cause: unknown) =>
 
 export type ColumnAttribute = (column: string) => RefusedAttribute | null;
 
-/** `TABLE_CHANGED_REASON` tells a client to read the objects again. */
+/** Its reason tells a client to read the objects again. */
 export const tableChanged = (message: string, cause?: unknown, attribute?: RefusedAttribute) =>
   new ORPCError("PRECONDITION_FAILED", {
     cause,
-    data: attribute
-      ? { attributeId: attribute.id, reason: TABLE_CHANGED_REASON }
-      : { reason: TABLE_CHANGED_REASON },
+    data: (attribute
+      ? { attributeId: attribute.id, reason: "table-changed" }
+      : { reason: "table-changed" }) satisfies RefusalData,
+    message,
+  });
+
+/**
+ * A schema change's SQL committed, then setting it up failed. It stands and a
+ * sync has started, so a client reads the objects again and never repeats it. The cause is logged,
+ * never worded: it may itself say nothing changed.
+ */
+export const schemaRan = (message: string, cause: unknown) =>
+  new ORPCError("PRECONDITION_FAILED", {
+    cause,
+    data: { reason: "schema-ran" } satisfies RefusalData,
     message,
   });
 

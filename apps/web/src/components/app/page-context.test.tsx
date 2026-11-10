@@ -1,58 +1,130 @@
+import { mount, settled } from "@/testing/client-render";
+
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { renderToString } from "react-dom/server";
+import { Profiler, StrictMode } from "react";
+import type { ReactNode } from "react";
 
-import { EMPTY_PAGE_CONTEXT, PageContextValue, usePageContext } from "@repo/plugin-sdk/app";
+import type { PageContext } from "@repo/plugin-sdk/app";
+import { NO_PAGE, PageContextValue, usePageContext } from "@repo/plugin-sdk/app";
 
-import { joinIds, PageContextProvider, splitIds } from "./page-context";
+import { PageContextProvider, useSetPageContext } from "./page-context";
 
 /** What a plugin reading the SDK's page context sees. */
-const Probe = () => {
-  const context = usePageContext();
-  return <output>{JSON.stringify(context)}</output>;
+const Probe = () => <output>{JSON.stringify(usePageContext())}</output>;
+
+const Page = ({ context }: { context: PageContext }) => {
+  useSetPageContext(context);
+  return null;
 };
 
-const shown = (html: string) =>
-  JSON.parse(
-    (/<output>(?<json>.*)<\/output>/u.exec(html)?.groups?.json ?? "").replaceAll("&quot;", '"'),
-  );
+const companies = (selectedRecordIds: string[]): PageContext => ({
+  objectSlug: "companies",
+  page: "object",
+  selectedRecordIds,
+  viewId: "view-1",
+});
+const DEAL: PageContext = {
+  objectSlug: "deals",
+  page: "record",
+  recordId: "42",
+  sections: ["core-record/fields"],
+};
+const HOME: PageContext = { page: "home", sections: ["core-home/objects"] };
+
+/** Exactly `expected`, key for key: nothing left over from another page. */
+const assertShows = (container: HTMLElement, expected: PageContext) => {
+  assert.equal(container.querySelector("output")?.textContent, JSON.stringify(expected));
+};
+
+const strict = (pages: ReactNode) => (
+  <StrictMode>
+    <PageContextProvider>
+      {pages}
+      <Probe />
+    </PageContextProvider>
+  </StrictMode>
+);
 
 describe("page context", () => {
-  test("sections and selected records join into one value and split back", () => {
-    for (const ids of [
-      [],
-      ["home.main"],
-      ["core-home/objects", "core-home/activity"],
-      ["1,2", "3"],
-    ]) {
-      const joined = joinIds(ids);
-      assert.notEqual(joined, undefined);
-      assert.deepEqual(splitIds(joined ?? "-"), ids);
-    }
-    assert.equal(joinIds(), undefined);
+  test("shows the page while it's mounted, republished on change, and none once it leaves", async () => {
+    const { container, render } = await mount(strict(null));
+    assertShows(container, NO_PAGE);
+    await render(strict(<Page key="object" context={companies(["1"])} />));
+    assertShows(container, companies(["1"]));
+    await render(strict(<Page key="object" context={companies(["1", "2"])} />));
+    assertShows(container, companies(["1", "2"]));
+    await render(strict(<Page key="home" context={HOME} />));
+    assertShows(container, HOME);
+    await render(strict(null));
+    assertShows(container, NO_PAGE);
   });
 
-  test("the empty context names no page and no sections", () => {
-    assert.deepEqual(EMPTY_PAGE_CONTEXT, {
-      objectId: null,
-      objectSlug: null,
-      page: null,
-      recordId: null,
-      sections: [],
-      selectedRecordIds: [],
-      viewId: null,
-    });
+  test("a page leaving after the next one published leaves the next one shown", async () => {
+    const { container, render } = await mount(
+      <PageContextProvider>
+        <Page key="object" context={companies(["1"])} />
+        <Probe />
+      </PageContextProvider>,
+    );
+    await render(
+      <PageContextProvider>
+        <Page key="object" context={companies(["1"])} />
+        <Page key="record" context={DEAL} />
+        <Probe />
+      </PageContextProvider>,
+    );
+    assertShows(container, DEAL);
+    await render(
+      <PageContextProvider>
+        <Page key="record" context={DEAL} />
+        <Probe />
+      </PageContextProvider>,
+    );
+    assertShows(container, DEAL);
   });
 
-  test("the provider supplies the SDK's context, which plugin UI reads", () => {
-    const outer = { ...EMPTY_PAGE_CONTEXT, page: "home" as const, sections: ["outside"] };
-    const html = renderToString(
-      <PageContextValue value={outer}>
+  test("equal content rebuilt as a new object doesn't re-render readers", async () => {
+    let renders = 0;
+    const page = () => (
+      <PageContextProvider>
+        <Page key="object" context={companies(["1"])} />
+        <Profiler
+          id="reader"
+          onRender={() => {
+            renders += 1;
+          }}
+        >
+          <Probe />
+        </Profiler>
+      </PageContextProvider>
+    );
+    const { render } = await mount(page());
+    const before = renders;
+    await render(page());
+    await settled();
+    // The parent's render alone: a republish would add one.
+    assert.equal(renders - before, 1);
+  });
+
+  test("the provider shadows an outer value", async () => {
+    const { container } = await mount(
+      <PageContextValue value={companies(["outside"])}>
         <PageContextProvider>
           <Probe />
         </PageContextProvider>
       </PageContextValue>,
     );
-    assert.deepEqual(shown(html), EMPTY_PAGE_CONTEXT);
+    assertShows(container, NO_PAGE);
+  });
+
+  test("without a provider, publishing does nothing", async () => {
+    const { container } = await mount(
+      <>
+        <Page context={DEAL} />
+        <Probe />
+      </>,
+    );
+    assertShows(container, NO_PAGE);
   });
 });

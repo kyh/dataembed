@@ -136,33 +136,23 @@ declare module "@tanstack/react-query" {
   }
 }
 
-/** The kind of page the viewer is on (not a layout surface: an object's records page has no layout). */
-export type PageKind = "home" | "object" | "record";
+/**
+ * What the viewer is looking at, one page at a time or none: the app's pages publish it, the
+ * copilot reads it.
+ */
+export type PageContext =
+  | { page: null }
+  | { page: "home"; sections: readonly string[] }
+  | { objectSlug: string; page: "object"; selectedRecordIds: readonly string[]; viewId: string }
+  | { objectSlug: string; page: "record"; recordId: string; sections: readonly string[] };
 
-/** What the viewer is looking at: the app's pages publish it, the copilot reads it. */
-export interface PageContext {
-  objectId: string | null;
-  objectSlug: string | null;
-  page: PageKind | null;
-  recordId: string | null;
-  sections: readonly string[];
-  selectedRecordIds: readonly string[];
-  viewId: string | null;
-}
+export const NO_PAGE: PageContext = { page: null };
 
-export const EMPTY_PAGE_CONTEXT: PageContext = {
-  objectId: null,
-  objectSlug: null,
-  page: null,
-  recordId: null,
-  sections: [],
-  selectedRecordIds: [],
-  viewId: null,
-};
+// The type argument: inferred from NO_PAGE (narrowed to `{ page: null }`), every other variant
+// would be a type error.
+export const PageContextValue: Context<PageContext> = createContext<PageContext>(NO_PAGE);
 
-export const PageContextValue: Context<PageContext> = createContext(EMPTY_PAGE_CONTEXT);
-
-/** The current page context (empty outside a page that publishes one). */
+/** The page the viewer is on, or NO_PAGE outside one that publishes. */
 export const usePageContext = (): PageContext => use(PageContextValue);
 
 export interface FieldValueProps {

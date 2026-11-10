@@ -55,7 +55,8 @@ import { db } from "@repo/db/drizzle-client";
 import { crmObject, view } from "@repo/db/drizzle-schema";
 import { organization, user } from "@repo/db/drizzle-schema-auth";
 
-import { enabledPluginIds } from "../plugins/installation-store";
+import type { PluginAvailability } from "../plugins/availability";
+import { loadPluginAvailability } from "../plugins/availability";
 import { getPluginRegistry, registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { actingPersonId } from "../workspace/workspace-context";
@@ -74,6 +75,7 @@ import {
   listChanged,
   notFound,
   parseOrBadRequest,
+  preconditionFailed,
 } from "./errors";
 import {
   insertEveryoneLayer,
@@ -152,22 +154,12 @@ type ResolvedView = ReturnType<typeof resolvedView>;
 const everyonesView = (everyone: LayerFields, attributes: readonly AttributeRow[]) =>
   resolvedView({ everyone, me: {} }, attributes);
 
-/** Whether plugins are on is read once, and only when a view of a non-core type asks. */
-const viewTypeStates = (organizationId: string) => {
-  const registry = getPluginRegistry();
-  let enabled: Promise<ReadonlySet<string>> | null = null;
-  return async (type: string): Promise<ViewTypeState> => {
-    const viewType = registry.viewTypes.get(type);
-    if (!viewType) {
-      return "unknown";
-    }
-    if (viewType.tier === "core") {
-      return "available";
-    }
-    enabled ??= enabledPluginIds(organizationId, registry);
-    const on = await enabled;
-    return on.has(viewType.pluginId) ? "available" : "plugin_off";
-  };
+const viewTypeStateOf = (availability: PluginAvailability, type: string): ViewTypeState => {
+  const viewType = getPluginRegistry().viewTypes.get(type);
+  if (!viewType) {
+    return "unknown";
+  }
+  return availability.isOn(viewType.pluginId) ? "available" : "plugin_off";
 };
 
 const toViewsOf = async (
@@ -176,21 +168,21 @@ const toViewsOf = async (
   rows: readonly ViewRow[],
   attributesOf: (row: ViewRow) => readonly AttributeRow[],
 ): Promise<View[]> => {
-  const stateOf = viewTypeStates(viewer.organizationId);
-  const layers = await readViewLayers(
-    executor,
-    viewer,
-    rows.map((row) => row.id),
-  );
-  return Promise.all(
-    rows.map(async (row) => {
-      const resolved = resolvedView(
-        layers.get(row.id) ?? { everyone: {}, me: {} },
-        attributesOf(row),
-      );
-      return toView(row, resolved, await stateOf(resolved.type));
-    }),
-  );
+  const [layers, availability] = await Promise.all([
+    readViewLayers(
+      executor,
+      viewer,
+      rows.map((row) => row.id),
+    ),
+    loadPluginAvailability(viewer.organizationId),
+  ]);
+  return rows.map((row) => {
+    const resolved = resolvedView(
+      layers.get(row.id) ?? { everyone: {}, me: {} },
+      attributesOf(row),
+    );
+    return toView(row, resolved, viewTypeStateOf(availability, resolved.type));
+  });
 };
 
 export const loadViewRows = (
@@ -252,21 +244,14 @@ const requireViewType = (type: string): RegisteredViewType => {
   return viewType;
 };
 
-const assertViewTypeOn = async (
-  executor: DbExecutor,
-  organizationId: string,
-  viewType: RegisteredViewType,
-) => {
-  if (viewType.tier === "core") {
-    return;
+/** The same lookup `viewTypeStateOf` reads, so a type shown off is the type refused. */
+const requireViewTypeOn = (availability: PluginAvailability, type: string) => {
+  const viewType = requireViewType(type);
+  const refusal = availability.refusal(viewType.pluginId);
+  if (refusal !== null) {
+    throw preconditionFailed(refusal);
   }
-  const enabled = await enabledPluginIds(organizationId, getPluginRegistry(), executor);
-  if (!enabled.has(viewType.pluginId)) {
-    const kind = viewType.declaration.title.toLowerCase();
-    throw badRequest(
-      `Turn on the ${viewType.pluginName} plugin (Settings → Plugins) to make ${kind}s.`,
-    );
-  }
+  return viewType;
 };
 
 const resolveViewOptions = (
@@ -461,7 +446,11 @@ const lockObjectViews = async (tx: DbExecutor, organizationId: string, objectId:
 };
 
 const toViewOf = async (organizationId: string, row: ViewRow, resolved: ResolvedView) =>
-  toView(row, resolved, await viewTypeStates(organizationId)(resolved.type));
+  toView(
+    row,
+    resolved,
+    viewTypeStateOf(await loadPluginAvailability(organizationId), resolved.type),
+  );
 
 const logViewActivity = (
   tx: DbExecutor,
@@ -473,7 +462,7 @@ const logViewActivity = (
 
 export const createView = async (workspace: WorkspaceContext, input: CreateViewInput) => {
   const object = await requireObjectRow(db, workspace.organizationId, input.object);
-  await assertViewTypeOn(db, workspace.organizationId, requireViewType(input.type));
+  requireViewTypeOn(await loadPluginAvailability(workspace.organizationId), input.type);
   const attributes = await loadAttributeRows(db, workspace.organizationId, object.id);
   const { activityIds, config, row, type } = await db.transaction(async (tx) => {
     const inserted = await insertViewFromInput(
@@ -652,7 +641,7 @@ const assertSwitchable = async (
   currentType: () => Promise<string>,
 ) => {
   if (type !== undefined && type !== (await currentType())) {
-    await assertViewTypeOn(db, organizationId, requireViewType(type));
+    requireViewTypeOn(await loadPluginAvailability(organizationId), type);
   }
 };
 
@@ -667,7 +656,7 @@ const assertTypeWritten = async (
     delta !== undefined &&
     (Object.hasOwn(delta.after, "type") || Object.hasOwn(delta.before, "type"))
   ) {
-    await assertViewTypeOn(tx, organizationId, requireViewType(type));
+    requireViewTypeOn(await loadPluginAvailability(organizationId, { executor: tx }), type);
   }
 };
 

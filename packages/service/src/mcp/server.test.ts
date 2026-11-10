@@ -610,7 +610,10 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       );
       await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "copilot" });
       try {
-        assert.match(await refusalOf(live.token), /plugin is turned off in this workspace\.$/u);
+        assert.match(
+          await refusalOf(live.token),
+          /The Copilot plugin \(copilot\) is turned off in this workspace/u,
+        );
       } finally {
         await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "copilot" });
       }

@@ -8,6 +8,7 @@ import { audienceSchema, layerSourceSchema } from "../layer/layer-schema";
 import type { LayoutSurface } from "../plugin/slots";
 import { layoutSurfaceSchema, slotIdSchema } from "../plugin/slots";
 import { pluginTierSchema, qualifiedIdSchema } from "../plugin/type-id";
+import { contributionStateSchema } from "../plugin/when";
 
 export const MAX_LAYOUT_SECTIONS = 100;
 const MAX_LAYOUT_OPS = 50;
@@ -110,9 +111,6 @@ export const saveLayoutForEveryoneInput = z
     message: "Give ops, promote, or both",
   });
 export type SaveLayoutForEveryoneInput = z.infer<typeof saveLayoutForEveryoneInput>;
-
-const contributionStateSchema = z.enum(["available", "plugin_off", "not_applicable"]);
-export type ContributionState = z.infer<typeof contributionStateSchema>;
 
 // A layer item naming an unknown, off or inapplicable section is kept, not shown; a wrong slot is
 // ignored; invalid options give way to the layer below's.

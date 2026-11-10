@@ -87,7 +87,6 @@ describe("core field types", () => {
     });
     for (const type of CORE_ATTRIBUTE_TYPES) {
       assert.equal(fieldType(type).pluginId, "core-fields");
-      assert.equal(fieldType(type).core, true);
     }
   });
 
@@ -99,9 +98,7 @@ describe("core field types", () => {
       [...CORE_ATTRIBUTE_TYPES],
     );
     assert.deepEqual(
-      [...getPluginRegistry().fieldTypes.values()]
-        .filter((definition) => definition.core)
-        .map((definition) => definition.type),
+      [...getPluginRegistry().fieldTypes.values()].map((definition) => definition.type),
       [...CORE_ATTRIBUTE_TYPES],
     );
   });

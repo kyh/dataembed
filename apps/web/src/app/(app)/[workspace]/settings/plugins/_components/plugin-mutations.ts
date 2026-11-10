@@ -3,7 +3,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "@repo/ui/components/sonner";
 
-import type { BundledPluginInfo, PluginState } from "@repo/contract/plugin/plugin-schema";
+import type { BundledPluginInfo, PluginStatus } from "@repo/contract/plugin/plugin-schema";
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
@@ -12,8 +12,11 @@ import { orpc } from "@/orpc/client";
 const useSetPluginEnabled = () =>
   useMutation(
     orpc.plugins.setEnabled.mutationOptions({
-      onSuccess: ({ plugin }) => {
-        toast.success(`${plugin.name} ${plugin.state === "disabled" ? "turned off" : "turned on"}`);
+      onSuccess: ({ plugin: { name, status } }) => {
+        toast.success(
+          `${name} ${status.state === "disabled" ? "turned off" : "turned on"}`,
+          status.state === "needs_configuration" ? { description: status.reason } : undefined,
+        );
       },
     }),
   );
@@ -40,29 +43,26 @@ export const useSaveWorkspacePluginForEveryone = () => {
   );
 };
 
-export interface PluginToggle {
-  enabled: boolean;
-  pending: boolean;
-  setEnabled: (enabled: boolean) => void;
-  /** The requested state while a change saves. */
-  state: PluginState;
-}
+/** The stored status, or the switch on its way, never a guess at what the change will answer. */
+export type ShownStatus = PluginStatus | { state: "switching"; to: "on" | "off" };
 
-const requestedState = (plugin: BundledPluginInfo, enabled: boolean): PluginState => {
-  if (!enabled) {
-    return "disabled";
-  }
-  return plugin.state === "disabled" ? "enabled" : plugin.state;
-};
+export const switchedOn = (shown: ShownStatus) =>
+  shown.state === "switching" ? shown.to === "on" : shown.state !== "disabled";
+
+export interface PluginToggle {
+  setEnabled: (enabled: boolean) => void;
+  shown: ShownStatus;
+}
 
 export const usePluginToggle = (plugin: BundledPluginInfo): PluginToggle => {
   const workspace = useWorkspaceSlug();
   const mutation = useSetPluginEnabled();
-  const requested = mutation.isPending ? mutation.variables?.enabled : undefined;
+  const requested = mutation.isPending ? mutation.variables : undefined;
   return {
-    enabled: requested ?? plugin.state !== "disabled",
-    pending: mutation.isPending,
     setEnabled: (enabled) => mutation.mutate({ enabled, pluginId: plugin.id, workspace }),
-    state: requested === undefined ? plugin.state : requestedState(plugin, requested),
+    shown:
+      requested === undefined
+        ? plugin.status
+        : { state: "switching", to: requested.enabled ? "on" : "off" },
   };
 };

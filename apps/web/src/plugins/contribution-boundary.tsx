@@ -28,6 +28,13 @@ export const UnknownContribution = ({ title }: { title: string }) => (
   </output>
 );
 
+/** A workspace plugin's section whose panel its plugin no longer has: reloading won't bring it. */
+export const RemovedContribution = ({ title }: { title: string }) => (
+  <output className="block rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
+    {title} was removed from its plugin.
+  </output>
+);
+
 type CrashFallback = (args: { error: Error; retry: () => void }) => ReactNode;
 
 const BoundaryContext = createContext<{ fallback: CrashFallback | null; title: string }>({

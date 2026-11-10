@@ -6,12 +6,13 @@ import { Button, buttonVariants } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 
-import type { BundledPluginInfo } from "@repo/contract/plugin/plugin-schema";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 
+import type { PluginNeedingSetup } from "./plugins-needing-setup";
+
 /** "Not ready" for the plugins `pluginsNeedingSetup` picked, with why, and where to fix each. */
-export const PluginSetupNotice = ({ plugins }: { plugins: BundledPluginInfo[] }) => {
+export const PluginSetupNotice = ({ plugins }: { plugins: PluginNeedingSetup[] }) => {
   const workspace = useWorkspaceSlug();
   if (plugins.length === 0) {
     return null;
@@ -40,9 +41,7 @@ export const PluginSetupNotice = ({ plugins }: { plugins: BundledPluginInfo[] })
             <Icon name={plugin.icon} className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
             <div className="flex flex-col gap-1">
               <p className="text-sm font-medium">{plugin.name}</p>
-              <p className="text-xs text-muted-foreground">
-                {plugin.stateMessage ?? "This plugin needs configuration before it can run."}
-              </p>
+              <p className="text-xs text-muted-foreground">{plugin.reason}</p>
             </div>
           </div>
         ))}

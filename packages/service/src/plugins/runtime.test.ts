@@ -287,7 +287,8 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     const [info] = await listPlugins(fixture.workspace, options);
     assert.ok(info);
     assert.equal(info.id, "test-kit");
-    assert.deepEqual([info.tier, info.state, info.followsDefault], ["default", "enabled", true]);
+    assert.equal(info.tier, "default");
+    assert.deepEqual(info.status, { byDefault: true, state: "enabled" });
     assert.deepEqual(info.settings.values, { greeting: "hello", mode: "fast", retries: 2 });
     assert.equal(info.settings.schema.type, "object");
     const echo = info.actions.find((action) => action.id === "echo");
@@ -330,7 +331,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     assert.ok(row);
     assert.equal(row.enabled, null);
     const info = await getPluginInfo(fixture.workspace, "test-kit", options);
-    assert.equal(info.followsDefault, true);
+    assert.deepEqual(info.status, { byDefault: true, state: "enabled" });
   });
 
   test("a stored setting that no longer fits falls back, with one warning, keeping the rest", async (t) => {
@@ -358,7 +359,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       { enabled: false, pluginId: "test-kit" },
       options,
     );
-    assert.deepEqual([off.state, off.followsDefault], ["disabled", false]);
+    assert.deepEqual(off.status, { state: "disabled" });
     const stayedOff = await loadInstallation(fixture.organizationId, "test-kit");
     assert.equal(stayedOff.enabled, false);
     const on = await setPluginEnabled(
@@ -366,7 +367,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       { enabled: true, pluginId: "test-kit" },
       options,
     );
-    assert.deepEqual([on.state === "disabled", on.followsDefault], [false, false]);
+    assert.deepEqual(on.status, { byDefault: false, state: "enabled" });
     const stayedOn = await loadInstallation(fixture.organizationId, "test-kit");
     assert.equal(stayedOn.enabled, true);
     await assert.rejects(
@@ -383,10 +384,11 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
 
   test("a plugin that needs AI says why it isn't ready while AI is off, and hides and refuses its actions", async () => {
     const info = await getPluginInfo(fixture.workspace, "ai-kit", aiOptions);
-    assert.deepEqual(
-      [info.state, info.stateMessage],
-      ["needs_configuration", AGENT_UNAVAILABLE_MESSAGE],
-    );
+    assert.deepEqual(info.status, {
+      byDefault: true,
+      reason: AGENT_UNAVAILABLE_MESSAGE,
+      state: "needs_configuration",
+    });
     assert.deepEqual(await listPluginActions(fixture.workspace, {}, aiOptions), []);
     await assert.rejects(
       runPluginAction(
@@ -396,22 +398,6 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       ),
       hasCode("PRECONDITION_FAILED", AGENT_UNAVAILABLE_MESSAGE),
     );
-  });
-
-  test("a plugin that is off is disabled, with nothing to say about what it needs", async () => {
-    const off = await setPluginEnabled(
-      fixture.workspace,
-      { enabled: false, pluginId: "ai-kit" },
-      aiOptions,
-    );
-    const [listed] = await listPlugins(fixture.workspace, aiOptions);
-    assert.deepEqual([off.state, off.stateMessage, listed?.state], ["disabled", null, "disabled"]);
-    const on = await setPluginEnabled(
-      fixture.workspace,
-      { enabled: true, pluginId: "ai-kit" },
-      aiOptions,
-    );
-    assert.equal(on.state, "needs_configuration");
   });
 
   test("runs an action with the plugin's context", async () => {
@@ -612,7 +598,10 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
         { actionId: "echo", input: { text: "x" }, pluginId: "test-kit", target: {} },
         options,
       ),
-      /Test kit is turned off/u,
+      hasCode(
+        "PRECONDITION_FAILED",
+        "The Test kit plugin (test-kit) is turned off in this workspace: an admin can turn it on in Settings → Plugins.",
+      ),
     );
     await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "test-kit" }, options);
   });

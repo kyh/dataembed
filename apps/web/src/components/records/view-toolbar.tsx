@@ -7,13 +7,13 @@ import { Button } from "@repo/ui/components/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 
 import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
-import type { BundledPluginInfo } from "@repo/contract/plugin/plugin-schema";
 import type { DataGridFilterMenuProps } from "@repo/datagrid/components/data-grid/data-grid-filter-menu";
 import { DataGridFilterMenu } from "@repo/datagrid/components/data-grid/data-grid-filter-menu";
 import type { DataGridSortMenuProps } from "@repo/datagrid/components/data-grid/data-grid-sort-menu";
 import { DataGridSortMenu } from "@repo/datagrid/components/data-grid/data-grid-sort-menu";
 import { JustMeChip } from "@/components/layout/customized-chip";
 import { PluginSetupNotice } from "@/components/plugins/plugin-setup-notice";
+import type { PluginNeedingSetup } from "@/components/plugins/plugins-needing-setup";
 
 import { ActiveJobs } from "./active-jobs";
 import { SearchBox } from "./search-box";
@@ -36,7 +36,7 @@ export interface ViewToolbarProps {
   /** What the list is searched by: the box shows it, so a remount never empties it. */
   search: string;
   searchPlaceholder: string;
-  setupPlugins: BundledPluginInfo[];
+  setupPlugins: PluginNeedingSetup[];
   sortFields: DataGridSortMenuProps["fields"];
   sorts: SortItem[];
 }

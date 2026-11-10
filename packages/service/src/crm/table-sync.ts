@@ -23,7 +23,7 @@ import { insertAttributeRows, insertObjectRow, objectNamesOf } from "./metadata-
 import { freeName, withSuffix } from "./names";
 import { designateKey } from "./object-key";
 import { singularize, toSlug, uniqueSlug } from "./slugs";
-import type { SyncAttempt, SyncCandidate } from "./source-health";
+import type { SyncAttempt, SyncCandidate, SyncTrigger } from "./source-health";
 import { recordHealth, startSync } from "./source-health";
 import { openSourceHandle } from "./source-handles";
 import { insertDefaultView } from "./views";
@@ -534,7 +534,7 @@ export const syncRecorded = async (source: DataSourceRow): Promise<DataSourceSyn
   return await runSync(attempt);
 };
 
-export const syncInBackground = (source: SyncCandidate, trigger: "listed" | "mismatch") => {
+export const syncInBackground = (source: SyncCandidate, trigger: SyncTrigger) => {
   scheduleBackground(async () => {
     const attempt = await startSync(source, trigger);
     if (attempt) {

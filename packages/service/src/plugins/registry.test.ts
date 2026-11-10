@@ -86,7 +86,6 @@ describe("plugin registry", () => {
     for (const type of CORE_ATTRIBUTE_TYPES) {
       assert.equal(fieldTypes.get(type)?.pluginId, "core-fields", type);
     }
-    assert.equal(registeredFieldType("text")?.pluginName, "Field types");
     assert.equal(registeredFieldType("ai-enrich/missing"), null);
   });
 

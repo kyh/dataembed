@@ -22,7 +22,6 @@ export interface RegisteredFieldType {
   /** A written "" is a value (text types), not a clear. */
   blankIsValue: boolean;
   config: z.ZodType<AttributeConfig>;
-  core: boolean;
   description: string;
   filterVariant: FilterVariant;
   icon: IconName;
@@ -33,7 +32,6 @@ export interface RegisteredFieldType {
   /** Validates `config.plugin` for plugin types: plugins_list's config JSON Schema source. */
   pluginConfig: z.ZodObject | null;
   pluginId: string;
-  pluginName: string;
   sortable: boolean;
   type: string;
   value: (config: AttributeConfig) => z.ZodType<JsonValue>;
@@ -41,7 +39,6 @@ export interface RegisteredFieldType {
 
 interface FieldTypePlugin {
   id: string;
-  name: string;
   tier: PluginTier;
 }
 
@@ -73,7 +70,6 @@ export const toRegisteredFieldType = (
   return {
     blankIsValue: binding.blankIsValue === true,
     config: binding.config ?? pluginConfigOf(declaration.label, declaration.config),
-    core: plugin.tier === "core",
     ddlColumn: storage.column,
     description: declaration.description,
     filterVariant: declaration.filterVariant,
@@ -82,7 +78,6 @@ export const toRegisteredFieldType = (
     offered: declaration.offered ?? true,
     pluginConfig: declaration.config ?? null,
     pluginId: plugin.id,
-    pluginName: plugin.name,
     sortable: declaration.sortable ?? true,
     type: contributionId(plugin, "fieldTypes", declaration.id),
     value: binding.value ?? anyValue,

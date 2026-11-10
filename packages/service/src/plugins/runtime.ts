@@ -9,19 +9,18 @@ import type {
 } from "@repo/contract/plugin/plugin-schema";
 import { truncate } from "@repo/contract/text";
 import { db } from "@repo/db/drizzle-client";
-import { ORPCError } from "@orpc/server";
 
 import { toCrmObject } from "../crm/dto";
-import { badRequest, forbidden, notFound } from "../crm/errors";
+import { badRequest, forbidden, notFound, preconditionFailed } from "../crm/errors";
 import { loadObjectSchema } from "../crm/metadata";
 import { withDeadline } from "../deadline";
 import type { AgentRuntime } from "../agent/runtime";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { resolveActionTarget } from "./action-target";
+import { pluginRefusal, pluginStatusOf } from "./availability";
 import { createPluginContext } from "./context";
 import type { InstallationState } from "./installation-store";
 import {
-  isEnabled,
   loadInstallation,
   loadInstallations,
   lockInstallation,
@@ -30,7 +29,6 @@ import {
 import { toActionInfo, toPluginInfo } from "./plugin-info";
 import { pluginFailureMessage, toPluginClientError } from "./plugin-errors";
 import { applySettingsUpdate } from "./plugin-settings";
-import { unreadyReason } from "./readiness";
 import type { LoadedPlugin, PluginRegistry, RegisteredAction, RegistryOptions } from "./registry";
 import { registryOf } from "./registry";
 
@@ -112,7 +110,7 @@ export const listPluginActionsByTarget = async (
   const installationOf = await loadInstallations(workspace.organizationId);
   const runnable = [...registryOf(options).plugins.values()].filter(
     ({ manifest }) =>
-      isEnabled(manifest, installationOf(manifest.id)) && unreadyReason(manifest) === null,
+      pluginStatusOf(manifest, installationOf(manifest.id).enabled).state === "enabled",
   );
   return targets.map((on) =>
     runnable.flatMap((plugin) => offeredActions(workspace, plugin, on).map(toActionInfo)),
@@ -140,16 +138,11 @@ const requireUsable = async (
   plugin: LoadedPlugin,
   options: RegistryOptions,
 ): Promise<RequestCall> => {
-  const { name } = plugin.manifest;
-  const installation = await loadInstallation(workspace.organizationId, plugin.manifest.id);
-  if (!isEnabled(plugin.manifest, installation)) {
-    throw new ORPCError("PRECONDITION_FAILED", {
-      message: `${name} is turned off for this workspace. Turn it on in Settings → Plugins.`,
-    });
-  }
-  const unready = unreadyReason(plugin.manifest);
-  if (unready !== null) {
-    throw new ORPCError("PRECONDITION_FAILED", { message: unready });
+  const { manifest } = plugin;
+  const installation = await loadInstallation(workspace.organizationId, manifest.id);
+  const refusal = pluginRefusal(manifest, pluginStatusOf(manifest, installation.enabled), "ready");
+  if (refusal !== null) {
+    throw preconditionFailed(refusal);
   }
   return { installation, options, plugin, workspace };
 };
@@ -240,7 +233,7 @@ export const collectPluginInstructions = async (
   const sections = await Promise.all(
     plugins.map(async (plugin) => {
       const installation = installationOf(plugin.manifest.id);
-      if (!isEnabled(plugin.manifest, installation)) {
+      if (pluginStatusOf(plugin.manifest, installation.enabled).state === "disabled") {
         return null;
       }
       try {

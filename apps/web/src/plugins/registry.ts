@@ -40,7 +40,6 @@ export const PLUGIN_APPS = { ...BUNDLED_APPS, ...IN_APP_APPS } satisfies Record<
 
 export interface ClientFieldType {
   binding: FieldTypeAppBinding;
-  core: boolean;
   declaration: FieldTypeContribution;
   pluginId: string;
   /** Full id. */
@@ -49,7 +48,6 @@ export interface ClientFieldType {
 
 export interface ClientViewType {
   Component: ComponentType<HostViewTypeProps>;
-  core: boolean;
   declaration: ViewTypeContribution;
   pluginId: string;
   spec: ViewTypeSpec;
@@ -101,7 +99,6 @@ const fieldTypesOf = (manifest: PluginManifest, bindings: AppBindingsOf): Client
       ? [
           {
             binding,
-            core: manifest.tier === "core",
             declaration,
             pluginId: manifest.id,
             type: contributionId(manifest, "fieldTypes", declaration.id),
@@ -117,7 +114,6 @@ const viewTypesOf = (manifest: PluginManifest, bindings: AppBindingsOf): ClientV
       ? [
           {
             Component: binding.Component,
-            core: manifest.tier === "core",
             declaration,
             pluginId: manifest.id,
             spec: { attributeRefs: attributeRefFields(declaration.options) },

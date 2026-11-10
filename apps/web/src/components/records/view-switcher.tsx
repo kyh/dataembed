@@ -44,7 +44,7 @@ import type { View, ViewConfig } from "@repo/contract/crm/view-schema";
 import { TABLE_VIEW_TYPE } from "@repo/contract/crm/view-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { BundledPluginInfo } from "@repo/contract/plugin/plugin-schema";
-import { whenFactsOf, whenHolds } from "@repo/contract/plugin/when";
+import { contributionStateOf, whenFactsOf } from "@repo/contract/plugin/when";
 import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useUndo } from "@/components/activity/use-undo";
@@ -179,8 +179,13 @@ export const ViewSwitcher = ({
 
   const facts = whenFactsOf(object, attributes);
   const offIds = new Set(
-    plugins.filter((plugin) => plugin.state === "disabled").map((plugin) => plugin.id),
+    plugins.filter((plugin) => plugin.status.state === "disabled").map((plugin) => plugin.id),
   );
+  const stateOf = (viewType: ClientViewType) =>
+    contributionStateOf(
+      { on: !offIds.has(viewType.pluginId), when: viewType.declaration.when },
+      facts,
+    );
   const lastView = views.length <= 1;
 
   /** A table at once (named, then renamed); a type that needs options through the dialog. */
@@ -280,10 +285,7 @@ export const ViewSwitcher = ({
     }
     const viewType = appRegistry.viewType(view.type);
     const others = appRegistry.viewTypes.filter(
-      (candidate) =>
-        candidate.type !== view.type &&
-        !offIds.has(candidate.pluginId) &&
-        whenHolds(candidate.declaration.when, facts),
+      (candidate) => candidate.type !== view.type && stateOf(candidate) === "available",
     );
     const changed = view.mine.length > 0;
     return (
@@ -455,37 +457,45 @@ export const ViewSwitcher = ({
           <DropdownMenuContent className="w-60">
             {appRegistry.viewTypes.map((viewType) => {
               const { declaration } = viewType;
-              if (offIds.has(viewType.pluginId)) {
-                return mayTurnOn ? (
-                  <DropdownMenuItem
-                    key={viewType.type}
-                    render={<Link href={pluginSettingsHref(slug, viewType.pluginId)} />}
-                  >
-                    <Icon name={declaration.icon} />
-                    <span className="flex-1">{declaration.title} — turned off</span>
-                    <span className="text-xs text-muted-foreground">Turn on</span>
-                  </DropdownMenuItem>
-                ) : null;
+              const state = stateOf(viewType);
+              switch (state) {
+                case "plugin_off": {
+                  return mayTurnOn ? (
+                    <DropdownMenuItem
+                      key={viewType.type}
+                      render={<Link href={pluginSettingsHref(slug, viewType.pluginId)} />}
+                    >
+                      <Icon name={declaration.icon} />
+                      <span className="flex-1">{declaration.title} — turned off</span>
+                      <span className="text-xs text-muted-foreground">Turn on</span>
+                    </DropdownMenuItem>
+                  ) : null;
+                }
+                case "not_applicable": {
+                  return (
+                    <Tooltip key={viewType.type}>
+                      <TooltipTrigger render={<div />}>
+                        <DropdownMenuItem disabled>
+                          <Icon name={declaration.icon} />
+                          {declaration.title}
+                        </DropdownMenuItem>
+                      </TooltipTrigger>
+                      <TooltipContent>Add a {missingFieldsOf(viewType)} field first</TooltipContent>
+                    </Tooltip>
+                  );
+                }
+                case "available": {
+                  return (
+                    <DropdownMenuItem key={viewType.type} onClick={() => newView(viewType)}>
+                      <Icon name={declaration.icon} />
+                      {declaration.title}
+                    </DropdownMenuItem>
+                  );
+                }
+                default: {
+                  return state satisfies never;
+                }
               }
-              if (!whenHolds(declaration.when, facts)) {
-                return (
-                  <Tooltip key={viewType.type}>
-                    <TooltipTrigger render={<div />}>
-                      <DropdownMenuItem disabled>
-                        <Icon name={declaration.icon} />
-                        {declaration.title}
-                      </DropdownMenuItem>
-                    </TooltipTrigger>
-                    <TooltipContent>Add a {missingFieldsOf(viewType)} field first</TooltipContent>
-                  </Tooltip>
-                );
-              }
-              return (
-                <DropdownMenuItem key={viewType.type} onClick={() => newView(viewType)}>
-                  <Icon name={declaration.icon} />
-                  {declaration.title}
-                </DropdownMenuItem>
-              );
             })}
           </DropdownMenuContent>
         </DropdownMenu>

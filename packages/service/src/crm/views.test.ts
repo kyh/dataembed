@@ -311,6 +311,8 @@ describe("views", { skip: dbSuiteSkip }, () => {
   });
 
   test("with board views off, a board reads as such but none can be made", async () => {
+    const BOARD_VIEWS_OFF =
+      "The Board views plugin (kanban) is turned off in this workspace: an admin can turn it on in Settings → Plugins.";
     const { view: board } = await make({
       name: "Off board",
       options: { groupBy: "stage" },
@@ -331,24 +333,15 @@ describe("views", { skip: dbSuiteSkip }, () => {
       assert.equal(viewNamed(off, "Off table").typeState, "available");
       await assert.rejects(
         make({ name: "Refused", options: { groupBy: "stage" }, type: BOARD }),
-        hasCode(
-          "BAD_REQUEST",
-          "Turn on the Board views plugin (Settings → Plugins) to make boards.",
-        ),
+        hasCode("PRECONDITION_FAILED", BOARD_VIEWS_OFF),
       );
       await assert.rejects(
         updateView(fixture.workspace, { object: "deals", type: BOARD, view: table.id }),
-        hasCode(
-          "BAD_REQUEST",
-          "Turn on the Board views plugin (Settings → Plugins) to make boards.",
-        ),
+        hasCode("PRECONDITION_FAILED", BOARD_VIEWS_OFF),
       );
       await assert.rejects(
         saveViewForEveryone(fixture.workspace, { object: "deals", promote: true, view: mine.id }),
-        hasCode(
-          "BAD_REQUEST",
-          "Turn on the Board views plugin (Settings → Plugins) to make boards.",
-        ),
+        hasCode("PRECONDITION_FAILED", BOARD_VIEWS_OFF),
       );
       assert.equal(viewNamed(await getObject(member(), "deals"), "Off mine").type, "table");
       const renamed = await saveViewForEveryone(fixture.workspace, {

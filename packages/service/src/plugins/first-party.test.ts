@@ -32,25 +32,30 @@ describe("first-party plugins without the deployment's agent", { skip: dbSuiteSk
   });
 
   test("each plugin, in bundled order, is on and says what it needs", async () => {
+    const ON = { byDefault: true, state: "enabled" };
+    const UNREADY = {
+      byDefault: true,
+      reason: AGENT_UNAVAILABLE_MESSAGE,
+      state: "needs_configuration",
+    };
     const plugins = await listPlugins(fixture.workspace);
     assert.deepEqual(
-      plugins.map((plugin) => [plugin.id, plugin.tier, plugin.state, plugin.stateMessage]),
+      plugins.map((plugin) => [plugin.id, plugin.tier, plugin.status]),
       [
-        ["core-fields", "core", "enabled", null],
-        ["core-views", "core", "enabled", null],
-        ["core-record", "core", "enabled", null],
-        ["core-home", "core", "enabled", null],
-        ["core-nav", "core", "enabled", null],
-        ["postgres-source", "core", "enabled", null],
-        ["crm-starter", "core", "enabled", null],
-        ["kanban", "default", "enabled", null],
-        ["copilot", "default", "needs_configuration", AGENT_UNAVAILABLE_MESSAGE],
-        ["ai-enrich", "default", "needs_configuration", AGENT_UNAVAILABLE_MESSAGE],
-        ["web-search", "default", "needs_configuration", AGENT_UNAVAILABLE_MESSAGE],
-        ["copilot-instructions", "default", "enabled", null],
+        ["core-fields", "core", ON],
+        ["core-views", "core", ON],
+        ["core-record", "core", ON],
+        ["core-home", "core", ON],
+        ["core-nav", "core", ON],
+        ["postgres-source", "core", ON],
+        ["crm-starter", "core", ON],
+        ["kanban", "default", ON],
+        ["copilot", "default", UNREADY],
+        ["ai-enrich", "default", UNREADY],
+        ["web-search", "default", UNREADY],
+        ["copilot-instructions", "default", ON],
       ],
     );
-    assert.ok(plugins.every((plugin) => plugin.followsDefault));
     assert.deepEqual(await listPluginActions(fixture.workspace, { object: "companies" }), []);
   });
 

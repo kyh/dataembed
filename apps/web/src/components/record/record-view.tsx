@@ -9,9 +9,9 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import { parseContributionId } from "@repo/contract/plugin/type-id";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
+import { NO_PAGE } from "@repo/plugin-sdk/app";
 import type { RecordSlotContext } from "@repo/plugin-sdk/contributions/panels";
 import { ErrorState } from "@/components/app/error-state";
 import { PageHeader } from "@/components/app/page-header";
@@ -28,9 +28,6 @@ import {
 } from "@/components/layout/layout-editor";
 import { panelOptionsParser } from "@/components/layout/panel-options";
 import { Slot, shownSectionIds } from "@/components/layout/slot";
-import { PluginSetupNotice } from "@/components/plugins/plugin-setup-notice";
-import { pluginsNeedingSetup } from "@/components/plugins/plugins-needing-setup";
-import { usePluginCatalog } from "@/components/plugins/use-plugins";
 import { orpc } from "@/orpc/client";
 
 import { RecordTitleCard } from "./record-title-card";
@@ -65,18 +62,23 @@ const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => 
     onDeleted: () => router.replace(objectHref(workspace, object.slug)),
     recordId,
   });
-  const { plugins } = usePluginCatalog();
   const editor = useLayoutEditor(
     { object: slug, surface: "record" },
     panelOptionsParser(attributes),
   );
-  useSetPageContext({
-    objectId: object.id,
-    objectSlug: object.slug,
-    page: "record",
-    recordId,
-    sections: shownSectionIds(editor.layout),
-  });
+  // The page's own branches: a deleted or unreadable record isn't "this" one to the copilot, but a
+  // loading one is, since the URL names it.
+  const gone = deleted || record.kind === "failed" || record.kind === "unavailable";
+  useSetPageContext(
+    gone
+      ? NO_PAGE
+      : {
+          objectSlug: object.slug,
+          page: "record",
+          recordId,
+          sections: shownSectionIds(editor.layout),
+        },
+  );
 
   const allRecords = {
     href: objectHref(workspace, object.slug),
@@ -128,13 +130,6 @@ const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => 
         title={title}
         actions={
           <>
-            <PluginSetupNotice
-              plugins={pluginsNeedingSetup(plugins, attributes, object).filter((plugin) =>
-                attributes.some(
-                  (attribute) => parseContributionId(attribute.type).pluginId === plugin.id,
-                ),
-              )}
-            />
             {object.writeAccess.delete.allowed ? (
               <Button variant="ghost" size="sm" onClick={confirmDelete} loading={deleting}>
                 <Trash2Icon />

@@ -7,14 +7,21 @@ import { useMayCall } from "@repo/plugin-sdk/app";
 import { useLayoutEditorContext } from "./layout-editor";
 
 interface JustMeChipProps {
+  /** Whose version shows, where the page names it otherwise (a workspace plugin's version). */
+  label?: string;
   onReset: () => void;
   onSaveForEveryone?: () => void;
   pending?: boolean;
 }
 
-export const JustMeChip = ({ onReset, onSaveForEveryone, pending = false }: JustMeChipProps) => (
+export const JustMeChip = ({
+  label = "Just me",
+  onReset,
+  onSaveForEveryone,
+  pending = false,
+}: JustMeChipProps) => (
   <span className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs text-muted-foreground">
-    Just me
+    {label}
     {onSaveForEveryone ? (
       <>
         <span aria-hidden="true">·</span>

@@ -11,7 +11,6 @@ import {
   PencilIcon,
   Trash2Icon,
 } from "lucide-react";
-import { ORPCError } from "@orpc/client";
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
@@ -31,7 +30,7 @@ import { useAppForm } from "@repo/ui/lib/form";
 import { cn } from "cn";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import { listChangedData } from "@repo/contract/error-data";
+import { refusalReasonOf } from "@repo/contract/error-data";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { updateObjectInput } from "@repo/contract/object/object-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
@@ -269,12 +268,12 @@ const FieldsTable = ({
   const reorder = useMutation(
     orpc.attributes.reorder.mutationOptions({
       meta: { errorToast: false },
-      // A move names every field the page shows: refused (`listChangedData`) when a field
+      // A move names every field the page shows: refused (`list-changed`) when a field
       // was added or deleted elsewhere since. The arrows wait for the order the move (or its
       // refusal) left, read again: the next move starts from it.
       onError: (error) => {
         showError(
-          error instanceof ORPCError && listChangedData.safeParse(error.data).success
+          refusalReasonOf(error) === "list-changed"
             ? "The fields changed in the meantime. Try again."
             : error,
         );

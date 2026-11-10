@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
-import { NOT_A_MEMBER_REASON } from "@repo/contract/error-data";
 import { sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { member } from "@repo/db/drizzle-schema-auth";
@@ -68,7 +67,7 @@ describe("the workspace a session's request names", { skip: dbSuiteSkip }, () =>
     for (const slug of [stranger.slug, "nowhere-abcdef", carol.organizationId]) {
       await assert.rejects(resolve(slug), {
         code: "FORBIDDEN",
-        data: { reason: NOT_A_MEMBER_REASON },
+        data: { reason: "not-a-member" },
         message: NOT_A_MEMBER_MESSAGE,
       });
     }

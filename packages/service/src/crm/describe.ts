@@ -26,7 +26,7 @@ import type {
 
 import { db } from "@repo/db/drizzle-client";
 
-import { enabledPluginIds } from "../plugins/installation-store";
+import { loadPluginAvailability } from "../plugins/availability";
 import type { RegistryOptions } from "../plugins/registry";
 import { getPluginRegistry } from "../plugins/registry";
 import { listPluginActionsByTarget } from "../plugins/runtime";
@@ -159,9 +159,9 @@ const describeView = (view: View): DescribedView => {
 
 const describeViewTypes = async (organizationId: string): Promise<DescribedViewType[]> => {
   const registry = getPluginRegistry();
-  const enabled = await enabledPluginIds(organizationId, registry);
+  const availability = await loadPluginAvailability(organizationId, { registry });
   return [...registry.viewTypes.values()]
-    .filter((viewType) => enabled.has(viewType.pluginId))
+    .filter((viewType) => availability.isOn(viewType.pluginId))
     .map(describeViewType);
 };
 

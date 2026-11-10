@@ -194,10 +194,10 @@ describe("the agent surface", () => {
     assert.equal(toolNameOf(["dataSources", "createSample"]), "data_sources_create_sample");
   });
 
-  test("plugin tools point at stateMessage for why a plugin isn't ready", () => {
+  test("plugin tools point at status.reason for why a plugin isn't ready", () => {
     for (const name of ["plugins_get", "plugins_list"]) {
       const { description } = toolNamed(name);
-      assert.match(description, /needs_configuration[^)]*stateMessage says why/u, name);
+      assert.match(description, /needs_configuration[^)]*reason says why/u, name);
       assert.doesNotMatch(description, /what it lacks/u, name);
     }
   });

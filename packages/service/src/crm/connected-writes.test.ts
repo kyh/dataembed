@@ -101,7 +101,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
         return hasCode("CONFLICT")(error) && /already has this value/u.test(precise);
       },
     );
-    // A value refused, not a name taken (`nameTakenData`): no `data`, as Postgres doesn't name the
+    // A value refused, not a name taken (`name-taken`): no `data`, as Postgres doesn't name the
     // column of a unique violation.
     await assert.rejects(
       client.records.update({

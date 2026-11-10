@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   BlocksIcon,
   CircleCheckIcon,
+  LoaderCircleIcon,
   PowerOffIcon,
   TriangleAlertIcon,
   UserIcon,
@@ -10,8 +11,10 @@ import {
 } from "lucide-react";
 import { Badge } from "@repo/ui/components/badge";
 
-import type { PluginCategory, PluginState } from "@repo/contract/plugin/plugin-schema";
+import type { PluginCategory } from "@repo/contract/plugin/plugin-schema";
 import type { WorkspacePluginVersion } from "@repo/contract/plugin/workspace-plugin-schema";
+
+import type { ShownStatus } from "./plugin-mutations";
 
 export const CATEGORY_LABELS = {
   agents: "Agents",
@@ -20,30 +23,48 @@ export const CATEGORY_LABELS = {
   views: "Views",
 } as const satisfies Record<PluginCategory, string>;
 
-/**
- * Off, ready, or on but still needing configuration. `state` is what the page shows: the requested
- * on/off while a change saves (`usePluginToggle`), not necessarily the stored one yet.
- */
-export const PluginStateBadge = ({ state }: { state: PluginState }) => {
-  if (state === "disabled") {
-    return (
-      <Badge variant="secondary" className="text-muted-foreground">
-        <PowerOffIcon data-icon="inline-start" />
-        Off
-      </Badge>
-    );
+/** Off, ready, on but still needing configuration, or on its way while a change saves. */
+export const PluginStateBadge = ({ shown }: { shown: ShownStatus }) => {
+  switch (shown.state) {
+    case "switching": {
+      return (
+        <Badge variant="outline" className="text-muted-foreground">
+          <LoaderCircleIcon
+            data-icon="inline-start"
+            className="animate-spin motion-reduce:animate-none"
+          />
+          {shown.to === "on" ? "Turning on…" : "Turning off…"}
+        </Badge>
+      );
+    }
+    case "disabled": {
+      return (
+        <Badge variant="secondary" className="text-muted-foreground">
+          <PowerOffIcon data-icon="inline-start" />
+          Off
+        </Badge>
+      );
+    }
+    case "enabled": {
+      return (
+        <Badge variant="outline" className="text-emerald-600 dark:text-emerald-400">
+          <CircleCheckIcon data-icon="inline-start" />
+          Ready
+        </Badge>
+      );
+    }
+    case "needs_configuration": {
+      return (
+        <Badge variant="outline" className="text-amber-600 dark:text-amber-400">
+          <TriangleAlertIcon data-icon="inline-start" />
+          Needs configuration
+        </Badge>
+      );
+    }
+    default: {
+      return shown satisfies never;
+    }
   }
-  return state === "enabled" ? (
-    <Badge variant="outline" className="text-emerald-600 dark:text-emerald-400">
-      <CircleCheckIcon data-icon="inline-start" />
-      Ready
-    </Badge>
-  ) : (
-    <Badge variant="outline" className="text-amber-600 dark:text-amber-400">
-      <TriangleAlertIcon data-icon="inline-start" />
-      Needs configuration
-    </Badge>
-  );
 };
 
 /** A core plugin: part of the app, always on. */
@@ -60,6 +81,9 @@ const VERSION_BADGES = {
   mine_over_everyone: { icon: UserPenIcon, label: "Changed for me" },
 } as const satisfies Record<WorkspacePluginVersion, { icon: LucideIcon; label: string }>;
 
+export const workspacePluginVersionLabel = (version: WorkspacePluginVersion) =>
+  VERSION_BADGES[version].label;
+
 export const WorkspacePluginVersionBadge = ({ version }: { version: WorkspacePluginVersion }) => {
   const { icon: VersionIcon, label } = VERSION_BADGES[version];
   return (
@@ -70,14 +94,8 @@ export const WorkspacePluginVersionBadge = ({ version }: { version: WorkspacePlu
   );
 };
 
-/** Why a plugin that's on isn't ready; nothing when it's ready or off. */
-export const PluginStateNote = ({
-  message,
-  state,
-}: {
-  message: string | null;
-  state: PluginState;
-}) =>
-  state === "needs_configuration" && message ? (
-    <p className="text-xs text-amber-700 dark:text-amber-400">{message}</p>
+/** Why a plugin that's on isn't ready; nothing when it's ready, off or switching. */
+export const PluginStateNote = ({ shown }: { shown: ShownStatus }) =>
+  shown.state === "needs_configuration" ? (
+    <p className="text-xs text-amber-700 dark:text-amber-400">{shown.reason}</p>
   ) : null;

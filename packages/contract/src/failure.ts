@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { PENDING_APPROVAL } from "./approval/approval-schema";
-import { listChangedData, tableChangedData } from "./error-data";
+import { refusalReasonOf } from "./error-data";
 
 /**
  * What a failed call means for its caller, sorted by the way back. `message` is safe to show a
@@ -26,7 +26,6 @@ export type FinalFailure = Exclude<Failure, RetryableFailure>;
 /** What ORPCError carries; `defined` keeps Node's `{ code: "ECONNREFUSED" }` errors out. */
 const orpcError = z.object({
   code: z.string(),
-  data: z.unknown(),
   defined: z.boolean(),
   message: z.string(),
 });
@@ -51,8 +50,9 @@ export const failureOf = (cause: unknown): Failure => {
   if (!parsed.success || parsed.data.code === "INTERNAL_SERVER_ERROR") {
     return { kind: "transient", message: TRANSIENT_MESSAGE };
   }
-  const { code, data, message } = parsed.data;
-  if (listChangedData.safeParse(data).success || tableChangedData.safeParse(data).success) {
+  const { code, message } = parsed.data;
+  const reason = refusalReasonOf(cause);
+  if (reason === "list-changed" || reason === "table-changed") {
     return { kind: "stale", message };
   }
   return { kind: KIND_BY_CODE.get(code) ?? "transient", message };

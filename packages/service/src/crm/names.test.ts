@@ -4,7 +4,7 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import { nameTakenData } from "@repo/contract/error-data";
+import { refusalReasonOf } from "@repo/contract/error-data";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { ORPCError } from "@orpc/server";
 
@@ -33,7 +33,7 @@ const ZERO_WIDTH_JOINER = String.fromCodePoint(0x20_0d);
 const conflictSaying = (text: string) => (error: Error) =>
   error instanceof ORPCError &&
   error.code === "CONFLICT" &&
-  nameTakenData.safeParse(error.data).success &&
+  refusalReasonOf(error) === "name-taken" &&
   error.message.includes(text);
 
 describe("unique object and field names", { skip: dbSuiteSkip }, () => {

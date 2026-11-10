@@ -4,7 +4,7 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import { TABLE_CHANGED_REASON } from "@repo/contract/error-data";
+import { refusalReasonOf } from "@repo/contract/error-data";
 import { aggregateRecordsInput } from "@repo/contract/record/aggregate-schema";
 import { importRecordsInput } from "@repo/contract/record/import-schema";
 import { ORPCError } from "@orpc/server";
@@ -53,9 +53,7 @@ INSERT INTO ${S}.notes VALUES (1, 1);
 type Refused = Parameters<typeof assert.rejects>[0];
 
 const tableChanged = (message?: RegExp) => (error: Error) =>
-  hasCode("PRECONDITION_FAILED", message)(error) &&
-  error instanceof ORPCError &&
-  error.data?.reason === TABLE_CHANGED_REASON;
+  hasCode("PRECONDITION_FAILED", message)(error) && refusalReasonOf(error) === "table-changed";
 
 describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;

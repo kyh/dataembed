@@ -5,7 +5,6 @@ import { liveMine, promote, valuesOf, withEveryone, withMine } from "@repo/contr
 import { applyLayoutOps } from "@repo/contract/layout/apply-layout-ops";
 import { layoutDocOf, layoutFieldsOf, promotablePaths } from "@repo/contract/layout/layout-layer";
 import type {
-  ContributionState,
   Layout,
   LayoutContributionInfo,
   LayoutDoc,
@@ -21,11 +20,11 @@ import type { PanelDeclaration } from "@repo/contract/plugin/manifest-schema";
 import type { LayoutSurface } from "@repo/contract/plugin/slots";
 import { slotsOf } from "@repo/contract/plugin/slots";
 import type { WhenFacts } from "@repo/contract/plugin/when";
-import { whenFactsOf, whenHolds } from "@repo/contract/plugin/when";
+import { contributionStateOf, whenFactsOf } from "@repo/contract/plugin/when";
 import { db } from "@repo/db/drizzle-client";
 import { z } from "zod";
 
-import { enabledPluginIds } from "../plugins/installation-store";
+import { loadPluginAvailability } from "../plugins/availability";
 import type { PluginRegistry, RegisteredPanel } from "../plugins/registry";
 import { registryOf } from "../plugins/registry";
 import { resolveWorkspacePlugins } from "../plugins/workspace-plugins";
@@ -88,17 +87,6 @@ const targetOf = async (
   };
 };
 
-const stateOf = (
-  panel: RegisteredPanel,
-  enabled: ReadonlySet<string>,
-  facts: WhenFacts,
-): ContributionState => {
-  if (!enabled.has(panel.pluginId)) {
-    return "plugin_off";
-  }
-  return whenHolds(panel.declaration.when, facts) ? "available" : "not_applicable";
-};
-
 const defaultOf = (declaration: Pick<PanelDeclaration, "default" | "slot">) => ({
   order: declaration.default?.order ?? UNPLACED_ORDER,
   placed: declaration.default !== undefined,
@@ -115,7 +103,7 @@ const bundledContributionsOf = async (
   if (panels.length === 0) {
     return [];
   }
-  const enabled = await enabledPluginIds(workspace.organizationId, registry);
+  const availability = await loadPluginAvailability(workspace.organizationId, { registry });
   return panels.map((panel): LayoutContributionInfo => ({
     default: defaultOf(panel.declaration),
     description: panel.declaration.description ?? null,
@@ -124,12 +112,15 @@ const bundledContributionsOf = async (
     optionsSchema: panel.optionsSchema,
     plugin: { id: panel.pluginId, name: panel.pluginName, origin: "bundled", tier: panel.tier },
     rank: panel.rank,
-    state: stateOf(panel, enabled, facts),
+    state: contributionStateOf(
+      { on: availability.isOn(panel.pluginId), when: panel.declaration.when },
+      facts,
+    ),
     title: panel.declaration.title,
   }));
 };
 
-/** Ranked after bundled plugins, oldest first; never off, and takes no options. */
+/** Ranked after bundled plugins, oldest first; never off (no switch), and takes no options. */
 const workspaceContributionsOf = async (
   workspace: WorkspaceContext,
   slots: ReadonlySet<string>,
@@ -152,7 +143,7 @@ const workspaceContributionsOf = async (
           origin: "workspace",
         },
         rank: registry.plugins.size + index,
-        state: whenHolds(panel.when, facts) ? "available" : "not_applicable",
+        state: contributionStateOf({ on: true, when: panel.when }, facts),
         title: panel.title,
       })),
   );

@@ -26,8 +26,8 @@ import {
   WorkspacePluginVersionBadge,
 } from "./plugin-badges";
 import { addsLine } from "./plugin-contributions";
-import { usePluginToggle } from "./plugin-mutations";
-import type { PluginToggle } from "./plugin-mutations";
+import { switchedOn, usePluginToggle } from "./plugin-mutations";
+import type { PluginToggle, ShownStatus } from "./plugin-mutations";
 
 export const PluginEnabledSwitch = ({
   plugin,
@@ -37,11 +37,12 @@ export const PluginEnabledSwitch = ({
   toggle: PluginToggle;
 }) => {
   const mayToggle = useMayCall(["plugins", "setEnabled"]);
+  const on = switchedOn(toggle.shown);
   return (
     <Switch
-      checked={toggle.enabled}
-      disabled={toggle.pending || !mayToggle}
-      aria-label={`${toggle.enabled ? "Turn off" : "Turn on"} ${plugin.name}`}
+      checked={on}
+      disabled={toggle.shown.state === "switching" || !mayToggle}
+      aria-label={`${on ? "Turn off" : "Turn on"} ${plugin.name}`}
       onCheckedChange={(enabled) => toggle.setEnabled(enabled)}
     />
   );
@@ -99,6 +100,9 @@ const PluginCard = ({
   );
 };
 
+const onByDefault = (shown: ShownStatus) =>
+  (shown.state === "enabled" || shown.state === "needs_configuration") && shown.byDefault;
+
 /** A plugin that's off needs nothing yet; its readiness shows once it's turned on. */
 const SwitchedPluginCard = ({ plugin }: { plugin: BundledPluginInfo }) => {
   const toggle = usePluginToggle(plugin);
@@ -108,12 +112,12 @@ const SwitchedPluginCard = ({ plugin }: { plugin: BundledPluginInfo }) => {
       control={<PluginEnabledSwitch plugin={plugin} toggle={toggle} />}
       footer={
         <>
-          <PluginStateBadge state={toggle.state} />
-          {plugin.followsDefault && !toggle.pending ? <span>On by default</span> : null}
+          <PluginStateBadge shown={toggle.shown} />
+          {onByDefault(toggle.shown) ? <span>On by default</span> : null}
         </>
       }
     >
-      <PluginStateNote message={plugin.stateMessage} state={toggle.state} />
+      <PluginStateNote shown={toggle.shown} />
     </PluginCard>
   );
 };
