@@ -77,7 +77,7 @@ export const dataSource = pgTable.withRLS(
     checkedAt: timestamp("checked_at", { withTimezone: true }).defaultNow().notNull(),
     /** Never a secret; parsed on every read (`connectionOfStored`). */
     connection: jsonb("connection").$type<JsonObject>().notNull(),
-    /** Why the last check or sync couldn't connect, client-safe. */
+    /** Why the last connection check failed, client-safe; a committed sync clears it. */
     connectionError: text("connection_error"),
     connectionErrorKind: connectionErrorKindEnum("connection_error_kind"),
     createdAt: createdAt(),
@@ -148,8 +148,8 @@ export const crmObject = pgTable.withRLS(
     organizationId: organizationId(),
     position: integer("position").default(0).notNull(),
     /**
-     * Key columns in order, never empty (`object_primary_key_check`): null while keyless. Set once,
-     * only by `designateKey`; read as `KeyColumns` through `toKeyColumns`.
+     * Key columns in order, never empty (`object_primary_key_check`): null while keyless. Written
+     * at insert, then only by `designateKey`; read as `KeyColumns` through `toKeyColumns`.
      */
     primaryKey: text("primary_key").array(),
     relationKind: relationKindEnum("relation_kind").notNull(),
