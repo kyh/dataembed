@@ -14,6 +14,7 @@ import {
   sameJson,
   significantDigits,
   valueText,
+  webLink,
 } from "./value-text";
 
 /** An object with its keys in the order given: the linter sorts an object literal's. */
@@ -197,5 +198,29 @@ describe("sameJson", () => {
     assert.ok(!sameJson([1, 2], [2, 1]));
     assert.ok(!sameJson("1", 1));
     assert.ok(!sameJson(undefined, null));
+  });
+});
+
+describe("webLink", () => {
+  test("opens http(s) only, reading a bare domain as https", () => {
+    assert.deepEqual(webLink(" acme.com/about "), { href: "https://acme.com/about", kind: "link" });
+    assert.deepEqual(webLink("acme.com:8080"), { href: "https://acme.com:8080", kind: "link" });
+    assert.deepEqual(webLink("HTTP://localhost:3000"), {
+      href: "HTTP://localhost:3000",
+      kind: "link",
+    });
+  });
+
+  test("blocks other schemes and text that isn't a URL; blank text is no link", () => {
+    for (const text of [
+      ["javascript", "alert(1)"].join(":"),
+      "mailto:a@b.co",
+      "data:text/html,hi",
+      "ftp://acme.com",
+      "not a url",
+    ]) {
+      assert.deepEqual(webLink(text), { kind: "blocked" }, text);
+    }
+    assert.equal(webLink("  "), null);
   });
 });

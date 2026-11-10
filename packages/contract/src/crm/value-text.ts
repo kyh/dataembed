@@ -5,6 +5,10 @@ const DECIMAL_TEXT = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/u;
 const ISO_TIMESTAMP_INPUT =
   /^(?<date>\d{4}-\d{2}-\d{2})(?:[Tt ](?<hour>\d{2}):(?<minute>\d{2})(?::(?<second>\d{2})(?:\.\d{1,9})?)?(?:[Zz]|[+-](?<offsetHour>\d{2})(?::?(?<offsetMinute>\d{2}))?)?)?$/u;
 
+/** A scheme, not a bare domain's port (`acme.com:8080`). */
+const URL_SCHEME = /^(?<scheme>[a-z][a-z\d+.-]*):(?!\d+(?:[/?#]|$))/iu;
+const WEB_SCHEMES = new Set(["http", "https"]);
+
 const inRange = (text: string | undefined, max: number) =>
   text === undefined || Number(text) <= max;
 
@@ -123,6 +127,28 @@ export const canonicalJson = (value: JsonValue) => JSON.stringify(sortedKeys(val
 /** Equal whatever their key order; absent is not null. */
 export const sameJson = (a: JsonValue | undefined, b: JsonValue | undefined) =>
   a === b || (a !== undefined && b !== undefined && canonicalJson(a) === canonicalJson(b));
+
+export type WebLink = { href: string; kind: "link" } | { kind: "blocked" };
+
+const BLOCKED: WebLink = { kind: "blocked" };
+
+/**
+ * A url field's text as a link: http(s) only, as url values are, a bare domain read as https.
+ * Blocked for any other scheme (javascript:, mailto:) or text no browser reads as a URL; null for
+ * blank text.
+ */
+export const webLink = (text: string): WebLink | null => {
+  const trimmed = text.trim();
+  if (trimmed === "") {
+    return null;
+  }
+  const scheme = URL_SCHEME.exec(trimmed)?.groups?.scheme?.toLowerCase();
+  if (scheme !== undefined && !WEB_SCHEMES.has(scheme)) {
+    return BLOCKED;
+  }
+  const href = scheme === undefined ? `https://${trimmed}` : trimmed;
+  return URL.canParse(href) ? { href, kind: "link" } : BLOCKED;
+};
 
 /** Null for empty text (the field is cleared), undefined for text that isn't JSON. */
 export const jsonFromText = (text: string): JsonValue | undefined => {

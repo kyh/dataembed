@@ -1,4 +1,5 @@
 /* oxlint-disable jsx-a11y/prefer-tag-over-role -- virtualized rows are absolutely positioned divs, so the ARIA grid can't use <table> elements */
+import { webLink } from "@repo/contract/crm/value-text";
 import type { RowHeight } from "@repo/contract/crm/view-schema";
 import type { Cell, RowData } from "@tanstack/react-table";
 import { CheckIcon } from "lucide-react";
@@ -17,7 +18,6 @@ import {
   getOptionIndex,
   getOptionsCellValue,
   getTextCellValue,
-  getUrlHref,
 } from "../../lib/data-grid-values";
 import { OptionBadge, SelectOptionBadgeList } from "./select-option-badge";
 
@@ -92,11 +92,12 @@ const getPreviewContent = (params: PreviewParams): PreviewContent => {
     }
     case "url": {
       const url = getTextCellValue(value);
+      const link = webLink(url);
       return {
-        content: url ? (
+        content: link ? (
           <div className={cn("size-full overflow-hidden", lineClamp)}>
             <span
-              data-invalid={getUrlHref(url) ? undefined : ""}
+              data-invalid={link.kind === "blocked" ? "" : undefined}
               className="truncate text-primary underline decoration-primary/30 underline-offset-2 data-invalid:text-destructive data-invalid:decoration-destructive/50"
             >
               {url}

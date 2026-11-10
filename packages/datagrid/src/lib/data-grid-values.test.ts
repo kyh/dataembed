@@ -20,7 +20,6 @@ import {
   getOptionsCellValue,
   getTextCellValue,
   getTimestampDraft,
-  getUrlHref,
   parseLocalDate,
   parseNumberCellText,
   parsePastedCellValue,
@@ -438,12 +437,6 @@ describe("cell value coercion", () => {
     assert.equal(early && formatDateToString(early), "0050-01-01");
     assert.equal(formatDateToString(new Date(2026, 9, 5)), "2026-10-05");
   });
-
-  it("refuses dangerous URLs and adds a scheme to bare domains", () => {
-    assert.equal(getUrlHref(["javascript", "alert(1)"].join(":")), "");
-    assert.equal(getUrlHref("example.com"), "https://example.com");
-    assert.equal(getUrlHref("http://example.com"), "http://example.com");
-  });
 });
 
 describe("clipboard", () => {
@@ -476,6 +469,11 @@ describe("clipboard", () => {
     assert.deepEqual(parsePastedCellValue("example.com", { variant: "url" }), {
       value: "example.com",
     });
+    assert.equal(
+      parsePastedCellValue(["javascript", "alert(1)"].join(":"), { variant: "url" }),
+      null,
+    );
+    assert.equal(parsePastedCellValue("mailto:a@b.co", { variant: "url" }), null);
     assert.deepEqual(parsePastedCellValue("", { variant: "short-text" }), { value: null });
     assert.deepEqual(parsePastedCellValue('["a","b"]'), { value: "a, b" });
   });
