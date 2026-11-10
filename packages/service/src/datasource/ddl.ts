@@ -4,6 +4,7 @@
 import type { DdlColumnType } from "@repo/contract/crm/field-type-schema";
 
 import { validationError } from "./errors";
+import { DDL_STATEMENT_TIMEOUT_MS } from "./limits";
 import type { Operations } from "./operation";
 import type { SqlQuery } from "./sql";
 import { qualifiedName, quoteIdent, quoteLiteral } from "./sql";
@@ -37,8 +38,6 @@ export type DdlColumn =
       name: string;
       target: DdlTable & { column: string; keyType: KeySourceType };
     };
-
-export const DDL_STATEMENT_TIMEOUT_MS = 30_000;
 
 const columnDefinition = (column: DdlColumn) => {
   const name = quoteIdent(column.name);

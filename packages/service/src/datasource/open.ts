@@ -16,6 +16,7 @@ import { validationError } from "./errors";
 import type { HostTrust } from "./connect";
 import type { SourceHandle } from "./handle";
 import { runSchemaStatements } from "./ddl";
+import { STATEMENT_TIMEOUT_MS } from "./limits";
 import { operationsOf } from "./operation";
 import type { ExternalConnection } from "./pool-cache";
 import { evictExternalPool, getExternalPool, withSideConnection } from "./pool-cache";
@@ -25,7 +26,6 @@ import { createPostgresWriter } from "./writer";
 
 /** Connections per pool. Small: serverless instances each hold their own pools. */
 export const MAX_CONNECTIONS = 3;
-export const STATEMENT_TIMEOUT_MS = 15_000;
 
 /** The one read of DATA_SOURCE_ALLOW_PRIVATE_HOSTS: how far a host people entered is trusted. */
 export const enteredHostTrust = (): HostTrust =>

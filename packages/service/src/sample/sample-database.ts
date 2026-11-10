@@ -10,7 +10,7 @@ import type {
 import { ORPCError } from "@orpc/server";
 
 import { deriveSecret } from "../crypto/derive-secret";
-import { DDL_STATEMENT_TIMEOUT_MS } from "../datasource/ddl";
+import { DDL_STATEMENT_TIMEOUT_MS } from "../datasource/limits";
 import type { ExternalConnection } from "../datasource/pool-cache";
 import { getExternalPool } from "../datasource/pool-cache";
 import { env } from "../env";

@@ -280,4 +280,13 @@ describe("the console against a real database", { skip: dbSuiteSkip }, () => {
       (error: Error) => error instanceof DataSourceError && error.code === "connection",
     );
   });
+
+  test("a server refusing the connection is a connection error, not the query's", async () => {
+    const source = createExternalSource({ ...connection(), database: `missing_${schema}` });
+    await assert.rejects(
+      source.sql("SELECT 1", OPTIONS),
+      (error: Error) =>
+        error instanceof DataSourceError && error.connectionKind === "database_not_found",
+    );
+  });
 });
