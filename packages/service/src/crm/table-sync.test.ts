@@ -179,7 +179,10 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
 
     const auditLog = await getObject(fixture.workspace, "audit_log");
     assert.equal(auditLog.object.primaryKey, null);
-    assert.equal(auditLog.object.canInsert, false);
+    assert.equal(
+      auditLog.object.writeAccess.insert.allowed ? null : auditLog.object.writeAccess.insert.reason,
+      "no_key",
+    );
   });
 
   test("reads and writes the customer's rows through the record service", async () => {
@@ -265,7 +268,10 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     });
 
     const readOnly = await getObject(fixture.workspace, "contacts");
-    assert.equal(readOnly.object.canUpdate, false);
+    assert.equal(
+      readOnly.object.writeAccess.update.allowed ? null : readOnly.object.writeAccess.update.reason,
+      "source_read_only",
+    );
     const page = await listRecords(fixture.workspace, { limit: 1, object: "contacts" });
     const [first] = page.rows;
     assert.ok(first);

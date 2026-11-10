@@ -162,7 +162,7 @@ const PeekedRecordView = ({
     <LayoutEditorProvider editor={editor}>
       <SheetTitle className="sr-only">{title}</SheetTitle>
       <div className="flex shrink-0 items-center justify-end gap-1 pr-14 pl-4">
-        {object.canDelete ? (
+        {object.writeAccess.delete.allowed ? (
           <Button
             variant="ghost"
             size="icon-sm"

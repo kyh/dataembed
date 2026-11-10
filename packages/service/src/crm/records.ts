@@ -40,7 +40,7 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { NewRecordActivity } from "./activity-log";
 import { insertActivity, recordActivity } from "./activity-log";
 import type { WriteMode } from "./capabilities";
-import { isSortable, valueWriteRefusal } from "./capabilities";
+import { assertCan, isSortable, tableGoneMessage, valueWriteRefusal } from "./capabilities";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject } from "./dto";
 import type { ColumnAttribute } from "./errors";
@@ -48,7 +48,6 @@ import {
   badRequest,
   badValue,
   databaseUnavailable,
-  forbidden,
   notFound,
   tableChanged,
   toClientError,
@@ -187,9 +186,7 @@ export const run = async <T>(scope: RecordScope, work: () => Promise<T>) => {
 const assertTablePresent = (scope: RecordScope) => {
   if (scope.object.drift === "missing") {
     syncInBackground(scope.source, new Date(Date.now() - MISMATCH_RESYNC_MS));
-    throw tableChanged(
-      `The table ${scope.object.sourceSchema}.${scope.object.sourceTable} is gone from its database: ${scope.object.labelPlural.toLowerCase()} show again once a sync finds it.`,
-    );
+    throw tableChanged(tableGoneMessage(scope.object));
   }
 };
 
@@ -584,18 +581,6 @@ const provenanceOf = (
   );
 };
 
-export const assertCan = (scope: RecordScope, allowed: boolean, action: string) => {
-  if (!allowed) {
-    let reason = "the database doesn't allow it";
-    if (scope.source.accessMode === "read_only") {
-      reason = "its data source is connected read-only";
-    } else if (scope.object.relationKind === "foreign_table") {
-      reason = "foreign tables are read-only";
-    }
-    throw forbidden(`Records of ${scope.object.labelPlural} can't be ${action}: ${reason}.`);
-  }
-};
-
 const writeFailureOf = (write: WriteLogEntry, cause: unknown) => {
   if (cause instanceof ORPCError) {
     return cause;
@@ -634,6 +619,7 @@ export const openWrite = async (
 ) => {
   const scope = await openScope(workspace, write.object, load);
   write.object = objectLogName(scope.object);
+  assertTablePresent(scope);
   return scope;
 };
 
@@ -663,8 +649,7 @@ export const createRecords = (
       throw badRequest(`Create between 1 and ${MAX_CREATE_RECORDS} records at once.`);
     }
     const scope = await openWrite(workspace, write, load);
-    keyOf(scope);
-    assertCan(scope, scope.dto.canInsert, "created");
+    assertCan(scope.dto, "insert");
     const writes = input.records.map((record) => parseValues(scope, record.values, "create"));
     const inserted = await run(scope, async () => {
       try {
@@ -809,7 +794,7 @@ const updateAll = async (
   });
   const writing = planned.some((update) => update.writes.length > 0);
   if (writing) {
-    assertCan(scope, scope.dto.canUpdate, "edited");
+    assertCan(scope.dto, "update");
   }
   const rows = await lookUpRows(
     scope,
@@ -907,7 +892,7 @@ export const revertRecordUpdates = (
 ) =>
   loggedWrite("update", objectId, async (write) => {
     const scope = await openWrite(workspace, write);
-    assertCan(scope, scope.dto.canUpdate, "edited");
+    assertCan(scope.dto, "update");
     const planned = reverts.map((revert) => ({
       fields: revertedFields(scope, revert.changes),
       revert,
@@ -949,8 +934,8 @@ export const deleteRecords = (
 ) =>
   loggedWrite("delete", input.object, async (write) => {
     const scope = await openWrite(workspace, write);
+    assertCan(scope.dto, "delete");
     const key = keyOf(scope);
-    assertCan(scope, scope.dto.canDelete, "deleted");
     for (const recordId of input.recordIds) {
       checkRecordId(scope, recordId);
     }

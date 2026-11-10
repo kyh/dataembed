@@ -145,7 +145,7 @@ const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => 
                 ),
               )}
             />
-            {object.canDelete ? (
+            {object.writeAccess.delete.allowed ? (
               <Button variant="ghost" size="sm" onClick={confirmDelete} loading={deleting}>
                 <Trash2Icon />
                 <span className="hidden sm:inline">Delete</span>

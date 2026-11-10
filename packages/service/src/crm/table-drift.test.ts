@@ -17,7 +17,7 @@ import { hasCode } from "../testing/errors";
 import { until } from "../testing/timing";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { getObject, listObjects } from "./objects";
-import { getRecord, listRecords } from "./records";
+import { createRecords, getRecord, listRecords } from "./records";
 import { syncDataSourceRef } from "./data-sources";
 import { MISMATCH_RESYNC_MS, STALE_SYNC_MS } from "./table-sync";
 
@@ -66,6 +66,14 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
     assert.equal(dropped.missing, 2, "both of its columns are gone with it");
     const missing = await getObject(fixture.owner.workspace, "invoices");
     assert.equal(missing.object.missing, true);
+    assert.equal(
+      missing.object.writeAccess.insert.allowed ? null : missing.object.writeAccess.insert.reason,
+      "table_missing",
+    );
+    await assert.rejects(
+      createRecords(fixture.owner.workspace, { object: "invoices", records: [{ values: {} }] }),
+      tableChanged(/is gone from its database/u),
+    );
     assert.deepEqual(
       missing.attributes.map((attribute) => attribute.drift),
       ["missing", "missing"],

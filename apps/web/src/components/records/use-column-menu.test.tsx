@@ -53,9 +53,6 @@ const NAME: Attribute = {
 
 const COMPANIES: CrmObject = {
   approxRows: 3,
-  canDelete: true,
-  canInsert: true,
-  canUpdate: true,
   color: null,
   dataSourceId: "d1",
   description: null,
@@ -71,6 +68,7 @@ const COMPANIES: CrmObject = {
   slug: "companies",
   sourceSchema: "public",
   sourceTable: "companies",
+  writeAccess: { delete: { allowed: true }, insert: { allowed: true }, update: { allowed: true } },
 };
 
 const MEMBER: WorkspaceSummary = {

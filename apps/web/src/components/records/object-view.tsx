@@ -308,7 +308,7 @@ export const ObjectView = ({
       header: {
         object,
         objectActions: actions.filter((action) => action.target === "object"),
-        onImport: object.canInsert && object.primaryKey !== null ? () => setImporting(true) : null,
+        onImport: object.writeAccess.insert.allowed ? () => setImporting(true) : null,
         onRunAction: (action) => runAction(action, { object: object.id }),
         switcher: (
           <ViewSwitcher

@@ -4,8 +4,8 @@ import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
 import type { Actor, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import type { Job, JobKind } from "@repo/contract/job/job-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { ActionTargetKind, ObjectCapability } from "@repo/contract/plugin/plugin-schema";
+import type { CrmObject, ObjectCapability } from "@repo/contract/object/object-schema";
+import type { ActionTargetKind } from "@repo/contract/plugin/plugin-schema";
 import type { RecordPage } from "@repo/contract/record/record-schema";
 
 import type { FieldTypeServerBinding } from "./contributions/field-types";

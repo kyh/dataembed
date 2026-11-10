@@ -394,7 +394,9 @@ const ImportFlow = ({
           onConflict={onConflict}
           onConflictChange={(next) => change(() => setOnConflict(next))}
           onMatchByChange={(next) => change(() => setMatchBy(next))}
-          policies={POLICIES.filter((policy) => policy.value !== "update" || object.canUpdate)}
+          policies={POLICIES.filter(
+            (policy) => policy.value !== "update" || object.writeAccess.update.allowed,
+          )}
         />
         <RunStatus object={object} run={run} />
       </FieldGroup>

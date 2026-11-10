@@ -140,7 +140,8 @@ export const TableView = ({
   const sorting = useMemo(() => getSortingState(config.sorts), [config.sorts]);
 
   const createRecord = list.create;
-  const canInsert = object.canInsert && object.primaryKey !== null;
+  // The grid adds a blank row, then edits it.
+  const canAdd = object.writeAccess.insert.allowed && object.writeAccess.update.allowed;
   const focusColumnId =
     object.labelAttributeId ?? attributes.find((attribute) => attribute.writable.update)?.id;
   const addRecord = async () => {
@@ -194,14 +195,14 @@ export const TableView = ({
       onConfigChange((previous) => withLayout(previous, "columnSizing", updater, layoutOf)),
     onColumnVisibilityChange: (updater) =>
       onConfigChange((previous) => withLayout(previous, "columnVisibility", updater, layoutOf)),
-    onRowAdd: canInsert ? addRecord : undefined,
+    onRowAdd: canAdd ? addRecord : undefined,
     onRowHeightChange: (updater) =>
       onConfigChange((previous) => ({
         ...previous,
         rowHeight: functionalUpdate(updater, previous.rowHeight),
       })),
     onRowSelectionChange: changeSelection,
-    onRowsAdd: canInsert
+    onRowsAdd: canAdd
       ? async (count) => {
           await createRecord({
             at: "end",
@@ -211,13 +212,13 @@ export const TableView = ({
           });
         }
       : undefined,
-    onRowsDelete: object.canDelete ? confirmDelete : undefined,
+    onRowsDelete: object.writeAccess.delete.allowed ? confirmDelete : undefined,
     onSortingChange: (updater) =>
       onConfigChange((previous) => ({
         ...previous,
         sorts: getSortItems(functionalUpdate(updater, getSortingState(previous.sorts))),
       })),
-    readOnly: object.primaryKey === null,
+    readOnly: !object.writeAccess.update.allowed,
     state: { ...layout, rowHeight: config.rowHeight, rowSelection, sorting },
   });
 
@@ -227,7 +228,7 @@ export const TableView = ({
   return (
     <RecordsGridProvider value={gridContext}>
       <Header
-        add={canInsert ? { onClick: () => grid.onRowAdd?.(), pending: list.creating } : undefined}
+        add={canAdd ? { onClick: () => grid.onRowAdd?.(), pending: list.creating } : undefined}
         count={countLabel(list.total, filtered)}
       />
       <Toolbar>
@@ -299,7 +300,7 @@ export const TableView = ({
               {action.title}
             </ActionBarItem>
           ))}
-          {object.canDelete ? (
+          {object.writeAccess.delete.allowed ? (
             <ActionBarItem
               className="text-destructive"
               onClick={() => confirmDelete(grid.table.getSelectedRowIds())}

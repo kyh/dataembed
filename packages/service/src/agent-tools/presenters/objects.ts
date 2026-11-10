@@ -1,5 +1,5 @@
 import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { objectRefInput } from "@repo/contract/object/object-schema";
+import { objectRefInput, writeRefusalOf } from "@repo/contract/object/object-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import { call } from "@orpc/server";
 
@@ -24,9 +24,9 @@ const presentObject = async (
     ),
     object: {
       approxRecords: object.approxRows,
-      canCreate: object.canInsert,
-      canDelete: object.canDelete,
-      canUpdate: object.canUpdate,
+      canCreate: object.writeAccess.insert.allowed,
+      canDelete: object.writeAccess.delete.allowed,
+      canUpdate: object.writeAccess.update.allowed,
       description: object.description,
       hidden: object.isHidden,
       icon: object.icon,
@@ -37,6 +37,7 @@ const presentObject = async (
       singular: object.labelSingular,
       slug: object.slug,
       table: `${object.sourceSchema}.${object.sourceTable}`,
+      writeRefusal: writeRefusalOf(object.writeAccess),
     },
     views: views.map((view) =>
       presentView(view, { links: presentFor, object, slugs: attributeSlugs }),
@@ -68,6 +69,10 @@ export const objectPresenters = {
         }
         if (object.missing) {
           listed.missing = true;
+        }
+        const refusal = writeRefusalOf(object.writeAccess);
+        if (refusal) {
+          listed.writeRefusal = refusal.reason;
         }
         return listed;
       }),

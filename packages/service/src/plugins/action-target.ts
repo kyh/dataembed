@@ -1,10 +1,10 @@
 // Running an action needs the write scope, which reads too: whether an id exists is record data.
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { ActionTarget, ObjectCapability } from "@repo/contract/plugin/plugin-schema";
+import type { ActionTarget } from "@repo/contract/plugin/plugin-schema";
 import { db } from "@repo/db/drizzle-client";
 import type { ResolvedTarget } from "@repo/plugin-sdk/server";
 
+import { assertCan } from "../crm/capabilities";
 import { toAttribute, toCrmObject } from "../crm/dto";
 import { badRequest } from "../crm/errors";
 import { loadObjectSchema, resolveAttribute } from "../crm/metadata";
@@ -14,36 +14,6 @@ import type { RegisteredAction } from "./registry";
 
 const appliesToAttribute = (action: RegisteredAction, attribute: Attribute) =>
   action.attributeTypes.length === 0 || action.attributeTypes.includes(attribute.type);
-
-type Capabilities = Pick<CrmObject, "canDelete" | "canInsert" | "canUpdate">;
-
-const CAPABILITIES: Record<
-  ObjectCapability,
-  { allowed: (object: Capabilities) => boolean; refusal: (labelPlural: string) => string }
-> = {
-  delete: {
-    allowed: (object) => object.canDelete,
-    refusal: (labelPlural) => `${labelPlural} doesn't allow deleting records.`,
-  },
-  insert: {
-    allowed: (object) => object.canInsert,
-    refusal: (labelPlural) => `${labelPlural} doesn't accept new records.`,
-  },
-  update: {
-    allowed: (object) => object.canUpdate,
-    refusal: (labelPlural) => `${labelPlural} doesn't allow editing records.`,
-  },
-};
-
-export const missingCapability = (action: RegisteredAction, object: Capabilities) =>
-  action.requires.find((capability) => !CAPABILITIES[capability].allowed(object)) ?? null;
-
-const assertCapabilities = (action: RegisteredAction, object: CrmObject) => {
-  const missing = missingCapability(action, object);
-  if (missing) {
-    throw badRequest(CAPABILITIES[missing].refusal(object.labelPlural));
-  }
-};
 
 export const resolveActionTarget = async (
   workspace: WorkspaceContext,
@@ -58,7 +28,9 @@ export const resolveActionTarget = async (
   }
   const schema = await loadObjectSchema(db, workspace.organizationId, target.object);
   const object = toCrmObject(schema.object, schema.dataSource);
-  assertCapabilities(action, object);
+  for (const write of action.requires) {
+    assertCan(object, write);
+  }
   const attributes = schema.attributes.map((row) => toAttribute(row, object));
   let attribute: Attribute | null = null;
   if (target.attributeId) {

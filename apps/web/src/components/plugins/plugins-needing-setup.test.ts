@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import type { ObjectCapability, WriteAccess } from "@repo/contract/object/object-schema";
 import type { BundledPluginInfo, PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 
 import type { ObjectCapabilities } from "./plugins-needing-setup";
@@ -45,8 +46,18 @@ const plugin = (
   ...overrides,
 });
 
-const readOnly: ObjectCapabilities = { canDelete: false, canInsert: false, canUpdate: false };
-const writable: ObjectCapabilities = { canDelete: true, canInsert: true, canUpdate: true };
+const allowing = (...writes: ObjectCapability[]): ObjectCapabilities => {
+  const answer = (write: ObjectCapability): WriteAccess =>
+    writes.includes(write)
+      ? { allowed: true }
+      : { allowed: false, message: "Not granted.", reason: "not_permitted" };
+  return {
+    writeAccess: { delete: answer("delete"), insert: answer("insert"), update: answer("update") },
+  };
+};
+
+const readOnly = allowing();
+const writable = allowing("delete", "insert", "update");
 
 const ids = (plugins: BundledPluginInfo[]) => plugins.map((entry) => entry.id);
 
@@ -54,14 +65,12 @@ describe("pluginsNeedingSetup", () => {
   test("an object action counts only where the object allows what it requires", () => {
     const search = plugin("web-search", [action("web-search", "object", ["insert"])]);
     assert.deepEqual(ids(pluginsNeedingSetup([search], [], readOnly)), []);
-    assert.deepEqual(ids(pluginsNeedingSetup([search], [], { ...readOnly, canInsert: true })), [
-      "web-search",
-    ]);
+    assert.deepEqual(ids(pluginsNeedingSetup([search], [], allowing("insert"))), ["web-search"]);
   });
 
   test("every required capability must be there", () => {
     const sync = plugin("sync", [action("sync", "object", ["insert", "update"])]);
-    assert.deepEqual(ids(pluginsNeedingSetup([sync], [], { ...readOnly, canInsert: true })), []);
+    assert.deepEqual(ids(pluginsNeedingSetup([sync], [], allowing("insert"))), []);
     assert.deepEqual(ids(pluginsNeedingSetup([sync], [], writable)), ["sync"]);
   });
 

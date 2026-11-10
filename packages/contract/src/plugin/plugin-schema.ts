@@ -4,6 +4,7 @@ import { attributeRefSchema, objectRefSchema, recordIdSchema } from "../crm/ref-
 import { jsonObjectSchema, jsonValueSchema } from "../crm/value-schema";
 import { iconNameSchema } from "../icon";
 import { jobSchema } from "../job/job-schema";
+import { objectCapabilitySchema } from "../object/object-schema";
 import { MAX_RECORDS_PER_WRITE } from "../record/record-schema";
 import { slotIdSchema } from "./slots";
 import { pluginIdSchema, pluginTierSchema, workspacePluginIdSchema } from "./type-id";
@@ -49,9 +50,6 @@ export const listActionsInput = z.object({
     .optional()
     .describe("The actions for this object's records and attributes; omit for workspace actions"),
 });
-
-const objectCapabilitySchema = z.enum(["insert", "update", "delete"]);
-export type ObjectCapability = z.infer<typeof objectCapabilitySchema>;
 
 export const pluginActionInfoSchema = z.object({
   /** Empty: any. */

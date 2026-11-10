@@ -38,9 +38,6 @@ export const makeAttribute = (overrides: Partial<Attribute> & { slug: string }):
 /** `object-1` (Companies), labelled by `makeAttribute({ slug: "name" })`; override what the test needs. */
 export const makeObject = (overrides: Partial<CrmObject> = {}): CrmObject => ({
   approxRows: null,
-  canDelete: true,
-  canInsert: true,
-  canUpdate: true,
   color: null,
   dataSourceId: "source-1",
   description: null,
@@ -56,6 +53,7 @@ export const makeObject = (overrides: Partial<CrmObject> = {}): CrmObject => ({
   slug: "companies",
   sourceSchema: "ws_test",
   sourceTable: "companies",
+  writeAccess: { delete: { allowed: true }, insert: { allowed: true }, update: { allowed: true } },
   ...overrides,
 });
 

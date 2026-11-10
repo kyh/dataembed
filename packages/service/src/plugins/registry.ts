@@ -12,7 +12,8 @@ import {
 } from "@repo/contract/crm/attribute-ref";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { isJsonObject, jsonObjectSchema, jsonValueSchema } from "@repo/contract/crm/value-schema";
-import type { ActionTargetKind, ObjectCapability } from "@repo/contract/plugin/plugin-schema";
+import type { ObjectCapability } from "@repo/contract/object/object-schema";
+import type { ActionTargetKind } from "@repo/contract/plugin/plugin-schema";
 import type { ContributionKind, PluginTier } from "@repo/contract/plugin/type-id";
 import { contributionId } from "@repo/contract/plugin/type-id";
 import type { FieldTypeServerBinding } from "@repo/plugin-sdk/contributions/field-types";

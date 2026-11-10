@@ -3,13 +3,7 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { BundledPluginInfo, PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import { parseContributionId } from "@repo/contract/plugin/type-id";
 
-const CAPABILITY_FLAGS = {
-  delete: "canDelete",
-  insert: "canInsert",
-  update: "canUpdate",
-} as const satisfies Record<PluginActionInfo["requires"][number], keyof CrmObject>;
-
-export type ObjectCapabilities = Pick<CrmObject, "canDelete" | "canInsert" | "canUpdate">;
+export type ObjectCapabilities = Pick<CrmObject, "writeAccess">;
 
 /** Mirrors the server's rule (`offeredActions` in the plugin runtime). */
 const offersObjectAction = (
@@ -18,7 +12,7 @@ const offersObjectAction = (
   attributes: readonly Pick<Attribute, "type">[],
 ) =>
   action.target === "object" &&
-  action.requires.every((capability) => object[CAPABILITY_FLAGS[capability]]) &&
+  action.requires.every((write) => object.writeAccess[write].allowed) &&
   (action.attributeTypes.length === 0 ||
     attributes.some((attribute) => action.attributeTypes.includes(attribute.type)));
 

@@ -9,6 +9,7 @@ import {
   RELATIVE_DATE_HELP,
 } from "@repo/contract/crm/filter-schema";
 import type { CrmObject, ObjectWithSchema } from "@repo/contract/object/object-schema";
+import { writeRefusalOf } from "@repo/contract/object/object-schema";
 import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import { truncate } from "@repo/contract/text";
 import type {
@@ -179,9 +180,9 @@ const describeObject = (
     attributes: attributes
       .slice(0, maxAttributes)
       .map((attribute) => describeAttribute(attribute, context.slugsById, context.detail)),
-    canCreate: object.canInsert,
-    canDelete: object.canDelete,
-    canUpdate: object.canUpdate,
+    canCreate: object.writeAccess.insert.allowed,
+    canDelete: object.writeAccess.delete.allowed,
+    canUpdate: object.writeAccess.update.allowed,
     dataSource: context.dataSourceNames.get(object.dataSourceId) ?? object.dataSourceId,
     labelAttribute: label?.slug ?? null,
     name: object.labelPlural,
@@ -201,6 +202,10 @@ const describeObject = (
   }
   if (object.approxRows !== null) {
     described.approxRecords = object.approxRows;
+  }
+  const refusal = writeRefusalOf(object.writeAccess);
+  if (refusal) {
+    described.writeRefusal = refusal.reason;
   }
   if (object.primaryKey === null) {
     described.note = "No primary key: records can be listed but not opened or changed.";

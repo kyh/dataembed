@@ -16,7 +16,7 @@ import { loadObjectSchema } from "../crm/metadata";
 import { withDeadline } from "../deadline";
 import type { AgentRuntime } from "../agent/runtime";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { missingCapability, resolveActionTarget } from "./action-target";
+import { resolveActionTarget } from "./action-target";
 import { createPluginContext } from "./context";
 import type { InstallationState } from "./installation-store";
 import {
@@ -105,7 +105,7 @@ const offeredActions = (workspace: WorkspaceContext, plugin: LoadedPlugin, on: O
     }
     return (
       action.target !== "workspace" &&
-      missingCapability(action, on.object) === null &&
+      action.requires.every((write) => on.object.writeAccess[write].allowed) &&
       (action.attributeTypes.length === 0 ||
         on.attributes.some((attribute) => action.attributeTypes.includes(attribute.type)))
     );

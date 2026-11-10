@@ -632,8 +632,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       assert.deepEqual(await ids("people"), []);
       await assert.rejects(
         addTo("people"),
-        (error: Error) =>
-          hasCode("BAD_REQUEST")(error) && error.message === "People doesn't accept new records.",
+        hasCode("FORBIDDEN", /^Records of People can't be created\. .*\badd\b/u),
       );
       assert.deepEqual(insertedInto, [], "execute never ran");
     } finally {
