@@ -474,10 +474,13 @@ interface KeyPart {
   texts: string[];
 }
 
-/** Each text validated for its column's kind, so casting it back can't fail. */
+/**
+ * Each text validated for its column's kind, so casting it back can't fail. The record service
+ * refuses a keyless object first, in its own words (`requireKey`).
+ */
 export const keyPartsOf = (object: ObjectBinding, recordIds: readonly string[]): KeyPart[] => {
   const keyColumns = keyColumnsOf(object);
-  if (!keyColumns) {
+  if (!keyColumns || keyColumns.length === 0) {
     throw validationError("This object has no key, so its records cannot be addressed by id.");
   }
   if (recordIds.length > MAX_RECORD_IDS) {

@@ -17,7 +17,7 @@ import { toClientError } from "./errors";
 /** Connections the sample's pool may hold: the sample server serves every workspace's. */
 const SAMPLE_MAX_CONNECTIONS = 2;
 
-/** The only place a host is trusted as the deployment's own: the sample's, which its operator set. */
+/** The sample's host is the deployment's own, which its operator set; any other, people entered. */
 const poolOf = (row: DataSourceRow): Pick<StoredSource, "maxConnections" | "trust"> =>
   row.sampleBuiltAt === null
     ? { maxConnections: MAX_CONNECTIONS, trust: enteredHostTrust() }

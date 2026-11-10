@@ -51,10 +51,8 @@ const parseComposite = (id: string) => {
   }
 };
 
+/** Callers hold a key first (`requireKey`, `keyPartsOf`); a count below one fits no id. */
 export const decodeRecordId = (id: string, keyColumnCount: number) => {
-  if (!Number.isInteger(keyColumnCount) || keyColumnCount < 1) {
-    throw validationError("This object has no key, so its records have no ids.");
-  }
   if (id.length > MAX_RECORD_ID_LENGTH) {
     throw validationError("Record id is too long.");
   }
