@@ -12,6 +12,7 @@ import { and, eq } from "@repo/db";
 import { crmObject, pluginInstallation } from "@repo/db/drizzle-schema";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { definePluginServer } from "@repo/plugin-sdk/server";
+import type { AgentApi } from "@repo/plugin-sdk/server";
 import { z } from "zod";
 
 import { AGENT_UNAVAILABLE_MESSAGE } from "../agent/availability";
@@ -156,6 +157,9 @@ const testKit = definePluginServer(manifest, (api) => {
 
 const registry = createPluginRegistry([manifest], { "test-kit": testKit });
 const options = { registry };
+const noJobs: AgentApi = {
+  startJob: () => Promise.reject(new Error("These plugins start no jobs.")),
+};
 
 /** A core plugin's field type with settings of its own: only core plugins declare field types. */
 const typesManifest = definePluginManifest({
@@ -394,6 +398,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       runPluginAction(
         fixture.workspace,
         { actionId: "ping", input: {}, pluginId: "ai-kit", target: {} },
+        noJobs,
         aiOptions,
       ),
       hasCode("PRECONDITION_FAILED", AGENT_UNAVAILABLE_MESSAGE),
@@ -404,6 +409,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     const result = await runPluginAction(
       fixture.workspace,
       { actionId: "echo", input: { text: "hey" }, pluginId: "test-kit", target: {} },
+      noJobs,
       options,
     );
     assert.deepEqual(result, {
@@ -420,7 +426,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
 
   test("validates input and target, and refuses unknown actions", async () => {
     const run = (input: Parameters<typeof runPluginAction>[1]) =>
-      runPluginAction(fixture.workspace, input, options);
+      runPluginAction(fixture.workspace, input, noJobs, options);
     await assert.rejects(
       run({ actionId: "echo", input: { text: "" }, pluginId: "test-kit", target: {} }),
       (error: Error) => {
@@ -526,12 +532,13 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       target: { object: "companies" },
     };
     await assert.rejects(
-      runPluginAction(apiKeyWorkspace(fixture.organizationId, "read"), input, options),
+      runPluginAction(apiKeyWorkspace(fixture.organizationId, "read"), input, noJobs, options),
       /doesn't have the Write scope \(write\)/u,
     );
     const result = await runPluginAction(
       apiKeyWorkspace(fixture.organizationId, "write"),
       input,
+      noJobs,
       options,
     );
     assert.deepEqual(result, { data: recordId, kind: "result", message: null });
@@ -552,6 +559,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
         pluginId: "test-kit",
         target: { object: "companies", recordIds: [recordId, recordId] },
       },
+      noJobs,
       options,
     );
     assert.deepEqual(result, { data: 1, kind: "result", message: null });
@@ -569,6 +577,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       runPluginAction(
         fixture.workspace,
         { actionId: "explode", input: {}, pluginId: "test-kit", target: {} },
+        noJobs,
         options,
       ),
       (error: Error) => {
@@ -596,6 +605,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       runPluginAction(
         fixture.workspace,
         { actionId: "echo", input: { text: "x" }, pluginId: "test-kit", target: {} },
+        noJobs,
         options,
       ),
       hasCode(
@@ -652,6 +662,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       runPluginAction(
         fixture.workspace,
         { actionId: "add-records", input: {}, pluginId: "capability-kit", target: { object } },
+        noJobs,
         capabilityOptions,
       );
     assert.deepEqual(await ids("people"), ["add-records"]);
@@ -678,6 +689,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       runPluginAction(
         key,
         { actionId: "explode", input: {}, pluginId: "test-kit", target: {} },
+        noJobs,
         options,
       ),
       (error: Error) =>
@@ -699,6 +711,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     const plugin = registry.plugins.get("test-kit");
     assert.ok(plugin);
     const ctx = createPluginContext({
+      agent: noJobs,
       initiator: fixture.workspace,
       installation: await loadInstallation(fixture.organizationId, plugin.manifest.id),
       plugin,
@@ -720,6 +733,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     assert.ok(plugin);
     const contextFor = async (scope: Scope) =>
       createPluginContext({
+        agent: noJobs,
         initiator: apiKeyWorkspace(fixture.organizationId, scope),
         installation: await loadInstallation(fixture.organizationId, plugin.manifest.id),
         plugin,
@@ -740,6 +754,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     const plugin = registry.plugins.get("test-kit");
     assert.ok(plugin);
     const ctx = createPluginContext({
+      agent: noJobs,
       initiator: fixture.workspace,
       installation: await loadInstallation(fixture.organizationId, plugin.manifest.id),
       plugin,

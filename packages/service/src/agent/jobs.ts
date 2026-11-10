@@ -14,8 +14,9 @@ import { and, countDistinct, desc, eq, inArray, isNull, ne } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity, agentSession } from "@repo/db/drizzle-schema";
 import { user } from "@repo/db/drizzle-schema-auth";
-import type { JobRequest } from "@repo/plugin-sdk/server";
+import type { AgentApi, JobRequest } from "@repo/plugin-sdk/server";
 
+import { workspaceNotes } from "../agent-tools/workspace-notes";
 import { forbidden, notFound } from "../crm/errors";
 import { requireObjectRow } from "../crm/metadata";
 import { env } from "../env";
@@ -241,12 +242,6 @@ export const cancelJob = async (
   return presentJob(workspace, cancelled);
 };
 
-// Imported on use: the notes are read through plugin contexts, and a plugin context starts a job.
-const notesFor = async (workspace: WorkspaceContext) => {
-  const { workspaceNotes } = await import("../agent-tools/workspace-notes");
-  return workspaceNotes(workspace);
-};
-
 const jobContext = async (
   workspace: WorkspaceContext,
   { role, title, userId }: { role: MemberRole; title: string; userId: string },
@@ -257,7 +252,7 @@ const jobContext = async (
       columns: { slug: true },
       where: { id: workspace.organizationId },
     }),
-    notesFor(workspace),
+    workspaceNotes(workspace),
   ]);
   const name = person?.name ?? null;
   const text = [
@@ -325,3 +320,11 @@ export const startJob = async (
   }
   return toJob(initiator, await markStarted(live, row), { done: 0, startedBy });
 };
+
+/** What a plugin action's context starts jobs with: as `initiator`'s person, never the plugin. */
+export const jobStarter = (
+  runtime: AgentRuntime | null,
+  initiator: WorkspaceContext,
+): AgentApi => ({
+  startJob: (request) => startJob(runtime, initiator, request),
+});

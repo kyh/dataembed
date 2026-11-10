@@ -1,6 +1,8 @@
 // The runtime checks the scopes again for in-process callers.
 import { isWorkspacePluginId } from "@repo/contract/plugin/workspace-plugin-schema";
 
+import { jobStarter } from "../agent/jobs";
+import { deploymentAgentRuntime } from "../agent/runtime";
 import { os, requireWorkspace } from "../orpc";
 import {
   getPluginInfo,
@@ -52,7 +54,11 @@ export const pluginsRouter = {
     resetWorkspacePlugin(context.workspace, input),
   ),
   runAction: plugins.runAction.handler(({ context, input }) =>
-    runPluginAction(context.workspace, input),
+    runPluginAction(
+      context.workspace,
+      input,
+      jobStarter(deploymentAgentRuntime(), context.workspace),
+    ),
   ),
   saveForEveryone: plugins.saveForEveryone.handler(({ context, input }) =>
     saveWorkspacePluginForEveryone(context.workspace, input),

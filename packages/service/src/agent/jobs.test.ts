@@ -31,7 +31,7 @@ import {
 } from "../testing/workspace-fixture";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import { FILL_BUDGET_MAX_CENTS, IMPORT_BUDGET_CENTS, jobBudgetCents } from "./budgets";
-import { cancelJob, getJob, listJobs, startJob } from "./jobs";
+import { cancelJob, getJob, jobStarter, listJobs, startJob } from "./jobs";
 import { AgentPlatformError } from "./platform";
 import type { AgentRuntime } from "./runtime";
 import { authenticateAgentToken } from "./session-principal";
@@ -266,7 +266,8 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
         pluginId: "job-kit",
         target: { object: "companies" },
       },
-      { agents: runtime, registry },
+      jobStarter(runtime, fixture.workspace),
+      { registry },
     );
     assert.equal(result.kind, "job");
     assert.ok(result.kind === "job");

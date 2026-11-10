@@ -1,11 +1,8 @@
 // Writes act as the plugin with the scope of whoever started the work, so a read-only API key can't
-// write through a plugin either. `agent.startJob` runs as the initiator's person, not the plugin:
-// the job is that person's work.
-import type { PluginContext } from "@repo/plugin-sdk/server";
+// write through a plugin either. The agent API is the caller's: a job is the initiator's person's
+// work, not the plugin's, and only an action may start one.
+import type { AgentApi, PluginContext } from "@repo/plugin-sdk/server";
 
-import { startJob } from "../agent/jobs";
-import type { AgentRuntime } from "../agent/runtime";
-import { deploymentAgentRuntime } from "../agent/runtime";
 import { createPluginApis } from "../crm/plugin-apis";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { createWorkspaceContext } from "../workspace/workspace-context";
@@ -16,7 +13,7 @@ import type { LoadedPlugin } from "./registry";
 type LogLevel = "info" | "warn" | "error";
 
 export interface PluginContextOptions {
-  agents?: AgentRuntime | null;
+  agent: AgentApi;
   initiator: WorkspaceContext;
   installation: InstallationState;
   plugin: LoadedPlugin;
@@ -43,7 +40,7 @@ const consoleLog = (pluginId: string, level: LogLevel, message: string) => {
 };
 
 export const createPluginContext = (options: PluginContextOptions): PluginContext => {
-  const { initiator, installation, plugin, signal } = options;
+  const { agent, initiator, installation, plugin, signal } = options;
   const { manifest } = plugin;
   const writer = pluginWorkspace(initiator, plugin);
   const log = (level: LogLevel) => (message: string) => {
@@ -52,14 +49,7 @@ export const createPluginContext = (options: PluginContextOptions): PluginContex
 
   return {
     actor: writer.actor,
-    agent: {
-      startJob: (request) =>
-        startJob(
-          options.agents === undefined ? deploymentAgentRuntime() : options.agents,
-          initiator,
-          request,
-        ),
-    },
+    agent,
     ...createPluginApis(writer),
     log: { error: log("error"), info: log("info"), warn: log("warn") },
     pluginId: manifest.id,
