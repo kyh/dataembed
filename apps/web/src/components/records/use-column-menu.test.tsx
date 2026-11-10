@@ -74,6 +74,8 @@ const COMPANIES: CrmObject = {
 const summaryAs = (role: MemberRole): WorkspaceSummary => ({
   dataSourceCount: 1,
   objectCount: 1,
+  optionalPluginsOn: 0,
+  ownDataSourceCount: 0,
   workspace: { id: "w1", name: "Acme", role, slug: "acme" },
 });
 

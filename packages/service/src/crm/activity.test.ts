@@ -12,6 +12,7 @@ import { inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
 
+import { getPluginRegistry } from "../plugins/registry";
 import { customerAdmin } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
@@ -126,6 +127,11 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     const summary = await getWorkspaceSummary(key);
     assert.equal(summary.workspace.role, "owner");
     assert.equal(summary.objectCount, 3);
+    assert.equal(summary.ownDataSourceCount, 1, "the Sales tables were connected, not a sample");
+    const optional = [...getPluginRegistry().plugins.values()].filter(
+      ({ manifest }) => manifest.tier !== "core",
+    );
+    assert.equal(summary.optionalPluginsOn, optional.length, "nobody turned one off");
     assert.equal("activity" in summary, false, "the activity is its own read");
   });
 

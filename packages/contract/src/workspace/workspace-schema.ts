@@ -24,6 +24,10 @@ export type Workspace = z.infer<typeof workspaceSchema>;
 export const workspaceSummarySchema = z.object({
   dataSourceCount: z.number(),
   objectCount: z.number(),
+  /** Bundled plugins beyond core that are on. */
+  optionalPluginsOn: z.number(),
+  /** Data sources people connected: the sample is not one. */
+  ownDataSourceCount: z.number(),
   workspace: workspaceSchema,
 });
 export type WorkspaceSummary = z.infer<typeof workspaceSummarySchema>;

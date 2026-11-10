@@ -79,6 +79,8 @@ const CHANGED = homeWith(
 const OWNER: WorkspaceSummary = {
   dataSourceCount: 0,
   objectCount: 0,
+  optionalPluginsOn: 0,
+  ownDataSourceCount: 0,
   workspace: { id: "w1", name: "Acme", role: "owner", slug: "acme" },
 };
 const MEMBER: WorkspaceSummary = { ...OWNER, workspace: { ...OWNER.workspace, role: "member" } };
