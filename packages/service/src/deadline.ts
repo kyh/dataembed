@@ -9,36 +9,28 @@ export class DeadlineError extends Error {
 
 export interface DeadlineOptions {
   error?: () => Error;
-  /** How long to keep waiting once the deadline passed (work reacting to an abort wraps up). */
-  graceMs?: number;
   message?: string;
   onExpire?: () => void;
 }
 
-const passed = async (deadline: AbortSignal | number, graceMs: number, stop: AbortSignal) => {
+const passed = async (deadline: AbortSignal | number, stop: AbortSignal) => {
   if (!(deadline instanceof AbortSignal)) {
-    await sleep(deadline + graceMs, undefined, { signal: stop });
+    await sleep(deadline, undefined, { signal: stop });
     return;
   }
   if (!deadline.aborted) {
     await once(deadline, "abort", { signal: stop });
   }
-  await sleep(graceMs, undefined, { signal: stop });
 };
 
 export const withDeadline = async <T>(
   work: Promise<T>,
   deadline: AbortSignal | number,
-  {
-    error,
-    graceMs = 0,
-    message = "It took too long and was stopped.",
-    onExpire,
-  }: DeadlineOptions = {},
+  { error, message = "It took too long and was stopped.", onExpire }: DeadlineOptions = {},
 ): Promise<T> => {
   const stop = new AbortController();
   const expiry = (async () => {
-    await passed(deadline, graceMs, stop.signal);
+    await passed(deadline, stop.signal);
     onExpire?.();
     throw error ? error() : new DeadlineError(message);
   })();
