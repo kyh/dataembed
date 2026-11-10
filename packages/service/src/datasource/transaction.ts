@@ -7,7 +7,7 @@ import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import type postgres from "postgres";
 
 import { withDeadline } from "../deadline";
-import { lostCommitError, queryError, timeoutError, validationError } from "./errors";
+import { assertBetween, lostCommitError, queryError, timeoutError } from "./errors";
 import type { TextRow } from "./compile";
 import { classifyConnectionError, isConnectionFailure } from "./connect";
 import { toDataSourceError } from "./driver-error";
@@ -57,17 +57,13 @@ const toTextRow = (row: postgres.Row): TextRow => {
   return values;
 };
 
-const assertTimeout = (statementTimeoutMs: number) => {
-  if (
-    !Number.isInteger(statementTimeoutMs) ||
-    statementTimeoutMs < MIN_STATEMENT_TIMEOUT_MS ||
-    statementTimeoutMs > MAX_STATEMENT_TIMEOUT_MS
-  ) {
-    throw validationError(
-      `Statement timeout must be between ${MIN_STATEMENT_TIMEOUT_MS} and ${MAX_STATEMENT_TIMEOUT_MS} ms.`,
-    );
-  }
-};
+const assertTimeout = (statementTimeoutMs: number) =>
+  assertBetween(
+    statementTimeoutMs,
+    MIN_STATEMENT_TIMEOUT_MS,
+    MAX_STATEMENT_TIMEOUT_MS,
+    "Statement timeout (ms)",
+  );
 
 const openingStatement = (options: TransactionOptions): SqlQuery => {
   const settings: (readonly [name: string, value: string | number])[] = [

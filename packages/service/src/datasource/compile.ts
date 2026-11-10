@@ -4,7 +4,7 @@
 import { MAX_SORTS } from "@repo/contract/crm/filter-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 
-import { validationError } from "./errors";
+import { assertBetween, validationError } from "./errors";
 import { encodeRecordId } from "./record-id";
 import type { CountQuery, ListQuery, ObjectBinding, SourceRow } from "./source";
 import { MATCHES_PER_VALUE } from "./source";
@@ -142,18 +142,20 @@ const selectedTextOrder = (column: PgColumn): Comparable => ({
   isArray: false,
 });
 
-const filterAndSearch = (params: ParamList, query: CountQuery) => {
+/** Lists, counts and aggregates read the same rows: one filter and search, compiled once here. */
+export const filterAndSearch = (params: ParamList, query: CountQuery) => {
   const context = createFilterContext(query.object, params, {
     now: query.now,
     timeZone: assertTimeZone(query.timeZone),
   });
-  return [compileFilter(context, query.filter), compileSearch(context, query.search)];
+  return {
+    context,
+    parts: [compileFilter(context, query.filter), compileSearch(context, query.search)],
+  };
 };
 
 export const compileList = (query: ListQuery): CompiledList => {
-  if (!Number.isInteger(query.limit) || query.limit < 1 || query.limit > MAX_LIST_LIMIT) {
-    throw validationError(`Page size must be between 1 and ${MAX_LIST_LIMIT}.`);
-  }
+  assertBetween(query.limit, 1, MAX_LIST_LIMIT, "Page size");
   const params = createParamList();
   const sorts = sortTermsOf(query);
   const keyColumns = keyColumnsOf(query.object);
@@ -169,7 +171,7 @@ export const compileList = (query: ListQuery): CompiledList => {
           signature,
           sortCount: sorts.length,
         });
-  const conditions = filterAndSearch(params, query);
+  const conditions = filterAndSearch(params, query).parts;
   if (position?.kind === "keyset") {
     conditions.push(keysetPredicate(params, sorts, tiebreak, position));
   }
@@ -207,11 +209,9 @@ export const nextCursorOf = (compiled: CompiledList, rows: readonly TextRow[]) =
 };
 
 export const compileCappedCount = (query: CountQuery, cap: number): SqlQuery => {
-  if (!Number.isInteger(cap) || cap < 1 || cap > MAX_COUNT_CAP) {
-    throw validationError(`Count cap must be between 1 and ${MAX_COUNT_CAP}.`);
-  }
+  assertBetween(cap, 1, MAX_COUNT_CAP, "Count cap");
   const params = createParamList();
-  const where = whereClause(filterAndSearch(params, query));
+  const where = whereClause(filterAndSearch(params, query).parts);
   const limit = params.bind(String(cap + 1), "int8");
   return {
     params: params.values,

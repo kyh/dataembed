@@ -125,9 +125,9 @@ describe("compileAggregate", () => {
     );
     assert.match(
       compiled.text,
-      / WHERE \("due" >= \$2::text::date AND "due" < \$2::text::date \+ 1\) AND "title"::text ILIKE \$3::text ESCAPE '!' GROUP BY/u,
+      / WHERE \("due" >= \$1::text::date AND "due" < \$1::text::date \+ 1\) AND "title"::text ILIKE \$2::text ESCAPE '!' GROUP BY date_trunc\('day', "closed_at" AT TIME ZONE \$3::text\)/u,
     );
-    assert.deepEqual(compiled.params, ["America/New_York", "2024-03-01", "%acme%", "101"]);
+    assert.deepEqual(compiled.params, ["2024-03-01", "%acme%", "America/New_York", "101"]);
   });
 
   test("an average is a float, a least or most keeps the column's type", () => {

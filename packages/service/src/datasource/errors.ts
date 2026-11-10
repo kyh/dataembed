@@ -65,6 +65,13 @@ export const lostCommitError = (kind: ConnectionErrorKind, cause?: Error) =>
 export const validationError = (message: string, column: string | null = null, cause?: Error) =>
   new DataSourceError("validation", message, { cause, column });
 
+/** `what` names the number in the refusal: "Page size must be between 1 and 200." */
+export const assertBetween = (value: number, min: number, max: number, what: string) => {
+  if (!Number.isInteger(value) || value < min || value > max) {
+    throw validationError(`${what} must be between ${min} and ${max}.`);
+  }
+};
+
 export const notFoundError = (message = "Record not found.") =>
   new DataSourceError("not_found", message);
 

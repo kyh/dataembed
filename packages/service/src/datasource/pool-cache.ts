@@ -5,7 +5,7 @@ import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connection";
 import postgres from "postgres";
 
-import { validationError } from "./errors";
+import { assertBetween, validationError } from "./errors";
 import type { HostTrust, ResolvedHost } from "./connect";
 import { resolveHost, tlsOptionsFor } from "./connect";
 import { DEADLINE_GRACE_MS } from "./limits";
@@ -60,19 +60,6 @@ const ignore = () => {
 const reconnectBackoff = (attempt: number) =>
   (0.5 + Math.random() / 2) * Math.min(3 ** attempt / 100, 20);
 
-const sharedOptions = {
-  connect_timeout: CONNECT_TIMEOUT_S,
-  connection: { application_name: APPLICATION_NAME },
-  // The data-source layer selects and binds every value as text, so the driver never needs the
-  // server's array types: skip the catalog query on each new connection.
-  fetch_types: false,
-  idle_timeout: IDLE_TIMEOUT_S,
-  max_lifetime: MAX_LIFETIME_S,
-  onnotice: ignore,
-  prepare: false,
-  types: rawDateTimeTypes,
-} satisfies postgres.Options<RawDateTimeTypes>;
-
 const requireText = (value: string, label: string) => {
   if (value.trim().length === 0) {
     throw validationError(`${label} is required.`);
@@ -87,24 +74,30 @@ const createExternalSql = (
   target: ResolvedHost,
   sizing: PoolSizing = "pool",
 ): DataSourceSql => {
-  if (!Number.isInteger(connection.port) || connection.port < 1 || connection.port > 65_535) {
-    throw validationError("Port must be between 1 and 65535.");
-  }
+  assertBetween(connection.port, 1, 65_535, "Port");
   const side = sizing === "side";
   const options: postgres.Options<RawDateTimeTypes> = {
-    ...sharedOptions,
     backoff: reconnectBackoff,
     connect_timeout: side ? SIDE_CONNECT_TIMEOUT_S : CONNECT_TIMEOUT_S,
+    connection: { application_name: APPLICATION_NAME },
     database: requireText(connection.database, "Database"),
     debug: false,
+    // The data-source layer selects and binds every value as text, so the driver never needs the
+    // server's array types: skip the catalog query on each new connection.
+    fetch_types: false,
+    idle_timeout: IDLE_TIMEOUT_S,
     keep_alive: KEEP_ALIVE_S,
     max: side
       ? 1
       : Math.min(Math.max(1, Math.trunc(connection.maxConnections)), MAX_POOL_CONNECTIONS),
+    max_lifetime: MAX_LIFETIME_S,
+    onnotice: ignore,
     // A function, so an empty password never falls back to PGPASSWORD.
     pass: connection.password,
+    prepare: false,
     publications: "alltables",
     ssl: tlsOptionsFor(connection.sslMode, target, connection.ca, connection.trust),
+    types: rawDateTimeTypes,
     user: requireText(connection.username, "User"),
   };
   // Host/port arrays: postgres.js takes them (its `Options` type narrows to scalars), and only they
