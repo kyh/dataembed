@@ -459,7 +459,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     }
   });
 
-  test("is stateless: GET and DELETE are 405 for a credentialed caller, and a credential-less one is challenged", async () => {
+  test("is stateless: GET and DELETE are 405 for an authenticated caller; a missing or invalid credential is challenged first", async () => {
     const { token } = await keyWith("Probe", "read");
     for (const method of ["GET", "DELETE"] as const) {
       const response = await bodyless(method, { authorization: `Bearer ${token}` });
@@ -469,6 +469,9 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     const anonymous = await bodyless("GET", {});
     assert.equal(anonymous.status, 401);
     assert.match(anonymous.headers.get("www-authenticate") ?? "", /^Bearer /u);
+    const forged = await bodyless("GET", { authorization: "Bearer de_not-a-real-key" });
+    assert.equal(forged.status, 401);
+    assert.match(forged.headers.get("www-authenticate") ?? "", /^Bearer .*error="invalid_token"/u);
   });
 
   test(

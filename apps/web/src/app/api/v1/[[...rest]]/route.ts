@@ -1,11 +1,11 @@
 import type { NextRequest } from "next/server";
 import { appRouter, createORPCContext } from "@repo/service";
-import { ERROR_STATUS_MAP } from "@repo/service/error-status";
+import { ERROR_STATUS_MAP, orpcErrorResponse } from "@repo/service/error-status";
 import { countCredentialRequest, RATE_LIMITS } from "@repo/service/rate-limit";
 import { onError } from "@orpc/server";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
 
-import { crossOriginBlocked, isCrossOrigin, jsonError, reportUnexpectedError } from "@/orpc/http";
+import { crossOriginBlocked, isCrossOrigin, reportUnexpectedError } from "@/orpc/http";
 import { OPENAPI_PREFIX } from "@/orpc/openapi-spec";
 
 // The same router and posture as `/api/orpc`, spoken as plain JSON for callers
@@ -26,14 +26,14 @@ const handleRequest = async (req: NextRequest) => {
     context.principal.kind === "api_key" &&
     !(await countCredentialRequest(context.principal.key.id))
   ) {
-    return jsonError(429, "TOO_MANY_REQUESTS", RATE_LIMITS.credential.message);
+    return orpcErrorResponse("TOO_MANY_REQUESTS", RATE_LIMITS.credential.message);
   }
 
   const { response } = await handler.handle(req, { context, prefix: OPENAPI_PREFIX });
 
   return (
     response ??
-    jsonError(404, "NOT_FOUND", "No operation at this path. The spec is at /openapi.json.")
+    orpcErrorResponse("NOT_FOUND", "No operation at this path. The spec is at /openapi.json.")
   );
 };
 

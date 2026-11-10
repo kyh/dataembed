@@ -1,11 +1,11 @@
-import { jsonError } from "@/orpc/http";
+import { orpcErrorResponse } from "@repo/service/error-status";
 
 /**
  * Unmatched `/api/*` paths would otherwise fall through to the HTML 404 page;
  * API callers get the same JSON error body the procedures send.
  */
 const notFound = () =>
-  jsonError(404, "NOT_FOUND", "No API route at this path. The spec is at /openapi.json.");
+  orpcErrorResponse("NOT_FOUND", "No API route at this path. The spec is at /openapi.json.");
 
 export {
   notFound as DELETE,

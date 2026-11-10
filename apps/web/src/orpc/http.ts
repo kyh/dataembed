@@ -1,3 +1,4 @@
+import { orpcErrorResponse } from "@repo/service/error-status";
 import { ORPCError } from "@orpc/server";
 
 /**
@@ -12,12 +13,8 @@ export const isCrossOrigin = (request: Request) => {
   return origin !== null && origin !== new URL(request.url).origin;
 };
 
-/** oRPC's own error body, so callers parse one shape whether the route or a procedure refused. */
-export const jsonError = (status: number, code: string, message: string) =>
-  Response.json({ code, defined: false, message }, { status });
-
 export const crossOriginBlocked = () =>
-  jsonError(403, "FORBIDDEN", "Cross-origin request blocked.");
+  orpcErrorResponse("FORBIDDEN", "Cross-origin request blocked.");
 
 /**
  * An ORPCError is a deliberate answer its caller renders; anything else is a real fault.

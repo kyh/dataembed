@@ -2,6 +2,7 @@
 import { timingSafeEqual } from "node:crypto";
 
 import { env } from "./env";
+import { orpcErrorResponse } from "./error-status";
 
 export const isCronCall = (
   authorization: string | null,
@@ -21,10 +22,7 @@ export const serveCron = async <TAnswer extends object>(
   secret: string | undefined = env.CRON_SECRET,
 ): Promise<Response> => {
   if (!isCronCall(request.headers.get("authorization"), secret)) {
-    return Response.json(
-      { code: "UNAUTHORIZED", defined: false, message: "Only the scheduled job may call this." },
-      { status: 401 },
-    );
+    return orpcErrorResponse("UNAUTHORIZED", "Only the scheduled job may call this.");
   }
   return Response.json(await run());
 };

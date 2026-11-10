@@ -148,7 +148,7 @@ describe("the relay", () => {
     assert.deepEqual(textsOf(eventsOf(await reading)), ["Go", "Done"]);
   });
 
-  test("a reconnect resumes after the last event the browser got", async () => {
+  test("a reconnect resumes after the last event the browser got, reading the history back only to it", async () => {
     const platform = createFakeAgentPlatform();
     const { id } = await platform.createSession(NEW_SESSION);
     platform.emit(id, [
@@ -156,16 +156,50 @@ describe("the relay", () => {
       { id: "sevt_b", kind: "agentMessage", text: "Two" },
       { id: "sevt_c", kind: "agentMessage", text: "Three" },
     ]);
+    let read = 0;
+    const counting: AgentPlatform = {
+      ...platform,
+      listEvents: async function* listEvents(sessionId, options) {
+        for await (const event of platform.listEvents(sessionId, options)) {
+          read += 1;
+          yield event;
+        }
+      },
+    };
     const resumed = await readFrames(
-      await openThreadRelay(platform, id, { lastEventId: "sevt_b" }),
+      await openThreadRelay(counting, id, { lastEventId: "sevt_b" }),
       (frames) => frames.some(isReady),
     );
     assert.deepEqual(textsOf(eventsOf(resumed)), ["Three"]);
+    assert.equal(read, 2, "Three, then Two, where it stops");
     const unknown = await readFrames(
       await openThreadRelay(platform, id, { lastEventId: "sevt_gone" }),
       (frames) => frames.some(isReady),
     );
     assert.deepEqual(textsOf(eventsOf(unknown)), ["One", "Two", "Three"], "all of it, by id");
+  });
+
+  test("a reconnect doesn't send again a message the browser saw queued once it is processed", async () => {
+    const platform = createFakeAgentPlatform();
+    const { id } = await platform.createSession(NEW_SESSION);
+    platform.emit(id, [
+      { id: "sevt_a", kind: "agentMessage", text: "One" },
+      { id: "sevt_q", kind: "userMessage", processedAt: null, text: "Queued" },
+      { id: "sevt_b", kind: "agentMessage", text: "Two" },
+    ]);
+    const body = await openThreadRelay(platform, id, { lastEventId: "sevt_b" });
+    const reading = readFrames(body, (frames) => textsOf(eventsOf(frames)).includes("Three"));
+    await nextTurn();
+    platform.emit(id, [
+      { id: "sevt_q", kind: "userMessage", text: "Queued" },
+      { kind: "agentMessage", text: "Three" },
+    ]);
+    const frames = await reading;
+    assert.deepEqual(textsOf(eventsOf(frames)), ["Three"]);
+    assert.ok(
+      frames.every((frame) => frame.id !== "sevt_q"),
+      "Last-Event-ID never moves back",
+    );
   });
 
   test("it closes on its own in time, so the browser reconnects", async () => {
@@ -203,7 +237,12 @@ describe("serving the relay", { skip: dbSuiteSkip }, () => {
         headers: person?.headers ?? { authorization: "Bearer de_not_a_session" },
       }),
       { thread, workspace },
-      on,
+      on && {
+        background: () => {
+          // The relay starts no work that outlives its response.
+        },
+        platform: on,
+      },
     );
 
   const statusOf = async (...args: Parameters<typeof serve>) => {

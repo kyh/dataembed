@@ -6,7 +6,7 @@ import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { crmObject } from "@repo/db/drizzle-schema";
 
-import { toAttribute, toCrmObject } from "../crm/dto";
+import { toObjectSchema } from "../crm/dto";
 import { loadObjectSchema } from "../crm/metadata";
 
 export interface ObjectIndex {
@@ -20,9 +20,9 @@ export const openObjectIndex = async (
   organizationId: string,
   reference: string,
 ): Promise<ObjectIndex> => {
-  const schema = await loadObjectSchema(db, organizationId, reference);
-  const object = toCrmObject(schema.object, schema.dataSource);
-  const attributes = schema.attributes.map((row) => toAttribute(row, object));
+  const { attributes, object } = toObjectSchema(
+    await loadObjectSchema(db, organizationId, reference),
+  );
   return {
     attributes,
     labelAttribute:

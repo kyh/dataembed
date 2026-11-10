@@ -63,6 +63,16 @@ export const toAttribute = (row: AttributeRow, object: CrmObject) => {
   return projected;
 };
 
+/** An object with its attributes, each projected against it (`isPrimaryKey`, capabilities). */
+export const toObjectSchema = (rows: {
+  attributes: readonly AttributeRow[];
+  dataSource: Pick<DataSourceRow, "accessMode">;
+  object: ObjectRow;
+}) => {
+  const object = toCrmObject(rows.object, rows.dataSource);
+  return { attributes: rows.attributes.map((row) => toAttribute(row, object)), object };
+};
+
 export const toView = (
   row: ViewRow,
   resolved: Pick<View, "config" | "mine" | "type">,
