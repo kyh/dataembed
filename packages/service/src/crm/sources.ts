@@ -9,13 +9,12 @@ import { testConnectionDetails } from "../datasource/open";
 import { evictExternalPool } from "../datasource/pool-cache";
 import type { DataSourceRow } from "./dto";
 import { cacheKeyOf, dataSourceSecretAad, openSourceHandle } from "./source-handles";
-import { MISMATCH_RESYNC_MS, syncInBackground } from "./table-sync";
+import { resyncSoon } from "./table-sync";
 
-// A statement naming a vanished table or column resyncs the source after the response, unless it
-// was read in the last `MISMATCH_RESYNC_MS`.
+/** A statement naming a vanished table or column resyncs the source after the response, throttled. */
 export const openSource = (row: DataSourceRow): SourceHandle =>
   openSourceHandle(row, () => {
-    syncInBackground(row, new Date(Date.now() - MISMATCH_RESYNC_MS));
+    resyncSoon(row);
   });
 
 export const sealSecrets = (credentials: JsonObject, organizationId: string, id: string) => {

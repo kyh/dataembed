@@ -1,5 +1,4 @@
 // Grouped and measured by the data source in one read-only statement: nothing is copied out to count.
-import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
 import type {
   AggregateGrouping,
@@ -11,6 +10,7 @@ import { isGroupable, isMeasurable } from "@repo/contract/record/aggregate-schem
 
 import type { AggregateGroup, AggregateMeasure as SourceMeasure } from "../datasource/source";
 import type { WorkspaceContext } from "../workspace/workspace-context";
+import { liveColumnOf } from "./drift";
 import type { AttributeRow } from "./dto";
 import { badRequest } from "./errors";
 import {
@@ -26,19 +26,17 @@ import { viewConfigFor } from "./views";
 
 type Scope = Awaited<ReturnType<typeof openScope>>;
 
-const columnOf = (target: AttributeRow) => {
-  if (!hasLiveColumn(target)) {
-    throw badRequest(`${target.label} no longer exists in the source table.`);
-  }
-  return target.columnName;
-};
-
 const aggregatedOf = (target: AttributeRow) => ({
   ...target,
   filterVariant: definitionOf(target).filterVariant,
 });
 
-const groupingOf = (target: AttributeRow, { bucket }: AggregateGrouping): AggregateGroup => {
+const groupingOf = (
+  scope: Scope,
+  target: AttributeRow,
+  { bucket }: AggregateGrouping,
+): AggregateGroup => {
+  const column = liveColumnOf(scope, target);
   if (!isGroupable(aggregatedOf(target))) {
     throw badRequest(
       `Records can't be grouped by ${target.label}: group by a text, number, date, checkbox, select or reference field.`,
@@ -47,7 +45,7 @@ const groupingOf = (target: AttributeRow, { bucket }: AggregateGrouping): Aggreg
   if (bucket !== undefined && definitionOf(target).filterVariant !== "date") {
     throw badRequest(`${target.label} isn't a date, so it can't be grouped by ${bucket}.`);
   }
-  return { bucket: bucket ?? null, column: columnOf(target) };
+  return { bucket: bucket ?? null, column };
 };
 
 const measureOf = (scope: Scope, measure: AggregateMeasure): SourceMeasure => {
@@ -55,13 +53,14 @@ const measureOf = (scope: Scope, measure: AggregateMeasure): SourceMeasure => {
     return measure;
   }
   const target = requireAttribute(scope, measure.attributeId);
+  const column = liveColumnOf(scope, target);
   if (!isMeasurable(measure.fn, aggregatedOf(target))) {
     const takesDates = isMeasurable(measure.fn, { filterVariant: "date", isArray: false });
     throw badRequest(
       `${measure.fn} takes a number${takesDates ? " or a date" : ""} field; ${target.label} isn't one.`,
     );
   }
-  return { column: columnOf(target), fn: measure.fn };
+  return { column, fn: measure.fn };
 };
 
 const groupLabelsOf = (
@@ -98,7 +97,7 @@ export const aggregateRecords = async (
     : null;
   const groupings = input.groupBy.map((grouping) => {
     const target = requireAttribute(scope, grouping.attributeId);
-    return { group: groupingOf(target, grouping), target };
+    return { group: groupingOf(scope, target, grouping), target };
   });
   const query = {
     ...rowsQueryOf(scope, sourceFilterOf(scope, input.filter ?? view?.filter ?? null), input),

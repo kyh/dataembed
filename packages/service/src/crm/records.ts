@@ -40,22 +40,16 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { NewRecordActivity } from "./activity-log";
 import { insertActivity, recordActivity } from "./activity-log";
 import type { WriteMode } from "./capabilities";
-import { assertCan, isSortable, tableGoneMessage, valueWriteRefusal } from "./capabilities";
+import { assertCan, isSortable, valueWriteRefusal } from "./capabilities";
+import { assertTablePresent, liveColumnOf } from "./drift";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject } from "./dto";
 import type { ColumnAttribute } from "./errors";
-import {
-  badRequest,
-  badValue,
-  databaseUnavailable,
-  notFound,
-  tableChanged,
-  toClientError,
-} from "./errors";
+import { badRequest, badValue, databaseUnavailable, notFound, toClientError } from "./errors";
 import type { RegisteredFieldType } from "./field-types";
 import { parseFieldValue } from "./field-types";
 import { assertConditionAllowed } from "./filter-operators";
-import type { LoadObjectRows } from "./metadata";
+import type { LoadObjectRows, ObjectSchemaRows } from "./metadata";
 import {
   bindingOf,
   loadObjectSchema,
@@ -67,7 +61,6 @@ import {
 import { requireKey } from "./object-key";
 import { openSource } from "./sources";
 import { toStorableJson, toStorableProvenance } from "./storable-text";
-import { MISMATCH_RESYNC_MS, syncInBackground } from "./table-sync";
 import { viewConfigFor } from "./views";
 import type { WriteLogEntry } from "./write-failures";
 import { logWriteFailure, objectLogName } from "./write-failures";
@@ -95,16 +88,10 @@ export interface RecordScope {
   workspace: WorkspaceContext;
 }
 
-export const openScope = async (
+const scopeOf = (
   workspace: WorkspaceContext,
-  ref: string,
-  load?: LoadObjectRows,
-): Promise<RecordScope> => {
-  const {
-    attributes,
-    dataSource: source,
-    object,
-  } = await (load ? load(ref) : loadObjectSchema(db, workspace.organizationId, ref));
+  { attributes, dataSource: source, object }: ObjectSchemaRows,
+): RecordScope => {
   const byColumn = new Map(attributes.map((row) => [row.columnName, row]));
   const byId = new Map(attributes.map((row) => [row.id, row]));
   return {
@@ -119,6 +106,24 @@ export const openScope = async (
     source,
     workspace,
   };
+};
+
+/**
+ * For an object reached through the one asked for (a reference's target, a related owner): a gone
+ * one's attributes are all flagged missing, so the read leaves it out instead of refusing.
+ */
+const loadScope = async (workspace: WorkspaceContext, ref: string) =>
+  scopeOf(workspace, await loadObjectSchema(db, workspace.organizationId, ref));
+
+/** Every record operation opens its object here: a gone table is refused before its source opens. */
+export const openScope = async (
+  workspace: WorkspaceContext,
+  ref: string,
+  load?: LoadObjectRows,
+): Promise<RecordScope> => {
+  const rows = await (load ? load(ref) : loadObjectSchema(db, workspace.organizationId, ref));
+  assertTablePresent({ object: rows.object, source: rows.dataSource });
+  return scopeOf(workspace, rows);
 };
 
 const checkRecordId = (scope: RecordScope, recordId: string) => {
@@ -169,15 +174,6 @@ export const run = async <T>(scope: RecordScope, work: () => Promise<T>) => {
     return await work();
   } catch (error) {
     throw clientErrorOf(scope, error);
-  }
-};
-
-// Up front, rather than sending a query the database can only refuse. A sync starts, in case the
-// table is back.
-const assertTablePresent = (scope: RecordScope) => {
-  if (scope.object.drift === "missing") {
-    syncInBackground(scope.source, new Date(Date.now() - MISMATCH_RESYNC_MS));
-    throw tableChanged(tableGoneMessage(scope.object));
   }
 };
 
@@ -269,7 +265,7 @@ export const referenceLabelsOf = async (
       if (valuesOf(references).size === 0) {
         return [];
       }
-      const target = await openScope(scope.workspace, targetObjectId);
+      const target = await loadScope(scope.workspace, targetObjectId);
       // A value that isn't the target's key (a foreign key to another unique column) is no
       // record id.
       const ids = valuesOf(
@@ -293,15 +289,9 @@ export const sourceFilterOf = (
   return {
     conditions: filter.conditions.map((condition): SourceCondition => {
       const target = requireAttribute(scope, condition.attributeId);
+      const column = liveColumnOf(scope, target);
       assertConditionAllowed(target, definitionOf(target).filterVariant, condition);
-      if (!hasLiveColumn(target)) {
-        throw badRequest(`${target.label} no longer exists in the source table.`);
-      }
-      return {
-        column: target.columnName,
-        operator: condition.operator,
-        value: condition.value,
-      };
+      return { column, operator: condition.operator, value: condition.value };
     }),
     join: filter.join,
   };
@@ -310,14 +300,13 @@ export const sourceFilterOf = (
 const sourceSortsOf = (scope: RecordScope, sorts: readonly SortItem[]): SourceSort[] =>
   sorts.map((sort) => {
     const target = requireAttribute(scope, sort.attributeId);
+    const column = liveColumnOf(scope, target);
     if (!isSortable(target)) {
       throw badRequest(
-        hasLiveColumn(target)
-          ? `${target.label} can't be sorted: ${definitionOf(target).label} fields don't sort.`
-          : `${target.label} can't be sorted: it no longer exists in the source table.`,
+        `${target.label} can't be sorted: ${definitionOf(target).label} fields don't sort.`,
       );
     }
-    return { column: target.columnName, direction: sort.direction };
+    return { column, direction: sort.direction };
   });
 
 const searchColumnsOf = (scope: RecordScope) =>
@@ -399,7 +388,6 @@ export const listRecords = async (
   load?: LoadObjectRows,
 ): Promise<RecordPage> => {
   const scope = await openScope(workspace, input.object, load);
-  assertTablePresent(scope);
   const view = input.viewId
     ? await viewConfigFor(workspace, input.viewId, scope.object.id, scope.attributes)
     : null;
@@ -500,7 +488,6 @@ export const getRecord = async (
   load?: LoadObjectRows,
 ) => {
   const scope = await openScope(workspace, input.object, load);
-  assertTablePresent(scope);
   const requested = requestedAttributes(scope, input.attributeIds);
   const [record] = await fetchRecords(scope, [input.recordId], requested);
   if (!record) {
@@ -533,6 +520,7 @@ export const parseValues = (
 ): ValueWrite[] =>
   resolveKeyedAttributes(scope.object.labelPlural, scope.attributes, values).map(
     ({ attribute: target, value: raw }) => {
+      liveColumnOf(scope, target);
       const refusal = valueWriteRefusal(target, scope.object, mode);
       if (refusal !== null) {
         throw badValue(target, refusal);
@@ -610,7 +598,6 @@ export const openWrite = async (
 ) => {
   const scope = await openScope(workspace, write.object, load);
   write.object = objectLogName(scope.object);
-  assertTablePresent(scope);
   return scope;
 };
 
@@ -1022,7 +1009,7 @@ export const relatedRecords = async (
   // object (its references to itself) is open already.
   const owners = new Map([[scope.object.id, Promise.resolve(scope)]]);
   const openOwner = (objectId: string) => {
-    const opening = owners.get(objectId) ?? openScope(workspace, objectId);
+    const opening = owners.get(objectId) ?? loadScope(workspace, objectId);
     owners.set(objectId, opening);
     return opening;
   };

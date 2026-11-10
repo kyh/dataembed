@@ -21,6 +21,7 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { NewObjectActivity } from "./activity-log";
 import { recordActivity } from "./activity-log";
 import { assertCan } from "./capabilities";
+import { liveColumnOf } from "./drift";
 import type { AttributeRow, ObjectRow } from "./dto";
 import { badRequest, badValue, toClientError } from "./errors";
 import type { LoadObjectRows } from "./metadata";
@@ -80,9 +81,7 @@ const matchOf = (scope: RecordScope, refs: readonly string[] | undefined): Match
       `Match ${scope.object.labelPlural.toLowerCase()} by their key, or by one other attribute.`,
     );
   }
-  if (!hasLiveColumn(only)) {
-    throw badValue(only, `${only.label} no longer exists in the source table.`);
-  }
+  liveColumnOf(scope, only);
   if (only.isArray) {
     throw badValue(only, `${only.label} holds a list, so rows can't be matched by it.`);
   }

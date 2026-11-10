@@ -160,7 +160,7 @@ export const valueWriteRefusal = (
   if (mode === "update" && isKeyColumn(object, row.columnName)) {
     return `${row.label} is part of the record's key and can't be changed.`;
   }
-  return hasLiveColumn(row) ? null : `${row.label} no longer exists in the source table.`;
+  return null;
 };
 
 const OBJECT_WRITE = {
@@ -171,7 +171,9 @@ const OBJECT_WRITE = {
 type ObjectWrites = Pick<CrmObject, "primaryKey" | "writeAccess">;
 
 const isWritable = (row: AttributeRow, object: ObjectWrites, mode: WriteMode) =>
-  valueWriteRefusal(row, object, mode) === null && object.writeAccess[OBJECT_WRITE[mode]].allowed;
+  hasLiveColumn(row) &&
+  valueWriteRefusal(row, object, mode) === null &&
+  object.writeAccess[OBJECT_WRITE[mode]].allowed;
 
 export const capabilitiesOf = (row: AttributeRow, object: ObjectWrites): AttributeCapabilities => {
   const filterable = hasLiveColumn(row);

@@ -14,4 +14,8 @@ export const NOT_A_MEMBER_REASON = "not-a-member" as const;
 export const notAMemberData = z.object({ reason: z.literal(NOT_A_MEMBER_REASON) });
 
 export const TABLE_CHANGED_REASON = "table-changed" as const;
-export const tableChangedData = z.object({ reason: z.literal(TABLE_CHANGED_REASON) });
+/** A table or column is gone, whether known or just found: read the objects again. */
+export const tableChangedData = z.object({
+  attributeId: z.string().optional(),
+  reason: z.literal(TABLE_CHANGED_REASON),
+});

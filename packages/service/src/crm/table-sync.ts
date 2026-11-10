@@ -576,3 +576,8 @@ export const syncInBackground = (
     }
   }, `sync data source ${source.id}`);
 };
+
+/** After a statement or a refusal finds a table or column gone: at most one claim per window. */
+export const resyncSoon = (source: Pick<DataSourceRow, "id" | "organizationId">) => {
+  syncInBackground(source, new Date(Date.now() - MISMATCH_RESYNC_MS));
+};
