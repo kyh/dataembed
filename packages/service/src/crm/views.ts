@@ -422,17 +422,26 @@ const noSuchView = (
     `${object.labelPlural} has no view "${ref}". Its views: ${nameList(rows.map((row) => row.name))}.`,
   );
 
+const requireViewIn = (
+  object: Pick<ObjectRow, "labelPlural">,
+  rows: readonly ViewRow[],
+  ref: string,
+) => {
+  const row = findViewRow(object, rows, ref);
+  if (!row) {
+    throw noSuchView(object, rows, ref);
+  }
+  return row;
+};
+
+/** A view to change, with the attributes its change resolves against. */
 const resolveViewRow = async (workspace: WorkspaceContext, ref: ViewRefInput) => {
   const object = await requireObjectRow(db, workspace.organizationId, ref.object);
   const [rows, attributes] = await Promise.all([
     loadViewRows(db, workspace.organizationId, [object.id]),
     loadAttributeRows(db, workspace.organizationId, object.id),
   ]);
-  const row = findViewRow(object, rows, ref.view);
-  if (!row) {
-    throw noSuchView(object, rows, ref.view);
-  }
-  return { attributes, object, row };
+  return { attributes, object, row: requireViewIn(object, rows, ref.view) };
 };
 
 // Parents only, and first. The workspace's row `FOR KEY SHARE`, so its delete waits here before its
@@ -765,13 +774,10 @@ export const saveViewForEveryone = async (
 };
 
 export const deleteView = async (workspace: WorkspaceContext, ref: ViewRefInput) => {
-  const { object, row } = await resolveViewRow(workspace, ref);
+  const object = await requireObjectRow(db, workspace.organizationId, ref.object);
   const activityIds = await db.transaction(async (tx) => {
-    const rows = await lockObjectViews(tx, workspace.organizationId, row.objectId);
-    const locked = rows.find(({ id }) => id === row.id);
-    if (!locked) {
-      throw notFound("No such view in this workspace.");
-    }
+    const rows = await lockObjectViews(tx, workspace.organizationId, object.id);
+    const row = requireViewIn(object, rows, ref.view);
     if (rows.length <= 1) {
       throw badRequest(
         `${object.labelPlural}' last view can't be deleted: an object always has a view.`,
@@ -779,15 +785,10 @@ export const deleteView = async (workspace: WorkspaceContext, ref: ViewRefInput)
     }
     const layers = await viewLayersOf(tx, workspace.organizationId, row.id);
     await tx.delete(view).where(eq(view.id, row.id));
-    return await logViewActivity(tx, workspace, row.objectId, {
+    return await logViewActivity(tx, workspace, object.id, {
       kind: "view_deleted",
       layers,
-      view: {
-        createdBy: locked.createdBy,
-        id: locked.id,
-        name: locked.name,
-        position: locked.position,
-      },
+      view: { createdBy: row.createdBy, id: row.id, name: row.name, position: row.position },
     });
   });
   return { activityIds, deleted: true };
