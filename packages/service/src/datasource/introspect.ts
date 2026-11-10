@@ -1,5 +1,5 @@
 // pg_catalog, not information_schema: faster, and it exposes reltuples, identity and generated
-// columns and type categories. Every query returns its rows as one JSON text parsed with zod, so no
+// columns and type categories. Every read returns its rows as one JSON text parsed with zod, so no
 // driver type parser is involved. Requires PostgreSQL 12+.
 import type { AttributeType } from "@repo/contract/crm/attribute-schema";
 import type { IntrospectedTable } from "@repo/contract/data-source/data-source-schema";
@@ -102,14 +102,14 @@ const rowEstimateSchema = z.object({ relid: z.number(), rows: z.number() });
 
 type TypeRow = z.infer<typeof typeSchema>;
 
-const jsonRows = (inner: string) =>
-  `SELECT coalesce(json_agg(r), '[]')::text AS "rows" FROM (${inner}) AS r`;
+const jsonArray = (inner: string) =>
+  `(SELECT coalesce(json_agg(r), '[]')::text FROM (${inner}) AS r)`;
+
+const jsonRows = (inner: string) => `SELECT ${jsonArray(inner)} AS "rows"`;
 
 const oidList = (oids: readonly number[]) => arrayLiteral(oids.map(String));
 
-const fetchRows = async <T>(scope: TransactionScope, query: SqlQuery, schema: z.ZodType<T>) => {
-  const [row] = await scope.query(query);
-  const text = row?.rows;
+const parseRows = <T>(text: string | null | undefined, schema: z.ZodType<T>) => {
   if (text === undefined || text === null) {
     throw queryError("Introspection returned no result.");
   }
@@ -118,6 +118,11 @@ const fetchRows = async <T>(scope: TransactionScope, query: SqlQuery, schema: z.
     throw queryError("Introspection returned an unexpected shape.", parsed.error);
   }
   return parsed.data;
+};
+
+const fetchRows = async <T>(scope: TransactionScope, query: SqlQuery, schema: z.ZodType<T>) => {
+  const [row] = await scope.query(query);
+  return parseRows(row?.rows, schema);
 };
 
 const relationsQuery = (schemas: readonly string[]): SqlQuery => ({
@@ -138,9 +143,8 @@ const relationsQuery = (schemas: readonly string[]): SqlQuery => ({
     LIMIT $2::text::int8`),
 });
 
-const columnsQuery = (relids: readonly number[]): SqlQuery => ({
-  params: [oidList(relids), String(MAX_COLUMNS)],
-  text: jsonRows(`
+// The per-relation reads below take the relations' oids as `$1`, and are sent as one statement.
+const COLUMNS_SQL = `
     SELECT * FROM (
       SELECT a.attrelid::int8 AS relid, a.attnum::int AS position, a.attname::text AS name,
         a.atttypid::int8 AS type_oid, a.attnotnull AS not_null,
@@ -156,7 +160,63 @@ const columnsQuery = (relids: readonly number[]): SqlQuery => ({
         AND has_column_privilege(a.attrelid, a.attnum, 'SELECT')
     ) AS columns
     WHERE ordinal <= $2::text::int8
-    ORDER BY relid, position`),
+    ORDER BY relid, position`;
+
+const KEYS_SQL = `
+    SELECT i.indrelid::int8 AS relid, i.indisprimary AS is_primary, ic.relname::text AS index_name,
+      array(
+        SELECT a.attname::text
+        FROM unnest(i.indkey) WITH ORDINALITY AS k(attnum, ord)
+        JOIN pg_catalog.pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
+        WHERE k.ord <= i.indnkeyatts ORDER BY k.ord
+      ) AS columns,
+      coalesce((
+        SELECT bool_and(a.attnotnull)
+        FROM unnest(i.indkey) WITH ORDINALITY AS k(attnum, ord)
+        JOIN pg_catalog.pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
+        WHERE k.ord <= i.indnkeyatts
+      ), false) AS all_not_null
+    FROM pg_catalog.pg_index i
+    JOIN pg_catalog.pg_class ic ON ic.oid = i.indexrelid
+    WHERE i.indrelid = ANY($1::text::oid[]) AND i.indisunique AND i.indisvalid
+      AND i.indpred IS NULL AND i.indexprs IS NULL`;
+
+const FOREIGN_KEYS_SQL = `
+    SELECT con.conrelid::int8 AS relid, tn.nspname::text AS target_schema,
+      tc.relname::text AS target_table,
+      array(
+        SELECT a.attname::text FROM unnest(con.conkey) WITH ORDINALITY AS k(attnum, ord)
+        JOIN pg_catalog.pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.attnum
+        ORDER BY k.ord
+      ) AS columns,
+      array(
+        SELECT a.attname::text FROM unnest(con.confkey) WITH ORDINALITY AS k(attnum, ord)
+        JOIN pg_catalog.pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.attnum
+        ORDER BY k.ord
+      ) AS target_columns
+    FROM pg_catalog.pg_constraint con
+    JOIN pg_catalog.pg_class tc ON tc.oid = con.confrelid
+    JOIN pg_catalog.pg_namespace tn ON tn.oid = tc.relnamespace
+    WHERE con.contype = 'f' AND con.conrelid = ANY($1::text::oid[])
+    ORDER BY con.conname`;
+
+const CHECKS_SQL = `
+    SELECT con.conrelid::int8 AS relid, a.attname::text AS column_name,
+      pg_get_constraintdef(con.oid) AS definition
+    FROM pg_catalog.pg_constraint con
+    JOIN pg_catalog.pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = con.conkey[1]
+    WHERE con.contype = 'c' AND cardinality(con.conkey) = 1
+      AND con.conrelid = ANY($1::text::oid[])
+    ORDER BY con.conname`;
+
+/** Under `prepare: false` each statement costs two round trips, so these share one. */
+const relationDetailsQuery = (relids: readonly number[]): SqlQuery => ({
+  params: [oidList(relids), String(MAX_COLUMNS)],
+  text: `SELECT ${jsonArray(COLUMNS_SQL)} AS "columns",
+    ${jsonArray(KEYS_SQL)} AS "keys",
+    ${jsonArray(FOREIGN_KEYS_SQL)} AS "foreign_keys",
+    ${jsonArray(CHECKS_SQL)} AS "checks",
+    ${jsonArray(rowEstimatesSql("SELECT unnest($1::text::oid[])"))} AS "estimates"`,
 });
 
 const typesQuery = (oids: readonly number[]): SqlQuery => ({
@@ -178,67 +238,6 @@ const enumsQuery = (oids: readonly number[]): SqlQuery => ({
     FROM pg_catalog.pg_enum e
     WHERE e.enumtypid = ANY($1::text::oid[])
     GROUP BY e.enumtypid`),
-});
-
-const keysQuery = (relids: readonly number[]): SqlQuery => ({
-  params: [oidList(relids)],
-  text: jsonRows(`
-    SELECT i.indrelid::int8 AS relid, i.indisprimary AS is_primary, ic.relname::text AS index_name,
-      array(
-        SELECT a.attname::text
-        FROM unnest(i.indkey) WITH ORDINALITY AS k(attnum, ord)
-        JOIN pg_catalog.pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
-        WHERE k.ord <= i.indnkeyatts ORDER BY k.ord
-      ) AS columns,
-      coalesce((
-        SELECT bool_and(a.attnotnull)
-        FROM unnest(i.indkey) WITH ORDINALITY AS k(attnum, ord)
-        JOIN pg_catalog.pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
-        WHERE k.ord <= i.indnkeyatts
-      ), false) AS all_not_null
-    FROM pg_catalog.pg_index i
-    JOIN pg_catalog.pg_class ic ON ic.oid = i.indexrelid
-    WHERE i.indrelid = ANY($1::text::oid[]) AND i.indisunique AND i.indisvalid
-      AND i.indpred IS NULL AND i.indexprs IS NULL`),
-});
-
-const foreignKeysQuery = (relids: readonly number[]): SqlQuery => ({
-  params: [oidList(relids)],
-  text: jsonRows(`
-    SELECT con.conrelid::int8 AS relid, tn.nspname::text AS target_schema,
-      tc.relname::text AS target_table,
-      array(
-        SELECT a.attname::text FROM unnest(con.conkey) WITH ORDINALITY AS k(attnum, ord)
-        JOIN pg_catalog.pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.attnum
-        ORDER BY k.ord
-      ) AS columns,
-      array(
-        SELECT a.attname::text FROM unnest(con.confkey) WITH ORDINALITY AS k(attnum, ord)
-        JOIN pg_catalog.pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.attnum
-        ORDER BY k.ord
-      ) AS target_columns
-    FROM pg_catalog.pg_constraint con
-    JOIN pg_catalog.pg_class tc ON tc.oid = con.confrelid
-    JOIN pg_catalog.pg_namespace tn ON tn.oid = tc.relnamespace
-    WHERE con.contype = 'f' AND con.conrelid = ANY($1::text::oid[])
-    ORDER BY con.conname`),
-});
-
-const checksQuery = (relids: readonly number[]): SqlQuery => ({
-  params: [oidList(relids)],
-  text: jsonRows(`
-    SELECT con.conrelid::int8 AS relid, a.attname::text AS column_name,
-      pg_get_constraintdef(con.oid) AS definition
-    FROM pg_catalog.pg_constraint con
-    JOIN pg_catalog.pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = con.conkey[1]
-    WHERE con.contype = 'c' AND cardinality(con.conkey) = 1
-      AND con.conrelid = ANY($1::text::oid[])
-    ORDER BY con.conname`),
-});
-
-const rowEstimatesQuery = (relids: readonly number[]): SqlQuery => ({
-  params: [oidList(relids)],
-  text: jsonRows(rowEstimatesSql("SELECT unnest($1::text::oid[])")),
 });
 
 const fetchTypeClosure = async (scope: TransactionScope, oids: readonly number[]) => {
@@ -480,7 +479,17 @@ export const introspectSchemas = async (
   if (relids.length === 0) {
     return [];
   }
-  const columns = await fetchRows(scope, columnsQuery(relids), columnSchema);
+  const [details] = await scope.query(relationDetailsQuery(relids));
+  const columns = parseRows(details?.columns, columnSchema);
+  const keys = Map.groupBy(parseRows(details?.keys, keySchema), (row) => row.relid);
+  const foreignKeys = Map.groupBy(
+    parseRows(details?.foreign_keys, foreignKeySchema),
+    (row) => row.relid,
+  );
+  const checks = Map.groupBy(parseRows(details?.checks, checkSchema), (row) => row.relid);
+  const estimates = new Map(
+    parseRows(details?.estimates, rowEstimateSchema).map((row) => [row.relid, row.rows]),
+  );
   const types = await fetchTypeClosure(
     scope,
     columns.map((column) => column.type_oid),
@@ -490,20 +499,6 @@ export const introspectSchemas = async (
     .map((type) => type.oid);
   const enums =
     enumOids.length === 0 ? [] : await fetchRows(scope, enumsQuery(enumOids), enumSchema);
-  const keys = Map.groupBy(
-    await fetchRows(scope, keysQuery(relids), keySchema),
-    (row) => row.relid,
-  );
-  const foreignKeys = Map.groupBy(
-    await fetchRows(scope, foreignKeysQuery(relids), foreignKeySchema),
-    (row) => row.relid,
-  );
-  const checks = Map.groupBy(
-    await fetchRows(scope, checksQuery(relids), checkSchema),
-    (row) => row.relid,
-  );
-  const estimateRows = await fetchRows(scope, rowEstimatesQuery(relids), rowEstimateSchema);
-  const estimates = new Map(estimateRows.map((row) => [row.relid, row.rows]));
   const columnsByRelation = Map.groupBy(columns, (row) => row.relid);
   const enumLabels = new Map(enums.map((row) => [row.type_oid, row.labels]));
 
