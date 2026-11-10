@@ -1,5 +1,7 @@
+import { findRef } from "@repo/contract/crm/attribute-ref";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { listSome } from "@repo/contract/text";
 import type { ActionOutcome, PluginContext } from "@repo/plugin-sdk/server";
 import { ActionRefusalError, definePluginServer } from "@repo/plugin-sdk/server";
 
@@ -14,6 +16,19 @@ const promptFor = (attribute: Attribute, given: string | undefined) => {
     throw new ActionRefusalError(`Write a prompt: ${attribute.label} has none saved.`);
   }
   return prompt;
+};
+
+const LISTED_FIELDS = 40;
+
+const noSuchField = (object: CrmObject, attributes: readonly Attribute[], ref: string) => {
+  const fillable = attributes
+    .filter((attribute) => !attribute.isHidden && attribute.writable.update)
+    .map((attribute) => attribute.slug);
+  const which =
+    fillable.length > 0
+      ? `Fillable fields: ${listSome(fillable, LISTED_FIELDS)}.`
+      : "None of their fields can be filled.";
+  return `${object.labelPlural} have no field "${ref.trim()}". ${which}`;
 };
 
 const assertWritable = (attribute: Attribute) => {
@@ -101,15 +116,9 @@ export default definePluginServer(manifest, (api) => {
     description:
       "Fills one field of the selected records with AI, from a prompt (or the one saved on the field), citing the sources behind each value. It runs as a job.",
     execute: ({ ctx, input, target: { attributes, object, recordIds } }) => {
-      const ref = input.attribute.toLowerCase();
-      const attribute = attributes.find(
-        (candidate) =>
-          candidate.id === input.attribute ||
-          candidate.slug === input.attribute ||
-          candidate.label.toLowerCase() === ref,
-      );
+      const attribute = findRef(attributes, input.attribute);
       if (!attribute) {
-        throw new ActionRefusalError(`${object.labelPlural} have no field "${input.attribute}".`);
+        throw new ActionRefusalError(noSuchField(object, attributes, input.attribute));
       }
       assertWritable(attribute);
       return startFill(ctx, {
