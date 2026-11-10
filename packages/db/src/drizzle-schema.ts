@@ -265,6 +265,17 @@ export const pendingApproval = pgTable.withRLS(
     ),
     index("pending_approval_session_idx").on(table.agentSessionId),
     index("pending_approval_decided_by_idx").on(table.decidedBy),
+    // `approval-state.ts` reads one state from these columns and trusts the rest. By decided_at,
+    // since decided_by is nulled when its person is deleted. Push never alters a check's body:
+    // rename one to change it.
+    check(
+      "pending_approval_decided_check",
+      sql`(${table.status} = 'approved' or ${table.status} = 'rejected') = (${table.decidedAt} is not null)`,
+    ),
+    check(
+      "pending_approval_outcome_check",
+      sql`(${table.result} is null or ${table.error} is null) and (${table.status} = 'approved' or (${table.result} is null and ${table.error} is null))`,
+    ),
   ],
 );
 

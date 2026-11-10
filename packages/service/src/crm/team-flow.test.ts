@@ -16,7 +16,7 @@ import { z } from "zod";
 import { createApiKey } from "../api-keys/api-keys";
 import { DISABLED_ORGANIZATION_PATHS, getAuth } from "../auth/auth";
 import { RATE_LIMITS } from "../rate-limit";
-import { approvedRun } from "../testing/approvals";
+import { answerOf, approvedRun, failureOf } from "../testing/approvals";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { SignedUpPerson } from "../testing/people";
 import { asKey, asPerson, removePeople, sessionOf, signUp } from "../testing/people";
@@ -331,13 +331,13 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
         workspace: owner.slug,
       }),
     );
-    assert.match(raised.error ?? "", /their own role/u);
+    assert.match(failureOf(raised), /their own role/u);
     const removed = await approvedRun(
       asOwner,
       owner.slug,
       asKey(token).workspace.removeMember({ email: admin.email, workspace: owner.slug }),
     );
-    assert.match(removed.error ?? "", /Nobody removes themselves/u);
+    assert.match(failureOf(removed), /Nobody removes themselves/u);
     await assert.rejects(
       asPerson(plain).workspace.updateMemberRole({
         email: admin.email,
@@ -446,7 +446,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     });
     const { apiKey: child } = z
       .object({ apiKey: z.object({ id: z.string() }) })
-      .parse(asked.approval.result);
+      .parse(answerOf(asked.approval));
     const ownersKey = await keyOf(owner, owner.organizationId, "owner", "read");
     const leftover = await insertInvitation(
       owner.organizationId,
@@ -474,7 +474,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       owner.slug,
       asKey(token).workspace.leave({ workspace: owner.slug }),
     );
-    assert.deepEqual([left.status, left.error], ["approved", null]);
+    assert.deepEqual(left.run, { state: "succeeded" });
     assert.equal(await isMemberOf(owner.organizationId, leaver.id), false);
     assert.equal(await isRevoked(created.id), true);
     assert.equal(await statusOf(leftover), "canceled");
@@ -589,7 +589,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       const mismatched = await approveAsDoomed(
         asOwnersKey.workspace.delete({ confirmName: wrong, workspace: doomed.slug }),
       );
-      assert.match(mismatched.error ?? "", /^confirmName must be the workspace's name/u, wrong);
+      assert.match(failureOf(mismatched), /^confirmName must be the workspace's name/u, wrong);
     }
     assert.equal(await isMemberOf(doomed.organizationId, doomed.id), true, "nothing was deleted");
     // As shown: whitespace a page collapses needn't be typed.
@@ -599,7 +599,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
         workspace: doomed.slug,
       }),
     );
-    assert.deepEqual([deleted.status, deleted.error], ["approved", null]);
+    assert.deepEqual(deleted.run, { state: "succeeded" });
     const gone = await db.query.organization.findFirst({ where: { id: doomed.organizationId } });
     assert.equal(gone, undefined);
     await assert.rejects(
@@ -703,7 +703,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     const removal = await approved(
       asOwnersKey.workspace.removeMember({ email: zed.email, workspace: owner.slug }),
     );
-    assert.equal(removal.error, notHere);
+    assert.equal(failureOf(removal), notHere);
     const promotion = await approved(
       asOwnersKey.workspace.updateMemberRole({
         email: zed.email,
@@ -711,18 +711,18 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
         workspace: owner.slug,
       }),
     );
-    assert.equal(promotion.error, notHere);
+    assert.equal(failureOf(promotion), notHere);
     const revocation = await approved(
       asOwnersKey.workspace.revokeInvitation({ email: theirs, workspace: owner.slug }),
     );
-    assert.equal(revocation.error, `No invitation to ${theirs} is waiting for an answer.`);
+    assert.equal(failureOf(revocation), `No invitation to ${theirs} is waiting for an answer.`);
     assert.equal(await roleIn(plain.organizationId, zed.id), "member");
     assert.equal(await statusOf(pending), "pending");
     // Their address isn't a member here, so inviting it makes an invitation to this workspace.
     const invited = await approved(
       asOwnersKey.workspace.invite({ email: zed.email, role: "member", workspace: owner.slug }),
     );
-    assert.equal(invited.error, null);
+    assert.deepEqual(invited.run, { state: "succeeded" });
     const row = await db.query.invitation.findFirst({
       where: { email: zed.email.toLowerCase(), organizationId: owner.organizationId },
     });

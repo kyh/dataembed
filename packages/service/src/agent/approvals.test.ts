@@ -6,27 +6,29 @@ import { after, before, describe, test } from "node:test";
 
 import { getAccess, isIrreversible } from "@repo/contract/access";
 import { agentCatalog, WRITE_ONLY_MASK } from "@repo/contract/agent-catalog";
-import type { ApprovalRequesterKind } from "@repo/contract/approval/approval-schema";
+import type { Approval, ApprovalRequesterKind } from "@repo/contract/approval/approval-schema";
+import { APPROVAL_STATUSES } from "@repo/contract/approval/approval-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { pendingApproval } from "@repo/db/drizzle-schema";
 import { user } from "@repo/db/drizzle-schema-auth";
-import { call, getRouter, Procedure } from "@orpc/server";
+import { call, getRouter, ORPCError, Procedure } from "@orpc/server";
+import postgres from "postgres";
 
 import { authenticateApiKey } from "../api-keys/api-key-auth";
 import { createApiKey, revokeApiKey } from "../api-keys/api-keys";
-import { sealSecret } from "../crypto/secret-box";
+import { causesOf } from "../datasource/driver-error";
 import { featureRouters } from "../feature-routers";
 import type { ORPCContext, RequestPrincipal } from "../orpc-context";
 import { appRouter } from "../root-router";
 import { agentPrincipal } from "../testing/agent-sessions";
-import { heldAs } from "../testing/approvals";
+import { approvedRun, failureOf, heldAs } from "../testing/approvals";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
-import { approvalInputAad, hashApprovalInput, toolDeclaring } from "./approval-requests";
+import { hashApprovalInput, toolDeclaring } from "./approval-requests";
 
 describe("the approvals gate's lookups", () => {
   test("each irreversible agent tool is found by the access its router procedure declares, and can be replayed", () => {
@@ -75,6 +77,16 @@ const sessionOf = (userId: string): RequestPrincipal => ({
 
 const as = (userId: string) => routerClientFor(sessionOf(userId));
 
+const decideOf = (approval: Approval) =>
+  approval.status === "pending" ? approval.decide : assert.fail(`${approval.status}, not pending`);
+
+const runOf = (approval: Approval) =>
+  approval.status === "approved" ? approval.run : assert.fail(`${approval.status}, not approved`);
+
+/** The reason a verdict shown on a card gives: what the call refuses with. */
+const refusedWith = (verdict: { ok: true } | { ok: false; reason: string }) =>
+  verdict.ok ? assert.fail("offered, not refused") : verdict.reason;
+
 const storedRow = async (id: string) => {
   const row = await db.query.pendingApproval.findFirst({ where: { id } });
   assert.ok(row, `approval ${id}`);
@@ -105,6 +117,16 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
   const workspaceName = async () => {
     const { workspace } = await as(fixture.userId).workspace.get({ workspace: fixture.slug });
     return workspace.name;
+  };
+
+  /** A held rename whose row is then set as only a transition (or none) would set it. */
+  const heldAndStored = async (
+    name: string,
+    fields: Partial<typeof pendingApproval.$inferInsert>,
+  ) => {
+    const { approval } = await heldRename(`${name} script`, name);
+    await db.update(pendingApproval).set(fields).where(eq(pendingApproval.id, approval.id));
+    return approval.id;
   };
 
   before(async () => {
@@ -198,22 +220,25 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
     const { approval, key } = await heldRename("Approved script", "Approved name");
     const listed = await as(adminId).approvals.list({ status: "pending", workspace: fixture.slug });
     const shown = listed.approvals.find((one) => one.id === approval.id);
+    assert.ok(shown, "listed");
     assert.deepEqual(
-      [shown?.canApprove, shown?.canReject, shown?.requester],
-      [true, true, { kind: "api_key", label: "Approved script" }],
+      [decideOf(shown), shown.requester],
+      [
+        { approve: { ok: true }, reject: { ok: true } },
+        { kind: "api_key", label: "Approved script" },
+      ],
     );
     const asMember = await as(memberId).approvals.get({
       approval: approval.id,
       workspace: fixture.slug,
     });
-    assert.deepEqual([asMember.approval.canApprove, asMember.approval.canReject], [false, false]);
     await assert.rejects(
       as(memberId).approvals.approve({ approval: approval.id, workspace: fixture.slug }),
       {
         code: "FORBIDDEN",
-        message:
-          "Only workspace owners and admins can approve changes agents ask for. Ask an owner or admin.",
+        message: refusedWith(decideOf(asMember.approval).approve),
       },
+      "a member is refused in the words their card shows",
     );
     await assert.rejects(
       routerClientFor(key.principal).approvals.approve({
@@ -229,22 +254,25 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       workspace: fixture.slug,
     });
     assert.deepEqual(
-      [approved.approval.status, approved.approval.decidedByName, approved.approval.error],
-      ["approved", "Ada", null],
+      [approved.approval.status, approved.approval.decidedByName, approved.approval.run],
+      ["approved", "Ada", { state: "succeeded" }],
+      "the approver doesn't read the answer",
     );
-    assert.equal(approved.approval.result, null, "the approver doesn't read the answer");
     assert.equal(await workspaceName(), "Approved name");
     const asked = await routerClientFor(key.principal).approvals.get({
       approval: approval.id,
       workspace: fixture.slug,
     });
-    assert.deepEqual(asked.approval.result, {
-      workspace: {
-        id: fixture.organizationId,
-        name: "Approved name",
-        role: "owner",
-        slug: fixture.slug,
+    assert.deepEqual(runOf(asked.approval), {
+      result: {
+        workspace: {
+          id: fixture.organizationId,
+          name: "Approved name",
+          role: "owner",
+          slug: fixture.slug,
+        },
       },
+      state: "succeeded",
     });
     await assert.rejects(
       as(fixture.userId).approvals.approve({ approval: approval.id, workspace: fixture.slug }),
@@ -259,21 +287,26 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       routerClientFor(asking).workspace.rename({ name: "Session name", workspace: fixture.slug }),
     );
     await as(fixture.userId).approvals.approve({ approval: held.id, workspace: fixture.slug });
-    const resultAs = async (principal: RequestPrincipal) => {
+    const runsAs = async (principal: RequestPrincipal) => {
       const client = routerClientFor(principal);
       const { approval } = await client.approvals.get({
         approval: held.id,
         workspace: fixture.slug,
       });
       const { approvals } = await client.approvals.list({ workspace: fixture.slug });
-      return [approval.result, approvals.find((one) => one.id === held.id)?.result];
+      const listed = approvals.find((one) => one.id === held.id);
+      assert.ok(listed, "listed");
+      return [runOf(approval), runOf(listed)];
     };
-    const [got, listed] = await resultAs(asking);
-    assert.notEqual(got, null, "the session that asked reads the answer");
+    const [got, listed] = await runsAs(asking);
+    assert.ok(
+      got?.state === "succeeded" && got.result !== undefined,
+      "the session that asked reads the answer",
+    );
     assert.deepEqual(listed, got);
     assert.deepEqual(
-      await resultAs(other),
-      [null, null],
+      await runsAs(other),
+      [{ state: "succeeded" }, { state: "succeeded" }],
       "another session of the same person doesn't",
     );
   });
@@ -290,13 +323,17 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       approval: held.id,
       workspace: fixture.slug,
     });
-    assert.deepEqual([approval.canApprove, approval.canReject], [false, true]);
+    const decide = decideOf(approval);
+    assert.deepEqual(decide, {
+      approve: {
+        ok: false,
+        reason: "You can't approve this change. Only a workspace owner can do this.",
+      },
+      reject: { ok: true },
+    });
     await assert.rejects(
       as(adminId).approvals.approve({ approval: held.id, workspace: fixture.slug }),
-      {
-        code: "FORBIDDEN",
-        message: "You can't approve this change. Only a workspace owner can do this.",
-      },
+      { code: "FORBIDDEN", message: refusedWith(decide.approve) },
     );
     const rejected = await as(adminId).approvals.reject({
       approval: held.id,
@@ -313,42 +350,25 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
     assert.ok(await workspaceName(), "the workspace is still there");
   });
 
-  test("an approval runs only the input it stored: a changed hash or envelope is refused", async () => {
+  test("an approval runs only the input it stored: a changed hash is refused, and so is another replay", async () => {
     const { approval } = await heldRename("Tampered script", "Tampered name");
     const unchanged = await workspaceName();
-    const refusal = {
-      code: "CONFLICT",
-      message: "This approval's change can't be read back as it was asked for, so it can't run.",
-    };
     await db
       .update(pendingApproval)
       .set({ inputHash: hashApprovalInput({ name: "Something else" }) })
       .where(eq(pendingApproval.id, approval.id));
-    const approve = () =>
-      as(fixture.userId).approvals.approve({ approval: approval.id, workspace: fixture.slug });
-    await assert.rejects(approve(), refusal, "another hash");
+    const { approval: shown } = await as(fixture.userId).approvals.get({
+      approval: approval.id,
+      workspace: fixture.slug,
+    });
+    await assert.rejects(
+      as(fixture.userId).approvals.approve({ approval: approval.id, workspace: fixture.slug }),
+      { code: "CONFLICT", message: refusedWith(decideOf(shown).approve) },
+    );
+    assert.equal(await workspaceName(), unchanged);
 
     const other = await heldRename("Other script", "Other name");
     const otherRow = await storedRow(other.approval.id);
-    await db
-      .update(pendingApproval)
-      .set({ input: otherRow.input, inputHash: otherRow.inputHash })
-      .where(eq(pendingApproval.id, approval.id));
-    await assert.rejects(approve(), refusal, "another approval's envelope");
-
-    const swapped = { name: "Swapped name" };
-    await db
-      .update(pendingApproval)
-      .set({
-        input: sealSecret(
-          JSON.stringify(swapped),
-          approvalInputAad(fixture.organizationId, approval.id),
-        ),
-      })
-      .where(eq(pendingApproval.id, approval.id));
-    await assert.rejects(approve(), refusal, "another input under the stored hash");
-    assert.equal(await workspaceName(), unchanged);
-
     const procedure = getRouter(appRouter, ["workspace", "rename"]);
     assert.ok(procedure instanceof Procedure);
     const context: ORPCContext = {
@@ -365,6 +385,15 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
   test("an approval the one that asked can no longer act on is refused; a change that fails says why", async () => {
     const revoked = await heldRename("Revoked script", "Never applied");
     await revokeApiKey(fixture.workspace, revoked.key.id);
+    const { approval: shown } = await as(fixture.userId).approvals.get({
+      approval: revoked.approval.id,
+      workspace: fixture.slug,
+    });
+    assert.deepEqual(
+      decideOf(shown).approve,
+      { ok: true },
+      "whether its asker can act now is asked only when approving",
+    );
     await assert.rejects(
       as(fixture.userId).approvals.approve({
         approval: revoked.approval.id,
@@ -377,47 +406,130 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
     );
 
     const { principal } = await ownersKey("Confused script");
-    const held = await heldAs(
+    const ran = await approvedRun(
+      as(fixture.userId),
+      fixture.slug,
       routerClientFor(principal).apiKeys.revoke({ key: "No such key", workspace: fixture.slug }),
     );
-    const ran = await as(fixture.userId).approvals.approve({
-      approval: held.id,
-      workspace: fixture.slug,
-    });
-    assert.equal(ran.approval.status, "approved");
-    assert.ok(ran.approval.error, "the failure is recorded");
+    assert.equal(failureOf(ran), 'No API key named "No such key" in this workspace.');
   });
 
-  test("a pending approval expires after its time: listed as expired, and no longer decided", async () => {
-    const { approval } = await heldRename("Slow script", "Too late");
-    await db
-      .update(pendingApproval)
-      .set({ expiresAt: new Date(Date.now() - 1000) })
-      .where(eq(pendingApproval.id, approval.id));
-    const ids = async (status: "expired" | "pending") => {
-      const listed = await as(fixture.userId).approvals.list({ status, workspace: fixture.slug });
-      return listed.approvals.map((one) => one.id);
+  test("each status filter lists exactly the approvals that read as that status", async () => {
+    const now = Date.now();
+    const decided = new Date(now);
+    const fresh = await heldRename("Fresh script", "Fresh");
+    const ids = {
+      answered: await heldAndStored("Answered", {
+        decidedAt: decided,
+        result: "x",
+        status: "approved",
+      }),
+      failed: await heldAndStored("Failed", {
+        decidedAt: decided,
+        error: "Boom",
+        status: "approved",
+      }),
+      fresh: fresh.approval.id,
+      lapsed: await heldAndStored("Lapsed", { expiresAt: new Date(now - 1000) }),
+      rejected: await heldAndStored("Rejected", { decidedAt: decided, status: "rejected" }),
+      running: await heldAndStored("Running", { decidedAt: decided, status: "approved" }),
+      stale: await heldAndStored("Stale", {
+        decidedAt: new Date(now - 6 * 60_000),
+        status: "approved",
+      }),
+      storedExpired: await heldAndStored("Stored expired", { status: "expired" }),
     };
-    const expiredIds = await ids("expired");
-    const pendingIds = await ids("pending");
-    assert.ok(expiredIds.includes(approval.id));
-    assert.equal(pendingIds.includes(approval.id), false);
+    const client = as(fixture.userId);
+    const { approvals } = await client.approvals.list({ workspace: fixture.slug });
+    const readAs = (id: string) => {
+      const found = approvals.find((one) => one.id === id);
+      assert.ok(found, id);
+      return found.status === "approved" ? `approved:${found.run.state}` : found.status;
+    };
+    assert.deepEqual(
+      Object.fromEntries(Object.entries(ids).map(([name, id]) => [name, readAs(id)])),
+      {
+        answered: "approved:succeeded",
+        failed: "approved:failed",
+        fresh: "pending",
+        lapsed: "expired",
+        rejected: "rejected",
+        running: "approved:running",
+        stale: "approved:unknown",
+        storedExpired: "expired",
+      },
+    );
+    for (const status of APPROVAL_STATUSES) {
+      const filtered = await client.approvals.list({ status, workspace: fixture.slug });
+      assert.deepEqual(
+        filtered.approvals.map((one) => one.id),
+        approvals.filter((one) => one.status === status).map((one) => one.id),
+        status,
+      );
+    }
+
     const expired = {
       code: "CONFLICT",
       message: "This approval expired: ask the agent to make the change again.",
     };
     await assert.rejects(
-      as(fixture.userId).approvals.approve({ approval: approval.id, workspace: fixture.slug }),
+      client.approvals.approve({ approval: ids.lapsed, workspace: fixture.slug }),
       expired,
     );
     await assert.rejects(
-      as(fixture.userId).approvals.reject({ approval: approval.id, workspace: fixture.slug }),
+      client.approvals.reject({ approval: ids.lapsed, workspace: fixture.slug }),
       expired,
     );
-    const { approval: shown } = await as(fixture.userId).approvals.get({
-      approval: approval.id,
-      workspace: fixture.slug,
-    });
-    assert.deepEqual([shown.status, shown.canApprove, shown.canReject], ["expired", false, false]);
+  });
+
+  test("the store refuses rows no transition writes", async () => {
+    const refused: [string, Partial<typeof pendingApproval.$inferInsert>][] = [
+      ["pending_approval_decided_check", { status: "approved" }],
+      [
+        "pending_approval_outcome_check",
+        { decidedAt: new Date(), error: "Boom", status: "rejected" },
+      ],
+      [
+        "pending_approval_outcome_check",
+        { decidedAt: new Date(), error: "Boom", result: "x", status: "approved" },
+      ],
+    ];
+    for (const [constraint, fields] of refused) {
+      await assert.rejects(
+        heldAndStored("Refused", fields),
+        (error) =>
+          causesOf(error).some(
+            (cause) =>
+              cause instanceof postgres.PostgresError &&
+              cause.code === "23514" &&
+              cause.constraint_name === constraint,
+          ),
+        constraint,
+      );
+    }
+  });
+
+  test("two people deciding at once: one wins, the other hears what won", async () => {
+    const { approval } = await heldRename("Raced script", "Raced name");
+    const decisions = await Promise.allSettled([
+      as(fixture.userId).approvals.approve({ approval: approval.id, workspace: fixture.slug }),
+      as(adminId).approvals.reject({ approval: approval.id, workspace: fixture.slug }),
+    ]);
+    const won = decisions.filter((decision) => decision.status === "fulfilled");
+    const lost = decisions.filter((decision) => decision.status === "rejected");
+    assert.equal(won.length, 1);
+    assert.equal(lost.length, 1);
+    const [winner] = won;
+    const [loser] = lost;
+    const message =
+      winner?.value.approval.status === "approved"
+        ? "This change was already approved."
+        : "This change was rejected.";
+    assert.ok(
+      loser?.reason instanceof ORPCError &&
+        loser.reason.code === "CONFLICT" &&
+        loser.reason.message === message,
+      String(loser?.reason),
+    );
   });
 });

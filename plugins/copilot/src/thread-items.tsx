@@ -158,30 +158,75 @@ export const ToolConfirmation = ({ call, thread }: { call: ToolCall; thread: str
   );
 };
 
-const DECIDED: Record<Exclude<Approval["status"], "pending">, (approval: Approval) => string> = {
-  approved: (approval) =>
-    approval.error === null
-      ? `Approved${approval.decidedByName ? ` by ${approval.decidedByName}` : ""}: it ran.`
-      : `Approved, but the change failed: ${approval.error}`,
-  expired: () => "Nobody approved it in time: it didn't run.",
-  rejected: (approval) =>
-    `Rejected${approval.decidedByName ? ` by ${approval.decidedByName}` : ""}: it won't run.`,
+/** While an approved change runs, so its outcome shows when it lands. */
+const POLL_MS = 5000;
+
+const byName = ({ decidedByName }: { decidedByName: string | null }) =>
+  decidedByName ? ` by ${decidedByName}` : "";
+
+const approvedLine = (approval: Extract<Approval, { status: "approved" }>) => {
+  const { run } = approval;
+  switch (run.state) {
+    case "succeeded": {
+      return `Approved${byName(approval)}: it ran.`;
+    }
+    case "running": {
+      return `Approved${byName(approval)}: it's running.`;
+    }
+    case "failed": {
+      return `Approved, but the change failed: ${run.error}`;
+    }
+    case "unknown": {
+      return `Approved${byName(approval)}, but it stopped before saying whether it ran.`;
+    }
+    default: {
+      throw run satisfies never;
+    }
+  }
 };
+
+const decidedLine = (approval: Exclude<Approval, { status: "pending" }>) => {
+  switch (approval.status) {
+    case "approved": {
+      return approvedLine(approval);
+    }
+    case "rejected": {
+      return `Rejected${byName(approval)}: it won't run.`;
+    }
+    case "expired": {
+      return "Nobody approved it in time: it didn't run.";
+    }
+    default: {
+      throw approval satisfies never;
+    }
+  }
+};
+
+/** Why this reader sees no Approve: what blocks them, or who decides. */
+const waitingLine = ({ decide }: Extract<Approval, { status: "pending" }>) =>
+  !decide.approve.ok && decide.reject.ok
+    ? decide.approve.reason
+    : `It can't be undone, so it waits for an owner or admin to approve it in ${AI_SETTINGS_LOCATION}.`;
 
 export const HeldChange = ({ approvalId, call }: { approvalId: string; call: ToolCall }) => {
   const { applyAgentCalls, orpc, showError, slug } = useHost();
-  const held = useQuery(
-    orpc.approvals.get.queryOptions({ input: { approval: approvalId, workspace: slug } }),
-  );
+  const held = useQuery({
+    ...orpc.approvals.get.queryOptions({ input: { approval: approvalId, workspace: slug } }),
+    refetchInterval: (query) => {
+      const shown = query.state.data?.approval;
+      return shown?.status === "approved" && shown.run.state === "running" ? POLL_MS : false;
+    },
+  });
   const approve = useMutation(
     orpc.approvals.approve.mutationOptions({
       onSuccess: async ({ approval }) => {
-        if (approval.error !== null) {
-          showError(`Approved, but the change failed: ${approval.error}`);
+        const { run } = approval;
+        if (run.state === "failed") {
+          showError(`Approved, but the change failed: ${run.error}`);
         }
         const path = agentToolNamed(call.name)?.path;
         if (path) {
-          await applyAgentCalls([{ failed: approval.error !== null, path }]);
+          await applyAgentCalls([{ failed: run.state === "failed", path }]);
         }
       },
     }),
@@ -192,15 +237,10 @@ export const HeldChange = ({ approvalId, call }: { approvalId: string; call: Too
     return null;
   }
   if (approval.status !== "pending") {
-    return <p className="text-xs text-muted-foreground">{DECIDED[approval.status](approval)}</p>;
+    return <p className="text-xs text-muted-foreground">{decidedLine(approval)}</p>;
   }
-  if (!approval.canApprove) {
-    return (
-      <p className="text-xs text-muted-foreground">
-        It can&apos;t be undone, so it waits for an owner or admin to approve it in{" "}
-        {AI_SETTINGS_LOCATION}.
-      </p>
-    );
+  if (!approval.decide.approve.ok) {
+    return <p className="text-xs text-muted-foreground">{waitingLine(approval)}</p>;
   }
   let responding: "approve" | "deny" | null = null;
   if (approve.isPending) {

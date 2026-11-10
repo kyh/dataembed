@@ -616,9 +616,9 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     assert.ok(approval, message);
     assert.match(message, /^workspace_rename hasn't run: it can't be undone/u);
     const waiting = z
-      .object({ approval: z.object({ result: z.null(), status: z.string() }) })
+      .object({ approval: z.object({ status: z.literal("pending") }).loose() })
       .parse(await callJson(client, "approvals_get", { approval }));
-    assert.equal(waiting.approval.status, "pending");
+    assert.equal("decide" in waiting.approval, false, "people decide, never a credential");
   });
 
   test("approvals_get presents what an approved call answered as its tool does, the invitation's link included", async () => {
@@ -634,14 +634,16 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       .object({
         approval: z
           .object({
-            result: z.object({ invitation: z.object({ id: z.string(), url: z.string() }) }),
+            run: z.object({
+              result: z.object({ invitation: z.object({ id: z.string(), url: z.string() }) }),
+              state: z.literal("succeeded"),
+            }),
             status: z.literal("approved"),
           })
           .loose(),
       })
       .parse(await callJson(client, "approvals_get", { approval }));
-    const { invitation } = read.approval.result;
+    const { invitation } = read.approval.run.result;
     assert.equal(invitation.url, invitationLink(new URL(ENDPOINT).origin, invitation.id));
-    assert.equal("canApprove" in read.approval, false);
   });
 });

@@ -1,6 +1,7 @@
 // The run approves held calls in the app; the agent that asked reads the answer (`approvals_get`).
 import assert from "node:assert/strict";
 
+import { ranApprovalSchema } from "@repo/contract/approval/approval-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { pendingApprovalIdIn } from "@repo/service/agent-tools/tool-errors";
@@ -16,11 +17,11 @@ export interface Approver {
   workspace: string;
 }
 
-const decidedOf = z.object({
-  approval: z.object({ error: z.string().nullable(), status: z.literal("approved") }),
-});
+const decidedOf = z.object({ approval: ranApprovalSchema });
 const answeredOf = z.object({
-  approval: z.object({ error: z.string().nullable(), result: jsonValueSchema.nullable() }),
+  approval: z.object({
+    run: z.object({ result: jsonValueSchema.optional(), state: z.literal("succeeded") }),
+  }),
 });
 
 /** An irreversible call the gate holds: the approval it waits as, which its tool error names. */
@@ -40,7 +41,8 @@ export const approve = async (approver: Approver, approval: string) => {
     decidedOf,
     approver.workspace,
   );
-  return decided.approval.error;
+  const { run } = decided.approval;
+  return run.state === "failed" ? run.error : null;
 };
 
 export const callApproved = async (
@@ -53,7 +55,7 @@ export const callApproved = async (
   const error = await approve(approver, approval);
   assert.equal(error, null, `${agent.label} ${name}, approved, failed: ${error}`);
   const answer = answeredOf.parse(await callOk(agent, "approvals_get", { approval }));
-  return answer.approval.result;
+  return answer.approval.run.result ?? null;
 };
 
 export const callApprovedFails = async (

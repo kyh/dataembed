@@ -65,7 +65,7 @@ const domainMissing = (described: JsonValue) =>
     .attributes.find((one) => one.slug === "domain")?.missing;
 
 const approvalAnswer = z.object({
-  approval: z.object({ error: z.string().nullable(), result: z.json() }),
+  approval: z.object({ run: z.object({ result: z.json(), state: z.literal("succeeded") }) }),
 });
 
 const outcomeOf = (principal: AgentPrincipal, name: string, args: JsonObject) => {
@@ -105,8 +105,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     });
     await owner.approvals.approve({ approval, workspace: fixture.slug });
     const read = approvalAnswer.parse(await ok(principal, "approvals_get", { approval }));
-    assert.equal(read.approval.error, null);
-    return read.approval.result;
+    return read.approval.run.result;
   };
 
   const keyWith = (name: string, scope: Scope): AgentPrincipal => ({

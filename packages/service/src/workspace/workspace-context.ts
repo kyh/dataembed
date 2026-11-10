@@ -132,12 +132,18 @@ export const scopeRefusal = (workspace: Pick<WorkspaceContext, "actor" | "role">
   }
 };
 
-/** On top of each procedure's access, for checks that depend on the input. Role goes before scope. */
-export const assertAdmin = (workspace: WorkspaceContext, action: string) => {
+/** Why `workspace` can't `action` as an admin, or null. Role goes before scope. */
+export const adminRefusal = (workspace: WorkspaceContext, action: string): string | null => {
   if (!scopeReaches(roleCeiling(workspace.role), "admin")) {
-    throw forbidden(`Only workspace owners and admins can ${action}. Ask an owner or admin.`);
+    return `Only workspace owners and admins can ${action}. Ask an owner or admin.`;
   }
-  if (!hasScope(workspace, "admin")) {
-    throw forbidden(scopeRefusal(workspace, "admin"));
+  return hasScope(workspace, "admin") ? null : scopeRefusal(workspace, "admin");
+};
+
+/** On top of each procedure's access, for checks that depend on the input. */
+export const assertAdmin = (workspace: WorkspaceContext, action: string) => {
+  const refusal = adminRefusal(workspace, action);
+  if (refusal !== null) {
+    throw forbidden(refusal);
   }
 };
