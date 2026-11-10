@@ -2,6 +2,8 @@ import { z } from "zod";
 
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 
+import { MAX_LIMIT } from "./find-records/input";
+
 export const manifest = definePluginManifest({
   category: "data",
   description:
@@ -11,7 +13,7 @@ export const manifest = definePluginManifest({
   name: "Web search",
   requiresAi: true,
   settings: z.object({
-    maxResults: z.number().int().min(1).max(100).default(25).meta({
+    maxResults: z.number().int().min(1).max(MAX_LIMIT).default(25).meta({
       description: "The most records one Find records run creates.",
       title: "Max results",
     }),

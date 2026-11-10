@@ -4,20 +4,18 @@ import type { ActionFormProps } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
 import { useAppForm } from "@repo/ui/lib/form";
 
-import { MAX_LIMIT, MAX_QUERY_CHARS, MIN_QUERY_CHARS } from "../find-records/input";
+import { findRecordsActionInput, MAX_LIMIT, MAX_QUERY_CHARS } from "../find-records/input";
 
-/** Empty → use the workspace default; otherwise a whole number in range, or null if invalid. */
-const parseLimit = (text: string): number | null | undefined => {
-  if (text.trim() === "") {
-    return undefined;
-  }
-  const value = Number(text);
-  return Number.isInteger(value) && value >= 1 && value <= MAX_LIMIT ? value : null;
-};
+// Empty: the plugin's Max results setting applies.
+const limitOf = (text: string) => (text.trim() === "" ? undefined : Number(text));
 
+/** What the form asks for, judged by the action's own input. */
+const requestOf = ({ limit, query }: { limit: string; query: string }) =>
+  findRecordsActionInput.safeParse({ limit: limitOf(limit), query });
+
+// zod's own messages are written for API callers, not for a form.
 const LIMIT_RULE = `Enter a whole number from 1 to ${MAX_LIMIT}.`;
 
-// An empty limit lets the server apply the Max results setting.
 export const FindRecordsForm = ({ object, onCancel, onSubmit, submitting }: ActionFormProps) => {
   const plural = object?.labelPlural.toLowerCase() ?? "records";
   const singular = object?.labelSingular.toLowerCase() ?? "record";
@@ -25,11 +23,11 @@ export const FindRecordsForm = ({ object, onCancel, onSubmit, submitting }: Acti
   const form = useAppForm({
     defaultValues: { limit: "", query: "" },
     onSubmit: ({ value }) => {
-      const query = value.query.trim();
-      const limit = parseLimit(value.limit);
-      if (query.length < MIN_QUERY_CHARS || limit === null || submitting) {
+      const request = requestOf(value);
+      if (!request.success || submitting) {
         return;
       }
+      const { limit, query } = request.data;
       onSubmit(limit === undefined ? { query } : { limit, query });
     },
   });
@@ -66,7 +64,10 @@ export const FindRecordsForm = ({ object, onCancel, onSubmit, submitting }: Acti
       <form.AppField
         name="limit"
         validators={{
-          onChange: ({ value }) => (parseLimit(value) === null ? LIMIT_RULE : undefined),
+          onChange: ({ value }) =>
+            findRecordsActionInput.shape.limit.safeParse(limitOf(value)).success
+              ? undefined
+              : LIMIT_RULE,
         }}
       >
         {(field) => (
@@ -87,12 +88,7 @@ export const FindRecordsForm = ({ object, onCancel, onSubmit, submitting }: Acti
         <Button type="button" variant="ghost" onClick={onCancel} disabled={submitting}>
           Cancel
         </Button>
-        <form.Subscribe
-          selector={(state) =>
-            state.values.query.trim().length >= MIN_QUERY_CHARS &&
-            parseLimit(state.values.limit) !== null
-          }
-        >
+        <form.Subscribe selector={(state) => requestOf(state.values).success}>
           {(ready) => (
             <Button type="submit" disabled={!ready || submitting} loading={submitting}>
               Find {plural}
