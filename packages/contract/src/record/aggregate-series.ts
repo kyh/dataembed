@@ -12,7 +12,9 @@ import type {
   AggregateValue,
   TimeBucket,
 } from "./aggregate-schema";
+import { AGGREGATE_FUNCTION_LABELS } from "./aggregate-schema";
 import type { ReferenceLabels } from "./record-schema";
+import { referenceLabelOf } from "./record-schema";
 
 export const CHART_KINDS = ["bar", "line", "area", "pie"] as const;
 export const chartKindSchema = z.enum(CHART_KINDS);
@@ -73,15 +75,13 @@ export const bucketLabel = (day: string, bucket: TimeBucket): string => {
   }
 };
 
-const MEASURE_NAMES = { avg: "Average", max: "Max", min: "Min", sum: "Sum" } as const;
-
 export const measureLabel = (
   measure: AggregateMeasure,
   attributes: readonly Attribute[],
 ): string =>
   measure.fn === "count"
-    ? "Count"
-    : `${MEASURE_NAMES[measure.fn]} of ${findRef(attributes, measure.attributeId)?.label ?? measure.attributeId}`;
+    ? AGGREGATE_FUNCTION_LABELS.count
+    : `${AGGREGATE_FUNCTION_LABELS[measure.fn]} of ${findRef(attributes, measure.attributeId)?.label ?? measure.attributeId}`;
 
 export const aggregateTitle = (
   {
@@ -120,7 +120,7 @@ const keyLabel = (
   }
   if (attribute.type === "record_reference") {
     const target = attribute.config.reference?.targetObjectId;
-    return (target === undefined ? undefined : labels[target]?.[text]) ?? text;
+    return target === undefined ? text : referenceLabelOf(labels, target, text);
   }
   return format(attribute, key) || text;
 };

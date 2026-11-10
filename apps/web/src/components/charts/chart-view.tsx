@@ -11,12 +11,9 @@ import {
 import type { chartOptions, ChartOptions } from "@repo/bundled-plugins/core/core-views";
 import { CHART_GROUP_TYPES, CHART_MEASURE_TYPES } from "@repo/bundled-plugins/core/core-views";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type {
-  AggregateFunction,
-  AggregateMeasure,
-  TimeBucket,
-} from "@repo/contract/record/aggregate-schema";
+import type { AggregateMeasure, TimeBucket } from "@repo/contract/record/aggregate-schema";
 import {
+  AGGREGATE_FUNCTION_LABELS,
   AGGREGATE_FUNCTIONS,
   isGroupable,
   isMeasurable,
@@ -42,13 +39,6 @@ const BUCKET_LABELS: Record<TimeBucket, string> = {
   quarter: "Quarter",
   week: "Week",
   year: "Year",
-};
-const FUNCTION_LABELS: Record<AggregateFunction, string> = {
-  avg: "Average",
-  count: "Count",
-  max: "Max",
-  min: "Min",
-  sum: "Sum",
 };
 
 const takes = (types: readonly string[], attribute: Attribute) => types.includes(attribute.type);
@@ -179,7 +169,7 @@ const Chart = ({
         ) : null}
         <Picker
           choices={AGGREGATE_FUNCTIONS.filter((fn) => fn === "count" || measurable.length > 0).map(
-            (fn) => ({ label: FUNCTION_LABELS[fn], value: fn }),
+            (fn) => ({ label: AGGREGATE_FUNCTION_LABELS[fn], value: fn }),
           )}
           label="Measure"
           onPick={(measureFn) =>

@@ -9,6 +9,14 @@ export const AGGREGATE_FUNCTIONS = ["count", "sum", "avg", "min", "max"] as cons
 export const aggregateFunctionSchema = z.enum(AGGREGATE_FUNCTIONS);
 export type AggregateFunction = z.infer<typeof aggregateFunctionSchema>;
 
+export const AGGREGATE_FUNCTION_LABELS: Readonly<Record<AggregateFunction, string>> = {
+  avg: "Average",
+  count: "Count",
+  max: "Max",
+  min: "Min",
+  sum: "Sum",
+};
+
 /** A week starts on Monday. */
 export const TIME_BUCKETS = ["day", "week", "month", "quarter", "year"] as const;
 export const timeBucketSchema = z.enum(TIME_BUCKETS);
