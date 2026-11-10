@@ -3,12 +3,8 @@ import { describe, test } from "node:test";
 import { z } from "zod";
 
 import type { JsonObject } from "../crm/value-schema";
-import {
-  panelDeclarationSchema,
-  pluginIdentitySchema,
-  recordSlotIdSchema,
-} from "./manifest-schema";
-import { SLOT_IDS, slotsOf } from "./slots";
+import { panelDeclarationSchema, pluginIdentitySchema } from "./manifest-schema";
+import { recordSlotIdSchema, SLOT_IDS, slotsOf } from "./slots";
 
 const identity = {
   description: "The open deals by stage.",

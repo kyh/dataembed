@@ -11,13 +11,9 @@ import type { LayerFields, Layers } from "../layer/layer-schema";
 import { liveMine } from "../layer/layers";
 import type { FrameCallAccess } from "./frame-bridge";
 import { frameBodySchema, frameCallProblem } from "./frame-bridge";
-import {
-  pluginIdentitySchema,
-  recordPanelDeclarationSchema,
-  recordSlotIdSchema,
-} from "./manifest-schema";
+import { pluginIdentitySchema, recordPanelDeclarationSchema } from "./manifest-schema";
 import type { SlotId } from "./slots";
-import { slotIdSchema } from "./slots";
+import { isRecordSlot, slotIdSchema, WHEN_NEEDS_RECORD_SLOT } from "./slots";
 import { workspacePluginIdSchema } from "./type-id";
 import { uiSpecSchema, validateUiSpec } from "./ui-spec";
 import { contributionWhenSchema } from "./when";
@@ -41,8 +37,8 @@ const workspacePanelSchema = recordPanelDeclarationSchema
     body: panelBodySchema,
     slot: slotIdSchema.extract(["home.main", "shell.sidebar", "record.aside", "record.tabs"]),
   })
-  .refine((panel) => panel.when === undefined || recordSlotIdSchema.safeParse(panel.slot).success, {
-    message: "Only a record page's panels (record.aside, record.tabs) take a when",
+  .refine((panel) => panel.when === undefined || isRecordSlot(panel.slot), {
+    message: WHEN_NEEDS_RECORD_SLOT,
     path: ["when"],
   });
 export type WorkspacePanel = z.infer<typeof workspacePanelSchema>;

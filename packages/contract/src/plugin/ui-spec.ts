@@ -13,6 +13,7 @@ import { chartKindSchema } from "../record/aggregate-series";
 import type { FrameCallAccess } from "./frame-bridge";
 import { frameCallProblem, procedureNameSchema, procedurePathOf } from "./frame-bridge";
 import type { SlotId } from "./slots";
+import { isRecordSlot } from "./slots";
 
 export const UI_SPEC_LIMITS = {
   bindings: 20,
@@ -491,7 +492,7 @@ export const validateUiSpec = (
   accessAt: AccessAt,
   slot: SlotId,
 ): UiSpecDiagnostic[] => {
-  const recordPanel = slot.startsWith("record.");
+  const recordPanel = isRecordSlot(slot);
   const bindings = new Map(Object.entries(spec.data ?? {}));
   const diagnostics: UiSpecDiagnostic[] = [];
   for (const [key, binding] of bindings) {
