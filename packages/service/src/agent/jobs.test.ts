@@ -7,7 +7,7 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import type { Job } from "@repo/contract/job/job-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { activity } from "@repo/db/drizzle-schema";
+import { activity, agentSession } from "@repo/db/drizzle-schema";
 import { user } from "@repo/db/drizzle-schema-auth";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { definePluginServer } from "@repo/plugin-sdk/server";
@@ -15,7 +15,7 @@ import { z } from "zod";
 
 import { getObject } from "../crm/objects";
 import { createPluginRegistry } from "../plugins/registry";
-import { runPluginAction } from "../plugins/runtime";
+import { runPluginAction, setPluginEnabled } from "../plugins/runtime";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { createFakeAgentPlatform } from "../testing/fake-agent-platform";
@@ -233,6 +233,25 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
       startJob(null, fixture.workspace, request),
       hasCode("PRECONDITION_FAILED"),
     );
+  });
+
+  test("a job whose plugin is off is refused before anything is made", async () => {
+    const rows = () =>
+      db
+        .select({ id: agentSession.id })
+        .from(agentSession)
+        .where(eq(agentSession.organizationId, fixture.organizationId));
+    const existing = await rows();
+    await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "ai-enrich" });
+    try {
+      await assert.rejects(
+        started(),
+        hasCode("PRECONDITION_FAILED", /The AI fields plugin \(ai-enrich\) is turned off/u),
+      );
+    } finally {
+      await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "ai-enrich" });
+    }
+    assert.deepEqual(await rows(), existing);
   });
 
   test("a start the platform refuses leaves no job: what it made goes after the response", async () => {

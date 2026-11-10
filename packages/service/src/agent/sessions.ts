@@ -1,6 +1,5 @@
 // Work that resumes a session rotates its token first, so an hour idle never leaves it unable to act.
 import type {
-  AgentSessionPrincipal,
   AgentThread,
   ConfirmThreadToolInput,
   SendThreadMessageInput,
@@ -11,18 +10,17 @@ import { and, desc, eq, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSession } from "@repo/db/drizzle-schema";
 
-import { workspaceNotes } from "../agent-tools/workspace-notes";
-import { conflict, notFound, preconditionFailed } from "../crm/errors";
-import { loadPluginAvailability } from "../plugins/availability";
+import { conflict, notFound } from "../crm/errors";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { actingPersonId } from "../workspace/workspace-context";
 import { THREAD_BUDGET_CENTS } from "./budgets";
+import { launchSession } from "./launch";
 import type { AgentPlatform, AgentUserEvent } from "./platform";
 import { AgentPlatformError, agentPlatformClientError } from "./platform";
 import { retireSession } from "./retire";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
-import { provisionSession, requireRuntime, rotateSessionToken } from "./runtime";
-import { markResumed, markStarted } from "./session-state";
+import { requireRuntime, rotateSessionToken } from "./runtime";
+import { markResumed } from "./session-state";
 import { withPageContext } from "./thread-events";
 
 const MAX_TITLE_CHARS = 80;
@@ -96,18 +94,6 @@ export const platformSessionOf = (row: Pick<AgentSessionRow, "anthropicSessionId
   return row.anthropicSessionId;
 };
 
-const threadContext = async (workspace: WorkspaceContext, slug: string) => {
-  const notes = await workspaceNotes(workspace);
-  return [
-    `This session is a copilot conversation in dataembed's side panel, with ${workspace.actor.name} (${workspace.role ?? "member"} of the workspace "${slug}"). You act for them, with what their role allows.`,
-    `Today is ${new Date().toISOString().slice(0, 10)} (UTC); filter dates are UTC calendar days.`,
-    notes,
-  ]
-    .filter((part) => part !== null)
-    .join("\n\n");
-};
-
-/** A failure retires whatever was made, so no half-started thread is listed. */
 export const startThread = async (
   runtime: AgentRuntime | null,
   workspace: WorkspaceContext,
@@ -115,41 +101,19 @@ export const startThread = async (
   input: StartThreadInput,
 ): Promise<AgentThread> => {
   const live = requireRuntime(runtime);
-  const { platform } = live;
-  const userId = actingPersonId(workspace);
-  const { organizationId } = workspace;
-  const availability = await loadPluginAvailability(organizationId);
-  const copilotOff = availability.refusal("copilot");
-  if (copilotOff !== null) {
-    throw preconditionFailed(copilotOff);
-  }
-  const context = await threadContext(workspace, slug);
-  const principal: AgentSessionPrincipal = { kind: "person", userId };
-  const [row] = await db
-    .insert(agentSession)
-    .values({
+  const row = await launchSession(live, workspace, {
+    context: [
+      `This session is a copilot conversation in dataembed's side panel, with ${workspace.actor.name} (${workspace.role ?? "member"} of the workspace "${slug}"). You act for them, with what their role allows.`,
+    ],
+    message: withPageContext(input.message, input.context),
+    principal: { kind: "person", userId: actingPersonId(workspace) },
+    values: {
       budgetCents: THREAD_BUDGET_CENTS,
       kind: "thread",
-      organizationId,
-      principal,
       title: displayName(input.message, MAX_TITLE_CHARS),
-      userId,
-    })
-    .returning();
-  if (!row) {
-    throw new Error("The thread wasn't created.");
-  }
-  try {
-    const sessionId = await provisionSession(platform, row, userId);
-    await platform.sendEvents(sessionId, [
-      { kind: "system", text: context },
-      { kind: "message", text: withPageContext(input.message, input.context) },
-    ]);
-  } catch (error) {
-    await retireSession(runtime, row.id);
-    throw platformFailure(error);
-  }
-  return toThread(await markStarted(live, row));
+    },
+  });
+  return toThread(row);
 };
 
 const resume = async (

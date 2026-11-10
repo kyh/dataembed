@@ -5,29 +5,26 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { roleReaches } from "@repo/contract/access";
 import type { ActivityKind } from "@repo/contract/activity/activity-schema";
-import type { AgentSessionEnding, AgentSessionPrincipal } from "@repo/contract/agent/agent-schema";
+import type { AgentSessionEnding } from "@repo/contract/agent/agent-schema";
 import type { EndedJobStatus, Job, JobKind } from "@repo/contract/job/job-schema";
 import { jobKindSchema } from "@repo/contract/job/job-schema";
 import { displayName } from "@repo/contract/workspace/display-name";
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { and, countDistinct, desc, eq, inArray, isNull, ne } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity, agentSession } from "@repo/db/drizzle-schema";
 import { user } from "@repo/db/drizzle-schema-auth";
 import type { AgentApi, JobRequest } from "@repo/plugin-sdk/server";
 
-import { workspaceNotes } from "../agent-tools/workspace-notes";
 import { forbidden, notFound } from "../crm/errors";
 import { requireObjectRow } from "../crm/metadata";
 import { env } from "../env";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { actingPersonId } from "../workspace/workspace-context";
 import { jobBudgetCents } from "./budgets";
-import { AgentPlatformError, agentPlatformClientError } from "./platform";
-import { retireSession } from "./retire";
+import { launchSession } from "./launch";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
-import { provisionSession, requireRuntime } from "./runtime";
-import { isAtWork, markStarted, phaseOf, requestCancel, syncAgentSession } from "./session-state";
+import { requireRuntime } from "./runtime";
+import { isAtWork, phaseOf, requestCancel, syncAgentSession } from "./session-state";
 
 const PROGRESS_KINDS: ActivityKind[] = ["record_created", "record_updated"];
 
@@ -242,30 +239,6 @@ export const cancelJob = async (
   return presentJob(workspace, cancelled);
 };
 
-const jobContext = async (
-  workspace: WorkspaceContext,
-  { role, title, userId }: { role: MemberRole; title: string; userId: string },
-) => {
-  const [person, team, notes] = await Promise.all([
-    db.query.user.findFirst({ columns: { name: true }, where: { id: userId } }),
-    db.query.organization.findFirst({
-      columns: { slug: true },
-      where: { id: workspace.organizationId },
-    }),
-    workspaceNotes(workspace),
-  ]);
-  const name = person?.name ?? null;
-  const text = [
-    `This session is a job, not a conversation: "${title}". Nobody reads along or answers questions, so work from the task alone. When it is done, end your turn with a last message saying what you did and what you couldn't, with no workflow run left open.`,
-    `It runs for ${name ?? "a member"} (${role} of the workspace "${team?.slug ?? workspace.organizationId}"), with what their role allows.`,
-    `Today is ${new Date().toISOString().slice(0, 10)} (UTC); filter dates are UTC calendar days.`,
-    notes,
-  ]
-    .filter((part) => part !== null)
-    .join("\n\n");
-  return { name, text };
-};
-
 /** Answers the job as it started: running, or cancelled when a cancel came first. */
 export const startJob = async (
   runtime: AgentRuntime | null,
@@ -287,38 +260,31 @@ export const startJob = async (
       : await requireObjectRow(db, initiator.organizationId, request.objectId);
   const title = displayName(request.title, MAX_TITLE_CHARS);
   const total = request.total ?? null;
-  const principal: AgentSessionPrincipal = { kind: "person", scope: initiator.scope, userId };
-  const [row] = await db
-    .insert(agentSession)
-    .values({
+  const [person, team] = await Promise.all([
+    db.query.user.findFirst({ columns: { name: true }, where: { id: userId } }),
+    db.query.organization.findFirst({
+      columns: { slug: true },
+      where: { id: initiator.organizationId },
+    }),
+  ]);
+  const startedBy = person?.name ?? null;
+  const row = await launchSession(live, initiator, {
+    context: [
+      `This session is a job, not a conversation: "${title}". Nobody reads along or answers questions, so work from the task alone. When it is done, end your turn with a last message saying what you did and what you couldn't, with no workflow run left open.`,
+      `It runs for ${startedBy ?? "a member"} (${role} of the workspace "${team?.slug ?? initiator.organizationId}"), with what their role allows.`,
+    ],
+    message: request.task,
+    principal: { kind: "person", scope: initiator.scope, userId },
+    values: {
       budgetCents: jobBudgetCents(request.kind, total),
       kind: request.kind,
       objectId: object?.id ?? null,
-      organizationId: initiator.organizationId,
-      principal,
       progressTotal: total,
       spec: { task: request.task },
       title,
-      userId,
-    })
-    .returning();
-  if (!row) {
-    throw new Error("The job wasn't created.");
-  }
-  let startedBy: string | null = null;
-  try {
-    const context = await jobContext(initiator, { role, title, userId });
-    startedBy = context.name;
-    const sessionId = await provisionSession(live.platform, row, userId);
-    await live.platform.sendEvents(sessionId, [
-      { kind: "system", text: context.text },
-      { kind: "message", text: request.task },
-    ]);
-  } catch (error) {
-    await retireSession(runtime, row.id);
-    throw error instanceof AgentPlatformError ? agentPlatformClientError(error) : error;
-  }
-  return toJob(initiator, await markStarted(live, row), { done: 0, startedBy });
+    },
+  });
+  return toJob(initiator, row, { done: 0, startedBy });
 };
 
 /** What a plugin action's context starts jobs with: as `initiator`'s person, never the plugin. */
