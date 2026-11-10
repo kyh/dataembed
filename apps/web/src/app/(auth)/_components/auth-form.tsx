@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button, buttonVariants } from "@repo/ui/components/button";
@@ -11,11 +11,13 @@ import { cn } from "cn";
 import { z } from "zod";
 
 import { PASSWORD_MIN_LENGTH } from "@repo/contract/password";
-import { SIGN_UP_NOT_APPROVED } from "@repo/contract/waitlist/waitlist-schema";
 import { emailLocalPart } from "@repo/contract/workspace/display-name";
 import { DEFAULT_NEXT_PATH, safeNextPath } from "@/app/(auth)/_components/next-path";
 import { authClient } from "@/auth/auth-client";
 import { WaitlistForm } from "@/components/waitlist/waitlist-form";
+
+import type { AuthAnswer, SettledAttempt, SignInAttempt, SignInEvent } from "./sign-in-attempt";
+import { inFlight, nextAttempt } from "./sign-in-attempt";
 
 const NEW_PASSWORD_HINT = `At least ${PASSWORD_MIN_LENGTH} characters.`;
 
@@ -35,51 +37,51 @@ const AUTH_INPUT_PROPS = {
   required: true,
 };
 
-/** A sign-in that continued an app's OAuth authorization answers where it goes next. */
-const continuedAuthorizationSchema = z.object({ redirect: z.literal(true), url: z.string() });
+const IDLE: SettledAttempt = { kind: "idle" };
 
-type Notice =
-  | { kind: "failed"; code: string }
-  | { kind: "none" }
-  | { email: string; kind: "not-approved" };
-
-const noticeOf = (errorCode: string | null): Notice => {
-  if (errorCode === null) {
-    return { kind: "none" };
-  }
-  return errorCode === SIGN_UP_NOT_APPROVED
-    ? { email: "", kind: "not-approved" }
-    : { code: errorCode, kind: "failed" };
+// A page load, not a client navigation: the router may cache a redirect to this login page, and
+// the caches may hold another account's data. Replace, so Back skips the form; resolved against
+// this origin again so nothing off it loads.
+const leaveFor = (nextPath: string) => {
+  const { origin } = window.location;
+  const target = new URL(nextPath, origin);
+  window.location.replace(
+    target.origin === origin
+      ? safeNextPath(`${target.pathname}${target.search}${target.hash}`)
+      : DEFAULT_NEXT_PATH,
+  );
 };
 
-const NotApproved = ({ email }: { email: string }) => (
+const NotApproved = ({ email }: { email: string | null }) => (
   <div role="alert" className="bg-muted/50 grid gap-3 rounded-md border p-4 text-sm">
     <p>
-      Dataembed is invite-only for now, and {email === "" ? "that address" : email} isn&apos;t let
-      in yet. Join the waitlist and we&apos;ll email you once you&apos;re in. Invited to a
-      workspace? Sign up with the address the invitation went to.
+      Dataembed is invite-only for now, and {email ?? "that address"} isn&apos;t let in yet. Join
+      the waitlist and we&apos;ll email you once you&apos;re in. Invited to a workspace? Sign up
+      with the address the invitation went to.
     </p>
-    <WaitlistForm key={email} defaultEmail={email} />
+    <WaitlistForm key={email ?? ""} defaultEmail={email ?? ""} />
   </div>
 );
 
-const NoticeView = ({ notice }: { notice: Notice }) => {
-  switch (notice.kind) {
+const Notice = ({ attempt }: { attempt: SignInAttempt }) => {
+  switch (attempt.kind) {
     case "failed": {
       return (
         <p role="alert" className="text-destructive text-center text-sm">
-          That sign-in didn&apos;t finish ({notice.code}). Try again.
+          {attempt.message}
         </p>
       );
     }
-    case "none": {
+    case "notApproved": {
+      return <NotApproved email={attempt.email} />;
+    }
+    case "idle":
+    case "submitting":
+    case "redirecting": {
       return null;
     }
-    case "not-approved": {
-      return <NotApproved email={notice.email} />;
-    }
     default: {
-      return notice satisfies never;
+      return attempt satisfies never;
     }
   }
 };
@@ -88,7 +90,7 @@ type AuthFormProps = {
   type: "login" | "register";
   githubEnabled: boolean;
   nextPath: string;
-  errorCode?: string | null;
+  initial?: SettledAttempt;
 } & React.HTMLAttributes<HTMLDivElement>;
 
 export const AuthForm = ({
@@ -96,28 +98,50 @@ export const AuthForm = ({
   type,
   githubEnabled,
   nextPath,
-  errorCode = null,
+  initial = IDLE,
   ...props
 }: AuthFormProps) => {
-  const [submittingGithub, setSubmittingGithub] = useState(false);
-  const [notice, setNotice] = useState<Notice>(() => noticeOf(errorCode));
+  const [attempt, setAttempt] = useState<SignInAttempt>(initial);
+  // The handlers read this, not `attempt`: a second press, or TanStack's submit after its
+  // validation microtask, must see an attempt React hasn't rendered yet.
+  const latest = useRef<SignInAttempt>(initial);
+  const busy = inFlight(attempt);
   const passwordSchema = type === "register" ? newPasswordSchema : currentPasswordSchema;
 
-  // A page load, not a client navigation: the router may cache a redirect to this login page, and
-  // the caches may hold another account's data. Replace, so Back skips the form; resolved against
-  // this origin again so nothing off it loads. During OAuth, better-auth's client navigates itself.
-  const handleAuthSuccess = ({ data }: { data: unknown }) => {
-    if (continuedAuthorizationSchema.safeParse(data).success) {
-      return;
+  const send = (event: SignInEvent): boolean => {
+    const after = nextAttempt(latest.current, event);
+    if (after === null) {
+      return false;
     }
-    const { origin } = window.location;
-    const target = new URL(nextPath, origin);
-    window.location.replace(
-      target.origin === origin
-        ? safeNextPath(`${target.pathname}${target.search}${target.hash}`)
-        : DEFAULT_NEXT_PATH,
+    latest.current = after;
+    setAttempt(after);
+    if (after.kind === "redirecting" && after.by === "page") {
+      leaveFor(nextPath);
+    }
+    return true;
+  };
+
+  const settle = async (answer: Promise<AuthAnswer>) => {
+    send(
+      await answer.then(
+        (result): SignInEvent => ({ answer: result, type: "answered" }),
+        (): SignInEvent => ({ type: "unreachable" }),
+      ),
     );
   };
+
+  // Back from GitHub or an app's consent page can restore this page from the back/forward cache
+  // still in flight, with both buttons locked.
+  const onRestored = useEffectEvent(() => send({ type: "restored" }));
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        onRestored();
+      }
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
 
   const form = useAppForm({
     defaultValues: {
@@ -125,36 +149,18 @@ export const AuthForm = ({
       password: "",
     },
     onSubmit: async ({ value }) => {
-      if (type === "register") {
-        await authClient.signUp.email({
-          email: value.email,
-          fetchOptions: {
-            onError: (ctx) => {
-              if (ctx.error.code === SIGN_UP_NOT_APPROVED) {
-                setNotice({ email: value.email.trim(), kind: "not-approved" });
-                return;
-              }
-              toast.error(ctx.error.message);
-            },
-            onSuccess: handleAuthSuccess,
-          },
-          name: emailLocalPart(value.email),
-          password: value.password,
-        });
+      if (!send({ email: value.email.trim(), type: "start", via: "email" })) {
+        return;
       }
-
-      if (type === "login") {
-        await authClient.signIn.email({
-          email: value.email,
-          fetchOptions: {
-            onError: (ctx) => {
-              toast.error(ctx.error.message);
-            },
-            onSuccess: handleAuthSuccess,
-          },
-          password: value.password,
-        });
-      }
+      await settle(
+        type === "register"
+          ? authClient.signUp.email({
+              email: value.email,
+              name: emailLocalPart(value.email),
+              password: value.password,
+            })
+          : authClient.signIn.email({ email: value.email, password: value.password }),
+      );
     },
     validators: {
       onSubmit: z.object({
@@ -164,30 +170,23 @@ export const AuthForm = ({
     },
   });
 
-  const handleAuthWithGithub = async () => {
-    setSubmittingGithub(true);
-    await authClient.signIn.social({
-      callbackURL: nextPath,
-      fetchOptions: {
-        onError: (ctx) => {
-          toast.error(ctx.error.message);
-          setSubmittingGithub(false);
-        },
-      },
-      provider: "github",
-    });
+  const continueWithGithub = () => {
+    if (send({ type: "start", via: "github" })) {
+      void settle(authClient.signIn.social({ callbackURL: nextPath, provider: "github" }));
+    }
   };
 
   return (
-    <div className={cn("grid gap-6", className)} {...props}>
-      <NoticeView notice={notice} />
+    <div className={cn("grid gap-6", className)} aria-busy={busy !== null} {...props}>
+      <Notice attempt={attempt} />
       {githubEnabled && (
         <>
           <Button
             variant="outline"
             type="button"
-            loading={submittingGithub}
-            onClick={handleAuthWithGithub}
+            loading={busy === "github"}
+            disabled={busy === "email"}
+            onClick={continueWithGithub}
           >
             Continue with GitHub
           </Button>
@@ -233,9 +232,9 @@ export const AuthForm = ({
             )}
           </form.AppField>
         </FieldGroup>
-        <form.AppForm>
-          <form.SubmitButton>{type === "login" ? "Login" : "Register"}</form.SubmitButton>
-        </form.AppForm>
+        <Button type="submit" loading={busy === "email"} disabled={busy === "github"}>
+          {type === "login" ? "Login" : "Register"}
+        </Button>
       </form>
       {type === "register" && (
         <p className="text-muted-foreground px-8 text-center text-sm">
