@@ -217,8 +217,17 @@ Persist the layout back to the view with `getViewColumns(layout, attributeIds)` 
   paste dialog show it's busy. Focus lands in the new row (in the handler's column, or the column
   Shift+Enter was pressed in) unless the person moved it or opened an editor meanwhile; a `null`
   or throwing handler keeps focus put. `onRowsAdd(count)` adds the rows a paste needs beyond the
-  loaded ones, in one call, holding the same add; without it a paste stops at the last loaded
-  row. A paste fills the rows below the focused cell, so put those rows after the last loaded row.
+  loaded ones, in one call, holding the same add, and resolves with the ids of the rows it added;
+  without it a paste stops at the last loaded row. A paste fills the rows below the focused cell,
+  so put those rows after the last loaded row. `maxRowsAdd` caps one paste, and the paste dialog
+  says what won't fit.
+- **Clipboard.** Copy, cut and paste read and write TSV through the `clipboard` option
+  (`navigator.clipboard` by default). A cut is marked (`data-cut` on its cells) until a paste,
+  copy, clear or Escape. Pasting the cut's own text moves it, clearing only source cells that are
+  unchanged since the cut and weren't pasted over; any other text pastes as a copy. A paste that
+  needs rows asks first (`table.atoms.paste` is `confirming`), adds them once
+  (`table.confirmPaste(choice)` is refused unless the dialog is asking), and backs out with
+  `table.cancelPaste()` at any point; a backed-out paste writes nothing.
 - **Row deletes.** `onRowsDelete(rowIds, rows)` confirms, deletes and reports its own failure,
   then answers `"deleted"` or `"kept"`. Only `"deleted"` drops those rows' undo steps, the
   selection and the focus on them; a throw keeps the rows and shows an error notice. Every delete
@@ -243,7 +252,9 @@ Persist the layout back to the view with `getViewColumns(layout, attributeIds)` 
   survive focus leaving the grid (a click outside it, a header); Escape, a plain click or the
   action bar's close clears them. The action bar (rendered next to `<DataGrid>`; it portals to
   the page) shows while rows are checked, and renders its children with their ids.
-- **Notices.** Copy/paste/clear/undo status shows as a sonner toast.
+- **Notices.** Copy/paste/clear/undo status shows as a sonner toast. A paste reports the cells it
+  skipped (values a column can't take) and the cells that didn't fit (past the last row or
+  column).
 
 ## Editing
 
@@ -269,7 +280,8 @@ it happens, so Escape keeps them.
 
 Arrows / Tab / Home / End / PageUp / PageDown move (Shift extends, Ctrl/Cmd jumps to the edge;
 Alt+Up/Down pages like PageUp/PageDown, Alt+PageUp/PageDown pages sideways); Enter, F2 or typing
-edits, Enter commits and moves down, Escape cancels an edit, otherwise clears the selection;
+edits, Enter commits and moves down, Escape cancels an edit, else a pending cut, else clears the
+selection;
 Delete/Backspace clears; Ctrl/Cmd+C, X, V copy, cut, paste (TSV); Ctrl/Cmd+Z undo,
 Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y redo; Ctrl/Cmd+A selects all; Shift+F10 or the context-menu key
 opens the cell menu; Shift+Enter adds a row (with `onRowAdd`); Ctrl/Cmd+Backspace deletes selected

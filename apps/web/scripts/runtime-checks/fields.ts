@@ -465,6 +465,14 @@ const pasteOverItself = async (page: Page, first: Locator, last: Locator) => {
   await setTimeout(LEFT_MS, 0);
 };
 
+/** Cuts one cell, which stays marked until a paste, copy, clear or Escape. */
+const cutCell = async (page: Page, cell: Locator) => {
+  await cell.click();
+  await page.keyboard.press("ControlOrMeta+x");
+  await shown(toast(page, / cut: paste to move, Esc to cancel$/u));
+  await shown(page.locator("[data-cut]"));
+};
+
 /** `next dev` only: production refuses TLS Off, the one way to a local Postgres. */
 const connectedNumbers = async (
   run: Run,
@@ -642,6 +650,21 @@ export const exactNumbers: Check = {
         exact: true,
       }),
     );
+
+    await page.setViewportSize(EVERY_COLUMN);
+    await visit(run, page, `/${slug}/objects/companies`);
+    const unitDigits = await stored(units);
+    await cutCell(page, cellOf(units));
+    await cellOf(score).click();
+    await page.keyboard.press("ControlOrMeta+v");
+    await shown(toast(page, / moved$/u));
+    await eventually(async () => {
+      assert.deepEqual(await stored(score), unitDigits, "a cut pasted elsewhere moves its digits");
+      assert.equal(await stored(units), null, "and empties where it came from");
+    });
+    await cutCell(page, cellOf(rate));
+    await page.keyboard.press("Escape");
+    await gone(page.locator("[data-cut]"));
 
     if (run.mode === "development") {
       await connectedNumbers(run, workspace);

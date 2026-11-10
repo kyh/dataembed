@@ -165,6 +165,7 @@ export const TableView = ({
     enablePaste: true,
     getRowId: (row) => row.id,
     manualSorting: true,
+    maxRowsAdd: MAX_PASTE_ROWS,
     onCellsUpdate: (cells) => {
       const { unreadable, updates } = groupCellUpdates(cells, attributesById);
       const [first] = unreadable;
@@ -197,12 +198,11 @@ export const TableView = ({
       })),
     onRowsAdd: canAdd
       ? async (count) => {
-          await createRecord({
+          const { records } = await createRecord({
             at: "end",
-            records: Array.from({ length: Math.min(count, MAX_PASTE_ROWS) }, () => ({
-              values: {},
-            })),
+            records: Array.from({ length: count }, () => ({ values: {} })),
           });
+          return records.map((record) => record.id);
         }
       : undefined,
     onRowsDelete: object.writeAccess.delete.allowed ? deleteRecords : undefined,

@@ -55,9 +55,10 @@ const selectGridLayoutState = (state: TableState<DataGridFeatures>) => ({
 
 /**
  * The grid owns its selection (read it with `table.getSelection()`, change it with
- * `table.select()`) and its one row add (`table.getRowAddStatus()`, `table.addRow()`).
+ * `table.select()`), its one row add (`table.getRowAddStatus()`, `table.addRow()`), and its
+ * pending cut and paste (`table.pasteCells()`, `table.confirmPaste()`, `table.cancelCut()`).
  */
-type GridOwnedState = "cellSelection" | "checkedRows" | "rowAdd";
+type GridOwnedState = "cellSelection" | "checkedRows" | "paste" | "pendingCut" | "rowAdd";
 
 export interface UseDataGridProps<TData extends RowData> extends Omit<
   TableOptions<DataGridFeatures, TData>,
@@ -67,6 +68,8 @@ export interface UseDataGridProps<TData extends RowData> extends Omit<
   | "onCellSelectionChange"
   | "onCheckedRowsChange"
   | "onNotice"
+  | "onPasteChange"
+  | "onPendingCutChange"
   | "onRowAddChange"
   | "state"
 > {

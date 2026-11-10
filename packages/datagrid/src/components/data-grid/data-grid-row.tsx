@@ -42,6 +42,8 @@ const useDataGridRowContext = (): DataGridRowContextValue => {
 
 interface RowState<TData extends RowData> {
   cellSelectionKey: string;
+  /** The same set for the life of a cut, so a pending cut re-renders only its rows. */
+  cutColumnIds: ReadonlySet<string> | undefined;
   editingColumnId: string | null;
   /** The session's seed: stable for the session, so drafts typed into it re-render nothing. */
   editSeed: EditSeed | null;
@@ -66,6 +68,7 @@ const selectRowState = <TData extends RowData>(
   return {
     cellSelectionKey:
       kind === "cells" ? getRowCellSelectionKey(table.getCellSelectionBounds(), rowIndex) : "",
+    cutColumnIds: table.getCutColumnIds(rowId),
     editSeed: session?.seed ?? null,
     editingColumnId: session?.cell.columnId ?? null,
     focusedColumnId:
@@ -162,6 +165,7 @@ const DataGridRowContent = <TData extends RowData>({
   const rowIndex = virtualItem.index;
   const {
     cellSelectionKey,
+    cutColumnIds,
     editingColumnId,
     editSeed,
     focusedColumnId,
@@ -201,6 +205,7 @@ const DataGridRowContent = <TData extends RowData>({
         const columnId = cell.column.id;
         const isFocused = focusedColumnId === columnId;
         const isUtilityCell = !getIsDataColumn(cell.column);
+        const isCut = !isUtilityCell && cutColumnIds?.has(columnId) === true;
         const layout = getColumnCellLayout({
           column: cell.column,
           nextColumn: visibleCells[colIndex + 1]?.column,
@@ -214,8 +219,12 @@ const DataGridRowContent = <TData extends RowData>({
             aria-colindex={isUtilityCell ? colIndex + 1 : undefined}
             data-slot="data-grid-cell"
             data-column-id={columnId}
+            data-cut={isCut ? "" : undefined}
             tabIndex={isUtilityCell ? -1 : undefined}
-            className={layout.className}
+            className={cn(
+              layout.className,
+              isCut && "outline-1 -outline-offset-2 outline-primary/70 outline-dashed",
+            )}
             style={layout.style}
           >
             {isUtilityCell ? (
