@@ -14,18 +14,16 @@ import {
 } from "@repo/ui/components/dialog";
 import { FieldGroup } from "@repo/ui/components/field";
 import { useAppForm } from "@repo/ui/lib/form";
-import { z } from "zod";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { View, ViewSharedConfig } from "@repo/contract/crm/view-schema";
 import { createViewInput } from "@repo/contract/crm/view-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { contractRule } from "@/components/forms/contract-rule";
 import { SchemaFields } from "@/components/forms/json-schema-form";
-import { fieldError, initialValuesOf, parseObjectSchema } from "@/components/forms/json-schema";
+import { fieldError, fieldsOfZodSchema, initialValuesOf } from "@/components/forms/json-schema";
 import { orpc } from "@/orpc/client";
 import type { ClientViewType } from "@/plugins/registry";
 
@@ -34,9 +32,6 @@ import type { ViewSaveOutcome } from "./use-view-layer";
 export type NewViewTarget =
   | { kind: "create"; viewType: ClientViewType }
   | { kind: "change"; view: View; viewType: ClientViewType };
-
-const optionsSchemaOf = (viewType: ClientViewType): JsonObject =>
-  jsonObjectSchema.parse(z.toJSONSchema(viewType.declaration.options, { io: "input" }));
 
 const viewName = contractRule(createViewInput.shape.name, "Enter a name.");
 
@@ -62,11 +57,10 @@ const DialogBody = ({
 }: NewViewDialogProps & { target: NewViewTarget }) => {
   const { viewType } = target;
   const workspace = useWorkspaceSlug();
-  const schema = useMemo(() => optionsSchemaOf(viewType), [viewType]);
   // Only what the type needs to work: its required options (a board's group-by field).
   const fields = useMemo(
-    () => parseObjectSchema(schema).fields.filter((field) => field.required),
-    [schema],
+    () => fieldsOfZodSchema(viewType.declaration.options).fields.filter((field) => field.required),
+    [viewType],
   );
   // Outside the form's values: TanStack Form's field paths can't be typed over a JSON value.
   const [options, setOptions] = useState<JsonObject>(() => initialValuesOf(fields));

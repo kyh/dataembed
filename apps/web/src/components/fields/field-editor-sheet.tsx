@@ -15,14 +15,13 @@ import {
 } from "@repo/ui/components/sheet";
 import { toast } from "@repo/ui/components/sonner";
 import { useAppForm } from "@repo/ui/lib/form";
-import { z } from "zod";
+import type { z } from "zod";
 
 import type {
   Attribute,
   AttributeConfigInput,
   AttributeConfigPatch,
 } from "@repo/contract/crm/attribute-schema";
-import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { updateAttributeInput } from "@repo/contract/object/object-schema";
 import type { NewColumn } from "@repo/contract/schema/schema-op-schema";
@@ -34,7 +33,7 @@ import {
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { parseObjectSchema } from "@/components/forms/json-schema";
+import { fieldsOfZodSchema } from "@/components/forms/json-schema";
 import { SchemaFields } from "@/components/forms/json-schema-form";
 import {
   SchemaPreviewPanel,
@@ -89,10 +88,7 @@ const DeclaredConfigFields = ({
   schema: z.ZodObject;
   value: AttributeConfigInput;
 }) => {
-  const { fields } = useMemo(
-    () => parseObjectSchema(jsonObjectSchema.parse(z.toJSONSchema(schema, { io: "input" }))),
-    [schema],
-  );
+  const { fields } = useMemo(() => fieldsOfZodSchema(schema), [schema]);
   return fields.length > 0 ? (
     <SchemaFields
       attributes={attributes}

@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { attributeRefFieldsOfJsonSchema } from "@repo/contract/crm/attribute-ref";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
-import { jsonValueSchema } from "@repo/contract/crm/value-schema";
+import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { fieldLabel } from "@repo/contract/text";
 
 const enumValueSchema = z.union([z.string(), z.number(), z.boolean()]);
@@ -142,6 +142,10 @@ export const parseObjectSchema = (schema: JsonObject): ParsedSchema => {
   }
   return { fields, unsupported };
 };
+
+/** A zod object as the server sends one: its input side, so a field with a default is optional. */
+export const fieldsOfZodSchema = (schema: z.ZodObject): ParsedSchema =>
+  parseObjectSchema(jsonObjectSchema.parse(z.toJSONSchema(schema, { io: "input" })));
 
 /** A field's starting value: its `default`, else nothing (booleans start false, lists empty). */
 const startingValue = (field: SchemaField): JsonValue | undefined => {
