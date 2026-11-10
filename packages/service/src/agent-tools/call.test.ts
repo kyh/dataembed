@@ -835,7 +835,11 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       patched.views.find((candidate) => candidate.id === view.view.id)?.config.columns.length,
       1,
     );
-    await ok(copilot, "views_delete", { object: "people", view: "Agent view" });
+    assert.match(
+      await refused(copilot, "views_delete", { object: "people", view: "Agents view" }),
+      /People has no view "Agents view"\. Its views: .*Agent view/u,
+    );
+    await ok(copilot, "views_delete", { object: "people", view: " agent  VIEW " });
   });
 
   test("one views_create makes a board of Deals by stage; a table and back keeps its options", async () => {

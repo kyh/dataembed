@@ -49,6 +49,7 @@ import {
   withEveryone,
   withMine,
 } from "@repo/contract/layer/layers";
+import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, asc, eq, inArray, max, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { crmObject, view } from "@repo/db/drizzle-schema";
@@ -60,7 +61,7 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import { actingPersonId } from "../workspace/workspace-context";
 import type { NewActivity } from "./activity-log";
 import { logConfigActivity } from "./activity-log";
-import { attributeRefRefusal, fieldKind, slugList } from "./attribute-refs";
+import { attributeRefRefusal, fieldKind } from "./attribute-refs";
 import { isSortable } from "./capabilities";
 import { mergeConfigPatch } from "./config-patch";
 import type { DbExecutor } from "./db-executor";
@@ -83,7 +84,13 @@ import {
   writeLayers,
   writeLayersIn,
 } from "./layers";
-import { loadAttributeRows, requireObjectRow, resolveAttribute } from "./metadata";
+import {
+  loadAttributeRows,
+  nameList,
+  requireObjectRow,
+  resolveAttribute,
+  slugList,
+} from "./metadata";
 import type { RegisteredViewType } from "./view-types";
 
 type Viewer = Pick<WorkspaceContext, "organizationId" | "userId">;
@@ -392,8 +399,8 @@ const findViewRow = (
   if (byId) {
     return byId;
   }
-  const name = ref.toLowerCase();
-  const named = rows.filter((row) => row.name.toLowerCase() === name);
+  const key = nameKey(ref);
+  const named = rows.filter((row) => nameKey(row.name) === key);
   const [only] = named;
   if (only && named.length === 1) {
     return only;
@@ -412,7 +419,7 @@ const noSuchView = (
   ref: string,
 ) =>
   notFound(
-    `${object.labelPlural} has no view "${ref}". Its views: ${rows.map((row) => row.name).join(", ")}.`,
+    `${object.labelPlural} has no view "${ref}". Its views: ${nameList(rows.map((row) => row.name))}.`,
   );
 
 const resolveViewRow = async (workspace: WorkspaceContext, ref: ViewRefInput) => {
