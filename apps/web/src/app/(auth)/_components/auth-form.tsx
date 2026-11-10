@@ -15,6 +15,7 @@ import { emailLocalPart } from "@repo/contract/workspace/display-name";
 import { DEFAULT_NEXT_PATH, safeNextPath } from "@/auth/next-path";
 import { authClient } from "@/auth/auth-client";
 import { WaitlistForm } from "@/components/waitlist/waitlist-form";
+import { showError } from "@/lib/show-error";
 
 import type { AuthAnswer, SettledAttempt, SignInAttempt, SignInEvent } from "./sign-in-attempt";
 import { inFlight, nextAttempt } from "./sign-in-attempt";
@@ -268,7 +269,7 @@ export const RequestPasswordResetForm = () => {
         email: value.email,
         fetchOptions: {
           onError: (ctx) => {
-            toast.error(
+            showError(
               ctx.error.code === RESET_PASSWORD_DISABLED
                 ? "This deployment sends no email, so passwords can't be reset here. Ask whoever runs it."
                 : ctx.error.message,
@@ -348,7 +349,7 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
       await authClient.resetPassword({
         fetchOptions: {
           onError: (ctx) => {
-            toast.error(ctx.error.message);
+            showError(ctx.error.message);
           },
           onSuccess: () => {
             toast.success("Password updated. Log in with your new password.");

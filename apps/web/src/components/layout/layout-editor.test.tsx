@@ -298,7 +298,7 @@ describe("a layout's edit mode", () => {
 
   test("a section being configured doesn't reopen after the page waited for another layout", async (t) => {
     const stored = layoutOf("home", "home.main");
-    const options = { properties: {}, type: "object" };
+    const options = { properties: { limit: { type: "integer" } }, type: "object" };
     const home: Layout = {
       ...stored,
       contributions: stored.contributions.map((contribution) =>

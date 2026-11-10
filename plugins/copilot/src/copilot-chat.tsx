@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { ReactNode, Ref } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { HistoryIcon, PlusIcon, XIcon } from "lucide-react";
 import { LoadingState } from "@repo/ui/components/ai/loading-state";
@@ -13,7 +13,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/too
 import { cn } from "cn";
 
 import type { AgentThread } from "@repo/contract/agent/agent-schema";
-import { ReadFallback, useHost, usePageContext } from "@repo/plugin-sdk/app";
+import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { ReadFallback, useHost } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 
@@ -22,7 +23,6 @@ import { CopilotError } from "./copilot-error";
 import { CopilotWelcome } from "./copilot-welcome";
 import { ThreadConversation } from "./thread-conversation";
 import { ThreadList } from "./thread-list";
-import { toTurnContext } from "./turn-context";
 
 /** Where the conversation last open in `workspace` is remembered: each has its own threads. */
 const threadKeyOf = (workspace: string) => `dataembed:copilot-thread:${workspace}`;
@@ -91,13 +91,14 @@ const startStatus = (unavailable: string | null, pending: boolean): PromptInputS
 };
 
 const NewConversation = ({
+  composerRef,
   onStarted,
   unavailable,
 }: {
+  composerRef: Ref<HTMLTextAreaElement>;
   onStarted: (thread: AgentThread) => void;
   unavailable: string | null;
 }) => {
-  const pageContext = usePageContext();
   const { orpc, slug } = useHost();
   // A failure shows in the conversation, with a retry.
   const starting = useMutation(
@@ -106,14 +107,10 @@ const NewConversation = ({
       onSuccess: ({ thread }) => onStarted(thread),
     }),
   );
-  const start = (message: string) => {
-    starting.mutate({
-      context: toTurnContext(pageContext, window.location.pathname),
-      message,
-      workspace: slug,
-    });
+  const start = (message: string, context: JsonObject) => {
+    starting.mutate({ context, message, workspace: slug });
   };
-  const sent = starting.isPending || starting.isError ? starting.variables.message : null;
+  const sent = starting.isPending || starting.isError ? starting.variables : null;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -123,21 +120,25 @@ const NewConversation = ({
         ) : (
           <div className="flex flex-col gap-5 px-3 py-4">
             <Message from="user">
-              <MessageContent>{sent}</MessageContent>
+              <MessageContent>{sent.message}</MessageContent>
             </Message>
             {starting.isPending ? <LoadingState label="Starting the conversation" /> : null}
             {starting.error ? (
               <CopilotError
                 message={starting.error.message}
                 retryLabel="Try again"
-                onRetry={() => start(sent)}
+                onRetry={() => starting.mutate(sent)}
               />
             ) : null}
           </div>
         )}
       </div>
       <div className="shrink-0 p-3 pt-0">
-        <CopilotComposer onSend={start} status={startStatus(unavailable, starting.isPending)} />
+        <CopilotComposer
+          inputRef={composerRef}
+          onSend={start}
+          status={startStatus(unavailable, starting.isPending)}
+        />
       </div>
     </div>
   );
@@ -148,6 +149,7 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
   const [view, setView] = useState<"chat" | "history">("chat");
   const [activeId, setActiveId] = useState<string | null>(() => readStoredThreadId(slug));
   const [started, setStarted] = useState<AgentThread | null>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
   const threads = readStateOf(
     useQuery(orpc.agent.list.queryOptions({ input: { workspace: slug } })),
   );
@@ -165,7 +167,14 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
 
   const renderChat = () => {
     if (active) {
-      return <ThreadConversation key={active.id} thread={active} onNew={() => openThread(null)} />;
+      return (
+        <ThreadConversation
+          key={active.id}
+          composerRef={composer}
+          thread={active}
+          onNew={() => openThread(null)}
+        />
+      );
     }
     if (threads.kind !== "ready") {
       return (
@@ -179,6 +188,7 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
     return (
       <NewConversation
         key={activeId}
+        composerRef={composer}
         unavailable={threads.data.unavailable}
         onStarted={(thread) => {
           setStarted(thread);
@@ -187,6 +197,14 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
       />
     );
   };
+
+  // Back from the list, typing goes to the chat again: a hidden composer keeps no focus, and the
+  // chat stays mounted, so its autoFocus doesn't run.
+  useEffect(() => {
+    if (view === "chat") {
+      composer.current?.focus();
+    }
+  }, [view]);
 
   // The list only hides the chat: unmounting it would drop its stream, scroll and a reply on its
   // way, and read the whole history again on return.

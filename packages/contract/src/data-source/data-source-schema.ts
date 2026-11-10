@@ -11,6 +11,12 @@ export type AccessMode = z.infer<typeof accessModeSchema>;
 
 export const DEFAULT_ACCESS_MODE = "read_write" satisfies AccessMode;
 
+export const ACCESS_MODE_LABELS: Record<AccessMode, string> = {
+  read_only: "Read-only",
+  read_write: "Read and write",
+  schema_write: "Rows and schema",
+};
+
 export const canWriteRows = (mode: AccessMode) => mode !== "read_only";
 
 /** Raw driver errors never reach the client. */

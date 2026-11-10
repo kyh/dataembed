@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import type { DataSource } from "@repo/contract/data-source/data-source-schema";
+import type { PostgresConnection } from "@repo/contract/data-source/postgres-connection";
+
 import type { ConnectionDraft } from "./connection-draft";
-import { connectionOf, EMPTY_CONNECTION, namedConnectionOf } from "./connection-draft";
+import { draftOfSource, EMPTY_CONNECTION, savePlan, testPlan } from "./connection-draft";
 
 const draft = (patch: Partial<ConnectionDraft>): ConnectionDraft => ({
   ...EMPTY_CONNECTION,
@@ -16,79 +19,270 @@ const draft = (patch: Partial<ConnectionDraft>): ConnectionDraft => ({
 
 const CA = "-----BEGIN CERTIFICATE-----\nMIIBszCCAVmgAwIBAgIUQ==\n-----END CERTIFICATE-----";
 
-describe("connectionOf", () => {
-  test("sends the details as the contract takes them: nested, trimmed, the port a number", () => {
-    const { connection, errors } = connectionOf(
-      draft({
-        database: " crm ",
-        host: " db.example.com ",
-        port: "6543",
-        schemas: "public, sales,",
-      }),
-    );
-    assert.equal(errors, null);
-    assert.deepEqual(connection, {
-      accessMode: "read_write",
-      connection: {
-        ca: null,
-        database: "crm",
-        host: "db.example.com",
-        password: "secret",
-        port: 6543,
-        sslMode: "verify-full",
-        username: "reader",
+const STORED_CONNECTION: PostgresConnection = {
+  ca: CA,
+  database: "crm",
+  host: "db.example.com",
+  port: 5432,
+  sslMode: "verify-full",
+  username: "reader",
+};
+
+const STORED: DataSource = {
+  accessMode: "read_write",
+  checkedAt: "2026-01-01T00:00:00.000Z",
+  connection: STORED_CONNECTION,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  health: { state: "ok" },
+  id: "ds_1",
+  introspectedAt: null,
+  name: "Production",
+  objectCount: 3,
+  sample: null,
+  schemas: ["public", "sales"],
+  secretsSet: true,
+};
+
+const edited = (patch: Partial<ConnectionDraft>, source: DataSource = STORED): ConnectionDraft => ({
+  ...draftOfSource(source),
+  ...patch,
+});
+
+/** One change per endpoint setting: a new contract setting fails to compile until it is here. */
+const MOVES = {
+  ca: { ca: `${CA}\n${CA}` },
+  database: { database: "crm_two" },
+  host: { host: "db2.example.com" },
+  port: { port: "6543" },
+  sslMode: { sslMode: "disable" },
+  username: { username: "writer" },
+} satisfies Record<keyof PostgresConnection, Partial<ConnectionDraft>>;
+
+const TEST_NEEDS = "Enter the password to test the changed details.";
+const SAVE_NEEDS = "Enter the password to save the changed connection details or access.";
+const UNREADABLE = "The saved password can't be read anymore: enter it again.";
+
+const needs = (message: string) => ({ kind: "needsPassword", message });
+
+const HIDDEN: DataSource = { ...STORED, connection: null };
+/** What a viewer who sees no connection would type to match it. */
+const STORED_DETAILS = draftOfSource(STORED);
+const UNREADABLE_SOURCE: DataSource = { ...STORED, health: { state: "credentials_unreadable" } };
+/** As an agent may save it: the contract keeps a CA under encryption Off. */
+const OFF_WITH_CA: DataSource = {
+  ...STORED,
+  connection: { ...STORED_CONNECTION, sslMode: "disable" },
+};
+
+const planned = (patch: Partial<ConnectionDraft>, source: DataSource = STORED) => {
+  const value = edited(patch, source);
+  return { save: savePlan(value, source), test: testPlan(value, source) };
+};
+
+const caOf = (patch: Partial<ConnectionDraft>) => {
+  const plan = testPlan(draft(patch), null);
+  return plan.kind === "testConnection" ? plan.input.connection.ca : plan;
+};
+
+describe("a new connection", () => {
+  test("is tested as the contract takes it: nested, trimmed, the port a number", () => {
+    assert.deepEqual(
+      testPlan(
+        draft({
+          database: " crm ",
+          host: " db.example.com ",
+          port: "6543",
+          schemas: "public, sales,",
+        }),
+        null,
+      ),
+      {
+        input: {
+          accessMode: "read_write",
+          connection: {
+            ca: null,
+            database: "crm",
+            host: "db.example.com",
+            password: "secret",
+            port: 6543,
+            sslMode: "verify-full",
+            username: "reader",
+          },
+          schemas: ["public", "sales"],
+        },
+        kind: "testConnection",
       },
-      schemas: ["public", "sales"],
-    });
+    );
   });
 
   test("puts what the contract refuses under the field that holds it", () => {
-    const { connection, errors } = connectionOf(
-      draft({ database: "d".repeat(64), host: "db.example.com:5432", port: "70000" }),
+    assert.deepEqual(
+      testPlan(
+        draft({ database: "d".repeat(64), host: "db.example.com:5432", port: "70000" }),
+        null,
+      ),
+      {
+        errors: {
+          database: "Enter the database name, at most 63 characters.",
+          host: "Put the port in the port field, not the host",
+          port: "The port is a number from 1 to 65535.",
+        },
+        kind: "invalid",
+      },
     );
-    assert.equal(connection, null);
-    assert.deepEqual(errors, {
-      database: "Enter the database name, at most 63 characters.",
-      host: "Put the port in the port field, not the host",
-      port: "The port is a number from 1 to 65535.",
-    });
   });
 
   test("a host's own problem is said as the contract says it", () => {
-    const { errors } = connectionOf(draft({ host: `${"h".repeat(250)}.com` }));
-    assert.deepEqual(errors, { host: "Host must be at most 253 characters" });
+    assert.deepEqual(testPlan(draft({ host: `${"h".repeat(250)}.com` }), null), {
+      errors: { host: "Host must be at most 253 characters" },
+      kind: "invalid",
+    });
   });
 
   test("a port that isn't a number, and a blank user, are refused", () => {
-    const { errors } = connectionOf(draft({ port: "abc", username: "  " }));
-    assert.equal(errors?.port, "The port is a number from 1 to 65535.");
-    assert.equal(errors?.username, "Enter the user, at most 63 characters.");
+    assert.deepEqual(testPlan(draft({ port: "abc", username: "  " }), null), {
+      errors: {
+        port: "The port is a number from 1 to 65535.",
+        username: "Enter the user, at most 63 characters.",
+      },
+      kind: "invalid",
+    });
   });
 
   test("a CA is sent under Verify, a blank one as none, and none at all when Off", () => {
-    assert.equal(connectionOf(draft({ ca: CA })).connection?.connection.ca, CA);
-    assert.equal(connectionOf(draft({ ca: "  \n " })).connection?.connection.ca, null);
-    assert.equal(
-      connectionOf(draft({ ca: CA, sslMode: "disable" })).connection?.connection.ca,
-      null,
-    );
-    assert.deepEqual(connectionOf(draft({ ca: "not a certificate" })).errors, {
-      ca: "Paste the CA as PEM: one or more -----BEGIN CERTIFICATE----- blocks.",
+    assert.equal(caOf({ ca: CA }), CA);
+    assert.equal(caOf({ ca: "  \n " }), null);
+    assert.equal(caOf({ ca: CA, sslMode: "disable" }), null);
+    assert.deepEqual(caOf({ ca: "not a certificate" }), {
+      errors: { ca: "Paste the CA as PEM: one or more -----BEGIN CERTIFICATE----- blocks." },
+      kind: "invalid",
     });
   });
 
   test("a test needs no name; saving does, with the schemas", () => {
-    assert.equal(connectionOf(draft({ name: " " })).errors, null);
-    const named = namedConnectionOf(draft({ name: " " }));
-    assert.equal(named.connection, null);
-    assert.deepEqual(named.errors, {
-      name: "Give the connection a name, at most 80 characters.",
+    assert.equal(testPlan(draft({ name: " " }), null).kind, "testConnection");
+    assert.deepEqual(savePlan(draft({ name: " " }), null), {
+      errors: { name: "Give the connection a name, at most 80 characters." },
+      kind: "invalid",
     });
-    const saved = namedConnectionOf(draft({ name: " Production ", schemas: "public, sales" }));
-    assert.equal(saved.connection?.name, "Production");
-    assert.deepEqual(saved.connection?.schemas, ["public", "sales"]);
-    assert.deepEqual(namedConnectionOf(draft({ schemas: " " })).errors, {
-      schemas: "List 1 to 20 schemas, separated by commas, each at most 63 characters.",
+    assert.deepEqual(savePlan(draft({ schemas: " " }), null), {
+      errors: {
+        schemas: "List 1 to 20 schemas, separated by commas, each at most 63 characters.",
+      },
+      kind: "invalid",
     });
+    const saved = savePlan(draft({ name: " Production ", schemas: "public, sales" }), null);
+    assert.equal(saved.kind, "create");
+    assert.equal(saved.kind === "create" ? saved.input.name : null, "Production");
+    assert.deepEqual(saved.kind === "create" ? saved.input.schemas : null, ["public", "sales"]);
+  });
+});
+
+describe("a stored connection", () => {
+  test("unchanged but for spacing, it is tested and saved on the stored password", () => {
+    const { save, test: tested } = planned({
+      ca: `${CA}\n`,
+      host: " db.example.com ",
+      password: "",
+      port: "05432",
+      schemas: "public,sales",
+    });
+    assert.deepEqual(tested, { input: { dataSource: "ds_1" }, kind: "test" });
+    assert.deepEqual(save, {
+      input: { dataSource: "ds_1", name: "Production", schemas: ["public", "sales"] },
+      kind: "update",
+    });
+  });
+
+  test("a rename, or new schemas, saves without the password", () => {
+    assert.deepEqual(planned({ name: " Renamed " }).save, {
+      input: { dataSource: "ds_1", name: "Renamed", schemas: ["public", "sales"] },
+      kind: "update",
+    });
+    const schemas = planned({ schemas: "public" });
+    assert.deepEqual(schemas.save, {
+      input: { dataSource: "ds_1", name: "Production", schemas: ["public"] },
+      kind: "update",
+    });
+    assert.deepEqual(schemas.test, needs(TEST_NEEDS));
+  });
+
+  for (const [setting, move] of Object.entries(MOVES)) {
+    test(`a new ${setting} needs the password to test and to save`, () => {
+      const { save, test: tested } = planned(move);
+      assert.deepEqual(tested, needs(TEST_NEEDS));
+      assert.deepEqual(save, needs(SAVE_NEEDS));
+    });
+  }
+
+  test("new access needs the password to test and to save", () => {
+    const { save, test: tested } = planned({ accessMode: "schema_write" });
+    assert.deepEqual(tested, needs(TEST_NEEDS));
+    assert.deepEqual(save, needs(SAVE_NEEDS));
+  });
+
+  test("a typed password is never dropped, whether the endpoint moved or not", () => {
+    for (const patch of [{}, MOVES.host]) {
+      const { save, test: tested } = planned({ ...patch, password: "new secret" });
+      assert.equal(tested.kind, "testConnection");
+      assert.equal(
+        tested.kind === "testConnection" ? tested.input.connection.password : null,
+        "new secret",
+      );
+      assert.equal(save.kind, "updateConnection");
+      if (save.kind === "updateConnection") {
+        assert.deepEqual(Object.keys(save.input).toSorted(), [
+          "accessMode",
+          "connection",
+          "dataSource",
+          "name",
+          "schemas",
+        ]);
+        assert.equal(save.input.connection.password, "new secret");
+      }
+    }
+  });
+
+  test("a connection the server hides is never tested or saved on its password", () => {
+    const { save, test: tested } = planned(STORED_DETAILS, HIDDEN);
+    assert.deepEqual(tested, needs(TEST_NEEDS));
+    assert.deepEqual(save, needs(SAVE_NEEDS));
+  });
+
+  test("an unreadable password must be typed again, to test or to save", () => {
+    const { save, test: tested } = planned({}, UNREADABLE_SOURCE);
+    assert.deepEqual(tested, needs(UNREADABLE));
+    assert.deepEqual(save, needs(UNREADABLE));
+  });
+
+  test("an invalid field is said before the missing password", () => {
+    const { save, test: tested } = planned({ host: "db.example.com:5432", username: "writer" });
+    assert.equal(tested.kind, "invalid");
+    assert.equal(save.kind, "invalid");
+  });
+
+  test("encryption Off with a stored CA, unchanged, is tested and saved on the stored password", () => {
+    const { save, test: tested } = planned({}, OFF_WITH_CA);
+    assert.deepEqual(tested, { input: { dataSource: "ds_1" }, kind: "test" });
+    assert.equal(save.kind, "update");
+  });
+
+  test("whenever a save needs the password, so does a test", () => {
+    const cases: [Partial<ConnectionDraft>, DataSource][] = [
+      [{}, STORED],
+      [{ name: "Renamed", schemas: "public" }, STORED],
+      [{ accessMode: "read_only" }, STORED],
+      [{ host: "db.example.com:5432", username: "writer" }, STORED],
+      ...Object.values(MOVES).map((move): [Partial<ConnectionDraft>, DataSource] => [move, STORED]),
+      [STORED_DETAILS, HIDDEN],
+      [{}, UNREADABLE_SOURCE],
+      [{}, OFF_WITH_CA],
+      [MOVES.host, OFF_WITH_CA],
+    ];
+    for (const { save, test: tested } of cases.map(([patch, source]) => planned(patch, source))) {
+      if (save.kind === "needsPassword") {
+        assert.equal(tested.kind, "needsPassword");
+      }
+    }
   });
 });

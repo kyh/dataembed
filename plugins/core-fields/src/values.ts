@@ -5,12 +5,16 @@ import { z } from "zod";
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
 import { DEFAULT_RATING_MAX, selectOptionList } from "@repo/contract/crm/select-options";
 import { isCalendarDate, jsonValueSchema } from "@repo/contract/crm/value-schema";
-import { isIsoTimestamp, isNumericText, isUrlOrDomain } from "@repo/contract/crm/value-text";
+import {
+  isEmailText,
+  isIsoTimestamp,
+  isNumericText,
+  isUrlOrDomain,
+} from "@repo/contract/crm/value-text";
 
 const TEXT_MAX = 10_000;
 const LONG_TEXT_MAX = 200_000;
 const OPTION_VALUE_MAX = 200;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 const PHONE = /^\+?[\d\s().\-–]{3,40}(?:\s*(?:x|ext\.?)\s*\d{1,6})?$/iu;
 
 const NUMBER_EXPECTED = "enter a number like 12000 or 0.5";
@@ -112,7 +116,7 @@ const timestampSchema = z
   .string()
   .trim()
   .refine(isIsoTimestamp, "Use an ISO date-time like 2025-01-31T09:30:00Z");
-const emailSchema = z.string().trim().max(320).regex(EMAIL, "Enter a valid email address");
+const emailSchema = z.string().trim().max(320).refine(isEmailText, "Enter a valid email address");
 const phoneSchema = z.string().trim().max(50).regex(PHONE, "Enter a valid phone number");
 const urlSchema = z
   .string()

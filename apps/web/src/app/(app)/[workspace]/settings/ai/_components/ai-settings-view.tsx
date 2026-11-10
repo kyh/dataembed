@@ -1,7 +1,6 @@
 "use client";
 
 import { Suspense } from "react";
-import { useIsHydrated } from "@base-ui/utils/hydration";
 
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { useMayCall } from "@repo/plugin-sdk/app";
@@ -16,12 +15,11 @@ import { ConnectedAppsPanel } from "./connected-apps-panel";
 
 /**
  * Settings → AI & agents: keys and setup for bring-your-own agents, and the changes agents asked
- * for that wait for approval.
+ * for that wait for approval. `origin` is what the MCP server calls itself (`APP_URL`, as in
+ * `MCP_RESOURCE`), not the address bar's host: an MCP URL on another alias of the app is a resource
+ * the OAuth check refuses.
  */
-export const AiSettingsView = ({ serverOrigin }: { serverOrigin: string }) => {
-  // Where this app is served, for snippets: until hydrated, the origin the server rendered with
-  // (from the request), so the server and the hydrating client render the same snippet.
-  const origin = useIsHydrated() ? window.location.origin : serverOrigin;
+export const AiSettingsView = ({ origin }: { origin: string }) => {
   // The page prefetches the keys for the same people (`mayCall`).
   const mayManageKeys = useMayCall(["apiKeys", "list"]);
   return (

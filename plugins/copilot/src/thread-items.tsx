@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import type { ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { DatabaseIcon, GlobeIcon, PencilIcon, PlusIcon, WrenchIcon } from "lucide-react";
@@ -225,7 +226,7 @@ const HeldCall = ({ approvalId, call }: { approvalId: string; call: ToolCall }) 
 };
 
 /** `answerable`: the turn waits on the person, so an ask is answered here; else it shows pending. */
-export const CallBlock = ({
+const CallBlockImpl = ({
   answerable,
   call,
   thread,
@@ -263,3 +264,6 @@ export const CallBlock = ({
     }
   }
 };
+
+/** A reply streams in delta by delta while the calls above it stay as they are. */
+export const CallBlock = memo(CallBlockImpl);

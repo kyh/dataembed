@@ -16,6 +16,10 @@ export interface ExportTable {
 // it computes nothing, and an apostrophe would make it text.
 const FORMULA_START = /^[=+\-@\t\r]/u;
 
+/** A cell as written before an export guarded it. */
+export const unguardFormula = (cell: string) =>
+  cell.startsWith("'") && FORMULA_START.test(cell.slice(1)) ? cell.slice(1) : cell;
+
 const csvCell = (value: JsonValue) => {
   const text = valueText(value);
   const safe = FORMULA_START.test(text) && !isDecimalText(text) ? `'${text}` : text;

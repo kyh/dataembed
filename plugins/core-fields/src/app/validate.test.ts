@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { optionsConfig } from "../config";
 import { validateOptionsConfig, validatePartsConfig, validateReferenceConfig } from "./validate";
 
 const creating = { creating: true };
@@ -29,11 +30,16 @@ describe("a draft field's config", () => {
     );
   });
 
-  test("each option is named once", () => {
+  test("each option is named once, refused in the words the server uses", () => {
+    const twice = { options: [option("a"), option("a")] };
     assert.equal(validateOptionsConfig({ options: [option("a"), option("b")] }, creating), null);
     assert.equal(
-      validateOptionsConfig({ options: [option("a"), option("a")] }, creating),
-      "Each option needs a different name.",
+      validateOptionsConfig(twice, creating),
+      "Each option needs a different name (its stored value).",
+    );
+    assert.equal(
+      optionsConfig.safeParse(twice).error?.issues[0]?.message,
+      validateOptionsConfig(twice, creating),
     );
     assert.equal(validateOptionsConfig({}, creating), null);
   });

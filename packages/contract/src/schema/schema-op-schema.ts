@@ -8,10 +8,10 @@ import {
 } from "../crm/attribute-schema";
 import { objectRefSchema } from "../crm/ref-schema";
 import { dataSourceRefInput } from "../data-source/data-source-schema";
-import { crmObjectSchema } from "../object/object-schema";
+import { crmObjectSchema, MAX_LABEL_LENGTH } from "../object/object-schema";
 
 /** Postgres's `NAMEDATALEN` - 1: it cuts longer names. */
-const MAX_SQL_NAME_LENGTH = 63;
+export const MAX_SQL_NAME_LENGTH = 63;
 const SQL_NAME = /^[a-z_][a-z0-9_]*$/u;
 const SYSTEM_COLUMNS: ReadonlySet<string> = new Set([
   "cmax",
@@ -51,7 +51,13 @@ export const newColumnSchema = z.object({
     .pick({ currency: true, max: true, options: true, reference: true })
     .default({})
     .describe("A select needs options (its CHECK list); a record_reference reference"),
-  label: z.string().trim().min(1).max(80).optional().describe("Field name (default: from name)"),
+  label: z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_LABEL_LENGTH)
+    .optional()
+    .describe("Field name (default: from name)"),
   name: columnNameSchema.describe("Column name"),
   type: attributeTypeSchema.describe("Field type (not json)"),
 });
@@ -69,7 +75,7 @@ export const schemaTargetSchema = z.discriminatedUnion("kind", [
       .string()
       .trim()
       .min(1)
-      .max(80)
+      .max(MAX_LABEL_LENGTH)
       .optional()
       .describe("Object name (default: from table)"),
     schema: z

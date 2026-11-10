@@ -3,9 +3,9 @@ import { Suspense } from "react";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { mayCall } from "@repo/contract/procedure-access";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { APP_URL } from "@repo/service/auth/app-url";
 
 import { requireMember } from "@/auth/require-member";
-import { pageOrigin } from "@/lib/agent/page-origin";
 import { fetchQuery, HydrateClient, orpc, prefetch } from "@/orpc/server";
 
 import { AiSettingsView } from "./_components/ai-settings-view";
@@ -21,16 +21,15 @@ const Gated = async ({ params }: Pick<PageProps<"/[workspace]/settings/ai">, "pa
   await requireMember(slug, settingsHref(slug, "ai"));
   prefetch(orpc.connectedApps.list.queryOptions({ input: { workspace: slug } }));
   prefetch(orpc.approvals.list.queryOptions({ input: { workspace: slug } }));
-  const [{ workspace }, origin] = await Promise.all([
-    fetchQuery(orpc.workspace.get.queryOptions({ input: { workspace: slug } })),
-    pageOrigin(),
-  ]);
+  const { workspace } = await fetchQuery(
+    orpc.workspace.get.queryOptions({ input: { workspace: slug } }),
+  );
   if (mayCall(["apiKeys", "list"], workspace.role)) {
     prefetch(orpc.apiKeys.list.queryOptions({ input: { workspace: slug } }));
   }
   return (
     <HydrateClient>
-      <AiSettingsView serverOrigin={origin} />
+      <AiSettingsView origin={APP_URL} />
     </HydrateClient>
   );
 };

@@ -44,16 +44,10 @@ const MenuNote = ({ children }: { children: ReactNode }) => (
   </div>
 );
 
-const WorkspaceItems = ({
-  enabled,
-  onNavigate,
-}: {
-  /** The list loads once the menu is first opened. */
-  enabled: boolean;
-  onNavigate?: () => void;
-}) => {
+/** Mounted only while the menu is open, so the list loads once it is first opened. */
+const WorkspaceItems = ({ onNavigate }: { onNavigate?: () => void }) => {
   const current = useWorkspaceSlug();
-  const list = useQuery(orpc.workspace.list.queryOptions({ enabled, input: {} }));
+  const list = useQuery(orpc.workspace.list.queryOptions({ input: {} }));
   if (list.isPending) {
     return (
       <MenuNote>
@@ -105,7 +99,6 @@ interface WorkspaceSwitcherProps {
 export const WorkspaceSwitcher = ({ name, onNavigate }: WorkspaceSwitcherProps) => {
   const queryClient = useQueryClient();
   const workspace = useWorkspaceSlug();
-  const [opened, setOpened] = useState(false);
   const [creating, setCreating] = useState(false);
 
   return (
@@ -114,7 +107,6 @@ export const WorkspaceSwitcher = ({ name, onNavigate }: WorkspaceSwitcherProps) 
         <DropdownMenu
           onOpenChange={(open) => {
             if (open) {
-              setOpened(true);
               // Refetched as the menu mounts it (or at once, if it is still mounted).
               void queryClient.invalidateQueries({ queryKey: orpc.workspace.list.key() });
             }
@@ -128,7 +120,7 @@ export const WorkspaceSwitcher = ({ name, onNavigate }: WorkspaceSwitcherProps) 
           <DropdownMenuContent className="w-72 max-w-[calc(100vw-1rem)]">
             <DropdownMenuGroup>
               <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
-              <WorkspaceItems enabled={opened} onNavigate={onNavigate} />
+              <WorkspaceItems onNavigate={onNavigate} />
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => setCreating(true)}>

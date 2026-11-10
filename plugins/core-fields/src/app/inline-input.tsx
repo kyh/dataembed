@@ -148,7 +148,6 @@ const InlineInput = ({
     "aria-describedby": notice.kind === "none" ? undefined : noticeId,
     "aria-invalid": notice.kind === "invalid" || undefined,
     "aria-label": attribute.label,
-    onBlur: (event: FocusEvent<TextElement>) => leave(event.currentTarget.validity.badInput),
     onChange: (event: ChangeEvent<TextElement>) =>
       dispatch({
         badInput: event.currentTarget.validity.badInput,
@@ -160,8 +159,16 @@ const InlineInput = ({
     placeholder: "Empty",
     value: text,
   };
+  // Focus moving to the notice's button is still in the edit: leaving there would decide (and
+  // save) before the button could offer its choice.
+  const onBlur = (event: FocusEvent<HTMLDivElement>) => {
+    const to = event.relatedTarget;
+    if (!(to instanceof Node && event.currentTarget.contains(to))) {
+      leave(element()?.validity.badInput ?? false);
+    }
+  };
   return (
-    <div className="flex min-w-0 flex-col gap-1">
+    <div className="flex min-w-0 flex-col gap-1" onBlur={onBlur}>
       {input.element === "textarea" ? (
         <textarea
           ref={areaRef}

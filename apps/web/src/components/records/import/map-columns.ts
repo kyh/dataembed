@@ -4,6 +4,8 @@ import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonFromText } from "@repo/contract/crm/value-text";
 
+import { unguardFormula } from "@/lib/export-rows";
+
 import type { CsvTable } from "./parse-csv";
 
 export type ColumnMapping = readonly (string | null)[];
@@ -42,9 +44,6 @@ export const autoMapColumns = (
   });
 };
 
-// What an export writes before a cell a spreadsheet would run as a formula (`export-rows.ts`).
-const GUARDED_FORMULA = /^'[=+\-@\t\r]/u;
-
 const isJsonColumn = (attribute: Pick<Attribute, "sourceType">) =>
   attribute.sourceType === "json" || attribute.sourceType === "jsonb";
 
@@ -56,7 +55,7 @@ export const cellValue = (
   if (cell.trim() === "") {
     return undefined;
   }
-  const text = GUARDED_FORMULA.test(cell) ? cell.slice(1) : cell;
+  const text = unguardFormula(cell);
   if (attribute.isArray) {
     const list = text.trimStart().startsWith("[") ? jsonFromText(text) : undefined;
     return Array.isArray(list)

@@ -25,7 +25,7 @@ const fillable = (attribute: Attribute) => attribute.writable.update && !attribu
 
 const useFillField = (object: CrmObject | null, target: ActionTarget) => {
   const { orpc, slug } = useHost();
-  const objectRef = object?.id ?? target.object ?? "";
+  const objectRef = object?.slug ?? target.object ?? "";
   const schema = useQuery({
     ...orpc.objects.get.queryOptions({ input: { object: objectRef, workspace: slug } }),
     enabled: objectRef !== "",
