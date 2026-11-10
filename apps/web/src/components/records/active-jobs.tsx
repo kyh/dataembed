@@ -7,6 +7,7 @@ import { Button } from "@repo/ui/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 
 import type { Job } from "@repo/contract/job/job-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
 import { isJobActive } from "@repo/contract/job/job-schema";
 import { formatCount } from "@repo/contract/text";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -105,17 +106,22 @@ const JobRow = ({ job, onDismiss }: { job: Job; onDismiss: () => void }) => {
 const addAll = (set: ReadonlySet<string>, ids: readonly string[]): ReadonlySet<string> =>
   new Set([...set, ...ids]);
 
+/** A running job's done count, by its id. */
+const runningProgress = (jobs: readonly Job[]): ReadonlyMap<string, number> =>
+  new Map(jobs.flatMap((job) => (job.status === "running" ? [[job.id, job.progress.done]] : [])));
+
 /**
  * The jobs at work on an object, for its records page: a count that opens to each one's progress
  * and its Cancel, read again every few seconds while one is at work. A job seen at work here stays
  * once it ends, with how it ended, until it is dismissed. Nothing on the page writes what a job
- * changes, so as one moves on or ends, the records are read again here.
+ * changes, so its records are read again here: the object's as a running job moves on, and every
+ * object's once it stops running, since its agent may have written others too.
  */
-export const ActiveJobs = ({ object }: { object: string }) => {
+export const ActiveJobs = ({ object }: { object: CrmObject }) => {
   const workspace = useWorkspaceSlug();
   const queryClient = useQueryClient();
   const { data } = useQuery({
-    ...orpc.jobs.list.queryOptions({ input: { object, workspace } }),
+    ...orpc.jobs.list.queryOptions({ input: { object: object.id, workspace } }),
     refetchInterval: (query) => (query.state.data?.jobs.some(isJobActive) ? POLL_MS : false),
   });
   const jobs = data?.jobs ?? [];
@@ -132,14 +138,22 @@ export const ActiveJobs = ({ object }: { object: string }) => {
   }
   const watched = jobs.filter((job) => isJobActive(job) || seen.has(job.id));
   const shown = watched.filter((job) => !dismissed.has(job.id));
-  const moved = watched.map((job) => `${job.id}:${job.status}:${job.progress.done}`).join(",");
-  const lastMoved = useRef<string | null>(null);
+  const lastRunning = useRef<ReadonlyMap<string, number>>(new Map());
   useEffect(() => {
-    if (lastMoved.current !== null && lastMoved.current !== moved) {
+    const before = lastRunning.current;
+    const running = runningProgress(data?.jobs ?? []);
+    lastRunning.current = running;
+    if ([...before.keys()].some((id) => !running.has(id))) {
       void invalidateReads(queryClient, ["records"]);
+    } else if ([...running].some(([id, done]) => before.has(id) && before.get(id) !== done)) {
+      // Charts read an object's aggregates by its slug, the grid and records by its id.
+      for (const key of [object.id, object.slug]) {
+        void queryClient.invalidateQueries({
+          queryKey: orpc.records.key({ input: { object: key } }),
+        });
+      }
     }
-    lastMoved.current = moved;
-  }, [lastMoved, moved, queryClient]);
+  }, [data, lastRunning, object.id, object.slug, queryClient]);
 
   const [first] = shown;
   if (!first) {
