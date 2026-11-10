@@ -177,6 +177,9 @@ describe("a date or timestamp field", () => {
     assert.equal(viewOf(focused(at), at).text, "2026-03-10T11:30");
     assert.equal(viewOf(VIEWING, { ...at, viewer: false }).text, "");
     assert.equal(savedValue(left(at, "2026-03-10T11:45")), "2026-03-10T18:45:00.000Z");
+    // datetime-local takes only a four-digit year.
+    const early = field("timestamp", "0900-03-10T18:30:00.000Z");
+    assert.match(viewOf(focused(early), early).text, /^0900-03-10T\d{2}:\d{2}$/u);
   });
 
   test("flags a part-typed date with its text, and clears an emptied one", () => {

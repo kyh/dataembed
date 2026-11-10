@@ -1,5 +1,10 @@
 import type { z } from "zod";
-import { getIsSameCellValue, getNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
+import {
+  formatDateToString,
+  formatTimeOfDay,
+  getIsSameCellValue,
+  getNumberCellValue,
+} from "@repo/datagrid/lib/data-grid-values";
 
 import type {
   Attribute,
@@ -118,14 +123,12 @@ interface Kind {
   readonly unreadable?: string;
 }
 
-const pad = (value: number) => String(value).padStart(2, "0");
-
 const toLocalDateTimeText = (iso: string): string => {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
     return "";
   }
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return `${formatDateToString(date)}T${formatTimeOfDay(date)}`;
 };
 
 const asText = (value: JsonValue) => valueText(value);
