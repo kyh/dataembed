@@ -17,11 +17,16 @@ import type { RegisteredAction } from "./registry";
 
 type TargetField = keyof ActionTarget;
 
-const TARGET_FIELDS = [
-  "object",
-  "recordIds",
-  "attributeId",
-] as const satisfies readonly TargetField[];
+// A record, so a field added to ActionTarget fails to compile until it is listed here.
+const TARGET_FIELD_SET = {
+  attributeId: true,
+  object: true,
+  recordIds: true,
+} as const satisfies Record<TargetField, true>;
+
+const TARGET_FIELDS = Object.keys(TARGET_FIELD_SET).filter((field): field is TargetField =>
+  Object.hasOwn(TARGET_FIELD_SET, field),
+);
 
 const TAKES: Record<ActionTargetKind, readonly TargetField[]> = {
   attribute: ["object", "attributeId"],
