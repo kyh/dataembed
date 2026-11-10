@@ -3,7 +3,7 @@
 // A view of a type this build doesn't know, or whose plugin is off, still reads (as a table) and
 // renames, but views of it can't be made or switched to.
 import type { ConfigActivityBody, ViewFields } from "@repo/contract/activity/activity-schema";
-import { resolveAttributeRefs } from "@repo/contract/crm/attribute-ref";
+import { eligibleAttributes, resolveAttributeRefs } from "@repo/contract/crm/attribute-ref";
 import { isVisibleAttribute } from "@repo/contract/crm/attribute-schema";
 import { activeFilterGroup } from "@repo/contract/crm/filter-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
@@ -277,9 +277,7 @@ const resolveViewOptions = (
   for (const [key, field] of viewType.attributeRefs) {
     const required = !declaration.options.shape[key]?.safeParse().success;
     if (required && resolved.options[key] === undefined) {
-      const eligible = attributes.filter(
-        (row) => field.types.length === 0 || field.types.includes(row.type),
-      );
+      const eligible = eligibleAttributes(field.types, attributes);
       throw badRequest(
         eligible.length === 0
           ? `${object.labelPlural} has no ${fieldKind(field.types)} for ${key}: add one first.`

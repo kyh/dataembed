@@ -24,6 +24,7 @@ import {
 import { Textarea } from "@repo/ui/components/textarea";
 import { z } from "zod";
 
+import { eligibleAttributes } from "@repo/contract/crm/attribute-ref";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 
@@ -54,10 +55,6 @@ interface SchemaFieldInputProps {
 
 type AttributeField = Extract<SchemaField, { kind: "attribute" }>;
 
-const eligibleFor = (field: AttributeField, attributes: readonly Attribute[]) =>
-  attributes.filter(
-    (attribute) => field.types.length === 0 || field.types.includes(attribute.type),
-  );
 
 const FieldNotes = ({
   describedBy,
@@ -86,7 +83,7 @@ const AttributeChecklist = ({
 }: SchemaFieldInputProps & { field: AttributeField }) => {
   const id = useId();
   const chosen = idsSchema.safeParse(value).data ?? [];
-  const eligible = eligibleFor(field, attributes);
+  const eligible = eligibleAttributes(field.types, attributes);
   return (
     <FieldSet data-invalid={error !== null}>
       <FieldLegend variant="label">{field.label}</FieldLegend>
@@ -130,7 +127,7 @@ const AttributeSelect = ({
 }: SchemaFieldInputProps & { field: AttributeField }) => {
   const id = useId();
   const describedBy = field.description ? `${id}-description` : undefined;
-  const eligible = eligibleFor(field, attributes);
+  const eligible = eligibleAttributes(field.types, attributes);
   const selected = eligible.find((attribute) => attribute.id === value) ?? null;
   return (
     <Field data-invalid={error !== null}>
