@@ -47,6 +47,7 @@ import { contractRule } from "@/components/forms/contract-rule";
 import { FieldEditorSheet } from "@/components/fields/field-editor-sheet";
 import { useDeleteAttribute } from "@/components/fields/use-attribute-mutations";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
+import { Flag } from "@/components/settings/flag";
 import { SettingsBackLink, SettingsSection } from "@/components/settings/settings-nav";
 import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
 import { showError } from "@/lib/show-error";
@@ -55,7 +56,7 @@ import { appRegistry } from "@/plugins/registry";
 
 import { IconPicker } from "./icon-picker";
 import { NAME_TAKEN_IN_FORM } from "./name-taken-in-form";
-import { Flag, ObjectFlags } from "./object-flags";
+import { ObjectFlags } from "./object-flags";
 import { ObjectVisibilitySwitch } from "./object-visibility-switch";
 import { RecordKeyForm } from "./record-key-form";
 

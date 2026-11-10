@@ -275,7 +275,7 @@ const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approv
   assert.match(refused.statements.join("\n"), /ADD COLUMN "priority" numeric/u);
   assert.match(
     refused.refusal ?? "",
-    /Rows & schema/u,
+    /Rows and schema/u,
     "a read-only source refuses schema changes",
   );
   await callApproved(approver, owner, "data_sources_update_connection", {

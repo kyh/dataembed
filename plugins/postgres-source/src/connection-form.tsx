@@ -8,7 +8,7 @@ import { FieldError, FieldGroup, FieldLegend, FieldSet } from "@repo/ui/componen
 import { useAppForm, withForm } from "@repo/ui/lib/form";
 import { cn } from "cn";
 
-import { canWriteRows } from "@repo/contract/data-source/data-source-schema";
+import { ACCESS_MODE_LABELS, canWriteRows } from "@repo/contract/data-source/data-source-schema";
 import type {
   AccessMode,
   DataSource,
@@ -44,17 +44,17 @@ const SSL_MODES: { description: string; label: string; value: PostgresSslMode }[
 const ACCESS_MODES: { description: string; label: string; value: AccessMode }[] = [
   {
     description: "dataembed only reads your rows.",
-    label: "Read-only",
+    label: ACCESS_MODE_LABELS.read_only,
     value: "read_only",
   },
   {
     description: "Edits, new records and deletes in the grid change rows in your database.",
-    label: "Read and write",
+    label: ACCESS_MODE_LABELS.read_write,
     value: "read_write",
   },
   {
     description: "Also lets dataembed change the schema: add tables and columns.",
-    label: "Rows and schema",
+    label: ACCESS_MODE_LABELS.schema_write,
     value: "schema_write",
   },
 ];

@@ -3,6 +3,7 @@
 // `schema_changed` once per change that ran, which nothing undoes. The SQL's commit is the point of
 // no return: a failure after it is `schemaRan`, the change stands, and a sync starts.
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
+import { ACCESS_MODE_LABELS } from "@repo/contract/data-source/data-source-schema";
 import type {
   NewColumn,
   SchemaChangeResult,
@@ -180,7 +181,7 @@ const planColumns = async (
 const refusalOf = (source: DataSourceRow) =>
   source.accessMode === "schema_write"
     ? null
-    : `${source.name} doesn't allow schema changes: an admin sets its access to "Rows & schema" in Settings → Data sources.`;
+    : `${source.name} doesn't allow schema changes: an admin sets its access to "${ACCESS_MODE_LABELS.schema_write}" in Settings → Data sources.`;
 
 const isTable = (object: ObjectRow) =>
   object.relationKind === "table" || object.relationKind === "partitioned_table";
