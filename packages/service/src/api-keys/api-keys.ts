@@ -4,11 +4,12 @@ import type { Scope } from "@repo/contract/access";
 import { highestScope, scopeReaches } from "@repo/contract/access";
 import { isUuid } from "@repo/contract/crm/ref-schema";
 import type { ApiKey, CreateApiKeyInput } from "@repo/contract/ai/ai-schema";
+import { isLiveKey } from "@repo/contract/ai/ai-schema";
 import type { SQL } from "@repo/db";
-import { and, count, desc, eq, inArray, isNull, sql } from "@repo/db";
+import { and, eq, inArray, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { apiKey } from "@repo/db/drizzle-schema";
-import { oauthConsent, user } from "@repo/db/drizzle-schema-auth";
+import { oauthConsent } from "@repo/db/drizzle-schema-auth";
 
 import type { DbExecutor } from "../crm/db-executor";
 import { badRequest, forbidden, notFound } from "../crm/errors";
@@ -17,31 +18,21 @@ import { grantRefusal, scopeName } from "../workspace/procedure-access";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { hasScope } from "../workspace/workspace-context";
 import { generateApiKey } from "./api-key-auth";
+import type { StatedKey } from "./key-state";
+import { readKeys } from "./key-state";
 
-const MAX_ACTIVE_KEYS = 50;
+/** Live keys only (`isLiveKey`): one that can't act again never blocks a new one. */
+const MAX_LIVE_KEYS = 50;
 const DAY_MS = 86_400_000;
 
-type ApiKeyRow = typeof apiKey.$inferSelect;
-
-const toApiKey = (row: ApiKeyRow, createdByName: string | null): ApiKey => ({
-  createdAt: row.createdAt.toISOString(),
-  createdByName,
-  expiresAt: row.expiresAt?.toISOString() ?? null,
-  id: row.id,
-  issuedByName: row.issuedByName,
-  lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
-  name: row.name,
-  prefix: row.prefix,
-  revokedAt: row.revokedAt?.toISOString() ?? null,
-  scope: highestScope(row.scopes),
-});
-
-const keysWithCreator = (where: SQL | undefined) =>
-  db
-    .select({ createdByName: user.name, key: apiKey })
-    .from(apiKey)
-    .leftJoin(user, eq(user.id, apiKey.createdBy))
-    .where(where);
+/** By id, as `readKeys` reads it now; a miss is NOT_FOUND. */
+const keyById = async (organizationId: string, id: string, now: Date) => {
+  const [found] = await readKeys({ by: "id", id, organizationId }, now);
+  if (!found) {
+    throw notFound("No such API key in this workspace.");
+  }
+  return found;
+};
 
 const assertGrantable = (workspace: WorkspaceContext, scope: Scope) => {
   const refusal = grantRefusal(workspace.role, scope, "grant");
@@ -142,21 +133,21 @@ export const createApiKey = async (
   const { organizationId } = workspace;
   const { scope } = input;
   assertGrantable(workspace, scope);
-  const [[active], creatorMemberId] = await Promise.all([
-    db
-      .select({ total: count() })
-      .from(apiKey)
-      .where(and(eq(apiKey.organizationId, organizationId), isNull(apiKey.revokedAt))),
+  const now = new Date();
+  const [keys, creatorMemberId] = await Promise.all([
+    readKeys({ by: "workspace", organizationId }, now),
     workspace.userId ? membershipIdOf(organizationId, workspace.userId) : null,
   ]);
-  if ((active?.total ?? 0) >= MAX_ACTIVE_KEYS) {
-    throw badRequest(`A workspace can have at most ${MAX_ACTIVE_KEYS} API keys. Revoke one first.`);
+  if (keys.filter(({ state }) => isLiveKey(state.status)).length >= MAX_LIVE_KEYS) {
+    throw badRequest(
+      `A workspace can have at most ${MAX_LIVE_KEYS} active or paused API keys. Revoke one first.`,
+    );
   }
   if (creatorMemberId === null) {
     throw forbidden("Only members of this workspace can create its API keys.");
   }
   const requested = input.expiresInDays
-    ? new Date(Date.now() + input.expiresInDays * DAY_MS)
+    ? new Date(now.getTime() + input.expiresInDays * DAY_MS)
     : null;
   const generated = generateApiKey();
   const row = await db.transaction(async (tx) => {
@@ -180,13 +171,11 @@ export const createApiKey = async (
       .returning();
     return inserted;
   });
-  const [created] = row
-    ? await keysWithCreator(and(eq(apiKey.organizationId, organizationId), eq(apiKey.id, row.id)))
-    : [];
+  const [created] = row ? await readKeys({ by: "id", id: row.id, organizationId }, now) : [];
   if (!created) {
     throw new Error("The API key could not be created.");
   }
-  return { apiKey: toApiKey(created.key, created.createdByName), token: generated.token };
+  return { apiKey: created.apiKey, token: generated.token };
 };
 
 /** That covers keys issued through them: a key made with a key acts for the same person. */
@@ -208,11 +197,11 @@ export const revokeKeysMadeBy = async (
 };
 
 export const listApiKeys = async (workspace: WorkspaceContext): Promise<ApiKey[]> => {
-  const rows = await keysWithCreator(eq(apiKey.organizationId, workspace.organizationId)).orderBy(
-    desc(apiKey.createdAt),
-    desc(apiKey.id),
+  const keys = await readKeys(
+    { by: "workspace", organizationId: workspace.organizationId },
+    new Date(),
   );
-  return rows.map((row) => toApiKey(row.key, row.createdByName));
+  return keys.map((key) => key.apiKey);
 };
 
 const revokeLineage = async (executor: DbExecutor, seed: SQL) => {
@@ -255,43 +244,39 @@ export const revokeKeysBeyondGrants = async (executor: DbExecutor, userId: strin
   }
 };
 
-/** By id, or by name when one unrevoked key (else one revoked key) has it, case-insensitively. */
-const keyIdOf = async (organizationId: string, ref: string) => {
+/** By id, or by name when one live key (else one key that can't act) has it, case-insensitively. */
+const keyByRef = async (organizationId: string, ref: string, now: Date): Promise<StatedKey> => {
   if (isUuid(ref)) {
-    return ref;
+    return await keyById(organizationId, ref, now);
   }
-  const named = await db
-    .select({ id: apiKey.id, prefix: apiKey.prefix, revokedAt: apiKey.revokedAt })
-    .from(apiKey)
-    .where(
-      and(eq(apiKey.organizationId, organizationId), sql`lower(${apiKey.name}) = lower(${ref})`),
-    );
-  const active = named.filter((key) => key.revokedAt === null);
-  const candidates = active.length > 0 ? active : named;
+  const named = await readKeys({ by: "name", name: ref, organizationId }, now);
+  const live = named.filter(({ state }) => isLiveKey(state.status));
+  const candidates = live.length > 0 ? live : named;
   const [only] = candidates;
   if (only && candidates.length === 1) {
-    return only.id;
+    return only;
   }
   if (candidates.length === 0) {
     throw notFound(`No API key named "${ref}" in this workspace.`);
   }
+  const listed = candidates.map(({ apiKey: key }) => `${key.id} for ${key.prefix}, ${key.status}`);
   throw badRequest(
-    `${candidates.length} API keys are named "${ref}": name it by id (${candidates.map((key) => `${key.id} for ${key.prefix}`).join(", ")}).`,
+    `${candidates.length} API keys are named "${ref}": name it by id (${listed.join("; ")}).`,
   );
 };
 
+/** One that can't act again comes back as it is: revoking it would change nothing. */
 export const revokeApiKey = async (workspace: WorkspaceContext, ref: string): Promise<ApiKey> => {
   const { organizationId } = workspace;
-  const id = await keyIdOf(organizationId, ref);
+  const now = new Date();
+  const target = await keyByRef(organizationId, ref, now);
+  if (!isLiveKey(target.state.status)) {
+    return target.apiKey;
+  }
   await revokeLineage(
     db,
-    sql`${apiKey.organizationId} = ${organizationId} AND ${apiKey.id} = ${id}::uuid`,
+    sql`${apiKey.organizationId} = ${organizationId} AND ${apiKey.id} = ${target.key.id}::uuid`,
   );
-  const [row] = await keysWithCreator(
-    and(eq(apiKey.organizationId, organizationId), eq(apiKey.id, id)),
-  );
-  if (!row) {
-    throw notFound("No such API key in this workspace.");
-  }
-  return toApiKey(row.key, row.createdByName);
+  const revoked = await keyById(organizationId, target.key.id, now);
+  return revoked.apiKey;
 };

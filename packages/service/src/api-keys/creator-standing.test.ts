@@ -18,7 +18,7 @@ import { closeTestPools } from "../testing/workspace-fixture";
 import { resolveWorkspace } from "../workspace/resolve-workspace";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import { apiKeyPrincipalById } from "./api-key-auth";
-import { createApiKey } from "./api-keys";
+import { createApiKey, listApiKeys } from "./api-keys";
 
 const principalOf = async (token: string) => {
   const context = await createORPCContext({
@@ -31,11 +31,6 @@ const asKey = async (token: string, workspace: string) =>
   await resolveWorkspace(await principalOf(token), workspace);
 
 const clientOf = async (token: string) => routerClientFor(await principalOf(token));
-
-const revokedAt = async (id: string) => {
-  const row = await db.query.apiKey.findFirst({ columns: { revokedAt: true }, where: { id } });
-  return row?.revokedAt ?? null;
-};
 
 const resolved = async (token: string, slug: string) => {
   const workspace = await asKey(token, slug);
@@ -65,6 +60,21 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
       userId: bob.id,
     });
     return await createApiKey(bobAdmin, { name, scope });
+  };
+
+  /** As the workspace's owner lists it. */
+  const listedAs = async (id: string) => {
+    const owners = createWorkspaceContext({
+      actor: { id: owner.id, name: "Owner", type: "user" },
+      organizationId,
+      role: "owner",
+      userId: owner.id,
+    });
+    const listed = await listApiKeys(owners);
+    const found = listed.find((key) => key.id === id);
+    return found?.status === "dead" || found?.status === "paused"
+      ? `${found.status}/${found.reason}`
+      : found?.status;
   };
 
   before(async () => {
@@ -126,7 +136,7 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
     );
     const page = await client.records.list({ object: "companies", workspace: owner.slug });
     assert.ok(page.rows.length > 0);
-    assert.equal(await revokedAt(created.id), null, "a demotion doesn't revoke");
+    assert.equal(await listedAs(created.id), "active", "a demotion doesn't revoke");
   });
 
   test("leaving revokes the keys, and coming back doesn't revive them", async () => {
@@ -134,29 +144,23 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(await asPerson(bob).workspace.leave({ workspace: owner.slug }), {
       left: true,
     });
-    assert.ok(await revokedAt(created.id), "leaving revokes the key");
+    assert.equal(await listedAs(created.id), "revoked", "leaving revokes the key");
     await assert.rejects(asKey(token, owner.slug), {
       code: "UNAUTHORIZED",
       message: "This API key has been revoked.",
     });
 
-    // A key leaving missed is refused (and revoked) once Bob is back: a new membership.
+    // A key leaving missed stays dead once Bob is back: a new membership. Nothing writes it.
     await db.update(apiKey).set({ revokedAt: null }).where(eq(apiKey.id, created.id));
     await invite("member");
-    const fromBefore = await apiKeyPrincipalById(created.id, organizationId);
-    assert.equal(fromBefore.ok, false);
-    assert.ok(await revokedAt(created.id), "a key from before the current membership is revoked");
-    await assert.rejects(asKey(token, owner.slug), {
-      code: "UNAUTHORIZED",
-      message: "This API key has been revoked.",
+    assert.equal(await listedAs(created.id), "dead/creator_left");
+    const left = "This API key's creator left the workspace. Create a new key.";
+    assert.deepEqual(await apiKeyPrincipalById(created.id, organizationId), {
+      message: left,
+      ok: false,
     });
-    // Presented first, such a key says why.
-    await db.update(apiKey).set({ revokedAt: null }).where(eq(apiKey.id, created.id));
-    await assert.rejects(asKey(token, owner.slug), {
-      code: "UNAUTHORIZED",
-      message: "This API key's creator left the workspace. Create a new key.",
-    });
-    assert.ok(await revokedAt(created.id), "revoked for good on sight");
+    await assert.rejects(asKey(token, owner.slug), { code: "UNAUTHORIZED", message: left });
+    assert.equal(await listedAs(created.id), "dead/creator_left", "seeing it writes nothing");
   });
 
   test("a ban pauses the creator's keys until it is lifted", async () => {
@@ -176,17 +180,44 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
     await assert.rejects(asKey(token, owner.slug), { code: "UNAUTHORIZED", message: suspended });
     const whileBanned = await apiKeyPrincipalById(created.id, organizationId);
     assert.equal(whileBanned.ok, false);
+    assert.equal(await listedAs(created.id), "paused/creator_suspended");
+    const tomorrow = new Date(Date.now() + 86_400_000);
+    await db.update(user).set({ banExpires: tomorrow }).where(eq(user.id, owner.id));
+    assert.equal(await listedAs(created.id), "paused/creator_suspended", "until a set end too");
 
     const yesterday = new Date(Date.now() - 86_400_000);
     await db.update(user).set({ banExpires: yesterday }).where(eq(user.id, owner.id));
     const afterExpiry = await resolved(token, owner.slug);
     assert.equal(afterExpiry.role, "owner", "an expired ban is over");
+    assert.equal(await listedAs(created.id), "active");
 
     await db.update(user).set({ banExpires: null, banned: false }).where(eq(user.id, owner.id));
     const unbanned = await resolved(token, owner.slug);
     assert.equal(unbanned.organizationId, organizationId);
     const lifted = await apiKeyPrincipalById(created.id, organizationId);
     assert.equal(lifted.ok, true);
-    assert.equal(await revokedAt(created.id), null, "a ban doesn't revoke");
+    assert.equal(await listedAs(created.id), "active", "a ban doesn't revoke");
+  });
+
+  test("a key whose stored scope names no level can't act, whoever made it", async () => {
+    const owners = createWorkspaceContext({
+      actor: { id: owner.id, name: "Owner", type: "user" },
+      organizationId,
+      role: "owner",
+      userId: owner.id,
+    });
+    const { apiKey: created, token } = await createApiKey(owners, {
+      name: "Owner's legacy key",
+      scope: "read",
+    });
+    await db
+      .update(apiKey)
+      .set({ scopes: ["legacy"] })
+      .where(eq(apiKey.id, created.id));
+    assert.equal(await listedAs(created.id), "dead/no_scope");
+    await assert.rejects(asKey(token, owner.slug), {
+      code: "UNAUTHORIZED",
+      message: "This key has no scope it can act with. Create a new one.",
+    });
   });
 });
