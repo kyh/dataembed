@@ -23,7 +23,7 @@ import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
 import { CodeSnippet } from "@/components/app/code-snippet";
-import { claudeCodeCommand } from "./connect-snippets";
+import { claudeCodeCommand } from "@/lib/agent/connect-snippets";
 
 const EXPIRY_OPTIONS = [
   { days: null, label: "Never" },

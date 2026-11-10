@@ -11,7 +11,7 @@ import {
   mcpEndpoint,
   mcpServersJson,
   TOKEN_PLACEHOLDER,
-} from "./connect-snippets";
+} from "@/lib/agent/connect-snippets";
 
 const Step = ({ children, title }: { children: React.ReactNode; title: string }) => (
   <div className="flex min-w-0 flex-col gap-2">

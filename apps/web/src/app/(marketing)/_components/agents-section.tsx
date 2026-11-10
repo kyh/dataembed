@@ -6,6 +6,7 @@ import { buttonVariants } from "@repo/ui/components/button";
 import { agentCatalog } from "@repo/contract/agent-catalog";
 import { roleCeiling, scopeReaches } from "@repo/contract/access";
 import { APP_URL } from "@repo/service/auth/app-url";
+import { claudeCodeSignInCommand } from "@/lib/agent/connect-snippets";
 
 import { MarketingSection } from "./marketing-section";
 import { Text } from "./text";
@@ -15,9 +16,6 @@ const TOOLS = agentCatalog()
   .filter(({ access }) => scopeReaches(roleCeiling("member"), access.scope))
   .map((tool) => tool.name);
 
-const mcpCommand = (origin: string) => `claude mcp add --transport http dataembed \\
-  ${origin}/api/mcp`;
-
 /**
  * At request time, as a build doesn't know where it ends up served. Not from the Host header
  * (`pageOrigin`), which anyone can set on this public page: a cache in front would hand their host
@@ -25,7 +23,7 @@ const mcpCommand = (origin: string) => `claude mcp add --transport http dataembe
  */
 const McpCommand = async () => {
   await connection();
-  return <code>{mcpCommand(APP_URL)}</code>;
+  return <code>{claudeCodeSignInCommand(APP_URL)}</code>;
 };
 
 /** Bring-your-own agent: the shared tool list and the one command that connects Claude Code. */
@@ -68,8 +66,8 @@ export const AgentsSection = () => (
           <span className="bg-base-700 size-2 rounded-full" />
           <span className="ml-2">terminal</span>
         </div>
-        <pre className="text-base-200 overflow-x-auto p-4 font-mono text-xs leading-relaxed">
-          <Suspense fallback={<code>{mcpCommand("https://<your-dataembed>")}</code>}>
+        <pre className="text-base-200 p-4 font-mono text-xs leading-relaxed wrap-break-word whitespace-pre-wrap">
+          <Suspense fallback={<code>{claudeCodeSignInCommand("https://<your-dataembed>")}</code>}>
             <McpCommand />
           </Suspense>
         </pre>
