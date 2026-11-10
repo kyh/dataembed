@@ -10,7 +10,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/pop
 import type { CrmObject, WriteRefusal } from "@repo/contract/object/object-schema";
 import { objectCapabilitySchema, writeRefusalOf } from "@repo/contract/object/object-schema";
 import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
-import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import {
+  dataSourceSettingsHref,
+  objectSettingsHref,
+} from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import type { ViewHeaderProps as ViewTypeHeaderProps } from "@repo/plugin-sdk/contributions/view-types";
 import { PageHeader } from "@/components/app/page-header";
@@ -34,12 +37,12 @@ const ReadOnlyBadge = ({ object }: { object: CrmObject }) => {
   ) {
     return null;
   }
-  const sourceSettings = settingsHref(workspace, `data-sources/${object.dataSourceId}`);
+  const sourceSettings = dataSourceSettingsHref(workspace, object.dataSourceId);
   const fixOf = ({ reason }: WriteRefusal): FixLink | null => {
     switch (reason) {
       case "no_key": {
         return maySetKey
-          ? { href: settingsHref(workspace, `objects/${object.slug}`), label: "Set a key" }
+          ? { href: objectSettingsHref(workspace, object.slug), label: "Set a key" }
           : null;
       }
       case "source_read_only": {
