@@ -3,12 +3,12 @@
 import { z } from "zod";
 
 import { activityIdsSchema } from "../activity/activity-schema";
-import type { ProcedurePath } from "../agent-catalog";
 import type { JsonValue } from "../crm/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "../crm/value-schema";
 import { iconNameSchema } from "../icon";
 import type { LayerFields, Layers } from "../layer/layer-schema";
 import { liveMine } from "../layer/layers";
+import type { ProcedurePath } from "../procedure-path";
 import type { FrameCallAccess } from "./frame-bridge";
 import { frameBodySchema, frameCallProblem } from "./frame-bridge";
 import { pluginIdentitySchema, recordPanelDeclarationSchema } from "./manifest-schema";

@@ -5,12 +5,12 @@ import { runInNewContext } from "node:vm";
 import type { MessagePort } from "node:worker_threads";
 import { MessageChannel } from "node:worker_threads";
 
-import type { ProcedurePath } from "../agent-catalog";
 import { agentCatalog } from "../agent-catalog";
 import type { JsonObject, JsonValue } from "../crm/value-schema";
 import type { ContractPath } from "../index";
 import { accessAt } from "../index";
 import { mayCall } from "../procedure-access";
+import type { ProcedurePath } from "../procedure-path";
 import { MEMBER_ROLES } from "../workspace/workspace-schema";
 import type { FrameApi, FrameCallAccess, FrameMessage, HostMessage } from "./frame-bridge";
 import {

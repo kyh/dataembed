@@ -14,7 +14,7 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 
 import { failureOf } from "@repo/contract/failure";
 import { recordTitle } from "@repo/contract/record/record-title";
-import { recordHref } from "@repo/contract/record/record-schema";
+import { recordHref } from "@repo/contract/workspace/workspace-paths";
 import type { RecordSlotContext } from "@repo/plugin-sdk/contributions/panels";
 import { readFailureOf } from "@repo/plugin-sdk/read-state";
 import { ReadFallback } from "@/components/app/read-fallback";

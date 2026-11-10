@@ -3,7 +3,7 @@
 // replays. Free of the routers, so the cron imports it without them.
 import type { Access } from "@repo/contract/access";
 import type { AgentToolInfo } from "@repo/contract/agent-catalog";
-import { agentCatalog, maskWriteOnly } from "@repo/contract/agent-catalog";
+import { agentToolAt, maskWriteOnly } from "@repo/contract/agent-catalog";
 import type {
   Approval,
   ApprovalRun,
@@ -129,10 +129,7 @@ export const refusalOf = (state: Exclude<ApprovalState, { status: "pending" }>):
 export const SESSION_ENDED = "This agent session has ended.";
 
 export const requesterRefusal = (row: Pick<StoredApproval, "requesterLabel">, why: string) =>
-  conflict(`${row.requesterLabel} can no longer make this change: ${why}`);
-
-const toolAt = (procedure: string): AgentToolInfo | undefined =>
-  agentCatalog().find((tool) => tool.path.join(".") === procedure);
+  conflict(`${row.requesterLabel} can't make this change: ${why}`);
 
 const storedInput = (row: Pick<StoredApproval, "id" | "input" | "organizationId">) => {
   try {
@@ -150,7 +147,7 @@ interface Held {
 
 const heldIn = (row: StoredApproval): Held => ({
   input: storedInput(row),
-  tool: toolAt(row.procedure),
+  tool: agentToolAt(row.procedure),
 });
 
 const APPROVE_ACCESS = procedureAccess("approvals", "approve");

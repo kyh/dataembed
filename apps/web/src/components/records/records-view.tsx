@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { VIEW_PARAM, viewHref } from "@repo/contract/workspace/workspace-paths";
 import { PageHeader } from "@/components/app/page-header";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
@@ -26,14 +27,14 @@ export const RecordsViewSkeleton = () => (
   </>
 );
 
-/** Only this page reads `?view=`, so the history API asks nothing of the server. */
-const selectView = (viewId: string) => {
-  window.history.replaceState(null, "", `?view=${viewId}`);
-};
-
 export const RecordsView = ({ slug }: { slug: string }) => {
   const searchParams = useSearchParams();
   const workspace = useWorkspaceSlug();
+  // Only this page reads the view param, so the history API asks nothing of the server.
+  const selectView = useCallback(
+    (viewId: string) => window.history.replaceState(null, "", viewHref(workspace, slug, viewId)),
+    [slug, workspace],
+  );
   // Above the view, which remounts per view: "New view" switches to the view, then renames it.
   const [renamingViewId, setRenamingViewId] = useState<string | null>(null);
   const schema = useSuspenseQuery(
@@ -54,7 +55,7 @@ export const RecordsView = ({ slug }: { slug: string }) => {
     () => schema.data.views.toSorted((a, b) => a.position - b.position),
     [schema.data.views],
   );
-  const requested = searchParams.get("view");
+  const requested = searchParams.get(VIEW_PARAM);
   const view = views.find((candidate) => candidate.id === requested) ?? views[0] ?? null;
 
   if (!view) {

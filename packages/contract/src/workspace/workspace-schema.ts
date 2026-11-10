@@ -10,12 +10,6 @@ export type InvitedRole = z.infer<typeof invitedRoleSchema>;
 
 export const roleInSentence = (role: MemberRole) => (role === "member" ? "a member" : `an ${role}`);
 
-export const invitationPath = (invitationId: string): `/${string}` =>
-  `/invite/${encodeURIComponent(invitationId)}`;
-
-export const invitationLink = (origin: string, invitationId: string) =>
-  `${origin}${invitationPath(invitationId)}`;
-
 export const workspaceSchema = z.object({
   id: z.string(),
   name: z.string(),

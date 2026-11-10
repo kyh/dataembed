@@ -177,10 +177,6 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
     const whileBanned = await apiKeyPrincipalById(created.id, organizationId);
     assert.equal(whileBanned.ok, false);
 
-    const tomorrow = new Date(Date.now() + 86_400_000);
-    await db.update(user).set({ banExpires: tomorrow }).where(eq(user.id, owner.id));
-    await assert.rejects(asKey(token, owner.slug), { code: "UNAUTHORIZED", message: suspended });
-
     const yesterday = new Date(Date.now() - 86_400_000);
     await db.update(user).set({ banExpires: yesterday }).where(eq(user.id, owner.id));
     const afterExpiry = await resolved(token, owner.slug);

@@ -1,19 +1,18 @@
 // Approving runs the change at once as the one that asked, with its access now, so it's refused as
 // that call would be. Its answer can carry a secret (a minted key), so it's sealed and shown only
 // to the credential that asked. What a row reads as is `approval-state.ts`'s; this file decides.
-import type { AgentToolInfo } from "@repo/contract/agent-catalog";
 import type { ApprovalStatus } from "@repo/contract/approval/approval-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { and, desc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { pendingApproval } from "@repo/db/drizzle-schema";
 import { user } from "@repo/db/drizzle-schema-auth";
-import { call, getRouter, ORPCError, Procedure } from "@orpc/server";
+import { call, ORPCError } from "@orpc/server";
 
 import { apiKeyPrincipalById } from "../api-keys/api-key-auth";
 import { conflict, forbidden, notFound } from "../crm/errors";
 import { sealSecret } from "../crypto/secret-box";
-import { featureRouters } from "../feature-routers";
+import { featureRouters, procedureAtPath } from "../feature-routers";
 import { oauthPrincipalByConsent } from "../oauth/oauth-auth";
 import type { ORPCContext } from "../orpc-context";
 import type { WorkspaceContext } from "../workspace/workspace-context";
@@ -165,14 +164,6 @@ const requesterNow = async (
   }
 };
 
-const procedureOf = (tool: AgentToolInfo) => {
-  const procedure = getRouter(featureRouters, tool.path);
-  if (!(procedure instanceof Procedure)) {
-    throw new TypeError(`No procedure at ${tool.path.join(".")}.`);
-  }
-  return procedure;
-};
-
 const personName = async (userId: string) => {
   const found = await db.query.user.findFirst({ columns: { name: true }, where: { id: userId } });
   return found?.name ?? null;
@@ -180,7 +171,7 @@ const personName = async (userId: string) => {
 
 const runApproved = async (
   row: StoredApproval,
-  procedure: ReturnType<typeof procedureOf>,
+  procedure: ReturnType<typeof procedureAtPath>,
   own: JsonObject,
   principal: GatedPrincipal,
   workspaceSlug: string,
@@ -224,7 +215,7 @@ export const approveApproval = async (
   if (!requester.ok) {
     throw refusalError(requesterRefusal(row, requester.message));
   }
-  const procedure = procedureOf(approvable.tool);
+  const procedure = procedureAtPath(featureRouters, approvable.tool.path);
   const decidedBy = actingPersonId(workspace);
   await claimOrRefuse(row, "approved", decidedBy, now);
   const ran = await runApproved(

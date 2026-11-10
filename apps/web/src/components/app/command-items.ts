@@ -1,10 +1,10 @@
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import type { RecordSearchResult } from "@repo/contract/record/record-schema";
-import { recordHref } from "@repo/contract/record/record-schema";
 import type { SettingsSectionLink } from "@repo/contract/workspace/workspace-paths";
 import {
   objectHref,
+  recordHref,
   settingsHref,
   sqlHref,
   workspacePath,

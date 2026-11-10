@@ -4,13 +4,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useIsHydrated } from "@base-ui/utils/hydration";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { agentToolNamed, callTitle, toolNameOf } from "@repo/contract/agent-catalog";
+import { agentToolAt, callTitle } from "@repo/contract/agent-catalog";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { FrameBody, FrameNavigateTarget } from "@repo/contract/plugin/frame-bridge";
-import { FRAME_SANDBOX, frameDocument, procedurePathOf } from "@repo/contract/plugin/frame-bridge";
+import { FRAME_SANDBOX, frameDocument } from "@repo/contract/plugin/frame-bridge";
 import type { SpecContext } from "@repo/contract/plugin/ui-spec";
-import { recordHref } from "@repo/contract/record/record-schema";
-import { objectHref } from "@repo/contract/workspace/workspace-paths";
+import { objectHref, recordHref, viewHref } from "@repo/contract/workspace/workspace-paths";
 import { useHost } from "@repo/plugin-sdk/app";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { toast } from "@repo/ui/components/sonner";
@@ -61,15 +60,16 @@ const hrefOf = (workspace: string, to: FrameNavigateTarget): `/${string}` => {
   if ("recordId" in to) {
     return recordHref(workspace, to.object, to.recordId);
   }
-  const objects = objectHref(workspace, to.object);
-  return to.view === undefined ? objects : `${objects}?view=${encodeURIComponent(to.view)}`;
+  return to.view === undefined
+    ? objectHref(workspace, to.object)
+    : viewHref(workspace, to.object, to.view);
 };
 
 const clampHeight = (height: number) => Math.min(Math.ceil(height), MAX_HEIGHT);
 
 /** A call as the viewer reads it: "Update a record: deals · 7". */
 const callShown = (call: string, input: JsonObject) => {
-  const tool = agentToolNamed(toolNameOf(procedurePathOf(call)));
+  const tool = agentToolAt(call);
   return tool === undefined ? call : callTitle(tool, input);
 };
 

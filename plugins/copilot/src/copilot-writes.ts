@@ -1,6 +1,7 @@
-import type { AgentCall, ProcedurePath } from "@repo/contract/agent-catalog";
+import type { AgentCall } from "@repo/contract/agent-catalog";
 import { agentToolNamed } from "@repo/contract/agent-catalog";
 import type { ThreadEvent } from "@repo/contract/agent/thread-event-schema";
+import type { ProcedurePath } from "@repo/contract/procedure-path";
 
 /**
  * The agent calls the app's procedures over MCP, so nothing on the page knows of its writes but

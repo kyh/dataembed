@@ -1,7 +1,9 @@
-import type { ProcedurePath } from "@repo/contract/agent-catalog";
 import { ownInputOf, procedureAt } from "@repo/contract/agent-catalog";
-import { call, getRouter, Procedure } from "@orpc/server";
+import type { ProcedurePath } from "@repo/contract/procedure-path";
+import { procedureNameOf } from "@repo/contract/procedure-path";
+import { call } from "@orpc/server";
 
+import { procedureAtPath } from "../../feature-routers";
 import { appRouter } from "../../root-router";
 import { activityPresenters } from "./activity";
 import { apiKeyPresenters } from "./api-keys";
@@ -19,10 +21,7 @@ import { viewPresenters } from "./views";
 import { workspacePresenters } from "./workspace";
 
 const passThrough = (path: ProcedurePath): Presenter => {
-  const procedure = getRouter(appRouter, path);
-  if (!(procedure instanceof Procedure)) {
-    throw new TypeError(`No procedure at ${path.join(".")}.`);
-  }
+  const procedure = procedureAtPath(appRouter, path);
   return checked(ownInputOf(procedureAt(path)), async (input, { context }) =>
     jsonOf(await call(procedure, input, { context })),
   );
@@ -45,7 +44,7 @@ const PRESENTERS: ReadonlyMap<string, Presenter> = new Map(
   }),
 );
 
-export const hasOwnPresenter = (path: ProcedurePath) => PRESENTERS.has(path.join("."));
+export const hasOwnPresenter = (path: ProcedurePath) => PRESENTERS.has(procedureNameOf(path));
 
 export const presenterOf = (path: ProcedurePath): Presenter =>
-  PRESENTERS.get(path.join(".")) ?? passThrough(path);
+  PRESENTERS.get(procedureNameOf(path)) ?? passThrough(path);

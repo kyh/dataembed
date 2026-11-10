@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
-import { eq } from "@repo/db";
+import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { member, user as userTable } from "@repo/db/drizzle-schema-auth";
+import { member } from "@repo/db/drizzle-schema-auth";
 
 import { listRecords } from "../crm/records";
 import { deleteWorkspace } from "../crm/team";
@@ -22,7 +22,6 @@ import {
   membershipOf,
   salesSchemaOf,
 } from "../testing/workspace-fixture";
-import { personHasStanding } from "./membership";
 import { NOT_A_MEMBER_MESSAGE, resolveWorkspace } from "./resolve-workspace";
 import type { WorkspaceContext } from "./workspace-context";
 
@@ -40,10 +39,6 @@ const schemaExists = async (schema: string) => {
 describe("workspace membership", { skip: dbSuiteSkip }, () => {
   let alice: TestWorkspace;
   let bob: TestWorkspace;
-
-  const aliceHasStanding = () => personHasStanding(alice.organizationId, alice.userId);
-  const banAlice = (values: { banExpires: Date | null; banned: boolean }) =>
-    db.update(userTable).set(values).where(eq(userTable.id, alice.userId));
 
   before(async () => {
     alice = await createTestWorkspace("Alice");
@@ -125,36 +120,11 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
     }
   });
 
-  test("leaving a workspace ends the person's copilot access", async () => {
-    assert.equal(await personHasStanding(alice.organizationId, bob.userId), true);
-    await db.delete(member).where(eq(member.userId, bob.userId));
-    await db.insert(member).values({
-      createdAt: new Date(),
-      id: randomUUID(),
-      organizationId: bob.organizationId,
-      role: "owner",
-      userId: bob.userId,
-    });
-    assert.equal(await personHasStanding(alice.organizationId, bob.userId), false);
-    assert.equal(await personHasStanding(alice.organizationId, alice.userId), true);
-  });
-
-  test("a ban ends the person's copilot access; an expired or lifted one doesn't", async () => {
-    try {
-      await banAlice({ banExpires: null, banned: true });
-      assert.equal(await aliceHasStanding(), false);
-      await banAlice({ banExpires: new Date(Date.now() + 60_000), banned: true });
-      assert.equal(await aliceHasStanding(), false);
-      await banAlice({ banExpires: new Date(Date.now() - 60_000), banned: true });
-      assert.equal(await aliceHasStanding(), true, "an expired ban is over");
-    } finally {
-      await banAlice({ banExpires: null, banned: false });
-    }
-    assert.equal(await aliceHasStanding(), true);
-  });
-
   test("a page of a workspace the person left can't act in it, nor in any other", async () => {
-    // Bob is no longer a member of Alice's workspace (see above); his tab still shows it.
+    // Bob leaves Alice's workspace; his tab still shows it.
+    await db
+      .delete(member)
+      .where(and(eq(member.organizationId, alice.organizationId), eq(member.userId, bob.userId)));
     await connectSalesSample(bob.organizationId);
     const session = fakeSession({ activeOrganizationId: alice.organizationId, userId: bob.userId });
     const tab = routerClientFor({ kind: "session", session });

@@ -8,6 +8,7 @@ import type { AgentToolInfo } from "@repo/contract/agent-catalog";
 import { agentCatalog, excludedOperations } from "@repo/contract/agent-catalog";
 import { SLOT_IDS, SLOTS } from "@repo/contract/plugin/slots";
 import { uiNodeSchema } from "@repo/contract/plugin/ui-spec";
+import { procedureNameOf } from "@repo/contract/procedure-path";
 import type { PlaceholderData } from "fumadocs-core/mdx-plugins/remark-llms.runtime";
 import { renderPlaceholder } from "fumadocs-core/mdx-plugins/remark-llms.runtime";
 import { z } from "zod";
@@ -53,7 +54,7 @@ const byScope = (tools: readonly AgentToolInfo[]) =>
 export const agentToolTable = (naming: Naming): DocTable => ({
   columns: [naming === "tools" ? "Tool" : "Operation", "What it does", "Scope", "Who"],
   rows: byScope(agentCatalog()).map((tool) => [
-    code(naming === "tools" ? tool.name : tool.path.join(".")),
+    code(naming === "tools" ? tool.name : procedureNameOf(tool.path)),
     prose(tool.summary),
     code(tool.access.scope),
     prose(callers(tool.access)),
@@ -63,7 +64,7 @@ export const agentToolTable = (naming: Naming): DocTable => ({
 export const excludedTable = (): DocTable => ({
   columns: ["Operation", "What it does", "Why agents can't"],
   rows: excludedOperations().map((operation) => [
-    code(operation.path.join(".")),
+    code(procedureNameOf(operation.path)),
     prose(operation.summary),
     prose(operation.access.reason),
   ]),

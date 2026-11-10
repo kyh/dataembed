@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { recordHref } from "@repo/contract/record/record-schema";
-import { objectHref } from "@repo/contract/workspace/workspace-paths";
+import { objectHref, recordHref } from "@repo/contract/workspace/workspace-paths";
 import { requireMember } from "@/auth/require-member";
 import { backHome, FailureState } from "@/components/app/error-state";
 import { RecordView, RecordViewSkeleton } from "@/components/record/record-view";

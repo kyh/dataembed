@@ -11,9 +11,9 @@ import { workspaceInput } from "./base";
 import type { JsonObject, JsonValue } from "./crm/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "./crm/value-schema";
 import { accessAt, contract } from "./index";
+import type { ProcedurePath } from "./procedure-path";
+import { procedureNameOf } from "./procedure-path";
 import { pluralize, truncate } from "./text";
-
-export type ProcedurePath = readonly [namespace: string, procedure: string];
 
 /** `failed`: refused, or broke. */
 export interface AgentCall {
@@ -120,6 +120,8 @@ const procedures = (): WalkedProcedure[] =>
   );
 
 interface Catalog {
+  byName: ReadonlyMap<string, AgentToolInfo>;
+  byProcedure: ReadonlyMap<string, AgentToolInfo>;
   excluded: readonly ExcludedOperation[];
   tools: readonly AgentToolInfo[];
 }
@@ -130,10 +132,10 @@ const buildCatalog = (): Catalog => {
   for (const { path, procedure } of procedures()) {
     const access = getAccess(procedure);
     if (!access) {
-      throw new Error(`${path.join(".")} declares no access.`);
+      throw new Error(`${procedureNameOf(path)} declares no access.`);
     }
     const meta = getOpenAPIMeta(procedure);
-    const summary = meta?.summary ?? path.join(".");
+    const summary = meta?.summary ?? procedureNameOf(path);
     if (access.callers === "people") {
       excluded.push({ access, path, summary });
     } else if (access.callers === "agents") {
@@ -149,7 +151,12 @@ const buildCatalog = (): Catalog => {
       });
     }
   }
-  return { excluded, tools };
+  return {
+    byName: new Map(tools.map((tool) => [tool.name, tool])),
+    byProcedure: new Map(tools.map((tool) => [procedureNameOf(tool.path), tool])),
+    excluded,
+    tools,
+  };
 };
 
 let built: Catalog | null = null;
@@ -164,12 +171,16 @@ export const agentCatalog = (): readonly AgentToolInfo[] => catalog().tools;
 export const excludedOperations = (): readonly ExcludedOperation[] => catalog().excluded;
 
 export const agentToolNamed = (name: string): AgentToolInfo | undefined =>
-  catalog().tools.find((tool) => tool.name === name);
+  catalog().byName.get(name);
+
+/** By its procedure's dotted name (`records.list`), as approvals and frames store it. */
+export const agentToolAt = (procedure: string): AgentToolInfo | undefined =>
+  catalog().byProcedure.get(procedure);
 
 export const procedureAt = (path: ProcedurePath): AnyProcedureContract => {
   const procedure = getRouterContract(contract, path);
   if (!(procedure instanceof ProcedureContract)) {
-    throw new TypeError(`No procedure at ${path.join(".")}.`);
+    throw new TypeError(`No procedure at ${procedureNameOf(path)}.`);
   }
   return procedure;
 };

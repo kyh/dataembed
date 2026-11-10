@@ -7,8 +7,8 @@ import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { toast } from "@repo/ui/components/sonner";
 
+import { invitationLink } from "@repo/contract/workspace/workspace-paths";
 import type { PendingInvitation } from "@repo/contract/workspace/workspace-schema";
-import { invitationLink } from "@repo/contract/workspace/workspace-schema";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { CopyButton } from "@/components/app/code-snippet";
 import { ReadFallback } from "@/components/app/read-fallback";

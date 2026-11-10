@@ -1,15 +1,16 @@
 // Read afresh each time it acts, like an API key: the session is live, its person still a member
-// and not banned, its plugin on. It acts with that person's role now.
+// and not suspended, its plugin on. It acts with that person's role now.
 import type { BundledId } from "@repo/bundled-plugins/manifests";
 import type { AgentSessionKind } from "@repo/contract/agent/agent-schema";
 import { agentSessionPrincipalSchema } from "@repo/contract/agent/agent-schema";
+import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
+import { member, user } from "@repo/db/drizzle-schema-auth";
 
 import type { AgentRequestPrincipal } from "../orpc-context";
 import { isPluginEnabled } from "../plugins/installation-store";
 import { getPluginRegistry } from "../plugins/registry";
-import { standingRole } from "../workspace/membership";
-import { strongestRole } from "../workspace/workspace-context";
+import { grantorStanding, standingColumns } from "../workspace/standing";
 import { verifyAgentToken } from "./agent-token";
 
 /** The plugin whose feature each kind of session is: turning it off stops its sessions. */
@@ -19,11 +20,19 @@ const SESSION_PLUGIN: Record<AgentSessionKind, BundledId> = {
   thread: "copilot",
 };
 
-export const NO_LONGER_A_MEMBER_MESSAGE = "You no longer have access to this workspace.";
-
 type SessionAuth = { ok: true; principal: AgentRequestPrincipal } | { message: string; ok: false };
 
 const refuse = (message: string): SessionAuth => ({ message, ok: false });
+
+const grantorOf = async (organizationId: string, userId: string) => {
+  const [row] = await db
+    .select(standingColumns)
+    .from(member)
+    .innerJoin(user, eq(user.id, member.userId))
+    .where(and(eq(member.organizationId, organizationId), eq(member.userId, userId)))
+    .limit(1);
+  return row;
+};
 
 const pluginOffMessage = (pluginId: BundledId) =>
   `The ${getPluginRegistry().plugins.get(pluginId)?.manifest.name ?? pluginId} plugin is turned off in this workspace.`;
@@ -49,12 +58,13 @@ export const agentSessionPrincipal = async (
   }
   const { scope, userId } = acting.data;
   const pluginId = SESSION_PLUGIN[session.kind];
-  const [stored, on] = await Promise.all([
-    standingRole(organizationId, userId),
+  const [grantor, on] = await Promise.all([
+    grantorOf(organizationId, userId),
     isPluginEnabled(organizationId, pluginId),
   ]);
-  if (stored === null) {
-    return refuse(NO_LONGER_A_MEMBER_MESSAGE);
+  const person = grantorStanding("agent", grantor, new Date());
+  if (person.kind !== "member") {
+    return refuse(person.message);
   }
   if (!on) {
     return refuse(pluginOffMessage(pluginId));
@@ -65,7 +75,7 @@ export const agentSessionPrincipal = async (
       agentSessionId,
       kind: "agent",
       organizationId,
-      role: strongestRole(stored),
+      role: person.role,
       scope,
       sessionKind: session.kind,
       userId,

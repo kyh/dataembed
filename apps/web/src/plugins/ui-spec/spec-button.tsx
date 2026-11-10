@@ -4,9 +4,9 @@ import { useMutation } from "@tanstack/react-query";
 
 import { accessAt } from "@repo/contract";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { procedurePathOf } from "@repo/contract/plugin/frame-bridge";
 import type { SpecContext, UiNodeOf } from "@repo/contract/plugin/ui-spec";
 import { actionProblem, resolveInput } from "@repo/contract/plugin/ui-spec";
+import { procedurePathOf } from "@repo/contract/procedure-path";
 import { useHost } from "@repo/plugin-sdk/app";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";

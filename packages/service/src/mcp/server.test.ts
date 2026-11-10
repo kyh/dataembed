@@ -16,8 +16,8 @@ import { DEFAULT_KEY_SCOPE } from "@repo/contract/access";
 import type { Scope } from "@repo/contract/access";
 import { pendingApprovalData } from "@repo/contract/approval/approval-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { invitationLink } from "@repo/contract/workspace/workspace-paths";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
-import { invitationLink } from "@repo/contract/workspace/workspace-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSession } from "@repo/db/drizzle-schema";
@@ -26,7 +26,6 @@ import { z } from "zod";
 
 import { AGENT_TOKEN_TTL_MS, mintAgentToken } from "../agent/agent-token";
 import { approveApproval } from "../agent/approvals";
-import { NO_LONGER_A_MEMBER_MESSAGE } from "../agent/session-principal";
 import { pendingApprovalIdIn } from "../agent-tools/call-outcome";
 import { agentToolsFor, findAgentTool } from "../agent-tools/registry";
 import { createApiKey, revokeApiKey } from "../api-keys/api-keys";
@@ -548,7 +547,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       }
     });
 
-    test("a token is refused once its session ends or stops, its person leaves, or its plugin is off", async () => {
+    test("a token is refused once its session ends or stops, its person leaves or is suspended, or its plugin is off", async () => {
       const ended = "This agent session has ended.";
       const { token: genuine } = await sessionToken(adminId);
       const forged = genuine.replace(/^dea_./u, (head) => (head === "dea_A" ? "dea_B" : "dea_A"));
@@ -581,9 +580,24 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       try {
         const leavers = await sessionToken(leaverId);
         await db.delete(member).where(eq(member.userId, leaverId));
-        assert.equal(await refusalOf(leavers.token), NO_LONGER_A_MEMBER_MESSAGE);
+        assert.equal(
+          await refusalOf(leavers.token),
+          "The person this agent session acts for is no longer a member of this workspace.",
+        );
       } finally {
         await db.delete(user).where(eq(user.id, leaverId));
+      }
+
+      const suspendedId = await addMember(fixture.organizationId, "member", "Sue");
+      try {
+        const suspended = await sessionToken(suspendedId);
+        await db.update(user).set({ banned: true }).where(eq(user.id, suspendedId));
+        assert.equal(
+          await refusalOf(suspended.token),
+          "The person this agent session acts for is suspended.",
+        );
+      } finally {
+        await db.delete(user).where(eq(user.id, suspendedId));
       }
 
       const live = await sessionToken(adminId);

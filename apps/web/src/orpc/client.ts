@@ -4,10 +4,10 @@ import { RPCLink } from "@orpc/client/fetch";
 import { createTanstackQueryUtils, ProcedureUtils } from "@orpc/tanstack-query";
 
 import type { ContractClient } from "@repo/contract";
-import type { ProcedurePath } from "@repo/contract/agent-catalog";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { notAMemberData } from "@repo/contract/error-data";
+import type { ProcedurePath } from "@repo/contract/procedure-path";
 
 const notAMemberListeners = new Set<() => void>();
 

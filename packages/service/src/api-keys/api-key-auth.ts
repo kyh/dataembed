@@ -13,8 +13,7 @@ import { db } from "@repo/db/drizzle-client";
 import { apiKey } from "@repo/db/drizzle-schema";
 import { member, user } from "@repo/db/drizzle-schema-auth";
 
-import { isBanActive } from "../workspace/membership";
-import { strongestRole } from "../workspace/workspace-context";
+import { grantorStanding, standingColumns } from "../workspace/standing";
 
 const API_KEY_PREFIX = "de_";
 const TOKEN_BYTES = 32;
@@ -66,12 +65,7 @@ const touchLastUsed = async (id: string, now: Date) => {
 
 const loadKey = async (where: SQL) => {
   const [found] = await db
-    .select({
-      creatorBanExpires: user.banExpires,
-      creatorBanned: user.banned,
-      creatorRole: member.role,
-      key: apiKey,
-    })
+    .select({ creator: standingColumns, key: apiKey })
     .from(apiKey)
     .leftJoin(
       member,
@@ -108,14 +102,22 @@ const standingOf = async (found: LoadedKey, now: Date): Promise<KeyStanding> => 
   if (key.expiresAt && key.expiresAt <= now) {
     return refuse("This API key has expired.");
   }
-  if (found.creatorRole === null || key.createdBy === null) {
-    await revokeForGood(key.id);
-    return refuse("This API key's creator left the workspace. Create a new key.");
+  const creator = grantorStanding("api_key", found.creator, now);
+  switch (creator.kind) {
+    case "member": {
+      return { creatorId: creator.userId, creatorRole: creator.role, ok: true };
+    }
+    case "left": {
+      await revokeForGood(key.id);
+      return refuse(creator.message);
+    }
+    case "suspended": {
+      return refuse(creator.message);
+    }
+    default: {
+      throw creator satisfies never;
+    }
   }
-  if (isBanActive({ banExpires: found.creatorBanExpires, banned: found.creatorBanned }, now)) {
-    return refuse("This API key's creator is suspended.");
-  }
-  return { creatorId: key.createdBy, creatorRole: strongestRole(found.creatorRole), ok: true };
 };
 
 const resolvedKey = async (found: LoadedKey, now: Date): Promise<ApiKeyAuthResult> => {

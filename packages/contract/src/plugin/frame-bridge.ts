@@ -5,20 +5,11 @@
 import { z } from "zod";
 
 import type { Access, Scope } from "../access";
-import type { ProcedurePath } from "../agent-catalog";
 import { objectRefSchema, recordIdSchema } from "../crm/ref-schema";
 import type { JsonObject, JsonValue } from "../crm/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "../crm/value-schema";
-
-export const procedureNameSchema = z
-  .string()
-  .max(121)
-  .regex(/^[a-z][A-Za-z0-9]*\.[a-z][A-Za-z0-9]*$/u, "Expected <namespace>.<procedure>");
-
-export const procedurePathOf = (name: string): ProcedurePath => {
-  const dot = name.indexOf(".");
-  return [name.slice(0, dot), name.slice(dot + 1)];
-};
+import type { ProcedurePath } from "../procedure-path";
+import { procedureNameSchema, procedurePathOf } from "../procedure-path";
 
 export const FRAME_HTML_MAX_BYTES = 256 * 1024;
 const MAX_FRAME_CALLS = 20;

@@ -9,7 +9,7 @@ import {
 } from "@repo/contract/crm/view-schema";
 import { keyOf } from "@repo/contract/layer/layers";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import { objectHref } from "@repo/contract/workspace/workspace-paths";
+import { viewHref } from "@repo/contract/workspace/workspace-paths";
 import { call } from "@orpc/server";
 
 import { getPluginRegistry } from "../../plugins/registry";
@@ -61,7 +61,7 @@ export const presentView = (
       slugs.get(id),
     ),
     type: view.type,
-    url: `${links.origin}${objectHref(links.workspace, object.slug)}?view=${view.id}`,
+    url: `${links.origin}${viewHref(links.workspace, object.slug, view.id)}`,
   };
   if (view.mine.length > 0) {
     presented.mine = presentLayerPaths(view.mine, slugs);
