@@ -22,8 +22,7 @@ import { crmObject, dataSource } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 
 import { scheduleBackground } from "../background";
-import type { RegistryOptions } from "../plugins/registry";
-import { registryOf } from "../plugins/registry";
+import { getPluginRegistry } from "../plugins/registry";
 import { buildSample, dropSample, sampleAvailable } from "../sample/sample-database";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { hasScope } from "../workspace/workspace-context";
@@ -32,7 +31,6 @@ import { toDataSource } from "./dto";
 import { badRequest, conflict, toClientError } from "./errors";
 import { requireDataSourceRef } from "./metadata";
 import { dataSourceNameTaken, freeName, NAME_INDEXES, violatesIndex } from "./names";
-import { applySamplePresets } from "./sample-presets";
 import { recordHealth } from "./source-health";
 import { canOpenSecrets } from "./source-handles";
 import { evictSource, openSource, sealSecrets, testConnection } from "./sources";
@@ -150,23 +148,16 @@ const insertSource = async (organizationId: string, source: NewSource) => {
   return row;
 };
 
-const syncs = async (row: DataSourceRow) => {
+/** A failed sync leaves the source connected, the failure in its health, so it can be synced again. */
+const browse = async (row: DataSourceRow) => {
   try {
     await syncRecorded(row);
-    return true;
   } catch (error) {
     if (!(toClientError(error) instanceof ORPCError)) {
       console.error("[data-sources] reading the tables of a new source", error);
     }
-    return false;
   }
-};
-
-/** A failed sync leaves the source connected, the failure in its health, so it can be synced again. */
-const browse = async (row: DataSourceRow) => {
-  const synced = await syncs(row);
-  const reread = await db.query.dataSource.findFirst({ where: { id: row.id } });
-  return { row: reread ?? row, synced };
+  return (await db.query.dataSource.findFirst({ where: { id: row.id } })) ?? row;
 };
 
 export const createDataSource = async (
@@ -176,8 +167,7 @@ export const createDataSource = async (
   await assertNameFree(workspace.organizationId, input.name);
   assertConnects(await testConnection(input));
   const row = await storingName(input.name, () => insertSource(workspace.organizationId, input));
-  const { row: browsed } = await browse(row);
-  return { dataSource: await dto(browsed, workspace) };
+  return { dataSource: await dto(await browse(row), workspace) };
 };
 
 const sampleRowOf = (organizationId: string) =>
@@ -185,14 +175,17 @@ const sampleRowOf = (organizationId: string) =>
     where: { organizationId, sampleBuiltAt: { isNotNull: true } },
   });
 
-/** One per workspace: asking again, or racing another call, returns the one it has. */
-export const createSample = async (workspace: WorkspaceContext, options: RegistryOptions = {}) => {
+/**
+ * One per workspace: asking again, or racing another call, returns the one it has. Its presets
+ * come with the sync that creates its objects (`prepareFirstObjects`), whichever sync that is.
+ */
+export const createSample = async (workspace: WorkspaceContext) => {
   const { organizationId } = workspace;
   const existing = await sampleRowOf(organizationId);
   if (existing) {
     return { dataSource: await dto(existing, workspace) };
   }
-  const [sample] = registryOf(options).samples;
+  const [sample] = getPluginRegistry().samples;
   if (!sample || !sampleAvailable()) {
     throw new ORPCError("PRECONDITION_FAILED", {
       message: "This server has no sample database.",
@@ -221,11 +214,7 @@ export const createSample = async (workspace: WorkspaceContext, options: Registr
     }
     throw violatesIndex(error, NAME_INDEXES.dataSource) ? dataSourceNameTaken(name) : error;
   }
-  const browsed = await browse(row);
-  if (browsed.synced) {
-    await applySamplePresets(browsed.row, sample);
-  }
-  return { dataSource: await dto(browsed.row, workspace) };
+  return { dataSource: await dto(await browse(row), workspace) };
 };
 
 const settingsAfter = async (
@@ -274,8 +263,7 @@ const resyncedAfter = async (before: DataSourceRow, after: DataSourceRow) => {
   if (before.schemas.join("\u0000") === after.schemas.join("\u0000")) {
     return after;
   }
-  const { row } = await browse(after);
-  return row;
+  return await browse(after);
 };
 
 export const updateDataSource = async (
@@ -313,8 +301,7 @@ export const updateConnection = async (
   await recordHealth(updated, { kind: "checked", result: checked });
   // What the old settings opened; the next call opens anew under the new secret version.
   evictSource(row);
-  const { row: browsed } = await browse(updated);
-  return { dataSource: await dto(browsed, workspace) };
+  return { dataSource: await dto(await browse(updated), workspace) };
 };
 
 /** A failed drop leaves the sample's schema and role for the next build, which replaces them. */

@@ -22,6 +22,7 @@ import type { NewAttributeRow } from "./metadata-store";
 import { insertAttributeRows, insertObjectRow, objectNamesOf } from "./metadata-store";
 import { freeName, withSuffix } from "./names";
 import { designateKey } from "./object-key";
+import { prepareFirstObjects } from "./sample-presets";
 import { singularize, toSlug, uniqueSlug } from "./slugs";
 import type { SyncAttempt, SyncCandidate } from "./source-health";
 import { recordHealth, startSync } from "./source-health";
@@ -511,6 +512,11 @@ export const syncDataSource = async (source: DataSourceRow): Promise<DataSourceS
     }
     // Read again: the sync re-typed attributes and added new columns' and tables' ones.
     await relinkReferences(tx, source.organizationId, [...synced, ...created], tables);
+    // Once per source: object_source_table_idx lets one transaction create its first objects; a
+    // concurrent first sync collides, retries and finds them.
+    if (existing.length === 0 && created.length > 0) {
+      await prepareFirstObjects(tx, source);
+    }
     return { added, missing, tables: created.length };
   });
 };

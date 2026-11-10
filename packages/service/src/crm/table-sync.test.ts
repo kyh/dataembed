@@ -156,6 +156,11 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
 
     accounts = await getObject(fixture.workspace, "accounts");
     contacts = await getObject(fixture.workspace, "contacts");
+    assert.deepEqual(
+      contacts.views.map((view) => view.name),
+      ["All contacts"],
+      "a connected source's first sync applies no sample presets",
+    );
     assert.deepEqual(contacts.object.primaryKey, ["id"]);
     assert.equal(contacts.object.labelAttributeId, attributeOf(contacts, "full_name").id);
     assert.equal(attributeOf(contacts, "full_name").description, "Name as the contact writes it");

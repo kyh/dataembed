@@ -101,7 +101,7 @@ export const connectSalesSample = async (organizationId: string) => {
   if (!row) {
     throw new Error("The Sales sample's data source is gone.");
   }
-  await applySamplePresets(row, sample);
+  await db.transaction((tx) => applySamplePresets(tx, row, sample));
   return row;
 };
 

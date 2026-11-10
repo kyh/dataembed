@@ -4,11 +4,11 @@ import { DEFAULT_CURRENCY } from "@repo/contract/crm/select-options";
 import { viewSharedConfigSchema } from "@repo/contract/crm/view-schema";
 import type { SampleFieldDisplay } from "@repo/plugin-sdk/contributions/samples";
 import { and, eq } from "@repo/db";
-import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
 
 import type { RegisteredSample } from "../plugins/registry";
-import type { DbExecutor } from "./db-executor";
+import { getPluginRegistry } from "../plugins/registry";
+import type { DbExecutor, DbTransaction } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { loadAttributeRowsByObject } from "./metadata";
 import { insertViewFromInput } from "./views";
@@ -85,49 +85,67 @@ const leadWithLabels = async (
   }
 };
 
-export const applySamplePresets = async (source: DataSourceRow, sample: RegisteredSample) => {
+/** In the caller's transaction: every read and write goes through `executor`. */
+export const applySamplePresets = async (
+  executor: DbExecutor,
+  source: DataSourceRow,
+  sample: RegisteredSample,
+) => {
   const { binding, declaration } = sample;
-  await db.transaction(async (tx) => {
-    const objects = await objectsOf(tx, source);
-    const byTable = new Map(objects.map((object) => [object.sourceTable, object]));
-    const declared = declaration.tables.flatMap((table) => byTable.get(table) ?? []);
-    const ordered = [...declared, ...objects.filter((object) => !declared.includes(object))];
-    const positions = objects.map((object) => object.position).toSorted((a, b) => a - b);
-    for (const [index, object] of ordered.entries()) {
-      await tx
-        .update(crmObject)
-        .set({
-          icon: binding.objects?.[object.sourceTable]?.icon ?? object.icon,
-          position: positions[index] ?? object.position,
-        })
-        .where(eq(crmObject.id, object.id));
+  const objects = await objectsOf(executor, source);
+  const byTable = new Map(objects.map((object) => [object.sourceTable, object]));
+  const declared = declaration.tables.flatMap((table) => byTable.get(table) ?? []);
+  const ordered = [...declared, ...objects.filter((object) => !declared.includes(object))];
+  const positions = objects.map((object) => object.position).toSorted((a, b) => a - b);
+  for (const [index, object] of ordered.entries()) {
+    await executor
+      .update(crmObject)
+      .set({
+        icon: binding.objects?.[object.sourceTable]?.icon ?? object.icon,
+        position: positions[index] ?? object.position,
+      })
+      .where(eq(crmObject.id, object.id));
+  }
+  await applyFieldDisplays(executor, source, binding.fields ?? {});
+  const presented = await loadAttributeRowsByObject(
+    executor,
+    source.organizationId,
+    objects.map((object) => object.id),
+  );
+  await leadWithLabels(executor, objects, presented);
+  for (const view of binding.views ?? []) {
+    const object = byTable.get(view.table);
+    if (object) {
+      await insertViewFromInput(
+        executor,
+        {
+          attributes: presented.get(object.id) ?? [],
+          createdBy: null,
+          object,
+          organizationId: source.organizationId,
+        },
+        {
+          config: view.config && viewSharedConfigSchema.parse(view.config),
+          name: view.name,
+          options: view.options,
+          type: view.type,
+        },
+      );
     }
-    await applyFieldDisplays(tx, source, binding.fields ?? {});
-    const presented = await loadAttributeRowsByObject(
-      tx,
-      source.organizationId,
-      objects.map((object) => object.id),
-    );
-    await leadWithLabels(tx, objects, presented);
-    for (const view of binding.views ?? []) {
-      const object = byTable.get(view.table);
-      if (object) {
-        await insertViewFromInput(
-          tx,
-          {
-            attributes: presented.get(object.id) ?? [],
-            createdBy: null,
-            object,
-            organizationId: source.organizationId,
-          },
-          {
-            config: view.config && viewSharedConfigSchema.parse(view.config),
-            name: view.name,
-            options: view.options,
-            type: view.type,
-          },
-        );
-      }
-    }
-  });
+  }
+};
+
+/**
+ * Run by the sync whose transaction creates a source's first objects, in that transaction: the
+ * sample gets its presets (icons, object order, field displays, label-first fields, views); a
+ * connected source gets nothing.
+ */
+export const prepareFirstObjects = async (tx: DbTransaction, source: DataSourceRow) => {
+  if (source.sampleBuiltAt === null) {
+    return;
+  }
+  const [sample] = getPluginRegistry().samples;
+  if (sample) {
+    await applySamplePresets(tx, source, sample);
+  }
 };
