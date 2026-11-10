@@ -30,7 +30,7 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 
 import { insertActivity } from "../crm/activity-log";
-import { badRequest, conflict, notFound } from "../crm/errors";
+import { badRequest, conflict, notFound, warnUnreadableOnce } from "../crm/errors";
 import type { DbExecutor } from "../crm/db-executor";
 import type { LayerChangeEntry, PluginLayers } from "../crm/layers";
 import { deletePluginLayers, readPluginLayers, undoLayerChange, writeLayers } from "../crm/layers";
@@ -53,29 +53,16 @@ const storedIdentitySchema = z.object({
   panels: z.array(jsonValueSchema),
 });
 
-const unreadable = new Set<string>();
-
-const warnOnce = (key: string, error: z.ZodError) => {
-  if (!unreadable.has(key)) {
-    unreadable.add(key);
-    // The issue paths only: a manifest may quote customer values.
-    console.warn(
-      `[workspace-plugins] unreadable ${key}`,
-      error.issues.map((issue) => issue.path.join(".")),
-    );
-  }
-};
-
 const storedManifestOf = (pluginId: string, value: JsonValue): StoredManifest | null => {
   const identity = storedIdentitySchema.safeParse(value);
   if (!identity.success) {
-    warnOnce(pluginId, identity.error);
+    warnUnreadableOnce("workspace-plugins", pluginId, identity.error);
     return null;
   }
   const panels = identity.data.panels.flatMap((panel, index) => {
     const parsed = storedPanelSchema.safeParse(panel);
     if (!parsed.success) {
-      warnOnce(`${pluginId} panels[${index}]`, parsed.error);
+      warnUnreadableOnce("workspace-plugins", `${pluginId} panels[${index}]`, parsed.error);
     }
     return parsed.success ? [parsed.data] : [];
   });

@@ -37,7 +37,14 @@ import type { ActivityRow } from "./activity-log";
 import { undoAttributeChange } from "./attributes";
 import type { DbExecutor } from "./db-executor";
 import type { Refusal } from "./errors";
-import { badRequest, conflict, isUniqueViolation, notFound, refusalError } from "./errors";
+import {
+  badRequest,
+  conflict,
+  isUniqueViolation,
+  notFound,
+  refusalError,
+  warnUnreadableOnce,
+} from "./errors";
 import { undoLayerChange } from "./layers";
 import { requireObjectRow } from "./metadata";
 import { undoObjectChange } from "./objects";
@@ -53,22 +60,13 @@ interface ParsedRow extends ListedRow {
   body: ActivityBody;
 }
 
-const unreadable = new Set<string>();
-
 const parsedRows = (rows: readonly ListedRow[]): ParsedRow[] =>
   rows.flatMap((listed) => {
     const parsed = activityBodySchema.safeParse({ ...listed.row.payload, kind: listed.row.kind });
     if (parsed.success) {
       return [{ ...listed, body: parsed.data }];
     }
-    if (!unreadable.has(listed.row.id)) {
-      unreadable.add(listed.row.id);
-      // The issue paths only: the payload holds customer data.
-      console.warn(
-        `[activity] unreadable entry ${listed.row.id}`,
-        parsed.error.issues.map((issue) => issue.path.join(".")),
-      );
-    }
+    warnUnreadableOnce("activity", `entry ${listed.row.id}`, parsed.error);
     return [];
   });
 

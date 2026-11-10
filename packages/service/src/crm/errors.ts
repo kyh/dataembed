@@ -55,6 +55,21 @@ export interface RefusedAttribute {
 export const badValue = (attribute: RefusedAttribute, message: string) =>
   new ORPCError("BAD_REQUEST", { data: { attributeId: attribute.id }, message });
 
+const warnedUnreadable = new Set<string>();
+
+/** Once per stored row, and its issue paths only: a stored payload can quote customer values. */
+export const warnUnreadableOnce = (scope: string, id: string, error: z.ZodError) => {
+  const key = `${scope} ${id}`;
+  if (warnedUnreadable.has(key)) {
+    return;
+  }
+  warnedUnreadable.add(key);
+  console.warn(
+    `[${scope}] unreadable ${id}`,
+    error.issues.map((issue) => issue.path.join(".")),
+  );
+};
+
 export const firstIssueText = (error: z.ZodError) => {
   const [issue] = error.issues;
   const where = issue && issue.path.length > 0 ? `${issue.path.map(String).join(".")}: ` : "";
