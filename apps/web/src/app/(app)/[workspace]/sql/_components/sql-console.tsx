@@ -18,6 +18,8 @@ import {
 } from "@repo/ui/components/select";
 import { Textarea } from "@repo/ui/components/textarea";
 
+import type { ErrorLocation } from "@repo/contract/sql/error-location";
+import { errorLocation } from "@repo/contract/sql/error-location";
 import type { SqlResult } from "@repo/contract/sql/sql-schema";
 import { MAX_SQL_ROWS, sqlErrorData } from "@repo/contract/sql/sql-schema";
 import { formatCount, pluralNoun } from "@repo/contract/text";
@@ -28,8 +30,6 @@ import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { downloadTable } from "@/lib/export-rows";
 import { orpc } from "@/orpc/client";
 
-import type { ErrorLocation } from "./error-location";
-import { errorLocation } from "./error-location";
 import { SqlResultGrid } from "./sql-result-grid";
 import { useSqlDraft } from "./use-sql-draft";
 
