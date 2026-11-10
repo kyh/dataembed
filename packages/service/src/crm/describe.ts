@@ -266,7 +266,7 @@ const runnableActions = async (
   );
 };
 
-/** Two queries whatever the number of objects. */
+/** Three round trips whatever the number of objects: attributes, views, then the views' layers. */
 const schemasOf = async (
   workspace: WorkspaceContext,
   objects: readonly CrmObject[],
