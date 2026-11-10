@@ -1,53 +1,59 @@
+import type { RefAttribute } from "@repo/contract/crm/attribute-ref";
+import { findRef } from "@repo/contract/crm/attribute-ref";
 import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import { isUuid } from "@repo/contract/crm/ref-schema";
 import { toKeyColumns } from "@repo/contract/object/object-schema";
 import { listSome } from "@repo/contract/text";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, asc, eq, inArray } from "@repo/db";
-import { attribute, crmObject } from "@repo/db/drizzle-schema";
+import { attribute, crmObject, dataSource } from "@repo/db/drizzle-schema";
 
-import { postgresTypeMap } from "../datasource/type-map";
+import { bindColumn } from "../datasource/type-map";
 import type { ObjectBinding } from "../datasource/source";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { badRequest, notFound } from "./errors";
 
-const findObjectRow = async (executor: DbExecutor, organizationId: string, ref: string) => {
+const NAMES_LISTED = 40;
+
+/** The names a refusal offers instead: capped, so a 300-column table doesn't flood an agent. */
+export const nameList = (names: readonly string[]) =>
+  names.length === 0 ? "none" : listSome(names, NAMES_LISTED);
+
+/** An object by id, or by slug in any case. */
+const objectNamed = (organizationId: string, ref: string) => {
   const name = ref.trim();
-  const byId = isUuid(name);
-  const [row] = await executor
-    .select()
-    .from(crmObject)
-    .where(
-      and(
-        eq(crmObject.organizationId, organizationId),
-        byId ? eq(crmObject.id, name) : eq(crmObject.slug, name.toLowerCase()),
-      ),
-    )
-    .limit(1);
-  return row ?? null;
+  return and(
+    eq(crmObject.organizationId, organizationId),
+    isUuid(name) ? eq(crmObject.id, name) : eq(crmObject.slug, name.toLowerCase()),
+  );
 };
 
-const SLUGS_LISTED = 30;
+const noSuchObject = async (executor: DbExecutor, organizationId: string, ref: string) => {
+  const slugs = await executor
+    .select({ slug: crmObject.slug })
+    .from(crmObject)
+    .where(eq(crmObject.organizationId, organizationId))
+    .orderBy(asc(crmObject.slug));
+  return notFound(
+    `No object "${ref}" in this workspace. Its objects' slugs: ${nameList(
+      slugs.map((object) => object.slug),
+    )}.`,
+  );
+};
 
 export const requireObjectRow = async (
   executor: DbExecutor,
   organizationId: string,
   ref: string,
 ) => {
-  const row = await findObjectRow(executor, organizationId, ref);
+  const [row] = await executor
+    .select()
+    .from(crmObject)
+    .where(objectNamed(organizationId, ref))
+    .limit(1);
   if (!row) {
-    const slugs = await executor
-      .select({ slug: crmObject.slug })
-      .from(crmObject)
-      .where(eq(crmObject.organizationId, organizationId))
-      .orderBy(asc(crmObject.slug));
-    throw notFound(
-      `No object "${ref}" in this workspace. Its objects' slugs: ${listSome(
-        slugs.map((object) => object.slug),
-        SLUGS_LISTED,
-      )}.`,
-    );
+    throw await noSuchObject(executor, organizationId, ref);
   }
   return row;
 };
@@ -114,34 +120,13 @@ export const requireDataSourceRef = async (
   return found;
 };
 
-export interface NamedAttribute {
-  id: string;
+/** Matched as the contract's `findRef` matches: by id, slug, then label. */
+export interface NamedAttribute extends RefAttribute {
   isHidden: boolean;
-  label: string;
-  slug: string;
 }
-
-const NAMES_LISTED = 40;
-
-/** The names a refusal offers instead: capped, so a 300-column table doesn't flood an agent. */
-export const nameList = (names: readonly string[]) =>
-  names.length === 0 ? "none" : listSome(names, NAMES_LISTED);
 
 export const slugList = (attributes: readonly Pick<NamedAttribute, "slug">[]) =>
   nameList(attributes.map((row) => row.slug));
-
-export const findAttribute = <TAttribute extends NamedAttribute>(
-  attributes: readonly TAttribute[],
-  ref: string,
-): TAttribute | undefined => {
-  const name = ref.trim();
-  const key = nameKey(name);
-  return (
-    attributes.find((row) => row.id === name) ??
-    attributes.find((row) => row.slug === name.toLowerCase()) ??
-    attributes.find((row) => nameKey(row.label) === key)
-  );
-};
 
 export const noSuchAttribute = (
   objectLabel: string,
@@ -157,8 +142,8 @@ export const resolveAttribute = <TAttribute extends NamedAttribute>(
   attributes: readonly TAttribute[],
   ref: string,
 ): TAttribute => {
-  const found = findAttribute(attributes, ref);
-  if (!found) {
+  const found = findRef(attributes, ref);
+  if (found === null) {
     throw badRequest(noSuchAttribute(objectLabel, attributes, ref));
   }
   return found;
@@ -207,15 +192,52 @@ export const loadSchemaOf = async (
   executor: DbExecutor,
   object: ObjectRow,
 ): Promise<ObjectSchemaRows> => {
-  const [attributes, dataSource] = await Promise.all([
+  const [attributes, source] = await Promise.all([
     loadAttributeRows(executor, object.organizationId, object.id),
     requireDataSourceRow(executor, object.organizationId, object.dataSourceId),
   ]);
-  return { attributes, dataSource, object };
+  return { attributes, dataSource: source, object };
 };
 
-export const loadObjectSchema = async (executor: DbExecutor, organizationId: string, ref: string) =>
-  loadSchemaOf(executor, await requireObjectRow(executor, organizationId, ref));
+/** One round trip: the object with its source, beside its attributes found by the same name. */
+export const loadObjectSchema = async (
+  executor: DbExecutor,
+  organizationId: string,
+  ref: string,
+): Promise<ObjectSchemaRows> => {
+  const named = objectNamed(organizationId, ref);
+  const [[found], attributes] = await Promise.all([
+    executor
+      .select({ dataSource, object: crmObject })
+      .from(crmObject)
+      .innerJoin(
+        dataSource,
+        and(
+          eq(dataSource.organizationId, crmObject.organizationId),
+          eq(dataSource.id, crmObject.dataSourceId),
+        ),
+      )
+      .where(named)
+      .limit(1),
+    executor
+      .select()
+      .from(attribute)
+      .where(
+        and(
+          eq(attribute.organizationId, organizationId),
+          inArray(
+            attribute.objectId,
+            executor.select({ id: crmObject.id }).from(crmObject).where(named),
+          ),
+        ),
+      )
+      .orderBy(asc(attribute.position), asc(attribute.createdAt)),
+  ]);
+  if (!found) {
+    throw await noSuchObject(executor, organizationId, ref);
+  }
+  return { attributes, dataSource: found.dataSource, object: found.object };
+};
 
 export const sameColumns = (key: readonly string[] | null, columns: readonly string[]) =>
   key !== null &&
@@ -227,7 +249,7 @@ export const bindingOf = (
   attributes: readonly AttributeRow[],
 ): ObjectBinding => ({
   columns: attributes.filter(hasLiveColumn).map((row) =>
-    postgresTypeMap.bindColumn({
+    bindColumn({
       isArray: row.isArray,
       name: row.columnName,
       sourceType: row.sourceType,

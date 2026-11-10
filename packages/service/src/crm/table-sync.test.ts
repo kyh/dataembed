@@ -143,11 +143,19 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
       "audit_log",
       "contacts",
     ]);
+    const writtenAt = () =>
+      db.query.crmObject.findMany({
+        columns: { id: true, updatedAt: true },
+        orderBy: { id: "asc" },
+        where: { dataSourceId },
+      });
+    const synced = await writtenAt();
     assert.deepEqual(await syncDataSourceRef(fixture.workspace, dataSourceId), {
       added: 0,
       missing: 0,
       tables: 0,
     });
+    assert.deepEqual(await writtenAt(), synced, "a sync that changes nothing writes no object");
     const again = await listObjects(fixture.workspace);
     assert.deepEqual(
       again.objects.filter((object) => object.dataSourceId === dataSourceId).map(({ id }) => id),
@@ -156,6 +164,11 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
 
     accounts = await getObject(fixture.workspace, "accounts");
     contacts = await getObject(fixture.workspace, "contacts");
+    assert.deepEqual(
+      contacts.views.map((view) => view.name),
+      ["All contacts"],
+      "a connected source's first sync applies no sample presets",
+    );
     assert.deepEqual(contacts.object.primaryKey, ["id"]);
     assert.equal(contacts.object.labelAttributeId, attributeOf(contacts, "full_name").id);
     assert.equal(attributeOf(contacts, "full_name").description, "Name as the contact writes it");

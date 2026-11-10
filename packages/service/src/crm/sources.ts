@@ -1,11 +1,9 @@
 import type { JsonObject } from "@repo/contract/crm/value-schema";
-import type { TestConnectionInput } from "@repo/contract/data-source/data-source-schema";
 import { ORPCError } from "@orpc/server";
 
 import { scheduleBackground } from "../background";
 import { sealSecret } from "../crypto/secret-box";
 import type { SourceHandle } from "../datasource/handle";
-import { testConnectionDetails } from "../datasource/open";
 import { evictExternalPool } from "../datasource/pool-cache";
 import type { DataSourceRow } from "./dto";
 import { cacheKeyOf, dataSourceSecretAad, openSourceHandle } from "./source-handles";
@@ -35,8 +33,6 @@ export const sealSecrets = (credentials: JsonObject, organizationId: string, id:
     });
   }
 };
-
-export const testConnection = (input: TestConnectionInput) => testConnectionDetails(input);
 
 /** The old pool drains after the response, so the caller never waits for its slow statements. */
 export const evictSource = (row: DataSourceRow) => {

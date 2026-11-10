@@ -87,19 +87,17 @@ describe("compiling a schema change", () => {
 
 const sourceWith = (accessMode: AccessMode) => {
   const { password, ...endpoint } = customerEndpoint();
-  return createExternalSource(
-    {
-      ...endpoint,
-      accessMode,
-      ca: null,
-      cacheKey: `test:${randomUUID()}`,
-      maxConnections: 1,
-      password: () => password,
-      sslMode: "disable",
-      statementTimeoutMs: 5000,
-    },
-    { allowPrivateHosts: true },
-  );
+  return createExternalSource({
+    ...endpoint,
+    accessMode,
+    ca: null,
+    cacheKey: `test:${randomUUID()}`,
+    maxConnections: 1,
+    password: () => password,
+    sslMode: "disable",
+    statementTimeoutMs: 5000,
+    trust: "private",
+  });
 };
 
 describe("schema changes against a real database", { skip: dbSuiteSkip }, () => {

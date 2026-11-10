@@ -22,7 +22,7 @@ const READER = { database: "crm", username: "reader" };
 
 const loginTo = (host: string, login = READER) => ({ ...login, host });
 
-const refusedAsPrivate = () => resolveHost(loginTo("127.0.0.1"), { allowPrivate: false });
+const refusedAsPrivate = () => resolveHost(loginTo("127.0.0.1"), { trust: "public" });
 
 const hasMessage = (pattern: RegExp) => (thrown: Error) => pattern.test(thrown.message);
 
@@ -170,8 +170,8 @@ describe("IP classification", () => {
 describe("resolveHost", () => {
   test("pins the first address and keeps the name for TLS", async () => {
     const resolved = await resolveHost(loginTo("DB.example.com"), {
-      allowPrivate: false,
       lookup: lookupTo(["8.8.8.8", "2001:4860:4860::8888"]),
+      trust: "public",
     });
     assert.deepEqual(resolved, {
       address: "8.8.8.8",
@@ -181,30 +181,32 @@ describe("resolveHost", () => {
   });
 
   test("uses IP literals as-is, without a server name", async () => {
-    const resolved = await resolveHost(loginTo("8.8.4.4"), { allowPrivate: false });
+    const resolved = await resolveHost(loginTo("8.8.4.4"), { trust: "public" });
     assert.deepEqual(resolved, { address: "8.8.4.4", addresses: ["8.8.4.4"], servername: null });
   });
 
   test("blocks a name if any address is private", async () => {
     await assert.rejects(
       resolveHost(loginTo("rebind.example.com"), {
-        allowPrivate: false,
         lookup: lookupTo(["8.8.8.8", "127.0.0.1"]),
+        trust: "public",
       }),
       hasConnectionKind("blocked_host"),
     );
     await assert.rejects(
-      resolveHost(loginTo("169.254.169.254"), { allowPrivate: false }),
+      resolveHost(loginTo("169.254.169.254"), { trust: "public" }),
       hasConnectionKind("blocked_host"),
     );
   });
 
-  test("allows private addresses when configured to", async () => {
-    const resolved = await resolveHost(loginTo("localhost"), {
-      allowPrivate: true,
-      lookup: lookupTo(["127.0.0.1"]),
-    });
-    assert.equal(resolved.address, "127.0.0.1");
+  test("allows private addresses to a private or the deployment's own host", async () => {
+    for (const trust of ["private", "deployment"] as const) {
+      const resolved = await resolveHost(loginTo("localhost"), {
+        lookup: lookupTo(["127.0.0.1"]),
+        trust,
+      });
+      assert.equal(resolved.address, "127.0.0.1", trust);
+    }
   });
 
   describe("a private address", () => {
@@ -232,7 +234,7 @@ describe("resolveHost", () => {
   describe("our own database", () => {
     const POOLER = "aws-0-us-east-1.pooler.supabase.com";
     const OURS = `postgresql://postgres.ours:secret@${POOLER}:6543/postgres`;
-    const options = { allowPrivate: false, lookup: lookupTo(["8.8.8.8"]) };
+    const options = { lookup: lookupTo(["8.8.8.8"]), trust: "public" } as const;
     const ownLogin = { database: "postgres", username: "postgres.ours" };
 
     test("is refused for what it is, not as a private address", async () => {
@@ -292,13 +294,12 @@ describe("resolveHost", () => {
       }
     });
 
-    test("development's setting lifts it", async () => {
+    test("development's setting lifts it, as does the deployment's own host", async () => {
       await withEnvironment("POSTGRES_URL", OURS, async () => {
-        const resolved = await resolveHost(loginTo(POOLER, ownLogin), {
-          ...options,
-          allowPrivate: true,
-        });
-        assert.equal(resolved.address, "8.8.8.8");
+        for (const trust of ["private", "deployment"] as const) {
+          const resolved = await resolveHost(loginTo(POOLER, ownLogin), { ...options, trust });
+          assert.equal(resolved.address, "8.8.8.8", trust);
+        }
       });
     });
   });
@@ -306,13 +307,13 @@ describe("resolveHost", () => {
   test("reports resolution failures as unreachable", async () => {
     await assert.rejects(
       resolveHost(loginTo("missing.example.com"), {
-        allowPrivate: false,
         lookup: () => Promise.reject(withCode("ENOTFOUND")),
+        trust: "public",
       }),
       hasConnectionKind("unreachable"),
     );
     await assert.rejects(
-      resolveHost(loginTo("empty.example.com"), { allowPrivate: false, lookup: lookupTo([]) }),
+      resolveHost(loginTo("empty.example.com"), { lookup: lookupTo([]), trust: "public" }),
       hasConnectionKind("unreachable"),
     );
   });
@@ -325,32 +326,41 @@ describe("tlsOptionsFor", () => {
   const ca = "-----BEGIN CERTIFICATE-----\nQUJD\n-----END CERTIFICATE-----";
 
   test("verify-full verifies the host name (sent as SNI) or the IP literal", () => {
-    assert.deepEqual(tlsOptionsFor("verify-full", named, null, false), {
+    assert.deepEqual(tlsOptionsFor("verify-full", named, null, "public", false), {
       rejectUnauthorized: true,
       servername: "db.example.com",
     });
-    assert.deepEqual(tlsOptionsFor("verify-full", literal, null, false), {
+    assert.deepEqual(tlsOptionsFor("verify-full", literal, null, "public", false), {
       host: "203.0.113.9",
       rejectUnauthorized: true,
     });
   });
 
   test("a CA replaces the system store, for a host name and an IP literal alike", () => {
-    assert.deepEqual(tlsOptionsFor("verify-full", named, ca, false), {
+    assert.deepEqual(tlsOptionsFor("verify-full", named, ca, "public", false), {
       ca,
       rejectUnauthorized: true,
       servername: "db.example.com",
     });
-    assert.deepEqual(tlsOptionsFor("verify-full", literal, ca, true), {
+    assert.deepEqual(tlsOptionsFor("verify-full", literal, ca, "public", true), {
       ca,
       host: "203.0.113.9",
       rejectUnauthorized: true,
     });
   });
 
-  test("disable is plaintext, and refused in production", () => {
-    assert.equal(tlsOptionsFor("disable", named, null, false), false);
-    assert.throws(() => tlsOptionsFor("disable", named, null, true), hasConnectionKind("tls"));
+  test("disable is plaintext, refused in production but to the deployment's own host", () => {
+    for (const trust of ["public", "private", "deployment"] as const) {
+      assert.equal(tlsOptionsFor("disable", named, null, trust, false), false, trust);
+    }
+    for (const trust of ["public", "private"] as const) {
+      assert.throws(
+        () => tlsOptionsFor("disable", named, null, trust, true),
+        hasConnectionKind("tls"),
+        trust,
+      );
+    }
+    assert.equal(tlsOptionsFor("disable", named, null, "deployment", true), false);
   });
 });
 

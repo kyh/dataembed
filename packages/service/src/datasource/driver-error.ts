@@ -89,7 +89,8 @@ const CONNECTION_REFUSALS: ReadonlySet<string> = new Set([
   "57P03",
 ]);
 
-const isConnectionState = (code: string) =>
+/** A server error that is about the connection, never about the statement it was sent. */
+export const isConnectionState = (code: string) =>
   code.startsWith("08") || code.startsWith("28") || CONNECTION_REFUSALS.has(code);
 
 const fromServerError = (error: postgres.PostgresError) => {

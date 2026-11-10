@@ -13,6 +13,7 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import { liveColumnOf } from "./drift";
 import type { AttributeRow } from "./dto";
 import { badRequest } from "./errors";
+import type { RecordScope } from "./records";
 import {
   definitionOf,
   openScope,
@@ -24,15 +25,13 @@ import {
 } from "./records";
 import { viewConfigFor } from "./views";
 
-type Scope = Awaited<ReturnType<typeof openScope>>;
-
 const aggregatedOf = (target: AttributeRow) => ({
   ...target,
   filterVariant: definitionOf(target).filterVariant,
 });
 
 const groupingOf = (
-  scope: Scope,
+  scope: RecordScope,
   target: AttributeRow,
   { bucket }: AggregateGrouping,
 ): AggregateGroup => {
@@ -48,7 +47,7 @@ const groupingOf = (
   return { bucket: bucket ?? null, column };
 };
 
-const measureOf = (scope: Scope, measure: AggregateMeasure): SourceMeasure => {
+const measureOf = (scope: RecordScope, measure: AggregateMeasure): SourceMeasure => {
   if (measure.fn === "count") {
     return measure;
   }
@@ -64,7 +63,7 @@ const measureOf = (scope: Scope, measure: AggregateMeasure): SourceMeasure => {
 };
 
 const groupLabelsOf = (
-  scope: Scope,
+  scope: RecordScope,
   groupings: readonly AttributeRow[],
   groups: AggregateResult["groups"],
 ) => {

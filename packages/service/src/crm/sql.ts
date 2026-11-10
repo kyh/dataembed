@@ -3,7 +3,8 @@ import type { SqlQueryInput, SqlResult } from "@repo/contract/sql/sql-schema";
 import { db } from "@repo/db/drizzle-client";
 import { ORPCError } from "@orpc/server";
 
-import { SQL_STATEMENT_TIMEOUT_MS, SqlError } from "../datasource/sql-console";
+import { SQL_STATEMENT_TIMEOUT_MS } from "../datasource/limits";
+import { SqlError } from "../datasource/sql-console";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { requireDataSourceRef } from "./metadata";
 import { openSource } from "./sources";

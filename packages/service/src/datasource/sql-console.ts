@@ -10,9 +10,14 @@ import postgres from "postgres";
 
 import { withDeadline } from "../deadline";
 import { timeoutError } from "./errors";
-import { isConnectionFailure } from "./connect";
-import { toDataSourceError } from "./driver-error";
-import { DEADLINE_GRACE_MS, LIVENESS_SETTINGS, localSetting } from "./limits";
+import { isConnectionState, toDataSourceError } from "./driver-error";
+import {
+  DEADLINE_GRACE_MS,
+  localSetting,
+  MIN_STATEMENT_TIMEOUT_MS,
+  sessionSettings,
+  SQL_STATEMENT_TIMEOUT_MS,
+} from "./limits";
 import type { DataSourceSql } from "./pool-cache";
 
 export const MAX_SQL_CELL_CHARS = 10_000;
@@ -22,10 +27,7 @@ export const MAX_SQL_RESULT_CHARS = 2_000_000;
 export const SQL_BATCH_ROWS = 100;
 /** The bytes of a cell decoded at most: a UTF-16 unit is at most three bytes of UTF-8. */
 const MAX_SQL_CELL_BYTES = MAX_SQL_CELL_CHARS * 3;
-export const SQL_STATEMENT_TIMEOUT_MS = 30_000;
 const SQL_LOCK_TIMEOUT_MS = 2000;
-/** How long the transaction may sit idle: nothing of ours runs between its statements. */
-const SQL_IDLE_TIMEOUT_MS = 5000;
 
 const READ_KEYWORDS: ReadonlySet<string> = new Set([
   "explain",
@@ -208,29 +210,17 @@ export const assertSingleReadStatement = (text: string) => {
 };
 
 const toSqlFailure = (cause: unknown) => {
-  if (
-    cause instanceof postgres.PostgresError &&
-    !isConnectionFailure(cause) &&
-    !cause.code.startsWith("08") &&
-    !cause.code.startsWith("28")
-  ) {
+  if (cause instanceof postgres.PostgresError && !isConnectionState(cause.code)) {
     const position = Math.trunc(Number(cause.position));
     return new SqlError(cause.message, cause.code, position > 0 ? position : null, cause);
   }
   return toDataSourceError(cause);
 };
 
-const openingStatement = (timeoutMs: number) => {
-  const settings: (readonly [string, string | number])[] = [
-    ["statement_timeout", timeoutMs],
-    ["lock_timeout", SQL_LOCK_TIMEOUT_MS],
-    ["idle_in_transaction_session_timeout", SQL_IDLE_TIMEOUT_MS],
-    ...LIVENESS_SETTINGS,
-    ["TimeZone", "UTC"],
-    ["DateStyle", "ISO, YMD"],
-  ];
-  return `SELECT ${settings.map(([name, value]) => localSetting(name, value)).join(", ")}`;
-};
+const openingStatement = (timeoutMs: number) =>
+  `SELECT ${sessionSettings({ lockTimeoutMs: SQL_LOCK_TIMEOUT_MS, statementTimeoutMs: timeoutMs })
+    .map(([name, value]) => localSetting(name, value))
+    .join(", ")}`;
 
 type RawRow = readonly (Buffer | null)[];
 
@@ -291,7 +281,10 @@ export const runReadOnlySql = async (
   { rowCap, timeoutMs }: SqlRunOptions,
 ): Promise<SqlResult> => {
   const cap = Math.min(Math.max(1, Math.trunc(rowCap)), MAX_SQL_ROWS);
-  const timeout = Math.min(Math.max(100, Math.trunc(timeoutMs)), SQL_STATEMENT_TIMEOUT_MS);
+  const timeout = Math.min(
+    Math.max(MIN_STATEMENT_TIMEOUT_MS, Math.trunc(timeoutMs)),
+    SQL_STATEMENT_TIMEOUT_MS,
+  );
   // Not `sql.begin`, which commits work that returns, nor `sql.reserve`, which never resolves
   // without `fetch_types`: the one connection runs these in order.
   const run = async (): Promise<SqlResult> => {

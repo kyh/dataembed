@@ -13,12 +13,11 @@ import { classifyConnectionError, isConnectionFailure } from "./connect";
 import { toDataSourceError } from "./driver-error";
 import {
   DEADLINE_GRACE_MS,
-  LIVENESS_SETTINGS,
   localSetting,
   MAX_LOCK_TIMEOUT_MS,
   MAX_STATEMENT_TIMEOUT_MS,
   MIN_STATEMENT_TIMEOUT_MS,
-  SOURCE_IDLE_TIMEOUT_MS,
+  sessionSettings,
 } from "./limits";
 import type { DataSourceSql } from "./pool-cache";
 import type { SqlQuery } from "./sql";
@@ -70,24 +69,17 @@ const assertTimeout = (statementTimeoutMs: number) => {
   }
 };
 
-const setting = (name: string, value: string | number) => `${localSetting(name, value)}::text`;
-
 const openingStatement = (options: TransactionOptions): SqlQuery => {
-  const columns: [string, string][] = [
-    ["s_statement", setting("statement_timeout", options.statementTimeoutMs)],
-    ["s_lock", setting("lock_timeout", Math.min(options.statementTimeoutMs, MAX_LOCK_TIMEOUT_MS))],
-    ["s_idle", setting("idle_in_transaction_session_timeout", SOURCE_IDLE_TIMEOUT_MS)],
-    ...LIVENESS_SETTINGS.map(([name, value]): [string, string] => [
-      `s_${name}`,
-      setting(name, value),
-    ]),
-    ["s_zone", setting("TimeZone", "UTC")],
-    ["s_dates", setting("DateStyle", "ISO, YMD")],
-    ["s_floats", setting("extra_float_digits", 3)],
+  const settings: (readonly [name: string, value: string | number])[] = [
+    ...sessionSettings({
+      lockTimeoutMs: Math.min(options.statementTimeoutMs, MAX_LOCK_TIMEOUT_MS),
+      statementTimeoutMs: options.statementTimeoutMs,
+    }),
+    ["extra_float_digits", 3],
   ];
   return {
     params: [],
-    text: `SELECT ${columns.map(([alias, expression]) => `${expression} AS "${alias}"`).join(",\n  ")}`,
+    text: `SELECT ${settings.map(([name, value]) => `${localSetting(name, value)} AS "s_${name}"`).join(",\n  ")}`,
   };
 };
 

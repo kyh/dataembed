@@ -11,10 +11,8 @@ const MAX_BASE_LENGTH = 40;
 const SUFFIX_LENGTH = 6;
 const BASE36 = 36;
 
-export const slugify = (text: string) => asciiSlug(text, "-");
-
 export const workspaceSlug = (name: string, suffix: string) => {
-  const base = slugify(name).slice(0, MAX_BASE_LENGTH).replace(/-+$/u, "");
+  const base = asciiSlug(name, "-").slice(0, MAX_BASE_LENGTH).replace(/-+$/u, "");
   return `${base || FALLBACK_WORKSPACE_SLUG}-${suffix}`;
 };
 

@@ -50,9 +50,16 @@ export interface ResolvedHost {
 
 type HostLookup = (hostname: string) => Promise<string[]>;
 
+/**
+ * How far a host is trusted. public: one people entered. private: one people entered on a server
+ * run with DATA_SOURCE_ALLOW_PRIVATE_HOSTS. deployment: the deployment's own sample server, whose
+ * address and TLS are its operator's call, in production too.
+ */
+export type HostTrust = "deployment" | "private" | "public";
+
 interface ResolveHostOptions {
-  allowPrivate: boolean;
   lookup?: HostLookup;
+  trust: HostTrust;
 }
 
 // `servername` (a DNS name: SNI and certificate check) or `host` (an IP literal: its IP SANs) names
@@ -120,7 +127,8 @@ const isOwnLogin = ({ database, host, username }: HostLogin) => {
 export const resolveHost = async (login: HostLogin, options: ResolveHostOptions) => {
   const hostname = normalizeHost(login.host);
   const literal = isIP(hostname) !== 0;
-  if (!options.allowPrivate && isOwnLogin({ ...login, host: hostname })) {
+  const checked = options.trust === "public";
+  if (checked && isOwnLogin({ ...login, host: hostname })) {
     throw blockedHost(OWN_DATABASE_MESSAGE);
   }
   let addresses: string[] = [hostname];
@@ -139,7 +147,7 @@ export const resolveHost = async (login: HostLogin, options: ResolveHostOptions)
   if (address === undefined) {
     throw connectionError("unreachable", "Couldn't resolve the host name.");
   }
-  if (!options.allowPrivate && addresses.some(isBlockedAddress)) {
+  if (checked && addresses.some(isBlockedAddress)) {
     throw blockedHost();
   }
   const resolved: ResolvedHost = { address, addresses, servername: literal ? null : hostname };
@@ -152,6 +160,7 @@ export const tlsOptionsFor = (
   sslMode: PostgresSslMode,
   target: Pick<ResolvedHost, "address" | "servername">,
   ca: string | null,
+  trust: HostTrust,
   production = isProduction(),
 ): TlsOptions => {
   const identity =
@@ -165,7 +174,7 @@ export const tlsOptionsFor = (
       return options;
     }
     case "disable": {
-      if (production) {
+      if (production && trust !== "deployment") {
         throw connectionError("tls", "TLS cannot be disabled for data sources in production.");
       }
       return false;

@@ -5,12 +5,16 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, describe, test } from "node:test";
 
+import { eq } from "@repo/db";
+import { db } from "@repo/db/drizzle-client";
+import { crmObject } from "@repo/db/drizzle-schema";
 import postgres from "postgres";
 
 import {
   createSample,
   deleteDataSource,
   listDataSources,
+  syncDataSourceRef,
   updateConnection,
   updateDataSource,
 } from "../crm/data-sources";
@@ -21,6 +25,7 @@ import { env } from "../env";
 import { sampleSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { until } from "../testing/timing";
+import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { buildSample, dropSample, sampleName, sampleServerOf } from "./sample-database";
 import { buildSampleStatements, dropSampleStatements } from "./sample-sql";
@@ -78,6 +83,29 @@ const dropped = async (admin: postgres.Sql, name: string) => {
   return left?.schema === null && left.roles === 0;
 };
 
+/** Its icons and order, its Pipeline view and its stage options: crm-starter's presets. */
+const assertPresets = async (workspace: TestWorkspace["workspace"]) => {
+  const { objects } = await listObjects(workspace);
+  assert.deepEqual(
+    objects.map((object) => [object.slug, object.icon]),
+    [
+      ["companies", "building-2"],
+      ["people", "user"],
+      ["deals", "handshake"],
+    ],
+  );
+  const deals = await getObject(workspace, "deals");
+  assert.deepEqual(
+    deals.views.map((view) => view.name),
+    ["All deals", "Pipeline"],
+  );
+  const stage = deals.attributes.find((attribute) => attribute.slug === "stage");
+  assert.deepEqual(
+    stage?.config.options?.map((option) => option.label),
+    ["Lead", "Qualified", "Proposal", "Won", "Lost"],
+  );
+};
+
 describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
   const server = sampleServerOf(env.SAMPLE_DATABASE_URL ?? "postgresql://unset", null);
 
@@ -104,15 +132,7 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
         ["Sales sample", "schema_write", [sampleName(owner.organizationId)]],
       );
       assert.ok(dataSource.sample);
-      const { objects } = await listObjects(owner.workspace);
-      assert.deepEqual(
-        objects.map((object) => [object.slug, object.icon]),
-        [
-          ["companies", "building-2"],
-          ["people", "user"],
-          ["deals", "handshake"],
-        ],
-      );
+      await assertPresets(owner.workspace);
       const pages = await Promise.all(
         ["companies", "people", "deals"].map((object) =>
           listRecords(owner.workspace, { limit: 1, object }),
@@ -122,20 +142,28 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
         pages.map((page) => page.total?.count),
         [20, 40, 30],
       );
-      const deals = await getObject(owner.workspace, "deals");
-      assert.deepEqual(
-        deals.views.map((view) => view.name),
-        ["All deals", "Pipeline"],
-      );
-      const stage = deals.attributes.find((attribute) => attribute.slug === "stage");
-      assert.deepEqual(
-        stage?.config.options?.map((option) => option.label),
-        ["Lead", "Qualified", "Proposal", "Won", "Lost"],
-      );
       const again = await createSample(owner.workspace);
       assert.equal(again.dataSource.id, dataSource.id);
       const listed = await listDataSources(owner.workspace);
       assert.deepEqual(listed.sample, { available: true });
+    } finally {
+      await dropSample(owner.organizationId);
+      await owner.remove();
+    }
+  });
+
+  test("a sample whose tables weren't read is set up by the first sync that reads them, once", async () => {
+    const owner = await createTestWorkspace();
+    try {
+      const { dataSource } = await createSample(owner.workspace);
+      // What a failed first read leaves: the source, with no objects.
+      await db.delete(crmObject).where(eq(crmObject.dataSourceId, dataSource.id));
+      await Promise.all([
+        syncDataSourceRef(owner.workspace, dataSource.id),
+        syncDataSourceRef(owner.workspace, dataSource.id),
+      ]);
+      await syncDataSourceRef(owner.workspace, dataSource.id);
+      await assertPresets(owner.workspace);
     } finally {
       await dropSample(owner.organizationId);
       await owner.remove();

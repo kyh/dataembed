@@ -53,7 +53,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          "Gives the workspace the sample database: a Sales schema (companies, people, deals, with a Pipeline board) of its own on dataembed's sample server, that it may change rows and schema of. It stays after the workspace connects its own database, until it is disconnected. Calling it again returns the same one. It fails when this deployment has no sample server (data_sources_list says whether it has one).",
+          "Gives the workspace the sample database: a Sales schema (companies, people, deals, with a Pipeline board) of its own on dataembed's sample server, that it may change rows and schema of. It stays after the workspace connects its own database, until it is disconnected. Calling it again returns the same one. It fails when this deployment has no sample server (data_sources_list says whether it has one). If its first sync failed (no objects), data_sources_sync sets it up.",
         summary: "Use the sample database",
       }),
       access({
@@ -118,7 +118,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          "Reads a data source's tables again: new tables become objects, new columns attributes, and removed tables and columns are flagged missing (nothing is deleted). Tables are also read again on their own when they were last read over 5 minutes ago, or a query found one changed. Its outcome is recorded in the source's health.",
+          "Reads a data source's tables again: new tables become objects, new columns attributes, and removed tables and columns are flagged missing (nothing is deleted). Tables are also read again on their own when they were last read over 5 minutes ago, or a query found one changed. Its outcome is recorded in the source's health. A sample's sync that creates its objects also sets up their icons, field formats and views, once.",
         summary: "Sync a data source",
       }),
       access({

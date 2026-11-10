@@ -2,17 +2,17 @@
 // ordinary data source, logging in as its role. The role's password is derived from the
 // workspace's id, so two builds racing each other agree on it.
 import { createHash, createHmac } from "node:crypto";
-import { isIP } from "node:net";
 
 import type {
   PostgresConnection,
   PostgresSslMode,
 } from "@repo/contract/data-source/postgres-connection";
 import { ORPCError } from "@orpc/server";
-import postgres from "postgres";
 
 import { deriveSecret } from "../crypto/derive-secret";
-import { tlsOptionsFor } from "../datasource/connect";
+import { DDL_STATEMENT_TIMEOUT_MS } from "../datasource/limits";
+import type { ExternalConnection } from "../datasource/pool-cache";
+import { getExternalPool } from "../datasource/pool-cache";
 import { env } from "../env";
 import { buildSampleStatements, dropSampleStatements } from "./sample-sql";
 
@@ -56,43 +56,21 @@ export const sampleName = (organizationId: string) =>
 const samplePassword = (organizationId: string) =>
   createHmac("sha256", deriveSecret("sample-role")).update(organizationId).digest("base64url");
 
-let admin: postgres.Sql | null = null;
-
 /** Two connections at most: builds are rare and short. */
-const adminOf = (server: SampleServer) => {
-  if (admin === null) {
-    if (server.sslMode === "disable" && process.env.NODE_ENV === "production") {
-      // Allowed (a local or CI server needs it), but a hosted one would then see the admin's and
-      // every sample role's password in plaintext.
-      console.warn(
-        "[sample] The sample server is reached without TLS: set SAMPLE_DATABASE_CA, or sslmode in SAMPLE_DATABASE_URL, unless it is local.",
-      );
-    }
-    const servername = isIP(server.host) === 0 ? server.host : null;
-    admin = postgres({
-      connect_timeout: 10,
-      database: server.database,
-      host: server.host,
-      idle_timeout: 30,
-      max: 2,
-      onnotice: () => null,
-      password: server.admin.password,
-      port: server.port,
-      // Poolers in transaction mode can't keep a prepared statement.
-      prepare: false,
-      // The deployment's own server: its TLS is the operator's call, in production too.
-      ssl: tlsOptionsFor(server.sslMode, { address: server.host, servername }, server.ca, false),
-      username: server.admin.username,
-    });
-  }
-  return admin;
-};
-
-export const closeSampleAdmin = async () => {
-  const open = admin;
-  admin = null;
-  await open?.end({ timeout: 2 });
-};
+const adminOf = (server: SampleServer): ExternalConnection => ({
+  accessMode: "schema_write",
+  ca: server.ca,
+  cacheKey: "sample-admin",
+  database: server.database,
+  host: server.host,
+  maxConnections: 2,
+  password: () => server.admin.password,
+  port: server.port,
+  sslMode: server.sslMode,
+  statementTimeoutMs: DDL_STATEMENT_TIMEOUT_MS,
+  trust: "deployment",
+  username: server.admin.username,
+});
 
 const unavailable = () =>
   new ORPCError("PRECONDITION_FAILED", {
@@ -100,8 +78,16 @@ const unavailable = () =>
   });
 
 const runAll = async (server: SampleServer, statements: readonly string[]) => {
+  if (server.sslMode === "disable" && process.env.NODE_ENV === "production") {
+    // Allowed (a local or CI server needs it), but a hosted one would then see the admin's and
+    // every sample role's password in plaintext.
+    console.warn(
+      "[sample] The sample server is reached without TLS: set SAMPLE_DATABASE_CA, or sslmode in SAMPLE_DATABASE_URL, unless it is local.",
+    );
+  }
   try {
-    await adminOf(server).begin(async (tx) => {
+    const admin = await getExternalPool(adminOf(server));
+    await admin.begin(async (tx) => {
       for (const statement of statements) {
         await tx.unsafe(statement);
       }

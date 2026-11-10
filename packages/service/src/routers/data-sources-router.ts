@@ -9,7 +9,7 @@ import {
   updateConnection,
   updateDataSource,
 } from "../crm/data-sources";
-import { testConnection } from "../crm/sources";
+import { testConnectionDetails } from "../datasource/open";
 import { os, requireWorkspace } from "../orpc";
 import { RATE_LIMITS, takeRateLimit } from "../rate-limit";
 import type { WorkspaceContext } from "../workspace/workspace-context";
@@ -44,7 +44,7 @@ export const dataSourcesRouter = {
   ),
   testConnection: dataSources.testConnection.handler(async ({ context, input }) => {
     await takeConnectionAttempt(context.workspace);
-    return await testConnection(input);
+    return await testConnectionDetails(input);
   }),
   update: dataSources.update.handler(({ context, input }) =>
     updateDataSource(context.workspace, input),

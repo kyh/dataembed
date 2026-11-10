@@ -13,7 +13,7 @@ import { createApiKey } from "../api-keys/api-keys";
 import { DataSourceError } from "../datasource/errors";
 import { createExternalSource } from "../datasource/open";
 import { evictExternalPool } from "../datasource/pool-cache";
-import { postgresTypeMap } from "../datasource/type-map";
+import { bindColumn } from "../datasource/type-map";
 import type { ObjectBinding } from "../datasource/source";
 import { heldAs } from "../testing/approvals";
 import type { ConnectedFixture } from "../testing/connected-source";
@@ -187,27 +187,25 @@ describe("designating a key", { skip: dbSuiteSkip }, () => {
   test("a delete matching more rows than requested rolls back", async () => {
     const { connection } = customerConnection(fixture.schema);
     const cacheKey = `test:${randomUUID()}`;
-    const source = createExternalSource(
-      {
-        accessMode: "read_write",
-        ca: null,
-        cacheKey,
-        database: connection.database,
-        host: connection.host,
-        maxConnections: 1,
-        password: () => connection.password,
-        port: connection.port,
-        sslMode: "disable",
-        statementTimeoutMs: 5000,
-        username: connection.username,
-      },
-      { allowPrivateHosts: true },
-    );
+    const source = createExternalSource({
+      accessMode: "read_write",
+      ca: null,
+      cacheKey,
+      database: connection.database,
+      host: connection.host,
+      maxConnections: 1,
+      password: () => connection.password,
+      port: connection.port,
+      sslMode: "disable",
+      statementTimeoutMs: 5000,
+      trust: "private",
+      username: connection.username,
+    });
     // A key designated before the duplicates appeared (the checks above prevent it now).
     const binding: ObjectBinding = {
       columns: [
-        postgresTypeMap.bindColumn({ isArray: false, name: "code", sourceType: "text" }),
-        postgresTypeMap.bindColumn({ isArray: false, name: "label", sourceType: "text" }),
+        bindColumn({ isArray: false, name: "code", sourceType: "text" }),
+        bindColumn({ isArray: false, name: "label", sourceType: "text" }),
       ],
       primaryKey: ["code"],
       schema: fixture.schema,

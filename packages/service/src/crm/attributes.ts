@@ -1,5 +1,6 @@
 // Every attribute is a column a sync found: deleting one only removes its metadata, no DDL.
 import type { AttributeFields, ConfigActivityBody } from "@repo/contract/activity/activity-schema";
+import { findRef } from "@repo/contract/crm/attribute-ref";
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
 import type {
   AttributeRefInput,
@@ -12,7 +13,7 @@ import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
 
-import { postgresTypeMap } from "../datasource/type-map";
+import { bindColumn } from "../datasource/type-map";
 import { registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { logConfigActivity } from "./activity-log";
@@ -24,13 +25,7 @@ import type { AttributeRow } from "./dto";
 import { toAttribute, toCrmObject } from "./dto";
 import { badRequest, conflict, listChanged, notFound } from "./errors";
 import { parseAttributeConfig } from "./field-types";
-import {
-  findAttribute,
-  loadObjectSchema,
-  noSuchAttribute,
-  resolveAttribute,
-  resolveAttributes,
-} from "./metadata";
+import { loadObjectSchema, noSuchAttribute, resolveAttribute, resolveAttributes } from "./metadata";
 import { fieldLabelTaken, NAME_INDEXES, storableLabel, violatesIndex } from "./names";
 
 const requireFieldType = (type: string) => {
@@ -63,7 +58,7 @@ const optionValues = (config: AttributeConfig) =>
 /** The only single selects a sync keeps; a text array's options are whatever people list. */
 const optionsFromDatabase = (row: AttributeRow) =>
   row.type === "select" ||
-  postgresTypeMap.bindColumn({
+  bindColumn({
     isArray: row.isArray,
     name: row.columnName,
     sourceType: row.sourceType,
@@ -253,7 +248,7 @@ export const reorderAttributes = async (
   input: ReorderAttributesInput,
 ) => {
   const { attributes, object } = await loadObjectSchema(db, workspace.organizationId, input.object);
-  const unknown = input.attributes.find((ref) => findAttribute(attributes, ref) === undefined);
+  const unknown = input.attributes.find((ref) => findRef(attributes, ref) === null);
   if (unknown !== undefined) {
     throw listChanged(noSuchAttribute(object.labelPlural, attributes, unknown));
   }

@@ -12,16 +12,22 @@ import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
 
 import { scheduleBackground } from "../background";
-import { postgresTypeMap } from "../datasource/type-map";
+import { attributeTypeOf } from "../datasource/type-map";
 import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "../datasource/source";
 import type { DbTransaction } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { conflict, isUniqueViolation, notFound } from "./errors";
 import { loadAttributeRowsByObject, sameColumns } from "./metadata";
 import type { NewAttributeRow } from "./metadata-store";
-import { insertAttributeRows, insertObjectRow, objectNamesOf } from "./metadata-store";
+import {
+  insertAttributeRows,
+  insertObjectRow,
+  nextPositionOf,
+  objectNamesOf,
+} from "./metadata-store";
 import { freeName, withSuffix } from "./names";
 import { designateKey } from "./object-key";
+import { prepareFirstObjects } from "./sample-presets";
 import { singularize, toSlug, uniqueSlug } from "./slugs";
 import type { SyncAttempt, SyncCandidate, SyncTrigger } from "./source-health";
 import { recordHealth, startSync } from "./source-health";
@@ -51,7 +57,6 @@ interface ImportTable extends Omit<IntrospectedTableDetail, "columns"> {
 export const tableKey = (schema: string, table: string) => `${schema}\u0000${table}`;
 
 const tableSnapshot = async (source: DataSourceRow): Promise<ImportTable[]> => {
-  const { attributeType } = postgresTypeMap;
   const tables = await openSourceHandle(source).reader.introspect(source.schemas);
   return tables.map((table) => ({
     ...table,
@@ -59,7 +64,7 @@ const tableSnapshot = async (source: DataSourceRow): Promise<ImportTable[]> => {
       ...column,
       plainType:
         column.attributeType === "record_reference"
-          ? attributeType({
+          ? attributeTypeOf({
               isArray: column.isArray,
               kind: column.kind,
               name: column.name,
@@ -69,8 +74,6 @@ const tableSnapshot = async (source: DataSourceRow): Promise<ImportTable[]> => {
     })),
   }));
 };
-
-const plainTypeOf = (column: ImportColumn): AttributeType => column.plainType;
 
 const configOf = (column: ImportColumn, type: AttributeType): AttributeConfig => {
   if ((type === "select" || type === "multi_select") && column.enumValues) {
@@ -93,7 +96,7 @@ const columnAttributeRow = (
   column: ImportColumn,
   place: { label: string; position: number; slug: string },
 ): NewAttributeRow => {
-  const type = plainTypeOf(column);
+  const type = column.plainType;
   const { label, position, slug } = place;
   return {
     columnName: column.name,
@@ -151,6 +154,23 @@ const writeFlagsOf = (table: ImportTable) => ({
   canInsert: table.privileges.insert,
   canUpdate: table.privileges.update,
 });
+
+/** What a sync records of a present table on its object. */
+const tableFactsOf = (table: ImportTable) =>
+  ({
+    approxRows: table.approxRows,
+    ...writeFlagsOf(table),
+    drift: "ok",
+    relationKind: table.kind,
+  }) satisfies Partial<ObjectRow>;
+
+const matchesTable = (object: ObjectRow, facts: ReturnType<typeof tableFactsOf>) =>
+  object.approxRows === facts.approxRows &&
+  object.canDelete === facts.canDelete &&
+  object.canInsert === facts.canInsert &&
+  object.canUpdate === facts.canUpdate &&
+  object.drift === facts.drift &&
+  object.relationKind === facts.relationKind;
 
 const insertTableObject = async (
   tx: DbTransaction,
@@ -248,7 +268,7 @@ const linkReferences = async (
         !target ||
         !row ||
         !column.references ||
-        row.type !== plainTypeOf(column) ||
+        row.type !== column.plainType ||
         !sameColumns(target.primaryKey, [column.references.column])
       ) {
         continue;
@@ -307,7 +327,7 @@ const unlinkReferences = async (
       ) {
         continue;
       }
-      const type = plainTypeOf(column);
+      const type = column.plainType;
       const config = configOf(column, type);
       await tx.update(attribute).set({ config, type }).where(eq(attribute.id, row.id));
       attributes[index] = { ...row, config, type };
@@ -377,7 +397,7 @@ const syncedConfig = (
 
 /** A select whose list is gone upstream becomes its plain type again, so new values can be written. */
 const typeChangeOf = (row: AttributeRow, column: ImportColumn) => {
-  const plain = plainTypeOf(column);
+  const plain = column.plainType;
   if (row.sourceType !== column.sourceType || row.isArray !== column.isArray) {
     return { config: syncedConfig(row, column, plain), type: plain };
   }
@@ -456,17 +476,13 @@ const syncObject = async (
       labels: new Set(attributes.map((row) => row.labelKey)),
       slugs: new Set(attributes.map((row) => row.slug)),
     },
-    Math.max(-1, ...attributes.map((row) => row.position)) + 1,
+    nextPositionOf(attributes),
   );
-  await tx
-    .update(crmObject)
-    .set({
-      approxRows: table.approxRows,
-      ...writeFlagsOf(table),
-      drift: "ok",
-      relationKind: table.kind,
-    })
-    .where(eq(crmObject.id, object.id));
+  // Most syncs change nothing: an unchanged row isn't written, as an unchanged attribute isn't.
+  const facts = tableFactsOf(table);
+  if (!matchesTable(object, facts)) {
+    await tx.update(crmObject).set(facts).where(eq(crmObject.id, object.id));
+  }
   const keyed =
     object.primaryKey === null && table.primaryKey !== null
       ? await designateKey(tx, object, table.primaryKey)
@@ -511,6 +527,11 @@ export const syncDataSource = async (source: DataSourceRow): Promise<DataSourceS
     }
     // Read again: the sync re-typed attributes and added new columns' and tables' ones.
     await relinkReferences(tx, source.organizationId, [...synced, ...created], tables);
+    // Once per source: object_source_table_idx lets one transaction create its first objects; a
+    // concurrent first sync collides, retries and finds them.
+    if (existing.length === 0 && created.length > 0) {
+      await prepareFirstObjects(tx, source);
+    }
     return { added, missing, tables: created.length };
   });
 };

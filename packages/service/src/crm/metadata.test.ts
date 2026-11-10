@@ -9,6 +9,7 @@ const attribute = (id: string, slug: string, label: string, isHidden = false): N
   isHidden,
   label,
   slug,
+  type: "text",
 });
 
 const ATTRIBUTES = [
