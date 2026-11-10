@@ -182,7 +182,6 @@ describe("records.aggregate", { skip: dbSuiteSkip }, () => {
         key: {
           creatorId: fixture.owner.userId,
           creatorRole: "owner",
-          expiresAt: null,
           id: randomUUID(),
           name: "Analyst",
           organizationId: fixture.owner.organizationId,

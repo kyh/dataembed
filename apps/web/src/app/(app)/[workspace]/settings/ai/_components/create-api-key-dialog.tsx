@@ -97,6 +97,10 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
   });
 
   const close = (next: boolean) => {
+    // Its token is shown only in the answer: closing while the key is being made would lose it.
+    if (!next && create.isPending) {
+      return;
+    }
     onOpenChange(next);
     if (!next) {
       form.reset();
@@ -104,20 +108,21 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
     }
   };
 
-  const token = create.data?.token ?? null;
-
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)] sm:max-w-lg">
-        {token ? (
+      <DialogContent
+        className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)] sm:max-w-lg"
+        showCloseButton={!create.isPending}
+      >
+        {create.status === "success" ? (
           <div className="flex min-h-0 min-w-0 flex-col gap-6">
             <DialogHeader>
-              <DialogTitle>“{create.data?.apiKey.name}” is ready</DialogTitle>
+              <DialogTitle>“{create.data.apiKey.name}” is ready</DialogTitle>
               <DialogDescription>
                 Use it as a bearer token at /api/mcp or /api/v1.
               </DialogDescription>
             </DialogHeader>
-            <CreatedKey origin={origin} token={token} />
+            <CreatedKey origin={origin} token={create.data.token} />
             <DialogFooter>
               <Button type="button" onClick={() => close(false)}>
                 Done
@@ -169,7 +174,12 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
               </FieldGroup>
             </div>
             <DialogFooter>
-              <Button type="button" variant="ghost" onClick={() => close(false)}>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={create.isPending}
+                onClick={() => close(false)}
+              >
                 Cancel
               </Button>
               <form.Subscribe selector={(state) => state.values.name.trim().length > 0}>

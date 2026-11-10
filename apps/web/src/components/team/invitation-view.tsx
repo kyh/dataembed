@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { Button, buttonVariants } from "@repo/ui/components/button";
+import { useSuspenseQuery } from "@tanstack/react-query";
 
 import { workspacePath } from "@repo/contract/workspace/workspace-paths";
 import type { InvitationDetails } from "@repo/contract/workspace/workspace-schema";
 import { roleInSentence } from "@repo/contract/workspace/workspace-schema";
+import { orpc } from "@/orpc/client";
 
 import { invitationState } from "./invitation-state";
 import { HomeButton, InvitationPanel } from "./invitation-panel";
@@ -17,13 +18,7 @@ import {
 } from "./use-invitation-actions";
 
 /** Open, and sent to the viewer: join, or turn it down. */
-const AcceptInvitation = ({
-  invitation,
-  onDeclined,
-}: {
-  invitation: InvitationDetails;
-  onDeclined: () => void;
-}) => {
+const AcceptInvitation = ({ invitation }: { invitation: InvitationDetails }) => {
   const accept = useAcceptInvitation();
   const decline = useDeclineInvitation();
   // Stays busy after accepting: the workspace is opening.
@@ -49,7 +44,7 @@ const AcceptInvitation = ({
             variant="ghost"
             loading={decline.isPending}
             disabled={joining}
-            onClick={() => decline.mutate({ id: invitation.id }, { onSuccess: onDeclined })}
+            onClick={() => decline.mutate({ id: invitation.id })}
           >
             Decline
           </Button>
@@ -89,12 +84,12 @@ const WrongAccount = ({ email, invitation }: { email: string; invitation: Invita
   );
 };
 
-/** The viewer is in the workspace already: a link to it. */
+/** The viewer is in the workspace, from before or from accepting just now: a link to it. */
 const AlreadyMember = ({ invitation }: { invitation: InvitationDetails }) => {
   const { workspaceSlug } = invitation;
   return (
     <InvitationPanel
-      title={`You're already in ${invitation.workspaceName}`}
+      title={`You're in ${invitation.workspaceName}`}
       actions={
         workspaceSlug === null ? (
           <HomeButton />
@@ -104,9 +99,7 @@ const AlreadyMember = ({ invitation }: { invitation: InvitationDetails }) => {
           </Link>
         )
       }
-    >
-      {invitation.status === "accepted" ? <p>This invitation was already accepted.</p> : null}
-    </InvitationPanel>
+    />
   );
 };
 
@@ -118,29 +111,25 @@ const ClosedInvitation = ({ message, title }: { message: string; title: string }
 
 /**
  * An invitation as its link shows it to someone signed in: join it, switch accounts, open a
- * workspace they're already in, or why it can't be used any more.
+ * workspace they're already in, or why it can't be used any more. Read from the cache the page
+ * hydrates, which accepting or declining reads again, so every answer lands on the screen a reload
+ * shows.
  */
 export const InvitationView = ({
   email,
-  invitation,
+  id,
 }: {
   /** The signed-in person's address. */
   email: string;
-  invitation: InvitationDetails;
+  id: string;
 }) => {
-  const [declined, setDeclined] = useState(false);
-  if (declined) {
-    return (
-      <ClosedInvitation
-        title="Invitation declined"
-        message={`You won't join ${invitation.workspaceName}. ${invitation.inviterName} can invite you again if you change your mind.`}
-      />
-    );
-  }
+  const { data: invitation } = useSuspenseQuery(
+    orpc.workspace.invitation.queryOptions({ input: { id } }),
+  );
   const state = invitationState(invitation);
   switch (state) {
     case "accept": {
-      return <AcceptInvitation invitation={invitation} onDeclined={() => setDeclined(true)} />;
+      return <AcceptInvitation invitation={invitation} />;
     }
     case "wrong-account": {
       return <WrongAccount email={email} invitation={invitation} />;

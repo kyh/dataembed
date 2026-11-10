@@ -82,7 +82,6 @@ describe("the workspace a session's request names", { skip: dbSuiteSkip }, () =>
     const key: ApiKeyPrincipal = {
       creatorId: carol.userId,
       creatorRole: "owner",
-      expiresAt: null,
       id: randomUUID(),
       name: "Script",
       organizationId: carol.organizationId,

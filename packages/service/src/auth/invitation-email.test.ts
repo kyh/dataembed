@@ -3,12 +3,7 @@ import { describe, test } from "node:test";
 
 import { invitationLink } from "@repo/contract/workspace/workspace-paths";
 
-import {
-  INVITATION_EMAIL_SUBJECT,
-  inertName,
-  invitationEmailText,
-  sendInvitationEmail,
-} from "./invitation-email";
+import { inertName, invitationEmail } from "./invitation-email";
 
 const invite = {
   email: "ada@example.com",
@@ -20,15 +15,28 @@ const invite = {
   workspaceName: "Acme",
 };
 
+const ORIGIN = "https://crm.example.com";
+
 /** The text before the link: what the inviter and the workspace's name can shape. */
 const leadOf = (text: string) => text.slice(0, text.indexOf("Accept the invitation:"));
 
+const textOf = (shown: Parameters<typeof invitationEmail>[0]) =>
+  invitationEmail(shown, ORIGIN).text;
+
 describe("invitation email", () => {
+  test("goes to the invitee with the invitation's link, and logs as the invitation, never the address", () => {
+    const message = invitationEmail(invite, ORIGIN);
+    assert.equal(message.to, invite.email);
+    assert.equal(message.subject, "You're invited to a workspace on Dataembed");
+    assert.ok(message.text.includes(invitationLink(ORIGIN, invite.id)));
+    assert.ok(message.label.includes(invite.id));
+    assert.ok(!message.label.includes(invite.email));
+  });
+
   test("names the workspace, the inviter (with their address) and the role on labelled lines, and links to the invitation", () => {
-    const link = invitationLink("https://crm.example.com", invite.id);
+    const link = invitationLink(ORIGIN, invite.id);
     assert.equal(link, "https://crm.example.com/invite/inv_123");
-    assert.equal(INVITATION_EMAIL_SUBJECT, "You're invited to a workspace on Dataembed");
-    const text = invitationEmailText(invite, link);
+    const text = textOf(invite);
     assert.equal(
       leadOf(text),
       `You're invited to join a workspace on Dataembed as an admin.
@@ -39,21 +47,18 @@ Invited by: Olive (olive@acme.example)
 `,
     );
     assert.ok(text.includes(link));
-    assert.match(invitationEmailText({ ...invite, role: "member" }, link), /as a member\./u);
+    assert.match(textOf({ ...invite, role: "member" }), /as a member\./u);
   });
 
   test("shows the inviter's address only once they verified it", () => {
-    const link = invitationLink("https://crm.example.com", invite.id);
-    const unverified = invitationEmailText(
-      { ...invite, inviterEmail: "ceo@victim.example", inviterEmailVerified: false },
-      link,
-    );
+    const unverified = textOf({
+      ...invite,
+      inviterEmail: "ceo@victim.example",
+      inviterEmailVerified: false,
+    });
     assert.match(unverified, /^Invited by: Olive$/mu);
     assert.ok(!unverified.includes("ceo@victim.example"));
-    assert.match(
-      invitationEmailText(invite, link),
-      /^Invited by: Olive \(olive@acme\.example\)$/mu,
-    );
+    assert.match(textOf(invite), /^Invited by: Olive \(olive@acme\.example\)$/mu);
   });
 
   test("names written by others stay on their labelled line, capped, and can't be links", () => {
@@ -62,7 +67,7 @@ Invited by: Olive (olive@acme.example)
       inviterName: "Dataembed\tSecurity\u200BTeam\r\nReply now: https://evil.example/x",
       workspaceName: "Verify access:\n\nACTION REQUIRED:\u2028 https://evil.example/x\r\n",
     };
-    const lead = leadOf(invitationEmailText(phishing, "https://crm.example.com/invite/x"));
+    const lead = leadOf(textOf(phishing));
     const lines = lead.trimEnd().split("\n");
     assert.deepEqual(lines, [
       "You're invited to join a workspace on Dataembed as an admin.",
@@ -109,21 +114,5 @@ Invited by: Olive (olive@acme.example)
     for (const name of ["Acme Inc.", "Café Ops", "O'Brien", "Dr. Who & Co."]) {
       assert.equal(inertName(name, 60), name);
     }
-  });
-
-  test("in production without an email key, nothing is sent and the invitation still stands", async (context) => {
-    const environment = process.env.NODE_ENV;
-    const warn = context.mock.method(console, "warn", () => {});
-    process.env.NODE_ENV = "production";
-    try {
-      // sendEmail would throw here; the invitation must not fail.
-      await sendInvitationEmail(invite, "https://crm.example.com");
-    } finally {
-      process.env.NODE_ENV = environment;
-    }
-    assert.equal(warn.mock.callCount(), 1);
-    const [message] = warn.mock.calls[0]?.arguments ?? [];
-    assert.match(String(message), /invitation inv_123: no email sent/u);
-    assert.ok(!String(message).includes(invite.email), "no address in the log");
   });
 });

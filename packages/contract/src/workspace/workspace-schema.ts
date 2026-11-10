@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { emailDeliverySchema } from "../email-delivery";
+
 /** A stored role that lists several reads as its strongest. */
 export const MEMBER_ROLES = ["owner", "admin", "member"] as const;
 export const memberRoleSchema = z.enum(MEMBER_ROLES);
@@ -26,17 +28,9 @@ export const workspaceSummarySchema = z.object({
 });
 export type WorkspaceSummary = z.infer<typeof workspaceSummarySchema>;
 
-export const workspaceMembershipSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  role: memberRoleSchema,
-  slug: z.string(),
-});
-export type WorkspaceMembership = z.infer<typeof workspaceMembershipSchema>;
-
 export const workspaceListSchema = z.object({
   /** Sorted by name. */
-  workspaces: z.array(workspaceMembershipSchema),
+  workspaces: z.array(workspaceSchema),
 });
 export type WorkspaceList = z.infer<typeof workspaceListSchema>;
 
@@ -63,19 +57,35 @@ export const workspaceMembersSchema = z.object({
 });
 export type WorkspaceMembers = z.infer<typeof workspaceMembersSchema>;
 
-export const pendingInvitationSchema = z.object({
+/**
+ * open → expired when its term ends; open → accepted or declined by the invitee; open or expired →
+ * revoked (by an admin, inviting the address again after it expired, the invitee leaving or being
+ * removed, or joining through another). accepted, declined and revoked are final.
+ */
+export const INVITATION_STATUSES = ["open", "expired", "accepted", "declined", "revoked"] as const;
+export const invitationStatusSchema = z.enum(INVITATION_STATUSES);
+export type InvitationStatus = z.infer<typeof invitationStatusSchema>;
+
+const invitationSchema = z.object({
   createdAt: z.string(),
   email: z.string(),
-  expired: z.boolean(),
   expiresAt: z.string(),
   /** Its link is `/invite/<id>`, so only owners and admins, with the admin scope, read it. */
   id: z.string(),
   inviterName: z.string(),
   role: invitedRoleSchema,
 });
+
+export const pendingInvitationSchema = invitationSchema.extend({
+  status: invitationStatusSchema.extract(["open", "expired"]),
+});
 export type PendingInvitation = z.infer<typeof pendingInvitationSchema>;
 
-export const sentInvitationSchema = z.object({ invitation: pendingInvitationSchema });
+/** Just sent, so open: it carries no status. */
+export const sentInvitationSchema = z.object({
+  emailDelivery: emailDeliverySchema,
+  invitation: invitationSchema,
+});
 export type SentInvitation = z.infer<typeof sentInvitationSchema>;
 
 export const pendingInvitationsSchema = z.object({
@@ -83,16 +93,6 @@ export const pendingInvitationsSchema = z.object({
   invitations: z.array(pendingInvitationSchema),
 });
 export type PendingInvitations = z.infer<typeof pendingInvitationsSchema>;
-
-export const INVITATION_STATUSES = [
-  "pending",
-  "expired",
-  "accepted",
-  "canceled",
-  "rejected",
-] as const;
-const invitationStatusSchema = z.enum(INVITATION_STATUSES);
-export type InvitationStatus = z.infer<typeof invitationStatusSchema>;
 
 /**
  * Shown to whoever opens the link signed in, so never the full invited address or anyone's ids
@@ -104,7 +104,7 @@ export const invitationDetailsSchema = z.object({
   forYou: z.boolean(),
   id: z.string(),
   invitedEmailHint: z.string(),
-  /** For the recipient while pending, once the inviter verified it; null otherwise. */
+  /** For the recipient while open, once the inviter verified it; null otherwise. */
   inviterEmail: z.string().nullable(),
   inviterName: z.string(),
   role: invitedRoleSchema,

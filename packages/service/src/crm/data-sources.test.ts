@@ -52,7 +52,6 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
         key: {
           creatorId: fixture.owner.userId,
           creatorRole,
-          expiresAt: null,
           id: "00000000-0000-4000-8000-0000000000d5",
           name: "Script",
           organizationId: fixture.owner.organizationId,

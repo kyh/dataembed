@@ -128,12 +128,14 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
 
     const invitee = await newPerson("Ian Invitee");
     const outsider = await newPerson("Oscar Outsider");
-    const { invitation: sent } = await asPerson(owner).workspace.invite({
+    const { emailDelivery, invitation: sent } = await asPerson(owner).workspace.invite({
       email: invitee.email.toUpperCase(),
       role: "member",
       workspace: owner.slug,
     });
     assert.equal(sent.email, invitee.email.toLowerCase());
+    // Tests have no email key: every email is logged.
+    assert.equal(emailDelivery, "logged");
     const days = (Date.parse(sent.expiresAt) - Date.now()) / DAY_MS;
     assert.ok(days > 6.9 && days <= 7, `expires in ${days} days`);
     // Someone else holding the link can neither accept nor decline it.
@@ -164,7 +166,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     assert.equal(inside.workspace.role, "member");
     await assert.rejects(
       asPerson(invitee).workspace.acceptInvitation({ id: sent.id }),
-      refused("BAD_REQUEST", /already accepted/u),
+      refused("CONFLICT", /already accepted/u),
     );
   });
 
@@ -181,7 +183,7 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     assert.equal(await statusOf(sent.id), "rejected");
     await assert.rejects(
       asPerson(invitee).workspace.acceptInvitation({ id: sent.id }),
-      refused("BAD_REQUEST", /declined/u),
+      refused("CONFLICT", /declined/u),
     );
     assert.equal(await isMemberOf(owner.organizationId, invitee.id), false);
   });
@@ -791,7 +793,6 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
         inviterId: host.id,
         organizationId: host.organizationId,
         role: "member",
-        status: "pending",
       })),
     );
     await assert.rejects(

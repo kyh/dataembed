@@ -61,7 +61,6 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
       key: {
         creatorId: fixture.userId,
         creatorRole: "owner",
-        expiresAt: null,
         id: randomUUID(),
         name: "Agent",
         organizationId: fixture.organizationId,

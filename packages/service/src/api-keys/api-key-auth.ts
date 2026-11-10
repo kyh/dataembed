@@ -1,19 +1,15 @@
-// Only a token's sha256 is stored. A key acts for its creator with their standing now: it dies once
-// they leave (and stays dead if they rejoin), pauses while they're banned, and carries their current
-// role, so a demoted admin's key loses admin power.
+// Only a token's sha256 is stored. A key acts for its creator with their standing now, as
+// `key-state.ts` reads it: it carries their current role, so a demoted admin's key loses admin power.
 import { createHash, randomBytes } from "node:crypto";
 
 import type { Scope } from "@repo/contract/access";
-import { highestScope } from "@repo/contract/access";
-import { isUuid } from "@repo/contract/crm/ref-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
-import type { SQL } from "@repo/db";
-import { and, eq, isNull, lt, or, sql } from "@repo/db";
+import { and, eq, isNull, lt, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { apiKey } from "@repo/db/drizzle-schema";
-import { member, user } from "@repo/db/drizzle-schema-auth";
 
-import { grantorStanding, standingColumns } from "../workspace/standing";
+import type { StatedKey } from "./key-state";
+import { readKeys } from "./key-state";
 
 const API_KEY_PREFIX = "de_";
 const TOKEN_BYTES = 32;
@@ -24,7 +20,6 @@ const BEARER = /^Bearer\s+(?<token>\S+)$/iu;
 export interface ApiKeyPrincipal {
   creatorId: string;
   creatorRole: MemberRole;
-  expiresAt: Date | null;
   id: string;
   name: string;
   organizationId: string;
@@ -63,94 +58,22 @@ const touchLastUsed = async (id: string, now: Date) => {
     .where(and(eq(apiKey.id, id), or(isNull(apiKey.lastUsedAt), lt(apiKey.lastUsedAt, threshold))));
 };
 
-const loadKey = async (where: SQL) => {
-  const [found] = await db
-    .select({ creator: standingColumns, key: apiKey })
-    .from(apiKey)
-    .leftJoin(
-      member,
-      and(eq(member.organizationId, apiKey.organizationId), eq(member.id, apiKey.creatorMemberId)),
-    )
-    .leftJoin(user, eq(user.id, apiKey.createdBy))
-    .where(where)
-    .limit(1);
-  return found ?? null;
-};
-
-type LoadedKey = NonNullable<Awaited<ReturnType<typeof loadKey>>>;
-
-type KeyStanding =
-  | { creatorId: string; creatorRole: MemberRole; ok: true }
-  | { message: string; ok: false };
-
-const refuse = (message: string): KeyStanding => ({ message, ok: false });
-
-const revokeForGood = async (keyId: string) => {
-  await db
-    .update(apiKey)
-    .set({ revokedAt: sql`now()` })
-    .where(and(eq(apiKey.id, keyId), isNull(apiKey.revokedAt)));
-};
-
-// Rejoining creates a new membership, so it doesn't revive keys made before leaving; a ban only
-// pauses the key, since it can be lifted.
-const standingOf = async (found: LoadedKey, now: Date): Promise<KeyStanding> => {
-  const { key } = found;
-  if (key.revokedAt) {
-    return refuse("This API key has been revoked.");
-  }
-  if (key.expiresAt && key.expiresAt <= now) {
-    return refuse("This API key has expired.");
-  }
-  const creator = grantorStanding("api_key", found.creator, now);
-  switch (creator.kind) {
-    case "member": {
-      return { creatorId: creator.userId, creatorRole: creator.role, ok: true };
-    }
-    case "left": {
-      await revokeForGood(key.id);
-      return refuse(creator.message);
-    }
-    case "suspended": {
-      return refuse(creator.message);
-    }
-    default: {
-      throw creator satisfies never;
-    }
-  }
-};
-
-const resolvedKey = async (found: LoadedKey, now: Date): Promise<ApiKeyAuthResult> => {
-  const standing = await standingOf(found, now);
-  if (!standing.ok) {
-    return standing;
-  }
-  const row = found.key;
-  const scope = highestScope(row.scopes);
-  if (scope === null) {
-    return { message: "This key has no scope it can act with. Create a new one.", ok: false };
-  }
-  return {
-    key: {
-      creatorId: standing.creatorId,
-      creatorRole: standing.creatorRole,
-      expiresAt: row.expiresAt,
-      id: row.id,
-      name: row.name,
-      organizationId: row.organizationId,
-      scope,
-    },
-    ok: true,
-  };
-};
+/** Only an active key acts; any other is refused with why (`key-state.ts`). */
+const authResult = ({ key, state }: StatedKey): ApiKeyAuthResult =>
+  state.status === "active"
+    ? {
+        key: { ...state.acting, id: key.id, name: key.name, organizationId: key.organizationId },
+        ok: true,
+      }
+    : { message: state.refusal, ok: false };
 
 export const authenticateApiKey = async (token: string): Promise<ApiKeyAuthResult> => {
-  const found = await loadKey(eq(apiKey.hash, hashApiKey(token)));
+  const now = new Date();
+  const [found] = await readKeys({ by: "hash", hash: hashApiKey(token) }, now);
   if (!found) {
     return { message: "Invalid API key.", ok: false };
   }
-  const now = new Date();
-  const result = await resolvedKey(found, now);
+  const result = authResult(found);
   const { lastUsedAt } = found.key;
   if (
     result.ok &&
@@ -166,9 +89,6 @@ export const apiKeyPrincipalById = async (
   keyId: string,
   organizationId: string,
 ): Promise<ApiKeyAuthResult> => {
-  const found = isUuid(keyId) ? await loadKey(eq(apiKey.id, keyId)) : null;
-  if (found?.key.organizationId !== organizationId) {
-    return { message: "This API key no longer exists.", ok: false };
-  }
-  return await resolvedKey(found, new Date());
+  const [found] = await readKeys({ by: "id", id: keyId, organizationId }, new Date());
+  return found ? authResult(found) : { message: "This API key no longer exists.", ok: false };
 };

@@ -1,28 +1,24 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { invitationState } from "./invitation-state";
+import { INVITATION_STATUSES } from "@repo/contract/workspace/workspace-schema";
 
-const closed = (status: "expired" | "accepted" | "canceled" | "rejected") =>
-  invitationState({ alreadyMember: false, forYou: true, status });
+import { invitationState } from "./invitation-state";
 
 describe("invitationState", () => {
   test("an open invitation sent to the viewer can be accepted", () => {
-    assert.equal(
-      invitationState({ alreadyMember: false, forYou: true, status: "pending" }),
-      "accept",
-    );
+    assert.equal(invitationState({ alreadyMember: false, forYou: true, status: "open" }), "accept");
   });
 
   test("an open invitation sent to another address asks for the other account", () => {
     assert.equal(
-      invitationState({ alreadyMember: false, forYou: false, status: "pending" }),
+      invitationState({ alreadyMember: false, forYou: false, status: "open" }),
       "wrong-account",
     );
   });
 
   test("someone already in the workspace is never offered to join it again", () => {
-    for (const status of ["pending", "accepted", "expired", "canceled", "rejected"] as const) {
+    for (const status of INVITATION_STATUSES) {
       assert.equal(
         invitationState({ alreadyMember: true, forYou: true, status }),
         "already-member",
@@ -32,9 +28,8 @@ describe("invitationState", () => {
   });
 
   test("a closed invitation says what became of it", () => {
-    assert.equal(closed("expired"), "expired");
-    assert.equal(closed("accepted"), "accepted");
-    assert.equal(closed("canceled"), "revoked");
-    assert.equal(closed("rejected"), "declined");
+    for (const status of ["accepted", "declined", "expired", "revoked"] as const) {
+      assert.equal(invitationState({ alreadyMember: false, forYou: true, status }), status);
+    }
   });
 });

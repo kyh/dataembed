@@ -1,6 +1,6 @@
 // Names here are written by people other than the recipient, in an email from our domain, so a name
 // must not read as our words or work as a link: each sits on a labelled line, capped, without
-// invisible characters or quotes, link shapes defanged. Sending never fails the invitation.
+// invisible characters or quotes, link shapes defanged.
 import {
   displayName,
   PERSON_NAME_MAX_LENGTH,
@@ -10,8 +10,7 @@ import { invitationLink } from "@repo/contract/workspace/workspace-paths";
 import type { InvitedRole } from "@repo/contract/workspace/workspace-schema";
 import { EMAIL_MAX_LENGTH, roleInSentence } from "@repo/contract/workspace/workspace-schema";
 
-import { env } from "../env";
-import { sendEmail } from "./send-email";
+import type { EmailMessage } from "./send-email";
 
 const DAY_SECONDS = 24 * 3600;
 
@@ -52,9 +51,9 @@ const inviterOf = (invite: WorkspaceInvitation) => {
 };
 
 /** The subject names no one: no name someone else wrote is in it. */
-export const INVITATION_EMAIL_SUBJECT = "You're invited to a workspace on Dataembed";
+const INVITATION_EMAIL_SUBJECT = "You're invited to a workspace on Dataembed";
 
-export const invitationEmailText = (invite: WorkspaceInvitation, link: string) =>
+const invitationEmailText = (invite: WorkspaceInvitation, link: string) =>
   `You're invited to join a workspace on Dataembed as ${roleInSentence(invite.role)}.
 
 Workspace name: ${inertName(invite.workspaceName, WORKSPACE_NAME_MAX_LENGTH)}
@@ -66,20 +65,9 @@ ${link}
 
 The link expires in ${INVITATION_EXPIRES_IN_SECONDS / DAY_SECONDS} days. If you weren't expecting this, you can ignore this email.`;
 
-export const sendInvitationEmail = async (invite: WorkspaceInvitation, baseUrl: string) => {
-  if (!env.RESEND_API_KEY && process.env.NODE_ENV === "production") {
-    console.warn(
-      `[auth] invitation ${invite.id}: no email sent (RESEND_API_KEY is unset); the team page shows its link`,
-    );
-    return;
-  }
-  try {
-    await sendEmail({
-      subject: INVITATION_EMAIL_SUBJECT,
-      text: invitationEmailText(invite, invitationLink(baseUrl, invite.id)),
-      to: invite.email,
-    });
-  } catch (error) {
-    console.error(`[auth] sending invitation ${invite.id} failed; it stands`, error);
-  }
-};
+export const invitationEmail = (invite: WorkspaceInvitation, baseUrl: string): EmailMessage => ({
+  label: `invitation ${invite.id}`,
+  subject: INVITATION_EMAIL_SUBJECT,
+  text: invitationEmailText(invite, invitationLink(baseUrl, invite.id)),
+  to: invite.email,
+});

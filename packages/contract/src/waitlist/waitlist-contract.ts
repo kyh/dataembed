@@ -5,9 +5,9 @@ import { access } from "../access";
 import { publicBase, sessionBase } from "../base";
 import {
   OPERATOR_PATH,
+  waitlistApprovedSchema,
   waitlistEmailInput,
   waitlistEntriesSchema,
-  waitlistEntrySchema,
 } from "./waitlist-schema";
 
 const OPERATORS_ONLY = `Only the deployment's operators let people in, signed in on the operator page (${OPERATOR_PATH}): it opens sign-up to someone, outside any workspace.`;
@@ -22,7 +22,7 @@ export const waitlistContract = {
     .meta(
       openapi({
         description:
-          "Lets an address in: whoever signs up with it gets an account. It needn't be on the waitlist yet. The first time, it is emailed a link to sign up.",
+          "Lets an address in: whoever signs up with it gets an account. It needn't be on the waitlist yet. The answer's outcome is approved (this call let it in; emailDelivery says whether the sign-up email went) or already_approved (it was let in before; nothing is sent again).",
         summary: "Let someone in",
       }),
       access({
@@ -36,7 +36,7 @@ export const waitlistContract = {
       }),
     )
     .input(waitlistEmailInput)
-    .output(z.object({ entry: waitlistEntrySchema })),
+    .output(waitlistApprovedSchema),
 
   join: publicBase
     .meta(

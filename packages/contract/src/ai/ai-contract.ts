@@ -28,7 +28,7 @@ export const apiKeyContract = {
     .meta(
       openapi({
         description:
-          "The workspace's API keys: name, prefix (never the token), scope, who made each, the key or app that issued it, expiry and last use.",
+          "The workspace's API keys: name, prefix (never the token), scope, status (active; paused while its creator is suspended; dead once they leave or with no scope; expired; revoked), who made each, the key or app that issued it, and last use.",
         summary: "List API keys",
       }),
       access({
@@ -44,7 +44,7 @@ export const apiKeyContract = {
     .meta(
       openapi({
         description:
-          "Revokes an API key at once, with every key issued through it. Name it by its name as api_keys_list shows it.",
+          "Revokes an active or paused API key at once, with every key issued through it; one that can't act again is returned as it is. Name it as api_keys_list shows it.",
         summary: "Revoke an API key",
       }),
       access({

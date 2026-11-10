@@ -23,8 +23,8 @@ export const useAcceptInvitation = () => {
 };
 
 /**
- * Turns the invitation down; its link stops working. Nothing cached reads it: the page got it
- * from the server, and shows the declined state itself.
+ * Turns the invitation down; its link stops working. The page reads the invitation from the cache,
+ * which the decline's `invalidates` reads again, so it then shows it declined.
  */
 export const useDeclineInvitation = () =>
   useMutation(orpc.workspace.declineInvitation.mutationOptions());

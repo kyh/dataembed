@@ -9,20 +9,23 @@ import type { Presenters, PresentView } from "./presenter";
 import { NO_INPUT, presenter, toJson } from "./presenter";
 
 export const presentSentInvitation = (
-  { invitation }: SentInvitation,
+  { emailDelivery, invitation }: SentInvitation,
   { origin }: PresentView,
 ): JsonValue => ({
+  emailDelivery,
   invitation: toJson({ ...invitation, url: invitationLink(origin, invitation.id) }),
 });
 
 export const workspacePresenters = {
   "workspace.invitations": presenter(NO_INPUT, async (input, { context, view }) => {
     const { invitations } = await call(appRouter.workspace.invitations, input, { context });
+    // An expired one's link is dead: inviting the address again sends a new one.
     return {
-      invitations: invitations.map((invitation) => ({
-        ...invitation,
-        url: invitationLink(view.origin, invitation.id),
-      })),
+      invitations: invitations.map((invitation) =>
+        invitation.status === "open"
+          ? { ...invitation, url: invitationLink(view.origin, invitation.id) }
+          : invitation,
+      ),
     };
   }),
   "workspace.invite": presenter(inviteInput, async (input, { context, view }) =>

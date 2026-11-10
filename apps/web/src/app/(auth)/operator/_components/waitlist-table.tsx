@@ -8,7 +8,12 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { toast } from "@repo/ui/components/sonner";
 import { useAppForm } from "@repo/ui/lib/form";
 
-import type { WaitlistEntry } from "@repo/contract/waitlist/waitlist-schema";
+import type { EmailDelivery } from "@repo/contract/email-delivery";
+import type {
+  ApprovedWaitlistEntry,
+  WaitlistApproved,
+  WaitlistEntry,
+} from "@repo/contract/waitlist/waitlist-schema";
 import { waitlistEmailInput } from "@repo/contract/waitlist/waitlist-schema";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 import { ReadFallback } from "@/components/app/read-fallback";
@@ -17,15 +22,42 @@ import { LocalDate } from "@/components/team/local-date";
 import { orpc } from "@/orpc/client";
 
 type Pending = Extract<WaitlistEntry, { status: "pending" }>;
-type Approved = Extract<WaitlistEntry, { status: "approved" }>;
 
-/** Lets an address in; the first time, it is emailed a link to sign up. */
+/** Let in, but no email reached them: what to do instead. */
+const LET_IN_EMAIL_NOTES = {
+  failed: "The email didn't go out. Tell them to sign up with this address.",
+  logged: "No email in development: it's in the server's log.",
+  off: "This deployment sends no email. Tell them to sign up with this address.",
+} as const satisfies Record<Exclude<EmailDelivery, "sent">, string>;
+
+const toastLetIn = ({ entry, outcome }: WaitlistApproved) => {
+  switch (outcome.kind) {
+    case "already_approved": {
+      toast.info(`${entry.email} was let in already`, { description: "Nothing was sent again." });
+      return;
+    }
+    case "approved": {
+      const { emailDelivery } = outcome;
+      if (emailDelivery === "sent") {
+        toast.success(`${entry.email} is let in`, {
+          description: "We emailed them a link to sign up.",
+        });
+        return;
+      }
+      toast.warning(`${entry.email} is let in`, {
+        description: LET_IN_EMAIL_NOTES[emailDelivery],
+      });
+      return;
+    }
+    default: {
+      throw outcome satisfies never;
+    }
+  }
+};
+
+/** Lets an address in; the answer says whether this call did, and what became of its email. */
 const useApprove = () =>
-  useMutation(
-    orpc.waitlist.approve.mutationOptions({
-      onSuccess: ({ entry }) => toast.success(`${entry.email} is let in`),
-    }),
-  );
+  useMutation(orpc.waitlist.approve.mutationOptions({ onSuccess: toastLetIn }));
 
 const PendingRow = ({ entry }: { entry: Pending }) => {
   const approve = useApprove();
@@ -54,7 +86,7 @@ const PendingRow = ({ entry }: { entry: Pending }) => {
   );
 };
 
-const ApprovedRow = ({ entry }: { entry: Approved }) => (
+const ApprovedRow = ({ entry }: { entry: ApprovedWaitlistEntry }) => (
   <tr className="border-b last:border-0">
     <td className="py-3 pr-3 align-middle">
       <span className="font-medium break-all">{entry.email}</span>
@@ -133,7 +165,7 @@ export const WaitlistTable = () => {
     return <ReadFallback read={waitlist} loading={<Skeleton className="h-40" />} />;
   }
   const pending: Pending[] = [];
-  const approved: Approved[] = [];
+  const approved: ApprovedWaitlistEntry[] = [];
   for (const entry of waitlist.data.entries) {
     if (entry.status === "pending") {
       pending.push(entry);

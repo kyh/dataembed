@@ -6,14 +6,14 @@ import { Button, buttonVariants } from "@repo/ui/components/button";
 import { cn } from "cn";
 
 import { NEW_WORKSPACE_PATH } from "@repo/contract/workspace/workspace-paths";
-import type { WorkspaceMembership } from "@repo/contract/workspace/workspace-schema";
+import type { Workspace } from "@repo/contract/workspace/workspace-schema";
 import type { AppIdentity as ConnectingApp } from "@repo/contract/oauth/connected-apps-schema";
 import { ROLE_LABELS } from "@/components/team/team-labels";
 
 import { AppIdentity } from "./app-identity";
 import { useOAuthAnswer } from "./use-oauth-answer";
 
-interface WorkspaceChoice extends WorkspaceMembership {
+interface WorkspaceChoice extends Workspace {
   /** The authorization request naming this workspace (`authorizeWithWorkspace`). */
   href: string;
 }

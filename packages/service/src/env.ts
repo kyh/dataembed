@@ -99,7 +99,7 @@ const envSchema = z.object({
 
   OPERATOR_EMAILS: emailSet,
 
-  RESEND_API_KEY: z.string().optional(),
+  RESEND_API_KEY: optionalText,
 
   SAMPLE_DATABASE_CA: optionalText,
   SAMPLE_DATABASE_URL: postgresUrl,

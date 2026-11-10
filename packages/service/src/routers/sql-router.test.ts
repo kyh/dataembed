@@ -59,7 +59,6 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
     key: {
       creatorId: colleague.userId,
       creatorRole: "member",
-      expiresAt: null,
       id: randomUUID(),
       name: "Analyst",
       organizationId: fixture.owner.organizationId,

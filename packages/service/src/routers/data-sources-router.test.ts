@@ -41,7 +41,6 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
       key: {
         creatorId: fixture.owner.userId,
         creatorRole,
-        expiresAt: null,
         id: randomUUID(),
         name: "Script",
         organizationId: fixture.owner.organizationId,

@@ -273,7 +273,6 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
           key: {
             creatorId: fixture.owner.userId,
             creatorRole: "owner",
-            expiresAt: null,
             id: randomUUID(),
             name: "Importer",
             organizationId: fixture.owner.organizationId,

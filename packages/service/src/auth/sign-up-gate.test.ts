@@ -112,7 +112,7 @@ describe("who gets past an invite-only gate", { skip: dbSuiteSkip }, () => {
     return address;
   };
 
-  const invited = async (term: { expiresAt: Date; status: string }) => {
+  const invited = async (term: Pick<typeof invitation.$inferSelect, "expiresAt" | "status">) => {
     fixture ??= await createTestWorkspace("Inviter");
     const address = newAddress();
     await db.insert(invitation).values({

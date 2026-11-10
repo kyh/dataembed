@@ -15,22 +15,19 @@ import {
 } from "@repo/contract/workspace/display-name";
 import type {
   InvitationDetails,
-  InvitationStatus,
   InvitedRole,
   InviteInput,
   MemberRole,
-  PendingInvitation,
   PendingInvitations,
+  SentInvitation,
   UpdateMemberRoleInput,
   Workspace,
   WorkspaceList,
   WorkspaceMember,
   WorkspaceMembers,
-  WorkspaceMembership,
 } from "@repo/contract/workspace/workspace-schema";
-import { INVITATION_STATUSES } from "@repo/contract/workspace/workspace-schema";
 import type { SQL } from "@repo/db";
-import { and, asc, desc, eq, gt, inArray, sql } from "@repo/db";
+import { and, asc, desc, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { invitation, member, organization, user } from "@repo/db/drizzle-schema-auth";
 
@@ -44,7 +41,8 @@ import {
 } from "../agent/retire";
 import { revokeKeysMadeBy } from "../api-keys/api-keys";
 import { APP_URL } from "../auth/app-url";
-import { INVITATION_EXPIRES_IN_SECONDS, sendInvitationEmail } from "../auth/invitation-email";
+import { INVITATION_EXPIRES_IN_SECONDS, invitationEmail } from "../auth/invitation-email";
+import { deliverEmail } from "../auth/send-email";
 import { revokeMemberGrants } from "../oauth/connected-apps";
 import { isWorkspaceMember } from "../workspace/membership";
 import type { WorkspaceContext } from "../workspace/workspace-context";
@@ -53,6 +51,15 @@ import { releaseSource } from "./data-sources";
 import type { DbTransaction } from "./db-executor";
 import type { DataSourceRow } from "./dto";
 import { badRequest, forbidden, notFound } from "./errors";
+import {
+  addressedTo,
+  assertOpen,
+  AWAITING_ANSWER,
+  awaitingStatusAt,
+  closeInvitations,
+  invitationStatusAt,
+  openAt,
+} from "./invitations";
 import { randomSlugSuffix, workspaceSlug } from "./workspace-slug";
 
 /** The role an invitation grants (owner invitations are refused when created). */
@@ -134,14 +141,12 @@ export const listMembers = async (workspace: WorkspaceContext): Promise<Workspac
 
 type InvitationRow = typeof invitation.$inferSelect;
 
-const toPendingInvitation = (
+const invitationTermOf = (
   row: InvitationRow,
   inviterName: string,
-  now: number,
-): PendingInvitation => ({
+): SentInvitation["invitation"] => ({
   createdAt: row.createdAt.toISOString(),
   email: row.email,
-  expired: row.expiresAt.getTime() <= now,
   expiresAt: row.expiresAt.toISOString(),
   id: row.id,
   inviterName,
@@ -155,16 +160,14 @@ export const listPendingInvitations = async (
     .select({ invitation, inviterName: user.name })
     .from(invitation)
     .innerJoin(user, eq(user.id, invitation.inviterId))
-    .where(
-      and(
-        eq(invitation.organizationId, workspace.organizationId),
-        eq(invitation.status, "pending"),
-      ),
-    )
+    .where(and(eq(invitation.organizationId, workspace.organizationId), AWAITING_ANSWER))
     .orderBy(desc(invitation.createdAt), asc(invitation.id));
-  const now = Date.now();
+  const now = new Date();
   return {
-    invitations: rows.map((row) => toPendingInvitation(row.invitation, row.inviterName, now)),
+    invitations: rows.map((row) => ({
+      ...invitationTermOf(row.invitation, row.inviterName),
+      status: awaitingStatusAt(row.invitation.expiresAt, now),
+    })),
   };
 };
 
@@ -175,25 +178,13 @@ const maskEmail = (email: string) => {
   return at === -1 ? `${first}•••` : `${first}•••@${email.slice(at + 1)}`;
 };
 
-const KNOWN_STATUSES: ReadonlySet<string> = new Set(INVITATION_STATUSES);
-
-const isInvitationStatus = (status: string): status is InvitationStatus =>
-  KNOWN_STATUSES.has(status);
-
-const statusOf = (status: string, expiresAt: Date, now: Date): InvitationStatus => {
-  if (status === "pending" && expiresAt <= now) {
-    return "expired";
-  }
-  return isInvitationStatus(status) ? status : "canceled";
-};
-
 interface InvitationViewer {
   email: string;
   id: string;
 }
 
 // The slug goes only to someone already in the workspace. The inviter's address goes only to the
-// recipient, while pending, once the inviter verified it: anyone can sign up as another's address.
+// recipient, while open, once the inviter verified it: anyone can sign up as another's address.
 export const getInvitation = async (
   viewer: InvitationViewer,
   invitationId: string,
@@ -222,9 +213,9 @@ export const getInvitation = async (
   }
   const alreadyMember = await isWorkspaceMember(row.organizationId, viewer.id);
   const forYou = row.email.toLowerCase() === viewer.email.toLowerCase();
-  const status = statusOf(row.status, row.expiresAt, new Date());
+  const status = invitationStatusAt(row, new Date());
   const inviterEmail =
-    forYou && status === "pending" && row.inviterEmailVerified ? row.inviterEmail : null;
+    forYou && status === "open" && row.inviterEmailVerified ? row.inviterEmail : null;
   return {
     alreadyMember,
     expiresAt: row.expiresAt.toISOString(),
@@ -314,7 +305,7 @@ export interface SignedInPerson {
 const membershipOf = (
   workspace: { id: string; name: string; slug: string },
   role: MemberRole,
-): WorkspaceMembership => ({
+): Workspace => ({
   id: workspace.id,
   name: workspace.name,
   role,
@@ -324,7 +315,7 @@ const membershipOf = (
 export const createOwnWorkspace = async (
   person: SignedInPerson,
   name: string,
-): Promise<{ workspace: WorkspaceMembership }> => ({
+): Promise<{ workspace: Workspace }> => ({
   workspace: membershipOf(await createWorkspace(person, name), "owner"),
 });
 
@@ -406,25 +397,15 @@ const ownerCount = async (tx: DbTransaction, organizationId: string) => {
   return rows.filter((row) => strongestRole(row.role) === "owner").length;
 };
 
-const pendingInvitationsTo = (organizationId: string, email: string) =>
-  and(
-    eq(invitation.organizationId, organizationId),
-    eq(sql`lower(${invitation.email})`, email.toLowerCase()),
-    eq(invitation.status, "pending"),
-  );
-
-// Pending invitations to their address are cancelled too: accepting cancels the others, but one left
-// pending would let them rejoin without anyone asking.
+// Invitations to their address awaiting an answer are revoked too: accepting revokes the others, but
+// one left open would let them rejoin without anyone asking.
 const endMembership = async (tx: DbTransaction, organizationId: string, ending: TeamMember) => {
   await tx
     .delete(member)
     .where(and(eq(member.organizationId, organizationId), eq(member.id, ending.memberId)));
   await revokeKeysMadeBy(tx, organizationId, ending.userId);
   await revokeMemberGrants(tx, organizationId, ending.userId);
-  await tx
-    .update(invitation)
-    .set({ status: "canceled" })
-    .where(pendingInvitationsTo(organizationId, ending.email));
+  await closeInvitations(tx, { email: ending.email, organizationId }, "revoked");
   return tombstoneSessions(tx, { organizationId, userId: ending.userId });
 };
 
@@ -512,11 +493,7 @@ const insertInvitation = async (
 ) => {
   const open = await tx.$count(
     invitation,
-    and(
-      eq(invitation.organizationId, values.organizationId),
-      eq(invitation.status, "pending"),
-      gt(invitation.expiresAt, now),
-    ),
+    and(eq(invitation.organizationId, values.organizationId), openAt(now)),
   );
   if (open >= MAX_OPEN_INVITATIONS) {
     throw badRequest(
@@ -525,16 +502,16 @@ const insertInvitation = async (
   }
   const [created] = await tx
     .insert(invitation)
-    .values({ ...values, createdAt: now, id: newInvitationId(), status: "pending" })
+    .values({ ...values, createdAt: now, id: newInvitationId() })
     .returning();
   return created;
 };
 
-/** A pending invitation is renewed rather than duplicated, so the workspace keeps one per address. */
+/** An open invitation is renewed rather than duplicated, so the workspace keeps one per address. */
 export const inviteMember = async (
   workspace: WorkspaceContext,
   input: InviteInput,
-): Promise<{ invitation: PendingInvitation }> => {
+): Promise<SentInvitation> => {
   const email = input.email.toLowerCase();
   const sent = await db.transaction(async (tx) => {
     const team = await lockTeam(tx, workspace.organizationId);
@@ -543,15 +520,13 @@ export const inviteMember = async (
       throw badRequest(`${email} is already a member of this workspace.`);
     }
     const now = new Date();
-    const pending = await tx
+    const awaiting = await tx
       .select()
       .from(invitation)
-      .where(pendingInvitationsTo(workspace.organizationId, email));
-    const live = pending.find((row) => row.expiresAt > now);
-    const lapsed = pending.filter((row) => row !== live).map((row) => row.id);
-    if (lapsed.length > 0) {
-      await tx.update(invitation).set({ status: "canceled" }).where(inArray(invitation.id, lapsed));
-    }
+      .where(and(addressedTo(workspace.organizationId, email), AWAITING_ANSWER));
+    const live = awaiting.find((row) => awaitingStatusAt(row.expiresAt, now) === "open");
+    const lapsed = awaiting.filter((row) => row !== live).map((row) => row.id);
+    await closeInvitations(tx, { ids: lapsed }, "revoked");
     const term = {
       expiresAt: new Date(now.getTime() + INVITATION_TTL_MS),
       inviterId: inviter.userId,
@@ -575,19 +550,21 @@ export const inviteMember = async (
     }
     return { invitation: saved, inviter: person, workspaceName: team.name };
   });
-  await sendInvitationEmail(
-    {
-      email,
-      id: sent.invitation.id,
-      inviterEmail: sent.inviter.email,
-      inviterEmailVerified: sent.inviter.emailVerified,
-      inviterName: sent.inviter.name,
-      role: input.role,
-      workspaceName: sent.workspaceName,
-    },
-    APP_URL,
+  const emailDelivery = await deliverEmail(
+    invitationEmail(
+      {
+        email,
+        id: sent.invitation.id,
+        inviterEmail: sent.inviter.email,
+        inviterEmailVerified: sent.inviter.emailVerified,
+        inviterName: sent.inviter.name,
+        role: input.role,
+        workspaceName: sent.workspaceName,
+      },
+      APP_URL,
+    ),
   );
-  return { invitation: toPendingInvitation(sent.invitation, sent.inviter.name, Date.now()) };
+  return { emailDelivery, invitation: invitationTermOf(sent.invitation, sent.inviter.name) };
 };
 
 export const revokeInvitation = async (
@@ -597,11 +574,11 @@ export const revokeInvitation = async (
   const revoked = await db.transaction(async (tx) => {
     await lockTeam(tx, workspace.organizationId);
     await managingMember(tx, workspace);
-    return await tx
-      .update(invitation)
-      .set({ status: "canceled" })
-      .where(pendingInvitationsTo(workspace.organizationId, email))
-      .returning({ id: invitation.id });
+    return await closeInvitations(
+      tx,
+      { email, organizationId: workspace.organizationId },
+      "revoked",
+    );
   });
   if (revoked.length === 0) {
     throw notFound(`No invitation to ${email} is waiting for an answer.`);
@@ -674,13 +651,6 @@ export const deleteWorkspace = async (
   return { deleted: true };
 };
 
-const CLOSED_INVITATION: Record<Exclude<InvitationStatus, "pending">, string> = {
-  accepted: "This invitation was already accepted.",
-  canceled: "This invitation was revoked. Ask for a new one.",
-  expired: "This invitation expired. Ask for a new one.",
-  rejected: "This invitation was declined. Ask for a new one.",
-};
-
 const openInvitationFor = async (
   tx: DbTransaction,
   person: SignedInPerson,
@@ -703,17 +673,14 @@ const openInvitationFor = async (
       "This invitation was sent to another address. Sign in with that account to answer it.",
     );
   }
-  const status = statusOf(row.status, row.expiresAt, new Date());
-  if (status !== "pending") {
-    throw badRequest(CLOSED_INVITATION[status]);
-  }
+  assertOpen(row, new Date());
   return { invitation: row, team };
 };
 
 export const acceptInvitation = async (
   person: SignedInPerson,
   invitationId: string,
-): Promise<{ workspace: WorkspaceMembership }> =>
+): Promise<{ workspace: Workspace }> =>
   await db.transaction(async (tx) => {
     const { invitation: accepted, team } = await openInvitationFor(tx, person, invitationId);
     const { organizationId } = accepted;
@@ -732,11 +699,8 @@ export const acceptInvitation = async (
       role,
       userId: person.id,
     });
-    await tx.update(invitation).set({ status: "accepted" }).where(eq(invitation.id, accepted.id));
-    await tx
-      .update(invitation)
-      .set({ status: "canceled" })
-      .where(pendingInvitationsTo(organizationId, accepted.email));
+    await closeInvitations(tx, { ids: [accepted.id] }, "accepted");
+    await closeInvitations(tx, { email: accepted.email, organizationId }, "revoked");
     return { workspace: membershipOf(team, role) };
   });
 
@@ -746,7 +710,7 @@ export const declineInvitation = async (
 ): Promise<{ declined: true }> => {
   await db.transaction(async (tx) => {
     const { invitation: declined } = await openInvitationFor(tx, person, invitationId);
-    await tx.update(invitation).set({ status: "rejected" }).where(eq(invitation.id, declined.id));
+    await closeInvitations(tx, { ids: [declined.id] }, "declined");
   });
   return { declined: true };
 };

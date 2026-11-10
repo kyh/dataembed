@@ -4,21 +4,64 @@ import { DEFAULT_KEY_SCOPE, scopeSchema } from "../access";
 
 export const AI_SETTINGS_LOCATION = "Settings → AI & agents";
 
-export const apiKeySchema = z.object({
+const keyFields = {
   createdAt: z.string(),
   createdByName: z.string().nullable(),
-  expiresAt: z.string().nullable(),
   id: z.string(),
   issuedByName: z.string().nullable(),
   lastUsedAt: z.string().nullable(),
   name: z.string(),
   /** The full token is shown once, at creation. */
   prefix: z.string(),
-  revokedAt: z.string().nullable(),
-  /** Null when its stored scope names no level: it can't act. */
-  scope: scopeSchema.nullable(),
-});
+};
+
+const expiresAt = z.string().nullable().describe("Null: it never expires");
+
+/** Null when its stored scope names no level. */
+const lastScope = scopeSchema.nullable();
+
+/** Derived on every read, from the clock and the creator's standing: never stored. */
+export const apiKeySchema = z.discriminatedUnion("status", [
+  z.object({ ...keyFields, expiresAt, scope: scopeSchema, status: z.literal("active") }),
+  z.object({
+    ...keyFields,
+    expiresAt,
+    reason: z.literal("creator_suspended").describe("It acts again once the suspension ends"),
+    scope: scopeSchema,
+    status: z.literal("paused"),
+  }),
+  z.object({
+    ...keyFields,
+    reason: z.enum(["creator_left", "no_scope"]).describe("It never acts again"),
+    scope: lastScope,
+    status: z.literal("dead"),
+  }),
+  z.object({ ...keyFields, expiresAt: z.string(), scope: lastScope, status: z.literal("expired") }),
+  z.object({ ...keyFields, revokedAt: z.string(), scope: lastScope, status: z.literal("revoked") }),
+]);
 export type ApiKey = z.infer<typeof apiKeySchema>;
+export type ApiKeyStatus = ApiKey["status"];
+
+/**
+ * Active, or paused until its creator's suspension ends: it counts toward the limit, wins a name,
+ * and revoking it changes something. The rest never act again.
+ */
+export const isLiveKey = (status: ApiKeyStatus): boolean => {
+  switch (status) {
+    case "active":
+    case "paused": {
+      return true;
+    }
+    case "dead":
+    case "expired":
+    case "revoked": {
+      return false;
+    }
+    default: {
+      return status satisfies never;
+    }
+  }
+};
 
 export const createdApiKeySchema = z.object({ apiKey: apiKeySchema, token: z.string() });
 export type CreatedApiKey = z.infer<typeof createdApiKeySchema>;
