@@ -17,7 +17,7 @@ export const sqlConsole: Check = {
     const editor = page.getByRole("textbox", { exact: true, name: "Query" });
     await editor.fill(QUERY);
     await editor.press("ControlOrMeta+Enter");
-    await shown(page.getByText(/^3 rows in /u));
+    await shown(page.getByText(/^3 rows in [\d,]+ ms · Sales sample$/u));
     const grid = page.getByRole("grid");
     await shown(grid.getByRole("columnheader", { name: "amount" }));
     const first = grid.getByRole("row").nth(1);

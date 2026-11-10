@@ -4,8 +4,7 @@ import { useId, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import Link from "next/link";
 import { PlayIcon, SquareTerminalIcon } from "lucide-react";
-import { ORPCError } from "@orpc/client";
-import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { Button, buttonVariants } from "@repo/ui/components/button";
 import { Kbd } from "@repo/ui/components/kbd";
 import { Skeleton } from "@repo/ui/components/skeleton";
@@ -18,10 +17,8 @@ import {
 } from "@repo/ui/components/select";
 import { Textarea } from "@repo/ui/components/textarea";
 
+import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import type { ErrorLocation } from "@repo/contract/sql/error-location";
-import { errorLocation } from "@repo/contract/sql/error-location";
-import type { SqlResult } from "@repo/contract/sql/sql-schema";
-import { MAX_SQL_ROWS, sqlErrorData } from "@repo/contract/sql/sql-schema";
 import { formatCount, pluralNoun } from "@repo/contract/text";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { ExportMenu } from "@/components/app/export-menu";
@@ -32,20 +29,21 @@ import { orpc } from "@/orpc/client";
 
 import { SqlResultGrid } from "./sql-result-grid";
 import { useSqlDraft } from "./use-sql-draft";
+import type { SqlRun, SqlRunDone } from "./use-sql-run";
+import { useSqlRun } from "./use-sql-run";
 
 const TITLE = "SQL console";
 const ICON = <SquareTerminalIcon />;
 
-const locationOf = (error: Error, sql: string): ErrorLocation | null => {
-  const data = error instanceof ORPCError ? sqlErrorData.safeParse(error.data) : null;
-  return data?.success && data.data.position !== null
-    ? errorLocation(sql, data.data.position)
-    : null;
-};
-
-const SqlErrorNotice = ({ error, location }: { error: Error; location: ErrorLocation | null }) => (
+const SqlErrorNotice = ({
+  location,
+  message,
+}: {
+  location: ErrorLocation | null;
+  message: string;
+}) => (
   <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2">
-    <p className="text-sm text-destructive">{error.message}</p>
+    <p className="text-sm text-destructive">{message}</p>
     {location ? (
       <pre className="mt-1.5 overflow-x-auto font-mono text-xs text-muted-foreground">
         {`${location.line} | ${location.text}\n${" ".repeat(String(location.line).length + 3 + location.column)}^`}
@@ -54,13 +52,58 @@ const SqlErrorNotice = ({ error, location }: { error: Error; location: ErrorLoca
   </div>
 );
 
-const ResultSummary = ({ result }: { result: SqlResult }) => (
+const ResultSummary = ({ run }: { run: SqlRunDone }) => (
   <p className="text-xs text-muted-foreground">
-    {formatCount(result.rows.length)} {pluralNoun(result.rows.length, "row")} in{" "}
-    {formatCount(result.durationMs)} ms
-    {result.truncated ? ` · cut to fit: at most ${formatCount(MAX_SQL_ROWS)} rows` : ""}
+    {formatCount(run.result.rows.length)} {pluralNoun(run.result.rows.length, "row")} in{" "}
+    {formatCount(run.result.durationMs)} ms · {run.target.source.name}
+    {run.result.truncated ? " · cut to fit: more rows matched, or long values were cut" : ""}
   </p>
 );
+
+const RunStatus = ({ run }: { run: SqlRun }) => {
+  switch (run.phase) {
+    case "idle": {
+      return null;
+    }
+    case "running": {
+      return (
+        <output className="block text-xs text-muted-foreground">
+          Running on {run.target.source.name}…
+        </output>
+      );
+    }
+    case "done": {
+      return <ResultSummary run={run} />;
+    }
+    case "failed": {
+      return <SqlErrorNotice location={run.location} message={run.message} />;
+    }
+    default: {
+      return run satisfies never;
+    }
+  }
+};
+
+/** Keyed by the run: each answer's grid starts fresh. A failure shows no stale rows. */
+const RunResult = ({ run }: { run: SqlRun }) => {
+  switch (run.phase) {
+    case "idle":
+    case "failed": {
+      return null;
+    }
+    case "running": {
+      return run.previous ? (
+        <SqlResultGrid key={run.previous.id} busy result={run.previous.result} />
+      ) : null;
+    }
+    case "done": {
+      return <SqlResultGrid key={run.id} busy={false} result={run.result} />;
+    }
+    default: {
+      return run satisfies never;
+    }
+  }
+};
 
 const NoSources = ({ workspace }: { workspace: string }) => (
   <div className="flex flex-col items-start gap-3 p-8 text-sm">
@@ -74,72 +117,49 @@ const NoSources = ({ workspace }: { workspace: string }) => (
   </div>
 );
 
-/** A run is a mutation so nothing retries or refetches it. */
-export const SqlConsole = () => {
+const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource[]] }) => {
   const workspace = useWorkspaceSlug();
   const editorId = useId();
   const editor = useRef<HTMLTextAreaElement>(null);
-  const { dataSources } = useSuspenseQuery(
-    orpc.dataSources.list.queryOptions({ input: { workspace } }),
-  ).data;
   const [picked, setPicked] = useState<string | null>(null);
-  const source = dataSources.find((candidate) => candidate.id === picked) ?? dataSources[0];
+  const source = sources.find((candidate) => candidate.id === picked) ?? sources[0];
   const { setSql, sql } = useSqlDraft(workspace);
-  // The text the shown error is about: an edit since moves what its position points at.
-  const [ran, setRan] = useState("");
-  const query = useMutation(orpc.sql.query.mutationOptions({ meta: { errorToast: false } }));
+  const { run, start } = useSqlRun({ source, sql });
 
-  if (!source) {
-    return (
-      <>
-        <PageHeader icon={ICON} title={TITLE} />
-        <NoSources workspace={workspace} />
-      </>
-    );
-  }
-
-  const run = () => {
-    if (sql.trim() === "" || query.isPending) {
-      return;
-    }
-    setRan(sql);
-    query.mutate(
-      { dataSource: source.id, limit: MAX_SQL_ROWS, sql, workspace },
-      {
-        onError: (error) => {
-          const location = locationOf(error, sql);
-          if (location && editor.current) {
-            editor.current.focus();
-            editor.current.setSelectionRange(location.offset, location.offset + 1);
+  const runAndPoint =
+    start === null
+      ? null
+      : async () => {
+          const settled = await start();
+          if (settled.phase === "failed" && settled.location !== null) {
+            const { offset } = settled.location;
+            editor.current?.focus();
+            editor.current?.setSelectionRange(offset, offset + 1);
           }
-        },
-      },
-    );
-  };
+        };
   const runOnShortcut = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
-      run();
+      void runAndPoint?.();
     }
   };
 
-  const result = query.data;
+  const shown = run.phase === "done" ? run : null;
   return (
     <>
-      <PageHeader icon={ICON} title={TITLE} />
       <div className="flex shrink-0 flex-col gap-2 px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
           <Select
             value={source.id}
             onValueChange={(next) =>
-              setPicked(dataSources.find((candidate) => candidate.id === next)?.id ?? null)
+              setPicked(sources.find((candidate) => candidate.id === next)?.id ?? null)
             }
           >
             <SelectTrigger aria-label="Data source" className="min-w-40">
               <SelectValue>{source.name}</SelectValue>
             </SelectTrigger>
             <SelectContent>
-              {dataSources.map((candidate) => (
+              {sources.map((candidate) => (
                 <SelectItem key={candidate.id} value={candidate.id}>
                   {candidate.name}
                 </SelectItem>
@@ -149,19 +169,28 @@ export const SqlConsole = () => {
           <span className="text-xs text-muted-foreground">Read-only · stops after 30 s</span>
           <div className="ms-auto flex items-center gap-2">
             <ExportMenu
-              disabled={!result || result.rows.length === 0}
+              disabled={shown === null || shown.result.rows.length === 0}
               progress={null}
               onExport={(format) => {
-                if (result) {
+                if (shown) {
                   downloadTable(
-                    { columns: result.columns.map((column) => column.name), rows: result.rows },
+                    {
+                      columns: shown.result.columns.map((column) => column.name),
+                      rows: shown.result.rows,
+                    },
                     format,
-                    `${source.name} query`,
+                    `${shown.target.source.name} query`,
                   );
                 }
               }}
             />
-            <Button loading={query.isPending} disabled={sql.trim() === ""} onClick={run}>
+            <Button
+              loading={run.phase === "running"}
+              disabled={start === null}
+              onClick={() => {
+                void runAndPoint?.();
+              }}
+            >
               <PlayIcon />
               Run
               <Kbd className="bg-primary-foreground/15 text-primary-foreground">⌘↵</Kbd>
@@ -184,12 +213,23 @@ export const SqlConsole = () => {
           onChange={(event) => setSql(event.target.value)}
           onKeyDown={runOnShortcut}
         />
-        {query.error ? (
-          <SqlErrorNotice error={query.error} location={locationOf(query.error, ran)} />
-        ) : null}
-        {result ? <ResultSummary result={result} /> : null}
+        <RunStatus run={run} />
       </div>
-      {result && !query.error ? <SqlResultGrid key={query.submittedAt} result={result} /> : null}
+      <RunResult run={run} />
+    </>
+  );
+};
+
+export const SqlConsole = () => {
+  const workspace = useWorkspaceSlug();
+  const { dataSources } = useSuspenseQuery(
+    orpc.dataSources.list.queryOptions({ input: { workspace } }),
+  ).data;
+  const [first, ...rest] = dataSources;
+  return (
+    <>
+      <PageHeader icon={ICON} title={TITLE} />
+      {first ? <ConsoleBody sources={[first, ...rest]} /> : <NoSources workspace={workspace} />}
     </>
   );
 };

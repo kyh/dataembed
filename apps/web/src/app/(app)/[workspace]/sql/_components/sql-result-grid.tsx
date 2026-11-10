@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
+import { cn } from "cn";
 
 import type { SqlResult } from "@repo/contract/sql/sql-schema";
 import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";
@@ -29,13 +30,17 @@ const resultColumns = (result: SqlResult): ColumnDef<DataGridFeatures, ResultRow
 
 const rowId = (_row: ResultRow, index: number) => String(index);
 
-/** A query's rows, read-only, filling the space below the editor. */
-export const SqlResultGrid = ({ result }: { result: SqlResult }) => {
+/** A query's rows, read-only, filling the space below the editor; dimmed while `busy`. */
+export const SqlResultGrid = ({ busy, result }: { busy: boolean; result: SqlResult }) => {
   const { height, ref } = useElementHeight();
   const columns = useMemo(() => resultColumns(result), [result]);
   const grid = useDataGrid<ResultRow>({ columns, data: result.rows, getRowId: rowId });
   return (
-    <div ref={ref} className="min-h-0 flex-1 px-4 pb-4">
+    <div
+      ref={ref}
+      aria-busy={busy}
+      className={cn("min-h-0 flex-1 px-4 pb-4 transition-opacity", busy && "opacity-60")}
+    >
       <DataGrid
         {...grid}
         height={height}
