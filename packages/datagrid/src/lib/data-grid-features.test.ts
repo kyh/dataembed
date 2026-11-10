@@ -842,6 +842,26 @@ describe("data grid selection", () => {
     assert.equal(table.getSelection().kind, "none");
   });
 
+  it("checks a row a refetch brings back, unless the selection changed while it was gone", () => {
+    const { table } = createSelectionGrid();
+    checkRow(table, "r1");
+    checkRow(table, "r2");
+    const withRows = (ids: string[]) =>
+      table.setOptions((previous) => ({
+        ...previous,
+        data: FOUR_ROWS.filter((row) => ids.includes(row.id)),
+      }));
+
+    withRows(["r1", "r3", "r4"]);
+    withRows(["r1", "r2", "r3", "r4"]);
+    assert.deepEqual(checkedRowIds(table), ["r1", "r2"]);
+
+    withRows(["r1", "r3", "r4"]);
+    checkRow(table, "r3");
+    withRows(["r1", "r2", "r3", "r4"]);
+    assert.deepEqual(checkedRowIds(table), ["r1", "r3"]);
+  });
+
   it("ignores a raw cell selection write while rows are checked, and overwrites it on the next", () => {
     const { table } = createSelectionGrid();
     checkRow(table, "r1");

@@ -240,7 +240,8 @@ view schema keeps. Without `view` the grid keeps its layout, sorts and row heigh
   `table.getSelection()` or `useSelectedRowIds(table)` (`hooks/use-data-grid-selection`), and
   change it only with `table.select(event)` (`lib/data-grid-selection.ts` names the events). What
   `table.getIsSelected(rowId, columnId?)` highlights is what copy, cut, clear, fill and row
-  deletes act on. Only loaded rows count: a checked row that leaves `data` drops out. Checked rows
+  deletes act on. Only loaded rows count: a checked row that leaves `data` drops out, and comes
+  back checked if a refetch returns it before the selection changes. Checked rows
   survive focus leaving the grid (a click outside it, a header); Escape, a plain click or the
   action bar's close clears them. The action bar (rendered next to `<DataGrid>`; it portals to
   the page) shows while rows are checked, and renders its children with their ids.
