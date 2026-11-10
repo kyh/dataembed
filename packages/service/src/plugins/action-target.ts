@@ -11,7 +11,7 @@ import { assertCan } from "../crm/capabilities";
 import { toAttribute, toCrmObject } from "../crm/dto";
 import { badRequest } from "../crm/errors";
 import { loadObjectSchema, resolveAttribute } from "../crm/metadata";
-import { canonicalRecordIds } from "../crm/records";
+import { assertTablePresent, canonicalRecordIds } from "../crm/records";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { RegisteredAction } from "./registry";
 
@@ -85,6 +85,9 @@ export const resolveActionTarget = async (
     throw passTarget(action, "object");
   }
   const schema = await loadObjectSchema(db, workspace.organizationId, target.object);
+  if (action.requires.length > 0) {
+    assertTablePresent({ object: schema.object, source: schema.dataSource });
+  }
   const object = toCrmObject(schema.object, schema.dataSource);
   const attributes = schema.attributes.map((row) => toAttribute(row, object));
   switch (action.target) {

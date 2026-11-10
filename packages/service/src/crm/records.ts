@@ -183,10 +183,10 @@ export const run = async <T>(scope: RecordScope, work: () => Promise<T>) => {
 
 // Up front, rather than sending a query the database can only refuse. A sync starts, in case the
 // table is back.
-const assertTablePresent = (scope: RecordScope) => {
-  if (scope.object.drift === "missing") {
-    syncInBackground(scope.source, new Date(Date.now() - MISMATCH_RESYNC_MS));
-    throw tableChanged(tableGoneMessage(scope.object));
+export const assertTablePresent = ({ object, source }: Pick<RecordScope, "object" | "source">) => {
+  if (object.drift === "missing") {
+    syncInBackground(source, new Date(Date.now() - MISMATCH_RESYNC_MS));
+    throw tableChanged(tableGoneMessage(object));
   }
 };
 
