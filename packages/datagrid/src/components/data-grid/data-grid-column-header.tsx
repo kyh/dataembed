@@ -5,19 +5,11 @@ import type { Column, Header, RowData, Table } from "@tanstack/react-table";
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
-  BaselineIcon,
-  CalendarIcon,
-  CheckSquareIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   EyeOffIcon,
-  HashIcon,
-  LinkIcon,
-  ListChecksIcon,
-  ListIcon,
   PinIcon,
   PinOffIcon,
-  TextInitialIcon,
   XIcon,
 } from "lucide-react";
 import * as React from "react";
@@ -42,31 +34,20 @@ import {
 } from "../../lib/data-grid-columns";
 import { getColumnFitSize, getIsEventOnScrollbar } from "../../lib/data-grid-dom";
 import type { DataGridFeatures } from "../../lib/data-grid-features";
-import type { CellVariant, SvgIcon } from "../../lib/data-grid-types";
 import { getOptionIndex, getOptionsCellValue } from "../../lib/data-grid-values";
+import { CELL_KINDS } from "./data-grid-cell";
 
 /** Extra column-menu items (e.g. "Edit field", plugin actions), rendered below the built-ins. */
 export type ColumnMenuItemsRenderer<TData extends RowData> = (
   column: Column<DataGridFeatures, TData>,
 ) => React.ReactNode;
 
-const VARIANT_ICONS: Record<CellVariant, SvgIcon> = {
-  checkbox: CheckSquareIcon,
-  date: CalendarIcon,
-  "long-text": TextInitialIcon,
-  "multi-select": ListChecksIcon,
-  number: HashIcon,
-  select: ListIcon,
-  "short-text": BaselineIcon,
-  url: LinkIcon,
-};
-
 const getColumnIcon = <TData extends RowData>(column: Column<DataGridFeatures, TData>) => {
   const { meta } = column.columnDef;
   if (meta?.icon) {
     return meta.icon;
   }
-  return meta?.cell ? VARIANT_ICONS[meta.cell.variant] : undefined;
+  return meta?.cell ? CELL_KINDS[meta.cell.variant].icon : undefined;
 };
 
 /** Widest multi-select badge list among loaded rows (badges are laid out by the grid). */

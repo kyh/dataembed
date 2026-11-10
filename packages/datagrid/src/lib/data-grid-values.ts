@@ -161,13 +161,26 @@ export const getOptionsCellValue = (value: CellValue): string[] =>
     : [];
 
 export const getEmptyCellValue = (variant?: CellVariant): JsonValue => {
-  if (variant === "checkbox") {
-    return false;
+  switch (variant) {
+    case "checkbox": {
+      return false;
+    }
+    case "multi-select": {
+      return [];
+    }
+    case "date":
+    case "long-text":
+    case "number":
+    case "select":
+    case "short-text":
+    case "url":
+    case undefined: {
+      return null;
+    }
+    default: {
+      return variant satisfies never;
+    }
   }
-  if (variant === "multi-select") {
-    return [];
-  }
-  return null;
 };
 
 /** How far a percent moves a number's point. */
@@ -427,10 +440,24 @@ export const getTimestampDraft = ({
 
 /** Cell text for the clipboard. Multi-select values copy as JSON so they paste back intact. */
 export const serializeCellValue = (value: CellValue, variant: CellVariant | undefined): string => {
-  if (variant === "multi-select") {
-    return isJsonArray(value) && value.length > 0 ? JSON.stringify(value) : "";
+  switch (variant) {
+    case "multi-select": {
+      return isJsonArray(value) && value.length > 0 ? JSON.stringify(value) : "";
+    }
+    case "checkbox":
+    case "date":
+    case "long-text":
+    case "number":
+    case "select":
+    case "short-text":
+    case "url":
+    case undefined: {
+      return getTextCellValue(value);
+    }
+    default: {
+      return variant satisfies never;
+    }
   }
-  return getTextCellValue(value);
 };
 
 export const quoteTsvField = (field: string): string =>
@@ -550,8 +577,13 @@ export const parsePastedCellValue = (text: string, cellOpts?: CellOpts): PastedV
     case "url": {
       return parsePastedUrl(text);
     }
-    default: {
+    case "long-text":
+    case "short-text":
+    case undefined: {
       return { value: text === "" ? null : parseTextValue(text) };
+    }
+    default: {
+      return cellOpts satisfies never;
     }
   }
 };

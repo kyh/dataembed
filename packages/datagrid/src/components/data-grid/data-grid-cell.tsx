@@ -1,11 +1,21 @@
 "use client";
 
 import type { RowData } from "@tanstack/react-table";
+import {
+  BaselineIcon,
+  CalendarIcon,
+  CheckSquareIcon,
+  HashIcon,
+  LinkIcon,
+  ListChecksIcon,
+  ListIcon,
+  TextInitialIcon,
+} from "lucide-react";
 import * as React from "react";
 
 import { getHasCustomCell } from "../../lib/data-grid-columns";
 import { getIsSameCellFocus } from "../../lib/data-grid-edit";
-import type { CellValue, DataGridCellProps } from "../../lib/data-grid-types";
+import type { CellValue, CellVariant, DataGridCellProps, SvgIcon } from "../../lib/data-grid-types";
 import { CheckboxCell } from "./cells/checkbox-cell";
 import { CustomCell } from "./cells/custom-cell";
 import { DateCell } from "./cells/date-cell";
@@ -16,36 +26,29 @@ import { SelectCell } from "./cells/select-cell";
 import { ShortTextCell } from "./cells/short-text-cell";
 import { UrlCell } from "./cells/url-cell";
 
+interface CellKind {
+  Cell: <TData extends RowData>(props: DataGridCellProps<TData>) => React.JSX.Element;
+  icon: SvgIcon;
+}
+
+/** Each core variant's cell and header icon: a variant missing either doesn't compile. */
+export const CELL_KINDS = {
+  checkbox: { Cell: CheckboxCell, icon: CheckSquareIcon },
+  date: { Cell: DateCell, icon: CalendarIcon },
+  "long-text": { Cell: LongTextCell, icon: TextInitialIcon },
+  "multi-select": { Cell: MultiSelectCell, icon: ListChecksIcon },
+  number: { Cell: NumberCell, icon: HashIcon },
+  select: { Cell: SelectCell, icon: ListIcon },
+  "short-text": { Cell: ShortTextCell, icon: BaselineIcon },
+  url: { Cell: UrlCell, icon: LinkIcon },
+} satisfies Record<CellVariant, CellKind>;
+
 const DataGridCellImpl = <TData extends RowData>(props: DataGridCellProps<TData>) => {
   if (getHasCustomCell(props.cell.column)) {
     return <CustomCell {...props} />;
   }
-  switch (props.cell.column.columnDef.meta?.cell?.variant) {
-    case "long-text": {
-      return <LongTextCell {...props} />;
-    }
-    case "number": {
-      return <NumberCell {...props} />;
-    }
-    case "url": {
-      return <UrlCell {...props} />;
-    }
-    case "checkbox": {
-      return <CheckboxCell {...props} />;
-    }
-    case "select": {
-      return <SelectCell {...props} />;
-    }
-    case "multi-select": {
-      return <MultiSelectCell {...props} />;
-    }
-    case "date": {
-      return <DateCell {...props} />;
-    }
-    default: {
-      return <ShortTextCell {...props} />;
-    }
-  }
+  const { Cell } = CELL_KINDS[props.cell.column.columnDef.meta?.cell?.variant ?? "short-text"];
+  return <Cell {...props} />;
 };
 
 const getIsSameCell = <TData extends RowData>(
