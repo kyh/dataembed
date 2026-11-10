@@ -23,12 +23,30 @@ export const allColumnsOf = (groupBy: Attribute): BoardColumn[] => [
   { color: null, label: `No ${groupBy.label}`, value: null },
 ];
 
+/** The columns a board shows; `capped`: more options than MAX_BOARD_COLUMNS were left out. */
+export interface BoardColumns {
+  capped: boolean;
+  columns: BoardColumn[];
+}
+
+/** The columns not hidden: past MAX_BOARD_COLUMNS options, the first ones and No value. */
 export const boardColumnsOf = (
   groupBy: Attribute,
   options: Pick<BoardOptions, "hiddenGroups">,
-): BoardColumn[] => {
+): BoardColumns => {
   const hidden = new Set(options.hiddenGroups);
-  return allColumnsOf(groupBy).filter((column) => !hidden.has(column.value));
+  const visible = allColumnsOf(groupBy).filter((column) => !hidden.has(column.value));
+  const optionColumns = visible.filter((column) => column.value !== null);
+  if (optionColumns.length <= MAX_BOARD_COLUMNS) {
+    return { capped: false, columns: visible };
+  }
+  return {
+    capped: true,
+    columns: [
+      ...optionColumns.slice(0, MAX_BOARD_COLUMNS),
+      ...visible.filter((column) => column.value === null),
+    ],
+  };
 };
 
 export const shownColumns = (

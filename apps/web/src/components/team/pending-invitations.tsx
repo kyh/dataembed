@@ -21,6 +21,12 @@ import { LocalDate } from "./local-date";
 import { INVITATION_EMAIL_NOTES, ROLE_LABELS } from "./team-labels";
 import { useResendInvitation, useRevokeInvitation } from "./use-team-mutations";
 
+/** Pressed from this list, so a failed email points at the row's own buttons. */
+const RESEND_EMAIL_NOTES = {
+  ...INVITATION_EMAIL_NOTES,
+  failed: "The email didn't go out: copy the link to share it yourself, or press Resend again.",
+} as const satisfies Record<EmailDelivery, string>;
+
 /** What Resend did: an open invitation is renewed with its link, an expired one replaced. */
 const toastResent = ({ email, status }: PendingInvitation, emailDelivery: EmailDelivery) => {
   const renewed = status === "open";
@@ -37,7 +43,7 @@ const toastResent = ({ email, status }: PendingInvitation, emailDelivery: EmailD
   }
   toast.warning(
     renewed ? `Invitation to ${email} renewed for 7 days` : `New invitation to ${email} made`,
-    { description: INVITATION_EMAIL_NOTES[emailDelivery] },
+    { description: RESEND_EMAIL_NOTES[emailDelivery] },
   );
 };
 

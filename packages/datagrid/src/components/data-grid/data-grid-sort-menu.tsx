@@ -7,13 +7,14 @@ import * as React from "react";
 
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
+import { ItemSelect } from "@repo/ui/components/item-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { Sortable, SortableContent, SortableOverlay } from "@repo/ui/components/sortable";
 import { cn } from "cn";
 
 import { useMenuShortcut } from "../../hooks/use-menu-shortcut";
 import type { SvgIcon } from "../../lib/data-grid-types";
-import { FieldPicker, getIsRemoveKey, ItemSelect, MenuRow } from "./data-grid-menu-parts";
+import { FieldPicker, getIsRemoveKey, MenuRow } from "./data-grid-menu-parts";
 
 const DIRECTION_ITEMS: { label: string; value: SortDirection }[] = [
   { label: "Ascending", value: "asc" },
@@ -56,6 +57,8 @@ const SortRow = ({ fields, menuId, onRemove, onSortChange, sort, sortedIds }: So
         onSelect={(field) => onSortChange(sort.attributeId, { ...sort, attributeId: field.id })}
       />
       <ItemSelect
+        size="sm"
+        alignItemWithTrigger={false}
         aria-label={`${label} sort direction`}
         className="w-32"
         items={DIRECTION_ITEMS}

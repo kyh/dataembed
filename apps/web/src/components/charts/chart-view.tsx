@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@repo/ui/components/select";
+import { ItemSelect } from "@repo/ui/components/item-select";
 
 import type { chartOptions, ChartOptions } from "@repo/bundled-plugins/core/core-views";
 import { CHART_GROUP_TYPES, CHART_MEASURE_TYPES } from "@repo/bundled-plugins/core/core-views";
@@ -79,25 +73,17 @@ const Picker = <T extends string>({
 }) => {
   const chosen = choices.find((choice) => choice.value === value);
   return (
-    <Select
+    <ItemSelect
+      size="sm"
+      aria-label={label}
+      className="min-w-28"
+      items={choices}
+      placeholder={label}
       value={value}
-      onValueChange={(next) => {
-        if (next !== null) {
-          onPick(next);
-        }
-      }}
+      onValueChange={onPick}
     >
-      <SelectTrigger size="sm" aria-label={label} className="min-w-28">
-        <SelectValue placeholder={label}>{chosen ? `${label}: ${chosen.label}` : null}</SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        {choices.map((choice) => (
-          <SelectItem key={choice.value} value={choice.value}>
-            {choice.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      {chosen ? `${label}: ${chosen.label}` : null}
+    </ItemSelect>
   );
 };
 

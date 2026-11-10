@@ -131,7 +131,7 @@ const openBoards = (orpc: ReturnType<typeof createServer>["orpc"]) => {
         }
       },
       moveToWon: async (recordId: string) => {
-        move(recordId, WON);
+        void move(recordId, WON);
         await ticks();
       },
       /** The columns' cards, as the board shows them. */

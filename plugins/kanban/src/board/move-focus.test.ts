@@ -56,6 +56,12 @@ describe("focus after Move to", () => {
     assert.equal(landed.focused.length, 0);
   });
 
+  test("a column's menu has one ref for the board's life, so a render doesn't attach it again", () => {
+    const moveFocus = createMoveFocus();
+    assert.equal(moveFocus.columnMenu("option:won"), moveFocus.columnMenu("option:won"));
+    assert.notEqual(moveFocus.columnMenu("option:won"), moveFocus.columnMenu("option:lost"));
+  });
+
   test("a column that left the board can't take it", () => {
     const moveFocus = createMoveFocus();
     const column = menu();

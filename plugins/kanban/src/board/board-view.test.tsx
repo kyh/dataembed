@@ -124,7 +124,7 @@ describe("a board's group-by field", () => {
     const html = render(new QueryClient(), [NAME, makeSelect({ isHidden: true })], onStage);
     assert.doesNotMatch(html, new RegExp(GONE, "u"));
     assert.doesNotMatch(html, /data-table/u);
-    assert.match(html, /aria-label="Lead, 0 cards"/u);
+    assert.match(html, /aria-label="Lead, loading"/u);
     assert.match(html, /Group by: Stage/u);
   });
 
@@ -175,6 +175,24 @@ const readAtOnce = (queryClient: QueryClient) => {
       options.enabled === true ? [options.queryKey?.at(-1)] : [],
     );
 };
+
+describe("a column whose read is refused", () => {
+  test("says why and lists none of the cards the cache still holds", () => {
+    const queryClient = seeded();
+    const forbidden = Object.assign(new Error("No access to Lead"), {
+      code: "FORBIDDEN",
+      defined: true,
+    });
+    queryClient
+      .getQueryCache()
+      .find({ queryKey: columnKey("lead") })
+      ?.setState({ error: forbidden, status: "error" });
+    const html = render(queryClient, [NAME, makeSelect()], onStage);
+    assert.match(html, /No access to Lead/u);
+    assert.match(html, /aria-label="Lead, not loaded"/u);
+    assert.doesNotMatch(html, /Acme/u);
+  });
+});
 
 describe("a column hidden for being empty", () => {
   test("is still read: nothing else would see a card land in it", () => {
