@@ -7,10 +7,10 @@ import { agentSession } from "@repo/db/drizzle-schema";
 import { serveCron } from "../cron";
 import { env } from "../env";
 import { expireApprovals } from "./approval-state";
-import { purgeAgentSession, releaseJobSession } from "./retire";
+import { purgeAgentSession, retiredColumns } from "./retire";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { deploymentAgentRuntime } from "./runtime";
-import { syncAgentSession } from "./session-state";
+import { releaseJobSession, syncAgentSession } from "./session-state";
 
 /** Sessions synced per run: the platform is read once or twice for each, all at once. */
 const SYNC_BATCH = 25;
@@ -94,7 +94,7 @@ const retireStrandedStarts = async (sweep: Sweep) => {
 
 const purgeRetiredSessions = async (runtime: AgentRuntime, sweep: Sweep) => {
   const rows = await db
-    .select({ id: agentSession.id })
+    .select(retiredColumns)
     .from(agentSession)
     .where(and(sessionsOf(sweep), isNotNull(agentSession.deletedAt)))
     .orderBy(asc(agentSession.deletedAt))
@@ -102,13 +102,13 @@ const purgeRetiredSessions = async (runtime: AgentRuntime, sweep: Sweep) => {
   return settleEach(
     rows,
     (row) => `delete agent session ${row.id}`,
-    (row) => purgeAgentSession(runtime.platform, row.id),
+    (row) => purgeAgentSession(runtime.platform, row),
   );
 };
 
 const releaseEndedJobs = async (runtime: AgentRuntime, sweep: Sweep) => {
   const rows = await db
-    .select({ id: agentSession.id })
+    .select()
     .from(agentSession)
     .where(
       and(
@@ -124,7 +124,7 @@ const releaseEndedJobs = async (runtime: AgentRuntime, sweep: Sweep) => {
   return settleEach(
     rows,
     (row) => `release the session of job ${row.id}`,
-    (row) => releaseJobSession(runtime.platform, row.id),
+    (row) => releaseJobSession(runtime.platform, row),
   );
 };
 

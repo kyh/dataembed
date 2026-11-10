@@ -27,6 +27,7 @@ import { AGENT_UNAVAILABLE_MESSAGE } from "./availability";
 import { THREAD_BUDGET_CENTS } from "./budgets";
 import { AgentPlatformError } from "./platform";
 import type { AgentPlatform } from "./platform";
+import { retireSession } from "./retire";
 import { authenticateAgentToken } from "./session-principal";
 import type { AgentRuntime } from "./runtime";
 import { agentMcpServerUrl } from "./runtime";
@@ -222,6 +223,33 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
       lines.some((line) => line.includes(`session ${made.sessionId}`)),
       "the session left behind is logged by its id",
     );
+  });
+
+  test("a thread deleted once its session is told what to do is refused, and what was made goes", async () => {
+    let made = { sessionId: "", vaultId: "" };
+    runtime = {
+      ...runtime,
+      platform: {
+        ...runtime.platform,
+        sendEvents: async (sessionId, events) => {
+          const sent = await fake.sendEvents(sessionId, events);
+          const row = await db.query.agentSession.findFirst({
+            where: { anthropicSessionId: sessionId },
+          });
+          assert.ok(row?.vaultId);
+          made = { sessionId, vaultId: row.vaultId };
+          await retireSession(runtime, row.id);
+          return sent;
+        },
+      },
+    };
+    assert.equal(
+      await codeOf(startThread(runtime, fixture.workspace, fixture.slug, { message: "Hi" })),
+      "CONFLICT",
+    );
+    await afterResponse();
+    assert.equal(await fake.getSession(made.sessionId), null);
+    assert.throws(() => fake.credentials(made.vaultId), { name: "AgentPlatformError" });
   });
 
   test("a message rotates the session's token, then sends with the page; paused, it waits", async () => {

@@ -23,6 +23,7 @@ import { AgentPlatformError } from "./platform";
 import { retireSession } from "./retire";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { provisionSession, requireRuntime, rotateSessionToken } from "./runtime";
+import { markResumed, markStarted } from "./session-state";
 import { withPageContext } from "./thread-events";
 
 const MAX_TITLE_CHARS = 80;
@@ -123,7 +124,8 @@ export const startThread = async (
   slug: string,
   input: StartThreadInput,
 ): Promise<AgentThread> => {
-  const { platform } = requireRuntime(runtime);
+  const live = requireRuntime(runtime);
+  const { platform } = live;
   const userId = actingPersonId(workspace);
   const { organizationId } = workspace;
   const availability = await loadPluginAvailability(organizationId);
@@ -157,12 +159,7 @@ export const startThread = async (
     await retireSession(runtime, row.id);
     throw platformFailure(error);
   }
-  const [started] = await db
-    .update(agentSession)
-    .set({ status: "running" })
-    .where(eq(agentSession.id, row.id))
-    .returning();
-  return toThread(started ?? row);
+  return toThread(await markStarted(live, row));
 };
 
 const resume = async (
@@ -178,15 +175,6 @@ const resume = async (
   await platform.sendEvents(session.id, events);
 };
 
-const markRunning = async (row: AgentSessionRow) => {
-  const [updated] = await db
-    .update(agentSession)
-    .set({ status: "running" })
-    .where(eq(agentSession.id, row.id))
-    .returning();
-  return toThread(updated ?? row);
-};
-
 export const sendThreadMessage = async (
   runtime: AgentRuntime | null,
   workspace: WorkspaceContext,
@@ -199,7 +187,7 @@ export const sendThreadMessage = async (
       { kind: "message", text: withPageContext(input.message, input.context) },
     ]),
   );
-  return markRunning(row);
+  return toThread(await markResumed(row));
 };
 
 export const confirmThreadTool = async (
@@ -219,7 +207,7 @@ export const confirmThreadTool = async (
           toolUseId: input.toolUse,
         };
   await throwingPlatformFailures(() => resume(platform, row, [confirmation]));
-  return markRunning(row);
+  return toThread(await markResumed(row));
 };
 
 export const interruptThread = async (

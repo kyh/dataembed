@@ -60,7 +60,7 @@ const recordOnLiveRow = async (
   return recorded.length > 0;
 };
 
-const RETIRED_WHILE_STARTING =
+export const RETIRED_WHILE_STARTING =
   "It was stopped as it started: the thread was deleted, or its person or workspace is gone.";
 
 /** Nothing else names the part, so a failed delete logs its id for someone to delete by hand. */

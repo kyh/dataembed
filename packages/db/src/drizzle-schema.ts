@@ -2,7 +2,11 @@
 // never points into another workspace; the few single-column ones only null their own column.
 import type { ActivityPayload } from "@repo/contract/activity/activity-schema";
 import { ACTIVITY_KINDS, CLEARED_ACTIVITY_KINDS } from "@repo/contract/activity/activity-schema";
-import { AGENT_SESSION_KINDS, AGENT_SESSION_STATUSES } from "@repo/contract/agent/agent-schema";
+import {
+  AGENT_SESSION_ENDINGS,
+  AGENT_SESSION_KINDS,
+  AGENT_SESSION_STATUSES,
+} from "@repo/contract/agent/agent-schema";
 import {
   APPROVAL_REQUESTER_KINDS,
   APPROVAL_STATUSES,
@@ -62,6 +66,7 @@ export const activityKindEnum = pgEnum("activity_kind", ACTIVITY_KINDS);
 export const layerTargetEnum = pgEnum("layer_target", LAYER_TARGET_KINDS);
 export const agentSessionKindEnum = pgEnum("agent_session_kind", AGENT_SESSION_KINDS);
 export const agentSessionStatusEnum = pgEnum("agent_session_status", AGENT_SESSION_STATUSES);
+export const agentSessionEndingEnum = pgEnum("agent_session_ending", AGENT_SESSION_ENDINGS);
 export const approvalStatusEnum = pgEnum("approval_status", APPROVAL_STATUSES);
 export const approvalRequesterKindEnum = pgEnum(
   "approval_requester_kind",
@@ -240,8 +245,9 @@ export const agentSession = pgTable.withRLS(
     principal: jsonb("principal").$type<JsonObject>().notNull(),
     progressTotal: integer("progress_total"),
     spec: jsonb("spec").$type<JsonObject>(),
+    /** Written only by `agent/session-state.ts`, read through its `phaseOf`. */
     status: agentSessionStatusEnum("status").default("starting").notNull(),
-    stopReason: text("stop_reason"),
+    stopReason: agentSessionEndingEnum("stop_reason"),
     title: text("title").notNull(),
     updatedAt: updatedAt(),
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
@@ -251,6 +257,20 @@ export const agentSession = pgTable.withRLS(
     index("agent_session_org_kind_idx").on(table.organizationId, table.kind, table.createdAt),
     index("agent_session_user_idx").on(table.userId),
     index("agent_session_object_idx").on(table.objectId),
+    // One row, one phase: the job list, the cron and the token check each read it without
+    // re-checking. Push never alters a check, so a changed one takes a new name.
+    check(
+      "agent_session_finished_check",
+      sql`(${table.status} in ('ended', 'failed')) = (${table.endedAt} is not null and ${table.stopReason} is not null)`,
+    ),
+    check(
+      "agent_session_working_check",
+      sql`${table.status} not in ('running', 'idle') or ${table.anthropicSessionId} is not null`,
+    ),
+    check(
+      "agent_session_kind_check",
+      sql`(${table.kind} = 'thread' or ${table.status} <> 'idle') and (${table.kind} <> 'thread' or ${table.cancelRequestedAt} is null)`,
+    ),
   ],
 );
 

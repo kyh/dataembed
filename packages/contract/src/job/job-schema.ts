@@ -6,22 +6,17 @@ export const JOB_KINDS = ["fill", "import"] as const;
 export const jobKindSchema = z.enum(JOB_KINDS);
 export type JobKind = z.infer<typeof jobKindSchema>;
 
-export const JOB_STATUSES = ["running", "done", "cancelled", "outOfBudget", "failed"] as const;
-export const jobStatusSchema = z.enum(JOB_STATUSES);
-export type JobStatus = z.infer<typeof jobStatusSchema>;
+export const ENDED_JOB_STATUSES = ["done", "cancelled", "outOfBudget", "failed"] as const;
+export type EndedJobStatus = (typeof ENDED_JOB_STATUSES)[number];
 
 const cents = z.number().int().nonnegative();
 
-export const jobSchema = z.object({
+const jobFields = {
   /** At list prices. */
   budgetCents: cents,
-  canCancel: z.boolean(),
-  /** It can't change anything any more, and ends at its next step. */
-  cancelRequested: z.boolean(),
   /** At list prices, as last reported. */
   costCents: cents,
   createdAt: z.string(),
-  endedAt: z.string().nullable(),
   id: z.string(),
   kind: jobKindSchema,
   objectId: z.string().nullable(),
@@ -30,10 +25,21 @@ export const jobSchema = z.object({
     total: z.number().int().nonnegative().nullable(),
   }),
   startedBy: z.string().nullable(),
-  status: jobStatusSchema,
   title: z.string(),
-});
+};
+
+export const jobSchema = z.discriminatedUnion("status", [
+  z.object({ ...jobFields, canCancel: z.boolean(), status: z.literal("running") }),
+  /** Cancelled: it can't change anything any more, and ends at its next step. */
+  z.object({ ...jobFields, status: z.literal("stopping") }),
+  z.object({ ...jobFields, endedAt: z.string(), status: z.enum(ENDED_JOB_STATUSES) }),
+]);
 export type Job = z.infer<typeof jobSchema>;
+export type JobStatus = Job["status"];
+export type ActiveJob = Extract<Job, { status: "running" | "stopping" }>;
+
+export const isJobActive = (job: Job): job is ActiveJob =>
+  job.status === "running" || job.status === "stopping";
 
 export const JOB_WAIT_MAX_SECONDS = 30;
 

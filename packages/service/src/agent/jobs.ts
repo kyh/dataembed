@@ -5,8 +5,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { roleReaches } from "@repo/contract/access";
 import type { ActivityKind } from "@repo/contract/activity/activity-schema";
-import type { AgentSessionPrincipal } from "@repo/contract/agent/agent-schema";
-import type { Job, JobKind, JobStatus } from "@repo/contract/job/job-schema";
+import type { AgentSessionEnding, AgentSessionPrincipal } from "@repo/contract/agent/agent-schema";
+import type { EndedJobStatus, Job, JobKind } from "@repo/contract/job/job-schema";
 import { jobKindSchema } from "@repo/contract/job/job-schema";
 import { displayName } from "@repo/contract/workspace/display-name";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
@@ -27,7 +27,7 @@ import { AgentPlatformError } from "./platform";
 import { retireSession } from "./retire";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { provisionSession, requireRuntime } from "./runtime";
-import { finishJob, syncAgentSession } from "./session-state";
+import { isAtWork, markStarted, phaseOf, requestCancel, syncAgentSession } from "./session-state";
 
 const PROGRESS_KINDS: ActivityKind[] = ["record_created", "record_updated"];
 
@@ -38,8 +38,7 @@ const WAIT_POLL_MS = 1000;
 const LIST_SYNC_AFTER_MS = 10_000;
 const MAX_SYNCS_PER_LIST = 5;
 
-const CANCEL_MESSAGE =
-  "This job was cancelled. Stop now: stop every workflow run you started, change nothing more, and end your turn with what you did and what you left undone.";
+const NO_SUCH_JOB = "There's no such job in this workspace.";
 
 export interface JobReadOptions {
   sync?: boolean;
@@ -48,27 +47,15 @@ export interface JobReadOptions {
 /** Whether reads sync jobs: without a webhook signing key nothing else would, short of the cron. */
 const syncsOnRead = () => env.ANTHROPIC_WEBHOOK_SIGNING_KEY === undefined;
 
-const isRunning = (row: Pick<AgentSessionRow, "status">) =>
-  row.status !== "ended" && row.status !== "failed";
-
-const statusOf = (row: Pick<AgentSessionRow, "status" | "stopReason">): JobStatus => {
-  if (isRunning(row)) {
-    return "running";
-  }
-  if (row.status === "failed") {
-    return "failed";
-  }
-  switch (row.stopReason) {
-    case "cancelled": {
-      return "cancelled";
-    }
-    case "budgetReached": {
-      return "outOfBudget";
-    }
-    default: {
-      return "done";
-    }
-  }
+const ENDED_AS: Record<AgentSessionEnding, EndedJobStatus> = {
+  budgetReached: "outOfBudget",
+  cancelled: "cancelled",
+  endTurn: "done",
+  gone: "failed",
+  other: "failed",
+  refusal: "failed",
+  retriesExhausted: "failed",
+  terminated: "failed",
 };
 
 const mayCancel = (workspace: WorkspaceContext, row: AgentSessionRow) =>
@@ -82,21 +69,37 @@ interface JobFacts {
   startedBy: string | null;
 }
 
-const toJob = (workspace: WorkspaceContext, row: AgentSessionRow, facts: JobFacts): Job => ({
-  budgetCents: row.budgetCents,
-  canCancel: isRunning(row) && row.cancelRequestedAt === null && mayCancel(workspace, row),
-  cancelRequested: row.cancelRequestedAt !== null,
-  costCents: Math.max(0, row.costCents),
-  createdAt: row.createdAt.toISOString(),
-  endedAt: row.endedAt?.toISOString() ?? null,
-  id: row.id,
-  kind: kindOf(row),
-  objectId: row.objectId,
-  progress: { done: facts.done, total: row.progressTotal },
-  startedBy: facts.startedBy,
-  status: statusOf(row),
-  title: row.title,
-});
+const toJob = (workspace: WorkspaceContext, row: AgentSessionRow, facts: JobFacts): Job => {
+  const fields = {
+    budgetCents: row.budgetCents,
+    costCents: Math.max(0, row.costCents),
+    createdAt: row.createdAt.toISOString(),
+    id: row.id,
+    kind: kindOf(row),
+    objectId: row.objectId,
+    progress: { done: facts.done, total: row.progressTotal },
+    startedBy: facts.startedBy,
+    title: row.title,
+  };
+  const phase = phaseOf(row);
+  switch (phase.phase) {
+    case "starting":
+    case "working": {
+      return phase.cancelling
+        ? { ...fields, status: "stopping" }
+        : { ...fields, canCancel: mayCancel(workspace, row), status: "running" };
+    }
+    case "finished": {
+      return { ...fields, endedAt: phase.endedAt.toISOString(), status: ENDED_AS[phase.ending] };
+    }
+    case "retired": {
+      throw notFound(NO_SUCH_JOB);
+    }
+    default: {
+      throw phase satisfies never;
+    }
+  }
+};
 
 const factsOf = async (rows: readonly AgentSessionRow[]) => {
   const ids = rows.map((row) => row.id);
@@ -124,10 +127,8 @@ const factsOf = async (rows: readonly AgentSessionRow[]) => {
   });
 };
 
-const presented = async (workspace: WorkspaceContext, rows: readonly AgentSessionRow[]) => {
-  const facts = await factsOf(rows);
-  return rows.map((row) => toJob(workspace, row, facts(row)));
-};
+const presentJob = async (workspace: WorkspaceContext, row: AgentSessionRow) =>
+  toJob(workspace, row, (await factsOf([row]))(row));
 
 const jobRows = (organizationId: string) =>
   and(
@@ -142,7 +143,7 @@ const loadJob = async (workspace: WorkspaceContext, jobId: string) => {
     .from(agentSession)
     .where(and(jobRows(workspace.organizationId), eq(agentSession.id, jobId)));
   if (!row) {
-    throw notFound("There's no such job in this workspace.");
+    throw notFound(NO_SUCH_JOB);
   }
   return row;
 };
@@ -155,7 +156,7 @@ const synced = async (
   if (
     !sync ||
     runtime === null ||
-    !isRunning(row) ||
+    !isAtWork(row) ||
     Date.now() - row.updatedAt.getTime() < staleAfterMs
   ) {
     return row;
@@ -192,14 +193,15 @@ export const listJobs = async (
   let syncs = 0;
   const current = await Promise.all(
     rows.map((row) => {
-      if (!isRunning(row) || syncs >= MAX_SYNCS_PER_LIST) {
+      if (!isAtWork(row) || syncs >= MAX_SYNCS_PER_LIST) {
         return row;
       }
       syncs += 1;
       return synced(runtime, row, { staleAfterMs: LIST_SYNC_AFTER_MS, sync });
     }),
   );
-  return presented(workspace, current);
+  const facts = await factsOf(current);
+  return current.map((row) => toJob(workspace, row, facts(row)));
 };
 
 export const getJob = async (
@@ -212,61 +214,32 @@ export const getJob = async (
   const read = async () =>
     synced(runtime, await loadJob(workspace, input.job), { staleAfterMs: 0, sync });
   let row = await read();
-  while (isRunning(row) && Date.now() < deadline) {
+  while (isAtWork(row) && Date.now() < deadline) {
     await sleep(Math.min(WAIT_POLL_MS, deadline - Date.now()));
     row = await read();
   }
-  const [job] = await presented(workspace, [row]);
-  if (!job) {
-    throw notFound("There's no such job in this workspace.");
-  }
-  return job;
+  return presentJob(workspace, row);
 };
 
+/** One stopping or ended is answered as it is, to anyone who may read it. */
 export const cancelJob = async (
   runtime: AgentRuntime | null,
   workspace: WorkspaceContext,
   jobId: string,
 ): Promise<Job> => {
   const row = await loadJob(workspace, jobId);
-  if (!isRunning(row)) {
-    const [job] = await presented(workspace, [row]);
-    return job ?? toJob(workspace, row, { done: 0, startedBy: null });
+  const phase = phaseOf(row);
+  if (phase.phase === "finished" || (phase.phase !== "retired" && phase.cancelling)) {
+    return presentJob(workspace, row);
   }
   if (!mayCancel(workspace, row)) {
     throw forbidden("Only whoever started a job, or an owner or admin, can cancel it.");
   }
-  const [requested] = await db
-    .update(agentSession)
-    .set({ cancelRequestedAt: row.cancelRequestedAt ?? new Date() })
-    .where(eq(agentSession.id, row.id))
-    .returning();
-  let cancelled = requested ?? row;
-  if (runtime === null || cancelled.anthropicSessionId === null) {
-    const [ended] = await db
-      .update(agentSession)
-      .set({ endedAt: new Date(), status: "ended", stopReason: "cancelled" })
-      .where(eq(agentSession.id, row.id))
-      .returning();
-    cancelled = ended ?? cancelled;
-  } else {
-    const session = await runtime.platform.getSession(cancelled.anthropicSessionId);
-    if (session?.status === "running" || session?.status === "rescheduling") {
-      await runtime.platform.sendEvents(session.id, [
-        { kind: "interrupt" },
-        { kind: "message", text: CANCEL_MESSAGE },
-      ]);
-    } else {
-      cancelled = await finishJob(
-        runtime,
-        cancelled,
-        { status: "ended", stopReason: "cancelled" },
-        session?.costCents ?? null,
-      );
-    }
+  const cancelled = await requestCancel(runtime, row);
+  if (cancelled === null) {
+    throw notFound(NO_SUCH_JOB);
   }
-  const [job] = await presented(workspace, [cancelled]);
-  return job ?? toJob(workspace, cancelled, { done: 0, startedBy: null });
+  return presentJob(workspace, cancelled);
 };
 
 const startFailure = (cause: unknown) => {
@@ -304,22 +277,25 @@ const jobContext = async (
     }),
     notesFor(workspace),
   ]);
-  return [
+  const name = person?.name ?? null;
+  const text = [
     `This session is a job, not a conversation: "${title}". Nobody reads along or answers questions, so work from the task alone. When it is done, end your turn with a last message saying what you did and what you couldn't, with no workflow run left open.`,
-    `It runs for ${person?.name ?? "a member"} (${role} of the workspace "${team?.slug ?? workspace.organizationId}"), with what their role allows.`,
+    `It runs for ${name ?? "a member"} (${role} of the workspace "${team?.slug ?? workspace.organizationId}"), with what their role allows.`,
     `Today is ${new Date().toISOString().slice(0, 10)} (UTC); filter dates are UTC calendar days.`,
     notes,
   ]
     .filter((part) => part !== null)
     .join("\n\n");
+  return { name, text };
 };
 
+/** Answers the job as it started: running, or cancelled when a cancel came first. */
 export const startJob = async (
   runtime: AgentRuntime | null,
   initiator: WorkspaceContext,
   request: JobRequest,
 ): Promise<Job> => {
-  const { platform } = requireRuntime(runtime);
+  const live = requireRuntime(runtime);
   if (initiator.agentSession !== null && initiator.agentSession.kind !== "thread") {
     throw forbidden("A job can't start another job: do the work in this one.");
   }
@@ -352,22 +328,18 @@ export const startJob = async (
   if (!row) {
     throw new Error("The job wasn't created.");
   }
+  let startedBy: string | null = null;
   try {
     const context = await jobContext(initiator, { role, title, userId });
-    const sessionId = await provisionSession(platform, row, userId);
-    await platform.sendEvents(sessionId, [
-      { kind: "system", text: context },
+    startedBy = context.name;
+    const sessionId = await provisionSession(live.platform, row, userId);
+    await live.platform.sendEvents(sessionId, [
+      { kind: "system", text: context.text },
       { kind: "message", text: request.task },
     ]);
   } catch (error) {
     await retireSession(runtime, row.id);
     throw startFailure(error);
   }
-  const [started] = await db
-    .update(agentSession)
-    .set({ status: "running" })
-    .where(eq(agentSession.id, row.id))
-    .returning();
-  const [job] = await presented(initiator, [started ?? row]);
-  return job ?? toJob(initiator, started ?? row, { done: 0, startedBy: null });
+  return toJob(initiator, await markStarted(live, row), { done: 0, startedBy });
 };
