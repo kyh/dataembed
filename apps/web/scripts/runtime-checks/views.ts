@@ -23,6 +23,7 @@ import {
   serverHtml,
   settled,
   shown,
+  takeExpected,
   toast,
   visit,
 } from "./harness";
@@ -413,6 +414,11 @@ export const viewLayers: Check = {
     await member.page.route(VIEW_SAVES, (route) => route.abort());
     await chooseRowHeight(member.page, "Tall");
     await shown(notSaved(member.page));
+    assert.equal(
+      takeExpected(run, /api\/orpc\/views\/update: Failed to load resource/u),
+      1,
+      "one aborted save",
+    );
     await absent(justMe(member.page));
     await member.page.unroute(VIEW_SAVES);
     await viewSaved(member.page, () =>
