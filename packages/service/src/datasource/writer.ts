@@ -4,6 +4,7 @@
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { canWriteRows } from "@repo/contract/data-source/data-source-schema";
 import { canonicalJson } from "@repo/contract/layer/layers";
+import { truncate } from "@repo/contract/text";
 
 import {
   conflictError,
@@ -121,9 +122,8 @@ const assertExpected = (updates: readonly RowUpdate[], before: ReadonlyMap<strin
     for (const [column, expected] of Object.entries(expect)) {
       const found = row?.values[column] ?? null;
       if (canonicalJson(found) !== canonicalJson(expected)) {
-        const shown = JSON.stringify(found);
         throw staleError(
-          `changed since: it holds ${shown.length > STALE_VALUE_CHARS ? `${shown.slice(0, STALE_VALUE_CHARS)}…` : shown} now.`,
+          `changed since: it holds ${truncate(JSON.stringify(found), STALE_VALUE_CHARS)} now.`,
           column,
         );
       }
