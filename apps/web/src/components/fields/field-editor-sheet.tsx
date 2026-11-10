@@ -1,6 +1,6 @@
 "use client";
 
-import { createElement, useMemo, useState } from "react";
+import { createElement, useState } from "react";
 import { useStore } from "@tanstack/react-form";
 import { Button } from "@repo/ui/components/button";
 import { FieldError, FieldGroup } from "@repo/ui/components/field";
@@ -15,7 +15,6 @@ import {
 } from "@repo/ui/components/sheet";
 import { toast } from "@repo/ui/components/sonner";
 import { useAppForm } from "@repo/ui/lib/form";
-import type { z } from "zod";
 
 import type {
   Attribute,
@@ -33,8 +32,6 @@ import {
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { fieldsOfZodSchema } from "@/components/forms/json-schema";
-import { SchemaFields } from "@/components/forms/json-schema-form";
 import {
   SchemaPreviewPanel,
   useSchemaChange,
@@ -63,42 +60,7 @@ const configError = (
   fieldType: ClientFieldType | null,
   config: AttributeConfigInput,
   creating: boolean,
-): string | null => {
-  if (!fieldType) {
-    return null;
-  }
-  const own = fieldType.binding.validateConfig?.(config, { creating }) ?? null;
-  if (own !== null || !fieldType.declaration.config) {
-    return own;
-  }
-  const parsed = fieldType.declaration.config.safeParse(config.plugin ?? {});
-  return parsed.success ? null : (parsed.error.issues[0]?.message ?? "Check the field's settings.");
-};
-
-const DeclaredConfigFields = ({
-  attributes,
-  disabled,
-  onChange,
-  schema,
-  value,
-}: {
-  attributes: readonly Attribute[];
-  disabled: boolean;
-  onChange: (next: AttributeConfigInput) => void;
-  schema: z.ZodObject;
-  value: AttributeConfigInput;
-}) => {
-  const { fields } = useMemo(() => fieldsOfZodSchema(schema), [schema]);
-  return fields.length > 0 ? (
-    <SchemaFields
-      attributes={attributes}
-      fields={fields}
-      values={value.plugin ?? {}}
-      disabled={disabled}
-      onChange={(plugin) => onChange({ ...value, plugin })}
-    />
-  ) : null;
-};
+): string | null => fieldType?.binding.validateConfig?.(config, { creating }) ?? null;
 
 const TypeConfig = ({
   attribute,
@@ -119,19 +81,9 @@ const TypeConfig = ({
   value: AttributeConfigInput;
 }) => {
   const ConfigForm = fieldType?.binding.ConfigForm;
-  if (ConfigForm) {
-    return createElement(ConfigForm, { attribute, attributes, disabled, object, onChange, value });
-  }
-  const schema = fieldType?.declaration.config;
-  return schema ? (
-    <DeclaredConfigFields
-      attributes={attributes}
-      disabled={disabled}
-      schema={schema}
-      value={value}
-      onChange={onChange}
-    />
-  ) : null;
+  return ConfigForm
+    ? createElement(ConfigForm, { attribute, attributes, disabled, object, onChange, value })
+    : null;
 };
 
 const fieldLabel = updateAttributeInput.shape.label;

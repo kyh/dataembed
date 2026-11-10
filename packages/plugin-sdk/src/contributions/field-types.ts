@@ -11,8 +11,6 @@ export interface FieldStorage {
 }
 
 export interface FieldTypeContribution {
-  /** Schema of `config.plugin` (non-core types). */
-  config?: z.ZodObject;
   description: string;
   filterVariant: FilterVariant;
   icon: IconName;
@@ -30,7 +28,7 @@ export interface FieldTypeContribution {
 export interface FieldTypeServerBinding {
   /** A written "" is a value (text types), not a clear. */
   blankIsValue?: true;
-  /** Normalizes the parsed attribute.config (defaults, refusals); default: `{ plugin }` by `config`. */
+  /** Normalizes the parsed attribute.config (defaults, refusals); default: the type takes none. */
   config?: z.ZodType<AttributeConfig>;
   /** Validates one written non-null value from the field's config; its output is stored. Default: any JSON. */
   value?: (config: AttributeConfig) => z.ZodType<JsonValue>;

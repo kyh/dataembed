@@ -112,17 +112,6 @@ describe("plugin registry", () => {
       assert.equal(manifest.settings.safeParse({}).success, true, manifest.id);
       assert.doesNotThrow(() => z.toJSONSchema(manifest.settings, { io: "input" }), manifest.id);
     }
-    const gauge = coreManifest("zz-gauge", {
-      fieldTypes: [{ ...score, config: z.object({ prompt: z.string() }), id: "gauge" }],
-    });
-    const config = registryWith([
-      {
-        manifest: gauge,
-        server: definePluginServer(gauge, (api) => api.fieldTypes.bind("gauge", {})),
-      },
-    ]).fieldTypes.get("gauge")?.pluginConfig;
-    assert.ok(config);
-    assert.equal(config.safeParse({ prompt: "Summarize" }).success, true);
   });
 });
 

@@ -56,7 +56,6 @@ const contributionsOf = (
       title: form.title,
     })),
     ...own(registry.fieldTypes.values()).map((fieldType): PluginContributionInfo => ({
-      config: fieldType.pluginConfig ? toJsonSchema(fieldType.pluginConfig) : null,
       description: fieldType.description,
       icon: fieldType.icon,
       id: fieldType.type,

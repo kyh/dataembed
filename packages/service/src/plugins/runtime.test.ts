@@ -157,13 +157,12 @@ const testKit = definePluginServer(manifest, (api) => {
 const registry = createPluginRegistry([manifest], { "test-kit": testKit });
 const options = { registry };
 
-/** A core plugin's field type with settings of its own: only core plugins declare field types. */
+/** A core plugin's field type: only core plugins declare field types. */
 const typesManifest = definePluginManifest({
   category: "data",
   contributes: {
     fieldTypes: [
       {
-        config: z.object({ scale: z.number().int().default(10) }),
         description: "A score",
         filterVariant: "number",
         icon: "star",
@@ -300,8 +299,6 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       types.contributions.map((contribution) => [contribution.kind, contribution.id]),
       [["fieldTypes", "score"]],
     );
-    const [score] = types.contributions;
-    assert.equal(score?.kind === "fieldTypes" ? score.config?.type : null, "object");
   });
 
   test("validates settings with the manifest's schema, naming the setting's title", async () => {

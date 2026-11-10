@@ -353,9 +353,6 @@ class RegistryBuilder {
       if (!binding) {
         throw fail("unbound_contribution", "is never bound");
       }
-      if (declaration.config) {
-        optionsJsonSchema(manifest.id, `field type "${declaration.id}" config`, declaration.config);
-      }
       this.fieldTypes.set(id, toRegisteredFieldType(manifest, declaration, binding));
     }
   }
