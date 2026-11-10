@@ -22,8 +22,8 @@ import { orpc } from "@/orpc/client";
 import type { WriteInFlight } from "./optimistic-writes";
 import { listRows, optimisticWrites } from "./optimistic-writes";
 import { rowsStatusOf } from "./rows-status";
-import type { UndoDirection, UndoStep } from "./undo-steps";
-import { NO_UNDO_STEPS, took, undid, wrote } from "./undo-steps";
+import type { ActivityIds, UndoDirection, UndoStep, UndoSteps } from "./undo-steps";
+import { undoSteps } from "./undo-steps";
 import type { NewRowsAt } from "./written-records";
 import { withCreatedRows } from "./written-records";
 
@@ -60,44 +60,72 @@ const mergeLabels = (pages: RecordPage[]): ReferenceLabels => {
   return merged;
 };
 
+/** A write as it answered: the toast it shows, and what undoing it takes back. */
+interface Saved {
+  activityIds: ActivityIds;
+  message: string;
+}
+
+const loggedBy = async (saving: Promise<Saved>): Promise<ActivityIds> => {
+  const { activityIds } = await saving;
+  return activityIds;
+};
+
 /**
  * Undo and redo of the grid's writes, from the keyboard or a write's toast, one path: each step
  * is a write's activity entries, taken back by `activity.undo`, which refuses a value changed
  * since (CONFLICT, the mutation's own error toast).
  */
 const useUndoSteps = (workspace: string) => {
-  const steps = useRef(NO_UNDO_STEPS);
+  const stepsRef = useRef<UndoSteps | null>(null);
+  if (stepsRef.current === null) {
+    stepsRef.current = undoSteps();
+  }
+  const steps = stepsRef.current;
   const { mutateAsync } = useMutation(orpc.activity.undo.mutationOptions());
-
-  const run = async (direction: UndoDirection, step: UndoStep) => {
-    steps.current = took(steps.current, direction, step);
-    try {
-      const { activityIds } = await mutateAsync({ activityIds: [...step], workspace });
-      steps.current = undid(steps.current, direction, activityIds);
-      toast.success(direction === "undo" ? "Undone" : "Redone");
-    } catch {
-      // The mutation cache's error toast says why; a refused step stays out of the stacks.
-    }
-  };
-  const latest = (direction: UndoDirection) => {
-    const step = steps.current[direction].at(-1);
-    if (step) {
-      void run(direction, step);
-    } else {
-      toast(`Nothing to ${direction}`);
-    }
+  const takeBack = async (activityIds: ActivityIds) => {
+    const answer = await mutateAsync({ activityIds: [...activityIds], workspace });
+    return answer.activityIds;
   };
 
+  const take = async (direction: UndoDirection, step?: UndoStep) => {
+    const outcome = await steps.take(direction, takeBack, step);
+    switch (outcome.kind) {
+      case "none": {
+        toast(`Nothing to ${direction}`);
+        break;
+      }
+      case "taken": {
+        toast.success(direction === "undo" ? "Undone" : "Redone");
+        break;
+      }
+      case "failed": {
+        break;
+      }
+      default: {
+        outcome satisfies never;
+      }
+    }
+  };
   return {
-    redo: () => latest("redo"),
-    undo: () => latest("undo"),
-    wrote: (message: string, step: UndoStep) => {
-      steps.current = wrote(steps.current, step);
-      const offer = undoToast(message, step, () => {
-        void run("undo", step);
-      });
-      if (offer) {
-        toast.success(offer.message, { action: offer.action });
+    redo: () => {
+      void take("redo");
+    },
+    undo: () => {
+      void take("undo");
+    },
+    wrote: async (saving: Promise<Saved>) => {
+      const step = steps.wrote(loggedBy(saving));
+      try {
+        const { activityIds, message } = await saving;
+        const offer = undoToast(message, activityIds, () => {
+          void take("undo", step);
+        });
+        if (offer) {
+          toast.success(offer.message, { action: offer.action });
+        }
+      } catch {
+        // The mutation cache's error toast says why the write failed.
       }
     },
   };
@@ -146,14 +174,21 @@ export const useRecordList = (params: ObjectViewQuery) => {
       meta,
       onError: (_failure, _input, write) => writes.refused(write),
       onMutate: ({ updates }) => writes.start(updates),
-      onSuccess: ({ activityIds, records }, _input, write) => {
-        writes.stored(write, records);
-        undo.wrote(`Updated ${pluralize(records.length, "record")}`, activityIds);
-      },
+      onSuccess: ({ records }, _input, write) => writes.stored(write, records),
     }),
   );
-  const updateMany = (updates: RecordUpdate[]) =>
-    save.mutate({ object: params.object, updates, workspace });
+  const saved = async (updates: RecordUpdate[]): Promise<Saved> => {
+    const { activityIds, records } = await save.mutateAsync({
+      object: params.object,
+      updates,
+      workspace,
+    });
+    return { activityIds, message: `Updated ${pluralize(records.length, "record")}` };
+  };
+  // On the undo stack as it's issued, so undo takes it even before it's saved.
+  const updateMany = (updates: RecordUpdate[]) => {
+    void undo.wrote(saved(updates));
+  };
 
   // A create puts its rows `at` the top or the end of the loaded ones in its own `onSuccess`, so
   // before the cache marks the list stale (rows set after that would make it fresh again).

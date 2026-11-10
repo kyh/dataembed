@@ -1,56 +1,136 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { setImmediate as settled } from "node:timers/promises";
 
-import { MAX_UNDO_STEPS, NO_UNDO_STEPS, took, undid, wrote } from "./undo-steps";
-import type { UndoSteps } from "./undo-steps";
+import { MAX_UNDO_STEPS, undoSteps } from "./undo-steps";
+import type { ActivityIds, TakeBack } from "./undo-steps";
 
-const latest = (steps: UndoSteps, direction: "redo" | "undo") => {
-  const step = steps[direction].at(-1);
-  assert.ok(step, `something to ${direction}`);
-  return step;
+/** `activity.undo` answering `u<n>` for its nth call, and remembering what it was asked. */
+const fakeUndo = () => {
+  const asked: ActivityIds[] = [];
+  const takeBack: TakeBack = (entries) => {
+    asked.push(entries);
+    return Promise.resolve([`u${asked.length}`]);
+  };
+  return { asked, takeBack };
 };
 
+const refusing: TakeBack = () => Promise.reject(new Error("CONFLICT"));
+
 describe("the grid's undo steps", () => {
-  test("an undo's own entries redo it, and a redo's undo it again", () => {
-    const write = ["a1"];
-    let steps = wrote(NO_UNDO_STEPS, write);
-    assert.equal(latest(steps, "undo"), write);
+  test("an undo's own entries redo it, and a redo's undo it again", async () => {
+    const steps = undoSteps();
+    const activity = fakeUndo();
+    steps.wrote(Promise.resolve(["a1"]));
 
-    steps = undid(took(steps, "undo", write), "undo", ["u1"]);
-    assert.deepEqual(steps, { redo: [["u1"]], undo: [] });
-
-    steps = undid(took(steps, "redo", latest(steps, "redo")), "redo", ["r1"]);
-    assert.deepEqual(steps, { redo: [], undo: [["r1"]] });
+    assert.deepEqual(await steps.take("undo", activity.takeBack), {
+      kind: "taken",
+      logged: ["u1"],
+    });
+    assert.deepEqual(await steps.take("redo", activity.takeBack), {
+      kind: "taken",
+      logged: ["u2"],
+    });
+    assert.deepEqual(await steps.take("undo", activity.takeBack), {
+      kind: "taken",
+      logged: ["u3"],
+    });
+    assert.deepEqual(activity.asked, [["a1"], ["u1"], ["u2"]]);
+    assert.deepEqual(await steps.take("undo", activity.takeBack), { kind: "none" });
   });
 
-  test("a new write ends what could be redone", () => {
-    const write = ["a1"];
-    const undone = undid(took(wrote(NO_UNDO_STEPS, write), "undo", write), "undo", ["u1"]);
-    assert.deepEqual(wrote(undone, ["b1"]), { redo: [], undo: [["b1"]] });
+  test("undo takes a write still saving, once it answers", async () => {
+    const steps = undoSteps();
+    const activity = fakeUndo();
+    steps.wrote(Promise.resolve(["a1"]));
+    const saving = Promise.withResolvers<ActivityIds>();
+    steps.wrote(saving.promise);
+
+    const undoing = steps.take("undo", activity.takeBack);
+    saving.resolve(["b1"]);
+    assert.deepEqual(await undoing, { kind: "taken", logged: ["u1"] });
+    assert.deepEqual(activity.asked, [["b1"]]);
   });
 
-  test("a write that logged nothing is no step", () => {
-    assert.equal(wrote(NO_UNDO_STEPS, []), NO_UNDO_STEPS);
+  test("a write answering after it was undone keeps its redo", async () => {
+    const steps = undoSteps();
+    const activity = fakeUndo();
+    const saving = Promise.withResolvers<ActivityIds>();
+    steps.wrote(saving.promise);
+    const undoing = steps.take("undo", activity.takeBack);
+    saving.resolve(["b1"]);
+    await undoing;
+
+    assert.deepEqual(await steps.take("redo", activity.takeBack), {
+      kind: "taken",
+      logged: ["u2"],
+    });
+    assert.deepEqual(activity.asked, [["b1"], ["u1"]]);
   });
 
-  test("a toast's Undo takes its own write, wherever it is in the stack", () => {
-    const first = ["a1"];
-    const second = ["b1", "b2"];
-    const steps = wrote(wrote(NO_UNDO_STEPS, first), second);
-    assert.deepEqual(took(steps, "undo", first).undo, [second]);
+  test("a new write ends what could be redone", async () => {
+    const steps = undoSteps();
+    const activity = fakeUndo();
+    steps.wrote(Promise.resolve(["a1"]));
+    await steps.take("undo", activity.takeBack);
+    steps.wrote(Promise.resolve(["b1"]));
+
+    assert.deepEqual(await steps.take("redo", activity.takeBack), { kind: "none" });
   });
 
-  test("a refused step stays out of both stacks", () => {
-    const write = ["a1"];
-    assert.deepEqual(took(wrote(NO_UNDO_STEPS, write), "undo", write), NO_UNDO_STEPS);
+  test("a write that failed or logged nothing has nothing to take back, and leaves its stack", async () => {
+    const steps = undoSteps();
+    const activity = fakeUndo();
+    steps.wrote(Promise.resolve(["a1"]));
+    const failing = Promise.withResolvers<ActivityIds>();
+    steps.wrote(failing.promise);
+
+    const undoing = steps.take("undo", activity.takeBack);
+    failing.reject(new Error("refused"));
+    assert.deepEqual(await undoing, { kind: "none" });
+
+    steps.wrote(Promise.resolve([]));
+    steps.wrote(Promise.reject(new Error("refused")));
+    await settled();
+    assert.deepEqual(await steps.take("undo", activity.takeBack), {
+      kind: "taken",
+      logged: ["u1"],
+    });
+    assert.deepEqual(activity.asked, [["a1"]]);
   });
 
-  test(`keeps the last ${MAX_UNDO_STEPS} writes`, () => {
-    let steps = NO_UNDO_STEPS;
+  test("a toast's Undo takes its own write, wherever it is in the stack", async () => {
+    const steps = undoSteps();
+    const activity = fakeUndo();
+    const first = steps.wrote(Promise.resolve(["a1"]));
+    steps.wrote(Promise.resolve(["b1", "b2"]));
+
+    await steps.take("undo", activity.takeBack, first);
+    await steps.take("undo", activity.takeBack);
+    assert.deepEqual(activity.asked, [["a1"], ["b1", "b2"]]);
+  });
+
+  test("a refused step stays out of both stacks", async () => {
+    const steps = undoSteps();
+    steps.wrote(Promise.resolve(["a1"]));
+
+    assert.deepEqual(await steps.take("undo", refusing), { kind: "failed" });
+    await settled();
+    assert.deepEqual(await steps.take("undo", refusing), { kind: "none" });
+    assert.deepEqual(await steps.take("redo", refusing), { kind: "none" });
+  });
+
+  test(`keeps the last ${MAX_UNDO_STEPS} writes`, async () => {
+    const steps = undoSteps();
+    const activity = fakeUndo();
     for (let index = 0; index <= MAX_UNDO_STEPS; index += 1) {
-      steps = wrote(steps, [`w${index}`]);
+      steps.wrote(Promise.resolve([`w${index}`]));
     }
-    assert.equal(steps.undo.length, MAX_UNDO_STEPS);
-    assert.deepEqual(steps.undo[0], ["w1"]);
+    for (let index = 0; index < MAX_UNDO_STEPS; index += 1) {
+      await steps.take("undo", activity.takeBack);
+    }
+
+    assert.deepEqual(activity.asked.at(-1), ["w1"]);
+    assert.deepEqual(await steps.take("undo", activity.takeBack), { kind: "none" });
   });
 });
