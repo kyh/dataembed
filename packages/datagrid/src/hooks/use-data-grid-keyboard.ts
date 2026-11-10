@@ -1,7 +1,7 @@
 import type { RowData, Table } from "@tanstack/react-table";
 import * as React from "react";
 
-import { moveColumnBy } from "../lib/data-grid-columns";
+import { getColumnSizeBounds, moveColumnBy } from "../lib/data-grid-columns";
 import { getCellElement } from "../lib/data-grid-dom";
 import type { DataGridFeatures } from "../lib/data-grid-features";
 import { getSelectionTargetRows } from "../lib/data-grid-selection";
@@ -105,10 +105,8 @@ const resizeColumnBy = <TData extends RowData>(
   if (!column?.getCanResize()) {
     return;
   }
-  const defaultColumnDef = table.getDefaultColumnDef();
-  const minSize = column.columnDef.minSize ?? defaultColumnDef.minSize ?? 0;
-  const maxSize = column.columnDef.maxSize ?? defaultColumnDef.maxSize ?? Number.POSITIVE_INFINITY;
-  const size = Math.min(Math.max(column.getSize() + delta, minSize), maxSize);
+  const { max, min } = getColumnSizeBounds(column);
+  const size = Math.min(Math.max(column.getSize() + delta, min), max);
   table.setColumnSizing((previous) => ({ ...previous, [columnId]: size }));
 };
 

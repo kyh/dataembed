@@ -34,7 +34,12 @@ import {
 import { cn } from "cn";
 
 import { getBadgeListWidth } from "../../hooks/use-badge-overflow";
-import { getColumnLabel, getColumnMoveTarget, moveColumnBy } from "../../lib/data-grid-columns";
+import {
+  getColumnLabel,
+  getColumnMoveTarget,
+  getColumnSizeBounds,
+  moveColumnBy,
+} from "../../lib/data-grid-columns";
 import { getColumnFitSize, getIsEventOnScrollbar } from "../../lib/data-grid-dom";
 import type { DataGridFeatures } from "../../lib/data-grid-features";
 import type { CellVariant, SvgIcon } from "../../lib/data-grid-types";
@@ -108,9 +113,7 @@ const DataGridColumnResizer = <TData extends RowData>({
   table,
 }: DataGridColumnResizerProps<TData>) => {
   const { column } = header;
-  const defaultColumnDef = table.getDefaultColumnDef();
-  const minSize = column.columnDef.minSize ?? defaultColumnDef.minSize ?? 0;
-  const maxSize = column.columnDef.maxSize ?? defaultColumnDef.maxSize ?? Number.POSITIVE_INFINITY;
+  const { max: maxSize, min: minSize } = getColumnSizeBounds(column);
 
   // Double-click fits the column to its widest loaded cell.
   const onDoubleClick = React.useCallback(
