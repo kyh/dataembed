@@ -5,7 +5,7 @@ import { isListed } from "@repo/contract/object/object-schema";
 import { objectHref, workspacePath } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
-import { orpc } from "@/orpc/server";
+import { fetchQuery, orpc } from "@/orpc/server";
 import { RecordsViewSkeleton } from "@/components/records/records-view";
 
 export const metadata: Metadata = {
@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 const Gated = async ({ params }: Pick<PageProps<"/[workspace]/objects">, "params">) => {
   const { workspace } = await params;
   await requireMember(workspace, workspacePath(workspace, "/objects"));
-  const { objects } = await orpc.objects.list.call({ workspace });
+  const { objects } = await fetchQuery(orpc.objects.list.queryOptions({ input: { workspace } }));
   const first = objects.find(isListed);
   redirect(first ? objectHref(workspace, first.slug) : workspacePath(workspace));
 };
