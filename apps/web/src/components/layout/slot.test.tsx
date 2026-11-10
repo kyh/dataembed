@@ -5,8 +5,14 @@ import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import type { Layout, LayoutContributionInfo } from "@repo/contract/layout/layout-schema";
+import type {
+  Layout,
+  LayoutContributionInfo,
+  ResolvedSection,
+  ResolvedSlot,
+} from "@repo/contract/layout/layout-schema";
 import { keepOptions, resolveLayout } from "@repo/contract/layout/resolve-layout";
+import { SLOT_IDS } from "@repo/contract/plugin/slots";
 import type { WorkspacePluginDetail } from "@repo/contract/plugin/workspace-plugin-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
@@ -15,7 +21,7 @@ import { orpc } from "@/orpc/client";
 
 import { LayoutEditorProvider, useLayoutEditor } from "./layout-editor";
 import { isConfigurable } from "./section-frame";
-import { Slot } from "./slot";
+import { editLayoutOf, shownSectionIds, Slot } from "./slot";
 
 const workspace = "acme-k3x9q0";
 const HOME = { surface: "home" } as const;
@@ -114,6 +120,53 @@ describe("a slot", () => {
   });
 });
 
+const resolved = (id: string, shown: boolean): ResolvedSection => ({
+  hiddenBy: shown ? null : "me",
+  icon: "list",
+  id,
+  options: {},
+  optionsFrom: "default",
+  pluginId: id.split("/")[0] ?? "",
+  setBy: "default",
+  shown,
+  state: "available",
+  title: id,
+});
+
+describe("a slot in edit mode", () => {
+  test("lays the record page's tabs out as a row of chips that move left and right", () => {
+    // Their menu moves them left and right, so a drag and the arrow keys do too.
+    assert.equal(editLayoutOf("record.tabs").orientation, "horizontal");
+    assert.doesNotMatch(editLayoutOf("record.tabs").className, /flex-col/u);
+  });
+
+  test("lays every other slot out as a column that moves up and down", () => {
+    const columns = SLOT_IDS.filter((slot) => slot !== "record.tabs");
+    assert.ok(columns.length > 0);
+    for (const slot of columns) {
+      assert.deepEqual(
+        editLayoutOf(slot),
+        { className: "flex flex-col gap-2", orientation: "vertical" },
+        slot,
+      );
+    }
+  });
+});
+
+describe("the sections a layout shows", () => {
+  test("lists the shown ones in page order, slot by slot, and leaves out the hidden", () => {
+    const slots: ResolvedSlot[] = [
+      {
+        occupant: null,
+        sections: [resolved("core-record/fields", true), resolved("core-record/related", false)],
+        slot: "record.aside",
+      },
+      { occupant: null, sections: [resolved("core-record/activity", true)], slot: "record.tabs" },
+    ];
+    assert.deepEqual(shownSectionIds({ slots }), ["core-record/fields", "core-record/activity"]);
+  });
+});
+
 describe("isConfigurable", () => {
   test("a workspace plugin's section takes no options; a bundled one's may", () => {
     const options = { properties: {}, type: "object" };
@@ -129,6 +182,7 @@ describe("isConfigurable", () => {
     };
     assert.equal(isConfigurable(bundled), true);
     assert.equal(isConfigurable({ ...bundled, optionsSchema: null }), false);
-    assert.equal(isConfigurable(), false);
+    const gone = [bundled].find((candidate) => candidate.id === "test/gone");
+    assert.equal(isConfigurable(gone), false, "a section the layout no longer has");
   });
 });
