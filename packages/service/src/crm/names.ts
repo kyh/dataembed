@@ -1,6 +1,7 @@
 // Two names are one when their `nameKey`s match (case, width and invisible characters aside). The
 // stored keys carry unique indexes, so concurrent writers can't both take a name (CONFLICT); import
 // and sync pick free names themselves, and again when a concurrent writer took one first.
+import { cutText } from "@repo/contract/text";
 import {
   collapseDisplayText,
   hasVisibleText,
@@ -56,23 +57,12 @@ export const dataSourceNameTaken = (name: string) =>
     `A data source named "${name}" already exists (data source names can't repeat, whatever their case). Pick another name.`,
   );
 
-const cut = (text: string, max: number) => {
-  let kept = "";
-  for (const character of text) {
-    if (kept.length + character.length > max) {
-      break;
-    }
-    kept += character;
-  }
-  return kept.trimEnd();
-};
-
 export const withSuffix = (text: string, suffix: string) =>
-  `${cut(text, MAX_LABEL_LENGTH - suffix.length)}${suffix}`;
+  `${cutText(text, MAX_LABEL_LENGTH - suffix.length)}${suffix}`;
 
 /** Adds its key to `taken`; the suffix it returns is for a matching singular label. */
 export const freeName = (base: string, taken: Set<string>, qualifiers: readonly string[]) => {
-  const suffixes = ["", ...qualifiers.map((qualifier) => ` (${cut(qualifier, 30)})`)];
+  const suffixes = ["", ...qualifiers.map((qualifier) => ` (${cutText(qualifier, 30)})`)];
   const last = suffixes.at(-1) ?? "";
   let found = suffixes.find((suffix) => !taken.has(nameKey(withSuffix(base, suffix))));
   for (let number = 2; found === undefined; number += 1) {

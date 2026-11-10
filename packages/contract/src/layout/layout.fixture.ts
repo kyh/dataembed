@@ -70,6 +70,9 @@ export const parseOptions: OptionsParser = (id, options) => {
     : { message: "attributes is a list of attribute ids", ok: false };
 };
 
+/** For tests of placement only: options pass through unchecked. */
+export const keepOptions: OptionsParser = (_id, options) => ({ ok: true, options: options ?? {} });
+
 export const doc = (partial: Partial<LayoutDoc> = {}): LayoutDoc => ({
   items: partial.items ?? {},
   order: partial.order ?? {},

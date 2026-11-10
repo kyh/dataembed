@@ -9,10 +9,10 @@ import { UI_SPEC_FIXTURE } from "./ui-spec.fixture";
 import type { ShownWorkspacePlugin } from "./workspace-plugin-schema";
 import {
   changedPluginName,
+  checkWorkspacePluginManifest,
   isWorkspacePluginId,
   manifestSummaryOf,
   MAX_WORKSPACE_PLUGIN_PANELS,
-  parseWorkspacePluginManifest,
   shownWorkspacePlugin,
   workspacePluginDiagnostics,
   workspacePluginManifestSchema,
@@ -84,16 +84,18 @@ describe("a workspace plugin's manifest", () => {
     );
   });
 
-  test("parsed from plain JSON, names each problem where it is", () => {
-    const parsed = parseWorkspacePluginManifest(
+  test("checked from plain JSON, names each problem where it is", () => {
+    const checked = checkWorkspacePluginManifest(
       jsonValueSchema.parse(manifestOf([SPEC_PANEL, FRAME_PANEL])),
+      accessAt,
     );
-    assert.equal(parsed.ok, true);
+    assert.equal(checked.ok, true);
     assert.deepEqual(
-      parseWorkspacePluginManifest(
+      checkWorkspacePluginManifest(
         jsonValueSchema.parse(
           manifestOf([FRAME_PANEL, { ...FRAME_PANEL, id: "other", slot: "side" }], { name: 7 }),
         ),
+        accessAt,
       ),
       {
         diagnostics: [
@@ -107,12 +109,24 @@ describe("a workspace plugin's manifest", () => {
         ok: false,
       },
     );
-    assert.deepEqual(parseWorkspacePluginManifest([]), {
+    assert.deepEqual(checkWorkspacePluginManifest([], accessAt), {
       diagnostics: [
         { message: "Invalid input: expected object, received array", path: "manifest" },
       ],
       ok: false,
     });
+  });
+
+  test("that parses still fails on a call no panel may make", () => {
+    const frame = { ...FRAME_PANEL, body: { ...FRAME_PANEL.body, calls: ["plugins.create"] } };
+    const checked = checkWorkspacePluginManifest(
+      jsonValueSchema.parse(manifestOf([SPEC_PANEL, frame])),
+      accessAt,
+    );
+    assert.equal(checked.ok, false);
+    assert.deepEqual(checked.ok ? [] : checked.diagnostics.map(({ path }) => path), [
+      "panels[1].body.calls[0]",
+    ]);
   });
 
   test("is summed up for the activity log without its panels' bodies", () => {

@@ -2,7 +2,6 @@ import type { LucideIcon } from "lucide-react";
 import {
   BlocksIcon,
   CircleCheckIcon,
-  LoaderCircleIcon,
   PowerOffIcon,
   TriangleAlertIcon,
   UserIcon,
@@ -10,6 +9,7 @@ import {
   UsersIcon,
 } from "lucide-react";
 import { Badge } from "@repo/ui/components/badge";
+import { Spinner } from "@repo/ui/components/spinner";
 
 import type { PluginCategory } from "@repo/contract/plugin/plugin-schema";
 import type { WorkspacePluginVersion } from "@repo/contract/plugin/workspace-plugin-schema";
@@ -29,10 +29,7 @@ export const PluginStateBadge = ({ shown }: { shown: ShownStatus }) => {
     case "switching": {
       return (
         <Badge variant="outline" className="text-muted-foreground">
-          <LoaderCircleIcon
-            data-icon="inline-start"
-            className="animate-spin motion-reduce:animate-none"
-          />
+          <Spinner data-icon="inline-start" />
           {shown.to === "on" ? "Turning on…" : "Turning off…"}
         </Badge>
       );

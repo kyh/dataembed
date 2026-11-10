@@ -4,8 +4,8 @@ import { z } from "zod";
 
 import { attributeRefFieldsOfJsonSchema } from "@repo/contract/crm/attribute-ref";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
-import { jsonValueSchema } from "@repo/contract/crm/value-schema";
-import { humanize } from "@repo/contract/text";
+import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/crm/value-schema";
+import { fieldLabel } from "@repo/contract/text";
 
 const enumValueSchema = z.union([z.string(), z.number(), z.boolean()]);
 
@@ -81,7 +81,7 @@ const baseOf = (key: string, property: PropertySchema, required: boolean): Field
     defaultValue: property.default,
     description: property.description ?? null,
     key,
-    label: property.title ?? humanize(key),
+    label: property.title ?? fieldLabel(key),
     placeholder: example.success ? String(example.data) : null,
     required,
   };
@@ -142,6 +142,10 @@ export const parseObjectSchema = (schema: JsonObject): ParsedSchema => {
   }
   return { fields, unsupported };
 };
+
+/** A zod object as the server sends one: its input side, so a field with a default is optional. */
+export const fieldsOfZodSchema = (schema: z.ZodObject): ParsedSchema =>
+  parseObjectSchema(jsonObjectSchema.parse(z.toJSONSchema(schema, { io: "input" })));
 
 /** A field's starting value: its `default`, else nothing (booleans start false, lists empty). */
 const startingValue = (field: SchemaField): JsonValue | undefined => {
@@ -215,11 +219,4 @@ export const submittableValues = (
       }
       return blank === "reset" ? [[field.key, null]] : [];
     }),
-  );
-
-export const changedValues = (submitted: JsonObject, stored: JsonObject): JsonObject =>
-  Object.fromEntries(
-    Object.entries(submitted).filter(
-      ([key, value]) => JSON.stringify(value) !== JSON.stringify(stored[key] ?? null),
-    ),
   );

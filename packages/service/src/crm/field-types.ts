@@ -2,7 +2,7 @@
 import type { AttributeConfig, FilterVariant } from "@repo/contract/crm/attribute-schema";
 import { attributeConfigSchema } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
-import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/crm/value-schema";
+import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { valueRefusalText } from "@repo/contract/crm/value-text";
 import type { IconName } from "@repo/contract/icon";
 import type { PluginTier } from "@repo/contract/plugin/type-id";
@@ -11,7 +11,7 @@ import type {
   FieldTypeContribution,
   FieldTypeServerBinding,
 } from "@repo/plugin-sdk/contributions/field-types";
-import { z } from "zod";
+import type { z } from "zod";
 
 import type { DdlColumnType } from "@repo/contract/crm/field-type-schema";
 import type { ConfigValue } from "./config-patch";
@@ -29,8 +29,6 @@ export interface RegisteredFieldType {
   ddlColumn: DdlColumnType;
   /** Offered when a person adds a field (json is import-only). */
   offered: boolean;
-  /** Validates `config.plugin` for plugin types: plugins_list's config JSON Schema source. */
-  pluginConfig: z.ZodObject | null;
   pluginId: string;
   sortable: boolean;
   type: string;
@@ -42,22 +40,7 @@ interface FieldTypePlugin {
   tier: PluginTier;
 }
 
-const pluginConfigOf = (label: string, schema: z.ZodObject | undefined) =>
-  attributeConfigSchema.transform((config, ctx): AttributeConfig => {
-    if (!schema) {
-      return {};
-    }
-    const parsed = schema.safeParse(config.plugin ?? {});
-    if (!parsed.success) {
-      ctx.addIssue({
-        code: "custom",
-        message: `${label} settings: ${parsed.error.issues[0]?.message ?? "invalid"}`,
-      });
-      return z.NEVER;
-    }
-    // A config schema describes JSON (it converts to JSON Schema), so what it parses to is JSON.
-    return { plugin: jsonObjectSchema.parse(parsed.data) };
-  });
+const noConfig = attributeConfigSchema.transform((): AttributeConfig => ({}));
 
 const anyValue = () => jsonValueSchema;
 
@@ -69,14 +52,13 @@ export const toRegisteredFieldType = (
   const { storage } = declaration;
   return {
     blankIsValue: binding.blankIsValue === true,
-    config: binding.config ?? pluginConfigOf(declaration.label, declaration.config),
+    config: binding.config ?? noConfig,
     ddlColumn: storage.column,
     description: declaration.description,
     filterVariant: declaration.filterVariant,
     icon: declaration.icon,
     label: declaration.label,
     offered: declaration.offered ?? true,
-    pluginConfig: declaration.config ?? null,
     pluginId: plugin.id,
     sortable: declaration.sortable ?? true,
     type: contributionId(plugin, "fieldTypes", declaration.id),

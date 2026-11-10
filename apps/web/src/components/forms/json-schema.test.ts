@@ -3,24 +3,18 @@ import { describe, test } from "node:test";
 import { z } from "zod";
 
 import { attributeRef } from "@repo/contract/crm/attribute-ref";
-import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 
 import {
-  changedValues,
   fieldError,
+  fieldsOfZodSchema,
   initialValuesOf,
   parseObjectSchema,
   submittableValues,
 } from "./json-schema";
 
-/** The JSON Schema a plugin's zod input, settings or options become on the wire. */
-const schemaOf = (schema: z.ZodType): JsonObject =>
-  jsonObjectSchema.parse(z.toJSONSchema(schema, { io: "input" }));
-
 describe("schema-driven form", () => {
   test("reads the shapes plugin inputs use", () => {
-    const schema = schemaOf(
+    const { fields, unsupported } = fieldsOfZodSchema(
       z.object({
         limit: z.number().int().min(1).max(100).optional(),
         mode: z.enum(["fast", "thorough"]).default("fast"),
@@ -30,7 +24,6 @@ describe("schema-driven form", () => {
         tags: z.array(z.string()).optional(),
       }),
     );
-    const { fields, unsupported } = parseObjectSchema(schema);
 
     assert.deepEqual(
       fields.map((field) => [field.key, field.kind, field.required]),
@@ -56,10 +49,9 @@ describe("schema-driven form", () => {
   });
 
   test("validates required, length and range", () => {
-    const schema = schemaOf(
+    const { fields } = fieldsOfZodSchema(
       z.object({ limit: z.number().int().min(1).max(10), query: z.string().min(3) }),
     );
-    const { fields } = parseObjectSchema(schema);
     const [limit, query] = fields;
     assert.ok(limit && query);
     assert.equal(fieldError(query, ""), "Query is required.");
@@ -71,21 +63,19 @@ describe("schema-driven form", () => {
   });
 
   test("drops blank values so the server applies its defaults", () => {
-    const { fields } = parseObjectSchema(
-      schemaOf(z.object({ limit: z.number().optional(), query: z.string() })),
+    const { fields } = fieldsOfZodSchema(
+      z.object({ limit: z.number().optional(), query: z.string() }),
     );
     assert.deepEqual(submittableValues(fields, { limit: null, query: "x" }), { query: "x" });
   });
 
   test("shows a property's first example as its placeholder", () => {
-    const { fields } = parseObjectSchema(
-      schemaOf(
-        z.object({
-          instructions: z.string().meta({ examples: ["Answer in French."] }),
-          limit: z.number().meta({ examples: [25] }),
-          plain: z.string(),
-        }),
-      ),
+    const { fields } = fieldsOfZodSchema(
+      z.object({
+        instructions: z.string().meta({ examples: ["Answer in French."] }),
+        limit: z.number().meta({ examples: [25] }),
+        plain: z.string(),
+      }),
     );
     assert.deepEqual(
       fields.map((field) => field.placeholder),
@@ -94,13 +84,11 @@ describe("schema-driven form", () => {
   });
 
   test("reads options that name attributes, one or a list", () => {
-    const { fields, unsupported } = parseObjectSchema(
-      schemaOf(
-        z.object({
-          groupBy: attributeRef({ types: ["select", "status"] }),
-          shown: z.array(attributeRef()).default([]),
-        }),
-      ),
+    const { fields, unsupported } = fieldsOfZodSchema(
+      z.object({
+        groupBy: attributeRef({ types: ["select", "status"] }),
+        shown: z.array(attributeRef()).default([]),
+      }),
     );
     assert.deepEqual(unsupported, []);
     assert.deepEqual(
@@ -119,19 +107,26 @@ describe("schema-driven form", () => {
   });
 
   test("a cleared field resets (null) or is left out, as `blank` says", () => {
-    const { fields } = parseObjectSchema(
-      schemaOf(z.object({ limit: z.number().default(4), title: z.string().default("") })),
+    const { fields } = fieldsOfZodSchema(
+      z.object({ limit: z.number().default(4), title: z.string().default("") }),
     );
     const values = { limit: null, title: "Leads" };
     assert.deepEqual(submittableValues(fields, values), { title: "Leads" });
     assert.deepEqual(submittableValues(fields, values, "reset"), { limit: null, title: "Leads" });
   });
 
-  test("a form over stored values submits only what changed", () => {
-    const stored = { limit: 4, title: "Leads" };
-    assert.deepEqual(changedValues({ limit: 4, title: "Leads" }, stored), {});
-    assert.deepEqual(changedValues({ limit: null, title: "Leads" }, stored), { limit: null });
-    assert.deepEqual(changedValues({ limit: 4, title: "Deals" }, stored), { title: "Deals" });
+  test("labels a property by its title, else by its key, initialisms in capitals", () => {
+    const { fields } = fieldsOfZodSchema(
+      z.object({
+        apiKey: z.string(),
+        recordIds: z.string(),
+        stage: z.string().meta({ title: "Pipeline stage" }),
+      }),
+    );
+    assert.deepEqual(
+      fields.map((field) => field.label),
+      ["API key", "Record IDs", "Pipeline stage"],
+    );
   });
 
   test("treats a schema it can't read as having no fields", () => {

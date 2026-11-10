@@ -27,15 +27,10 @@ import { z } from "zod";
 import { eligibleAttributes } from "@repo/contract/crm/attribute-ref";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
+import { changedEntries } from "@repo/contract/layer/layers";
 
 import type { BlankValues, SchemaField } from "./json-schema";
-import {
-  changedValues,
-  fieldError,
-  initialValuesOf,
-  parseObjectSchema,
-  submittableValues,
-} from "./json-schema";
+import { fieldError, initialValuesOf, parseObjectSchema, submittableValues } from "./json-schema";
 
 const textValue = (value: JsonValue | undefined): string => {
   const parsed = z.union([z.string(), z.number()]).safeParse(value);
@@ -409,7 +404,7 @@ export const JsonSchemaForm = ({
     () => submittableValues(fields, initial, blank),
     [blank, fields, initial],
   );
-  const changes = stored === undefined ? submitted : changedValues(submitted, unchanged);
+  const changes = stored === undefined ? submitted : changedEntries(submitted, unchanged);
   const dirty = stored === undefined || Object.keys(changes).length > 0;
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {

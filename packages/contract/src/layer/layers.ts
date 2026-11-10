@@ -1,12 +1,12 @@
 // No revisions and no compare-and-set: the last write to a path wins, and undo goes through the
 // activity log (`undoPatch`).
+import type { JsonObject } from "../crm/value-schema";
 import { byCodeUnit, sameJson } from "../crm/value-text";
 import type {
   LayerChange,
   LayerDelta,
   LayerEntry,
   LayerFields,
-  LayerInfo,
   Layers,
   LayerValues,
 } from "./layer-schema";
@@ -50,11 +50,6 @@ export const resolveFields = (layers: Layers): ResolvedFields => {
   };
 };
 
-export const layerInfoOf = (layers: Layers): LayerInfo => ({
-  customized: Object.keys(layers.everyone).length > 0,
-  mine: resolveFields(layers).mine,
-});
-
 const keptBy = (fields: LayerFields, { reset = [], set = {} }: LayerChange) =>
   Object.entries(fields).filter(([path]) => !reset.includes(path) && !Object.hasOwn(set, path));
 
@@ -95,6 +90,12 @@ export const promote = (layers: Layers, paths?: readonly string[]): Layers => {
 export const changedPaths = (before: LayerFields, after: LayerFields): string[] =>
   sortedPaths([...Object.keys(before), ...Object.keys(after)]).filter(
     (path) => !sameEntry(entryAt(before, path), entryAt(after, path)),
+  );
+
+/** What a write over `stored` needs: the entries of `next` that differ (an unset key is null). */
+export const changedEntries = (next: JsonObject, stored: JsonObject): JsonObject =>
+  Object.fromEntries(
+    Object.entries(next).filter(([key, value]) => !sameJson(value, stored[key] ?? null)),
   );
 
 const pick = (fields: LayerFields, paths: readonly string[]): LayerFields =>

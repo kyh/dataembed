@@ -140,7 +140,7 @@ sections, and its panels, spec and frame alike, never call admin, open-world or 
 procedures (`frameCallProblem`), `activity.undo` included. A frame writes or moves the viewer only
 while they use it (`navigator.userActivation` with the iframe focused; focus alone a frame can
 fake). A big schema an agent needs (the spec catalog) is in no tool's input: `plugins_create` and
-`plugins_update` take the manifest as plain JSON (`parseWorkspacePluginManifest` parses it), and
+`plugins_update` take the manifest as plain JSON (`checkWorkspacePluginManifest` checks it), and
 `plugins_manifest_schema` (`plugins.manifestSchema`) serves its JSON Schema on demand.
 `agent-surface.test.ts` holds the tool list to its token budgets and the catalog out of it.
 

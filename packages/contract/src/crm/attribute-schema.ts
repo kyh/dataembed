@@ -96,7 +96,6 @@ export const aiFillConfigSchema = z.object({
     )
     .describe("What AI writes into the field for each record"),
 });
-export type AiFillConfig = z.infer<typeof aiFillConfigSchema>;
 
 const attributeConfigParts = {
   ai: aiFillConfigSchema.optional(),
@@ -109,7 +108,9 @@ const attributeConfigParts = {
   /** Default 5. */
   max: z.number(RATING_MAX).int(RATING_MAX).min(1, RATING_MAX).max(10, RATING_MAX).optional(),
   options: z.array(selectOptionSchema).max(200).optional(),
-  plugin: jsonObjectSchema.optional().describe("A plugin type's own config (see its JSON Schema)"),
+  plugin: jsonObjectSchema
+    .optional()
+    .describe("A plugin field type's own config (none takes one yet)"),
 };
 
 /** One flat object of optional parts keeps it a closed type at the boundary. */

@@ -7,7 +7,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import type { CreatedApiKey } from "@repo/contract/ai/ai-schema";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
+import { PluginHostContext } from "@repo/plugin-sdk/app";
+import { fakeHost } from "@repo/plugin-sdk/testing";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
+import { orpc } from "@/orpc/client";
 
 import { CreateApiKeyDialog } from "./create-api-key-dialog";
 
@@ -71,13 +74,15 @@ describe("CreateApiKeyDialog", () => {
     const page = await mount(
       <QueryClientProvider client={client}>
         <WorkspaceSlug value={WORKSPACE}>
-          <Suspense>
-            <CreateApiKeyDialog
-              open
-              origin="https://example.com"
-              onOpenChange={(next) => openChanges.push(next)}
-            />
-          </Suspense>
+          <PluginHostContext value={fakeHost({ orpc, slug: WORKSPACE })}>
+            <Suspense>
+              <CreateApiKeyDialog
+                open
+                origin="https://example.com"
+                onOpenChange={(next) => openChanges.push(next)}
+              />
+            </Suspense>
+          </PluginHostContext>
         </WorkspaceSlug>
       </QueryClientProvider>,
     );
@@ -101,6 +106,12 @@ describe("CreateApiKeyDialog", () => {
     assert.deepEqual(openChanges, [], "Escape doesn't dismiss it while the key is being made");
     assert.equal(dialogTitle(), "Create an API key");
     assert.equal(buttonNamed("Cancel")?.disabled, true);
+    const radios = [...document.body.querySelectorAll('[role="radio"]')];
+    assert.ok(radios.length > 0);
+    assert.ok(
+      radios.every((radio) => radio.getAttribute("aria-disabled") === "true"),
+      "the scope is locked while the key is being made",
+    );
 
     await settled(() => created.resolve(Response.json({ json: CREATED })));
     await settledUntil(() => dialogTitle() === "“Script” is ready");

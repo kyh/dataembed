@@ -6,25 +6,14 @@ import type { PluginManifest } from "@repo/plugin-sdk/manifest";
 import { z } from "zod";
 
 import { badRequest, warnUnreadableOnce } from "../crm/errors";
-
-const jsonSchemas = new WeakMap<z.ZodObject, JsonObject>();
-
-export const settingsJsonSchema = (schema: z.ZodObject): JsonObject => {
-  const known = jsonSchemas.get(schema);
-  if (known) {
-    return known;
-  }
-  const json = jsonObjectSchema.parse(z.toJSONSchema(schema, { io: "input" }));
-  jsonSchemas.set(schema, json);
-  return json;
-};
+import { inputJsonSchema } from "./json-schema";
 
 const titledSchema = z.object({
   properties: z.record(z.string(), z.object({ title: z.string().optional() }).loose()),
 });
 
 const titleOf = (manifest: PluginManifest, key: string) => {
-  const parsed = titledSchema.safeParse(settingsJsonSchema(manifest.settings));
+  const parsed = titledSchema.safeParse(inputJsonSchema(manifest.settings));
   return (parsed.success ? parsed.data.properties[key]?.title : undefined) ?? key;
 };
 

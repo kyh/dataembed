@@ -22,7 +22,6 @@ export const sqlQueryInput = dataSourceRefInput.extend({
 export type SqlQueryInput = z.infer<typeof sqlQueryInput>;
 
 export const sqlColumnSchema = z.object({ name: z.string(), type: z.string() });
-export type SqlColumn = z.infer<typeof sqlColumnSchema>;
 
 export const sqlResultSchema = z.object({
   columns: z.array(sqlColumnSchema),
@@ -39,4 +38,3 @@ export const sqlErrorData = z.object({
   code: z.string(),
   position: z.number().int().positive().nullable(),
 });
-export type SqlErrorData = z.infer<typeof sqlErrorData>;

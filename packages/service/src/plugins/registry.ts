@@ -41,7 +41,7 @@ import type { RegisteredFieldType } from "../crm/field-types";
 import { toRegisteredFieldType } from "../crm/field-types";
 import type { RegisteredViewType } from "../crm/view-types";
 import { toRegisteredViewType } from "../crm/view-types";
-import { settingsJsonSchema } from "./plugin-settings";
+import { inputJsonSchema } from "./json-schema";
 
 export interface RegisteredContributionBase {
   id: string;
@@ -147,7 +147,7 @@ const attributeRefProblem = (json: JsonObject): string | null => {
 const optionsJsonSchema = (pluginId: string, what: string, options: z.ZodObject): JsonObject => {
   let json: JsonObject;
   try {
-    json = jsonObjectSchema.parse(z.toJSONSchema(options, { io: "input" }));
+    json = inputJsonSchema(options);
   } catch (error) {
     throw loadError(
       "bad_options_schema",
@@ -169,7 +169,7 @@ const checkSettings = (manifest: PluginManifest) => {
     throw fail("its settings don't parse {} to JSON: give every key a default or make it optional");
   }
   try {
-    settingsJsonSchema(manifest.settings);
+    inputJsonSchema(manifest.settings);
   } catch (error) {
     throw fail(`its settings have no JSON Schema (${String(error)})`);
   }
@@ -353,9 +353,6 @@ class RegistryBuilder {
       if (!binding) {
         throw fail("unbound_contribution", "is never bound");
       }
-      if (declaration.config) {
-        optionsJsonSchema(manifest.id, `field type "${declaration.id}" config`, declaration.config);
-      }
       this.fieldTypes.set(id, toRegisteredFieldType(manifest, declaration, binding));
     }
   }
@@ -363,10 +360,11 @@ class RegistryBuilder {
   addViewTypesAndPanels({ plugin }: Collected) {
     const { manifest } = plugin;
     for (const declaration of manifest.contributes.viewTypes ?? []) {
-      const { id } = baseOf(plugin, "viewTypes", declaration.id);
-      this.claim("viewTypes", manifest.id, id);
-      optionsJsonSchema(manifest.id, `view type "${declaration.id}"`, declaration.options);
-      this.viewTypes.set(id, toRegisteredViewType(plugin, declaration));
+      const base = baseOf(plugin, "viewTypes", declaration.id);
+      this.claim("viewTypes", manifest.id, base.id);
+      const what = `view type "${declaration.id}"`;
+      const optionsSchema = optionsJsonSchema(manifest.id, what, declaration.options);
+      this.viewTypes.set(base.id, toRegisteredViewType({ ...base, optionsSchema }, declaration));
     }
     for (const declaration of manifest.contributes.panels ?? []) {
       const base = baseOf(plugin, "panels", declaration.id);

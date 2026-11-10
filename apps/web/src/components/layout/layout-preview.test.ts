@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import type { Layout, LayoutContributionInfo } from "@repo/contract/layout/layout-schema";
-import { keepOptions } from "@repo/contract/layout/resolve-layout";
+import { keepOptions } from "@repo/contract/layout/layout.fixture";
 
 import { previewLayout, titleIn } from "./layout-preview";
 

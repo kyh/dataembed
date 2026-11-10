@@ -1,9 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { ChevronLeftIcon, TriangleAlertIcon } from "lucide-react";
+import { TriangleAlertIcon } from "lucide-react";
 import { Badge } from "@repo/ui/components/badge";
 import { Icon } from "@repo/ui/components/icon";
 
@@ -13,11 +12,16 @@ import { useMayCall } from "@repo/plugin-sdk/app";
 import { ErrorState } from "@/components/app/error-state";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
-import { SettingsPanel, SettingsSection } from "@/components/settings/settings-nav";
+import {
+  SettingsBackLink,
+  SettingsPanel,
+  SettingsSection,
+} from "@/components/settings/settings-nav";
 import { parseObjectSchema } from "@/components/forms/json-schema";
 import { JsonSchemaForm } from "@/components/forms/json-schema-form";
 import { orpc } from "@/orpc/client";
 
+import { ContributionRow } from "./contribution-row";
 import { BuiltInBadge, CATEGORY_LABELS, PluginStateBadge } from "./plugin-badges";
 import { contributionLabel } from "./plugin-contributions";
 import { PluginEnabledSwitch } from "./plugin-list";
@@ -43,51 +47,27 @@ const PluginContributions = ({ plugin }: { plugin: BundledPluginInfo }) => {
     >
       <ul className="flex flex-col divide-y">
         {plugin.actions.map((action) => (
-          <li key={action.id} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
-            <Icon name={action.icon} className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-medium">{action.title}</span>
-                <Badge variant="secondary">{TARGET_LABELS[action.target]}</Badge>
-              </div>
-              <p className="text-sm text-muted-foreground">{action.description}</p>
-            </div>
-          </li>
+          <ContributionRow
+            key={action.id}
+            icon={action.icon}
+            title={action.title}
+            badges={<Badge variant="secondary">{TARGET_LABELS[action.target]}</Badge>}
+            description={action.description}
+          />
         ))}
         {plugin.contributions.map((contribution) => (
-          <li
+          <ContributionRow
             key={`${contribution.kind}:${contribution.id}`}
-            className="flex items-start gap-3 py-3 first:pt-0 last:pb-0"
-          >
-            <Icon
-              name={contribution.icon}
-              className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-            />
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-medium">{contribution.title}</span>
-                <Badge variant="secondary">{contributionLabel(contribution)}</Badge>
-              </div>
-              {contribution.description ? (
-                <p className="text-sm text-muted-foreground">{contribution.description}</p>
-              ) : null}
-            </div>
-          </li>
+            icon={contribution.icon}
+            title={contribution.title}
+            badges={<Badge variant="secondary">{contributionLabel(contribution)}</Badge>}
+            description={contribution.description}
+          />
         ))}
       </ul>
     </SettingsPanel>
   );
 };
-
-const BackLink = ({ workspace }: { workspace: string }) => (
-  <Link
-    href={settingsHref(workspace, "plugins")}
-    className="flex w-fit items-center gap-1 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:underline"
-  >
-    <ChevronLeftIcon className="size-4" aria-hidden="true" />
-    Plugins
-  </Link>
-);
 
 /** One without settings has an empty object schema. */
 const hasSettings = (plugin: BundledPluginInfo) => {
@@ -136,11 +116,13 @@ const BundledPluginPage = ({ plugin }: { plugin: BundledPluginInfo }) => {
   const mayChangeSettings = useMayCall(["plugins", "updateSettings"]);
   const toggle = usePluginToggle(plugin);
   const core = plugin.tier === "core";
+  const workspace = useWorkspaceSlug();
 
   return (
     <SettingsSection
       title={
         <span className="flex items-center gap-2">
+          <SettingsBackLink href={settingsHref(workspace, "plugins")} label="All plugins" />
           <Icon name={plugin.icon} className="size-5" />
           {plugin.name}
         </span>
@@ -217,12 +199,5 @@ export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
       queryKey: orpc.plugins.get.key({ input: { pluginId, workspace } }),
     });
   };
-  return (
-    <>
-      <div className="mx-auto w-full max-w-5xl px-4 pt-5 md:px-8">
-        <BackLink workspace={workspace} />
-      </div>
-      <PluginPage onGone={onGone} pluginId={pluginId} />
-    </>
-  );
+  return <PluginPage onGone={onGone} pluginId={pluginId} />;
 };

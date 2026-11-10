@@ -1,17 +1,9 @@
 // The shape of an unquoted Postgres identifier.
+import { asciiSlug } from "@repo/contract/text";
 
 const MAX_SLUG_LENGTH = 63;
 /** Room left for a `_<n>` suffix when de-duplicating. */
 const MAX_BASE_LENGTH = 56;
-
-/** NFKD first separates a letter from its diacritics, so the base letter stays ("café" → "cafe"). */
-export const asciiSlug = (text: string, separator: "_" | "-") =>
-  text
-    .normalize("NFKD")
-    .replaceAll(/[\u0300-\u036F]/gu, "")
-    .toLowerCase()
-    .replaceAll(/[^a-z0-9]+/gu, separator)
-    .replaceAll(separator === "_" ? /^_+|_+$/gu : /^-+|-+$/gu, "");
 
 export const toSlug = (label: string, fallback: string) => {
   const slug = asciiSlug(label, "_").slice(0, MAX_BASE_LENGTH).replace(/_+$/u, "");

@@ -1,6 +1,6 @@
 "use client";
 
-import { createElement, useMemo, useState } from "react";
+import { createElement, useState } from "react";
 import { useStore } from "@tanstack/react-form";
 import { Button } from "@repo/ui/components/button";
 import { FieldError, FieldGroup } from "@repo/ui/components/field";
@@ -15,14 +15,12 @@ import {
 } from "@repo/ui/components/sheet";
 import { toast } from "@repo/ui/components/sonner";
 import { useAppForm } from "@repo/ui/lib/form";
-import { z } from "zod";
 
 import type {
   Attribute,
   AttributeConfigInput,
   AttributeConfigPatch,
 } from "@repo/contract/crm/attribute-schema";
-import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { updateAttributeInput } from "@repo/contract/object/object-schema";
 import type { NewColumn } from "@repo/contract/schema/schema-op-schema";
@@ -34,8 +32,6 @@ import {
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { parseObjectSchema } from "@/components/forms/json-schema";
-import { SchemaFields } from "@/components/forms/json-schema-form";
 import {
   SchemaPreviewPanel,
   useSchemaChange,
@@ -57,52 +53,13 @@ const patchOf = (config: AttributeConfigInput): AttributeConfigPatch => ({
   currency: config.currency,
   max: config.max,
   options: config.options,
-  plugin: config.plugin,
 });
 
 const configError = (
   fieldType: ClientFieldType | null,
   config: AttributeConfigInput,
   creating: boolean,
-): string | null => {
-  if (!fieldType) {
-    return null;
-  }
-  const own = fieldType.binding.validateConfig?.(config, { creating }) ?? null;
-  if (own !== null || !fieldType.declaration.config) {
-    return own;
-  }
-  const parsed = fieldType.declaration.config.safeParse(config.plugin ?? {});
-  return parsed.success ? null : (parsed.error.issues[0]?.message ?? "Check the field's settings.");
-};
-
-const DeclaredConfigFields = ({
-  attributes,
-  disabled,
-  onChange,
-  schema,
-  value,
-}: {
-  attributes: readonly Attribute[];
-  disabled: boolean;
-  onChange: (next: AttributeConfigInput) => void;
-  schema: z.ZodObject;
-  value: AttributeConfigInput;
-}) => {
-  const { fields } = useMemo(
-    () => parseObjectSchema(jsonObjectSchema.parse(z.toJSONSchema(schema, { io: "input" }))),
-    [schema],
-  );
-  return fields.length > 0 ? (
-    <SchemaFields
-      attributes={attributes}
-      fields={fields}
-      values={value.plugin ?? {}}
-      disabled={disabled}
-      onChange={(plugin) => onChange({ ...value, plugin })}
-    />
-  ) : null;
-};
+): string | null => fieldType?.binding.validateConfig?.(config, { creating }) ?? null;
 
 const TypeConfig = ({
   attribute,
@@ -123,19 +80,9 @@ const TypeConfig = ({
   value: AttributeConfigInput;
 }) => {
   const ConfigForm = fieldType?.binding.ConfigForm;
-  if (ConfigForm) {
-    return createElement(ConfigForm, { attribute, attributes, disabled, object, onChange, value });
-  }
-  const schema = fieldType?.declaration.config;
-  return schema ? (
-    <DeclaredConfigFields
-      attributes={attributes}
-      disabled={disabled}
-      schema={schema}
-      value={value}
-      onChange={onChange}
-    />
-  ) : null;
+  return ConfigForm
+    ? createElement(ConfigForm, { attribute, attributes, disabled, object, onChange, value })
+    : null;
 };
 
 const fieldLabel = updateAttributeInput.shape.label;

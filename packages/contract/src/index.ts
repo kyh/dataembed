@@ -1,9 +1,4 @@
-import type {
-  InferContractRouterInputs,
-  InferContractRouterOutputs,
-  RouterContract,
-  RouterContractClient,
-} from "@orpc/contract";
+import type { RouterContract, RouterContractClient } from "@orpc/contract";
 import { getRouterContract, ProcedureContract } from "@orpc/contract";
 
 import type { Access, Namespace } from "./access";
@@ -57,7 +52,3 @@ export const accessAt = (path: readonly string[]): Access | undefined => {
 };
 
 export type ContractClient = RouterContractClient<Contract>;
-
-export type RouterInputs = InferContractRouterInputs<Contract>;
-
-export type RouterOutputs = InferContractRouterOutputs<Contract>;

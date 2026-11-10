@@ -12,7 +12,6 @@ export const layerSourceSchema = z.enum(["default", ...AUDIENCES]);
 export type LayerSource = z.infer<typeof layerSourceSchema>;
 
 export const LAYER_TARGET_KINDS = ["view", "shell", "home", "record", "plugin"] as const;
-export type LayerTargetKind = (typeof LAYER_TARGET_KINDS)[number];
 
 export const layerTargetSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("view"), viewId: z.uuid() }),
@@ -61,9 +60,4 @@ export interface LayerChange {
 export interface LayerDelta {
   after: LayerFields;
   before: LayerFields;
-}
-
-export interface LayerInfo {
-  customized: boolean;
-  mine: string[];
 }

@@ -1,5 +1,4 @@
 import type { Audience } from "../layer/layer-schema";
-import type { SlotId } from "../plugin/slots";
 import { isAdditiveSlot, SLOT_IDS, SLOTS, slotsOf } from "../plugin/slots";
 import type { LayoutContributionInfo, LayoutDoc, LayoutItem, LayoutOp } from "./layout-schema";
 import { EMPTY_LAYOUT_DOC, layoutDocSchema, MAX_SECTION_OPTIONS_CHARS } from "./layout-schema";
@@ -18,14 +17,6 @@ export type AppliedOps =
 type Step = { doc: LayoutDoc; ok: true } | { message: string; ok: false };
 
 const refused = (message: string): Step => ({ message, ok: false });
-
-const SLOT_PHRASES: Record<SlotId, string> = {
-  "home.main": "the home page",
-  "record.aside": "the sidebar",
-  "record.tabs": "the tabs",
-  "shell.aside": "the side panel",
-  "shell.sidebar": "the sidebar",
-};
 
 /** Unset keys dropped, so documents compare equal whatever wrote them. */
 const cleanItem = ({ hidden, options, slot }: LayoutItem): LayoutItem => {
@@ -231,41 +222,4 @@ export const applyLayoutOps = (input: ApplyLayoutOpsInput): AppliedOps => {
     doc = next;
   }
   return { doc, ok: true };
-};
-
-const placeText = (
-  op: Position | Extract<LayoutOp, { op: "show" }>,
-  titleOf: (id: string) => string,
-) => {
-  const parts = [
-    op.slot === undefined ? null : `to ${SLOT_PHRASES[op.slot]}`,
-    op.after === undefined ? null : `after ${titleOf(op.after)}`,
-    op.before === undefined ? null : `before ${titleOf(op.before)}`,
-  ].filter((part) => part !== null);
-  return parts.join(", ");
-};
-
-export const describeLayoutOp = (op: LayoutOp, titleOf: (id: string) => string): string => {
-  switch (op.op) {
-    case "configure": {
-      return `Configure ${titleOf(op.id)}`;
-    }
-    case "hide": {
-      return `Hide ${titleOf(op.id)}`;
-    }
-    case "move": {
-      const place = placeText(op, titleOf);
-      return `Move ${titleOf(op.id)} ${place || "to the end"}`;
-    }
-    case "reset": {
-      return op.id === undefined ? "Reset the whole layout" : `Reset ${titleOf(op.id)}`;
-    }
-    case "show": {
-      const place = placeText(op, titleOf);
-      return place ? `Show ${titleOf(op.id)} ${place}` : `Show ${titleOf(op.id)}`;
-    }
-    default: {
-      return op satisfies never;
-    }
-  }
 };

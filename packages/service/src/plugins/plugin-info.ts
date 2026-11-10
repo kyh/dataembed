@@ -1,39 +1,23 @@
-// Schemas are converted once and cached.
-import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type {
   BundledPluginInfo,
   PluginActionInfo,
   PluginContributionInfo,
 } from "@repo/contract/plugin/plugin-schema";
 import { contributionId } from "@repo/contract/plugin/type-id";
-import { z } from "zod";
 
 import { pluginStatusOf } from "./availability";
 import type { InstallationState } from "./installation-store";
-import { effectiveSettings, settingsJsonSchema } from "./plugin-settings";
+import { inputJsonSchema } from "./json-schema";
+import { effectiveSettings } from "./plugin-settings";
 import type { LoadedPlugin, PluginRegistry, RegisteredAction } from "./registry";
-
-const schemaCache = new WeakMap<z.ZodType, JsonObject>();
-
-/** Types JSON Schema can't express become `{}` rather than failing the listing. */
-const toJsonSchema = (schema: z.ZodType): JsonObject => {
-  const cached = schemaCache.get(schema);
-  if (cached) {
-    return cached;
-  }
-  const converted = z.toJSONSchema(schema, { io: "input", unrepresentable: "any" });
-  const json = jsonObjectSchema.parse(converted);
-  schemaCache.set(schema, json);
-  return json;
-};
 
 export const toActionInfo = (action: RegisteredAction): PluginActionInfo => ({
   attributeTypes: action.attributeTypes,
   description: action.description,
   icon: action.icon,
   id: action.id,
-  input: toJsonSchema(action.input),
+  // A type JSON Schema can't express shows as `{}` rather than failing the listing.
+  input: inputJsonSchema(action.input, { unrepresentable: "any" }),
   pluginId: action.pluginId,
   requires: [...action.requires],
   target: action.target,
@@ -56,7 +40,6 @@ const contributionsOf = (
       title: form.title,
     })),
     ...own(registry.fieldTypes.values()).map((fieldType): PluginContributionInfo => ({
-      config: fieldType.pluginConfig ? toJsonSchema(fieldType.pluginConfig) : null,
       description: fieldType.description,
       icon: fieldType.icon,
       id: fieldType.type,
@@ -120,7 +103,7 @@ export const toPluginInfo = ({
     name: manifest.name,
     origin: "bundled",
     settings: {
-      schema: settingsJsonSchema(manifest.settings),
+      schema: inputJsonSchema(manifest.settings),
       values: effectiveSettings(manifest, installation.settings),
     },
     status: pluginStatusOf(manifest, installation.enabled),

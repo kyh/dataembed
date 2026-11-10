@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  asciiSlug,
   countLabel,
+  cutText,
+  fieldLabel,
   firstLine,
   formatCount,
   humanize,
   listSome,
-  oneLine,
   pluralize,
   pluralNoun,
   truncate,
@@ -38,12 +40,20 @@ describe("truncate", () => {
   });
 });
 
-describe("oneLine and firstLine", () => {
-  test("oneLine puts every run of whitespace on one line as one space", () => {
-    assert.equal(oneLine("  Deal\n\nnotes\tfor   Q3 ", 100), "Deal notes for Q3");
-    assert.equal(oneLine("one two three", 8), "one two…");
+describe("cutText", () => {
+  test("keeps the longest start that fits, without trailing spaces", () => {
+    assert.equal(cutText("Acme", 4), "Acme");
+    assert.equal(cutText("Acme  ", 10), "Acme");
+    assert.equal(cutText("Acme Corp", 5), "Acme");
   });
 
+  test("cuts between characters as a reader sees them", () => {
+    assert.equal(cutText(`ab👩\u200D💻`, 4), "ab", "not half an emoji sequence");
+    assert.equal(cutText("e\u0301e\u0301", 3), "e\u0301", "not a letter without its mark");
+  });
+});
+
+describe("firstLine", () => {
   test("firstLine keeps the first line only", () => {
     assert.equal(firstLine("\n  Bad request\nat line 2", 100), "Bad request");
     assert.equal(firstLine("Bad request", 4), "Bad…");
@@ -95,6 +105,33 @@ describe("countLabel", () => {
   test("no total shows nothing", () => {
     assert.equal(countLabel(null, false), null);
     assert.equal(countLabel(null, true), null);
+  });
+});
+
+describe("asciiSlug", () => {
+  test("keeps ASCII letters and digits, joined by the separator", () => {
+    assert.equal(asciiSlug("  Sales & Ops!! ", "-"), "sales-ops");
+    assert.equal(asciiSlug("Deal notes 2", "_"), "deal_notes_2");
+  });
+
+  test("drops every combining mark, not just the Latin ones", () => {
+    assert.equal(asciiSlug("Café Ünited", "-"), "cafe-united");
+    assert.equal(asciiSlug("a\u20DDb", "_"), "ab");
+    assert.equal(asciiSlug("李明", "-"), "");
+  });
+});
+
+describe("fieldLabel", () => {
+  test("humanizes a key, spelling initialisms in capitals", () => {
+    assert.equal(fieldLabel("recordIds"), "Record IDs");
+    assert.equal(fieldLabel("api_key"), "API key");
+    assert.equal(fieldLabel("imageUrl"), "Image URL");
+    assert.equal(fieldLabel("onlyEmpty"), "Only empty");
+  });
+
+  test("an initialism is a whole word, by Unicode", () => {
+    assert.equal(fieldLabel("idée"), "Idée");
+    assert.equal(fieldLabel("identity"), "Identity");
   });
 });
 

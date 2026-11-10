@@ -201,7 +201,6 @@ const layoutLayerSchema = z.object({
   customized: z.boolean(),
   doc: layoutDocSchema,
 });
-export type LayoutLayer = z.infer<typeof layoutLayerSchema>;
 
 export const layoutSchema = z.object({
   contributions: z.array(layoutContributionInfoSchema),

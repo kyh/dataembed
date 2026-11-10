@@ -12,13 +12,12 @@ import type {
   WorkspacePluginDetail,
   WorkspacePluginDiagnostic,
   WorkspacePluginInfo,
-  WorkspacePluginManifest,
   WorkspacePluginReset,
   WorkspacePluginVersion,
   WrittenPlugin,
 } from "@repo/contract/plugin/workspace-plugin-schema";
 import {
-  parseWorkspacePluginManifest,
+  checkWorkspacePluginManifest,
   shownWorkspacePlugin,
   storedPanelSchema,
   WORKSPACE_PLUGIN_LAYER_PATH,
@@ -35,6 +34,7 @@ import type { DbExecutor } from "../crm/db-executor";
 import type { LayerChangeEntry, PluginLayers } from "../crm/layers";
 import { deletePluginLayers, readPluginLayers, undoLayerChange, writeLayers } from "../crm/layers";
 import type { WorkspaceContext } from "../workspace/workspace-context";
+import { inputJsonSchema } from "./json-schema";
 
 const targetOf = (pluginId: string): LayerTarget => ({ kind: "plugin", pluginId });
 
@@ -190,15 +190,6 @@ const unworkable = (name: string, diagnostics: readonly WorkspacePluginDiagnosti
     ].join("\n"),
   });
 
-const workableJson = (manifest: WorkspacePluginManifest) => {
-  const diagnostics = workspacePluginDiagnostics(manifest.panels, accessAt);
-  if (diagnostics.length > 0) {
-    throw unworkable(manifest.name, diagnostics);
-  }
-  // A parsed manifest is JSON: the schema holds nothing else.
-  return jsonObjectSchema.parse(manifest);
-};
-
 const assertStillWorkable = (pluginId: string, value: JsonValue) => {
   const manifest = storedManifestOf(pluginId, value);
   const diagnostics =
@@ -222,13 +213,14 @@ const ownManifest = (pluginId: string, layers: Layers, verb: "reset" | "save for
   return shown.manifest;
 };
 
-const parsedManifest = (manifest: JsonObject) => {
-  const parsed = parseWorkspacePluginManifest(manifest);
-  if (!parsed.ok) {
-    const name = z.string().safeParse(manifest.name).data ?? "The plugin";
-    throw unworkable(name, parsed.diagnostics);
+const workableManifest = (manifest: JsonObject) => {
+  const checked = checkWorkspacePluginManifest(manifest, accessAt);
+  if (!checked.ok) {
+    const name = z.string().trim().min(1).safeParse(manifest.name).data ?? "The plugin";
+    throw unworkable(name, checked.diagnostics);
   }
-  return { id: parsed.manifest.id, value: workableJson(parsed.manifest) };
+  // A parsed manifest is JSON: the schema holds nothing else.
+  return { id: checked.manifest.id, value: jsonObjectSchema.parse(checked.manifest) };
 };
 
 const writeMine = async (
@@ -236,7 +228,7 @@ const writeMine = async (
   manifest: JsonObject,
   expect: "absent" | "present",
 ): Promise<WrittenPlugin> => {
-  const { id, value } = parsedManifest(manifest);
+  const { id, value } = workableManifest(manifest);
   const { activityIds } = await writeLayers(workspace, targetOf(id), ["me"], (layers) => {
     const shown = shownWorkspacePlugin(layers) !== null;
     if (expect === "absent" && shown) {
@@ -261,8 +253,8 @@ export const updateWorkspacePlugin = (
   input: { manifest: JsonObject },
 ): Promise<WrittenPlugin> => writeMine(workspace, input.manifest, "present");
 
-export const WORKSPACE_PLUGIN_MANIFEST_JSON_SCHEMA: JsonObject = jsonObjectSchema.parse(
-  z.toJSONSchema(workspacePluginManifestSchema, { io: "input" }),
+export const WORKSPACE_PLUGIN_MANIFEST_JSON_SCHEMA: JsonObject = inputJsonSchema(
+  workspacePluginManifestSchema,
 );
 
 export const saveWorkspacePluginForEveryone = async (
