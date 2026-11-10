@@ -1,4 +1,5 @@
 import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
 
 import type { PageContext } from "@repo/plugin-sdk/app";
 
@@ -11,46 +12,80 @@ export const MAX_CONTEXT_RECORD_IDS = 50;
 /** More sections than any page shows by default; beyond it the agent reads the layout instead. */
 export const MAX_CONTEXT_SECTIONS = 30;
 
-export const toTurnContext = (context: PageContext, path: string | null): JsonObject => {
-  const page: JsonObject = {};
-  if (path) {
-    page.path = path;
+const addSections = (page: JsonObject, sections: readonly string[]) => {
+  if (sections.length === 0) {
+    return;
   }
-  if (context.page) {
-    page.page = context.page;
+  page.sections = sections.slice(0, MAX_CONTEXT_SECTIONS);
+  if (sections.length > MAX_CONTEXT_SECTIONS) {
+    page.sectionCount = sections.length;
   }
-  if (context.sections.length > 0) {
-    page.sections = context.sections.slice(0, MAX_CONTEXT_SECTIONS);
-    if (context.sections.length > MAX_CONTEXT_SECTIONS) {
-      page.sectionCount = context.sections.length;
+};
+
+const addSelection = (page: JsonObject, selectedRecordIds: readonly string[]) => {
+  if (selectedRecordIds.length === 0) {
+    return;
+  }
+  page.selectedRecordIds = selectedRecordIds.slice(0, MAX_CONTEXT_RECORD_IDS);
+  page.selectedRecordCount = selectedRecordIds.length;
+};
+
+export const toTurnContext = (context: PageContext, path: string): JsonObject => {
+  const page: JsonObject = { path };
+  switch (context.page) {
+    case null: {
+      break;
     }
-  }
-  if (context.objectSlug ?? context.objectId) {
-    page.object = context.objectSlug ?? context.objectId;
-  }
-  if (context.viewId) {
-    page.viewId = context.viewId;
-  }
-  if (context.recordId) {
-    page.recordId = context.recordId;
-  }
-  if (context.selectedRecordIds.length > 0) {
-    page.selectedRecordIds = context.selectedRecordIds.slice(0, MAX_CONTEXT_RECORD_IDS);
-    page.selectedRecordCount = context.selectedRecordIds.length;
+    case "home": {
+      page.page = context.page;
+      addSections(page, context.sections);
+      break;
+    }
+    case "object": {
+      page.page = context.page;
+      page.object = context.objectSlug;
+      page.viewId = context.viewId;
+      addSelection(page, context.selectedRecordIds);
+      break;
+    }
+    case "record": {
+      page.page = context.page;
+      addSections(page, context.sections);
+      page.object = context.objectSlug;
+      page.recordId = context.recordId;
+      break;
+    }
+    default: {
+      return context satisfies never;
+    }
   }
   return { currentPage: page };
 };
 
+/** The composer's chip: what "this" means to the copilot, or null where it means nothing. */
 export const describeTurnContext = (
   context: PageContext,
-  object: { labelPlural: string; labelSingular: string } | null,
+  objects: readonly Pick<CrmObject, "labelPlural" | "labelSingular" | "slug">[],
 ): string | null => {
-  if (!object) {
-    return null;
+  switch (context.page) {
+    case null:
+    case "home": {
+      return null;
+    }
+    case "object":
+    case "record": {
+      const object = objects.find((candidate) => candidate.slug === context.objectSlug);
+      if (object === undefined) {
+        return null;
+      }
+      if (context.page === "record") {
+        return `This ${object.labelSingular.toLowerCase()}`;
+      }
+      const selected = context.selectedRecordIds.length;
+      return selected > 0 ? `${object.labelPlural} · ${selected} selected` : object.labelPlural;
+    }
+    default: {
+      return context satisfies never;
+    }
   }
-  if (context.recordId) {
-    return `This ${object.labelSingular.toLowerCase()}`;
-  }
-  const selected = context.selectedRecordIds.length;
-  return selected > 0 ? `${object.labelPlural} · ${selected} selected` : object.labelPlural;
 };

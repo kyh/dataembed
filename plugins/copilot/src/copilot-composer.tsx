@@ -17,11 +17,7 @@ const ContextChip = () => {
     ...orpc.objects.list.queryOptions({ input: { workspace: slug } }),
     staleTime: 60_000,
   });
-  const object =
-    objects.data?.objects.find(
-      (candidate) => candidate.slug === context.objectSlug || candidate.id === context.objectId,
-    ) ?? null;
-  const label = describeTurnContext(context, object);
+  const label = describeTurnContext(context, objects.data?.objects ?? []);
   if (!label) {
     return null;
   }

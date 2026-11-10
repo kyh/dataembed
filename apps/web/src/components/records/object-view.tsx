@@ -197,7 +197,6 @@ export const ObjectView = ({
   const { filterFields, sortFields } = useGridFields(visible);
 
   useSetPageContext({
-    objectId: object.id,
     objectSlug: object.slug,
     page: "object",
     selectedRecordIds: selected,
