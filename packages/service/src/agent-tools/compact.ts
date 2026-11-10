@@ -3,8 +3,10 @@
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import { isJsonObject, isText } from "@repo/contract/crm/value-schema";
+import { valueText } from "@repo/contract/crm/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
+import { referenceIdOf } from "@repo/contract/record/record-schema";
 import { truncate } from "@repo/contract/text";
 import { recordHref } from "@repo/contract/workspace/workspace-paths";
 
@@ -62,10 +64,9 @@ const isEmpty = (value: JsonValue | undefined) =>
   value === "" ||
   (Array.isArray(value) && value.length === 0);
 
-export const recordLabel = (labelAttributeId: string | null, record: Pick<RecordRow, "values">) => {
-  const value = labelAttributeId === null ? undefined : record.values[labelAttributeId];
-  return isEmpty(value) ? null : String(value);
-};
+/** Any field can be the label: a list or JSON one reads as the grid shows it. */
+export const recordLabel = (labelAttributeId: string | null, record: Pick<RecordRow, "values">) =>
+  labelAttributeId === null ? null : valueText(record.values[labelAttributeId]) || null;
 
 export interface RecordLinks {
   origin: string;
@@ -88,7 +89,10 @@ export const referenceValue = (
   labels: ReferenceLabels,
 ): JsonValue => {
   const targetObjectId = attribute.config.reference?.targetObjectId;
-  const id = Array.isArray(value) ? JSON.stringify(value) : String(value);
+  const id = referenceIdOf(value);
+  if (id === null) {
+    return value;
+  }
   const label = targetObjectId ? labels[targetObjectId]?.[id] : undefined;
   return label ? { id, label } : id;
 };

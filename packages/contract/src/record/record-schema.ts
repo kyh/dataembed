@@ -3,7 +3,13 @@ import { z } from "zod";
 import { filterGroupSchema, sortListSchema } from "../crm/filter-schema";
 import { attributeRefSchema, objectRefSchema, recordIdSchema } from "../crm/ref-schema";
 import { attributeSchema } from "../crm/attribute-schema";
-import { provenanceSchema, recordRowSchema, recordValuesInput } from "../crm/value-schema";
+import type { JsonValue } from "../crm/value-schema";
+import {
+  isJsonObject,
+  provenanceSchema,
+  recordRowSchema,
+  recordValuesInput,
+} from "../crm/value-schema";
 import { crmObjectSchema } from "../object/object-schema";
 
 /** The object's label attribute is always returned. */
@@ -151,6 +157,14 @@ export type RelatedRecords = z.infer<typeof relatedRecordsSchema>;
 
 export const recordSearchResultSchema = z.object({ id: z.string(), label: z.string() });
 export type RecordSearchResult = z.infer<typeof recordSearchResultSchema>;
+
+/** A reference's value as the record id `ReferenceLabels` keys it by; null when empty. */
+export const referenceIdOf = (value: JsonValue | undefined): string | null => {
+  if (value === undefined || value === null || value === "") {
+    return null;
+  }
+  return Array.isArray(value) || isJsonObject(value) ? JSON.stringify(value) : String(value);
+};
 
 export const referenceLabelOf = (
   labels: ReferenceLabels,

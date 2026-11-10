@@ -8,9 +8,9 @@ import type { FilterVariant } from "@repo/contract/crm/attribute-schema";
 import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
 import type { JsonValue, Provenance, RecordRow } from "@repo/contract/crm/value-schema";
-import { sameJson } from "@repo/contract/crm/value-text";
+import { sameJson, valueText } from "@repo/contract/crm/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import { MAX_CREATE_RECORDS } from "@repo/contract/record/record-schema";
+import { MAX_CREATE_RECORDS, referenceIdOf } from "@repo/contract/record/record-schema";
 import type {
   ListRecordsInput,
   RecordPage,
@@ -206,15 +206,8 @@ const toRecordRows = (
   }));
 };
 
-const referenceId = (value: JsonValue | undefined) => {
-  if (value === undefined || value === null || value === "") {
-    return null;
-  }
-  return Array.isArray(value) ? JSON.stringify(value) : String(value);
-};
-
-const labelText = (value: JsonValue | undefined) =>
-  value === undefined || value === null ? null : String(value);
+/** Any field can be the label: a list or JSON one reads as the grid shows it. */
+const labelText = (value: JsonValue | undefined) => valueText(value) || null;
 
 const isKeyOf = (scope: RecordScope, columns: readonly string[] | undefined) =>
   columns !== undefined && sameColumns(scope.binding.primaryKey, columns);
@@ -258,7 +251,7 @@ export const referenceLabelsOf = async (
   const valuesOf = (references: readonly AttributeRow[]) =>
     new Set(
       rows.flatMap((row) =>
-        references.flatMap((reference) => referenceId(row.values[reference.id]) ?? []),
+        references.flatMap((reference) => referenceIdOf(row.values[reference.id]) ?? []),
       ),
     );
   const labels = await Promise.all(
