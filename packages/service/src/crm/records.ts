@@ -499,6 +499,22 @@ export const lookUpRows = async (
 const missingRecord = (scope: RecordScope, recordId: string) =>
   notFound(`No ${scope.object.labelSingular.toLowerCase()} with id ${recordId}.`);
 
+/** Looks the ids up at once; the answer gives an id's stored row, refusing an id with none. */
+const requireRows = async (
+  scope: RecordScope,
+  recordIds: readonly string[],
+  select: readonly string[],
+) => {
+  const rows = await lookUpRows(scope, recordIds, select);
+  return (recordId: string): StoredRow => {
+    const row = rows.get(recordId);
+    if (!row) {
+      throw missingRecord(scope, recordId);
+    }
+    return row;
+  };
+};
+
 const fetchRecords = async (
   scope: RecordScope,
   recordIds: readonly string[],
@@ -698,18 +714,8 @@ export const canonicalRecordIds = async (
   for (const recordId of recordIds) {
     checkRecordId(scope, recordId);
   }
-  const rows = await lookUpRows(scope, recordIds, []);
-  return [
-    ...new Set(
-      recordIds.map((recordId) => {
-        const row = rows.get(recordId);
-        if (!row) {
-          throw missingRecord(scope, recordId);
-        }
-        return row.id;
-      }),
-    ),
-  ];
+  const rowOf = await requireRows(scope, recordIds, []);
+  return [...new Set(recordIds.map((recordId) => rowOf(recordId).id))];
 };
 
 interface RecordUpdate {
@@ -805,16 +811,13 @@ const updateAll = async (
   if (writing) {
     assertCan(scope.dto, "update");
   }
-  const rows = await lookUpRows(
+  const rowOf = await requireRows(
     scope,
     planned.map((update) => update.recordId),
     writing ? [] : selectColumns(scope, scope.attributes),
   );
   const located = planned.map((update) => {
-    const row = rows.get(update.recordId);
-    if (!row) {
-      throw missingRecord(scope, update.recordId);
-    }
+    const row = rowOf(update.recordId);
     return { row, update: { ...update, recordId: row.id } satisfies CanonicalUpdate };
   });
   const canonical = located.map(({ update }) => update);
@@ -1027,14 +1030,11 @@ export const relatedRecords = async (
   input: { object: string; recordId: string },
 ): Promise<{ related: RelatedRecords[] }> => {
   const scope = await openScope(workspace, input.object);
-  const [rows, references] = await Promise.all([
-    lookUpRows(scope, [input.recordId], []),
+  const [rowOf, references] = await Promise.all([
+    requireRows(scope, [input.recordId], []),
     inverseReferences(workspace.organizationId, scope.object.id),
   ]);
-  const record = rows.get(input.recordId);
-  if (!record) {
-    throw missingRecord(scope, input.recordId);
-  }
+  const record = rowOf(input.recordId);
   const liveColumns = new Set(scope.binding.columns.map((column) => column.column));
   const openOwner = reachedScopes(scope);
   const related = await Promise.all(
@@ -1053,24 +1053,16 @@ export const relatedRecords = async (
         return null;
       }
       const requested = liveAttributes(owner.attributes);
-      const [page, total] = await pageAndCount(
-        owner,
-        {
-          filter: {
-            conditions: [{ column: owning.columnName, operator: "eq", value: record.id }],
-            join: "and",
-          },
-          now: new Date(),
-          search: null,
-          timeZone: DEFAULT_TIME_ZONE,
-        },
-        {
-          cursor: null,
-          limit: RELATED_ROW_LIMIT,
-          select: selectColumns(owner, requested),
-          sorts: sourceSortsOf(owner, []),
-        },
-      );
+      const filter: SourceFilter = {
+        conditions: [{ column: owning.columnName, operator: "eq", value: record.id }],
+        join: "and",
+      };
+      const [page, total] = await pageAndCount(owner, rowsQueryOf(owner, filter, {}), {
+        cursor: null,
+        limit: RELATED_ROW_LIMIT,
+        select: selectColumns(owner, requested),
+        sorts: [],
+      });
       return {
         attribute: toAttribute(owning, owner.dto),
         attributes: owner.attributes.map((row) => toAttribute(row, owner.dto)),
@@ -1092,11 +1084,8 @@ export const commentOnRecord = (
   loggedWrite("comment", input.object, async (write) => {
     const scope = await openWrite(workspace, write);
     checkRecordId(scope, input.recordId);
-    const rows = await lookUpRows(scope, [input.recordId], []);
-    const row = rows.get(input.recordId);
-    if (!row) {
-      throw missingRecord(scope, input.recordId);
-    }
+    const rowOf = await requireRows(scope, [input.recordId], []);
+    const row = rowOf(input.recordId);
     return await insertActivityRow(db, workspace, {
       body: { kind: "comment", message: input.message },
       objectId: scope.object.id,
