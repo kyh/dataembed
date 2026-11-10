@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 // belong to it, else their oldest; with none, the page that makes one. It reads the session, so
 // it runs behind Suspense.
 const Landing = async () => {
-  const session = await requireUser(APP_ENTRY_PATH);
+  const session = await requireUser({ next: APP_ENTRY_PATH });
   const workspace = await landingWorkspace(session);
   redirect(workspace === null ? NEW_WORKSPACE_PATH : workspacePath(workspace));
 };

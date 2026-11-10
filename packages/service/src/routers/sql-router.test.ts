@@ -122,14 +122,14 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
     assert.equal(result.truncated, true);
   });
 
-  test("what the database refuses is SQL_ERROR, with its SQLSTATE and position", async () => {
+  test("what the database refuses is SQL_ERROR, with its SQLSTATE, line and column", async () => {
     const client = clientOf(colleague.userId);
     const input = { dataSource: fixture.dataSourceId, workspace: fixture.owner.slug };
     const unknown = await sqlRefusal(
       client.sql.query({ ...input, sql: `SELECT nope FROM ${fixture.S}.deals` }),
     );
     assert.deepEqual(unknown.data, { code: "42703", position: 8 });
-    assert.match(unknown.message, /nope.*SQLSTATE 42703, at character 8/u);
+    assert.match(unknown.message, /nope.*SQLSTATE 42703, at line 1, column 8/u);
     const write = await sqlRefusal(
       client.sql.query({ ...input, sql: `DELETE FROM ${fixture.S}.deals` }),
     );
@@ -192,9 +192,9 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
     }
   });
 
-  test("as a tool, a refusal names the SQLSTATE and the position", async () => {
+  test("as a tool, a refusal names the SQLSTATE, line and column", async () => {
     const outcome = await asTool({ sql: `SELECT nope FROM ${fixture.S}.deals` });
     assert.equal(outcome.kind, "failed");
-    assert.match(outcome.text, /SQLSTATE 42703, at character 8/u);
+    assert.match(outcome.text, /SQLSTATE 42703, at line 1, column 8/u);
   });
 });

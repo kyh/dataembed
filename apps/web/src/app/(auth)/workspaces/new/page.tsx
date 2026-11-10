@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 };
 
 const Gated = async () => {
-  await requireUser(NEW_WORKSPACE_PATH);
+  await requireUser({ next: NEW_WORKSPACE_PATH });
   return <NewWorkspace />;
 };
 

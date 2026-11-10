@@ -4,26 +4,26 @@
 import { highestScope } from "@repo/contract/access";
 
 import { grantRefusal } from "../workspace/procedure-access";
-import { grantWorkspace } from "./workspace-pick";
+import { pickOf, pickRefusal } from "./workspace-pick";
 
 interface ConsentAttempt {
   personId: string;
-  requestedWorkspace: string | null;
+  /** The authorization's signed query, verified. */
+  query: string;
   scope: string | undefined;
 }
 
 export const consentRefusal = async ({
   personId,
-  requestedWorkspace,
+  query,
   scope,
 }: ConsentAttempt): Promise<string | null> => {
   const allowed = highestScope(scope?.split(" ") ?? []);
   if (allowed === null) {
     return "The consent must name the scope the person allowed.";
   }
-  const workspace = await grantWorkspace(personId, requestedWorkspace);
-  if (workspace === null) {
-    return "Pick the workspace to connect the app to first. Start again from the app.";
-  }
-  return grantRefusal(workspace.role, allowed, "allow");
+  const pick = await pickOf(personId, query);
+  return pick.kind === "picked"
+    ? grantRefusal(pick.workspace.role, allowed, "allow")
+    : pickRefusal(pick);
 };

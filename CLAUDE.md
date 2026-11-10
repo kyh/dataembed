@@ -219,7 +219,8 @@ it is, or the delete is refused (with AI off, those left are logged and the dele
   its exports, and no raw `.call(`.
 - **Auth gating is per page.** Every page of a workspace calls `requireMember(workspace, path)`
   itself (behind `<Suspense>`: signed out it sends the viewer to sign in, and a workspace they
-  aren't a member of is not found); the other protected pages call `requireUser("/literal-path")`.
+  aren't a member of is not found); the other protected pages call
+  `requireUser({ next: "/literal-path" })` (an OAuth step: `{ oauthQuery }`).
   `apps/web/src/proxy.ts` only adds an optimistic 307 to login without a session cookie, for the
   paths in `src/auth/protected-routes.ts`.
 - **Cache Components and Partial Prefetching are on** (`apps/web/next.config.ts`). Request data

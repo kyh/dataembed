@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 // Anyone but an operator gets a 404, and nothing before it: the page doesn't say the deployment
 // has a waitlist.
 const Gated = async () => {
-  const { user } = await requireUser(OPERATOR_PATH);
+  const { user } = await requireUser({ next: OPERATOR_PATH });
   const standing = operatorStanding(user);
   if (standing === "unlisted") {
     notFound();

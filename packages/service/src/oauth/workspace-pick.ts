@@ -3,56 +3,67 @@
 // query can't take a parameter more and `/oauth2/continue` takes none, so a pick restarts the
 // authorization as a new request, which the provider checks again from the start.
 import { getOAuthProviderState } from "@better-auth/oauth-provider";
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
-import { asc, eq } from "@repo/db";
-import { db } from "@repo/db/drizzle-client";
-import { member, organization } from "@repo/db/drizzle-schema-auth";
+import type { WorkspaceMembership } from "@repo/contract/workspace/workspace-schema";
 
-import { strongestRole } from "../workspace/workspace-context";
+import { listWorkspaces } from "../crm/team";
 
 export const WORKSPACE_PARAM = "workspace";
 
 const SIGNING_PARAMS = new Set(["sig", "exp", "ba_iat", "ba_pl", "ba_param"]);
 
-export const requestedWorkspaceOf = (query: string | null | undefined) =>
+const requestedWorkspaceOf = (query: string | null | undefined) =>
   new URLSearchParams(query ?? "").get(WORKSPACE_PARAM) || null;
 
-export const requestedWorkspace = async () => {
-  const state = await getOAuthProviderState();
-  return requestedWorkspaceOf(state?.query);
-};
+/** The workspace a grant is for, as the request and the person's memberships decide it now. */
+export type WorkspacePick =
+  | { kind: "picked"; workspace: WorkspaceMembership }
+  /** None named, and they're in several. */
+  | { kind: "choose" }
+  /** Named one that isn't theirs: the same answer whether or not it exists. */
+  | { kind: "not-member" }
+  /** In no workspace at all, whatever the request names. */
+  | { kind: "none" };
 
-export interface GrantWorkspace {
-  organizationId: string;
-  role: MemberRole;
-  slug: string;
-}
-
-const membershipsOf = async (userId: string): Promise<GrantWorkspace[]> => {
-  const rows = await db
-    .select({ organizationId: member.organizationId, role: member.role, slug: organization.slug })
-    .from(member)
-    .innerJoin(organization, eq(organization.id, member.organizationId))
-    .where(eq(member.userId, userId))
-    .orderBy(asc(member.createdAt), asc(member.id));
-  return rows.map((row) => ({ ...row, role: strongestRole(row.role) }));
-};
-
-/** With none named, their only workspace; null otherwise: the person picks one first. */
-export const grantWorkspace = async (
+export const pickOf = async (
   userId: string,
-  requested: string | null,
-): Promise<GrantWorkspace | null> => {
-  const memberships = await membershipsOf(userId);
-  if (requested !== null) {
-    return memberships.find((membership) => membership.slug === requested) ?? null;
+  query: string | null | undefined,
+): Promise<WorkspacePick> => {
+  const { workspaces } = await listWorkspaces(userId);
+  const requested = requestedWorkspaceOf(query);
+  const [first, ...others] = workspaces;
+  if (first === undefined) {
+    return { kind: "none" };
   }
-  const [only] = memberships;
-  return memberships.length === 1 && only ? only : null;
+  if (requested !== null) {
+    const named = workspaces.find((workspace) => workspace.slug === requested);
+    return named ? { kind: "picked", workspace: named } : { kind: "not-member" };
+  }
+  return others.length === 0 ? { kind: "picked", workspace: first } : { kind: "choose" };
 };
 
-export const needsWorkspacePick = async (userId: string, requested: string | null) =>
-  (await grantWorkspace(userId, requested)) === null;
+/** The pick for the authorization the provider is handling now. */
+export const pickOfCurrentRequest = async (userId: string) => {
+  const state = await getOAuthProviderState();
+  return pickOf(userId, state?.query);
+};
+
+/** Never echoes the slug asked for: the app controls that text. */
+export const pickRefusal = (pick: Exclude<WorkspacePick, { kind: "picked" }>): string => {
+  switch (pick.kind) {
+    case "choose": {
+      return "Pick the workspace to connect the app to first. Reload this page to pick one.";
+    }
+    case "not-member": {
+      return "You're not a member of the workspace this request names. Reload this page to pick one of yours.";
+    }
+    case "none": {
+      return "You're not in a workspace yet. Create one, then connect the app again.";
+    }
+    default: {
+      return pick satisfies never;
+    }
+  }
+};
 
 export const authorizeWithWorkspace = (signedQuery: string, workspace: string): string => {
   const params = new URLSearchParams(signedQuery);

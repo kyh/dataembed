@@ -3,7 +3,8 @@ import { NextResponse } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 
 import type { NextRequest } from "next/server";
-import { isProtectedPath, loginPathFor } from "@/auth/protected-routes";
+import { authPageHref } from "@/auth/next-path";
+import { isProtectedPath } from "@/auth/protected-routes";
 import { negotiateMediaType, notAcceptableBody, withVaryAccept } from "@/lib/agent/accept";
 import { hasMarkdownVersion } from "@/lib/agent/prose-paths";
 
@@ -50,7 +51,7 @@ export const proxy = (request: NextRequest) => {
   }
 
   if (isProtectedPath(pathname) && !getSessionCookie(request)) {
-    return NextResponse.redirect(new URL(loginPathFor(pathname), request.url));
+    return NextResponse.redirect(new URL(authPageHref("/auth/login", pathname), request.url));
   }
 
   return negotiated ? applyVary(NextResponse.next()) : NextResponse.next();

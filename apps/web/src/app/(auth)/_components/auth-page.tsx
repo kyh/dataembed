@@ -3,8 +3,8 @@ import Link from "next/link";
 import { githubSignInEnabled } from "@repo/service/auth/auth";
 
 import { AuthForm } from "./auth-form";
-import type { PageSearchParams } from "./next-path";
-import { authPageHref, oauthQueryOf, safeNextPath } from "./next-path";
+import type { PageSearchParams } from "@/auth/next-path";
+import { authPageHref, oauthQueryOf, safeNextPath } from "@/auth/next-path";
 import { attemptOnLoad } from "./sign-in-attempt";
 
 interface AuthPageProps {

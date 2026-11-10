@@ -19,7 +19,7 @@ export const requireMember = async (workspace: string, next: `/${string}`): Prom
   if (!isWorkspaceSlug(workspace)) {
     notFound();
   }
-  const session = await requireUser(next);
+  const session = await requireUser({ next });
   if ((await membershipOf(session.user.id, workspace)) === null) {
     notFound();
   }

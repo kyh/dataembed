@@ -5,7 +5,7 @@ import { invitationPath } from "@repo/contract/workspace/workspace-paths";
 import { buttonVariants } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
-import { authPageHref } from "@/app/(auth)/_components/next-path";
+import { authPageHref } from "@/auth/next-path";
 import { HomeButton, InvitationPanel } from "@/components/team/invitation-panel";
 import { InvitationView } from "@/components/team/invitation-view";
 import { getSession } from "@/lib/auth-server";
