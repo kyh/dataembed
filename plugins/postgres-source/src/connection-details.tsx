@@ -3,8 +3,6 @@ import type { ReactNode } from "react";
 import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connection";
 import type { ConnectionDetailsProps } from "@repo/plugin-sdk/contributions/connection-forms";
 
-import { postgresSettingsOf } from "./connection-draft";
-
 const ENCRYPTION_LABELS: Record<PostgresSslMode, string> = {
   disable: "Off",
   "verify-full": "Verify",
@@ -27,7 +25,7 @@ const PasswordState = ({ source }: ConnectionDetailsProps) => {
 // The server shows a connection only to those who may manage credentials. The password and the
 // CA's certificate are never shown.
 export const ConnectionDetails = ({ source }: ConnectionDetailsProps) => {
-  const settings = postgresSettingsOf(source);
+  const settings = source.connection;
   return settings ? (
     <dl className="grid grid-cols-2 gap-4 rounded-lg border p-4 sm:grid-cols-3">
       <Detail label="Host">

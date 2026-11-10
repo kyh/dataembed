@@ -14,21 +14,17 @@ import type {
   DataSource,
   TestConnectionResult,
 } from "@repo/contract/data-source/data-source-schema";
-import type {
-  ConnectionInput,
-  PostgresSslMode,
-} from "@repo/contract/data-source/postgres-connection";
+import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connection";
 import { useHost } from "@repo/plugin-sdk/app";
 import type { ConnectionFormProps } from "@repo/plugin-sdk/contributions/connection-forms";
 
-import type { ConnectionDraft } from "./connection-draft";
+import type { SavePlan, TestPlan } from "./connection-draft";
 import {
-  connectionOf,
   DRAFT_FIELDS,
   draftOfSource,
   EMPTY_CONNECTION,
-  namedConnectionOf,
-  postgresSettingsOf,
+  savePlan,
+  testPlan,
 } from "./connection-draft";
 import { TestResultPanel, Warning } from "./test-result";
 
@@ -150,7 +146,7 @@ const ConnectionFields = withForm({
               placeholder={secretsSet ? "••••••••" : ""}
               description={
                 secretsSet
-                  ? "Leave blank to keep the saved password. A new host, port, database, user, encryption or CA needs it again."
+                  ? "Leave blank to keep the saved password. A new host, port, database, user, encryption, CA or access needs it again."
                   : undefined
               }
               {...textProps}
@@ -224,56 +220,37 @@ const ConnectionFields = withForm({
   },
 });
 
-const sameConnection = (draft: ConnectionDraft, source: DataSource) =>
-  JSON.stringify({ ...draft, name: "", password: "" }) ===
-  JSON.stringify({ ...draftOfSource(source), name: "", password: "" });
+type Outcome =
+  | { kind: "none" }
+  | { kind: "problem"; message: string }
+  | { kind: "tested"; result: TestConnectionResult };
 
-// The stored password is never sent to another endpoint.
-const sameEndpoint = (connection: ConnectionInput, source: DataSource) => {
-  const stored = postgresSettingsOf(source);
-  return (
-    stored !== null &&
-    connection.host === stored.host &&
-    connection.port === stored.port &&
-    connection.database === stored.database &&
-    connection.username === stored.username &&
-    connection.sslMode === stored.sslMode &&
-    connection.ca === stored.ca
-  );
-};
+const NO_OUTCOME: Outcome = { kind: "none" };
 
 export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
   const { orpc, slug } = useHost();
   const id = useId();
-  const [problem, setProblem] = useState<string | null>(null);
-  const [result, setResult] = useState<TestConnectionResult | null>(null);
+  const [outcome, setOutcome] = useState<Outcome>(NO_OUTCOME);
 
   // The form says what failed itself, under its fields.
   const inForm = {
     meta: { errorToast: false },
-    onError: (error: Error) => setProblem(error.message),
+    onError: (error: Error) => setOutcome({ kind: "problem", message: error.message }),
   } as const;
+  const tested = (result: TestConnectionResult) => setOutcome({ kind: "tested", result });
   // On settling, once the save's reads are refreshed: whoever opens the source reads it current.
   const savedAs = (created: boolean) => (answer: { dataSource: DataSource } | undefined) => {
     if (answer) {
       onSaved({ created, dataSource: answer.dataSource });
     }
   };
-  const test = useMutation(
-    orpc.dataSources.test.mutationOptions({ ...inForm, onSuccess: setResult }),
-  );
+  const test = useMutation(orpc.dataSources.test.mutationOptions({ ...inForm, onSuccess: tested }));
   const testConnection = useMutation(
-    orpc.dataSources.testConnection.mutationOptions({ ...inForm, onSuccess: setResult }),
+    orpc.dataSources.testConnection.mutationOptions({ ...inForm, onSuccess: tested }),
   );
   const create = useMutation(
-    orpc.dataSources.create.mutationOptions({
-      ...inForm,
-      onSettled: savedAs(true),
-    }),
+    orpc.dataSources.create.mutationOptions({ ...inForm, onSettled: savedAs(true) }),
   );
-  // An edited source saves in one call, all of it or nothing: with a changed endpoint, password or
-  // access mode through `updateConnection` (it tests them first, and the saved password never goes
-  // to another host), which saves the name and schemas with them; else through `update`.
   const update = useMutation(
     orpc.dataSources.update.mutationOptions({ ...inForm, onSettled: savedAs(false) }),
   );
@@ -283,78 +260,70 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
   const testing = test.isPending || testConnection.isPending;
   const busy = testing || create.isPending || update.isPending || updateConnection.isPending;
 
+  const run = (plan: Exclude<SavePlan | TestPlan, { kind: "invalid" }>) => {
+    if (plan.kind === "needsPassword") {
+      setOutcome({ kind: "problem", message: plan.message });
+      return;
+    }
+    setOutcome(NO_OUTCOME);
+    switch (plan.kind) {
+      case "test": {
+        test.mutate({ ...plan.input, workspace: slug });
+        break;
+      }
+      case "testConnection": {
+        testConnection.mutate({ ...plan.input, workspace: slug });
+        break;
+      }
+      case "create": {
+        create.mutate({ ...plan.input, workspace: slug });
+        break;
+      }
+      case "update": {
+        update.mutate({ ...plan.input, workspace: slug });
+        break;
+      }
+      case "updateConnection": {
+        updateConnection.mutate({ ...plan.input, workspace: slug });
+        break;
+      }
+      default: {
+        plan satisfies never;
+      }
+    }
+  };
+
   const form = useAppForm({
     // A save checks every field, edited or not: its errors show once it is pressed.
     canSubmitWhenInvalid: true,
     defaultValues: source ? draftOfSource(source) : EMPTY_CONNECTION,
-    listeners: {
-      onChange: () => {
-        setResult(null);
-        setProblem(null);
-      },
-    },
-    onSubmit: ({ value: draft }) => {
-      setProblem(null);
-      const checked = namedConnectionOf(draft);
-      if (!checked.connection) {
-        return;
-      }
-      const { accessMode, connection, name, schemas } = checked.connection;
-      if (!source) {
-        create.mutate({ ...checked.connection, workspace: slug });
-        return;
-      }
-      // A password that can't be read is saved again with the connection, as a changed one is.
-      const unreadable = source.health.state === "credentials_unreadable";
-      const moved =
-        unreadable ||
-        draft.password !== "" ||
-        !sameEndpoint(connection, source) ||
-        accessMode !== source.accessMode;
-      if (moved && draft.password === "") {
-        setProblem(
-          unreadable
-            ? "The saved password can't be read anymore: enter it again."
-            : "Enter the password to save the changed connection details or access.",
-        );
-        return;
-      }
-      const changes = { dataSource: source.id, name, schemas, workspace: slug };
-      if (moved) {
-        updateConnection.mutate({ ...changes, accessMode, connection });
-      } else {
-        update.mutate(changes);
+    listeners: { onChange: () => setOutcome(NO_OUTCOME) },
+    onSubmit: ({ value }) => {
+      // The validator runs the same plan, so an invalid one never gets here; the guard narrows it.
+      const plan = savePlan(value, source);
+      if (plan.kind !== "invalid") {
+        run(plan);
       }
     },
     validators: {
       onChange: ({ value }) => {
-        const { errors } = namedConnectionOf(value);
-        return errors === null ? undefined : { fields: errors };
+        const plan = savePlan(value, source);
+        return plan.kind === "invalid" ? { fields: plan.errors } : undefined;
       },
     },
   });
 
   const runTest = () => {
-    setProblem(null);
-    setResult(null);
-    const draft = form.state.values;
-    if (source && draft.password === "") {
-      if (sameConnection(draft, source)) {
-        test.mutate({ dataSource: source.id, workspace: slug });
-      } else {
-        setProblem("Enter the password to test the changed details.");
-      }
+    const plan = testPlan(form.state.values, source);
+    if (plan.kind !== "invalid") {
+      run(plan);
       return;
     }
-    const checked = connectionOf(draft);
-    if (checked.connection) {
-      testConnection.mutate({ ...checked.connection, workspace: slug });
-      return;
-    }
+    setOutcome(NO_OUTCOME);
     // A test checks the connection's own fields: their errors show, as a save's would.
     void form.validate("change");
     for (const field of DRAFT_FIELDS) {
-      if (checked.errors[field] !== undefined) {
+      if (plan.errors[field] !== undefined) {
         form.setFieldMeta(field, (meta) => ({ ...meta, isTouched: true }));
       }
     }
@@ -382,8 +351,8 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
           }
         />
       </div>
-      {result ? <TestResultPanel result={result} /> : null}
-      {problem ? <FieldError>{problem}</FieldError> : null}
+      {outcome.kind === "tested" ? <TestResultPanel result={outcome.result} /> : null}
+      {outcome.kind === "problem" ? <FieldError>{outcome.message}</FieldError> : null}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={runTest} loading={testing} disabled={busy}>
           Test connection
