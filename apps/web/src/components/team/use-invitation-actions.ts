@@ -1,8 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { workspacePath } from "@repo/contract/workspace/workspace-paths";
-import { invitationPath } from "@repo/contract/workspace/workspace-schema";
+import { invitationPath, workspacePath } from "@repo/contract/workspace/workspace-paths";
 import { useMutation } from "@tanstack/react-query";
 
 import { authClient } from "@/auth/auth-client";

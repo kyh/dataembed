@@ -3,13 +3,16 @@ import { describe, test } from "node:test";
 
 import {
   dataSourceSettingsHref,
+  invitationLink,
   isWorkspaceSlug,
   objectHref,
   objectSettingsHref,
   pluginSettingsHref,
+  recordHref,
   sameOriginPath,
   settingsHref,
   sqlHref,
+  viewHref,
   workspaceOfPath,
   workspacePath,
 } from "./workspace-paths";
@@ -62,12 +65,44 @@ describe("workspace paths", () => {
     );
   });
 
+  test("a record's page escapes its id", () => {
+    assert.equal(recordHref("acme-k3x9q0", "people", "42"), "/acme-k3x9q0/objects/people/42");
+    assert.equal(
+      recordHref("acme-k3x9q0", "orders", '["a","b"]'),
+      "/acme-k3x9q0/objects/orders/%5B%22a%22%2C%22b%22%5D",
+    );
+  });
+
+  test("a view is its object's page naming it", () => {
+    assert.equal(viewHref("acme-k3x9q0", "deals", "v1"), "/acme-k3x9q0/objects/deals?view=v1");
+    assert.equal(
+      viewHref("acme-k3x9q0", "deals", "a&b c"),
+      "/acme-k3x9q0/objects/deals?view=a%26b%20c",
+    );
+  });
+
   test("a path's workspace is its first segment, when that is a slug", () => {
     assert.equal(workspaceOfPath("/acme-k3x9q0"), "acme-k3x9q0");
     assert.equal(workspaceOfPath("/acme-k3x9q0/objects/deals/42"), "acme-k3x9q0");
     assert.equal(workspaceOfPath("/docs/agents"), null);
     assert.equal(workspaceOfPath("/"), null);
     assert.equal(workspaceOfPath("/workspaces"), null);
+  });
+});
+
+describe("invitationLink", () => {
+  test("points at the invitation page on the given origin", () => {
+    assert.equal(
+      invitationLink("https://app.example.com", "inv_123"),
+      "https://app.example.com/invite/inv_123",
+    );
+  });
+
+  test("keeps an odd id inside its path segment", () => {
+    assert.equal(
+      invitationLink("http://localhost:3000", "a/b?c"),
+      "http://localhost:3000/invite/a%2Fb%3Fc",
+    );
   });
 });
 

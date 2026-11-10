@@ -13,7 +13,7 @@ import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
 import { recordTitle } from "@repo/contract/record/record-title";
-import { recordHref } from "@repo/contract/record/record-schema";
+import { recordHref } from "@repo/contract/workspace/workspace-paths";
 import type { RecordSlotContext } from "@repo/plugin-sdk/contributions/panels";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { formatFieldValue } from "@/components/fields/format-field-value";

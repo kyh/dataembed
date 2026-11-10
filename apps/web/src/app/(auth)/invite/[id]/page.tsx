@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
-import { invitationPath } from "@repo/contract/workspace/workspace-schema";
+import { invitationPath } from "@repo/contract/workspace/workspace-paths";
 import { buttonVariants } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
 

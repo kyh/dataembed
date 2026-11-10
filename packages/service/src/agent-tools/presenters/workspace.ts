@@ -1,6 +1,7 @@
 import type { JsonValue } from "@repo/contract/crm/value-schema";
+import { invitationLink } from "@repo/contract/workspace/workspace-paths";
 import type { SentInvitation } from "@repo/contract/workspace/workspace-schema";
-import { invitationLink, inviteInput } from "@repo/contract/workspace/workspace-schema";
+import { inviteInput } from "@repo/contract/workspace/workspace-schema";
 import { call } from "@orpc/server";
 
 import { appRouter } from "../../root-router";

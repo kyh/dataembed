@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { invitationLink } from "@repo/contract/workspace/workspace-schema";
+import { invitationLink } from "@repo/contract/workspace/workspace-paths";
 
 import {
   INVITATION_EMAIL_SUBJECT,

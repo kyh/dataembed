@@ -5,7 +5,6 @@ import { attributeRefSchema, objectRefSchema, recordIdSchema } from "../crm/ref-
 import { attributeSchema } from "../crm/attribute-schema";
 import { provenanceSchema, recordRowSchema, recordValuesInput } from "../crm/value-schema";
 import { crmObjectSchema } from "../object/object-schema";
-import { objectHref } from "../workspace/workspace-paths";
 
 /** The object's label attribute is always returned. */
 const attributeIds = z
@@ -64,10 +63,6 @@ export const listRecordsInput = z.object({
 export type ListRecordsInput = z.infer<typeof listRecordsInput>;
 
 export const recordRefInput = z.object({ object: objectRefSchema, recordId: recordIdSchema });
-
-/** The id is escaped: a composite key's id is JSON. */
-export const recordHref = (workspace: string, objectSlug: string, recordId: string): `/${string}` =>
-  `${objectHref(workspace, objectSlug)}/${encodeURIComponent(recordId)}`;
 
 export const getRecordInput = recordRefInput.extend({ attributeIds });
 

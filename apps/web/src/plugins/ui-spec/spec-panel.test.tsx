@@ -13,7 +13,7 @@ import { resolveInput, uiSpecSchema } from "@repo/contract/plugin/ui-spec";
 import { UI_SPEC_FIXTURE } from "@repo/contract/plugin/ui-spec.fixture";
 import type { AggregateResult } from "@repo/contract/record/aggregate-schema";
 import type { RecordPage } from "@repo/contract/record/record-schema";
-import { recordHref } from "@repo/contract/record/record-schema";
+import { recordHref } from "@repo/contract/workspace/workspace-paths";
 import type { MemberRole, WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 import type { HostComponents } from "@repo/plugin-sdk/app";

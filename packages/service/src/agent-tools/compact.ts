@@ -5,8 +5,8 @@ import type { JsonObject, JsonValue, RecordRow } from "@repo/contract/crm/value-
 import { isJsonObject, isText } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
-import { recordHref } from "@repo/contract/record/record-schema";
 import { truncate } from "@repo/contract/text";
+import { recordHref } from "@repo/contract/workspace/workspace-paths";
 
 import type { ObjectIndex } from "./object-index";
 

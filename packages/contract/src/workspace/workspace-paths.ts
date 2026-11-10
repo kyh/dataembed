@@ -24,11 +24,27 @@ export const APP_ENTRY_PATH = "/workspaces";
 
 export const NEW_WORKSPACE_PATH = "/workspaces/new";
 
+export const invitationPath = (invitationId: string): `/${string}` =>
+  `/invite/${encodeURIComponent(invitationId)}`;
+
+export const invitationLink = (origin: string, invitationId: string) =>
+  `${origin}${invitationPath(invitationId)}`;
+
 export const workspacePath = (workspace: string, path: `/${string}` | "" = ""): `/${string}` =>
   `/${workspace}${path}`;
 
 export const objectHref = (workspace: string, objectSlug: string): `/${string}` =>
   workspacePath(workspace, `/objects/${objectSlug}`);
+
+/** The id is escaped: a composite key's id is JSON. */
+export const recordHref = (workspace: string, objectSlug: string, recordId: string): `/${string}` =>
+  `${objectHref(workspace, objectSlug)}/${encodeURIComponent(recordId)}`;
+
+/** The object's page shows the view its URL names, else its first. */
+export const VIEW_PARAM = "view";
+
+export const viewHref = (workspace: string, objectSlug: string, viewId: string): `/${string}` =>
+  `${objectHref(workspace, objectSlug)}?${VIEW_PARAM}=${encodeURIComponent(viewId)}`;
 
 export const sqlHref = (workspace: string): `/${string}` => workspacePath(workspace, "/sql");
 
