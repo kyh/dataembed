@@ -2,8 +2,8 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { LockIcon, PlusIcon, UploadIcon } from "lucide-react";
-import { Button } from "@repo/ui/components/button";
+import { KeyRoundIcon, LockIcon, PlusIcon, UploadIcon } from "lucide-react";
+import { Button, buttonVariants } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 
@@ -27,7 +27,6 @@ interface FixLink {
 /** Shown when the object takes no write at all: why, and the one way back the viewer may take. */
 const ReadOnlyBadge = ({ object }: { object: CrmObject }) => {
   const workspace = useWorkspaceSlug();
-  const maySetKey = useMayCall(["objects", "setKey"]);
   const mayChangeAccess = useMayCall(["dataSources", "updateConnection"]);
   const maySync = useMayCall(["dataSources", "sync"]);
   const refusal = writeRefusalOf(object.writeAccess);
@@ -40,11 +39,6 @@ const ReadOnlyBadge = ({ object }: { object: CrmObject }) => {
   const sourceSettings = dataSourceSettingsHref(workspace, object.dataSourceId);
   const fixOf = ({ reason }: WriteRefusal): FixLink | null => {
     switch (reason) {
-      case "no_key": {
-        return maySetKey
-          ? { href: objectSettingsHref(workspace, object.slug), label: "Set a key" }
-          : null;
-      }
       case "source_read_only": {
         return mayChangeAccess ? { href: sourceSettings, label: "Change access" } : null;
       }
@@ -52,6 +46,8 @@ const ReadOnlyBadge = ({ object }: { object: CrmObject }) => {
       case "table_missing": {
         return maySync ? { href: sourceSettings, label: "Data source settings" } : null;
       }
+      // The header's Set key offers it whenever the object is keyless, whatever else refuses.
+      case "no_key":
       case "relation_read_only": {
         return null;
       }
@@ -77,6 +73,21 @@ const ReadOnlyBadge = ({ object }: { object: CrmObject }) => {
       </PopoverContent>
     </Popover>
   );
+};
+
+/** A key opens a keyless object's records even where nothing may write them, so it is offered apart. */
+const SetKeyLink = ({ object }: { object: CrmObject }) => {
+  const workspace = useWorkspaceSlug();
+  const maySetKey = useMayCall(["objects", "setKey"]);
+  return object.primaryKey === null && maySetKey ? (
+    <Link
+      href={objectSettingsHref(workspace, object.slug)}
+      className={buttonVariants({ size: "sm", variant: "outline" })}
+    >
+      <KeyRoundIcon />
+      <span className="hidden sm:inline">Set key</span>
+    </Link>
+  ) : null;
 };
 
 export interface ViewHeaderProps extends ViewTypeHeaderProps {
@@ -118,6 +129,7 @@ export const ViewHeader = ({
       }
       actions={
         <>
+          <SetKeyLink object={object} />
           {objectActions.map((action) => (
             <Button
               key={`${action.pluginId}:${action.id}`}
