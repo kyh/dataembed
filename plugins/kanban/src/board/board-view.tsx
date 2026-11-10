@@ -420,7 +420,7 @@ const Board = ({
   };
 
   const movable = groupBy.writable.update;
-  const canAdd = object.canInsert && groupBy.writable.create && label?.writable.create === true;
+  const canAdd = groupBy.writable.create && label?.writable.create === true;
   const firstKey = shown[0] ? columnKeyOf(shown[0]) : null;
   const fieldChoices = cardFieldChoices(attributes, fields, groupBy.id, label?.id ?? null);
 

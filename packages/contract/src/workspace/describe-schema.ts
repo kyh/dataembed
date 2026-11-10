@@ -6,6 +6,7 @@ import { objectRefSchema } from "../crm/ref-schema";
 import { jsonObjectSchema, jsonValueSchema } from "../crm/value-schema";
 import { viewTypeStateSchema } from "../crm/view-schema";
 import { accessModeSchema, dataSourceStatusSchema } from "../data-source/data-source-schema";
+import { WRITE_REFUSAL_REASONS } from "../object/object-schema";
 import { actionTargetKindSchema } from "../plugin/plugin-schema";
 
 export const describeWorkspaceInput = z.object({
@@ -74,6 +75,8 @@ const describedObjectSchema = z.object({
   slug: z.string(),
   table: z.string(),
   views: z.array(describedViewSchema),
+  /** Why its records can't all be written; absent when every write is allowed. */
+  writeRefusal: z.enum(WRITE_REFUSAL_REASONS).optional(),
 });
 export type DescribedObject = z.infer<typeof describedObjectSchema>;
 

@@ -3,8 +3,9 @@ import { describe, test } from "node:test";
 import { renderToString } from "react-dom/server";
 
 import type { PluginState } from "@repo/contract/plugin/plugin-schema";
+import type { WorkspacePluginVersion } from "@repo/contract/plugin/workspace-plugin-schema";
 
-import { PluginStateBadge, PluginStateNote } from "./plugin-badges";
+import { PluginStateBadge, PluginStateNote, WorkspacePluginVersionBadge } from "./plugin-badges";
 
 const labelOf = (state: PluginState) =>
   renderToString(<PluginStateBadge state={state} />).replaceAll(/<[^>]*>/gu, "");
@@ -14,6 +15,17 @@ describe("PluginStateBadge", () => {
     assert.equal(labelOf("needs_configuration"), "Needs configuration");
     assert.equal(labelOf("enabled"), "Ready");
     assert.equal(labelOf("disabled"), "Off");
+  });
+});
+
+const versionOf = (version: WorkspacePluginVersion) =>
+  renderToString(<WorkspacePluginVersionBadge version={version} />).replaceAll(/<[^>]*>/gu, "");
+
+describe("WorkspacePluginVersionBadge", () => {
+  test("names everyone's version, the reader's alone, and theirs over everyone's", () => {
+    assert.equal(versionOf("everyone"), "Everyone");
+    assert.equal(versionOf("mine"), "Just me");
+    assert.equal(versionOf("mine_over_everyone"), "Changed for me");
   });
 });
 

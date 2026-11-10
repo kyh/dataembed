@@ -57,7 +57,7 @@ export const useColumnMenu = ({
             <PencilIcon />
             Edit field
           </DropdownMenuItem>
-          {attributeActionsFor(actions, attribute).map((action) => (
+          {attributeActionsFor(actions, object, attribute).map((action) => (
             <DropdownMenuItem
               key={`${action.pluginId}:${action.id}`}
               onClick={() => onRunAction(action, attribute)}

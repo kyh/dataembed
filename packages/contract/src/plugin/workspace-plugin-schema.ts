@@ -2,12 +2,13 @@
 // tries it, Everyone once an admin saves it for everyone.
 import { z } from "zod";
 
+import { activityIdsSchema } from "../activity/activity-schema";
 import type { ProcedurePath } from "../agent-catalog";
 import type { JsonValue } from "../crm/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "../crm/value-schema";
 import { iconNameSchema } from "../icon";
-import type { LayerFields } from "../layer/layer-schema";
-import { audienceSchema } from "../layer/layer-schema";
+import type { LayerFields, Layers } from "../layer/layer-schema";
+import { liveMine } from "../layer/layers";
 import type { FrameCallAccess } from "./frame-bridge";
 import { frameBodySchema, frameCallProblem } from "./frame-bridge";
 import {
@@ -140,6 +141,34 @@ export const changedPluginName = (change: { after: LayerFields; before: LayerFie
   return names[0] ?? null;
 };
 
+export const workspacePluginVersionSchema = z
+  .enum(["everyone", "mine", "mine_over_everyone"])
+  .describe(
+    "Which version the reader sees: everyone's; their own, which only they have; or their own over everyone's, which everyone else still sees",
+  );
+export type WorkspacePluginVersion = z.infer<typeof workspacePluginVersionSchema>;
+
+export interface ShownWorkspacePlugin {
+  manifest: JsonValue;
+  version: WorkspacePluginVersion;
+}
+
+/**
+ * Derived, never stored: a Just-me entry set over an Everyone value that has changed since is
+ * stale, so it shows nothing and counts for nothing.
+ */
+export const shownWorkspacePlugin = (layers: Layers): ShownWorkspacePlugin | null => {
+  const mine = liveMine(layers)[WORKSPACE_PLUGIN_LAYER_PATH];
+  const everyones = layers.everyone[WORKSPACE_PLUGIN_LAYER_PATH];
+  if (mine !== undefined) {
+    return {
+      manifest: mine.value,
+      version: everyones === undefined ? "mine" : "mine_over_everyone",
+    };
+  }
+  return everyones === undefined ? null : { manifest: everyones.value, version: "everyone" };
+};
+
 const diagnosticSchema = z.object({
   message: z.string(),
   path: z.string().describe("Where in the manifest: panels[0].body.spec.data.deals.procedure"),
@@ -147,19 +176,26 @@ const diagnosticSchema = z.object({
 export type WorkspacePluginDiagnostic = z.infer<typeof diagnosticSchema>;
 
 export const workspacePluginInfoSchema = z.object({
-  audience: audienceSchema.describe(
-    "Whose version this is: everyone's, or the reader's own (Just me), which only they see",
-  ),
   description: z.string(),
   icon: iconNameSchema,
   id: z.string(),
   name: z.string(),
   origin: z.literal("workspace"),
-  overridesEveryone: z.boolean(),
   panels: z.array(panelInfoSchema),
   updatedAt: z.string(),
+  version: workspacePluginVersionSchema,
 });
 export type WorkspacePluginInfo = z.infer<typeof workspacePluginInfoSchema>;
+
+export const workspacePluginResetSchema = z.discriminatedUnion("kind", [
+  z.object({ activityIds: activityIdsSchema, kind: z.literal("removed") }),
+  z.object({
+    activityIds: activityIdsSchema,
+    kind: z.literal("reverted"),
+    plugin: workspacePluginInfoSchema.describe("Everyone's version, which the person sees again"),
+  }),
+]);
+export type WorkspacePluginReset = z.infer<typeof workspacePluginResetSchema>;
 
 export const workspacePluginDetailSchema = workspacePluginInfoSchema.extend({
   diagnostics: z.array(diagnosticSchema),

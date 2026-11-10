@@ -5,11 +5,38 @@ import { attributeRefSchema, objectRefSchema } from "../crm/ref-schema";
 import { objectIconSchema } from "../icon";
 import { viewSchema } from "../crm/view-schema";
 
+export const objectCapabilitySchema = z.enum(["insert", "update", "delete"]);
+export type ObjectCapability = z.infer<typeof objectCapabilitySchema>;
+
+/**
+ * Checked in this order, and each refuses every write: the table is gone; Postgres or dataembed
+ * never writes this relation kind (foreign table, materialized view); the source is read-only; the
+ * database grants no write at all (not_permitted); the object has no key. Past them, each write the
+ * database doesn't grant is refused as not_permitted, with one message naming every refused write.
+ * So all refused writes of an object share one {reason, message}.
+ */
+export const WRITE_REFUSAL_REASONS = [
+  "table_missing",
+  "relation_read_only",
+  "source_read_only",
+  "not_permitted",
+  "no_key",
+] as const;
+
+export const writeRefusalSchema = z.object({
+  message: z.string(),
+  reason: z.enum(WRITE_REFUSAL_REASONS),
+});
+export type WriteRefusal = z.infer<typeof writeRefusalSchema>;
+
+export const writeAccessSchema = z.discriminatedUnion("allowed", [
+  z.object({ allowed: z.literal(true) }),
+  writeRefusalSchema.extend({ allowed: z.literal(false) }),
+]);
+export type WriteAccess = z.infer<typeof writeAccessSchema>;
+
 export const crmObjectSchema = z.object({
   approxRows: z.number().nullable(),
-  canDelete: z.boolean(),
-  canInsert: z.boolean(),
-  canUpdate: z.boolean(),
   color: z.string().nullable(),
   dataSourceId: z.string(),
   description: z.string().nullable(),
@@ -21,13 +48,42 @@ export const crmObjectSchema = z.object({
   labelSingular: z.string(),
   missing: z.boolean(),
   position: z.number(),
-  /** Null when the table has no usable key: the object is read-only with no record pages. */
+  /** Null when the table has no usable key: no record pages (`writeAccess` says what's writable). */
   primaryKey: z.array(z.string()).nullable(),
   slug: z.string(),
   sourceSchema: z.string(),
   sourceTable: z.string(),
+  writeAccess: z.object({
+    delete: writeAccessSchema,
+    insert: writeAccessSchema,
+    update: writeAccessSchema,
+  }),
 });
 export type CrmObject = z.infer<typeof crmObjectSchema>;
+
+/** The refusal the object's refused writes share, or null when every write is allowed. */
+export const writeRefusalOf = (access: CrmObject["writeAccess"]): WriteRefusal | null => {
+  for (const write of objectCapabilitySchema.options) {
+    const answer = access[write];
+    if (!answer.allowed) {
+      return { message: answer.message, reason: answer.reason };
+    }
+  }
+  return null;
+};
+
+const REFUSED_VERBS = {
+  delete: "deleted",
+  insert: "created",
+  update: "edited",
+} as const satisfies Record<ObjectCapability, string>;
+
+/** How a refused write is worded, wherever it is refused: running it, or offering what needs it. */
+export const refusedWriteMessage = (
+  object: Pick<CrmObject, "labelPlural">,
+  write: ObjectCapability,
+  refusal: WriteRefusal,
+) => `Records of ${object.labelPlural} can't be ${REFUSED_VERBS[write]}. ${refusal.message}`;
 
 export const isListed = (object: Pick<CrmObject, "isHidden" | "missing">) =>
   !object.isHidden && !object.missing;

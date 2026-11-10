@@ -132,7 +132,7 @@ export interface IntrospectedColumn {
   sourceType: string;
 }
 
-/** `pg_class.relkind`; foreign tables are read-only. */
+/** `pg_class.relkind`. */
 export const RELATION_KINDS = [
   "table",
   "partitioned_table",

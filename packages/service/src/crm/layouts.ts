@@ -148,7 +148,6 @@ const workspaceContributionsOf = async (
         id: `${plugin.id}/${panel.id}`,
         optionsSchema: null,
         plugin: {
-          audience: plugin.audience,
           id: plugin.id,
           name: plugin.manifest.name,
           origin: "workspace",

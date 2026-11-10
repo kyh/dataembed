@@ -2,7 +2,7 @@
 
 import { createElement, useCallback, useState } from "react";
 import type { ReactNode } from "react";
-import { alertDialog } from "@repo/ui/components/alert-dialog";
+import { useMutation } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
@@ -10,117 +10,111 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@repo/ui/components/dialog";
+import { toast } from "@repo/ui/components/sonner";
 
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ActionTarget, PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { parseObjectSchema } from "@/components/forms/json-schema";
 import { JsonSchemaForm } from "@/components/forms/json-schema-form";
+import { orpc } from "@/orpc/client";
 import { appRegistry } from "@/plugins/registry";
 
-import { useRunAction } from "./use-plugins";
-
-interface PendingAction {
+interface ActionRequest {
   action: PluginActionInfo;
   target: ActionTarget;
 }
 
-/** True when an action takes no input the person needs to give. */
-const needsNoInput = (action: PluginActionInfo) =>
-  appRegistry.actionForm(action.pluginId, action.id) === null &&
-  parseObjectSchema(action.input).fields.length === 0;
+export interface ActionRunner {
+  dialog: ReactNode;
+  /** Stable; ignored while a run is open. */
+  run: (action: PluginActionInfo, target: ActionTarget) => void;
+}
 
 /**
- * Runs plugin actions from anywhere in a page. `run(action, target)` submits right away when the
- * action needs no input (asking first when it is destructive); otherwise it opens a dialog with
- * the plugin's own form, or a form generated from the action's JSON Schema. Render `dialog`.
+ * Runs plugin actions from anywhere in a page: every run opens a dialog with the plugin's own form,
+ * or one generated from the action's JSON Schema (for an action without input, a confirm). While it
+ * runs the dialog stays put; a failure leaves it open with its input, and it closes once what the
+ * run changed is read again. Render `dialog`.
  */
-export const useActionRunner = (object: CrmObject | null) => {
-  const [pending, setPending] = useState<PendingAction | null>(null);
+export const useActionRunner = (object: CrmObject | null): ActionRunner => {
+  const [request, setRequest] = useState<ActionRequest | null>(null);
   const workspace = useWorkspaceSlug();
-  // `mutate` is stable across renders, so `run` (and everything keyed on it) is too.
-  const { isPending, mutate } = useRunAction();
-
-  const submit = useCallback(
-    (request: PendingAction, input: JsonObject) => {
-      mutate(
-        {
-          actionId: request.action.id,
-          input,
-          pluginId: request.action.pluginId,
-          target: request.target,
-          workspace,
-        },
-        { onSuccess: () => setPending(null) },
-      );
-    },
-    [mutate, workspace],
+  const { isPending, mutate } = useMutation(
+    orpc.plugins.runAction.mutationOptions({
+      onSuccess: (result) => {
+        toast.success(result.message ?? "Done");
+      },
+    }),
   );
 
   const run = useCallback(
-    (action: PluginActionInfo, target: ActionTarget) => {
-      const request = { action, target };
-      if (!needsNoInput(action)) {
-        setPending(request);
-        return;
-      }
-      if (action.destructive) {
-        alertDialog.open(`${action.title}?`, {
-          action: {
-            label: action.title,
-            onClick: () => submit(request, {}),
-            variant: "destructive",
-          },
-          description: action.description,
-        });
-        return;
-      }
-      submit(request, {});
-    },
-    [submit],
+    (action: PluginActionInfo, target: ActionTarget) =>
+      setRequest((current) => current ?? { action, target }),
+    [],
   );
 
-  const close = () => setPending(null);
-  const CustomForm = pending
-    ? appRegistry.actionForm(pending.action.pluginId, pending.action.id)
+  const close = () => {
+    if (!isPending) {
+      setRequest(null);
+    }
+  };
+
+  const submit = (input: JsonObject) => {
+    if (!request || isPending) {
+      return;
+    }
+    mutate(
+      {
+        actionId: request.action.id,
+        input,
+        pluginId: request.action.pluginId,
+        target: request.target,
+        workspace,
+      },
+      { onSuccess: () => setRequest(null) },
+    );
+  };
+
+  const CustomForm = request
+    ? appRegistry.actionForm(request.action.pluginId, request.action.id)
     : null;
 
   let form: ReactNode = null;
-  if (pending && CustomForm) {
+  if (request && CustomForm) {
     form = createElement(CustomForm, {
-      action: pending.action,
+      action: request.action,
       object,
       onCancel: close,
-      onSubmit: (input: JsonObject) => submit(pending, input),
+      onSubmit: submit,
       submitting: isPending,
-      target: pending.target,
+      target: request.target,
     });
-  } else if (pending) {
+  } else if (request) {
     form = (
       <JsonSchemaForm
-        schema={pending.action.input}
-        submitLabel={pending.action.title}
+        schema={request.action.input}
+        submitLabel={request.action.title}
         submitting={isPending}
         onCancel={close}
-        onSubmit={(input) => submit(pending, input)}
+        onSubmit={submit}
       />
     );
   }
 
   const dialog = (
     <Dialog
-      open={pending !== null}
+      open={request !== null}
       onOpenChange={(open) => {
-        if (!open && !isPending) {
+        if (!open) {
           close();
         }
       }}
     >
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{pending?.action.title}</DialogTitle>
-          <DialogDescription>{pending?.action.description}</DialogDescription>
+          <DialogTitle>{request?.action.title}</DialogTitle>
+          <DialogDescription>{request?.action.description}</DialogDescription>
         </DialogHeader>
         {form}
       </DialogContent>

@@ -194,6 +194,44 @@ export const server = definePluginServer(manifest, (api) => {
     const label: string = ctx.settings.maxResults;
     return Promise.resolve(`${label} ${limit}`);
   });
+  api.actions.register({
+    description: "Reads its target.",
+    execute: ({ target }) => {
+      const first: string = target.recordIds[0];
+      return Promise.resolve({ data: `${first} ${target.object.id}`, kind: "result" });
+    },
+    icon: "list",
+    id: "records",
+    input: z.object({}),
+    target: "records",
+    title: "Records",
+  });
+  api.actions.register({
+    description: "Runs on the workspace.",
+    execute: ({ target }) => {
+      // @ts-expect-error -- a workspace action has no object
+      const object: unknown = target.object;
+      return Promise.resolve({ data: String(object), kind: "result" });
+    },
+    icon: "house",
+    id: "workspace",
+    input: z.object({}),
+    target: "workspace",
+    title: "Workspace",
+  });
+  api.actions.register({
+    description: "Runs on an object.",
+    execute: ({ target }) => {
+      // @ts-expect-error -- an object action has no records
+      const recordIds: unknown = target.recordIds;
+      return Promise.resolve({ data: String(recordIds), kind: "result" });
+    },
+    icon: "box",
+    id: "object",
+    input: z.object({}),
+    target: "object",
+    title: "Object",
+  });
 });
 
 // @ts-expect-error -- `when` exists only on record-slot panels

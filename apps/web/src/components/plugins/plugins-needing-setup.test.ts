@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import type { ObjectCapability, WriteAccess } from "@repo/contract/object/object-schema";
 import type { BundledPluginInfo, PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 
 import type { ObjectCapabilities } from "./plugins-needing-setup";
@@ -14,7 +15,6 @@ const action = (
 ): PluginActionInfo => ({
   attributeTypes,
   description: "",
-  destructive: false,
   icon: "search",
   id: `${pluginId}-${target}`,
   input: {},
@@ -45,39 +45,27 @@ const plugin = (
   ...overrides,
 });
 
-const readOnly: ObjectCapabilities = { canDelete: false, canInsert: false, canUpdate: false };
-const writable: ObjectCapabilities = { canDelete: true, canInsert: true, canUpdate: true };
+const allowing = (...writes: ObjectCapability[]): ObjectCapabilities => {
+  const answer = (write: ObjectCapability): WriteAccess =>
+    writes.includes(write)
+      ? { allowed: true }
+      : { allowed: false, message: "Not granted.", reason: "not_permitted" };
+  return {
+    labelPlural: "Companies",
+    writeAccess: { delete: answer("delete"), insert: answer("insert"), update: answer("update") },
+  };
+};
+
+const readOnly = allowing();
+const writable = allowing("delete", "insert", "update");
 
 const ids = (plugins: BundledPluginInfo[]) => plugins.map((entry) => entry.id);
 
 describe("pluginsNeedingSetup", () => {
-  test("an object action counts only where the object allows what it requires", () => {
+  test("an object action counts where the object is offered it (actionOfferProblem)", () => {
     const search = plugin("web-search", [action("web-search", "object", ["insert"])]);
     assert.deepEqual(ids(pluginsNeedingSetup([search], [], readOnly)), []);
-    assert.deepEqual(ids(pluginsNeedingSetup([search], [], { ...readOnly, canInsert: true })), [
-      "web-search",
-    ]);
-  });
-
-  test("every required capability must be there", () => {
-    const sync = plugin("sync", [action("sync", "object", ["insert", "update"])]);
-    assert.deepEqual(ids(pluginsNeedingSetup([sync], [], { ...readOnly, canInsert: true })), []);
-    assert.deepEqual(ids(pluginsNeedingSetup([sync], [], writable)), ["sync"]);
-  });
-
-  test("an object action that requires nothing counts on any object", () => {
-    const report = plugin("report", [action("report", "object", [])]);
-    assert.deepEqual(ids(pluginsNeedingSetup([report], [], readOnly)), ["report"]);
-  });
-
-  test("an object action for some attribute types counts only where the object has one", () => {
-    // A plugin whose own fields aren't on the object, with an action for another type's fields.
-    const fill = plugin("fill", [action("fill", "object", [], ["enrich/ai"])]);
-    assert.deepEqual(ids(pluginsNeedingSetup([fill], [{ type: "text" }], writable)), []);
-    assert.deepEqual(
-      ids(pluginsNeedingSetup([fill], [{ type: "text" }, { type: "enrich/ai" }], writable)),
-      ["fill"],
-    );
+    assert.deepEqual(ids(pluginsNeedingSetup([search], [], allowing("insert"))), ["web-search"]);
   });
 
   test("a plugin whose fields the object has counts whatever the object allows", () => {

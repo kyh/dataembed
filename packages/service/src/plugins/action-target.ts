@@ -1,10 +1,13 @@
 // Running an action needs the write scope, which reads too: whether an id exists is record data.
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { ActionTarget, ObjectCapability } from "@repo/contract/plugin/plugin-schema";
+// The host hands `execute` exactly its target kind, refusing up front what the caller got wrong in
+// words that name the fix, so no plugin checks it again.
+import type { ActionPlace } from "@repo/contract/plugin/action-offer";
+import { actionOfferProblem } from "@repo/contract/plugin/action-offer";
+import type { ActionTarget, ActionTargetKind } from "@repo/contract/plugin/plugin-schema";
 import { db } from "@repo/db/drizzle-client";
 import type { ResolvedTarget } from "@repo/plugin-sdk/server";
 
+import { assertCan } from "../crm/capabilities";
 import { toAttribute, toCrmObject } from "../crm/dto";
 import { badRequest } from "../crm/errors";
 import { loadObjectSchema, resolveAttribute } from "../crm/metadata";
@@ -12,68 +15,100 @@ import { canonicalRecordIds } from "../crm/records";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { RegisteredAction } from "./registry";
 
-const appliesToAttribute = (action: RegisteredAction, attribute: Attribute) =>
-  action.attributeTypes.length === 0 || action.attributeTypes.includes(attribute.type);
+type TargetField = keyof ActionTarget;
 
-type Capabilities = Pick<CrmObject, "canDelete" | "canInsert" | "canUpdate">;
+const TARGET_FIELDS = [
+  "object",
+  "recordIds",
+  "attributeId",
+] as const satisfies readonly TargetField[];
 
-const CAPABILITIES: Record<
-  ObjectCapability,
-  { allowed: (object: Capabilities) => boolean; refusal: (labelPlural: string) => string }
-> = {
-  delete: {
-    allowed: (object) => object.canDelete,
-    refusal: (labelPlural) => `${labelPlural} doesn't allow deleting records.`,
-  },
-  insert: {
-    allowed: (object) => object.canInsert,
-    refusal: (labelPlural) => `${labelPlural} doesn't accept new records.`,
-  },
-  update: {
-    allowed: (object) => object.canUpdate,
-    refusal: (labelPlural) => `${labelPlural} doesn't allow editing records.`,
-  },
+const TAKES: Record<ActionTargetKind, readonly TargetField[]> = {
+  attribute: ["object", "attributeId"],
+  object: ["object"],
+  records: ["object", "recordIds"],
+  workspace: [],
 };
 
-export const missingCapability = (action: RegisteredAction, object: Capabilities) =>
-  action.requires.find((capability) => !CAPABILITIES[capability].allowed(object)) ?? null;
+const RUNS_ON: Record<ActionTargetKind, string> = {
+  attribute: "an attribute of an object",
+  object: "an object",
+  records: "records of an object",
+  workspace: "the workspace",
+};
 
-const assertCapabilities = (action: RegisteredAction, object: CrmObject) => {
-  const missing = missingCapability(action, object);
-  if (missing) {
-    throw badRequest(CAPABILITIES[missing].refusal(object.labelPlural));
+const isGiven = (target: ActionTarget, field: TargetField) =>
+  field === "recordIds" ? (target.recordIds ?? []).length > 0 : target[field] !== undefined;
+
+/** A field the kind doesn't take is refused rather than ignored: it could widen what a run does. */
+const assertTakes = (action: RegisteredAction, target: ActionTarget) => {
+  const stray = TARGET_FIELDS.find(
+    (field) => isGiven(target, field) && !TAKES[action.target].includes(field),
+  );
+  if (stray) {
+    throw badRequest(
+      `"${action.title}" runs on ${RUNS_ON[action.target]} and takes no target.${stray}.`,
+    );
   }
 };
 
+const passTarget = (action: RegisteredAction, field: TargetField) =>
+  badRequest(`"${action.title}" runs on ${RUNS_ON[action.target]}: pass target.${field}.`);
+
+/** A refused write keeps the code its reason has (`assertCan`); the rest of the rule is a 400. */
+const assertOffered = (action: RegisteredAction, place: ActionPlace) => {
+  for (const write of action.requires) {
+    assertCan(place.object, write);
+  }
+  const problem = actionOfferProblem(action, place);
+  if (problem !== null) {
+    throw badRequest(problem);
+  }
+};
+
+/** Resolves to `action.target`'s own kind, or refuses. */
 export const resolveActionTarget = async (
   workspace: WorkspaceContext,
   action: RegisteredAction,
   target: ActionTarget,
 ): Promise<ResolvedTarget> => {
+  assertTakes(action, target);
   if (action.target === "workspace") {
-    return { attribute: null, attributes: [], object: null, recordIds: [] };
+    return { kind: "workspace" };
   }
   if (!target.object) {
-    throw badRequest(`"${action.title}" runs on an object: pass target.object.`);
+    throw passTarget(action, "object");
   }
   const schema = await loadObjectSchema(db, workspace.organizationId, target.object);
   const object = toCrmObject(schema.object, schema.dataSource);
-  assertCapabilities(action, object);
   const attributes = schema.attributes.map((row) => toAttribute(row, object));
-  let attribute: Attribute | null = null;
-  if (target.attributeId) {
-    attribute = resolveAttribute(object.labelPlural, attributes, target.attributeId);
-    if (!appliesToAttribute(action, attribute)) {
-      throw badRequest(`"${action.title}" doesn't apply to ${attribute.label}.`);
+  switch (action.target) {
+    case "object": {
+      assertOffered(action, { attributes, object });
+      return { attributes, kind: "object", object };
     }
-  } else if (action.target === "attribute") {
-    throw badRequest(`"${action.title}" runs on an attribute: pass target.attributeId.`);
+    case "attribute": {
+      if (!target.attributeId) {
+        throw passTarget(action, "attributeId");
+      }
+      const attribute = resolveAttribute(object.labelPlural, attributes, target.attributeId);
+      assertOffered(action, { attribute, attributes, object });
+      return { attribute, attributes, kind: "attribute", object };
+    }
+    case "records": {
+      assertOffered(action, { attributes, object });
+      const named = target.recordIds ?? [];
+      const [first, ...rest] =
+        named.length > 0 ? await canonicalRecordIds(workspace, object.id, named) : [];
+      if (first === undefined) {
+        throw badRequest(
+          `Select the ${object.labelPlural.toLowerCase()} to run "${action.title}" on: pass target.recordIds.`,
+        );
+      }
+      return { attributes, kind: "records", object, recordIds: [first, ...rest] };
+    }
+    default: {
+      throw action.target satisfies never;
+    }
   }
-  const named = target.recordIds ?? [];
-  return {
-    attribute,
-    attributes,
-    object,
-    recordIds: named.length > 0 ? await canonicalRecordIds(workspace, object.id, named) : [],
-  };
 };

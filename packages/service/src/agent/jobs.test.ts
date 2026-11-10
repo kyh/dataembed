@@ -68,7 +68,7 @@ const jobKit = definePluginServer(jobManifest, (api) => {
     execute: async ({ ctx, input, target }) => ({
       job: await ctx.agent.startJob({
         kind: "fill",
-        objectId: target.object?.id,
+        objectId: target.object.id,
         task: input.task,
         title: "Fill the industry",
         total: 12,

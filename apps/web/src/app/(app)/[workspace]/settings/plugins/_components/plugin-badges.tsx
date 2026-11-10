@@ -1,7 +1,17 @@
-import { BlocksIcon, CircleCheckIcon, PowerOffIcon, TriangleAlertIcon } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import {
+  BlocksIcon,
+  CircleCheckIcon,
+  PowerOffIcon,
+  TriangleAlertIcon,
+  UserIcon,
+  UserPenIcon,
+  UsersIcon,
+} from "lucide-react";
 import { Badge } from "@repo/ui/components/badge";
 
 import type { PluginCategory, PluginState } from "@repo/contract/plugin/plugin-schema";
+import type { WorkspacePluginVersion } from "@repo/contract/plugin/workspace-plugin-schema";
 
 export const CATEGORY_LABELS = {
   agents: "Agents",
@@ -43,6 +53,22 @@ export const BuiltInBadge = () => (
     Built-in
   </Badge>
 );
+
+const VERSION_BADGES = {
+  everyone: { icon: UsersIcon, label: "Everyone" },
+  mine: { icon: UserIcon, label: "Just me" },
+  mine_over_everyone: { icon: UserPenIcon, label: "Changed for me" },
+} as const satisfies Record<WorkspacePluginVersion, { icon: LucideIcon; label: string }>;
+
+export const WorkspacePluginVersionBadge = ({ version }: { version: WorkspacePluginVersion }) => {
+  const { icon: VersionIcon, label } = VERSION_BADGES[version];
+  return (
+    <Badge variant="secondary">
+      <VersionIcon data-icon="inline-start" />
+      {label}
+    </Badge>
+  );
+};
 
 /** Why a plugin that's on isn't ready; nothing when it's ready or off. */
 export const PluginStateNote = ({

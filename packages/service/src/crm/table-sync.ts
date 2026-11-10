@@ -150,15 +150,12 @@ const insertColumnAttributes = (
     }),
   );
 
-/** Foreign tables are read-only: postgres_fdw commits the remote side before the local COMMIT. */
-const writeFlagsOf = (table: ImportTable) => {
-  const writable = table.kind !== "foreign_table";
-  return {
-    canDelete: writable && table.privileges.delete,
-    canInsert: writable && table.privileges.insert,
-    canUpdate: writable && table.privileges.update,
-  };
-};
+/** The database's grants as introspected; `writeAccessOf` decides what they allow. */
+const writeFlagsOf = (table: ImportTable) => ({
+  canDelete: table.privileges.delete,
+  canInsert: table.privileges.insert,
+  canUpdate: table.privileges.update,
+});
 
 const insertTableObject = async (
   tx: DbTransaction,

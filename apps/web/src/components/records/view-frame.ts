@@ -9,8 +9,9 @@ import type { ColumnMenuItemsRenderer } from "@repo/datagrid/components/data-gri
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import type { HostViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
 
+import type { ActionRunner } from "@/components/plugins/action-runner";
+
 import type { groupCellUpdates } from "./grid-fields";
-import type { usePluginRunner } from "./use-plugin-runner";
 
 /**
  * The table's module never imports the app registry (the registry binds the table), so whatever
@@ -30,7 +31,7 @@ export interface ViewFrame {
   clearSearch: () => void;
   grid: TableGrid;
   props: HostViewTypeProps;
-  runner: ReturnType<typeof usePluginRunner>;
+  runAction: ActionRunner["run"];
 }
 
 export const ViewFrameContext = createContext<ViewFrame | null>(null);

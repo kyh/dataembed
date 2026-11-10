@@ -30,7 +30,7 @@ import { panelOptionsParser } from "@/components/layout/panel-options";
 import { Slot, shownSectionIds } from "@/components/layout/slot";
 import { PluginSetupNotice } from "@/components/plugins/plugin-setup-notice";
 import { pluginsNeedingSetup } from "@/components/plugins/plugins-needing-setup";
-import { usePluginRunner } from "@/components/records/use-plugin-runner";
+import { usePluginCatalog } from "@/components/plugins/use-plugins";
 import { orpc } from "@/orpc/client";
 
 import { RecordTitleCard } from "./record-title-card";
@@ -65,7 +65,7 @@ const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => 
     onDeleted: () => router.replace(objectHref(workspace, object.slug)),
     recordId,
   });
-  const runner = usePluginRunner(object);
+  const { plugins } = usePluginCatalog();
   const editor = useLayoutEditor(
     { object: slug, surface: "record" },
     panelOptionsParser(attributes),
@@ -139,13 +139,13 @@ const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => 
         actions={
           <>
             <PluginSetupNotice
-              plugins={pluginsNeedingSetup(runner.plugins, attributes, object).filter((plugin) =>
+              plugins={pluginsNeedingSetup(plugins, attributes, object).filter((plugin) =>
                 attributes.some(
                   (attribute) => parseContributionId(attribute.type).pluginId === plugin.id,
                 ),
               )}
             />
-            {object.canDelete ? (
+            {object.writeAccess.delete.allowed ? (
               <Button variant="ghost" size="sm" onClick={confirmDelete} loading={deleting}>
                 <Trash2Icon />
                 <span className="hidden sm:inline">Delete</span>
@@ -166,7 +166,6 @@ const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => 
           <Slot slot="record.tabs" context={context} />
         </div>
       </div>
-      {runner.dialog}
     </LayoutEditorProvider>
   );
 };

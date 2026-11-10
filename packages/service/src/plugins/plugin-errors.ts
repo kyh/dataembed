@@ -1,6 +1,8 @@
-// Plugins throw plain `Error`s written for users (the SDK's convention); our database's errors carry
-// the query and its parameters, so they become a fixed sentence.
+// A plugin refuses what its caller asked wrong with `ActionRefusalError`: a 400 in its words, theirs
+// to fix. Any other `Error` it throws is a failure, logged and answered as a 500 under its name. Our
+// database's errors carry the query and its parameters, so they become a fixed sentence.
 import { firstLine } from "@repo/contract/text";
+import { ActionRefusalError } from "@repo/plugin-sdk/server";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 
@@ -59,6 +61,12 @@ export const pluginFailureMessage = (cause: unknown): string => {
 };
 
 export const toPluginClientError = (cause: unknown, pluginName: string) => {
+  if (cause instanceof ActionRefusalError) {
+    return new ORPCError("BAD_REQUEST", {
+      cause,
+      message: firstLine(cause.message, MAX_MESSAGE_CHARS),
+    });
+  }
   const client = toClientError(cause);
   if (client instanceof ORPCError) {
     return client;

@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { toast } from "@repo/ui/components/sonner";
+import { useQuery } from "@tanstack/react-query";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import type { ActionPlace } from "@repo/contract/plugin/action-offer";
+import { actionOfferProblem } from "@repo/contract/plugin/action-offer";
 import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import { isBundled } from "@repo/contract/plugin/plugin-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -31,20 +32,13 @@ export const useObjectActions = (objectId: string) => {
   return useMemo(() => query.data?.actions ?? [], [query.data]);
 };
 
-/** Whether an `attribute`/`records` action applies, given the types it declares (empty = any). */
-export const actionAppliesTo = (action: PluginActionInfo, types: readonly string[]): boolean =>
-  action.attributeTypes.length === 0 || action.attributeTypes.some((type) => types.includes(type));
-
-export const attributeActionsFor = (actions: PluginActionInfo[], attribute: Attribute) =>
+export const attributeActionsFor = (
+  actions: readonly PluginActionInfo[],
+  object: ActionPlace["object"],
+  attribute: Attribute,
+) =>
   actions.filter(
-    (action) => action.target === "attribute" && actionAppliesTo(action, [attribute.type]),
-  );
-
-export const useRunAction = () =>
-  useMutation(
-    orpc.plugins.runAction.mutationOptions({
-      onSuccess: (result) => {
-        toast.success(result.message ?? "Done");
-      },
-    }),
+    (action) =>
+      action.target === "attribute" &&
+      actionOfferProblem(action, { attribute, attributes: [attribute], object }) === null,
   );

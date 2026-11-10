@@ -31,9 +31,6 @@ const NAME: Attribute = {
 
 const DEALS: CrmObject = {
   approxRows: null,
-  canDelete: true,
-  canInsert: true,
-  canUpdate: true,
   color: null,
   dataSourceId: "source-1",
   description: null,
@@ -49,6 +46,7 @@ const DEALS: CrmObject = {
   slug: "deals",
   sourceSchema: "ws_test",
   sourceTable: "deals",
+  writeAccess: { delete: { allowed: true }, insert: { allowed: true }, update: { allowed: true } },
 };
 
 /** A formatter like the app's: the value as text, nothing for an empty one. */

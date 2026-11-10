@@ -147,7 +147,6 @@ const layoutContributionInfoSchema = z.object({
       tier: pluginTierSchema,
     }),
     z.object({
-      audience: audienceSchema,
       id: z.string(),
       name: z.string(),
       origin: z.literal("workspace"),

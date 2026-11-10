@@ -76,8 +76,7 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
 
   test("a plugin is its maker's own until saved for everyone", async () => {
     const created = await owner().plugins.create({ ...ws(), manifest: manifestOf("Board") });
-    assert.equal(created.plugin.audience, "me");
-    assert.equal(created.plugin.overridesEveryone, false);
+    assert.equal(created.plugin.version, "mine");
     assert.deepEqual(created.plugin.panels[0]?.body, { kind: "spec" });
     assert.deepEqual(await workspaceIdsFor(member()), []);
     await assert.rejects(
@@ -90,28 +89,55 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
     );
 
     const saved = await owner().plugins.saveForEveryone({ ...ws(), pluginId: "ws-pipeline" });
-    assert.equal(saved.plugin.audience, "everyone");
+    assert.equal(saved.plugin.version, "everyone");
     assert.deepEqual(await workspaceIdsFor(member()), ["ws-pipeline"]);
     assert.equal(await titleFor(member()), "Board");
   });
 
   test("a member's own version shows over everyone's for them alone, until they reset it", async () => {
     const updated = await member().plugins.update({ ...ws(), manifest: manifestOf("Mine") });
-    assert.equal(updated.plugin.audience, "me");
-    assert.equal(updated.plugin.overridesEveryone, true);
+    assert.equal(updated.plugin.version, "mine_over_everyone");
     assert.equal(await titleFor(member()), "Mine");
     assert.equal(await titleFor(owner()), "Board");
 
     const reset = await member().plugins.reset({ ...ws(), pluginId: "ws-pipeline" });
-    assert.equal(reset.plugin?.audience, "everyone");
+    assert.ok(reset.kind === "reverted", "everyone's shows again");
+    assert.equal(reset.plugin.version, "everyone");
     assert.equal(await titleFor(member()), "Board");
   });
 
   test("a reset drops a plugin only its maker had", async () => {
     await member().plugins.create({ ...ws(), manifest: manifestOf("Notes", "ws-notes") });
     const reset = await member().plugins.reset({ ...ws(), pluginId: "ws-notes" });
-    assert.equal(reset.plugin, null);
+    assert.equal(reset.kind, "removed");
     assert.deepEqual(await workspaceIdsFor(member()), ["ws-pipeline"]);
+  });
+
+  test("a reset or a save for everyone is refused on everyone's version, over a stale own one too", async () => {
+    const noneOwn = /You see everyone's version of ws-pipeline, with none of your own to/u;
+    await assert.rejects(
+      owner().plugins.reset({ ...ws(), pluginId: "ws-pipeline" }),
+      hasCode("BAD_REQUEST", noneOwn),
+    );
+    await assert.rejects(
+      owner().plugins.saveForEveryone({ ...ws(), pluginId: "ws-pipeline" }),
+      hasCode("BAD_REQUEST", noneOwn),
+    );
+
+    await owner().plugins.create({ ...ws(), manifest: manifestOf("First", "ws-moved") });
+    await owner().plugins.saveForEveryone({ ...ws(), pluginId: "ws-moved" });
+    await member().plugins.update({ ...ws(), manifest: manifestOf("Mine", "ws-moved") });
+    await owner().plugins.update({ ...ws(), manifest: manifestOf("Second", "ws-moved") });
+    await owner().plugins.saveForEveryone({ ...ws(), pluginId: "ws-moved" });
+    const { plugin } = await member().plugins.get({ ...ws(), pluginId: "ws-moved" });
+    assert.ok(plugin.origin === "workspace");
+    assert.equal(plugin.version, "everyone", "an own version over one everyone has since changed");
+    assert.equal(await titleFor(member(), "ws-moved"), "Second");
+    await assert.rejects(
+      member().plugins.reset({ ...ws(), pluginId: "ws-moved" }),
+      hasCode("BAD_REQUEST", /everyone's version of ws-moved, with none of your own to reset/u),
+    );
+    await owner().plugins.delete({ ...ws(), pluginId: "ws-moved" });
   });
 
   test("saving for everyone and deleting are for owners and admins", async () => {

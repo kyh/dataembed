@@ -4,6 +4,7 @@ import { attributeRefSchema, objectRefSchema, recordIdSchema } from "../crm/ref-
 import { jsonObjectSchema, jsonValueSchema } from "../crm/value-schema";
 import { iconNameSchema } from "../icon";
 import { jobSchema } from "../job/job-schema";
+import { objectCapabilitySchema } from "../object/object-schema";
 import { MAX_RECORDS_PER_WRITE } from "../record/record-schema";
 import { slotIdSchema } from "./slots";
 import { pluginIdSchema, pluginTierSchema, workspacePluginIdSchema } from "./type-id";
@@ -19,9 +20,7 @@ const actionTargetSchema = z
     object: objectRefSchema.optional(),
     recordIds: z.array(recordIdSchema).max(MAX_RECORDS_PER_WRITE).optional(),
   })
-  .describe(
-    "What the action runs on: an object for object actions, plus record ids for records actions, plus an attribute for attribute actions; nothing for workspace actions",
-  );
+  .describe("Fields by the action's target kind; leave out those it doesn't take");
 export type ActionTarget = z.infer<typeof actionTargetSchema>;
 
 export const runActionInput = z.object({
@@ -50,14 +49,10 @@ export const listActionsInput = z.object({
     .describe("The actions for this object's records and attributes; omit for workspace actions"),
 });
 
-const objectCapabilitySchema = z.enum(["insert", "update", "delete"]);
-export type ObjectCapability = z.infer<typeof objectCapabilitySchema>;
-
 export const pluginActionInfoSchema = z.object({
   /** Empty: any. */
   attributeTypes: z.array(z.string()),
   description: z.string(),
-  destructive: z.boolean(),
   icon: z.string(),
   id: z.string(),
   /** JSON Schema. */

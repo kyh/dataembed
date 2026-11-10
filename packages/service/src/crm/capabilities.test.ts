@@ -4,14 +4,19 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
+import { RELATION_KINDS } from "@repo/contract/data-source/data-source-schema";
+import { TABLE_CHANGED_REASON } from "@repo/contract/error-data";
+import type { CrmObject, ObjectCapability } from "@repo/contract/object/object-schema";
+import { crmObjectSchema, writeRefusalOf } from "@repo/contract/object/object-schema";
+import { ORPCError } from "@orpc/server";
 
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { closeTestPools } from "../testing/workspace-fixture";
-import { capabilitiesOf, valueWriteRefusal } from "./capabilities";
+import { assertCan, capabilitiesOf, valueWriteRefusal, writeAccessOf } from "./capabilities";
 import { describeAttribute } from "./describe";
 import type { AttributeRow } from "./dto";
 import { toAttribute } from "./dto";
@@ -43,14 +48,212 @@ const row = (patch: Partial<AttributeRow> = {}): AttributeRow => ({
   ...patch,
 });
 
-type ObjectAccess = Pick<CrmObject, "canInsert" | "canUpdate" | "primaryKey">;
+type ObjectFacts = Parameters<typeof writeAccessOf>[0];
 
-const writable: ObjectAccess = { canInsert: true, canUpdate: true, primaryKey: ["id"] };
-const readOnlySource: ObjectAccess = { canInsert: false, canUpdate: false, primaryKey: ["id"] };
-const keyless: ObjectAccess = { canInsert: true, canUpdate: true, primaryKey: null };
+const facts = (patch: Partial<ObjectFacts> = {}): ObjectFacts => ({
+  canDelete: true,
+  canInsert: true,
+  canUpdate: true,
+  drift: "ok",
+  labelPlural: "Deals",
+  primaryKey: ["id"],
+  relationKind: "table",
+  sourceSchema: "public",
+  sourceTable: "deals",
+  ...patch,
+});
+
+const accessOf = (patch: Partial<ObjectFacts> = {}, accessMode: AccessMode = "read_write") =>
+  writeAccessOf(facts(patch), { accessMode });
+
+type ObjectAccess = Pick<CrmObject, "writeAccess">;
+
+const writable: ObjectAccess = { writeAccess: accessOf() };
+const readOnlySource: ObjectAccess = { writeAccess: accessOf({}, "read_only") };
+const keyless: ObjectAccess = { writeAccess: accessOf({ primaryKey: null }) };
 
 const writes = (attribute: AttributeRow, object: ObjectAccess) =>
   capabilitiesOf(attribute, object).writable;
+
+const WRITES: readonly ObjectCapability[] = ["insert", "update", "delete"];
+const NO_GRANTS = { canDelete: false, canInsert: false, canUpdate: false };
+
+const reasonsOf = (access: CrmObject["writeAccess"]) =>
+  WRITES.map((write) => {
+    const answer = access[write];
+    return answer.allowed ? "allowed" : answer.reason;
+  });
+
+const GRANT_SETS = [false, true].flatMap((canDelete) =>
+  [false, true].flatMap((canInsert) =>
+    [false, true].map((canUpdate) => ({ canDelete, canInsert, canUpdate })),
+  ),
+);
+
+const GRANTED = {
+  delete: "canDelete",
+  insert: "canInsert",
+  update: "canUpdate",
+} as const satisfies Record<ObjectCapability, keyof ObjectFacts>;
+
+/** Every refused write shares one refusal; an allowed one meets every condition; it parses. */
+const assertCoherent = (object: ObjectFacts, accessMode: AccessMode) => {
+  const access = writeAccessOf(object, { accessMode });
+  const refused = WRITES.flatMap((write) => {
+    const answer = access[write];
+    return answer.allowed ? [] : [answer];
+  });
+  for (const answer of refused) {
+    assert.deepEqual(answer, refused[0]);
+  }
+  for (const write of WRITES) {
+    if (access[write].allowed) {
+      assert.ok(
+        object.drift === "ok" &&
+          object.primaryKey !== null &&
+          object.relationKind !== "foreign_table" &&
+          object.relationKind !== "materialized_view" &&
+          accessMode !== "read_only" &&
+          object[GRANTED[write]],
+      );
+    }
+  }
+  assert.deepEqual(crmObjectSchema.shape.writeAccess.parse(access), access);
+};
+
+describe("writeAccessOf", () => {
+  test("a keyed table on a read-write source with every grant takes every write", () => {
+    const access = accessOf();
+    assert.deepEqual(reasonsOf(access), ["allowed", "allowed", "allowed"]);
+    assert.equal(writeRefusalOf(access), null);
+  });
+
+  test("a missing table reports no writes, whatever was granted", () => {
+    const access = accessOf({ drift: "missing" });
+    assert.deepEqual(reasonsOf(access), ["table_missing", "table_missing", "table_missing"]);
+    assert.deepEqual(writeRefusalOf(access), {
+      message:
+        "The table public.deals is gone from its database: deals show again once a sync finds it.",
+      reason: "table_missing",
+    });
+  });
+
+  test("foreign tables and materialized views are never written, whatever is granted", () => {
+    const foreign = writeRefusalOf(accessOf({ relationKind: "foreign_table" }));
+    assert.equal(foreign?.reason, "relation_read_only");
+    assert.match(foreign?.message ?? "", /public\.deals is a foreign table/u);
+    const materialized = writeRefusalOf(accessOf({ relationKind: "materialized_view" }));
+    assert.equal(materialized?.reason, "relation_read_only");
+    assert.match(materialized?.message ?? "", /is a materialized view/u);
+  });
+
+  test("a read-only source and a keyless table refuse every write", () => {
+    assert.deepEqual(reasonsOf(accessOf({}, "read_only")), [
+      "source_read_only",
+      "source_read_only",
+      "source_read_only",
+    ]);
+    assert.deepEqual(reasonsOf(accessOf({ primaryKey: null })), ["no_key", "no_key", "no_key"]);
+    assert.deepEqual(
+      reasonsOf(accessOf({ canDelete: false, canUpdate: false, primaryKey: null })),
+      ["no_key", "no_key", "no_key"],
+    );
+  });
+
+  test("a keyless view granted nothing is told to grant, not to set a key", () => {
+    const refusal = writeRefusalOf(
+      accessOf({ ...NO_GRANTS, primaryKey: null, relationKind: "view" }),
+    );
+    assert.equal(refusal?.reason, "not_permitted");
+    assert.match(
+      refusal?.message ?? "",
+      /add, edit or delete rows in public\.deals \(or the view isn't updatable\)/u,
+    );
+  });
+
+  test("a write the database doesn't grant is refused alone, and named", () => {
+    const access = accessOf({ canDelete: false });
+    assert.deepEqual(reasonsOf(access), ["allowed", "allowed", "not_permitted"]);
+    const message = writeRefusalOf(access)?.message ?? "";
+    assert.match(message, /let dataembed's user delete rows in public\.deals:/u);
+    assert.doesNotMatch(message, /add|edit|view/u);
+  });
+
+  test("the first fact in order wins", () => {
+    const pairs: [Partial<ObjectFacts>, AccessMode, string][] = [
+      [{ drift: "missing", relationKind: "foreign_table" }, "read_write", "table_missing"],
+      [{ relationKind: "foreign_table" }, "read_only", "relation_read_only"],
+      [NO_GRANTS, "read_only", "source_read_only"],
+      [{ primaryKey: null }, "read_only", "source_read_only"],
+      [{ ...NO_GRANTS, primaryKey: null }, "read_write", "not_permitted"],
+    ];
+    for (const [patch, mode, reason] of pairs) {
+      assert.equal(writeRefusalOf(accessOf(patch, mode))?.reason, reason, JSON.stringify(patch));
+    }
+  });
+
+  test("every combination of facts gives a coherent answer", () => {
+    const combinations = (["ok", "missing"] as const).flatMap((drift) =>
+      RELATION_KINDS.flatMap((relationKind) =>
+        [["id"], null].flatMap((primaryKey) =>
+          GRANT_SETS.map((grants) => facts({ ...grants, drift, primaryKey, relationKind })),
+        ),
+      ),
+    );
+    const modes: AccessMode[] = ["read_only", "read_write", "schema_write"];
+    for (const object of combinations) {
+      for (const mode of modes) {
+        assertCoherent(object, mode);
+      }
+    }
+    assert.equal(combinations.length * modes.length, 480);
+  });
+});
+
+const objectWith = (patch: Partial<ObjectFacts>, mode: AccessMode = "read_write") => ({
+  labelPlural: "Deals",
+  writeAccess: accessOf(patch, mode),
+});
+
+const tableChanged = () => (error: Error) =>
+  hasCode("PRECONDITION_FAILED")(error) &&
+  error instanceof ORPCError &&
+  error.data?.reason === TABLE_CHANGED_REASON;
+
+describe("assertCan", () => {
+  test("an allowed write passes", () => {
+    assert.doesNotThrow(() => assertCan(objectWith({}), "insert"));
+  });
+
+  test("a gone table is table-changed, so the client reads its objects again", () => {
+    assert.throws(() => assertCan(objectWith({ drift: "missing" }), "insert"), tableChanged());
+  });
+
+  test("a keyless object is a bad request; the other refusals are forbidden", () => {
+    assert.throws(
+      () => assertCan(objectWith({ primaryKey: null }), "update"),
+      hasCode("BAD_REQUEST"),
+    );
+    const forbidden: [Partial<ObjectFacts>, AccessMode][] = [
+      [{ relationKind: "foreign_table" }, "read_write"],
+      [{}, "read_only"],
+      [{ canDelete: false }, "read_write"],
+    ];
+    for (const [patch, mode] of forbidden) {
+      assert.throws(() => assertCan(objectWith(patch, mode), "delete"), hasCode("FORBIDDEN"));
+    }
+  });
+
+  test("the refusal names the write and why", () => {
+    assert.throws(
+      () => assertCan(objectWith({}, "read_only"), "insert"),
+      hasCode(
+        "FORBIDDEN",
+        "Records of Deals can't be created. Its data source is connected read-only: an admin allows writes in Settings → Data sources.",
+      ),
+    );
+  });
+});
 
 describe("writable", () => {
   test("JSON and reference columns are written like any other column", () => {
@@ -73,9 +276,9 @@ describe("writable", () => {
     }
   });
 
-  test("columns follow the object's access; an update needs a key", () => {
+  test("columns follow the object's access: a read-only source or keyless object takes none", () => {
     assert.deepEqual(writes(row(), readOnlySource), { create: false, update: false });
-    assert.deepEqual(writes(row(), keyless), { create: true, update: false });
+    assert.deepEqual(writes(row(), keyless), { create: false, update: false });
   });
 });
 
@@ -108,9 +311,6 @@ describe("sortable and filterVariant", () => {
 describe("what agents are told", () => {
   const object: CrmObject = {
     approxRows: null,
-    canDelete: true,
-    canInsert: true,
-    canUpdate: true,
     color: null,
     dataSourceId: "00000000-0000-4000-8000-000000000003",
     description: null,
@@ -126,6 +326,7 @@ describe("what agents are told", () => {
     slug: "things",
     sourceSchema: "public",
     sourceTable: "things",
+    writeAccess: writable.writeAccess,
   };
   const described = (attribute: AttributeRow) =>
     describeAttribute(toAttribute(attribute, object), new Map(), "full");

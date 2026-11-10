@@ -3,26 +3,20 @@
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { View } from "@repo/contract/crm/view-schema";
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
-import { canWriteRows } from "@repo/contract/data-source/data-source-schema";
 import { connectionOfStored } from "@repo/contract/data-source/postgres-connection";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { attribute, crmObject, dataSource, view } from "@repo/db/drizzle-schema";
 
-import { capabilitiesOf } from "./capabilities";
+import { capabilitiesOf, writeAccessOf } from "./capabilities";
 
 export type AttributeRow = typeof attribute.$inferSelect;
 export type DataSourceRow = typeof dataSource.$inferSelect;
 export type ObjectRow = typeof crmObject.$inferSelect;
 export type ViewRow = typeof view.$inferSelect;
 
-/** A read-only data source turns every write off, so changing the access mode applies at once. */
 export const toCrmObject = (row: ObjectRow, source: Pick<DataSourceRow, "accessMode">) => {
-  const writable = canWriteRows(source.accessMode) && row.primaryKey !== null;
   const object: CrmObject = {
     approxRows: row.approxRows,
-    canDelete: writable && row.canDelete,
-    canInsert: writable && row.canInsert,
-    canUpdate: writable && row.canUpdate,
     color: row.color,
     dataSourceId: row.dataSourceId,
     description: row.description,
@@ -38,6 +32,7 @@ export const toCrmObject = (row: ObjectRow, source: Pick<DataSourceRow, "accessM
     slug: row.slug,
     sourceSchema: row.sourceSchema,
     sourceTable: row.sourceTable,
+    writeAccess: writeAccessOf(row, source),
   };
   return object;
 };

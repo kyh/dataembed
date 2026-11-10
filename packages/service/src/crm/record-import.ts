@@ -19,13 +19,13 @@ import type { SourceRow } from "../datasource/source";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { NewObjectActivity } from "./activity-log";
 import { recordActivity } from "./activity-log";
+import { assertCan } from "./capabilities";
 import type { AttributeRow } from "./dto";
 import { badRequest, badValue, toClientError } from "./errors";
 import type { LoadObjectRows } from "./metadata";
 import { resolveAttributes } from "./metadata";
 import type { CanonicalUpdate, RecordScope, ValueWrite } from "./records";
 import {
-  assertCan,
   columnValues,
   createConflictOf,
   keyOf,
@@ -282,10 +282,10 @@ export const importRecords = (
     const match = matchOf(scope, input.match);
     const plan = await planOf(scope, input, match);
     if (plan.inserts.length > 0) {
-      assertCan(scope, scope.dto.canInsert, "created");
+      assertCan(scope.dto, "insert");
     }
     if (plan.updates.length > 0) {
-      assertCan(scope, scope.dto.canUpdate, "edited");
+      assertCan(scope.dto, "update");
     }
     const counts = {
       inserted: plan.inserts.length,

@@ -227,7 +227,6 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     const glance = mine.contributions.find((contribution) => contribution.id === GLANCE);
     assert.ok(glance);
     assert.deepEqual(glance.plugin, {
-      audience: "me",
       id: "ws-glance",
       name: "Glance",
       origin: "workspace",
