@@ -1,4 +1,5 @@
 import type { SortItem } from "@repo/contract/crm/filter-schema";
+import { MAX_VIEW_COLUMN_WIDTH, MIN_VIEW_COLUMN_WIDTH } from "@repo/contract/crm/view-schema";
 import type { ViewColumn } from "@repo/contract/crm/view-schema";
 import type {
   ColumnOrderState,
@@ -9,9 +10,6 @@ import type {
 } from "@tanstack/react-table";
 
 import { SELECT_COLUMN_ID } from "./data-grid-columns";
-
-const MIN_VIEW_COLUMN_WIDTH = 40;
-const MAX_VIEW_COLUMN_WIDTH = 1200;
 
 /** The column-layout slices of grid state a saved view owns. */
 export interface GridColumnLayout {

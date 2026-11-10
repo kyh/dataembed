@@ -20,11 +20,15 @@ import { attributeIdSchema, attributeRefSchema, objectRefSchema } from "./ref-sc
 import type { JsonObject } from "./value-schema";
 import { jsonObjectSchema } from "./value-schema";
 
+/** A saved column width's bounds, in px: a grid clamps a resize to them before it saves. */
+export const MIN_VIEW_COLUMN_WIDTH = 40;
+export const MAX_VIEW_COLUMN_WIDTH = 1200;
+
 const viewColumnSchema = z.object({
   attributeId: attributeRefSchema,
   hidden: z.boolean().default(false),
   pinned: z.enum(["left", "right"]).optional(),
-  width: z.number().int().min(40).max(1200).optional(),
+  width: z.number().int().min(MIN_VIEW_COLUMN_WIDTH).max(MAX_VIEW_COLUMN_WIDTH).optional(),
 });
 export type ViewColumn = z.infer<typeof viewColumnSchema>;
 
