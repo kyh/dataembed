@@ -1,4 +1,4 @@
-import { mount, settled, settledUntil } from "@/testing/client-render";
+import { click, menuItems, mount, settled, settledUntil } from "@/testing/client-render";
 
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -96,16 +96,6 @@ const VIEWING: EditMode = { blocked: null, kind: "viewing" };
 const BLOCKED: EditMode = { blocked: "elsewhere", kind: "viewing" };
 /** In edit mode, waiting for another layout's to end. */
 const WAITING: EditMode = { kind: "paused", reason: "elsewhere" };
-
-/** Clicks an element, as a person would, and waits for what that set off. */
-const click = (element: Element | null | undefined) =>
-  settled(() => {
-    assert.ok(element instanceof HTMLElement, "the element to click");
-    element.click();
-  });
-
-/** The items of the open menu (it portals into the document's body). */
-const menuItems = () => [...document.querySelectorAll('[role="menuitem"]')];
 
 /**
  * A server holding every write until the test answers it, the way `layouts.update` answers: with
