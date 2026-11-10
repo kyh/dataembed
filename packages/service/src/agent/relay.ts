@@ -37,8 +37,25 @@ const frame = (event: ThreadEvent) =>
 
 const recordedId = (event: AgentEvent) => ("id" in event ? event.id : null);
 
-const resumeIndex = (history: readonly AgentEvent[], lastEventId: string | null) =>
-  lastEventId === null ? 0 : history.findIndex((event) => recordedId(event) === lastEventId) + 1;
+/**
+ * What the browser hasn't seen, oldest first. A reopen reads newest first, back to `lastEventId`,
+ * so it costs only what was missed; an id the history no longer has replays all of it.
+ */
+const unseenHistory = async (
+  platform: AgentPlatform,
+  sessionId: string,
+  lastEventId: string | null,
+): Promise<AgentEvent[]> => {
+  const order = lastEventId === null ? "asc" : "desc";
+  const unseen: AgentEvent[] = [];
+  for await (const event of platform.listEvents(sessionId, { order })) {
+    if (lastEventId !== null && recordedId(event) === lastEventId) {
+      break;
+    }
+    unseen.push(event);
+  }
+  return order === "desc" ? unseen.toReversed() : unseen;
+};
 
 export interface RelayOptions {
   lastEventId?: string | null;
@@ -75,7 +92,9 @@ export const openThreadRelay = async (
         }
       };
       heartbeat = setInterval(() => send(": keepalive\n\n"), HEARTBEAT_MS);
-      const sent = new Set<string>();
+      // Older events can't come live, since the stream opened after the browser saw them; the last
+      // one can, as the platform echoes a message again once it is processed.
+      const sent = new Set<string>(lastEventId === null ? [] : [lastEventId]);
       const relay = (event: AgentEvent) => {
         const id = recordedId(event);
         if (id !== null) {
@@ -91,18 +110,8 @@ export const openThreadRelay = async (
       };
       try {
         send(`retry: ${RECONNECT_MS}\n\n`);
-        const history: AgentEvent[] = [];
-        for await (const event of platform.listEvents(sessionId)) {
-          history.push(event);
-        }
-        const resumeAt = resumeIndex(history, lastEventId);
-        for (const [index, event] of history.entries()) {
-          const id = recordedId(event);
-          if (index >= resumeAt) {
-            relay(event);
-          } else if (id !== null) {
-            sent.add(id);
-          }
+        for (const event of await unseenHistory(platform, sessionId, lastEventId)) {
+          relay(event);
         }
         send(`event: ${THREAD_EVENTS_READY}\ndata: {}\n\n`);
         for await (const event of live) {

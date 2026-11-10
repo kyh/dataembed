@@ -148,7 +148,7 @@ describe("the relay", () => {
     assert.deepEqual(textsOf(eventsOf(await reading)), ["Go", "Done"]);
   });
 
-  test("a reconnect resumes after the last event the browser got", async () => {
+  test("a reconnect resumes after the last event the browser got, reading the history back only to it", async () => {
     const platform = createFakeAgentPlatform();
     const { id } = await platform.createSession(NEW_SESSION);
     platform.emit(id, [
@@ -156,11 +156,22 @@ describe("the relay", () => {
       { id: "sevt_b", kind: "agentMessage", text: "Two" },
       { id: "sevt_c", kind: "agentMessage", text: "Three" },
     ]);
+    let read = 0;
+    const counting: AgentPlatform = {
+      ...platform,
+      listEvents: async function* listEvents(sessionId, options) {
+        for await (const event of platform.listEvents(sessionId, options)) {
+          read += 1;
+          yield event;
+        }
+      },
+    };
     const resumed = await readFrames(
-      await openThreadRelay(platform, id, { lastEventId: "sevt_b" }),
+      await openThreadRelay(counting, id, { lastEventId: "sevt_b" }),
       (frames) => frames.some(isReady),
     );
     assert.deepEqual(textsOf(eventsOf(resumed)), ["Three"]);
+    assert.equal(read, 2, "Three, then Two, where it stops");
     const unknown = await readFrames(
       await openThreadRelay(platform, id, { lastEventId: "sevt_gone" }),
       (frames) => frames.some(isReady),
