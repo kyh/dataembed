@@ -2,6 +2,9 @@
 // every session has a budget.
 import type { JobKind } from "@repo/contract/job/job-schema";
 
+/** Past this many records a job fans out into a workflow run ("about 20", as agent.md says). */
+export const FAN_OUT_AFTER = 20;
+
 export const THREAD_BUDGET_CENTS = 500;
 
 const FILL_FLOOR_CENTS = 200;

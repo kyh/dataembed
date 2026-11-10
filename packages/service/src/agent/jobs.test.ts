@@ -190,7 +190,9 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(row.spec, { task: "Fill the industry of each company." });
     assert.equal(fake.created(sessionId).budgetCents, job.budgetCents);
     const [system, message] = fake.sent(sessionId);
-    assert.match(system?.kind === "system" ? system.text : "", /a job, not a conversation.*Jo/su);
+    const context = system?.kind === "system" ? system.text : "";
+    assert.match(context, /a job, not a conversation.*Jo/su);
+    assert.match(context, /up to 40 records, more than 20: start a workflow run/u);
     assert.deepEqual(message, { kind: "message", text: "Fill the industry of each company." });
     const [credential] = fake.credentials(vaultId);
     assert.ok(credential);
@@ -294,6 +296,13 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(
       [result.job.title, result.job.objectId, result.job.progress],
       ["Fill the industry", companies, { done: 0, total: 12 }],
+    );
+    const { sessionId } = await platformIdsOf(result.job.id);
+    const [system] = fake.sent(sessionId);
+    assert.doesNotMatch(
+      system?.kind === "system" ? system.text : "",
+      /start a workflow run/u,
+      "a few records need no fan-out",
     );
   });
 

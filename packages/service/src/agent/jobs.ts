@@ -20,7 +20,7 @@ import { requireObjectRow } from "../crm/metadata";
 import { env } from "../env";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { actingPersonId } from "../workspace/workspace-context";
-import { jobBudgetCents } from "./budgets";
+import { FAN_OUT_AFTER, jobBudgetCents } from "./budgets";
 import { launchSession } from "./launch";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { requireRuntime } from "./runtime";
@@ -274,6 +274,11 @@ export const startJob = async (
     context: [
       `This session is a job, not a conversation: "${title}". Nobody reads along or answers questions, so work from the task alone. When it is done, end your turn with a last message saying what you did and what you couldn't, with no workflow run left open.`,
       `It runs for ${startedBy ?? "a member"} (${role} of the workspace "${team?.slug ?? initiator.organizationId}"), with what their role allows.`,
+      ...(total !== null && total > FAN_OUT_AFTER
+        ? [
+            `It works through up to ${total} records, more than ${FAN_OUT_AFTER}: start a workflow run that works through them in batches, and wait for it to end.`,
+          ]
+        : []),
     ],
     message: request.task,
     principal: { kind: "person", scope: initiator.scope, userId },
