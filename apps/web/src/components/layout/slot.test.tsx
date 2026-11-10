@@ -20,7 +20,7 @@ import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
 import { LayoutEditorProvider, useLayoutEditor } from "./layout-editor";
-import { isConfigurable } from "./section-frame";
+import { optionsEditorOf } from "./section-frame";
 import { editLayoutOf, shownSectionIds, Slot } from "./slot";
 
 const workspace = "acme-k3x9q0";
@@ -169,22 +169,31 @@ describe("the sections a layout shows", () => {
   });
 });
 
-describe("isConfigurable", () => {
+describe("optionsEditorOf", () => {
   test("a workspace plugin's section takes no options; a bundled one's may", () => {
-    const options = { properties: {}, type: "object" };
+    const options = { properties: { limit: { type: "integer" } }, type: "object" };
     const workspaceSection = {
       ...contribution("ws-pipeline/board", "Board"),
       optionsSchema: options,
     };
-    assert.equal(isConfigurable(workspaceSection), false);
+    assert.equal(optionsEditorOf(workspaceSection), null);
     const bundled: LayoutContributionInfo = {
       ...workspaceSection,
       id: "test/one",
       plugin: { id: "test", name: "Test", origin: "bundled", tier: "core" },
     };
-    assert.equal(isConfigurable(bundled), true);
-    assert.equal(isConfigurable({ ...bundled, optionsSchema: null }), false);
+    assert.deepEqual(optionsEditorOf(bundled), { kind: "schema", schema: options });
+    assert.equal(optionsEditorOf({ ...bundled, optionsSchema: null }), null);
     const gone = [bundled].find((candidate) => candidate.id === "test/gone");
-    assert.equal(isConfigurable(gone), false, "a section the layout no longer has");
+    assert.equal(optionsEditorOf(gone), null, "a section the layout no longer has");
+  });
+
+  test("a schema with no field it can edit opens no sheet", () => {
+    const bundled: LayoutContributionInfo = {
+      ...contribution("test/one", "One"),
+      optionsSchema: { properties: {}, type: "object" },
+      plugin: { id: "test", name: "Test", origin: "bundled", tier: "core" },
+    };
+    assert.equal(optionsEditorOf(bundled), null);
   });
 });

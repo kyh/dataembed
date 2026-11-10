@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { EllipsisIcon, GripVerticalIcon } from "lucide-react";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
@@ -22,10 +22,12 @@ import type {
   LayoutOp,
   ResolvedSection,
 } from "@repo/contract/layout/layout-schema";
+import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { SlotId } from "@repo/contract/plugin/slots";
 import { slotsOf, SLOTS } from "@repo/contract/plugin/slots";
 import { useMayCall } from "@repo/plugin-sdk/app";
-
+import type { HostPanelOptionsFormProps } from "@repo/plugin-sdk/contributions/panels";
+import { parseObjectSchema } from "@/components/forms/json-schema";
 import { appRegistry } from "@/plugins/registry";
 
 import { useLayoutEditorContext } from "./layout-editor";
@@ -69,15 +71,29 @@ interface SectionFrameProps {
   slot: PageSlot;
 }
 
-/** A workspace plugin's section has none: what it shows changes with the plugin itself. */
-export const isConfigurable = (contribution: LayoutContributionInfo | undefined) => {
+export type OptionsEditor =
+  | { Form: ComponentType<HostPanelOptionsFormProps>; kind: "custom" }
+  | { kind: "schema"; schema: JsonObject };
+
+/**
+ * How a section's options are edited: the panel's own form, else one from its options' JSON
+ * Schema; null when there's nothing to edit. A workspace plugin's section has none: what it shows
+ * changes with the plugin itself.
+ */
+export const optionsEditorOf = (
+  contribution: LayoutContributionInfo | undefined,
+): OptionsEditor | null => {
   if (contribution === undefined || contribution.plugin.origin === "workspace") {
-    return false;
+    return null;
   }
-  return (
-    contribution.optionsSchema !== null ||
-    (appRegistry.panel(contribution.id)?.OptionsForm ?? null) !== null
-  );
+  const Form = appRegistry.panel(contribution.id)?.OptionsForm ?? null;
+  if (Form !== null) {
+    return { Form, kind: "custom" };
+  }
+  const schema = contribution.optionsSchema;
+  return schema !== null && parseObjectSchema(schema).fields.length > 0
+    ? { kind: "schema", schema }
+    : null;
 };
 
 export const SectionFrame = ({
@@ -102,7 +118,7 @@ export const SectionFrame = ({
   const destinations = slotsOf(layout.surface)
     .filter(isPageSlot)
     .filter((other) => other !== slot);
-  const configurable = isConfigurable(contribution);
+  const configurable = optionsEditorOf(contribution) !== null;
   const hidden = section.hiddenBy !== null;
   const mine = layerNames(layout.layers.me.doc, section.id);
   const everyones = layerNames(layout.layers.everyone.doc, section.id);
