@@ -182,7 +182,10 @@ export const ObjectView = ({
     [visible],
   );
   // Sanitized against every attribute (hidden ones too), as the server reads a view.
-  const { config, flush, setOptions, update } = useViewLayer(view, schema.attributes);
+  const { config, discard, flush, saveStatus, setOptions, update } = useViewLayer(
+    view,
+    schema.attributes,
+  );
   const customization = useViewCustomization(view, flush);
   // Search is this viewer's lookup: sent with the list, never saved into the shared view.
   const [searchText, setSearchText] = useState("");
@@ -314,6 +317,7 @@ export const ObjectView = ({
             active={view}
             attributes={schema.attributes}
             config={config}
+            customization={customization}
             flush={flush}
             object={object}
             onRenamingChange={onRenamingViewChange}
@@ -328,9 +332,14 @@ export const ObjectView = ({
         customization,
         filter: config.filter,
         filterFields,
+        onDiscardChanges: discard,
         onFilterChange: (filter) => update((previous) => ({ ...previous, filter })),
+        onRetrySave: () => {
+          void flush();
+        },
         onSearch: setSearchText,
         onSortsChange: (sorts) => update((previous) => ({ ...previous, sorts })),
+        saveStatus,
         searchPlaceholder: `Search ${object.labelPlural.toLowerCase()}`,
         searchResetKey,
         setupPlugins: pluginsNeedingSetup(plugins, visible, object),
@@ -342,6 +351,7 @@ export const ObjectView = ({
       actions,
       config,
       customization,
+      discard,
       filterFields,
       flush,
       object,
@@ -350,6 +360,7 @@ export const ObjectView = ({
       plugins,
       renamingViewId,
       runAction,
+      saveStatus,
       schema.attributes,
       searchResetKey,
       sortFields,

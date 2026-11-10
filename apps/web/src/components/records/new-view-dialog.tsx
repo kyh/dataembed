@@ -29,6 +29,8 @@ import { fieldError, initialValuesOf, parseObjectSchema } from "@/components/for
 import { orpc } from "@/orpc/client";
 import type { ClientViewType } from "@/plugins/registry";
 
+import type { ViewSaveOutcome } from "./use-view-layer";
+
 export type NewViewTarget =
   | { kind: "create"; viewType: ClientViewType }
   | { kind: "change"; view: View; viewType: ClientViewType };
@@ -42,7 +44,7 @@ interface NewViewDialogProps {
   attributes: readonly Attribute[];
   /** The shared parts a new view starts from (the view open now). */
   config: ViewSharedConfig;
-  flush: () => Promise<void>;
+  flush: () => Promise<ViewSaveOutcome>;
   object: CrmObject;
   onDone: (viewId: string) => void;
   onOpenChange: (open: boolean) => void;
@@ -74,9 +76,12 @@ const DialogBody = ({
   const change = useMutation(orpc.views.update.mutationOptions());
   const pending = create.isPending || change.isPending;
 
+  /** Null when the open view's draft didn't save: switching would remount it and drop it. */
   const save = async (name: string) => {
     if (target.kind === "change") {
-      await flush();
+      if ((await flush()) === "failed") {
+        return null;
+      }
       return change.mutateAsync({
         object: object.id,
         options,
@@ -102,9 +107,11 @@ const DialogBody = ({
         return;
       }
       try {
-        const { view } = await save(value.name);
-        onDone(view.id);
-        onOpenChange(false);
+        const saved = await save(value.name);
+        if (saved) {
+          onDone(saved.view.id);
+          onOpenChange(false);
+        }
       } catch {
         // Refused (the plugin was turned off, the field deleted meanwhile): the mutation's toast
         // says why, and the dialog stays open.

@@ -44,7 +44,67 @@ export const nextViewSave = (stored: ViewConfig, draft: ViewConfig, type: string
   return save;
 };
 
+/**
+ * Where the draft stands against what the view stores. `pending`: a change waits out the pause or
+ * its save is in flight. `failed`: the view refused the last save; the draft keeps it, and only a
+ * `flush` (Retry), the next change or `discard` sends or drops it. `retrying`: a `flush` is sending
+ * a refused save again.
+ */
+export type ViewSaveStatus =
+  | { kind: "saved" }
+  | { kind: "pending" }
+  | { kind: "failed"; reason: string }
+  | { kind: "retrying" };
+
+export type ViewSaveOutcome = "failed" | "saved";
+
+/**
+ * `held` is the page's read of the view, kept until no change or save is under way. `after` is what
+ * follows the save in flight: nothing newer, a newer change on its timer, or a flush asked for.
+ */
+type Phase =
+  | { kind: "saved" }
+  | { held: ViewConfig | null; kind: "waiting" }
+  | {
+      after: "save" | "settle" | "wait";
+      held: ViewConfig | null;
+      kind: "saving";
+      retrying: boolean;
+    }
+  | { kind: "failed"; reason: string };
+
+type SaveResult =
+  | { answer: ViewConfig; kind: "stored"; sent: ViewConfig }
+  | { kind: "failed"; reason: string };
+
+const SAVED: ViewSaveStatus = { kind: "saved" };
+const PENDING: ViewSaveStatus = { kind: "pending" };
+const RETRYING: ViewSaveStatus = { kind: "retrying" };
+
 const asIs = (config: ViewConfig) => config;
+
+const statusOf = (phase: Phase): ViewSaveStatus => {
+  switch (phase.kind) {
+    case "saved": {
+      return SAVED;
+    }
+    case "waiting": {
+      return PENDING;
+    }
+    case "saving": {
+      return phase.retrying ? RETRYING : PENDING;
+    }
+    case "failed": {
+      return { kind: "failed", reason: phase.reason };
+    }
+    default: {
+      return phase satisfies never;
+    }
+  }
+};
+
+const outcomeOf = (result: SaveResult): ViewSaveOutcome =>
+  result.kind === "stored" ? "saved" : "failed";
 
 interface ViewEditsOptions {
   delayMs: number;
@@ -54,91 +114,173 @@ interface ViewEditsOptions {
 }
 
 /**
- * Saves run one at a time, each naming only what differs from what the view stores by then, so a
- * failed save's parts go again with the next. A change elsewhere (`stored`) replaces only the parts
- * it changed; it waits while a change or save is under way, and a save's own answer stands for what
- * the page read before it: an older save's echo would pass for a change elsewhere.
+ * A change waits out the pause (`waiting`), then one save at a time names only what differs from
+ * what the view stores by then (`saving`); a change made meanwhile waits for it, so a refused save's
+ * parts go again with the next. A refusal with nothing newer is `failed`: the draft keeps it until
+ * a `flush` retries it, the next change carries it, or `discard` drops it. A change elsewhere
+ * (`stored`) replaces only the parts it changed; it is held while a change or save is under way, and
+ * a save's own answer stands for what the page read before it: an older save's echo would pass for
+ * a change elsewhere.
  */
 export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions) => {
   let draft = saved;
-  let prepare = asIs;
   let known = saved;
-  // Held until the draft can take it in.
-  let stored: ViewConfig | null = null;
-  let unsaved = false;
-  let saving = 0;
-  let queue: Promise<void> = Promise.resolve();
+  let prepare = asIs;
+  let phase: Phase = { kind: "saved" };
+  let status: ViewSaveStatus = SAVED;
+  let draining: Promise<ViewSaveOutcome> = Promise.resolve("saved");
   let timer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
 
-  const show = (next: ViewConfig) => {
-    draft = next;
+  const notify = () => {
     for (const listener of listeners) {
       listener();
     }
   };
 
-  const takeStored = () => {
-    if (stored === null || unsaved || saving > 0) {
-      return;
+  const show = (next: ViewConfig) => {
+    draft = next;
+    notify();
+  };
+
+  const enter = (next: Phase) => {
+    phase = next;
+    const shown = statusOf(next);
+    if (shown.kind !== status.kind || shown.kind === "failed") {
+      status = shown;
+      notify();
     }
-    const now = stored;
+  };
+
+  /** Takes what changed since `known` into the draft, which keeps the rest. */
+  const absorb = (now: ViewConfig) => {
     const parts = sharedConfigChanges(known, now);
     const options = changesOptions(known, now, type);
     known = now;
-    stored = null;
     if (options || Object.keys(parts).length > 0) {
       show({ ...draft, ...parts, options: options ? now.options : draft.options });
     }
+    if (phase.kind === "failed" && nextViewSave(known, prepare(draft), type) === null) {
+      enter({ kind: "saved" });
+    }
   };
 
-  const run = async (next: ViewConfig) => {
+  /** Sends what the draft hasn't saved, again for a flush asked for meanwhile, then settles. */
+  const drain = async (held: ViewConfig | null, retrying: boolean): Promise<ViewSaveOutcome> => {
+    const next = prepare(draft);
     const save = nextViewSave(known, next, type);
     if (save === null) {
-      return;
+      enter({ kind: "saved" });
+      if (held !== null) {
+        absorb(held);
+      }
+      return "saved";
     }
+    enter({ after: "settle", held, kind: "saving", retrying });
+    let result: SaveResult;
     try {
-      const answer = await send(save);
-      known = savableConfig(next);
-      stored = answer;
-    } catch {
-      // The view keeps what it had; the save's mutation showed why.
+      result = { answer: await send(save), kind: "stored", sent: savableConfig(next) };
+    } catch (error) {
+      result = {
+        kind: "failed",
+        reason: error instanceof Error ? error.message : "The view couldn't be saved.",
+      };
+    }
+    // Only this save leaves "saving"; the check narrows `phase` again after the await.
+    if (phase.kind !== "saving") {
+      return outcomeOf(result);
+    }
+    let echo = phase.held;
+    if (result.kind === "stored") {
+      known = result.sent;
+      echo = result.answer;
+    }
+    switch (phase.after) {
+      case "save": {
+        return drain(echo, false);
+      }
+      case "wait": {
+        enter({ held: echo, kind: "waiting" });
+        return outcomeOf(result);
+      }
+      case "settle": {
+        enter(result.kind === "stored" ? { kind: "saved" } : result);
+        if (echo !== null) {
+          absorb(echo);
+        }
+        return outcomeOf(result);
+      }
+      default: {
+        return phase.after satisfies never;
+      }
     }
   };
 
-  const flush = async () => {
+  /** A refusal goes again only when `retryRefused`: leaving doesn't repeat one already shown. */
+  const settle = (retryRefused: boolean): Promise<ViewSaveOutcome> => {
     clearTimeout(timer);
-    if (unsaved) {
-      unsaved = false;
-      saving += 1;
-      const next = prepare(draft);
-      const before = queue;
-      // `run` never rejects, so neither does the queue.
-      queue = (async () => {
-        await before;
-        await run(next);
-        saving -= 1;
-        takeStored();
-      })();
+    switch (phase.kind) {
+      case "saved": {
+        return Promise.resolve("saved");
+      }
+      case "waiting": {
+        draining = drain(phase.held, false);
+        return draining;
+      }
+      case "saving": {
+        if (phase.after === "wait") {
+          enter({ ...phase, after: "save" });
+        }
+        return draining;
+      }
+      case "failed": {
+        if (!retryRefused) {
+          return Promise.resolve("failed");
+        }
+        draining = drain(null, true);
+        return draining;
+      }
+      default: {
+        return phase satisfies never;
+      }
     }
-    await queue;
   };
+
+  const flush = () => settle(true);
 
   return {
     change: (edit: (previous: ViewConfig) => ViewConfig) => {
-      unsaved = true;
       show(edit(draft));
       clearTimeout(timer);
       timer = setTimeout(flush, delayMs);
+      if (phase.kind === "saved" || phase.kind === "failed") {
+        enter({ held: null, kind: "waiting" });
+      } else if (phase.kind === "saving" && phase.after === "settle") {
+        enter({ ...phase, after: "wait" });
+      }
     },
     current: () => draft,
+    /** Only a refused save is dropped: anything else is still on its way. */
+    discard: () => {
+      if (phase.kind === "failed") {
+        show(known);
+        enter({ kind: "saved" });
+      }
+    },
     flush,
+    leave: () => {
+      void settle(false);
+    },
     prepareWith: (preparing: (next: ViewConfig) => ViewConfig) => {
       prepare = preparing;
     },
+    status: () => status,
     stored: (config: ViewConfig) => {
-      stored = config;
-      takeStored();
+      if (phase.kind === "waiting" || phase.kind === "saving") {
+        phase = { ...phase, held: config };
+      } else {
+        absorb(config);
+      }
     },
     subscribe: (listener: () => void) => {
       listeners.add(listener);
@@ -150,8 +292,9 @@ export const createViewEdits = ({ delayMs, saved, send, type }: ViewEditsOptions
 };
 
 /**
- * Saves to the viewer's own layer after a pause, on leaving, and on `flush`. Best effort: a change
- * still waiting when the page goes is lost. Mount per view and type (`key`). `config` is sanitized
+ * Saves to the viewer's own layer after a pause, on leaving, and on `flush`. A refused save shows
+ * as `saveStatus` failed until Retry (`flush`), the next change or `discard`; leaving sends what
+ * waits and drops a refusal, best effort. Mount per view and type (`key`). `config` is sanitized
  * against `attributes` on every render, so a field deleted or changed anywhere drops out of it.
  */
 export const useViewLayer = (view: View, attributes: readonly Attribute[]) => {
@@ -176,6 +319,7 @@ export const useViewLayer = (view: View, attributes: readonly Attribute[]) => {
     }),
   );
   const draft = useSyncExternalStore(store.subscribe, store.current, store.current);
+  const saveStatus = useSyncExternalStore(store.subscribe, store.status, store.status);
   const config = useMemo(() => sanitizeDraft(draft, attributes, viewTypeOf), [attributes, draft]);
 
   // The attributes the latest render saw, for saves that run after it (on a timer, on unmount).
@@ -188,12 +332,7 @@ export const useViewLayer = (view: View, attributes: readonly Attribute[]) => {
   }, [store, view.config]);
 
   // Leaving the view (switching tabs, navigating within the app) saves what's pending.
-  useEffect(
-    () => () => {
-      void store.flush();
-    },
-    [store],
-  );
+  useEffect(() => store.leave, [store]);
 
   const update = useCallback(
     (edit: (previous: ViewSharedConfig) => ViewSharedConfig) =>
@@ -213,5 +352,5 @@ export const useViewLayer = (view: View, attributes: readonly Attribute[]) => {
     [store],
   );
 
-  return { config, flush: store.flush, setOptions, update };
+  return { config, discard: store.discard, flush: store.flush, saveStatus, setOptions, update };
 };

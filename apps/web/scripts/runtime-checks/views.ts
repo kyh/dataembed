@@ -335,11 +335,15 @@ export const groupByAndPlugin: Check = {
 
 const rowHeightOf = (page: Page) => page.getByRole("combobox", { name: "Row height" });
 
+const chooseRowHeight = async (page: Page, height: string) => {
+  await rowHeightOf(page).click();
+  await page.getByRole("option", { exact: true, name: height }).click();
+};
+
 const pickRowHeight = (page: Page, height: string) =>
-  viewSaved(page, async () => {
-    await rowHeightOf(page).click();
-    await page.getByRole("option", { exact: true, name: height }).click();
-  });
+  viewSaved(page, () => chooseRowHeight(page, height));
+
+const VIEW_SAVES = "**/api/orpc/views/update";
 
 const rowHeightIs = (page: Page, height: string) =>
   eventually(async () => {
@@ -349,6 +353,8 @@ const rowHeightIs = (page: Page, height: string) =>
   });
 
 const justMe = (page: Page) => page.getByRole("main").getByText(/^Just me/u);
+
+const notSaved = (page: Page) => page.getByRole("main").getByText("Not saved", { exact: true });
 
 const idColumn = (page: Page) => page.getByRole("columnheader", { name: /^Id /u });
 
@@ -402,6 +408,19 @@ export const viewLayers: Check = {
     await reload(member.page);
     await rowHeightIs(member.page, "Medium");
     await absent(justMe(member.page));
+
+    // Aborted, not offline: TanStack pauses a mutation offline instead of failing it.
+    await member.page.route(VIEW_SAVES, (route) => route.abort());
+    await chooseRowHeight(member.page, "Tall");
+    await shown(notSaved(member.page));
+    await absent(justMe(member.page));
+    await member.page.unroute(VIEW_SAVES);
+    await viewSaved(member.page, () =>
+      member.page.getByRole("button", { exact: true, name: "Retry" }).click(),
+    );
+    await gone(notSaved(member.page));
+    await shown(justMe(member.page));
+    await rowHeightIs(member.page, "Tall");
   },
   title: "View layers: Just me and everyone's",
 };

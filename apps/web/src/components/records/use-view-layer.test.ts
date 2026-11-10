@@ -87,13 +87,25 @@ const save = (edits: Edits, next: ViewConfig) => {
   return edits.flush();
 };
 
-/** How often the draft changes from now on. */
+/** How often the draft changes from now on (subscribers hear the save status change too). */
 const countChanges = (edits: Edits) => {
   let changes = 0;
+  let shown = edits.current();
   edits.subscribe(() => {
-    changes += 1;
+    if (edits.current() !== shown) {
+      shown = edits.current();
+      changes += 1;
+    }
   });
   return () => changes;
+};
+
+/** A save of `next` the server refuses, settled: the draft is left failed. */
+const refusedSave = async (server: Server, edits: Edits, next: ViewConfig) => {
+  const failed = save(edits, next);
+  await settle();
+  server.refuse(server.sent.length - 1);
+  assert.equal(await failed, "failed");
 };
 
 describe("nextViewSave", () => {
@@ -180,21 +192,15 @@ describe("saving a view's edits", () => {
     assert.deepEqual(server.heights(), ["tall"]);
   });
 
-  test("a failed save is forgotten: the next draft is compared with what the view stores", async () => {
+  test("going back to what the view stores after a failed save sends nothing and clears it", async () => {
     const server = slowServer();
     const edits = editsOn(server);
-    const failed = save(edits, tall);
-    await settle();
-    server.refuse(0);
-    await failed;
+    await refusedSave(server, edits, tall);
+    assert.equal(edits.status().kind, "failed");
 
-    // The view still stores "short", so going back to it sends nothing; "tall" again does.
-    await save(edits, short);
-    const retry = save(edits, tall);
-    await settle();
-    server.answer(1);
-    await retry;
-    assert.deepEqual(server.heights(), ["tall", "tall"]);
+    assert.equal(await save(edits, short), "saved");
+    assert.equal(edits.status().kind, "saved");
+    assert.deepEqual(server.heights(), ["tall"]);
   });
 
   test("an options change sends only the options", async () => {
@@ -324,5 +330,166 @@ describe("the page's echo of this page's own saves", () => {
     server.answer(0);
     await done;
     assert.deepEqual(edits.current().columns, [{ attributeId: ATTRIBUTE, hidden: true }]);
+  });
+});
+
+describe("a save that fails", () => {
+  test("leaves the draft failed, saying why, and nothing goes again on its own", async () => {
+    const server = slowServer();
+    const edits = editsOn(server, 5);
+    edits.change(() => tall);
+    await sleep(30);
+    server.refuse(0);
+    await sleep(30);
+    assert.deepEqual(edits.status(), { kind: "failed", reason: "offline" });
+    assert.equal(edits.current().rowHeight, "tall", "the draft keeps what didn't save");
+    assert.equal(server.sent.length, 1);
+  });
+
+  test("a flush retries it: retrying, then saved", async () => {
+    const server = slowServer();
+    const edits = editsOn(server);
+    await refusedSave(server, edits, tall);
+    const retry = edits.flush();
+    assert.equal(edits.status().kind, "retrying");
+    await settle();
+    assert.deepEqual(server.heights(), ["tall", "tall"]);
+    server.answer(1);
+    assert.equal(await retry, "saved");
+    assert.equal(edits.status().kind, "saved");
+    assert.equal(server.stored().rowHeight, "tall");
+  });
+
+  test("a retry refused again is failed again", async () => {
+    const server = slowServer();
+    const edits = editsOn(server);
+    await refusedSave(server, edits, tall);
+    const retry = edits.flush();
+    await settle();
+    server.refuse(1);
+    assert.equal(await retry, "failed");
+    assert.equal(edits.status().kind, "failed");
+  });
+
+  test("goes again with the next change, pending until that save settles", async () => {
+    const server = slowServer();
+    const edits = editsOn(server);
+    await refusedSave(server, edits, { ...short, sorts: byName });
+    edits.change((config) => ({ ...config, rowHeight: "tall" }));
+    assert.equal(edits.status().kind, "pending");
+    const done = edits.flush();
+    await settle();
+    assert.deepEqual(server.sent[1], { config: { rowHeight: "tall", sorts: byName } });
+    server.answer(1);
+    assert.equal(await done, "saved");
+    assert.equal(edits.status().kind, "saved");
+  });
+
+  test("leaving sends what waits, but never a refusal again", async () => {
+    const server = slowServer();
+    const edits = editsOn(server);
+    await refusedSave(server, edits, tall);
+    edits.leave();
+    await settle();
+    assert.equal(server.sent.length, 1, "the refusal isn't sent again");
+    assert.equal(edits.status().kind, "failed");
+
+    edits.change(() => medium);
+    edits.leave();
+    await settle();
+    assert.deepEqual(server.heights(), ["tall", "medium"]);
+    server.answer(1);
+    assert.equal(await edits.flush(), "saved");
+  });
+
+  test("discard shows what the view stores and sends nothing; a change on its way stays", async () => {
+    const server = slowServer();
+    const edits = editsOn(server);
+    await refusedSave(server, edits, tall);
+    edits.discard();
+    assert.equal(edits.current().rowHeight, "short");
+    assert.equal(edits.status().kind, "saved");
+    assert.equal(server.sent.length, 1);
+
+    edits.change(() => medium);
+    edits.discard();
+    assert.equal(edits.current().rowHeight, "medium");
+    assert.equal(edits.status().kind, "pending");
+    const done = edits.flush();
+    await settle();
+    server.answer(1);
+    assert.equal(await done, "saved");
+  });
+
+  test("is cleared when the view comes to store what the draft shows", async () => {
+    const server = slowServer();
+    const edits = editsOn(server);
+    await refusedSave(server, edits, tall);
+    edits.stored(server.elsewhere({ rowHeight: "tall" }));
+    assert.equal(edits.status().kind, "saved");
+  });
+
+  test("a flush says failed when the save it waited for was refused, a newer change waiting", async () => {
+    const server = slowServer();
+    const edits = editsOn(server);
+    const waited = save(edits, tall);
+    await settle();
+    edits.change(() => medium);
+    server.refuse(0);
+    assert.equal(await waited, "failed");
+    assert.equal(edits.status().kind, "pending");
+
+    const done = edits.flush();
+    await settle();
+    assert.deepEqual(server.heights(), ["tall", "medium"]);
+    server.answer(1);
+    assert.equal(await done, "saved");
+  });
+});
+
+describe("the save status", () => {
+  test("is pending from a change until its save settles, then saved", async () => {
+    const server = slowServer();
+    const edits = editsOn(server);
+    assert.equal(edits.status().kind, "saved");
+    edits.change(() => tall);
+    assert.equal(edits.status().kind, "pending");
+    const done = edits.flush();
+    await settle();
+    assert.equal(edits.status().kind, "pending");
+    server.answer(0);
+    await done;
+    assert.equal(edits.status().kind, "saved");
+  });
+
+  test("is told to subscribers, and stays the same object while it stays", async () => {
+    const server = slowServer();
+    const edits = editsOn(server);
+    const first = edits.status();
+    const seen: string[] = [];
+    let shown = first;
+    edits.subscribe(() => {
+      if (edits.status() !== shown) {
+        shown = edits.status();
+        seen.push(shown.kind);
+      }
+    });
+    edits.stored(server.elsewhere({ sorts: byName }));
+    assert.equal(edits.status(), first);
+    const done = save(edits, tall);
+    await settle();
+    server.answer(0);
+    await done;
+    assert.deepEqual(seen, ["pending", "saved"]);
+  });
+
+  test("a flush with nothing to save says saved at once, a failure cleared by a read too", async () => {
+    const server = slowServer();
+    const edits = editsOn(server);
+    assert.equal(await edits.flush(), "saved");
+    await refusedSave(server, edits, tall);
+    edits.stored(server.elsewhere({ rowHeight: "tall" }));
+    assert.equal(await edits.flush(), "saved");
+    assert.equal(server.sent.length, 1);
   });
 });

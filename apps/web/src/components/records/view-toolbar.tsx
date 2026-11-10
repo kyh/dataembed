@@ -18,6 +18,7 @@ import { PluginSetupNotice } from "@/components/plugins/plugin-setup-notice";
 import { ActiveJobs } from "./active-jobs";
 import { SearchBox } from "./search-box";
 import type { ViewCustomization } from "./use-view-customization";
+import type { ViewSaveStatus } from "./use-view-layer";
 import { useViewFrame } from "./view-frame";
 
 export interface ViewToolbarProps {
@@ -26,15 +27,92 @@ export interface ViewToolbarProps {
   /** Unfinished conditions included. */
   filter: FilterGroup;
   filterFields: DataGridFilterMenuProps["fields"];
+  onDiscardChanges: () => void;
   onFilterChange: (filter: FilterGroup) => void;
+  onRetrySave: () => void;
   onSearch: (text: string) => void;
   onSortsChange: (sorts: SortItem[]) => void;
+  saveStatus: ViewSaveStatus;
   searchPlaceholder: string;
   searchResetKey: number;
   setupPlugins: BundledPluginInfo[];
   sortFields: DataGridSortMenuProps["fields"];
   sorts: SortItem[];
 }
+
+interface ViewSaveChipProps {
+  mine: readonly string[];
+  onDiscard: () => void;
+  onReset: () => void;
+  onRetry: () => void;
+  onSaveForEveryone?: () => void;
+  status: ViewSaveStatus;
+}
+
+const NotSaved = ({ children, reason }: { children: ReactNode; reason: string | null }) => (
+  <output className="inline-flex items-center gap-1 rounded-full border border-destructive/40 bg-destructive/5 px-2.5 py-0.5 text-xs text-destructive">
+    {reason === null ? (
+      "Not saved"
+    ) : (
+      <Tooltip>
+        <TooltipTrigger render={<span />} aria-label={`Not saved: ${reason}`}>
+          Not saved
+        </TooltipTrigger>
+        <TooltipContent>{reason}</TooltipContent>
+      </Tooltip>
+    )}
+    <span aria-hidden="true">·</span>
+    {children}
+  </output>
+);
+
+/** The draft's state against what the view stores, in the Just-me chip's place. */
+export const ViewSaveChip = ({
+  mine,
+  onDiscard,
+  onReset,
+  onRetry,
+  onSaveForEveryone,
+  status,
+}: ViewSaveChipProps) => {
+  switch (status.kind) {
+    case "saved":
+    case "pending": {
+      return mine.length > 0 ? (
+        <JustMeChip onReset={onReset} onSaveForEveryone={onSaveForEveryone} />
+      ) : null;
+    }
+    case "failed": {
+      return (
+        <NotSaved reason={status.reason}>
+          <Button
+            variant="link"
+            size="xs"
+            className="h-auto p-0 text-destructive"
+            onClick={onRetry}
+          >
+            Retry
+          </Button>
+          <span aria-hidden="true">·</span>
+          <Button
+            variant="link"
+            size="xs"
+            className="h-auto p-0 text-destructive"
+            onClick={onDiscard}
+          >
+            Discard
+          </Button>
+        </NotSaved>
+      );
+    }
+    case "retrying": {
+      return <NotSaved reason={null}>Saving…</NotSaved>;
+    }
+    default: {
+      return status satisfies never;
+    }
+  }
+};
 
 /** Beside a control whose part of the view is the viewer's own; it resets that part. */
 export const YoursMarker = ({ onReset, part }: { onReset: () => void; part: string }) => (
@@ -69,9 +147,12 @@ export const ViewToolbar = ({
   customization,
   filter,
   filterFields,
+  onDiscardChanges,
   onFilterChange,
+  onRetrySave,
   onSearch,
   onSortsChange,
+  saveStatus,
   searchPlaceholder,
   searchResetKey,
   setupPlugins,
@@ -92,9 +173,14 @@ export const ViewToolbar = ({
       <div className="ms-auto flex items-center gap-2">
         <ObjectJobs />
         <PluginSetupNotice plugins={setupPlugins} />
-        {mine.length > 0 ? (
-          <JustMeChip onReset={() => reset()} onSaveForEveryone={saveForEveryone} />
-        ) : null}
+        <ViewSaveChip
+          mine={mine}
+          status={saveStatus}
+          onDiscard={onDiscardChanges}
+          onReset={() => reset()}
+          onRetry={onRetrySave}
+          onSaveForEveryone={saveForEveryone}
+        />
       </div>
     </div>
   );
