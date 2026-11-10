@@ -5,7 +5,7 @@ import { Button } from "@repo/ui/components/button";
 
 import type { Scope } from "@repo/contract/access";
 import { roleCeiling, SCOPE_INFOS, scopeReaches, scopesUpTo } from "@repo/contract/access";
-import type { WorkspaceMembership } from "@repo/contract/workspace/workspace-schema";
+import type { Workspace } from "@repo/contract/workspace/workspace-schema";
 import type { AppIdentity as ConnectingApp } from "@repo/contract/oauth/connected-apps-schema";
 import { ScopePicker } from "@/components/scopes/scope-picker";
 import { ROLE_LABELS } from "@/components/team/team-labels";
@@ -19,7 +19,7 @@ interface ConsentFormProps {
   offlineAccess: boolean;
   redirectTo: string;
   requested: readonly Scope[];
-  workspace: Pick<WorkspaceMembership, "name" | "role">;
+  workspace: Pick<Workspace, "name" | "role">;
 }
 
 /**

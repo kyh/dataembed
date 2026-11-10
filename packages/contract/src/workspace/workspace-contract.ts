@@ -16,7 +16,6 @@ import {
   updateMemberRoleInput,
   workspaceListSchema,
   workspaceMemberSchema,
-  workspaceMembershipSchema,
   workspaceMembersSchema,
   workspaceNameInput,
   workspaceSchema,
@@ -54,7 +53,7 @@ export const workspaceContract = {
       }),
     )
     .input(invitationIdInput)
-    .output(z.object({ workspace: workspaceMembershipSchema })),
+    .output(z.object({ workspace: workspaceSchema })),
 
   create: sessionBase
     .meta(
@@ -72,7 +71,7 @@ export const workspaceContract = {
       }),
     )
     .input(workspaceNameInput)
-    .output(z.object({ workspace: workspaceMembershipSchema })),
+    .output(z.object({ workspace: workspaceSchema })),
 
   declineInvitation: sessionBase
     .meta(

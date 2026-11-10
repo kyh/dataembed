@@ -3,7 +3,7 @@
 // query can't take a parameter more and `/oauth2/continue` takes none, so a pick restarts the
 // authorization as a new request, which the provider checks again from the start.
 import { getOAuthProviderState } from "@better-auth/oauth-provider";
-import type { WorkspaceMembership } from "@repo/contract/workspace/workspace-schema";
+import type { Workspace } from "@repo/contract/workspace/workspace-schema";
 
 import { listWorkspaces } from "../crm/team";
 
@@ -16,7 +16,7 @@ const requestedWorkspaceOf = (query: string | null | undefined) =>
 
 /** The workspace a grant is for, as the request and the person's memberships decide it now. */
 export type WorkspacePick =
-  | { kind: "picked"; workspace: WorkspaceMembership }
+  | { kind: "picked"; workspace: Workspace }
   /** None named, and they're in several. */
   | { kind: "choose" }
   /** Named one that isn't theirs: the same answer whether or not it exists. */

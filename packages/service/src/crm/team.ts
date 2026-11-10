@@ -25,7 +25,6 @@ import type {
   WorkspaceList,
   WorkspaceMember,
   WorkspaceMembers,
-  WorkspaceMembership,
 } from "@repo/contract/workspace/workspace-schema";
 import type { SQL } from "@repo/db";
 import { and, asc, desc, eq, sql } from "@repo/db";
@@ -306,7 +305,7 @@ export interface SignedInPerson {
 const membershipOf = (
   workspace: { id: string; name: string; slug: string },
   role: MemberRole,
-): WorkspaceMembership => ({
+): Workspace => ({
   id: workspace.id,
   name: workspace.name,
   role,
@@ -316,7 +315,7 @@ const membershipOf = (
 export const createOwnWorkspace = async (
   person: SignedInPerson,
   name: string,
-): Promise<{ workspace: WorkspaceMembership }> => ({
+): Promise<{ workspace: Workspace }> => ({
   workspace: membershipOf(await createWorkspace(person, name), "owner"),
 });
 
@@ -681,7 +680,7 @@ const openInvitationFor = async (
 export const acceptInvitation = async (
   person: SignedInPerson,
   invitationId: string,
-): Promise<{ workspace: WorkspaceMembership }> =>
+): Promise<{ workspace: Workspace }> =>
   await db.transaction(async (tx) => {
     const { invitation: accepted, team } = await openInvitationFor(tx, person, invitationId);
     const { organizationId } = accepted;

@@ -28,17 +28,9 @@ export const workspaceSummarySchema = z.object({
 });
 export type WorkspaceSummary = z.infer<typeof workspaceSummarySchema>;
 
-export const workspaceMembershipSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  role: memberRoleSchema,
-  slug: z.string(),
-});
-export type WorkspaceMembership = z.infer<typeof workspaceMembershipSchema>;
-
 export const workspaceListSchema = z.object({
   /** Sorted by name. */
-  workspaces: z.array(workspaceMembershipSchema),
+  workspaces: z.array(workspaceSchema),
 });
 export type WorkspaceList = z.infer<typeof workspaceListSchema>;
 
