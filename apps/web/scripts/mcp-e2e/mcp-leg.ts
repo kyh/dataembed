@@ -863,10 +863,13 @@ const deleteWhatWasMade = async (
   });
   await callOk(owner, "views_delete", { object: made.object, view: made.view });
   await callOk(owner, "views_delete", { object: made.object, view: made.board });
-  await callApproved(approver, owner, "attributes_delete", {
-    attribute: "budget",
-    object: made.object,
-  });
+  await callApprovedFails(
+    approver,
+    owner,
+    "attributes_delete",
+    { attribute: "budget", object: made.object },
+    /still in its table/u,
+  );
   await callApproved(approver, owner, "data_sources_delete", { dataSource: SOURCE });
 };
 
