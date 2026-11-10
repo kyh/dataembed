@@ -7,11 +7,11 @@ import type { SQL } from "@repo/db";
 import { and, eq, isNotNull, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSession } from "@repo/db/drizzle-schema";
-import { mapWithConcurrency } from "@repo/plugin-sdk/util";
 import { ORPCError } from "@orpc/server";
 
 import type { DbExecutor } from "../crm/db-executor";
 import { DeadlineError, withDeadline } from "../deadline";
+import { mapWithConcurrency } from "../map-with-concurrency";
 import type { AgentPlatform } from "./platform";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
 
