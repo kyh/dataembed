@@ -7,7 +7,7 @@ import type {
   WaitlistOutcome,
 } from "@repo/contract/waitlist/waitlist-schema";
 import type { SQL } from "@repo/db";
-import { and, asc, desc, eq, exists, isNull, sql } from "@repo/db";
+import { and, asc, desc, eq, exists, isNotNull, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { waitlist } from "@repo/db/drizzle-schema";
 import { user } from "@repo/db/drizzle-schema-auth";
@@ -17,6 +17,15 @@ import type { EmailMessage } from "../auth/send-email";
 import { deliverEmail } from "../auth/send-email";
 
 const byAddress = (email: string) => eq(sql`lower(${waitlist.email})`, email.toLowerCase());
+
+export const isApprovedAddress = async (email: string) => {
+  const [row] = await db
+    .select({ id: waitlist.id })
+    .from(waitlist)
+    .where(and(byAddress(email), isNotNull(waitlist.approvedAt)))
+    .limit(1);
+  return row !== undefined;
+};
 
 export const joinWaitlist = async (email: string) => {
   await db.insert(waitlist).values({ email: email.toLowerCase() }).onConflictDoNothing();
