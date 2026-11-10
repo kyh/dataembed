@@ -109,12 +109,8 @@ const scopeOf = (
   };
 };
 
-/**
- * For an object reached through the one asked for (a reference's target, a related owner): a gone
- * one's attributes are all flagged missing, so the read leaves it out instead of refusing.
- */
-const loadScope = async (workspace: WorkspaceContext, ref: string) =>
-  scopeOf(workspace, await loadObjectSchema(db, workspace.organizationId, ref));
+const objectRows = (workspace: WorkspaceContext, ref: string, load?: LoadObjectRows) =>
+  load ? load(ref) : loadObjectSchema(db, workspace.organizationId, ref);
 
 /** Every record operation opens its object here: a gone table is refused before its source opens. */
 export const openScope = async (
@@ -122,9 +118,28 @@ export const openScope = async (
   ref: string,
   load?: LoadObjectRows,
 ): Promise<RecordScope> => {
-  const rows = await (load ? load(ref) : loadObjectSchema(db, workspace.organizationId, ref));
+  const rows = await objectRows(workspace, ref, load);
   assertTablePresent({ object: rows.object, source: rows.dataSource });
   return scopeOf(workspace, rows);
+};
+
+const loadScope = async (workspace: WorkspaceContext, ref: string, load?: LoadObjectRows) =>
+  scopeOf(workspace, await objectRows(workspace, ref, load));
+
+type OpenReached = (objectId: string) => Promise<RecordScope>;
+
+/**
+ * Opens each object reached through `scope` (a reference's target, a related owner) once; `scope`
+ * itself is open. A gone one's attributes are all flagged missing, so the read leaves it out
+ * instead of refusing.
+ */
+const reachedScopes = (scope: RecordScope, load?: LoadObjectRows): OpenReached => {
+  const opened = new Map([[scope.object.id, Promise.resolve(scope)]]);
+  return (objectId) => {
+    const opening = opened.get(objectId) ?? loadScope(scope.workspace, objectId, load);
+    opened.set(objectId, opening);
+    return opening;
+  };
 };
 
 const checkRecordId = (scope: RecordScope, recordId: string) => {
@@ -232,12 +247,8 @@ const labelsOf = async (target: RecordScope, recordIds: readonly string[]) => {
   return labels;
 };
 
-/** One batched lookup per target object; references not to its key are skipped. */
-export const referenceLabelsOf = async (
-  scope: RecordScope,
-  rows: readonly RecordRow[],
-  requested: readonly AttributeRow[],
-): Promise<ReferenceLabels> => {
+/** Each object `requested` references, with the references to it. */
+const referencesByTarget = (requested: readonly AttributeRow[]) => {
   const byTarget = new Map<string, AttributeRow[]>();
   for (const target of requested) {
     const reference = target.type === "record_reference" ? target.config.reference : undefined;
@@ -248,18 +259,44 @@ export const referenceLabelsOf = async (
       ]);
     }
   }
+  return byTarget;
+};
+
+/**
+ * Starts opening the objects `requested` references beside the page's own read. Settling marks
+ * each opening handled: it is awaited only for a value that names its object, so a gone one fails
+ * only a read that reaches it.
+ */
+const openReferenceTargets = (
+  scope: RecordScope,
+  requested: readonly AttributeRow[],
+  load?: LoadObjectRows,
+): OpenReached => {
+  const open = reachedScopes(scope, load);
+  void Promise.allSettled([...referencesByTarget(requested).keys()].map((id) => open(id)));
+  return open;
+};
+
+/** One batched lookup per target object; references not to its key are skipped. */
+export const referenceLabelsOf = async (
+  scope: RecordScope,
+  rows: readonly RecordRow[],
+  requested: readonly AttributeRow[],
+  open: OpenReached = reachedScopes(scope),
+): Promise<ReferenceLabels> => {
   const valuesOf = (references: readonly AttributeRow[]) =>
     new Set(
       rows.flatMap((row) =>
         references.flatMap((reference) => referenceIdOf(row.values[reference.id]) ?? []),
       ),
     );
+  const byTarget = referencesByTarget(requested);
   const labels = await Promise.all(
     [...byTarget].map(async ([targetObjectId, references]): Promise<[string, Labels][]> => {
       if (valuesOf(references).size === 0) {
         return [];
       }
-      const target = await loadScope(scope.workspace, targetObjectId);
+      const target = await open(targetObjectId);
       // A value that isn't the target's key (a foreign key to another unique column) is no
       // record id.
       const ids = valuesOf(
@@ -382,10 +419,11 @@ export const listRecords = async (
   load?: LoadObjectRows,
 ): Promise<RecordPage> => {
   const scope = await openScope(workspace, input.object, load);
+  const requested = requestedAttributes(scope, input.attributeIds);
+  const targets = openReferenceTargets(scope, requested, load);
   const view = input.viewId
     ? await viewConfigFor(workspace, input.viewId, scope.object.id, scope.attributes)
     : null;
-  const requested = requestedAttributes(scope, input.attributeIds);
   const filter = bothFilters(
     sourceFilterOf(scope, input.filter ?? view?.filter ?? null),
     input.group ? sourceFilterOf(scope, groupConditionOf(scope, input.group)) : null,
@@ -404,7 +442,7 @@ export const listRecords = async (
   const rows = toRecordRows(scope, page.rows, requested);
   return {
     nextCursor: page.nextCursor,
-    referenceLabels: await referenceLabelsOf(scope, rows, requested),
+    referenceLabels: await referenceLabelsOf(scope, rows, requested, targets),
     rows,
     total,
   };
@@ -483,11 +521,12 @@ export const getRecord = async (
 ) => {
   const scope = await openScope(workspace, input.object, load);
   const requested = requestedAttributes(scope, input.attributeIds);
+  const targets = openReferenceTargets(scope, requested, load);
   const [record] = await fetchRecords(scope, [input.recordId], requested);
   if (!record) {
     throw missingRecord(scope, input.recordId);
   }
-  return { record, referenceLabels: await referenceLabelsOf(scope, [record], requested) };
+  return { record, referenceLabels: await referenceLabelsOf(scope, [record], requested, targets) };
 };
 
 export const getRecords = async (
@@ -997,14 +1036,7 @@ export const relatedRecords = async (
     throw missingRecord(scope, input.recordId);
   }
   const liveColumns = new Set(scope.binding.columns.map((column) => column.column));
-  // Each referencing object is opened once, however many of its attributes point here; this
-  // object (its references to itself) is open already.
-  const owners = new Map([[scope.object.id, Promise.resolve(scope)]]);
-  const openOwner = (objectId: string) => {
-    const opening = owners.get(objectId) ?? loadScope(workspace, objectId);
-    owners.set(objectId, opening);
-    return opening;
-  };
+  const openOwner = reachedScopes(scope);
   const related = await Promise.all(
     references.map(async (reference): Promise<RelatedRecords | null> => {
       const mapping = reference.config.reference;
