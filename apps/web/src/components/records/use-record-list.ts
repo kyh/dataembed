@@ -32,6 +32,9 @@ const NO_ROWS: RecordRow[] = [];
 
 type ListData = InfiniteData<RecordPage, string | undefined>;
 
+/** A view's query of one object (its id): what the list and its export read. */
+export type ObjectViewQuery = ViewQuery & { object: string };
+
 export interface RecordUpdate {
   recordId: string;
   values: Record<string, JsonValue>;
@@ -104,7 +107,7 @@ const useUndoSteps = (workspace: string) => {
  * Writes put their answers into the loaded rows and only mark the list stale (`meta.updated`): a
  * re-sort would move the rows a person just touched away mid-edit.
  */
-export const useRecordList = (params: ViewQuery & { object: string }) => {
+export const useRecordList = (params: ObjectViewQuery) => {
   const workspace = useWorkspaceSlug();
   const queryClient = useQueryClient();
   const options = orpc.records.list.infiniteOptions({
