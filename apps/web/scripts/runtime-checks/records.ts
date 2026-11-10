@@ -140,6 +140,26 @@ export const peekStack: Check = {
 
     await page.keyboard.press("Escape");
     await gone(peek);
+
+    const deals = new RegExp(`/${slug}/objects/deals$`, "u");
+    const companies = new RegExp(`/${slug}/objects/companies$`, "u");
+    const globex = page.getByRole("main").getByRole("link", { exact: true, name: "Globex" });
+    await page
+      .getByRole("navigation", { name: "Workspace" })
+      .getByRole("link", { exact: true, name: "Companies" })
+      .click();
+    await page.waitForURL(companies);
+    await page.goBack();
+    await page.waitForURL(deals);
+    await globex.first().click();
+    await shown(heading("Globex"));
+    await page.goForward();
+    await page.waitForURL(companies);
+    await gone(peek);
+    await page.goBack();
+    await page.waitForURL(deals);
+    await shown(globex);
+    await absent(peek);
   },
   title: "The record peek's stack",
 };
