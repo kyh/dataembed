@@ -55,7 +55,6 @@ interface SchemaFieldInputProps {
 
 type AttributeField = Extract<SchemaField, { kind: "attribute" }>;
 
-
 const FieldNotes = ({
   describedBy,
   error,
