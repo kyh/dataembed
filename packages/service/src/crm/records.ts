@@ -1010,11 +1010,15 @@ const searchObject = async (
   });
 };
 
-/** `limit` is per object; one that names none searches the first listed ones with a key. */
+/**
+ * `limit` is per object. One that names none searches the first listed ones with a key; an object
+ * whose search fails (its source down, its table gone but not yet flagged) is named in `skipped`
+ * instead of failing the others.
+ */
 export const searchRecords = async (
   workspace: WorkspaceContext,
   input: { limit: number; object?: string; query: string },
-): Promise<{ results: RecordSearchResult[] }> => {
+): Promise<{ results: RecordSearchResult[]; skipped?: string[] }> => {
   const query = input.query.trim();
   if (input.object) {
     return { results: await searchObject(workspace, input.object, query, input.limit) };
@@ -1023,10 +1027,14 @@ export const searchRecords = async (
   const searched = objects
     .filter((object) => isListed(object) && object.primaryKey !== null)
     .slice(0, SEARCHED_OBJECTS);
-  const found = await Promise.all(
+  const settled = await Promise.allSettled(
     searched.map((object) => searchObject(workspace, object.id, query, input.limit)),
   );
-  return { results: found.flat() };
+  const results = settled.flatMap((found) => (found.status === "fulfilled" ? found.value : []));
+  const skipped = searched
+    .filter((_, index) => settled[index]?.status === "rejected")
+    .map((object) => object.slug);
+  return skipped.length > 0 ? { results, skipped } : { results };
 };
 
 const inverseReferences = (organizationId: string, objectId: string) =>

@@ -85,7 +85,7 @@ const CommandMenuBody = ({ onPick }: { onPick: (run: CommandRun) => void }) => {
       placeholderData: keepPreviousData,
     }),
   );
-  // A search that failed leaves the records out.
+  // The server already leaves out an object whose search failed; a failed call leaves out them all.
   const found = search.data && !search.isError ? search.data.results : [];
   const results = listed.flatMap((object): ObjectRecords[] => {
     const records = found.filter((record) => record.object === object.slug);

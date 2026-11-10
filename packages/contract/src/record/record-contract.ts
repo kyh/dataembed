@@ -147,13 +147,18 @@ export const recordContract = {
   search: workspaceBase
     .meta(
       openapi({
-        description: `Finds records by their label (the attribute that names them), best matches first: how to turn a name into a record id, e.g. for a reference value. Without object, it searches the first ${SEARCHED_OBJECTS} objects not hidden, limit each; results name their object. To match other attributes, use records_list.`,
+        description: `Finds records by label (the attribute naming them), best first: how to turn a name into a record id, e.g. for a reference. Without object, the first ${SEARCHED_OBJECTS} objects not hidden, missing or keyless, limit each; results name their object, skipped those that failed. Other attributes: records_list.`,
         summary: "Search records",
       }),
       access(reads),
     )
     .input(searchRecordsInput)
-    .output(z.object({ results: z.array(recordSearchResultSchema) })),
+    .output(
+      z.object({
+        results: z.array(recordSearchResultSchema),
+        skipped: z.array(z.string()).optional(),
+      }),
+    ),
 
   update: workspaceBase
     .meta(
