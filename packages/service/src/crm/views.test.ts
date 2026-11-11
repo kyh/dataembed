@@ -576,10 +576,6 @@ describe("views", { skip: dbSuiteSkip }, () => {
       reorderViews(fixture.workspace, { object: "deals", views: [...ids, randomUUID()] }),
       listChanged,
     );
-    await assert.rejects(
-      reorderViews(fixture.workspace, { object: "deals", views: [...ids, ids[0] ?? ""] }),
-      hasCode("BAD_REQUEST", /is given more than once\./u),
-    );
     await deleteView(fixture.workspace, { object: "deals", view: second.id });
   });
 

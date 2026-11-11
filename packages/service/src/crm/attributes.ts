@@ -242,7 +242,7 @@ export const reorderAttributes = async (
     const { ids, moved, ordered } = planReorder(locked, input.attributes, {
       find: (ref) => findRef(locked, ref),
       label: (row) => row.label,
-      noun: `attribute of ${object.labelPlural}`,
+      noun: `field of ${object.labelPlural}`,
       unknown: (ref) => noSuchAttribute(object.labelPlural, locked, ref),
     });
     await tx

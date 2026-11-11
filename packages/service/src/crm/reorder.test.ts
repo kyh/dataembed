@@ -22,6 +22,10 @@ const listChanged = (message: RegExp) => (error: Error) =>
   "data" in error &&
   JSON.stringify(error.data) === JSON.stringify({ reason: "list-changed" });
 
+const namedTwice = (thrown: Error) =>
+  hasCode("BAD_REQUEST", "Alpha is given more than once.")(thrown) &&
+  !("data" in thrown && thrown.data !== undefined);
+
 describe("planReorder", () => {
   test("only the rows whose place changes move", () => {
     const plan = planReorder(rows, ["Beta", "a", "c"], listing);
@@ -36,12 +40,9 @@ describe("planReorder", () => {
   });
 
   test("a row named twice is the list's mistake; an unknown or missing one, a changed list", () => {
-    assert.throws(
-      () => planReorder(rows, ["a", "Alpha", "c"], listing),
-      (thrown: Error) =>
-        hasCode("BAD_REQUEST", "Alpha is given more than once.")(thrown) &&
-        !("data" in thrown && thrown.data !== undefined),
-    );
+    assert.throws(() => planReorder(rows, ["a", "Alpha", "c"], listing), namedTwice);
+    // Whatever the list's length: a short one isn't a changed list when it names a row twice.
+    assert.throws(() => planReorder(rows, ["a", "a"], listing), namedTwice);
     assert.throws(
       () => planReorder(rows, ["a", "b", "c", "d"], listing),
       listChanged(/^Deals has no view "d"\.$/u),
