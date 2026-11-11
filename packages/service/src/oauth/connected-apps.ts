@@ -18,7 +18,7 @@ import { revokeKeysIssuedThroughGrants } from "../api-keys/api-keys";
 import type { DbExecutor } from "../crm/db-executor";
 import { badRequest, notFound } from "../crm/errors";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { assertAdmin, hasScope } from "../workspace/workspace-context";
+import { assertAdmin, hasScope } from "../workspace/procedure-access";
 import { appIdentity } from "./oauth-auth";
 
 const lastTokenAt = sql<Date | null>`(

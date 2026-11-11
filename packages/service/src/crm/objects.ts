@@ -18,7 +18,7 @@ import { pluralize } from "@repo/contract/text";
 import { DataSourceError } from "../datasource/errors";
 import type { KeyCheck, ObjectBinding } from "../datasource/source";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { assertAdmin } from "../workspace/workspace-context";
+import { assertAdmin } from "../workspace/procedure-access";
 import { insertActivity } from "./activity-log";
 import type { FieldChanges } from "./config-changes";
 import { changedFields, undoneFields } from "./config-changes";

@@ -19,9 +19,8 @@ import { db } from "@repo/db/drizzle-client";
 import { pendingApproval } from "@repo/db/drizzle-schema";
 
 import { openSecret } from "../crypto/secret-box";
-import { accessRefusal, procedureAccess } from "../workspace/procedure-access";
+import { accessRefusal, adminRefusal, procedureAccess } from "../workspace/procedure-access";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { adminRefusal } from "../workspace/workspace-context";
 import { approvalInputAad, approvalResultAad, hashApprovalInput } from "./approval-requests";
 
 /**

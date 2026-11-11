@@ -4,11 +4,12 @@ import type { ScopeInfo } from "@repo/contract/access";
 import { SCOPE_INFOS, scopeInfo } from "@repo/contract/access";
 import { RELATIVE_DATE_HELP } from "@repo/contract/crm/filter-schema";
 import { MAX_IMPORT_ROWS } from "@repo/contract/record/import-schema";
+import { roleInSentence } from "@repo/contract/workspace/workspace-schema";
 
 import { AGENT_TOOLS } from "../agent-tools/registry";
 import { workspaceNotes } from "../agent-tools/workspace-notes";
 import type { CredentialWorkspace } from "../workspace/workspace-context";
-import { hasScope, missingScopeHint } from "../workspace/workspace-context";
+import { hasScope, missingScopeHint } from "../workspace/procedure-access";
 
 export const MCP_INSTRUCTIONS = [
   "dataembed is a CRM over Postgres: each table of a connected database is an object, its rows records. A workspace without one can take the sample database (data_sources_create_sample): companies, people and deals in a schema of its own, safe to change.",
@@ -62,8 +63,6 @@ const lackedSection = (workspace: CredentialWorkspace) => {
   ].join("\n");
 };
 
-const ROLE_NAME = { admin: "an admin", member: "a member", owner: "an owner" } as const;
-
 /** Held back by the role, not the credential: a new credential wouldn't list them either. */
 const ownerOnlySection = (workspace: CredentialWorkspace) => {
   const { role } = workspace;
@@ -78,7 +77,7 @@ const ownerOnlySection = (workspace: CredentialWorkspace) => {
   }
   const { credential, person } = credentialOf(workspace);
   return [
-    `This ${credential}'s scope covers these tools, but they are for owners only and ${person} is ${ROLE_NAME[role]} of this workspace, so they aren't listed. A new ${credential} won't add them; only a change of that person's role would:`,
+    `This ${credential}'s scope covers these tools, but they are for owners only and ${person} is ${roleInSentence(role)} of this workspace, so they aren't listed. A new ${credential} won't add them; only a change of that person's role would:`,
     ...held.map(({ name }) => `- ${name}`),
   ].join("\n");
 };

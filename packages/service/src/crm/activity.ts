@@ -2,7 +2,6 @@
 // is undone at most once (its undo names it, under a unique index); undoing an undo redoes the
 // change. People undo their own entries; owners and admins anyone's but what someone changed only
 // for themselves.
-import { roleCeiling, scopeReaches } from "@repo/contract/access";
 import type {
   ActivityBody,
   ActivityEntry,
@@ -32,7 +31,7 @@ import { activity, crmObject, layer, view } from "@repo/db/drizzle-schema";
 import { undoWorkspacePluginChange } from "../plugins/workspace-plugins";
 
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { hasScope, scopeRefusal } from "../workspace/workspace-context";
+import { adminRefusal, hasScope, scopeRefusal } from "../workspace/procedure-access";
 import type { ActivityRow } from "./activity-log";
 import { undoAttributeChange } from "./attributes";
 import type { DbExecutor } from "./db-executor";
@@ -339,9 +338,6 @@ const byKind = (body: ActivityBody): Verdict => {
   }
 };
 
-const actsAsAdmin = (workspace: WorkspaceContext) =>
-  scopeReaches(roleCeiling(workspace.role), "admin") && hasScope(workspace, "admin");
-
 /** What the write scope may change, its maker may undo; only admins hide a table. */
 const undoableByMaker = (body: ActivityBody) =>
   body.kind === "record_updated" ||
@@ -362,7 +358,7 @@ const permissionRefusal = (
     return own ? null : refused("forbidden", "Only the person who made it can undo it.");
   }
   const makers = undoableByMaker(body);
-  if (actsAsAdmin(workspace) || (own && makers)) {
+  if (adminRefusal(workspace, "undo it") === null || (own && makers)) {
     return null;
   }
   return refused(

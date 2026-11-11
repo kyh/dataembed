@@ -26,7 +26,7 @@ import { testConnectionDetails } from "../datasource/open";
 import { getPluginRegistry } from "../plugins/registry";
 import { buildSample, dropSample, sampleAvailable } from "../sample/sample-database";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { hasScope } from "../workspace/workspace-context";
+import { hasScope } from "../workspace/procedure-access";
 import type { DataSourceRow } from "./dto";
 import { toDataSource } from "./dto";
 import { badRequest, conflict, toClientError } from "./errors";

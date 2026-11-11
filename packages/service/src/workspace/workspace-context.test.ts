@@ -6,12 +6,8 @@ import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 
 import type { CredentialPrincipal } from "../orpc-context";
 import type { CredentialWorkspace } from "./workspace-context";
-import {
-  credentialWorkspace,
-  pluginWorkspace,
-  scopeRefusal,
-  sessionWorkspace,
-} from "./workspace-context";
+import { scopeRefusal } from "./procedure-access";
+import { credentialWorkspace, pluginWorkspace, sessionWorkspace } from "./workspace-context";
 
 const ORG = "org-1";
 

@@ -1,21 +1,13 @@
 // What a caller can be. A handler always acts for a person (signed in, or through their key,
 // connected app or agent session); plugin code gets a PluginWorkspace that acts for nobody. Only
-// the services plugin code reaches take either (ActingContext). Services check only what depends
-// on the input (`assertAdmin`): the router and the plugin APIs check each procedure's access first.
+// the services plugin code reaches take either (ActingContext).
 import type { Scope } from "@repo/contract/access";
-import {
-  lowerScope,
-  roleCeiling,
-  roleReaches,
-  scopeInfo,
-  scopeReaches,
-} from "@repo/contract/access";
+import { lowerScope, roleCeiling, roleReaches } from "@repo/contract/access";
 import type { AgentSessionKind } from "@repo/contract/agent/agent-schema";
 import type { Actor } from "@repo/contract/crm/value-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { memberRoleSchema } from "@repo/contract/workspace/workspace-schema";
 
-import { forbidden } from "../crm/errors";
 // A type import: a value import would cycle back here through api-key-auth.
 import type { CredentialPrincipal } from "../orpc-context";
 
@@ -142,73 +134,4 @@ export const strongestRole = (role: string | null | undefined): MemberRole => {
     }
   }
   return strongest;
-};
-
-export const hasScope = (holder: Pick<ActingContext, "scope">, needed: Scope) =>
-  scopeReaches(holder.scope, needed);
-
-export const missingScopeHint = (caller: Pick<ActingContext, "actor" | "role">, scope: Scope) => {
-  if (!scopeReaches(roleCeiling(caller.role), scope)) {
-    return "Only owners and admins hold it.";
-  }
-  const { type } = caller.actor;
-  switch (type) {
-    case "api_key": {
-      return "Create a key with it.";
-    }
-    case "oauth": {
-      return "Reconnect the app and allow it.";
-    }
-    case "agent":
-    case "plugin":
-    case "user": {
-      return "";
-    }
-    default: {
-      throw type satisfies never;
-    }
-  }
-};
-
-/** Only a key, a connected app or a job holds less than its person's role allows. */
-export const scopeRefusal = (caller: Pick<ActingContext, "actor" | "role">, scope: Scope) => {
-  const lacks = `doesn't have the ${scopeInfo(scope).label} scope (${scope}).`;
-  const hint = missingScopeHint(caller, scope);
-  const { type } = caller.actor;
-  switch (type) {
-    case "api_key": {
-      return `This key ${lacks} ${hint}`;
-    }
-    case "oauth": {
-      return `This connection ${lacks} ${hint}`;
-    }
-    case "agent": {
-      return `This agent session acts with the scope of the call that started it, which ${lacks}`;
-    }
-    case "plugin": {
-      return `This plugin acts with the scope of the key or connected app that started it, which ${lacks}`;
-    }
-    case "user": {
-      return `This call ${lacks}`;
-    }
-    default: {
-      throw type satisfies never;
-    }
-  }
-};
-
-/** Why `workspace` can't `action` as an admin, or null. Role goes before scope. */
-export const adminRefusal = (workspace: WorkspaceContext, action: string): string | null => {
-  if (!scopeReaches(roleCeiling(workspace.role), "admin")) {
-    return `Only workspace owners and admins can ${action}. Ask an owner or admin.`;
-  }
-  return hasScope(workspace, "admin") ? null : scopeRefusal(workspace, "admin");
-};
-
-/** On top of each procedure's access, for checks that depend on the input. */
-export const assertAdmin = (workspace: WorkspaceContext, action: string) => {
-  const refusal = adminRefusal(workspace, action);
-  if (refusal !== null) {
-    throw forbidden(refusal);
-  }
 };
