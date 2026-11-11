@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, use, useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 
@@ -41,36 +41,19 @@ import { useViewCustomization } from "./use-view-customization";
 import { useViewLayer } from "./use-view-layer";
 import type { TableGrid, ViewFrame } from "./view-frame";
 import { useViewFrame, ViewFrameContext } from "./view-frame";
-import type { ViewHeaderProps } from "./view-header";
 import { ViewHeader } from "./view-header";
 import { ViewSwitcher } from "./view-switcher";
-import type { ViewToolbarProps } from "./view-toolbar";
 import { ViewToolbar } from "./view-toolbar";
 
 /** The viewer's IANA zone, which date filters ("is today", "on 2026-10-25") are meant in. */
 const viewerTimeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-interface Chrome {
-  header: Omit<ViewHeaderProps, "add" | "count">;
-  toolbar: Omit<ViewToolbarProps, "children">;
-}
-
-const ChromeContext = createContext<Chrome | null>(null);
-
-const useChrome = (): Chrome => {
-  const chrome = use(ChromeContext);
-  if (!chrome) {
-    throw new Error("A view's Header and Toolbar render only inside its ObjectView.");
-  }
-  return chrome;
-};
-
 const FrameHeader = ({ add, count }: ViewTypeHeaderProps) => (
-  <ViewHeader {...useChrome().header} add={add} count={count} />
+  <ViewHeader {...useViewFrame().header} add={add} count={count} />
 );
 
 const FrameToolbar = ({ children }: { children?: ReactNode }) => (
-  <ViewToolbar {...useChrome().toolbar}>{children}</ViewToolbar>
+  <ViewToolbar {...useViewFrame().toolbar}>{children}</ViewToolbar>
 );
 
 const OriginalTable = ({ notice }: { notice?: ReactNode }) => (
@@ -150,6 +133,9 @@ const ViewBody = ({
   );
 };
 
+/** One at a time: a field's settings, a new field, or an import. */
+type Overlay = { attribute: Attribute; kind: "edit" } | { kind: "add" } | { kind: "import" } | null;
+
 interface ObjectViewProps {
   objectsById: ReadonlyMap<string, CrmObject>;
   onRenamingViewChange: (viewId: string | null) => void;
@@ -192,7 +178,7 @@ export const ObjectView = ({
   const { plugins } = usePluginCatalog();
   const actions = useObjectActions(object.id);
   const { dialog: actionDialog, run: runAction } = useActionRunner(object);
-  const [editing, setEditing] = useState<Attribute | null>(null);
+  const [overlay, setOverlay] = useState<Overlay>(null);
   const [selected, setSelected] = useState<readonly string[]>([]);
   const { filterFields, sortFields } = useGridFields(visible);
 
@@ -214,14 +200,17 @@ export const ObjectView = ({
     [config.filter, config.sorts, searchText],
   );
 
-  const onEditField = useCallback((attribute: Attribute) => setEditing(attribute), []);
-  const [addingField, setAddingField] = useState(false);
-  const [importing, setImporting] = useState(false);
+  const onEditField = useCallback(
+    (attribute: Attribute) => setOverlay({ attribute, kind: "edit" }),
+    [],
+  );
   const mayAddField = useMayCall(["schema", "change"]);
   const onAddField = useMemo(
-    () => (mayAddField ? () => setAddingField(true) : null),
+    () => (mayAddField ? () => setOverlay({ kind: "add" }) : null),
     [mayAddField],
   );
+  const openChangeOf = (kind: "add" | "import") => (open: boolean) =>
+    setOverlay(open ? { kind } : null);
   const clearSearch = useCallback(() => setSearchText(""), []);
   const onOptionsChange = useCallback(
     (options: JsonObject) => setOptions(view.type, options),
@@ -294,16 +283,13 @@ export const ObjectView = ({
     [actions, columns, object, renderColumnMenuItems, visible],
   );
   const frame = useMemo<ViewFrame>(
-    () => ({ clearSearch, grid, props, runAction }),
-    [clearSearch, grid, props, runAction],
-  );
-
-  const chrome = useMemo<Chrome>(
     () => ({
+      clearSearch,
+      grid,
       header: {
         object,
         objectActions: actions.filter((action) => action.target === "object"),
-        onImport: object.writeAccess.insert.allowed ? () => setImporting(true) : null,
+        onImport: object.writeAccess.insert.allowed ? () => setOverlay({ kind: "import" }) : null,
         onRunAction: (action) => runAction(action, { object: object.id }),
         switcher: (
           <ViewSwitcher
@@ -321,6 +307,8 @@ export const ObjectView = ({
           />
         ),
       },
+      props,
+      runAction,
       toolbar: {
         customization,
         filter: config.filter,
@@ -342,15 +330,18 @@ export const ObjectView = ({
     }),
     [
       actions,
+      clearSearch,
       config,
       customization,
       discard,
       filterFields,
       flush,
+      grid,
       object,
       onRenamingViewChange,
       onSelectView,
       plugins,
+      props,
       renamingViewId,
       runAction,
       saveStatus,
@@ -366,29 +357,22 @@ export const ObjectView = ({
 
   return (
     <ViewFrameContext value={frame}>
-      <ChromeContext value={chrome}>
-        <ViewBody props={props} viewType={viewType} />
-      </ChromeContext>
+      <ViewBody props={props} viewType={viewType} />
       <FieldEditorSheet
-        open={editing !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setEditing(null);
-          }
-        }}
-        attribute={editing}
+        attribute={overlay?.kind === "edit" ? overlay.attribute : null}
+        onClose={() => setOverlay(null)}
         attributes={schema.attributes}
         object={object}
       />
       <AddFieldSheet
-        open={addingField}
-        onOpenChange={setAddingField}
+        open={overlay?.kind === "add"}
+        onOpenChange={openChangeOf("add")}
         attributes={schema.attributes}
         object={object}
       />
       <ImportDialog
-        open={importing}
-        onOpenChange={setImporting}
+        open={overlay?.kind === "import"}
+        onOpenChange={openChangeOf("import")}
         attributes={schema.attributes}
         object={object}
       />

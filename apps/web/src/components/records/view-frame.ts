@@ -12,6 +12,8 @@ import type { HostViewTypeProps } from "@repo/plugin-sdk/contributions/view-type
 import type { ActionRunner } from "@/components/plugins/action-runner";
 
 import type { groupCellUpdates } from "./grid-fields";
+import type { ViewHeaderProps } from "./view-header";
+import type { ViewToolbarProps } from "./view-toolbar";
 
 /**
  * The table's module never imports the app registry (the registry binds the table), so whatever
@@ -28,8 +30,10 @@ export interface TableGrid {
 export interface ViewFrame {
   clearSearch: () => void;
   grid: TableGrid;
+  header: Omit<ViewHeaderProps, "add" | "count">;
   props: HostViewTypeProps;
   runAction: ActionRunner["run"];
+  toolbar: Omit<ViewToolbarProps, "children">;
 }
 
 export const ViewFrameContext = createContext<ViewFrame | null>(null);

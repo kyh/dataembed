@@ -223,29 +223,35 @@ const FieldSettingsForm = ({ attribute, attributes, object, onDone }: FieldSetti
 };
 
 interface FieldEditorSheetProps {
+  /** Open while it names a field. */
   attribute: Attribute | null;
   attributes: Attribute[];
   object: CrmObject;
-  onOpenChange: (open: boolean) => void;
-  open: boolean;
+  onClose: () => void;
 }
 
 export const FieldEditorSheet = ({
   attribute,
   attributes,
   object,
-  onOpenChange,
-  open,
+  onClose,
 }: FieldEditorSheetProps) => (
-  <Sheet open={open} onOpenChange={onOpenChange}>
+  <Sheet
+    open={attribute !== null}
+    onOpenChange={(open) => {
+      if (!open) {
+        onClose();
+      }
+    }}
+  >
     <SheetContent className="w-full gap-0 sm:max-w-md">
-      {open && attribute ? (
+      {attribute ? (
         <FieldSettingsForm
           key={attribute.id}
           attribute={attribute}
           attributes={attributes}
           object={object}
-          onDone={() => onOpenChange(false)}
+          onDone={onClose}
         />
       ) : null}
     </SheetContent>

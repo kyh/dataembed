@@ -406,13 +406,8 @@ const FieldsTable = ({ attributes, object }: { attributes: Attribute[]; object: 
         </table>
       </div>
       <FieldEditorSheet
-        open={editing !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setEditing(null);
-          }
-        }}
         attribute={editing}
+        onClose={() => setEditing(null)}
         attributes={attributes}
         object={object}
       />
