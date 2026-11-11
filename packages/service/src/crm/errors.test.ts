@@ -98,7 +98,9 @@ describe("unique violations", { skip: dbSuiteSkip }, () => {
       assert.equal(isUniqueViolation(failure), true);
       assert.ok(failure.cause instanceof postgres.PostgresError);
       assert.equal(isUniqueViolation(failure.cause), true);
-      const wrapped = new DataSourceError("constraint", "Already taken.", { cause: failure.cause });
+      const wrapped = new DataSourceError("unique_violation", "Already taken.", {
+        cause: failure.cause,
+      });
       assert.equal(isUniqueViolation(wrapped), true);
       const client = toClientError(wrapped);
       assert.ok(client instanceof Error && "code" in client);

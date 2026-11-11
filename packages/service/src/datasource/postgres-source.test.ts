@@ -768,8 +768,8 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
         () => null,
         (error: Error) => error,
       );
-      assert.ok(duplicate instanceof DataSourceError && duplicate.code === "constraint");
-      assert.equal(duplicate.constraint, "deals_code_key");
+      assert.ok(duplicate instanceof DataSourceError && duplicate.code === "unique_violation");
+      assert.match(duplicate.message, /"deals_code_key"/u);
       const missing = await insertOne(source, deals, { title: null }).then(
         () => null,
         (error: Error) => error,

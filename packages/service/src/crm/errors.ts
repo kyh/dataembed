@@ -99,6 +99,7 @@ type ClientErrorCode =
   | "SERVICE_UNAVAILABLE";
 
 const CODE_BY_DATA_SOURCE_ERROR: Record<DataSourceErrorCode, ClientErrorCode> = {
+  busy: "SERVICE_UNAVAILABLE",
   conflict: "CONFLICT",
   connection: "BAD_GATEWAY",
   constraint: "BAD_REQUEST",
@@ -109,11 +110,14 @@ const CODE_BY_DATA_SOURCE_ERROR: Record<DataSourceErrorCode, ClientErrorCode> = 
   schema_mismatch: "PRECONDITION_FAILED",
   stale: "CONFLICT",
   timeout: "GATEWAY_TIMEOUT",
+  unique_violation: "CONFLICT",
   validation: "BAD_REQUEST",
 };
 
-/** Raw, or wrapped as the `cause` of another (drizzle's query error, a `DataSourceError`). */
-/** The first Postgres error with one of `codes` in `cause`'s chain, or null. */
+/**
+ * The first Postgres error with one of `codes` in `cause`'s chain (raw, or wrapped as the `cause` of
+ * another: drizzle's query error, a `DataSourceError`), or null.
+ */
 export const postgresErrorOf = (cause: unknown, codes: ReadonlySet<string>) =>
   causesOf(cause).find(
     (error): error is postgres.PostgresError =>
@@ -161,11 +165,7 @@ export const toClientError = (cause: unknown, attributeOf?: ColumnAttribute) => 
     if (cause.code === "schema_mismatch") {
       return tableChanged(message, cause, attribute ?? undefined);
     }
-    const code =
-      cause.code === "constraint" && isUniqueViolation(cause.cause)
-        ? "CONFLICT"
-        : CODE_BY_DATA_SOURCE_ERROR[cause.code];
-    return new ORPCError(code, {
+    return new ORPCError(CODE_BY_DATA_SOURCE_ERROR[cause.code], {
       cause,
       data: attribute ? { attributeId: attribute.id } : undefined,
       message,
