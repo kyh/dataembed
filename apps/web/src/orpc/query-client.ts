@@ -62,18 +62,14 @@ export const invalidateReads = async (
 /** About how long the sync a refusal starts takes to land what changed. */
 export const TABLE_SYNC_SETTLE_MS = 3000;
 
-const objectsOutOfDate = (error: Error) => {
-  const reason = refusalReasonOf(error);
-  return reason === "table-changed" || reason === "schema-ran";
-};
-
 /**
  * The shown objects don't match the source: a table or column vanished (`table-changed`), or a
  * schema change ran without its fields being set up (`schema-ran`). Either way the refusal
  * started a sync: read now and again once it has had time, since the server answers before it runs.
  */
 const refreshObjectsOn = (queryClient: QueryClient, error: Error) => {
-  if (!objectsOutOfDate(error)) {
+  const reason = refusalReasonOf(error);
+  if (reason !== "table-changed" && reason !== "schema-ran") {
     return;
   }
   const refresh = () => {
