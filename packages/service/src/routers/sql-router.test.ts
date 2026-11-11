@@ -135,8 +135,9 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
       typo.message,
       /^SELEC doesn't start a query.*SQLSTATE 42601, at line 1, column 1\)$/u,
     );
-    const unfinished = `SELECT id FROM ${fixture.S}.deals\nWHERE`;
-    const atEnd = await sqlRefusal(client.sql.query({ ...input, sql: unfinished }));
+    const atEnd = await sqlRefusal(
+      client.sql.query({ ...input, sql: `SELECT id FROM ${fixture.S}.deals\nWHERE` }),
+    );
     assert.match(atEnd.message, /SQLSTATE 42601, at line 2, column 6\)$/u);
     const [row] = await fixture.customer.unsafe(
       `SELECT count(*)::int AS n FROM ${fixture.S}.deals`,
