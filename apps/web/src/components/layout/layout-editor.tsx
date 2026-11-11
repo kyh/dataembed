@@ -51,7 +51,7 @@ export interface LayoutEditor {
   moveFocus: MoveFocus;
   /** In-flight changes that no longer apply to the stored layout. */
   previewError: string | null;
-  /** Absent for whoever may not change everyone's layout; this one, too. */
+  /** Absent, like saveForEveryone, for whoever may not change everyone's layout. */
   resetForEveryone?: (sectionId?: string) => void;
   resetMine: () => void;
   saveForEveryone?: (sectionId?: string) => void;
