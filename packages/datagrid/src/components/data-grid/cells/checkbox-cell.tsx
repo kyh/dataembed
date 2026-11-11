@@ -18,9 +18,7 @@ export const CheckboxCell = <TData extends RowData>(props: DataGridCellProps<TDa
   const wrapperRef = React.useRef<HTMLDivElement>(null);
 
   const onCheckedChange = (next: boolean) => {
-    if (!readOnly) {
-      cell.setValue(next);
-    }
+    cell.setValue(next);
   };
 
   const onWrapperKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
