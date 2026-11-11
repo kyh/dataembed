@@ -11,9 +11,9 @@ words, and all prose follows it. This file adds the conventions and the decision
 Gate every change with `pnpm verify` (typecheck · lint · format · test). CI runs the same steps
 plus a frozen-lockfile install, a schema push that a second push must leave unchanged
 (`pnpm -F db push:check`) and `pnpm build`; a `runtime` job runs the runtime suite against
-`next start`, and a `runtime-dev` job runs the MCP e2e against `next dev`, then the data-sources,
-AI and waitlist checks on it invite-only (`.github/workflows/ci.yml`, on every PR and every push
-to main).
+`next start` invite-only, and a `runtime-dev` job runs the MCP e2e against `next dev`, then the
+data-sources, AI, waitlist and every-page checks on it invite-only (`.github/workflows/ci.yml`, on
+every PR and every push to main).
 
 **`pnpm lint` is a clean gate.** `oxlint.config.ts` extends the ultracite presets (core, react,
 anti-slop, and next for `apps/web` and `packages/service`); every rule is an error, and so is a

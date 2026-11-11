@@ -1,4 +1,4 @@
-import { mount, settled, settledUntil } from "@/testing/client-render";
+import { buttonNamed, mount, settled, settledUntil } from "@/testing/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -47,10 +47,7 @@ describe("RecordKeyForm", () => {
     const email = page.container.querySelector('[role="checkbox"]');
     assert.ok(email instanceof HTMLElement);
     await settled(() => email.click());
-    const save = [...page.container.querySelectorAll("button")].find(
-      (button) => button.textContent === "Save key",
-    );
-    await settled(() => save?.click());
+    await settled(() => buttonNamed("Save key", page.container)?.click());
     await settledUntil(() => alertDialog.getSnapshot().kind === "asking");
     const view = alertDialog.getSnapshot();
     assert.ok(view.kind === "asking");

@@ -111,9 +111,7 @@ Errors are JSON, the HTTP status matching `code`:
 | `PENDING_APPROVAL`    | Held for an owner or admin (above)                                                                                             |
 | `SQL_ERROR`           | `sql.query`: Postgres's message, its code and where                                                                            |
 
-A refusal a client acts on carries `data.reason`: `name-taken` (read the names again), `list-changed` (a reorder didn't name the list as it is), `not-a-member` (the caller left or was removed), `table-changed` (read the objects again; `attributeId` names the field) or `schema-ran` (the change stands and a sync has started: don't make it again). A record write refused over one field carries `data.attributeId`.
-
-A write that fails with "the change may have been saved" (`BAD_GATEWAY`) lost its connection while committing: read the records before writing again.
+A refusal a client acts on carries `data.reason`: `name-taken` (read the names again), `list-changed` (a reorder didn't name the list as it is), `not-a-member` (the caller left or was removed), `table-changed` (read the objects again; `attributeId` names the field), `schema-ran` (the change stands and a sync has started: don't make it again) or `may-have-saved` (`BAD_GATEWAY`: the connection broke while committing, so read what it wrote before writing again). A record write refused over one field carries `data.attributeId`.
 
 Deleting a workspace answers `SERVICE_UNAVAILABLE` while any of its copilot threads or jobs can't be deleted at Anthropic yet, including one started during the delete: "N of the workspace's copilot threads and jobs couldn't be deleted at Anthropic yet, so the workspace wasn't deleted. Try again in a few minutes."
 
