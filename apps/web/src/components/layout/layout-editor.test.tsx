@@ -240,6 +240,10 @@ const mountWorkspace = async (
     queryClient,
     showPage: (shown: boolean) => render(tree(shown ? "visible" : "hidden")),
     sidebar: () => editorOf(SHELL),
+    /** The page's layout as last read from the server, without in-flight changes. */
+    stored: () =>
+      queryClient.getQueryData(orpc.layouts.get.queryKey({ input: { ...HOME, workspace } }))
+        ?.layout,
   };
 };
 
@@ -368,7 +372,7 @@ describe("a layout's edit mode", () => {
 
   test("a change is saved for the viewer at once, and shows until the saved layout is read", async (t) => {
     const server = await holdCalls(t);
-    const { page } = await mountWorkspace(t);
+    const { page, stored } = await mountWorkspace(t);
     await settled(() => page().dispatch({ type: "start" }));
     await settled(() => page().dispatch({ op: HIDE_ONE, type: "op" }));
     await settledUntil(() => server.received().length === 1);
@@ -378,13 +382,13 @@ describe("a layout's edit mode", () => {
 
     const saved = page().layout;
     server.answer(0, saved);
-    await settledUntil(() => page().stored.layers.me.customized && page().layout === page().stored);
+    await settledUntil(() => stored()?.layers.me.customized === true && page().layout === stored());
     assert.deepEqual(page().layout, saved, "the page goes on to the saved layout");
   });
 
   test("changes go one at a time, in order; the page shows them all, and announces the last", async (t) => {
     const server = await holdCalls(t);
-    const { page } = await mountWorkspace(t);
+    const { page, stored } = await mountWorkspace(t);
     await settled(() => page().dispatch({ type: "start" }));
     await settled(() => {
       const { dispatch } = page();
@@ -400,7 +404,7 @@ describe("a layout's edit mode", () => {
     await settledUntil(() => server.received().length === 2);
     assert.deepEqual(server.received(), [[HIDE_ONE], [HIDE_TWO]]);
     server.answer(1, layoutOf("home", "home.main"));
-    await settledUntil(() => page().layout === page().stored);
+    await settledUntil(() => page().layout === stored());
   });
 
   test("an action right after leaving finds edit mode over", async (t) => {
@@ -417,7 +421,7 @@ describe("a layout's edit mode", () => {
 
   test("a move no frame showed takes no focus from a later one", async (t) => {
     const server = await holdCalls(t);
-    const { page } = await mountWorkspace(t);
+    const { page, stored } = await mountWorkspace(t);
     await settled(() => page().dispatch({ type: "start" }));
     await settled(() => {
       page().moveFocus.follow(ONE);
@@ -428,6 +432,6 @@ describe("a layout's edit mode", () => {
     assert.equal(focused, false);
     await settledUntil(() => server.received().length === 1);
     server.answer(0, layoutOf("home", "home.main"));
-    await settledUntil(() => page().layout === page().stored);
+    await settledUntil(() => page().layout === stored());
   });
 });

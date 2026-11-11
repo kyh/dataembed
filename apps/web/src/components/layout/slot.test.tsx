@@ -15,6 +15,7 @@ import { keepOptions } from "@repo/contract/layout/layout.fixture";
 import { resolveLayout } from "@repo/contract/layout/resolve-layout";
 import { SLOT_IDS } from "@repo/contract/plugin/slots";
 import type { WorkspacePluginDetail } from "@repo/contract/plugin/workspace-plugin-schema";
+import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
@@ -73,6 +74,15 @@ const homeOf = (contributions: LayoutContributionInfo[]): Layout => ({
   }),
 });
 
+/** The shell reads it before any page: whether the viewer may share a layout comes from it. */
+const MEMBER: WorkspaceSummary = {
+  dataSourceCount: 0,
+  objectCount: 0,
+  optionalPluginsOn: 0,
+  ownDataSourceCount: 0,
+  workspace: { id: "w1", name: "Acme", role: "member", slug: workspace },
+};
+
 const Home = () => {
   const editor = useLayoutEditor(HOME, keepOptions);
   return (
@@ -92,6 +102,7 @@ const mountHome = async (t: TestContext, layout: Layout) => {
     orpc.plugins.get.queryKey({ input: { pluginId: PLUGIN.id, workspace } }),
     { plugin: PLUGIN },
   );
+  queryClient.setQueryData(orpc.workspace.get.queryKey({ input: { workspace } }), MEMBER);
   const page = await mount(
     <QueryClientProvider client={queryClient}>
       <WorkspaceSlug value={workspace}>
