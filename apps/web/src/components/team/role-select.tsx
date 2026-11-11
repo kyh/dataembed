@@ -1,18 +1,12 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@repo/ui/components/select";
+import { ItemSelect } from "@repo/ui/components/item-select";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { MemberRole, WorkspaceMember } from "@repo/contract/workspace/workspace-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { memberRoleSchema, roleInSentence } from "@repo/contract/workspace/workspace-schema";
+import { roleInSentence } from "@repo/contract/workspace/workspace-schema";
 import { orpc } from "@/orpc/client";
 
 import { ROLE_LABELS } from "./team-labels";
@@ -55,26 +49,14 @@ export const RoleSelect = ({
   };
 
   return (
-    <Select
-      value={shown}
+    <ItemSelect
+      size="sm"
+      className="w-28"
+      aria-label={`Role of ${member.name}`}
       disabled={update.isPending}
-      onValueChange={(next) => {
-        const role = memberRoleSchema.safeParse(next);
-        if (role.success) {
-          change(role.data);
-        }
-      }}
-    >
-      <SelectTrigger size="sm" className="w-28" aria-label={`Role of ${member.name}`}>
-        <SelectValue>{ROLE_LABELS[shown]}</SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        {roles.map((role) => (
-          <SelectItem key={role} value={role}>
-            {ROLE_LABELS[role]}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      items={roles.map((role) => ({ label: ROLE_LABELS[role], value: role }))}
+      value={shown}
+      onValueChange={change}
+    />
   );
 };
