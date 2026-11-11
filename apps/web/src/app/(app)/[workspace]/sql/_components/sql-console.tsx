@@ -149,12 +149,7 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
     <>
       <div className="flex shrink-0 flex-col gap-2 px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Select
-            value={source.id}
-            onValueChange={(next) =>
-              setPicked(sources.find((candidate) => candidate.id === next)?.id ?? null)
-            }
-          >
+          <Select value={source.id} onValueChange={setPicked}>
             <SelectTrigger aria-label="Data source" className="min-w-40">
               <SelectValue>{source.name}</SelectValue>
             </SelectTrigger>
