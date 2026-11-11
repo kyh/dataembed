@@ -278,13 +278,11 @@ const FieldsTable = ({ attributes, object }: { attributes: Attribute[]; object: 
 
   return (
     <section className="flex min-w-0 flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-semibold">Fields</h3>
-          <p className="text-xs text-muted-foreground">
-            Columns of the table: add one with + in its header, or in its database.
-          </p>
-        </div>
+      <div>
+        <h3 className="text-sm font-semibold">Fields</h3>
+        <p className="text-xs text-muted-foreground">
+          Columns of the table: add one with + in its header, or in its database.
+        </p>
       </div>
       <div className="relative min-w-0 overflow-x-auto rounded-lg border">
         <table className="w-full min-w-xl text-sm">
