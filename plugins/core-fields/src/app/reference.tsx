@@ -141,7 +141,7 @@ export const ReferenceCell = (props: FieldCellProps) => {
       {recordId === null ? null : (
         <ReferenceChip target={target} recordId={recordId} label={label} />
       )}
-      {editing?.kind === "editing" ? (
+      {editing ? (
         <Popover
           open
           onOpenChange={(open) => {
