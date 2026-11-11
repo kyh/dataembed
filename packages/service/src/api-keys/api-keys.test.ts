@@ -3,10 +3,12 @@ import { after, before, describe, test } from "node:test";
 
 import type { Scope } from "@repo/contract/access";
 import type { ApiKey } from "@repo/contract/ai/ai-schema";
+import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { apiKey as apiKeyTable } from "@repo/db/drizzle-schema";
 
 import { dbSuiteSkip } from "../testing/db-suite";
+import { backendOf, waiterOn } from "../testing/row-locks";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 
@@ -191,6 +193,53 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
     }
     const stillValid = await authenticateApiKey(unrelated.token);
     assert.equal(stillValid.ok, true);
+  });
+
+  test("a key revoked or expired since its call was let in makes no key", async () => {
+    const revoked = await makeKey(fixture.workspace, "Revoked issuer", "write");
+    const asRevoked = await keyContext(revoked.token);
+    await revokeApiKey(fixture.workspace, revoked.apiKey.id);
+    await assert.rejects(makeKey(asRevoked, "Late child", "read"), {
+      code: "FORBIDDEN",
+      message: "This key can't make keys: it was revoked.",
+    });
+
+    const lapsed = await makeKey(fixture.workspace, "Lapsed issuer", "write");
+    const asLapsed = await keyContext(lapsed.token);
+    await db
+      .update(apiKeyTable)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(apiKeyTable.id, lapsed.apiKey.id));
+    await assert.rejects(makeKey(asLapsed, "Late child", "read"), {
+      code: "FORBIDDEN",
+      message: "This key can't make keys: it has expired.",
+    });
+  });
+
+  test("a revoke waits for a key being stored through the one it revokes, then revokes it too", async () => {
+    const parent = await makeKey(fixture.workspace, "Racing issuer", "write");
+    const generated = generateApiKey();
+    const { childId, revoking } = await db.transaction(async (tx) => {
+      const [child] = await tx
+        .insert(apiKeyTable)
+        .values({
+          createdBy: fixture.userId,
+          creatorMemberId: fixture.memberId,
+          hash: generated.hash,
+          issuedByKeyId: parent.apiKey.id,
+          name: "Racing child",
+          organizationId: fixture.organizationId,
+          prefix: generated.prefix,
+          scopes: ["read"],
+        })
+        .returning({ id: apiKeyTable.id });
+      assert.ok(child);
+      const revoke = revokeApiKey(fixture.workspace, parent.apiKey.id);
+      await waiterOn(await backendOf(tx));
+      return { childId: child.id, revoking: revoke };
+    });
+    await revoking;
+    assert.equal(await statusOf(childId), "revoked");
   });
 
   test("keys of another workspace are invisible", async () => {
