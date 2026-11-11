@@ -289,8 +289,7 @@ export const runReadOnlySql = async (
   // without `fetch_types`: the one connection runs these in order.
   const run = async (): Promise<SqlResult> => {
     try {
-      await sql.unsafe("BEGIN READ ONLY");
-      await sql.unsafe(openingStatement(timeout));
+      await sql.unsafe(`BEGIN READ ONLY; ${openingStatement(timeout)}`);
       // Described apart: a cursor's result names no columns once it has read more than a batch.
       const { columns } = await sql.unsafe(text).describe();
       const collected = textRows(cap);
