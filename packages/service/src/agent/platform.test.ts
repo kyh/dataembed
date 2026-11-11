@@ -658,43 +658,14 @@ describe("the agent platform", () => {
     const cases: [string, AgentWebhookEvent][] = [
       [
         "session.status_run_started",
-        {
-          change: "runStarted",
-          createdAt: "2026-11-08T10:00:02Z",
-          id: "whe_1",
-          kind: "session",
-          sessionId: "sesn_1",
-        },
+        { id: "whe_1", kind: "session", runStarted: true, sessionId: "sesn_1" },
       ],
       [
         "session.status_idled",
-        {
-          change: "idled",
-          createdAt: "2026-11-08T10:00:02Z",
-          id: "whe_1",
-          kind: "session",
-          sessionId: "sesn_1",
-        },
+        { id: "whe_1", kind: "session", runStarted: false, sessionId: "sesn_1" },
       ],
-      [
-        "session.deleted",
-        {
-          change: "deleted",
-          createdAt: "2026-11-08T10:00:02Z",
-          id: "whe_1",
-          kind: "session",
-          sessionId: "sesn_1",
-        },
-      ],
-      [
-        "session.thread_idled",
-        {
-          createdAt: "2026-11-08T10:00:02Z",
-          id: "whe_1",
-          kind: "other",
-          type: "session.thread_idled",
-        },
-      ],
+      ["session.deleted", { id: "whe_1", kind: "session", runStarted: false, sessionId: "sesn_1" }],
+      ["session.thread_idled", { id: "whe_1", kind: "other" }],
     ];
     for (const [type, expected] of cases) {
       const { body, headers } = signed(webhook("whe_1", type));

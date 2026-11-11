@@ -24,7 +24,7 @@ const syncSession = async (runtime: AgentRuntime, event: AgentWebhookEvent) => {
     where: { anthropicSessionId: event.sessionId },
   });
   if (row) {
-    await syncAgentSession(runtime, row, { rotate: event.change === "runStarted" });
+    await syncAgentSession(runtime, row, { rotate: event.runStarted });
   }
 };
 

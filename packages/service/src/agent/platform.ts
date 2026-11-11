@@ -61,27 +61,10 @@ export interface PutAgentCredential {
   token: string;
 }
 
-/** The payload is thin: fetch the rest. */
-export type AgentSessionChange =
-  | "archived"
-  | "budgetReached"
-  | "deleted"
-  | "idled"
-  | "rescheduled"
-  | "runStarted"
-  | "terminated"
-  | "updated";
-
-/** A webhook delivery, verified. Its id is the same on every retry of it: dedupe on it. */
+/** A webhook delivery, verified. Thin: fetch the rest. Its id is the same on every retry of it. */
 export type AgentWebhookEvent =
-  | {
-      id: string;
-      createdAt: string;
-      kind: "session";
-      change: AgentSessionChange;
-      sessionId: string;
-    }
-  | { id: string; createdAt: string; kind: "other"; type: string };
+  | { id: string; kind: "session"; runStarted: boolean; sessionId: string }
+  | { id: string; kind: "other" };
 
 export type AgentUserEvent =
   | { kind: "message"; text: string }
@@ -312,31 +295,20 @@ const toVault = (vault: BetaManagedAgentsVault): AgentVault => ({
   metadata: vault.metadata,
 });
 
-const sessionChangeOf = (type: BetaWebhookEventData["type"]): AgentSessionChange | null => {
+/** Null when the delivery isn't about a session. */
+const runStartedOf = (type: BetaWebhookEventData["type"]): boolean | null => {
   switch (type) {
-    case "session.archived": {
-      return "archived";
-    }
-    case "session.budget_reached": {
-      return "budgetReached";
-    }
-    case "session.deleted": {
-      return "deleted";
-    }
-    case "session.status_idled": {
-      return "idled";
-    }
-    case "session.status_rescheduled": {
-      return "rescheduled";
-    }
     case "session.status_run_started": {
-      return "runStarted";
+      return true;
     }
-    case "session.status_terminated": {
-      return "terminated";
-    }
+    case "session.archived":
+    case "session.budget_reached":
+    case "session.deleted":
+    case "session.status_idled":
+    case "session.status_rescheduled":
+    case "session.status_terminated":
     case "session.updated": {
-      return "updated";
+      return false;
     }
     default: {
       return null;
@@ -344,15 +316,11 @@ const sessionChangeOf = (type: BetaWebhookEventData["type"]): AgentSessionChange
   }
 };
 
-export const toAgentWebhookEvent = ({
-  created_at: createdAt,
-  data,
-  id,
-}: BetaWebhookEvent): AgentWebhookEvent => {
-  const change = sessionChangeOf(data.type);
-  return change === null
-    ? { createdAt, id, kind: "other", type: data.type }
-    : { change, createdAt, id, kind: "session", sessionId: data.id };
+export const toAgentWebhookEvent = ({ data, id }: BetaWebhookEvent): AgentWebhookEvent => {
+  const runStarted = runStartedOf(data.type);
+  return runStarted === null
+    ? { id, kind: "other" }
+    : { id, kind: "session", runStarted, sessionId: data.id };
 };
 
 type SdkEvent = BetaManagedAgentsStreamSessionEvents;

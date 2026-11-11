@@ -289,10 +289,9 @@ describe("the fake agent platform", () => {
   test("a signed webhook delivery reads back; an altered or wrongly keyed one doesn't", () => {
     const platform = createFakeAgentPlatform();
     const event: AgentWebhookEvent = {
-      change: "idled",
-      createdAt: "2026-11-08T10:00:00Z",
       id: "whe_1",
       kind: "session",
+      runStarted: false,
       sessionId: "sesn_1",
     };
     const { body, headers } = platform.signWebhook(event, "whsec_key");

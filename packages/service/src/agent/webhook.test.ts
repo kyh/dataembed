@@ -12,18 +12,17 @@ import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { startJob } from "./jobs";
-import type { AgentSessionChange, AgentWebhookEvent } from "./platform";
+import type { AgentWebhookEvent } from "./platform";
 import { retireSession } from "./retire";
 import type { AgentRuntime } from "./runtime";
 import { serveAgentWebhook } from "./webhook";
 
 const SIGNING_KEY = "whsec_test";
 
-const sessionEvent = (sessionId: string, change: AgentSessionChange): AgentWebhookEvent => ({
-  change,
-  createdAt: new Date().toISOString(),
+const sessionEvent = (sessionId: string, runStarted = false): AgentWebhookEvent => ({
   id: `wevt_${randomUUID()}`,
   kind: "session",
+  runStarted,
   sessionId,
 });
 
@@ -91,26 +90,21 @@ describe("agent webhook", { skip: dbSuiteSkip }, () => {
 
   test("refuses every delivery without a signing key, and one that doesn't verify", async () => {
     const { sessionId } = await startedJob();
-    const { body, headers } = fake.signWebhook(sessionEvent(sessionId, "idled"), SIGNING_KEY);
+    const { body, headers } = fake.signWebhook(sessionEvent(sessionId), SIGNING_KEY);
     const request = () =>
       new Request("http://localhost/api/agent/webhook", { body, headers, method: "POST" });
     const unset = await serveAgentWebhook(request(), { runtime });
     assert.equal(unset.status, 401);
-    const forged = await deliver(sessionEvent(sessionId, "idled"), "whsec_other");
+    const forged = await deliver(sessionEvent(sessionId), "whsec_other");
     assert.equal(forged.status, 401);
     const off = await serveAgentWebhook(request(), { runtime: null, signingKey: SIGNING_KEY });
     assert.equal(off.status, 503);
   });
 
   test("answers 204 for what isn't ours: another event, an unknown session", async () => {
-    const other = await deliver({
-      createdAt: new Date().toISOString(),
-      id: "wevt_vault",
-      kind: "other",
-      type: "vault.created",
-    });
+    const other = await deliver({ id: "wevt_vault", kind: "other" });
     assert.equal(other.status, 204);
-    const unknown = await deliver(sessionEvent("sesn_unknown", "idled"));
+    const unknown = await deliver(sessionEvent("sesn_unknown"));
     assert.equal(unknown.status, 204);
   });
 
@@ -120,7 +114,7 @@ describe("agent webhook", { skip: dbSuiteSkip }, () => {
       { costCents: 42, kind: "usage" },
       { kind: "idle", stopReason: { kind: "endTurn" } },
     ]);
-    const event = sessionEvent(job.sessionId, "updated");
+    const event = sessionEvent(job.sessionId);
     assert.equal(await statusOf(event), 204);
     const ended = await rowOf(job.id);
     assert.deepEqual(
@@ -148,9 +142,9 @@ describe("agent webhook", { skip: dbSuiteSkip }, () => {
       },
     };
     fake.emit(job.sessionId, [{ kind: "status", status: "running" }]);
-    assert.equal(await statusOf(sessionEvent(job.sessionId, "updated")), 204);
+    assert.equal(await statusOf(sessionEvent(job.sessionId)), 204);
     assert.deepEqual(rotated, []);
-    assert.equal(await statusOf(sessionEvent(job.sessionId, "runStarted")), 204);
+    assert.equal(await statusOf(sessionEvent(job.sessionId, true)), 204);
     assert.deepEqual(rotated, [job.vaultId]);
     const row = await rowOf(job.id);
     assert.equal(row?.status, "running");
@@ -160,13 +154,13 @@ describe("agent webhook", { skip: dbSuiteSkip }, () => {
     const retired = await startedJob();
     await retireSession(null, retired.id);
     await fake.deleteSession(retired.sessionId);
-    assert.equal(await statusOf(sessionEvent(retired.sessionId, "deleted")), 204);
+    assert.equal(await statusOf(sessionEvent(retired.sessionId)), 204);
     assert.equal(await rowOf(retired.id), null);
     assert.throws(() => fake.credentials(retired.vaultId), { name: "AgentPlatformError" });
 
     const live = await startedJob();
     await fake.deleteSession(live.sessionId);
-    assert.equal(await statusOf(sessionEvent(live.sessionId, "deleted")), 204);
+    assert.equal(await statusOf(sessionEvent(live.sessionId)), 204);
     const gone = await rowOf(live.id);
     assert.deepEqual([gone?.status, gone?.stopReason], ["failed", "gone"]);
   });
@@ -177,7 +171,7 @@ describe("agent webhook", { skip: dbSuiteSkip }, () => {
       ...runtime,
       platform: { ...fake, getSession: () => Promise.reject(new Error("boom")) },
     };
-    const response = await deliver(sessionEvent(job.sessionId, "idled"));
+    const response = await deliver(sessionEvent(job.sessionId));
     assert.equal(response.status, 500);
   });
 });
