@@ -34,12 +34,3 @@ export const MessageContent = ({ className, ...props }: ComponentProps<"div">) =
     {...props}
   />
 );
-
-/** Small muted line under a message: a failed send, a timestamp, actions. */
-export const MessageFooter = ({ className, ...props }: ComponentProps<"div">) => (
-  <div
-    data-slot="message-footer"
-    className={cn("flex min-w-0 items-center gap-2 text-xs text-muted-foreground", className)}
-    {...props}
-  />
-);
