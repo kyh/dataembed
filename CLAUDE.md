@@ -12,7 +12,7 @@ Gate every change with `pnpm verify` (typecheck · lint · format · test). CI r
 plus a frozen-lockfile install, a schema push that a second push must leave unchanged
 (`pnpm -F db push:check`) and `pnpm build`; a `runtime` job runs the runtime suite against
 `next start` invite-only, and a `runtime-dev` job runs the MCP e2e against `next dev`, then the
-data-sources, AI, waitlist and every-page checks on it invite-only (`.github/workflows/ci.yml`, on
+data-sources, AI, waitlist and main-pages checks on it invite-only (`.github/workflows/ci.yml`, on
 every PR and every push to main).
 
 **`pnpm lint` is a clean gate.** `oxlint.config.ts` extends the ultracite presets (core, react,
