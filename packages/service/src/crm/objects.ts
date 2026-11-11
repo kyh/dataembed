@@ -9,7 +9,7 @@ import type {
   UpdateObjectInput,
 } from "@repo/contract/object/object-schema";
 import { toKeyColumns } from "@repo/contract/object/object-schema";
-import { and, asc, count, eq, inArray } from "@repo/db";
+import { and, asc, count, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject, dataSource } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
@@ -220,17 +220,17 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
     dataSource: source,
     object,
   } = await loadObjectSchema(db, workspace.organizationId, input.object);
-  const labelAttribute =
+  const labelAttributeId =
     input.labelAttribute === undefined || input.labelAttribute === null
       ? input.labelAttribute
-      : resolveAttribute(object.labelPlural, attributes, input.labelAttribute);
+      : resolveAttribute(object.labelPlural, attributes, input.labelAttribute).id;
   const labelPlural =
     input.labelPlural === undefined
-      ? object.labelPlural
+      ? undefined
       : storableLabel(input.labelPlural, "An object's name");
   const labelSingular =
     input.labelSingular === undefined
-      ? object.labelSingular
+      ? undefined
       : storableLabel(input.labelSingular, "An object's singular name");
 
   const renamed = async (tx: DbTransaction) => {
@@ -238,13 +238,14 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
     const [row] = await tx
       .update(crmObject)
       .set({
-        description: input.description === undefined ? object.description : input.description,
-        icon: input.icon ?? object.icon,
-        isHidden: input.isHidden ?? object.isHidden,
-        labelAttributeId:
-          labelAttribute === undefined ? object.labelAttributeId : (labelAttribute?.id ?? null),
+        description: input.description,
+        icon: input.icon,
+        isHidden: input.isHidden,
+        labelAttributeId,
         labelSingular,
-        ...objectNameColumns(labelPlural),
+        // The input may name nothing, and drizzle refuses an empty SET.
+        updatedAt: sql`now()`,
+        ...(labelPlural !== undefined && objectNameColumns(labelPlural)),
       })
       .where(
         and(eq(crmObject.organizationId, workspace.organizationId), eq(crmObject.id, object.id)),
@@ -260,7 +261,7 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
   };
   const written = await withNameIndex(
     NAME_INDEXES.object,
-    () => objectNameTaken(labelPlural),
+    () => objectNameTaken(labelPlural ?? object.labelPlural),
     () => db.transaction(renamed),
   );
   if (!written) {

@@ -5,11 +5,15 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import type { SelectOption } from "@repo/contract/crm/attribute-schema";
+import { eq } from "@repo/db";
+import { db } from "@repo/db/drizzle-client";
+import { attribute as attributeTable } from "@repo/db/drizzle-schema";
 
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
+import { backendOf, waiterOn } from "../testing/row-locks";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { updateAttribute } from "./attributes";
 import { getObject } from "./objects";
@@ -100,6 +104,34 @@ describe("select options", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(
       attribute.config.options?.map((option) => option.value),
       COUNTRIES,
+    );
+  });
+
+  test("a patch merges onto the field as it is once locked, keeping a change made meanwhile", async () => {
+    const { attributes } = await getObject(fixture.owner.workspace, "customers");
+    const tags = attributes.find((field) => field.columnName === "tags");
+    assert.ok(tags);
+    const { prompting } = await db.transaction(async (tx) => {
+      await tx
+        .update(attributeTable)
+        .set({ config: { options: [VIP] }, isHidden: true })
+        .where(eq(attributeTable.id, tags.id));
+      const prompt = updateAttribute(fixture.owner.workspace, {
+        attribute: "tags",
+        config: { ai: { prompt: "Tags for {{name}}" } },
+        object: "customers",
+      });
+      await waiterOn(await backendOf(tx));
+      return { prompting: prompt };
+    });
+    const { activityIds, attribute: saved } = await prompting;
+    assert.deepEqual(saved.config.options, [VIP]);
+    assert.equal(saved.config.ai?.prompt, "Tags for {{name}}");
+    assert.equal(saved.isHidden, true);
+    const logged = await db.query.activity.findMany({ where: { id: { in: activityIds } } });
+    assert.deepEqual(
+      logged.map((entry) => ("after" in entry.payload ? Object.keys(entry.payload.after) : [])),
+      [["config"]],
     );
   });
 });
