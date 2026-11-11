@@ -83,12 +83,10 @@ const cardId = (card: RecordRow) => card.id;
 
 const GroupBySelect = ({
   attributes,
-  label = "Group by",
   onPick,
   value,
 }: {
   attributes: readonly Attribute[];
-  label?: string;
   onPick: (attributeId: string) => void;
   value: string | null;
 }) => {
@@ -99,14 +97,14 @@ const GroupBySelect = ({
   return (
     <ItemSelect
       size="sm"
-      aria-label={label}
+      aria-label="Group by"
       className="min-w-32"
       items={choices}
-      placeholder={label}
+      placeholder="Group by"
       value={value}
       onValueChange={onPick}
     >
-      {chosen ? `${label}: ${chosen.label}` : null}
+      {chosen ? `Group by: ${chosen.label}` : null}
     </ItemSelect>
   );
 };
@@ -121,7 +119,7 @@ const MissingGroupBy = ({
   <span className="flex flex-wrap items-center gap-2">
     This board&apos;s group-by field is gone.
     {attributes.some(canGroupBy) ? (
-      <GroupBySelect attributes={attributes} label="Group by" onPick={onPick} value={null} />
+      <GroupBySelect attributes={attributes} onPick={onPick} value={null} />
     ) : (
       <span>Add a select field to group by.</span>
     )}
