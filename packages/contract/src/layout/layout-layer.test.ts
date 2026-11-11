@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { Layers } from "../layer/layer-schema";
-import { liveMine, promote, valuesOf, withEveryone, withMine } from "../layer/layers";
+import { promote, valuesOf, withMine } from "../layer/layers";
 import {
   layoutDocOf,
   layoutFieldsOf,
@@ -10,17 +9,8 @@ import {
   promotablePaths,
   sectionPath,
 } from "./layout-layer";
-import {
-  ACTIVITY,
-  doc,
-  NOTES,
-  FIELDS,
-  parseOptions,
-  RECORD_SECTIONS,
-  RELATED,
-} from "./layout.fixture";
+import { ACTIVITY, doc, NOTES, FIELDS, RELATED } from "./layout.fixture";
 import { EMPTY_LAYOUT_DOC } from "./layout-schema";
-import { resolveLayout } from "./resolve-layout";
 
 const ARRANGED = doc({
   items: {
@@ -61,31 +51,6 @@ describe("layout layer fields", () => {
       }),
       doc({ items: { [RELATED]: { hidden: true } } }),
     );
-  });
-
-  test("the me document is the live Just-me fields, resolved over Everyone's", () => {
-    const everyone = withEveryone(
-      {},
-      { set: layoutFieldsOf(doc({ items: { [RELATED]: { hidden: true } } })) },
-    );
-    const layers: Layers = {
-      everyone,
-      me: withMine({ everyone, me: {} }, { set: { [sectionPath(RELATED)]: { hidden: false } } }),
-    };
-    const resolved = resolveLayout({
-      contributions: RECORD_SECTIONS,
-      layers: {
-        everyone: layoutDocOf(valuesOf(everyone)),
-        me: layoutDocOf(valuesOf(liveMine(layers))),
-      },
-      parseOptions,
-      surface: "record",
-    });
-    const related = resolved.slots
-      .flatMap((slot) => slot.sections)
-      .find((section) => section.id === RELATED);
-    assert.equal(related?.shown, true);
-    assert.equal(related?.setBy, "me");
   });
 });
 

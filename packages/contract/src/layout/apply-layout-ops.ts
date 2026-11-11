@@ -16,13 +16,9 @@ export interface ApplyLayoutOpsInput extends Omit<ResolveLayoutInput, "through">
   ops: readonly LayoutOp[];
 }
 
-export type AppliedOps =
-  | { doc: LayoutDoc; ok: true }
-  | { index: number; message: string; ok: false };
+export type AppliedOps = { doc: LayoutDoc; ok: true } | { message: string; ok: false };
 
-type Step = { doc: LayoutDoc; ok: true } | { message: string; ok: false };
-
-const refused = (message: string): Step => ({ message, ok: false });
+const refused = (message: string): AppliedOps => ({ message, ok: false });
 
 const normalized = (doc: LayoutDoc): LayoutDoc => {
   const items: LayoutDoc["items"] = {};
@@ -42,7 +38,7 @@ const normalized = (doc: LayoutDoc): LayoutDoc => {
   return { items, order };
 };
 
-export const withoutSection = (doc: LayoutDoc, id: string): LayoutDoc => {
+const withoutSection = (doc: LayoutDoc, id: string): LayoutDoc => {
   const order: LayoutDoc["order"] = {};
   for (const slot of SLOT_IDS) {
     order[slot] = doc.order[slot]?.filter((other) => other !== id);
@@ -61,7 +57,7 @@ const withItem = (doc: LayoutDoc, id: string, change: LayoutItem): LayoutDoc => 
 type Position = Extract<LayoutOp, { op: "move" }>;
 
 /** The target slot's whole new sequence goes into `order`. */
-const moveSection = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: Position): Step => {
+const moveSection = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: Position): AppliedOps => {
   const { audience, layers, surface } = input;
   const arrangement = arrangeSections({
     ...input,
@@ -119,7 +115,7 @@ const configureSection = (
   doc: LayoutDoc,
   op: Extract<LayoutOp, { op: "configure" }>,
   { plugin, title }: LayoutContributionInfo,
-): Step => {
+): AppliedOps => {
   if (plugin.origin === "workspace") {
     return refused(
       `${title} is a workspace plugin's: it takes no options. Change the plugin itself (plugins_update).`,
@@ -147,7 +143,7 @@ const sectionIdsOf = (contributions: readonly LayoutContributionInfo[]) =>
     )
     .map((contribution) => contribution.id);
 
-const applyOp = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: LayoutOp): Step => {
+const applyOp = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: LayoutOp): AppliedOps => {
   if (op.op === "reset") {
     // An id the layer names but no plugin declares any more is reset too: that clears an orphan.
     if (op.id === undefined) {
@@ -194,11 +190,7 @@ const applyOp = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: LayoutOp): Step
 export const applyLayoutOps = (input: ApplyLayoutOpsInput): AppliedOps => {
   let doc = input.layers[input.audience];
   for (const [index, op] of input.ops.entries()) {
-    const fail = (message: string): AppliedOps => ({
-      index,
-      message: `ops[${index}] (${op.op}): ${message}`,
-      ok: false,
-    });
+    const fail = (message: string) => refused(`ops[${index}] (${op.op}): ${message}`);
     const step = applyOp(input, doc, op);
     if (!step.ok) {
       return fail(step.message);
