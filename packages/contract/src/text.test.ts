@@ -66,6 +66,7 @@ describe("pluralize", () => {
     assert.equal(pluralize(3, "row"), "3 rows");
     assert.equal(pluralize(0, "record"), "0 records");
     assert.equal(pluralize(2, "field type"), "2 field types");
+    assert.equal(pluralize(1200, "record"), "1,200 records");
   });
 
   test("pluralNoun is the noun alone", () => {

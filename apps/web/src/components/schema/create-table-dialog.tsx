@@ -22,14 +22,13 @@ import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { NewColumn } from "@repo/contract/schema/schema-op-schema";
 import { MAX_NEW_COLUMNS, sqlNameSchema, toSqlName } from "@repo/contract/schema/schema-op-schema";
-import { formatCount, humanize, pluralNoun } from "@repo/contract/text";
+import { formatCount, humanize, pluralize } from "@repo/contract/text";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import type { CsvFile } from "@/components/records/import/csv-file-input";
 import { CsvFileInput } from "@/components/records/import/csv-file-input";
 import { inferColumns } from "@/components/records/import/infer-types";
 import { rowsOf } from "@/components/records/import/map-columns";
-import { rowsLabel } from "@/components/records/import/parse-csv";
 import type { SettledImportRun } from "@/components/records/import/import-run";
 import { lineOf } from "@/components/records/import/import-run";
 import { useImportRun } from "@/components/records/import/use-import-run";
@@ -78,13 +77,13 @@ const changeOf = (draft: NewTableDraft, columns: readonly NewColumn[]): SchemaCh
 const announceImport = (object: CrmObject, total: number, done: SettledImportRun | null) => {
   switch (done?.phase) {
     case "imported": {
-      toast.success(`${object.labelPlural} created with ${rowsLabel(total)}`);
+      toast.success(`${object.labelPlural} created with ${pluralize(total, "row")}`);
       return;
     }
     case "importStopped": {
       const imported = total - done.rest.rows.length;
       toast.success(
-        `${object.labelPlural} created with ${formatCount(imported)} of ${rowsLabel(total)}`,
+        `${object.labelPlural} created with ${formatCount(imported)} of ${pluralize(total, "row")}`,
       );
       return;
     }
@@ -233,8 +232,8 @@ const CreateTableForm = ({
         {csv ? (
           <div className="flex items-center justify-between gap-2 rounded-md border px-3 py-2">
             <span className="min-w-0 truncate">
-              {csv.name} · {rowsLabel(csv.table.rows.length)}, {formatCount(columns.length)}{" "}
-              {pluralNoun(columns.length, "column")}
+              {csv.name} · {pluralize(csv.table.rows.length, "row")},{" "}
+              {pluralize(columns.length, "column")}
             </span>
             <Button type="button" variant="ghost" size="sm" onClick={() => setCsv(null)}>
               Remove
@@ -351,7 +350,7 @@ const CreateTableForm = ({
         )}
         <Button type="submit" disabled={preview.kind !== "ready"} loading={creating.busy}>
           {run.phase === "importing"
-            ? `Importing ${formatCount(run.done)} of ${rowsLabel(run.total)}`
+            ? `Importing ${formatCount(run.done)} of ${pluralize(run.total, "row")}`
             : "Create table"}
         </Button>
       </DialogFooter>
