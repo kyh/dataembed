@@ -97,11 +97,11 @@ export const useBoardColumn = (
   return columnPhaseOf(query);
 };
 
-// Latches: a column reads its records once it is within one `root` width of what `root` shows.
-// `root` is the scroller: a margin on the page's viewport never reaches past the scroller's clip.
-export const useNearViewport = (
+// Latches once within one scroller width of what it shows: a margin on the page's viewport never
+// reaches past the scroller's clip.
+export const useNearScroller = (
   ref: RefObject<HTMLElement | null>,
-  root: RefObject<HTMLElement | null>,
+  scroller: RefObject<HTMLElement | null>,
 ) => {
   const [near, setNear] = useState(false);
   useEffect(() => {
@@ -115,11 +115,11 @@ export const useNearViewport = (
           setNear(true);
         }
       },
-      { root: root.current, rootMargin: "0px 100% 0px 100%" },
+      { root: scroller.current, rootMargin: "0px 100% 0px 100%" },
     );
     observer.observe(element);
     return () => observer.disconnect();
-  }, [near, ref, root]);
+  }, [near, ref, scroller]);
   return near;
 };
 
