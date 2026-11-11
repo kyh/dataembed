@@ -13,11 +13,11 @@ import { oauthConsent } from "@repo/db/drizzle-schema-auth";
 
 import type { DbExecutor } from "../crm/db-executor";
 import { badRequest, forbidden, notFound } from "../crm/errors";
+import { pickByIdOrName } from "../crm/names";
 import { membershipIdOf } from "../workspace/membership";
 import { grantRefusal, hasScope, scopeName } from "../workspace/procedure-access";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { generateApiKey } from "./api-key-auth";
-import type { StatedKey } from "./key-state";
 import { readKeys } from "./key-state";
 
 /** Live keys only (`isLiveKey`): one that can't act again never blocks a new one. */
@@ -30,7 +30,7 @@ const keyById = async (organizationId: string, id: string, now: Date) => {
   if (!found) {
     throw notFound("No such API key in this workspace.");
   }
-  return found;
+  return found.apiKey;
 };
 
 const assertGrantable = (workspace: WorkspaceContext, scope: Scope) => {
@@ -240,25 +240,25 @@ export const revokeKeysBeyondGrants = async (executor: DbExecutor, userId: strin
   }
 };
 
-/** By id, or by name when one live key (else one key that can't act) has it, case-insensitively. */
-const keyByRef = async (organizationId: string, ref: string, now: Date): Promise<StatedKey> => {
+const KEY_NAMING = {
+  describe: (key: ApiKey) => `${key.id} for ${key.prefix}, ${key.status}`,
+  name: (key: ApiKey) => key.name,
+  noun: "API keys",
+};
+
+/** By id, or by name when one live key (else one key that can't act) has it. */
+const keyByRef = async (organizationId: string, ref: string, now: Date): Promise<ApiKey> => {
   if (isUuid(ref)) {
     return await keyById(organizationId, ref, now);
   }
-  const named = await readKeys({ by: "name", name: ref, organizationId }, now);
-  const live = named.filter(({ state }) => isLiveKey(state.status));
-  const candidates = live.length > 0 ? live : named;
-  const [only] = candidates;
-  if (only && candidates.length === 1) {
-    return only;
-  }
-  if (candidates.length === 0) {
+  const keys = await readKeys({ by: "workspace", organizationId }, now);
+  const all = keys.map((key) => key.apiKey);
+  const live = all.filter((key) => isLiveKey(key.status));
+  const found = pickByIdOrName(live, ref, KEY_NAMING) ?? pickByIdOrName(all, ref, KEY_NAMING);
+  if (!found) {
     throw notFound(`No API key named "${ref}" in this workspace.`);
   }
-  const listed = candidates.map(({ apiKey: key }) => `${key.id} for ${key.prefix}, ${key.status}`);
-  throw badRequest(
-    `${candidates.length} API keys are named "${ref}": name it by id (${listed.join("; ")}).`,
-  );
+  return found;
 };
 
 /** One that can't act again comes back as it is: revoking it would change nothing. */
@@ -266,13 +266,12 @@ export const revokeApiKey = async (workspace: WorkspaceContext, ref: string): Pr
   const { organizationId } = workspace;
   const now = new Date();
   const target = await keyByRef(organizationId, ref, now);
-  if (!isLiveKey(target.state.status)) {
-    return target.apiKey;
+  if (!isLiveKey(target.status)) {
+    return target;
   }
   await revokeLineage(
     db,
-    sql`${apiKey.organizationId} = ${organizationId} AND ${apiKey.id} = ${target.key.id}::uuid`,
+    sql`${apiKey.organizationId} = ${organizationId} AND ${apiKey.id} = ${target.id}::uuid`,
   );
-  const revoked = await keyById(organizationId, target.key.id, now);
-  return revoked.apiKey;
+  return await keyById(organizationId, target.id, now);
 };

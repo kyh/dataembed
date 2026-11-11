@@ -49,7 +49,6 @@ import {
   withEveryone,
   withMine,
 } from "@repo/contract/layer/layers";
-import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, asc, eq, inArray, max, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { crmObject, view } from "@repo/db/drizzle-schema";
@@ -93,6 +92,7 @@ import {
   resolveAttribute,
   slugList,
 } from "./metadata";
+import { pickByIdOrName } from "./names";
 import type { RegisteredViewType } from "./view-types";
 
 type Viewer = Pick<ActingContext, "organizationId" | "userId">;
@@ -379,24 +379,11 @@ const findViewRow = (
   object: Pick<ObjectRow, "labelPlural">,
   rows: readonly ViewRow[],
   ref: string,
-) => {
-  const byId = rows.find((row) => row.id === ref);
-  if (byId) {
-    return byId;
-  }
-  const key = nameKey(ref);
-  const named = rows.filter((row) => nameKey(row.name) === key);
-  const [only] = named;
-  if (only && named.length === 1) {
-    return only;
-  }
-  if (named.length > 1) {
-    throw badRequest(
-      `${named.length} views of ${object.labelPlural} are named "${ref}": name it by id (${named.map((row) => row.id).join(", ")}).`,
-    );
-  }
-  return null;
-};
+) =>
+  pickByIdOrName(rows, ref, {
+    name: (row) => row.name,
+    noun: `views of ${object.labelPlural}`,
+  });
 
 const noSuchView = (
   object: Pick<ObjectRow, "labelPlural">,
