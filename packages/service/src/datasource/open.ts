@@ -90,15 +90,10 @@ export const externalConnectionOf = (
   password: string,
   rest: Pick<ExternalConnection, "accessMode" | "cacheKey" | "maxConnections" | "trust">,
 ): ExternalConnection => ({
+  ...settings,
   ...rest,
-  ca: settings.ca,
-  database: settings.database,
-  host: settings.host,
   password: () => password,
-  port: settings.port,
-  sslMode: settings.sslMode,
   statementTimeoutMs: STATEMENT_TIMEOUT_MS,
-  username: settings.username,
 });
 
 export const testConnectionDetails = async (input: {
