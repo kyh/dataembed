@@ -228,14 +228,14 @@ describe("a frame panel", () => {
     assert.deepEqual(navigated, [], "the page stays");
   });
 
-  test("keeps the bridge when only the title changes", async (t) => {
+  test("keeps the bridge across a new title and equal calls, and loads new calls afresh", async (t) => {
     const { iframe, iframeNow, rerender } = await mountPanel(t, COMPANY);
     const { inbox, port } = await connect(iframe);
     t.after(() => port.close());
     await settledUntil(() => inbox.length > 0);
     inbox.splice(0);
 
-    await rerender(COMPANY, BODY, "Pipeline renamed");
+    await rerender(COMPANY, { ...BODY, calls: [...BODY.calls] }, "Pipeline renamed");
     assert.equal(iframeNow(), iframe);
     assert.equal(iframe.getAttribute("title"), "Pipeline renamed");
     port.postMessage({ id: 1, path: "records.list", type: "call" });
@@ -251,6 +251,9 @@ describe("a frame panel", () => {
         type: "result",
       },
     ]);
+
+    await rerender(COMPANY, { ...BODY, calls: ["records.list"] });
+    assert.notEqual(iframeNow(), iframe, "a document is loaded with the calls it may make");
   });
 
   test("asks before a write that may overwrite, and hears no once its question is gone", async (t) => {
@@ -305,33 +308,6 @@ describe("a frame panel", () => {
     });
     await settledUntil(() => inbox.length > 0);
     assert.deepEqual(inbox.splice(0), [declined(2)], "asked again, not left waiting");
-  });
-
-  test("keeps the bridge across a render of equal calls, and loads new calls afresh", async (t) => {
-    const { iframe, iframeNow, rerender } = await mountPanel(t, COMPANY);
-    const { inbox, port } = await connect(iframe);
-    t.after(() => port.close());
-    await settledUntil(() => inbox.length > 0);
-    inbox.splice(0);
-
-    await rerender(COMPANY, { ...BODY, calls: [...BODY.calls] });
-    port.postMessage({ id: 1, path: "records.list", type: "call" });
-    await settledUntil(() => inbox.length > 0);
-    assert.deepEqual(inbox.splice(0), [
-      {
-        error: {
-          code: "FORBIDDEN",
-          message: "records.list isn't among the calls this panel declares",
-        },
-        id: 1,
-        ok: false,
-        type: "result",
-      },
-    ]);
-    assert.equal(iframeNow(), iframe);
-
-    await rerender(COMPANY, { ...BODY, calls: ["records.list"] });
-    assert.notEqual(iframeNow(), iframe, "a document is loaded with the calls it may make");
   });
 
   test("tells the frame when the viewer's theme switches", async (t) => {
