@@ -17,12 +17,6 @@ import type {
 } from "./schema-change-state";
 import { failedOutcomeOf, previewStateOf } from "./schema-change-state";
 
-const SqlPreview = ({ statements }: { statements: readonly string[] }) => (
-  <pre className="max-h-60 overflow-auto rounded-md border bg-muted/40 p-3 font-mono text-xs leading-relaxed">
-    {statements.map((statement) => `${statement};`).join("\n\n")}
-  </pre>
-);
-
 /** Debounced: a change is checked once the form stops changing. */
 export const useSchemaPreview = (change: SchemaChange | null): SchemaPreviewState => {
   const workspace = useWorkspaceSlug();
@@ -52,7 +46,9 @@ const Statements = ({
     <p className="text-xs font-medium text-muted-foreground">
       {refusal === null ? "Runs on the database" : "Would run on the database"}
     </p>
-    <SqlPreview statements={statements} />
+    <pre className="max-h-60 overflow-auto rounded-md border bg-muted/40 p-3 font-mono text-xs leading-relaxed">
+      {statements.map((statement) => `${statement};`).join("\n\n")}
+    </pre>
     {refusal === null ? null : <FieldError>{refusal}</FieldError>}
   </div>
 );
@@ -102,13 +98,19 @@ export const useSchemaChange = () => {
       return failedOutcomeOf(error);
     }
   };
-  const { error } = mutation;
+  const { error, variables } = mutation;
   return {
     apply,
     /** Until its declared reads land too. */
     applying: mutation.isPending,
-    /** Why the last apply was refused; a change that ran closes the form instead. */
-    refusal: error === null || failedOutcomeOf(error).kind === "ran" ? null : error.message,
+    /** The last apply's refusal, while `preview` is the change it sent; one that ran is done. */
+    refusalOf: (preview: SchemaPreviewState) =>
+      error === null ||
+      failedOutcomeOf(error).kind === "ran" ||
+      preview.kind !== "ready" ||
+      JSON.stringify({ ...preview.change, workspace }) !== JSON.stringify(variables)
+        ? null
+        : error.message,
     reset: mutation.reset,
   };
 };
