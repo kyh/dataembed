@@ -17,7 +17,7 @@ export const manifest = definePluginManifest({
       .max(MAX_INSTRUCTIONS_LENGTH)
       .default("")
       .meta({
-        description: `Given to the copilot in every conversation and to agents connected over MCP, as notes about the workspace. Up to ${MAX_INSTRUCTIONS_LENGTH} characters.`,
+        description: `Given to the copilot in every thread and to agents connected over MCP, as notes about the workspace. Up to ${MAX_INSTRUCTIONS_LENGTH} characters.`,
         examples: ["Deals are in USD. Call companies by their legal name. Never delete records."],
         title: "Workspace instructions",
       }),

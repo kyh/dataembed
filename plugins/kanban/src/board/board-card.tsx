@@ -56,6 +56,8 @@ const BoardCardBody = ({
   const { object } = context;
   const menu = useRef<HTMLButtonElement>(null);
   const others = columns.filter((column) => column.value !== current.value);
+  const canMove = movable && others.length > 0;
+  const canOpen = object.primaryKey !== null;
   useEffect(() => {
     moveFocus.cardMounted(card.id, menu.current);
   }, [card.id, moveFocus]);
@@ -75,47 +77,49 @@ const BoardCardBody = ({
           <RecordLink
             object={object}
             recordId={card.id}
-            className="pointer-events-auto min-w-0 flex-1 truncate font-medium hover:underline"
+            className="pointer-events-auto min-w-0 truncate font-medium hover:underline"
           >
             {title}
           </RecordLink>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              ref={menu}
-              aria-label={`${title} options`}
-              className="pointer-events-auto -my-0.5 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-100 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 md:opacity-0 md:group-hover/card:opacity-100 md:focus-visible:opacity-100 md:aria-expanded:opacity-100"
-            >
-              <EllipsisIcon className="size-4" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-44">
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger disabled={!movable || others.length === 0}>
-                  Move to
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent>
-                  {others.map((column) => (
-                    <DropdownMenuItem
-                      key={columnKeyOf(column)}
-                      onClick={() => onMove(card.id, column)}
-                    >
-                      {column.label}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-              {object.primaryKey === null ? null : (
-                <DropdownMenuItem onClick={() => navigate(recordHref(slug, object.slug, card.id))}>
-                  Open
-                </DropdownMenuItem>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          {canMove || canOpen ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                ref={menu}
+                aria-label={`${title} options`}
+                className="pointer-events-auto -my-0.5 ml-auto flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-100 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 md:opacity-0 md:group-hover/card:opacity-100 md:focus-visible:opacity-100 md:aria-expanded:opacity-100"
+              >
+                <EllipsisIcon className="size-4" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-44">
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger disabled={!canMove}>Move to</DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent>
+                    {others.map((column) => (
+                      <DropdownMenuItem
+                        key={columnKeyOf(column)}
+                        onClick={() => onMove(card.id, column)}
+                      >
+                        {column.label}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+                {canOpen ? (
+                  <DropdownMenuItem
+                    onClick={() => navigate(recordHref(slug, object.slug, card.id))}
+                  >
+                    Open
+                  </DropdownMenuItem>
+                ) : null}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
         </div>
         {fields.map((attribute) =>
           isEmpty(card.values[attribute.id]) ? null : (
             <div key={attribute.id} className="flex min-w-0 items-baseline gap-2 text-xs">
               <span className="shrink-0 text-muted-foreground">{attribute.label}</span>
-              <div className="pointer-events-auto min-w-0 flex-1 truncate">
+              <div className="pointer-events-auto min-w-0 truncate">
                 <FieldValue
                   compact
                   attribute={attribute}

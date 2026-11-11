@@ -23,13 +23,25 @@ describe("core fields in the grid", () => {
     assert.deepEqual(cellOf("timestamp"), { variant: "date", withTime: true });
     assert.deepEqual(cellOf("date"), { variant: "date" });
     assert.deepEqual(cellOf("rating", { max: 10 }), {
+      expected: "enter a whole number from 1 to 10",
       max: 10,
       min: 1,
       step: 1,
       variant: "number",
     });
-    assert.deepEqual(cellOf("rating"), { max: 5, min: 1, step: 1, variant: "number" });
+    assert.deepEqual(cellOf("rating"), {
+      expected: "enter a whole number from 1 to 5",
+      max: 5,
+      min: 1,
+      step: 1,
+      variant: "number",
+    });
+    assert.deepEqual(cellOf("number"), {
+      expected: "enter a number like 12000 or 0.5",
+      variant: "number",
+    });
     assert.deepEqual(cellOf("currency", { currency: "EUR" }), {
+      expected: "enter an amount like 12000 or 99.95, without a currency sign",
       formatOptions: { currency: "EUR", style: "currency" },
       variant: "number",
     });

@@ -259,6 +259,8 @@ keys), and every call returns an outcome instead of throwing:
   (it toggles in place) with `no-editor`, the open cell with `already-editing`.
 - `cell.setDraft(value)` / `cell.resetDraft()` report what the editor would write. An editor
   closed without a change writes nothing, even if the value changed underneath.
+  `cell.setUnreadableDraft(problem)` reports text that reads as no value: a commit keeps the
+  stored value and shows `problem` as an error notice.
 - `cell.endEdit(end)` / `table.endEdit(end)` end it once: `commit` writes the draft (and may
   move), `pick` writes its value now, `cancel` writes nothing. A later end is refused with
   `not-editing`, and another cell's call with `other-cell`.

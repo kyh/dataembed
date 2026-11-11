@@ -26,7 +26,7 @@ import { CopilotWelcome } from "./copilot-welcome";
 import { ThreadConversation } from "./thread-conversation";
 import { ThreadList } from "./thread-list";
 
-/** Where the conversation last open in `workspace` is remembered: each has its own threads. */
+/** Where the thread last open in `workspace` is remembered: each has its own threads. */
 const threadKeyOf = (workspace: string) => `dataembed:copilot-thread:${workspace}`;
 
 const HeaderButton = ({
@@ -72,7 +72,7 @@ const startStatus = (unavailable: string | null, pending: boolean): PromptInputS
   return pending ? { kind: "sending" } : { kind: "ready" };
 };
 
-const NewConversation = ({
+const NewThread = ({
   composerRef,
   onStarted,
   unavailable,
@@ -82,7 +82,7 @@ const NewConversation = ({
   unavailable: string | null;
 }) => {
   const { orpc, slug } = useHost();
-  // A failure shows in the conversation, with a retry.
+  // A failure shows in the thread, with a retry.
   const starting = useMutation(
     orpc.agent.start.mutationOptions({
       meta: { errorToast: false },
@@ -104,7 +104,7 @@ const NewConversation = ({
             <Message from="user">
               <MessageContent>{sent.message}</MessageContent>
             </Message>
-            {starting.isPending ? <LoadingState label="Starting the conversation" /> : null}
+            {starting.isPending ? <LoadingState label="Starting the thread" /> : null}
             {starting.error ? (
               <CopilotError
                 message={starting.error.message}
@@ -164,12 +164,12 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
         <ReadFallback
           className="p-3"
           read={threads}
-          loading={<LoadingState className="m-4" label="Loading conversations" />}
+          loading={<LoadingState className="m-4" label="Loading threads" />}
         />
       );
     }
     return (
-      <NewConversation
+      <NewThread
         key={activeId}
         composerRef={composer}
         unavailable={threads.data.unavailable}
@@ -195,16 +195,16 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
     <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
       <header className="flex h-12 shrink-0 items-center gap-1 border-b px-2">
         <HeaderButton
-          label="Conversations"
+          label="Threads"
           pressed={view === "history"}
           onClick={() => setView(view === "history" ? "chat" : "history")}
         >
           <HistoryIcon />
         </HeaderButton>
         <h2 className="min-w-0 flex-1 truncate px-1 text-sm font-medium">
-          {view === "history" ? "Conversations" : (active?.title ?? "Copilot")}
+          {view === "history" ? "Threads" : (active?.title ?? "Copilot")}
         </h2>
-        <HeaderButton label="New conversation" onClick={() => openThread(null)}>
+        <HeaderButton label="New thread" onClick={() => openThread(null)}>
           <PlusIcon />
         </HeaderButton>
         <HeaderButton label="Close copilot" shortcut={closeHint} onClick={() => context.close()}>

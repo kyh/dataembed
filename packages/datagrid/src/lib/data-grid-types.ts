@@ -56,6 +56,11 @@ export type CellOpts =
   | { variant: "long-text" }
   | {
       variant: "number";
+      /**
+       * What to type instead of text the cell won't take, after its label: "enter a number like
+       * 12000 or 0.5". Default: "enter a number".
+       */
+      expected?: string;
       /** Display formatting, e.g. `{ style: "currency", currency: "USD" }`. Editing stays raw. */
       formatOptions?: Intl.NumberFormatOptions;
       /**

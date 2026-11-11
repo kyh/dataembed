@@ -48,14 +48,7 @@ const SetupSteps = () => {
   const summary = useSuspenseQuery(
     orpc.workspace.get.queryOptions({ input: { workspace: slug } }),
   ).data;
-  return (
-    <StepCards
-      steps={setupSteps(slug, {
-        ownDatabase: summary.ownDataSourceCount > 0,
-        pluginsOn: summary.optionalPluginsOn > 0,
-      })}
-    />
-  );
+  return <StepCards steps={setupSteps(slug, { ownDatabase: summary.ownDataSourceCount > 0 })} />;
 };
 
 const MemberSteps = () => {

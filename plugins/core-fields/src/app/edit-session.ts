@@ -49,13 +49,21 @@ export interface EditField {
   readonly viewer: boolean;
 }
 
+export interface Saving {
+  readonly from: string;
+  readonly kind: "saving";
+  readonly text: string;
+  readonly value: JsonValue;
+}
+
 /**
- * One inline edit. `focused` is in the field and untouched, so it follows the saved value; `from`
- * is the saved text when the first keystroke landed.
+ * One inline edit. `focused` is in the field and untouched, so it follows the saved value;
+ * `awaiting` is the save it came back to before that save answered, whose refusal still lands.
+ * `from` is the saved text when the first keystroke landed.
  */
 export type EditSession =
   | { readonly kind: "viewing" }
-  | { readonly kind: "focused" }
+  | { readonly awaiting: Saving | null; readonly kind: "focused" }
   | { readonly from: string; readonly kind: "editing"; readonly text: string }
   | {
       readonly from: string;
@@ -63,14 +71,7 @@ export type EditSession =
       readonly reason: string;
       readonly text: string;
     }
-  | {
-      readonly from: string;
-      readonly kind: "saving";
-      readonly text: string;
-      readonly value: JsonValue;
-    };
-
-export type Saving = Extract<EditSession, { kind: "saving" }>;
+  | Saving;
 
 /**
  * `badInput`: a part-typed date reads as "", exactly as a cleared one does, and only the input's
@@ -90,7 +91,7 @@ export type Notice =
   | { readonly kind: "changed" };
 
 export const VIEWING: EditSession = { kind: "viewing" };
-const FOCUSED: EditSession = { kind: "focused" };
+const FOCUSED: EditSession = { awaiting: null, kind: "focused" };
 const NO_NOTICE: Notice = { kind: "none" };
 
 interface Kind {
@@ -240,8 +241,19 @@ const left = (field: EditField, from: string, text: string, badInput: boolean): 
 const drafted = (from: string, text: string): EditSession =>
   text === from ? FOCUSED : { from, kind: "editing", text };
 
-const onFocus = (session: EditSession): EditSession =>
-  session.kind === "viewing" || session.kind === "saving" ? FOCUSED : session;
+const onFocus = (session: EditSession): EditSession => {
+  switch (session.kind) {
+    case "viewing": {
+      return FOCUSED;
+    }
+    case "saving": {
+      return { awaiting: session, kind: "focused" };
+    }
+    default: {
+      return session;
+    }
+  }
+};
 
 /** A keystroke always starts a draft, even one that came before the focus did (pre-hydration). */
 const onType = (
@@ -273,12 +285,12 @@ const onType = (
 
 /**
  * Invalid decides again: a part-typed date then cleared reads "" both times, so no keystroke
- * reached it.
+ * reached it. An untouched field hands back the save it was awaiting.
  */
 const onLeave = (session: EditSession, badInput: boolean, field: EditField): EditSession => {
   switch (session.kind) {
     case "focused": {
-      return badInput ? left(field, savedText(field), "", true) : VIEWING;
+      return badInput ? left(field, savedText(field), "", true) : (session.awaiting ?? VIEWING);
     }
     case "editing":
     case "invalid": {
@@ -302,7 +314,7 @@ const onDiscard = (session: EditSession, badInput: boolean): EditSession => {
       return FOCUSED;
     }
     case "focused": {
-      return badInput ? session : VIEWING;
+      return badInput ? session : (session.awaiting ?? VIEWING);
     }
     case "viewing":
     case "saving": {
@@ -314,14 +326,19 @@ const onDiscard = (session: EditSession, badInput: boolean): EditSession => {
   }
 };
 
-/** Only the save that started this session answers it; any other has been left behind. */
+/**
+ * Only the save this session is, or is awaiting, answers it; any other has been left behind. A
+ * refusal brings back the text it tried, whether the person is still in the field or not.
+ */
 const onSettled = (session: EditSession, save: Saving, result: FieldSaveResult): EditSession => {
-  if (session !== save) {
+  const awaiting = session.kind === "focused" && session.awaiting === save;
+  if (session !== save && !awaiting) {
     return session;
   }
-  return result.kind === "saved"
-    ? VIEWING
-    : { from: save.from, kind: "invalid", reason: result.reason, text: save.text };
+  if (result.kind === "refused") {
+    return { from: save.from, kind: "invalid", reason: result.reason, text: save.text };
+  }
+  return awaiting ? FOCUSED : VIEWING;
 };
 
 export const step = (session: EditSession, action: EditAction, field: EditField): EditSession => {

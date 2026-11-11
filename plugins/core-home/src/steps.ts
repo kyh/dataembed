@@ -19,7 +19,6 @@ export interface Step {
 export interface SetupFacts {
   /** A database people connected (not the sample) is a source of the workspace. */
   ownDatabase: boolean;
-  pluginsOn: boolean;
 }
 
 export const setupSteps = (slug: string, facts: SetupFacts): Step[] => [
@@ -30,12 +29,12 @@ export const setupSteps = (slug: string, facts: SetupFacts): Step[] => [
     icon: "database",
     title: "Connect your database",
   },
+  // Bundled plugins start on, so nothing tells this one is done.
   {
-    description: "Add features to this workspace.",
-    done: facts.pluginsOn,
+    description: "Turn features on or off for this workspace.",
     href: settingsHref(slug, "plugins"),
     icon: "plug",
-    title: "Turn on plugins",
+    title: "Choose your plugins",
   },
   {
     description: "Let Claude Code, Cursor or your own agent work on the CRM.",

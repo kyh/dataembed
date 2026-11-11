@@ -42,10 +42,10 @@ const toBlocks = (items: readonly ThreadItem[]): Block[] => {
   return blocks;
 };
 
-const NewConversationButton = ({ onNew }: { onNew: () => void }) => (
+const NewThreadButton = ({ onNew }: { onNew: () => void }) => (
   <Button type="button" variant="outline" size="xs" className="w-fit" onClick={onNew}>
     <PlusIcon />
-    New conversation
+    New thread
   </Button>
 );
 
@@ -55,11 +55,11 @@ const Notice = ({ children, onNew }: { children: ReactNode; onNew?: () => void }
       <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden="true" />
       <span className="min-w-0 wrap-break-word">{children}</span>
     </p>
-    {onNew ? <NewConversationButton onNew={onNew} /> : null}
+    {onNew ? <NewThreadButton onNew={onNew} /> : null}
   </div>
 );
 
-const ENDED = "This conversation has ended.";
+const ENDED = "This thread has ended.";
 
 interface PhaseFooterProps {
   onNew: () => void;
@@ -70,7 +70,7 @@ interface PhaseFooterProps {
 const PhaseFooter = ({ onNew, onRetry, phase }: PhaseFooterProps) => {
   switch (phase.kind) {
     case "opening": {
-      return <LoadingState label="Loading conversation" />;
+      return <LoadingState label="Loading thread" />;
     }
     case "working": {
       if (phase.showing === "reply") {
@@ -89,8 +89,8 @@ const PhaseFooter = ({ onNew, onRetry, phase }: PhaseFooterProps) => {
     }
     case "lost": {
       return (
-        <CopilotError message="Couldn't follow this conversation." onRetry={onRetry}>
-          <NewConversationButton onNew={onNew} />
+        <CopilotError message="Couldn't follow this thread." onRetry={onRetry}>
+          <NewThreadButton onNew={onNew} />
         </CopilotError>
       );
     }
@@ -102,8 +102,7 @@ const PhaseFooter = ({ onNew, onRetry, phase }: PhaseFooterProps) => {
     case "outOfBudget": {
       return (
         <Notice onNew={onNew}>
-          This conversation has spent its budget, so the copilot stopped. Start a new one to keep
-          going.
+          This thread has spent its budget, so the copilot stopped. Start a new one to keep going.
         </Notice>
       );
     }
@@ -133,14 +132,14 @@ const composerStatus = (
     case "lost": {
       return {
         kind: "blocked",
-        reason: "Reconnect to this conversation first, or start a new one.",
+        reason: "Reconnect to this thread first, or start a new one.",
       };
     }
     case "ended": {
       return { kind: "off", reason: ENDED };
     }
     case "outOfBudget": {
-      return { kind: "off", reason: "This conversation has spent its budget." };
+      return { kind: "off", reason: "This thread has spent its budget." };
     }
     default: {
       throw phase satisfies never;

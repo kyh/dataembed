@@ -56,7 +56,7 @@ export const manifest = definePluginManifest({
       },
       {
         description:
-          "The records the view's filters match, counted or measured per value of a field (options.groupBy), as a bar, line, area or pie chart.",
+          "The records the view's filters match, counted or measured per value of a field, as a bar, line, area or pie chart.",
         icon: "chart-line",
         id: "chart",
         options: chartOptions,

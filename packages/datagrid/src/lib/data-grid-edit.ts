@@ -15,10 +15,14 @@ export type EditSeed =
   | { readonly kind: "typed"; readonly char: string }
   | { readonly kind: "value" };
 
-/** What the person changed: nothing yet, or the value the editor would write. */
+/**
+ * What the person changed: nothing yet, the value the editor would write, or text that reads as
+ * no value, which a commit drops with `problem` as an error notice.
+ */
 export type EditDraft =
   | { readonly kind: "none" }
-  | { readonly kind: "value"; readonly value: JsonValue };
+  | { readonly kind: "value"; readonly value: JsonValue }
+  | { readonly kind: "unreadable"; readonly problem: string };
 
 export interface EditSession {
   readonly cell: CellPosition;
@@ -48,7 +52,7 @@ export type EditRefusal =
 
 export type EditOutcome =
   | { readonly kind: "cancelled" }
-  /** `written` is null when there was no draft, or the cell already held it. */
+  /** `written` is null when there was no draft, an unreadable one, or the cell already held it. */
   | { readonly kind: "committed"; readonly written: CellUpdate | null }
   | { readonly kind: "drafted" }
   | { readonly kind: "refused"; readonly reason: EditRefusal }
@@ -152,6 +156,8 @@ export type EditEvent =
 export type EditStep =
   | { readonly kind: "cancel" }
   | { readonly kind: "commit"; readonly move: EditMove | null; readonly write: CellUpdate | null }
+  /** A commit of text that reads as no value: it writes nothing and says `problem`. */
+  | { readonly kind: "drop"; readonly move: EditMove | null; readonly problem: string }
   | { readonly kind: "draft"; readonly session: EditSession }
   | { readonly kind: "open"; readonly session: EditSession }
   | { readonly kind: "refuse"; readonly reason: EditRefusal };
@@ -184,9 +190,13 @@ const getEndStep = (session: EditSession, end: EditEnd): EditStep => {
     }
     case "commit": {
       const { draft } = session;
+      const move = end.move ?? null;
+      if (draft.kind === "unreadable") {
+        return { kind: "drop", move, problem: draft.problem };
+      }
       return {
         kind: "commit",
-        move: end.move ?? null,
+        move,
         write: draft.kind === "value" ? { ...session.cell, value: draft.value } : null,
       };
     }

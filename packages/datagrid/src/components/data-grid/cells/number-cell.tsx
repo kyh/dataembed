@@ -29,7 +29,8 @@ interface NumberEditorProps<TData extends RowData> {
 /**
  * The input of an editing number cell. A text input, not type="number": browsers sanitize an
  * invalid number input to "", which would read as "cleared". Text that isn't a number the cell
- * takes drops the draft, so closing keeps the stored value.
+ * takes shows as invalid: Enter or Tab keeps the editor open to fix it, and any other close keeps
+ * the stored value, each saying what the cell takes.
  */
 const NumberEditor = <TData extends RowData>({
   cell,
@@ -38,13 +39,19 @@ const NumberEditor = <TData extends RowData>({
   value,
 }: NumberEditorProps<TData>) => {
   const inputRef = React.useRef<HTMLInputElement>(null);
+  // The session's draft changes don't render the cell, so the input keeps its own flag.
+  const [unreadable, setUnreadable] = React.useState(false);
   const draft = cell.getEditSession()?.draft;
   const shown = draft?.kind === "value" ? getNumberCellValue(draft.value) : value;
+  const label = getColumnLabel(cell.column);
+  const problem = `${label}: ${numberOpts?.expected ?? "enter a number"}`;
 
   const reportDraft = (text: string) => {
     const next = parseNumberCellText(text, numberOpts);
-    if (next === null && text.trim() !== "") {
-      cell.resetDraft();
+    const isUnreadable = next === null && text.trim() !== "";
+    setUnreadable(isUnreadable);
+    if (isUnreadable) {
+      cell.setUnreadableDraft(problem);
     } else {
       cell.setDraft(next);
     }
@@ -75,21 +82,27 @@ const NumberEditor = <TData extends RowData>({
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     const end = getEditEndForKey(event.nativeEvent, "commit-down");
-    if (end) {
-      event.preventDefault();
+    if (!end) {
+      return;
+    }
+    event.preventDefault();
+    if (unreadable && end.kind === "commit") {
+      cell.table.notify({ message: problem, variant: "error" });
+    } else {
       cell.endEdit(end);
     }
   };
 
   return (
     <input
-      aria-label={getColumnLabel(cell.column)}
+      aria-label={label}
+      aria-invalid={unreadable || undefined}
       type="text"
       inputMode="decimal"
       autoComplete="off"
       ref={inputRef}
       defaultValue={shown ?? ""}
-      className="w-full border-none bg-transparent p-0 tabular-nums outline-none"
+      className="w-full border-none bg-transparent p-0 tabular-nums outline-none aria-invalid:text-destructive"
       onBlur={onBlur}
       onChange={onChange}
       onKeyDown={onKeyDown}

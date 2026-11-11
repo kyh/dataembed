@@ -120,7 +120,12 @@ export const fieldEditor: Check = {
     const revenue = cellOf("Revenue");
     await revenue.click();
     await page.keyboard.press("Enter");
-    await page.keyboard.type("1200");
+    await page.keyboard.type("12x");
+    await page.keyboard.press("Enter");
+    await shown(
+      toast(page, "Revenue: enter an amount like 12000 or 99.95, without a currency sign"),
+    );
+    await revenue.locator("input").fill("1200");
     await page.keyboard.press("Enter");
     await shown(revenue.getByText("€"));
 

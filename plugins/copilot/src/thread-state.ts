@@ -163,9 +163,17 @@ const stepAfter = (step: ToolCallStep, event: StepEvent): ToolCallStep => {
   }
 };
 
-/** A reply still streaming when the stream drops or the turn stops: its message comes instead. */
+/**
+ * A reply still streaming when the stream drops or the turn stops waits, blank, for its message.
+ * A reconnect replays no delta, so the live ones after the drop would start the reply mid-text:
+ * a stub that no longer streams takes none of them.
+ */
 const settled = (items: readonly ThreadItem[]) =>
-  items.filter((item) => item.kind !== "message" || item.streaming === null);
+  items.map((item) =>
+    item.kind === "message" && item.streaming !== null
+      ? { ...item, streaming: null, text: "" }
+      : item,
+  );
 
 const withStatus = (
   state: ThreadState,

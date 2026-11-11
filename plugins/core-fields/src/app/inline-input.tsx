@@ -104,11 +104,13 @@ const InlineInput = ({
     const result = await onCommit(saving.value);
     dispatch({ kind: "settled", result, save: saving });
   };
-  // Decided from this render's session, so one leave makes at most one write.
+  const running = session.kind === "focused" ? session.awaiting : session;
+  // Decided from this render's session, so one leave makes at most one write: a refocused field
+  // hands back the save already running.
   const leave = (badInput: boolean) => {
     const next = step(session, { badInput, kind: "leave" }, field);
     setSession(next);
-    if (next.kind === "saving" && next !== session) {
+    if (next.kind === "saving" && next !== running) {
       void save(next);
     }
   };
@@ -144,7 +146,7 @@ const InlineInput = ({
   };
 
   const shared = {
-    "aria-busy": session.kind === "saving" || undefined,
+    "aria-busy": running?.kind === "saving" || undefined,
     "aria-describedby": notice.kind === "none" ? undefined : noticeId,
     "aria-invalid": notice.kind === "invalid" || undefined,
     "aria-label": attribute.label,

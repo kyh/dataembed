@@ -20,8 +20,8 @@ const LONG_TEXT_MAX = 200_000;
 const OPTION_VALUE_MAX = 200;
 const PHONE = /^\+?[\d\s().\-–]{3,40}(?:\s*(?:x|ext\.?)\s*\d{1,6})?$/iu;
 
-const NUMBER_EXPECTED = "enter a number like 12000 or 0.5";
-const AMOUNT_EXPECTED = "enter an amount like 12000 or 99.95, without a currency sign";
+export const NUMBER_EXPECTED = "enter a number like 12000 or 0.5";
+export const AMOUNT_EXPECTED = "enter an amount like 12000 or 99.95, without a currency sign";
 
 /**
  * A value is parsed once per record and field, so a field's schema is built once per config

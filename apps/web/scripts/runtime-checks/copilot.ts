@@ -1,4 +1,4 @@
-// Real conversations only where `next dev` runs the in-memory agent (`AGENT_PLATFORM_FAKE`).
+// Real threads only where `next dev` runs the in-memory agent (`AGENT_PLATFORM_FAKE`).
 import assert from "node:assert/strict";
 
 import { jobSchema } from "@repo/contract/job/job-schema";
@@ -31,13 +31,10 @@ const converse = async (dock: Locator) => {
     await shown(dock.getByText(answerTo(text), { exact: true }));
   }
 
-  await dock.getByRole("button", { exact: true, name: "New conversation" }).click();
+  await dock.getByRole("button", { exact: true, name: "New thread" }).click();
   await gone(dock.getByText(answerTo(QUESTION), { exact: true }));
-  await dock.getByRole("button", { exact: true, name: "Conversations" }).click();
-  await dock
-    .getByRole("list", { name: "Conversations" })
-    .getByText(QUESTION, { exact: true })
-    .click();
+  await dock.getByRole("button", { exact: true, name: "Threads" }).click();
+  await dock.getByRole("list", { name: "Threads" }).getByText(QUESTION, { exact: true }).click();
   await shown(dock.getByText(answerTo(FOLLOW_UP), { exact: true }));
 };
 
