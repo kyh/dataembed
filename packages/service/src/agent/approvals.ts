@@ -162,11 +162,6 @@ const requesterNow = async (
   }
 };
 
-const personName = async (userId: string) => {
-  const found = await db.query.user.findFirst({ columns: { name: true }, where: { id: userId } });
-  return found?.name ?? null;
-};
-
 const runApproved = async (
   row: StoredApproval,
   procedure: ReturnType<typeof procedureAtPath>,
@@ -214,8 +209,7 @@ export const approveApproval = async (
     throw refusalError(requesterRefusal(row, requester.message));
   }
   const procedure = procedureAtPath(featureRouters, approvable.tool.path);
-  const decidedBy = workspace.userId;
-  await claimOrRefuse(row, "approved", decidedBy, now);
+  await claimOrRefuse(row, "approved", workspace.userId, now);
   const ran = await runApproved(
     row,
     procedure,
@@ -231,7 +225,7 @@ export const approveApproval = async (
         : { error: ran.error, result: null },
     )
     .where(inWorkspace(row.organizationId, row.id));
-  const decided = { at: now, byName: await personName(decidedBy) };
+  const decided = { at: now, byName: workspace.actor.name };
   return { approval: approvedView(workspace, row, decided, ran) };
 };
 
@@ -242,7 +236,6 @@ export const rejectApproval = async (workspace: WorkspaceContext, approvalId: st
   if (!rejectable.ok) {
     throw refusalError(rejectable);
   }
-  const decidedBy = workspace.userId;
-  await claimOrRefuse(row, "rejected", decidedBy, now);
-  return { approval: rejectedView(row, { at: now, byName: await personName(decidedBy) }) };
+  await claimOrRefuse(row, "rejected", workspace.userId, now);
+  return { approval: rejectedView(row, { at: now, byName: workspace.actor.name }) };
 };

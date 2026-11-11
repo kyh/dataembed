@@ -70,12 +70,12 @@ describe("the approvals gate's lookups", () => {
   });
 });
 
-const sessionOf = (userId: string): RequestPrincipal => ({
+const sessionOf = (userId: string, name?: string): RequestPrincipal => ({
   kind: "session",
-  session: fakeSession({ userId }),
+  session: fakeSession({ name, userId }),
 });
 
-const as = (userId: string) => routerClientFor(sessionOf(userId));
+const as = (userId: string, name?: string) => routerClientFor(sessionOf(userId, name));
 
 const decideOf = (approval: Approval) =>
   approval.status === "pending" ? approval.decide : assert.fail(`${approval.status}, not pending`);
@@ -249,7 +249,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       "an agent never approves",
     );
 
-    const approved = await as(adminId).approvals.approve({
+    const approved = await as(adminId, "Ada").approvals.approve({
       approval: approval.id,
       workspace: fixture.slug,
     });
@@ -335,7 +335,7 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       as(adminId).approvals.approve({ approval: held.id, workspace: fixture.slug }),
       { code: "FORBIDDEN", message: refusedWith(decide.approve) },
     );
-    const rejected = await as(adminId).approvals.reject({
+    const rejected = await as(adminId, "Ada").approvals.reject({
       approval: held.id,
       workspace: fixture.slug,
     });
