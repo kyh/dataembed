@@ -31,8 +31,24 @@ export type CredentialPrincipal = Extract<
   { kind: "agent" | "api_key" | "oauth" }
 >;
 
-export const isCredential = (principal: RequestPrincipal): principal is CredentialPrincipal =>
-  principal.kind === "agent" || principal.kind === "api_key" || principal.kind === "oauth";
+/** Exhaustive, so a new bearer kind can't compile past the approval hold. */
+export const isCredential = (principal: RequestPrincipal): principal is CredentialPrincipal => {
+  switch (principal.kind) {
+    case "agent":
+    case "api_key":
+    case "oauth": {
+      return true;
+    }
+    case "anonymous":
+    case "rejected":
+    case "session": {
+      return false;
+    }
+    default: {
+      throw principal satisfies never;
+    }
+  }
+};
 
 export interface AgentRequestPrincipal {
   agentSessionId: string;
