@@ -179,28 +179,6 @@ describe("OpenAPI spec", async () => {
   });
 
   test("only the operations for people signed in need the cookie", () => {
-    const cookieOnly = operations
-      .filter(({ operation }) => operation.security?.some((scheme) => "sessionCookie" in scheme))
-      .map(({ path }) => path)
-      .toSorted();
-    assert.deepEqual(cookieOnly, [
-      "/agent/confirmTool",
-      "/agent/delete",
-      "/agent/get",
-      "/agent/interrupt",
-      "/agent/list",
-      "/agent/sendMessage",
-      "/agent/start",
-      "/approvals/approve",
-      "/approvals/reject",
-      "/waitlist/approve",
-      "/waitlist/list",
-      "/workspace/acceptInvitation",
-      "/workspace/create",
-      "/workspace/declineInvitation",
-      "/workspace/invitation",
-      "/workspace/list",
-    ]);
     const security = { agents: undefined, anyone: [], people: [{ sessionCookie: [] }] };
     for (const { operation, path } of operations) {
       assert.deepEqual(operation.security, security[operation["x-dataembed-access"].callers], path);

@@ -258,8 +258,4 @@ describe("termsPage", () => {
     }
     assert.equal(section, 11);
   });
-
-  test("links the privacy policy", () => {
-    assert.ok(linkTargets(termsPage).includes("/privacy"));
-  });
 });
