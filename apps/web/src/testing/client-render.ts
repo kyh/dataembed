@@ -45,9 +45,9 @@ export const typeInto = (input: HTMLInputElement, value: string) => {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 };
 
-/** The document's button whose text is `name`, portals included. */
-export const buttonNamed = (name: string) =>
-  [...document.body.querySelectorAll("button")].find((button) => button.textContent === name);
+/** The button in `root` whose text is `name`: by default the document's, portals included. */
+export const buttonNamed = (name: string, root: ParentNode = document.body) =>
+  [...root.querySelectorAll("button")].find((button) => button.textContent === name);
 
 /** The open dialog's title, or null with none open. */
 export const dialogTitle = () =>

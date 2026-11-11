@@ -49,7 +49,7 @@ const Statements = ({
     <pre className="max-h-60 overflow-auto rounded-md border bg-muted/40 p-3 font-mono text-xs leading-relaxed">
       {statements.map((statement) => `${statement};`).join("\n\n")}
     </pre>
-    {refusal === null ? null : <FieldError>{refusal}</FieldError>}
+    <FieldError>{refusal}</FieldError>
   </div>
 );
 

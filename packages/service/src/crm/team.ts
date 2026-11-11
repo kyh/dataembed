@@ -76,15 +76,10 @@ export interface SignedInPerson {
   name: string;
 }
 
-export const membershipOf = (
-  workspace: { id: string; name: string; slug: string },
+export const workspaceDtoOf = (
+  { id, name, slug }: { id: string; name: string; slug: string },
   role: MemberRole,
-): Workspace => ({
-  id: workspace.id,
-  name: workspace.name,
-  role,
-  slug: workspace.slug,
-});
+): Workspace => ({ id, name, role, slug });
 
 export const listWorkspaces = async (userId: string): Promise<WorkspaceList> => {
   const rows = await db
@@ -98,7 +93,7 @@ export const listWorkspaces = async (userId: string): Promise<WorkspaceList> => 
     .innerJoin(organization, eq(organization.id, member.organizationId))
     .where(eq(member.userId, userId))
     .orderBy(asc(organization.name), asc(organization.id));
-  return { workspaces: rows.map((row) => membershipOf(row, strongestRole(row.role))) };
+  return { workspaces: rows.map((row) => workspaceDtoOf(row, strongestRole(row.role))) };
 };
 
 const byRoleThenName = (a: WorkspaceMember, b: WorkspaceMember) =>
@@ -293,7 +288,7 @@ export const createOwnWorkspace = async (
   person: SignedInPerson,
   name: string,
 ): Promise<{ workspace: Workspace }> => ({
-  workspace: membershipOf(await createWorkspace(person, name), "owner"),
+  workspace: workspaceDtoOf(await createWorkspace(person, name), "owner"),
 });
 
 // `FOR NO KEY UPDATE`: rows that only reference the workspace (activity, keys, joining members) are
@@ -564,7 +559,7 @@ export const renameWorkspace = async (
       .update(organization)
       .set({ name: stored })
       .where(eq(organization.id, workspace.organizationId));
-    return { workspace: membershipOf({ ...team, name: stored }, acting.role) };
+    return { workspace: workspaceDtoOf({ ...team, name: stored }, acting.role) };
   });
 };
 
@@ -667,7 +662,7 @@ export const acceptInvitation = async (
     });
     await closeInvitations(tx, { ids: [accepted.id] }, "accepted");
     await closeInvitations(tx, { email: accepted.email, organizationId }, "revoked");
-    return { workspace: membershipOf(team, role) };
+    return { workspace: workspaceDtoOf(team, role) };
   });
 
 export const declineInvitation = async (

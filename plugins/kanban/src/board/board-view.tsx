@@ -51,7 +51,7 @@ import {
   columnListOptions,
   useBoardColumn,
   useColumnsData,
-  useNearViewport,
+  useNearScroller,
 } from "./use-board-column";
 import type { LoadedColumn } from "./use-move-card";
 import { useMoveCard } from "./use-move-card";
@@ -184,7 +184,7 @@ const Column = ({
 }: ColumnProps) => {
   const { orpc } = useHost();
   const ref = useRef<HTMLDivElement>(null);
-  const near = useNearViewport(ref, scroller);
+  const near = useNearScroller(ref, scroller);
   const phase = useBoardColumn(orpc, params, column, near);
   // A refusal (gone, or out of reach) outranks the cards the cache still holds.
   const listed = phase.kind === "unavailable" ? NO_CARDS : cards;

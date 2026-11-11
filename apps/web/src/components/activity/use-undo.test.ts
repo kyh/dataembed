@@ -1,4 +1,4 @@
-import { click, mount, settled } from "@/testing/client-render";
+import { buttonNamed, click, mount, settled } from "@/testing/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -17,11 +17,7 @@ describe("undo toast", () => {
     assert.ok(shown && "type" in shown);
     assert.equal(shown.type, "success");
     assert.equal(shown.title, "Saved");
-    await click(
-      [...toaster.container.querySelectorAll("button")].find(
-        (button) => button.textContent === "Undo",
-      ),
-    );
+    await click(buttonNamed("Undo", toaster.container));
     assert.deepEqual(undone, [["a", "b"]]);
   });
 

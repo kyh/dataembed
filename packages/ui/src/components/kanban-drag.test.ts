@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { IDLE, showKanban, stepKanban } from "./kanban-drag";
+import { IDLE, itself, showKanban, stepKanban } from "./kanban-drag";
 import type {
   KanbanCardMove,
   KanbanColumns,
@@ -9,8 +9,6 @@ import type {
   KanbanOutcome,
   KanbanSession,
 } from "./kanban-drag";
-
-const itself = (id: string) => id;
 
 const BOARD: KanbanColumns<string> = { lead: ["a", "b"], lost: [], won: ["c"] };
 

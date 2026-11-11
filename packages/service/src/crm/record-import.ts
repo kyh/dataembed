@@ -302,6 +302,11 @@ export const importRecords = (
   input: ImportRecordsInput,
 ): Promise<ImportResult> =>
   loggedWrite("import", workspace, input.object, async (scope): Promise<ImportResult> => {
+    const { insert, update } = scope.dto.writeAccess;
+    // Before matching: a batch that could only skip rows would otherwise hide that it can't write.
+    if (!insert.allowed && !update.allowed) {
+      assertCan(scope.dto, "insert");
+    }
     const match = matchOf(scope, input.match);
     const plan = await planOf(scope, input, match);
     if (plan.inserts.length > 0) {

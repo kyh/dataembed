@@ -1,4 +1,4 @@
-import { mount, settled, settledUntil } from "@/testing/client-render";
+import { buttonNamed, mount, settled, settledUntil } from "@/testing/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -6,14 +6,6 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { toast } from "@repo/ui/components/sonner";
 
 import { createQueryClient } from "@/orpc/query-client";
-
-const buttonNamed = (container: HTMLElement, name: string) => {
-  const button = [...container.querySelectorAll("button")].find(
-    (each) => each.textContent === name,
-  );
-  assert.ok(button, `a ${name} button`);
-  return button;
-};
 
 const spins = (button: HTMLButtonElement) => button.querySelector('[data-slot="spinner"]') !== null;
 
@@ -56,8 +48,9 @@ describe("ConsentForm", () => {
       await page.unmount();
       client.clear();
     });
-    const allow = buttonNamed(page.container, "Allow");
-    const deny = buttonNamed(page.container, "Deny");
+    const allow = buttonNamed("Allow", page.container);
+    const deny = buttonNamed("Deny", page.container);
+    assert.ok(allow && deny, "an Allow and a Deny button");
 
     await settled(() => deny.click());
     await settledUntil(() => answers.length > 0);

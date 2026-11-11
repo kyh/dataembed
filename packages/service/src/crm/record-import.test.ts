@@ -9,7 +9,7 @@ import { importRefusedData } from "@repo/contract/record/import-schema";
 import { ORPCError } from "@orpc/server";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { activity } from "@repo/db/drizzle-schema";
+import { activity, dataSource } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
 import { callAgentTool } from "../agent-tools/call";
@@ -80,6 +80,9 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
         `SELECT email, name, team FROM ${fixture.S}.people ORDER BY id`,
       ),
     );
+
+  const accessOf = (accessMode: "read_only" | "read_write") =>
+    db.update(dataSource).set({ accessMode }).where(eq(dataSource.id, fixture.dataSourceId));
 
   const entriesOf = (kind: "record_updated" | "records_imported") =>
     db
@@ -158,6 +161,22 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(result.activityIds, []);
     assert.ok(!("failures" in result), "a written batch has no failures");
     assert.deepEqual(await importEntries(), []);
+  });
+
+  test("a read-only source refuses the batch before matching, even one that would only skip", async () => {
+    await accessOf("read_only");
+    try {
+      await assert.rejects(
+        importRows([{ email: "bob@example.com", name: "Robert" }], {
+          dryRun: true,
+          match: ["email"],
+          onConflict: "skip",
+        }),
+        hasCode("FORBIDDEN", /read-only/u),
+      );
+    } finally {
+      await accessOf("read_write");
+    }
   });
 
   test("onConflict error fails the batch on a match, and nothing of it is written", async () => {
