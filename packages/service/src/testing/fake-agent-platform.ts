@@ -13,7 +13,6 @@ import type {
   AgentSessionStatus,
   AgentStopReason,
   AgentUserEvent,
-  AgentVault,
   AgentWebhookEvent,
   CreateAgentSession,
 } from "../agent/platform";
@@ -67,7 +66,6 @@ interface FakeSession {
 }
 
 interface FakeVault {
-  vault: AgentVault;
   credentials: Map<string, FakeCredential>;
 }
 
@@ -320,16 +318,11 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
         return { ...session };
       }),
 
-    createVault: (input) =>
+    createVault: () =>
       answer(() => {
-        const vault: AgentVault = {
-          createdAt: new Date().toISOString(),
-          displayName: input.displayName,
-          id: nextId("vlt"),
-          metadata: { ...input.metadata },
-        };
-        vaults.set(vault.id, { credentials: new Map(), vault });
-        return { ...vault };
+        const id = nextId("vlt");
+        vaults.set(id, { credentials: new Map() });
+        return id;
       }),
 
     created: (sessionId) => ({ ...sessionOf(sessionId).created }),

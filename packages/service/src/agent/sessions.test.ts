@@ -178,9 +178,8 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
         ...runtime.platform,
         createSession: () => Promise.reject(new AgentPlatformError("unavailable", "timed out")),
         createVault: async (input) => {
-          const vault = await fake.createVault(input);
-          vaultId = vault.id;
-          return vault;
+          vaultId = await fake.createVault(input);
+          return vaultId;
         },
       },
     };

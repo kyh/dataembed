@@ -452,17 +452,12 @@ describe("the agent platform", () => {
       }
       return Response.json(method === "DELETE" ? { id: "vlt_1", type: "vault_deleted" } : VAULT);
     });
-    assert.deepEqual(
+    assert.equal(
       await platform.createVault({
         displayName: "Thread sesn_1",
         metadata: { agent_session_id: "as_1" },
       }),
-      {
-        createdAt: "2026-11-08T10:00:00Z",
-        displayName: "Thread sesn_1",
-        id: "vlt_1",
-        metadata: { agent_session_id: "as_1" },
-      },
+      "vlt_1",
     );
     assert.equal(
       await platform.putCredential("vlt_1", {

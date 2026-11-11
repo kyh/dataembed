@@ -206,9 +206,9 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
             if (step === "createVault") {
               await deleteDoomed();
             }
-            const vault = await fake.createVault(input);
-            vaults.push(vault.id);
-            return vault;
+            const vaultId = await fake.createVault(input);
+            vaults.push(vaultId);
+            return vaultId;
           },
         },
       };

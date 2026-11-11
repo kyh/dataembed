@@ -88,16 +88,16 @@ export const provisionSession = async (
     kind: row.kind,
     organization_id: row.organizationId,
   };
-  const vault = await platform.createVault({
+  const vaultId = await platform.createVault({
     displayName: `dataembed ${row.kind} ${row.id}`,
     metadata,
   });
-  if (!(await recordOnLiveRow(row.id, { vaultId: vault.id }))) {
-    await deleteUnrecorded("vault", vault.id, () => platform.deleteVault(vault.id));
+  if (!(await recordOnLiveRow(row.id, { vaultId }))) {
+    await deleteUnrecorded("vault", vaultId, () => platform.deleteVault(vaultId));
     throw conflict(RETIRED_WHILE_STARTING);
   }
   const mcpServerUrl = agentMcpServerUrl();
-  const credentialId = await platform.putCredential(vault.id, {
+  const credentialId = await platform.putCredential(vaultId, {
     mcpServerUrl,
     token: tokenFor(row, userId),
   });
@@ -106,11 +106,11 @@ export const provisionSession = async (
     mcpServerUrl,
     metadata,
     title: row.title,
-    vaultIds: [vault.id],
+    vaultIds: [vaultId],
   });
   if (!(await recordOnLiveRow(row.id, { anthropicSessionId: session.id, credentialId }))) {
     await deleteUnrecorded("session", session.id, () => platform.deleteSession(session.id));
-    await deleteUnrecorded("vault", vault.id, () => platform.deleteVault(vault.id));
+    await deleteUnrecorded("vault", vaultId, () => platform.deleteVault(vaultId));
     throw conflict(RETIRED_WHILE_STARTING);
   }
   return session.id;

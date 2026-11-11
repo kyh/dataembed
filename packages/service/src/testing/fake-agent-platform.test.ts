@@ -263,25 +263,25 @@ describe("the fake agent platform", () => {
 
   test("a vault holds one bearer per MCP server, rotated in place", async () => {
     const platform = createFakeAgentPlatform();
-    const vault = await platform.createVault({ displayName: "Thread", metadata: { as: "1" } });
+    const vaultId = await platform.createVault({ displayName: "Thread", metadata: { as: "1" } });
     const server = { mcpServerUrl: "https://www.dataembed.test/api/mcp" };
-    const credentialId = await platform.putCredential(vault.id, { ...server, token: "dea_one" });
+    const credentialId = await platform.putCredential(vaultId, { ...server, token: "dea_one" });
     assert.equal(
-      await failureOf(platform.putCredential(vault.id, { ...server, token: "dea_dup" })),
+      await failureOf(platform.putCredential(vaultId, { ...server, token: "dea_dup" })),
       "conflict",
     );
-    await platform.updateCredential(vault.id, credentialId, "dea_two");
-    assert.deepEqual(platform.credentials(vault.id), [
+    await platform.updateCredential(vaultId, credentialId, "dea_two");
+    assert.deepEqual(platform.credentials(vaultId), [
       { id: credentialId, ...server, token: "dea_two" },
     ]);
     assert.equal(
-      await failureOf(platform.updateCredential(vault.id, "vcrd_missing", "dea_three")),
+      await failureOf(platform.updateCredential(vaultId, "vcrd_missing", "dea_three")),
       "notFound",
     );
-    assert.equal(await platform.deleteVault(vault.id), "deleted");
-    assert.equal(await platform.deleteVault(vault.id), "gone");
+    assert.equal(await platform.deleteVault(vaultId), "deleted");
+    assert.equal(await platform.deleteVault(vaultId), "gone");
     assert.equal(
-      await failureOf(platform.putCredential(vault.id, { ...server, token: "dea_one" })),
+      await failureOf(platform.putCredential(vaultId, { ...server, token: "dea_one" })),
       "notFound",
     );
   });

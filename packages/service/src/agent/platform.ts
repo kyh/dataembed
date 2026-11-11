@@ -8,7 +8,6 @@ import type {
   BetaManagedAgentsStreamSessionEvents,
   SessionCreateParams,
 } from "@anthropic-ai/sdk/resources/beta/sessions";
-import type { BetaManagedAgentsVault } from "@anthropic-ai/sdk/resources/beta/vaults";
 import type {
   BetaWebhookEvent,
   BetaWebhookEventData,
@@ -41,13 +40,6 @@ export interface CreateAgentSession {
   /** agent.md names only a placeholder; the vault's credential must be for this same URL. */
   mcpServerUrl: string;
   metadata?: Readonly<Record<string, string>>;
-}
-
-export interface AgentVault {
-  id: string;
-  displayName: string;
-  metadata: Readonly<Record<string, string>>;
-  createdAt: string;
 }
 
 export interface CreateAgentVault {
@@ -196,7 +188,7 @@ export interface AgentPlatform {
   ) => AsyncIterable<AgentEvent>;
   /** "gone" when it already was. Refused while running. */
   deleteSession: (sessionId: string) => Promise<"deleted" | "gone">;
-  createVault: (input: CreateAgentVault) => Promise<AgentVault>;
+  createVault: (input: CreateAgentVault) => Promise<string>;
   putCredential: (vaultId: string, input: PutAgentCredential) => Promise<string>;
   updateCredential: (vaultId: string, credentialId: string, token: string) => Promise<void>;
   deleteVault: (vaultId: string) => Promise<"deleted" | "gone">;
@@ -286,13 +278,6 @@ const toSession = (session: BetaManagedAgentsSession): AgentSession => ({
   costCents: cents(session.usage.list_cost),
   id: session.id,
   status: session.status,
-});
-
-const toVault = (vault: BetaManagedAgentsVault): AgentVault => ({
-  createdAt: vault.created_at,
-  displayName: vault.display_name,
-  id: vault.id,
-  metadata: vault.metadata,
 });
 
 /** Null when the delivery isn't about a session. */
@@ -581,12 +566,12 @@ export const createAgentPlatform = ({
         ),
       ),
 
-    createVault: async (input) =>
-      toVault(
-        await call(() =>
-          vaults.create({ display_name: input.displayName, metadata: input.metadata }),
-        ),
-      ),
+    createVault: async (input) => {
+      const vault = await call(() =>
+        vaults.create({ display_name: input.displayName, metadata: input.metadata }),
+      );
+      return vault.id;
+    },
 
     deleteSession: (sessionId) => deleted(() => sessions.delete(sessionId)),
 

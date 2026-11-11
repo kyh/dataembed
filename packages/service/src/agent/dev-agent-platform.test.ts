@@ -34,13 +34,13 @@ describe("the in-memory agent (AGENT_PLATFORM_FAKE)", () => {
       const platform = devAgentPlatform();
       assert.ok(platform);
       assert.equal(devAgentPlatform(), platform, "one per process");
-      const vault = await platform.createVault({ displayName: "test", metadata: {} });
+      const vaultId = await platform.createVault({ displayName: "test", metadata: {} });
       const session = await platform.createSession({
         budgetCents: 100,
         mcpServerUrl: "https://www.dataembed.test/api/mcp",
         metadata: { kind: "thread" },
         title: "Thread",
-        vaultIds: [vault.id],
+        vaultIds: [vaultId],
       });
       await platform.sendEvents(session.id, [{ kind: "message", text: "Hello" }]);
       const said: string[] = [];
