@@ -143,11 +143,7 @@ const requesterNow = async (
       if (row.agentSessionId === null) {
         return { message: SESSION_ENDED, ok: false };
       }
-      const found = await agentSessionPrincipal(row.agentSessionId, row.organizationId);
-      if (found.ok && found.principal.userId !== row.requesterId) {
-        return { message: SESSION_ENDED, ok: false };
-      }
-      return found;
+      return agentSessionPrincipal(row.agentSessionId, row.organizationId, row.requesterId);
     }
     case "oauth": {
       const found = await oauthPrincipalByConsent(row.requesterId, row.organizationId);
