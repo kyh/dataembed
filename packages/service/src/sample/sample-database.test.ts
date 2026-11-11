@@ -34,16 +34,16 @@ describe("the sample server's URL", () => {
   const url = "postgresql://postgres.abc:pw@db.example.com:6543/postgres";
 
   test("TLS is as its sslmode says, else verify-full with a CA and off without one", () => {
-    assert.equal(sampleServerOf(url, null).sslMode, "disable");
-    assert.equal(sampleServerOf(url, "CA").sslMode, "verify-full");
-    assert.equal(sampleServerOf(`${url}?sslmode=require`, null).sslMode, "verify-full");
-    assert.equal(sampleServerOf(`${url}?sslmode=disable`, "CA").sslMode, "disable");
+    assert.equal(sampleServerOf(url, null).connection.sslMode, "disable");
+    assert.equal(sampleServerOf(url, "CA").connection.sslMode, "verify-full");
+    assert.equal(sampleServerOf(`${url}?sslmode=require`, null).connection.sslMode, "verify-full");
+    assert.equal(sampleServerOf(`${url}?sslmode=disable`, "CA").connection.sslMode, "disable");
   });
 
   test("the admin logs in as written, to the server's postgres database by default", () => {
     const server = sampleServerOf("postgresql://ops.admin:p%40ss@[::1]/", null);
     assert.deepEqual(
-      [server.admin, server.host, server.port, server.database],
+      [server.admin, server.connection.host, server.connection.port, server.connection.database],
       [{ password: "p@ss", username: "ops.admin" }, "::1", 5432, "postgres"],
     );
   });
@@ -111,12 +111,12 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
 
   const loginAs = (username: string, password: string) =>
     postgres({
-      database: server.database,
-      host: server.host,
+      database: server.connection.database,
+      host: server.connection.host,
       max: 1,
       onnotice: () => null,
       password,
-      port: server.port,
+      port: server.connection.port,
       username,
     });
 
@@ -213,10 +213,10 @@ describe("samples on the sample server", { skip: sampleSuiteSkip }, () => {
           accessMode: "read_only",
           connection: {
             ca: null,
-            database: server.database,
-            host: server.host,
+            database: server.connection.database,
+            host: server.connection.host,
             password: "elsewhere",
-            port: server.port,
+            port: server.connection.port,
             sslMode: "disable",
             username: "someone",
           },
