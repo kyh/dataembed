@@ -140,9 +140,7 @@ export type ColumnAttribute = (column: string) => RefusedAttribute | null;
 export const tableChanged = (message: string, cause?: unknown, attribute?: RefusedAttribute) =>
   new ORPCError("PRECONDITION_FAILED", {
     cause,
-    data: (attribute
-      ? { attributeId: attribute.id, reason: "table-changed" }
-      : { reason: "table-changed" }) satisfies RefusalData,
+    data: { attributeId: attribute?.id, reason: "table-changed" } satisfies RefusalData,
     message,
   });
 
