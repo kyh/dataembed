@@ -15,7 +15,6 @@ import { pluginPresenters } from "./plugins";
 import type { Presenter } from "./presenter";
 import { checked, jsonOf } from "./presenter";
 import { recordPresenters } from "./records";
-import { schemaPresenters } from "./schema";
 import { sqlPresenters } from "./sql";
 import { viewPresenters } from "./views";
 import { workspacePresenters } from "./workspace";
@@ -36,7 +35,6 @@ const NAMESPACE_PRESENTERS: ReadonlyMap<string, Presenter> = new Map(
     ...objectPresenters,
     ...pluginPresenters,
     ...recordPresenters,
-    ...schemaPresenters,
     ...sqlPresenters,
     ...viewPresenters,
     ...workspacePresenters,
