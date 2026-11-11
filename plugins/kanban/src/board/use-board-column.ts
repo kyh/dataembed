@@ -56,7 +56,7 @@ export interface ColumnMore {
 
 /**
  * What a column's own read shows beside the cards the board passes it. A failed refresh keeps what
- * was read (`readStateOf`); a column not near the viewport yet reads as loading.
+ * was read (`readStateOf`); a column the board hasn't scrolled near yet reads as loading.
  */
 export type ColumnPhase =
   | NotReady
