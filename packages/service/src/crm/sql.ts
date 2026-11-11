@@ -9,7 +9,7 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import { requireDataSourceRef } from "./metadata";
 import { openSource } from "./sources";
 
-/** Postgres's end-of-input position falls past the text: no line holds it. */
+/** A source that counts bytes (SQL_ASCII) can put a position past the text: no line holds it. */
 const whereOf = (sql: string, position: number) => {
   const location = errorLocation(sql, position);
   return location
