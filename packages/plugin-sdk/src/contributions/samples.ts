@@ -5,7 +5,6 @@ import type { IconName } from "@repo/contract/icon";
 import type { ContributionBase } from "./base";
 
 export interface SampleContribution extends ContributionBase {
-  description: string;
   /** The tables its SQL creates, in the order the sidebar lists them. */
   tables: readonly string[];
 }

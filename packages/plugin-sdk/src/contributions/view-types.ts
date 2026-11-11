@@ -13,7 +13,6 @@ import type { ContributionBase, EagerBinding } from "./base";
 export interface ViewTypeContribution<
   O extends z.ZodObject = z.ZodObject,
 > extends ContributionBase {
-  description: string;
   /** Must convert to JSON Schema; unlike panel options it may require fields (a board's groupBy). */
   options: O;
   /** Offered only where it holds (UI only; writes check the options schema). */
