@@ -24,7 +24,7 @@ runs locally for now.
   database. Dataembed stores only config (views, layouts, plugins, settings) and an activity log,
   never a copy of your rows.
 - **Postgres only.** Connect any database reachable over the internet, with verified TLS.
-  Connections are read-write by default; schema changes need their own grant.
+  Data sources are read-write by default; schema changes need their own grant.
 - **A sample database** for anyone who hasn't connected one: each workspace gets its own schema
   and role on the sample server, seeded with a sales sample.
 - **Every table is browsable on connect.** Admins hide tables instead of importing them.
@@ -35,7 +35,7 @@ runs locally for now.
 - **Change the schema** with typed operations (add a column, create a table): an SQL preview, then
   approval.
 - **An activity log** of writes made through dataembed (who, what, before and after), for data and
-  the config people shape (views, layouts, plugins, fields and tables). It powers the activity feed
+  the config people shape (views, layouts, plugins, fields and objects). It powers the activity feed
   and one-click undo. It's best effort, not exactly-once.
 
 ### 2. AI

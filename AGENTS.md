@@ -170,7 +170,8 @@ agents/dataembed/      the Managed Agents agent and environment (`ant apply`)
 packages/contract/     the oRPC contract: CRM schemas, layouts, layers, plugin manifests, UI spec
 packages/service/      routers, auth, OAuth, data sources, records, activity, plugin runtime, the
                        agent seam, agent tools, MCP server, the sample, the waitlist
-packages/plugin-sdk/   the plugin API (manifest · server · app · errors · contributions/*)
+packages/plugin-sdk/   the plugin API (manifest · server · app · errors · contributions/* ·
+                       read-state)
 packages/bundled-plugins/ the composition root: each bundled plugin's manifest, server and app
 packages/db/           Drizzle schema + client, local Supabase config
 packages/ui/           shadcn base-vega components, the form kit, charts, AI components
