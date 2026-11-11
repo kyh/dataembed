@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useIsHydrated } from "@base-ui/utils/hydration";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -22,7 +22,7 @@ const INITIAL_HEIGHT = 160;
 const MAX_HEIGHT = 2000;
 
 /** The app's theme variables a frame gets, so it can look like the app in light and dark. */
-export const THEME_TOKENS = [
+const THEME_TOKENS = [
   "background",
   "foreground",
   "card",
@@ -108,72 +108,71 @@ const FrameDocument = ({
   const queryClient = useQueryClient();
   const [height, setHeight] = useState(INITIAL_HEIGHT);
   const [stopped, setStopped] = useState(false);
-  // Refs, so attaching never reruns: that would close the bridge, and the loaded document never
-  // connects again. A change of calls or workspace remounts this instead (FramePanel's key).
+  // Fixed for the mount: a change of html, calls or workspace remounts this (FramePanel's key).
   const declared = useRef(calls);
-  const latestTitle = useRef(title);
+  const srcDoc = useMemo(() => frameDocument(html), [html]);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
   const connection = useRef<FrameConnection | null>(null);
-  const latestContext = useRef(context);
   const peek = useRecordPeek();
-  const latestPeek = useRef(peek);
   const object = context?.object;
   const recordId = context?.recordId;
 
-  const attach = useCallback(
-    (iframe: HTMLIFrameElement) => {
-      const current = frameConnection(
-        {
-          calls: declared.current,
-          confirm: (call, input, signal) => confirmWrite(latestTitle.current, call, input, signal),
-          navigate: (to) => host.navigate(hrefOf(host.slug, to)),
-          openRecord: (target, id) => {
-            const open = latestPeek.current;
-            if (open === null) {
-              host.navigate(recordHref(host.slug, target, id));
-            } else {
-              open({ object: target, recordId: id });
-            }
-          },
-          queryClient,
-          resize: (next) => setHeight(clampHeight(next)),
-          toast: (message, tone) => toast[tone](message),
-          // A click or key press in the frame activates the page too; focus alone doesn't, and a
-          // frame can focus itself.
-          viewerActing: () =>
-            navigator.userActivation.isActive && document.activeElement === iframe,
-          workspace: host.slug,
-        },
-        () => contextMessageOf(latestContext.current),
-        () => {
-          console.warn(
-            `[plugins] ${latestTitle.current}'s frame loaded another page, so it was stopped`,
-          );
-          setStopped(true);
-        },
-      );
-      connection.current = current;
-      const onLoad = () => current.loaded(iframe.contentWindow);
-      iframe.addEventListener("load", onLoad);
-      return () => {
-        iframe.removeEventListener("load", onLoad);
-        current.close();
-        connection.current = null;
-      };
-    },
-    [host, queryClient],
+  const confirm = useEffectEvent((call: string, input: JsonObject, signal: AbortSignal) =>
+    confirmWrite(title, call, input, signal),
   );
+  const openRecord = useEffectEvent((target: string, id: string) => {
+    if (peek === null) {
+      host.navigate(recordHref(host.slug, target, id));
+    } else {
+      peek({ object: target, recordId: id });
+    }
+  });
+  const contextMessage = useEffectEvent(() => contextMessageOf(context));
+  const stop = useEffectEvent(() => {
+    console.warn(`[plugins] ${title}'s frame loaded another page, so it was stopped`);
+    setStopped(true);
+  });
 
-  useEffect(() => {
-    latestTitle.current = title;
-  }, [title]);
+  // The bridge connects on the document's load, which a server-rendered iframe could fire before
+  // hydration attaches to it: the iframe exists only in the browser.
+  const hydrated = useIsHydrated();
 
-  useEffect(() => {
-    latestPeek.current = peek;
-  }, [peek]);
+  // At commit, before the document loads. It never reruns while the iframe stands: that would close
+  // the bridge, and the loaded document never connects again.
+  useLayoutEffect(() => {
+    const iframe = iframeRef.current;
+    if (!hydrated || stopped || iframe === null) {
+      return;
+    }
+    const current = frameConnection(
+      {
+        calls: declared.current,
+        confirm,
+        navigate: (to) => host.navigate(hrefOf(host.slug, to)),
+        openRecord,
+        queryClient,
+        resize: (next) => setHeight(clampHeight(next)),
+        toast: (message, tone) => toast[tone](message),
+        // A click or key press in the frame activates the page too; focus alone doesn't, and a
+        // frame can focus itself.
+        viewerActing: () => navigator.userActivation.isActive && document.activeElement === iframe,
+        workspace: host.slug,
+      },
+      contextMessage,
+      stop,
+    );
+    connection.current = current;
+    const onLoad = () => current.loaded(iframe.contentWindow);
+    iframe.addEventListener("load", onLoad);
+    return () => {
+      iframe.removeEventListener("load", onLoad);
+      current.close();
+      connection.current = null;
+    };
+  }, [host, hydrated, queryClient, stopped]);
 
   useEffect(() => {
     const now = object === undefined || recordId === undefined ? null : { object, recordId };
-    latestContext.current = now;
     const send = () => connection.current?.post(contextMessageOf(now));
     send();
     // The theme switches by the root element's class (and its inline style).
@@ -181,10 +180,6 @@ const FrameDocument = ({
     theme.observe(document.documentElement, { attributeFilter: ["class", "style"] });
     return () => theme.disconnect();
   }, [object, recordId]);
-
-  // The bridge connects on the document's load, which a server-rendered iframe could fire before
-  // hydration attaches to it: the iframe exists only in the browser.
-  const hydrated = useIsHydrated();
 
   if (stopped) {
     return (
@@ -198,11 +193,11 @@ const FrameDocument = ({
   }
   return (
     <iframe
-      ref={attach}
+      ref={iframeRef}
       title={title}
       sandbox={FRAME_SANDBOX}
       allow=""
-      srcDoc={frameDocument(html)}
+      srcDoc={srcDoc}
       referrerPolicy="no-referrer"
       className="block w-full border-0 bg-transparent"
       style={{ height }}
