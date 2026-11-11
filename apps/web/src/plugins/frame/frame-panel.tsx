@@ -147,9 +147,9 @@ const FrameDocument = ({
     const current = frameConnection(
       {
         calls: declared.current,
-        confirm,
+        confirm: (call, input, signal) => confirm(call, input, signal),
         navigate: (to) => host.navigate(hrefOf(host.slug, to)),
-        openRecord,
+        openRecord: (target, id) => openRecord(target, id),
         queryClient,
         resize: (next) => setHeight(clampHeight(next)),
         toast: (message, tone) => toast[tone](message),
@@ -158,8 +158,8 @@ const FrameDocument = ({
         viewerActing: () => navigator.userActivation.isActive && document.activeElement === iframe,
         workspace: host.slug,
       },
-      contextMessage,
-      stop,
+      () => contextMessage(),
+      () => stop(),
     );
     connection.current = current;
     const onLoad = () => current.loaded(iframe.contentWindow);
