@@ -2,7 +2,6 @@
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, test } from "node:test";
 
 import type { JsonObject } from "@repo/contract/crm/value-schema";
@@ -19,9 +18,8 @@ import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
-import { routerClientFor } from "../testing/router-client";
-import { fakeSession } from "../testing/session";
-import { closeTestPools } from "../testing/workspace-fixture";
+import { sessionClientFor } from "../testing/router-client";
+import { closeTestPools, testKeyPrincipal } from "../testing/workspace-fixture";
 import { getObject } from "./objects";
 
 const FIXTURE = (S: string) => `
@@ -71,8 +69,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
   let objectId: string;
   let teamId: string;
 
-  const owner = () =>
-    routerClientFor({ kind: "session", session: fakeSession({ userId: fixture.owner.userId }) });
+  const owner = () => sessionClientFor(fixture.owner.userId);
 
   const importRows = (rows: JsonObject[], options: JsonObject = {}) =>
     owner().records.import({ object: "people", rows, workspace: fixture.owner.slug, ...options });
@@ -288,17 +285,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
     assert.ok(tool);
     const importAsAgent = (dryRun: boolean, rows: JsonObject[]) =>
       callAgentTool(
-        {
-          key: {
-            creatorId: fixture.owner.userId,
-            creatorRole: "owner",
-            id: randomUUID(),
-            name: "Importer",
-            organizationId: fixture.owner.organizationId,
-            scope: "write",
-          },
-          kind: "api_key",
-        },
+        testKeyPrincipal(fixture.owner, "write"),
         tool,
         {
           dryRun,

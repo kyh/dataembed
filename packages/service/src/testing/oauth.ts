@@ -10,6 +10,7 @@ import { APP_URL } from "../auth/app-url";
 import { getAuth } from "../auth/auth";
 import { MCP_RESOURCE } from "../oauth/oauth-auth";
 import { authorizeWithWorkspace, WORKSPACE_PARAM } from "../oauth/workspace-pick";
+import { slugOf } from "../workspace/resolve-workspace";
 
 const REDIRECT_URI = "http://127.0.0.1:53682/callback";
 
@@ -234,17 +235,6 @@ export const exchangeCode = async (
     throw new Error(`Token exchange failed: ${JSON.stringify(body)}`);
   }
   return tokensSchema.parse(body);
-};
-
-const slugOf = async (organizationId: string) => {
-  const found = await db.query.organization.findFirst({
-    columns: { slug: true },
-    where: { id: organizationId },
-  });
-  if (!found) {
-    throw new Error(`No workspace ${organizationId}.`);
-  }
-  return found.slug;
 };
 
 /** `prompt: "consent"` asks again when a consent already covers what the app asks for. */

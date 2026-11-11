@@ -19,7 +19,11 @@ import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { timed, until } from "../testing/timing";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import {
+  closeTestPools,
+  createTestWorkspace,
+  testKeyPrincipal,
+} from "../testing/workspace-fixture";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { sessionWorkspace } from "../workspace/workspace-context";
 import { createDataSource } from "./data-sources";
@@ -216,17 +220,7 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
     assert.deepEqual([byId.get(stale)?.status, byId.get(stale)?.role], ["expired", "admin"]);
 
     // Members are what every member sees; through a key, the viewer is the key's creator.
-    const reader = routerClientFor({
-      key: {
-        creatorId: owner.userId,
-        creatorRole: "owner",
-        id: randomUUID(),
-        name: "Script",
-        organizationId: owner.organizationId,
-        scope: "write",
-      },
-      kind: "api_key",
-    });
+    const reader = routerClientFor(testKeyPrincipal(owner, "write"));
     const team = await reader.workspace.members({ workspace: owner.slug });
     assert.equal(team.members.find((row) => row.isYou)?.userId, owner.userId);
   });

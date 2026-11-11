@@ -13,8 +13,7 @@ import { z } from "zod";
 import { listedPayload } from "../crm/activity";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
-import { routerClientFor } from "../testing/router-client";
-import { fakeSession } from "../testing/session";
+import { sessionClientFor } from "../testing/router-client";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 
@@ -42,24 +41,24 @@ const summaryOf = (title: string) => ({
   panels: [{ id: "board", kind: "spec", slot: "home.main", title }],
 });
 
-const clientOf = (userId: string) =>
-  routerClientFor({ kind: "session", session: fakeSession({ name: "Someone", userId }) });
-
 describe("workspace plugins", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let memberId: string;
 
-  const owner = () => clientOf(fixture.userId);
-  const member = () => clientOf(memberId);
+  const owner = () => sessionClientFor(fixture.userId);
+  const member = () => sessionClientFor(memberId);
   const ws = () => ({ workspace: fixture.slug });
 
-  const titleFor = async (client: ReturnType<typeof clientOf>, pluginId = "ws-pipeline") => {
+  const titleFor = async (
+    client: ReturnType<typeof sessionClientFor>,
+    pluginId = "ws-pipeline",
+  ) => {
     const { plugin } = await client.plugins.get({ ...ws(), pluginId });
     assert.equal(plugin.origin, "workspace");
     return plugin.origin === "workspace" ? plugin.panels[0]?.title : undefined;
   };
 
-  const workspaceIdsFor = async (client: ReturnType<typeof clientOf>) => {
+  const workspaceIdsFor = async (client: ReturnType<typeof sessionClientFor>) => {
     const { plugins } = await client.plugins.list(ws());
     return plugins.filter((plugin) => plugin.origin === "workspace").map((plugin) => plugin.id);
   };
@@ -375,7 +374,7 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
     });
     await owner().plugins.delete({ ...ws(), pluginId: "ws-shared" });
 
-    const deletesFor = async (client: ReturnType<typeof clientOf>) => {
+    const deletesFor = async (client: ReturnType<typeof sessionClientFor>) => {
       const { entries } = await client.activity.list({ ...ws(), kinds: ["plugin_deleted"] });
       return entries.flatMap((entry) =>
         entry.kind === "plugin_deleted" && ["ws-secret", "ws-shared"].includes(entry.pluginId)

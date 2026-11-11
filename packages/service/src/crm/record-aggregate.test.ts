@@ -2,7 +2,6 @@
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import type { JsonObject } from "@repo/contract/crm/value-schema";
@@ -15,9 +14,13 @@ import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { asKey } from "../testing/people";
-import { routerClientFor } from "../testing/router-client";
-import { fakeSession } from "../testing/session";
-import { closeTestPools, createTestWorkspace, insertTestKey } from "../testing/workspace-fixture";
+import { sessionClientFor } from "../testing/router-client";
+import {
+  closeTestPools,
+  createTestWorkspace,
+  insertTestKey,
+  testKeyPrincipal,
+} from "../testing/workspace-fixture";
 import { getObject } from "./objects";
 
 const FIXTURE = (S: string) => `
@@ -53,11 +56,7 @@ describe("records.aggregate", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
   let slugOf: (column: string) => string;
 
-  const owner = () =>
-    routerClientFor({
-      kind: "session",
-      session: fakeSession({ userId: fixture.owner.userId }),
-    });
+  const owner = () => sessionClientFor(fixture.owner.userId);
 
   const refused = async (input: JsonObject, message: RegExp) => {
     await assert.rejects(
@@ -178,17 +177,7 @@ describe("records.aggregate", { skip: dbSuiteSkip }, () => {
     const tool = findAgentTool("records_aggregate");
     assert.ok(tool);
     const outcome = await callAgentTool(
-      {
-        key: {
-          creatorId: fixture.owner.userId,
-          creatorRole: "owner",
-          id: randomUUID(),
-          name: "Analyst",
-          organizationId: fixture.owner.organizationId,
-          scope: "read",
-        },
-        kind: "api_key",
-      },
+      testKeyPrincipal(fixture.owner, "read"),
       tool,
       {
         groupBy: [{ attributeId: slugOf("company_id") }, { attributeId: slugOf("stage") }],
@@ -221,10 +210,10 @@ describe("records.aggregate", { skip: dbSuiteSkip }, () => {
     const elsewhere = await createTestWorkspace("Elsewhere");
     try {
       await assert.rejects(
-        routerClientFor({
-          kind: "session",
-          session: fakeSession({ userId: elsewhere.userId }),
-        }).records.aggregate({ object: "deals", workspace: elsewhere.slug }),
+        sessionClientFor(elsewhere.userId).records.aggregate({
+          object: "deals",
+          workspace: elsewhere.slug,
+        }),
         (error: Error) => error instanceof ORPCError && error.code === "NOT_FOUND",
       );
     } finally {

@@ -20,7 +20,7 @@ import { startPgProxy, targetOf } from "../testing/pg-proxy";
 import { routerClientFor } from "../testing/router-client";
 import { backendOf, waiterOn } from "../testing/row-locks";
 import { timed, until } from "../testing/timing";
-import { closeTestPools } from "../testing/workspace-fixture";
+import { closeTestPools, testKeyPrincipal } from "../testing/workspace-fixture";
 import { deleteDataSource, updateConnection, updateDataSource } from "./data-sources";
 import { listObjects } from "./objects";
 import { listRecords } from "./records";
@@ -50,17 +50,7 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
 
   test("connecting browses every table; a sync is refused to members and to keys without admin", async () => {
     const keyOf = (creatorRole: MemberRole, scope: Scope) =>
-      routerClientFor({
-        key: {
-          creatorId: fixture.owner.userId,
-          creatorRole,
-          id: "00000000-0000-4000-8000-0000000000d5",
-          name: "Script",
-          organizationId: fixture.owner.organizationId,
-          scope,
-        },
-        kind: "api_key",
-      });
+      routerClientFor(testKeyPrincipal(fixture.owner, scope, creatorRole));
     const { objects } = await listObjects(fixture.owner.workspace);
     assert.deepEqual(objects.map((object) => object.slug).toSorted(), ["customers", "payroll"]);
     const input = { dataSource: fixture.dataSourceId, workspace: fixture.owner.slug };
