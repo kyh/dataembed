@@ -111,7 +111,6 @@ const DEFAULT_PAGE_SIZE = 10;
 const HORIZONTAL_PAGE_SIZE = 5;
 const ROWS_ADD_POLL_INTERVAL_MS = 100;
 const ROWS_ADD_POLL_ATTEMPTS = 50;
-const DEFAULT_CONTEXT_MENU: ContextMenuState = { open: false, x: 0, y: 0 };
 
 interface NavigateOptions {
   extend?: boolean;
@@ -329,7 +328,7 @@ interface Table_DataGridSelection {
   getIsSelected: (rowId: string, columnId?: string) => boolean;
   /** What is selected; the same object until that changes. */
   getSelection: () => GridSelection;
-  openContextMenu: (position: { x: number; y: number }) => void;
+  openContextMenu: (position: NonNullable<ContextMenuState>) => void;
   /** The one way to change the selection (`lib/data-grid-selection.ts` names the gestures). */
   select: (event: SelectionEvent) => GridSelection;
   startCellDrag: (cell: CellPosition) => void;
@@ -1679,9 +1678,8 @@ const dataGridSelectionFeature: TableFeature = {
     assignTableAPIs("dataGridSelectionFeature", table, {
       table_closeContextMenu: {
         fn: () => {
-          const contextMenu = instance.atoms.contextMenu.get();
-          if (contextMenu.open) {
-            setStateSlice(instance, "contextMenu", { ...contextMenu, open: false });
+          if (instance.atoms.contextMenu.get()) {
+            setStateSlice(instance, "contextMenu", null);
           }
         },
       },
@@ -1710,8 +1708,8 @@ const dataGridSelectionFeature: TableFeature = {
         ],
       },
       table_openContextMenu: {
-        fn: ({ x, y }: { x: number; y: number }) =>
-          setStateSlice(instance, "contextMenu", { open: true, x, y }),
+        fn: ({ x, y }: NonNullable<ContextMenuState>) =>
+          setStateSlice(instance, "contextMenu", { x, y }),
       },
       table_select: { fn: (event: SelectionEvent) => select(instance, event) },
       table_startCellDrag: {
@@ -1730,7 +1728,7 @@ const dataGridSelectionFeature: TableFeature = {
   getInitialState: (initialState) => ({
     cellDragAnchor: null,
     checkedRows: NO_CHECKED_ROWS,
-    contextMenu: DEFAULT_CONTEXT_MENU,
+    contextMenu: null,
     ...initialState,
   }),
 };
