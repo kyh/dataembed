@@ -45,7 +45,7 @@ import { APP_URL } from "../auth/app-url";
 import { INVITATION_EXPIRES_IN_SECONDS, invitationEmail } from "../auth/invitation-email";
 import { deliverEmail } from "../auth/send-email";
 import { revokeMemberGrants } from "../oauth/connected-apps";
-import { isWorkspaceMember } from "../workspace/membership";
+import { membershipIdOf } from "../workspace/membership";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { strongestRole } from "../workspace/workspace-context";
 import { ADMINS_ONLY } from "../workspace/procedure-access";
@@ -70,6 +70,22 @@ import { randomSlugSuffix, workspaceSlug } from "./workspace-slug";
 const invitedRole = (role: string | null): InvitedRole =>
   strongestRole(role) === "admin" ? "admin" : "member";
 
+export interface SignedInPerson {
+  email: string;
+  id: string;
+  name: string;
+}
+
+export const membershipOf = (
+  workspace: { id: string; name: string; slug: string },
+  role: MemberRole,
+): Workspace => ({
+  id: workspace.id,
+  name: workspace.name,
+  role,
+  slug: workspace.slug,
+});
+
 export const listWorkspaces = async (userId: string): Promise<WorkspaceList> => {
   const rows = await db
     .select({
@@ -82,14 +98,7 @@ export const listWorkspaces = async (userId: string): Promise<WorkspaceList> => 
     .innerJoin(organization, eq(organization.id, member.organizationId))
     .where(eq(member.userId, userId))
     .orderBy(asc(organization.name), asc(organization.id));
-  return {
-    workspaces: rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      role: strongestRole(row.role),
-      slug: row.slug,
-    })),
-  };
+  return { workspaces: rows.map((row) => membershipOf(row, strongestRole(row.role))) };
 };
 
 const byRoleThenName = (a: WorkspaceMember, b: WorkspaceMember) =>
@@ -169,15 +178,10 @@ const maskEmail = (email: string) => {
   return at === -1 ? `${first}•••` : `${first}•••@${email.slice(at + 1)}`;
 };
 
-interface InvitationViewer {
-  email: string;
-  id: string;
-}
-
 // The slug goes only to someone already in the workspace. The inviter's address goes only to the
 // recipient, while open, once the inviter verified it: anyone can sign up as another's address.
 export const getInvitation = async (
-  viewer: InvitationViewer,
+  viewer: Pick<SignedInPerson, "email" | "id">,
   invitationId: string,
 ): Promise<InvitationDetails> => {
   const [row] = await db
@@ -202,7 +206,7 @@ export const getInvitation = async (
   if (!row) {
     throw notFound("This invitation doesn't exist. Ask for a new link.");
   }
-  const alreadyMember = await isWorkspaceMember(row.organizationId, viewer.id);
+  const alreadyMember = (await membershipIdOf(row.organizationId, viewer.id)) !== null;
   const forYou = row.email.toLowerCase() === viewer.email.toLowerCase();
   const status = invitationStatusAt(row, new Date());
   const inviterEmail =
@@ -230,11 +234,6 @@ const storableWorkspaceName = (name: string) => {
   return normalized;
 };
 
-export interface WorkspaceCreator {
-  id: string;
-  name: string;
-}
-
 /** Attempts at a free slug before giving up: another workspace can take one between two. */
 const SLUG_ATTEMPTS = 3;
 
@@ -256,7 +255,10 @@ const insertOrganization = async (
   throw new Error("No free slug was found for the workspace.");
 };
 
-export const createWorkspace = async (creator: WorkspaceCreator, name: string) => {
+export const createWorkspace = async (
+  creator: Pick<SignedInPerson, "id" | "name">,
+  name: string,
+) => {
   const stored = storableWorkspaceName(name);
   const organizationId = randomUUID();
   return await db.transaction(async (tx) => {
@@ -284,24 +286,8 @@ const personalWorkspaceName = (personName: string) => {
   return hasVisibleText(name) ? `${name}${PERSONAL_SUFFIX}` : "My workspace";
 };
 
-export const createPersonalWorkspace = (person: WorkspaceCreator) =>
+export const createPersonalWorkspace = (person: Pick<SignedInPerson, "id" | "name">) =>
   createWorkspace(person, personalWorkspaceName(person.name));
-
-export interface SignedInPerson {
-  email: string;
-  id: string;
-  name: string;
-}
-
-const membershipOf = (
-  workspace: { id: string; name: string; slug: string },
-  role: MemberRole,
-): Workspace => ({
-  id: workspace.id,
-  name: workspace.name,
-  role,
-  slug: workspace.slug,
-});
 
 export const createOwnWorkspace = async (
   person: SignedInPerson,
@@ -578,7 +564,7 @@ export const renameWorkspace = async (
       .update(organization)
       .set({ name: stored })
       .where(eq(organization.id, workspace.organizationId));
-    return { workspace: { id: team.id, name: stored, role: acting.role, slug: team.slug } };
+    return { workspace: membershipOf({ ...team, name: stored }, acting.role) };
   });
 };
 

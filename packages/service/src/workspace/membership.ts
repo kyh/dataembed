@@ -8,6 +8,3 @@ export const membershipIdOf = async (organizationId: string, userId: string) => 
   });
   return membership?.id ?? null;
 };
-
-export const isWorkspaceMember = async (organizationId: string, userId: string) =>
-  (await membershipIdOf(organizationId, userId)) !== null;
