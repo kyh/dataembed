@@ -51,7 +51,12 @@ const ACCESS_GRANTS = new Set(["waitlist.approve"]);
 const APPROVALS = new Set(["approvals.approve"]);
 
 /** Writes that can end or start an object's refusals (`writeAccess`), which decide its actions. */
-const WRITE_ACCESS_CHANGES = ["objects.setKey", "dataSources.sync", "dataSources.updateConnection"];
+const WRITE_ACCESS_CHANGES = [
+  "objects.setKey",
+  "dataSources.sync",
+  "dataSources.updateConnection",
+  "schema.change",
+];
 
 /** A namespace target refetches all of its reads. */
 const refetches = (targets: readonly string[], read: string) => {
