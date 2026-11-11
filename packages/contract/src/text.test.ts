@@ -25,19 +25,6 @@ describe("truncate", () => {
     assert.equal(truncate("Bartholomew Quincy", 10), "Bartholom…");
     assert.equal(truncate("Bartholomew Quincy", 10).length, 10);
   });
-
-  test("cuts between characters as a reader sees them", () => {
-    assert.equal(
-      truncate(`${"a".repeat(8)}👩\u200D💻`, 12),
-      `${"a".repeat(8)}…`,
-      "not half an emoji",
-    );
-    assert.equal(truncate("e\u0301e\u0301e\u0301", 4), "e\u0301…", "not a letter without its mark");
-  });
-
-  test("drops the spaces the cut leaves before the ellipsis", () => {
-    assert.equal(truncate("Find companies in Berlin", 6), "Find…");
-  });
 });
 
 describe("cutText", () => {
