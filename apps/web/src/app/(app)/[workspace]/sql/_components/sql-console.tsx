@@ -16,6 +16,7 @@ import {
   SelectValue,
 } from "@repo/ui/components/select";
 import { Textarea } from "@repo/ui/components/textarea";
+import { useModKeyHint } from "@repo/ui/hooks/use-shortcut";
 
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import type { ErrorLocation } from "@repo/contract/sql/error-location";
@@ -125,6 +126,7 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
   const source = sources.find((candidate) => candidate.id === picked) ?? sources[0];
   const { setSql, sql } = useSqlDraft(workspace);
   const { run, start } = useSqlRun({ source, sql });
+  const runHint = useModKeyHint("↵");
 
   const runAndPoint =
     start === null
@@ -188,7 +190,7 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
             >
               <PlayIcon />
               Run
-              <Kbd className="bg-primary-foreground/15 text-primary-foreground">⌘↵</Kbd>
+              <Kbd className="bg-primary-foreground/15 text-primary-foreground">{runHint}</Kbd>
             </Button>
           </div>
         </div>
