@@ -4,7 +4,6 @@
 import type { Scope } from "@repo/contract/access";
 import { highestScope } from "@repo/contract/access";
 import type { ApiKey } from "@repo/contract/ai/ai-schema";
-import { isUuid } from "@repo/contract/crm/ref-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { and, desc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -109,9 +108,7 @@ const whereOf = (lookup: KeyLookup) => {
       return eq(apiKey.hash, lookup.hash);
     }
     case "id": {
-      return isUuid(lookup.id)
-        ? and(eq(apiKey.organizationId, lookup.organizationId), eq(apiKey.id, lookup.id))
-        : null;
+      return and(eq(apiKey.organizationId, lookup.organizationId), eq(apiKey.id, lookup.id));
     }
     case "workspace": {
       return eq(apiKey.organizationId, lookup.organizationId);
@@ -124,10 +121,6 @@ const whereOf = (lookup: KeyLookup) => {
 
 /** Newest first; a miss is none. */
 export const readKeys = async (lookup: KeyLookup, now: Date): Promise<StatedKey[]> => {
-  const where = whereOf(lookup);
-  if (where === null) {
-    return [];
-  }
   const rows = await db
     .select({ creator: standingColumns, key: apiKey })
     .from(apiKey)
@@ -136,7 +129,7 @@ export const readKeys = async (lookup: KeyLookup, now: Date): Promise<StatedKey[
       and(eq(member.organizationId, apiKey.organizationId), eq(member.id, apiKey.creatorMemberId)),
     )
     .leftJoin(user, eq(user.id, apiKey.createdBy))
-    .where(where)
+    .where(whereOf(lookup))
     .orderBy(desc(apiKey.createdAt), desc(apiKey.id));
   return rows.map((row) => {
     const state = keyStateOf(row, now);

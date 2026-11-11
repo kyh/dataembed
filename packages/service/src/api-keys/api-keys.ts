@@ -46,13 +46,6 @@ const assertGrantable = (workspace: WorkspaceContext, scope: Scope) => {
   }
 };
 
-interface Lineage {
-  expiresAt: (requested: Date | null) => Date | null;
-  issuedByConsentId: string | null;
-  issuedByKeyId: string | null;
-  issuedByName: string | null;
-}
-
 const earliest = (a: Date | null, b: Date | null) => {
   if (a === null) {
     return b;
@@ -60,34 +53,30 @@ const earliest = (a: Date | null, b: Date | null) => {
   return b === null || a <= b ? a : b;
 };
 
+/** Refuses a key or grant that can't issue `scope` now; else the latest its key may expire. */
 // The grant is held (`FOR SHARE`) until the key is stored, so a consent narrowing it meanwhile
 // either waits and then revokes the key, or is what this reads.
-const lineageOf = async (
+const issuerExpiry = async (
   executor: DbExecutor,
   workspace: WorkspaceContext,
   scope: Scope,
-): Promise<Lineage> => {
+): Promise<Date | null> => {
   const { actor, organizationId } = workspace;
   const { type } = actor;
   switch (type) {
     case "api_key": {
       const [parent] = await executor
-        .select({ expiresAt: apiKey.expiresAt, id: apiKey.id })
+        .select({ expiresAt: apiKey.expiresAt })
         .from(apiKey)
         .where(and(eq(apiKey.organizationId, organizationId), eq(apiKey.id, actor.id)));
       if (!parent) {
         throw forbidden("This key can't make keys: it no longer exists.");
       }
-      return {
-        expiresAt: (requested) => earliest(requested, parent.expiresAt),
-        issuedByConsentId: null,
-        issuedByKeyId: parent.id,
-        issuedByName: actor.name,
-      };
+      return parent.expiresAt;
     }
     case "oauth": {
       const [grant] = await executor
-        .select({ id: oauthConsent.id, scopes: oauthConsent.scopes })
+        .select({ scopes: oauthConsent.scopes })
         .from(oauthConsent)
         .where(and(eq(oauthConsent.id, actor.id), eq(oauthConsent.referenceId, organizationId)))
         .for("share");
@@ -100,21 +89,11 @@ const lineageOf = async (
           `This connection doesn't have ${scopeName(scope)} any more, so a key it makes can't have it either.`,
         );
       }
-      return {
-        expiresAt: (requested) => requested,
-        issuedByConsentId: grant.id,
-        issuedByKeyId: null,
-        issuedByName: actor.name,
-      };
+      return null;
     }
     case "agent":
     case "user": {
-      return {
-        expiresAt: (requested) => requested,
-        issuedByConsentId: null,
-        issuedByKeyId: null,
-        issuedByName: null,
-      };
+      return null;
     }
     default: {
       throw type satisfies never;
@@ -126,7 +105,7 @@ export const createApiKey = async (
   workspace: WorkspaceContext,
   input: CreateApiKeyInput,
 ): Promise<{ apiKey: ApiKey; token: string }> => {
-  const { organizationId } = workspace;
+  const { actor, organizationId } = workspace;
   const { scope } = input;
   assertGrantable(workspace, scope);
   const now = new Date();
@@ -147,18 +126,19 @@ export const createApiKey = async (
     : null;
   const generated = generateApiKey();
   const row = await db.transaction(async (tx) => {
-    const lineage = await lineageOf(tx, workspace, scope);
+    const cap = await issuerExpiry(tx, workspace, scope);
     const [inserted] = await tx
       .insert(apiKey)
       .values({
         createdBy: workspace.userId,
         // The membership the key acts through: once it ends, so does the key (see key-state).
         creatorMemberId,
-        expiresAt: lineage.expiresAt(requested),
+        expiresAt: earliest(requested, cap),
         hash: generated.hash,
-        issuedByConsentId: lineage.issuedByConsentId,
-        issuedByKeyId: lineage.issuedByKeyId,
-        issuedByName: lineage.issuedByName,
+        issuedByConsentId: actor.type === "oauth" ? actor.id : null,
+        issuedByKeyId: actor.type === "api_key" ? actor.id : null,
+        // Copilot, AI fill or Web search too: only a person's own key names no issuer.
+        issuedByName: actor.type === "user" ? null : actor.name,
         name: input.name,
         organizationId,
         prefix: generated.prefix,
@@ -215,14 +195,10 @@ const revokeLineage = async (executor: DbExecutor, seed: SQL) => {
   `);
 };
 
-export const revokeKeysIssuedThroughGrants = async (
+export const revokeKeysIssuedThroughGrants = (
   executor: DbExecutor,
   consentIds: readonly string[],
-) => {
-  if (consentIds.length > 0) {
-    await revokeLineage(executor, inArray(apiKey.issuedByConsentId, consentIds));
-  }
-};
+) => revokeLineage(executor, inArray(apiKey.issuedByConsentId, consentIds));
 
 export const revokeKeysBeyondGrants = async (executor: DbExecutor, userId: string) => {
   const issued = await executor

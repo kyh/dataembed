@@ -10,7 +10,7 @@ export const apiKeyContract = {
     .meta(
       openapi({
         description:
-          "Creates a workspace API key for an external agent or script. It acts for this call's person, with their role, and gets a scope no higher than theirs (read, write, or admin for owners and admins; made by an agent, no higher than its credential's, expiring no later than it and revoked with it). The token is returned once.",
+          "Creates a workspace API key for an external agent or script. It acts for this call's person, with their role, and gets a scope no higher than theirs (read, write, or admin for owners and admins; one made with a key or an app's grant is revoked with it, and with a key expires no later). The token is returned once.",
         summary: "Create an API key",
       }),
       access({
@@ -28,7 +28,7 @@ export const apiKeyContract = {
     .meta(
       openapi({
         description:
-          "The workspace's API keys: name, prefix (never the token), scope, status (active; paused while its creator is suspended; dead once they leave or with no scope; expired; revoked), creator, issuing key or app, and last use.",
+          "The workspace's API keys: name, prefix (never the token), scope, status (active; paused while its creator is suspended; dead once they leave or with no scope; expired; revoked), creator, issuer (key, app or agent), and last use.",
         summary: "List API keys",
       }),
       access({
