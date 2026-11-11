@@ -1,6 +1,6 @@
 "use client";
 
-import { useShortcut } from "@repo/ui/lib/shortcut";
+import { useShortcut } from "@repo/ui/hooks/use-shortcut";
 
 /** The app's ⌘ (Ctrl) shortcuts by what they do, so a binding and the hint naming it can't drift. */
 const SHORTCUTS = { commandMenu: "k", sidePanel: "j" } as const;

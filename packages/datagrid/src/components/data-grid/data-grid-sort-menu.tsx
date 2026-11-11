@@ -10,7 +10,7 @@ import { Button } from "@repo/ui/components/button";
 import { ItemSelect } from "@repo/ui/components/item-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { Sortable, SortableContent, SortableOverlay } from "@repo/ui/components/sortable";
-import { useShortcut } from "@repo/ui/lib/shortcut";
+import { useShortcut } from "@repo/ui/hooks/use-shortcut";
 import { cn } from "cn";
 
 import type { SvgIcon } from "../../lib/data-grid-types";
