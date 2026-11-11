@@ -538,12 +538,7 @@ export const commentOn = async (
   workspace: WorkspaceContext,
   input: { message: string; object: string; recordId: string },
 ) => {
-  const row = await commentOnRecord(workspace, input);
-  const object = await requireObjectRow(db, workspace.organizationId, row.objectId ?? input.object);
-  const [entry] = await toEntries(
-    workspace,
-    parsedRows([{ objectLabel: object.labelSingular, row }]),
-  );
+  const [entry] = await toEntries(workspace, parsedRows([await commentOnRecord(workspace, input)]));
   if (!entry) {
     throw new Error("The comment's entry didn't parse.");
   }

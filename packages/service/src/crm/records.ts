@@ -1084,10 +1084,12 @@ export const commentOnRecord = (
     const scope = await openWrite(workspace, write);
     checkRecordId(scope, input.recordId);
     const rowOf = await requireRows(scope, [input.recordId], []);
-    const row = rowOf(input.recordId);
-    return await insertActivityRow(db, workspace, {
-      body: { kind: "comment", message: input.message },
-      objectId: scope.object.id,
-      recordId: row.id,
-    });
+    return {
+      objectLabel: scope.object.labelSingular,
+      row: await insertActivityRow(db, workspace, {
+        body: { kind: "comment", message: input.message },
+        objectId: scope.object.id,
+        recordId: rowOf(input.recordId).id,
+      }),
+    };
   });
