@@ -108,11 +108,8 @@ const presentRecord = async (
     index,
     result: { record, referenceLabels },
   } = await answerWithIndex(call(appRouter.records.get, input, { context }), view, input.object);
-  const shown =
-    listedAttributes(index, input.attributeIds) ??
-    index.attributes.filter((attribute) => !attribute.isHidden);
   const presented = compactRecord(index, record, {
-    attributes: shown,
+    attributes: listedAttributes(index, input.attributeIds),
     links: view,
     referenceLabels,
     textLimit: null,
@@ -295,13 +292,12 @@ const presentImport = async (
   if (!result.dryRun) {
     return { ...result, activityIds: [...result.activityIds], object };
   }
-  const slugs = new Map(index.attributes.map((attribute) => [attribute.id, attribute.slug]));
   return {
     ...result,
     failures: result.failures.map(({ attributeId, index: at, message }): JsonObject =>
       attributeId === null
         ? { message, row: at + 1 }
-        : { attribute: slugs.get(attributeId) ?? attributeId, message, row: at + 1 },
+        : { attribute: index.slugs.get(attributeId) ?? attributeId, message, row: at + 1 },
     ),
     object,
   };

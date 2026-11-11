@@ -1,8 +1,8 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import type { AgentAccess, ReadTarget } from "../access";
-import { access } from "../access";
+import type { ReadTarget } from "../access";
+import { access, AGENT_READ } from "../access";
 import { workspaceBase } from "../base";
 import { SCHEMA_READS } from "../object/object-contract";
 import {
@@ -15,13 +15,6 @@ import {
   updateConnectionInput,
   updateDataSourceInput,
 } from "./data-source-schema";
-
-const schemaReads: AgentAccess = {
-  callers: "agents",
-  idempotent: true,
-  kind: "read",
-  scope: "read",
-};
 
 const SOURCE_READS = [
   "dataSources",
@@ -93,7 +86,7 @@ export const dataSourceContract = {
         description: "One data source by name or id, as data_sources_list shows it.",
         summary: "Get a data source",
       }),
-      access(schemaReads),
+      access(AGENT_READ),
     )
     .input(dataSourceRefInput)
     .output(z.object({ dataSource: dataSourceSchema })),
@@ -105,7 +98,7 @@ export const dataSourceContract = {
           "The workspace's data sources (the sample too, if used): access mode, schemas, object count and health (ok; syncing; sync_failed: sync it; connection_failed: test it, or update its connection; credentials_unreadable: update its connection), and whether the sample is offered. Connection details need the admin scope.",
         summary: "List data sources",
       }),
-      access(schemaReads),
+      access(AGENT_READ),
     )
     .output(
       z.object({

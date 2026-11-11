@@ -14,7 +14,7 @@ import { salvageSpec } from "./ui-spec/salvage-spec";
 import { SpecPanel } from "./ui-spec/spec-panel";
 
 /** What a spec or frame knows of the page: the record a record page shows; nothing elsewhere. */
-export const specContextOf = (context: SlotContexts[PageSlot]): SpecContext | null =>
+const specContextOf = (context: SlotContexts[PageSlot]): SpecContext | null =>
   "recordId" in context ? { object: context.object.slug, recordId: context.recordId } : null;
 
 /**

@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { MailIcon } from "lucide-react";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
@@ -19,7 +19,6 @@ import { orpc } from "@/orpc/client";
 
 import { LocalDate } from "./local-date";
 import { INVITATION_EMAIL_NOTES, ROLE_LABELS } from "./team-labels";
-import { useResendInvitation, useRevokeInvitation } from "./use-team-mutations";
 
 /** Pressed from this list, so a failed email points at the row's own buttons. */
 const RESEND_EMAIL_NOTES = {
@@ -56,8 +55,8 @@ const InvitationRow = ({
 }) => {
   const workspace = useWorkspaceSlug();
   // Inviting the address again renews an open invitation, or replaces an expired one, for 7 days.
-  const resend = useResendInvitation();
-  const revoke = useRevokeInvitation();
+  const resend = useMutation(orpc.workspace.invite.mutationOptions());
+  const revoke = useMutation(orpc.workspace.revokeInvitation.mutationOptions());
   const busy = resend.isPending || revoke.isPending;
   return (
     <tr className="border-b last:border-0">

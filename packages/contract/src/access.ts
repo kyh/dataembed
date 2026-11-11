@@ -116,6 +116,14 @@ export type AgentAccess = AccessHints &
     scope: Scope;
   };
 
+/** A plain read: any agent tool with read scope. */
+export const AGENT_READ: AgentAccess = {
+  callers: "agents",
+  idempotent: true,
+  kind: "read",
+  scope: "read",
+};
+
 /** Meaningless or self-escalating for agents; `reason` says why, and where in the app. */
 export type PeopleAccess = AccessHints &
   AccessKind & {

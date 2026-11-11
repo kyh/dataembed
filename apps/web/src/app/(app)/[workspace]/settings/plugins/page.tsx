@@ -4,7 +4,7 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
-import { HydrateClient, orpc, prefetch, prefetchSettled } from "@/orpc/server";
+import { HydrateClient, orpc, prefetch } from "@/orpc/server";
 
 import { PluginList } from "./_components/plugin-list";
 
@@ -16,8 +16,6 @@ const Gated = async ({ params }: Pick<PageProps<"/[workspace]/settings/plugins">
   const { workspace } = await params;
   await requireMember(workspace, settingsHref(workspace, "plugins"));
   prefetch(orpc.plugins.list.queryOptions({ input: { workspace } }));
-  // Settled before rendering: the admin-only controls render from it (useMayCall).
-  await prefetchSettled(orpc.workspace.get.queryOptions({ input: { workspace } }));
   return (
     <HydrateClient>
       <PluginList />

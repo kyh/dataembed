@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import {
   Dialog,
@@ -19,6 +20,7 @@ import type { InviteInput, SentInvitation } from "@repo/contract/workspace/works
 import { inviteInput, roleInSentence } from "@repo/contract/workspace/workspace-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { isRefusal } from "@/lib/show-error";
+import { orpc } from "@/orpc/client";
 
 import { InvitationLinkBox } from "./invitation-link-box";
 import { LocalDate } from "./local-date";
@@ -28,7 +30,6 @@ import {
   ROLE_DESCRIPTIONS,
   ROLE_LABELS,
 } from "./team-labels";
-import { useInviteMember } from "./use-team-mutations";
 
 /** Focus moves to the title, since the controls that held it are gone. */
 const InvitationReady = ({
@@ -103,7 +104,9 @@ export const InviteDialog = ({
   workspaceName,
 }: InviteDialogProps) => {
   const workspace = useWorkspaceSlug();
-  const invite = useInviteMember();
+  const invite = useMutation(
+    orpc.workspace.invite.mutationOptions({ meta: { errorToast: false } }),
+  );
   const refused = invite.error !== null && isRefusal(invite.error);
   const form = useAppForm({
     defaultValues: NO_INVITE,

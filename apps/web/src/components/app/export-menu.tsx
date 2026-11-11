@@ -12,12 +12,7 @@ import { Spinner } from "@repo/ui/components/spinner";
 
 import { formatCount, pluralNoun } from "@repo/contract/text";
 import type { ExportFormat } from "@/lib/export-rows";
-import { MAX_EXPORT_ROWS } from "@/lib/export-rows";
-
-const FORMATS: readonly { format: ExportFormat; label: string }[] = [
-  { format: "csv", label: "CSV" },
-  { format: "json", label: "JSON" },
-];
+import { EXPORT_FORMATS, MAX_EXPORT_ROWS } from "@/lib/export-rows";
 
 interface ExportMenuProps {
   disabled?: boolean;
@@ -37,7 +32,7 @@ export const ExportMenu = ({ disabled, onCancel, onExport, progress }: ExportMen
         Export
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {FORMATS.map(({ format, label }) => (
+        {EXPORT_FORMATS.map(({ format, label }) => (
           <DropdownMenuItem key={format} onClick={() => onExport(format)}>
             {label}
           </DropdownMenuItem>

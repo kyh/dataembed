@@ -2,7 +2,7 @@ import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
 import type { ReadTarget } from "../access";
-import { access } from "../access";
+import { access, AGENT_READ } from "../access";
 import { sessionBase, workspaceBase } from "../base";
 import { describeWorkspaceInput, workspaceDescriptionSchema } from "./describe-schema";
 import {
@@ -120,12 +120,7 @@ export const workspaceContract = {
           "Call this first. Every object with its attributes (slug, type, filter, select options, the object a reference points at; hidden ones and ones whose column went missing flagged), whether it's keyless, its saved views and data source, and which record writes it takes (canCreate, canUpdate, canDelete; writeRefusal says why not: no_key → objects_set_key; source_read_only, not_permitted → an admin or the database's grants; table_missing, relation_read_only → none); the data sources; the plugin actions you can run; each filter's operators and what relative dates match; the view types views_create takes. Name objects and attributes by these slugs. Long descriptions, configs and option lists are shortened (named in truncated): pass object for one object in full. Not its name, members or activity (workspace_get, workspace_members, activity_list).",
         summary: "Describe the workspace",
       }),
-      access({
-        callers: "agents",
-        idempotent: true,
-        kind: "read",
-        scope: "read",
-      }),
+      access(AGENT_READ),
     )
     .input(describeWorkspaceInput)
     .output(workspaceDescriptionSchema),
@@ -137,7 +132,7 @@ export const workspaceContract = {
           "Returns the workspace: its name, your role and how many objects and data sources it has (not the schema: workspace_describe; not its activity: activity_list).",
         summary: "Get the workspace",
       }),
-      access({ callers: "agents", idempotent: true, kind: "read", scope: "read" }),
+      access(AGENT_READ),
     )
     .output(workspaceSummarySchema),
 
@@ -234,7 +229,7 @@ export const workspaceContract = {
           "The workspace's members, with what the person the call acts for may do to each (changeRole with the roles they may give, remove) and to themselves (leave), or why not.",
         summary: "List members",
       }),
-      access({ callers: "agents", idempotent: true, kind: "read", scope: "read" }),
+      access(AGENT_READ),
     )
     .output(workspaceMembersSchema),
 

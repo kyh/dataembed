@@ -5,7 +5,7 @@ import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
 import { DataSourceList } from "@/components/data-sources/data-source-list";
-import { HydrateClient, orpc, prefetch, prefetchSettled } from "@/orpc/server";
+import { HydrateClient, orpc, prefetch } from "@/orpc/server";
 
 export const metadata: Metadata = {
   title: "Data sources",
@@ -19,8 +19,6 @@ const Gated = async ({
   prefetch(orpc.dataSources.list.queryOptions({ input: { workspace } }));
   // With no source the page offers the sample, opened at its first object once it exists.
   prefetch(orpc.objects.list.queryOptions({ input: { workspace } }));
-  // Settled before rendering: the admin-only controls render from it (useMayCall).
-  await prefetchSettled(orpc.workspace.get.queryOptions({ input: { workspace } }));
   return (
     <HydrateClient>
       <DataSourceList />

@@ -1,7 +1,7 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access } from "../access";
+import { access, AGENT_READ } from "../access";
 import { activityIdsSchema } from "../activity/activity-schema";
 import { workspaceBase } from "../base";
 import {
@@ -19,12 +19,7 @@ export const layoutContract = {
           "How a page's sections are arranged for the person you act for. Each slot lists its sections in order (id, title, options with attributes by slug, hidden and hiddenBy, optionsFrom: whose options apply); offered lists sections that can be added, optionsSchemas what each one's options take, diagnostics what a stored change no longer applies to.",
         summary: "Get a page layout",
       }),
-      access({
-        callers: "agents",
-        idempotent: true,
-        kind: "read",
-        scope: "read",
-      }),
+      access(AGENT_READ),
     )
     .input(layoutTargetInput)
     .output(z.object({ layout: layoutSchema })),

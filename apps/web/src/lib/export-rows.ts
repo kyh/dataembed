@@ -5,8 +5,11 @@ import { asciiSlug } from "@repo/contract/text";
 /** Built in the browser, so capped: past it the export stops and says so. */
 export const MAX_EXPORT_ROWS = 50_000;
 
-export const EXPORT_FORMATS = ["csv", "json"] as const;
-export type ExportFormat = (typeof EXPORT_FORMATS)[number];
+export const EXPORT_FORMATS = [
+  { format: "csv", label: "CSV" },
+  { format: "json", label: "JSON" },
+] as const;
+export type ExportFormat = (typeof EXPORT_FORMATS)[number]["format"];
 
 export interface ExportTable {
   columns: readonly string[];

@@ -123,6 +123,33 @@ const showRead = async (queryClient: QueryClient, queryKey: QueryKey, held = fal
   };
 };
 
+/** A read a page shows whose first load runs until `finishFirstLoad()`; later ones answer at once. */
+const firstLoading = async (queryClient: QueryClient, queryKey: QueryKey) => {
+  let loads = 0;
+  const firstLoad = Promise.withResolvers<null>();
+  const observer = new QueryObserver(queryClient, {
+    queryFn: async () => {
+      loads += 1;
+      const load = loads;
+      if (load === 1) {
+        await firstLoad.promise;
+      }
+      return { load };
+    },
+    queryKey,
+  });
+  observer.subscribe(() => null);
+  await settle();
+  return {
+    data: () => queryClient.getQueryData(queryKey),
+    finishFirstLoad: async () => {
+      firstLoad.resolve(null);
+      await settle();
+    },
+    loads: () => loads,
+  };
+};
+
 /** Runs a mutation through the query client's cache, as `useMutation` does. */
 const run = <TData, TVariables>(
   queryClient: QueryClient,
@@ -288,6 +315,66 @@ describe("a mutation's invalidations", () => {
     secondCall.resolve(saved);
     await second;
     assert.equal(record.fetches(), 1);
+  });
+
+  test("a save reads again what it wrote into while that was on its first load", async () => {
+    const queryClient = createQueryClient();
+    const column = await firstLoading(queryClient, gridKey);
+    await run(
+      queryClient,
+      orpc.records.updateMany.mutationOptions({
+        meta: { updated: [gridKey] },
+        mutationFn: () => Promise.resolve({ activityIds: [], records: [] }),
+      }),
+      cellEdit,
+    );
+    assert.deepEqual(column.data(), { load: 2 }, "that first load may predate the save");
+    await column.finishFirstLoad();
+    assert.deepEqual(column.data(), { load: 2 }, "the dropped first load lands nowhere");
+  });
+
+  test("a failed write leaves such a first load to land: it wrote nothing that load predates", async () => {
+    const queryClient = createQueryClient();
+    const column = await firstLoading(queryClient, gridKey);
+    const refused = assert.rejects(
+      run(
+        queryClient,
+        orpc.records.updateMany.mutationOptions({
+          meta: { errorToast: false, updated: [gridKey] },
+          mutationFn: () => Promise.reject(new ORPCError("SERVICE_UNAVAILABLE")),
+        }),
+        cellEdit,
+      ),
+    );
+    await settle();
+    await column.finishFirstLoad();
+    await refused;
+    assert.deepEqual([column.loads(), column.data()], [1, { load: 1 }]);
+  });
+
+  test("overlapping saves read such a first load again once, after the last answers", async () => {
+    const queryClient = createQueryClient();
+    const column = await firstLoading(queryClient, gridKey);
+    const nothingWritten = { activityIds: [], records: [] };
+    const save = (mutationFn: () => Promise<typeof nothingWritten>) =>
+      run(
+        queryClient,
+        orpc.records.updateMany.mutationOptions({ meta: { updated: [gridKey] }, mutationFn }),
+        cellEdit,
+      );
+    const [firstCall, secondCall] = [
+      heldCall<typeof nothingWritten>(),
+      heldCall<typeof nothingWritten>(),
+    ];
+    const first = save(firstCall.call);
+    const second = save(secondCall.call);
+    await settle();
+    firstCall.resolve(nothingWritten);
+    await first;
+    assert.equal(column.loads(), 1, "a read now may predate the second save");
+    secondCall.resolve(nothingWritten);
+    await second;
+    assert.deepEqual([column.loads(), column.data()], [2, { load: 2 }]);
   });
 
   test("a grid's own rows are read again when an overlapping save of them failed", async () => {

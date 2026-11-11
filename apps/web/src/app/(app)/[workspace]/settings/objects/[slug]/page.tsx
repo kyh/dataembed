@@ -6,7 +6,7 @@ import { objectSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { requireMember } from "@/auth/require-member";
 import { backHome, FailureState } from "@/components/app/error-state";
 import { ObjectSettings } from "@/components/objects/object-settings";
-import { fetchRead, HydrateClient, orpc, prefetchSettled } from "@/orpc/server";
+import { fetchRead, HydrateClient, orpc } from "@/orpc/server";
 
 export const metadata: Metadata = {
   title: "Object settings",
@@ -17,11 +17,9 @@ const Gated = async ({
 }: Pick<PageProps<"/[workspace]/settings/objects/[slug]">, "params">) => {
   const { slug, workspace } = await params;
   await requireMember(workspace, objectSettingsHref(workspace, slug));
-  // workspace.get settles first: the admin-only controls render from it (useMayCall).
-  const [schema] = await Promise.all([
-    fetchRead(orpc.objects.get.queryOptions({ input: { object: slug, workspace } })),
-    prefetchSettled(orpc.workspace.get.queryOptions({ input: { workspace } })),
-  ]);
+  const schema = await fetchRead(
+    orpc.objects.get.queryOptions({ input: { object: slug, workspace } }),
+  );
   if (schema.kind === "unavailable") {
     return <FailureState failure={schema.failure} back={backHome(workspace)} withHeader={false} />;
   }

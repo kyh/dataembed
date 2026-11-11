@@ -1,10 +1,11 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import { DialogDescription, DialogFooter } from "@repo/ui/components/dialog";
 import { FieldError, FieldGroup, FieldLegend, FieldSet } from "@repo/ui/components/field";
+import { RadioGroup, RadioGroupItem } from "@repo/ui/components/radio-group";
 import { useAppForm, withForm } from "@repo/ui/lib/form";
 import { cn } from "cn";
 
@@ -63,43 +64,39 @@ const ChoiceGroup = <T extends string>({
   choices,
   disabled,
   legend,
-  name,
   onChange,
   value,
 }: {
   choices: { description: string; label: string; value: T }[];
   disabled: boolean;
   legend: string;
-  name: string;
   onChange: (value: T) => void;
   value: T;
 }) => (
   <FieldSet className="gap-2">
     <FieldLegend variant="label">{legend}</FieldLegend>
-    <div className={cn("grid gap-1.5", choices.length > 2 ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
+    <RadioGroup<T>
+      className={cn("gap-1.5", choices.length > 2 ? "sm:grid-cols-3" : "sm:grid-cols-2")}
+      disabled={disabled}
+      value={value}
+      onValueChange={(next) => onChange(next)}
+    >
       {choices.map((choice) => (
         <label
           key={choice.value}
           className={cn(
-            "flex cursor-pointer flex-col gap-0.5 rounded-md border px-3 py-2 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/50",
+            "flex cursor-pointer flex-col gap-0.5 rounded-md border px-3 py-2 text-sm",
             choice.value === value ? "border-foreground/40 bg-accent/60" : "hover:bg-accent/30",
           )}
         >
           <span className="flex items-center gap-2 font-medium">
-            <input
-              type="radio"
-              name={name}
-              className="accent-primary"
-              checked={choice.value === value}
-              disabled={disabled}
-              onChange={() => onChange(choice.value)}
-            />
+            <RadioGroupItem value={choice.value} />
             {choice.label}
           </span>
           <span className="text-xs text-muted-foreground">{choice.description}</span>
         </label>
       ))}
-    </div>
+    </RadioGroup>
   </FieldSet>
 );
 
@@ -107,11 +104,10 @@ const ConnectionFields = withForm({
   defaultValues: EMPTY_CONNECTION,
   props: {
     disabled: false,
-    id: "",
     /** Editing a source whose credentials are stored: blank keeps them, on the same endpoint. */
     secretsSet: false,
   },
-  render: ({ disabled, form, id, secretsSet }) => {
+  render: ({ disabled, form, secretsSet }) => {
     const textProps = { autoComplete: "off", disabled, spellCheck: false };
     return (
       <FieldGroup className="gap-4">
@@ -166,7 +162,6 @@ const ConnectionFields = withForm({
           {(field) => (
             <ChoiceGroup
               legend="Encryption (TLS)"
-              name={`${id}-ssl`}
               choices={SSL_MODES}
               value={field.state.value}
               disabled={disabled}
@@ -198,7 +193,6 @@ const ConnectionFields = withForm({
             <>
               <ChoiceGroup
                 legend="Access"
-                name={`${id}-access`}
                 choices={ACCESS_MODES}
                 value={field.state.value}
                 disabled={disabled}
@@ -229,7 +223,6 @@ const NO_OUTCOME: Outcome = { kind: "none" };
 
 export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
   const { orpc, slug } = useHost();
-  const id = useId();
   const [outcome, setOutcome] = useState<Outcome>(NO_OUTCOME);
 
   // The form says what failed itself, under its fields.
@@ -344,7 +337,6 @@ export const ConnectionForm = ({ onSaved, source }: ConnectionFormProps) => {
       <div className="-mx-6 min-h-0 overflow-y-auto px-6">
         <ConnectionFields
           form={form}
-          id={id}
           disabled={busy}
           secretsSet={
             source?.secretsSet === true && source.health.state !== "credentials_unreadable"

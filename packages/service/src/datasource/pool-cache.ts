@@ -5,7 +5,7 @@ import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import type { PostgresSslMode } from "@repo/contract/data-source/postgres-connection";
 import postgres from "postgres";
 
-import { assertBetween, validationError } from "./errors";
+import { assertBetween, DataSourceError, validationError } from "./errors";
 import type { HostTrust, ResolvedHost } from "./connect";
 import { resolveHost, tlsOptionsFor } from "./connect";
 import { DEADLINE_GRACE_MS } from "./limits";
@@ -179,25 +179,32 @@ const openEntry = (connection: ExternalConnection) => {
   return entry;
 };
 
+/**
+ * A pool is pinned to the address it opened on, so no call waits on looking its host up again:
+ * that runs behind the call. A host that moved, or now resolves to a blocked address, loses its
+ * pool, and the next call opens one; a failed lookup only logs.
+ */
 const revalidate = async (connection: ExternalConnection, entry: PoolEntry) => {
   entry.checkedAt = Date.now();
+  let moved: boolean;
   try {
     const [{ target }, fresh] = await Promise.all([entry.ready, resolveTarget(connection)]);
-    return fresh.addresses.includes(target.address);
+    moved = !fresh.addresses.includes(target.address);
   } catch (error) {
-    void removeEntry(connection.cacheKey, entry);
-    throw error;
+    moved = error instanceof DataSourceError && error.connectionKind === "blocked_host";
+    if (!moved) {
+      console.warn(`[data-sources] couldn't check ${connection.host}'s address again`, error);
+    }
+  }
+  if (moved) {
+    await removeEntry(connection.cacheKey, entry);
   }
 };
 
 export const getExternalPool = async (connection: ExternalConnection) => {
   let entry = pools.get(connection.cacheKey);
   if (entry && Date.now() - entry.checkedAt > RESOLVE_TTL_MS) {
-    const stillValid = await revalidate(connection, entry);
-    if (!stillValid) {
-      void removeEntry(connection.cacheKey, entry);
-      entry = undefined;
-    }
+    void revalidate(connection, entry);
   }
   if (entry) {
     // Re-insert to mark it most recently used.

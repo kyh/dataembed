@@ -13,8 +13,8 @@ import { withCard } from "./move";
 import type { BoardWriteTargets } from "./use-move-card";
 import { columnWith } from "./use-move-card";
 
-// Every loaded column is in `meta.updated`, so none is read again: the created record goes on
-// top of its column.
+// Every loaded column is in `meta.updated`, so none is read again (unless one was still on its
+// first load, which the host reads again): the created record goes on top of its column.
 export const useAddCard = ({ columns, groupBy, object }: BoardWriteTargets) => {
   const { orpc, slug } = useHost();
   const queryClient = useQueryClient();

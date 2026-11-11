@@ -5,14 +5,7 @@ import { objectHref, recordHref } from "@repo/contract/workspace/workspace-paths
 import { requireMember } from "@/auth/require-member";
 import { backHome, FailureState } from "@/components/app/error-state";
 import { RecordView, RecordViewSkeleton } from "@/components/record/record-view";
-import {
-  fetchRead,
-  HydrateClient,
-  orpc,
-  prefetch,
-  prefetchLayoutSettled,
-  prefetchSettled,
-} from "@/orpc/server";
+import { fetchRead, HydrateClient, orpc, prefetch, prefetchLayoutSettled } from "@/orpc/server";
 
 export const metadata: Metadata = {
   title: "Record",
@@ -26,13 +19,11 @@ const Gated = async ({
   const { recordId, slug, workspace } = await params;
   await requireMember(workspace, recordHref(workspace, slug, recordId));
   prefetch(orpc.objects.list.queryOptions({ input: { workspace } }));
-  // The layout (keyed by the URL's slug, as the page reads it) and the viewer's role (the
-  // Customize button reads it: useMayCall) settle with the object, so the server renders the
-  // sections and the button exactly as the hydrated page does.
+  // The layout (keyed by the URL's slug, as the page reads it) settles with the object, so the
+  // server renders the sections exactly as the hydrated page does.
   const [schema] = await Promise.all([
     fetchRead(orpc.objects.get.queryOptions({ input: { object: slug, workspace } })),
     prefetchLayoutSettled({ object: slug, surface: "record", workspace }),
-    prefetchSettled(orpc.workspace.get.queryOptions({ input: { workspace } })),
   ]);
   if (schema.kind === "unavailable") {
     return <FailureState failure={schema.failure} back={backHome(workspace)} withHeader />;

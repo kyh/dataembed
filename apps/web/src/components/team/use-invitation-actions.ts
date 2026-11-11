@@ -22,13 +22,6 @@ export const useAcceptInvitation = () => {
   );
 };
 
-/**
- * Turns the invitation down; its link stops working. The page reads the invitation from the cache,
- * which the decline's `invalidates` reads again, so it then shows it declined.
- */
-export const useDeclineInvitation = () =>
-  useMutation(orpc.workspace.declineInvitation.mutationOptions());
-
 /** Signs out, then signs in again (as the invited address) and comes back to the invitation. */
 export const useSignInAsInvitee = (invitationId: string) =>
   useMutation({

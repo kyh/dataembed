@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { readStored, writeStored } from "@repo/ui/lib/stored";
 
 /**
  * An external store, not context: the header toggle (in each page) and the panel (in the shell)
@@ -20,19 +21,8 @@ type Listener = () => void;
 const listeners = new Set<Listener>();
 let open: boolean | null = null;
 
-const readStored = () => {
-  if (!isDesktop()) {
-    return false;
-  }
-  try {
-    return window.localStorage.getItem(STORAGE_KEY) === "true";
-  } catch {
-    return false;
-  }
-};
-
 const getSnapshot = () => {
-  open ??= readStored();
+  open ??= isDesktop() && readStored(STORAGE_KEY) === "true";
   return open;
 };
 
@@ -50,11 +40,7 @@ export const setAsideOpen = (next: boolean) => {
   open = next;
   // A sheet opened on a phone is for now; only the desktop dock's state is worth restoring.
   if (isDesktop()) {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, String(next));
-    } catch {
-      // Storage can be unavailable (private mode); the choice then lasts for this page only.
-    }
+    writeStored(STORAGE_KEY, String(next));
   }
   for (const listener of listeners) {
     listener();

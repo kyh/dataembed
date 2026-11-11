@@ -5,7 +5,7 @@ import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { requireMember } from "@/auth/require-member";
 import { backHome, FailureState } from "@/components/app/error-state";
 import { RecordsView, RecordsViewSkeleton } from "@/components/records/records-view";
-import { fetchRead, HydrateClient, orpc, prefetch, prefetchSettled } from "@/orpc/server";
+import { fetchRead, HydrateClient, orpc, prefetch } from "@/orpc/server";
 
 export const metadata: Metadata = {
   title: "Records",
@@ -18,12 +18,9 @@ const Gated = async ({ params }: Pick<PageProps<"/[workspace]/objects/[slug]">, 
   const { slug, workspace } = await params;
   await requireMember(workspace, objectHref(workspace, slug));
   prefetch(orpc.objects.list.queryOptions({ input: { workspace } }));
-  // workspace.get settles first: the admin-only column menu items render from it
-  // (useMayCall).
-  const [schema] = await Promise.all([
-    fetchRead(orpc.objects.get.queryOptions({ input: { object: slug, workspace } })),
-    prefetchSettled(orpc.workspace.get.queryOptions({ input: { workspace } })),
-  ]);
+  const schema = await fetchRead(
+    orpc.objects.get.queryOptions({ input: { object: slug, workspace } }),
+  );
   if (schema.kind === "unavailable") {
     return <FailureState failure={schema.failure} back={backHome(workspace)} withHeader />;
   }

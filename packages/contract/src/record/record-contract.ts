@@ -2,7 +2,7 @@ import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
 import type { AgentAccess } from "../access";
-import { access } from "../access";
+import { access, AGENT_READ } from "../access";
 import { activityIdsSchema } from "../activity/activity-schema";
 import { workspaceBase } from "../base";
 import { recordRowSchema } from "../crm/value-schema";
@@ -25,8 +25,6 @@ import {
   updateRecordInput,
   updateRecordsInput,
 } from "./record-schema";
-
-const reads: AgentAccess = { callers: "agents", idempotent: true, kind: "read", scope: "read" };
 
 const writtenRecords = z.object({
   activityIds: activityIdsSchema,
@@ -51,7 +49,7 @@ export const recordContract = {
           'Counts records, or sums, averages or finds the least or most of an attribute, per group: deals by stage is { groupBy: [{ attributeId: "stage" }], measures: [{ fn: "count" }, { fn: "sum", attributeId: "amount" }] }; a date groups by a bucket (month). filter, search and viewId work as in records_list. A group names its groupings by slug (a bucket as slug_month, its first day; a reference as { id, label }) and its measures count or fn_slug (sum_amount); truncated: more groups than limit.',
         summary: "Aggregate records",
       }),
-      access(reads),
+      access(AGENT_READ),
     )
     .input(aggregateRecordsInput)
     .output(aggregateResultSchema),
@@ -98,7 +96,7 @@ export const recordContract = {
           "Reads one record with its values in full (records_list and write results shorten long text, and name what they shortened in truncated). attributeIds reads only those attributes (and the label), for a record too large to read whole.",
         summary: "Get a record",
       }),
-      access(reads),
+      access(AGENT_READ),
     )
     .input(getRecordInput)
     .output(z.object({ record: recordRowSchema, referenceLabels: referenceLabelsSchema })),
@@ -127,7 +125,7 @@ export const recordContract = {
           'An object\'s records a page at a time, filtered, sorted and searched. A condition names an attribute by slug with an operator from workspace_describe\'s filterOperators: { attributeId: "industry", operator: "inArray", value: ["software"] }; a select takes option values, a reference the ids of records it points at. viewId starts from a saved view; group lists one column of a board. Each record has its id, label, url and non-empty values by slug; the first page has the total (an estimate when exact is false), nextCursor the next page.',
         summary: "List records",
       }),
-      access(reads),
+      access(AGENT_READ),
     )
     .input(listRecordsInput)
     .output(recordPageSchema),
@@ -139,7 +137,7 @@ export const recordContract = {
           "Records on other objects that point at this one (a company's people, its deals), grouped by the attribute that points, each group with its total.",
         summary: "Related records",
       }),
-      access(reads),
+      access(AGENT_READ),
     )
     .input(recordRefInput)
     .output(z.object({ related: z.array(relatedRecordsSchema) })),
@@ -150,7 +148,7 @@ export const recordContract = {
         description: `Finds records by label (the attribute naming them), best first: how to turn a name into a record id, e.g. for a reference. Without object, the first ${SEARCHED_OBJECTS} objects not hidden, missing or keyless, limit each; results name their object, skipped those that failed. Other attributes: records_list.`,
         summary: "Search records",
       }),
-      access(reads),
+      access(AGENT_READ),
     )
     .input(searchRecordsInput)
     .output(

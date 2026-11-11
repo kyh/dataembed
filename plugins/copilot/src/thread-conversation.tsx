@@ -89,11 +89,7 @@ const PhaseFooter = ({ onNew, onRetry, phase }: PhaseFooterProps) => {
     }
     case "lost": {
       return (
-        <CopilotError
-          message="Couldn't follow this conversation."
-          retryLabel="Try again"
-          onRetry={onRetry}
-        >
+        <CopilotError message="Couldn't follow this conversation." onRetry={onRetry}>
           <NewConversationButton onNew={onNew} />
         </CopilotError>
       );
@@ -171,11 +167,7 @@ const OutboxBubble = ({ onResend, outbox }: { onResend: (() => void) | null; out
           <Message from="user">
             <MessageContent>{outbox.text}</MessageContent>
           </Message>
-          {onResend ? (
-            <CopilotError message={outbox.message} retryLabel="Try again" onRetry={onResend} />
-          ) : (
-            <CopilotError message={outbox.message} />
-          )}
+          <CopilotError message={outbox.message} onRetry={onResend ?? undefined} />
         </>
       );
     }
