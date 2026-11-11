@@ -63,7 +63,7 @@ import {
   openAt,
 } from "./invitations";
 import type { Team } from "./team-rules";
-import { actionsOn, assertTeamChange, leavePermission } from "./team-rules";
+import { actionsOn, assertTeamChange, credentialRefusals, leavePermission } from "./team-rules";
 import { randomSlugSuffix, workspaceSlug } from "./workspace-slug";
 
 /** The role an invitation grants (owner invitations are refused when created). */
@@ -121,8 +121,9 @@ export const listMembers = async (workspace: WorkspaceContext): Promise<Workspac
     owners: seats.filter((seat) => seat.role === "owner").length,
     viewer: { role: viewerRole, userId: viewerId },
   };
+  const refused = credentialRefusals(workspace);
   const members = seats.map((seat): WorkspaceMember => ({
-    ...actionsOn(team, seat),
+    ...actionsOn(team, seat, refused),
     email: seat.email,
     id: seat.id,
     isYou: seat.userId === viewerId,
@@ -131,7 +132,11 @@ export const listMembers = async (workspace: WorkspaceContext): Promise<Workspac
     role: seat.role,
     userId: seat.userId,
   }));
-  return { leave: leavePermission(team), members: members.toSorted(byRoleThenName), viewerRole };
+  return {
+    leave: leavePermission(team, refused),
+    members: members.toSorted(byRoleThenName),
+    viewerRole,
+  };
 };
 
 type InvitationRow = typeof invitation.$inferSelect;
