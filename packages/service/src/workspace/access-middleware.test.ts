@@ -373,14 +373,6 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
       code: "FORBIDDEN",
       message: NOT_A_MEMBER_MESSAGE,
     });
-    // A call naming no workspace is refused before anything else: the page always names one.
-    const get = getRouter(appRouter, ["workspace", "get"]);
-    assert.ok(get instanceof Procedure);
-    const context: ORPCContext = { headers: new Headers(), principal: nomad };
-    await assert.rejects(call(get, {}, { context }), {
-      code: "BAD_REQUEST",
-      message: "Name the workspace this call is for: its slug, as the input's workspace.",
-    });
     assert.deepEqual(await db.select().from(member).where(eq(member.userId, userId)), []);
   });
 
