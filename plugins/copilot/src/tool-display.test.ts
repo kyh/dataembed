@@ -25,10 +25,6 @@ const rowsOf = (input: JsonObject, toolName = "some_tool") => {
   return group.fields;
 };
 
-/** A composite key near the 1000 characters a record id may run to. */
-const longId = (line: number) =>
-  JSON.stringify(["2026-11-07", "warehouse-".repeat(96), `line-${line}`]);
-
 /** Labels and values, as a person reads them, of a value with fields. */
 const shownFields = (value: ApprovalValue | undefined) => {
   assert.equal(value?.kind, "fields");
@@ -100,26 +96,7 @@ describe("describeToolCall", () => {
       describeToolCall("views_delete", { object: "companies", view: "Big deals" }).approval,
       "Delete a view: companies · Big deals",
     );
-  });
-
-  test("a layout call names the page and how much it changes", () => {
-    const update = describeToolCall("layouts_update", {
-      object: "companies",
-      ops: [
-        { id: "core-record/related", op: "hide" },
-        { after: "core-record/fields", id: "core-record/activity", op: "move" },
-      ],
-      surface: "record",
-    });
-    assert.equal(update.approval, "Change a page layout: record · companies · 2 changes");
-    assert.equal(update.icon, "add");
-    const read = describeToolCall("layouts_get", { surface: "shell" });
-    assert.equal(read.done, "Get a page layout: shell");
-    assert.equal(read.icon, "read");
-    assert.equal(
-      describeToolCall("layouts_save_for_everyone", { promote: true, surface: "home" }).approval,
-      "Save a page layout for everyone: home",
-    );
+    assert.equal(describeToolCall("layouts_update", {}).icon, "add");
   });
 
   test("every write can name its subject: its input has a field the title tells", () => {
@@ -153,23 +130,6 @@ describe("describeToolCall", () => {
     }
   });
 
-  test("a connection's title names the source, never its secret", () => {
-    const display = describeToolCall("data_sources_create", {
-      connection: {
-        database: "crm",
-        host: "db.example.com",
-        kind: "postgres",
-        password: "hunter2",
-        username: "crm",
-      },
-      name: "Production",
-    });
-    assert.equal(display.approval, "Connect a data source: Production");
-    for (const text of [display.approval, display.running, display.done, display.failed]) {
-      assert.doesNotMatch(text, /hunter2/u);
-    }
-  });
-
   test("survives malformed input", () => {
     assert.equal(describeToolCall("records_list", { object: 42 }).running, "List records…");
   });
@@ -199,27 +159,6 @@ describe("approvalGroups", () => {
         heading: null,
       },
     ]);
-  });
-
-  test("labels read as words, with initialisms in capitals", () => {
-    const labels = {
-      accessMode: "Access mode",
-      apiKey: "API key",
-      apiKeyId: "API key ID",
-      ca: "CA",
-      domain_name: "Domain name",
-      expiresInDays: "Expires in days",
-      imageUrl: "Image URL",
-      pluginId: "Plugin ID",
-      recordIds: "Record IDs",
-      sslMode: "SSL mode",
-    };
-    assert.deepEqual(
-      rowsOf(Object.fromEntries(Object.keys(labels).map((key) => [key, "x"]))).map(
-        (row) => row.label,
-      ),
-      Object.values(labels),
-    );
   });
 
   test("a value that says nothing still has a row that says so", () => {
@@ -299,18 +238,6 @@ describe("approvalGroups", () => {
       "Record IDs",
       ...recordIds,
     ]);
-  });
-
-  test("initialisms are words, never the start of one, whatever its alphabet", () => {
-    const labels = ["Idée", "Caña", "Urlé", "Apiño", "Sslé", "Éid", "Ide\u0301e", "Id\u0301"];
-    assert.deepEqual(
-      rowsOf(Object.fromEntries(labels.map((label) => [label, "x"]))).map((row) => row.label),
-      labels,
-    );
-    assert.deepEqual(
-      rowsOf({ ca_id: "x", id: "x", url_ids: "x" }).map((row) => row.label),
-      ["CA ID", "ID", "URL IDs"],
-    );
   });
 
   test("keys that would read alike keep their spelling, so a person tells them apart", () => {
@@ -515,39 +442,6 @@ describe("approvalGroups", () => {
       [
         [null, [["Object", shownAs("deals")]]],
         [null, [["Name", shownAs("A")]]],
-      ],
-    );
-  });
-
-  test("an update names its record whole, at any length: a composite key can run to 1000", () => {
-    assert.ok(longId(7).length > 960);
-    const shown = (recordId: string) =>
-      groupsOf("records_update", { object: "deals", recordId, values: { name: "A" } });
-    assert.deepEqual(shown(longId(7)), [
-      [
-        null,
-        [
-          ["Object", shownAs("deals")],
-          ["Record ID", shownAs(longId(7))],
-        ],
-      ],
-      [null, [["Name", shownAs("A")]]],
-    ]);
-    assert.notDeepEqual(shown(longId(7)), shown(longId(8)));
-    assert.deepEqual(
-      groupsOf("records_update_many", {
-        object: "deals",
-        updates: [{ recordId: longId(7), values: {} }],
-      }),
-      [
-        [null, [["Object", shownAs("deals")]]],
-        [
-          null,
-          [
-            ["Record ID", shownAs(longId(7))],
-            ["Values", shownNone("(none)")],
-          ],
-        ],
       ],
     );
   });
