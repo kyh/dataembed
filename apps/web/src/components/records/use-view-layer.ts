@@ -322,7 +322,7 @@ export const useViewLayer = (view: View, attributes: readonly Attribute[]) => {
   const saveStatus = useSyncExternalStore(store.subscribe, store.status, store.status);
   const config = useMemo(() => sanitizeDraft(draft, attributes, viewTypeOf), [attributes, draft]);
 
-  // The attributes the latest render saw, for saves that run after it (on a timer, on unmount).
+  // The fields the latest render saw, for saves that run after it (on a timer, on unmount).
   useEffect(() => {
     store.prepareWith((next) => sanitizeDraft(next, attributes, viewTypeOf));
   }, [attributes, store]);

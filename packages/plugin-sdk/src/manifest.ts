@@ -33,7 +33,7 @@ export interface PluginManifest<
   requiresAi?: boolean;
   /** Workspace settings: every key defaulted or optional; `.meta({ title, description, examples })`. */
   settings: S;
-  /** core: always on, listed as built in; default: on until an admin turns it off. */
+  /** core: always on, listed as a core plugin; default: on until an admin turns it off. */
   tier: PluginTier;
 }
 

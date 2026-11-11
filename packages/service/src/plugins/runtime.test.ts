@@ -301,7 +301,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "core-views" }),
       (error: Error) =>
         hasCode("BAD_REQUEST")(error) &&
-        error.message === "Table and chart views is built in and always on.",
+        error.message === "Table and chart views is a core plugin, always on.",
     );
     const core = await db.query.pluginInstallation.findFirst({
       where: { organizationId: fixture.organizationId, pluginId: "core-views" },
@@ -375,7 +375,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
         pluginId: "test-kit",
         target: { attributeId: people.attributes[0]?.id ?? "", object: "companies" },
       }),
-      /has no attribute/u,
+      /has no field/u,
     );
     const scored = scoredOn.length;
     for (const recordIds of [undefined, []]) {

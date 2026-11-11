@@ -87,7 +87,7 @@ export const aggregateRecordsInput = z.object({
     .array(aggregateGroupingSchema)
     .max(MAX_AGGREGATE_GROUPINGS)
     .default([])
-    .describe("Attributes to group by; none measures every matching record as one group"),
+    .describe("Fields to group by; none measures every matching record as one group"),
   limit: z.number().int().min(1).max(MAX_AGGREGATE_GROUPS).default(100),
   measures: z
     .array(aggregateMeasureSchema)

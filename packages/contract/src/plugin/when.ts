@@ -5,7 +5,7 @@ import { typeIdSchema } from "./type-id";
 
 /** UI availability only: authorization stays in access meta and PluginContext. */
 export interface ContributionWhen {
-  /** Full field-type ids (non-empty): offered only on objects with an attribute of one of them. */
+  /** Full field-type ids (non-empty): offered only on objects with a field of one of them. */
   attributeTypes?: readonly string[];
   /** Object slugs (non-empty): offered only on those objects. */
   objects?: readonly string[];

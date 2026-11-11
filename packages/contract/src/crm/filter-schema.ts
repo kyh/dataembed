@@ -164,7 +164,7 @@ export type FilterJoin = z.infer<typeof filterJoinSchema>;
 
 export const MAX_FILTER_CONDITIONS = 50;
 
-/** `attributeRefSchema` where a caller names attributes, `attributeIdSchema` where it's stored. */
+/** `attributeRefSchema` where a caller names fields, `attributeIdSchema` where it's stored. */
 export const filterGroupOf = (attributeId: z.ZodString) =>
   z.object({
     conditions: z

@@ -28,7 +28,7 @@ interface ColumnMenuOptions {
 }
 
 /**
- * Items appended to each attribute column's header menu: edit the field, the plugin actions that
+ * Items appended to each field column's header menu: edit the field, the plugin actions that
  * apply to its type (e.g. "Run AI column"), "Reset column" while its width, pin or visibility is
  * the viewer's own, and, for admins, delete a field whose column is gone.
  */

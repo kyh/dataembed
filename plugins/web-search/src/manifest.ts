@@ -14,7 +14,7 @@ export const manifest = definePluginManifest({
   requiresAi: true,
   settings: z.object({
     maxResults: z.number().int().min(1).max(MAX_LIMIT).default(25).meta({
-      description: "The most records one Find records run creates.",
+      description: "The most records one Find records job creates.",
       title: "Max results",
     }),
   }),

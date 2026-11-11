@@ -161,7 +161,7 @@ const fieldsOf = (input: JsonObject, freeForm: readonly string[]): readonly Appr
   return value.kind === "fields" ? value.fields : [];
 };
 
-/** A record's fields: an attribute is one, so a null clears it; its value can be any JSON. */
+/** A record's fields: each entry is one, so a null clears it; its value can be any JSON. */
 const recordFields = ({ recordId, values }: ProposedRecord): readonly ApprovalField[] => {
   const attributes = Object.entries(values);
   const fields = labelled(

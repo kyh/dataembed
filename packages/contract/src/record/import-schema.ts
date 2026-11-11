@@ -26,7 +26,7 @@ export const importRecordsInput = z.object({
     .min(1)
     .max(MAX_IMPORT_MATCH)
     .optional()
-    .describe("How a row finds its record: the key's attributes (the default), or one other"),
+    .describe("How a row finds its record: the key's fields (the default), or one other"),
   object: objectRefSchema,
   onConflict: importConflictPolicySchema
     .default("error")

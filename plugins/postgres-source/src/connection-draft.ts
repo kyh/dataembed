@@ -76,7 +76,7 @@ export const DRAFT_FIELDS = Object.keys(EMPTY_CONNECTION).filter(isDraftField);
 const FIELD_RULES: Partial<Record<keyof ConnectionDraft, string>> = {
   ca: "Paste the CA as PEM: one or more -----BEGIN CERTIFICATE----- blocks.",
   database: "Enter the database name, at most 63 characters.",
-  name: "Give the connection a name, at most 80 characters.",
+  name: "Give the data source a name, at most 80 characters.",
   password: "The password is at most 1000 characters.",
   port: "The port is a number from 1 to 65535.",
   schemas: "List 1 to 20 schemas, separated by commas, each at most 63 characters.",

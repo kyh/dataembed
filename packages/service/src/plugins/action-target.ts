@@ -37,7 +37,7 @@ const TAKES: Record<ActionTargetKind, readonly TargetField[]> = {
 };
 
 const RUNS_ON: Record<ActionTargetKind, string> = {
-  attribute: "an attribute of an object",
+  attribute: "a field of an object",
   object: "an object",
   records: "records of an object",
   workspace: "the workspace",

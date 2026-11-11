@@ -16,7 +16,7 @@ const viewOf = async (principal: CredentialPrincipal, origin: string): Promise<P
 };
 
 const NARROWING_INPUTS = new Map([
-  ["attributeIds", "fewer attributes (attributeIds)"],
+  ["attributeIds", "fewer fields (attributeIds)"],
   ["filter", "a filter"],
   ["limit", "a smaller limit"],
   ["object", "one object (object)"],

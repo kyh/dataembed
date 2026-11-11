@@ -33,7 +33,7 @@ export const objectContract = {
     .meta(
       openapi({
         description:
-          "One object with every attribute (hidden ones too, flagged), its key (primaryKey; null: records only listed until objects_set_key) and table, which record writes it takes and, when one is refused, why (writeRefusal), and its saved views with their config (columns, filter, sorts) by attribute slug, as views_update takes it back.",
+          "One object with every field (hidden ones too, flagged), its key (primaryKey; null: records only listed until objects_set_key) and table, which record writes it takes and, when one is refused, why (writeRefusal), and its saved views with their config (columns, filter, sorts) by field slug, as views_update takes it back.",
         summary: "Get an object",
       }),
       access(AGENT_READ),
@@ -45,7 +45,7 @@ export const objectContract = {
     .meta(
       openapi({
         description:
-          "The objects in the workspace's order (objects_reorder): each one's slug, name and data source, whether an admin hid it, whether its table is gone (missing) or keyless, and why its records can't be written (writeRefusal). workspace_describe (object) and objects_get have their attributes.",
+          "The objects in the workspace's order (objects_reorder): each one's slug, name and data source, whether an admin hid it, whether its table is gone (missing) or keyless, and why its records can't be written (writeRefusal). workspace_describe (object) and objects_get have their fields.",
         summary: "List objects",
       }),
       access(AGENT_READ),
@@ -93,7 +93,7 @@ export const objectContract = {
     .meta(
       openapi({
         description:
-          "Changes an object's labels, icon, description or labelAttribute (the attribute that names its records). isHidden hides the table from the sidebar, home page and command menu for everyone; it stays readable and writable. Only owners and admins set isHidden; objects_set_key gives a table without a key one.",
+          "Changes an object's labels, icon, description or labelAttribute (the field that names its records). isHidden hides the table from the sidebar, home page and command menu for everyone; it stays readable and writable. Only owners and admins set isHidden; objects_set_key gives a table without a key one.",
         summary: "Update an object",
       }),
       access({
@@ -115,7 +115,7 @@ export const attributeContract = {
       openapi({
         description:
           "Deletes a field whose column is gone from its table (missing in objects_get), and its settings for good: confirm with the user first. A column that comes back returns as a new field. A key field, or one whose column is still there, is refused: hide it with attributes_update (isHidden).",
-        summary: "Delete a missing attribute",
+        summary: "Delete a missing field",
       }),
       access({
         callers: "agents",
@@ -137,8 +137,8 @@ export const attributeContract = {
     .meta(
       openapi({
         description:
-          "Sets the order of an object's attributes in the app. Name every attribute of the object, in the new order.",
-        summary: "Reorder an object's attributes",
+          "Sets the order of an object's fields in the app. Name every field of the object, in the new order.",
+        summary: "Reorder an object's fields",
       }),
       access({
         callers: "agents",
@@ -155,8 +155,8 @@ export const attributeContract = {
     .meta(
       openapi({
         description:
-          "Renames, describes, hides (isHidden) or reconfigures an attribute. config is merged into the stored config: give only what changes ({ plugin: { prompt } } keeps an AI field's other settings; a list such as options replaces the whole list).",
-        summary: "Update an attribute",
+          "Renames, describes, hides (isHidden) or reconfigures a field. config is merged into the stored config: give only what changes ({ plugin: { prompt } } keeps an AI field's other settings; a list such as options replaces the whole list).",
+        summary: "Update a field",
       }),
       access({
         callers: "agents",

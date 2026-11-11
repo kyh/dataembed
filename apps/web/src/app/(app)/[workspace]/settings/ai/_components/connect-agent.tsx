@@ -32,7 +32,7 @@ export const ConnectAgent = ({ origin }: { origin: string }) => {
       <div>
         <h3 className="font-medium">Connect an agent</h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          The MCP server exposes the same tools as the built-in copilot, limited to what you allow.
+          The MCP server exposes the same tools as the copilot, limited to what you allow.
         </p>
       </div>
       <Step title="Claude, ChatGPT, Claude Code, Cursor: add this URL and sign in">

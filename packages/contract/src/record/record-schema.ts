@@ -12,12 +12,12 @@ import {
 } from "../crm/value-schema";
 import { crmObjectSchema } from "../object/object-schema";
 
-/** The object's label attribute is always returned. */
+/** The object's label field is always returned. */
 const attributeIds = z
   .array(attributeRefSchema)
   .max(500)
   .optional()
-  .describe("Only these attributes (default: all); the label attribute always comes back");
+  .describe("Only these fields (default: all); the label field always comes back");
 
 export const isKnownTimeZone = (timeZone: string) => {
   try {
@@ -56,7 +56,7 @@ export const listRecordsInput = z.object({
     .string()
     .max(200)
     .optional()
-    .describe("Free text matched case-insensitively across the object's text attributes"),
+    .describe("Free text matched case-insensitively across the object's text fields"),
   sorts: sortListSchema.optional(),
   timeZone: z
     .string()

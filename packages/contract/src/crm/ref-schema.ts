@@ -1,5 +1,5 @@
 // Agents and scripts hold slugs and names, the app holds ids: every input that names an object
-// or an attribute takes either, and the service resolves it in the caller's workspace.
+// or a field takes either, and the service resolves it in the caller's workspace.
 import { z } from "zod";
 
 export const objectRefSchema = z.string().trim().min(1).max(100).describe("Object slug or id");
@@ -10,10 +10,10 @@ export const attributeRefSchema = z
   .trim()
   .min(1)
   .max(200)
-  .describe("Attribute slug, id or label");
+  .describe("Field slug, id or label");
 
 /** What a stored config, and so an output, holds: the ref resolved, whatever the caller wrote. */
-export const attributeIdSchema = attributeRefSchema.describe("Attribute id");
+export const attributeIdSchema = attributeRefSchema.describe("Field id");
 
 const uuidSchema = z.uuid();
 

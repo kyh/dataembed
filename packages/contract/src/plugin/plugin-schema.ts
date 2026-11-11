@@ -15,7 +15,7 @@ export type ActionTargetKind = z.infer<typeof actionTargetKindSchema>;
 
 const actionTargetSchema = z
   .object({
-    /** For attribute actions: an attribute of `object` (id, slug or label). */
+    /** For `attribute` actions: a field of `object` (id, slug or label). */
     attributeId: attributeRefSchema.optional(),
     object: objectRefSchema.optional(),
     recordIds: z.array(recordIdSchema).max(MAX_RECORDS_PER_WRITE).optional(),
@@ -46,7 +46,7 @@ export type UpdatePluginSettingsInput = z.infer<typeof updatePluginSettingsInput
 export const listActionsInput = z.object({
   object: objectRefSchema
     .optional()
-    .describe("The actions for this object's records and attributes; omit for workspace actions"),
+    .describe("The actions for this object's records and fields; omit for workspace actions"),
 });
 
 export const pluginActionInfoSchema = z.object({

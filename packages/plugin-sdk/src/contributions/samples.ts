@@ -17,7 +17,7 @@ export type SampleFieldDisplay =
 /** A view the sample starts with, besides the "All <plural>" table every table gets. */
 export interface SampleView {
   name: string;
-  /** Its type's options; attribute options name a column. */
+  /** Its type's options; an option naming a field takes its column's name. */
   options?: JsonObject;
   table: string;
   type: string;

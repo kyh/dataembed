@@ -391,7 +391,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         filter: { conditions: [{ attributeId: "revenue", operator: "gt", value: "1" }] },
         object: "companies",
       }),
-      /^Companies has no attribute "revenue"\. Its attributes: name, id,/u,
+      /^Companies has no field "revenue"\. Its fields: name, id,/u,
     );
     assert.match(
       await refused(copilot, "records_list", {
@@ -437,7 +437,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         object: "people",
         records: [{ values: { nickname: "Sam" } }],
       }),
-      /no attribute "nickname"/u,
+      /no field "nickname"/u,
     );
     assert.match(
       await refused(keyWith("Reader", "read"), "records_create", {
@@ -663,7 +663,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     });
     assert.match(
       message,
-      /^The result of records_get is too large to return \(\d[\d,]+ characters\)\. Ask for less: fewer attributes \(attributeIds\)\. Nothing was cut or skipped\.$/u,
+      /^The result of records_get is too large to return \(\d[\d,]+ characters\)\. Ask for less: fewer fields \(attributeIds\)\. Nothing was cut or skipped\.$/u,
     );
     const narrowed = z.object({ record: recordSchema }).parse(
       await ok(copilot, "records_get", {

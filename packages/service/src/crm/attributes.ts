@@ -1,4 +1,4 @@
-// Every attribute is a column a sync found: one is deleted only once its column is gone, and that
+// Every field is a column a sync found: one is deleted only once its column is gone, and that
 // removes only its metadata, no DDL.
 import type { AttributeFields, ConfigActivityBody } from "@repo/contract/activity/activity-schema";
 import { findRef } from "@repo/contract/crm/attribute-ref";
@@ -156,7 +156,7 @@ export const updateAttribute = async (workspace: WorkspaceContext, input: Update
       }),
   );
   if (!written) {
-    throw notFound("No such attribute in this workspace.");
+    throw notFound("No such field in this workspace.");
   }
   return {
     activityIds: written.activityIds,
@@ -194,7 +194,7 @@ export const undoAttributeChange = async (
 export const deleteAttribute = async (workspace: WorkspaceContext, input: AttributeRefInput) => {
   const { object, row } = await requireAttributeOf(workspace.organizationId, input);
   await db.transaction(async (tx) => {
-    // The object before the attribute, as a sync locks them: a sync that finds the column back
+    // The object before the field, as a sync locks them: a sync that finds the column back
     // runs wholly before or after this check.
     const [lockedObject] = await tx
       .select({ primaryKey: crmObject.primaryKey })
@@ -205,7 +205,7 @@ export const deleteAttribute = async (workspace: WorkspaceContext, input: Attrib
       .for("no key update");
     const locked = await lockAttribute(tx, workspace.organizationId, row.id);
     if (!lockedObject || !locked) {
-      throw notFound("No such attribute in this workspace.");
+      throw notFound("No such field in this workspace.");
     }
     const problem = attributeDeleteProblem({
       drift: locked.drift,

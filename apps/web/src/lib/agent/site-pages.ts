@@ -130,7 +130,7 @@ export const aboutPage: ProsePage = {
       `${siteConfig.name} is a CRM you can rebuild. A CRM is a view on a database, and ${siteConfig.name} is that view: your Postgres, an AI that can do anything you can, and views, layouts and plugins you rearrange by asking.`,
     ),
     p(
-      "It exists because most CRMs make you choose between owning your data and having good tools on top of it. Here every customer record stays a row in your database, and the grid, the SQL console, the built-in agent and any agent you bring all work on it through one API that checks permissions and logs who changed what.",
+      `It exists because most CRMs make you choose between owning your data and having good tools on top of it. Here every customer record stays a row in your database, and the grid, the SQL console, ${siteConfig.name}'s own agent and any agent you bring all work on it through one API that checks permissions and logs who changed what.`,
     ),
     h2("What you get"),
     list([
@@ -189,7 +189,7 @@ export const contactPage: ProsePage = {
         text: `email ${siteConfig.email} from the address on your account to have your account and workspace deleted, or to ask what is stored about you`,
       },
       {
-        label: "Plugins and integrations",
+        label: "Plugins and data sources",
         text: `email ${siteConfig.email} with the plugin or data source you would like to see`,
       },
       {

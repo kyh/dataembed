@@ -9,10 +9,10 @@ import {
 
 import type { CellSelectOption, SvgIcon } from "./data-grid-types";
 
-/** A field the filter menu can target: one attribute of the current object. */
+/** A field of the current object that the filter menu can target. */
 export interface FilterField {
   icon?: SvgIcon;
-  /** The attribute id; becomes `FilterCondition.attributeId`. */
+  /** The field id; becomes `FilterCondition.attributeId`. */
   id: string;
   label: string;
   /** Options for `select` / `multiSelect` fields. */

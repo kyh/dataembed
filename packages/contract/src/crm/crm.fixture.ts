@@ -1,7 +1,7 @@
 import type { CrmObject } from "../object/object-schema";
 import type { Attribute } from "./attribute-schema";
 
-/** A writable, visible text attribute of `object-1`; override what the test is about. */
+/** A writable, visible text field of `object-1`; override what the test is about. */
 export const makeAttribute = (overrides: Partial<Attribute> & { slug: string }): Attribute => ({
   columnName: overrides.slug,
   config: {},

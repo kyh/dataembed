@@ -95,7 +95,7 @@ const textAttributeType = (name: string): AttributeType => {
   return "text";
 };
 
-/** The attribute type a column suggests: foreign keys and CHECK lists are decided before this. */
+/** The field type a column suggests: foreign keys and CHECK lists are decided before this. */
 export const attributeTypeOf = ({
   isArray,
   kind,

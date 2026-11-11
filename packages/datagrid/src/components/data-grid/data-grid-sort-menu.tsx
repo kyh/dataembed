@@ -22,7 +22,7 @@ const DIRECTION_ITEMS: { label: string; value: SortDirection }[] = [
 
 export interface SortField {
   icon?: SvgIcon;
-  /** The attribute id; becomes `SortItem.attributeId`. */
+  /** The field id; becomes `SortItem.attributeId`. */
   id: string;
   label: string;
 }

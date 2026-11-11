@@ -381,7 +381,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
           filter: { conditions: [{ attributeId: "shoe_size", operator: "eq", value: "9" }] },
           object: "people",
         }),
-        /^People has no attribute "shoe_size"/u,
+        /^People has no field "shoe_size"/u,
       );
       assert.match(
         await callError(client, "records_list", { limit: 1000, object: "people" }),

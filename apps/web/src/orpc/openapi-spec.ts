@@ -15,7 +15,7 @@ const generator = new OpenAPIGenerator({
 });
 
 const DESCRIPTION = [
-  `The ${siteConfig.name} API: the CRM's whole surface — objects and their attributes, records, saved views, data sources, plugins, settings, API keys and the team — the same operations the app and its copilot use.`,
+  `The ${siteConfig.name} API: the CRM's whole surface — objects and their fields, records, saved views, data sources, plugins, settings, API keys and the team — the same operations the app and its copilot use.`,
   "Every operation is a POST with a JSON body; errors are JSON with `code` and `message`.",
   "An operation in a workspace names it in its body: `workspace`, the workspace's slug (`acme-k3x9q0`, the first segment of its pages' URLs). A key names its own workspace; it is refused in any other.",
   `Authenticate scripts and agents with a workspace API key (\`Authorization: Bearer de_…\`, created in ${AI_SETTINGS_LOCATION}). A key acts in its own workspace for the person who made it, with the scope it was given (listed under the \`apiKey\` scheme), capped by their role now; changes are recorded under the key's name.`,

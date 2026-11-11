@@ -46,7 +46,7 @@ export const recordContract = {
     .meta(
       openapi({
         description:
-          'Counts records, or sums, averages or finds the least or most of an attribute, per group: deals by stage is { groupBy: [{ attributeId: "stage" }], measures: [{ fn: "count" }, { fn: "sum", attributeId: "amount" }] }; a date groups by a bucket (month). filter, search and viewId work as in records_list. A group names its groupings by slug (a bucket as slug_month, its first day; a reference as { id, label }) and its measures count or fn_slug (sum_amount); truncated: more groups than limit.',
+          'Counts records, or sums, averages or finds the least or most of a field, per group: deals by stage is { groupBy: [{ attributeId: "stage" }], measures: [{ fn: "count" }, { fn: "sum", attributeId: "amount" }] }; a date groups by a bucket (month). filter, search and viewId work as in records_list. A group names its groupings by slug (a bucket as slug_month, its first day; a reference as { id, label }) and its measures count or fn_slug (sum_amount); truncated: more groups than limit.',
         summary: "Aggregate records",
       }),
       access(AGENT_READ),
@@ -57,7 +57,7 @@ export const recordContract = {
   create: workspaceBase
     .meta(
       openapi({
-        description: `Creates 1–${MAX_CREATE_RECORDS} records of one object, all or none (records_search turns a name into a reference's id). workspace_describe says which attributes are required; look for an existing record before creating a likely duplicate.`,
+        description: `Creates 1–${MAX_CREATE_RECORDS} records of one object, all or none (records_search turns a name into a reference's id). workspace_describe says which fields are required; look for an existing record before creating a likely duplicate.`,
         summary: "Create records",
       }),
       access({
@@ -93,7 +93,7 @@ export const recordContract = {
     .meta(
       openapi({
         description:
-          "Reads one record with its values in full (records_list and write results shorten long text, and name what they shortened in truncated). attributeIds reads only those attributes (and the label), for a record too large to read whole.",
+          "Reads one record with its values in full (records_list and write results shorten long text, and name what they shortened in truncated). attributeIds reads only those fields (and the label), for a record too large to read whole.",
         summary: "Get a record",
       }),
       access(AGENT_READ),
@@ -122,7 +122,7 @@ export const recordContract = {
     .meta(
       openapi({
         description:
-          'An object\'s records a page at a time, filtered, sorted and searched. A condition names an attribute by slug with an operator from workspace_describe\'s filterOperators: { attributeId: "industry", operator: "inArray", value: ["software"] }; a select takes option values, a reference the ids of records it points at. viewId starts from a saved view; group lists one column of a board. Each record has its id, label, url and non-empty values by slug; the first page has the total, nextCursor the next page.',
+          'An object\'s records a page at a time, filtered, sorted and searched. A condition names a field by slug with an operator from workspace_describe\'s filterOperators: { attributeId: "industry", operator: "inArray", value: ["software"] }; a select takes option values, a reference the ids of records it points at. viewId starts from a saved view; group lists one column of a board. Each record has its id, label, url and non-empty values by slug; the first page has the total, nextCursor the next page.',
         summary: "List records",
       }),
       access(AGENT_READ),
@@ -134,7 +134,7 @@ export const recordContract = {
     .meta(
       openapi({
         description:
-          "Records on other objects that point at this one (a company's people, its deals), grouped by the attribute that points, each group with its total.",
+          "Records on other objects that point at this one (a company's people, its deals), grouped by the field that points, each group with its total.",
         summary: "Related records",
       }),
       access(AGENT_READ),
@@ -145,7 +145,7 @@ export const recordContract = {
   search: workspaceBase
     .meta(
       openapi({
-        description: `Finds records by label (the attribute naming them), best first: how to turn a name into a record id, e.g. for a reference. Without object, the first ${SEARCHED_OBJECTS} objects not hidden, missing or keyless, limit each; results name their object, skipped those that failed. Other attributes: records_list.`,
+        description: `Finds records by label (the field naming them), best first: how to turn a name into a record id, e.g. for a reference. Without object, the first ${SEARCHED_OBJECTS} objects not hidden, missing or keyless, limit each; results name their object, skipped those that failed. Other fields: records_list.`,
         summary: "Search records",
       }),
       access(AGENT_READ),

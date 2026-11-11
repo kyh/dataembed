@@ -59,7 +59,7 @@ export const toAttribute = (row: AttributeRow, object: CrmObject): Attribute => 
   type: row.type,
 });
 
-/** An object with its attributes, each projected against it (`isPrimaryKey`, capabilities). */
+/** An object with its fields, each projected against it (`isPrimaryKey`, capabilities). */
 export const toObjectSchema = (rows: {
   attributes: readonly AttributeRow[];
   dataSource: Pick<DataSourceRow, "accessMode">;

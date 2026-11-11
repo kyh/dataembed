@@ -1,4 +1,4 @@
-// Nothing is copied: an object is metadata over the customer's table, one attribute per column.
+// Nothing is copied: an object is metadata over the customer's table, one field per column.
 import { isDeepStrictEqual } from "node:util";
 
 import type { AttributeConfig, AttributeType } from "@repo/contract/crm/attribute-schema";
@@ -218,11 +218,11 @@ const insertTableObject = async (
 };
 
 /**
- * Before any attribute, and in `reorderObjects`' order, so an overlapping sync waits its turn
+ * Before any field, and in `reorderObjects`' order, so an overlapping sync waits its turn
  * instead of deadlocking. A key designation is one UPDATE of the object row: it waits for this
  * lock and then sees any key the sync recorded (and the sync sees one designated first), and it
- * writes no attribute, so nothing orders it against the sync's attribute updates. No stronger
- * than the sync's updates of them: a rename holding an attribute logs its activity with a key
+ * writes no field, so nothing orders it against the sync's field updates. No stronger
+ * than the sync's updates of them: a rename holding a field logs its activity with a key
  * share on the object, which must not wait for the sync.
  */
 const lockObjectsOfSource = (tx: DbTransaction, organizationId: string, sourceId: string) =>
@@ -469,7 +469,7 @@ const syncObject = async (
     },
     nextPositionOf(attributes),
   );
-  // Most syncs change nothing: an unchanged row isn't written, as an unchanged attribute isn't.
+  // Most syncs change nothing: an unchanged object isn't written, as an unchanged field isn't.
   const facts = tableFactsOf(table);
   if (!matchesTable(object, facts)) {
     await tx.update(crmObject).set(facts).where(eq(crmObject.id, object.id));
@@ -516,7 +516,7 @@ export const syncDataSource = async (source: DataSourceRow): Promise<DataSourceS
         created.push(await insertTableObject(tx, source, table, taken));
       }
     }
-    // Read again: the sync re-typed attributes and added new columns' and tables' ones.
+    // Read again: the sync re-typed fields and added new columns' and tables' ones.
     await relinkReferences(tx, source.organizationId, [...synced, ...created], tables);
     // Once per source: object_source_table_idx lets one transaction create its first objects; a
     // concurrent first sync collides, retries and finds them.

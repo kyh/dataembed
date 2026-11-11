@@ -16,7 +16,7 @@ export const layoutContract = {
     .meta(
       openapi({
         description:
-          "How a page's sections are arranged for the person you act for. Each slot lists its sections in order (id, title, options with attributes by slug, hidden and hiddenBy, optionsFrom: whose options apply); offered lists sections that can be added, optionsSchemas what each one's options take, diagnostics what a stored change no longer applies to.",
+          "How a page's sections are arranged for the person you act for. Each slot lists its sections in order (id, title, options with fields by slug, hidden and hiddenBy, optionsFrom: whose options apply); offered lists sections that can be added, optionsSchemas what each one's options take, diagnostics what a stored change no longer applies to.",
         summary: "Get a page layout",
       }),
       access(AGENT_READ),
@@ -46,7 +46,7 @@ export const layoutContract = {
     .meta(
       openapi({
         description:
-          "Changes a page layout for the person you act for only, the default for a change they ask for: ops hide, show, move, configure or reset sections, named by id as layouts_get lists them (a reset puts back everyone's layout). Options name attributes by slug.",
+          "Changes a page layout for the person you act for only, the default for a change they ask for: ops hide, show, move, configure or reset sections, named by id as layouts_get lists them (a reset puts back everyone's layout). Options name fields by slug.",
         summary: "Change a page layout",
       }),
       access({

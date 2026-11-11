@@ -145,7 +145,7 @@ export const updateObjectInput = z.object({
   labelAttribute: attributeRefSchema
     .nullable()
     .optional()
-    .describe("The attribute whose value names a record; null for none"),
+    .describe("The field whose value names a record; null for none"),
   labelPlural: z.string().trim().min(1).max(MAX_LABEL_LENGTH).optional(),
   labelSingular: z.string().trim().min(1).max(MAX_LABEL_LENGTH).optional(),
   object: objectRefSchema,
@@ -180,7 +180,7 @@ export const reorderAttributesInput = z.object({
     .array(attributeRefSchema)
     .min(1)
     .max(500)
-    .describe("Every attribute of the object, in the new order"),
+    .describe("Every field of the object, in the new order"),
   object: objectRefSchema,
 });
 export type ReorderAttributesInput = z.infer<typeof reorderAttributesInput>;

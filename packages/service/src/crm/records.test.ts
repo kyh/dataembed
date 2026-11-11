@@ -301,7 +301,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       (error: Error) =>
         hasCode("BAD_REQUEST")(error) &&
         error.message.startsWith(
-          'Companies has no attribute "00000000-0000-4000-8000-000000000000". Its attributes: name, id,',
+          'Companies has no field "00000000-0000-4000-8000-000000000000". Its fields: name, id,',
         ),
     );
     await assert.rejects(
@@ -312,8 +312,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
         type: "table",
       }),
       (error: Error) =>
-        hasCode("BAD_REQUEST")(error) &&
-        error.message === "Each attribute can appear in a view once.",
+        hasCode("BAD_REQUEST")(error) && error.message === "Each field can appear in a view once.",
     );
     // Slugs and labels are stored as ids; a sort on an unsortable (JSON) attribute and a condition
     // without its value are dropped.

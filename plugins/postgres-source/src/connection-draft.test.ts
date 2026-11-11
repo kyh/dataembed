@@ -156,7 +156,7 @@ describe("a new connection", () => {
   test("a test needs no name; saving does, with the schemas", () => {
     assert.equal(testPlan(draft({ name: " " }), null).kind, "testConnection");
     assert.deepEqual(savePlan(draft({ name: " " }), null), {
-      errors: { name: "Give the connection a name, at most 80 characters." },
+      errors: { name: "Give the data source a name, at most 80 characters." },
       kind: "invalid",
     });
     assert.deepEqual(savePlan(draft({ schemas: " " }), null), {

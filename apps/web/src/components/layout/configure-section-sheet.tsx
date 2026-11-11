@@ -28,8 +28,8 @@ const mergedOptions = (current: JsonObject, changes: JsonObject): JsonObject =>
   );
 
 /**
- * A section's options, as the viewer sees them, in its `optionsEditorOf` (a schema's attribute
- * fields offer the record's attributes). Apply saves a `configure` op to the viewer's own layer;
+ * A section's options, as the viewer sees them, in its `optionsEditorOf` (an option naming a
+ * field offers the record's fields). Apply saves a `configure` op to the viewer's own layer;
  * the page shows it at once.
  */
 export const ConfigureSectionSheet = <S extends Exclude<SlotId, "shell.aside">>({
