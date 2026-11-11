@@ -226,7 +226,7 @@ describe("webLink", () => {
     });
   });
 
-  test("blocks other schemes; text that isn't a URL, blank or not, is no link", () => {
+  test("blocks other schemes; text that isn't link-shaped, blank or not, is no link", () => {
     for (const text of [
       ["javascript", "alert(1)"].join(":"),
       "mailto:a@b.co",
@@ -235,7 +235,16 @@ describe("webLink", () => {
     ]) {
       assert.deepEqual(webLink(text), { kind: "blocked" }, text);
     }
-    for (const text of ["  ", "not a url", "Acme website"]) {
+    for (const text of [
+      "  ",
+      "not a url",
+      "Acme website",
+      "TBD: ask Sam",
+      "Website: acme.com",
+      "N/A",
+      "acme",
+      "localhost:3000",
+    ]) {
       assert.equal(webLink(text), null, text);
     }
   });

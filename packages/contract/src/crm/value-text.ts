@@ -147,15 +147,15 @@ const BLOCKED: WebLink = { kind: "blocked" };
 /**
  * A url field's text as a link, a bare domain read as https. Only http(s) opens: a url value is
  * checked for its shape alone (`isUrlOrDomain`), so this is what keeps `javascript:` and the like
- * from rendering as links. Blocked for any other scheme; null for text no browser reads as a URL
- * (blank included), which shows as plain text.
+ * from rendering as links. Blocked for a one-word `scheme:…` of any other scheme; null for text
+ * that isn't link-shaped (`TBD: ask Sam`, `N/A`, blank), which shows as plain text.
  */
 export const webLink = (text: string): WebLink | null => {
   const trimmed = text.trim();
-  if (trimmed === "") {
+  const scheme = URL_SCHEME.exec(trimmed)?.groups?.scheme?.toLowerCase();
+  if (scheme === undefined ? !isUrlOrDomain(trimmed) : /\s/u.test(trimmed)) {
     return null;
   }
-  const scheme = URL_SCHEME.exec(trimmed)?.groups?.scheme?.toLowerCase();
   if (scheme !== undefined && !WEB_SCHEMES.has(scheme)) {
     return BLOCKED;
   }
