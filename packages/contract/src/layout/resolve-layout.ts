@@ -71,22 +71,14 @@ const stateMessage = (contribution: LayoutContributionInfo) =>
     ? `${contribution.title} is from ${contribution.plugin.name}, which is off: it shows again once the plugin is on.`
     : `${contribution.title} doesn't apply here: this object has no field it shows.`;
 
-/** Why a section can't go into `target` on `surface`; null when it may. */
-export const moveRefusal = (
-  { default: { slot: declared }, title }: LayoutContributionInfo,
-  target: SlotId,
-  surface: LayoutSurface,
-): string | null => {
-  if (SLOTS[target].surface !== surface) {
-    return `${SLOTS[target].title} isn't part of ${SURFACE_NAMES[surface]}.`;
+export const moveRefusal = (section: LayoutContributionInfo, to: SlotId, on: LayoutSurface) => {
+  if (SLOTS[to].surface !== on) {
+    return `${SLOTS[to].title} isn't part of ${SURFACE_NAMES[on]}.`;
   }
-  if (!isAdditiveSlot(declared)) {
-    return `${title} is the ${SLOTS[declared].title.toLowerCase()}, which holds one section: hide or show it instead.`;
+  if (!isAdditiveSlot(section.default.slot)) {
+    return `${section.title} is the ${SLOTS[section.default.slot].title.toLowerCase()}, which holds one section: hide or show it instead.`;
   }
-  if (!isAdditiveSlot(target)) {
-    return `${SLOTS[target].title} holds one section: nothing moves into it.`;
-  }
-  return null;
+  return isAdditiveSlot(to) ? null : `${SLOTS[to].title} holds one section: nothing moves into it.`;
 };
 
 const arranger = (input: ResolveLayoutInput) => {
