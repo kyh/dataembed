@@ -10,7 +10,7 @@ import type { ObjectRow } from "./dto";
 import { badRequest, conflict, notFound } from "./errors";
 import { sameColumns } from "./metadata";
 
-const keyText = (key: readonly string[]) => key.map((column) => `"${column}"`).join(" + ");
+export const keyText = (key: readonly string[]) => key.map((column) => `"${column}"`).join(" + ");
 
 /**
  * Keyless → keyed, once: a record's activity and the references to it name it by its key, so

@@ -4,7 +4,7 @@
 // metadata, dto), which would close an import cycle.
 import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
 
-import { tableGoneMessage } from "./capabilities";
+import { tableGoneMessage, tableName } from "./capabilities";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { tableChanged } from "./errors";
 import { resyncSoon } from "./table-sync";
@@ -28,9 +28,8 @@ export const liveColumnOf = (scope: DriftScope, row: AttributeRow) => {
     return row.columnName;
   }
   resyncSoon(scope.source);
-  const { sourceSchema, sourceTable } = scope.object;
   throw tableChanged(
-    `${row.label} no longer exists in ${sourceSchema}.${sourceTable}: it can't be filtered, sorted, grouped or written until a sync finds it again.`,
+    `${row.label} no longer exists in ${tableName(scope.object)}: it can't be filtered, sorted, grouped or written until a sync finds it again.`,
     undefined,
     row,
   );

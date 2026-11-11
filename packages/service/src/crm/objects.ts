@@ -29,7 +29,7 @@ import { badRequest, conflict, notFound } from "./errors";
 import { objectNameColumns } from "./metadata-store";
 import { NAME_INDEXES, objectNameTaken, storableLabel, withNameIndex } from "./names";
 import { bindingOf, loadObjectSchema, noObjectNamed, resolveAttribute } from "./metadata";
-import { designateKey } from "./object-key";
+import { designateKey, keyText } from "./object-key";
 import { planReorder, positionCase } from "./reorder";
 import { openSource } from "./sources";
 import { syncInBackground } from "./table-sync";
@@ -132,9 +132,8 @@ const verifyKey = async (
   key: readonly AttributeRow[],
 ) => {
   const columns = key.map((row) => row.columnName);
-  const names = columns.map((column) => `"${column}"`);
-  const single = names.length === 1;
-  const subject = single ? names.join("") : names.join(" + ");
+  const single = columns.length === 1;
+  const subject = keyText(columns);
   const check = await scanKey(source, bindingOf(object, attributes), columns, () => {
     const verb = single ? "is" : "are";
     return `Checking that ${subject} ${verb} unique took too long: the table may be too large to scan. Try again, or choose columns with a unique index.`;
