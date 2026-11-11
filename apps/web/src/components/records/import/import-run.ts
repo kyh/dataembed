@@ -25,6 +25,14 @@ export interface ImportRow {
 /** A row's line in the file, whose first line is the header. */
 export const lineOf = (index: number) => index + 2;
 
+export interface LineSpan {
+  from: number;
+  to: number;
+}
+
+export const lineSpanText = ({ from, to }: LineSpan) =>
+  from === to ? `Line ${from}` : `Lines ${from}–${to}`;
+
 export interface ImportOptions {
   /** The fields a row finds its record by; the object's key when left out. */
   match?: string[];
@@ -59,20 +67,33 @@ export type ImportRun =
   | { phase: "imported"; written: ImportWritten }
   /** `rest`: never empty, a check of the rows the import didn't reach. */
   | { phase: "importStopped"; rest: ImportRequest<"check">; written: ImportWritten }
-  /**
-   * `written`: the batches before the refused one; `rest` starts at the refused one, which
-   * `mayHaveSaved` when its COMMIT got no answer.
-   */
+  /** `written`: the batches before the refused one, which wrote nothing; `rest` starts at it. */
   | {
       index: number | null;
-      mayHaveSaved: boolean;
       message: string;
       phase: "importFailed";
       rest: ImportRequest<"check">;
       written: ImportWritten;
+    }
+  /**
+   * A batch's COMMIT got no answer, so its `lines` may be in the table: `rest` checks only the rows
+   * after it (null when it was the last), since a check can't tell whether a row without its key
+   * landed and would vouch for adding it again.
+   */
+  | {
+      lines: LineSpan;
+      phase: "importUnconfirmed";
+      rest: ImportRequest<"check"> | null;
+      written: ImportWritten;
     };
 
 export type SettledImportRun = Exclude<ImportRun, { phase: "checking" | "importing" }>;
+
+/** An import that ended before its last batch landed. */
+export type PartialImport = Extract<
+  SettledImportRun,
+  { phase: "importFailed" | "importStopped" | "importUnconfirmed" }
+>;
 
 interface ImportIo {
   call: (input: ImportRecordsInput) => Promise<ImportResult>;
@@ -80,7 +101,15 @@ interface ImportIo {
   signal: AbortSignal;
 }
 
-type Batch = readonly ImportRow[];
+type Batch = readonly [ImportRow, ...ImportRow[]];
+
+interface FailedBatch {
+  at: number;
+  batch: Batch;
+  batches: readonly Batch[];
+  request: ImportRequest;
+  written: ImportWritten;
+}
 
 interface Checked {
   failed: number;
@@ -96,22 +125,22 @@ const NO_COUNTS: ImportCounts = { inserted: 0, skipped: 0, updated: 0 };
 /** A row bigger than MAX_BATCH_BYTES goes alone. */
 const batchesOf = (rows: readonly ImportRow[]): Batch[] => {
   const batches: Batch[] = [];
-  let current: ImportRow[] = [];
+  let current: [ImportRow, ...ImportRow[]] | null = null;
   let bytes = 0;
   for (const row of rows) {
     const size = utf8Length(JSON.stringify(row.values)) + 1;
-    if (
-      current.length > 0 &&
-      (current.length === MAX_IMPORT_ROWS || bytes + size > MAX_BATCH_BYTES)
-    ) {
-      batches.push(current);
-      current = [];
-      bytes = 0;
+    if (current === null || current.length === MAX_IMPORT_ROWS || bytes + size > MAX_BATCH_BYTES) {
+      if (current) {
+        batches.push(current);
+      }
+      current = [row];
+      bytes = size;
+    } else {
+      current.push(row);
+      bytes += size;
     }
-    current.push(row);
-    bytes += size;
   }
-  if (current.length > 0) {
+  if (current) {
     batches.push(current);
   }
   return batches;
@@ -158,14 +187,10 @@ const foldWrite = (
   activityIds: [...written.activityIds, ...result.activityIds],
 });
 
-const refusalOf = (cause: unknown, batch: Batch) => {
-  const refused = cause instanceof ORPCError ? importRefusedData.safeParse(cause.data) : null;
-  return {
-    index: refused?.success ? fileIndexOf(batch, refused.data.index) : null,
-    mayHaveSaved: failureOf(cause).kind === "unconfirmed",
-    message: cause instanceof Error ? cause.message : "The import failed.",
-  };
-};
+const linesOf = ([first, ...more]: Batch): LineSpan => ({
+  from: lineOf(first.index),
+  to: lineOf((more.at(-1) ?? first).index),
+});
 
 /** Every row when none fails; the passing rows when every failing one is listed. */
 const nextOf = (request: ImportRequest, checked: Checked): ImportRequest<"import"> | null => {
@@ -177,11 +202,43 @@ const nextOf = (request: ImportRequest, checked: Checked): ImportRequest<"import
   return rows.length > 0 ? { ...request, mode: "import", rows } : null;
 };
 
-const restOf = (request: ImportRequest, batches: readonly Batch[], from: number) => ({
-  ...request,
-  mode: "check" as const,
-  rows: batches.slice(from).flat(),
-});
+const restOf = (
+  request: ImportRequest,
+  batches: readonly Batch[],
+  from: number,
+): ImportRequest<"check"> => ({ ...request, mode: "check", rows: batches.slice(from).flat() });
+
+const failedAt = (
+  cause: unknown,
+  { at, batch, batches, request, written }: FailedBatch,
+): PartialImport => {
+  if (failureOf(cause).kind === "unconfirmed") {
+    const rest = restOf(request, batches, at + 1);
+    return {
+      lines: linesOf(batch),
+      phase: "importUnconfirmed",
+      rest: rest.rows.length > 0 ? rest : null,
+      written,
+    };
+  }
+  const refused = cause instanceof ORPCError ? importRefusedData.safeParse(cause.data) : null;
+  return {
+    index: refused?.success ? fileIndexOf(batch, refused.data.index) : null,
+    message: cause instanceof Error ? cause.message : "The import failed.",
+    phase: "importFailed",
+    rest: restOf(request, batches, at),
+    written,
+  };
+};
+
+/**
+ * The file rows a partial import sent that may be in the table now: every one its `rest` doesn't
+ * hold. Whatever runs next leaves them out, or a row without its key is added twice.
+ */
+export const rowsSentBy = (request: ImportRequest, run: PartialImport): readonly number[] => {
+  const left = new Set(run.rest?.rows.map((row) => row.index));
+  return request.rows.flatMap((row) => (left.has(row.index) ? [] : [row.index]));
+};
 
 /** Settles once the run is stopped, so a check can drop the answer it waits for. */
 const stoppedOf = (signal: AbortSignal) =>
@@ -250,12 +307,7 @@ const runWrite = async (
         }
         written = foldWrite(written, result);
       } catch (error) {
-        return {
-          ...refusalOf(error, batch),
-          phase: "importFailed",
-          rest: restOf(request, batches, at),
-          written,
-        };
+        return failedAt(error, { at, batch, batches, request, written });
       }
       done += batch.length;
       if (done < total && !signal.aborted) {
