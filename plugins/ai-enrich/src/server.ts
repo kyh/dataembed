@@ -31,12 +31,6 @@ const noSuchField = (object: CrmObject, attributes: readonly Attribute[], ref: s
   return `${object.labelPlural} have no field "${ref.trim()}". ${which}`;
 };
 
-const assertWritable = (attribute: Attribute) => {
-  if (!attribute.writable.update) {
-    throw new ActionRefusalError(`${attribute.label} can't be changed, so it can't be filled.`);
-  }
-};
-
 const startFill = async (
   ctx: PluginContext,
   {
@@ -71,7 +65,6 @@ export default definePluginServer(manifest, (api) => {
     description:
       "Fills this field for each record with AI: the empty ones (or all), from a prompt (or the one saved on the field), citing the sources behind each value. It runs as a job.",
     execute: async ({ ctx, input, target: { attribute, object } }) => {
-      assertWritable(attribute);
       const prompt = promptFor(attribute, input.prompt);
       const page = await ctx.records.list({
         filter: input.onlyEmpty
@@ -120,7 +113,9 @@ export default definePluginServer(manifest, (api) => {
       if (!attribute) {
         throw new ActionRefusalError(noSuchField(object, attributes, input.attribute));
       }
-      assertWritable(attribute);
+      if (!attribute.writable.update) {
+        throw new ActionRefusalError(`${attribute.label} can't be changed, so it can't be filled.`);
+      }
       return startFill(ctx, {
         attribute,
         object,

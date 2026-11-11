@@ -50,8 +50,6 @@ export const listActionsInput = z.object({
 });
 
 export const pluginActionInfoSchema = z.object({
-  /** Empty: any. */
-  attributeTypes: z.array(z.string()),
   description: z.string(),
   icon: z.string(),
   id: z.string(),

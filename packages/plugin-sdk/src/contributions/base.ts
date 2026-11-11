@@ -3,7 +3,7 @@ import type { ComponentType } from "react";
 import type { IconName } from "@repo/contract/icon";
 
 export interface ContributionBase {
-  description?: string;
+  description: string;
   icon: IconName;
   /** Local id; the full id follows `contributionId`. */
   id: string;

@@ -1,5 +1,5 @@
-// Lint enforces plugins' imports too; this also reads what lint can't see: package.json exports,
-// dependencies and versions, and raw `.call`s.
+// Lint fences plugins' imports; this reads what lint can't see: package.json exports, dependencies
+// and versions, and raw `.call`s.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
@@ -7,7 +7,7 @@ import { describe, test } from "node:test";
 import { z } from "zod";
 
 import { BUNDLED_APPS } from "./app";
-import { BUNDLED_MANIFESTS, IN_APP_PLUGIN_IDS } from "./manifests";
+import { BUNDLED_MANIFESTS } from "./manifests";
 import { BUNDLED_SERVERS } from "./server";
 
 const PLUGINS_DIR = new URL("../../../plugins/", import.meta.url);
@@ -54,19 +54,6 @@ const COPILOT_DEPENDENCIES = new Set(["streamdown"]);
 const ALLOWED_PEERS = new Set(["@tanstack/react-query", "react"]);
 const TOOLING = /^(?:@kyh\/tsconfig|@types\/.+|react-dom|tsx|typescript)$/u;
 
-/** Every module a source imports (static, dynamic and type-only). */
-const importsOf = (text: string) =>
-  [
-    ...text.matchAll(/(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)["'](?<specifier>[^"']+)["']/gu),
-  ].flatMap((match) => (match.groups?.specifier === undefined ? [] : [match.groups.specifier]));
-
-const isForbiddenImport = (specifier: string) =>
-  /^@repo\/(?:service|db|bundled-plugins)(?:\/|$)/u.test(specifier) ||
-  (specifier.startsWith("@repo/plugin-") && !/^@repo\/plugin-sdk(?:\/|$)/u.test(specifier)) ||
-  specifier.startsWith("@/") ||
-  /^next(?:\/|$)/u.test(specifier) ||
-  specifier.startsWith("@orpc/client/");
-
 /** The member path before each `.call(` in a source: `host.orpc.records.list`, `fn`. */
 const rawCallsOf = (text: string) =>
   [...text.matchAll(/(?<path>[\w$.]*)\s*\.call\(/gu)].map((match) => match.groups?.path ?? "");
@@ -95,7 +82,6 @@ describe("plugin boundaries", () => {
   test("each package exports its manifest, and a server or app entry exactly when it is listed", () => {
     const servers = new Map<string, unknown>(Object.entries(BUNDLED_SERVERS));
     const apps = new Map<string, unknown>(Object.entries(BUNDLED_APPS));
-    const inApp = new Set<string>(IN_APP_PLUGIN_IDS);
     for (const id of pluginDirs) {
       const { exports } = packageOf(id);
       assert.ok(exports["./manifest"], `${id} exports ./manifest`);
@@ -105,7 +91,6 @@ describe("plugin boundaries", () => {
         `${id} ./server`,
       );
       assert.equal(Boolean(exports["./app"]), (apps.get(id) ?? null) !== null, `${id} ./app`);
-      assert.ok(!(inApp.has(id) && exports["./app"]), `${id} is bound in apps/web`);
     }
   });
 
@@ -141,15 +126,6 @@ describe("plugin boundaries", () => {
     }
   });
 
-  test("no plugin source imports the app, the service, the database or another plugin", () => {
-    for (const id of pluginDirs) {
-      for (const { path, text } of sourcesOf(id)) {
-        assert.deepEqual(importsOf(text).filter(isForbiddenImport), [], path);
-        assert.equal(/\bcreateORPCClient\b/u.test(text), false, path);
-      }
-    }
-  });
-
   test("no plugin source makes a raw `.call(`: every write is a mutation", () => {
     for (const id of pluginDirs) {
       for (const { path, text } of sourcesOf(id)) {
@@ -159,14 +135,6 @@ describe("plugin boundaries", () => {
   });
 
   test("the scan finds what it looks for", () => {
-    assert.deepEqual(
-      importsOf(
-        'import { db } from "@repo/db";\nimport type { X } from "@repo/plugin-kanban/manifest";\nconst m = await import("next/link");',
-      ).filter(isForbiddenImport),
-      ["@repo/db", "@repo/plugin-kanban/manifest", "next/link"],
-    );
-    assert.equal(isForbiddenImport("@repo/plugin-sdk/app"), false);
-    assert.equal(isForbiddenImport("@repo/ui/components/button"), false);
     const calls = rawCallsOf(
       [
         "useHost().orpc.records.get.call({ recordId });",

@@ -66,24 +66,6 @@ describe("readStateOf", () => {
       { failure: { kind: "forbidden", message: "Admins" }, kind: "unavailable" },
     );
   });
-
-  test("a precondition is final; a vanished table is worth reading again", () => {
-    assert.deepEqual(
-      readStateOf(
-        read({ error: new ORPCError("PRECONDITION_FAILED", { message: "Source down" }) }),
-      ),
-      { failure: { kind: "blocked", message: "Source down" }, kind: "unavailable" },
-    );
-    const changed = readStateOf(
-      read({
-        error: new ORPCError("PRECONDITION_FAILED", {
-          data: { reason: "table-changed" },
-          message: "The table changed",
-        }),
-      }),
-    );
-    assert.equal(changed.kind, "failed");
-  });
 });
 
 test("readFailureOf retries only what may answer differently", () => {

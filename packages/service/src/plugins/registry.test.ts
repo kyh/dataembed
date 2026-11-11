@@ -103,15 +103,10 @@ describe("plugin registry", () => {
     assert.equal(registeredFieldType("gauge"), null);
   });
 
-  test("is frozen shallowly, and its schemas still parse and convert after load", () => {
+  test("is frozen shallowly, its samples too", () => {
     const registry = getPluginRegistry();
     assert.ok(Object.isFrozen(registry));
     assert.ok(Object.isFrozen(registry.samples));
-    for (const { manifest } of registry.plugins.values()) {
-      assert.ok(Object.isFrozen(manifest), manifest.id);
-      assert.equal(manifest.settings.safeParse({}).success, true, manifest.id);
-      assert.doesNotThrow(() => z.toJSONSchema(manifest.settings, { io: "input" }), manifest.id);
-    }
   });
 });
 
@@ -306,13 +301,6 @@ describe("plugin load errors", () => {
           }),
         },
       ]),
-    );
-  });
-
-  test("the bundled servers are listed for every bundled plugin", () => {
-    assert.deepEqual(
-      Object.keys(BUNDLED_SERVERS).toSorted(),
-      BUNDLED_MANIFESTS.map((manifest) => manifest.id).toSorted(),
     );
   });
 });

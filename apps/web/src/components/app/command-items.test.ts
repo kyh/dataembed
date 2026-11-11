@@ -25,7 +25,6 @@ const deals = {
 };
 
 const webSearch: PluginActionInfo = {
-  attributeTypes: [],
   description: "Searches the web and summarizes what it finds",
   icon: "globe",
   id: "search",

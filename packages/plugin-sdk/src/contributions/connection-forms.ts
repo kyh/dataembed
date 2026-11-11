@@ -4,9 +4,7 @@ import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 
 import type { ContributionBase } from "./base";
 
-export interface ConnectionFormContribution extends ContributionBase {
-  description: string;
-}
+export type ConnectionFormContribution = ContributionBase;
 
 export interface ConnectionFormProps {
   /** Once the save has refreshed the reads it changed (its mutation's `onSettled`). */

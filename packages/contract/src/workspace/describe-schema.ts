@@ -101,7 +101,6 @@ export type DescribedDataSource = z.infer<typeof describedDataSourceSchema>;
 
 const describedActionSchema = z.object({
   actionId: z.string(),
-  attributeTypes: z.array(z.string()).optional(),
   description: z.string(),
   /** JSON Schema. */
   input: jsonObjectSchema,

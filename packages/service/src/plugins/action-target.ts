@@ -92,7 +92,7 @@ export const resolveActionTarget = async (
   const { attributes, object } = toObjectSchema(schema);
   switch (action.target) {
     case "object": {
-      assertOffered(action, { attributes, object });
+      assertOffered(action, { object });
       return { attributes, kind: "object", object };
     }
     case "attribute": {
@@ -100,11 +100,11 @@ export const resolveActionTarget = async (
         throw passTarget(action, "attributeId");
       }
       const attribute = resolveAttribute(object.labelPlural, attributes, target.attributeId);
-      assertOffered(action, { attribute, attributes, object });
+      assertOffered(action, { attribute, object });
       return { attribute, attributes, kind: "attribute", object };
     }
     case "records": {
-      assertOffered(action, { attributes, object });
+      assertOffered(action, { object });
       const named = target.recordIds ?? [];
       const [first, ...rest] =
         named.length > 0 ? await canonicalRecordIds(workspace, object.id, named) : [];

@@ -18,15 +18,15 @@ const allowing = (...writes: ObjectCapability[]): CrmObject["writeAccess"] => {
 };
 
 const action = (patch: Partial<OfferedAction> = {}): OfferedAction => ({
-  attributeTypes: [],
   requires: [],
   target: "object",
   title: "Act",
   ...patch,
 });
 
+const field = (label: string, update = true) => ({ label, writable: { update } });
+
 const people = (patch: Partial<ActionPlace> = {}): ActionPlace => ({
-  attributes: [{ type: "text" }],
   object: { labelPlural: "People", writeAccess: allowing("delete", "insert", "update") },
   ...patch,
 });
@@ -60,42 +60,15 @@ describe("actionOfferProblem", () => {
     assert.equal(actionOfferProblem(action(), readOnly), null, "requiring nothing");
   });
 
-  test("empty attribute types mean any type, even on an object with no attributes", () => {
-    assert.equal(actionOfferProblem(action(), people({ attributes: [] })), null);
+  test("an attribute action that requires update needs its column writable", () => {
+    const fill = action({ requires: ["update"], target: "attribute" });
+    const id = people({ attribute: field("ID", false) });
+    assert.equal(actionOfferProblem(fill, id), "ID can't be changed, so \"Act\" can't run on it.");
+    assert.equal(actionOfferProblem(fill, people({ attribute: field("Name") })), null);
     assert.equal(
-      actionOfferProblem(
-        action({ target: "attribute" }),
-        people({ attribute: { label: "Name", type: "text" } }),
-      ),
+      actionOfferProblem(action({ target: "attribute" }), id),
       null,
-    );
-  });
-
-  test("a typed object or records action needs an attribute of its type on the object", () => {
-    const scored = action({ attributeTypes: ["ai-enrich/ai"], target: "records" });
-    assert.equal(actionOfferProblem(scored, people()), '"Act" doesn\'t apply to People.');
-    assert.equal(
-      actionOfferProblem(
-        scored,
-        people({ attributes: [{ type: "text" }, { type: "ai-enrich/ai" }] }),
-      ),
-      null,
-    );
-  });
-
-  test("an attribute action is checked against its column, not the object's other fields", () => {
-    const column = action({ attributeTypes: ["ai-enrich/ai"], target: "attribute" });
-    const place = people({ attributes: [{ type: "text" }, { type: "ai-enrich/ai" }] });
-    assert.equal(
-      actionOfferProblem(column, { ...place, attribute: { label: "Name", type: "text" } }),
-      '"Act" doesn\'t apply to Name.',
-    );
-    assert.equal(
-      actionOfferProblem(column, {
-        ...place,
-        attribute: { label: "Summary", type: "ai-enrich/ai" },
-      }),
-      null,
+      "requiring nothing",
     );
   });
 });

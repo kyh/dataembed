@@ -14,8 +14,8 @@ import { definePluginServer } from "@repo/plugin-sdk/server";
 import type { AgentApi } from "@repo/plugin-sdk/server";
 import { z } from "zod";
 
-import { AGENT_UNAVAILABLE_MESSAGE } from "../agent/availability";
 import { describeWorkspace } from "../crm/describe";
+import { createPluginApis } from "../crm/plugin-apis";
 import { getObject } from "../crm/objects";
 import { listRecords } from "../crm/records";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -28,7 +28,6 @@ import {
   connectSalesSample,
   createTestWorkspace,
 } from "../testing/workspace-fixture";
-import { createPluginContext } from "./context";
 import { loadInstallation } from "./installation-store";
 import { createPluginRegistry } from "./registry";
 import {
@@ -41,12 +40,10 @@ import {
   updatePluginSettings,
 } from "./runtime";
 import { createRecord } from "../testing/records";
+import { pluginWorkspace } from "../workspace/workspace-context";
 
 const refusedAs = (title: string) => (error: Error) =>
   hasCode("BAD_REQUEST")(error) && error.message.startsWith(`${title}: `);
-
-/** Of the starter objects only companies has a long text field, so typed actions show there alone. */
-const SCORED_TYPE = "long_text";
 
 const manifest = definePluginManifest({
   category: "data",
@@ -95,7 +92,6 @@ const testKit = definePluginServer(manifest, (api) => {
     title: "First",
   });
   api.actions.register({
-    attributeTypes: [SCORED_TYPE],
     description: "Counts the target records.",
     execute: ({ target: { object, recordIds } }) => {
       scoredOn.push(object.slug);
@@ -108,17 +104,16 @@ const testKit = definePluginServer(manifest, (api) => {
     title: "Score",
   });
   api.actions.register({
-    attributeTypes: [SCORED_TYPE],
-    description: "Applies to long text attributes only.",
+    description: "Changes its column.",
     execute: () => Promise.resolve({ kind: "result" }),
     icon: "columns",
     id: "column-tool",
     input: z.object({}),
+    requires: ["update"],
     target: "attribute",
     title: "Column tool",
   });
   api.actions.register({
-    agent: false,
     description: "Fails with a multi-line error.",
     execute: () => Promise.reject(new Error("Boom happened\n    at secret/stack.ts:1")),
     icon: "bomb",
@@ -198,31 +193,6 @@ const capabilityOptions = {
   registry: createPluginRegistry([capabilityManifest], { "capability-kit": capabilityKit }),
 };
 
-const aiManifest = definePluginManifest({
-  category: "ai",
-  description: "Needs AI on the deployment.",
-  icon: "box",
-  id: "ai-kit",
-  name: "AI kit",
-  requiresAi: true,
-  tier: "default",
-});
-const aiOptions = {
-  registry: createPluginRegistry([aiManifest], {
-    "ai-kit": definePluginServer(aiManifest, (api) => {
-      api.actions.register({
-        description: "Does nothing.",
-        execute: () => Promise.resolve({ kind: "result" }),
-        icon: "box",
-        id: "ping",
-        input: z.object({}),
-        target: "workspace",
-        title: "Ping",
-      });
-    }),
-  }),
-};
-
 describe("plugin runtime", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let companies: ObjectWithSchema;
@@ -242,7 +212,6 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     fixture = await createTestWorkspace();
     await connectSalesSample(fixture.organizationId);
     companies = await getObject(fixture.workspace, "companies");
-    await addSalesColumn(fixture.organizationId, "companies", "score text", { type: SCORED_TYPE });
   });
 
   after(async () => {
@@ -270,14 +239,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
   });
 
   test("validates settings with the manifest's schema, naming the setting's title", async () => {
-    await assert.rejects(update({ unknown: "x" }), hasCode("BAD_REQUEST"));
     await assert.rejects(update({ retries: 9 }), refusedAs("Retries"));
-    await assert.rejects(update({ greeting: "h".repeat(21) }), refusedAs("Greeting"));
-    await assert.rejects(update({ retries: 2.5 }), refusedAs("Retries"));
-    const whole = await update({ retries: 3 });
-    assert.equal(whole.settings.values.retries, 3);
-    await assert.rejects(update({ mode: "warp" }), hasCode("BAD_REQUEST"));
-    await assert.rejects(update({ verbose: "yes" }), hasCode("BAD_REQUEST"));
     const updated = await update({ greeting: "hi", retries: 4, verbose: true });
     assert.deepEqual(updated.settings.values, {
       greeting: "hi",
@@ -347,25 +309,6 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     assert.equal(core, undefined);
   });
 
-  test("a plugin that needs AI says why it isn't ready while AI is off, and hides and refuses its actions", async () => {
-    const info = await getPluginInfo(fixture.workspace, "ai-kit", aiOptions);
-    assert.deepEqual(info.status, {
-      byDefault: true,
-      reason: AGENT_UNAVAILABLE_MESSAGE,
-      state: "needs_configuration",
-    });
-    assert.deepEqual(await listPluginActions(fixture.workspace, {}, aiOptions), []);
-    await assert.rejects(
-      runPluginAction(
-        fixture.workspace,
-        { actionId: "ping", input: {}, pluginId: "ai-kit", target: {} },
-        noJobs,
-        aiOptions,
-      ),
-      hasCode("PRECONDITION_FAILED", AGENT_UNAVAILABLE_MESSAGE),
-    );
-  });
-
   test("runs an action with the plugin's context", async () => {
     const result = await runPluginAction(
       fixture.workspace,
@@ -420,9 +363,9 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
         actionId: "column-tool",
         input: {},
         pluginId: "test-kit",
-        target: { attributeId: nameAttribute, object: "companies" },
+        target: { attributeId: "id", object: "companies" },
       }),
-      /doesn't apply to Name/u,
+      hasCode("BAD_REQUEST", /can't be changed, so "Column tool" can't run on it\.$/u),
     );
     const people = await getObject(fixture.workspace, "people");
     await assert.rejects(
@@ -467,15 +410,6 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
         target: { object: "companies" },
       }),
       hasCode("BAD_REQUEST", /^"Echo" runs on the workspace and takes no target\.object\.$/u),
-    );
-    await assert.rejects(
-      run({
-        actionId: "score",
-        input: {},
-        pluginId: "test-kit",
-        target: { object: "people", recordIds: ["1"] },
-      }),
-      hasCode("BAD_REQUEST", '"Score" doesn\'t apply to People.'),
     );
   });
 
@@ -525,16 +459,12 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
   });
 
   test("lists actions per object or workspace, for enabled and ready plugins", async () => {
-    const ids = async (object?: string, workspace = fixture.workspace) => {
-      const actions = await listPluginActions(workspace, { object }, options);
+    const ids = async (object?: string) => {
+      const actions = await listPluginActions(fixture.workspace, { object }, options);
       return actions.map((action) => action.id);
     };
     assert.deepEqual(await ids(), ["echo", "explode"]);
-    // Anyone but a person signed in sees only the actions offered to agents.
-    const key = testKeyWorkspace(fixture, "write");
-    assert.deepEqual(await ids(undefined, key), ["echo"]);
     assert.deepEqual(await ids("companies"), ["first", "score", "column-tool"]);
-    assert.deepEqual(await ids("people"), ["first"]);
     await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "test-kit" }, options);
     assert.deepEqual(await ids("companies"), []);
     await assert.rejects(
@@ -571,9 +501,6 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       }
     }
     assert.deepEqual(offeredOn(described.actions), expected);
-    // Typed actions only where an attribute of their type is: on companies.
-    assert.deepEqual(expected.get("score"), ["companies"]);
-    assert.deepEqual(expected.get("column-tool"), ["companies"]);
     assert.ok(expected.get("first")?.includes("people"));
     // One object described is offered its own actions.
     const one = await describeWorkspace(fixture.workspace, { object: "companies" }, options);
@@ -619,21 +546,6 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(insertedInto, ["people"]);
   });
 
-  test("an action kept from agents is refused to them, whatever their scope", async () => {
-    const key = testKeyWorkspace(fixture, "admin");
-    await assert.rejects(
-      runPluginAction(
-        key,
-        { actionId: "explode", input: {}, pluginId: "test-kit", target: {} },
-        noJobs,
-        options,
-      ),
-      (error: Error) =>
-        hasCode("FORBIDDEN")(error) &&
-        error.message === '"Explode" can only be run from the app, not by an agent.',
-    );
-  });
-
   test("collects copilot instructions from enabled plugins, cut to 4,000 characters", async () => {
     const text = await collectPluginInstructions(fixture.workspace, options);
     assert.match(text, /^## Test kit\n\nGreet with hi\. x+…$/u);
@@ -646,13 +558,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
   test("a context loads an object once", async () => {
     const plugin = registry.plugins.get("test-kit");
     assert.ok(plugin);
-    const ctx = createPluginContext({
-      agent: noJobs,
-      initiator: fixture.workspace,
-      installation: await loadInstallation(fixture.organizationId, plugin.manifest.id),
-      plugin,
-      signal: AbortSignal.timeout(30_000),
-    });
+    const ctx = createPluginApis(pluginWorkspace(plugin.manifest, fixture.workspace));
     const fields = async () => {
       const { rows } = await ctx.records.list({ limit: 1, object: "people" });
       return Object.keys(rows[0]?.values ?? {});

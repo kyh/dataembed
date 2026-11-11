@@ -12,7 +12,6 @@ import { effectiveSettings } from "./plugin-settings";
 import type { LoadedPlugin, PluginRegistry, RegisteredAction } from "./registry";
 
 export const toActionInfo = (action: RegisteredAction): PluginActionInfo => ({
-  attributeTypes: action.attributeTypes,
   description: action.description,
   icon: action.icon,
   id: action.id,
@@ -68,8 +67,8 @@ const contributionsOf = (
       title: sample.title,
     })),
     ...own(registry.viewTypes.values()).map(
-      ({ declaration, id, optionsSchema, when }): PluginContributionInfo => ({
-        attributeTypes: [...(when?.attributeTypes ?? [])],
+      ({ declaration, id, optionsSchema }): PluginContributionInfo => ({
+        attributeTypes: [...(declaration.when?.attributeTypes ?? [])],
         description: declaration.description,
         icon: declaration.icon,
         id,
