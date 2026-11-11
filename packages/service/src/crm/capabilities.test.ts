@@ -6,14 +6,13 @@ import { after, before, describe, test } from "node:test";
 
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import { RELATION_KINDS } from "@repo/contract/data-source/data-source-schema";
-import { refusalReasonOf } from "@repo/contract/error-data";
 import type { CrmObject, ObjectCapability } from "@repo/contract/object/object-schema";
 import { crmObjectSchema, writeRefusalOf } from "@repo/contract/object/object-schema";
 
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
+import { hasCode, tableChanged } from "../testing/errors";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { assertCan, capabilitiesOf, valueWriteRefusal, writeAccessOf } from "./capabilities";
 import { describeAttribute } from "./describe";
@@ -215,9 +214,6 @@ const objectWith = (patch: Partial<ObjectFacts>, mode: AccessMode = "read_write"
   labelPlural: "Deals",
   writeAccess: accessOf(patch, mode),
 });
-
-const tableChanged = () => (error: Error) =>
-  hasCode("PRECONDITION_FAILED")(error) && refusalReasonOf(error) === "table-changed";
 
 describe("assertCan", () => {
   test("an allowed write passes", () => {

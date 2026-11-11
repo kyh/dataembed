@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { hasCode } from "../testing/errors";
+import { hasCode, listChanged } from "../testing/errors";
 import { planReorder } from "./reorder";
 
 const rows = [
@@ -16,11 +16,6 @@ const listing = {
   noun: "view of Deals",
   unknown: (ref: string) => `Deals has no view "${ref}".`,
 };
-
-const listChanged = (message: RegExp) => (error: Error) =>
-  hasCode("BAD_REQUEST", message)(error) &&
-  "data" in error &&
-  JSON.stringify(error.data) === JSON.stringify({ reason: "list-changed" });
 
 const namedTwice = (thrown: Error) =>
   hasCode("BAD_REQUEST", "Alpha is given more than once.")(thrown) &&

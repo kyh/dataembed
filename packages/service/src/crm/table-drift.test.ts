@@ -4,7 +4,6 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import { refusalReasonOf } from "@repo/contract/error-data";
 import { aggregateRecordsInput } from "@repo/contract/record/aggregate-schema";
 import { importRecordsInput } from "@repo/contract/record/import-schema";
 import { ORPCError } from "@orpc/server";
@@ -18,7 +17,7 @@ import type { RegisteredAction } from "../plugins/registry";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
+import { hasCode, tableChanged } from "../testing/errors";
 import { until } from "../testing/timing";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { deleteAttribute, updateAttribute } from "./attributes";
@@ -51,9 +50,6 @@ INSERT INTO ${S}.notes VALUES (1, 1);
 `;
 
 type Refused = Parameters<typeof assert.rejects>[0];
-
-const tableChanged = (message?: RegExp) => (error: Error) =>
-  hasCode("PRECONDITION_FAILED", message)(error) && refusalReasonOf(error) === "table-changed";
 
 describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
