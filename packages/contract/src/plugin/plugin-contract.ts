@@ -172,7 +172,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Turns a bundled plugin on or off for the workspace; answers its status. Off hides its actions, view types (their views show as tables), page sections and the notes it gives agents, deleting nothing; jobs started from its actions keep running (jobs_cancel stops one). Core plugins (always on) refuse.",
+          "Turns a bundled plugin on or off for the workspace; answers its status. Off hides its actions, view types (their views show as tables), page sections and the notes it gives agents, starts none of its jobs or threads and refuses every call the running ones make until it's on again, deleting nothing. Core plugins (always on) refuse.",
         summary: "Enable or disable a plugin",
       }),
       access({
