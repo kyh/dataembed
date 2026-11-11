@@ -40,9 +40,10 @@ const PUBLIC_PAGES = [
   "/workspaces/new",
 ];
 
+// Not `/<workspace>/objects`: it only redirects, on the client once streamed, so a visit right
+// after it is cut off by that redirect.
 const pagesOf = (slug: string) => [
   `/${slug}`,
-  `/${slug}/objects`,
   `/${slug}/objects/companies`,
   `/${slug}/objects/people`,
   `/${slug}/objects/deals`,
