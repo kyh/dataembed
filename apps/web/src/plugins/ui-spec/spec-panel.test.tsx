@@ -1,4 +1,4 @@
-import { mount, settled, settledUntil } from "@/testing/client-render";
+import { buttonNamed, mount, settled, settledUntil } from "@/testing/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -312,9 +312,7 @@ describe("a spec panel's button", () => {
       client.clear();
     });
 
-    const button = [...page.container.querySelectorAll("button")].find(
-      (candidate) => candidate.textContent === "Mark as key account",
-    );
+    const button = buttonNamed("Mark as key account", page.container);
     await settled(() => button?.click());
     const view = alertDialog.getSnapshot();
     assert.ok(view.kind === "asking");
