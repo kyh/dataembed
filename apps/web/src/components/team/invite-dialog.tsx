@@ -18,11 +18,11 @@ import { useAppForm } from "@repo/ui/lib/form";
 import { invitationLink } from "@repo/contract/workspace/workspace-paths";
 import type { InviteInput, SentInvitation } from "@repo/contract/workspace/workspace-schema";
 import { inviteInput, roleInSentence } from "@repo/contract/workspace/workspace-schema";
+import { CodeSnippet } from "@/components/app/code-snippet";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { isRefusal } from "@/lib/show-error";
 import { orpc } from "@/orpc/client";
 
-import { InvitationLinkBox } from "./invitation-link-box";
 import { LocalDate } from "./local-date";
 import {
   INVITATION_EMAIL_NOTES,
@@ -61,8 +61,8 @@ const InvitationReady = ({
         </DialogDescription>
       </DialogHeader>
       <div className="flex min-w-0 flex-col gap-2">
-        <InvitationLinkBox
-          link={invitationLink(origin, invitation.id)}
+        <CodeSnippet
+          code={invitationLink(origin, invitation.id)}
           label={`Copy the invitation link for ${invitation.email}`}
         />
         <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
