@@ -24,11 +24,11 @@ export const CELL_CONTENT_CLAMP: Record<RowHeight, string> = {
 export const getCellKey = (rowId: string, columnId: string): string =>
   `${rowId}${CELL_KEY_SEPARATOR}${columnId}`;
 
-/** Whether two positions name the same cell (`false` when either is missing). */
+/** Whether two positions name the same cell; two missing positions count as the same. */
 export const getIsSameCell = (
   a: CellPosition | null | undefined,
   b: CellPosition | null | undefined,
-): boolean => Boolean(a && b && a.rowId === b.rowId && a.columnId === b.columnId);
+): boolean => a === b || Boolean(a && b && a.rowId === b.rowId && a.columnId === b.columnId);
 
 /** The selection range from `anchor` to `focus`; a single cell when `focus` is omitted. */
 export const getCellRange = (

@@ -743,10 +743,6 @@ const addOneRow = async (
   }
 };
 
-/** Nothing focused counts as the same: an outside Add button blurs the grid as it's pressed. */
-const getIsSamePosition = (a: CellPosition | null, b: CellPosition | null) =>
-  a === null || b === null ? a === b : getIsSameCell(a, b);
-
 const addRow = async (table: DataGridTable, options: { columnId?: string } = {}) => {
   const { onRowAdd } = table.options;
   if (!onRowAdd || getIsTableReadOnly(table)) {
@@ -754,10 +750,11 @@ const addRow = async (table: DataGridTable, options: { columnId?: string } = {})
   }
   const pressedAt = table.getSelection().focus;
   const added = await addOneRow(table, onRowAdd);
+  // Nothing focused counts as the same: an outside Add button blurs the grid as it's pressed.
   if (
     !added ||
     table.atoms.editSession.get() ||
-    !getIsSamePosition(table.getSelection().focus, pressedAt)
+    !getIsSameCell(table.getSelection().focus, pressedAt)
   ) {
     return;
   }
@@ -806,58 +803,13 @@ const dataGridDataFeature: TableFeature = {
   }),
 };
 
-const getHorizontalTarget = (
-  from: CellPosition,
-  direction: "left" | "right",
-  ids: string[],
-): string => {
+const getSteppedColumnId = (ids: string[], from: CellPosition, step: number): string => {
   const columnIndex = ids.indexOf(from.columnId);
-  const step = direction === "right" ? 1 : -1;
-  const adjacent = ids[columnIndex + step];
-  return columnIndex !== -1 && adjacent ? adjacent : from.columnId;
-};
-
-const getPagedColumnId = (dataColumnIds: string[], from: CellPosition, step: number): string => {
-  const columnIndex = dataColumnIds.indexOf(from.columnId);
   if (columnIndex === -1) {
     return from.columnId;
   }
-  const nextIndex = Math.min(dataColumnIds.length - 1, Math.max(0, columnIndex + step));
-  return dataColumnIds[nextIndex] ?? from.columnId;
-};
-
-type VerticalDirection = Extract<
-  NavigationDirection,
-  "ctrl+down" | "ctrl+up" | "down" | "pagedown" | "pageup" | "up"
->;
-
-const VERTICAL_DIRECTIONS: ReadonlySet<NavigationDirection> = new Set<VerticalDirection>([
-  "ctrl+down",
-  "ctrl+up",
-  "down",
-  "pagedown",
-  "pageup",
-  "up",
-]);
-
-const getIsVerticalDirection = (direction: NavigationDirection): direction is VerticalDirection =>
-  VERTICAL_DIRECTIONS.has(direction);
-
-const getVerticalRowIndex = (
-  direction: VerticalDirection,
-  rowIndex: number,
-  lastRowIndex: number,
-  pageSize: number,
-): number => {
-  const steps: Record<VerticalDirection, number> = {
-    "ctrl+down": lastRowIndex,
-    "ctrl+up": -rowIndex,
-    down: 1,
-    pagedown: pageSize,
-    pageup: -pageSize,
-    up: -1,
-  };
-  return Math.min(lastRowIndex, Math.max(0, rowIndex + steps[direction]));
+  const nextIndex = Math.min(ids.length - 1, Math.max(0, columnIndex + step));
+  return ids[nextIndex] ?? from.columnId;
 };
 
 /** Row index and column id a navigation key moves to, before resolving the row id. */
@@ -876,16 +828,11 @@ const getNavigationIndexes = (
   const lastDataColumnId = dataColumnIds.at(-1) ?? from.columnId;
   const stay = { columnId: from.columnId, rowIndex };
 
-  if (getIsVerticalDirection(direction)) {
-    const pageSize = options.pageSize ?? DEFAULT_PAGE_SIZE;
-    return { ...stay, rowIndex: getVerticalRowIndex(direction, rowIndex, lastRowIndex, pageSize) };
-  }
-
   switch (direction) {
     case "left":
     case "right": {
       const ids = options.extend ? dataColumnIds : columnIds;
-      return { ...stay, columnId: getHorizontalTarget(from, direction, ids) };
+      return { ...stay, columnId: getSteppedColumnId(ids, from, direction === "right" ? 1 : -1) };
     }
     case "home": {
       return { ...stay, columnId: firstDataColumnId };
@@ -902,7 +849,7 @@ const getNavigationIndexes = (
     case "pageleft":
     case "pageright": {
       const step = direction === "pageright" ? HORIZONTAL_PAGE_SIZE : -HORIZONTAL_PAGE_SIZE;
-      return { ...stay, columnId: getPagedColumnId(dataColumnIds, from, step) };
+      return { ...stay, columnId: getSteppedColumnId(dataColumnIds, from, step) };
     }
     case "tab":
     case "shift+tab": {
@@ -917,7 +864,19 @@ const getNavigationIndexes = (
       });
     }
     default: {
-      return null;
+      const pageSize = options.pageSize ?? DEFAULT_PAGE_SIZE;
+      const steps: Record<typeof direction, number> = {
+        "ctrl+down": lastRowIndex,
+        "ctrl+up": -rowIndex,
+        down: 1,
+        pagedown: pageSize,
+        pageup: -pageSize,
+        up: -1,
+      };
+      return {
+        ...stay,
+        rowIndex: Math.min(lastRowIndex, Math.max(0, rowIndex + steps[direction])),
+      };
     }
   }
 };
@@ -1136,9 +1095,8 @@ const getPasteTarget = (
     return target;
   }
 
-  const rowIndexById = new Map(table.getRowModel().rows.map((row, index) => [row.id, index]));
   const positions = selectedCells.flatMap(({ columnId, rowId }) => {
-    const rowIndex = rowIndexById.get(rowId) ?? -1;
+    const rowIndex = getRowIndexById(table, rowId);
     const columnIndex = dataColumnIds.indexOf(columnId);
     return rowIndex === -1 || columnIndex === -1 ? [] : [{ columnIndex, rowIndex }];
   });

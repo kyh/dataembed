@@ -257,7 +257,7 @@ const getToggledRowIds = (
 };
 
 const focusOn = (selection: GridSelection, cell: CellPosition | null): GridSelection => {
-  if (selection.focus === cell || getIsSameCell(selection.focus, cell)) {
+  if (getIsSameCell(selection.focus, cell)) {
     return selection;
   }
   return selection.kind === "rows" ? { ...selection, focus: cell } : noneAt(cell);
@@ -366,9 +366,6 @@ const step = (
         selection: nextSelection(state.selection, event, context),
       };
 
-const getIsSameFocus = (a: CellPosition | null, b: CellPosition | null) =>
-  a === b || getIsSameCell(a, b);
-
 const getIsSameRange = (a: CellSelectionRange, b: CellSelectionRange | undefined) =>
   b !== undefined &&
   a.anchorColumnId === b.anchorColumnId &&
@@ -378,7 +375,7 @@ const getIsSameRange = (a: CellSelectionRange, b: CellSelectionRange | undefined
   (a.operation ?? "include") === (b.operation ?? "include");
 
 const getIsSameSelection = (a: GridSelection, b: GridSelection): boolean => {
-  if (!getIsSameFocus(a.focus, b.focus)) {
+  if (!getIsSameCell(a.focus, b.focus)) {
     return false;
   }
   switch (a.kind) {
