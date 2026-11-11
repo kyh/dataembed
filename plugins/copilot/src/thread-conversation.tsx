@@ -102,8 +102,7 @@ const PhaseFooter = ({ onNew, onRetry, phase }: PhaseFooterProps) => {
     case "outOfBudget": {
       return (
         <Notice onNew={onNew}>
-          This thread has spent its budget, so the copilot stopped. Start a new one to keep
-          going.
+          This thread has spent its budget, so the copilot stopped. Start a new one to keep going.
         </Notice>
       );
     }

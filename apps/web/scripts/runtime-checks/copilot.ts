@@ -34,10 +34,7 @@ const converse = async (dock: Locator) => {
   await dock.getByRole("button", { exact: true, name: "New thread" }).click();
   await gone(dock.getByText(answerTo(QUESTION), { exact: true }));
   await dock.getByRole("button", { exact: true, name: "Threads" }).click();
-  await dock
-    .getByRole("list", { name: "Threads" })
-    .getByText(QUESTION, { exact: true })
-    .click();
+  await dock.getByRole("list", { name: "Threads" }).getByText(QUESTION, { exact: true }).click();
   await shown(dock.getByText(answerTo(FOLLOW_UP), { exact: true }));
 };
 
