@@ -15,7 +15,7 @@ export const manifest = definePluginManifest({
     ],
   },
   description:
-    "The built-in copilot: ask about and change the workspace in a conversation docked beside every page.",
+    "Ask the agent about the workspace, or have it make changes, in a side panel beside every page.",
   icon: "sparkles",
   id: "copilot",
   name: "Copilot",

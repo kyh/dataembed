@@ -167,8 +167,8 @@ export const PluginList = () => {
           </ul>
         )}
       </SettingsSection>
-      <SettingsSection title="Built-in" description="What the app is made of. Always on.">
-        <ul aria-label="Built-in" className="grid gap-3 md:grid-cols-2">
+      <SettingsSection title="Core plugins" description="What the app is made of. Always on.">
+        <ul aria-label="Core plugins" className="grid gap-3 md:grid-cols-2">
           {builtIn.map((plugin) => (
             <PluginCard key={plugin.id} plugin={plugin} footer={<BuiltInBadge />} />
           ))}

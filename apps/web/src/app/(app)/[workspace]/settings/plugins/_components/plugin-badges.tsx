@@ -68,7 +68,7 @@ export const PluginStateBadge = ({ shown }: { shown: ShownStatus }) => {
 export const BuiltInBadge = () => (
   <Badge variant="secondary">
     <BlocksIcon data-icon="inline-start" />
-    Built-in
+    Core
   </Badge>
 );
 

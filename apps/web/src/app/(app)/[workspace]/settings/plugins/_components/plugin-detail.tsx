@@ -102,7 +102,7 @@ const PluginHeaderControl = ({
   toggle: PluginToggle;
 }) =>
   plugin.tier === "core" ? (
-    <span className="text-sm text-muted-foreground">Built-in · always on</span>
+    <span className="text-sm text-muted-foreground">Core plugin · always on</span>
   ) : (
     <label className="flex items-center gap-2 text-sm">
       {switchedOn(toggle.shown) ? "On" : "Off"}
