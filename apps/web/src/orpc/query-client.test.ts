@@ -296,6 +296,40 @@ describe("a mutation's invalidations", () => {
     assert.equal(grid.fetches(), 1);
   });
 
+  test("an import isn't held back by a dry run still checking: it reads again once it answers", async () => {
+    const queryClient = createQueryClient();
+    const grid = await showRead(queryClient, gridKey);
+    const input = { object: "companies", rows: [{ name: "Acme" }], workspace };
+    const [checkCall, importCall] = [heldCall<ImportResult>(), heldCall<ImportResult>()];
+    const checking = run(
+      queryClient,
+      orpc.records.import.mutationOptions({
+        meta: { writesNothing: true },
+        mutationFn: checkCall.call,
+      }),
+      { ...input, dryRun: true },
+    );
+    const importing = run(
+      queryClient,
+      orpc.records.import.mutationOptions({ mutationFn: importCall.call }),
+      input,
+    );
+    await settle();
+    importCall.resolve({ activityIds: [], dryRun: false, inserted: 1, skipped: 0, updated: 0 });
+    await importing;
+    assert.equal(grid.fetches(), 1);
+    checkCall.resolve({
+      dryRun: true,
+      failed: 0,
+      failures: [],
+      inserted: 1,
+      skipped: 0,
+      updated: 0,
+    });
+    await checking;
+    assert.equal(grid.fetches(), 1);
+  });
+
   test("overlapping saves of one procedure read again once, after the last answers", async () => {
     const queryClient = createQueryClient();
     const record = await showRead(queryClient, orpc.records.get.queryKey({ input: recordInput }));
