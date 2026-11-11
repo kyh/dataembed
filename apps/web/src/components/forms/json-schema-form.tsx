@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
-import type { FormEvent, ReactNode } from "react";
+import type { FormEvent } from "react";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
 import {
@@ -364,23 +364,6 @@ interface JsonSchemaFormProps {
   values?: JsonObject;
 }
 
-const FormButtons = ({
-  children,
-  error,
-}: {
-  children: ReactNode;
-  error: string | null | undefined;
-}) => (
-  <div className="flex flex-wrap items-center justify-end gap-2">
-    {error ? (
-      <p role="alert" className="mr-auto text-sm text-destructive">
-        {error}
-      </p>
-    ) : null}
-    {children}
-  </div>
-);
-
 export const JsonSchemaForm = ({
   attributes,
   blank = "omit",
@@ -433,7 +416,12 @@ export const JsonSchemaForm = ({
         </p>
       ) : null}
       {readOnly ? null : (
-        <FormButtons error={error}>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {error ? (
+            <p role="alert" className="mr-auto text-sm text-destructive">
+              {error}
+            </p>
+          ) : null}
           {onCancel ? (
             <Button type="button" variant="ghost" onClick={onCancel} disabled={submitting}>
               Cancel
@@ -455,7 +443,7 @@ export const JsonSchemaForm = ({
           <Button type="submit" loading={submitting} disabled={!dirty || (attempted && !valid)}>
             {submitLabel}
           </Button>
-        </FormButtons>
+        </div>
       )}
     </form>
   );
