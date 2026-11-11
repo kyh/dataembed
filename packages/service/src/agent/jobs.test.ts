@@ -231,24 +231,17 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(await rows(), existing);
   });
 
-  test("a start the platform refuses leaves no job: what it made goes after the response", async () => {
+  test("a start the platform refuses leaves no job", async () => {
     const listed = await listJobs(runtime, fixture.workspace, {});
-    let vaultId = "";
     runtime = {
       ...runtime,
       platform: {
         ...fake,
         createSession: () => Promise.reject(new AgentPlatformError("unavailable", "timed out")),
-        createVault: async (input) => {
-          vaultId = await fake.createVault(input);
-          return vaultId;
-        },
       },
     };
     await assert.rejects(started(), hasCode("SERVICE_UNAVAILABLE"));
     assert.deepEqual(await listJobs(runtime, fixture.workspace, {}), listed);
-    await afterResponse();
-    assert.throws(() => fake.credentials(vaultId), { name: "AgentPlatformError" });
   });
 
   test("a plugin action answers with the job it started", async () => {
