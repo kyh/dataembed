@@ -15,7 +15,6 @@ import { DEFAULT_KEY_SCOPE } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { AGENT_TOOLS } from "@repo/service/agent-tools/registry";
 import { chromium } from "playwright";
-import { z } from "zod";
 
 import type { Era } from "./mcp-e2e/agents";
 import { calledTools, connectAgent } from "./mcp-e2e/agents";
@@ -24,7 +23,7 @@ import type { KeyAgent, McpLeg } from "./mcp-e2e/mcp-leg";
 import { checkToolLists, leaveAndDelete, runNegatives, runScenario } from "./mcp-e2e/mcp-leg";
 import { runOAuthLeg } from "./mcp-e2e/oauth-leg";
 import type { Person } from "./mcp-e2e/people";
-import { rpc, rpcOk, signUp } from "./mcp-e2e/people";
+import { firstWorkspace, giveSample, join, rpc, rpcOk, signUp } from "./mcp-e2e/people";
 import { createScratchDatabase, dropScratchDatabase } from "./mcp-e2e/scratch-database";
 import { keyTokenOf, membershipOf, workspaceOf } from "./mcp-e2e/shapes";
 
@@ -33,24 +32,7 @@ const origin = process.env.MCP_E2E_ORIGIN ?? "http://localhost:3000";
 const run = Date.now().toString(36);
 const emailOf = (who: string) => `e2e-${run}-${who}@dataembed.local`;
 
-const invitationOf = z.object({ invitation: z.object({ id: z.string() }) });
-const membershipsOf = z.object({
-  workspaces: z.array(z.object({ id: z.string(), name: z.string(), slug: z.string() })),
-});
-const sampleOf = z.object({ dataSource: z.object({ sample: z.object({}).loose() }) });
-
 const step = (title: string) => console.log(`\n▸ ${title}`);
-
-const join = async (owner: Person, person: Person, role: "admin" | "member", workspace: string) => {
-  const { invitation } = await rpcOk(
-    owner,
-    "workspace/invite",
-    { email: person.email, role },
-    invitationOf,
-    workspace,
-  );
-  await rpcOk(person, "workspace/acceptInvitation", { id: invitation.id }, membershipOf);
-};
 
 const makeKey = async (
   creator: Person,
@@ -82,17 +64,13 @@ try {
   const admin = await signUp(origin, emailOf("admin"), "Adam Admin");
   const member = await signUp(origin, emailOf("member"), "Mia Member");
   const spare = await signUp(origin, emailOf("spare"), "Sam Spare");
-  // Sign-up made each person's workspace; the owner's is the one they're in.
-  const {
-    workspaces: [first],
-  } = await rpcOk(owner, "workspace/list", {}, membershipsOf);
-  assert.ok(first, "sign-up made the owner's workspace");
+  const first = await firstWorkspace(owner);
   const workspace = { id: first.id, name: `E2E ${run}`, slug: first.slug };
   await rpcOk(owner, "workspace/rename", { name: workspace.name }, workspaceOf, workspace.slug);
-  await rpcOk(owner, "dataSources/createSample", {}, sampleOf, workspace.slug);
-  await join(owner, admin, "admin", workspace.slug);
+  await giveSample(owner, workspace.slug);
+  await join(owner, admin, workspace.slug, "admin");
   for (const person of [member, spare]) {
-    await join(owner, person, "member", workspace.slug);
+    await join(owner, person, workspace.slug);
   }
   const created = await rpcOk(
     owner,

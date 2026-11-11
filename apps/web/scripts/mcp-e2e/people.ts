@@ -6,6 +6,7 @@ import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { z } from "zod";
 
 import { e2eFetch } from "./client-address";
+import { membershipOf } from "./shapes";
 
 export interface Person {
   cookies: Map<string, string>;
@@ -111,3 +112,38 @@ export const rpcOk = async <T>(
   );
   return output.parse(answer.body);
 };
+
+const membershipsOf = z.object({ workspaces: z.array(membershipOf.shape.workspace) });
+
+/** The workspace sign-up made the person, the only one they're in yet. */
+export const firstWorkspace = async (person: Person) => {
+  const {
+    workspaces: [first],
+  } = await rpcOk(person, "workspace/list", {}, membershipsOf);
+  assert.ok(first, `sign-up made ${person.email}'s workspace`);
+  return first;
+};
+
+const invitedOf = z.object({ invitation: z.object({ id: z.string() }) });
+
+/** `workspace` is the slug. */
+export const join = async (
+  inviter: Person,
+  person: Person,
+  workspace: string,
+  role: "admin" | "member" = "member",
+) => {
+  const { invitation } = await rpcOk(
+    inviter,
+    "workspace/invite",
+    { email: person.email, role },
+    invitedOf,
+    workspace,
+  );
+  await rpcOk(person, "workspace/acceptInvitation", { id: invitation.id }, membershipOf);
+};
+
+const sampleOf = z.object({ dataSource: z.object({ sample: z.object({}).loose() }) });
+
+export const giveSample = (person: Person, workspace: string) =>
+  rpcOk(person, "dataSources/createSample", {}, sampleOf, workspace);

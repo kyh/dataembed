@@ -20,20 +20,16 @@ import { user } from "@repo/db/drizzle-schema-auth";
 
 import { e2eFetch } from "./mcp-e2e/client-address";
 import type { Person } from "./mcp-e2e/people";
-import { rpcOk, signIn, signUp } from "./mcp-e2e/people";
+import { firstWorkspace, giveSample, join, rpcOk, signIn, signUp } from "./mcp-e2e/people";
 import { CHECKS } from "./runtime-checks/checks";
 import type { Run } from "./runtime-checks/harness";
-import { giveSample, join, open, problemLine, settled } from "./runtime-checks/harness";
+import { open, problemLine, settled } from "./runtime-checks/harness";
 
 const origin = process.env.RUNTIME_ORIGIN ?? "http://localhost:3000";
 const artifacts = process.env.RUNTIME_ARTIFACTS;
 
 const onlyFlag = process.argv.find((argument) => argument.startsWith("--only="));
 const only = onlyFlag ? new Set(onlyFlag.slice("--only=".length).split(",").map(Number)) : null;
-
-const membershipsOf = z.object({
-  workspaces: z.array(z.object({ id: z.string(), slug: z.string() })),
-});
 
 /** `next dev` mounts its overlay's host element in every page; `next start` never does. */
 const modeOf = async (run: Run): Promise<Run["mode"]> => {
@@ -87,12 +83,7 @@ const browser = await chromium.launch();
 const operator = await operatorOf();
 const owner = await newPerson(operator, `runtime-${stamp}-owner@dataembed.local`, "Olive Owner");
 const member = await newPerson(operator, `runtime-${stamp}-member@dataembed.local`, "Mia Member");
-const {
-  workspaces: [shared],
-} = await rpcOk(owner, "workspace/list", {}, membershipsOf);
-if (!shared) {
-  throw new Error("Sign-up made no workspace.");
-}
+const shared = await firstWorkspace(owner);
 
 const run: Run = {
   atEnd: [],

@@ -1,20 +1,14 @@
 // A scratch schema in the dev Postgres: the dev server needs DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true.
 import { sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
+import { endpointOf } from "@repo/service/testing/customer-database";
 
 export const SCRATCH_SCHEMA = "mcp_e2e";
 
-export const scratchConnection = () => {
-  const url = new URL(process.env.POSTGRES_URL ?? "");
-  return {
-    database: decodeURIComponent(url.pathname.slice(1)),
-    host: url.hostname,
-    password: decodeURIComponent(url.password),
-    port: Number(url.port || 5432),
-    sslMode: "disable",
-    username: decodeURIComponent(url.username),
-  } as const;
-};
+export const scratchConnection = () => ({
+  ...endpointOf(process.env.POSTGRES_URL ?? ""),
+  sslMode: "disable" as const,
+});
 
 const dropSchema = () =>
   db.transaction(async (tx) => {

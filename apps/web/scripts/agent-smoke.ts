@@ -17,7 +17,7 @@ import {
 import { z } from "zod";
 
 import type { Person } from "./mcp-e2e/people";
-import { browserFetch, rpcOk, signUp } from "./mcp-e2e/people";
+import { browserFetch, firstWorkspace, rpcOk, signUp } from "./mcp-e2e/people";
 import { workspaceOf } from "./mcp-e2e/shapes";
 
 const origin = process.env.AGENT_SMOKE_ORIGIN ?? "http://localhost:3000";
@@ -25,9 +25,6 @@ const run = Date.now().toString(36);
 
 const TURN_MS = 300_000;
 
-const membershipsOf = z.object({
-  workspaces: z.array(z.object({ slug: z.string() })),
-});
 const summaryOf = z.object({ workspace: z.object({ name: z.string() }) });
 const threadOf = z.object({ thread: z.object({ id: z.string() }) });
 const approvalOf = z.object({ approval: z.object({ id: z.string(), status: z.string() }) });
@@ -145,11 +142,7 @@ const workspaceName = async (person: Person, workspace: string) => {
 };
 
 const owner = await signUp(origin, `agent-smoke-${run}@dataembed.local`, "Sky Smoke");
-const {
-  workspaces: [first],
-} = await rpcOk(owner, "workspace/list", {}, membershipsOf);
-assert.ok(first, "sign-up made the owner's workspace");
-const workspace = first.slug;
+const { slug: workspace } = await firstWorkspace(owner);
 const named = `Smoke ${run}`;
 await rpcOk(owner, "workspace/rename", { name: named }, workspaceOf, workspace);
 
