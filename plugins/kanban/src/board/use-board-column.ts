@@ -97,8 +97,7 @@ export const useBoardColumn = (
   return columnPhaseOf(query);
 };
 
-// Latches once within one scroller width of what it shows: a margin on the page's viewport never
-// reaches past the scroller's clip.
+// Latches. A margin on the page's viewport would never reach past the scroller's clip.
 export const useNearScroller = (
   ref: RefObject<HTMLElement | null>,
   scroller: RefObject<HTMLElement | null>,
