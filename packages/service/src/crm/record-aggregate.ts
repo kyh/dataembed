@@ -66,25 +66,17 @@ const groupLabelsOf = (
   scope: RecordScope,
   groupings: readonly AttributeRow[],
   groups: AggregateResult["groups"],
-) => {
-  const references = groupings.flatMap((target, index) =>
-    target.type === "record_reference" ? [{ index, target }] : [],
-  );
-  if (references.length === 0) {
-    return {};
-  }
-  const rows = groups.map((group): RecordRow => ({
-    id: "",
-    values: Object.fromEntries(
-      references.map(({ index, target }) => [target.id, group.keys[index] ?? null]),
-    ),
-  }));
-  return referenceLabelsOf(
+) =>
+  referenceLabelsOf(
     scope,
-    rows,
-    references.map(({ target }) => target),
+    groups.map((group): RecordRow => ({
+      id: "",
+      values: Object.fromEntries(
+        groupings.map((target, index) => [target.id, group.keys[index] ?? null]),
+      ),
+    })),
+    groupings,
   );
-};
 
 export const aggregateRecords = async (
   workspace: WorkspaceContext,

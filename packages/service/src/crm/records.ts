@@ -187,9 +187,22 @@ const selectColumns = (scope: RecordScope, rows: readonly AttributeRow[]) => [
   ]),
 ];
 
-/** An `ORPCError` (a create's CONFLICT) already says what happened, and is kept. */
+/** Only an insert (a create's, an import's) throws a conflict. */
+const createConflictOf = (scope: RecordScope, cause: unknown) => {
+  if (cause instanceof DataSourceError && cause.conflict) {
+    const { id, repeated } = cause.conflict;
+    return new ORPCError("CONFLICT", {
+      cause,
+      message: repeated
+        ? `Two of the ${scope.object.labelPlural.toLowerCase()} name id ${id}.`
+        : `A ${scope.object.labelSingular.toLowerCase()} with id ${id} already exists.`,
+    });
+  }
+  return cause;
+};
+
 const clientErrorOf = (scope: RecordScope, cause: unknown) =>
-  toClientError(cause, scope.attributeOf);
+  toClientError(createConflictOf(scope, cause), scope.attributeOf);
 
 export const run = async <T>(scope: RecordScope, work: () => Promise<T>) => {
   try {
@@ -556,13 +569,7 @@ export const parseValues = (
       if (refusal !== null) {
         throw badValue(target, refusal);
       }
-      const field = {
-        config: target.config,
-        id: target.id,
-        isNullable: target.isNullable,
-        label: target.label,
-      };
-      return { target, value: parseFieldValue(definitionOf(target), field, raw) };
+      return { target, value: parseFieldValue(definitionOf(target), target, raw) };
     },
   );
 
@@ -609,12 +616,15 @@ const writeFailureOf = (write: WriteLogEntry, cause: unknown) => {
 // effort.
 export const loggedWrite = async <T>(
   kind: WriteLogEntry["kind"],
+  workspace: WorkspaceContext,
   object: string,
-  work: (write: WriteLogEntry) => Promise<T>,
+  work: (scope: RecordScope) => Promise<T>,
 ) => {
   const write: WriteLogEntry = { id: randomUUID(), kind, object };
   try {
-    return await work(write);
+    const scope = await openScope(workspace, object);
+    write.object = objectLogName(scope.object);
+    return await work(scope);
   } catch (error) {
     const failure = writeFailureOf(write, error);
     logWriteFailure(write, failure);
@@ -622,48 +632,20 @@ export const loggedWrite = async <T>(
   }
 };
 
-export const openWrite = async (
-  workspace: WorkspaceContext,
-  write: WriteLogEntry,
-  load?: LoadObjectRows,
-) => {
-  const scope = await openScope(workspace, write.object, load);
-  write.object = objectLogName(scope.object);
-  return scope;
-};
-
-export const createConflictOf = (scope: RecordScope, cause: unknown) => {
-  if (cause instanceof DataSourceError && cause.conflict) {
-    const { id, repeated } = cause.conflict;
-    return new ORPCError("CONFLICT", {
-      cause,
-      message: repeated
-        ? `Two of the ${scope.object.labelPlural.toLowerCase()} name id ${id}.`
-        : `A ${scope.object.labelSingular.toLowerCase()} with id ${id} already exists.`,
-    });
-  }
-  return cause;
-};
-
 /** From the COMMIT on the call never fails, since a retry would create the records twice. */
 export const createRecords = (
   workspace: WorkspaceContext,
   input: { object: string; records: readonly { values: Readonly<Record<string, JsonValue>> }[] },
 ) =>
-  loggedWrite("create", input.object, async (write) => {
+  loggedWrite("create", workspace, input.object, async (scope) => {
     if (input.records.length === 0 || input.records.length > MAX_CREATE_RECORDS) {
       throw badRequest(`Create between 1 and ${MAX_CREATE_RECORDS} records at once.`);
     }
-    const scope = await openWrite(workspace, write);
     assertCan(scope.dto, "insert");
     const writes = input.records.map((record) => parseValues(scope, record.values, "create"));
-    const inserted = await run(scope, async () => {
-      try {
-        return await scope.handle.writer.insert(scope.binding, writes.map(columnValues));
-      } catch (error) {
-        throw createConflictOf(scope, error);
-      }
-    });
+    const inserted = await run(scope, () =>
+      scope.handle.writer.insert(scope.binding, writes.map(columnValues)),
+    );
     // The writer rolls back an insert into a keyed object that returns a row without its id.
     const created = inserted.flatMap((row, index) =>
       row.id === null ? [] : [{ id: row.id, values: row.values, writes: writes[index] ?? [] }],
@@ -833,8 +815,7 @@ export const updateRecord = (
   workspace: WorkspaceContext,
   input: RecordUpdate & { object: string },
 ) =>
-  loggedWrite("update", input.object, async (write) => {
-    const scope = await openWrite(workspace, write);
+  loggedWrite("update", workspace, input.object, async (scope) => {
     const {
       activityIds,
       records: [record],
@@ -848,11 +829,7 @@ export const updateRecord = (
 export const updateRecords = (
   workspace: WorkspaceContext,
   input: { object: string; updates: readonly RecordUpdate[] },
-) =>
-  loggedWrite("update", input.object, async (write) => {
-    const scope = await openWrite(workspace, write);
-    return await updateAll(scope, input.updates);
-  });
+) => loggedWrite("update", workspace, input.object, (scope) => updateAll(scope, input.updates));
 
 export interface RecordRevert {
   changes: readonly RecordChange[];
@@ -882,8 +859,7 @@ export const revertRecordUpdates = (
   objectId: string,
   reverts: readonly RecordRevert[],
 ) =>
-  loggedWrite("update", objectId, async (write) => {
-    const scope = await openWrite(workspace, write);
+  loggedWrite("update", workspace, objectId, async (scope) => {
     assertCan(scope.dto, "update");
     const planned = reverts.map((revert) => ({
       fields: revertedFields(scope, revert.changes),
@@ -924,8 +900,7 @@ export const deleteRecords = (
   workspace: WorkspaceContext,
   input: { object: string; recordIds: readonly string[] },
 ) =>
-  loggedWrite("delete", input.object, async (write) => {
-    const scope = await openWrite(workspace, write);
+  loggedWrite("delete", workspace, input.object, async (scope) => {
     assertCan(scope.dto, "delete");
     const key = requireKey(scope.object);
     for (const recordId of input.recordIds) {
@@ -958,22 +933,18 @@ const searchObject = async (
   requireKey(scope.object);
   const { label } = scope;
   const labelColumn = label && hasLiveColumn(label) ? label.columnName : null;
-  let search: { columns: string[]; text: string } | null = null;
-  if (query) {
-    search = { columns: labelColumn ? [labelColumn] : searchColumnsOf(scope), text: query };
-  }
-  const page = await run(scope, () =>
-    scope.handle.reader.list({
+  const search = query
+    ? { columns: labelColumn ? [labelColumn] : searchColumnsOf(scope), text: query }
+    : null;
+  const page = await pageOf(
+    scope,
+    { ...rowsQueryOf(scope, null, {}), search },
+    {
       cursor: null,
-      filter: null,
       limit,
-      now: new Date(),
-      object: scope.binding,
-      search,
-      select: [...(scope.binding.primaryKey ?? []), ...(labelColumn ? [labelColumn] : [])],
+      select: selectColumns(scope, label ? [label] : []),
       sorts: labelColumn ? [{ column: labelColumn, direction: "asc" }] : [],
-      timeZone: DEFAULT_TIME_ZONE,
-    }),
+    },
   );
   return page.rows.flatMap((row) => {
     if (!row.id) {
@@ -1080,8 +1051,7 @@ export const commentOnRecord = (
   workspace: WorkspaceContext,
   input: { message: string; object: string; recordId: string },
 ) =>
-  loggedWrite("comment", input.object, async (write) => {
-    const scope = await openWrite(workspace, write);
+  loggedWrite("comment", workspace, input.object, async (scope) => {
     checkRecordId(scope, input.recordId);
     const rowOf = await requireRows(scope, [input.recordId], []);
     return {
