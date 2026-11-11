@@ -9,7 +9,7 @@ import { MEMBER_ROLES } from "@repo/contract/workspace/workspace-schema";
 
 import { hasCode } from "../testing/errors";
 import { ADMINS_ONLY } from "../workspace/procedure-access";
-import type { Seat, Team, TeamChange } from "./team-rules";
+import type { CredentialRefusals, Seat, Team, TeamChange } from "./team-rules";
 import { actionsOn, assertTeamChange, leavePermission, teamRefusal } from "./team-rules";
 
 const VIEWER = "viewer";
@@ -22,6 +22,8 @@ const teamOf = (role: MemberRole, owners: number): Team => ({
 const seat = (role: MemberRole, userId = "someone"): Seat => ({ role, userId });
 
 const reasonOf = (team: Team, change: TeamChange) => teamRefusal(team, change)?.reason ?? null;
+
+const NONE_REFUSED: CredentialRefusals = { changeRole: null, leave: null, remove: null };
 
 /** Every change a viewer could ask for against one other seat and their own. */
 const changesFor = (target: Seat): TeamChange[] => [
@@ -67,24 +69,24 @@ describe("team rules", () => {
   });
 
   test("only the last owner can't leave, and is told how to", () => {
-    assert.deepEqual(leavePermission(teamOf("owner", 2)), { allowed: true });
-    assert.deepEqual(leavePermission(teamOf("member", 1)), { allowed: true });
-    const lastOwner = leavePermission(teamOf("owner", 1));
+    assert.deepEqual(leavePermission(teamOf("owner", 2), NONE_REFUSED), { allowed: true });
+    assert.deepEqual(leavePermission(teamOf("member", 1), NONE_REFUSED), { allowed: true });
+    const lastOwner = leavePermission(teamOf("owner", 1), NONE_REFUSED);
     assert.equal(lastOwner.allowed, false);
     assert.match(lastOwner.allowed ? "" : lastOwner.reason, /only owner/u);
     assert.equal(teamRefusal(teamOf("owner", 1), { kind: "leave" })?.code, "BAD_REQUEST");
   });
 
   test("the role picker offers what the write takes, theirs included, strongest first", () => {
-    assert.deepEqual(actionsOn(teamOf("owner", 1), seat("member")).changeRole, {
+    assert.deepEqual(actionsOn(teamOf("owner", 1), seat("member"), NONE_REFUSED).changeRole, {
       allowed: true,
       roles: ["owner", "admin", "member"],
     });
-    assert.deepEqual(actionsOn(teamOf("admin", 1), seat("admin")).changeRole, {
+    assert.deepEqual(actionsOn(teamOf("admin", 1), seat("admin"), NONE_REFUSED).changeRole, {
       allowed: true,
       roles: ["admin", "member"],
     });
-    assert.deepEqual(actionsOn(teamOf("admin", 1), seat("owner")), {
+    assert.deepEqual(actionsOn(teamOf("admin", 1), seat("owner"), NONE_REFUSED), {
       changeRole: { allowed: false, reason: "Only an owner gives or takes the owner role." },
       remove: { allowed: false, reason: "Only an owner removes an owner." },
     });
@@ -95,7 +97,7 @@ describe("team rules", () => {
       for (const owners of [1, 2]) {
         const team = teamOf(viewerRole, owners);
         for (const target of MEMBER_ROLES.flatMap((role) => [seat(role), seat(role, VIEWER)])) {
-          const actions = actionsOn(team, target);
+          const actions = actionsOn(team, target, NONE_REFUSED);
           const remove = teamRefusal(team, { kind: "remove", target });
           assert.deepEqual(
             actions.remove,
@@ -118,6 +120,22 @@ describe("team rules", () => {
         }
       }
     }
+  });
+
+  test("the credential's refusal goes first: what the router refuses is never offered", () => {
+    const refused: CredentialRefusals = {
+      changeRole: "No admin.",
+      leave: "No write.",
+      remove: "No admin.",
+    };
+    assert.deepEqual(actionsOn(teamOf("owner", 2), seat("member"), refused), {
+      changeRole: { allowed: false, reason: "No admin." },
+      remove: { allowed: false, reason: "No admin." },
+    });
+    assert.deepEqual(leavePermission(teamOf("owner", 1), refused), {
+      allowed: false,
+      reason: "No write.",
+    });
   });
 
   test("no change the rules allow leaves a workspace without an owner", () => {

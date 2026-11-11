@@ -33,6 +33,15 @@ test("end of input, one past the last character, is just past the last word", ()
   });
 });
 
+test("end of input on a later line is on that line", () => {
+  assert.deepEqual(errorLocation("select name\nfrom companies where", 33), {
+    column: 20,
+    line: 2,
+    offset: 32,
+    text: "from companies where",
+  });
+});
+
 test("a position outside the query has no location", () => {
   assert.equal(errorLocation("select", 0), null);
   assert.equal(errorLocation("select", 8), null);

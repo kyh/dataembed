@@ -1,5 +1,7 @@
 // Who may change whose role, remove whom and leave. The members read and the team writes ask the
-// same function, so what the page offers is exactly what the write takes.
+// same function, so what the page offers is exactly what the write takes. The read gives the
+// router's refusal of the call's credential first (a narrower key's scope), as the write gets it.
+import type { Access } from "@repo/contract/access";
 import { roleReaches } from "@repo/contract/access";
 import type {
   MemberRole,
@@ -8,7 +10,8 @@ import type {
 } from "@repo/contract/workspace/workspace-schema";
 import { MEMBER_ROLES } from "@repo/contract/workspace/workspace-schema";
 
-import { ADMINS_ONLY } from "../workspace/procedure-access";
+import type { ProcedureCaller } from "../workspace/procedure-access";
+import { accessRefusal, ADMINS_ONLY, procedureAccess } from "../workspace/procedure-access";
 import type { Refusal } from "./errors";
 import { refusalError } from "./errors";
 
@@ -78,15 +81,36 @@ export const assertTeamChange = (team: Team, change: TeamChange) => {
   }
 };
 
-const permitOf = (refusal: Refusal | null): Permit =>
-  refusal === null ? { allowed: true } : { allowed: false, reason: refusal.reason };
+/** Each change's refusal of the call's credential by the router, or null. */
+export type CredentialRefusals = Readonly<Record<TeamChange["kind"], string | null>>;
+
+const CHANGE_ACCESS = {
+  changeRole: procedureAccess("workspace", "updateMemberRole"),
+  leave: procedureAccess("workspace", "leave"),
+  remove: procedureAccess("workspace", "removeMember"),
+} satisfies Record<TeamChange["kind"], Access>;
+
+export const credentialRefusals = (caller: ProcedureCaller): CredentialRefusals => ({
+  changeRole: accessRefusal(caller, CHANGE_ACCESS.changeRole),
+  leave: accessRefusal(caller, CHANGE_ACCESS.leave),
+  remove: accessRefusal(caller, CHANGE_ACCESS.remove),
+});
+
+const permitOf = (credential: string | null, refusal: Refusal | null): Permit => {
+  const reason = credential ?? refusal?.reason ?? null;
+  return reason === null ? { allowed: true } : { allowed: false, reason };
+};
 
 /** A role picker is offered only where giving their own role back would be taken. */
 export const actionsOn = (
   team: Team,
   target: Seat,
+  refused: CredentialRefusals,
 ): Pick<WorkspaceMember, "changeRole" | "remove"> => {
-  const own = teamRefusal(team, { kind: "changeRole", target, to: target.role });
+  const own =
+    refused.changeRole ??
+    teamRefusal(team, { kind: "changeRole", target, to: target.role })?.reason ??
+    null;
   return {
     changeRole:
       own === null
@@ -96,10 +120,10 @@ export const actionsOn = (
               (to) => teamRefusal(team, { kind: "changeRole", target, to }) === null,
             ),
           }
-        : { allowed: false, reason: own.reason },
-    remove: permitOf(teamRefusal(team, { kind: "remove", target })),
+        : { allowed: false, reason: own },
+    remove: permitOf(refused.remove, teamRefusal(team, { kind: "remove", target })),
   };
 };
 
-export const leavePermission = (team: Team): Permit =>
-  permitOf(teamRefusal(team, { kind: "leave" }));
+export const leavePermission = (team: Team, refused: CredentialRefusals): Permit =>
+  permitOf(refused.leave, teamRefusal(team, { kind: "leave" }));

@@ -49,6 +49,7 @@ const approvalColumns = {
   requesterId: pendingApproval.requesterId,
   requesterKind: pendingApproval.requesterKind,
   requesterLabel: pendingApproval.requesterLabel,
+  requesterScope: pendingApproval.requesterScope,
   result: pendingApproval.result,
   status: pendingApproval.status,
   summary: pendingApproval.summary,
@@ -146,7 +147,18 @@ const requesterNow = async (
       return agentSessionPrincipal(row.agentSessionId, row.organizationId, row.requesterId);
     }
     case "oauth": {
-      const found = await oauthPrincipalByConsent(row.requesterId, row.organizationId);
+      if (row.requesterScope === null) {
+        return {
+          message:
+            "This app's scope when it asked isn't recorded: ask it to make the change again.",
+          ok: false,
+        };
+      }
+      const found = await oauthPrincipalByConsent(
+        row.requesterId,
+        row.organizationId,
+        row.requesterScope,
+      );
       return found.ok ? { ok: true, principal: { grant: found.grant, kind: "oauth" } } : found;
     }
     default: {

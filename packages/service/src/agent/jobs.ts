@@ -18,6 +18,7 @@ import type { AgentApi, JobRequest } from "@repo/plugin-sdk/server";
 import { forbidden, notFound } from "../crm/errors";
 import { requireObjectRow } from "../crm/metadata";
 import { env } from "../env";
+import { accessRefusal, procedureAccess } from "../workspace/procedure-access";
 import { slugOf } from "../workspace/resolve-workspace";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { FAN_OUT_AFTER, jobBudgetCents } from "./budgets";
@@ -55,8 +56,14 @@ const ENDED_AS: Record<AgentSessionEnding, EndedJobStatus> = {
   terminated: "failed",
 };
 
+const CANCEL_ACCESS = procedureAccess("jobs", "cancel");
+
 const mayCancel = (workspace: WorkspaceContext, row: AgentSessionRow) =>
   workspace.userId === row.userId || roleReaches(workspace.role, "admin");
+
+/** What the router lets the call's credential do counts too: a read key cancels nothing. */
+const offersCancel = (workspace: WorkspaceContext, row: AgentSessionRow) =>
+  mayCancel(workspace, row) && accessRefusal(workspace, CANCEL_ACCESS) === null;
 
 const kindOf = (row: AgentSessionRow): JobKind => jobKindSchema.parse(row.kind);
 
@@ -83,7 +90,7 @@ const toJob = (workspace: WorkspaceContext, row: AgentSessionRow, facts: JobFact
     case "working": {
       return phase.cancelling
         ? { ...fields, status: "stopping" }
-        : { ...fields, canCancel: mayCancel(workspace, row), status: "running" };
+        : { ...fields, canCancel: offersCancel(workspace, row), status: "running" };
     }
     case "finished": {
       return { ...fields, endedAt: phase.endedAt.toISOString(), status: ENDED_AS[phase.ending] };

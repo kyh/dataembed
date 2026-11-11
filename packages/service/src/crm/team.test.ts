@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import type { MemberRole, WorkspaceMembers } from "@repo/contract/workspace/workspace-schema";
 import { eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { invitation, member, organization, user } from "@repo/db/drizzle-schema-auth";
@@ -23,13 +23,14 @@ import {
   closeTestPools,
   createTestWorkspace,
   testKeyPrincipal,
+  testKeyWorkspace,
 } from "../testing/workspace-fixture";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { sessionWorkspace } from "../workspace/workspace-context";
 import { createDataSource } from "./data-sources";
 import { listRecords } from "./records";
 import type { Team } from "./team-rules";
-import { actionsOn } from "./team-rules";
+import { actionsOn, credentialRefusals } from "./team-rules";
 import {
   deleteWorkspace,
   getInvitation,
@@ -50,6 +51,15 @@ const DAY = 86_400_000;
 const inviterEmailOf = async (viewer: { email: string; id: string }, invitationId: string) => {
   const details = await getInvitation(viewer, invitationId);
   return details.inviterEmail;
+};
+
+const keyLacks = (label: "Admin" | "Write") =>
+  `This key doesn't have the ${label} scope (${label.toLowerCase()}). Create a key with it.`;
+
+const seatOf = (view: WorkspaceMembers, userId: string) => {
+  const seat = view.members.find((row) => row.userId === userId);
+  assert.ok(seat, userId);
+  return { changeRole: seat.changeRole, remove: seat.remove };
 };
 
 describe("team reads", { skip: dbSuiteSkip }, () => {
@@ -141,10 +151,11 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
         ],
       );
       const team: Team = { owners: 2, viewer: { role: "admin", userId: admin.userId } };
+      const refused = credentialRefusals(contextOf(admin, "admin"));
       for (const row of view.members) {
         assert.deepEqual(
           { changeRole: row.changeRole, remove: row.remove },
-          actionsOn(team, row),
+          actionsOn(team, row, refused),
           row.name,
         );
       }
@@ -162,6 +173,33 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
       contextOf({ name: "Olive Owner", userId: owner.userId }, "owner"),
     );
     assert.equal(lastOwner.leave.allowed, false);
+  });
+
+  test("through a narrower key, the read refuses what the router would: the key's scope is named", async () => {
+    const keyOf = (scope: "admin" | "read" | "write") =>
+      testKeyWorkspace(
+        { organizationId: owner.organizationId, userId: admin.userId },
+        scope,
+        "admin",
+      );
+    const read = await listMembers(keyOf("read"));
+    assert.deepEqual(read.leave, { allowed: false, reason: keyLacks("Write") });
+    assert.deepEqual(seatOf(read, plain.userId), {
+      changeRole: { allowed: false, reason: keyLacks("Admin") },
+      remove: { allowed: false, reason: keyLacks("Admin") },
+    });
+
+    const write = await listMembers(keyOf("write"));
+    assert.deepEqual(write.leave, { allowed: true });
+    assert.deepEqual(seatOf(write, plain.userId).remove, {
+      allowed: false,
+      reason: keyLacks("Admin"),
+    });
+
+    const asAdmin = await listMembers(contextOf(admin, "admin"));
+    const full = await listMembers(keyOf("admin"));
+    assert.deepEqual(seatOf(full, plain.userId), seatOf(asAdmin, plain.userId));
+    assert.deepEqual(seatOf(full, plain.userId).remove, { allowed: true });
   });
 
   test("a person's workspaces are listed by name, with the slugs their pages are at", async () => {

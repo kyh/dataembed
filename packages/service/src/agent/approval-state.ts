@@ -47,6 +47,7 @@ export type StoredApproval = Pick<
   | "requesterId"
   | "requesterKind"
   | "requesterLabel"
+  | "requesterScope"
   | "result"
   | "status"
   | "summary"

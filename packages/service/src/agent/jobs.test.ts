@@ -30,6 +30,7 @@ import {
   createTestWorkspace,
   testKeyWorkspace,
 } from "../testing/workspace-fixture";
+import type { WorkspaceContext } from "../workspace/workspace-context";
 import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context";
 import { FILL_BUDGET_MAX_CENTS, IMPORT_BUDGET_CENTS, jobBudgetCents } from "./budgets";
 import { cancelJob, getJob, jobStarter, listJobs, startJob } from "./jobs";
@@ -192,6 +193,22 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     const row = await rowOf(job.id);
     assert.deepEqual(row.principal, { kind: "person", scope: "write", userId: fixture.userId });
     assert.equal(job.budgetCents, IMPORT_BUDGET_CENTS);
+  });
+
+  test("a running job offers cancel only to a call jobs_cancel would take: never a read key", async () => {
+    const job = await started();
+    const offered = async (workspace: WorkspaceContext) => {
+      const read = await getJob(
+        runtime,
+        workspace,
+        { job: job.id, waitSeconds: 0 },
+        { sync: false },
+      );
+      return read.status === "running" ? read.canCancel : assert.fail(read.status);
+    };
+    assert.equal(await offered(testKeyWorkspace(fixture, "read")), false);
+    assert.equal(await offered(testKeyWorkspace(fixture, "write")), true);
+    assert.equal(await offered(memberWorkspace()), false);
   });
 
   test("a job can't start from another job, or with AI off", async () => {

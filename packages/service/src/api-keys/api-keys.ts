@@ -54,23 +54,31 @@ const earliest = (a: Date | null, b: Date | null) => {
 };
 
 /** Refuses a key or grant that can't issue `scope` now; else the latest its key may expire. */
-// The grant is held (`FOR SHARE`) until the key is stored, so a consent narrowing it meanwhile
-// either waits and then revokes the key, or is what this reads.
+// The parent key or grant is held (`FOR SHARE`) until the key is stored, so a revoke or a consent
+// narrowing it meanwhile either waits and then revokes the key too, or is what this reads.
 const issuerExpiry = async (
   executor: DbExecutor,
   workspace: WorkspaceContext,
   scope: Scope,
+  now: Date,
 ): Promise<Date | null> => {
   const { actor, organizationId } = workspace;
   const { type } = actor;
   switch (type) {
     case "api_key": {
       const [parent] = await executor
-        .select({ expiresAt: apiKey.expiresAt })
+        .select({ expiresAt: apiKey.expiresAt, revokedAt: apiKey.revokedAt })
         .from(apiKey)
-        .where(and(eq(apiKey.organizationId, organizationId), eq(apiKey.id, actor.id)));
+        .where(and(eq(apiKey.organizationId, organizationId), eq(apiKey.id, actor.id)))
+        .for("share");
       if (!parent) {
         throw forbidden("This key can't make keys: it no longer exists.");
+      }
+      if (parent.revokedAt !== null) {
+        throw forbidden("This key can't make keys: it was revoked.");
+      }
+      if (parent.expiresAt !== null && parent.expiresAt <= now) {
+        throw forbidden("This key can't make keys: it has expired.");
       }
       return parent.expiresAt;
     }
@@ -126,7 +134,7 @@ export const createApiKey = async (
     : null;
   const generated = generateApiKey();
   const row = await db.transaction(async (tx) => {
-    const cap = await issuerExpiry(tx, workspace, scope);
+    const cap = await issuerExpiry(tx, workspace, scope, now);
     const [inserted] = await tx
       .insert(apiKey)
       .values({
@@ -180,20 +188,30 @@ export const listApiKeys = async (workspace: WorkspaceContext): Promise<ApiKey[]
   return keys.map((key) => key.apiKey);
 };
 
-const revokeLineage = async (executor: DbExecutor, seed: SQL) => {
-  await executor.execute(sql`
-    WITH RECURSIVE lineage AS (
-      SELECT ${apiKey.id} AS id, ${apiKey.organizationId} AS organization_id FROM ${apiKey}
-      WHERE ${seed}
-      UNION
-      SELECT child.id, child.organization_id FROM ${apiKey} AS child
-      JOIN lineage ON child.issued_by_key_id = lineage.id
-        AND child.organization_id = lineage.organization_id
-    )
-    UPDATE ${apiKey} SET revoked_at = coalesce(${apiKey.revokedAt}, now())
-    WHERE ${apiKey.id} IN (SELECT id FROM lineage)
-  `);
-};
+const lineageOf = (seed: SQL) => sql`
+  WITH RECURSIVE lineage AS (
+    SELECT ${apiKey.id} AS id, ${apiKey.organizationId} AS organization_id FROM ${apiKey}
+    WHERE ${seed}
+    UNION
+    SELECT child.id, child.organization_id FROM ${apiKey} AS child
+    JOIN lineage ON child.issued_by_key_id = lineage.id
+      AND child.organization_id = lineage.organization_id
+  )`;
+
+// A key being stored holds its parent (`issuerExpiry`, its foreign key), which the lock waits for.
+// The update is a statement of its own, so it reads afresh and revokes a key stored meanwhile.
+const revokeLineage = (executor: DbExecutor, seed: SQL) =>
+  executor.transaction(async (tx) => {
+    await tx.execute(sql`
+      ${lineageOf(seed)}
+      SELECT ${apiKey.id} FROM ${apiKey} WHERE ${apiKey.id} IN (SELECT id FROM lineage) FOR UPDATE
+    `);
+    await tx.execute(sql`
+      ${lineageOf(seed)}
+      UPDATE ${apiKey} SET revoked_at = coalesce(${apiKey.revokedAt}, now())
+      WHERE ${apiKey.id} IN (SELECT id FROM lineage)
+    `);
+  });
 
 export const revokeKeysIssuedThroughGrants = (
   executor: DbExecutor,

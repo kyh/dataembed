@@ -301,7 +301,10 @@ export const undoWorkspacePluginChange = async (
   return written.activityIds;
 };
 
-/** Final: undo refuses the entry and every change made to the plugin before. */
+/**
+ * Final: undo refuses the entry and every change made to the plugin before. Without everyone's
+ * version, another member's own one by the same id is a plugin of theirs, which stays.
+ */
 export const deleteWorkspacePlugin = async (
   workspace: WorkspaceContext,
   { pluginId }: { pluginId: string },
@@ -311,8 +314,9 @@ export const deleteWorkspacePlugin = async (
     resolved.version === "mine_over_everyone"
       ? await resolveOne({ organizationId: workspace.organizationId, userId: null }, pluginId)
       : resolved;
+  const whose = resolved.version === "mine" ? { userId: workspace.userId } : "all";
   const deleted = await db.transaction(async (tx) => {
-    const gone = await deletePluginLayers(tx, workspace.organizationId, pluginId);
+    const gone = await deletePluginLayers(tx, workspace.organizationId, pluginId, whose);
     if (gone) {
       await insertActivity(tx, workspace, [
         {

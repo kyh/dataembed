@@ -75,7 +75,7 @@ const matchOf = (scope: RecordScope, refs: readonly string[] | undefined): Match
     const attributes = key.filter((row) => row !== null);
     if (attributes.length !== key.length) {
       throw badRequest(
-        `A column of ${scope.object.labelPlural}' key has no field, so rows can't be matched by the key: match by another attribute.`,
+        `A column of ${scope.object.labelPlural}' key has no field, so rows can't be matched by the key: match by another field.`,
       );
     }
     return { attributes, kind: "key" };
@@ -83,7 +83,7 @@ const matchOf = (scope: RecordScope, refs: readonly string[] | undefined): Match
   const [only] = named;
   if (!only || named.length > 1) {
     throw badRequest(
-      `Match ${scope.object.labelPlural.toLowerCase()} by their key, or by one other attribute.`,
+      `Match ${scope.object.labelPlural.toLowerCase()} by their key, or by one other field.`,
     );
   }
   liveColumnOf(scope, only);
@@ -216,7 +216,7 @@ const rowOutcome = (
   }
   if (others.length > 0 || record.id === null) {
     return failed(
-      `It matches several ${rules.object.labelPlural.toLowerCase()} by ${matchName(match)}: match by an attribute whose values are unique.`,
+      `It matches several ${rules.object.labelPlural.toLowerCase()} by ${matchName(match)}: match by a field whose values are unique.`,
       matchAttribute,
     );
   }

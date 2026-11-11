@@ -1,5 +1,6 @@
 // Workspace tables reference each other by composite `(organization_id, id)` foreign keys, so a row
 // never points into another workspace; the few single-column ones only null their own column.
+import { SCOPES } from "@repo/contract/access";
 import type { ActivityPayload } from "@repo/contract/activity/activity-schema";
 import { ACTIVITY_KINDS, CLEARED_ACTIVITY_KINDS } from "@repo/contract/activity/activity-schema";
 import {
@@ -71,6 +72,7 @@ export const approvalRequesterKindEnum = pgEnum(
   "approval_requester_kind",
   APPROVAL_REQUESTER_KINDS,
 );
+export const accessScopeEnum = pgEnum("access_scope", SCOPES);
 
 export const dataSource = pgTable.withRLS(
   "data_source",
@@ -294,6 +296,8 @@ export const pendingApproval = pgTable.withRLS(
     requesterId: text("requester_id").notNull(),
     requesterKind: approvalRequesterKindEnum("requester_kind").notNull(),
     requesterLabel: text("requester_label").notNull(),
+    /** A connected app's scope as it asked, which its token can hold below its consent's. */
+    requesterScope: accessScopeEnum("requester_scope"),
     result: jsonb("result").$type<JsonValue>(),
     status: approvalStatusEnum("status").default("pending").notNull(),
     /** What people are shown, secrets masked. */
