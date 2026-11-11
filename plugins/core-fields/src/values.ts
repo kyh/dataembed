@@ -2,7 +2,7 @@
 // import read as people mean them.
 import { z } from "zod";
 
-import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
+import type { AttributeConfig, CoreAttributeType } from "@repo/contract/crm/attribute-schema";
 import { DEFAULT_RATING_MAX, selectOptionList } from "@repo/contract/crm/select-options";
 import { isCalendarDate, jsonValueSchema } from "@repo/contract/crm/value-schema";
 import {
@@ -11,6 +11,9 @@ import {
   isNumericText,
   isUrlOrDomain,
 } from "@repo/contract/crm/value-text";
+import type { FieldTypeServerBinding } from "@repo/plugin-sdk/contributions/field-types";
+
+import { currencyConfig, optionsConfig, ratingConfig, referenceConfig } from "./config";
 
 const TEXT_MAX = 10_000;
 const LONG_TEXT_MAX = 200_000;
@@ -51,7 +54,7 @@ const numberValue = (expected: string) =>
     { error: expected },
   );
 
-export const ratingValue = perConfig((config) =>
+const ratingValue = perConfig((config) =>
   z
     .union([
       z.number(),
@@ -86,7 +89,7 @@ export const allowedOptions = (config: AttributeConfig, items: readonly string[]
   return items.filter((item) => isOption(values, item));
 };
 
-export const selectValue = perConfig((config) => {
+const selectValue = perConfig((config) => {
   const values = optionValues(config);
   const expected = values.size > 0 ? `Pick one of: ${selectOptionList(config)}` : "Enter a value";
   return z
@@ -96,7 +99,7 @@ export const selectValue = perConfig((config) => {
     .refine((value) => isOption(values, value), expected);
 });
 
-export const multiSelectValue = perConfig((config) => {
+const multiSelectValue = perConfig((config) => {
   const values = optionValues(config);
   const expected =
     values.size > 0 ? `Pick any of: ${selectOptionList(config)}` : "Enter a list of values";
@@ -127,15 +130,21 @@ const textSchema = z.string().max(TEXT_MAX);
 const longTextSchema = z.string().max(LONG_TEXT_MAX);
 const referenceSchema = z.union([z.string().trim().min(1).max(1000), z.number()]);
 
-export const checkboxValue = () => booleanValue;
-export const numberFieldValue = () => numberSchema;
-export const currencyValue = () => amountSchema;
-export const dateValue = () => dateSchema;
-export const timestampValue = () => timestampSchema;
-export const emailValue = () => emailSchema;
-export const phoneValue = () => phoneSchema;
-export const urlValue = () => urlSchema;
-export const textValue = () => textSchema;
-export const longTextValue = () => longTextSchema;
-export const jsonValue = () => jsonValueSchema;
-export const referenceValue = () => referenceSchema;
+/** The rules the record service checks; the record editor checks a draft by the same ones. */
+export const SERVER_BINDINGS = {
+  checkbox: { value: () => booleanValue },
+  currency: { config: currencyConfig, value: () => amountSchema },
+  date: { value: () => dateSchema },
+  email: { value: () => emailSchema },
+  json: { value: () => jsonValueSchema },
+  long_text: { blankIsValue: true, value: () => longTextSchema },
+  multi_select: { config: optionsConfig, value: multiSelectValue },
+  number: { value: () => numberSchema },
+  phone: { value: () => phoneSchema },
+  rating: { config: ratingConfig, value: ratingValue },
+  record_reference: { config: referenceConfig, value: () => referenceSchema },
+  select: { config: optionsConfig, value: selectValue },
+  text: { blankIsValue: true, value: () => textSchema },
+  timestamp: { value: () => timestampSchema },
+  url: { value: () => urlSchema },
+} satisfies Record<CoreAttributeType, FieldTypeServerBinding>;

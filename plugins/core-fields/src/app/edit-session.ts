@@ -6,28 +6,12 @@ import {
   getNumberCellValue,
 } from "@repo/datagrid/lib/data-grid-values";
 
-import type {
-  Attribute,
-  AttributeConfig,
-  CoreAttributeType,
-} from "@repo/contract/crm/attribute-schema";
+import type { Attribute, CoreAttributeType } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonFromText, jsonText, valueRefusalText, valueText } from "@repo/contract/crm/value-text";
 import type { FieldSaveResult } from "@repo/plugin-sdk/contributions/panels";
 
-import {
-  currencyValue,
-  dateValue,
-  emailValue,
-  jsonValue,
-  longTextValue,
-  numberFieldValue,
-  phoneValue,
-  ratingValue,
-  textValue,
-  timestampValue,
-  urlValue,
-} from "../values";
+import { SERVER_BINDINGS } from "../values";
 import type { FormatValue } from "./format";
 import { formatCurrency, formatNumber } from "./format";
 import { jsonCodec } from "./grid";
@@ -114,8 +98,6 @@ interface Kind {
   /** Never given blank text. Undefined: the text isn't a value of this kind. */
   readonly fromText: (text: string) => JsonValue | undefined;
   readonly input: InputElement;
-  /** The rule the record service checks, so a value it would refuse never saves. */
-  readonly rule: (config: AttributeConfig) => z.ZodType;
   /** Whether `value` is what `text` already shows. Default: its text is `text`. */
   readonly same?: (text: string, value: JsonValue) => boolean;
   readonly toText: (value: JsonValue, viewer: boolean) => string;
@@ -140,46 +122,33 @@ const AREA: InputElement = { element: "textarea" };
 const DECIMAL: InputElement = { element: "input", inputMode: "decimal", type: "text" };
 
 // A number more precise than a double stays text, which the record service keeps as typed.
-const numberKind = (rule: Kind["rule"], display: FormatValue): Kind => ({
+const numberKind = (display: FormatValue): Kind => ({
   display,
   fromText: (text) => getNumberCellValue(text.trim()) ?? undefined,
   input: DECIMAL,
-  rule,
   same: (text, value) => getIsSameCellValue(text, value, "number"),
   toText: asText,
 });
 
 const KINDS: Record<InputKind, Kind> = {
-  currency: numberKind(currencyValue, formatCurrency),
+  currency: numberKind(formatCurrency),
   date: {
     fromText: trimmed,
     input: { element: "input", type: "date" },
-    rule: dateValue,
     toText: (value) => valueText(value).slice(0, 10),
   },
-  email: {
-    fromText: trimmed,
-    input: { element: "input", type: "email" },
-    rule: emailValue,
-    toText: asText,
-  },
+  email: { fromText: trimmed, input: { element: "input", type: "email" }, toText: asText },
   json: {
     fromText: jsonFromText,
     input: AREA,
-    rule: jsonValue,
     toText: (value) => jsonText(value, 2),
     unreadable: jsonCodec.expected.example,
   },
-  long_text: { fromText: (text) => text, input: AREA, rule: longTextValue, toText: asText },
-  number: numberKind(numberFieldValue, formatNumber),
-  phone: {
-    fromText: trimmed,
-    input: { element: "input", type: "tel" },
-    rule: phoneValue,
-    toText: asText,
-  },
-  rating: numberKind(ratingValue, formatNumber),
-  text: { fromText: (text) => text, input: LINE, rule: textValue, toText: asText },
+  long_text: { fromText: (text) => text, input: AREA, toText: asText },
+  number: numberKind(formatNumber),
+  phone: { fromText: trimmed, input: { element: "input", type: "tel" }, toText: asText },
+  rating: numberKind(formatNumber),
+  text: { fromText: (text) => text, input: LINE, toText: asText },
   timestamp: {
     fromText: (text) => {
       // No offset in the text: `Date` reads it as the viewer's local time.
@@ -187,19 +156,13 @@ const KINDS: Record<InputKind, Kind> = {
       return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
     },
     input: { element: "input", type: "datetime-local" },
-    rule: timestampValue,
     // Its text depends on the viewer's zone: empty until hydrated.
     toText: (value, viewer) => {
       const text = valueText(value);
       return viewer && text !== "" ? toLocalDateTimeText(text) : "";
     },
   },
-  url: {
-    fromText: trimmed,
-    input: { element: "input", type: "url" },
-    rule: urlValue,
-    toText: asText,
-  },
+  url: { fromText: trimmed, input: { element: "input", type: "url" }, toText: asText },
 };
 
 export const inputOf = (kind: InputKind): InputElement => KINDS[kind].input;
@@ -236,7 +199,8 @@ const decide = (field: EditField, from: string, text: string, badInput: boolean)
     return KEEP;
   }
   const value = text.trim() === "" ? null : kind.fromText(text);
-  const rule = kind.rule(config);
+  // The record service's own rule, so a value it would refuse never saves.
+  const rule = SERVER_BINDINGS[field.kind].value(config);
   if (value === undefined) {
     const reason = firstIssue(rule, text.trim()) ?? kind.unreadable;
     return { kind: "invalid", reason: valueRefusalText(label, reason) };
