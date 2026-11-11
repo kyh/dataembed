@@ -127,6 +127,14 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
       client.sql.query({ ...input, sql: `DELETE FROM ${fixture.S}.deals` }),
     );
     assert.deepEqual(write.data, { code: "25006", position: 1 });
+    const typo = await sqlRefusal(client.sql.query({ ...input, sql: "SELEC 1" }));
+    assert.match(
+      typo.message,
+      /^SELEC doesn't start a query.*SQLSTATE 42601, at line 1, column 1\)$/u,
+    );
+    const unfinished = `SELECT id FROM ${fixture.S}.deals\nWHERE`;
+    const atEnd = await sqlRefusal(client.sql.query({ ...input, sql: unfinished }));
+    assert.match(atEnd.message, /SQLSTATE 42601, at line 2, column 6\)$/u);
     const [row] = await fixture.customer.unsafe(
       `SELECT count(*)::int AS n FROM ${fixture.S}.deals`,
     );

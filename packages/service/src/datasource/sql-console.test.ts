@@ -66,8 +66,18 @@ describe("the pre-check", () => {
   test("only reads start a statement", () => {
     assert.deepEqual(refusal("DELETE FROM t"), { code: "25006", position: 1 });
     assert.deepEqual(refusal("  -- hi\n COMMIT; DELETE FROM t"), { code: "25006", position: 10 });
-    assert.deepEqual(refusal("'SELECT' 1"), { code: "25006", position: 1 });
     assert.equal(refusal("SET search_path = x")?.code, "25006");
+    assert.equal(refusal("do $$ begin end $$")?.code, "25006");
+  });
+
+  test("what starts no statement is a syntax error, not a write refused", () => {
+    assert.deepEqual(refusal("SELEC 1"), { code: "42601", position: 1 });
+    assert.deepEqual(refusal("'SELECT' 1"), { code: "42601", position: 1 });
+    assert.throws(() => assertSingleReadStatement("\n  Selec 1"), {
+      message:
+        "Selec doesn't start a query: start with SELECT, WITH, VALUES, TABLE, EXPLAIN or SHOW.",
+      position: 4,
+    });
   });
 
   test("blank text, and parameters, are refused", () => {

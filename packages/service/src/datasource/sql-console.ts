@@ -38,6 +38,58 @@ const READ_KEYWORDS: ReadonlySet<string> = new Set([
   "with",
 ]);
 
+/** Every other word a Postgres statement starts with: refused as a write, any other as a typo. */
+const STATEMENT_KEYWORDS: ReadonlySet<string> = new Set([
+  "abort",
+  "alter",
+  "analyze",
+  "begin",
+  "call",
+  "checkpoint",
+  "close",
+  "cluster",
+  "comment",
+  "commit",
+  "copy",
+  "create",
+  "deallocate",
+  "declare",
+  "delete",
+  "discard",
+  "do",
+  "drop",
+  "end",
+  "execute",
+  "fetch",
+  "grant",
+  "import",
+  "insert",
+  "listen",
+  "load",
+  "lock",
+  "merge",
+  "move",
+  "notify",
+  "prepare",
+  "reassign",
+  "refresh",
+  "reindex",
+  "release",
+  "reset",
+  "revoke",
+  "rollback",
+  "savepoint",
+  "security",
+  "set",
+  "start",
+  "truncate",
+  "unlisten",
+  "update",
+  "vacuum",
+]);
+
+const READS = "SELECT, WITH, VALUES, TABLE, EXPLAIN or SHOW";
+
 /** SQLSTATE of a syntax error: what the server says of more than one statement too. */
 const SYNTAX_ERROR = "42601";
 const READ_ONLY_SQL = "25006";
@@ -185,10 +237,19 @@ export const assertSingleReadStatement = (text: string) => {
   if (!first || first.kind === "semicolon") {
     throw new SqlError("Write a query to run.", SYNTAX_ERROR);
   }
-  if (!startsRead(first)) {
+  if (first.kind === "word" && STATEMENT_KEYWORDS.has(first.text)) {
     throw new SqlError(
-      "Only queries that read run here: SELECT, WITH, VALUES, TABLE, EXPLAIN or SHOW.",
+      `Only queries that read run here: ${READS}.`,
       READ_ONLY_SQL,
+      positionOf(text, first),
+    );
+  }
+  if (!startsRead(first)) {
+    const what =
+      first.kind === "word" ? text.slice(first.start, first.start + first.text.length) : "This";
+    throw new SqlError(
+      `${what} doesn't start a query: start with ${READS}.`,
+      SYNTAX_ERROR,
       positionOf(text, first),
     );
   }

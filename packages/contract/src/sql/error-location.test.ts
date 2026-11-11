@@ -23,7 +23,16 @@ test("Postgres counts characters, not UTF-16 units", () => {
   assert.equal(sql.slice(location?.offset), "x");
 });
 
+test("one past the last character, the end of the input, ends the last line", () => {
+  assert.deepEqual(errorLocation("select name\nfrom companies where", 33), {
+    column: 20,
+    line: 2,
+    offset: 32,
+    text: "from companies where",
+  });
+});
+
 test("a position outside the query has no location", () => {
   assert.equal(errorLocation("select", 0), null);
-  assert.equal(errorLocation("select", 7), null);
+  assert.equal(errorLocation("select", 8), null);
 });

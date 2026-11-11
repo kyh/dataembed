@@ -10,13 +10,14 @@ export interface ErrorLocation {
 }
 
 /**
- * The line of `sql` that `position` (Postgres's, in characters from 1) falls on; null when it
+ * The line of `sql` that `position` (Postgres's, in characters from 1) falls on; one past the last
+ * character, where Postgres puts an error at the end of the input, ends the last line. Null when it
  * falls outside the query.
  */
 export const errorLocation = (sql: string, position: number): ErrorLocation | null => {
   // Postgres counts characters; a string's index counts UTF-16 units (an emoji is two).
   const characters = [...sql];
-  if (position < 1 || position > characters.length) {
+  if (position < 1 || position > characters.length + 1) {
     return null;
   }
   const before = characters.slice(0, position - 1).join("");
