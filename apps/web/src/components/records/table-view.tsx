@@ -34,7 +34,7 @@ import { RecordsEmptyState } from "./records-empty-state";
 import { useExportRecords } from "./use-export-records";
 import { useRecordList } from "./use-record-list";
 import { useViewFrame } from "./view-frame";
-import { YoursPart } from "./view-toolbar";
+import { YoursMarker } from "./view-toolbar";
 
 const MAX_PASTE_ROWS = 50;
 
@@ -59,7 +59,7 @@ export const TableView = ({
   Toolbar,
 }: TableViewProps) => {
   const workspace = useWorkspaceSlug();
-  const { clearSearch, grid: frameGrid, runAction } = useViewFrame();
+  const { clearSearch, grid: frameGrid, runAction, toolbar } = useViewFrame();
   const { columns, groupCellUpdates, recordActions } = frameGrid;
   const attributes = useMemo(() => allAttributes.filter(isVisibleAttribute), [allAttributes]);
   const attributesById = useMemo(
@@ -190,7 +190,12 @@ export const TableView = ({
       />
       <Toolbar>
         <DataGridRowHeightMenu table={grid.table} />
-        <YoursPart part="row height" path="rowHeight" />
+        {toolbar.customization.mine.includes("rowHeight") ? (
+          <YoursMarker
+            part="row height"
+            onReset={() => toolbar.customization.reset(["rowHeight"])}
+          />
+        ) : null}
         <DataGridViewMenu table={grid.table} />
         <DataGridRowCount
           table={grid.table}
