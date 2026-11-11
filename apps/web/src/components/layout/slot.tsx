@@ -33,16 +33,10 @@ const SLOT_FRAMES = {
 } as const satisfies Record<SlotId, "bare" | "tabs" | "titled">;
 
 /** A tab bar edits as a single row, like the tabs, so a drag and the arrow keys move along it. */
-const EDIT_LAYOUTS = {
-  bare: { className: "flex flex-col gap-2", orientation: "vertical" },
-  tabs: { className: "flex gap-2 overflow-x-auto *:shrink-0", orientation: "horizontal" },
-  titled: { className: "flex flex-col gap-2", orientation: "vertical" },
-} as const satisfies Record<
-  (typeof SLOT_FRAMES)[SlotId],
-  { className: string; orientation: "horizontal" | "vertical" }
->;
-
-export const editLayoutOf = (slot: SlotId) => EDIT_LAYOUTS[SLOT_FRAMES[slot]];
+export const editLayoutOf = (slot: SlotId) =>
+  SLOT_FRAMES[slot] === "tabs"
+    ? ({ className: "flex gap-2 overflow-x-auto *:shrink-0", orientation: "horizontal" } as const)
+    : ({ className: "flex flex-col gap-2", orientation: "vertical" } as const);
 
 interface SlotProps<S extends PageSlot> {
   context: SlotContexts[S];

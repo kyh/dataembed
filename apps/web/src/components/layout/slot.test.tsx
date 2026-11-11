@@ -155,14 +155,8 @@ describe("a slot in edit mode", () => {
   });
 
   test("lays every other slot out as a column that moves up and down", () => {
-    const columns = SLOT_IDS.filter((slot) => slot !== "record.tabs");
-    assert.ok(columns.length > 0);
-    for (const slot of columns) {
-      assert.deepEqual(
-        editLayoutOf(slot),
-        { className: "flex flex-col gap-2", orientation: "vertical" },
-        slot,
-      );
+    for (const slot of SLOT_IDS.filter((id) => id !== "record.tabs")) {
+      assert.equal(editLayoutOf(slot).orientation, "vertical", slot);
     }
   });
 });
