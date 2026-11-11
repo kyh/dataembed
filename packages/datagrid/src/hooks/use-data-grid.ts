@@ -103,7 +103,6 @@ export type DataGridTable<TData extends RowData> = ReactTable<
 
 export interface UseDataGridReturn<TData extends RowData> {
   adjustLayout: boolean;
-  columnSizeVars: Record<string, number>;
   columnVirtualizerRef: React.RefObject<Virtualizer<HTMLDivElement, Element> | null>;
   /** Focuses a cell focus was sent to before it mounted, once it has (`DataGrid` runs it). */
   completePendingFocus: () => void;
@@ -369,15 +368,8 @@ export const useDataGrid = <TData extends RowData>({
     [adjustLayout, bodyHandlers],
   );
 
-  const columnSizeVars: Record<string, number> = {};
-  for (const header of table.getFlatHeaders()) {
-    columnSizeVars[`--header-${header.id}-size`] = header.getSize();
-    columnSizeVars[`--col-${header.column.id}-size`] = header.column.getSize();
-  }
-
   return {
     adjustLayout,
-    columnSizeVars,
     columnVirtualizerRef,
     completePendingFocus,
     dataGridBodyProps,

@@ -117,7 +117,6 @@ export const getColumnPinningStyle = <TData extends RowData>(
     insetInlineEnd: isPinned === "end" ? `${column.getAfter("end")}px` : undefined,
     insetInlineStart: isPinned === "start" ? `${column.getStart("start")}px` : undefined,
     position: isPinned ? "sticky" : "relative",
-    width: column.getSize(),
     zIndex: isPinned ? 20 : undefined,
   };
 };

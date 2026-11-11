@@ -119,7 +119,7 @@ const DataGridHeaderImpl = <TData extends RowData>({
               const layout = getColumnCellLayout({
                 column,
                 nextColumn: headerGroup.headers[colIndex + 1]?.column,
-                sizeVariable: `--header-${header.id}-size`,
+                width: header.getSize(),
               });
               const cornerClassName = cn(
                 rowIndex === 0 && {

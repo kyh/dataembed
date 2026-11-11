@@ -237,7 +237,7 @@ export const getRowKeys = (rows: readonly { index: number }[]): RowKey[] => {
   });
 };
 
-/** Serializes the column virtualizer's window so rows re-render only when it really changes. */
+/** The column virtualizer's window as a key, so rows re-render only when it really changes. */
 export const getColumnWindowKey = ({
   centerCount,
   centerEnd,
@@ -250,24 +250,4 @@ export const getColumnWindowKey = ({
     key += `${item.index}:${item.start}:${item.end},`;
   }
   return key;
-};
-
-export const parseColumnWindowKey = (key: string): ColumnWindow | null => {
-  if (!key) {
-    return null;
-  }
-  const [startCount, centerCount, centerStart, centerEnd, items = ""] = key.split("|");
-  return {
-    centerCount: Number(centerCount),
-    centerEnd: Number(centerEnd),
-    centerStart: Number(centerStart),
-    items: items
-      .split(",")
-      .filter(Boolean)
-      .map((item) => {
-        const [index = 0, start = 0, end = 0] = item.split(":").map(Number);
-        return { end, index, start };
-      }),
-    startCount: Number(startCount),
-  };
 };

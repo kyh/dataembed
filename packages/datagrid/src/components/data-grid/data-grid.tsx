@@ -17,18 +17,18 @@ import { Spinner } from "@repo/ui/components/spinner";
 import { cn } from "cn";
 
 import type { UseDataGridReturn } from "../../hooks/use-data-grid";
-import { getRowIndexById } from "../../lib/data-grid-columns";
+import { getDisplayColumns, getRowIndexById } from "../../lib/data-grid-columns";
 import type { DataGridFeatures } from "../../lib/data-grid-features";
 import {
   getColumnWindowKey,
   getRowApartIndex,
   getRowKeys,
   getRowWindowIndexes,
-  parseColumnWindowKey,
 } from "../../lib/data-grid-layout";
 import { endReached } from "../../lib/data-grid-rows-status";
 import type { EndLatch, GridRowsStatus } from "../../lib/data-grid-rows-status";
 import type { ColumnWindow, RowAdd } from "../../lib/data-grid-types";
+import { getBodyColumnLayouts, getColumnLayoutKey } from "./data-grid-column-cell";
 import type { ColumnMenuItemsRenderer } from "./data-grid-column-header";
 import { DataGridContextMenu } from "./data-grid-context-menu";
 import { DataGridHeader } from "./data-grid-header";
@@ -66,6 +66,20 @@ interface ViewportInsets {
 }
 
 const EMPTY_INSETS: ViewportInsets = { end: 0, start: 0 };
+
+/**
+ * What `create` made at the last render with a different `key`: an equal key keeps its identity,
+ * so the memoized rows and header reading it skip renders that would change nothing.
+ */
+const useKeyed = <TValue,>(key: string, create: () => TValue): TValue => {
+  const [kept, setKept] = React.useState(() => ({ key, value: create() }));
+  if (kept.key === key) {
+    return kept.value;
+  }
+  const value = create();
+  setKept({ key, value });
+  return value;
+};
 
 /**
  * Measures the sticky header and footer so scrolling keeps the focused row clear of both. The
@@ -232,20 +246,17 @@ const useColumnWindow = <TData extends RowData>({
   });
 
   const items = columnVirtualizer.getVirtualItems();
-  const columnWindowKey =
+  const nextWindow: ColumnWindow | null =
     enabled && (centerColumns.length === 0 || items.length > 0)
-      ? getColumnWindowKey({
+      ? {
           centerCount: centerColumns.length,
           centerEnd: startWidth + centerWidth,
           centerStart: startWidth,
           items,
           startCount: startColumns.length,
-        })
-      : "";
-  const columnWindow = React.useMemo(
-    () => parseColumnWindowKey(columnWindowKey),
-    [columnWindowKey],
-  );
+        }
+      : null;
+  const columnWindow = useKeyed(nextWindow ? getColumnWindowKey(nextWindow) : "", () => nextWindow);
 
   return { columnVirtualizer, columnWindow };
 };
@@ -547,7 +558,6 @@ const BodySlot = ({
 
 const DataGridViewport = <TData extends RowData>({
   adjustLayout,
-  columnSizeVars,
   columnVirtualizerRef,
   completePendingFocus,
   dataGridBodyProps,
@@ -604,17 +614,18 @@ const DataGridViewport = <TData extends RowData>({
   );
 
   // Keyed by content so the row context (and every memoized row) only changes when it must.
-  const readOnlyColumnKey = leafColumns
-    .filter((column) => !column.getCanEdit())
-    .map((column) => column.id)
-    .join("\u0000");
-  const readOnlyColumnIds = React.useMemo(
-    () => new Set(readOnlyColumnKey.split("\u0000")),
-    [readOnlyColumnKey],
+  const readOnlyColumns = leafColumns.flatMap((column) => (column.getCanEdit() ? [] : [column.id]));
+  const readOnlyColumnIds = useKeyed(
+    readOnlyColumns.join("\u0000"),
+    () => new Set(readOnlyColumns),
+  );
+  const displayColumns = getDisplayColumns(table);
+  const columnLayouts = useKeyed(getColumnLayoutKey(displayColumns), () =>
+    getBodyColumnLayouts(displayColumns),
   );
   const rowContext = React.useMemo(
-    () => ({ adjustLayout, readOnlyColumnIds }),
-    [adjustLayout, readOnlyColumnIds],
+    () => ({ adjustLayout, columnLayouts, readOnlyColumnIds }),
+    [adjustLayout, columnLayouts, readOnlyColumnIds],
   );
 
   const totalWidth = table.getTotalSize();
@@ -632,7 +643,7 @@ const DataGridViewport = <TData extends RowData>({
       tabIndex={0}
       ref={dataGridRef}
       className="relative isolate grid overflow-auto rounded-md border select-none focus:outline-none"
-      style={{ ...columnSizeVars, maxHeight: `${height}px` }}
+      style={{ maxHeight: `${height}px` }}
       onContextMenu={preventDefault}
     >
       <DataGridHeader

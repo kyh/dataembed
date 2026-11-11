@@ -20,14 +20,17 @@ import {
 import type { ColumnWindow, DataGridCellProps } from "../../lib/data-grid-types";
 import { DataGridCell } from "./data-grid-cell";
 import { DataGridCellPreview } from "./data-grid-cell-preview";
-import { ColumnSpacer, getColumnCellLayout } from "./data-grid-column-cell";
+import { ColumnSpacer } from "./data-grid-column-cell";
+import type { ColumnCellLayout } from "./data-grid-column-cell";
 
 const NO_FOCUS: CellFocus = { kind: "none" };
 const FOCUSED: CellFocus = { kind: "focused" };
 
 interface DataGridRowContextValue {
   adjustLayout: boolean;
-  readOnlyColumnIds: Set<string>;
+  /** By column id: a new map on a resize, reorder or pin, which re-renders every row. */
+  columnLayouts: ReadonlyMap<string, ColumnCellLayout>;
+  readOnlyColumnIds: ReadonlySet<string>;
 }
 
 export const DataGridRowContext = React.createContext<DataGridRowContextValue | null>(null);
@@ -161,7 +164,7 @@ const DataGridRowContent = <TData extends RowData>({
   rowState,
   virtualItem,
 }: DataGridRowContentProps<TData>) => {
-  const { adjustLayout, readOnlyColumnIds } = useDataGridRowContext();
+  const { adjustLayout, columnLayouts, readOnlyColumnIds } = useDataGridRowContext();
   const rowIndex = virtualItem.index;
   const {
     cellSelectionKey,
@@ -206,11 +209,7 @@ const DataGridRowContent = <TData extends RowData>({
         const isFocused = focusedColumnId === columnId;
         const isUtilityCell = !getIsDataColumn(cell.column);
         const isCut = !isUtilityCell && cutColumnIds?.has(columnId) === true;
-        const layout = getColumnCellLayout({
-          column: cell.column,
-          nextColumn: visibleCells[colIndex + 1]?.column,
-          sizeVariable: `--col-${columnId}-size`,
-        });
+        const layout = columnLayouts.get(columnId);
 
         return (
           <div
@@ -222,10 +221,10 @@ const DataGridRowContent = <TData extends RowData>({
             data-cut={isCut ? "" : undefined}
             tabIndex={isUtilityCell ? -1 : undefined}
             className={cn(
-              layout.className,
+              layout?.className,
               isCut && "outline-1 -outline-offset-2 outline-primary/70 outline-dashed",
             )}
-            style={layout.style}
+            style={layout?.style}
           >
             {isUtilityCell ? (
               <DataGridUtilityCell
