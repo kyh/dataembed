@@ -114,7 +114,6 @@ export const TableView = ({
   const grid = useDataGrid<RecordRow>({
     columns,
     data: list.rows,
-    enablePaste: true,
     getRowId: (row) => row.id,
     manualSorting: true,
     maxRowsAdd: MAX_PASTE_ROWS,

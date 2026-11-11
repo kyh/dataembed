@@ -126,7 +126,6 @@ interface TableOptions_DataGridRowHeight {
 }
 
 interface Table_DataGridRowHeight {
-  getRowHeight: () => RowHeight;
   getRowSize: () => number;
   setRowHeight: (updater: Updater<RowHeight>) => void;
 }
@@ -268,7 +267,6 @@ interface TableState_DataGridClipboard {
 interface TableOptions_DataGridClipboard {
   /** Read at each copy, cut and paste; defaults to `navigator.clipboard`. */
   clipboard?: Pick<Clipboard, "readText" | "writeText">;
-  enablePaste?: boolean;
   /** The most rows one paste adds; the paste dialog says what won't fit. No cap when omitted. */
   maxRowsAdd?: number;
   onPasteChange?: OnChangeFn<PasteState>;
@@ -438,7 +436,6 @@ const dataGridRowHeightFeature: TableFeature = {
   constructTableAPIs: (table) => {
     const instance = asDataGrid(table);
     assignTableAPIs("dataGridRowHeightFeature", table, {
-      table_getRowHeight: { fn: () => instance.atoms.rowHeight.get() },
       table_getRowSize: { fn: () => ROW_HEIGHTS[instance.atoms.rowHeight.get()].size },
       table_setRowHeight: {
         fn: (updater: Updater<RowHeight>) => setStateSlice(instance, "rowHeight", updater),

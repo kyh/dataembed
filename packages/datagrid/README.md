@@ -126,7 +126,6 @@ export const RecordsGrid = ({ savedView }: { savedView: GridView }) => {
   const grid = useDataGrid({
     columns,
     data: rows,
-    enablePaste: true,
     getRowId: (row) => row.id,
     // The server sorts; header-menu sorts flow into the view's sorts.
     manualSorting: true,
