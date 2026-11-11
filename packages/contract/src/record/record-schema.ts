@@ -158,7 +158,7 @@ export const relatedRecordsSchema = z.object({
   attributes: z.array(attributeSchema),
   object: crmObjectSchema,
   rows: z.array(recordRowSchema),
-  total: z.number(),
+  total: recordTotalSchema,
 });
 export type RelatedRecords = z.infer<typeof relatedRecordsSchema>;
 

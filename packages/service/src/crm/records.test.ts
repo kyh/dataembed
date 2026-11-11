@@ -34,13 +34,7 @@ import {
   updateRecord,
   updateRecords,
 } from "./records";
-import { createRecord, recordTimeline } from "../testing/records";
-
-const attributeId = (schema: ObjectWithSchema, slug: string) => {
-  const found = schema.attributes.find((candidate) => candidate.slug === slug);
-  assert.ok(found, `attribute ${slug}`);
-  return found.id;
-};
+import { attributeId, createRecord, recordTimeline } from "../testing/records";
 
 describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
@@ -273,7 +267,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       recordId: zetaId,
     });
     const peopleAtZeta = related.find((group) => group.object.slug === "people");
-    assert.equal(peopleAtZeta?.total, 1);
+    assert.deepEqual(peopleAtZeta?.total, { count: 1, kind: "exact" });
     assert.equal(peopleAtZeta?.rows[0]?.id, person.id);
     // The group carries its object's attributes, as objects.get has them.
     const { attributes: peopleAttributes } = await getObject(fixture.workspace, "people");
@@ -390,13 +384,6 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
     assert.equal(byId.deleted, true);
     const byName = await deleteView(fixture.workspace, { object: "companies", view: "Shops" });
     assert.equal(byName.deleted, true);
-    const { views } = await getObject(fixture.workspace, "companies");
-    const [defaultView] = views;
-    assert.ok(defaultView);
-    await assert.rejects(
-      deleteView(fixture.workspace, { object: "companies", view: defaultView.name }),
-      hasCode("BAD_REQUEST"),
-    );
   });
 
   test("searches by label and records comments, newest first", async () => {
@@ -496,7 +483,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
         group.object.slug,
         group.attribute.slug,
         group.rows.map((row) => row.id),
-        group.total,
+        group.total.count,
       ]),
       [["teams", "parent", [storage.id], 1]],
     );

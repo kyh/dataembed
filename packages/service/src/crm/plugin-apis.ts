@@ -24,9 +24,7 @@ const memoizedObjectRows = (organizationId: string) => {
     try {
       return await loading;
     } catch (error) {
-      if (loaded.get(ref) === loading) {
-        loaded.delete(ref);
-      }
+      loaded.delete(ref);
       throw error;
     }
   };

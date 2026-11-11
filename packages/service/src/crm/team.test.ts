@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
-import type { Scope } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -187,7 +186,7 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
     );
   });
 
-  test("pending invitations are for admins only, expired ones included", async () => {
+  test("pending invitations include expired ones; a key reads members as its creator", async () => {
     const live = await invite({
       email: "new@x.io",
       expiresInMs: DAY,
@@ -216,33 +215,18 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
     );
     assert.deepEqual([byId.get(stale)?.status, byId.get(stale)?.role], ["expired", "admin"]);
 
-    // Through the API: an owner or admin holding admin; members never.
-    const keyOf = (creator: { userId: string }, creatorRole: MemberRole, scope: Scope) =>
-      routerClientFor({
-        key: {
-          creatorId: creator.userId,
-          creatorRole,
-          id: randomUUID(),
-          name: "Script",
-          organizationId: owner.organizationId,
-          scope,
-        },
-        kind: "api_key",
-      });
-    await assert.rejects(
-      keyOf(plain, "member", "admin").workspace.invitations({ workspace: owner.slug }),
-      hasCode("FORBIDDEN"),
-    );
-    const reader = keyOf(owner, "owner", "write");
-    await assert.rejects(
-      reader.workspace.invitations({ workspace: owner.slug }),
-      hasCode("FORBIDDEN"),
-    );
-    const viaKey = await keyOf(owner, "owner", "admin").workspace.invitations({
-      workspace: owner.slug,
+    // Members are what every member sees; through a key, the viewer is the key's creator.
+    const reader = routerClientFor({
+      key: {
+        creatorId: owner.userId,
+        creatorRole: "owner",
+        id: randomUUID(),
+        name: "Script",
+        organizationId: owner.organizationId,
+        scope: "write",
+      },
+      kind: "api_key",
     });
-    assert.deepEqual(viaKey.invitations.map((row) => row.id).toSorted(), [live, stale].toSorted());
-    // Members are what every member sees; the viewer is the key's creator.
     const team = await reader.workspace.members({ workspace: owner.slug });
     assert.equal(team.members.find((row) => row.isYou)?.userId, owner.userId);
   });

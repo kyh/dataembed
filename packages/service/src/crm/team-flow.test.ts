@@ -283,51 +283,19 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     assert.equal(team.members.filter((row) => row.userId === joiner.id).length, 1);
   });
 
-  test("only an owner gives, changes or takes the owner role, and nobody changes their own", async () => {
+  // Which change is refused for whom is team-rules.test.ts; these prove each write asks the rules
+  // about the team it reads under its lock: the acting person, the target's role, the owners.
+  test("a role change reads who acts and whose role it is; an approved key can't change or remove its own person", async () => {
     const asAdmin = asPerson(admin);
     const asOwner = asPerson(owner);
-    const onlyOwners = refused("FORBIDDEN", /^Only an owner gives or takes the owner role\.$/u);
-    const adminView = await asAdmin.workspace.members({ workspace: owner.slug });
-    assert.deepEqual(adminView.members.find((row) => row.userId === owner.id)?.changeRole, {
-      allowed: false,
-      reason: "Only an owner gives or takes the owner role.",
-    });
-    assert.deepEqual(
-      adminView.members.find((row) => row.userId === plain.id)?.changeRole,
-      { allowed: true, roles: ["admin", "member"] },
-      "the picker offers what the write takes",
-    );
     await assert.rejects(
       asAdmin.workspace.updateMemberRole({
         email: owner.email,
         role: "member",
         workspace: owner.slug,
       }),
-      onlyOwners,
+      refused("FORBIDDEN", /^Only an owner gives or takes the owner role\.$/u),
     );
-    await assert.rejects(
-      asAdmin.workspace.updateMemberRole({
-        email: plain.email,
-        role: "owner",
-        workspace: owner.slug,
-      }),
-      onlyOwners,
-    );
-    for (const [client, self] of [
-      [asAdmin, admin],
-      [asOwner, owner],
-    ] as const) {
-      await assert.rejects(
-        client.workspace.updateMemberRole({
-          email: self.email,
-          role: "member",
-          workspace: owner.slug,
-        }),
-        refused("FORBIDDEN", /their own role/u),
-      );
-    }
-    // Nor does an agent acting for them, once its change is approved: a key can't raise or remove
-    // its own person.
     const { token } = await keyOf(admin, owner.organizationId, "admin", "admin");
     const raised = await approvedRun(
       asOwner,
@@ -345,14 +313,6 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
       asKey(token).workspace.removeMember({ email: admin.email, workspace: owner.slug }),
     );
     assert.match(failureOf(removed), /Nobody removes themselves/u);
-    await assert.rejects(
-      asPerson(plain).workspace.updateMemberRole({
-        email: admin.email,
-        role: "member",
-        workspace: owner.slug,
-      }),
-      refused("FORBIDDEN", /Ask an owner or admin/u),
-    );
     const promoted = await asAdmin.workspace.updateMemberRole({
       email: plain.email.toUpperCase(),
       role: "admin",
@@ -379,33 +339,11 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     );
   });
 
-  test("only an owner removes an owner; nobody removes themselves; the only owner can't leave", async () => {
+  test("the only owner can't leave, as the members read says; another owner makes leaving possible", async () => {
     const boss = await newPerson("Bea Boss");
     const deputy = await newPerson("Dee Deputy");
-    const helper = await newPerson("Hal Helper");
-    const second = await newPerson("Sam Second");
     await join(boss, deputy, "admin");
-    await join(boss, helper, "member");
-    await join(boss, second, "admin");
     const asBoss = asPerson(boss);
-    const asDeputy = asPerson(deputy);
-    await assert.rejects(
-      asDeputy.workspace.removeMember({ email: boss.email, workspace: boss.slug }),
-      refused("FORBIDDEN", /^Only an owner removes an owner\.$/u),
-    );
-    const deputyView = await asDeputy.workspace.members({ workspace: boss.slug });
-    assert.deepEqual(deputyView.members.find((row) => row.userId === boss.id)?.remove, {
-      allowed: false,
-      reason: "Only an owner removes an owner.",
-    });
-    await assert.rejects(
-      asPerson(helper).workspace.removeMember({ email: boss.email, workspace: boss.slug }),
-      refused("FORBIDDEN", /Ask an owner or admin/u),
-    );
-    await assert.rejects(
-      asDeputy.workspace.removeMember({ email: deputy.email, workspace: boss.slug }),
-      refused("FORBIDDEN", /Nobody removes themselves/u),
-    );
     const { leave } = await asBoss.workspace.members({ workspace: boss.slug });
     assert.equal(leave.allowed, false);
     await assert.rejects(
@@ -416,29 +354,6 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
         error.message === leave.reason,
     );
     assert.equal(await roleIn(boss.organizationId, boss.id), "owner");
-    // With two owners, an owner removes the other; an admin still removes a member.
-    await asBoss.workspace.updateMemberRole({
-      email: second.email,
-      role: "owner",
-      workspace: boss.slug,
-    });
-    assert.deepEqual(
-      await asBoss.workspace.removeMember({ email: second.email, workspace: boss.slug }),
-      {
-        removed: true,
-      },
-    );
-    assert.equal(await isMemberOf(boss.organizationId, second.id), false);
-    await asDeputy.workspace.removeMember({
-      email: helper.email.toUpperCase(),
-      workspace: boss.slug,
-    });
-    assert.equal(await isMemberOf(boss.organizationId, helper.id), false);
-    await assert.rejects(
-      asDeputy.workspace.removeMember({ email: helper.email, workspace: boss.slug }),
-      refused("NOT_FOUND"),
-    );
-    // Another owner makes leaving possible.
     await asBoss.workspace.updateMemberRole({
       email: deputy.email,
       role: "owner",

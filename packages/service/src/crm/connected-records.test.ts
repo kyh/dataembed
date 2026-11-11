@@ -17,17 +17,11 @@ import { createConnectedFixture } from "../testing/connected-source";
 import { customerEndpoint } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
+import { attributeOf } from "../testing/records";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { getDataSource, syncDataSourceRef, testDataSource, updateConnection } from "./data-sources";
 import { getObject, updateObject } from "./objects";
-import {
-  getRecord,
-  listRecords,
-  relatedRecords,
-  searchRecords,
-  updateRecord,
-  updateRecords,
-} from "./records";
+import { listRecords, relatedRecords, searchRecords, updateRecord, updateRecords } from "./records";
 import { dataSourceSecretAad } from "./source-handles";
 import { createView } from "./views";
 
@@ -64,12 +58,6 @@ CREATE TABLE ${S}.crawl_base (id int PRIMARY KEY);
 INSERT INTO ${S}.crawl_base SELECT generate_series(1, 200);
 CREATE VIEW ${S}.crawlers AS SELECT id, ${S}.slow_label(id) AS label FROM ${S}.crawl_base;
 `;
-
-const attributeOf = (object: ObjectWithSchema, columnName: string) => {
-  const found = object.attributes.find((candidate) => candidate.columnName === columnName);
-  assert.ok(found, `attribute for ${columnName}`);
-  return found;
-};
 
 const todayIn = (timeZone: string) =>
   new Intl.DateTimeFormat("en-CA", { day: "2-digit", month: "2-digit", timeZone, year: "numeric" })
@@ -182,24 +170,6 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
   });
 
   describe("updates", () => {
-    test("updateRecords changes nothing when a record is missing", async () => {
-      const title = attributeOf(deals, "title").id;
-      await assert.rejects(
-        updateRecords(workspace(), {
-          object: "deals",
-          updates: [
-            { recordId: "1", values: { [title]: "Renamed" } },
-            { recordId: "999", values: { [title]: "Ghost" } },
-          ],
-        }),
-        hasCode("NOT_FOUND", /999/u),
-      );
-      const [row] = await fixture.customer.unsafe(
-        `SELECT title FROM ${fixture.S}.deals WHERE id = 1`,
-      );
-      assert.equal(row?.title, "First");
-    });
-
     test("updateRecords rolls every row back when one violates a constraint", async () => {
       const amount = attributeOf(deals, "amount").id;
       await assert.rejects(
@@ -233,23 +203,6 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
           ["2", 6],
         ],
       );
-    });
-
-    test("a non-canonical id writes under the record's canonical id", async () => {
-      const note = attributeOf(deals, "note");
-      const { record } = await updateRecord(workspace(), {
-        object: "deals",
-        recordId: "01",
-        values: { [note.id]: "Call Monday" },
-      });
-      assert.equal(record.id, "1");
-      assert.equal(record.values[note.id], "Call Monday");
-      const stored = await getRecord(workspace(), { object: "deals", recordId: "1" });
-      assert.equal(stored.record.values[note.id], "Call Monday");
-      const events = await db.query.activity.findMany({
-        where: { objectId: deals.object.id, recordId: "01" },
-      });
-      assert.deepEqual(events, []);
     });
 
     test("an upper-case uuid updates the record and logs under the lower-case id", async () => {

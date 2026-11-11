@@ -25,20 +25,10 @@ import { assertCan, capabilitiesOf, isRequiredOnCreate } from "./capabilities";
 import { liveColumnOf } from "./drift";
 import type { AttributeRow, ObjectRow } from "./dto";
 import { badRequest, badValue, toClientError } from "./errors";
-import type { LoadObjectRows } from "./metadata";
 import { resolveAttributes } from "./metadata";
 import { requireKey } from "./object-key";
 import type { CanonicalUpdate, RecordScope, ValueWrite } from "./records";
-import {
-  columnValues,
-  createConflictOf,
-  loggedWrite,
-  lookUpRows,
-  openWrite,
-  parseValues,
-  run,
-  updatedEntries,
-} from "./records";
+import { columnValues, loggedWrite, lookUpRows, parseValues, run, updatedEntries } from "./records";
 
 type Match =
   | { attributes: AttributeRow[]; kind: "key" }
@@ -310,10 +300,8 @@ const refusedBatch = (failures: readonly [ImportFailure, ...ImportFailure[]]) =>
 export const importRecords = (
   workspace: WorkspaceContext,
   input: ImportRecordsInput,
-  load?: LoadObjectRows,
 ): Promise<ImportResult> =>
-  loggedWrite("import", input.object, async (write): Promise<ImportResult> => {
-    const scope = await openWrite(workspace, write, load);
+  loggedWrite("import", workspace, input.object, async (scope): Promise<ImportResult> => {
     const match = matchOf(scope, input.match);
     const plan = await planOf(scope, input, match);
     if (plan.inserts.length > 0) {
@@ -339,19 +327,15 @@ export const importRecords = (
     if (failure) {
       throw refusedBatch([failure, ...more]);
     }
-    const written = await run(scope, async () => {
-      try {
-        return await scope.handle.writer.importRows(scope.binding, {
-          inserts: plan.inserts.map((row) => columnValues(row.writes)),
-          updates: plan.updates.map((row) => ({
-            recordId: row.recordId,
-            values: columnValues(row.writes),
-          })),
-        });
-      } catch (error) {
-        throw createConflictOf(scope, error);
-      }
-    });
+    const written = await run(scope, () =>
+      scope.handle.writer.importRows(scope.binding, {
+        inserts: plan.inserts.map((row) => columnValues(row.writes)),
+        updates: plan.updates.map((row) => ({
+          recordId: row.recordId,
+          values: columnValues(row.writes),
+        })),
+      }),
+    );
     const updates: CanonicalUpdate[] = plan.updates.map((row) => ({
       provenance: new Map(),
       recordId: row.recordId,

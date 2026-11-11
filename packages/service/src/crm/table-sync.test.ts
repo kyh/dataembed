@@ -29,7 +29,7 @@ import {
 import { describeWorkspace } from "./describe";
 import { getObject, listObjects, setObjectKey } from "./objects";
 import { getRecord, listRecords, updateRecord } from "./records";
-import { createRecord, recordTimeline } from "../testing/records";
+import { attributeOf, createRecord, recordTimeline } from "../testing/records";
 
 // The customer database is TEST_DATASOURCE_URL or, failing that, TEST_POSTGRES_URL; the fixture
 // lives in a throwaway schema.
@@ -66,12 +66,6 @@ INSERT INTO ${S}.contacts (full_name, email, account_id, status, tags) VALUES
   ('Fay Lin', NULL, 1, 'active', '{}');
 INSERT INTO ${S}.audit_log (message) VALUES ('imported'), ('synced');
 `;
-
-const attributeOf = (object: ObjectWithSchema, columnName: string) => {
-  const found = object.attributes.find((candidate) => candidate.columnName === columnName);
-  assert.ok(found, `attribute for ${columnName}`);
-  return found;
-};
 
 describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
   const customer = postgres(customerDatabaseUrl(), { max: 1, onnotice: () => null });

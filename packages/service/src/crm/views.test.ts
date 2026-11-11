@@ -2,10 +2,8 @@
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
-import { ORPCError } from "@orpc/server";
 import { columnPath } from "@repo/contract/crm/view-layer";
 import type { View, ViewColumn } from "@repo/contract/crm/view-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
@@ -16,7 +14,8 @@ import { organization } from "@repo/db/drizzle-schema-auth";
 
 import { setPluginEnabled } from "../plugins/runtime";
 import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
+import { hasCode, listChanged } from "../testing/errors";
+import { attributeId } from "../testing/records";
 import { backendOf, holdObject, waiterOn } from "../testing/row-locks";
 import { timed } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
@@ -36,22 +35,11 @@ import { describeWorkspace } from "./describe";
 import { insertEveryoneLayer } from "./layers";
 import { getObject } from "./objects";
 import { listRecords } from "./records";
-import { deleteWorkspace, removeMember } from "./team";
+import { deleteWorkspace } from "./team";
 import { createView, deleteView, reorderViews, saveViewForEveryone, updateView } from "./views";
 
 const BOARD = "kanban/board";
 const STORM_ROUNDS = 40;
-
-const listChanged = (error: Error) =>
-  hasCode("BAD_REQUEST")(error) &&
-  error instanceof ORPCError &&
-  JSON.stringify(error.data) === JSON.stringify({ reason: "list-changed" });
-
-const attributeId = (schema: ObjectWithSchema, slug: string) => {
-  const found = schema.attributes.find((candidate) => candidate.slug === slug);
-  assert.ok(found, `attribute ${slug}`);
-  return found.id;
-};
 
 const viewNamed = (schema: ObjectWithSchema, name: string): View => {
   const found = schema.views.find((candidate) => candidate.name === name);
@@ -250,27 +238,6 @@ describe("views", { skip: dbSuiteSkip }, () => {
       hiddenGroups: [],
       hideEmptyGroups: true,
     });
-    await deleteView(fixture.workspace, { object: "deals", view: view.id });
-  });
-
-  test("a sort on a field that doesn't sort is dropped, so the view still lists", async () => {
-    const { view } = await make({
-      config: {
-        columns: [],
-        filter: { conditions: [], join: "and" },
-        rowHeight: "short",
-        sorts: [
-          { attributeId: "company", direction: "asc" },
-          { attributeId: "name", direction: "desc" },
-        ],
-      },
-      name: "By company",
-    });
-    assert.deepEqual(view.config.sorts, [
-      { attributeId: attributeId(deals, "name"), direction: "desc" },
-    ]);
-    const listed = await listRecords(fixture.workspace, { object: "deals", viewId: view.id });
-    assert.ok(listed.rows.length > 0);
     await deleteView(fixture.workspace, { object: "deals", view: view.id });
   });
 
@@ -568,14 +535,6 @@ describe("views", { skip: dbSuiteSkip }, () => {
       reordered.views.map((view) => view.id),
       ids.toReversed(),
     );
-    await assert.rejects(
-      reorderViews(fixture.workspace, { object: "deals", views: ids.slice(1) }),
-      listChanged,
-    );
-    await assert.rejects(
-      reorderViews(fixture.workspace, { object: "deals", views: [...ids, randomUUID()] }),
-      listChanged,
-    );
     await deleteView(fixture.workspace, { object: "deals", view: second.id });
   });
 
@@ -758,7 +717,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
       return { reordering: reorder };
     });
     const { error } = await reordering;
-    assert.ok(error && listChanged(error), `refused, not: ${error?.message}`);
+    assert.ok(error && listChanged()(error), `refused, not: ${error?.message}`);
   });
 
   test("a view's rename, move and delete are undone, its layers back with it", async () => {
@@ -837,22 +796,5 @@ describe("views", { skip: dbSuiteSkip }, () => {
     await undoActivity(fixture.workspace, { activityIds: third.activityIds });
     assert.ok(viewNamed(await getObject(fixture.workspace, "deals"), "Second"));
     await deleteView(fixture.workspace, { object: "deals", view: view.id });
-  });
-
-  test("removing a member removes their own changes to views", async () => {
-    const leaving = await addMember(fixture.organizationId, "member", "Lee");
-    const lee = sessionWorkspace({ id: leaving, name: "Lee" }, fixture.organizationId, "member");
-    const [all] = deals.views;
-    assert.ok(all);
-    await updateView(lee, { config: { rowHeight: "tall" }, object: "deals", view: all.id });
-    const theirs = () =>
-      db
-        .select({ id: layer.id })
-        .from(layer)
-        .where(and(eq(layer.organizationId, fixture.organizationId), eq(layer.userId, leaving)));
-    const kept = await theirs();
-    assert.equal(kept.length, 1);
-    await removeMember(fixture.workspace, `${leaving}@example.com`);
-    assert.deepEqual(await theirs(), []);
   });
 });

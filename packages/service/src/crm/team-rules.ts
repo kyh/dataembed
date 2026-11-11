@@ -19,8 +19,7 @@ export interface Seat {
 
 export interface Team {
   owners: number;
-  /** userId null: plugin or system work, which is no one's seat. */
-  viewer: { role: MemberRole; userId: string | null };
+  viewer: Seat;
 }
 
 export type TeamChange =
