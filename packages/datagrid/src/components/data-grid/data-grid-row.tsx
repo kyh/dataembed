@@ -74,8 +74,7 @@ const selectRowState = <TData extends RowData>(
     cutColumnIds: table.getCutColumnIds(rowId),
     editSeed: session?.seed ?? null,
     editingColumnId: session?.cell.columnId ?? null,
-    focusedColumnId:
-      state.focusedHeaderColumnId === null && focus?.rowId === rowId ? focus.columnId : null,
+    focusedColumnId: focus?.rowId === rowId ? focus.columnId : null,
     isRowSelected: table.getIsSelected(rowId),
     rowHeight: state.rowHeight,
     visibleCells: (currentRow?.id === rowId ? currentRow : row).getVisibleCells(),

@@ -247,24 +247,17 @@ interface Cell_DataGridData {
   setValue: (value: JsonValue) => void;
 }
 
-interface TableState_DataGridNavigation {
-  focusedHeaderColumnId: string | null;
-}
-
 interface TableOptions_DataGridNavigation {
   onCellFocus?: (cell: CellPosition) => void;
-  onFocusedHeaderColumnIdChange?: OnChangeFn<string | null>;
 }
 
 interface Table_DataGridNavigation {
-  getFocusedHeaderColumnId: () => string | null;
   getNavigationTarget: (
     from: CellPosition,
     direction: NavigationDirection,
     options?: NavigateOptions,
   ) => CellPosition | null;
   navigate: (direction: NavigationDirection, options?: NavigateOptions) => CellPosition | null;
-  setFocusedHeaderColumnId: (updater: Updater<string | null>) => void;
 }
 
 interface TableState_DataGridClipboard {
@@ -349,7 +342,6 @@ declare module "@tanstack/react-table" {
     dataGridCellEditingFeature: TableState_DataGridCellEditing;
     dataGridClipboardFeature: TableState_DataGridClipboard;
     dataGridDataFeature: TableState_DataGridData;
-    dataGridNavigationFeature: TableState_DataGridNavigation;
     dataGridRowHeightFeature: TableState_DataGridRowHeight;
     dataGridSelectionFeature: TableState_DataGridSelection;
   }
@@ -978,7 +970,6 @@ const dataGridNavigationFeature: TableFeature = {
     const instance = asDataGrid(table);
 
     assignTableAPIs("dataGridNavigationFeature", table, {
-      table_getFocusedHeaderColumnId: { fn: () => instance.atoms.focusedHeaderColumnId.get() },
       table_getNavigationTarget: {
         fn: (from: CellPosition, direction: NavigationDirection, options?: NavigateOptions) =>
           getNavigationTarget(instance, from, direction, options),
@@ -987,19 +978,8 @@ const dataGridNavigationFeature: TableFeature = {
         fn: (direction: NavigationDirection, options?: NavigateOptions) =>
           navigate(instance, direction, options),
       },
-      table_setFocusedHeaderColumnId: {
-        fn: (updater: Updater<string | null>) =>
-          setStateSlice(instance, "focusedHeaderColumnId", updater),
-      },
     });
   },
-  getDefaultTableOptions: (table) => {
-    const options: TableOptions_DataGridNavigation = {
-      onFocusedHeaderColumnIdChange: makeStateUpdater("focusedHeaderColumnId", table),
-    };
-    return options;
-  },
-  getInitialState: (initialState) => ({ focusedHeaderColumnId: null, ...initialState }),
 };
 
 /** The clipboard a copy, cut or paste uses; read at call time (no `navigator` on the server). */

@@ -452,10 +452,10 @@ const onDataGridKeyDown = <TData extends RowData>(
     return;
   }
   const focusedCell = table.getSelection().focus;
-  if (!focusedCell) {
+  if (!focusedCell || headerColumnId) {
     return;
   }
-  if (!headerColumnId && handleContextMenuKeyDown(controller, table, event, focusedCell)) {
+  if (handleContextMenuKeyDown(controller, table, event, focusedCell)) {
     return;
   }
   const isUtilityCellFocused = !getIsDataColumn(

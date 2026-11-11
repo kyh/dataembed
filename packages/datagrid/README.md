@@ -282,6 +282,8 @@ Ctrl/Cmd+Backspace deletes selected rows (with `onRowsDelete`); Ctrl/Cmd+Shift+F
 Ctrl/Cmd+Shift+S toggle the filter and sort menus.
 From a focused header (ArrowUp from the first row), Left/Right/Home/End/Tab move between headers,
 Shift+Left/Right reorders the column, Alt+Left/Right resizes it, ArrowDown returns to the body.
+Cell keys (clear, copy, cut, paste, undo, select all, add row, the cell menu, paging) do nothing
+from a header, whatever cell holds focus; Ctrl/Cmd+Backspace still deletes the selected rows.
 
 ## Layout
 

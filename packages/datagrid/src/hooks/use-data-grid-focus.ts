@@ -85,31 +85,6 @@ const useFocusOnEnter = <TData extends RowData>(controller: DataGridController<T
   }, [controller]);
 };
 
-/** Tracks which header cell holds focus, so cells don't steal focus back from the header. */
-const useFocusedHeaderTracking = <TData extends RowData>(controller: DataGridController<TData>) => {
-  React.useEffect(() => {
-    const onFocusIn = (event: FocusEvent) => {
-      const { target } = event;
-      const table = controller.tableRef.current;
-      if (
-        !table ||
-        !(target instanceof Element) ||
-        !controller.dataGridRef.current?.contains(target)
-      ) {
-        return;
-      }
-      const columnId =
-        target.closest<HTMLElement>('[data-slot="data-grid-header-cell"]')?.dataset.columnId ??
-        null;
-      if (table.getFocusedHeaderColumnId() !== columnId) {
-        table.setFocusedHeaderColumnId(columnId);
-      }
-    };
-    document.addEventListener("focusin", onFocusIn);
-    return () => document.removeEventListener("focusin", onFocusIn);
-  }, [controller]);
-};
-
 /** When focus falls to `<body>` (e.g. a focused cell unmounted), put it back on the cell. */
 const useFocusRecovery = <TData extends RowData>(controller: DataGridController<TData>) => {
   React.useEffect(() => {
@@ -185,10 +160,7 @@ const useFocusFollowsState = <TData extends RowData>(controller: DataGridControl
       previousEdgeKey = edgeKey;
 
       if (isFocusChanged && focusedCell) {
-        if (
-          table.getFocusedHeaderColumnId() === null &&
-          controller.dataGridRef.current?.contains(document.activeElement)
-        ) {
+        if (controller.dataGridRef.current?.contains(document.activeElement)) {
           controller.focusCellElement(focusedCell);
         }
         return;
@@ -243,7 +215,6 @@ export const useDataGridFocus = <TData extends RowData>(
   controller: DataGridController<TData>,
 ): void => {
   useFocusOnEnter(controller);
-  useFocusedHeaderTracking(controller);
   useFocusRecovery(controller);
   useFocusFollowsState(controller);
 };
