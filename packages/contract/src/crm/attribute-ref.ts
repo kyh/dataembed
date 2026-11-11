@@ -116,8 +116,8 @@ export const findRef = <T extends RefAttribute>(
   );
 };
 
-/** Whether a field or action declaring `types` takes an attribute of `type`: empty takes any. */
-export const acceptsType = (types: readonly string[], type: string): boolean =>
+/** Whether a field declaring `types` takes an attribute of `type`: empty takes any. */
+const acceptsType = (types: readonly string[], type: string): boolean =>
   types.length === 0 || types.includes(type);
 
 export const eligibleAttributes = <T extends { type: string }>(
