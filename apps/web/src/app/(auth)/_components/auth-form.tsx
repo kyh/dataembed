@@ -12,7 +12,7 @@ import { z } from "zod";
 
 import { PASSWORD_MIN_LENGTH } from "@repo/contract/password";
 import { emailLocalPart } from "@repo/contract/workspace/display-name";
-import { DEFAULT_NEXT_PATH, safeNextPath } from "@/auth/next-path";
+import { safeNextPath } from "@/auth/next-path";
 import { authClient } from "@/auth/auth-client";
 import { WaitlistForm } from "@/components/waitlist/waitlist-form";
 import { showError } from "@/lib/show-error";
@@ -41,17 +41,8 @@ const AUTH_INPUT_PROPS = {
 const IDLE: SettledAttempt = { kind: "idle" };
 
 // A page load, not a client navigation: the router may cache a redirect to this login page, and
-// the caches may hold another account's data. Replace, so Back skips the form; resolved against
-// this origin again so nothing off it loads.
-const leaveFor = (nextPath: string) => {
-  const { origin } = window.location;
-  const target = new URL(nextPath, origin);
-  window.location.replace(
-    target.origin === origin
-      ? safeNextPath(`${target.pathname}${target.search}${target.hash}`)
-      : DEFAULT_NEXT_PATH,
-  );
-};
+// the caches may hold another account's data. Replace, so Back skips the form; narrowed again here.
+const leaveFor = (nextPath: string) => window.location.replace(safeNextPath(nextPath));
 
 const NotApproved = ({ email }: { email: string | null }) => (
   <div role="alert" className="bg-muted/50 grid gap-3 rounded-md border p-4 text-sm">
