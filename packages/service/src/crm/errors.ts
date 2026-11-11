@@ -1,6 +1,6 @@
 // Services throw `ORPCError`s directly, so in-process callers get the API's code and message.
 // Data-source failures are translated by `toClientError`: in the oRPC middleware, and wherever
-// plugins reach a service directly (`ctx.records`, `ctx.objects`).
+// plugins reach a service directly (`ctx.records`).
 import type { RefusalData } from "@repo/contract/error-data";
 import { ORPCError } from "@orpc/server";
 import postgres from "postgres";

@@ -521,43 +521,19 @@ const requireRows = async (
   };
 };
 
-const fetchRecords = async (
-  scope: RecordScope,
-  recordIds: readonly string[],
-  requested: readonly AttributeRow[] = liveAttributes(scope.attributes),
-) => {
-  const rows = await lookUpRows(scope, recordIds, selectColumns(scope, requested));
-  const unique = new Map([...rows.values()].map((row) => [row.id, row]));
-  const records = toRecordRows(scope, [...unique.values()], requested);
-  const byId = new Map(records.map((record) => [record.id, record]));
-  return recordIds.flatMap((id) => {
-    const record = byId.get(rows.get(id)?.id ?? "");
-    return record ? [record] : [];
-  });
-};
-
 export const getRecord = async (
   workspace: WorkspaceContext,
   input: { attributeIds?: readonly string[]; object: string; recordId: string },
-  load?: LoadObjectRows,
 ) => {
-  const scope = await openScope(workspace, input.object, load);
+  const scope = await openScope(workspace, input.object);
   const requested = requestedAttributes(scope, input.attributeIds);
-  const targets = openReferenceTargets(scope, requested, load);
-  const [record] = await fetchRecords(scope, [input.recordId], requested);
+  const targets = openReferenceTargets(scope, requested);
+  const rows = await lookUpRows(scope, [input.recordId], selectColumns(scope, requested));
+  const [record] = toRecordRows(scope, [...rows.values()], requested);
   if (!record) {
     throw missingRecord(scope, input.recordId);
   }
   return { record, referenceLabels: await referenceLabelsOf(scope, [record], requested, targets) };
-};
-
-export const getRecords = async (
-  workspace: WorkspaceContext,
-  input: { object: string; recordIds: readonly string[] },
-  load?: LoadObjectRows,
-) => {
-  const scope = await openScope(workspace, input.object, load);
-  return await fetchRecords(scope, input.recordIds);
 };
 
 export interface ValueWrite {
@@ -673,13 +649,12 @@ export const createConflictOf = (scope: RecordScope, cause: unknown) => {
 export const createRecords = (
   workspace: WorkspaceContext,
   input: { object: string; records: readonly { values: Readonly<Record<string, JsonValue>> }[] },
-  load?: LoadObjectRows,
 ) =>
   loggedWrite("create", input.object, async (write) => {
     if (input.records.length === 0 || input.records.length > MAX_CREATE_RECORDS) {
       throw badRequest(`Create between 1 and ${MAX_CREATE_RECORDS} records at once.`);
     }
-    const scope = await openWrite(workspace, write, load);
+    const scope = await openWrite(workspace, write);
     assertCan(scope.dto, "insert");
     const writes = input.records.map((record) => parseValues(scope, record.values, "create"));
     const inserted = await run(scope, async () => {
@@ -857,10 +832,9 @@ const updateAll = async (
 export const updateRecord = (
   workspace: WorkspaceContext,
   input: RecordUpdate & { object: string },
-  load?: LoadObjectRows,
 ) =>
   loggedWrite("update", input.object, async (write) => {
-    const scope = await openWrite(workspace, write, load);
+    const scope = await openWrite(workspace, write);
     const {
       activityIds,
       records: [record],

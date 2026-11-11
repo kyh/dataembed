@@ -211,9 +211,8 @@ and a server entry, an app entry or both, each added beside the others in `bundl
   it off), settings, `requiresAi`, and `contributes`: field types, view types, panels, connection
   forms, samples.
 - `server.ts` (`definePluginServer`): bindings for field types and samples, actions and
-  instructions. Code gets a `PluginContext` whose `records` and `objects` are the services, each
-  call held to its procedure's access (`crm/plugin-apis.ts`), its settings, and
-  `ctx.agent.startJob`.
+  instructions. Code gets a `PluginContext`: `records.list`, the service held to its procedure's
+  access (`crm/plugin-apis.ts`), its settings, and `ctx.agent.startJob`.
 - `app.tsx` (`definePluginApp`): a binding for every UI contribution, or it doesn't compile.
 
 The runtime is `packages/service/src/plugins`: `registry.ts` validates them once, `runtime.ts`
