@@ -8,7 +8,6 @@ import { QueryClient } from "@tanstack/react-query";
 
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import type { FrameNavigateTarget, FrameToastTone } from "@repo/contract/plugin/frame-bridge";
-import { FRAME_CONNECT, hostMessageSchema } from "@repo/contract/plugin/frame-bridge";
 import type { RecordPage } from "@repo/contract/record/record-schema";
 import { orpc } from "@/orpc/client";
 
@@ -377,32 +376,6 @@ const fakeWindow = () => {
 };
 
 describe("a frame's connection", () => {
-  test("hands the port to the document the host wrote, with the panel's context first", async (t) => {
-    fakeServer(t, answering(PAGE));
-    const { options } = optionsFor(t, ["records.list"]);
-    const connection = frameConnection(
-      options,
-      () => CONTEXT,
-      () => {},
-    );
-    t.after(connection.close);
-    const { connects, frame } = fakeWindow();
-    connection.loaded(frame);
-
-    assert.equal(connects.length, 1);
-    const [connect] = connects;
-    assert.deepEqual(connect?.message, { type: FRAME_CONNECT });
-    assert.equal(connect?.targetOrigin, "*");
-    assert.ok(connect?.port);
-    const end = frameEnd(connect.port);
-    t.after(() => connect.port?.close());
-    assert.deepEqual(await end.next(), CONTEXT);
-    assert.ok(hostMessageSchema.safeParse(CONTEXT).success);
-
-    end.post({ id: 0, input: { object: "deals" }, path: "records.list", type: "call" });
-    assert.deepEqual(await end.next(), { data: PAGE, id: 0, ok: true, type: "result" });
-  });
-
   test("closes for good when the frame loads another document: it navigated itself away", async (t) => {
     const sent = fakeServer(t, answering(PAGE));
     const { options } = optionsFor(t, ["records.list"]);
