@@ -1,14 +1,13 @@
 "use client";
 
 import { ArrowRightIcon } from "lucide-react";
-import { useSuspenseQuery } from "@tanstack/react-query";
 import { Icon } from "@repo/ui/components/icon";
 
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { isListed } from "@repo/contract/object/object-schema";
 import { formatCount } from "@repo/contract/text";
 import { objectHref, settingsHref, workspacePath } from "@repo/contract/workspace/workspace-paths";
-import { Link, useHost } from "@repo/plugin-sdk/app";
+import { Link, useHost, useObjects } from "@repo/plugin-sdk/app";
 
 const objectSubtitle = (object: CrmObject): string =>
   object.approxRows === null ? "Connected database" : `~${formatCount(object.approxRows)} records`;
@@ -24,10 +23,8 @@ const NoObjects = ({ href, text }: { href: string; text: string }) => (
 );
 
 export const ObjectsPanel = () => {
-  const { orpc, slug } = useHost();
-  const { objects } = useSuspenseQuery(
-    orpc.objects.list.queryOptions({ input: { workspace: slug } }),
-  ).data;
+  const { slug } = useHost();
+  const objects = useObjects();
   const listed = objects.filter(isListed);
   if (objects.length === 0) {
     return (

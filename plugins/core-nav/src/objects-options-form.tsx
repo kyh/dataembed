@@ -1,13 +1,12 @@
 "use client";
 
 import { useId } from "react";
-import { useSuspenseQuery } from "@tanstack/react-query";
 import { Checkbox } from "@repo/ui/components/checkbox";
 import { Field, FieldLabel, FieldLegend, FieldSet } from "@repo/ui/components/field";
 import { Icon } from "@repo/ui/components/icon";
 
 import { isListed } from "@repo/contract/object/object-schema";
-import { useHost } from "@repo/plugin-sdk/app";
+import { useObjects } from "@repo/plugin-sdk/app";
 import type { PanelOptionsFormProps } from "@repo/plugin-sdk/contributions/panels";
 
 import type { ObjectsOptions } from "./manifest";
@@ -18,11 +17,8 @@ export const ObjectsOptionsForm = ({
   onChange,
   options,
 }: PanelOptionsFormProps<"shell.sidebar", ObjectsOptions>) => {
-  const { orpc, slug } = useHost();
   const id = useId();
-  const { objects } = useSuspenseQuery(
-    orpc.objects.list.queryOptions({ input: { workspace: slug } }),
-  ).data;
+  const objects = useObjects();
   return (
     <FieldSet>
       <FieldLegend variant="label">Show in sidebar</FieldLegend>

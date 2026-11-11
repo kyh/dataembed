@@ -269,6 +269,13 @@ export const useWorkspaceRole = (): MemberRole => {
   }).data;
 };
 
+/** The workspace's objects, from objects.list (suspends like useWorkspaceRole). */
+export const useObjects = () => {
+  const { orpc, slug } = useHost();
+  return useSuspenseQuery(orpc.objects.list.queryOptions({ input: { workspace: slug } })).data
+    .objects;
+};
+
 /** Suspends like useWorkspaceRole. */
 export const useMayCall = (path: ContractPath): boolean => mayCall(path, useWorkspaceRole());
 
