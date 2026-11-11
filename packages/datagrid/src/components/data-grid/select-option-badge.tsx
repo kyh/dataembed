@@ -2,12 +2,12 @@
 
 import type { SelectOptionColor } from "@repo/contract/crm/attribute-schema";
 import type { RowHeight } from "@repo/contract/crm/view-schema";
-import * as React from "react";
+import type * as React from "react";
 
 import { badgeVariants } from "@repo/ui/components/badge";
 import { cn } from "cn";
 
-import { useBadgeOverflow } from "../../hooks/use-badge-overflow";
+import { getBadgeOverflow } from "../../lib/badge-overflow";
 import { ROW_HEIGHTS } from "../../lib/data-grid-layout";
 import type { CellSelectOption } from "../../lib/data-grid-types";
 import { getOptionIndex } from "../../lib/data-grid-values";
@@ -59,11 +59,8 @@ export const SelectOptionBadgeList = ({
   width,
 }: SelectOptionBadgeListProps) => {
   const optionByValue = getOptionIndex(options);
-  const labels = React.useMemo(
-    () => values.map((value) => optionByValue.get(value)?.label ?? value),
-    [optionByValue, values],
-  );
-  const { hiddenCount, visibleLabels } = useBadgeOverflow({
+  const labels = values.map((value) => optionByValue.get(value)?.label ?? value);
+  const { hiddenCount, visibleLabels } = getBadgeOverflow({
     containerWidth: width,
     labels,
     lineCount: ROW_HEIGHTS[rowHeight].lineCount,

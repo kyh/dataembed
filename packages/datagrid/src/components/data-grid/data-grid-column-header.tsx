@@ -25,7 +25,7 @@ import {
 } from "@repo/ui/components/dropdown-menu";
 import { cn } from "cn";
 
-import { getBadgeListWidth } from "../../hooks/use-badge-overflow";
+import { getBadgeListWidth } from "../../lib/badge-overflow";
 import {
   getColumnLabel,
   getColumnMoveTarget,

@@ -1,5 +1,3 @@
-import * as React from "react";
-
 /**
  * Fits a list of badges into a cell's width and line count without rendering them first:
  * text widths come from a canvas measurement (cached per label), so cells and their scroll
@@ -81,7 +79,7 @@ interface BadgeOverflowParams {
   lineCount: number;
 }
 
-const getBadgeOverflow = ({
+export const getBadgeOverflow = ({
   containerWidth: outerWidth,
   labels,
   lineCount,
@@ -113,13 +111,3 @@ const getBadgeOverflow = ({
 
   return { hiddenCount: labels.length - visibleLabels.length, visibleLabels };
 };
-
-export const useBadgeOverflow = ({
-  containerWidth,
-  labels,
-  lineCount,
-}: BadgeOverflowParams): BadgeOverflow =>
-  React.useMemo(
-    () => getBadgeOverflow({ containerWidth, labels, lineCount }),
-    [containerWidth, labels, lineCount],
-  );
