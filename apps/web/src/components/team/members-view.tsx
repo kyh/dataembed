@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { UserPlusIcon } from "lucide-react";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
@@ -21,9 +21,11 @@ import { LocalDate } from "./local-date";
 import { PendingInvitations } from "./pending-invitations";
 import { RoleSelect } from "./role-select";
 import { ROLE_LABELS } from "./team-labels";
-import { useFocusHeadingWhenControlsGo } from "./use-focus-heading-when-controls-go";
+import {
+  focusHeadingOnRefusal,
+  useFocusHeadingWhenControlsGo,
+} from "./use-focus-heading-when-controls-go";
 import type { HeadingRef } from "./use-focus-heading-when-controls-go";
-import { useRemoveMember } from "./use-team-mutations";
 
 const RemoveButton = ({
   headingRef,
@@ -35,7 +37,11 @@ const RemoveButton = ({
   workspaceName: string;
 }) => {
   const workspace = useWorkspaceSlug();
-  const remove = useRemoveMember(headingRef);
+  const remove = useMutation(
+    orpc.workspace.removeMember.mutationOptions({
+      onSettled: (_answer, error) => focusHeadingOnRefusal(headingRef, error),
+    }),
+  );
   const confirmRemove = () =>
     alertDialog.open(`Remove ${member.name} from ${workspaceName}?`, {
       action: {

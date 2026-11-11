@@ -1,69 +1,37 @@
 "use client";
 
-import { Suspense, useId } from "react";
+import { useId } from "react";
 import type { ReactNode, Ref } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { ArrowLeftIcon } from "lucide-react";
-import { cn } from "cn";
 import { Icon } from "@repo/ui/components/icon";
 
 import { SETTINGS_SECTIONS, settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { NavLink } from "@/components/app/nav-link";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { isAtOrBelow } from "@/lib/paths";
 
-const TabLink = ({
-  active,
-  children,
-  href,
-}: {
-  active: boolean;
-  children: ReactNode;
-  href: string;
-}) => (
-  <Link
-    href={href}
-    aria-current={active ? "page" : undefined}
-    className={cn(
-      "flex h-10 shrink-0 items-center gap-1.5 border-b-2 px-1 text-sm outline-none focus-visible:text-foreground [&_svg]:size-4",
-      active
-        ? "border-foreground font-medium text-foreground"
-        : "border-transparent text-muted-foreground hover:text-foreground",
-    )}
-  >
-    {children}
-  </Link>
-);
+const TAB_CLASS_NAME =
+  "flex h-10 shrink-0 items-center gap-1.5 border-b-2 border-transparent px-1 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:text-foreground [&_svg]:size-4 aria-[current=page]:border-foreground aria-[current=page]:font-medium aria-[current=page]:text-foreground";
 
-const Tabs = ({ pathname }: { pathname: string | null }) => {
+/** The settings sections as tabs. */
+export const SettingsNav = () => {
   const workspace = useWorkspaceSlug();
   return (
     <nav aria-label="Settings" className="flex gap-5 overflow-x-auto border-b px-4 md:px-8">
-      {SETTINGS_SECTIONS.map((section) => {
-        const href = settingsHref(workspace, section.section);
-        return (
-          <TabLink
-            key={section.section}
-            href={href}
-            active={pathname !== null && isAtOrBelow(pathname, href)}
-          >
-            <Icon name={section.icon} />
-            {section.label}
-          </TabLink>
-        );
-      })}
+      {SETTINGS_SECTIONS.map((section) => (
+        <NavLink
+          key={section.section}
+          matchPrefix
+          href={settingsHref(workspace, section.section)}
+          className={TAB_CLASS_NAME}
+        >
+          <Icon name={section.icon} />
+          {section.label}
+        </NavLink>
+      ))}
     </nav>
   );
 };
-
-const ActiveTabs = () => <Tabs pathname={usePathname()} />;
-
-/** The settings sections as tabs; the active one streams in behind Suspense (it reads the URL). */
-export const SettingsNav = () => (
-  <Suspense fallback={<Tabs pathname={null} />}>
-    <ActiveTabs />
-  </Suspense>
-);
 
 interface SettingsSectionProps {
   actions?: ReactNode;

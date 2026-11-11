@@ -3,6 +3,8 @@
 import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
 
+import { isRefusal } from "@/lib/show-error";
+
 export type HeadingRef = RefObject<HTMLElement | null>;
 
 const focusDropped = () =>
@@ -30,5 +32,15 @@ export const focusHeadingIfDropped = async (headingRef: HeadingRef) => {
   });
   if (focusDropped()) {
     headingRef.current?.focus();
+  }
+};
+
+/**
+ * For a team write's `onSettled`, once the team was read again: a refusal because the viewer was
+ * demoted or removed takes the focused control away, so focus moves to the heading.
+ */
+export const focusHeadingOnRefusal = (headingRef: HeadingRef, error: Error | null) => {
+  if (error !== null && isRefusal(error)) {
+    void focusHeadingIfDropped(headingRef);
   }
 };

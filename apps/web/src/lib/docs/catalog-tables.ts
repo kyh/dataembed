@@ -114,25 +114,20 @@ export const tableMarkdown = (table: DocTable): string =>
 const toolsAttributes = z.strictObject({ naming: namingSchema.default("tools") });
 const noAttributes = z.strictObject({});
 
+const plainTable =
+  (table: () => DocTable) =>
+  ({ attributes }: PlaceholderData) => {
+    noAttributes.parse(attributes);
+    return tableMarkdown(table());
+  };
+
 const MARKDOWN: Record<CatalogComponent, (data: PlaceholderData) => string> = {
   AgentTools: ({ attributes }) =>
     tableMarkdown(agentToolTable(toolsAttributes.parse(attributes).naming)),
-  ExcludedOperations: ({ attributes }) => {
-    noAttributes.parse(attributes);
-    return tableMarkdown(excludedTable());
-  },
-  Scopes: ({ attributes }) => {
-    noAttributes.parse(attributes);
-    return tableMarkdown(scopeTable());
-  },
-  Slots: ({ attributes }) => {
-    noAttributes.parse(attributes);
-    return tableMarkdown(slotsTable());
-  },
-  UiSpecCatalog: ({ attributes }) => {
-    noAttributes.parse(attributes);
-    return tableMarkdown(uiSpecTable());
-  },
+  ExcludedOperations: plainTable(excludedTable),
+  Scopes: plainTable(scopeTable),
+  Slots: plainTable(slotsTable),
+  UiSpecCatalog: plainTable(uiSpecTable),
 };
 
 /** A placeholder whose attributes don't parse stays as it is. */

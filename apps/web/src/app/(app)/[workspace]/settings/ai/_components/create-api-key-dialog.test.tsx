@@ -1,4 +1,13 @@
-import { click, mount, settled, settledUntil } from "@/testing/client-render";
+import {
+  buttonNamed,
+  click,
+  dialogTitle,
+  mount,
+  pressEscape,
+  settled,
+  settledUntil,
+  typeInto,
+} from "@/testing/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -39,22 +48,6 @@ const CREATED: CreatedApiKey = {
     status: "active",
   },
   token: TOKEN,
-};
-
-const buttonNamed = (name: string) =>
-  [...document.body.querySelectorAll("button")].find((button) => button.textContent === name);
-
-const dialogTitle = () => document.body.querySelector('[role="dialog"] h2')?.textContent ?? null;
-
-const pressEscape = () =>
-  settled(() =>
-    document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Escape" })),
-  );
-
-/** Types `value` as a person would: React reads it through the input's own value setter. */
-const typeInto = (input: HTMLInputElement, value: string) => {
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
-  input.dispatchEvent(new Event("input", { bubbles: true }));
 };
 
 describe("CreateApiKeyDialog", () => {

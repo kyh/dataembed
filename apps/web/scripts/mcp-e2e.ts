@@ -141,7 +141,7 @@ try {
   await runScenario(leg, emailOf("invitee"));
 
   step("MCP: what keys can't do");
-  await runNegatives(leg, [ownerKey.agent, adminKey.agent, defaultKey.agent, readKey.agent]);
+  await runNegatives(leg);
 
   step("MCP: leave and delete the workspace");
   await leaveAndDelete(leg);

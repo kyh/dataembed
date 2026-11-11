@@ -9,6 +9,8 @@ import { isAtOrBelow } from "@/lib/paths";
 
 interface NavLinkProps {
   children: ReactNode;
+  /** Replaces the sidebar's look; the active link has `aria-current="page"`. */
+  className?: string;
   /** Also active on pages below `href` (`/acme-k3x9q0/objects/deals/42` for its deals). */
   matchPrefix?: boolean;
   href: string;
@@ -22,6 +24,7 @@ const navLinkClassName =
 const NavLinkView = ({
   active,
   children,
+  className,
   href,
   onNavigate,
 }: Omit<NavLinkProps, "matchPrefix"> & { active: boolean }) => (
@@ -29,7 +32,7 @@ const NavLinkView = ({
     href={href}
     onNavigate={onNavigate}
     aria-current={active ? "page" : undefined}
-    className={navLinkClassName}
+    className={className ?? navLinkClassName}
   >
     {children}
   </Link>
@@ -42,7 +45,7 @@ const ActiveNavLink = ({ matchPrefix, ...props }: NavLinkProps) => {
 };
 
 /**
- * A sidebar link that highlights itself on its page. The pathname is request data, so the
+ * A navigation link that highlights itself on its page. The pathname is request data, so the
  * highlighted version streams in behind Suspense; the shell prerenders the plain link.
  */
 export const NavLink = (props: NavLinkProps) => (

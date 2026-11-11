@@ -1,15 +1,20 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
 import { LogOutIcon } from "lucide-react";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 
 import type { Permit } from "@repo/contract/workspace/workspace-schema";
+import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { orpc } from "@/orpc/client";
 
-import { useLeaveWorkspace } from "./use-team-mutations";
-
-/** Leave the workspace, behind a confirm; where the server would refuse, disabled with its reason. */
+/**
+ * Leave the workspace, behind a confirm; where the server would refuse, disabled with its reason.
+ * Then the app's entry opens: another workspace, or the page that makes one.
+ */
 export const LeaveWorkspace = ({
   leave,
   workspaceName,
@@ -18,7 +23,14 @@ export const LeaveWorkspace = ({
   workspaceName: string;
 }) => {
   const workspace = useWorkspaceSlug();
-  const leaveWorkspace = useLeaveWorkspace();
+  const router = useRouter();
+  const leaveWorkspace = useMutation(
+    orpc.workspace.leave.mutationOptions({
+      onSuccess: () => {
+        router.replace(APP_ENTRY_PATH);
+      },
+    }),
+  );
   // Stays busy after success: another workspace is opening.
   const leaving = leaveWorkspace.isPending || leaveWorkspace.isSuccess;
 

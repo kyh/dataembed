@@ -1,4 +1,4 @@
-import { settled } from "@/testing/client-render";
+import { settled, typeInto } from "@/testing/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -29,12 +29,6 @@ const inputsOf = (type: "login" | "register") => {
 const withQueries = (ui: ReactNode) => (
   <QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>
 );
-
-/** Types `value` as a person would: React reads it through the input's own value setter. */
-const typeInto = (input: HTMLInputElement, value: string) => {
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
-  input.dispatchEvent(new Event("input", { bubbles: true }));
-};
 
 describe("AuthForm", () => {
   test("the sign-up form says what creating an account agrees to, and links both pages", () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
-import type { FormEvent, ReactNode } from "react";
+import type { FormEvent } from "react";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
 import {
@@ -14,6 +14,7 @@ import {
   FieldSet,
 } from "@repo/ui/components/field";
 import { Input } from "@repo/ui/components/input";
+import { ItemSelect } from "@repo/ui/components/item-select";
 import {
   Select,
   SelectContent,
@@ -161,7 +162,13 @@ const EnumSelect = ({
   return (
     <Field data-invalid={error !== null}>
       <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
-      <Select
+      <ItemSelect
+        id={id}
+        className="w-full"
+        aria-describedby={describedBy}
+        disabled={disabled}
+        items={field.options.map((option) => ({ label: String(option), value: String(option) }))}
+        placeholder={field.placeholder ?? "Choose…"}
         value={selected === undefined ? null : String(selected)}
         onValueChange={(next) => {
           const option = field.options.find((candidate) => String(candidate) === next);
@@ -169,19 +176,7 @@ const EnumSelect = ({
             onChange(option);
           }
         }}
-        disabled={disabled}
-      >
-        <SelectTrigger id={id} className="w-full" aria-describedby={describedBy}>
-          <SelectValue placeholder={field.placeholder ?? "Choose…"} />
-        </SelectTrigger>
-        <SelectContent>
-          {field.options.map((option) => (
-            <SelectItem key={String(option)} value={String(option)}>
-              {String(option)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      />
       <FieldNotes describedBy={describedBy} error={error} field={field} />
     </Field>
   );
@@ -364,23 +359,6 @@ interface JsonSchemaFormProps {
   values?: JsonObject;
 }
 
-const FormButtons = ({
-  children,
-  error,
-}: {
-  children: ReactNode;
-  error: string | null | undefined;
-}) => (
-  <div className="flex flex-wrap items-center justify-end gap-2">
-    {error ? (
-      <p role="alert" className="mr-auto text-sm text-destructive">
-        {error}
-      </p>
-    ) : null}
-    {children}
-  </div>
-);
-
 export const JsonSchemaForm = ({
   attributes,
   blank = "omit",
@@ -433,7 +411,12 @@ export const JsonSchemaForm = ({
         </p>
       ) : null}
       {readOnly ? null : (
-        <FormButtons error={error}>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {error ? (
+            <p role="alert" className="mr-auto text-sm text-destructive">
+              {error}
+            </p>
+          ) : null}
           {onCancel ? (
             <Button type="button" variant="ghost" onClick={onCancel} disabled={submitting}>
               Cancel
@@ -455,7 +438,7 @@ export const JsonSchemaForm = ({
           <Button type="submit" loading={submitting} disabled={!dirty || (attempted && !valid)}>
             {submitLabel}
           </Button>
-        </FormButtons>
+        </div>
       )}
     </form>
   );
