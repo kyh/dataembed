@@ -1,9 +1,8 @@
 import { z } from "zod";
 
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
-import type { SettingsOf } from "@repo/plugin-sdk/manifest";
 
-export const MAX_INSTRUCTIONS_LENGTH = 4000;
+const MAX_INSTRUCTIONS_LENGTH = 4000;
 
 export const manifest = definePluginManifest({
   category: "agents",
@@ -25,5 +24,3 @@ export const manifest = definePluginManifest({
   }),
   tier: "default",
 });
-
-export type CopilotInstructionsSettings = SettingsOf<typeof manifest>;

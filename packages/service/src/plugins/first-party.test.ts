@@ -83,5 +83,10 @@ describe("first-party plugins without the deployment's agent", { skip: dbSuiteSk
       await collectPluginInstructions(fixture.workspace),
       "## Copilot instructions\n\nAlways answer in British English.",
     );
+    await updatePluginSettings(fixture.workspace, {
+      pluginId: "copilot-instructions",
+      settings: { instructions: "  \n" },
+    });
+    assert.equal(await collectPluginInstructions(fixture.workspace), "", "blank says nothing");
   });
 });
