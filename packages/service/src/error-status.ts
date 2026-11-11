@@ -1,6 +1,6 @@
 import { PENDING_APPROVAL } from "@repo/contract/approval/approval-schema";
 import type { ORPCErrorCode } from "@orpc/server";
-import { COMMON_ERROR_STATUS_MAP, ORPCError } from "@orpc/server";
+import { COMMON_ERROR_STATUS_MAP, DEFAULT_ERROR_STATUS, ORPCError } from "@orpc/server";
 
 /**
  * oRPC's errors carry no status, so this one map serves the handlers, the OpenAPI document, the
@@ -14,9 +14,9 @@ export const ERROR_STATUS_MAP = {
 
 const STATUS_BY_CODE = new Map<string, number>(Object.entries(ERROR_STATUS_MAP));
 
-/** As a handler picks it: a code outside the map, or anything but an ORPCError, is our fault. */
+/** As a handler picks it: a code outside the map is oRPC's default; anything else, our fault. */
 export const errorStatusOf = (cause: unknown): number =>
-  cause instanceof ORPCError ? (STATUS_BY_CODE.get(cause.code) ?? 500) : 500;
+  cause instanceof ORPCError ? (STATUS_BY_CODE.get(cause.code) ?? DEFAULT_ERROR_STATUS) : 500;
 
 /** oRPC's own error body, so callers parse one shape whether a route or a procedure refused. */
 const errorBody = (code: string, message: string, status: number) =>
