@@ -109,6 +109,18 @@ const write = async (
   return { row: current ?? null, written: false };
 };
 
+const syncWorking = async (
+  row: AgentSessionRow,
+  session: AgentSession,
+  status: "idle" | "running",
+) => {
+  const synced = await write(row, AT_WORK, {
+    costCents: session.costCents ?? row.costCents,
+    status,
+  });
+  return synced.row;
+};
+
 /** No transcript of the customer data it read outlives it; the row keeps what it did and spent. */
 export const releaseJobSession = async (
   platform: AgentPlatform,
@@ -296,11 +308,7 @@ const syncIdleJob = async (runtime: AgentRuntime, row: AgentSessionRow, session:
       await denySteps(runtime.platform, session.id, waiting);
     }
   }
-  const synced = await write(row, AT_WORK, {
-    costCents: session.costCents ?? row.costCents,
-    status: "running",
-  });
-  return synced.row;
+  return syncWorking(row, session, "running");
 };
 
 export interface SyncOptions {
@@ -338,21 +346,12 @@ export const syncAgentSession = async (
   switch (session.status) {
     case "running":
     case "rescheduling": {
-      const synced = await write(row, AT_WORK, {
-        costCents: session.costCents ?? row.costCents,
-        status: "running",
-      });
-      return synced.row;
+      return syncWorking(row, session, "running");
     }
     case "idle": {
-      if (row.kind !== "thread") {
-        return syncIdleJob(runtime, row, session);
-      }
-      const synced = await write(row, AT_WORK, {
-        costCents: session.costCents ?? row.costCents,
-        status: "idle",
-      });
-      return synced.row;
+      return row.kind === "thread"
+        ? syncWorking(row, session, "idle")
+        : syncIdleJob(runtime, row, session);
     }
     case "terminated": {
       return finish(runtime, row, phase.cancelling ? "cancelled" : "terminated", session.costCents);
