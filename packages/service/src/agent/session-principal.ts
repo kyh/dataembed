@@ -42,11 +42,16 @@ const grantorOf = async (organizationId: string, userId: string) => {
 export const agentSessionPrincipal = async (
   agentSessionId: string,
   organizationId: string,
+  userId: string,
 ): Promise<SessionAuth> => {
-  const session = await db.query.agentSession.findFirst({
-    columns: { cancelRequestedAt: true, deletedAt: true, kind: true, principal: true },
-    where: { id: agentSessionId, organizationId },
-  });
+  const [session, grantor, availability] = await Promise.all([
+    db.query.agentSession.findFirst({
+      columns: { cancelRequestedAt: true, deletedAt: true, kind: true, principal: true },
+      where: { id: agentSessionId, organizationId },
+    }),
+    grantorOf(organizationId, userId),
+    loadPluginAvailability(organizationId),
+  ]);
   if (!session || session.deletedAt !== null) {
     return refuse("This agent session has ended.");
   }
@@ -58,15 +63,14 @@ export const agentSessionPrincipal = async (
     console.error(`[agent] session ${agentSessionId} stores no principal it can act as`);
     return refuse("This agent session can't act.");
   }
-  const { scope, userId } = acting.data;
-  const [grantor, pluginOff] = await Promise.all([
-    grantorOf(organizationId, userId),
-    sessionPluginOff(organizationId, session.kind),
-  ]);
+  if (acting.data.userId !== userId) {
+    return refuse("This agent session has ended.");
+  }
   const person = grantorStanding("agent", grantor, new Date());
   if (person.kind !== "member") {
     return refuse(person.message);
   }
+  const pluginOff = availability.refusal(SESSION_PLUGIN[session.kind]);
   if (pluginOff !== null) {
     return refuse(pluginOff);
   }
@@ -77,7 +81,7 @@ export const agentSessionPrincipal = async (
       kind: "agent",
       organizationId,
       role: person.role,
-      scope,
+      scope: acting.data.scope,
       sessionKind: session.kind,
       userId,
     },
@@ -90,9 +94,5 @@ export const authenticateAgentToken = async (token: string): Promise<SessionAuth
     return verified;
   }
   const { agentSessionId, organizationId, userId } = verified.subject;
-  const session = await agentSessionPrincipal(agentSessionId, organizationId);
-  if (session.ok && session.principal.userId !== userId) {
-    return refuse("Invalid agent token.");
-  }
-  return session;
+  return await agentSessionPrincipal(agentSessionId, organizationId, userId);
 };

@@ -16,7 +16,7 @@ import { THREAD_BUDGET_CENTS } from "./budgets";
 import { launchSession } from "./launch";
 import type { AgentPlatform, AgentUserEvent } from "./platform";
 import { AgentPlatformError, agentPlatformClientError } from "./platform";
-import { retireSession } from "./retire";
+import { retireSessions } from "./retire";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { requireRuntime, rotateSessionToken } from "./runtime";
 import { markResumed } from "./session-state";
@@ -67,19 +67,19 @@ const throwingPlatformFailures = async <T>(work: () => Promise<T>): Promise<T> =
   }
 };
 
+const ownThreads = (workspace: WorkspaceContext) =>
+  and(
+    eq(agentSession.organizationId, workspace.organizationId),
+    eq(agentSession.userId, workspace.userId),
+    eq(agentSession.kind, "thread"),
+    isNull(agentSession.deletedAt),
+  );
+
 export const ownThread = async (workspace: WorkspaceContext, threadId: string) => {
   const [row] = await db
     .select()
     .from(agentSession)
-    .where(
-      and(
-        eq(agentSession.id, threadId),
-        eq(agentSession.organizationId, workspace.organizationId),
-        eq(agentSession.userId, workspace.userId),
-        eq(agentSession.kind, "thread"),
-        isNull(agentSession.deletedAt),
-      ),
-    );
+    .where(and(ownThreads(workspace), eq(agentSession.id, threadId)));
   if (!row) {
     throw notFound("No such conversation.");
   }
@@ -186,11 +186,11 @@ export const deleteThread = async (
   threadId: string,
 ) => {
   const row = await ownThread(workspace, threadId);
-  const retired = await retireSession(runtime, row.id);
+  const [retired] = await retireSessions(runtime, { agentSessionId: row.id });
   if (!retired) {
     throw notFound("No such conversation.");
   }
-  return toThread(retired);
+  return toThread(row);
 };
 
 export const getThread = async (workspace: WorkspaceContext, threadId: string) =>
@@ -200,14 +200,7 @@ export const listThreads = async (workspace: WorkspaceContext) => {
   const rows = await db
     .select()
     .from(agentSession)
-    .where(
-      and(
-        eq(agentSession.organizationId, workspace.organizationId),
-        eq(agentSession.userId, workspace.userId),
-        eq(agentSession.kind, "thread"),
-        isNull(agentSession.deletedAt),
-      ),
-    )
+    .where(ownThreads(workspace))
     .orderBy(desc(agentSession.updatedAt))
     .limit(MAX_THREADS_LISTED);
   return rows.map(toThread);

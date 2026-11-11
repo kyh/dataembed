@@ -8,7 +8,6 @@ import type {
   BetaManagedAgentsStreamSessionEvents,
   SessionCreateParams,
 } from "@anthropic-ai/sdk/resources/beta/sessions";
-import type { BetaManagedAgentsVault } from "@anthropic-ai/sdk/resources/beta/vaults";
 import type {
   BetaWebhookEvent,
   BetaWebhookEventData,
@@ -43,13 +42,6 @@ export interface CreateAgentSession {
   metadata?: Readonly<Record<string, string>>;
 }
 
-export interface AgentVault {
-  id: string;
-  displayName: string;
-  metadata: Readonly<Record<string, string>>;
-  createdAt: string;
-}
-
 export interface CreateAgentVault {
   displayName: string;
   metadata?: Readonly<Record<string, string>>;
@@ -61,27 +53,10 @@ export interface PutAgentCredential {
   token: string;
 }
 
-/** The payload is thin: fetch the rest. */
-export type AgentSessionChange =
-  | "archived"
-  | "budgetReached"
-  | "deleted"
-  | "idled"
-  | "rescheduled"
-  | "runStarted"
-  | "terminated"
-  | "updated";
-
-/** A webhook delivery, verified. Its id is the same on every retry of it: dedupe on it. */
+/** A webhook delivery, verified. Thin: fetch the rest. Its id is the same on every retry of it. */
 export type AgentWebhookEvent =
-  | {
-      id: string;
-      createdAt: string;
-      kind: "session";
-      change: AgentSessionChange;
-      sessionId: string;
-    }
-  | { id: string; createdAt: string; kind: "other"; type: string };
+  | { id: string; kind: "session"; runStarted: boolean; sessionId: string }
+  | { id: string; kind: "other" };
 
 export type AgentUserEvent =
   | { kind: "message"; text: string }
@@ -124,16 +99,14 @@ export type AgentEvent =
       input: JsonObject;
       /** The permission check's outcome; "ask" waits for a toolConfirmation. Null for custom tools. */
       permission: "allow" | "ask" | "deny" | null;
-      /** The multiagent thread that called it; null on the primary thread. */
-      threadId: string | null;
     })
   | (Recorded & { kind: "toolResult"; toolUseId: string; text: string; isError: boolean })
   | (Recorded & { kind: "toolConfirmation"; toolUseId: string; result: "allow" | "deny" })
   | (Recorded & { kind: "status"; status: "rescheduled" | "running" | "terminated" })
   | (Recorded & { kind: "idle"; stopReason: AgentStopReason })
   | (Recorded & { kind: "usage"; costCents: number | null })
-  | (Recorded & { kind: "error"; error: string; message: string; retrying: boolean })
-  | (Recorded & { kind: "workflowRunCreated"; runId: string; name: string })
+  | (Recorded & { kind: "error"; message: string; retrying: boolean })
+  | (Recorded & { kind: "workflowRunCreated"; runId: string })
   | (Recorded & {
       kind: "workflowRunEnded";
       runId: string;
@@ -205,7 +178,7 @@ export interface AgentPlatform {
   /** Carries only what happens after it opens, so open it before sending. */
   streamEvents: (
     sessionId: string,
-    options?: { previews?: boolean; signal?: AbortSignal },
+    options?: { signal?: AbortSignal },
   ) => Promise<AsyncIterable<AgentEvent>>;
   listEvents: (
     sessionId: string,
@@ -213,7 +186,7 @@ export interface AgentPlatform {
   ) => AsyncIterable<AgentEvent>;
   /** "gone" when it already was. Refused while running. */
   deleteSession: (sessionId: string) => Promise<"deleted" | "gone">;
-  createVault: (input: CreateAgentVault) => Promise<AgentVault>;
+  createVault: (input: CreateAgentVault) => Promise<string>;
   putCredential: (vaultId: string, input: PutAgentCredential) => Promise<string>;
   updateCredential: (vaultId: string, credentialId: string, token: string) => Promise<void>;
   deleteVault: (vaultId: string) => Promise<"deleted" | "gone">;
@@ -257,21 +230,20 @@ const call = async <T>(request: () => Promise<T>): Promise<T> => {
   }
 };
 
-const isNotFound = (cause: unknown): cause is APIError =>
-  cause instanceof APIError && cause.status === 404;
-
-/** A delete, where one already gone is no failure: a delete is retried until it lands. */
-const deleted = async (request: () => Promise<{ id: string }>): Promise<"deleted" | "gone"> => {
+/** Null when it is gone, which is no failure: a delete is retried until it lands. */
+const unlessGone = async <T>(request: () => Promise<T>): Promise<T | null> => {
   try {
-    await request();
-    return "deleted";
+    return await request();
   } catch (error) {
-    if (isNotFound(error)) {
-      return "gone";
+    if (error instanceof APIError && error.status === 404) {
+      return null;
     }
     throw platformError(error);
   }
 };
+
+const deleted = async (request: () => Promise<{ id: string }>) =>
+  (await unlessGone(request)) === null ? "gone" : "deleted";
 
 const cents = (amount: BetaMonetaryAmount | null | undefined): number | null => {
   if (!amount || amount.currency !== "USD") {
@@ -305,38 +277,20 @@ const toSession = (session: BetaManagedAgentsSession): AgentSession => ({
   status: session.status,
 });
 
-const toVault = (vault: BetaManagedAgentsVault): AgentVault => ({
-  createdAt: vault.created_at,
-  displayName: vault.display_name,
-  id: vault.id,
-  metadata: vault.metadata,
-});
-
-const sessionChangeOf = (type: BetaWebhookEventData["type"]): AgentSessionChange | null => {
+/** Null when the delivery isn't about a session. */
+const runStartedOf = (type: BetaWebhookEventData["type"]): boolean | null => {
   switch (type) {
-    case "session.archived": {
-      return "archived";
-    }
-    case "session.budget_reached": {
-      return "budgetReached";
-    }
-    case "session.deleted": {
-      return "deleted";
-    }
-    case "session.status_idled": {
-      return "idled";
-    }
-    case "session.status_rescheduled": {
-      return "rescheduled";
-    }
     case "session.status_run_started": {
-      return "runStarted";
+      return true;
     }
-    case "session.status_terminated": {
-      return "terminated";
-    }
+    case "session.archived":
+    case "session.budget_reached":
+    case "session.deleted":
+    case "session.status_idled":
+    case "session.status_rescheduled":
+    case "session.status_terminated":
     case "session.updated": {
-      return "updated";
+      return false;
     }
     default: {
       return null;
@@ -344,15 +298,11 @@ const sessionChangeOf = (type: BetaWebhookEventData["type"]): AgentSessionChange
   }
 };
 
-export const toAgentWebhookEvent = ({
-  created_at: createdAt,
-  data,
-  id,
-}: BetaWebhookEvent): AgentWebhookEvent => {
-  const change = sessionChangeOf(data.type);
-  return change === null
-    ? { createdAt, id, kind: "other", type: data.type }
-    : { change, createdAt, id, kind: "session", sessionId: data.id };
+export const toAgentWebhookEvent = ({ data, id }: BetaWebhookEvent): AgentWebhookEvent => {
+  const runStarted = runStartedOf(data.type);
+  return runStarted === null
+    ? { id, kind: "other" }
+    : { id, kind: "session", runStarted, sessionId: data.id };
 };
 
 type SdkEvent = BetaManagedAgentsStreamSessionEvents;
@@ -431,7 +381,6 @@ const toolEvent = (event: SdkRecordedEvent, recorded: Recorded): AgentEvent | nu
           event.type === "agent.mcp_tool_use"
             ? { kind: "mcp", server: event.mcp_server_name }
             : { kind: event.type === "agent.tool_use" ? "sandbox" : "custom" },
-        threadId: event.session_thread_id ?? null,
       };
     }
     case "agent.mcp_tool_result": {
@@ -477,19 +426,13 @@ const sessionEvent = (event: SdkRecordedEvent, recorded: Recorded): AgentEvent |
     case "session.error": {
       return {
         ...recorded,
-        error: event.error.type,
         kind: "error",
         message: event.error.message,
         retrying: event.error.retry_status.type === "retrying",
       };
     }
     case "workflow_run.created": {
-      return {
-        ...recorded,
-        kind: "workflowRunCreated",
-        name: event.name,
-        runId: event.workflow_run_id,
-      };
+      return { ...recorded, kind: "workflowRunCreated", runId: event.workflow_run_id };
     }
     case "workflow_run.status_ended": {
       return {
@@ -613,37 +556,24 @@ export const createAgentPlatform = ({
         ),
       ),
 
-    createVault: async (input) =>
-      toVault(
-        await call(() =>
-          vaults.create({ display_name: input.displayName, metadata: input.metadata }),
-        ),
-      ),
+    createVault: async (input) => {
+      const vault = await call(() =>
+        vaults.create({ display_name: input.displayName, metadata: input.metadata }),
+      );
+      return vault.id;
+    },
 
     deleteSession: (sessionId) => deleted(() => sessions.delete(sessionId)),
 
     deleteVault: (vaultId) => deleted(() => vaults.delete(vaultId)),
 
     getSession: async (sessionId) => {
-      try {
-        return toSession(await sessions.retrieve(sessionId));
-      } catch (error) {
-        if (isNotFound(error)) {
-          return null;
-        }
-        throw platformError(error);
-      }
+      const session = await unlessGone(() => sessions.retrieve(sessionId));
+      return session && toSession(session);
     },
 
-    async *listEvents(sessionId, options) {
-      try {
-        for await (const event of sessions.events.list(sessionId, { order: options?.order })) {
-          yield toAgentEvent(event);
-        }
-      } catch (error) {
-        throw platformError(error);
-      }
-    },
+    listEvents: (sessionId, options) =>
+      liveEvents(sessions.events.list(sessionId, { order: options?.order })),
 
     putCredential: async (vaultId, input) => {
       const credential = await call(() =>
@@ -672,7 +602,7 @@ export const createAgentPlatform = ({
         return liveEvents(
           await sessions.events.stream(
             sessionId,
-            options?.previews ? { event_deltas: ["agent.message"] } : {},
+            { event_deltas: ["agent.message"] },
             { signal: options?.signal },
           ),
         );

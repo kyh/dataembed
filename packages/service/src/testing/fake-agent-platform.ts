@@ -13,7 +13,6 @@ import type {
   AgentSessionStatus,
   AgentStopReason,
   AgentUserEvent,
-  AgentVault,
   AgentWebhookEvent,
   CreateAgentSession,
 } from "../agent/platform";
@@ -67,7 +66,6 @@ interface FakeSession {
 }
 
 interface FakeVault {
-  vault: AgentVault;
   credentials: Map<string, FakeCredential>;
 }
 
@@ -179,7 +177,6 @@ const resolve = (fake: FakeSession, event: AgentUserEvent) => {
 
 const subscribe = (
   fake: FakeSession,
-  previews: boolean,
   signal: AbortSignal | undefined,
 ): AsyncIterable<AgentEvent> => {
   const queue: AgentEvent[] = [];
@@ -193,10 +190,8 @@ const subscribe = (
       arrived.resolve(null);
     },
     deliver: (event) => {
-      if (previews || !isPreview(event)) {
-        queue.push(event);
-        arrived.resolve(null);
-      }
+      queue.push(event);
+      arrived.resolve(null);
     },
   };
   if (!closed) {
@@ -320,16 +315,11 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
         return { ...session };
       }),
 
-    createVault: (input) =>
+    createVault: () =>
       answer(() => {
-        const vault: AgentVault = {
-          createdAt: new Date().toISOString(),
-          displayName: input.displayName,
-          id: nextId("vlt"),
-          metadata: { ...input.metadata },
-        };
-        vaults.set(vault.id, { credentials: new Map(), vault });
-        return { ...vault };
+        const id = nextId("vlt");
+        vaults.set(id, { credentials: new Map() });
+        return id;
       }),
 
     created: (sessionId) => ({ ...sessionOf(sessionId).created }),
@@ -427,7 +417,7 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
     },
 
     streamEvents: (sessionId, options) =>
-      answer(() => subscribe(sessionOf(sessionId), options?.previews ?? false, options?.signal)),
+      answer(() => subscribe(sessionOf(sessionId), options?.signal)),
 
     unwrapWebhook: (body, headers, signingKey) => {
       const delivery = deliveries.get(headers.get("webhook-id") ?? "");

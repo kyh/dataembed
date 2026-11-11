@@ -1,14 +1,13 @@
 // A session reaches dataembed only through the MCP token in its own vault. A token lives an hour,
-// so it is rotated before we send a session work and while it runs.
+// so it is rotated before we send a session work and while it works.
 import { agentSessionPrincipalSchema } from "@repo/contract/agent/agent-schema";
 import { and, eq, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSession } from "@repo/db/drizzle-schema";
-import { ORPCError } from "@orpc/server";
 
 import { APP_URL } from "../auth/app-url";
 import { scheduleBackground } from "../background";
-import { conflict } from "../crm/errors";
+import { conflict, preconditionFailed } from "../crm/errors";
 import { env } from "../env";
 import { mintAgentToken } from "./agent-token";
 import { AGENT_UNAVAILABLE_MESSAGE } from "./availability";
@@ -28,7 +27,7 @@ export const deploymentAgentRuntime = (): AgentRuntime | null => {
 
 export const requireRuntime = (runtime: AgentRuntime | null) => {
   if (runtime === null) {
-    throw new ORPCError("PRECONDITION_FAILED", { message: AGENT_UNAVAILABLE_MESSAGE });
+    throw preconditionFailed(AGENT_UNAVAILABLE_MESSAGE);
   }
   return runtime;
 };
@@ -88,16 +87,16 @@ export const provisionSession = async (
     kind: row.kind,
     organization_id: row.organizationId,
   };
-  const vault = await platform.createVault({
+  const vaultId = await platform.createVault({
     displayName: `dataembed ${row.kind} ${row.id}`,
     metadata,
   });
-  if (!(await recordOnLiveRow(row.id, { vaultId: vault.id }))) {
-    await deleteUnrecorded("vault", vault.id, () => platform.deleteVault(vault.id));
+  if (!(await recordOnLiveRow(row.id, { vaultId }))) {
+    await deleteUnrecorded("vault", vaultId, () => platform.deleteVault(vaultId));
     throw conflict(RETIRED_WHILE_STARTING);
   }
   const mcpServerUrl = agentMcpServerUrl();
-  const credentialId = await platform.putCredential(vault.id, {
+  const credentialId = await platform.putCredential(vaultId, {
     mcpServerUrl,
     token: tokenFor(row, userId),
   });
@@ -106,11 +105,11 @@ export const provisionSession = async (
     mcpServerUrl,
     metadata,
     title: row.title,
-    vaultIds: [vault.id],
+    vaultIds: [vaultId],
   });
   if (!(await recordOnLiveRow(row.id, { anthropicSessionId: session.id, credentialId }))) {
     await deleteUnrecorded("session", session.id, () => platform.deleteSession(session.id));
-    await deleteUnrecorded("vault", vault.id, () => platform.deleteVault(vault.id));
+    await deleteUnrecorded("vault", vaultId, () => platform.deleteVault(vaultId));
     throw conflict(RETIRED_WHILE_STARTING);
   }
   return session.id;

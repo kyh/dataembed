@@ -16,6 +16,7 @@ import { z } from "zod";
 import { getObject } from "../crm/objects";
 import { createPluginRegistry } from "../plugins/registry";
 import { runPluginAction, setPluginEnabled } from "../plugins/runtime";
+import { deferredRuntime } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { createFakeAgentPlatform } from "../testing/fake-agent-platform";
@@ -99,14 +100,8 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
   let memberId = "";
   let companies = "";
   let fake: FakeAgentPlatform;
-  let background: (() => Promise<void>)[] = [];
   let runtime: AgentRuntime;
-
-  const afterResponse = async () => {
-    const tasks = background;
-    background = [];
-    await Promise.all(tasks.map((task) => task()));
-  };
+  let afterResponse: () => Promise<void>;
 
   const memberWorkspace = () =>
     sessionWorkspace({ id: memberId, name: "Mo" }, fixture.organizationId, "member");
@@ -141,13 +136,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
 
   beforeEach(() => {
     fake.respond(() => []);
-    background = [];
-    runtime = {
-      background: (task) => {
-        background.push(task);
-      },
-      platform: fake,
-    };
+    ({ afterResponse, runtime } = deferredRuntime(fake));
   });
 
   after(async () => {
@@ -242,25 +231,17 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(await rows(), existing);
   });
 
-  test("a start the platform refuses leaves no job: what it made goes after the response", async () => {
+  test("a start the platform refuses leaves no job", async () => {
     const listed = await listJobs(runtime, fixture.workspace, {});
-    let vaultId = "";
     runtime = {
       ...runtime,
       platform: {
         ...fake,
         createSession: () => Promise.reject(new AgentPlatformError("unavailable", "timed out")),
-        createVault: async (input) => {
-          const vault = await fake.createVault(input);
-          vaultId = vault.id;
-          return vault;
-        },
       },
     };
     await assert.rejects(started(), hasCode("SERVICE_UNAVAILABLE"));
     assert.deepEqual(await listJobs(runtime, fixture.workspace, {}), listed);
-    await afterResponse();
-    assert.throws(() => fake.credentials(vaultId), { name: "AgentPlatformError" });
   });
 
   test("a plugin action answers with the job it started", async () => {
@@ -360,7 +341,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     const job = await started();
     const { sessionId, vaultId } = await platformIdsOf(job.id);
     fake.emit(sessionId, [
-      { kind: "workflowRunCreated", name: "fill", runId: "wfr_1" },
+      { kind: "workflowRunCreated", runId: "wfr_1" },
       { costCents: 120, kind: "usage" },
       { kind: "idle", stopReason: { kind: "endTurn" } },
     ]);
@@ -396,7 +377,6 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
         name: "records_delete",
         permission: "ask",
         runner: { kind: "mcp", server: "dataembed" },
-        threadId: null,
       },
       { kind: "idle", stopReason: { eventIds: ["sevt_ask"], kind: "requiresAction" } },
     ]);

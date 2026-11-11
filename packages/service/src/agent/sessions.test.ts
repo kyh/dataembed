@@ -12,6 +12,7 @@ import { user } from "@repo/db/drizzle-schema-auth";
 import { authenticateApiKey } from "../api-keys/api-key-auth";
 import { createFakeAgentPlatform } from "../testing/fake-agent-platform";
 import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
+import { agentSessionRow, deferredRuntime } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
@@ -27,7 +28,7 @@ import { AGENT_UNAVAILABLE_MESSAGE } from "./availability";
 import { THREAD_BUDGET_CENTS } from "./budgets";
 import { AgentPlatformError } from "./platform";
 import type { AgentPlatform } from "./platform";
-import { retireSession } from "./retire";
+import { retireSessions } from "./retire";
 import { authenticateAgentToken } from "./session-principal";
 import type { AgentRuntime } from "./runtime";
 import { agentMcpServerUrl } from "./runtime";
@@ -74,8 +75,6 @@ const codeOf = async (work: Promise<unknown>) => {
   return "resolved";
 };
 
-const rowOf = (id: string) => db.query.agentSession.findFirst({ where: { id } });
-
 const authenticates = async (token: string) => {
   const acting = await authenticateAgentToken(token);
   return acting.ok;
@@ -88,21 +87,15 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
   let otherId = "";
   let fake: FakeAgentPlatform;
   let calls: string[] = [];
-  let background: (() => Promise<void>)[] = [];
   let runtime: AgentRuntime;
-
-  const afterResponse = async () => {
-    const tasks = background;
-    background = [];
-    await Promise.all(tasks.map((task) => task()));
-  };
+  let afterResponse: () => Promise<void>;
 
   const startedRow = async (message = "Which companies are in Berlin?") => {
     const thread = await startThread(runtime, fixture.workspace, fixture.slug, {
       context: PAGE,
       message,
     });
-    const row = await rowOf(thread.id);
+    const row = await agentSessionRow(thread.id);
     assert.ok(row?.anthropicSessionId && row.vaultId, "the thread started");
     return { ...row, anthropicSessionId: row.anthropicSessionId, thread, vaultId: row.vaultId };
   };
@@ -117,13 +110,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
   beforeEach(() => {
     fake.respond(() => []);
     calls = [];
-    background = [];
-    runtime = {
-      background: (task) => {
-        background.push(task);
-      },
-      platform: recording(fake, calls),
-    };
+    ({ afterResponse, runtime } = deferredRuntime(recording(fake, calls)));
   });
 
   after(async () => {
@@ -178,9 +165,8 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
         ...runtime.platform,
         createSession: () => Promise.reject(new AgentPlatformError("unavailable", "timed out")),
         createVault: async (input) => {
-          const vault = await fake.createVault(input);
-          vaultId = vault.id;
-          return vault;
+          vaultId = await fake.createVault(input);
+          return vaultId;
         },
       },
     };
@@ -240,7 +226,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
           });
           assert.ok(row?.vaultId);
           made = { sessionId, vaultId: row.vaultId };
-          await retireSession(runtime, row.id);
+          await retireSessions(runtime, { agentSessionId: row.id });
           return sent;
         },
       },
@@ -274,7 +260,6 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
         name: "bash",
         permission: "ask",
         runner: { kind: "sandbox" },
-        threadId: null,
       },
       { kind: "idle", stopReason: { eventIds: ["sevt_ask"], kind: "requiresAction" } },
     ]);
@@ -315,7 +300,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
 
     const deleted = await deleteThread(runtime, fixture.workspace, row.id);
     assert.equal(deleted.id, row.id);
-    const tombstoned = await rowOf(row.id);
+    const tombstoned = await agentSessionRow(row.id);
     assert.ok(tombstoned?.deletedAt, "tombstoned");
     const listed = await listThreads(fixture.workspace);
     assert.ok(!listed.some((thread) => thread.id === row.id));
@@ -329,7 +314,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(calls, ["sendEvents:interrupt"]);
     assert.equal(await fake.getSession(row.anthropicSessionId), null);
     assert.throws(() => fake.credentials(row.vaultId), { name: "AgentPlatformError" });
-    assert.equal(await rowOf(row.id), undefined);
+    assert.equal(await agentSessionRow(row.id), null);
   });
 
   test("a thread is its person's own: another member neither sees nor touches it", async () => {

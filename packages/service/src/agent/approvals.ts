@@ -10,14 +10,14 @@ import { user } from "@repo/db/drizzle-schema-auth";
 import { call, ORPCError } from "@orpc/server";
 
 import { apiKeyPrincipalById } from "../api-keys/api-key-auth";
-import { conflict, forbidden, notFound } from "../crm/errors";
+import { notFound, refusalError } from "../crm/errors";
 import { sealSecret } from "../crypto/secret-box";
 import { featureRouters, procedureAtPath } from "../feature-routers";
 import { oauthPrincipalByConsent } from "../oauth/oauth-auth";
 import type { CredentialPrincipal, ORPCContext } from "../orpc-context";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { approvalResultAad } from "./approval-requests";
-import type { Ran, Refusal, StoredApproval } from "./approval-state";
+import type { Ran, StoredApproval } from "./approval-state";
 import {
   approvability,
   approvalStateAt,
@@ -59,9 +59,6 @@ const selectApprovals = () =>
     .select(approvalColumns)
     .from(pendingApproval)
     .leftJoin(user, eq(user.id, pendingApproval.decidedBy));
-
-const refusalError = ({ code, reason }: Refusal) =>
-  code === "CONFLICT" ? conflict(reason) : forbidden(reason);
 
 const inWorkspace = (organizationId: string, approvalId: string) =>
   and(eq(pendingApproval.organizationId, organizationId), eq(pendingApproval.id, approvalId));
@@ -146,11 +143,7 @@ const requesterNow = async (
       if (row.agentSessionId === null) {
         return { message: SESSION_ENDED, ok: false };
       }
-      const found = await agentSessionPrincipal(row.agentSessionId, row.organizationId);
-      if (found.ok && found.principal.userId !== row.requesterId) {
-        return { message: SESSION_ENDED, ok: false };
-      }
-      return found;
+      return agentSessionPrincipal(row.agentSessionId, row.organizationId, row.requesterId);
     }
     case "oauth": {
       const found = await oauthPrincipalByConsent(row.requesterId, row.organizationId);
@@ -160,11 +153,6 @@ const requesterNow = async (
       throw row.requesterKind satisfies never;
     }
   }
-};
-
-const personName = async (userId: string) => {
-  const found = await db.query.user.findFirst({ columns: { name: true }, where: { id: userId } });
-  return found?.name ?? null;
 };
 
 const runApproved = async (
@@ -214,8 +202,7 @@ export const approveApproval = async (
     throw refusalError(requesterRefusal(row, requester.message));
   }
   const procedure = procedureAtPath(featureRouters, approvable.tool.path);
-  const decidedBy = workspace.userId;
-  await claimOrRefuse(row, "approved", decidedBy, now);
+  await claimOrRefuse(row, "approved", workspace.userId, now);
   const ran = await runApproved(
     row,
     procedure,
@@ -231,7 +218,7 @@ export const approveApproval = async (
         : { error: ran.error, result: null },
     )
     .where(inWorkspace(row.organizationId, row.id));
-  const decided = { at: now, byName: await personName(decidedBy) };
+  const decided = { at: now, byName: workspace.actor.name };
   return { approval: approvedView(workspace, row, decided, ran) };
 };
 
@@ -242,7 +229,6 @@ export const rejectApproval = async (workspace: WorkspaceContext, approvalId: st
   if (!rejectable.ok) {
     throw refusalError(rejectable);
   }
-  const decidedBy = workspace.userId;
-  await claimOrRefuse(row, "rejected", decidedBy, now);
-  return { approval: rejectedView(row, { at: now, byName: await personName(decidedBy) }) };
+  await claimOrRefuse(row, "rejected", workspace.userId, now);
+  return { approval: rejectedView(row, { at: now, byName: workspace.actor.name }) };
 };

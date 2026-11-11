@@ -177,7 +177,6 @@ const MAPPED: readonly [JsonObject, AgentEvent][] = [
       permission: "allow",
       processedAt: at,
       runner: { kind: "mcp", server: "dataembed" },
-      threadId: null,
     },
   ],
   [
@@ -198,7 +197,6 @@ const MAPPED: readonly [JsonObject, AgentEvent][] = [
       permission: "ask",
       processedAt: at,
       runner: { kind: "sandbox" },
-      threadId: "sthr_1",
     },
   ],
   [
@@ -211,7 +209,6 @@ const MAPPED: readonly [JsonObject, AgentEvent][] = [
       permission: null,
       processedAt: at,
       runner: { kind: "custom" },
-      threadId: null,
     },
   ],
   [
@@ -345,7 +342,6 @@ const MAPPED: readonly [JsonObject, AgentEvent][] = [
       type: "session.error",
     },
     {
-      error: "mcp_connection_failed_error",
       id: "sevt_16",
       kind: "error",
       message: "Couldn't reach it",
@@ -363,13 +359,7 @@ const MAPPED: readonly [JsonObject, AgentEvent][] = [
       type: "workflow_run.created",
       workflow_run_id: "wfrn_1",
     },
-    {
-      id: "sevt_17",
-      kind: "workflowRunCreated",
-      name: "Enrich accounts",
-      processedAt: at,
-      runId: "wfrn_1",
-    },
+    { id: "sevt_17", kind: "workflowRunCreated", processedAt: at, runId: "wfrn_1" },
   ],
   [
     {
@@ -452,17 +442,12 @@ describe("the agent platform", () => {
       }
       return Response.json(method === "DELETE" ? { id: "vlt_1", type: "vault_deleted" } : VAULT);
     });
-    assert.deepEqual(
+    assert.equal(
       await platform.createVault({
         displayName: "Thread sesn_1",
         metadata: { agent_session_id: "as_1" },
       }),
-      {
-        createdAt: "2026-11-08T10:00:00Z",
-        displayName: "Thread sesn_1",
-        id: "vlt_1",
-        metadata: { agent_session_id: "as_1" },
-      },
+      "vlt_1",
     );
     assert.equal(
       await platform.putCredential("vlt_1", {
@@ -605,7 +590,7 @@ describe("the agent platform", () => {
     );
   });
 
-  test("streams what happens next, with the agent's text as it is written when asked", async () => {
+  test("streams what happens next, with the agent's text as it is written", async () => {
     const { platform, requests } = stubbed(() =>
       sse([
         { event: { id: "sevt_3", type: "agent.message" }, type: "event_start" },
@@ -618,7 +603,7 @@ describe("the agent platform", () => {
         { id: "sevt_20", processed_at: at, type: "session.status_running" },
       ]),
     );
-    const events = await collect(await platform.streamEvents("sesn_1", { previews: true }));
+    const events = await collect(await platform.streamEvents("sesn_1"));
     assert.deepEqual(events, [
       { eventId: "sevt_3", kind: "previewStart" },
       { eventId: "sevt_3", index: 0, kind: "previewDelta", text: "Two " },
@@ -658,43 +643,14 @@ describe("the agent platform", () => {
     const cases: [string, AgentWebhookEvent][] = [
       [
         "session.status_run_started",
-        {
-          change: "runStarted",
-          createdAt: "2026-11-08T10:00:02Z",
-          id: "whe_1",
-          kind: "session",
-          sessionId: "sesn_1",
-        },
+        { id: "whe_1", kind: "session", runStarted: true, sessionId: "sesn_1" },
       ],
       [
         "session.status_idled",
-        {
-          change: "idled",
-          createdAt: "2026-11-08T10:00:02Z",
-          id: "whe_1",
-          kind: "session",
-          sessionId: "sesn_1",
-        },
+        { id: "whe_1", kind: "session", runStarted: false, sessionId: "sesn_1" },
       ],
-      [
-        "session.deleted",
-        {
-          change: "deleted",
-          createdAt: "2026-11-08T10:00:02Z",
-          id: "whe_1",
-          kind: "session",
-          sessionId: "sesn_1",
-        },
-      ],
-      [
-        "session.thread_idled",
-        {
-          createdAt: "2026-11-08T10:00:02Z",
-          id: "whe_1",
-          kind: "other",
-          type: "session.thread_idled",
-        },
-      ],
+      ["session.deleted", { id: "whe_1", kind: "session", runStarted: false, sessionId: "sesn_1" }],
+      ["session.thread_idled", { id: "whe_1", kind: "other" }],
     ];
     for (const [type, expected] of cases) {
       const { body, headers } = signed(webhook("whe_1", type));

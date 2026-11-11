@@ -258,7 +258,7 @@ In `packages/service/src/agent`:
   `AGENT_PLATFORM_FAKE=true` (`dev-agent-platform.ts`).
 - **Sessions.** A copilot thread or a job is an `agent_session` row and a platform session.
   `runtime.ts` provisions a vault of its own holding a `dea_` token (`agent-token.ts`: an hour,
-  rotated before work is sent and while it runs), then the session, pointed at `AGENT_MCP_ORIGIN`
+  rotated before work is sent and while it works), then the session, pointed at `AGENT_MCP_ORIGIN`
   (else the app) plus `/api/mcp`. Every MCP call reads the row (`session-principal.ts`): a retired
   session, a removed member or a plugin turned off stops at once.
 - **Threads** (`sessions.ts`): the `agent` namespace, people only. The browser reads a thread only

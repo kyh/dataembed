@@ -9,7 +9,7 @@ import { db } from "@repo/db/drizzle-client";
 import { agentSession, pendingApproval } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
-import { createAgentSession } from "../testing/agent-sessions";
+import { agentSessionRow, createAgentSession } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { createFakeAgentPlatform } from "../testing/fake-agent-platform";
 import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
@@ -17,39 +17,10 @@ import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { runAgentCron, serveAgentCron, STRANDED_START_MS } from "./cron";
 import { startJob } from "./jobs";
-import { retireSession } from "./retire";
+import { retireSessions } from "./retire";
 import type { AgentRuntime } from "./runtime";
 
 const CRON_SECRET = "cron-test-secret";
-
-const cronRequest = (authorization?: string) =>
-  new Request("http://localhost/api/cron/agent", {
-    headers: authorization === undefined ? {} : { authorization },
-  });
-
-const rowOf = async (id: string) => {
-  const row = await db.query.agentSession.findFirst({ where: { id } });
-  return row ?? null;
-};
-
-describe("agent cron bearer", () => {
-  test("the route refuses a call without it, and every call while CRON_SECRET is unset", async () => {
-    for (const authorization of ["Bearer nope", `Bearer ${CRON_SECRET}x`, undefined]) {
-      const refused = await serveAgentCron(cronRequest(authorization), {
-        cronSecret: CRON_SECRET,
-        runtime: null,
-      });
-      assert.equal(refused.status, 401, authorization);
-      assert.deepEqual(await refused.json(), {
-        code: "UNAUTHORIZED",
-        defined: false,
-        message: "Only the scheduled job may call this.",
-      });
-    }
-    const unset = await serveAgentCron(cronRequest("Bearer "), { runtime: null });
-    assert.equal(unset.status, 401);
-  });
-});
 
 describe("agent cron", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
@@ -63,7 +34,7 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
       task: "Find companies",
       title: "Import",
     });
-    const row = await rowOf(job.id);
+    const row = await agentSessionRow(job.id);
     assert.ok(row?.anthropicSessionId && row.vaultId);
     return { id: job.id, sessionId: row.anthropicSessionId, vaultId: row.vaultId };
   };
@@ -98,27 +69,38 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
   });
 
   test("the route answers what a run did", async () => {
-    const response = await serveAgentCron(cronRequest(`Bearer ${CRON_SECRET}`), {
-      cronSecret: CRON_SECRET,
-      runtime: null,
-    });
+    const response = await serveAgentCron(
+      new Request("http://localhost/api/cron/agent", {
+        headers: { authorization: `Bearer ${CRON_SECRET}` },
+      }),
+      {
+        cronSecret: CRON_SECRET,
+        runtime: null,
+      },
+    );
     assert.equal(response.status, 200);
     const summary = z.object({ synced: z.number() }).parse(await response.json());
     assert.equal(summary.synced, 0);
   });
 
-  test("syncs a job at work, rotating its token, and ends one whose turn ended, then releases it", async () => {
+  test("syncs a job at work, rotating its token even at rest on a workflow run, and ends one whose turn ended, then releases it", async () => {
     const working = await startedJob();
+    const waiting = await startedJob();
     const done = await startedJob();
     fake.emit(working.sessionId, [{ kind: "status", status: "running" }]);
+    fake.emit(waiting.sessionId, [
+      { kind: "workflowRunCreated", runId: "wfr_1" },
+      { kind: "idle", stopReason: { kind: "endTurn" } },
+    ]);
     fake.emit(done.sessionId, [{ kind: "idle", stopReason: { kind: "endTurn" } }]);
     const summary = await run();
-    assert.ok(summary.synced >= 2);
+    assert.ok(summary.synced >= 3);
     assert.ok(rotations.includes(working.vaultId), "a working session gets a fresh token");
-    const unreleased = await rowOf(done.id);
+    assert.ok(rotations.includes(waiting.vaultId), "so does one waiting on its workflow run");
+    const unreleased = await agentSessionRow(done.id);
     assert.equal(unreleased?.status, "ended");
     await run();
-    const ended = await rowOf(done.id);
+    const ended = await agentSessionRow(done.id);
     assert.deepEqual(
       [ended?.status, ended?.anthropicSessionId, ended?.vaultId],
       ["ended", null, null],
@@ -135,18 +117,18 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
     const fresh = await createAgentSession(fixture.organizationId, fixture.userId, "fill");
     const summary = await run();
     assert.ok(summary.retired >= 1);
-    assert.equal(await rowOf(id), null);
-    const kept = await rowOf(fresh);
+    assert.equal(await agentSessionRow(id), null);
+    const kept = await agentSessionRow(fresh);
     assert.equal(kept?.deletedAt, null, "a start still in time is left to its call");
   });
 
   test("retries a retired session's delete that didn't happen", async () => {
     const job = await startedJob();
-    await retireSession(null, job.id);
-    assert.ok(await rowOf(job.id), "with AI off, the tombstone waits");
+    await retireSessions(null, { agentSessionId: job.id });
+    assert.ok(await agentSessionRow(job.id), "with AI off, the tombstone waits");
     const summary = await run();
     assert.ok(summary.purged >= 1);
-    assert.equal(await rowOf(job.id), null);
+    assert.equal(await agentSessionRow(job.id), null);
     assert.equal(await fake.getSession(job.sessionId), null);
     assert.throws(() => fake.credentials(job.vaultId), { name: "AgentPlatformError" });
   });

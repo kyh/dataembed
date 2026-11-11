@@ -9,6 +9,7 @@ import { organization, user } from "@repo/db/drizzle-schema-auth";
 
 import { getAuth } from "../auth/auth";
 import { deleteWorkspace, leaveWorkspace, removeMember } from "../crm/team";
+import { agentSessionRow, deferredRuntime } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { createFakeAgentPlatform } from "../testing/fake-agent-platform";
@@ -21,26 +22,15 @@ import { AgentPlatformError } from "./platform";
 import type { AgentRuntime } from "./runtime";
 import { authenticateAgentToken } from "./session-principal";
 
-const rowOf = async (id: string) => {
-  const row = await db.query.agentSession.findFirst({ where: { id } });
-  return row ?? null;
-};
-
 const workspaceExists = async (organizationId: string) =>
   (await db.$count(organization, eq(organization.id, organizationId))) > 0;
 
 describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let fake: FakeAgentPlatform;
-  let background: (() => Promise<void>)[] = [];
   let runtime: AgentRuntime;
+  let afterResponse: () => Promise<void>;
   const people: string[] = [];
-
-  const afterResponse = async () => {
-    const tasks = background;
-    background = [];
-    await Promise.all(tasks.map((task) => task()));
-  };
 
   const jobOf = async (organizationId: string, userId: string, role: "member" | "owner") => {
     const workspace = sessionWorkspace({ id: userId, name: "Someone" }, organizationId, role);
@@ -49,7 +39,7 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
       task: "Find companies",
       title: "Import",
     });
-    const row = await rowOf(job.id);
+    const row = await agentSessionRow(job.id);
     assert.ok(row?.anthropicSessionId && row.vaultId);
     const [credential] = fake.credentials(row.vaultId);
     assert.ok(credential);
@@ -62,7 +52,7 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
   };
 
   const isGone = async (job: { id: string; sessionId: string; vaultId: string }) => {
-    const row = await rowOf(job.id);
+    const row = await agentSessionRow(job.id);
     const session = await fake.getSession(job.sessionId);
     const vaultGone = (() => {
       try {
@@ -88,13 +78,7 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
 
   beforeEach(() => {
     fake.respond(() => []);
-    background = [];
-    runtime = {
-      background: (task) => {
-        background.push(task);
-      },
-      platform: fake,
-    };
+    ({ afterResponse, runtime } = deferredRuntime(fake));
   });
 
   after(async () => {
@@ -110,11 +94,11 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
     await removeMember(fixture.workspace, `${removedId}@example.com`, runtime);
     const refused = await authenticateAgentToken(removed.token);
     assert.ok(!refused.ok, "their token is refused once the removal commits");
-    const tombstoned = await rowOf(removed.id);
+    const tombstoned = await agentSessionRow(removed.id);
     assert.ok(tombstoned?.deletedAt);
     await afterResponse();
     assert.ok(await isGone(removed));
-    const kept = await rowOf(owners.id);
+    const kept = await agentSessionRow(owners.id);
     assert.equal(kept?.deletedAt, null);
   });
 
@@ -138,7 +122,7 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
     await internalAdapter.deleteUser(closingId);
     const refused = await authenticateAgentToken(closing.token);
     assert.ok(!refused.ok, "their token is refused once the account is gone");
-    const tombstoned = await rowOf(closing.id);
+    const tombstoned = await agentSessionRow(closing.id);
     assert.ok(tombstoned?.deletedAt, "tombstoned, for its platform half to be deleted");
     assert.equal(tombstoned.userId, null);
   });
@@ -173,7 +157,7 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
       assert.equal(await workspaceExists(kept.organizationId), true);
       const refused = await authenticateAgentToken(job.token);
       assert.ok(!refused.ok, "its sessions were retired");
-      const tombstoned = await rowOf(job.id);
+      const tombstoned = await agentSessionRow(job.id);
       assert.ok(tombstoned?.deletedAt, "its tombstone stays for the retry");
       await deleteWorkspace(kept.workspace, "Kit's workspace", runtime);
       assert.ok(await isGone(job));
@@ -206,9 +190,9 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
             if (step === "createVault") {
               await deleteDoomed();
             }
-            const vault = await fake.createVault(input);
-            vaults.push(vault.id);
-            return vault;
+            const vaultId = await fake.createVault(input);
+            vaults.push(vaultId);
+            return vaultId;
           },
         },
       };

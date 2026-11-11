@@ -28,13 +28,11 @@ export type AgentSessionEnding = (typeof AGENT_SESSION_ENDINGS)[number];
  * A job keeps the scope of the call that started it, so one an API key with write started never
  * acts with its person's admin; a thread holds its person's role's ceiling.
  */
-export const agentSessionPrincipalSchema = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal("person"),
-    scope: scopeSchema.optional(),
-    userId: z.string().min(1),
-  }),
-]);
+export const agentSessionPrincipalSchema = z.object({
+  kind: z.literal("person"),
+  scope: scopeSchema.optional(),
+  userId: z.string().min(1),
+});
 export type AgentSessionPrincipal = z.infer<typeof agentSessionPrincipalSchema>;
 
 export const agentThreadSchema = z.object({
