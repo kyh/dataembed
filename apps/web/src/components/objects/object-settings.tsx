@@ -43,7 +43,7 @@ import { FieldEditorSheet } from "@/components/fields/field-editor-sheet";
 import { useDeleteAttribute } from "@/components/fields/use-attribute-mutations";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { Flag } from "@/components/settings/flag";
-import { inOrder, ReorderArrows, reorderOptions } from "@/components/settings/reorder";
+import { inOrder, ReorderArrows } from "@/components/settings/reorder";
 import { SettingsBackLink, SettingsSection } from "@/components/settings/settings-nav";
 import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
 import { showError } from "@/lib/show-error";
@@ -257,11 +257,7 @@ const FieldsTable = ({ attributes, object }: { attributes: Attribute[]; object: 
   const deleteFor = useDeleteAttribute();
   const workspace = useWorkspaceSlug();
   const [editing, setEditing] = useState<Attribute | null>(null);
-  const reorder = useMutation(
-    orpc.attributes.reorder.mutationOptions(
-      reorderOptions("The fields changed in the meantime. Try again."),
-    ),
-  );
+  const reorder = useMutation(orpc.attributes.reorder.mutationOptions());
   const stored = attributes.toSorted((a, b) => a.position - b.position);
   const ordered =
     reorder.isPending && reorder.variables ? inOrder(stored, reorder.variables.attributes) : stored;

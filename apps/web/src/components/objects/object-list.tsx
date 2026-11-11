@@ -8,7 +8,7 @@ import { Button } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
 
 import { CreateTableDialog } from "@/components/schema/create-table-dialog";
-import { inOrder, ReorderArrows, reorderOptions } from "@/components/settings/reorder";
+import { inOrder, ReorderArrows } from "@/components/settings/reorder";
 import { SettingsSection } from "@/components/settings/settings-nav";
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import { formatCount } from "@repo/contract/text";
@@ -30,11 +30,7 @@ export const ObjectList = () => {
   const [creatingTable, setCreatingTable] = useState(false);
 
   // A sync or a disconnect elsewhere changes the objects too.
-  const reorder = useMutation(
-    orpc.objects.reorder.mutationOptions(
-      reorderOptions("The objects changed in the meantime. Try again."),
-    ),
-  );
+  const reorder = useMutation(orpc.objects.reorder.mutationOptions());
   const list =
     reorder.isPending && reorder.variables
       ? inOrder(objects.data.objects, reorder.variables.objects)
