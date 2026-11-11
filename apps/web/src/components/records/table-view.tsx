@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { InfoIcon, Trash2Icon } from "lucide-react";
 import { functionalUpdate } from "@tanstack/react-table";
@@ -9,7 +9,7 @@ import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Icon } from "@repo/ui/components/icon";
 import { toast } from "@repo/ui/components/sonner";
 
-import type { RecordRow } from "@repo/contract/crm/value-schema";
+import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import { recordCount } from "@repo/contract/object/object-schema";
 import { referenceLabelOf } from "@repo/contract/record/record-schema";
 import { countLabel } from "@repo/contract/text";
@@ -21,12 +21,13 @@ import { DataGridViewMenu } from "@repo/datagrid/components/data-grid/data-grid-
 import { useDataGrid } from "@repo/datagrid/hooks/use-data-grid";
 import { useSelectedRowIds } from "@repo/datagrid/hooks/use-data-grid-selection";
 import { getDisplayColumns } from "@repo/datagrid/lib/data-grid-columns";
-import type { RowsDeleteOutcome } from "@repo/datagrid/lib/data-grid-types";
+import type { RowAddResult, RowsDeleteOutcome } from "@repo/datagrid/lib/data-grid-types";
 import type { HostViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
 import { ExportMenu } from "@/components/app/export-menu";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { useElementHeight } from "@/hooks/use-element-height";
 
+import { fieldsToAskOnCreate, NewRecordDialog } from "./new-record-dialog";
 import { RecordsGridProvider, useReferenceLabels } from "./records-context";
 import type { RecordsGridContextValue } from "./records-context";
 import { RecordsEmptyState } from "./records-empty-state";
@@ -36,6 +37,11 @@ import { useViewFrame } from "./view-frame";
 import { YoursMarker } from "./view-toolbar";
 
 const MAX_PASTE_ROWS = 50;
+
+/** The grid's one row add, held while the new record's dialog is open: `answer` ends it. */
+interface RecordAsk {
+  answer: (added: RowAddResult | null) => void;
+}
 
 type TableViewProps = Omit<HostViewTypeProps, "onOptionsChange" | "options"> & {
   notice?: ReactNode;
@@ -85,16 +91,31 @@ export const TableView = ({
   );
 
   const createRecord = list.create;
-  // The grid adds a blank row, then edits it.
+  // The grid adds a row, then edits it: a blank one, unless the table takes none without some
+  // fields, which a dialog asks for first (and no paste adds rows).
   const canAdd = object.writeAccess.insert.allowed && object.writeAccess.update.allowed;
+  const toAsk = fieldsToAskOnCreate(attributesById.values());
+  const [asking, setAsking] = useState<RecordAsk | null>(null);
   const focusColumnId =
     object.labelAttributeId ??
     [...attributesById.values()].find((attribute) => attribute.writable.update)?.id;
-  const addRecord = async () => {
+  const addRecord = async (values: Record<string, JsonValue>) => {
     const {
       records: [record],
-    } = await createRecord({ at: "top", records: [{ values: {} }] });
+    } = await createRecord({ at: "top", records: [{ values }] });
     return record ? { columnId: focusColumnId, rowId: record.id } : null;
+  };
+  const addOne =
+    toAsk.length === 0
+      ? () => addRecord({})
+      : () =>
+          // oxlint-disable-next-line promise/avoid-new -- the grid's row add waits on a dialog answered by events, and Promise.withResolvers is newer than Next's browser targets (and not in its polyfills)
+          new Promise<RowAddResult | null>((resolve) => {
+            setAsking({ answer: resolve });
+          });
+  const answer = (added: RowAddResult | null) => {
+    asking?.answer(added);
+    setAsking(null);
   };
 
   const deleteRecords = async (recordIds: string[]): Promise<RowsDeleteOutcome> => {
@@ -134,16 +155,17 @@ export const TableView = ({
       }
     },
     onRedo: list.redo,
-    onRowAdd: canAdd ? addRecord : undefined,
-    onRowsAdd: canAdd
-      ? async (count) => {
-          const { records } = await createRecord({
-            at: "end",
-            records: Array.from({ length: count }, () => ({ values: {} })),
-          });
-          return records.map((record) => record.id);
-        }
-      : undefined,
+    onRowAdd: canAdd ? addOne : undefined,
+    onRowsAdd:
+      canAdd && toAsk.length === 0
+        ? async (count) => {
+            const { records } = await createRecord({
+              at: "end",
+              records: Array.from({ length: count }, () => ({ values: {} })),
+            });
+            return records.map((record) => record.id);
+          }
+        : undefined,
     onRowsDelete: object.writeAccess.delete.allowed ? deleteRecords : undefined,
     onUndo: list.undo,
     onViewChange: (updater) =>
@@ -267,6 +289,14 @@ export const TableView = ({
           )}
         </DataGridActionBar>
       </div>
+      {asking ? (
+        <NewRecordDialog
+          fields={toAsk}
+          object={object}
+          onClose={() => answer(null)}
+          onCreate={async (values) => answer(await addRecord(values))}
+        />
+      ) : null}
     </RecordsGridProvider>
   );
 };

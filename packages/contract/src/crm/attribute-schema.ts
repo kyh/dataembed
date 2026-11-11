@@ -191,6 +191,12 @@ export type Attribute = z.infer<typeof attributeSchema>;
 export const hasLiveColumn = (attribute: Pick<Attribute, "drift">): boolean =>
   attribute.drift === "ok";
 
+/** A create must give it a value: a create may write it, and its column takes no null and has no default. */
+export const isRequiredOnCreate = (
+  column: Pick<Attribute, "hasDefault" | "isNullable">,
+  writable: AttributeCapabilities["writable"],
+): boolean => writable.create && !column.isNullable && !column.hasDefault;
+
 /**
  * A sync adds a field for every column without one, so a field is deleted only once its column is
  * gone, a key field never. Null when it may be.

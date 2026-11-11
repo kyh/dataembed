@@ -1,6 +1,7 @@
 // The filter help every filter-taking tool relies on is served once here, not in each tool's schema.
 // The overview shortens long parts and says so; one object described is told in full.
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import { isRequiredOnCreate } from "@repo/contract/crm/attribute-schema";
 import { selectOptionText } from "@repo/contract/crm/select-options";
 import type { View } from "@repo/contract/crm/view-schema";
 import {
@@ -32,7 +33,6 @@ import { getPluginRegistry } from "../plugins/registry";
 import { listPluginActionsByTarget } from "../plugins/runtime";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { hasScope } from "../workspace/procedure-access";
-import { isRequiredOnCreate } from "./capabilities";
 import { listDataSources } from "./data-sources";
 import { toAttribute } from "./dto";
 import { loadAttributeRowsByObject } from "./metadata";

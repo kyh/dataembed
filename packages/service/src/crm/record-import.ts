@@ -2,7 +2,7 @@
 // edit undo puts back, so an import overwrites nothing for good; its inserts are final, as a
 // create's are.
 import { ORPCError } from "@orpc/server";
-import { hasLiveColumn } from "@repo/contract/crm/attribute-schema";
+import { hasLiveColumn, isRequiredOnCreate } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { attributeErrorData } from "@repo/contract/error-data";
 import { canonicalJson } from "@repo/contract/crm/value-text";
@@ -21,7 +21,7 @@ import type { SourceRow } from "../datasource/source";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { NewObjectActivity } from "./activity-log";
 import { recordActivity } from "./activity-log";
-import { assertCan, capabilitiesOf, isRequiredOnCreate } from "./capabilities";
+import { assertCan, capabilitiesOf } from "./capabilities";
 import { liveColumnOf } from "./drift";
 import type { AttributeRow, ObjectRow } from "./dto";
 import { badRequest, badValue, toClientError } from "./errors";
