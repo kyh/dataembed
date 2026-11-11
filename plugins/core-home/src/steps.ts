@@ -9,7 +9,7 @@ export const SETUP_PROCEDURE = ["dataSources", "create"] as const satisfies Cont
 export interface Step {
   description: string;
   /** What it asks for is there; never set for a step nothing tells is done. */
-  done: boolean;
+  done?: boolean;
   href: string;
   icon: IconName;
   title: string;
@@ -39,15 +39,12 @@ export const setupSteps = (slug: string, facts: SetupFacts): Step[] => [
   },
   {
     description: "Let Claude Code, Cursor or your own agent work on the CRM.",
-    done: false,
     href: settingsHref(slug, "ai"),
     icon: "bot",
     title: "Connect your agent (MCP)",
   },
   {
     description: "Add teammates to this workspace and choose what they can do.",
-    // Never done: the member count isn't in the workspace summary.
-    done: false,
     href: settingsHref(slug, "members"),
     icon: "users",
     title: "Invite your team",
@@ -63,7 +60,6 @@ export const memberSteps = (
     : [
         {
           description: `Filter, sort and open records, starting with ${firstObject.labelPlural}.`,
-          done: false,
           href: objectHref(slug, firstObject.slug),
           icon: "table" as const,
           title: "Explore your records",
@@ -72,14 +68,12 @@ export const memberSteps = (
   {
     description:
       "Claude Code, Cursor or your own agent can work on the CRM over MCP: add its URL and sign in.",
-    done: false,
     href: settingsHref(slug, "ai"),
     icon: "bot",
     title: "Use your own agent",
   },
   {
     description: "The people in this workspace and their roles.",
-    done: false,
     href: settingsHref(slug, "members"),
     icon: "users",
     title: "See who's here",

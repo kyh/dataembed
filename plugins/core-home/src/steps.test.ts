@@ -67,11 +67,11 @@ describe("get started steps", () => {
 
   test("setup steps are done once what they ask for is there", () => {
     assert.deepEqual(
-      stepsOf("admin").map((step) => step.done),
+      stepsOf("admin").map((step) => step.done === true),
       [false, false, false, false],
     );
     assert.deepEqual(
-      stepsOf("admin", { ownDatabase: true, pluginsOn: true }).map((step) => step.done),
+      stepsOf("admin", { ownDatabase: true, pluginsOn: true }).map((step) => step.done === true),
       [true, true, false, false],
     );
   });
