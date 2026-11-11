@@ -259,21 +259,4 @@ describe("runImport", () => {
     const run = await server.run(requestOf("check", rowsOf(MAX_IMPORT_ROWS + 1)));
     assert.deepEqual(run, { message: "Table changed.", phase: "checkFailed" });
   });
-
-  test("a request with no rows settles without a call", async () => {
-    const check = fakeServer((input) => checked(input));
-    assert.deepEqual(await check.run(requestOf("check", [])), {
-      failed: 0,
-      failures: [],
-      next: null,
-      phase: "checked",
-      would: { inserted: 0, skipped: 0, updated: 0 },
-    });
-    const write = fakeServer((input) => written(input));
-    assert.deepEqual(await write.run(requestOf("import", [])), {
-      phase: "imported",
-      written: { activityIds: [], inserted: 0, skipped: 0, updated: 0 },
-    });
-    assert.equal(check.inputs.length + write.inputs.length, 0);
-  });
 });

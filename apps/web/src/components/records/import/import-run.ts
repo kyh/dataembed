@@ -267,13 +267,5 @@ const runWrite = async (
  * settles. Stopping a check drops the answer it waits for; stopping an import lets the batch in
  * flight land, since a commit can't be recalled.
  */
-export const runImport = (request: ImportRequest, io: ImportIo): Promise<SettledImportRun> => {
-  if (request.rows.length === 0) {
-    return Promise.resolve(
-      request.mode === "check"
-        ? { failed: 0, failures: [], next: null, phase: "checked", would: NO_COUNTS }
-        : { phase: "imported", written: { ...NO_COUNTS, activityIds: [] } },
-    );
-  }
-  return request.mode === "check" ? runCheck(request, io) : runWrite(request, io);
-};
+export const runImport = (request: ImportRequest, io: ImportIo): Promise<SettledImportRun> =>
+  request.mode === "check" ? runCheck(request, io) : runWrite(request, io);
