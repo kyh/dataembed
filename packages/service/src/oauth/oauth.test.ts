@@ -51,8 +51,7 @@ import { answerOnceApproved, approvedRun, failureOf } from "../testing/approvals
 import { routerClientFor } from "../testing/router-client";
 import { pickOf, pickRefusal, WORKSPACE_PARAM } from "./workspace-pick";
 import { closeTestPools, setMemberRole } from "../testing/workspace-fixture";
-import { oauthWorkspace } from "../workspace/resolve-workspace";
-import { createWorkspaceContext } from "../workspace/workspace-context";
+import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context";
 import {
   authorizationServerMetadataResponse,
   protectedResourceMetadataResponse,
@@ -307,12 +306,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       /^DPoP .*error="invalid_token"/u,
     );
     const { token: apiKey } = await createApiKey(
-      createWorkspaceContext({
-        actor: { id: dee.id, name: "Dee", type: "user" },
-        organizationId: dee.organizationId,
-        role: "owner",
-        userId: dee.id,
-      }),
+      sessionWorkspace({ id: dee.id, name: "Dee" }, dee.organizationId, "owner"),
       { name: "Dee's script", scope: "read" },
     );
     const keyAsDpop = await pingAs(`DPoP ${apiKey}`, key.proof("POST", MCP_RESOURCE, apiKey));
@@ -607,7 +601,9 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       organizationId: owner.organizationId,
       scope: READ,
     });
-    const text = await mcpInstructions(oauthWorkspace(await grantOf(tokens.access_token)));
+    const text = await mcpInstructions(
+      credentialWorkspace({ grant: await grantOf(tokens.access_token), kind: "oauth" }),
+    );
     assert.match(
       text,
       /^This connection acts with the Read scope \(read\), so the tools that need more aren't listed:$/mu,
@@ -678,12 +674,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       ),
     );
     const unrelated = await createApiKey(
-      createWorkspaceContext({
-        actor: { id: owner.id, name: "Rosa", type: "user" },
-        organizationId: owner.organizationId,
-        role: "owner",
-        userId: owner.id,
-      }),
+      sessionWorkspace({ id: owner.id, name: "Rosa" }, owner.organizationId, "owner"),
       { name: "Unrelated", scope: "read" },
     );
 
@@ -703,12 +694,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     // Seeing and disconnecting everyone's apps is admin work: an owner's write key does only its
     // own person's.
     const ownerWrite = await createApiKey(
-      createWorkspaceContext({
-        actor: { id: owner.id, name: "Rosa", type: "user" },
-        organizationId: owner.organizationId,
-        role: "owner",
-        userId: owner.id,
-      }),
+      sessionWorkspace({ id: owner.id, name: "Rosa" }, owner.organizationId, "owner"),
       { name: "Writer", scope: "write" },
     );
     const writeKey = asKey(ownerWrite.token);
@@ -896,12 +882,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       ),
     );
     const own = await createApiKey(
-      createWorkspaceContext({
-        actor: { id: owner.id, name: "Sam", type: "user" },
-        organizationId: owner.organizationId,
-        role: "owner",
-        userId: owner.id,
-      }),
+      sessionWorkspace({ id: owner.id, name: "Sam" }, owner.organizationId, "owner"),
       { name: "Sam's script", scope: "read" },
     );
     await getAuth().api.requestPasswordReset({ body: { email: owner.email, redirectTo: "/" } });

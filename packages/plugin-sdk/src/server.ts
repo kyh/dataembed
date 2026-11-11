@@ -48,8 +48,8 @@ export interface JobRequest {
 export interface AgentApi {
   /**
    * Starts a job as the person whose call runs this code, with that call's rights; the host sets its
-   * budget. Refused while AI is off, for work no person started, from inside another job, and
-   * from instructions: only an action starts one.
+   * budget. Refused while AI is off, from inside another job, and from instructions: only an
+   * action starts one.
    * Answers the job as it started: running, or cancelled when a cancel came first.
    */
   startJob: (request: JobRequest) => Promise<Job>;

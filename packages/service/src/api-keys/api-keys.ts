@@ -69,7 +69,8 @@ const lineageOf = async (
   scope: Scope,
 ): Promise<Lineage> => {
   const { actor, organizationId } = workspace;
-  switch (actor.type) {
+  const { type } = actor;
+  switch (type) {
     case "api_key": {
       const [parent] = await executor
         .select({ expiresAt: apiKey.expiresAt, id: apiKey.id })
@@ -116,12 +117,8 @@ const lineageOf = async (
         issuedByName: null,
       };
     }
-    case "plugin":
-    case "system": {
-      throw forbidden("Only a person, or an agent acting for one, can create API keys.");
-    }
     default: {
-      throw actor.type satisfies never;
+      throw type satisfies never;
     }
   }
 };
@@ -136,7 +133,7 @@ export const createApiKey = async (
   const now = new Date();
   const [keys, creatorMemberId] = await Promise.all([
     readKeys({ by: "workspace", organizationId }, now),
-    workspace.userId ? membershipIdOf(organizationId, workspace.userId) : null,
+    membershipIdOf(organizationId, workspace.userId),
   ]);
   if (keys.filter(({ state }) => isLiveKey(state.status)).length >= MAX_LIVE_KEYS) {
     throw badRequest(
@@ -156,7 +153,7 @@ export const createApiKey = async (
       .insert(apiKey)
       .values({
         createdBy: workspace.userId,
-        // The membership the key acts through: once it ends, so does the key (see api-key-auth).
+        // The membership the key acts through: once it ends, so does the key (see key-state).
         creatorMemberId,
         expiresAt: lineage.expiresAt(requested),
         hash: generated.hash,

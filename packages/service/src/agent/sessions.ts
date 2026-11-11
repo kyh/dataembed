@@ -12,7 +12,6 @@ import { agentSession } from "@repo/db/drizzle-schema";
 
 import { conflict, notFound } from "../crm/errors";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { actingPersonId } from "../workspace/workspace-context";
 import { THREAD_BUDGET_CENTS } from "./budgets";
 import { launchSession } from "./launch";
 import type { AgentPlatform, AgentUserEvent } from "./platform";
@@ -76,7 +75,7 @@ export const ownThread = async (workspace: WorkspaceContext, threadId: string) =
       and(
         eq(agentSession.id, threadId),
         eq(agentSession.organizationId, workspace.organizationId),
-        eq(agentSession.userId, actingPersonId(workspace)),
+        eq(agentSession.userId, workspace.userId),
         eq(agentSession.kind, "thread"),
         isNull(agentSession.deletedAt),
       ),
@@ -103,10 +102,10 @@ export const startThread = async (
   const live = requireRuntime(runtime);
   const row = await launchSession(live, workspace, {
     context: [
-      `This session is a copilot conversation in dataembed's side panel, with ${workspace.actor.name} (${workspace.role ?? "member"} of the workspace "${slug}"). You act for them, with what their role allows.`,
+      `This session is a copilot conversation in dataembed's side panel, with ${workspace.actor.name} (${workspace.role} of the workspace "${slug}"). You act for them, with what their role allows.`,
     ],
     message: withPageContext(input.message, input.context),
-    principal: { kind: "person", userId: actingPersonId(workspace) },
+    principal: { kind: "person", userId: workspace.userId },
     values: {
       budgetCents: THREAD_BUDGET_CENTS,
       kind: "thread",
@@ -204,7 +203,7 @@ export const listThreads = async (workspace: WorkspaceContext) => {
     .where(
       and(
         eq(agentSession.organizationId, workspace.organizationId),
-        eq(agentSession.userId, actingPersonId(workspace)),
+        eq(agentSession.userId, workspace.userId),
         eq(agentSession.kind, "thread"),
         isNull(agentSession.deletedAt),
       ),

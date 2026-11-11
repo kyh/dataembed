@@ -31,7 +31,7 @@ import {
   createTestWorkspace,
   dropSalesColumn,
 } from "../testing/workspace-fixture";
-import type { AgentPrincipal } from "./call";
+import type { CredentialPrincipal } from "../orpc-context";
 import { callAgentTool } from "./call";
 import { pendingApprovalIdIn } from "./call-outcome";
 import { MAX_READ_RESULT_CHARS } from "./compact";
@@ -69,25 +69,25 @@ const approvalAnswer = z.object({
   approval: z.object({ run: z.object({ result: z.json(), state: z.literal("succeeded") }) }),
 });
 
-const outcomeOf = (principal: AgentPrincipal, name: string, args: JsonObject) => {
+const outcomeOf = (principal: CredentialPrincipal, name: string, args: JsonObject) => {
   const tool = findAgentTool(name);
   assert.ok(tool, `tool ${name}`);
   return callAgentTool(principal, tool, args, ORIGIN);
 };
 
-const ok = async (principal: AgentPrincipal, name: string, args: JsonObject = {}) => {
+const ok = async (principal: CredentialPrincipal, name: string, args: JsonObject = {}) => {
   const outcome = await outcomeOf(principal, name, args);
   return outcome.kind === "ran" ? outcome.value : assert.fail(`${name}: ${outcome.text}`);
 };
 
-const refused = async (principal: AgentPrincipal, name: string, args: JsonObject = {}) => {
+const refused = async (principal: CredentialPrincipal, name: string, args: JsonObject = {}) => {
   const outcome = await outcomeOf(principal, name, args);
   assert.equal(outcome.kind, "failed", `${name} should fail: ${outcome.text}`);
   return outcome.text;
 };
 
 /** The approval it waits as, which its text names for the copilot to read back. */
-const held = async (principal: AgentPrincipal, name: string, args: JsonObject) => {
+const held = async (principal: CredentialPrincipal, name: string, args: JsonObject) => {
   const outcome = await outcomeOf(principal, name, args);
   if (outcome.kind !== "held") {
     return assert.fail(`${name} should wait for approval: ${outcome.text}`);
@@ -98,9 +98,9 @@ const held = async (principal: AgentPrincipal, name: string, args: JsonObject) =
 
 describe("agent tool calls", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
-  let copilot: AgentPrincipal;
+  let copilot: CredentialPrincipal;
 
-  const approvedAnswer = async (principal: AgentPrincipal, name: string, args: JsonObject) => {
+  const approvedAnswer = async (principal: CredentialPrincipal, name: string, args: JsonObject) => {
     const approval = await held(principal, name, args);
     const owner = routerClientFor({
       kind: "session",
@@ -111,7 +111,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     return read.approval.run.result;
   };
 
-  const keyWith = (name: string, scope: Scope): AgentPrincipal => ({
+  const keyWith = (name: string, scope: Scope): CredentialPrincipal => ({
     key: {
       creatorId: fixture.userId,
       creatorRole: "owner",

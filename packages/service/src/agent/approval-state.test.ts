@@ -4,16 +4,15 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { describe, test } from "node:test";
 
-import type { Scope } from "@repo/contract/access";
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { Approval } from "@repo/contract/approval/approval-schema";
 import { APPROVAL_TTL_MS } from "@repo/contract/approval/approval-schema";
-import type { Actor, JsonObject } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 
 import { sealSecret } from "../crypto/secret-box";
-import type { AgentSessionRef, WorkspaceContext } from "../workspace/workspace-context";
-import { createWorkspaceContext } from "../workspace/workspace-context";
+import type { WorkspaceContext } from "../workspace/workspace-context";
+import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context";
 import { approvalInputAad, approvalResultAad, hashApprovalInput } from "./approval-requests";
 import type { ApprovalState, StoredApproval } from "./approval-state";
 import { approvability, approvalStateAt, approvalView, RUN_DEADLINE_MS } from "./approval-state";
@@ -21,32 +20,34 @@ import { approvability, approvalStateAt, approvalView, RUN_DEADLINE_MS } from ".
 const ORG = randomUUID();
 const NOW = new Date("2026-11-09T12:00:00Z");
 
-const readerAs = (
-  actor: Actor,
-  role: MemberRole,
-  { agentSession = null, scope }: { agentSession?: AgentSessionRef | null; scope?: Scope } = {},
-): WorkspaceContext =>
-  createWorkspaceContext({
-    actor,
-    agentSession,
-    organizationId: ORG,
-    role,
-    scope,
-    userId: actor.type === "api_key" || actor.type === "oauth" ? null : actor.id,
-  });
-
 const person = (name: string, role: MemberRole) =>
-  readerAs({ id: `user-${name}`, name, type: "user" }, role);
+  sessionWorkspace({ id: `user-${name}`, name }, ORG, role);
+
+const raesKey = (id: string, name: string) =>
+  credentialWorkspace({
+    key: {
+      creatorId: "user-Rae",
+      creatorRole: "owner",
+      id,
+      name,
+      organizationId: ORG,
+      scope: "admin",
+    },
+    kind: "api_key",
+  });
 
 const owner = person("Rae", "owner");
 const admin = person("Ada", "admin");
 const member = person("Mo", "member");
-const ownersKey = readerAs({ id: "key-1", name: "Rename script", type: "api_key" }, "owner", {
-  scope: "admin",
-});
+const ownersKey = raesKey("key-1", "Rename script");
 const copilot = (session: string) =>
-  readerAs({ id: "user-Rae", name: "Copilot", type: "agent" }, "owner", {
-    agentSession: { id: session, kind: "thread" },
+  credentialWorkspace({
+    agentSessionId: session,
+    kind: "agent",
+    organizationId: ORG,
+    role: "owner",
+    sessionKind: "thread",
+    userId: "user-Rae",
   });
 
 const RENAME = { name: "Renamed" };
@@ -261,18 +262,23 @@ describe("deciding an approval", () => {
       ["the key that asked", ownersKey, byKey, asker],
       [
         "the app that asked",
-        readerAs({ id: "consent-1", name: "Claude", type: "oauth" }, "owner"),
+        credentialWorkspace({
+          grant: {
+            consentId: "consent-1",
+            name: "Claude",
+            organizationId: ORG,
+            role: "owner",
+            scope: "admin",
+            userId: "user-Rae",
+          },
+          kind: "oauth",
+        }),
         byApp,
         asker,
       ],
       ["the agent session that asked", copilot("session-1"), byAgent, asker],
       ["the approver", owner, byKey, anyoneElse],
-      [
-        "another key",
-        readerAs({ id: "key-2", name: "Other", type: "api_key" }, "owner"),
-        byKey,
-        anyoneElse,
-      ],
+      ["another key", raesKey("key-2", "Other"), byKey, anyoneElse],
       ["another session of the same person", copilot("session-2"), byAgent, anyoneElse],
     ];
     for (const [name, reader, row, expected] of readers) {

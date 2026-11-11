@@ -28,7 +28,7 @@ import {
   connectSalesSample,
   createTestWorkspace,
 } from "../testing/workspace-fixture";
-import { createWorkspaceContext } from "../workspace/workspace-context";
+import { sessionWorkspace } from "../workspace/workspace-context";
 import { listActivity, undoActivity } from "./activity";
 import { deleteAttribute } from "./attributes";
 import type { DbExecutor } from "./db-executor";
@@ -107,12 +107,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
   let memberId = "";
 
   const member = () =>
-    createWorkspaceContext({
-      actor: { id: memberId, name: "Mia", type: "user" },
-      organizationId: fixture.organizationId,
-      role: "member",
-      userId: memberId,
-    });
+    sessionWorkspace({ id: memberId, name: "Mia" }, fixture.organizationId, "member");
 
   const make = (parts: Partial<Parameters<typeof createView>[1]> & { name: string }) =>
     createView(fixture.workspace, { object: "deals", type: "table", ...parts });
@@ -850,12 +845,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
 
   test("removing a member removes their own changes to views", async () => {
     const leaving = await addMember(fixture.organizationId, "member", "Lee");
-    const lee = createWorkspaceContext({
-      actor: { id: leaving, name: "Lee", type: "user" },
-      organizationId: fixture.organizationId,
-      role: "member",
-      userId: leaving,
-    });
+    const lee = sessionWorkspace({ id: leaving, name: "Lee" }, fixture.organizationId, "member");
     const [all] = deals.views;
     assert.ok(all);
     await updateView(lee, { config: { rowHeight: "tall" }, object: "deals", view: all.id });

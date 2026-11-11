@@ -9,7 +9,7 @@ import { procedureNameOf } from "@repo/contract/procedure-path";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { ORPCError } from "@orpc/server";
 
-import type { WorkspaceContext } from "./workspace-context";
+import type { ActingContext } from "./workspace-context";
 import { hasScope, scopeRefusal } from "./workspace-context";
 
 export const scopeName = (scope: Scope) => `${scopeInfo(scope).label} (${scope})`;
@@ -26,7 +26,7 @@ const ROLE_REFUSALS: Record<RoleRefusal, string> = {
   owners: "Only a workspace owner can do this.",
 };
 
-export type ProcedureCaller = Pick<WorkspaceContext, "actor" | "role" | "scope">;
+export type ProcedureCaller = Pick<ActingContext, "actor" | "role" | "scope">;
 
 /** Plugin code acts for nobody (no role): it may do what any member may, with its scope. */
 export const accessRefusal = (caller: ProcedureCaller, access: Access): string | null => {

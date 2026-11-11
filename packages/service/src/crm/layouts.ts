@@ -35,7 +35,6 @@ import { registryOf } from "../plugins/registry";
 import type { ResolvedWorkspacePlugin } from "../plugins/workspace-plugins";
 import { resolveWorkspacePlugins } from "../plugins/workspace-plugins";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { actingPersonId } from "../workspace/workspace-context";
 import { attributeRefRefusal } from "./attribute-refs";
 import type { AttributeRow, ObjectRow } from "./dto";
 import { badRequest } from "./errors";
@@ -298,7 +297,6 @@ export const updateLayout = async (
   input: UpdateLayoutInput,
   options: LayoutOptions = {},
 ): Promise<{ activityIds: string[]; layout: Layout }> => {
-  actingPersonId(workspace);
   const opened = await openTarget(workspace, input, options);
   const ops = withAttributeIds(input.ops, opened.target, opened.registry);
   const { activityIds, after } = await writeLayers(
@@ -323,8 +321,7 @@ export const saveLayoutForEveryone = async (
 ): Promise<{ activityIds: string[]; layout: Layout }> => {
   const opened = await openTarget(workspace, input, options);
   const ops = withAttributeIds(input.ops ?? [], opened.target, opened.registry);
-  const writes: Audience[] =
-    input.promote === undefined || workspace.userId === null ? ["everyone"] : ["everyone", "me"];
+  const writes: Audience[] = input.promote === undefined ? ["everyone"] : ["everyone", "me"];
   const { activityIds, after } = await writeLayers(
     workspace,
     layerTargetOf(opened.target),

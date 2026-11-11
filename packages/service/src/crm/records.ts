@@ -42,7 +42,7 @@ import type {
   SourceSort,
 } from "../datasource/source";
 import { registeredFieldType } from "../plugins/registry";
-import type { WorkspaceContext } from "../workspace/workspace-context";
+import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
 import type { NewRecordActivity } from "./activity-log";
 import { insertActivityRow, recordActivity } from "./activity-log";
 import type { WriteMode } from "./capabilities";
@@ -92,11 +92,11 @@ export interface RecordScope {
   label: AttributeRow | null;
   object: ObjectRow;
   source: DataSourceRow;
-  workspace: WorkspaceContext;
+  workspace: ActingContext;
 }
 
 const scopeOf = (
-  workspace: WorkspaceContext,
+  workspace: ActingContext,
   { attributes, dataSource: source, object }: ObjectSchemaRows,
 ): RecordScope => {
   const byColumn = new Map(attributes.map((row) => [row.columnName, row]));
@@ -115,12 +115,12 @@ const scopeOf = (
   };
 };
 
-const objectRows = (workspace: WorkspaceContext, ref: string, load?: LoadObjectRows) =>
+const objectRows = (workspace: ActingContext, ref: string, load?: LoadObjectRows) =>
   load ? load(ref) : loadObjectSchema(db, workspace.organizationId, ref);
 
 /** Every record operation opens its object here: a gone table is refused before its source opens. */
 export const openScope = async (
-  workspace: WorkspaceContext,
+  workspace: ActingContext,
   ref: string,
   load?: LoadObjectRows,
 ): Promise<RecordScope> => {
@@ -129,7 +129,7 @@ export const openScope = async (
   return scopeOf(workspace, rows);
 };
 
-const loadScope = async (workspace: WorkspaceContext, ref: string, load?: LoadObjectRows) =>
+const loadScope = async (workspace: ActingContext, ref: string, load?: LoadObjectRows) =>
   scopeOf(workspace, await objectRows(workspace, ref, load));
 
 type OpenReached = (objectId: string) => Promise<RecordScope>;
@@ -420,7 +420,7 @@ const bothFilters = (first: SourceFilter | null, second: SourceFilter | null) =>
 // The first page carries the query's capped total; the pages a cursor continues don't count again.
 // Dates mean calendar days in `input.timeZone`, relative ones counted from one moment of the call.
 export const listRecords = async (
-  workspace: WorkspaceContext,
+  workspace: ActingContext,
   input: ListRecordsOptions,
   load?: LoadObjectRows,
 ): Promise<RecordPage> => {

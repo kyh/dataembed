@@ -26,7 +26,6 @@ import {
   parseAccessTokenAuthorization,
 } from "better-auth/oauth2";
 
-import type { AgentPrincipal } from "../agent-tools/call";
 import { callAgentTool } from "../agent-tools/call";
 import type { AgentCallOutcome } from "../agent-tools/call-outcome";
 import type { AgentTool } from "../agent-tools/registry";
@@ -42,9 +41,10 @@ import {
   MCP_RESOURCE_METADATA_URL,
   OAUTH_SCOPES,
 } from "../oauth/oauth-auth";
+import type { CredentialPrincipal } from "../orpc-context";
 import { countAgentSessionRequest, countCredentialRequest, RATE_LIMITS } from "../rate-limit";
-import { apiKeyWorkspace, copilotWorkspace, oauthWorkspace } from "../workspace/resolve-workspace";
-import type { WorkspaceContext } from "../workspace/workspace-context";
+import type { CredentialWorkspace } from "../workspace/workspace-context";
+import { credentialWorkspace } from "../workspace/workspace-context";
 import { mcpInstructions } from "./instructions";
 
 export const MCP_SERVER_NAME = "dataembed";
@@ -77,27 +77,10 @@ const toolResultOf = (outcome: AgentCallOutcome): CallToolResult => {
   }
 };
 
-const workspaceOf = (principal: AgentPrincipal): WorkspaceContext => {
-  switch (principal.kind) {
-    case "api_key": {
-      return apiKeyWorkspace(principal.key);
-    }
-    case "agent": {
-      return copilotWorkspace(principal);
-    }
-    case "oauth": {
-      return oauthWorkspace(principal.grant);
-    }
-    default: {
-      throw principal satisfies never;
-    }
-  }
-};
-
 /** An agent session has its own, higher limit: its workflows fan out. */
-const limitRefusing = async (principal: AgentPrincipal, workspace: WorkspaceContext) => {
-  if (principal.kind === "agent") {
-    return (await countAgentSessionRequest(principal.agentSessionId))
+const limitRefusing = async (workspace: CredentialWorkspace) => {
+  if (workspace.agentSession !== null) {
+    return (await countAgentSessionRequest(workspace.agentSession.id))
       ? null
       : RATE_LIMITS.agentSession;
   }
@@ -107,7 +90,7 @@ const limitRefusing = async (principal: AgentPrincipal, workspace: WorkspaceCont
 interface Serving {
   instructions: string | undefined;
   origin: string;
-  principal: AgentPrincipal;
+  principal: CredentialPrincipal;
   tools: readonly AgentTool[];
 }
 
@@ -204,7 +187,7 @@ const unauthorized = (message: string, refusal: Refusal | null) => {
 
 const NO_CREDENTIAL = `Sign in: add this server's URL to your MCP client and connect it (OAuth), or send a dataembed API key: Authorization: Bearer de_… (${AI_SETTINGS_LOCATION}).`;
 
-type Authenticated = { ok: true; principal: AgentPrincipal } | ({ ok: false } & Refusal);
+type Authenticated = { ok: true; principal: CredentialPrincipal } | ({ ok: false } & Refusal);
 
 const invalidToken = (message: string, { scheme }: AccessTokenAuthorization): Authenticated => ({
   error: "invalid_token",
@@ -328,8 +311,8 @@ export const handleMcpRequest = async (request: Request): Promise<Response> => {
     });
   }
   const { principal } = authenticated;
-  const workspace = workspaceOf(principal);
-  const limited = await limitRefusing(principal, workspace);
+  const workspace = credentialWorkspace(principal);
+  const limited = await limitRefusing(workspace);
   if (limited) {
     return jsonRpcError(429, limited.message, { headers: { "retry-after": "60" } });
   }

@@ -17,8 +17,9 @@ import {
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
+  testKeyWorkspace,
 } from "../testing/workspace-fixture";
-import { createWorkspaceContext } from "../workspace/workspace-context";
+import { pluginWorkspace } from "../workspace/workspace-context";
 import { commentOn } from "./activity";
 import { getObject } from "./objects";
 import { createPluginApis } from "./plugin-apis";
@@ -462,11 +463,10 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
   });
 
   test("plugin code lists records with its scope", async () => {
-    const reader = createWorkspaceContext({
-      actor: { id: "enrich", name: "Enrich", type: "plugin" },
-      organizationId: fixture.organizationId,
-      scope: "read",
-    });
+    const reader = pluginWorkspace(
+      { id: "enrich", name: "Enrich" },
+      testKeyWorkspace(fixture, "read"),
+    );
     const page = await createPluginApis(reader).records.list({ limit: 1, object: "companies" });
     assert.ok(page.rows[0]);
   });

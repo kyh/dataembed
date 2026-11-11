@@ -21,7 +21,7 @@ import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
   addMember,
   addSalesColumn,
-  apiKeyWorkspace,
+  testKeyWorkspace,
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
@@ -29,7 +29,7 @@ import {
   salesField,
   salesSchemaOf,
 } from "../testing/workspace-fixture";
-import { createWorkspaceContext } from "../workspace/workspace-context";
+import { sessionWorkspace } from "../workspace/workspace-context";
 import { clearOldActivityValues, commentOn, listActivity, undoActivity } from "./activity";
 import { createRecords, deleteRecords, getRecord, updateRecord, updateRecords } from "./records";
 import { createView, deleteView, saveViewForEveryone } from "./views";
@@ -46,12 +46,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
   let domainId = "";
 
   const member = () =>
-    createWorkspaceContext({
-      actor: { id: memberId, name: "Mia", type: "user" },
-      organizationId: fixture.organizationId,
-      role: "member",
-      userId: memberId,
-    });
+    sessionWorkspace({ id: memberId, name: "Mia" }, fixture.organizationId, "member");
 
   const company = async (name: string) => {
     const { record } = await createRecord(fixture.workspace, {
@@ -117,13 +112,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
   });
 
   test("the summary counts what the workspace holds, with the acted-for person's role", async () => {
-    const key = createWorkspaceContext({
-      actor: { id: "00000000-0000-4000-8000-00000000a11c", name: "Test key", type: "api_key" },
-      organizationId: fixture.organizationId,
-      role: "owner",
-      scope: "write",
-      userId: fixture.userId,
-    });
+    const key = testKeyWorkspace(fixture, "write");
     const summary = await getWorkspaceSummary(key);
     assert.equal(summary.workspace.role, "owner");
     assert.equal(summary.objectCount, 3);
@@ -363,7 +352,7 @@ describe("activity", { skip: dbSuiteSkip }, () => {
     await undoActivity(member(), { activityIds: [members] });
     assert.equal(await nameOf(record.id), "By the owner");
     await assert.rejects(
-      undoActivity(apiKeyWorkspace(fixture.organizationId, "read"), { activityIds: [owners] }),
+      undoActivity(testKeyWorkspace(fixture, "read"), { activityIds: [owners] }),
       hasCode("FORBIDDEN"),
     );
     const again = await rename(member(), record.id, "By the member again");

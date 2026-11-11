@@ -14,7 +14,7 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
-import { createWorkspaceContext } from "../workspace/workspace-context";
+import { sessionWorkspace } from "../workspace/workspace-context";
 import { listActivity, undoActivity } from "./activity";
 import { readLayers, writeLayers } from "./layers";
 
@@ -101,12 +101,7 @@ describe("layers", { skip: dbSuiteSkip }, () => {
 
   test("a Just-me change is logged for its owner alone, and its undo puts the layer back", async () => {
     const memberId = await addMember(fixture.organizationId, "member", "Mo");
-    const member = createWorkspaceContext({
-      actor: { id: memberId, name: "Mo", type: "user" },
-      organizationId: fixture.organizationId,
-      role: "member",
-      userId: memberId,
-    });
+    const member = sessionWorkspace({ id: memberId, name: "Mo" }, fixture.organizationId, "member");
     const home = { kind: "home" } as const;
     const { activityIds } = await writeLayers(fixture.workspace, home, ["me"], (layers) => ({
       ...layers,
@@ -133,12 +128,11 @@ describe("layers", { skip: dbSuiteSkip }, () => {
 
   test("an undo of everyone's layer is an admin's, and refused once its path changed again", async () => {
     const memberId = await addMember(fixture.organizationId, "member", "Max");
-    const member = createWorkspaceContext({
-      actor: { id: memberId, name: "Max", type: "user" },
-      organizationId: fixture.organizationId,
-      role: "member",
-      userId: memberId,
-    });
+    const member = sessionWorkspace(
+      { id: memberId, name: "Max" },
+      fixture.organizationId,
+      "member",
+    );
     const shell = { kind: "shell" } as const;
     const first = await writeLayers(fixture.workspace, shell, ["everyone"], (layers) => ({
       ...layers,

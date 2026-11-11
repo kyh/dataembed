@@ -24,7 +24,7 @@ import { hasCode } from "../testing/errors";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
   addSalesColumn,
-  apiKeyWorkspace,
+  testKeyWorkspace,
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
@@ -485,7 +485,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       rows: [first],
     } = await listRecords(fixture.workspace, { limit: 1, object: "companies" });
     const result = await runPluginAction(
-      apiKeyWorkspace(fixture.organizationId, "read"),
+      testKeyWorkspace(fixture, "read"),
       { actionId: "first", input: {}, pluginId: "test-kit", target: { object: "companies" } },
       noJobs,
       options,
@@ -532,7 +532,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     };
     assert.deepEqual(await ids(), ["echo", "explode"]);
     // Anyone but a person signed in sees only the actions offered to agents.
-    const key = apiKeyWorkspace(fixture.organizationId, "write");
+    const key = testKeyWorkspace(fixture, "write");
     assert.deepEqual(await ids(undefined, key), ["echo"]);
     assert.deepEqual(await ids("companies"), ["first", "score", "column-tool"]);
     assert.deepEqual(await ids("people"), ["first"]);
@@ -621,7 +621,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
   });
 
   test("an action kept from agents is refused to them, whatever their scope", async () => {
-    const key = apiKeyWorkspace(fixture.organizationId, "admin");
+    const key = testKeyWorkspace(fixture, "admin");
     await assert.rejects(
       runPluginAction(
         key,
@@ -650,7 +650,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     const contextFor = async (scope: Scope) =>
       createPluginContext({
         agent: noJobs,
-        initiator: apiKeyWorkspace(fixture.organizationId, scope),
+        initiator: testKeyWorkspace(fixture, scope),
         installation: await loadInstallation(fixture.organizationId, plugin.manifest.id),
         plugin,
         signal: AbortSignal.timeout(30_000),

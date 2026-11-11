@@ -18,7 +18,6 @@ import {
   scopeReaches,
 } from "@repo/contract/access";
 import { PENDING_APPROVAL } from "@repo/contract/approval/approval-schema";
-import type { Actor } from "@repo/contract/crm/value-schema";
 import { actsInWorkspace, workspaceInput } from "@repo/contract/base";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { eq, inArray } from "@repo/db";
@@ -51,7 +50,6 @@ import {
   setMemberRole,
 } from "../testing/workspace-fixture";
 import { NOT_A_MEMBER_MESSAGE } from "./resolve-workspace";
-import { createWorkspaceContext, scopeRefusal } from "./workspace-context";
 
 // Inputs here are invalid on purpose, so an allowed call reaches validation and nothing runs; a
 // refused one is FORBIDDEN before its input is validated.
@@ -513,16 +511,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
   });
 });
 
-const lacking = (actor: Actor) =>
-  createWorkspaceContext({
-    actor,
-    organizationId: randomUUID(),
-    role: "member",
-    scope: "read",
-    userId: randomUUID(),
-  });
-
-describe("callers without a credential, and scope refusals", () => {
+describe("callers without a credential", () => {
   test("an anonymous caller is told to sign in, before its input is validated", async () => {
     const anonymous = routerClientFor({ kind: "anonymous" });
     await assert.rejects(anonymous.records.list({ limit: 0, object: "", workspace: "" }), {
@@ -633,30 +622,5 @@ describe("callers without a credential, and scope refusals", () => {
         message: "This API key has been revoked.",
       });
     }
-  });
-
-  test("a scope refusal is worded for the credential the call acts with", () => {
-    const cases: [Actor, string][] = [
-      [
-        { id: randomUUID(), name: "Script", type: "api_key" },
-        "This key doesn't have the Write scope (write). Create a key with it.",
-      ],
-      [
-        { id: randomUUID(), name: "Claude via Max", type: "oauth" },
-        "This connection doesn't have the Write scope (write). Reconnect the app and allow it.",
-      ],
-      [
-        { id: "enrich", name: "Enrich", type: "plugin" },
-        "This plugin acts with the scope of the key or connected app that started it, which doesn't have the Write scope (write).",
-      ],
-    ];
-    for (const [actor, message] of cases) {
-      assert.equal(scopeRefusal(lacking(actor), "write"), message);
-    }
-    // Above the role's ceiling, no credential of theirs can get it.
-    assert.equal(
-      scopeRefusal(lacking({ id: randomUUID(), name: "Script", type: "api_key" }), "admin"),
-      "This key doesn't have the Admin scope (admin). Only owners and admins hold it.",
-    );
   });
 });

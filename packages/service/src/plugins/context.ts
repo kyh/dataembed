@@ -5,7 +5,7 @@ import type { AgentApi, PluginContext } from "@repo/plugin-sdk/server";
 
 import { createPluginApis } from "../crm/plugin-apis";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { createWorkspaceContext } from "../workspace/workspace-context";
+import { pluginWorkspace } from "../workspace/workspace-context";
 import type { InstallationState } from "./installation-store";
 import { effectiveSettings } from "./plugin-settings";
 import type { LoadedPlugin } from "./registry";
@@ -18,19 +18,11 @@ export interface PluginContextOptions {
   signal: AbortSignal;
 }
 
-/** No higher than a member's: plugin code acts for nobody. */
-const pluginWorkspace = (initiator: WorkspaceContext, plugin: LoadedPlugin) =>
-  createWorkspaceContext({
-    actor: { id: plugin.manifest.id, name: plugin.manifest.name, type: "plugin" },
-    organizationId: initiator.organizationId,
-    scope: initiator.scope,
-  });
-
 export const createPluginContext = (options: PluginContextOptions): PluginContext => {
   const { agent, initiator, installation, plugin, signal } = options;
   return {
     agent,
-    ...createPluginApis(pluginWorkspace(initiator, plugin)),
+    ...createPluginApis(pluginWorkspace(plugin.manifest, initiator)),
     settings: effectiveSettings(plugin.manifest, installation.settings),
     signal,
   };

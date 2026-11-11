@@ -1,5 +1,7 @@
-// Services check only what depends on the input (`assertAdmin`): the router and the plugin APIs
-// check each procedure's access first.
+// What a caller can be. A handler always acts for a person (signed in, or through their key,
+// connected app or agent session); plugin code gets a PluginWorkspace that acts for nobody. Only
+// the services plugin code reaches take either (ActingContext). Services check only what depends
+// on the input (`assertAdmin`): the router and the plugin APIs check each procedure's access first.
 import type { Scope } from "@repo/contract/access";
 import {
   lowerScope,
@@ -14,49 +16,121 @@ import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { memberRoleSchema } from "@repo/contract/workspace/workspace-schema";
 
 import { forbidden } from "../crm/errors";
+// A type import: a value import would cycle back here through api-key-auth.
+import type { CredentialPrincipal } from "../orpc-context";
 
 export interface AgentSessionRef {
   id: string;
   kind: AgentSessionKind;
 }
 
-export interface WorkspaceContext {
-  actor: Actor;
-  /** A job's progress counts the activity entries it logs, and a job may not start another. */
-  agentSession: AgentSessionRef | null;
+type ActorOf<T extends Actor["type"]> = Actor & { type: T };
+
+/** A person's call. Narrow to an agent with `agentSession !== null`, not with `actor.type`. */
+export type WorkspaceContext = {
   organizationId: string;
-  /** Null for plugins and system work, which no role governs. */
-  role: MemberRole | null;
+  role: MemberRole;
   /** Capped by `role`'s ceiling, so a demoted admin's key loses admin at once. */
   scope: Scope;
-  /** Null only for plugins and system work. */
-  userId: string | null;
-}
+  userId: string;
+} & (
+  | { actor: ActorOf<"api_key" | "oauth" | "user">; agentSession: null }
+  /** A job's progress counts the activity entries it logs, and a job may not start another. */
+  | { actor: ActorOf<"agent">; agentSession: AgentSessionRef }
+);
 
-interface CreateWorkspaceContextOptions {
-  actor: Actor;
-  agentSession?: AgentSessionRef | null;
-  organizationId: string;
-  role?: MemberRole | null;
-  /** Defaults to the role's ceiling; an API key passes its scope. */
-  scope?: Scope;
-  userId?: string | null;
-}
-
-export const createWorkspaceContext = (
-  options: CreateWorkspaceContextOptions,
-): WorkspaceContext => {
-  const role = options.role ?? null;
-  const ceiling = roleCeiling(role);
-  return {
-    actor: options.actor,
-    agentSession: options.agentSession ?? null,
-    organizationId: options.organizationId,
-    role,
-    scope: options.scope === undefined ? ceiling : lowerScope(options.scope, ceiling),
-    userId: options.userId ?? null,
-  };
+/** What MCP serves: never a session. */
+export type CredentialWorkspace = WorkspaceContext & {
+  actor: ActorOf<"agent" | "api_key" | "oauth">;
 };
+
+export interface PluginWorkspace {
+  actor: ActorOf<"plugin">;
+  agentSession: null;
+  organizationId: string;
+  role: null;
+  scope: Scope;
+  userId: null;
+}
+
+export type ActingContext = WorkspaceContext | PluginWorkspace;
+
+export const AGENT_ACTOR_NAMES: Record<AgentSessionKind, string> = {
+  fill: "AI fill",
+  import: "Web search",
+  thread: "Copilot",
+};
+
+export const sessionWorkspace = (
+  person: { id: string; name: string },
+  organizationId: string,
+  role: MemberRole,
+): WorkspaceContext => ({
+  actor: { id: person.id, name: person.name, type: "user" },
+  agentSession: null,
+  organizationId,
+  role,
+  scope: roleCeiling(role),
+  userId: person.id,
+});
+
+export const credentialWorkspace = (principal: CredentialPrincipal): CredentialWorkspace => {
+  switch (principal.kind) {
+    case "api_key": {
+      const { key } = principal;
+      return {
+        actor: { id: key.id, name: key.name, type: "api_key" },
+        agentSession: null,
+        organizationId: key.organizationId,
+        role: key.creatorRole,
+        scope: lowerScope(key.scope, roleCeiling(key.creatorRole)),
+        userId: key.creatorId,
+      };
+    }
+    case "oauth": {
+      const { grant } = principal;
+      return {
+        actor: { id: grant.consentId, name: grant.name, type: "oauth" },
+        agentSession: null,
+        organizationId: grant.organizationId,
+        role: grant.role,
+        scope: lowerScope(grant.scope, roleCeiling(grant.role)),
+        userId: grant.userId,
+      };
+    }
+    case "agent": {
+      const ceiling = roleCeiling(principal.role);
+      return {
+        actor: {
+          id: principal.userId,
+          name: AGENT_ACTOR_NAMES[principal.sessionKind],
+          type: "agent",
+        },
+        agentSession: { id: principal.agentSessionId, kind: principal.sessionKind },
+        organizationId: principal.organizationId,
+        role: principal.role,
+        scope: principal.scope === undefined ? ceiling : lowerScope(principal.scope, ceiling),
+        userId: principal.userId,
+      };
+    }
+    default: {
+      throw principal satisfies never;
+    }
+  }
+};
+
+/** No higher than a member's: plugin code acts for nobody. */
+export const pluginWorkspace = (
+  plugin: { id: string; name: string },
+  starter: WorkspaceContext,
+): PluginWorkspace => ({
+  actor: { id: plugin.id, name: plugin.name, type: "plugin" },
+  agentSession: null,
+  organizationId: starter.organizationId,
+  role: null,
+  scope: lowerScope(starter.scope, roleCeiling(null)),
+  userId: null,
+});
 
 /** A better-auth role may be a comma-separated list, or unknown. */
 export const strongestRole = (role: string | null | undefined): MemberRole => {
@@ -70,25 +144,15 @@ export const strongestRole = (role: string | null | undefined): MemberRole => {
   return strongest;
 };
 
-/** FORBIDDEN for plugin and system work: what needs a person can't be done for nobody. */
-export const actingPersonId = (workspace: WorkspaceContext): string => {
-  if (workspace.userId === null) {
-    throw forbidden("Only a person, or an agent acting for one, can do this.");
-  }
-  return workspace.userId;
-};
-
-export const hasScope = (holder: Pick<WorkspaceContext, "scope">, needed: Scope) =>
+export const hasScope = (holder: Pick<ActingContext, "scope">, needed: Scope) =>
   scopeReaches(holder.scope, needed);
 
-export const missingScopeHint = (
-  workspace: Pick<WorkspaceContext, "actor" | "role">,
-  scope: Scope,
-) => {
-  if (!scopeReaches(roleCeiling(workspace.role), scope)) {
+export const missingScopeHint = (caller: Pick<ActingContext, "actor" | "role">, scope: Scope) => {
+  if (!scopeReaches(roleCeiling(caller.role), scope)) {
     return "Only owners and admins hold it.";
   }
-  switch (workspace.actor.type) {
+  const { type } = caller.actor;
+  switch (type) {
     case "api_key": {
       return "Create a key with it.";
     }
@@ -97,37 +161,38 @@ export const missingScopeHint = (
     }
     case "agent":
     case "plugin":
-    case "system":
     case "user": {
       return "";
     }
     default: {
-      throw workspace.actor.type satisfies never;
+      throw type satisfies never;
     }
   }
 };
 
-/** Only a key or a connected app holds less than its person's role allows. */
-export const scopeRefusal = (workspace: Pick<WorkspaceContext, "actor" | "role">, scope: Scope) => {
+/** Only a key, a connected app or a job holds less than its person's role allows. */
+export const scopeRefusal = (caller: Pick<ActingContext, "actor" | "role">, scope: Scope) => {
   const lacks = `doesn't have the ${scopeInfo(scope).label} scope (${scope}).`;
-  const hint = missingScopeHint(workspace, scope);
-  switch (workspace.actor.type) {
+  const hint = missingScopeHint(caller, scope);
+  const { type } = caller.actor;
+  switch (type) {
     case "api_key": {
       return `This key ${lacks} ${hint}`;
     }
     case "oauth": {
       return `This connection ${lacks} ${hint}`;
     }
+    case "agent": {
+      return `This agent session acts with the scope of the call that started it, which ${lacks}`;
+    }
     case "plugin": {
       return `This plugin acts with the scope of the key or connected app that started it, which ${lacks}`;
     }
-    case "agent":
-    case "system":
     case "user": {
       return `This call ${lacks}`;
     }
     default: {
-      throw workspace.actor.type satisfies never;
+      throw type satisfies never;
     }
   }
 };

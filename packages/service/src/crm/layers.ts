@@ -16,8 +16,7 @@ import { db } from "@repo/db/drizzle-client";
 import { crmObject, layer, view } from "@repo/db/drizzle-schema";
 import { member, organization } from "@repo/db/drizzle-schema-auth";
 
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { actingPersonId } from "../workspace/workspace-context";
+import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
 import type { NewActivity } from "./activity-log";
 import { insertActivity } from "./activity-log";
 import type { DbExecutor } from "./db-executor";
@@ -26,7 +25,8 @@ import { badRequest, firstIssueText, notFound, warnUnreadableOnce } from "./erro
 
 type LayerRow = typeof layer.$inferSelect;
 
-type Reader = Pick<WorkspaceContext, "organizationId" | "userId">;
+/** Reading as nobody (plugin code, Everyone's version) reads only Everyone's layer. */
+type Reader = Pick<ActingContext, "organizationId" | "userId">;
 
 const keyOf = (target: LayerTarget) => ({
   objectId: target.kind === "record" ? target.objectId : null,
@@ -272,14 +272,13 @@ export const writeLayersIn = async (
   edit: (layers: Layers) => Layers,
   revertsId?: string,
 ): Promise<LayersWritten> => {
-  const { organizationId } = workspace;
-  const userId = writes.includes("me") ? actingPersonId(workspace) : workspace.userId;
+  const { organizationId, userId } = workspace;
   const objectId = await lockParents(tx, organizationId, target);
   const locked: Partial<Layers> = {};
   if (writes.includes("everyone")) {
     locked.everyone = await lockLayer(tx, organizationId, target, null);
   }
-  if (userId !== null && writes.includes("me")) {
+  if (writes.includes("me")) {
     locked.me = await lockLayer(tx, organizationId, target, userId);
   }
   const read = await readLayers(tx, { organizationId, userId }, target);

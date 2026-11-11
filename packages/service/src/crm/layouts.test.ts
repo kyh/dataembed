@@ -36,7 +36,7 @@ import {
   connectSalesSample,
   createTestWorkspace,
 } from "../testing/workspace-fixture";
-import { createWorkspaceContext } from "../workspace/workspace-context";
+import { sessionWorkspace } from "../workspace/workspace-context";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { deleteAttribute } from "./attributes";
 import { getLayout, saveLayoutForEveryone, updateLayout } from "./layouts";
@@ -166,12 +166,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     other = await createTestWorkspace("Stranger");
     await connectSalesSample(other.organizationId);
     memberId = await addMember(fixture.organizationId, "member", "Mia");
-    member = createWorkspaceContext({
-      actor: { id: memberId, name: "Mia", type: "user" },
-      organizationId: fixture.organizationId,
-      role: "member",
-      userId: memberId,
-    });
+    member = sessionWorkspace({ id: memberId, name: "Mia" }, fixture.organizationId, "member");
   });
 
   after(async () => {
@@ -433,15 +428,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     );
   });
 
-  test("a plugin has no layer of its own; a read key can't change layouts, a write key not everyone's", async () => {
-    const plugin = createWorkspaceContext({
-      actor: { id: "test-extras", name: "Test extras", type: "plugin" },
-      organizationId: fixture.organizationId,
-    });
-    await assert.rejects(
-      update(plugin, { ops: [{ op: "reset" }], surface: "home" }),
-      hasCode("FORBIDDEN"),
-    );
+  test("a read key can't change layouts, a write key not everyone's", async () => {
     const keyClient = (scope: "read" | "write") =>
       routerClientFor({
         key: {
@@ -506,12 +493,11 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
     assert.equal(await layersOf(memberId), 0);
 
     const leaverId = await addMember(fixture.organizationId, "member", "Leo");
-    const leaver = createWorkspaceContext({
-      actor: { id: leaverId, name: "Leo", type: "user" },
-      organizationId: fixture.organizationId,
-      role: "member",
-      userId: leaverId,
-    });
+    const leaver = sessionWorkspace(
+      { id: leaverId, name: "Leo" },
+      fixture.organizationId,
+      "member",
+    );
     await update(leaver, { ops: [{ id: "test-pages/objects", op: "hide" }], surface: "home" });
     assert.equal(await layersOf(leaverId), 1);
     await leaveWorkspace(leaver);

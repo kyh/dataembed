@@ -9,9 +9,9 @@ import { apiKey as apiKeyTable } from "@repo/db/drizzle-schema";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
-import { apiKeyWorkspace } from "../workspace/resolve-workspace";
+
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { createWorkspaceContext } from "../workspace/workspace-context";
+import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context";
 import { authenticateApiKey, generateApiKey, hashApiKey } from "./api-key-auth";
 import { createApiKey, listApiKeys, revokeApiKey } from "./api-keys";
 
@@ -20,7 +20,7 @@ const DAY_MS = 86_400_000;
 const keyContext = async (token: string): Promise<WorkspaceContext> => {
   const auth = await authenticateApiKey(token);
   assert.ok(auth.ok, auth.ok ? "" : auth.message);
-  return apiKeyWorkspace(auth.key);
+  return credentialWorkspace({ key: auth.key, kind: "api_key" });
 };
 
 const makeKey = (by: WorkspaceContext, name: string, scope: Scope, days?: number) =>
@@ -44,7 +44,7 @@ describe("API keys", { skip: dbSuiteSkip }, () => {
   });
 
   const asRole = (role: "admin" | "member") =>
-    createWorkspaceContext({ ...fixture.workspace, role });
+    sessionWorkspace({ id: fixture.userId, name: "Key Maker" }, fixture.organizationId, role);
 
   const statusOf = async (id: string, workspace: WorkspaceContext = fixture.workspace) => {
     const listed = await listApiKeys(workspace);

@@ -22,7 +22,7 @@ import type { SignedUpPerson } from "../testing/people";
 import { asKey, asPerson, removePeople, sessionOf, signUp } from "../testing/people";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { landingWorkspace } from "../workspace/resolve-workspace";
-import { createWorkspaceContext } from "../workspace/workspace-context";
+import { sessionWorkspace } from "../workspace/workspace-context";
 
 const DAY_MS = 86_400_000;
 
@@ -53,15 +53,10 @@ const keyOf = async (
   role: "admin" | "member" | "owner",
   scope: Scope,
 ) =>
-  await createApiKey(
-    createWorkspaceContext({
-      actor: { id: person.id, name: "Someone", type: "user" },
-      organizationId,
-      role,
-      userId: person.id,
-    }),
-    { name: `${role}'s key`, scope },
-  );
+  await createApiKey(sessionWorkspace({ id: person.id, name: "Someone" }, organizationId, role), {
+    name: `${role}'s key`,
+    scope,
+  });
 
 /** A pending invitation inserted directly (as a lost race could leave one). */
 const insertInvitation = async (

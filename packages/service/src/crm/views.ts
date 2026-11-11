@@ -58,8 +58,7 @@ import { organization, user } from "@repo/db/drizzle-schema-auth";
 import type { PluginAvailability } from "../plugins/availability";
 import { loadPluginAvailability } from "../plugins/availability";
 import { getPluginRegistry, registeredFieldType } from "../plugins/registry";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { actingPersonId } from "../workspace/workspace-context";
+import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
 import type { NewActivity } from "./activity-log";
 import { insertActivity } from "./activity-log";
 import { attributeRefRefusal, fieldKind } from "./attribute-refs";
@@ -96,7 +95,7 @@ import {
 } from "./metadata";
 import type { RegisteredViewType } from "./view-types";
 
-type Viewer = Pick<WorkspaceContext, "organizationId" | "userId">;
+type Viewer = Pick<ActingContext, "organizationId" | "userId">;
 
 const viewTarget = (viewId: string): LayerTarget => ({ kind: "view", viewId });
 
@@ -664,7 +663,6 @@ const assertTypeWritten = async (
 // Options are read again only when given or the type changes, so a board whose field was deleted
 // can still be changed otherwise.
 export const updateView = async (workspace: WorkspaceContext, input: UpdateViewInput) => {
-  actingPersonId(workspace);
   const { attributes, object, row } = await resolveViewRow(workspace, input);
   const target = viewTarget(row.id);
   await assertSwitchable(
@@ -700,8 +698,7 @@ export const saveViewForEveryone = async (
     const { everyone } = await readLayers(db, workspace, target);
     return everyonesView(everyone, attributes).type;
   });
-  const writes: Audience[] =
-    input.promote !== undefined && workspace.userId !== null ? ["everyone", "me"] : ["everyone"];
+  const writes: Audience[] = input.promote === undefined ? ["everyone"] : ["everyone", "me"];
   const { activityIds, after, renamed } = await db.transaction(async (tx) => {
     const written = await writeLayersIn(tx, workspace, target, writes, (layers) => {
       const promoted =
@@ -918,7 +915,7 @@ export const undoViewChange = (
     : undoViewDelete(tx, workspace, id, objectId, body);
 
 export const viewConfigFor = async (
-  workspace: WorkspaceContext,
+  workspace: ActingContext,
   viewId: string,
   objectId: string,
   attributes: readonly AttributeRow[],

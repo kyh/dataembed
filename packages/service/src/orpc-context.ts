@@ -25,6 +25,15 @@ export type RequestPrincipal =
   | { kind: "rejected"; message: string }
   | { kind: "session"; session: Session };
 
+/** A bearer credential acting for a person: what MCP serves and what an approval holds. */
+export type CredentialPrincipal = Extract<
+  RequestPrincipal,
+  { kind: "agent" | "api_key" | "oauth" }
+>;
+
+export const isCredential = (principal: RequestPrincipal): principal is CredentialPrincipal =>
+  principal.kind === "agent" || principal.kind === "api_key" || principal.kind === "oauth";
+
 export interface AgentRequestPrincipal {
   agentSessionId: string;
   kind: "agent";

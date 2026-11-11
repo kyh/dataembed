@@ -5,7 +5,7 @@ import type { PluginContext } from "@repo/plugin-sdk/server";
 import { db } from "@repo/db/drizzle-client";
 
 import { assertProcedureAccess, procedureAccess } from "../workspace/procedure-access";
-import type { WorkspaceContext } from "../workspace/workspace-context";
+import type { ActingContext } from "../workspace/workspace-context";
 import type { LoadObjectRows, ObjectSchemaRows } from "./metadata";
 import { loadObjectSchema } from "./metadata";
 import { listRecords } from "./records";
@@ -33,7 +33,7 @@ const memoizedObjectRows = (organizationId: string) => {
   return load;
 };
 
-export const createPluginApis = (workspace: WorkspaceContext): Pick<PluginContext, "records"> => {
+export const createPluginApis = (workspace: ActingContext): Pick<PluginContext, "records"> => {
   const load = memoizedObjectRows(workspace.organizationId);
   return {
     records: {

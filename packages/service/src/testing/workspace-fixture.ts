@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Scope } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import type { SampleFieldDisplay } from "@repo/plugin-sdk/contributions/samples";
-import { and, eq } from "@repo/db";
+import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { apiKey, attribute } from "@repo/db/drizzle-schema";
 import { member, organization, user } from "@repo/db/drizzle-schema-auth";
@@ -17,7 +17,12 @@ import { closeExternalPools } from "../datasource/pool-cache";
 import { quoteIdent } from "../datasource/sql";
 import { getPluginRegistry } from "../plugins/registry";
 import { membershipIdOf } from "../workspace/membership";
-import { createWorkspaceContext } from "../workspace/workspace-context";
+import type { WorkspaceContext } from "../workspace/workspace-context";
+import {
+  credentialWorkspace,
+  sessionWorkspace,
+  strongestRole,
+} from "../workspace/workspace-context";
 import { closeCustomerAdmin, customerAdmin, customerConnection } from "./customer-database";
 
 export interface TestWorkspace {
@@ -26,7 +31,7 @@ export interface TestWorkspace {
   remove: () => Promise<void>;
   slug: string;
   userId: string;
-  workspace: ReturnType<typeof createWorkspaceContext>;
+  workspace: WorkspaceContext;
 }
 
 export const salesSchemaOf = (organizationId: string) =>
@@ -62,13 +67,23 @@ export const createTestWorkspace = async (name = "Test User"): Promise<TestWorks
     },
     slug,
     userId,
-    workspace: createWorkspaceContext({
-      actor: { id: userId, name, type: "user" },
-      organizationId,
-      role: "owner",
-      userId,
-    }),
+    workspace: sessionWorkspace({ id: userId, name }, organizationId, "owner"),
   };
+};
+
+/** The workspace's earliest owner, signed in. */
+const ownerSession = async (organizationId: string) => {
+  const members = await db
+    .select({ id: user.id, name: user.name, role: member.role })
+    .from(member)
+    .innerJoin(user, eq(user.id, member.userId))
+    .where(eq(member.organizationId, organizationId))
+    .orderBy(asc(member.createdAt), asc(member.id));
+  const owner = members.find((row) => strongestRole(row.role) === "owner");
+  if (!owner) {
+    throw new Error(`${organizationId} has no owner to connect the Sales sample as.`);
+  }
+  return sessionWorkspace(owner, organizationId, "owner");
 };
 
 /** Like `createSample`, but on a plain read-write source in the customer database: no sample server. */
@@ -83,12 +98,7 @@ export const connectSalesSample = async (organizationId: string) => {
     await sql.unsafe(`SET LOCAL search_path = ${quoteIdent(schema)}`);
     await sql.unsafe(sample.binding.sql);
   });
-  const workspace = createWorkspaceContext({
-    actor: { id: "00000000-0000-4000-8000-00000000f17e", name: "Fixture", type: "user" },
-    organizationId,
-    role: "owner",
-  });
-  const { dataSource } = await createDataSource(workspace, {
+  const { dataSource } = await createDataSource(await ownerSession(organizationId), {
     ...customerConnection(schema),
     name: "Sales",
   });
@@ -157,12 +167,22 @@ export const dropSalesColumn = async (organizationId: string, table: string, col
   await alterSalesSample(organizationId, `ALTER TABLE ${table} DROP COLUMN ${column}`);
 };
 
-/** No role: at most write. */
-export const apiKeyWorkspace = (organizationId: string, scope: Scope) =>
-  createWorkspaceContext({
-    actor: { id: "00000000-0000-4000-8000-00000000a11c", name: "Test key", type: "api_key" },
-    organizationId,
-    scope,
+/** A key `creator` made, acting with `role` (capped by it): no stored row. */
+export const testKeyWorkspace = (
+  creator: Pick<TestWorkspace, "organizationId" | "userId">,
+  scope: Scope,
+  role: MemberRole = "owner",
+) =>
+  credentialWorkspace({
+    key: {
+      creatorId: creator.userId,
+      creatorRole: role,
+      id: "00000000-0000-4000-8000-00000000a11c",
+      name: "Test key",
+      organizationId: creator.organizationId,
+      scope,
+    },
+    kind: "api_key",
   });
 
 export const addMember = async (organizationId: string, role: MemberRole, name: string = role) => {

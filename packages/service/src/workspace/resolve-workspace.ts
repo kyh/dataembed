@@ -3,64 +3,13 @@
 import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { member, organization, session as sessionTable } from "@repo/db/drizzle-schema-auth";
-import type { AgentSessionKind } from "@repo/contract/agent/agent-schema";
 import type { RefusalData } from "@repo/contract/error-data";
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { ORPCError } from "@orpc/server";
 
-import type { ApiKeyPrincipal } from "../api-keys/api-key-auth";
 import type { Session } from "../auth/auth";
-import type { OAuthPrincipal } from "../oauth/oauth-auth";
-import type { AgentRequestPrincipal, RequestPrincipal } from "../orpc-context";
+import type { RequestPrincipal } from "../orpc-context";
 import type { WorkspaceContext } from "./workspace-context";
-import { createWorkspaceContext, strongestRole } from "./workspace-context";
-
-export const apiKeyWorkspace = (key: ApiKeyPrincipal): WorkspaceContext & { role: MemberRole } => ({
-  ...createWorkspaceContext({
-    actor: { id: key.id, name: key.name, type: "api_key" },
-    organizationId: key.organizationId,
-    role: key.creatorRole,
-    scope: key.scope,
-    userId: key.creatorId,
-  }),
-  role: key.creatorRole,
-});
-
-export const oauthWorkspace = (grant: OAuthPrincipal): WorkspaceContext & { role: MemberRole } => ({
-  ...createWorkspaceContext({
-    actor: { id: grant.consentId, name: grant.name, type: "oauth" },
-    organizationId: grant.organizationId,
-    role: grant.role,
-    scope: grant.scope,
-    userId: grant.userId,
-  }),
-  role: grant.role,
-});
-
-export const AGENT_ACTOR_NAMES: Record<AgentSessionKind, string> = {
-  fill: "AI fill",
-  import: "Web search",
-  thread: "Copilot",
-};
-
-export const copilotWorkspace = ({
-  agentSessionId,
-  organizationId,
-  role,
-  scope,
-  sessionKind,
-  userId,
-}: AgentRequestPrincipal): WorkspaceContext & { role: MemberRole } => ({
-  ...createWorkspaceContext({
-    actor: { id: userId, name: AGENT_ACTOR_NAMES[sessionKind], type: "agent" },
-    agentSession: { id: agentSessionId, kind: sessionKind },
-    organizationId,
-    role,
-    scope,
-    userId,
-  }),
-  role,
-});
+import { credentialWorkspace, sessionWorkspace, strongestRole } from "./workspace-context";
 
 /** The answer doesn't tell "removed" from "doesn't exist". */
 export const NOT_A_MEMBER_MESSAGE = "You're not a member of this workspace.";
@@ -96,12 +45,7 @@ const fromSession = async (session: Session, requested: string): Promise<Workspa
     });
   }
   await rememberLastUsed(session, membership.organizationId);
-  return createWorkspaceContext({
-    actor: { id: session.user.id, name: session.user.name, type: "user" },
-    organizationId: membership.organizationId,
-    role: strongestRole(membership.role),
-    userId: session.user.id,
-  });
+  return sessionWorkspace(session.user, membership.organizationId, strongestRole(membership.role));
 };
 
 export const landingWorkspace = async (session: Session): Promise<string | null> => {
@@ -138,10 +82,7 @@ const slugOf = async (organizationId: string) => {
   return row.slug;
 };
 
-const boundTo = async <TWorkspace extends WorkspaceContext>(
-  workspace: TWorkspace,
-  requested: string,
-): Promise<TWorkspace> => {
+const boundTo = async (workspace: WorkspaceContext, requested: string) => {
   const own = await slugOf(workspace.organizationId);
   if (requested !== own) {
     throw new ORPCError("FORBIDDEN", {
@@ -165,14 +106,10 @@ export const resolveWorkspace = async (
     });
   }
   switch (principal.kind) {
-    case "api_key": {
-      return await boundTo(apiKeyWorkspace(principal.key), requested);
-    }
-    case "agent": {
-      return await boundTo(copilotWorkspace(principal), requested);
-    }
+    case "agent":
+    case "api_key":
     case "oauth": {
-      return await boundTo(oauthWorkspace(principal.grant), requested);
+      return await boundTo(credentialWorkspace(principal), requested);
     }
     case "session": {
       return await fromSession(principal.session, requested);

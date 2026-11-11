@@ -77,9 +77,7 @@ const visibleTo = (workspace: Pick<WorkspaceContext, "userId">): SQL => {
     sql`${activity.payload}->>'audience' = 'me'`,
   );
   const hidden = not(someonesOwn ?? sql`false`);
-  return workspace.userId === null
-    ? hidden
-    : (or(hidden, eq(activity.userId, workspace.userId)) ?? hidden);
+  return or(hidden, eq(activity.userId, workspace.userId)) ?? hidden;
 };
 
 const MANIFEST_PATHS = ["after", "before"].flatMap((side) =>
@@ -359,7 +357,7 @@ const permissionRefusal = (
   if (!hasScope(workspace, "write")) {
     return refused("forbidden", scopeRefusal(workspace, "write"));
   }
-  const own = row.userId !== null && row.userId === workspace.userId;
+  const own = row.userId === workspace.userId;
   if (body.kind === "layer_updated" && body.audience === "me") {
     return own ? null : refused("forbidden", "Only the person who made it can undo it.");
   }

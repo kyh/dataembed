@@ -12,7 +12,7 @@ import { db } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
 
 import { withDeadline } from "../deadline";
-import type { WorkspaceContext } from "../workspace/workspace-context";
+import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
 import type { DbExecutor } from "./db-executor";
 import { causeOf, objectLogName } from "./write-failures";
 
@@ -36,7 +36,7 @@ export type NewObjectActivity =
 export type ActivityRow = typeof activity.$inferSelect;
 
 const rowOf = (
-  workspace: WorkspaceContext,
+  workspace: ActingContext,
   { body, objectId, recordId, revertsId }: NewActivity,
 ): typeof activity.$inferInsert & { id: string } => {
   const { kind, ...payload } = body;
@@ -61,7 +61,7 @@ const rowOf = (
  */
 export const insertActivity = async (
   executor: DbExecutor,
-  workspace: WorkspaceContext,
+  workspace: ActingContext,
   entries: readonly NewActivity[],
 ): Promise<string[]> => {
   if (entries.length === 0) {
@@ -87,7 +87,7 @@ export const insertActivityRow = async (
 
 /** Never rejects: the write stands. */
 export const recordActivity = async (
-  workspace: WorkspaceContext,
+  workspace: ActingContext,
   object: { id: string; labelPlural: string },
   entries: readonly NewObjectActivity[],
 ): Promise<string[]> => {

@@ -7,7 +7,7 @@ import { MAX_IMPORT_ROWS } from "@repo/contract/record/import-schema";
 
 import { AGENT_TOOLS } from "../agent-tools/registry";
 import { workspaceNotes } from "../agent-tools/workspace-notes";
-import type { WorkspaceContext } from "../workspace/workspace-context";
+import type { CredentialWorkspace } from "../workspace/workspace-context";
 import { hasScope, missingScopeHint } from "../workspace/workspace-context";
 
 export const MCP_INSTRUCTIONS = [
@@ -39,21 +39,18 @@ const excludedSection = () => {
 
 const described = (scope: ScopeInfo) => `${scope.label} (${scope.id}): ${scope.description}`;
 
-const credentialOf = ({ actor }: WorkspaceContext) => {
-  switch (actor.type) {
-    case "agent": {
-      return { credential: "agent session", person: "the person it acts for" };
-    }
-    case "oauth": {
-      return { credential: "connection", person: "the person who connected it" };
-    }
-    default: {
-      return { credential: "API key", person: "its creator" };
-    }
-  }
+const CREDENTIALS: Record<
+  CredentialWorkspace["actor"]["type"],
+  { credential: string; person: string }
+> = {
+  agent: { credential: "agent session", person: "the person it acts for" },
+  api_key: { credential: "API key", person: "its creator" },
+  oauth: { credential: "connection", person: "the person who connected it" },
 };
 
-const lackedSection = (workspace: WorkspaceContext) => {
+const credentialOf = ({ actor }: CredentialWorkspace) => CREDENTIALS[actor.type];
+
+const lackedSection = (workspace: CredentialWorkspace) => {
   const above = SCOPE_INFOS.filter((scope) => !hasScope(workspace, scope.id));
   if (above.length === 0) {
     return null;
@@ -68,9 +65,9 @@ const lackedSection = (workspace: WorkspaceContext) => {
 const ROLE_NAME = { admin: "an admin", member: "a member", owner: "an owner" } as const;
 
 /** Held back by the role, not the credential: a new credential wouldn't list them either. */
-const ownerOnlySection = (workspace: WorkspaceContext) => {
+const ownerOnlySection = (workspace: CredentialWorkspace) => {
   const { role } = workspace;
-  if (role === null || role === "owner") {
+  if (role === "owner") {
     return null;
   }
   const held = AGENT_TOOLS.filter(
@@ -86,7 +83,7 @@ const ownerOnlySection = (workspace: WorkspaceContext) => {
   ].join("\n");
 };
 
-export const mcpInstructions = async (workspace: WorkspaceContext) => {
+export const mcpInstructions = async (workspace: CredentialWorkspace) => {
   const notes = await workspaceNotes(workspace);
   return [
     MCP_INSTRUCTIONS,

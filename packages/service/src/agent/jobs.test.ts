@@ -24,12 +24,12 @@ import { routerClientFor } from "../testing/router-client";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
   addMember,
-  apiKeyWorkspace,
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
+  testKeyWorkspace,
 } from "../testing/workspace-fixture";
-import { createWorkspaceContext } from "../workspace/workspace-context";
+import { credentialWorkspace, sessionWorkspace } from "../workspace/workspace-context";
 import { FILL_BUDGET_MAX_CENTS, IMPORT_BUDGET_CENTS, jobBudgetCents } from "./budgets";
 import { cancelJob, getJob, jobStarter, listJobs, startJob } from "./jobs";
 import { AgentPlatformError } from "./platform";
@@ -109,12 +109,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
   };
 
   const memberWorkspace = () =>
-    createWorkspaceContext({
-      actor: { id: memberId, name: "Mo", type: "user" },
-      organizationId: fixture.organizationId,
-      role: "member",
-      userId: memberId,
-    });
+    sessionWorkspace({ id: memberId, name: "Mo" }, fixture.organizationId, "member");
 
   const started = (task = "Fill the industry of each company.") =>
     startJob(runtime, fixture.workspace, {
@@ -201,36 +196,27 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
   });
 
   test("a job keeps the scope of the call that started it", async () => {
-    const job = await startJob(
-      runtime,
-      {
-        ...apiKeyWorkspace(fixture.organizationId, "write"),
-        role: "owner",
-        userId: fixture.userId,
-      },
-      { kind: "import", task: "Find companies", title: "Import" },
-    );
+    const job = await startJob(runtime, testKeyWorkspace(fixture, "write"), {
+      kind: "import",
+      task: "Find companies",
+      title: "Import",
+    });
     const row = await rowOf(job.id);
     assert.deepEqual(row.principal, { kind: "person", scope: "write", userId: fixture.userId });
     assert.equal(job.budgetCents, IMPORT_BUDGET_CENTS);
   });
 
-  test("a job can't start from another job, from work no member started, or with AI off", async () => {
-    const inJob = createWorkspaceContext({
-      actor: { id: fixture.userId, name: "AI fill", type: "agent" },
-      agentSession: { id: randomUUID(), kind: "fill" },
+  test("a job can't start from another job, or with AI off", async () => {
+    const inJob = credentialWorkspace({
+      agentSessionId: randomUUID(),
+      kind: "agent",
       organizationId: fixture.organizationId,
       role: "owner",
+      sessionKind: "fill",
       userId: fixture.userId,
     });
     const request = { kind: "fill", task: "Fill", title: "Fill" } as const;
     await assert.rejects(startJob(runtime, inJob, request), hasCode("FORBIDDEN"));
-    const noMember = createWorkspaceContext({
-      actor: { id: fixture.userId, name: "Jo", type: "user" },
-      organizationId: fixture.organizationId,
-      userId: fixture.userId,
-    });
-    await assert.rejects(startJob(runtime, noMember, request), hasCode("FORBIDDEN"));
     await assert.rejects(
       startJob(null, fixture.workspace, request),
       hasCode("PRECONDITION_FAILED"),

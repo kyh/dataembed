@@ -18,7 +18,7 @@ import { revokeKeysIssuedThroughGrants } from "../api-keys/api-keys";
 import type { DbExecutor } from "../crm/db-executor";
 import { badRequest, notFound } from "../crm/errors";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { actingPersonId, assertAdmin, hasScope } from "../workspace/workspace-context";
+import { assertAdmin, hasScope } from "../workspace/workspace-context";
 import { appIdentity } from "./oauth-auth";
 
 const lastTokenAt = sql<Date | null>`(
@@ -29,7 +29,7 @@ const lastTokenAt = sql<Date | null>`(
 )`.mapWith(oauthAccessToken.createdAt);
 
 const listGrants = async (workspace: WorkspaceContext, where: SQL | undefined) => {
-  const viewer = actingPersonId(workspace);
+  const viewer = workspace.userId;
   const rows = await db
     .select({
       clientDiscoveryId: oauthClient.clientDiscoveryId,
@@ -71,7 +71,7 @@ const listGrants = async (workspace: WorkspaceContext, where: SQL | undefined) =
 export const listConnectedApps = async (workspace: WorkspaceContext): Promise<ConnectedApps> => ({
   apps: await listGrants(
     workspace,
-    hasScope(workspace, "admin") ? undefined : eq(oauthConsent.userId, actingPersonId(workspace)),
+    hasScope(workspace, "admin") ? undefined : eq(oauthConsent.userId, workspace.userId),
   ),
 });
 
@@ -135,7 +135,7 @@ export const revokeConnectedApp = async (
     if (!grant) {
       throw notFound("No such connected app in this workspace.");
     }
-    if (grant.userId !== actingPersonId(workspace)) {
+    if (grant.userId !== workspace.userId) {
       assertAdmin(workspace, "disconnect another person's app");
     }
     await revokeGrants(tx, [grant.id]);
