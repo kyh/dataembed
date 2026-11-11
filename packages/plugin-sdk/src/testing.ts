@@ -1,56 +1,11 @@
 import { createElement, Fragment } from "react";
 import { z } from "zod";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
 
 import type { HostComponents, PluginHost } from "./app";
 
-/** A writable, visible text attribute of `object-1`; override what the test is about. */
-export const makeAttribute = (overrides: Partial<Attribute> & { slug: string }): Attribute => ({
-  columnName: overrides.slug,
-  config: {},
-  description: null,
-  drift: "ok",
-  filterVariant: "text",
-  hasDefault: false,
-  id: `attr-${overrides.slug}`,
-  isArray: false,
-  isHidden: false,
-  isNullable: true,
-  isPrimaryKey: false,
-  isReadOnly: false,
-  label: overrides.slug,
-  objectId: "object-1",
-  position: 0,
-  sortable: true,
-  sourceType: "text",
-  type: "text",
-  writable: { create: true, update: true },
-  ...overrides,
-});
-
-/** `object-1` (Companies), labelled by `makeAttribute({ slug: "name" })`; override what the test needs. */
-export const makeObject = (overrides: Partial<CrmObject> = {}): CrmObject => ({
-  approxRows: null,
-  dataSourceId: "source-1",
-  description: null,
-  icon: "building",
-  id: "object-1",
-  isHidden: false,
-  labelAttributeId: "attr-name",
-  labelPlural: "Companies",
-  labelSingular: "Company",
-  missing: false,
-  position: 0,
-  primaryKey: ["id"],
-  slug: "companies",
-  sourceSchema: "ws_test",
-  sourceTable: "companies",
-  writeAccess: { delete: { allowed: true }, insert: { allowed: true }, update: { allowed: true } },
-  ...overrides,
-});
+export { makeAttribute, makeObject } from "@repo/contract/crm/crm.fixture";
 
 const plainText = (value: JsonValue | undefined) => {
   const text = z.string().safeParse(value);
