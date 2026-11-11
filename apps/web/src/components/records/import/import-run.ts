@@ -11,6 +11,7 @@ import type {
   ImportResult,
 } from "@repo/contract/record/import-schema";
 import { importRefusedData, MAX_IMPORT_ROWS } from "@repo/contract/record/import-schema";
+import { utf8Length } from "@repo/contract/text";
 
 export type ImportMode = "check" | "import";
 
@@ -87,15 +88,13 @@ const MAX_BATCH_BYTES = 1_000_000;
 
 const NO_COUNTS: ImportCounts = { inserted: 0, skipped: 0, updated: 0 };
 
-const encoder = new TextEncoder();
-
 /** A row bigger than MAX_BATCH_BYTES goes alone. */
 const batchesOf = (rows: readonly ImportRow[]): Batch[] => {
   const batches: Batch[] = [];
   let current: ImportRow[] = [];
   let bytes = 0;
   for (const row of rows) {
-    const size = encoder.encode(JSON.stringify(row.values)).length + 1;
+    const size = utf8Length(JSON.stringify(row.values)) + 1;
     if (
       current.length > 0 &&
       (current.length === MAX_IMPORT_ROWS || bytes + size > MAX_BATCH_BYTES)

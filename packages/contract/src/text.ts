@@ -28,7 +28,9 @@ export const firstLine = (text: string, max: number) => {
   return truncate(line, max);
 };
 
-export const utf8Length = (text: string) => new TextEncoder().encode(text).length;
+const utf8 = new TextEncoder();
+
+export const utf8Length = (text: string) => utf8.encode(text).length;
 
 export const pluralNoun = (count: number, noun: string) => (count === 1 ? noun : `${noun}s`);
 

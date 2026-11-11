@@ -4,6 +4,7 @@ import type { BoundFieldChrome } from "@repo/ui/components/form/bound-field";
 import { BoundField } from "@repo/ui/components/form/bound-field";
 import { Textarea } from "@repo/ui/components/textarea";
 import { useFieldContext } from "@repo/ui/lib/form-context";
+import { getShortcut } from "@repo/ui/lib/shortcut";
 
 type TextareaFieldProps = BoundFieldChrome & {
   /** ⌘/Ctrl+Enter submits the form, as the Enter key does in a one-line field. */
@@ -49,7 +50,7 @@ export const TextareaField = ({
           onBlur={field.handleBlur}
           onChange={(event) => field.handleChange(event.target.value)}
           onKeyDown={(event) => {
-            if (submitOnModEnter && event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+            if (submitOnModEnter && getShortcut(event) === "mod+Enter") {
               event.preventDefault();
               event.currentTarget.form?.requestSubmit();
             }
