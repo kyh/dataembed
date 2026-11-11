@@ -10,10 +10,6 @@ const AlertDialog = ({ ...props }: AlertDialogPrimitive.Root.Props) => (
   <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
 );
 
-const AlertDialogTrigger = ({ ...props }: AlertDialogPrimitive.Trigger.Props) => (
-  <AlertDialogPrimitive.Trigger data-slot="alert-dialog-trigger" {...props} />
-);
-
 const AlertDialogPortal = ({ ...props }: AlertDialogPrimitive.Portal.Props) => (
   <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal" {...props} />
 );
@@ -54,7 +50,7 @@ const AlertDialogHeader = ({ className, ...props }: React.ComponentProps<"div">)
   <div
     data-slot="alert-dialog-header"
     className={cn(
-      "grid min-w-0 grid-rows-[auto_1fr] place-items-center gap-1.5 text-center has-data-[slot=alert-dialog-media]:grid-rows-[auto_auto_1fr] has-data-[slot=alert-dialog-media]:gap-x-6 sm:group-data-[size=default]/alert-dialog-content:place-items-start sm:group-data-[size=default]/alert-dialog-content:text-left sm:group-data-[size=default]/alert-dialog-content:has-data-[slot=alert-dialog-media]:grid-rows-[auto_1fr]",
+      "grid min-w-0 grid-rows-[auto_1fr] place-items-center gap-1.5 text-center sm:group-data-[size=default]/alert-dialog-content:place-items-start sm:group-data-[size=default]/alert-dialog-content:text-left",
       className,
     )}
     {...props}
@@ -72,27 +68,13 @@ const AlertDialogFooter = ({ className, ...props }: React.ComponentProps<"div">)
   />
 );
 
-const AlertDialogMedia = ({ className, ...props }: React.ComponentProps<"div">) => (
-  <div
-    data-slot="alert-dialog-media"
-    className={cn(
-      "mb-2 inline-flex size-16 items-center justify-center rounded-md bg-muted sm:group-data-[size=default]/alert-dialog-content:row-span-2 *:[svg:not([class*='size-'])]:size-8",
-      className,
-    )}
-    {...props}
-  />
-);
-
 const AlertDialogTitle = ({
   className,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Title>) => (
   <AlertDialogPrimitive.Title
     data-slot="alert-dialog-title"
-    className={cn(
-      "font-heading text-lg font-medium wrap-anywhere sm:group-data-[size=default]/alert-dialog-content:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2",
-      className,
-    )}
+    className={cn("font-heading text-lg font-medium wrap-anywhere", className)}
     {...props}
   />
 );
@@ -110,35 +92,6 @@ const AlertDialogDescription = ({
     {...props}
   />
 );
-
-const AlertDialogCancel = ({
-  className,
-  variant = "outline",
-  size = "default",
-  ...props
-}: AlertDialogPrimitive.Close.Props &
-  Pick<React.ComponentProps<typeof Button>, "variant" | "size">) => (
-  <AlertDialogPrimitive.Close
-    data-slot="alert-dialog-cancel"
-    className={cn(className)}
-    render={<Button variant={variant} size={size} />}
-    {...props}
-  />
-);
-
-export {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogMedia,
-  AlertDialogOverlay,
-  AlertDialogPortal,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-};
 
 /** What `alertDialog.open` asks. */
 export interface AlertOptions {
