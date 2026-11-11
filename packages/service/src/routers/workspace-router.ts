@@ -1,5 +1,3 @@
-import type { Session } from "../auth/auth";
-import type { SignedInPerson } from "../crm/team";
 import {
   acceptInvitation,
   createOwnWorkspace,
@@ -25,22 +23,16 @@ const inWorkspace = os.workspace.use(requireWorkspace);
 /** Whichever workspace they are in: an invitation is from another one. */
 const signedIn = os.workspace.use(requireSession);
 
-const personOf = ({ user }: Session): SignedInPerson => ({
-  email: user.email,
-  id: user.id,
-  name: user.name,
-});
-
 export const workspaceRouter = {
   acceptInvitation: signedIn.acceptInvitation.handler(({ context, input }) =>
-    acceptInvitation(personOf(context.session), input.id),
+    acceptInvitation(context.session.user, input.id),
   ),
   create: signedIn.create.handler(async ({ context, input }) => {
     await takeRateLimit(RATE_LIMITS.workspaceCreate, context.session.user.id);
-    return await createOwnWorkspace(personOf(context.session), input.name);
+    return await createOwnWorkspace(context.session.user, input.name);
   }),
   declineInvitation: signedIn.declineInvitation.handler(({ context, input }) =>
-    declineInvitation(personOf(context.session), input.id),
+    declineInvitation(context.session.user, input.id),
   ),
   delete: inWorkspace.delete.handler(({ context, input }) =>
     deleteWorkspace(context.workspace, input.confirmName),
