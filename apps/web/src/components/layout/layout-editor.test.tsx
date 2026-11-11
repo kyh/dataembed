@@ -1,4 +1,12 @@
-import { click, menuItems, mount, settled, settledUntil } from "@/testing/client-render";
+import {
+  buttonNamed,
+  click,
+  menuItems,
+  mount,
+  pressEscape,
+  settled,
+  settledUntil,
+} from "@/testing/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -190,9 +198,7 @@ const pick = (text: string) => click(menuItems().find((item) => item.textContent
 
 /** The page's Undo button. */
 const undoButton = () => {
-  const found = [...document.querySelectorAll("button")].find(
-    (candidate) => candidate.textContent === "Undo",
-  );
+  const found = buttonNamed("Undo");
   assert.ok(found, "the toolbar's Undo");
   return found;
 };
@@ -499,9 +505,7 @@ describe("a layout's edit mode", () => {
     await settled(() => sidebar().dispatch({ type: "start" }));
     await showPage(true);
 
-    await settled(() =>
-      document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Escape" })),
-    );
+    await pressEscape();
     assert.deepEqual(sidebar().mode, BLOCKED);
     assert.deepEqual(page().mode, EDITING);
   });

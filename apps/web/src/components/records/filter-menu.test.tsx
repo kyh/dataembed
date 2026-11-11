@@ -1,4 +1,4 @@
-import { settled, typeInto } from "@/testing/client-render";
+import { buttonNamed, settled, typeInto } from "@/testing/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -103,9 +103,7 @@ describe("the filter menu", () => {
   test("typing then adding a row keeps the text", async (t) => {
     const { changes } = await openMenu(t);
     await settled(() => typeInto(valueInput(), "acme"));
-    const add = [...document.querySelectorAll("button")].find(
-      (button) => button.textContent === "Add filter",
-    );
+    const add = buttonNamed("Add filter");
     assert.ok(add, "Add filter");
     await settled(() => add.click());
     assert.deepEqual(lastValues(changes), ["acme", ""]);
