@@ -10,10 +10,12 @@ import { agentSession } from "@repo/db/drizzle-schema";
 import { user } from "@repo/db/drizzle-schema-auth";
 
 import { authenticateApiKey } from "../api-keys/api-key-auth";
+import { setPluginEnabled } from "../plugins/runtime";
 import { createFakeAgentPlatform } from "../testing/fake-agent-platform";
 import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
 import { agentSessionRow, deferredRuntime } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
+import { hasCode } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace-fixture";
@@ -287,6 +289,40 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
     const row = await startedRow();
     await interruptThread(runtime, fixture.workspace, row.id);
     assert.deepEqual(fake.sent(row.anthropicSessionId).at(-1), { kind: "interrupt" });
+  });
+
+  test("with its plugin off, a thread takes no message or answer, as a start is refused; it still stops and goes", async () => {
+    const row = await startedRow();
+    await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "copilot" });
+    try {
+      const off = hasCode("PRECONDITION_FAILED", /The Copilot plugin \(copilot\) is turned off/u);
+      await assert.rejects(
+        startThread(runtime, fixture.workspace, fixture.slug, { message: "Hi" }),
+        off,
+      );
+      await assert.rejects(
+        sendThreadMessage(runtime, fixture.workspace, { message: "Still there?", thread: row.id }),
+        off,
+      );
+      await assert.rejects(
+        confirmThreadTool(runtime, fixture.workspace, {
+          result: "allow",
+          thread: row.id,
+          toolUse: "sevt_ask",
+        }),
+        off,
+      );
+      assert.deepEqual(
+        fake.sent(row.anthropicSessionId).map((event) => event.kind),
+        ["system", "message"],
+        "nothing reached the agent",
+      );
+      await interruptThread(runtime, fixture.workspace, row.id);
+      await deleteThread(runtime, fixture.workspace, row.id);
+      assert.equal(await codeOf(getThread(fixture.workspace, row.id)), "NOT_FOUND");
+    } finally {
+      await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "copilot" });
+    }
   });
 
   test("a delete takes the thread away at once; it is stopped, then its session, vault and row go after the response", async () => {

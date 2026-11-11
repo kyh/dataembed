@@ -10,7 +10,7 @@ import { and, desc, eq, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSession } from "@repo/db/drizzle-schema";
 
-import { conflict, notFound } from "../crm/errors";
+import { conflict, notFound, preconditionFailed } from "../crm/errors";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { THREAD_BUDGET_CENTS } from "./budgets";
 import { launchSession } from "./launch";
@@ -19,6 +19,7 @@ import { AgentPlatformError, agentPlatformClientError } from "./platform";
 import { retireSessions } from "./retire";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { requireRuntime, rotateSessionToken } from "./runtime";
+import { sessionPluginOff } from "./session-principal";
 import { markResumed } from "./session-state";
 import { withPageContext } from "./thread-events";
 
@@ -122,10 +123,14 @@ const resume = async (
 ) => {
   const sessionId = platformSessionOf(row);
   // Rotating an ended session's token is harmless, so it doesn't wait for the read.
-  const [session] = await Promise.all([
+  const [pluginOff, session] = await Promise.all([
+    sessionPluginOff(row.organizationId, row.kind),
     platform.getSession(sessionId),
     rotateSessionToken(platform, row),
   ]);
+  if (pluginOff !== null) {
+    throw preconditionFailed(pluginOff);
+  }
   if (session === null || session.archivedAt !== null || session.status === "terminated") {
     throw conflict(THREAD_ENDED);
   }
