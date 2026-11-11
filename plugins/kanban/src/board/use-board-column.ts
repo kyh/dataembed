@@ -14,7 +14,6 @@ import type { NotReady, QueryRead } from "@repo/plugin-sdk/read-state";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 
 import type { BoardColumn } from "./columns";
-import { groupOf } from "./columns";
 import type { ColumnPages } from "./move";
 
 const PAGE_SIZE = 25;
@@ -39,7 +38,7 @@ export const columnListOptions = (
       attributeIds: [...attributeIds],
       cursor,
       filter: query.filter,
-      group: groupOf(groupBy, column),
+      group: { attributeId: groupBy.id, value: column.value },
       limit: PAGE_SIZE,
       object: object.id,
       search: query.search,

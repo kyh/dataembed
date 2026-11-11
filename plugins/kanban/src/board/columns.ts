@@ -56,11 +56,6 @@ export const shownColumns = (
 ): BoardColumn[] =>
   options.hideEmptyGroups ? columns.filter((column) => totalOf(column) !== 0) : [...columns];
 
-export const groupOf = (groupBy: Pick<Attribute, "id">, column: Pick<BoardColumn, "value">) => ({
-  attributeId: groupBy.id,
-  value: column.value,
-});
-
 export const columnKeyOf = (column: Pick<BoardColumn, "value">) =>
   column.value === null ? "\u0000none" : `option:${column.value}`;
 
