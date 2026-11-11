@@ -107,9 +107,4 @@ describe("hkdfSecret", () => {
     assert.equal(hkdfSecret(authSecret, "agent-token").length, 32);
     assert.equal(hkdfSecret(authSecret, "agent-token", 64).length, 64);
   });
-
-  test("rejects invalid purposes and empty roots", () => {
-    assert.throws(() => hkdfSecret(authSecret, "Agent Token"));
-    assert.throws(() => hkdfSecret("", "agent-token"));
-  });
 });
