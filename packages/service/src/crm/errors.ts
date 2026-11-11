@@ -12,7 +12,7 @@ import { DataSourceError } from "../datasource/errors";
 import { causesOf } from "../datasource/driver-error";
 import type { ConfigValue } from "./config-patch";
 
-const UNIQUE_VIOLATION = "23505";
+const UNIQUE_VIOLATION: ReadonlySet<string> = new Set(["23505"]);
 
 export const badRequest = (message: string) => new ORPCError("BAD_REQUEST", { message });
 
@@ -113,11 +113,14 @@ const CODE_BY_DATA_SOURCE_ERROR: Record<DataSourceErrorCode, ClientErrorCode> = 
 };
 
 /** Raw, or wrapped as the `cause` of another (drizzle's query error, a `DataSourceError`). */
-export const uniqueViolationOf = (cause: unknown) =>
+/** The first Postgres error with one of `codes` in `cause`'s chain, or null. */
+export const postgresErrorOf = (cause: unknown, codes: ReadonlySet<string>) =>
   causesOf(cause).find(
     (error): error is postgres.PostgresError =>
-      error instanceof postgres.PostgresError && error.code === UNIQUE_VIOLATION,
+      error instanceof postgres.PostgresError && codes.has(error.code),
   ) ?? null;
+
+export const uniqueViolationOf = (cause: unknown) => postgresErrorOf(cause, UNIQUE_VIOLATION);
 
 export const isUniqueViolation = (cause: unknown) => uniqueViolationOf(cause) !== null;
 
