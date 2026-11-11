@@ -314,7 +314,7 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
     ];
     const checked = await importAsAgent(true, rows);
     assert.ok(checked.kind === "ran", checked.text);
-    const presented = checkedPresented.parse(checked.value);
+    const presented = checkedPresented.parse(JSON.parse(checked.text));
     assert.equal(presented.inserted, 1);
     assert.deepEqual(presented.failures, [
       { attribute: "name", message: "Name is required.", row: 2 },
@@ -325,6 +325,6 @@ describe("records.import", { skip: dbSuiteSkip }, () => {
     assert.match(refused.text, /^Row 2: Name is required\. The batch wrote nothing/u);
     const written = await importAsAgent(false, rows.slice(0, 1));
     assert.ok(written.kind === "ran", written.text);
-    assert.equal(writtenPresented.parse(written.value).inserted, 1);
+    assert.equal(writtenPresented.parse(JSON.parse(written.text)).inserted, 1);
   });
 });

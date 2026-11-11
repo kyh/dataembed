@@ -18,15 +18,8 @@ export interface PresenterCall {
   view: PresentView;
 }
 
-/** `text` is what MCP sends and the read limit measures; `value` is what the copilot gets. */
-export interface PresentedJson {
-  text: string;
-  value: JsonValue;
-}
-
-type Presented =
-  | { issues: readonly z.core.$ZodIssue[]; ok: false }
-  | ({ ok: true } & PresentedJson);
+/** `text` is what MCP sends and the read limit measures. */
+type Presented = { issues: readonly z.core.$ZodIssue[]; ok: false } | { ok: true; text: string };
 
 export interface Presenter {
   input: z.ZodObject;
@@ -49,7 +42,7 @@ export type CheckedInput<TInput extends z.ZodObject> = z.output<TInput> & Worksp
 /** The workspace is the credential's (`view.workspace`), never the agent's to name. */
 export const checked = <TInput extends z.ZodObject>(
   input: TInput,
-  answer: (input: CheckedInput<TInput>, call: PresenterCall) => Promise<PresentedJson>,
+  answer: (input: CheckedInput<TInput>, call: PresenterCall) => Promise<string>,
 ): Presenter => ({
   input,
   present: async (args, presenterCall) => {
@@ -57,10 +50,10 @@ export const checked = <TInput extends z.ZodObject>(
     return parsed.success
       ? {
           ok: true,
-          ...(await answer(
+          text: await answer(
             { ...parsed.data, workspace: presenterCall.view.workspace },
             presenterCall,
-          )),
+          ),
         }
       : { issues: parsed.error.issues, ok: false };
   },
@@ -70,10 +63,9 @@ export const presenter = <TInput extends z.ZodObject>(
   input: TInput,
   present: (input: CheckedInput<TInput>, call: PresenterCall) => Promise<JsonValue>,
 ): Presenter =>
-  checked(input, async (parsed, presenterCall) => {
-    const value = await present(parsed, presenterCall);
-    return { text: JSON.stringify(value), value };
-  });
+  checked(input, async (parsed, presenterCall) =>
+    JSON.stringify(await present(parsed, presenterCall)),
+  );
 
 /**
  * A presenter that only reworks its call's answer: `presentAnswer` serves the live answer and an
@@ -95,13 +87,8 @@ export const answerPresenter = <TInput extends z.ZodObject, TResult>(
 });
 
 /** What `JSON.parse` returns is JSON already, so it isn't checked again. */
-export const jsonOf = <TValue>(value: TValue): PresentedJson => {
-  const text = JSON.stringify(value) ?? "null";
-  const json: JsonValue = JSON.parse(text);
-  return { text, value: json };
-};
-
-export const toJson = <TValue>(value: TValue): JsonValue => jsonOf(value).value;
+export const toJson = <TValue>(value: TValue): JsonValue =>
+  JSON.parse(JSON.stringify(value) ?? "null");
 
 /** The index is used only once the call answered, so a refused call reports its own error. */
 export const answerWithIndex = async <TResult>(

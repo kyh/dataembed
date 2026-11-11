@@ -140,10 +140,3 @@ export const compactRecord = (
   }
   return compact;
 };
-
-export const compactWritten = (
-  index: ObjectIndex,
-  record: RecordRow,
-  links: RecordLinks,
-): JsonObject =>
-  compactRecord(index, record, { links, referenceLabels: {}, textLimit: LIST_TEXT_LIMIT });
