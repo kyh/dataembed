@@ -6,7 +6,6 @@ import type {
   RowData,
   Table,
 } from "@tanstack/react-table";
-import type * as React from "react";
 
 import type { DataGridFeatures } from "./data-grid-features";
 import { swapItems } from "./data-grid-layout";
@@ -93,33 +92,6 @@ export const getDataColumnIds = <TData extends RowData>(
   getDisplayColumns(table)
     .filter(getIsDataColumn)
     .map((column) => column.id);
-
-/** Which vertical borders a cell draws, so pinned-end columns get a leading edge. */
-export const getColumnBorderVisibility = <TData extends RowData>(
-  column: GridColumn<TData>,
-  nextColumn: GridColumn<TData> | undefined,
-) => {
-  const isPinnedEnd = column.getIsPinned() === "end";
-  const isBeforeEndPinned =
-    nextColumn?.getIsPinned() === "end" && nextColumn.getIsFirstColumn("end");
-  return {
-    showEndBorder: !isBeforeEndPinned && !(isPinnedEnd && column.getIsLastColumn("end")),
-    showStartBorder: isPinnedEnd && column.getIsFirstColumn("end"),
-  };
-};
-
-export const getColumnPinningStyle = <TData extends RowData>(
-  column: GridColumn<TData>,
-): React.CSSProperties => {
-  const isPinned = column.getIsPinned();
-  return {
-    background: "var(--background)",
-    insetInlineEnd: isPinned === "end" ? `${column.getAfter("end")}px` : undefined,
-    insetInlineStart: isPinned === "start" ? `${column.getStart("start")}px` : undefined,
-    position: isPinned ? "sticky" : "relative",
-    zIndex: isPinned ? 20 : undefined,
-  };
-};
 
 /**
  * The unpinned column `step` places away from `columnId`, or null at an edge, when either column
