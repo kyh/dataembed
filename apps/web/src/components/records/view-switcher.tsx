@@ -173,6 +173,10 @@ export const ViewSwitcher = ({
       facts,
     );
   const lastView = views.length <= 1;
+  const openCreated = ({ view }: { view: View }) => {
+    onSelect(view.id);
+    setRenamingId(view.id);
+  };
 
   /** A table at once (named, then renamed); a type that needs options through the dialog. */
   const newView = (viewType: ClientViewType) => {
@@ -188,12 +192,7 @@ export const ViewSwitcher = ({
         type: viewType.type,
         workspace: slug,
       },
-      {
-        onSuccess: ({ view }) => {
-          onSelect(view.id);
-          setRenamingId(view.id);
-        },
-      },
+      { onSuccess: openCreated },
     );
   };
 
@@ -225,12 +224,7 @@ export const ViewSwitcher = ({
         type: view.type,
         workspace: slug,
       },
-      {
-        onSuccess: ({ view: copy }) => {
-          onSelect(copy.id);
-          setRenamingId(copy.id);
-        },
-      },
+      { onSuccess: openCreated },
     );
 
   const confirmDelete = (view: View) => {
