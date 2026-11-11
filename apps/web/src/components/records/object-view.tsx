@@ -24,7 +24,6 @@ import type {
 import { useSetPageContext } from "@/components/app/page-context";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AddFieldSheet, FieldEditorSheet } from "@/components/fields/field-editor-sheet";
-import { actionOfferProblem } from "@repo/contract/plugin/action-offer";
 import { useActionRunner } from "@/components/plugins/action-runner";
 import { pluginsNeedingSetup } from "@/components/plugins/plugins-needing-setup";
 import { useObjectActions, usePluginCatalog } from "@/components/plugins/use-plugins";
@@ -267,12 +266,10 @@ export const ObjectView = ({
     () => ({
       columns,
       groupCellUpdates,
-      recordActions: actions.filter(
-        (action) => action.target === "records" && actionOfferProblem(action, { object }) === null,
-      ),
+      recordActions: actions.filter((action) => action.target === "records"),
       renderColumnMenuItems,
     }),
-    [actions, columns, object, renderColumnMenuItems, visible],
+    [actions, columns, renderColumnMenuItems],
   );
   const frame = useMemo<ViewFrame>(
     () => ({
@@ -343,7 +340,6 @@ export const ObjectView = ({
       update,
       view,
       views,
-      visible,
     ],
   );
 
