@@ -15,11 +15,10 @@ import {
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
 import { columnPath } from "@repo/contract/crm/view-layer";
-import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { MemberRole, WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { dataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
-import { fakeHost } from "@repo/plugin-sdk/testing";
+import { fakeHost, makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
 import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 import { createQueryClient } from "@/orpc/query-client";
@@ -28,47 +27,8 @@ import { useColumnMenu } from "./use-column-menu";
 
 const workspace = "acme-k3x9q0";
 
-const NAME: Attribute = {
-  columnName: "name",
-  config: {},
-  description: null,
-  drift: "ok",
-  filterVariant: "text",
-  hasDefault: false,
-  id: "a1",
-  isArray: false,
-  isHidden: false,
-  isNullable: true,
-  isPrimaryKey: false,
-  isReadOnly: false,
-  label: "Name",
-  objectId: "o1",
-  position: 0,
-  slug: "name",
-  sortable: true,
-  sourceType: "text",
-  type: "text",
-  writable: { create: true, update: true },
-};
-
-const COMPANIES: CrmObject = {
-  approxRows: 3,
-  dataSourceId: "d1",
-  description: null,
-  icon: "building",
-  id: "o1",
-  isHidden: false,
-  labelAttributeId: "a1",
-  labelPlural: "Companies",
-  labelSingular: "Company",
-  missing: false,
-  position: 0,
-  primaryKey: ["id"],
-  slug: "companies",
-  sourceSchema: "public",
-  sourceTable: "companies",
-  writeAccess: { delete: { allowed: true }, insert: { allowed: true }, update: { allowed: true } },
-};
+const NAME = makeAttribute({ label: "Name", slug: "name" });
+const COMPANIES = makeObject();
 
 const summaryAs = (role: MemberRole): WorkspaceSummary => ({
   dataSourceCount: 1,
@@ -91,7 +51,7 @@ const NameColumnMenu = ({
   reset: (paths?: readonly string[]) => void;
 }) => {
   const table = useTable({
-    columns: [{ accessorFn: (row: RecordRow) => row.values.a1, id: attribute.id }],
+    columns: [{ accessorFn: (row: RecordRow) => row.values[attribute.id], id: attribute.id }],
     data: [],
     features: dataGridFeatures,
   });

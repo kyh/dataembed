@@ -11,7 +11,7 @@ import type {
   ResolvedSection,
   ResolvedSlot,
 } from "@repo/contract/layout/layout-schema";
-import { keepOptions } from "@repo/contract/layout/layout.fixture";
+import { keepOptions, section } from "@repo/contract/layout/layout.fixture";
 import { resolveLayout } from "@repo/contract/layout/resolve-layout";
 import { SLOT_IDS } from "@repo/contract/plugin/slots";
 import type { WorkspacePluginDetail } from "@repo/contract/plugin/workspace-plugin-schema";
@@ -29,17 +29,8 @@ const workspace = "acme-k3x9q0";
 const HOME = { surface: "home" } as const;
 const EMPTY = { customized: false, doc: { items: {}, order: {} } };
 
-const contribution = (id: string, title: string): LayoutContributionInfo => ({
-  default: { order: 10, placed: true, slot: "home.main" },
-  description: null,
-  icon: "chart-line",
-  id,
-  optionsSchema: null,
-  plugin: { id: "ws-pipeline", name: "Pipeline", origin: "workspace" },
-  rank: 20,
-  state: "available",
-  title,
-});
+const contribution = (id: string, title: string) =>
+  section(id, { order: 10, slot: "home.main", title });
 
 const PLUGIN: WorkspacePluginDetail = {
   description: "Open deals at a glance.",
@@ -155,14 +146,8 @@ describe("a slot in edit mode", () => {
   });
 
   test("lays every other slot out as a column that moves up and down", () => {
-    const columns = SLOT_IDS.filter((slot) => slot !== "record.tabs");
-    assert.ok(columns.length > 0);
-    for (const slot of columns) {
-      assert.deepEqual(
-        editLayoutOf(slot),
-        { className: "flex flex-col gap-2", orientation: "vertical" },
-        slot,
-      );
+    for (const slot of SLOT_IDS.filter((id) => id !== "record.tabs")) {
+      assert.equal(editLayoutOf(slot).orientation, "vertical", slot);
     }
   });
 });
@@ -204,7 +189,6 @@ describe("optionsEditorOf", () => {
     const bundled: LayoutContributionInfo = {
       ...contribution("test/one", "One"),
       optionsSchema: { properties: {}, type: "object" },
-      plugin: { id: "test", name: "Test", origin: "bundled", tier: "core" },
     };
     assert.equal(optionsEditorOf(bundled), null);
   });

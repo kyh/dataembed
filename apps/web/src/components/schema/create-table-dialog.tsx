@@ -173,7 +173,7 @@ const useCreateTable = (close: () => void) => {
     applying: schemaChange.applying,
     busy: schemaChange.applying || importRun.run.phase === "importing",
     finish,
-    refusal: schemaChange.refusal,
+    refusalOf: schemaChange.refusalOf,
     run: importRun.run,
     stop: importRun.stop,
     submit,
@@ -326,9 +326,7 @@ const CreateTableForm = ({
         <SchemaPreviewPanel preview={preview} />
       </FieldGroup>
       <DialogFooter className="items-center">
-        {creating.refusal === null ? null : (
-          <FieldError className="mr-auto">{creating.refusal}</FieldError>
-        )}
+        <FieldError className="mr-auto">{creating.refusalOf(preview)}</FieldError>
         {run.phase === "importing" ? (
           <Button
             type="button"

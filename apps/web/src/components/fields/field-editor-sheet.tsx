@@ -397,9 +397,7 @@ const AddFieldForm = ({
         </FieldGroup>
       </div>
       <SheetFooter className="flex-row items-center justify-end border-t">
-        {schemaChange.refusal === null ? null : (
-          <FieldError className="mr-auto">{schemaChange.refusal}</FieldError>
-        )}
+        <FieldError className="mr-auto">{schemaChange.refusalOf(preview)}</FieldError>
         <Button type="submit" disabled={preview.kind !== "ready"} loading={schemaChange.applying}>
           Add column
         </Button>

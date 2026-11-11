@@ -2,32 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import { makeAttribute } from "@repo/plugin-sdk/testing";
 
 import { gridFieldsOf, groupCellUpdates } from "./grid-fields";
 
-const attribute = (id: string, patch: Partial<Attribute> = {}): Attribute => ({
-  columnName: id,
-  config: {},
-  description: null,
-  drift: "ok",
-  filterVariant: "text",
-  hasDefault: false,
-  id,
-  isArray: false,
-  isHidden: false,
-  isNullable: true,
-  isPrimaryKey: false,
-  isReadOnly: false,
-  label: id,
-  objectId: "00000000-0000-4000-8000-000000000002",
-  position: 0,
-  slug: id,
-  sortable: true,
-  sourceType: "text",
-  type: "text",
-  writable: { create: true, update: true },
-  ...patch,
-});
+const attribute = (id: string, patch: Partial<Attribute> = {}) =>
+  makeAttribute({ id, slug: id, ...patch });
 
 const byId = (...attributes: Attribute[]) => new Map(attributes.map((entry) => [entry.id, entry]));
 

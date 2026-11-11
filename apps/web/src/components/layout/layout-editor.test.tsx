@@ -1,9 +1,6 @@
 import { click, menuItems, mount, settled, settledUntil } from "@/testing/client-render";
 
 import assert from "node:assert/strict";
-import { once } from "node:events";
-import { createServer } from "node:http";
-import type { ServerResponse } from "node:http";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
 import { Activity, useEffect } from "react";
@@ -12,15 +9,16 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { z } from "zod";
 
+import type { ActivityEntry } from "@repo/contract/activity/activity-schema";
 import type {
   Layout,
-  LayoutContributionInfo,
+  LayoutDoc,
   LayoutOp,
   LayoutTarget,
 } from "@repo/contract/layout/layout-schema";
-import { keepOptions } from "@repo/contract/layout/layout.fixture";
+import { EMPTY_LAYOUT_DOC } from "@repo/contract/layout/layout-schema";
+import { doc, keepOptions, section } from "@repo/contract/layout/layout.fixture";
 import { resolveLayout } from "@repo/contract/layout/resolve-layout";
-import type { SlotId } from "@repo/contract/plugin/slots";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
@@ -38,36 +36,43 @@ const TWO = "test/two";
 const HIDE_ONE: LayoutOp = { id: ONE, op: "hide" };
 const HIDE_TWO: LayoutOp = { id: TWO, op: "hide" };
 
-const section = (id: string, title: string, slot: SlotId): LayoutContributionInfo => ({
-  default: { order: 10, placed: true, slot },
-  description: null,
-  icon: "list",
-  id,
-  optionsSchema: null,
-  plugin: { id: "test", name: "Test", origin: "bundled", tier: "core" },
-  rank: 3,
-  state: "available",
-  title,
-});
+const SLOT_OF = { home: "home.main", shell: "shell.sidebar" } as const;
 
-const EMPTY = { customized: false, doc: { items: {}, order: {} } };
-
-/** A page of two sections as the server answers it: nothing changed, resolved. */
-const layoutOf = (surface: Layout["surface"], slot: SlotId): Layout => {
-  const contributions = [section(ONE, "One", slot), section(TWO, "Two", slot)];
+/** A page of One and Two as the server answers it, with the viewer's and everyone's changes. */
+const layoutOf = (
+  surface: keyof typeof SLOT_OF,
+  {
+    everyone = EMPTY_LAYOUT_DOC,
+    me = EMPTY_LAYOUT_DOC,
+  }: { everyone?: LayoutDoc; me?: LayoutDoc } = {},
+): Layout => {
+  const slot = SLOT_OF[surface];
+  const contributions = [
+    section(ONE, { order: 10, slot, title: "One" }),
+    section(TWO, { order: 10, slot, title: "Two" }),
+  ];
   return {
     contributions,
-    layers: { everyone: EMPTY, me: EMPTY },
+    layers: {
+      everyone: { customized: everyone !== EMPTY_LAYOUT_DOC, doc: everyone },
+      me: { customized: me !== EMPTY_LAYOUT_DOC, doc: me },
+    },
     object: null,
     surface,
     ...resolveLayout({
       contributions,
-      layers: { everyone: EMPTY.doc, me: EMPTY.doc },
+      layers: { everyone, me },
       parseOptions: keepOptions,
       surface,
     }),
   };
 };
+
+/** The viewer hid One for themselves; everyone's layout hides Two. */
+const CHANGED = layoutOf("home", {
+  everyone: doc({ items: { [TWO]: { hidden: true } } }),
+  me: doc({ items: { [ONE]: { hidden: true } } }),
+});
 
 const OWNER: WorkspaceSummary = {
   dataSourceCount: 0,
@@ -88,10 +93,44 @@ const SHELL: LayoutTarget = { surface: "shell" };
 const hiddenBy = (layout: Layout, id: string) =>
   layout.slots.flatMap((slot) => slot.sections).find((candidate) => candidate.id === id)?.hiddenBy;
 
-const callSchema = z.object({ json: z.object({ ops: z.array(z.unknown()) }) });
-const readSchema = z.object({ json: z.object({ surface: z.enum(["home", "shell"]) }) });
+/** The viewer's change `op` to the home page, as it reaches the server. */
+const update = (op: LayoutOp) => ({
+  input: { ops: [op], surface: "home", workspace },
+  procedure: "layouts.update",
+});
 
-const SLOT_OF = { home: "home.main", shell: "shell.sidebar" } as const;
+type LayerEntry = Extract<ActivityEntry, { cleared?: false; kind: "layer_updated" }>;
+
+/** A change to a layer as the feed lists it: the viewer's own to the home page, unless told. */
+const layerChange = (
+  id: string,
+  change: Partial<Pick<LayerEntry, "audience" | "revertsId" | "target" | "undo">> = {},
+): LayerEntry => ({
+  actor: { id: "u1", name: "Owen", type: "user" },
+  after: {},
+  agentSessionId: null,
+  audience: "me",
+  before: {},
+  createdAt: "2026-11-08T09:00:00.000Z",
+  id,
+  kind: "layer_updated",
+  objectId: null,
+  objectLabel: null,
+  recordId: null,
+  revertsId: null,
+  target: { kind: "home" },
+  undo: { state: "undoable" },
+  viewName: null,
+  ...change,
+});
+
+/** What the toolbar's Undo reads: the latest layer changes. */
+const activityKey = orpc.activity.list.queryKey({
+  input: { kinds: ["layer_updated"], limit: 50, object: undefined, workspace },
+});
+
+const callSchema = z.object({ json: z.unknown() });
+const readSchema = z.object({ json: z.object({ surface: z.enum(["home", "shell"]) }) });
 
 const EDITING: EditMode = { kind: "editing" };
 const VIEWING: EditMode = { blocked: null, kind: "viewing" };
@@ -101,54 +140,61 @@ const BLOCKED: EditMode = { blocked: "elsewhere", kind: "viewing" };
 const WAITING: EditMode = { kind: "paused", reason: "elsewhere" };
 
 /**
- * A server holding every write until the test answers it, the way `layouts.update` answers: with
- * the home layout as `answer(layout)` says. A read of a layout (each write invalidates them)
- * answers at once, with the last layout a write answered for its surface; a read of the activity
- * (the toolbar's Undo) with none.
+ * Holds every write until the test answers it, the way a layout write answers: with the layout
+ * `answer` is given. A read of a layout (each write invalidates them) answers at once, with the
+ * last layout a write answered for its surface; a read of the activity with none.
  */
-const holdCalls = async (t: TestContext) => {
-  const waiting: { ops: unknown[]; response: ServerResponse }[] = [];
+const holdCalls = (t: TestContext) => {
+  const waiting: { input: unknown; procedure: string; respond: (response: Response) => void }[] =
+    [];
   const stored = new Map<string, Layout>();
-  const server = createServer((request, response) => {
-    let body = "";
-    request.on("data", (chunk) => {
-      body += String(chunk);
-    });
-    request.on("end", () => {
-      if (request.url?.endsWith("/layouts/get") === true) {
-        const { surface } = readSchema.parse(JSON.parse(body)).json;
-        const layout = stored.get(surface) ?? layoutOf(surface, SLOT_OF[surface]);
-        response.writeHead(200, { "content-type": "application/json" });
-        response.end(JSON.stringify({ json: { layout }, meta: [] }));
-        return;
+  t.mock.method(globalThis, "fetch", (url: string, init: RequestInit) => {
+    const procedure = url.split("/").slice(-2).join(".");
+    const body: unknown = JSON.parse(String(init.body));
+    switch (procedure) {
+      case "layouts.get": {
+        const { surface } = readSchema.parse(body).json;
+        const layout = stored.get(surface) ?? layoutOf(surface);
+        return Promise.resolve(Response.json({ json: { layout } }));
       }
-      if (request.url?.endsWith("/activity/list") === true) {
-        response.writeHead(200, { "content-type": "application/json" });
-        response.end(JSON.stringify({ json: { entries: [], nextCursor: null }, meta: [] }));
-        return;
+      case "activity.list": {
+        return Promise.resolve(Response.json({ json: { entries: [], nextCursor: null } }));
       }
-      waiting.push({ ops: callSchema.parse(JSON.parse(body)).json.ops, response });
-    });
+      default: {
+        const { promise, resolve } = Promise.withResolvers<Response>();
+        waiting.push({ input: callSchema.parse(body).json, procedure, respond: resolve });
+        return promise;
+      }
+    }
   });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  t.after(() => {
-    server.closeAllConnections();
-    server.close();
-  });
-  const { port } = z.object({ port: z.number() }).parse(server.address());
-  window.location.assign(`http://127.0.0.1:${port}`);
   return {
     answer: (index: number, layout: Layout) => {
       const call = waiting[index];
       assert.ok(call, `call ${index}`);
       stored.set(layout.surface, layout);
-      call.response.writeHead(200, { "content-type": "application/json" });
-      call.response.end(JSON.stringify({ json: { layout }, meta: [] }));
+      call.respond(Response.json({ json: { activityIds: [], layout } }));
     },
-    /** The ops of each call that reached the server, in order. */
-    received: () => waiting.map(({ ops }) => ops),
+    /** The procedure and input of each write that reached the server, in order. */
+    received: () => waiting.map(({ input, procedure }) => ({ input, procedure })),
   };
+};
+
+/** Opens a section's menu (it portals into the document): the text of its items. */
+const openMenu = async (title: string) => {
+  await click(document.querySelector(`button[aria-label="${title} options"]`));
+  return menuItems().map((item) => item.textContent);
+};
+
+/** Picks an item of the open menu by its text. */
+const pick = (text: string) => click(menuItems().find((item) => item.textContent === text));
+
+/** The page's Undo button. */
+const undoButton = () => {
+  const found = [...document.querySelectorAll("button")].find(
+    (candidate) => candidate.textContent === "Undo",
+  );
+  assert.ok(found, "the toolbar's Undo");
+  return found;
 };
 
 const Editor = ({
@@ -175,11 +221,22 @@ const Editor = ({
 /**
  * A page's editor beside the sidebar's, as the app has them, in the document (menus portal into
  * it): `showPage` hides and shows the page as Next does a route the person left and came back to.
- * The page is `home`, its main slot drawn only when `withSlot`.
+ * The page is `home`, its main slot drawn only when `withSlot`; the viewer is `summary`'s, and the
+ * feed lists `activity`.
  */
 const mountWorkspace = async (
   t: TestContext,
-  { home = layoutOf("home", "home.main"), withSlot = false } = {},
+  {
+    activity = [],
+    home = layoutOf("home"),
+    summary = OWNER,
+    withSlot = false,
+  }: {
+    activity?: ActivityEntry[];
+    home?: Layout;
+    summary?: WorkspaceSummary;
+    withSlot?: boolean;
+  } = {},
 ) => {
   // The app's, so a save invalidates the layouts as there. `clear()` leaves a finished
   // mutation's collection timer running, which holds the process open.
@@ -194,9 +251,10 @@ const mountWorkspace = async (
     layout: home,
   });
   queryClient.setQueryData(orpc.layouts.get.queryKey({ input: { ...SHELL, workspace } }), {
-    layout: layoutOf("shell", "shell.sidebar"),
+    layout: layoutOf("shell"),
   });
-  queryClient.setQueryData(orpc.workspace.get.queryKey({ input: { workspace } }), OWNER);
+  queryClient.setQueryData(orpc.workspace.get.queryKey({ input: { workspace } }), summary);
+  queryClient.setQueryData(activityKey, { entries: activity, nextCursor: null });
   const editors = new Map<LayoutTarget, LayoutEditor>();
   const editorOf = (target: LayoutTarget) => {
     const editor = editors.get(target);
@@ -225,6 +283,8 @@ const mountWorkspace = async (
     queryClient.clear();
   });
   return {
+    /** Waits for the reads a write refreshes, so none is cut off when the test ends. */
+    idle: () => settledUntil(() => queryClient.isFetching() === 0),
     /** Renders `ui` statically inside the page's editor, as the page does. */
     inPage: (ui: ReactNode) =>
       renderToStaticMarkup(
@@ -277,7 +337,7 @@ describe("a layout's edit mode", () => {
   });
 
   test("a page waiting for another layout saves nothing", async (t) => {
-    await holdCalls(t);
+    holdCalls(t);
     const { page, queryClient, showPage, sidebar } = await mountWorkspace(t);
     await settled(() => page().dispatch({ type: "start" }));
     await showPage(false);
@@ -302,7 +362,7 @@ describe("a layout's edit mode", () => {
   });
 
   test("a section being configured doesn't reopen after the page waited for another layout", async (t) => {
-    const stored = layoutOf("home", "home.main");
+    const stored = layoutOf("home");
     const options = { properties: { limit: { type: "integer" } }, type: "object" };
     const home: Layout = {
       ...stored,
@@ -312,8 +372,8 @@ describe("a layout's edit mode", () => {
     };
     const { page, showPage, sidebar } = await mountWorkspace(t, { home, withSlot: true });
     await settled(() => page().dispatch({ type: "start" }));
-    await click(document.querySelector('button[aria-label="One options"]'));
-    await click(menuItems().find((item) => item.textContent === "Configure…"));
+    await openMenu("One");
+    await pick("Configure…");
     assert.match(document.querySelector('[role="dialog"]')?.textContent ?? "", /Configure One/u);
 
     await showPage(false);
@@ -346,14 +406,90 @@ describe("a layout's edit mode", () => {
     assert.doesNotMatch(slot, /One options/u);
   });
 
-  test("a member's edit mode has no Save for everyone", async (t) => {
-    const { inPage, page, queryClient } = await mountWorkspace(t);
-    queryClient.setQueryData(orpc.workspace.get.queryKey({ input: { workspace } }), MEMBER);
+  test("a member's edit mode has nothing for everyone, in the toolbar or a section's menu", async (t) => {
+    const { inPage, page } = await mountWorkspace(t, {
+      home: CHANGED,
+      summary: MEMBER,
+      withSlot: true,
+    });
     await settled(() => page().dispatch({ type: "start" }));
     const toolbar = inPage(<LayoutEditorToolbar />);
     assert.match(toolbar, />Done</u);
     assert.match(toolbar, />Reset</u);
     assert.doesNotMatch(toolbar, /Save for everyone/u);
+    const ones = await openMenu("One");
+    assert.ok(ones.includes("Reset this section"));
+    assert.ok(!ones.includes("Save for everyone"));
+    assert.ok(!ones.includes("Reset for everyone"));
+  });
+
+  test("a section's menu saves the viewer's change to it for everyone, or resets everyone's", async (t) => {
+    const server = holdCalls(t);
+    const { idle, page } = await mountWorkspace(t, { home: CHANGED, withSlot: true });
+    await settled(() => page().dispatch({ type: "start" }));
+    const ones = await openMenu("One");
+    assert.ok(ones.includes("Reset this section"));
+    assert.ok(ones.includes("Save for everyone"));
+    assert.ok(!ones.includes("Reset for everyone"), "everyone's layout leaves One alone");
+    await pick("Save for everyone");
+    await settledUntil(() => server.received().length === 1);
+    assert.deepEqual(server.received(), [
+      {
+        input: { promote: [ONE], surface: "home", workspace },
+        procedure: "layouts.saveForEveryone",
+      },
+    ]);
+    server.answer(0, CHANGED);
+
+    const twos = await openMenu("Two");
+    assert.ok(twos.includes("Reset for everyone"));
+    assert.ok(!twos.includes("Save for everyone"), "the viewer changed nothing of Two");
+    assert.ok(!twos.includes("Reset this section"));
+    await pick("Reset for everyone");
+    await settledUntil(() => server.received().length === 2);
+    assert.deepEqual(server.received()[1], {
+      input: { ops: [{ id: TWO, op: "reset" }], surface: "home", workspace },
+      procedure: "layouts.saveForEveryone",
+    });
+    server.answer(1, CHANGED);
+    await idle();
+  });
+
+  test("Undo undoes the viewer's latest change to the page, passing over undos and others'", async (t) => {
+    const server = holdCalls(t);
+    const { idle, page } = await mountWorkspace(t, {
+      activity: [
+        layerChange("undo-entry", { revertsId: "older" }),
+        layerChange("sidebar", { target: { kind: "shell" } }),
+        layerChange("everyones", { audience: "everyone" }),
+        layerChange("refused", {
+          undo: {
+            code: "forbidden",
+            reason: "Only the person who made it can undo it.",
+            state: "refused",
+          },
+        }),
+        layerChange("latest-mine"),
+        layerChange("older"),
+      ],
+    });
+    await settled(() => page().dispatch({ type: "start" }));
+    assert.equal(undoButton().disabled, false);
+    await click(undoButton());
+    await settledUntil(() => server.received().length === 1);
+    assert.deepEqual(server.received(), [
+      { input: { activityIds: ["latest-mine"], workspace }, procedure: "activity.undo" },
+    ]);
+    server.answer(0, layoutOf("home"));
+    await idle();
+  });
+
+  test("Undo is disabled while the viewer has no change to the page to undo", async (t) => {
+    const { page } = await mountWorkspace(t, {
+      activity: [layerChange("sidebar", { target: { kind: "shell" } })],
+    });
+    await settled(() => page().dispatch({ type: "start" }));
+    assert.equal(undoButton().disabled, true);
   });
 
   test("Escape leaves the layout in edit mode, not one waiting for it", async (t) => {
@@ -371,12 +507,12 @@ describe("a layout's edit mode", () => {
   });
 
   test("a change is saved for the viewer at once, and shows until the saved layout is read", async (t) => {
-    const server = await holdCalls(t);
+    const server = holdCalls(t);
     const { page, stored } = await mountWorkspace(t);
     await settled(() => page().dispatch({ type: "start" }));
     await settled(() => page().dispatch({ op: HIDE_ONE, type: "op" }));
     await settledUntil(() => server.received().length === 1);
-    assert.deepEqual(server.received(), [[HIDE_ONE]]);
+    assert.deepEqual(server.received(), [update(HIDE_ONE)]);
     assert.equal(hiddenBy(page().layout, ONE), "me");
     assert.equal(page().layout.layers.me.customized, true);
 
@@ -387,7 +523,7 @@ describe("a layout's edit mode", () => {
   });
 
   test("changes go one at a time, in order; the page shows them all, and announces the last", async (t) => {
-    const server = await holdCalls(t);
+    const server = holdCalls(t);
     const { page, stored } = await mountWorkspace(t);
     await settled(() => page().dispatch({ type: "start" }));
     await settled(() => {
@@ -400,10 +536,10 @@ describe("a layout's edit mode", () => {
     assert.equal(hiddenBy(page().layout, TWO), "me");
     assert.equal(page().announcement, "Two hidden");
 
-    server.answer(0, layoutOf("home", "home.main"));
+    server.answer(0, layoutOf("home"));
     await settledUntil(() => server.received().length === 2);
-    assert.deepEqual(server.received(), [[HIDE_ONE], [HIDE_TWO]]);
-    server.answer(1, layoutOf("home", "home.main"));
+    assert.deepEqual(server.received(), [update(HIDE_ONE), update(HIDE_TWO)]);
+    server.answer(1, layoutOf("home"));
     await settledUntil(() => page().layout === stored());
   });
 
@@ -420,7 +556,7 @@ describe("a layout's edit mode", () => {
   });
 
   test("a move no frame showed takes no focus from a later one", async (t) => {
-    const server = await holdCalls(t);
+    const server = holdCalls(t);
     const { page, stored } = await mountWorkspace(t);
     await settled(() => page().dispatch({ type: "start" }));
     await settled(() => {
@@ -431,7 +567,7 @@ describe("a layout's edit mode", () => {
     page().moveFocus.frameMounted(ONE, { focus: () => (focused = true) });
     assert.equal(focused, false);
     await settledUntil(() => server.received().length === 1);
-    server.answer(0, layoutOf("home", "home.main"));
+    server.answer(0, layoutOf("home"));
     await settledUntil(() => page().layout === stored());
   });
 });

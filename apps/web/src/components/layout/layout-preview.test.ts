@@ -1,29 +1,20 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { Layout, LayoutContributionInfo } from "@repo/contract/layout/layout-schema";
-import { keepOptions } from "@repo/contract/layout/layout.fixture";
+import type { Layout } from "@repo/contract/layout/layout-schema";
+import { keepOptions, section } from "@repo/contract/layout/layout.fixture";
 
 import { previewLayout, titleIn } from "./layout-preview";
-
-const section = (id: string, title: string, order: number): LayoutContributionInfo => ({
-  default: { order, placed: true, slot: "home.main" },
-  description: null,
-  icon: "list",
-  id,
-  optionsSchema: null,
-  plugin: { id: "core-home", name: "Home", origin: "bundled", tier: "core" },
-  rank: 3,
-  state: "available",
-  title,
-});
 
 const OBJECTS = "core-home/objects";
 const ACTIVITY = "core-home/activity";
 
 /** Home with two sections; everyone hid nothing, the viewer hid Activity. */
 const LAYOUT: Layout = {
-  contributions: [section(OBJECTS, "Objects", 10), section(ACTIVITY, "Recent activity", 30)],
+  contributions: [
+    section(OBJECTS, { order: 10, slot: "home.main", title: "Objects" }),
+    section(ACTIVITY, { order: 30, slot: "home.main", title: "Recent activity" }),
+  ],
   diagnostics: [],
   layers: {
     everyone: { customized: false, doc: { items: {}, order: {} } },

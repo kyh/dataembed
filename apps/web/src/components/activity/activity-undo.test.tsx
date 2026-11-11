@@ -1,8 +1,6 @@
 import { click, mount, settledUntil } from "@/testing/client-render";
 
 import assert from "node:assert/strict";
-import { once } from "node:events";
-import { createServer } from "node:http";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -18,31 +16,16 @@ const workspace = "acme-k3x9q0";
 
 const rpcSchema = z.object({ json: z.unknown() });
 
-/** A server answering every call with no entries: the procedure and input of each call. */
-const serve = async (t: TestContext) => {
+/** Answers every call at once, as an undo that logged nothing: the procedure and input of each. */
+const serve = (t: TestContext) => {
   const calls: { input: unknown; procedure: string }[] = [];
-  const server = createServer((request, response) => {
-    let body = "";
-    request.on("data", (chunk) => {
-      body += String(chunk);
+  t.mock.method(globalThis, "fetch", (url: string, init: RequestInit) => {
+    calls.push({
+      input: rpcSchema.parse(JSON.parse(String(init.body))).json,
+      procedure: url.split("/").slice(-2).join("."),
     });
-    request.on("end", () => {
-      const procedure = (request.url ?? "").split("/").slice(-2).join(".");
-      if (procedure !== "activity.list") {
-        calls.push({ input: rpcSchema.parse(JSON.parse(body)).json, procedure });
-      }
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify({ json: { activityIds: [], entries: [], nextCursor: null } }));
-    });
+    return Promise.resolve(Response.json({ json: { activityIds: [] } }));
   });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  t.after(() => {
-    server.closeAllConnections();
-    server.close();
-  });
-  const { port } = z.object({ port: z.number() }).parse(server.address());
-  window.location.assign(`http://127.0.0.1:${port}`);
   return calls;
 };
 
@@ -72,7 +55,7 @@ const show = async (t: TestContext, undo: UndoState) => {
 
 describe("an activity entry's undo control", () => {
   test("an undoable entry's Undo undoes it", async (t) => {
-    const calls = await serve(t);
+    const calls = serve(t);
     const { container, idle } = await show(t, { state: "undoable" });
     await click(container.querySelector("button"));
     await settledUntil(() => calls.length === 1);

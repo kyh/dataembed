@@ -118,23 +118,7 @@ const SourceConnection = ({ source }: { source: DataSource }) => {
   );
 };
 
-interface SourceActionAccess {
-  disconnect: boolean;
-  edit: boolean;
-  hide: boolean;
-  sync: boolean;
-  test: boolean;
-}
-
-const useSourceActionAccess = (): SourceActionAccess => ({
-  disconnect: useMayCall(["dataSources", "delete"]),
-  edit: useMayCall(["dataSources", "updateConnection"]),
-  hide: useIsWorkspaceAdmin(),
-  sync: useMayCall(["dataSources", "sync"]),
-  test: useMayCall(["dataSources", "test"]),
-});
-
-type OfferedActions = Omit<SourceActionAccess, "hide">;
+type OfferedActions = Record<"disconnect" | "edit" | "sync" | "test", boolean>;
 
 /** One of each, for the header and the health banner alike. */
 const useSourceActions = (source: DataSource) => {
@@ -337,17 +321,17 @@ const SourceDetail = ({ id, onDisconnected }: { id: string; onDisconnected: () =
     }
     wasSyncing.current = syncing;
   }, [queryClient, syncing]);
-  const may = useSourceActionAccess();
   const actions = useSourceActions(dataSource);
 
   const ownObjects = objects.data.objects.filter((object) => object.dataSourceId === dataSource.id);
   const sample = dataSource.sample !== null;
   const offered: OfferedActions = {
-    disconnect: may.disconnect,
-    edit: may.edit && !sample,
-    sync: may.sync,
-    test: may.test,
+    disconnect: useMayCall(["dataSources", "delete"]),
+    edit: useMayCall(["dataSources", "updateConnection"]) && !sample,
+    sync: useMayCall(["dataSources", "sync"]),
+    test: useMayCall(["dataSources", "test"]),
   };
+  const mayHide = useIsWorkspaceAdmin();
 
   return (
     <SettingsSection
@@ -382,8 +366,8 @@ const SourceDetail = ({ id, onDisconnected }: { id: string; onDisconnected: () =
       <SourceHealthBanner actions={actions} offered={offered} source={dataSource} />
       <SourceFacts source={dataSource} />
       {!sample && dataSource.connection !== null ? <SourceConnection source={dataSource} /> : null}
-      <SourceObjects mayHide={may.hide} objects={ownObjects} />
-      {may.sync ? null : (
+      <SourceObjects mayHide={mayHide} objects={ownObjects} />
+      {offered.sync ? null : (
         <AdminOnlyNote>
           Only workspace admins can edit, sync or disconnect this database, or hide its tables.
         </AdminOnlyNote>
