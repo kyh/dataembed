@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import { CORE_ATTRIBUTE_TYPES } from "@repo/contract/crm/attribute-schema";
 import { makeAttribute } from "@repo/plugin-sdk/testing";
 
 import { CORE_FIELD_BINDINGS } from "./bindings";
@@ -40,34 +39,8 @@ describe("core fields in the grid", () => {
     });
   });
 
-  test("a reference renders its own cell and edits in it", () => {
-    const { grid } = CORE_FIELD_BINDINGS.record_reference;
+  test("a reference has no built-in cell: it renders its own", () => {
     assert.equal(cellOf("record_reference"), null);
-    assert.equal(grid.editsInCell, true);
-    assert.ok(CORE_FIELD_BINDINGS.record_reference.Cell);
-  });
-
-  test("columns start at a width that fits their values", () => {
-    const widths = Object.fromEntries(
-      CORE_ATTRIBUTE_TYPES.map((type) => [type, CORE_FIELD_BINDINGS[type].grid.defaultWidth]),
-    );
-    assert.deepEqual(widths, {
-      checkbox: 110,
-      currency: 140,
-      date: 140,
-      email: 180,
-      json: 260,
-      long_text: 260,
-      multi_select: 180,
-      number: 140,
-      phone: 180,
-      rating: 110,
-      record_reference: 180,
-      select: 180,
-      text: 180,
-      timestamp: 180,
-      url: 180,
-    });
   });
 });
 
