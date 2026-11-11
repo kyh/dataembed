@@ -171,7 +171,6 @@ export const MultiSelectCell = <TData extends RowData>(props: DataGridCellProps<
       <Popover open={focus.kind === "editing"} onOpenChange={onOpenChange}>
         <PopoverContent
           aria-label={label}
-          data-grid-cell-editor=""
           anchor={wrapperRef}
           align="start"
           sideOffset={coverAnchor}

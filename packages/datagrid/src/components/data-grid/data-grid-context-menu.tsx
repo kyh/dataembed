@@ -81,12 +81,7 @@ const ContextMenu = <TData extends RowData>({
   return (
     <DropdownMenu open onOpenChange={onOpenChange}>
       <DropdownMenuTrigger style={triggerStyle} />
-      <DropdownMenuContent
-        data-grid-popover=""
-        align="start"
-        className="w-48"
-        finalFocus={onFinalFocus}
-      >
+      <DropdownMenuContent align="start" className="w-48" finalFocus={onFinalFocus}>
         <DropdownMenuItem onClick={onCopy}>
           <CopyIcon />
           Copy

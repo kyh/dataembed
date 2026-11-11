@@ -398,8 +398,11 @@ export const useDataGridOutsideClick = <TData extends RowData>(
   React.useEffect(() => {
     const onMouseDown = (event: MouseEvent) => {
       const container = controller.dataGridRef.current;
+      const table = controller.tableRef.current;
       const { target } = event;
+      // Idle (no focused cell, so no range or edit either): there is nothing to blur.
       if (
+        !table?.getSelection().focus ||
         event.button === 2 ||
         !container ||
         !(target instanceof Node) ||

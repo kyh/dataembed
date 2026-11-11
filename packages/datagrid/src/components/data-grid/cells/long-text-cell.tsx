@@ -76,7 +76,6 @@ export const LongTextCell = <TData extends RowData>(props: DataGridCellProps<TDa
       <Popover open={isEditing} onOpenChange={onOpenChange}>
         <PopoverContent
           aria-label={label}
-          data-grid-cell-editor=""
           anchor={wrapperRef}
           align="start"
           side="bottom"
