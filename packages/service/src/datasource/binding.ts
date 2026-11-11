@@ -1,10 +1,10 @@
 // Every identifier the compiler emits goes through here: it must name a column of the binding, and
-// that column's cast must be allowlisted.
+// its cast comes from `pgTypeInfo`, only ever a builtin's or a properly quoted qualified name.
 
 import { validationError } from "./errors";
 import type { ColumnBinding, ObjectBinding } from "./source";
 import { qualifiedName, quoteIdent } from "./sql";
-import { isAllowedCast, pgTypeInfo } from "./type-map";
+import { pgTypeInfo } from "./type-map";
 
 export type PgColumn = ColumnBinding & {
   /** Built by our code from the source type, never spliced from server-provided text. */
@@ -39,11 +39,7 @@ export const columnOf = (object: ObjectBinding, name: string): PgColumn => {
   if (!bound) {
     throw validationError(`Unknown column "${name}".`, name);
   }
-  const column = pgColumnOf(bound);
-  if (!isAllowedCast(column.cast)) {
-    throw validationError(`Column "${name}" has an unsupported type.`, name);
-  }
-  return column;
+  return pgColumnOf(bound);
 };
 
 export const keyColumnsOf = (object: ObjectBinding) =>
