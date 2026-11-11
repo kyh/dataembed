@@ -31,24 +31,18 @@ export type CredentialPrincipal = Extract<
   { kind: "agent" | "api_key" | "oauth" }
 >;
 
-/** Exhaustive, so a new bearer kind can't compile past the approval hold. */
-export const isCredential = (principal: RequestPrincipal): principal is CredentialPrincipal => {
-  switch (principal.kind) {
-    case "agent":
-    case "api_key":
-    case "oauth": {
-      return true;
-    }
-    case "anonymous":
-    case "rejected":
-    case "session": {
-      return false;
-    }
-    default: {
-      throw principal satisfies never;
-    }
-  }
+/** Every kind, so a new bearer kind can't compile without deciding whether approvals hold it. */
+const IS_CREDENTIAL: Record<RequestPrincipal["kind"], boolean> = {
+  agent: true,
+  anonymous: false,
+  api_key: true,
+  oauth: true,
+  rejected: false,
+  session: false,
 };
+
+export const isCredential = (principal: RequestPrincipal): principal is CredentialPrincipal =>
+  IS_CREDENTIAL[principal.kind];
 
 export interface AgentRequestPrincipal {
   agentSessionId: string;
