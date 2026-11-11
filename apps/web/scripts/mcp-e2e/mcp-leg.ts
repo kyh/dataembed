@@ -8,6 +8,8 @@ import assert from "node:assert/strict";
 import type { Scope } from "@repo/contract/access";
 import { excludedOperations, toolNameOf } from "@repo/contract/agent-catalog";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { emailDeliverySchema } from "@repo/contract/email-delivery";
+import { writeRefusalSchema } from "@repo/contract/object/object-schema";
 import { pluginStatusSchema } from "@repo/contract/plugin/plugin-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { agentToolsFor } from "@repo/service/agent-tools/registry";
@@ -112,6 +114,15 @@ const dataSourceOf = z.object({
     sample: z.object({ builtAt: z.string() }).nullable(),
   }),
 });
+/** A sample may still be syncing in the background; a source just connected was read through. */
+const connectedSourceOf = z.object({
+  dataSource: dataSourceOf.shape.dataSource.extend({
+    health: z.object({ state: z.literal("ok") }),
+  }),
+});
+const writeRefusalOf = z.object({
+  object: z.object({ writeRefusal: writeRefusalSchema.nullable() }),
+});
 const describedAttribute = z.object({ slug: z.string() }).loose();
 const presentedObjectOf = z.object({
   attributes: z.array(describedAttribute),
@@ -145,15 +156,33 @@ const presentedViewOf = z.object({
 });
 /** An invitation as `workspace_invite` answers it once approved: the procedure's own output. */
 const invitationOf = z.object({
+  emailDelivery: emailDeliverySchema,
   invitation: z.object({ email: z.string(), id: z.string(), url: z.string() }),
 });
+/** An expired invitation's link is dead, so it carries none. */
 const invitationsOf = z.object({
-  invitations: z.array(z.object({ email: z.string(), url: z.string() }).loose()),
+  invitations: z.array(
+    z
+      .object({
+        email: z.string(),
+        status: z.enum(["open", "expired"]),
+        url: z.string().optional(),
+      })
+      .loose(),
+  ),
 });
 const memberOf = z.object({ member: z.object({ email: z.string(), role: z.string() }) });
+const leaveOf = z.object({ leave: z.object({ allowed: z.literal(false), reason: z.string() }) });
 const keysOf = z.object({
   apiKeys: z.array(
-    z.object({ id: z.string(), issuedByName: z.string().nullable(), name: z.string() }).loose(),
+    z
+      .object({
+        id: z.string(),
+        issuedByName: z.string().nullable(),
+        name: z.string(),
+        status: z.string(),
+      })
+      .loose(),
   ),
 });
 const approvalsOf = z.object({
@@ -180,7 +209,7 @@ const readTheWorkspace = async (owner: Agent) => {
   assert.deepEqual(
     builtIn.plugin,
     { status: { byDefault: true, state: "enabled" }, tier: "core" },
-    "a built-in plugin",
+    "a core plugin",
   );
   assert.ok(
     contributionsOf
@@ -224,7 +253,7 @@ const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approv
   assert.ok(sample.dataSource.sample, "asking again answers the workspace's sample");
   const connection = scratchConnection();
   connectionTestOf.parse(await callOk(owner, "data_sources_test_connection", { connection }));
-  const created = dataSourceOf.parse(
+  const created = connectedSourceOf.parse(
     await callApproved(approver, owner, "data_sources_create", {
       connection,
       name: SOURCE,
@@ -232,6 +261,10 @@ const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approv
     }),
   );
   assert.equal(created.dataSource.objectCount, 5, "each of its tables is an object");
+  const refusalOf = async (object: string) =>
+    writeRefusalOf.parse(await callOk(owner, "objects_get", { object })).object.writeRefusal
+      ?.reason;
+  assert.equal(await refusalOf("visits"), "no_key", "a table without a key says why it can't");
   const [latest] = approvalsOf.parse(await callOk(owner, "approvals_list")).approvals;
   assert.deepEqual(
     [latest?.procedure, latest?.status],
@@ -245,6 +278,7 @@ const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approv
     }),
   );
   assert.deepEqual(keyed.object.primaryKey, ["code"], "a key, which can't be changed, waited too");
+  assert.equal(await refusalOf("visits"), undefined, "keyed, its rows can be written");
   await callApproved(approver, owner, "data_sources_update_connection", {
     connection,
     dataSource: SOURCE,
@@ -260,6 +294,7 @@ const connectDataSource = async (owner: Agent, defaults: Agent, approver: Approv
     dataSource: SOURCE_RENAMED,
     name: SOURCE,
   });
+  assert.equal(await refusalOf("accounts"), "source_read_only");
   const counted = sqlResultOf.parse(
     await callOk(owner, "sql_query", {
       dataSource: SOURCE,
@@ -745,6 +780,7 @@ const runWorkspacePlugins = async (owner: Agent, approver: Approver) => {
     .extend({ kind: z.literal("reverted") })
     .parse(await callOk(owner, "plugins_reset", { pluginId }));
   assert.equal(reset.plugin.version, "everyone", "a reset shows everyone's again");
+  await callFails(owner, "plugins_reset", { pluginId }, /none of your own to reset/u);
   z.object({ deleted: z.literal(true) }).parse(
     await callApproved(approver, owner, "plugins_delete", { pluginId }),
   );
@@ -803,7 +839,8 @@ const manageTeam = async (owner: Agent, leg: McpLeg, invitee: string) => {
   const { invitations } = invitationsOf.parse(await callOk(owner, "workspace_invitations"));
   const pending = invitations.filter((invitation) => invitation.email === invitee);
   assert.equal(pending.length, 1, "inviting again renews the one invitation");
-  assert.ok(pending[0]?.url.endsWith(`/invite/${renewed.invitation.id}`), "with its link");
+  assert.equal(pending[0]?.status, "open");
+  assert.ok(pending[0]?.url?.endsWith(`/invite/${renewed.invitation.id}`), "with its link");
   await callApproved(approver, owner, "workspace_revoke_invitation", { email: invitee });
   const promoted = memberOf.parse(
     await callApproved(approver, owner, "workspace_update_member_role", {
@@ -842,12 +879,16 @@ const manageKeys = async (leg: McpLeg) => {
     /\(write\)/u,
   );
   await childAgent.close();
-  const { apiKeys } = keysOf.parse(await callOk(ownerKey.agent, "api_keys_list"));
-  const listed = apiKeys.find((key) => key.id === child.apiKey.id);
-  assert.equal(listed?.issuedByName, "K_issuer", "the list says which key issued it");
+  const listed = async () => {
+    const { apiKeys } = keysOf.parse(await callOk(ownerKey.agent, "api_keys_list"));
+    const key = apiKeys.find((each) => each.id === child.apiKey.id);
+    return [key?.issuedByName, key?.status];
+  };
+  assert.deepEqual(await listed(), ["K_issuer", "active"], "the list says which key issued it");
   await callApproved(approver, ownerKey.agent, "api_keys_revoke", { key: "K_issuer" });
   assert.equal(await mcpStatus(leg.origin, issuerKey.token), 401, "K_issuer is revoked");
   assert.equal(await mcpStatus(leg.origin, child.token), 401, "and so is the key it issued");
+  assert.deepEqual(await listed(), ["K_issuer", "revoked"], "as the list says");
 };
 
 /** 2.10: everything the scenario made, deleted in reverse; the source takes its objects. */
@@ -984,6 +1025,8 @@ export const runNegatives = async (leg: McpLeg, everyAgent: readonly Agent[]) =>
 /** Step 11: the last owner can't leave, the admin's key leaves, the workspace is deleted. */
 export const leaveAndDelete = async (leg: McpLeg) => {
   const approver = approverOf(leg);
+  const { leave } = leaveOf.parse(await callOk(leg.ownerKey.agent, "workspace_members"));
+  assert.match(leave.reason, /only owner/u, "the members' read says why before an approval");
   await callApprovedFails(approver, leg.ownerKey.agent, "workspace_leave", {}, /owner/iu);
   // Once approved, the key that asked is gone with its admin: it can't read the answer back.
   const left = await approve(approver, await callHeld(leg.adminKey.agent, "workspace_leave"));
