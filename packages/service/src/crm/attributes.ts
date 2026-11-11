@@ -15,7 +15,6 @@ import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
 
 import { bindColumn } from "../datasource/type-map";
-import { registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { insertActivity } from "./activity-log";
 import type { FieldChanges } from "./config-changes";
@@ -29,14 +28,7 @@ import { parseAttributeConfig } from "./field-types";
 import { loadObjectSchema, noSuchAttribute, resolveAttribute, resolveAttributes } from "./metadata";
 import { attributeLabelColumns } from "./metadata-store";
 import { fieldLabelTaken, NAME_INDEXES, storableLabel, withNameIndex } from "./names";
-
-const requireFieldType = (type: string) => {
-  const definition = registeredFieldType(type);
-  if (!definition) {
-    throw badRequest(`Unknown attribute type "${type}".`);
-  }
-  return definition;
-};
+import { definitionOf } from "./records";
 
 const requireAttributeOf = async (organizationId: string, input: AttributeRefInput) => {
   const { attributes, dataSource, object } = await loadObjectSchema(
@@ -69,7 +61,7 @@ const optionsFromDatabase = (row: AttributeRow) =>
 // A column's database options can be relabelled and recoloured, not added or removed, and are kept
 // as the sync read them, however many (a country enum's 250 is past what an input may list).
 const nextConfig = (row: AttributeRow, patch: UpdateAttributeInput["config"] = {}) => {
-  const definition = requireFieldType(row.type);
+  const definition = definitionOf(row);
   // The patch can't name a reference (its schema has none), so a reference keeps its target.
   if (!optionsFromDatabase(row)) {
     return parseAttributeConfig(definition, mergeConfigPatch(row.config, patch));
