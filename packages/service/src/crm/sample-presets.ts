@@ -1,7 +1,6 @@
 // A uuid makes a poor first column, filter or sort, so each table leads with its record name.
 import type { AttributeConfig, AttributeType } from "@repo/contract/crm/attribute-schema";
 import { DEFAULT_CURRENCY } from "@repo/contract/crm/select-options";
-import { viewSharedConfigSchema } from "@repo/contract/crm/view-schema";
 import type { SampleFieldDisplay } from "@repo/plugin-sdk/contributions/samples";
 import { and, eq } from "@repo/db";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
@@ -125,7 +124,6 @@ export const applySamplePresets = async (
           organizationId: source.organizationId,
         },
         {
-          config: view.config && viewSharedConfigSchema.parse(view.config),
           name: view.name,
           options: view.options,
           type: view.type,

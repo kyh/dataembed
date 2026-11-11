@@ -29,7 +29,7 @@ import {
 import { toActionInfo, toPluginInfo } from "./plugin-info";
 import { pluginFailureMessage, toPluginClientError } from "./plugin-errors";
 import { applySettingsUpdate } from "./plugin-settings";
-import type { LoadedPlugin, PluginRegistry, RegisteredAction, RegistryOptions } from "./registry";
+import type { LoadedPlugin, PluginRegistry, RegistryOptions } from "./registry";
 import { registryOf } from "./registry";
 
 /** Inside the 60 s an MCP client waits by default, so it fails here before a client retries it. */
@@ -90,20 +90,10 @@ export const getPluginInfo = async (
   return toPluginInfo({ installation, plugin, registry });
 };
 
-/** Anyone but a person signed in runs only the actions offered to agents. */
-const offeredTo = (workspace: WorkspaceContext, action: RegisteredAction) =>
-  workspace.actor.type === "user" || action.agent;
-
 /** Listed exactly where running would admit it (`actionOfferProblem`). */
-const offeredActions = (
-  workspace: WorkspaceContext,
-  plugin: LoadedPlugin,
-  on: ActionPlace | null,
-) =>
-  [...plugin.actions.values()].filter(
-    (action) =>
-      offeredTo(workspace, action) &&
-      (on === null ? action.target === "workspace" : actionOfferProblem(action, on) === null),
+const offeredActions = (plugin: LoadedPlugin, on: ActionPlace | null) =>
+  [...plugin.actions.values()].filter((action) =>
+    on === null ? action.target === "workspace" : actionOfferProblem(action, on) === null,
   );
 
 /** Installations are read once per call, however many targets. */
@@ -118,7 +108,7 @@ export const listPluginActionsByTarget = async (
       pluginStatusOf(manifest, installationOf(manifest.id).enabled).state === "enabled",
   );
   return targets.map((on) =>
-    runnable.flatMap((plugin) => offeredActions(workspace, plugin, on).map(toActionInfo)),
+    runnable.flatMap((plugin) => offeredActions(plugin, on).map(toActionInfo)),
   );
 };
 
@@ -160,9 +150,6 @@ export const runPluginAction = async (
   const action = plugin.actions.get(input.actionId);
   if (!action) {
     throw notFound(`${plugin.manifest.name} has no action "${input.actionId}".`);
-  }
-  if (!offeredTo(workspace, action)) {
-    throw forbidden(`"${action.title}" can only be run from the app, not by an agent.`);
   }
   const call = await requireUsable(workspace, plugin, options);
   const execute = action.prepare(input.input);

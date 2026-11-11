@@ -114,7 +114,6 @@ const testKit = definePluginServer(manifest, (api) => {
     title: "Column tool",
   });
   api.actions.register({
-    agent: false,
     description: "Fails with a multi-line error.",
     execute: () => Promise.reject(new Error("Boom happened\n    at secret/stack.ts:1")),
     icon: "bomb",
@@ -511,14 +510,11 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
   });
 
   test("lists actions per object or workspace, for enabled and ready plugins", async () => {
-    const ids = async (object?: string, workspace = fixture.workspace) => {
-      const actions = await listPluginActions(workspace, { object }, options);
+    const ids = async (object?: string) => {
+      const actions = await listPluginActions(fixture.workspace, { object }, options);
       return actions.map((action) => action.id);
     };
     assert.deepEqual(await ids(), ["echo", "explode"]);
-    // Anyone but a person signed in sees only the actions offered to agents.
-    const key = testKeyWorkspace(fixture, "write");
-    assert.deepEqual(await ids(undefined, key), ["echo"]);
     assert.deepEqual(await ids("companies"), ["first", "score", "column-tool"]);
     await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "test-kit" }, options);
     assert.deepEqual(await ids("companies"), []);
@@ -599,21 +595,6 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     }
     await addTo("people");
     assert.deepEqual(insertedInto, ["people"]);
-  });
-
-  test("an action kept from agents is refused to them, whatever their scope", async () => {
-    const key = testKeyWorkspace(fixture, "admin");
-    await assert.rejects(
-      runPluginAction(
-        key,
-        { actionId: "explode", input: {}, pluginId: "test-kit", target: {} },
-        noJobs,
-        options,
-      ),
-      (error: Error) =>
-        hasCode("FORBIDDEN")(error) &&
-        error.message === '"Explode" can only be run from the app, not by an agent.',
-    );
   });
 
   test("collects copilot instructions from enabled plugins, cut to 4,000 characters", async () => {

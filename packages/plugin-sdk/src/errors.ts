@@ -24,11 +24,9 @@ export type PluginLoadErrorCode = (typeof PLUGIN_LOAD_ERROR_CODES)[number];
 export class PluginLoadError extends Error {
   override name = "PluginLoadError";
   readonly code: PluginLoadErrorCode;
-  readonly pluginId: string;
 
   constructor(code: PluginLoadErrorCode, pluginId: string, detail: string) {
     super(`Plugin "${pluginId}": ${detail} (${code})`);
     this.code = code;
-    this.pluginId = pluginId;
   }
 }

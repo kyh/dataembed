@@ -64,7 +64,6 @@ export interface RegisteredSample extends RegisteredContributionBase {
 }
 
 export interface RegisteredAction {
-  agent: boolean;
   description: string;
   icon: string;
   id: string;
@@ -229,7 +228,6 @@ const loadPlugin = (
           pluginId,
           action.id,
           {
-            agent: action.agent ?? true,
             description: action.description,
             icon: action.icon,
             id: action.id,
@@ -263,7 +261,6 @@ const loadPlugin = (
         instructions.push(contribute);
       },
     },
-    manifest,
     samples: { bind: bindDeclared("samples", manifest.contributes.samples, samples) },
   };
 
