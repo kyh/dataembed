@@ -149,8 +149,9 @@ keyless table gained (`designateKey`, `crm/object-key.ts`: never changing one), 
 vanished one `missing`, never deleting it; an admin deletes a field only once its column is gone.
 The record service opens sources with `openSource` (`crm/sources.ts`), which resyncs in the
 background (`syncInBackground`, one claim on `sync_claimed_at`) after a statement hits a vanished
-table (`crm/drift.ts`); listing objects resyncs sources over five minutes stale. Hiding an object
-only declutters the sidebar, home and command menu.
+table; `crm/drift.ts` refuses a table or column already known missing before any statement.
+Listing objects resyncs sources over five minutes stale. Hiding an object only declutters the
+sidebar, home and command menu.
 
 ## The record service
 
@@ -183,12 +184,11 @@ In `crm/activity.ts`, `verdictOf` alone gives an entry its undo state, for the l
 alike: `undoable`, `undone` (by whom) or `refused` (with a code). `activity.undo` writes an
 entry's `before` back, guarded by its `after`: a value changed since is a CONFLICT. It covers
 record updates (an import's too), layer changes (a workspace plugin's while it isn't deleted),
-field and object settings, and a view's update or delete. Creates, deletes of records and
-plugins, schema changes and notes are final. Each entry is undone once (`reverts_id`, unique).
-People undo their own record, field and object changes (but hiding a table), owners and admins
-any shared one. Pages offer it with `useUndo()`'s toast
-(`apps/web/src/components/activity/use-undo.ts`). A daily cron
-(`apps/web/src/app/api/cron/activity-prune/route.ts`) clears values after 90 days.
+field and object settings, and a view's update or delete. Creates, deletes of records and plugins,
+schema changes and notes are final. Each entry is undone once (`reverts_id`, unique). People undo
+their own record, field and object changes (but hiding a table), owners and admins any shared one.
+Pages offer it with `useUndo()`'s toast (`apps/web/src/components/activity/use-undo.ts`). A daily
+cron (`apps/web/src/app/api/cron/activity-prune/route.ts`) clears values after 90 days.
 
 ## Layers
 
@@ -224,7 +224,7 @@ and a server entry, an app entry or both, each added beside the others in `bundl
   it off), settings, `requiresAi`, and `contributes`: field types, view types, panels, connection
   forms, samples.
 - `server.ts` (`definePluginServer`): bindings for field types and samples, actions and
-  instructions. One rule, `actionOfferProblem` (`@repo/contract/plugin/action-offer.ts`), says
+  instructions. One rule, `actionOfferProblem` (`@repo/contract/plugin/action-offer`), says
   where an action is offered and runs. Code gets a `PluginContext`: `records.list`, the service
   held to its procedure's access (`crm/plugin-apis.ts`), its settings, and `ctx.agent.startJob`.
 - `app.tsx` (`definePluginApp`): a binding for every UI contribution, or it doesn't compile.
@@ -284,8 +284,8 @@ In `packages/service/src/agent`:
   (`budgets.ts`). Its progress is its session's activity entries; Cancel refuses its token at once.
 - **Keeping rows true.** The webhook (`webhook.ts`) and the agent cron (`cron.ts`, every 15
   minutes) trust no payload: they read the session back and sync its row through
-  `session-state.ts`, the only writer of its state (`phaseOf`: starting, working, finished,
-  retired). The cron also rotates tokens, retires stuck starts, purges failed deletes and expires
+  `session-state.ts`, the only writer of its status; `phaseOf` reads a row as starting, working,
+  finished or retired (tombstoned). The cron also rotates tokens, retires stuck starts, purges failed deletes and expires
   approvals. `retire.ts` tombstones a row, then deletes its session and vault after the response.
   A finished job is released (session gone, row kept); a deleted workspace's sessions go first.
 - **Approvals.** An irreversible call by an API key, a connected app or an agent session becomes a

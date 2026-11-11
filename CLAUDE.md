@@ -117,17 +117,16 @@ of the workspace. A write without `invalidates` doesn't compile. The query clien
 settles, failed or not (a refusal means the caller's reads are out of date), and returns the
 refetches' promise: the mutation's own `onSuccess` runs first, and the mutation stays pending
 until its reads land (a confirm dialog awaiting it stays up meanwhile; a delete that leaves the
-page closes it in its `onSuccess`, through the handle `alertDialog.open` returns, whose `outcome`
-a caller needing the answer awaits). The host's `applyAgentCalls` (`orpc/agent-calls.ts`, by
-procedure path) applies the same declarations to an agent's writes: the copilot calls it when a
-dataembed tool call finishes (`plugins/copilot/src/copilot-writes.ts`). A failure is an error
-toast unless the mutation shows it itself (`meta: { errorToast: false }`). A dry run says it
-writes nothing (`meta: { writesNothing: true }`) and reads nothing again. So a mutation's own
-options declare only what is its own (navigation, its toast, record values shown at once through
-`optimisticWrites` (`components/records/optimistic-writes.ts`) with their read in
-`meta.updated`, dropping reads of what it deleted that its page still shows) and never call
-`invalidateQueries`; only a refresh that no write causes is made where it happens. Keys are always
-the partial-match `.key()` (a family, or one data source's reads:
+page closes it in its `onSuccess`, through the handle `alertDialog.open` returns). The host's
+`applyAgentCalls` (`orpc/agent-calls.ts`, by procedure path) applies the same declarations to an
+agent's writes: the copilot calls it when a dataembed tool call finishes
+(`plugins/copilot/src/copilot-writes.ts`). A failure is an error toast unless the mutation shows
+it itself (`meta: { errorToast: false }`). A dry run says it writes nothing
+(`meta: { writesNothing: true }`) and reads nothing again. So a mutation's own options declare
+only what is its own (navigation, its toast, optimistic values through `optimisticWrites` with
+their read in `meta.updated`, dropping a deleted entity's reads its page still shows) and never
+call `invalidateQueries`; only a refresh that no write causes is made where it happens. Keys are
+always the partial-match `.key()` (a family, or one data source's reads:
 `.key({ input: { dataSource } })`), never `queryKey({ input })` and never everything. Every write
 is a mutation (`orpc.<ns>.<proc>.mutationOptions()`): a raw `.call()` would bypass the cache.
 
@@ -156,31 +155,29 @@ field's config) stays in `useState` beside it: form paths can't be typed over `J
 
 An object is its table: hiding one (`isHidden`, owners and admins) only declutters the sidebar,
 home and command menu (`isListed`); it stays readable, writable and in `describe`. A source
-re-reads its tables in the background (`syncInBackground`, one claim on `sync_claimed_at`, health
-written only by `crm/source-health.ts`) when listed over 5 minutes stale or when a query hits a
-vanished table or column. A vanished table's object is flagged `missing`, never deleted; a field
-is deleted (`attributes.delete`) only once its column is gone. `crm/drift.ts` refuses a missing
-table's records up front, and a vanished table or column is PRECONDITION_FAILED with the
-`table-changed` reason (`refusalReasonOf`, `@repo/contract/error-data`), on which the web client
+re-reads its tables in the background (`syncInBackground`, one claim on `sync_claimed_at`) when
+listed over 5 minutes stale or when a query hits a vanished table or column; a vanished table's
+object is flagged `missing`, never deleted, and a field is deleted only once its column is gone.
+`crm/drift.ts` refuses a missing table's records up front, and a vanished table or column is
+PRECONDITION_FAILED with the `table-changed` reason (`refusalReasonOf`), on which the web client
 reads `objects` again, now and once the sync had time (`query-client.ts`). An object's key changes
-only through `designateKey` (`crm/object-key.ts`: keyless to keyed, once). Only `table-sync.ts`
-opens sources without that hook (`source-handles.ts`); everything else uses `openSource`.
+only through `designateKey`. Only `table-sync.ts` opens sources without that hook
+(`source-handles.ts`); everything else uses `openSource`.
 
 Record, view, layout, field and object writes return the `activityIds` they logged (`activity`
 table): config writes (views, layers, field and object settings) log in their own transaction,
 record writes best effort after commit. Undo is `activity.undo`: it writes each entry's `before`
-back, guarded by its `after` (changed since → CONFLICT). An entry's undo state is `undoable`,
-`undone` or `refused` (with a code), decided by `verdictOf` (`crm/activity.ts`) for the list and
-the undo alike. Undo covers record, layer, view, field and object updates and a view's delete;
-record creates and deletes are final, and so are an import's inserts: `records.import` writes a
-batch (≤500 rows, matched by the key or one field; a row matching several records fails) all or
-none, logs each record it updated as a `record_updated` (the `activityIds` it returns, undoable)
-and one `records_imported` entry of counts. A workspace plugin's delete is final: undo refuses a
-change to it made before (`pluginDeletedSince`, checked again inside the undo's transaction). A
-page offers undo with `useUndo()`'s toast (`components/activity/use-undo.ts`), never a
-hand-rolled inverse write. A plain click on a link to a record (`RecordPeekLink`: `RecordLink`,
-the grid's open column) peeks at it in a sheet over the page (`record-peek.tsx`, a stack of ≤10,
-closed by another page); ⌘, Ctrl, Shift, Alt or middle click does what a link does.
+back, guarded by its `after` (changed since → CONFLICT); an entry's undo state comes only from
+`verdictOf`. It covers record, layer, view, field and object updates and a view's delete; record
+creates and deletes are final, and so are an import's inserts: `records.import` writes a batch
+(≤500 rows, matched by the key or one field; a row matching several records fails) all or none,
+logs each record it updated as a `record_updated` (the `activityIds` it returns, undoable) and one
+`records_imported` entry of counts. A workspace plugin's delete is final: undo refuses a change to
+it made before (`pluginDeletedSince`, checked again inside the undo's transaction). A page offers
+undo with `useUndo()`'s toast (`components/activity/use-undo.ts`), never a hand-rolled inverse
+write. A plain click on a link to a record (`RecordPeekLink`: `RecordLink`, the grid's open
+column) peeks at it in a sheet over the page (`record-peek.tsx`, a stack of ≤10, closed by another
+page); ⌘, Ctrl, Shift, Alt or middle click does what a link does.
 
 Counts and totals are the source's: `records.aggregate` groups and measures in one read-only
 statement (`datasource/compile-aggregate.ts`), and every chart or stat reads it (the chart view,
@@ -194,10 +191,10 @@ A thread is an agent session (`packages/service/src/agent/sessions.ts`): the `ag
 starts, steers and deletes it, for people only. The browser reads what it says only from the relay
 (`/api/agent/[workspace]/threads/[threadId]/events`, SSE of the contract's `ThreadEvent`, history
 then live, resumed by `Last-Event-ID`), never from the platform; the panel folds them in one view
-machine (`plugins/copilot/src/thread-state.ts`). Every session starts through `agent/launch.ts`:
-its row, its vault (its MCP URL, `AGENT_MCP_ORIGIN` or the app's + `/api/mcp`, and token) and
-platform session, then its first message; a failure retires what was made. The token is rotated
-before every message, and a delete tombstones the row first and purges after the response.
+machine (`plugins/copilot/src/thread-state.ts`). Every session starts through `agent/launch.ts`,
+with its MCP URL (`AGENT_MCP_ORIGIN` or the app's, + `/api/mcp`) and its token in its own vault;
+the token is rotated before every message, and a delete tombstones the row first and purges after
+the response.
 
 The agent reaches dataembed only through its MCP tools (`agents/dataembed/agent.md`, permission
 policy `always_allow`): dataembed is the gate, so an irreversible call waits as an approval
@@ -206,10 +203,9 @@ policy `always_allow`): dataembed is the gate, so an irreversible call waits as 
 in-memory `agent/dev-agent-platform.ts`). A plugin action starts a job with `ctx.agent.startJob`
 and answers `{ kind: "job" }`; the host sets its budget (`agent/budgets.ts`), and it acts as the
 person who ran the action with that call's scope. Its progress is the records its session's
-activity entries name. Cron routes answer through `serveCron`
-(`cron.ts`: the bearer, one 401). The webhook and the agent cron trust no payload: they read the
-session from the platform and sync the row through `agent/session-state.ts`, the only writer of
-its state (`phaseOf`: starting, working, finished, retired). A finished job's session is
+activity entries name. Cron routes answer through `serveCron` (`cron.ts`: the bearer, one 401).
+The webhook and the agent cron trust no payload: they read the session from the platform and sync
+the row (`agent/session-state.ts`, the only writer of its status). A finished job's session is
 deleted; a removed member's and a leaver's are retired; a deleted workspace's are deleted before
 it is, or the delete is refused (with AI off, those left are logged and the delete goes on).
 
@@ -226,26 +222,22 @@ it is, or the delete is refused (with AI off, those left are logged and the dele
   `packages/bundled-plugins/src/boundaries.test.ts` adds what lint can't see: its dependencies,
   its exports, and no raw `.call(`.
 - **Auth gating is per page.** Every page of a workspace calls `requireMember(workspace, path)`
-  itself (behind `<Suspense>`, or a `loading.tsx` in the page's own folder, since a parent's
-  doesn't cover moving between its children: signed out it sends the viewer to sign in, and a
-  workspace they aren't a member of is not found); the other protected pages call
+  itself: signed out it sends the viewer to sign in, and a workspace they aren't a member of is
+  not found. It sits behind `<Suspense>` or a `loading.tsx` in the page's own folder (a parent's
+  doesn't cover moving between its children). The other protected pages call
   `requireUser({ next: "/literal-path" })` (an OAuth step: `{ oauthQuery }`).
   `apps/web/src/proxy.ts` only adds an optimistic 307 to login without a session cookie, for the
   paths in `src/auth/protected-routes.ts`.
 - **Cache Components and Partial Prefetching are on** (`apps/web/next.config.ts`). Request data
   (`headers()`, the session, `params`, `searchParams`, `usePathname`) sits inside `<Suspense>`;
-  route segment `dynamic`/`revalidate` exports are not allowed. What the server's environment
-  decides (the sign-up gate, the sample) renders through `AtRequestTime`
-  (`lib/at-request-time.tsx`), never into the static shell. `pnpm build` catches a slip that
-  `verify` doesn't: build after changing a page or layout.
-- **Failed reads.** `failureOf` (`@repo/contract/failure`) sorts any error as missing, forbidden,
-  invalid, blocked, stale or transient. A read shows through `ReadState` (`readStateOf`,
-  `@repo/plugin-sdk/read-state`) and the host's `ReadFallback`, which offers Try again only when
-  stale or transient; an RSC page's primary read is `fetchRead`, so a final failure renders with
-  its message.
-- **Email reports, never promises.** Mail goes out only through `deliverEmail`
-  (`auth/send-email.ts`), after the change it announces commits; it never throws, and answers
-  `sent`, `logged`, `off` or `failed`, which a write that sends one returns (`emailDelivery`).
+  route segment `dynamic`/`revalidate` exports are not allowed; what the server's environment
+  decides renders through `AtRequestTime`, never into the static shell. `pnpm build` catches a
+  slip that `verify` doesn't: build after changing a page or layout.
+- **Failed reads.** `failureOf` (`@repo/contract/failure`) sorts any error; a read shows through
+  `readStateOf` (`@repo/plugin-sdk/read-state`) and the host's `ReadFallback`, which offers Try
+  again only when stale or transient. An RSC page's primary read is `fetchRead`.
+- **Email reports, never promises.** Mail goes out only through `deliverEmail`, after the change
+  it announces commits; it never throws, and a write that sends one returns what it answered.
 - **Types.** No `any`, no non-null `!`, no `as` casts (a justified `// SAFETY:` comment is the
   exception). Kebab-case filenames. Model state so illegal states can't be represented.
 - **No code debt.** No shims, compatibility layers, upgrade steps, backfills, dead code or
@@ -267,9 +259,8 @@ Each is a choice a change could quietly undo, then why it stands.
 
 - **Postgres only.** Reads, writes, introspection, DDL, the SQL console and the sample speak one
   dialect; a second engine would double each.
-- **Prose says field; code says attribute.** Docs, UI copy, tool descriptions and refusals use
-  GLOSSARY.md's words, while code identifiers and MCP tool names keep `attribute`
-  (`attributes_*`): renaming a tool breaks the agents already using it.
+- **Prose says field; code says attribute.** Prose follows GLOSSARY.md; code identifiers and MCP
+  tool names keep `attribute` (`attributes_*`): renaming a tool breaks agents already using it.
 - **Every table is browsable on connect.** Dataembed is a client for the database as it is; hiding
   a table only declutters, since access control belongs to the source's role.
 - **Values live only in source columns.** Our database holds config and the activity log, never a
@@ -323,8 +314,7 @@ Each is a choice a change could quietly undo, then why it stands.
   that always rolls back, on its own connection. The source's role is the real limit, so any member
   with read scope may run it.
 - **The sample is a schema and a role per workspace** on a server of its own, at `schema_write` (a
-  safe place to try DDL), kept after a workspace connects its own and never rebuilt; local only
-  for now.
+  safe place to try DDL), kept after a workspace connects its own, never rebuilt; local for now.
 - **Small by choice**: a hand-rolled UI spec renderer (no `@json-render`), charts as a core-views
   view type (no new package), a textarea SQL editor, client-side export capped at 50,000 rows.
 
