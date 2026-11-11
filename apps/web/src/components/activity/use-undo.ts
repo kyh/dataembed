@@ -18,9 +18,10 @@ export const toastUndo = (
 };
 
 /**
- * `offerUndo(message, activityIds)`: toasts a write's success with Undo, which undoes every entry
- * the write logged in one call (`activity.undo`, all or none). A write that logged nothing toasts
- * nothing. A refused undo is the mutation's own error toast: CONFLICT names what changed since.
+ * `offerUndo(message, activityIds, onUndone?)`: toasts a write's success with Undo, which undoes
+ * every entry the write logged in one call (`activity.undo`, all or none), then calls `onUndone`
+ * once the reads it changed are in. A write that logged nothing toasts nothing. A refused undo is
+ * the mutation's own error toast: CONFLICT names what changed since.
  */
 export const useUndo = () => {
   const workspace = useWorkspaceSlug();
@@ -28,8 +29,10 @@ export const useUndo = () => {
     orpc.activity.undo.mutationOptions({ onSuccess: () => toast.success("Undone") }),
   );
   return useCallback(
-    (message: string, activityIds: readonly string[]) =>
-      toastUndo(message, activityIds, (ids) => mutate({ activityIds: ids, workspace })),
+    (message: string, activityIds: readonly string[], onUndone?: () => void) =>
+      toastUndo(message, activityIds, (ids) =>
+        mutate({ activityIds: ids, workspace }, { onSuccess: () => onUndone?.() }),
+      ),
     [mutate, workspace],
   );
 };

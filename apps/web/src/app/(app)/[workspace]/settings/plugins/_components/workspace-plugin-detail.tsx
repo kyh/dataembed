@@ -8,7 +8,6 @@ import type { AlertHandle } from "@repo/ui/components/alert-dialog";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
-import { toast } from "@repo/ui/components/sonner";
 
 import type {
   StoredPanel,
@@ -135,12 +134,17 @@ const PanelRow = ({ panel }: { panel: StoredPanel }) => (
   </ContributionRow>
 );
 
+/** How a workspace plugin went for the viewer: removing their only version can be undone. */
+export type PluginGone =
+  | { activityIds: readonly string[]; kind: "removed"; name: string }
+  | { kind: "deleted"; name: string };
+
 /** `onGone` takes over the page once the plugin no longer exists for the viewer. */
 export const WorkspacePluginPage = ({
   onGone,
   plugin,
 }: {
-  onGone: (title: string) => void;
+  onGone: (gone: PluginGone) => void;
   plugin: WorkspacePluginDetail;
 }) => {
   const workspace = useWorkspaceSlug();
@@ -156,8 +160,7 @@ export const WorkspacePluginPage = ({
         switch (result.kind) {
           case "removed": {
             dialog?.close();
-            onGone("Plugin removed");
-            offerUndo(`${plugin.name} removed`, result.activityIds);
+            onGone({ activityIds: result.activityIds, kind: "removed", name: plugin.name });
             break;
           }
           case "reverted": {
@@ -175,8 +178,7 @@ export const WorkspacePluginPage = ({
     orpc.plugins.delete.mutationOptions({
       onSuccess: () => {
         dialog?.close();
-        onGone("Plugin deleted");
-        toast.success(`${plugin.name} deleted`);
+        onGone({ kind: "deleted", name: plugin.name });
       },
     }),
   );

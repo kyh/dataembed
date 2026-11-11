@@ -5,10 +5,12 @@ import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { TriangleAlertIcon } from "lucide-react";
 import { Badge } from "@repo/ui/components/badge";
 import { Icon } from "@repo/ui/components/icon";
+import { toast } from "@repo/ui/components/sonner";
 
 import type { ActionTargetKind, BundledPluginInfo } from "@repo/contract/plugin/plugin-schema";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
+import { useUndo } from "@/components/activity/use-undo";
 import { ErrorState } from "@/components/app/error-state";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
@@ -27,6 +29,7 @@ import { contributionLabel } from "./plugin-contributions";
 import { PluginEnabledSwitch } from "./plugin-list";
 import { switchedOn, useUpdatePluginSettings, usePluginToggle } from "./plugin-mutations";
 import type { PluginToggle } from "./plugin-mutations";
+import type { PluginGone } from "./workspace-plugin-detail";
 import { WorkspacePluginPage } from "./workspace-plugin-detail";
 
 const TARGET_LABELS: Record<ActionTargetKind, string> = {
@@ -165,7 +168,7 @@ const PluginPage = ({
   onGone,
   pluginId,
 }: {
-  onGone: (title: string) => void;
+  onGone: (gone: PluginGone) => void;
   pluginId: string;
 }) => {
   const workspace = useWorkspaceSlug();
@@ -181,27 +184,42 @@ const PluginPage = ({
 
 /**
  * Once a workspace plugin is gone for the viewer, its read is dropped: read again it would answer
- * NOT_FOUND and the page would suspend on it.
+ * NOT_FOUND and the page would suspend on it. A removal's Undo is offered here, which outlives the
+ * plugin's page, so the page comes back with the plugin.
  */
 export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
   const workspace = useWorkspaceSlug();
   const queryClient = useQueryClient();
-  const [gone, setGone] = useState<string | null>(null);
+  const offerUndo = useUndo();
+  const [gone, setGone] = useState<PluginGone["kind"] | null>(null);
   if (gone !== null) {
     return (
       <ErrorState
-        title={gone}
+        title={gone === "removed" ? "Plugin removed" : "Plugin deleted"}
         message="Its sections are gone from every page that showed them."
         back={{ href: settingsHref(workspace, "plugins"), label: "All plugins" }}
         withHeader={false}
       />
     );
   }
-  const onGone = (title: string) => {
-    setGone(title);
+  const onGone = (next: PluginGone) => {
+    setGone(next.kind);
     queryClient.removeQueries({
       queryKey: orpc.plugins.get.key({ input: { pluginId, workspace } }),
     });
+    switch (next.kind) {
+      case "removed": {
+        offerUndo(`${next.name} removed`, next.activityIds, () => setGone(null));
+        break;
+      }
+      case "deleted": {
+        toast.success(`${next.name} deleted`);
+        break;
+      }
+      default: {
+        next satisfies never;
+      }
+    }
   };
   return <PluginPage onGone={onGone} pluginId={pluginId} />;
 };
