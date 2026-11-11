@@ -384,7 +384,6 @@ const KanbanBoard = ({ className, render, ...props }: useRender.ComponentProps<"
 /** What a card's handle binds to. */
 interface DragHandleContextValue {
   attributes: DraggableAttributes;
-  disabled: boolean;
   /** The card's element id, which its handle controls. */
   id: string;
   isDragging: boolean;
@@ -405,26 +404,13 @@ const COLUMN_SORTABLE: Pick<UseSortableArguments, "animateLayoutChanges" | "disa
 };
 
 type DraggableProps = useRender.ComponentProps<"div"> & {
-  /** The whole card is the drag handle (else a `KanbanItemHandle` inside it is). */
-  asHandle?: boolean;
-  disabled?: boolean;
   /** Its id in the board's `value`: a column's key, or a card's `getItemValue`. */
   value: string;
 };
 
 /** dnd-kit's sortable bindings for a column or card, and the element they render on. */
 const useDraggableElement = (
-  {
-    asHandle,
-    className,
-    disabled = false,
-    id: idProp,
-    ref,
-    render,
-    style,
-    value,
-    ...props
-  }: DraggableProps,
+  { className, id: idProp, ref, render, style, value, ...props }: DraggableProps,
   { baseClassName, slot }: { baseClassName: string; slot: string },
   sortable?: Pick<UseSortableArguments, "animateLayoutChanges" | "disabled">,
 ) => {
@@ -438,42 +424,32 @@ const useDraggableElement = (
     setNodeRef,
     transform,
     transition,
-  } = useSortable({ disabled, ...sortable, id: value });
+  } = useSortable({ ...sortable, id: value });
   const handle = React.useMemo(
-    () => ({ attributes, disabled, id, isDragging, listeners, setActivatorNodeRef }),
-    [attributes, disabled, id, isDragging, listeners, setActivatorNodeRef],
+    () => ({ attributes, id, isDragging, listeners, setActivatorNodeRef }),
+    [attributes, id, isDragging, listeners, setActivatorNodeRef],
   );
   const element = useRender({
     defaultTagName: "div",
     props: mergeProps<"div">(
       {
-        className: cn(
-          baseClassName,
-          asHandle && "touch-none select-none",
-          asHandle && !isDragging && "cursor-grab",
-          isDragging && "cursor-grabbing opacity-50",
-          disabled && "pointer-events-none opacity-50",
-          className,
-        ),
+        className: cn(baseClassName, isDragging && "cursor-grabbing opacity-50", className),
         id,
         style: { transform: CSS.Translate.toString(transform), transition, ...style },
       },
-      asHandle && !disabled ? { ...attributes, ...listeners } : undefined,
       props,
     ),
     ref: [ref ?? null, setNodeRef],
     render,
-    state: { disabled, dragging: isDragging, slot },
+    state: { dragging: isDragging, slot },
   });
   return { element, handle };
 };
 
-type KanbanColumnProps = Omit<DraggableProps, "asHandle" | "disabled">;
-
 const NO_ITEMS: readonly string[] = [];
 
 /** One column: cards from other columns drop into it, and its own sort within it. */
-const KanbanColumn = (props: KanbanColumnProps) => {
+const KanbanColumn = (props: DraggableProps) => {
   const { itemIds } = useKanbanContext("KanbanColumn");
   const { element } = useDraggableElement(
     props,
@@ -494,9 +470,7 @@ const KanbanColumn = (props: KanbanColumnProps) => {
   );
 };
 
-type KanbanItemProps = DraggableProps;
-
-const KanbanItem = (props: KanbanItemProps) => {
+const KanbanItem = (props: DraggableProps) => {
   const { element, handle } = useDraggableElement(props, {
     baseClassName:
       "focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:outline-hidden",
@@ -517,7 +491,6 @@ const KanbanItemHandle = ({
   if (!context) {
     throw new Error("`KanbanItemHandle` must be used within `KanbanItem`");
   }
-  const isDisabled = disabled ?? context.disabled;
   return useRender({
     defaultTagName: "button",
     props: mergeProps<"button">(
@@ -527,42 +500,39 @@ const KanbanItemHandle = ({
           "cursor-grab select-none disabled:pointer-events-none disabled:opacity-50 data-dragging:cursor-grabbing",
           className,
         ),
-        disabled: isDisabled,
+        disabled,
         type: "button",
       },
-      isDisabled ? undefined : { ...context.attributes, ...context.listeners },
+      disabled ? undefined : { ...context.attributes, ...context.listeners },
       props,
     ),
     ref: [ref ?? null, context.setActivatorNodeRef],
     render,
-    state: { disabled: isDisabled, dragging: context.isDragging, slot: "kanban-item-handle" },
+    state: { disabled, dragging: context.isDragging, slot: "kanban-item-handle" },
   });
 };
 
-type KanbanOverlayProps = Omit<React.ComponentProps<typeof DragOverlay>, "children"> & {
+interface KanbanOverlayProps {
   /**
    * What follows the pointer for the dragged card: a plain copy of it, never a `KanbanItem`
    * (dnd-kit would then see the dragged id twice).
    */
   children: (card: string) => React.ReactNode;
-  /** Where the overlay is portaled; `document.body` by default. */
-  container?: Element | DocumentFragment | null;
-};
+}
 
 /** What follows the pointer while dragging; rendered in a portal once hydrated. */
-const KanbanOverlay = ({ children, container, ...props }: KanbanOverlayProps) => {
+const KanbanOverlay = ({ children }: KanbanOverlayProps) => {
   const { drag } = useKanbanContext("KanbanOverlay");
   const isHydrated = useIsHydrated();
   if (!isHydrated) {
     return null;
   }
   return createPortal(
-    <DragOverlay dropAnimation={DROP_ANIMATION} className="cursor-grabbing" {...props}>
+    <DragOverlay dropAnimation={DROP_ANIMATION} className="cursor-grabbing">
       {drag.kind === "holding" ? children(drag.card) : null}
     </DragOverlay>,
-    container ?? document.body,
+    document.body,
   );
 };
 
 export { Kanban, KanbanBoard, KanbanColumn, KanbanItem, KanbanItemHandle, KanbanOverlay };
-export type { KanbanProps };
