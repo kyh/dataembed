@@ -15,7 +15,7 @@ export interface OfferedAction {
 
 export interface ActionPlace {
   /** The column, for an attribute action: checked instead of `attributes`. */
-  attribute?: { label: string; type: string };
+  attribute?: { label: string; type: string; writable: { update: boolean } };
   attributes: readonly { type: string }[];
   object: Pick<CrmObject, "labelPlural" | "writeAccess">;
 }
@@ -34,9 +34,11 @@ export const actionOfferProblem = (action: OfferedAction, place: ActionPlace): s
   }
   const applies = (type: string) => acceptsType(action.attributeTypes, type);
   if (place.attribute) {
-    return applies(place.attribute.type)
-      ? null
-      : `"${action.title}" doesn't apply to ${place.attribute.label}.`;
+    const { label, type, writable } = place.attribute;
+    if (action.requires.includes("update") && !writable.update) {
+      return `${label} can't be changed, so "${action.title}" can't run on it.`;
+    }
+    return applies(type) ? null : `"${action.title}" doesn't apply to ${label}.`;
   }
   return action.attributeTypes.length === 0 ||
     place.attributes.some((attribute) => applies(attribute.type))

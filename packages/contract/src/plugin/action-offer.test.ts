@@ -25,6 +25,12 @@ const action = (patch: Partial<OfferedAction> = {}): OfferedAction => ({
   ...patch,
 });
 
+const field = (label: string, type: string, update = true) => ({
+  label,
+  type,
+  writable: { update },
+});
+
 const people = (patch: Partial<ActionPlace> = {}): ActionPlace => ({
   attributes: [{ type: "text" }],
   object: { labelPlural: "People", writeAccess: allowing("delete", "insert", "update") },
@@ -65,7 +71,7 @@ describe("actionOfferProblem", () => {
     assert.equal(
       actionOfferProblem(
         action({ target: "attribute" }),
-        people({ attribute: { label: "Name", type: "text" } }),
+        people({ attribute: field("Name", "text") }),
       ),
       null,
     );
@@ -87,15 +93,25 @@ describe("actionOfferProblem", () => {
     const column = action({ attributeTypes: ["ai-enrich/ai"], target: "attribute" });
     const place = people({ attributes: [{ type: "text" }, { type: "ai-enrich/ai" }] });
     assert.equal(
-      actionOfferProblem(column, { ...place, attribute: { label: "Name", type: "text" } }),
+      actionOfferProblem(column, { ...place, attribute: field("Name", "text") }),
       '"Act" doesn\'t apply to Name.',
     );
     assert.equal(
-      actionOfferProblem(column, {
-        ...place,
-        attribute: { label: "Summary", type: "ai-enrich/ai" },
-      }),
+      actionOfferProblem(column, { ...place, attribute: field("Summary", "ai-enrich/ai") }),
       null,
+    );
+  });
+
+  test("an attribute action that requires update needs its column writable", () => {
+    const id = people({ attribute: field("ID", "uuid", false) });
+    assert.equal(
+      actionOfferProblem(action({ requires: ["update"], target: "attribute" }), id),
+      "ID can't be changed, so \"Act\" can't run on it.",
+    );
+    assert.equal(
+      actionOfferProblem(action({ target: "attribute" }), id),
+      null,
+      "requiring nothing",
     );
   });
 });

@@ -117,7 +117,7 @@ export interface ActionDefinition<
   icon: string;
   id: string;
   input: TInput;
-  /** Without these the action isn't listed for the object and is refused before `execute`. */
+  /** Checked before listing or `execute` (an attribute action's `update`: on its column too). */
   requires?: readonly ObjectCapability[];
   target: K;
   title: string;
