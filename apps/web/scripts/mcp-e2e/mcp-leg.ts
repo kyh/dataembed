@@ -6,7 +6,6 @@
 import assert from "node:assert/strict";
 
 import type { Scope } from "@repo/contract/access";
-import { excludedOperations, toolNameOf } from "@repo/contract/agent-catalog";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { emailDeliverySchema } from "@repo/contract/email-delivery";
 import { writeRefusalSchema } from "@repo/contract/object/object-schema";
@@ -20,7 +19,6 @@ import { callFails, callOk, connectAgent, mcpStatus, v1 } from "./agents";
 import type { Approver } from "./approvals";
 import { approve, callApproved, callApprovedFails, callHeld } from "./approvals";
 import type { Person } from "./people";
-import { rpcOk } from "./people";
 import { SCRATCH_SCHEMA, scratchConnection } from "./scratch-database";
 import { keyTokenOf, listedViewsOf, membersOf, workspaceOf } from "./shapes";
 
@@ -944,34 +942,11 @@ export const runScenario = async (leg: McpLeg, invitee: string) => {
   await deleteWhatWasMade(owner, made, records, approver);
 };
 
-const toolsAbove = (scope: Scope) => {
-  const within = new Set(expectedTools("owner", scope));
-  return new Set(expectedTools("owner", "admin").filter((name) => !within.has(name)));
-};
-
 /**
- * Scopes hide tools, people-only operations are refused with their reason, and demoting the admin
- * takes K_admin's admin tools away at once.
+ * The one live call to `/api/v1`: a read key's write is refused for its scope. What tools each scope
+ * lists, and the people-only refusals, are the unit tests' (`server.test.ts`, `api-key.test.ts`).
  */
-export const runNegatives = async (leg: McpLeg, everyAgent: readonly Agent[]) => {
-  const defaults = leg.defaultKey.agent;
-  const adminTools = toolsAbove("write");
-  assert.ok(adminTools.has("workspace_rename"));
-  const defaultTools = await defaults.toolNames();
-  assert.ok(!defaultTools.some((name) => adminTools.has(name)), "K_default lists no admin tool");
-  const refused = await defaults.call("workspace_rename", { name: "Nope" });
-  assert.ok(refused.isError, "an unlisted tool is a tool error");
-  const viaV1 = await v1(leg.origin, leg.defaultKey.token, "workspace/rename", {
-    name: "Nope",
-    workspace: leg.workspace.slug,
-  });
-  assert.equal(viaV1.status, 403);
-  assert.match(viaV1.error?.message ?? "", /^This key doesn't have the Admin scope \(admin\)\./u);
-
-  const writeTools = toolsAbove("read");
-  assert.ok(writeTools.has("records_create"));
-  const readTools = await leg.readKey.agent.toolNames();
-  assert.ok(!readTools.some((name) => writeTools.has(name)), "K_read lists no write tool");
+export const runNegatives = async (leg: McpLeg) => {
   const readWrites = await v1(leg.origin, leg.readKey.token, "records/create", {
     object: "companies",
     records: [{ values: { name: "Nope" } }],
@@ -981,44 +956,6 @@ export const runNegatives = async (leg: McpLeg, everyAgent: readonly Agent[]) =>
   assert.match(
     readWrites.error?.message ?? "",
     /^This key doesn't have the Write scope \(write\)\./u,
-  );
-
-  const listed = new Set<string>();
-  for (const agent of everyAgent) {
-    for (const name of await agent.toolNames()) {
-      listed.add(name);
-    }
-  }
-  for (const operation of excludedOperations()) {
-    assert.ok(!listed.has(toolNameOf(operation.path)), `${operation.path.join(".")} is no tool`);
-    const answer = await v1(leg.origin, leg.ownerKey.token, operation.path.join("/"), {
-      workspace: leg.workspace.slug,
-    });
-    assert.equal(answer.status, 403, `${operation.path.join(".")} refuses a key`);
-    assert.equal(answer.error?.message, operation.access.reason, "with its reason");
-  }
-
-  await rpcOk(
-    leg.owner,
-    "workspace/updateMemberRole",
-    { email: leg.admin.email, role: "member" },
-    memberOf,
-    leg.workspace.slug,
-  );
-  const demoted = await leg.adminKey.agent.toolNames();
-  assert.deepEqual(demoted, expectedTools("member", leg.adminKey.scope), "demoted: member tools");
-  assert.equal(demoted.length, 45);
-  await rpcOk(
-    leg.owner,
-    "workspace/updateMemberRole",
-    { email: leg.admin.email, role: "admin" },
-    memberOf,
-    leg.workspace.slug,
-  );
-  assert.deepEqual(
-    await leg.adminKey.agent.toolNames(),
-    expectedTools("admin", leg.adminKey.scope),
-    "promoted back: what was granted",
   );
 };
 
