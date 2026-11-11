@@ -24,7 +24,7 @@ import { JsonSchemaForm } from "@/components/forms/json-schema-form";
 import { orpc } from "@/orpc/client";
 
 import { ContributionRow } from "./contribution-row";
-import { BuiltInBadge, CATEGORY_LABELS, PluginStateBadge } from "./plugin-badges";
+import { CoreBadge, CATEGORY_LABELS, PluginStateBadge } from "./plugin-badges";
 import { contributionLabel } from "./plugin-contributions";
 import { PluginEnabledSwitch } from "./plugin-list";
 import { switchedOn, useUpdatePluginSettings, usePluginToggle } from "./plugin-mutations";
@@ -139,7 +139,7 @@ const BundledPluginPage = ({ plugin }: { plugin: BundledPluginInfo }) => {
     >
       <div className="-mt-3 flex flex-wrap items-center gap-2">
         <Badge variant="secondary">{CATEGORY_LABELS[plugin.category]}</Badge>
-        {core ? <BuiltInBadge /> : <PluginStateBadge shown={toggle.shown} />}
+        {core ? <CoreBadge /> : <PluginStateBadge shown={toggle.shown} />}
       </div>
       {mayToggle || (core && !hasSettings(plugin)) ? null : (
         <AdminOnlyNote>
