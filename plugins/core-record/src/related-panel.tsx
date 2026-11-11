@@ -6,7 +6,6 @@ import { Icon } from "@repo/ui/components/icon";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
 import type { RelatedRecords } from "@repo/contract/record/record-schema";
-import { isAddressableRecordId } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { formatCount } from "@repo/contract/text";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
@@ -67,12 +66,12 @@ const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
             {group.rows.map((row) => (
               <tr key={row.id} className="hover:bg-muted/30">
                 <td className="max-w-56 truncate px-3 py-1.5 font-medium">
-                  {object.primaryKey !== null && isAddressableRecordId(row.id) ? (
+                  {object.primaryKey === null ? (
+                    titleOf(row.values)
+                  ) : (
                     <RecordLink object={object} recordId={row.id} className="hover:underline">
                       {titleOf(row.values)}
                     </RecordLink>
-                  ) : (
-                    titleOf(row.values)
                   )}
                 </td>
                 {details.map((attribute) => (

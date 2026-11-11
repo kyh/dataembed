@@ -10,7 +10,6 @@ import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import { valueText } from "@repo/contract/crm/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import { isAddressableRecordId } from "@repo/contract/record/record-schema";
 import { getDataGridSelectColumn } from "@repo/datagrid/components/data-grid/data-grid-select-column";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import { RecordPeekLink } from "@/components/record/record-peek";
@@ -28,7 +27,7 @@ const UNKNOWN_TYPE_WIDTH = 180;
 
 const openColumn = (object: CrmObject): RecordColumn => ({
   cell: ({ row }) =>
-    object.primaryKey !== null && isAddressableRecordId(row.id) ? (
+    object.primaryKey === null ? null : (
       <RecordPeekLink
         object={object.slug}
         recordId={row.id}
@@ -37,7 +36,7 @@ const openColumn = (object: CrmObject): RecordColumn => ({
       >
         <Maximize2Icon className="size-3.5" />
       </RecordPeekLink>
-    ) : null,
+    ),
   enableCellSelection: false,
   enableHiding: false,
   enableOrdering: false,

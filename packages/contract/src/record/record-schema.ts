@@ -196,6 +196,3 @@ export const mergeReferenceLabels = (
   }
   return merged;
 };
-
-/** Record ids starting with `~` are display-only ids of keyless tables: no page, no writes. */
-export const isAddressableRecordId = (recordId: string): boolean => !recordId.startsWith("~");
