@@ -33,7 +33,6 @@ const Gated = async ({ params }: Pick<PageProps<"/[workspace]/settings/members">
   await requireMember(workspace, settingsHref(workspace, "members"));
   const [origin] = await Promise.all([
     pageOrigin(),
-    prefetchSettled(orpc.workspace.get.queryOptions({ input: { workspace } })),
     prefetchSettled(orpc.workspace.members.queryOptions({ input: { workspace } })),
   ]);
   if (await managesTeam(workspace)) {

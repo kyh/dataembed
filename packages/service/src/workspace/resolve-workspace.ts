@@ -65,7 +65,7 @@ export const copilotWorkspace = ({
 /** The answer doesn't tell "removed" from "doesn't exist". */
 export const NOT_A_MEMBER_MESSAGE = "You're not a member of this workspace.";
 
-export const membershipBySlug = async (userId: string, slug: string) => {
+const membershipBySlug = async (userId: string, slug: string) => {
   const [row] = await db
     .select({ organizationId: organization.id, role: member.role })
     .from(organization)

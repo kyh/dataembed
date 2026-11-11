@@ -1,26 +1,34 @@
 import "server-only";
 
-import { cache } from "react";
 import { notFound } from "next/navigation";
-import { membershipBySlug } from "@repo/service/workspace/resolve-workspace";
 
+import { refusalReasonOf } from "@repo/contract/error-data";
+import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { isWorkspaceSlug } from "@repo/contract/workspace/workspace-paths";
+import { fetchQuery, orpc } from "@/orpc/server";
 
 import { requireUser } from "./require-user";
 
-/** Once per request: the layout and the page both gate. */
-const membershipOf = cache(membershipBySlug);
-
 /**
  * Each page calls it too: a layout can't know the pathname and isn't rendered again within the
- * workspace. Not a member and no such slug are the same not-found.
+ * workspace. Not a member and no such slug are the same not-found. The summary is settled in the
+ * request's query client, so every page renders the viewer's role (useMayCall) as the browser
+ * hydrates it.
  */
-export const requireMember = async (workspace: string, next: `/${string}`): Promise<void> => {
+export const requireMember = async (
+  workspace: string,
+  next: `/${string}`,
+): Promise<WorkspaceSummary> => {
   if (!isWorkspaceSlug(workspace)) {
     notFound();
   }
-  const session = await requireUser({ next });
-  if ((await membershipOf(session.user.id, workspace)) === null) {
-    notFound();
+  await requireUser({ next });
+  try {
+    return await fetchQuery(orpc.workspace.get.queryOptions({ input: { workspace } }));
+  } catch (error) {
+    if (refusalReasonOf(error) === "not-a-member") {
+      notFound();
+    }
+    throw error;
   }
 };

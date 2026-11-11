@@ -30,14 +30,16 @@ const WorkspaceFrame = async ({ children, params }: LayoutProps<"/[workspace]">)
     return <WorkspaceProvider slug={workspace}>{children}</WorkspaceProvider>;
   }
   await requireMember(workspace, workspacePath(workspace));
-  const summary = orpc.workspace.get.queryOptions({ input: { workspace } });
   const objects = orpc.objects.list.queryOptions({ input: { workspace } });
   const [shell] = await Promise.all([
     prefetchLayoutSettled({ surface: "shell", workspace }),
-    prefetchSettled(summary),
     prefetchSettled(objects),
   ]);
-  const snapshot = [summary.queryKey, objects.queryKey, ...shell];
+  const snapshot = [
+    orpc.workspace.get.queryKey({ input: { workspace } }),
+    objects.queryKey,
+    ...shell,
+  ];
   return (
     <WorkspaceProvider slug={workspace}>
       <PageContextProvider>

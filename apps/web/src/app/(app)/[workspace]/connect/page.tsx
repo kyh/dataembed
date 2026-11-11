@@ -6,7 +6,7 @@ import { workspacePath } from "@repo/contract/workspace/workspace-paths";
 import { requireMember } from "@/auth/require-member";
 import { PageHeader } from "@/components/app/page-header";
 import { ConnectChoice } from "@/components/data-sources/connect-choice";
-import { HydrateClient, orpc, prefetch, prefetchSettled } from "@/orpc/server";
+import { HydrateClient, orpc, prefetch } from "@/orpc/server";
 
 export const metadata: Metadata = {
   title: "Connect your data",
@@ -17,8 +17,6 @@ const Gated = async ({ params }: Pick<PageProps<"/[workspace]/connect">, "params
   await requireMember(workspace, workspacePath(workspace, "/connect"));
   prefetch(orpc.dataSources.list.queryOptions({ input: { workspace } }));
   prefetch(orpc.objects.list.queryOptions({ input: { workspace } }));
-  // Settled before rendering: who may connect comes from the viewer's role (useMayCall).
-  await prefetchSettled(orpc.workspace.get.queryOptions({ input: { workspace } }));
   return (
     <HydrateClient>
       <ConnectChoice />
