@@ -137,7 +137,7 @@ remove or tighten a node or prop, since stored specs carry no version and must k
 workspace plugin (`ws-` id) is a layer of target `plugin` whose one path is its manifest
 (`plugins/workspace-plugins.ts`), Just me until an admin saves it for everyone; it only adds
 sections, and its panels, spec and frame alike, never call admin, open-world or plugin-changing
-procedures (`frameCallProblem`), `activity.undo` included. A frame writes or moves the viewer only
+procedures (`panelCallVerdict`), `activity.undo` included. A frame writes or moves the viewer only
 while they use it (`navigator.userActivation` with the iframe focused; focus alone a frame can
 fake). A big schema an agent needs (the spec catalog) is in no tool's input: `plugins_create` and
 `plugins_update` take the manifest as plain JSON (`checkWorkspacePluginManifest` checks it), and

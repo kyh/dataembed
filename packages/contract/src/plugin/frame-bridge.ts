@@ -1,12 +1,11 @@
 // A frame's HTML is trusted code, not contained data: no sandbox flag or CSP directive stops a
 // document navigating itself, so whatever its calls answer can leave in a URL. Hence the host
-// narrows what it answers (`frameCallProblem`), runs writes only while the viewer uses the panel,
+// narrows what it answers (`panelCallVerdict`), runs writes only while the viewer uses the panel,
 // confirms destructive ones, and tears a frame down once it navigates.
 import { z } from "zod";
 
 import type { Access, Scope } from "../access";
 import { objectRefSchema, recordIdSchema } from "../crm/ref-schema";
-import type { JsonObject, JsonValue } from "../crm/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "../crm/value-schema";
 import type { ProcedurePath } from "../procedure-path";
 import { procedureNameSchema, procedurePathOf } from "../procedure-path";
@@ -115,23 +114,6 @@ export const hostMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("invalidate") }),
 ]);
 export type HostMessage = z.infer<typeof hostMessageSchema>;
-
-export interface FrameEvents {
-  context: JsonObject;
-  invalidate: null;
-}
-
-export interface FrameApi {
-  call: (path: string, input?: JsonValue) => Promise<JsonValue | undefined>;
-  readonly context: JsonObject | null;
-  navigate: (to: FrameNavigateTarget) => void;
-  on: <E extends keyof FrameEvents>(
-    event: E,
-    handler: (value: FrameEvents[E]) => void,
-  ) => () => void;
-  openRecord: (object: string, recordId: string) => void;
-  toast: (message: string, tone?: FrameToastTone) => void;
-}
 
 // A string, not a function's toString: bundlers rewrite functions (helpers, renamed bindings) into
 // code the frame doesn't have.
@@ -242,12 +224,11 @@ const changesPlugins = (access: FrameCallAccess) =>
 
 /**
  * A frame does what an agent can and nothing more, and a panel any member may see holds no admin's
- * reach and no other host's. `access` is the procedure's: none, and there is no such procedure.
+ * reach and no other host's. Checked when a plugin is saved and on every call.
  */
-export const panelCallVerdict = (
-  name: string,
-  access: FrameCallAccess | undefined,
-): FrameCallVerdict => {
+export const panelCallVerdict = (name: string, accessAt: PanelAccessAt): FrameCallVerdict => {
+  const path = procedurePathOf(name);
+  const access = accessAt(path);
   if (access === undefined) {
     return refused(`${name} isn't a procedure`);
   }
@@ -266,14 +247,7 @@ export const panelCallVerdict = (
   if (changesPlugins(access)) {
     return refused(`${name} changes plugins, so a panel may not call it`);
   }
-  const path = procedurePathOf(name);
   return { allowed: true, destructive: access.destructive === true, kind: access.kind, path };
-};
-
-/** Checked when a plugin is saved and, with `frameCallAllowed`, on every call. */
-export const frameCallProblem = (name: string, accessAt: PanelAccessAt): string | null => {
-  const verdict = panelCallVerdict(name, accessAt(procedurePathOf(name)));
-  return verdict.allowed ? null : verdict.reason;
 };
 
 export const frameCallAllowed = (
@@ -282,5 +256,5 @@ export const frameCallAllowed = (
   accessAt: PanelAccessAt,
 ): FrameCallVerdict =>
   declared.includes(name)
-    ? panelCallVerdict(name, accessAt(procedurePathOf(name)))
+    ? panelCallVerdict(name, accessAt)
     : refused(`${name} isn't among the calls this panel declares`);
