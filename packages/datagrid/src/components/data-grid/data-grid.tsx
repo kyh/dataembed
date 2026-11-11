@@ -46,7 +46,6 @@ type GridRows<TData extends RowData> = ReturnType<GridTable<TData>["getRowModel"
 type GridVirtualItems = ReturnType<GridVirtualizer["getVirtualItems"]>;
 
 export interface DataGridProps<TData extends RowData> extends UseDataGridReturn<TData> {
-  className?: string;
   /** Rendered in the body once every row is loaded and none came back; dimmed while replaced. */
   emptyState?: React.ReactNode;
   /** Max height of the scroll area in px. Defaults to 600. */
@@ -407,17 +406,14 @@ const getAddingLabel = (count: number) =>
 
 /** Stays focusable while adding: the grid's one row add refuses presses meanwhile. */
 const AddRowFooter = ({ footerRef, onAdd, rowAdd, rowIndex, width }: AddRowFooterProps) => {
-  const onKeyDown = React.useCallback(
-    (event: React.KeyboardEvent<HTMLDivElement>) => {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        if (!event.repeat) {
-          onAdd();
-        }
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      if (!event.repeat) {
+        onAdd();
       }
-    },
-    [onAdd],
-  );
+    }
+  };
   const isAdding = rowAdd.kind === "adding";
 
   return (
@@ -570,7 +566,7 @@ const DataGridViewport = <TData extends RowData>({
   rowVirtualizerRef,
   status,
   table,
-}: Omit<DataGridProps<TData>, "className">) => {
+}: DataGridProps<TData>) => {
   const { rows } = table.getRowModel();
   const rowSize = table.getRowSize();
   const leafColumns = table.getAllLeafColumns();
@@ -578,9 +574,9 @@ const DataGridViewport = <TData extends RowData>({
   const rowAdd = table.getRowAddStatus();
   const hasFooter = rowAdd.kind !== "unavailable";
   const insets = useViewportInsets(dataGridRef, headerRef, footerRef, hasFooter);
-  const onAdd = React.useCallback(() => {
+  const onAdd = () => {
     void table.addRow();
-  }, [table]);
+  };
   const getPinnedRowIndex = React.useCallback(() => {
     const rowId = table.getEditSession()?.cell.rowId;
     return rowId === undefined ? -1 : getRowIndexById(table, rowId);
@@ -686,12 +682,8 @@ const DataGridViewport = <TData extends RowData>({
  * only: the keyboard, pointer and scroll math assume it, so the wrapper pins `dir="ltr"` and the
  * pinned columns' logical insets can't flip under a right-to-left page.
  */
-export const DataGrid = <TData extends RowData>({ className, ...props }: DataGridProps<TData>) => (
-  <div
-    data-slot="data-grid-wrapper"
-    dir="ltr"
-    className={cn("relative flex w-full flex-col", className)}
-  >
+export const DataGrid = <TData extends RowData>(props: DataGridProps<TData>) => (
+  <div data-slot="data-grid-wrapper" dir="ltr" className="relative flex w-full flex-col">
     <DataGridContextMenu table={props.table} dataGridRef={props.dataGridRef} />
     <DataGridPasteDialog table={props.table} />
     <DataGridViewport {...props} />

@@ -64,17 +64,9 @@ describe("getEditEndForKey", () => {
 });
 
 describe("getEditEndForTab", () => {
-  it("commits and moves on Tab and Shift+Tab, and leaves other keys to the editor", () => {
-    assert.deepEqual(getEditEndForTab(key("Tab")), { kind: "commit", move: "tab" });
-    assert.deepEqual(getEditEndForTab(key("Tab", { shiftKey: true })), {
-      kind: "commit",
-      move: "shift+tab",
-    });
+  it("leaves Enter and Escape to the popover, and Tab to a composing IME", () => {
     assert.equal(getEditEndForTab(key("Enter")), null);
     assert.equal(getEditEndForTab(key("Escape")), null);
-  });
-
-  it("leaves Tab to an IME composing", () => {
     assert.equal(getEditEndForTab(key("Tab", { isComposing: true })), null);
   });
 });

@@ -18,10 +18,8 @@ import type {
   DraggableAttributes,
   DraggableSyntheticListeners,
   DragEndEvent,
-  DragStartEvent,
   DropAnimation,
   Modifiers,
-  UniqueIdentifier,
 } from "@dnd-kit/core";
 import {
   restrictToHorizontalAxis,
@@ -59,12 +57,11 @@ const STRATEGIES = {
   vertical: verticalListSortingStrategy,
 } as const;
 
-const DROP_ANIMATION: DropAnimation = {
+export const DROP_ANIMATION: DropAnimation = {
   sideEffects: defaultDropAnimationSideEffects({ styles: { active: { opacity: "0.4" } } }),
 };
 
 interface SortableRootContextValue {
-  activeId: UniqueIdentifier | null;
   itemIds: string[];
   orientation: Orientation;
 }
@@ -96,7 +93,6 @@ const Sortable = <TItem,>({
   value,
 }: SortableProps<TItem>) => {
   const id = React.useId();
-  const [activeId, setActiveId] = React.useState<UniqueIdentifier | null>(null);
   const sensors = useSensors(
     useSensor(MouseSensor),
     useSensor(TouchSensor),
@@ -104,13 +100,8 @@ const Sortable = <TItem,>({
   );
   const itemIds = React.useMemo(() => value.map(getItemValue), [value, getItemValue]);
 
-  const onDragStart = React.useCallback((event: DragStartEvent) => {
-    setActiveId(event.active.id);
-  }, []);
-
   const onDragEnd = React.useCallback(
     ({ active, over }: DragEndEvent) => {
-      setActiveId(null);
       if (!over || active.id === over.id) {
         return;
       }
@@ -123,14 +114,7 @@ const Sortable = <TItem,>({
     [itemIds, onValueChange, value],
   );
 
-  const onDragCancel = React.useCallback(() => {
-    setActiveId(null);
-  }, []);
-
-  const context = React.useMemo(
-    () => ({ activeId, itemIds, orientation }),
-    [activeId, itemIds, orientation],
-  );
+  const context = React.useMemo(() => ({ itemIds, orientation }), [itemIds, orientation]);
 
   return (
     <SortableRootContext value={context}>
@@ -139,9 +123,7 @@ const Sortable = <TItem,>({
         sensors={sensors}
         collisionDetection={closestCenter}
         modifiers={MODIFIERS[orientation]}
-        onDragStart={onDragStart}
         onDragEnd={onDragEnd}
-        onDragCancel={onDragCancel}
       >
         {children}
       </DndContext>
@@ -243,7 +225,7 @@ const SortableItemHandle = ({
 
 /** What follows the pointer while dragging; rendered in a portal on `document.body`. */
 const SortableOverlay = ({ children }: { children: React.ReactNode }) => {
-  const { activeId, orientation } = useSortableRootContext("SortableOverlay");
+  const { orientation } = useSortableRootContext("SortableOverlay");
   const isHydrated = useIsHydrated();
 
   if (!isHydrated) {
@@ -256,7 +238,7 @@ const SortableOverlay = ({ children }: { children: React.ReactNode }) => {
       modifiers={MODIFIERS[orientation]}
       className="cursor-grabbing"
     >
-      {activeId === null ? null : children}
+      {children}
     </DragOverlay>,
     document.body,
   );

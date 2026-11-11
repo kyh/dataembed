@@ -18,7 +18,7 @@ import { getOptionCellValue, getOptionIndex } from "../../../lib/data-grid-value
 import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
 import { OptionBadge, SelectOptionBadge } from "../select-option-badge";
 import { CELL_PADDING, NO_OPTIONS } from "./editor-layout";
-import { usePopoverEditEnds } from "./use-popover-edit-ends";
+import { getPopoverEditEnds } from "./popover-edit-ends";
 
 /** One option picked from a list: a pick saves at once and ends the edit. */
 export const SelectCell = <TData extends RowData>(props: DataGridCellProps<TData>) => {
@@ -30,15 +30,12 @@ export const SelectCell = <TData extends RowData>(props: DataGridCellProps<TData
   const options = cellOpts?.variant === "select" ? cellOpts.options : NO_OPTIONS;
   const option = value === null ? undefined : getOptionIndex(options).get(value);
 
-  const onValueChange = React.useCallback(
-    (next: string | null) => {
-      cell.endEdit(next === null ? COMMIT : { kind: "pick", value: next });
-    },
-    [cell],
-  );
+  const onValueChange = (next: string | null) => {
+    cell.endEdit(next === null ? COMMIT : { kind: "pick", value: next });
+  };
 
   // The select's keys (its Tab too) reach the wrapper through React's portal bubbling.
-  const { onOpenChange, onTabKeyDown } = usePopoverEditEnds(cell);
+  const { onOpenChange, onTabKeyDown } = getPopoverEditEnds(cell);
 
   const onFinalFocus = React.useCallback(() => {
     const wrapper = wrapperRef.current;

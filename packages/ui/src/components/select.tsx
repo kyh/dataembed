@@ -119,14 +119,6 @@ const SelectContent = ({
   </SelectPrimitive.Portal>
 );
 
-const SelectLabel = ({ className, ...props }: SelectPrimitive.GroupLabel.Props) => (
-  <SelectPrimitive.GroupLabel
-    data-slot="select-label"
-    className={cn("px-2 py-1.5 text-xs text-muted-foreground", className)}
-    {...props}
-  />
-);
-
 const SelectItem = ({ className, children, ...props }: SelectPrimitive.Item.Props) => (
   <SelectPrimitive.Item
     data-slot="select-item"
@@ -149,23 +141,13 @@ const SelectItem = ({ className, children, ...props }: SelectPrimitive.Item.Prop
   </SelectPrimitive.Item>
 );
 
-const SelectSeparator = ({ className, ...props }: SelectPrimitive.Separator.Props) => (
-  <SelectPrimitive.Separator
-    data-slot="select-separator"
-    className={cn("pointer-events-none -mx-1 my-1 h-px bg-border", className)}
-    {...props}
-  />
-);
-
 export {
   Select,
   SelectContent,
   SelectGroup,
   SelectItem,
-  SelectLabel,
   SelectScrollDownButton,
   SelectScrollUpButton,
-  SelectSeparator,
   SelectTrigger,
   SelectValue,
 };

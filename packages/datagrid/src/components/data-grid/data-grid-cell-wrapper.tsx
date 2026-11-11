@@ -3,7 +3,7 @@
 /* oxlint-disable jsx-a11y/role-supports-aria-props -- ARIA 1.2 lists aria-readonly as a gridcell property */
 
 import type { RowData } from "@tanstack/react-table";
-import * as React from "react";
+import type * as React from "react";
 
 import { cn } from "cn";
 
@@ -44,23 +44,20 @@ export const DataGridCellWrapper = <TData extends RowData>({
   const isEditing = focus.kind === "editing";
   const isFocused = focus.kind === "focused";
 
-  const onKeyDown = React.useCallback(
-    (event: React.KeyboardEvent<HTMLDivElement>) => {
-      onKeyDownProp?.(event);
-      if (event.defaultPrevented || !isFocused || !getIsEditKey(event)) {
-        return;
-      }
-      const seed: EditSeed = getIsPrintableKey(event)
-        ? { char: event.key, kind: "typed" }
-        : VALUE_SEED;
-      // A read-only cell, or one without an editor, refuses and leaves the key to the grid.
-      if (cell.startEdit(seed).kind === "started") {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-    },
-    [cell, isFocused, onKeyDownProp],
-  );
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    onKeyDownProp?.(event);
+    if (event.defaultPrevented || !isFocused || !getIsEditKey(event)) {
+      return;
+    }
+    const seed: EditSeed = getIsPrintableKey(event)
+      ? { char: event.key, kind: "typed" }
+      : VALUE_SEED;
+    // A read-only cell, or one without an editor, refuses and leaves the key to the grid.
+    if (cell.startEdit(seed).kind === "started") {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
 
   return (
     <div

@@ -11,7 +11,6 @@ import { ItemSelect } from "@repo/ui/components/item-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { Sortable, SortableContent, SortableOverlay } from "@repo/ui/components/sortable";
 import { useShortcut } from "@repo/ui/hooks/use-shortcut";
-import { cn } from "cn";
 
 import type { SvgIcon } from "../../lib/data-grid-types";
 import { FieldPicker, getIsRemoveKey, MenuRow } from "./data-grid-menu-parts";
@@ -69,39 +68,25 @@ const SortRow = ({ fields, menuId, onRemove, onSortChange, sort, sortedIds }: So
   );
 };
 
-export interface DataGridSortMenuProps extends Omit<
-  React.ComponentProps<typeof PopoverContent>,
-  "onChange"
-> {
-  disabled?: boolean;
-  /** Toggle the menu with Ctrl/Cmd+Shift+S. Defaults to `true`. */
-  enableShortcut?: boolean;
-  /** The fields rows can be sorted by (sortable attributes only). */
+export interface DataGridSortMenuProps {
+  /** The fields rows can be sorted by (sortable fields only). */
   fields: SortField[];
   onChange: (value: SortItem[]) => void;
   value: SortItem[];
 }
 
 /**
- * Multi-key sort over the contract's `SortItem[]`, first key first; drag to reorder.
- * Controlled. To drive the grid's header menus from the same state, pass it as the sorts of
- * `useDataGrid`'s `view`.
+ * Multi-key sort over the contract's `SortItem[]`, first key first; drag to reorder;
+ * Ctrl/Cmd+Shift+S toggles it. Controlled. To drive the grid's header menus from the same state,
+ * pass it as the sorts of `useDataGrid`'s `view`.
  */
-export const DataGridSortMenu = ({
-  className,
-  disabled,
-  enableShortcut = true,
-  fields,
-  onChange,
-  value,
-  ...props
-}: DataGridSortMenuProps) => {
+export const DataGridSortMenu = ({ fields, onChange, value }: DataGridSortMenuProps) => {
   const menuId = React.useId();
   const [open, setOpen] = React.useState(false);
   const sortedIds = new Set(value.map(getSortKey));
   const unsortedFields = fields.filter((field) => !sortedIds.has(field.id));
 
-  useShortcut("mod+shift+s", enableShortcut && !disabled, () => setOpen((previous) => !previous));
+  useShortcut("mod+shift+s", true, () => setOpen((previous) => !previous));
 
   const onAdd = () => {
     const [field] = unsortedFields;
@@ -128,9 +113,7 @@ export const DataGridSortMenu = ({
   return (
     <Sortable value={value} getItemValue={getSortKey} onValueChange={onChange}>
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger
-          render={<Button variant="outline" disabled={disabled} onKeyDown={onTriggerKeyDown} />}
-        >
+        <PopoverTrigger render={<Button variant="outline" onKeyDown={onTriggerKeyDown} />}>
           <ArrowDownUpIcon className="text-muted-foreground" />
           Sort
           {hasSorts && (
@@ -142,8 +125,7 @@ export const DataGridSortMenu = ({
         <PopoverContent
           align="start"
           aria-labelledby={`${menuId}-title`}
-          className={cn("w-auto max-w-(--available-width) gap-3.5 p-4 sm:min-w-95", className)}
-          {...props}
+          className="w-auto max-w-(--available-width) gap-3.5 p-4 sm:min-w-95"
         >
           <div className="flex flex-col gap-1">
             <h4 id={`${menuId}-title`} className="leading-none font-medium">

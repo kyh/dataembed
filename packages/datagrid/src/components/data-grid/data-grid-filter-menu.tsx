@@ -167,14 +167,8 @@ const ConditionRow = ({
   );
 };
 
-export interface DataGridFilterMenuProps extends Omit<
-  React.ComponentProps<typeof PopoverContent>,
-  "onChange"
-> {
-  disabled?: boolean;
-  /** Toggle the menu with Ctrl/Cmd+Shift+F. Defaults to `true`. */
-  enableShortcut?: boolean;
-  /** The fields that can be filtered (the object's attributes). */
+export interface DataGridFilterMenuProps {
+  /** The fields that can be filtered (the object's fields). */
   fields: FilterField[];
   onChange: (value: FilterGroup) => void;
   value: FilterGroup;
@@ -182,21 +176,13 @@ export interface DataGridFilterMenuProps extends Omit<
 
 /**
  * A Notion-style filter list over the contract's `FilterGroup`: conditions joined by and/or,
- * each a field, an operator (per the field's filter variant) and a value; drag to reorder.
- * Controlled — `onChange` gets every edit, incomplete conditions included, and never drops one:
- * picks at once, typing once it pauses, when the menu closes or when it unmounts. Query
- * `activeFilterGroup(value)` from `@repo/contract/crm/filter-schema`; a row still missing its
- * value says it isn't applied.
+ * each a field, an operator (per the field's filter variant) and a value; drag to reorder;
+ * Ctrl/Cmd+Shift+F toggles it. Controlled — `onChange` gets every edit, incomplete conditions
+ * included, and never drops one: picks at once, typing once it pauses, when the menu closes or
+ * when it unmounts. Query `activeFilterGroup(value)` from `@repo/contract/crm/filter-schema`; a
+ * row still missing its value says it isn't applied.
  */
-export const DataGridFilterMenu = ({
-  className,
-  disabled,
-  enableShortcut = true,
-  fields,
-  onChange,
-  value,
-  ...props
-}: DataGridFilterMenuProps) => {
+export const DataGridFilterMenu = ({ fields, onChange, value }: DataGridFilterMenuProps) => {
   const menuId = React.useId();
   const [open, setOpen] = React.useState(false);
   const addButtonRef = React.useRef<HTMLButtonElement>(null);
@@ -209,7 +195,7 @@ export const DataGridFilterMenu = ({
   }));
   const activeCount = activeFilterGroup(filter.value).conditions.length;
 
-  useShortcut("mod+shift+f", enableShortcut && !disabled, () => {
+  useShortcut("mod+shift+f", true, () => {
     filter.flush();
     setOpen((previous) => !previous);
   });
@@ -262,9 +248,7 @@ export const DataGridFilterMenu = ({
   return (
     <Sortable value={items} getItemValue={getItemKey} onValueChange={onReorder}>
       <Popover open={open} onOpenChange={onOpenChange}>
-        <PopoverTrigger
-          render={<Button variant="outline" disabled={disabled} onKeyDown={onTriggerKeyDown} />}
-        >
+        <PopoverTrigger render={<Button variant="outline" onKeyDown={onTriggerKeyDown} />}>
           <ListFilterIcon className="text-muted-foreground" />
           Filter
           {activeCount > 0 && (
@@ -276,8 +260,7 @@ export const DataGridFilterMenu = ({
         <PopoverContent
           align="start"
           aria-labelledby={`${menuId}-title`}
-          className={cn("w-auto max-w-(--available-width) gap-3.5 p-4 sm:min-w-95", className)}
-          {...props}
+          className="w-auto max-w-(--available-width) gap-3.5 p-4 sm:min-w-95"
         >
           <div className="flex flex-col gap-1">
             <h4 id={`${menuId}-title`} className="leading-none font-medium">

@@ -22,7 +22,7 @@ import { getOptionIndex, getOptionsCellValue } from "../../../lib/data-grid-valu
 import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
 import { SelectOptionBadge, SelectOptionBadgeList } from "../select-option-badge";
 import { coverAnchor, NO_OPTIONS } from "./editor-layout";
-import { usePopoverEditEnds } from "./use-popover-edit-ends";
+import { getPopoverEditEnds } from "./popover-edit-ends";
 
 const preventPointerDown = (event: React.PointerEvent) => {
   event.preventDefault();
@@ -56,31 +56,22 @@ const MultiSelectEditor = <TData extends RowData>({
   const [search, setSearch] = React.useState("");
   const optionByValue = getOptionIndex(options);
 
-  const write = React.useCallback(
-    (next: string[]) => {
-      setValues(next);
-      cell.setValue(next);
-    },
-    [cell],
-  );
+  const write = (next: string[]) => {
+    setValues(next);
+    cell.setValue(next);
+  };
 
-  const onToggle = React.useCallback(
-    (value: string) => {
-      write(values.includes(value) ? values.filter((item) => item !== value) : [...values, value]);
-      setSearch("");
-    },
-    [values, write],
-  );
+  const onToggle = (value: string) => {
+    write(values.includes(value) ? values.filter((item) => item !== value) : [...values, value]);
+    setSearch("");
+  };
 
-  const onInputKeyDown = React.useCallback(
-    (event: React.KeyboardEvent<HTMLInputElement>) => {
-      if (event.key === "Backspace" && search === "" && values.length > 0) {
-        event.preventDefault();
-        write(values.slice(0, -1));
-      }
-    },
-    [search, values, write],
-  );
+  const onInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Backspace" && search === "" && values.length > 0) {
+      event.preventDefault();
+      write(values.slice(0, -1));
+    }
+  };
 
   return (
     <Command>
@@ -156,7 +147,7 @@ export const MultiSelectCell = <TData extends RowData>(props: DataGridCellProps<
   const wrapperRef = React.useRef<HTMLDivElement>(null);
   const label = getColumnLabel(cell.column);
 
-  const { onOpenChange, onTabKeyDown } = usePopoverEditEnds(cell);
+  const { onOpenChange, onTabKeyDown } = getPopoverEditEnds(cell);
 
   return (
     <>

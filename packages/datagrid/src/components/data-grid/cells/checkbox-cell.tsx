@@ -17,55 +17,41 @@ export const CheckboxCell = <TData extends RowData>(props: DataGridCellProps<TDa
   const checked = getBooleanCellValue(cell.getValue<CellValue>());
   const wrapperRef = React.useRef<HTMLDivElement>(null);
 
-  const onCheckedChange = React.useCallback(
-    (next: boolean) => {
-      if (!readOnly) {
-        cell.setValue(next);
-      }
-    },
-    [cell, readOnly],
-  );
+  const onCheckedChange = (next: boolean) => {
+    cell.setValue(next);
+  };
 
-  const onWrapperKeyDown = React.useCallback(
-    (event: React.KeyboardEvent<HTMLDivElement>) => {
-      if (!isFocused || readOnly || (event.key !== " " && event.key !== "Enter")) {
-        return;
-      }
+  const onWrapperKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!isFocused || readOnly || (event.key !== " " && event.key !== "Enter")) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    onCheckedChange(!checked);
+  };
+
+  const onWrapperClick = (event: React.MouseEvent) => {
+    if (isFocused && !readOnly) {
       event.preventDefault();
       event.stopPropagation();
       onCheckedChange(!checked);
-    },
-    [checked, isFocused, onCheckedChange, readOnly],
-  );
-
-  const onWrapperClick = React.useCallback(
-    (event: React.MouseEvent) => {
-      if (isFocused && !readOnly) {
-        event.preventDefault();
-        event.stopPropagation();
-        onCheckedChange(!checked);
-      }
-    },
-    [checked, isFocused, onCheckedChange, readOnly],
-  );
+    }
+  };
 
   // No preventDefault here: cancelling mousedown on a button can swallow the click (Firefox),
   // and the click is what toggles. Focus returns to the cell once the click lands.
-  const onCheckboxMouseDown = React.useCallback(
-    (event: React.MouseEvent<HTMLElement>) => {
-      event.stopPropagation();
-      cell.table.select({
-        anchor: { columnId: cell.column.id, rowId: cell.row.id },
-        type: "range",
-      });
-    },
-    [cell],
-  );
+  const onCheckboxMouseDown = (event: React.MouseEvent<HTMLElement>) => {
+    event.stopPropagation();
+    cell.table.select({
+      anchor: { columnId: cell.column.id, rowId: cell.row.id },
+      type: "range",
+    });
+  };
 
-  const onCheckboxClick = React.useCallback((event: React.MouseEvent<HTMLElement>) => {
+  const onCheckboxClick = (event: React.MouseEvent<HTMLElement>) => {
     event.stopPropagation();
     wrapperRef.current?.focus();
-  }, []);
+  };
 
   return (
     <DataGridCellWrapper<TData>

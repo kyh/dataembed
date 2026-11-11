@@ -128,7 +128,7 @@ export const buildRecordColumns = ({
   object,
   onAddField,
 }: RecordColumnsOptions): RecordColumn[] => [
-  getDataGridSelectColumn<RecordRow>({ showRowNumbers: true }),
+  getDataGridSelectColumn<RecordRow>(),
   openColumn(object),
   ...attributes.map((attribute) => attributeColumn(attribute)),
   ...(onAddField ? [addFieldColumn(onAddField)] : []),

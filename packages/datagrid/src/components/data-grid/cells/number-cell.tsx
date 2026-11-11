@@ -41,17 +41,14 @@ const NumberEditor = <TData extends RowData>({
   const draft = cell.getEditSession()?.draft;
   const shown = draft?.kind === "value" ? getNumberCellValue(draft.value) : value;
 
-  const reportDraft = React.useCallback(
-    (text: string) => {
-      const next = parseNumberCellText(text, numberOpts);
-      if (next === null && text.trim() !== "") {
-        cell.resetDraft();
-      } else {
-        cell.setDraft(next);
-      }
-    },
-    [cell, numberOpts],
-  );
+  const reportDraft = (text: string) => {
+    const next = parseNumberCellText(text, numberOpts);
+    if (next === null && text.trim() !== "") {
+      cell.resetDraft();
+    } else {
+      cell.setDraft(next);
+    }
+  };
 
   const open = React.useEffectEvent((input: HTMLInputElement, openSeed: EditSeed) => {
     input.focus();
@@ -69,25 +66,20 @@ const NumberEditor = <TData extends RowData>({
     }
   }, [seed]);
 
-  const onChange = React.useCallback(
-    (event: React.ChangeEvent<HTMLInputElement>) => reportDraft(event.currentTarget.value),
-    [reportDraft],
-  );
+  const onChange = (event: React.ChangeEvent<HTMLInputElement>) =>
+    reportDraft(event.currentTarget.value);
 
-  const onBlur = React.useCallback(() => {
+  const onBlur = () => {
     cell.endEdit(COMMIT);
-  }, [cell]);
+  };
 
-  const onKeyDown = React.useCallback(
-    (event: React.KeyboardEvent<HTMLInputElement>) => {
-      const end = getEditEndForKey(event.nativeEvent, "commit-down");
-      if (end) {
-        event.preventDefault();
-        cell.endEdit(end);
-      }
-    },
-    [cell],
-  );
+  const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    const end = getEditEndForKey(event.nativeEvent, "commit-down");
+    if (end) {
+      event.preventDefault();
+      cell.endEdit(end);
+    }
+  };
 
   return (
     <input

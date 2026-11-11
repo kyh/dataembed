@@ -58,12 +58,6 @@ export const getNumberCellValue = (value: CellValue): NumberCellValue | null => 
   return isSameDecimal(text, String(parsed)) ? parsed : text;
 };
 
-/** Whether two number cell values are one number, written as a double or as text. */
-export const getIsSameNumberCellValue = (
-  a: NumberCellValue | null,
-  b: NumberCellValue | null,
-): boolean => (a === null || b === null ? a === b : isSameDecimal(String(a), String(b)));
-
 /** Whether `next` leaves a cell as it is: in a number cell, a number however it reads back. */
 export const getIsSameCellValue = (
   current: CellValue,
@@ -77,7 +71,7 @@ export const getIsSameCellValue = (
     return false;
   }
   const [a, b] = [getNumberCellValue(current), getNumberCellValue(next)];
-  return a !== null && b !== null && getIsSameNumberCellValue(a, b);
+  return a !== null && b !== null && isSameDecimal(String(a), String(b));
 };
 
 /** Steps this close to a whole number count as whole (`0.3 / 0.1` is `2.9999999999999996`). */
@@ -384,38 +378,12 @@ const parseTimeOfDay = (time: string): { hours: number; minutes: number } | null
 };
 
 /**
- * The instant a date-time editor commits: the calendar `day` at the time typed in its time
- * input (`HH:mm`). A time left as it was (or cleared) keeps `current`'s exact time of day,
- * seconds included, so picking another day only moves the day; with no current value an empty
- * time means local midnight.
- */
-export const combineDateAndTime = ({
-  current,
-  day,
-  time,
-}: {
-  current: Date | null;
-  day: Date;
-  time: string;
-}): Date => {
-  const typed = parseTimeOfDay(time);
-  const source =
-    current !== null && (typed === null || time === formatTimeOfDay(current)) ? current : null;
-  // Not `new Date(year, …)`: it reads years 0–99 as 19xx.
-  const combined = new Date(day);
-  combined.setHours(
-    source?.getHours() ?? typed?.hours ?? 0,
-    source?.getMinutes() ?? typed?.minutes ?? 0,
-    source?.getSeconds() ?? 0,
-    source?.getMilliseconds() ?? 0,
-  );
-  return combined;
-};
-
-/**
  * What a date-time editor would write: the picked `day` (or, with none picked, the current day
- * or else today, once the time changed) at the editor's time, as an ISO instant. Null when that
- * is the stored instant, compared by time since the stored text may be spelled differently.
+ * or else today, once the time changed) at the time typed in its time input (`HH:mm`), as an ISO
+ * instant. A time left as it was (or cleared) keeps `current`'s exact time of day, seconds
+ * included, so picking another day only moves the day; with no current value an empty time is
+ * local midnight. Null when that is the stored instant, compared by time since the stored text
+ * may be spelled differently.
  */
 export const getTimestampDraft = ({
   current,
@@ -434,7 +402,20 @@ export const getTimestampDraft = ({
   if (!target) {
     return null;
   }
-  const next = combineDateAndTime({ current, day: target, time });
+  const typed = parseTimeOfDay(time);
+  const keepsTime = current !== null && (typed === null || time === formatTimeOfDay(current));
+  // Not `new Date(year, …)`: it reads years 0–99 as 19xx.
+  const next = new Date(target);
+  if (keepsTime) {
+    next.setHours(
+      current.getHours(),
+      current.getMinutes(),
+      current.getSeconds(),
+      current.getMilliseconds(),
+    );
+  } else {
+    next.setHours(typed?.hours ?? 0, typed?.minutes ?? 0, 0, 0);
+  }
   return next.getTime() === current?.getTime() ? null : next.toISOString();
 };
 

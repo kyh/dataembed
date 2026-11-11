@@ -7,7 +7,6 @@ import type { VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import { Button } from "@repo/ui/components/button";
 import { Input } from "@repo/ui/components/input";
-import { Textarea } from "@repo/ui/components/textarea";
 
 /* oxlint-disable jsx-a11y/prefer-tag-over-role -- a fieldset carries its own border, padding and min-inline-size; the group role on a div keeps the input's box model */
 const InputGroup = ({ className, ...props }: React.ComponentProps<"div">) => (
@@ -98,16 +97,6 @@ const InputGroupButton = ({
   />
 );
 
-const InputGroupText = ({ className, ...props }: React.ComponentProps<"span">) => (
-  <span
-    className={cn(
-      "flex items-center gap-2 text-sm text-muted-foreground [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4",
-      className,
-    )}
-    {...props}
-  />
-);
-
 const InputGroupInput = ({ className, ...props }: React.ComponentProps<"input">) => (
   <Input
     data-slot="input-group-control"
@@ -119,22 +108,4 @@ const InputGroupInput = ({ className, ...props }: React.ComponentProps<"input">)
   />
 );
 
-const InputGroupTextarea = ({ className, ...props }: React.ComponentProps<"textarea">) => (
-  <Textarea
-    data-slot="input-group-control"
-    className={cn(
-      "flex-1 resize-none rounded-none border-0 bg-transparent py-2 shadow-none ring-0 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent",
-      className,
-    )}
-    {...props}
-  />
-);
-
-export {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupText,
-  InputGroupInput,
-  InputGroupTextarea,
-};
+export { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput };

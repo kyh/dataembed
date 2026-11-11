@@ -32,19 +32,12 @@ const ROW_HEIGHT_ICONS: Record<RowHeight, SvgIcon> = {
   tall: AlignVerticalSpaceAroundIcon,
 };
 
-interface DataGridRowHeightMenuProps<TData extends RowData> extends React.ComponentProps<
-  typeof SelectContent
-> {
-  disabled?: boolean;
-  table: Table<DataGridFeatures, TData>;
-}
-
 /** Row density picker: the row height of the grid's `view`, if it has one. */
 export const DataGridRowHeightMenu = <TData extends RowData>({
-  disabled,
   table,
-  ...props
-}: DataGridRowHeightMenuProps<TData>) => (
+}: {
+  table: Table<DataGridFeatures, TData>;
+}) => (
   <Subscribe source={table.atoms.rowHeight}>
     {(rowHeight) => (
       <Select<RowHeight>
@@ -54,7 +47,6 @@ export const DataGridRowHeightMenu = <TData extends RowData>({
             table.setRowHeight(next);
           }
         }}
-        disabled={disabled}
       >
         <SelectTrigger aria-label="Row height" className="[&>svg:last-child]:hidden">
           <SelectValue placeholder="Row height">
@@ -62,7 +54,7 @@ export const DataGridRowHeightMenu = <TData extends RowData>({
             {ROW_HEIGHTS[rowHeight].label}
           </SelectValue>
         </SelectTrigger>
-        <SelectContent {...props}>
+        <SelectContent>
           <SelectGroup>
             {rowHeightSchema.options.map((option) => (
               <SelectItem key={option} value={option}>
