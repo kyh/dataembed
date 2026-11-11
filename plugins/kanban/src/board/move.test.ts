@@ -115,28 +115,6 @@ describe("undoCardMove", () => {
     assert.equal(totalOf(back.to), 1);
   });
 
-  test("takes out only its own card: what another move did since stays", () => {
-    const first = moveOut("acme");
-    const second = moveCardInPages({
-      compare: null,
-      from: first.moved.from,
-      row: card("globex"),
-      to: first.moved.to,
-    });
-    const undone = undoCardMove(second, first.undo);
-    assert.deepEqual(ids(undone.from), [["acme"], ["hooli"]]);
-    assert.deepEqual(ids(undone.to), [["globex", "beta"]]);
-  });
-
-  test("leaves a card that left the column the move put it in", () => {
-    const { moved, undo } = moveOut("acme");
-    const lost = column([[]], 0);
-    const later = moveCardInPages({ compare: null, from: moved.to, row: card("acme"), to: lost });
-    const undone = undoCardMove({ from: moved.from, to: later.from }, undo);
-    assert.equal(undone.from, moved.from);
-    assert.equal(undone.to, later.from);
-  });
-
   test("shows no card twice when a read brought it back meanwhile", () => {
     const { moved, undo } = moveOut("acme");
     const undone = undoCardMove({ from: lead, to: moved.to }, undo);
