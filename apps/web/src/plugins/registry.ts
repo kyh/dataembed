@@ -16,7 +16,6 @@ import type { FieldTypeContribution } from "@repo/plugin-sdk/contributions/field
 import type {
   HostPanelOptionsFormProps,
   HostPanelProps,
-  PanelContribution,
 } from "@repo/plugin-sdk/contributions/panels";
 import type {
   HostViewTypeProps,
@@ -41,7 +40,6 @@ export const PLUGIN_APPS = { ...BUNDLED_APPS, ...IN_APP_APPS } satisfies Record<
 export interface ClientFieldType {
   binding: FieldTypeAppBinding;
   declaration: FieldTypeContribution;
-  pluginId: string;
   /** Full id. */
   type: string;
 }
@@ -57,12 +55,10 @@ export interface ClientViewType {
 
 export interface ClientPanel {
   Component: ComponentType<HostPanelProps>;
-  declaration: PanelContribution;
   /** Full id. */
   id: string;
   OptionsForm: ComponentType<HostPanelOptionsFormProps> | null;
   optionsSchema: z.ZodObject | null;
-  pluginId: string;
 }
 
 export interface ClientConnectionForm {
@@ -92,70 +88,54 @@ const componentOf = <P extends object>(binding: ComponentBinding<P>): ComponentT
 
 type AppBindingsOf = PluginAppDefinition["bindings"] | undefined;
 
-const fieldTypesOf = (manifest: PluginManifest, bindings: AppBindingsOf): ClientFieldType[] =>
-  (manifest.contributes.fieldTypes ?? []).flatMap((declaration) => {
-    const binding = bindings?.fieldTypes?.[declaration.id];
-    return binding
-      ? [
-          {
-            binding,
-            declaration,
-            pluginId: manifest.id,
-            type: contributionId(manifest, "fieldTypes", declaration.id),
-          },
-        ]
-      : [];
+/** Each declaration its plugin's app binds, as `entry` builds it; one it doesn't bind is left out. */
+const boundEach = <D extends { id: string }, B, E>(
+  declarations: readonly D[] | undefined,
+  bindings: Readonly<Record<string, B>> | undefined,
+  entry: (declaration: D, binding: B) => E,
+): E[] =>
+  (declarations ?? []).flatMap((declaration) => {
+    const binding = bindings?.[declaration.id];
+    return binding ? [entry(declaration, binding)] : [];
   });
+
+const fieldTypesOf = (manifest: PluginManifest, bindings: AppBindingsOf): ClientFieldType[] =>
+  boundEach(manifest.contributes.fieldTypes, bindings?.fieldTypes, (declaration, binding) => ({
+    binding,
+    declaration,
+    type: contributionId(manifest, "fieldTypes", declaration.id),
+  }));
 
 const viewTypesOf = (manifest: PluginManifest, bindings: AppBindingsOf): ClientViewType[] =>
-  (manifest.contributes.viewTypes ?? []).flatMap((declaration) => {
-    const binding = bindings?.viewTypes?.[declaration.id];
-    return binding
-      ? [
-          {
-            Component: binding.Component,
-            declaration,
-            pluginId: manifest.id,
-            spec: { attributeRefs: attributeRefFields(declaration.options) },
-            type: contributionId(manifest, "viewTypes", declaration.id),
-          },
-        ]
-      : [];
-  });
+  boundEach(manifest.contributes.viewTypes, bindings?.viewTypes, (declaration, binding) => ({
+    Component: binding.Component,
+    declaration,
+    pluginId: manifest.id,
+    spec: { attributeRefs: attributeRefFields(declaration.options) },
+    type: contributionId(manifest, "viewTypes", declaration.id),
+  }));
 
 const panelsOf = (manifest: PluginManifest, bindings: AppBindingsOf): ClientPanel[] =>
-  (manifest.contributes.panels ?? []).flatMap((declaration) => {
-    const binding = bindings?.panels?.[declaration.id];
-    return binding
-      ? [
-          {
-            Component: componentOf(binding),
-            OptionsForm: binding.OptionsForm ?? null,
-            declaration,
-            id: contributionId(manifest, "panels", declaration.id),
-            optionsSchema: declaration.options ?? null,
-            pluginId: manifest.id,
-          },
-        ]
-      : [];
-  });
+  boundEach(manifest.contributes.panels, bindings?.panels, (declaration, binding) => ({
+    Component: componentOf(binding),
+    OptionsForm: binding.OptionsForm ?? null,
+    id: contributionId(manifest, "panels", declaration.id),
+    optionsSchema: declaration.options ?? null,
+  }));
 
 const connectionFormsOf = (
   manifest: PluginManifest,
   bindings: AppBindingsOf,
 ): ClientConnectionForm[] =>
-  (manifest.contributes.connectionForms ?? []).flatMap((declaration) => {
-    const binding = bindings?.connectionForms?.[declaration.id];
-    return binding
-      ? [
-          {
-            binding,
-            id: contributionId(manifest, "connectionForms", declaration.id),
-            title: declaration.title,
-          },
-        ]
-      : [];
-  });
+  boundEach(
+    manifest.contributes.connectionForms,
+    bindings?.connectionForms,
+    (declaration, binding) => ({
+      binding,
+      id: contributionId(manifest, "connectionForms", declaration.id),
+      title: declaration.title,
+    }),
+  );
 
 /**
  * Never throws: a module-scope throw would fail every page's hydration. Each `load` binding's
