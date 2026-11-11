@@ -25,8 +25,8 @@ export interface AggregateAnswer {
 export type Aggregate = ReadState<AggregateAnswer>;
 
 /**
- * Reads `records.aggregate` as the viewer. An input that doesn't parse (a plugin's) is unavailable,
- * saying why; a read that fails offers Try again.
+ * Reads `records.aggregate` as the viewer. An input that doesn't parse (a stored view's) is
+ * unavailable, saying why; a read that fails offers Try again.
  */
 export const useAggregate = (query: AggregateRecordsQuery): Aggregate => {
   const workspace = useWorkspaceSlug();
