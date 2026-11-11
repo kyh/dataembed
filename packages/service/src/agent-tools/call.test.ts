@@ -522,7 +522,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
             records: z.array(
               z.object({ label: z.string().nullable(), url: z.string().nullable() }),
             ),
-            total: z.number(),
+            total: z.object({ count: z.number(), kind: z.string() }),
             via: z.string(),
           }),
         ),

@@ -267,7 +267,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       recordId: zetaId,
     });
     const peopleAtZeta = related.find((group) => group.object.slug === "people");
-    assert.equal(peopleAtZeta?.total, 1);
+    assert.deepEqual(peopleAtZeta?.total, { count: 1, kind: "exact" });
     assert.equal(peopleAtZeta?.rows[0]?.id, person.id);
     // The group carries its object's attributes, as objects.get has them.
     const { attributes: peopleAttributes } = await getObject(fixture.workspace, "people");
@@ -483,7 +483,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
         group.object.slug,
         group.attribute.slug,
         group.rows.map((row) => row.id),
-        group.total,
+        group.total.count,
       ]),
       [["teams", "parent", [storage.id], 1]],
     );

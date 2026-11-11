@@ -1038,8 +1038,11 @@ export const relatedRecords = async (
         attributes: owner.attributes.map((row) => toAttribute(row, owner.dto)),
         object: owner.dto,
         rows: toRecordRows(owner, page.rows, requested),
-        // A count that ran out of time: at least the rows shown.
-        total: total?.count ?? page.rows.length,
+        // A count that ran out of time: at least the rows shown, exactly them when no page follows.
+        total: total ?? {
+          count: page.rows.length,
+          kind: page.nextCursor === null ? "exact" : "at_least",
+        },
       };
     }),
   );

@@ -7,7 +7,7 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 
 import type { RelatedRecords } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
-import { formatCount } from "@repo/contract/text";
+import { countLabel } from "@repo/contract/text";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { Link, ReadFallback, RecordLink, useHost } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
@@ -39,9 +39,9 @@ const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
         <Icon name={object.icon} className="size-4 shrink-0 text-muted-foreground" />
         <h3 className="truncate font-semibold">{object.labelPlural}</h3>
         <span className="truncate text-xs text-muted-foreground">
-          via {group.attribute.label} · {formatCount(group.total)}
+          via {group.attribute.label} · {countLabel(group.total)}
         </span>
-        {group.total > group.rows.length ? (
+        {group.total.kind !== "exact" || group.total.count > group.rows.length ? (
           <Link
             href={objectHref(host.slug, object.slug)}
             className="ms-auto shrink-0 text-xs text-muted-foreground hover:text-foreground hover:underline"
