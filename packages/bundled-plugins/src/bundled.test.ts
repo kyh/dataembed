@@ -6,7 +6,7 @@ import { z } from "zod";
 import { contributionId, TYPE_KINDS } from "@repo/contract/plugin/type-id";
 import type { PluginManifest } from "@repo/plugin-sdk/manifest";
 
-import { BUNDLED_MANIFESTS, IN_APP_PLUGIN_IDS } from "./manifests";
+import { BUNDLED_MANIFESTS } from "./manifests";
 
 /** The bundled manifests as the registries read them: every kind of contribution optional. */
 const MANIFESTS: readonly PluginManifest[] = BUNDLED_MANIFESTS;
@@ -39,10 +39,6 @@ describe("bundled plugins", () => {
         "crm-starter",
       ],
     );
-  });
-
-  test("the table is the one plugin whose app half is in apps/web", () => {
-    assert.deepEqual([...IN_APP_PLUGIN_IDS], ["core-views"]);
   });
 
   test("panel options parse {}, and every options schema converts to JSON Schema", () => {

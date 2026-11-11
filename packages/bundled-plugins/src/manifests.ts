@@ -32,5 +32,4 @@ type BundledManifest = (typeof BUNDLED_MANIFESTS)[number];
 export type BundledId = BundledManifest["id"];
 
 /** Bound in apps/web: the table is the host's own grid and every view type's `Original`. */
-export const IN_APP_PLUGIN_IDS = ["core-views"] as const satisfies readonly BundledId[];
-export type InAppPluginId = (typeof IN_APP_PLUGIN_IDS)[number];
+export type InAppPluginId = Extract<BundledId, "core-views">;

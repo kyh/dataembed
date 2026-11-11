@@ -7,7 +7,7 @@ import { describe, test } from "node:test";
 import { z } from "zod";
 
 import { BUNDLED_APPS } from "./app";
-import { BUNDLED_MANIFESTS, IN_APP_PLUGIN_IDS } from "./manifests";
+import { BUNDLED_MANIFESTS } from "./manifests";
 import { BUNDLED_SERVERS } from "./server";
 
 const PLUGINS_DIR = new URL("../../../plugins/", import.meta.url);
@@ -95,7 +95,6 @@ describe("plugin boundaries", () => {
   test("each package exports its manifest, and a server or app entry exactly when it is listed", () => {
     const servers = new Map<string, unknown>(Object.entries(BUNDLED_SERVERS));
     const apps = new Map<string, unknown>(Object.entries(BUNDLED_APPS));
-    const inApp = new Set<string>(IN_APP_PLUGIN_IDS);
     for (const id of pluginDirs) {
       const { exports } = packageOf(id);
       assert.ok(exports["./manifest"], `${id} exports ./manifest`);
@@ -105,7 +104,6 @@ describe("plugin boundaries", () => {
         `${id} ./server`,
       );
       assert.equal(Boolean(exports["./app"]), (apps.get(id) ?? null) !== null, `${id} ./app`);
-      assert.ok(!(inApp.has(id) && exports["./app"]), `${id} is bound in apps/web`);
     }
   });
 
