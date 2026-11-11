@@ -4,11 +4,10 @@ import { agentSessionPrincipalSchema } from "@repo/contract/agent/agent-schema";
 import { and, eq, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentSession } from "@repo/db/drizzle-schema";
-import { ORPCError } from "@orpc/server";
 
 import { APP_URL } from "../auth/app-url";
 import { scheduleBackground } from "../background";
-import { conflict } from "../crm/errors";
+import { conflict, preconditionFailed } from "../crm/errors";
 import { env } from "../env";
 import { mintAgentToken } from "./agent-token";
 import { AGENT_UNAVAILABLE_MESSAGE } from "./availability";
@@ -28,7 +27,7 @@ export const deploymentAgentRuntime = (): AgentRuntime | null => {
 
 export const requireRuntime = (runtime: AgentRuntime | null) => {
   if (runtime === null) {
-    throw new ORPCError("PRECONDITION_FAILED", { message: AGENT_UNAVAILABLE_MESSAGE });
+    throw preconditionFailed(AGENT_UNAVAILABLE_MESSAGE);
   }
   return runtime;
 };
