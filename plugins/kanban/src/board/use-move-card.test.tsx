@@ -68,13 +68,10 @@ const openBoard = async (
   {
     compare = null,
     more = [],
-    unread = [],
   }: {
     compare?: ((a: RecordRow, b: RecordRow) => number) | null;
     /** Columns the server has more cards of than their first page. */
     more?: string[];
-    /** Columns whose first read is still running when the board opens. */
-    unread?: string[];
   } = {},
 ) => {
   const queryClient = new QueryClient({
@@ -83,7 +80,6 @@ const openBoard = async (
   });
   const state = { down: false };
   const fetches = new Map<string, number>();
-  const firstReads = new Map<string, () => void>();
 
   const pageOf = (value: string, ids: readonly string[]): RecordPage => ({
     nextCursor: more.includes(value) ? "next" : null,
@@ -92,18 +88,11 @@ const openBoard = async (
     total: { count: ids.length + (more.includes(value) ? 25 : 0), exact: true },
   });
 
-  const read = async (value: string): Promise<RecordPage> => {
+  const read = (value: string): Promise<RecordPage> => {
     fetches.set(value, (fetches.get(value) ?? 0) + 1);
-    if (state.down) {
-      throw new Error("The source is down");
-    }
-    const page = pageOf(value, stored[value] ?? []);
-    if (fetches.get(value) === 1 && unread.includes(value)) {
-      const held = Promise.withResolvers<null>();
-      firstReads.set(value, () => held.resolve(null));
-      await held.promise;
-    }
-    return page;
+    return state.down
+      ? Promise.reject(new Error("The source is down"))
+      : Promise.resolve(pageOf(value, stored[value] ?? []));
   };
 
   const columns: LoadedColumn[] = Object.keys(stored).map((value) => ({
@@ -206,14 +195,7 @@ const openBoard = async (
       queryClient.clear();
     },
     fetches: (value: string) => fetches.get(value) ?? 0,
-    finishFirstRead: async (value: string) => {
-      firstReads.get(value)?.();
-      await ticks();
-    },
-    isFetching: (value: string) => queryClient.isFetching({ queryKey: keyOf(value) }) > 0,
     move: show(),
-    /** The board opened again, as going to another view and back does. */
-    reopen: show,
     saves,
     settle: async (answer: () => void) => {
       answer();
@@ -353,37 +335,6 @@ describe("a failed move", () => {
   });
 });
 
-describe("a move outliving its board", () => {
-  test("the board opened after it holds its read until the move settles", async () => {
-    const board = await openBoard({ lead: ["c1", "c2"], won: [] });
-    await board.move("c1", "won");
-    const moveReopened = board.reopen();
-    await moveReopened("c2", "won");
-    await board.settle(answerOf(board, "c2").fail);
-    assert.equal(board.fetches("lead"), 1, "a read now would drop the first move");
-    assert.deepEqual(board.board(), { lead: ["c2"], won: ["c1"] });
-
-    await board.settle(answerOf(board, "c1").saved);
-    assert.equal(board.fetches("lead"), 2);
-    assert.deepEqual(board.board(), { lead: ["c2"], won: ["c1"] });
-    board.close();
-  });
-
-  test("what it leaves to read is read once the board opened after it settles", async () => {
-    const board = await openBoard({ lead: ["c1", "c2"], won: [] });
-    await board.move("c1", "won");
-    const moveReopened = board.reopen();
-    await moveReopened("c2", "won");
-    await board.settle(answerOf(board, "c1").fail);
-    assert.equal(board.fetches("lead"), 1, "a read now would drop the second move");
-
-    await board.settle(answerOf(board, "c2").saved);
-    assert.equal(board.fetches("lead"), 2);
-    assert.deepEqual(board.board(), { lead: ["c1"], won: ["c2"] });
-    board.close();
-  });
-});
-
 describe("a move that saves", () => {
   test("reads no column again: it wrote the two it changed", async () => {
     const board = await openBoard({ lead: ["c1"], won: [] });
@@ -392,42 +343,6 @@ describe("a move that saves", () => {
     assert.deepEqual(board.board(), { lead: [], won: ["c1"] });
     assert.equal(board.fetches("lead"), 1);
     assert.equal(board.fetches("won"), 1);
-    board.close();
-  });
-});
-
-describe("a move onto a column still loading", () => {
-  test("leaves its first load running, then reads it again: that load predates the write", async () => {
-    const board = await openBoard({ lead: ["c1"], won: [] }, { unread: ["won"] });
-    assert.equal(board.isFetching("won"), true);
-    await board.move("c1", "won");
-    assert.equal(board.isFetching("won"), true, "nothing would start it again");
-
-    await board.finishFirstRead("won");
-    assert.deepEqual(board.board(), { lead: [], won: [] });
-
-    await board.settle(answerOf(board, "c1").saved);
-    assert.deepEqual(board.board(), { lead: [], won: ["c1"] });
-    assert.equal(board.fetches("won"), 2);
-    board.close();
-  });
-
-  test("drops a first load the move outlasted: it would answer from before the write", async () => {
-    const board = await openBoard({ lead: ["c1"], won: [] }, { unread: ["won"] });
-    await board.move("c1", "won");
-    await board.settle(answerOf(board, "c1").saved);
-    assert.deepEqual(board.board(), { lead: [], won: ["c1"] });
-    assert.equal(board.fetches("won"), 2);
-    board.close();
-  });
-
-  test("still loads it when the move fails: its first load stands", async () => {
-    const board = await openBoard({ lead: ["c1"], won: [] }, { unread: ["won"] });
-    await board.move("c1", "won");
-    await board.settle(answerOf(board, "c1").fail);
-    await board.finishFirstRead("won");
-    assert.deepEqual(board.board(), { lead: ["c1"], won: [] });
-    assert.equal(board.fetches("won"), 1, "the move wrote nothing that load predates");
     board.close();
   });
 });

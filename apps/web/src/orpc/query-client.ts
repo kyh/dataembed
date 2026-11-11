@@ -33,18 +33,26 @@ type QueryClientEnvironment = "browser" | "server";
 
 /**
  * Resolves once the reads `targets` name have landed. `written` (`meta.updated`) already hold the
- * answer: only marked stale, so the rows a person just touched don't jump.
+ * answer: only marked stale, so the rows a person just touched don't jump. Not those in `unread`,
+ * whose first load was running when the write started: it may predate the write, so it's dropped
+ * and read again (a refetch would join it).
  */
 export const invalidateReads = async (
   queryClient: QueryClient,
   targets: readonly ReadTarget[],
   written: readonly QueryKey[] = [],
+  unread: ReadonlySet<Query> = new Set(),
 ) => {
   const cache = queryClient.getQueryCache();
-  const kept = new Set(written.flatMap((queryKey) => cache.findAll({ queryKey })));
+  const kept = new Set(
+    written
+      .flatMap((queryKey) => cache.findAll({ queryKey }))
+      .filter((query) => !unread.has(query)),
+  );
   const keys = targets.map((target) => generateOperationKey(target.split(".")));
   const isTarget = (query: Query) =>
-    keys.some((queryKey) => partialMatchKey(query.queryKey, queryKey));
+    unread.has(query) || keys.some((queryKey) => partialMatchKey(query.queryKey, queryKey));
+  await queryClient.cancelQueries({ predicate: (query) => unread.has(query) });
   await Promise.all([
     queryClient.invalidateQueries({ predicate: (query) => kept.has(query), refetchType: "none" }),
     queryClient.invalidateQueries({ predicate: (query) => !kept.has(query) && isTarget(query) }),
@@ -81,17 +89,28 @@ const orpcMutationKey = z.tuple([z.array(z.string()), z.object({ type: z.literal
  * Applies every mutation's declared `invalidates` once it settles, failed or not (a refusal means
  * the caller's reads are stale); TanStack Query awaits this, so a mutation stays pending until its
  * reads land. Overlapping writes of one procedure refresh once, after the last answers: a read
- * mid-flight would show what was stored before it. After a failure, `meta.updated` is read too.
+ * mid-flight would show what was stored before it. After a failure, `meta.updated` is read too,
+ * and after a save, those of it still on their first load when it started.
  */
 const createMutationCache = () => {
   const answered = new WeakSet<object>();
-  const failedMeanwhile = new Set<string>();
+  const firstLoads = new WeakMap<object, Query[]>();
+  const meanwhile = new Map<string, { failed: boolean; unread: Query[] }>();
   return new MutationCache({
     onError: (error, _variables, _onMutateResult, mutation, { client }) => {
       if (mutation.meta?.errorToast !== false) {
         showError(error);
       }
       refreshObjectsOn(client, error);
+    },
+    onMutate: (_variables, mutation, { client }) => {
+      const cache = client.getQueryCache();
+      firstLoads.set(
+        mutation,
+        (mutation.meta?.updated ?? [])
+          .flatMap((queryKey) => cache.findAll({ queryKey }))
+          .filter((query) => query.state.data === undefined),
+      );
     },
     onSettled: async (_data, error, _variables, _onMutateResult, mutation, { client }) => {
       answered.add(mutation);
@@ -105,24 +124,29 @@ const createMutationCache = () => {
       }
       const [path] = key.data;
       const procedure = path.join(".");
+      const left = meanwhile.get(procedure) ?? { failed: false, unread: [] };
+      if (error === null) {
+        left.unread.push(...(firstLoads.get(mutation) ?? []));
+      } else {
+        left.failed = true;
+      }
       const overlapping = client.isMutating({
         mutationKey,
         predicate: (other) => !answered.has(other) && !other.state.isPaused,
       });
       if (overlapping > 0) {
-        if (error !== null) {
-          failedMeanwhile.add(procedure);
-        }
+        meanwhile.set(procedure, left);
         return;
       }
-      const failed = failedMeanwhile.delete(procedure) || error !== null;
-      if (!failed && leavesWorkspace(path)) {
+      meanwhile.delete(procedure);
+      if (!left.failed && leavesWorkspace(path)) {
         return;
       }
       await invalidateReads(
         client,
         invalidationsOf(path),
-        failed ? undefined : mutation.meta?.updated,
+        left.failed ? undefined : mutation.meta?.updated,
+        new Set(left.unread),
       );
     },
   });
