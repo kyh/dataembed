@@ -9,6 +9,7 @@ import { Message, MessageContent } from "@repo/ui/components/ai/message";
 import type { PromptInputStatus } from "@repo/ui/components/ai/prompt-input";
 import { Button } from "@repo/ui/components/button";
 import { Kbd } from "@repo/ui/components/kbd";
+import { useModKeyHint } from "@repo/ui/hooks/use-shortcut";
 import { readStored, writeStored } from "@repo/ui/lib/stored";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 import { cn } from "cn";
@@ -130,6 +131,8 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
   const [activeId, setActiveId] = useState<string | null>(() => readStored(threadKeyOf(slug)));
   const [started, setStarted] = useState<AgentThread | null>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
+  // The host's side-panel shortcut, which closes the copilot docked there.
+  const closeHint = useModKeyHint("j");
   const threads = readStateOf(
     useQuery(orpc.agent.list.queryOptions({ input: { workspace: slug } })),
   );
@@ -204,7 +207,7 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
         <HeaderButton label="New conversation" onClick={() => openThread(null)}>
           <PlusIcon />
         </HeaderButton>
-        <HeaderButton label="Close copilot" shortcut="⌘J" onClick={() => context.close()}>
+        <HeaderButton label="Close copilot" shortcut={closeHint} onClick={() => context.close()}>
           <XIcon />
         </HeaderButton>
       </header>

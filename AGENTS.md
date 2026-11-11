@@ -98,8 +98,9 @@ The suite reads the server's `POSTGRES_URL`, `SAMPLE_DATABASE_URL` and `OPERATOR
 operators set, it signs up the first, verifies it in the database and lets its people in. On
 `next dev` with `AGENT_PLATFORM_FAKE=true`, AI runs on an in-memory agent: a thread echoes, a job
 runs until Cancel. Production refuses data-source TLS off: CI's `runtime` job runs the suite on
-`next start`, its `runtime-dev` job runs the MCP e2e on `next dev`, then restarts it invite-only
-on the in-memory agent for checks 12, 11 and 31 (data sources, AI, the waitlist).
+`next start` invite-only, its `runtime-dev` job runs the MCP e2e on `next dev`, then restarts it
+invite-only on the in-memory agent for checks 12, 11, 31 and 13 (data sources, AI, the waitlist,
+the main workspace pages and every settings section once).
 `RUNTIME_ARTIFACTS` names a folder for a failed check's screenshots and aria snapshots.
 
 **Every agent tool.** `apps/web/scripts/mcp-e2e.ts` calls every MCP tool against a dev server the

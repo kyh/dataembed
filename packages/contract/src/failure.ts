@@ -11,6 +11,8 @@ import { refusalReasonOf } from "./error-data";
  * - invalid: BAD_REQUEST, SQL_ERROR. The ask itself is wrong.
  * - blocked: PRECONDITION_FAILED, PENDING_APPROVAL. Something in the app must change first.
  * - stale: CONFLICT, or a list-changed or table-changed reason. Read again, then retry.
+ * - unconfirmed: a may-have-saved reason. The write may have been saved: check what it wrote before
+ *   trying again, since another try could repeat it.
  * - transient: anything else (5xx, 429, timeouts, the network). Trying again may work.
  */
 export type Failure =
@@ -19,6 +21,7 @@ export type Failure =
   | { kind: "invalid"; message: string }
   | { kind: "blocked"; message: string }
   | { kind: "stale"; message: string }
+  | { kind: "unconfirmed"; message: string }
   | { kind: "transient"; message: string };
 export type RetryableFailure = Extract<Failure, { kind: "stale" | "transient" }>;
 export type FinalFailure = Exclude<Failure, RetryableFailure>;
@@ -60,6 +63,9 @@ export const failureOf = (cause: unknown): Failure => {
   if (reason === "list-changed" || reason === "table-changed") {
     return { kind: "stale", message };
   }
+  if (reason === "may-have-saved") {
+    return { kind: "unconfirmed", message };
+  }
   return { kind: KIND_BY_CODE.get(code) ?? "transient", message };
 };
 
@@ -72,7 +78,8 @@ export const isRetryable = (failure: Failure): failure is RetryableFailure => {
     case "missing":
     case "forbidden":
     case "invalid":
-    case "blocked": {
+    case "blocked":
+    case "unconfirmed": {
       return false;
     }
     default: {

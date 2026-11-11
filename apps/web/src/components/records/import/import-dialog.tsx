@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { Button } from "@repo/ui/components/button";
 import {
   Dialog,
@@ -12,6 +12,7 @@ import {
 } from "@repo/ui/components/dialog";
 import { FieldError, FieldGroup, FieldLabel } from "@repo/ui/components/field";
 import { ItemSelect } from "@repo/ui/components/item-select";
+import { Progress, ProgressLabel } from "@repo/ui/components/progress";
 import { toast } from "@repo/ui/components/sonner";
 import { Spinner } from "@repo/ui/components/spinner";
 
@@ -123,19 +124,13 @@ const progressText = (run: Extract<ImportRun, { phase: "checking" | "importing" 
   return `${verb} ${formatCount(run.done)} of ${pluralize(run.total, "row")}…`;
 };
 
-const Progress = ({ run }: { run: Extract<ImportRun, { phase: "checking" | "importing" }> }) => (
-  <output className="grid gap-2">
-    <span className="flex items-center gap-2 text-muted-foreground">
+const RunProgress = ({ run }: { run: Extract<ImportRun, { phase: "checking" | "importing" }> }) => (
+  <Progress className="gap-2" max={run.total} value={run.done}>
+    <output className="flex items-center gap-2 text-muted-foreground">
       <Spinner className="size-4" />
-      {progressText(run)}
-    </span>
-    <span className="h-1.5 overflow-hidden rounded-full bg-muted">
-      <span
-        className="block h-full bg-primary transition-[width]"
-        style={{ width: `${run.total === 0 ? 0 : (run.done / run.total) * 100}%` }}
-      />
-    </span>
-  </output>
+      <ProgressLabel className="font-normal">{progressText(run)}</ProgressLabel>
+    </output>
+  </Progress>
 );
 
 const MatchFields = ({
@@ -156,33 +151,39 @@ const MatchFields = ({
   onConflictChange: (next: ImportConflictPolicy) => void;
   onMatchByChange: (next: string) => void;
   policies: typeof POLICIES;
-}) => (
-  <div className="grid gap-3 sm:grid-cols-2">
-    <div className="grid gap-1.5">
-      <FieldLabel>Find existing records by</FieldLabel>
-      <ItemSelect
-        className="w-full"
-        disabled={disabled}
-        items={[
-          { label: keyLabel ? `Key (${keyLabel})` : "Key", value: KEY },
-          ...matchable.map(itemOf),
-        ]}
-        value={matchAttribute?.id ?? KEY}
-        onValueChange={onMatchByChange}
-      />
+}) => {
+  const matchById = useId();
+  const onConflictId = useId();
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-1.5">
+        <FieldLabel htmlFor={matchById}>Find existing records by</FieldLabel>
+        <ItemSelect
+          id={matchById}
+          className="w-full"
+          disabled={disabled}
+          items={[
+            { label: keyLabel ? `Key (${keyLabel})` : "Key", value: KEY },
+            ...matchable.map(itemOf),
+          ]}
+          value={matchAttribute?.id ?? KEY}
+          onValueChange={onMatchByChange}
+        />
+      </div>
+      <div className="grid gap-1.5">
+        <FieldLabel htmlFor={onConflictId}>When a row matches one</FieldLabel>
+        <ItemSelect
+          id={onConflictId}
+          className="w-full"
+          disabled={disabled}
+          items={policies}
+          value={onConflict}
+          onValueChange={onConflictChange}
+        />
+      </div>
     </div>
-    <div className="grid gap-1.5">
-      <FieldLabel>When a row matches one</FieldLabel>
-      <ItemSelect
-        className="w-full"
-        disabled={disabled}
-        items={policies}
-        value={onConflict}
-        onValueChange={onConflictChange}
-      />
-    </div>
-  </div>
-);
+  );
+};
 
 const RunStatus = ({ object, run }: { object: CrmObject; run: ImportRun }) => {
   switch (run.phase) {
@@ -191,7 +192,7 @@ const RunStatus = ({ object, run }: { object: CrmObject; run: ImportRun }) => {
     }
     case "checking":
     case "importing": {
-      return <Progress run={run} />;
+      return <RunProgress run={run} />;
     }
     case "checked": {
       return (
@@ -226,7 +227,8 @@ const RunStatus = ({ object, run }: { object: CrmObject; run: ImportRun }) => {
           {run.message}{" "}
           {wrote
             ? `Before it stopped, ${summaryOf(object, run.written, "import").toLowerCase()}`
-            : "Nothing was imported."}
+            : null}
+          {wrote || run.mayHaveSaved ? null : "Nothing was imported."}
         </FieldError>
       );
     }

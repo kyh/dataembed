@@ -85,7 +85,8 @@ const orpcMutationKey = z.tuple([z.array(z.string()), z.object({ type: z.literal
  * Applies every mutation's declared `invalidates` once it settles, failed or not (a refusal means
  * the caller's reads are stale); TanStack Query awaits this, so a mutation stays pending until its
  * reads land. Overlapping writes of one procedure refresh once, after the last answers: a read
- * mid-flight would show what was stored before it. After a failure, `meta.updated` is read too,
+ * mid-flight would show what was stored before it. A dry run isn't waited for, since it stores
+ * nothing a read could miss. After a failure, `meta.updated` is read too,
  * and after a save, those of it still on their first load when it started.
  */
 const createMutationCache = () => {
@@ -128,7 +129,8 @@ const createMutationCache = () => {
       }
       const overlapping = client.isMutating({
         mutationKey,
-        predicate: (other) => !answered.has(other) && !other.state.isPaused,
+        predicate: (other) =>
+          !answered.has(other) && !other.state.isPaused && other.meta?.writesNothing !== true,
       });
       if (overlapping > 0) {
         meanwhile.set(procedure, left);

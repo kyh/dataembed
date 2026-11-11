@@ -6,6 +6,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useIsHydrated } from "@base-ui/utils/hydration";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
+import { useModKeyHint } from "@repo/ui/hooks/use-shortcut";
 import { useAppForm } from "@repo/ui/lib/form";
 
 import type {
@@ -192,6 +193,7 @@ const EntryItem = ({
 const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string }) => {
   const { orpc, slug } = useHost();
   const comment = useMutation(orpc.activity.comment.mutationOptions());
+  const postHint = useModKeyHint("↵");
   const form = useAppForm({
     defaultValues: { message: "" },
     onSubmit: ({ formApi, value }) => {
@@ -225,7 +227,7 @@ const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string 
         )}
       </form.AppField>
       <div className="flex items-center justify-between">
-        <span className="px-1 text-xs text-muted-foreground">⌘ Enter to post</span>
+        <span className="px-1 text-xs text-muted-foreground">{postHint} to post</span>
         <form.Subscribe selector={(state) => state.values.message.trim() !== ""}>
           {(written) => (
             <Button type="submit" size="sm" disabled={!written} loading={comment.isPending}>

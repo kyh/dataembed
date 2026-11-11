@@ -21,7 +21,7 @@ import {
 import { panelOptionsParser } from "@/components/layout/panel-options";
 import { Slot } from "@/components/layout/slot";
 import { WorkspaceSwitcher } from "@/components/team/workspace-switcher";
-import { shortcutHint } from "@/hooks/use-mod-shortcut";
+import { useShortcutHint } from "@/hooks/use-mod-shortcut";
 import { orpc } from "@/orpc/client";
 
 import { useOpenCommandMenu } from "./command-menu";
@@ -130,6 +130,7 @@ export const SidebarSections = () => (
 /** In the mobile sheet, closes the sheet first. */
 const SearchButton = ({ onNavigate }: { onNavigate?: () => void }) => {
   const openCommandMenu = useOpenCommandMenu();
+  const hint = useShortcutHint("commandMenu");
   return (
     <button
       type="button"
@@ -141,7 +142,7 @@ const SearchButton = ({ onNavigate }: { onNavigate?: () => void }) => {
     >
       <SearchIcon />
       Search
-      <Kbd className="ml-auto">{shortcutHint("commandMenu")}</Kbd>
+      <Kbd className="ml-auto">{hint}</Kbd>
     </button>
   );
 };

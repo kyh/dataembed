@@ -70,11 +70,13 @@ export const csvImport: Check = {
       name: "companies.csv",
     });
     await shown(dialog.getByText("2 rows from companies.csv", { exact: false }));
-    const matchByKey = dialog.getByRole("combobox").filter({ hasText: /^Key/u });
+    const matchByKey = dialog
+      .getByRole("combobox", { name: "Find existing records by" })
+      .filter({ hasText: /^Key/u });
     const nameColumn = dialog.getByRole("combobox", { name: "Field for name" });
     await matchByKey.click();
     await page.getByRole("option", { exact: true, name: "Name" }).click();
-    await dialog.getByRole("combobox").filter({ hasText: "Skip the row" }).click();
+    await dialog.getByRole("combobox", { name: "When a row matches one" }).click();
     await page.getByRole("option", { exact: true, name: "Update the record" }).click();
 
     await nameColumn.click();

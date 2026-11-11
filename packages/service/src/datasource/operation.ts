@@ -39,7 +39,7 @@ export const operationsOf = (target: SourceTarget, options: OperationOptions): O
     try {
       return await runTransaction(await target.pool(), transactionOptions, work);
     } catch (error) {
-      if (error instanceof DataSourceError && error.code === "connection") {
+      if (error instanceof DataSourceError && error.connectionKind !== null) {
         // The pool is forgotten at once; the transactions in it drain to their own end.
         target.forget();
       }

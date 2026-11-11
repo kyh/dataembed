@@ -250,6 +250,18 @@ describe("runImport", () => {
     });
     assert.deepEqual(run.rest, requestOf("check", rows.slice(MAX_IMPORT_ROWS)));
     assert.equal(server.inputs.length, 2);
+    assert.equal(run.mayHaveSaved, false);
+  });
+
+  test("an import batch whose COMMIT got no answer may have been saved", async () => {
+    const lost = new ORPCError("BAD_GATEWAY", {
+      data: { reason: "may-have-saved" },
+      message: "The change may have been saved. Check before trying again.",
+    });
+    const run = await fakeServer(() => lost).run(requestOf("import", rowsOf(2)));
+    assert.ok(run.phase === "importFailed");
+    assert.equal(run.mayHaveSaved, true);
+    assert.deepEqual(run.rest, requestOf("check", rowsOf(2)));
   });
 
   test("a refused check says why, with no counts, whatever answered before it", async () => {

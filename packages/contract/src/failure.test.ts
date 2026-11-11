@@ -40,6 +40,20 @@ describe("failureOf", () => {
     );
   });
 
+  test("a write that may have been saved is unconfirmed, never transient: retrying could repeat it", () => {
+    const lost = failureOf(
+      new ORPCError("BAD_GATEWAY", {
+        data: { reason: "may-have-saved" },
+        message: "The change may have been saved. Check before trying again.",
+      }),
+    );
+    assert.deepEqual(lost, {
+      kind: "unconfirmed",
+      message: "The change may have been saved. Check before trying again.",
+    });
+    assert.equal(isRetryable(lost), false);
+  });
+
   test("keeps the service's message, but says plainly when anything else went wrong", () => {
     assert.deepEqual(
       failureOf(
@@ -64,7 +78,9 @@ describe("failureOf", () => {
 });
 
 test("only a stale or transient failure is worth retrying", () => {
-  const retryable = (["missing", "forbidden", "invalid", "blocked", "stale", "transient"] as const)
+  const retryable = (
+    ["missing", "forbidden", "invalid", "blocked", "stale", "unconfirmed", "transient"] as const
+  )
     .filter((kind) => isRetryable({ kind, message: "" }))
     .toSorted();
   assert.deepEqual(retryable, ["stale", "transient"]);

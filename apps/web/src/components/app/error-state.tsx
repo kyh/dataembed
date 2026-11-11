@@ -47,6 +47,7 @@ const FAILURE_TITLES: Record<Failure["kind"], string> = {
   missing: "Not found",
   stale: "Out of date",
   transient: "Something went wrong",
+  unconfirmed: "Maybe saved",
 };
 
 /** A page's input that doesn't parse is a malformed id or slug: its details mean nothing to a person. */

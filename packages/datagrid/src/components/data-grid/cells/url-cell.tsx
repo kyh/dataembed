@@ -1,10 +1,10 @@
 "use client";
 
-import { useIsHydrated } from "@base-ui/utils/hydration";
 import type { RowData } from "@tanstack/react-table";
 import * as React from "react";
 
 import { webLink } from "@repo/contract/crm/value-text";
+import { useIsApplePlatform } from "@repo/ui/hooks/use-shortcut";
 
 import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
 import { getTextCellValue } from "../../../lib/data-grid-values";
@@ -17,8 +17,6 @@ const parseUrl = (text: string) => {
   const trimmed = text.trim();
   return trimmed === "" ? null : trimmed;
 };
-
-const getIsApplePlatform = () => /Mac|iPhone|iPad/u.test(navigator.userAgent);
 
 /** Pointers without modifier keys or a middle button: a tap on the link opens it. */
 const TAP_POINTER_TYPES = new Set(["pen", "touch"]);
@@ -46,8 +44,7 @@ export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) 
   const link = webLink(value);
   const href = link?.kind === "link" ? link.href : undefined;
   const isBlocked = link?.kind === "blocked";
-  const isHydrated = useIsHydrated();
-  const openHint = isHydrated && getIsApplePlatform() ? "⌘-click to open" : "Ctrl-click to open";
+  const openHint = useIsApplePlatform() ? "⌘-click to open" : "Ctrl-click to open";
 
   const notifyBlocked = () => {
     cell.table.notify({ message: BLOCKED_LINK_MESSAGE, variant: "error" });
