@@ -133,15 +133,12 @@ const columnsOf = (event: HealthEvent, now: Date): HealthColumns => {
   }
 };
 
-/**
- * False when its connection was replaced since the evidence was gathered: the evidence is dropped,
- * since it says nothing of the new one.
- */
+/** Dropped once its connection was replaced: evidence about the old one says nothing of the new. */
 export const recordHealth = async (
   source: Pick<DataSourceRow, "id" | "organizationId" | "secretVersion">,
   event: HealthEvent,
 ) => {
-  const recorded = await db
+  await db
     .update(dataSource)
     .set(columnsOf(event, new Date()))
     .where(
@@ -150,9 +147,7 @@ export const recordHealth = async (
         eq(dataSource.id, source.id),
         eq(dataSource.secretVersion, source.secretVersion),
       ),
-    )
-    .returning({ id: dataSource.id });
-  return recorded.length > 0;
+    );
 };
 
 /** The worst cause first. A claim older than the lease is a crashed sync's, so it no longer counts. */

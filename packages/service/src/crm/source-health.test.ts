@@ -165,7 +165,7 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
     const source = await stored();
     const passed: TestConnectionResult = { ok: true, server: "PostgreSQL 16", warnings: [] };
 
-    assert.equal(await recordHealth(source, { kind: "checked", result: refused }), true);
+    await recordHealth(source, { kind: "checked", result: refused });
     assert.equal(await stateNow(), "connection_failed");
     await recordHealth(source, { cause: new Error("x"), kind: "syncFailed" });
     await recordHealth(source, { kind: "checked", result: passed });
@@ -198,12 +198,9 @@ describe("recording a source's health", { skip: dbSuiteSkip }, () => {
     await reset(60_000);
     const earlier = await stored();
     const replaced = { ...earlier, secretVersion: earlier.secretVersion - 1 };
-    assert.equal(await recordHealth(replaced, { kind: "checked", result: refused }), false);
-    assert.equal(await recordHealth(replaced, { kind: "synced", startedAt: new Date() }), false);
-    assert.equal(
-      await recordHealth(replaced, { cause: new Error("x"), kind: "syncFailed" }),
-      false,
-    );
+    await recordHealth(replaced, { kind: "checked", result: refused });
+    await recordHealth(replaced, { kind: "synced", startedAt: new Date() });
+    await recordHealth(replaced, { cause: new Error("x"), kind: "syncFailed" });
     const later = await stored();
     assert.deepEqual(
       [later.checkedAt, later.connectionError, later.introspectedAt, later.syncError],
