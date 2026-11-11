@@ -79,6 +79,10 @@ const referenceConfigSchema = z
   );
 
 const CURRENCY_CODE = "Use a three-letter currency code like USD.";
+export const currencyCodeSchema = z
+  .string()
+  .toUpperCase()
+  .regex(/^[A-Z]{3}$/u, CURRENCY_CODE);
 const RATING_MAX = "The maximum rating is a whole number from 1 to 10.";
 
 export const AI_FILL_PROMPT_MAX_CHARS = 4000;
@@ -99,12 +103,7 @@ export const aiFillConfigSchema = z.object({
 
 const attributeConfigParts = {
   ai: aiFillConfigSchema.optional(),
-  currency: z
-    .string()
-    .length(3, CURRENCY_CODE)
-    .toUpperCase()
-    .regex(/^[A-Z]{3}$/u, CURRENCY_CODE)
-    .optional(),
+  currency: currencyCodeSchema.optional(),
   /** Default 5. */
   max: z.number(RATING_MAX).int(RATING_MAX).min(1, RATING_MAX).max(10, RATING_MAX).optional(),
   options: z.array(selectOptionSchema).max(200).optional(),

@@ -17,6 +17,7 @@ import { workspacePluginIdSchema } from "./type-id";
 import type { UiSpec } from "./ui-spec";
 import { uiSpecSchema, validateUiSpec } from "./ui-spec";
 import { contributionWhenSchema } from "./when";
+import { utf8Length } from "../text";
 
 export const MAX_WORKSPACE_PLUGIN_PANELS = 10;
 export const WORKSPACE_PLUGIN_MAX_BYTES = 512 * 1024;
@@ -42,8 +43,6 @@ const workspacePanelSchema = recordPanelDeclarationSchema
   });
 export type WorkspacePanel = z.infer<typeof workspacePanelSchema>;
 
-const byteLength = (text: string) => new TextEncoder().encode(text).length;
-
 export const workspacePluginManifestSchema = pluginIdentitySchema
   .extend({
     id: workspacePluginIdSchema.describe("ws- and kebab-case (ws-pipeline): names it for good"),
@@ -66,7 +65,7 @@ export const workspacePluginManifestSchema = pluginIdentitySchema
         });
       }
     }
-    if (byteLength(JSON.stringify(manifest)) > WORKSPACE_PLUGIN_MAX_BYTES) {
+    if (utf8Length(JSON.stringify(manifest)) > WORKSPACE_PLUGIN_MAX_BYTES) {
       context.addIssue({
         code: "custom",
         message: `At most ${WORKSPACE_PLUGIN_MAX_BYTES / 1024} KB as JSON`,

@@ -30,7 +30,6 @@ export type ResolvedLayout = Pick<Layout, "diagnostics" | "offered" | "slots">;
 
 export interface Placement {
   contribution: LayoutContributionInfo;
-  hidden: boolean;
   hiddenBy: LayerSource | null;
   options: JsonObject;
   optionsFrom: LayerSource;
@@ -72,10 +71,15 @@ const stateMessage = (contribution: LayoutContributionInfo) =>
     ? `${contribution.title} is from ${contribution.plugin.name}, which is off: it shows again once the plugin is on.`
     : `${contribution.title} doesn't apply here: this object has no field it shows.`;
 
-const mayMoveTo = (placement: Placement, slot: SlotId, surface: LayoutSurface) =>
-  SLOTS[slot].surface === surface &&
-  isAdditiveSlot(slot) &&
-  isAdditiveSlot(placement.contribution.default.slot);
+export const moveRefusal = (section: LayoutContributionInfo, to: SlotId, on: LayoutSurface) => {
+  if (SLOTS[to].surface !== on) {
+    return `${SLOTS[to].title} isn't part of ${SURFACE_NAMES[on]}.`;
+  }
+  if (!isAdditiveSlot(section.default.slot)) {
+    return `${section.title} is the ${SLOTS[section.default.slot].title.toLowerCase()}, which holds one section: hide or show it instead.`;
+  }
+  return isAdditiveSlot(to) ? null : `${SLOTS[to].title} holds one section: nothing moves into it.`;
+};
 
 const arranger = (input: ResolveLayoutInput) => {
   const { contributions, parseOptions, surface } = input;
@@ -86,7 +90,6 @@ const arranger = (input: ResolveLayoutInput) => {
     const parsed = parseOptions(contribution.id);
     sections.set(contribution.id, {
       contribution,
-      hidden: false,
       hiddenBy: null,
       options: parsed.ok ? parsed.options : {},
       optionsFrom: "default",
@@ -130,7 +133,7 @@ const arranger = (input: ResolveLayoutInput) => {
       return;
     }
     const { id, title } = placement.contribution;
-    if (!mayMoveTo(placement, slot, surface)) {
+    if (moveRefusal(placement.contribution, slot, surface) !== null) {
       report(layer, "WRONG_SLOT", id, `${title} can't be in ${SLOTS[slot].title} here (ignored).`);
       return;
     }
@@ -168,7 +171,6 @@ const arranger = (input: ResolveLayoutInput) => {
       applySlot(layer, placement, item.slot);
     }
     if (item.hidden !== undefined) {
-      placement.hidden = item.hidden;
       placement.hiddenBy = item.hidden ? layer : null;
       placement.placed ||= !item.hidden;
     }
@@ -215,7 +217,7 @@ export const arrangeSections = (input: ResolveLayoutInput): Arrangement => {
 };
 
 const isShown = (placement: Readonly<Placement>) =>
-  placement.placed && !placement.hidden && placement.contribution.state === "available";
+  placement.placed && placement.hiddenBy === null && placement.contribution.state === "available";
 
 export const placementsIn = (arrangement: Arrangement, slot: SlotId): Readonly<Placement>[] =>
   (arrangement.order.get(slot) ?? []).flatMap((id) => {
@@ -224,7 +226,7 @@ export const placementsIn = (arrangement: Arrangement, slot: SlotId): Readonly<P
   });
 
 const toResolvedSection = (placement: Readonly<Placement>): ResolvedSection => ({
-  hiddenBy: placement.hidden ? placement.hiddenBy : null,
+  hiddenBy: placement.hiddenBy,
   icon: placement.contribution.icon,
   id: placement.contribution.id,
   options: placement.options,

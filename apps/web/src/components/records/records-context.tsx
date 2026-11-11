@@ -2,14 +2,14 @@
 
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 
-import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
+import { mergeReferenceLabels } from "@repo/contract/record/record-schema";
+import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
 
 /** In context so the column definitions don't change whenever data does. */
 export interface RecordsGridContextValue {
-  object: CrmObject;
-  objectsById: ReadonlyMap<string, CrmObject>;
-  referenceLabels: ReferenceLabels;
+  /** One for every cell: it changes only with the object, the objects or the labels. */
+  fieldContext: FieldValueContext;
   /** Records a label picked in a reference picker, so the chip shows it before a refetch. */
   rememberLabel: (targetObjectId: string, recordId: string, label: string) => void;
 }
@@ -29,13 +29,10 @@ export const useRecordsGrid = (): RecordsGridContextValue => {
 /** Plus labels picked since, so a newly linked record shows its name before the refetch. */
 export const useReferenceLabels = (loaded: ReferenceLabels) => {
   const [picked, setPicked] = useState<ReferenceLabels>({});
-  const labels = useMemo(() => {
-    const merged: ReferenceLabels = { ...loaded };
-    for (const [objectId, byRecord] of Object.entries(picked)) {
-      merged[objectId] = { ...merged[objectId], ...byRecord };
-    }
-    return merged;
-  }, [loaded, picked]);
+  const labels = useMemo(
+    () => mergeReferenceLabels([{ referenceLabels: loaded }, { referenceLabels: picked }]),
+    [loaded, picked],
+  );
   const remember = useCallback(
     (targetObjectId: string, recordId: string, label: string) =>
       setPicked((previous) => ({

@@ -19,7 +19,7 @@ import { Textarea } from "@repo/ui/components/textarea";
 
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import type { ErrorLocation } from "@repo/contract/sql/error-location";
-import { formatCount, pluralNoun } from "@repo/contract/text";
+import { formatCount, pluralize } from "@repo/contract/text";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { ExportMenu } from "@/components/app/export-menu";
 import { PageHeader } from "@/components/app/page-header";
@@ -54,8 +54,8 @@ const SqlErrorNotice = ({
 
 const ResultSummary = ({ run }: { run: SqlRunDone }) => (
   <p className="text-xs text-muted-foreground">
-    {formatCount(run.result.rows.length)} {pluralNoun(run.result.rows.length, "row")} in{" "}
-    {formatCount(run.result.durationMs)} ms · {run.target.source.name}
+    {pluralize(run.result.rows.length, "row")} in {formatCount(run.result.durationMs)} ms ·{" "}
+    {run.target.source.name}
     {run.result.truncated ? " · cut to fit: more rows matched, or long values were cut" : ""}
   </p>
 );

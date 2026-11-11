@@ -202,17 +202,14 @@ const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string 
     },
     validators: { onSubmit: commentInput.pick({ message: true }) },
   });
-  const submit = () => {
-    if (!comment.isPending) {
-      void form.handleSubmit();
-    }
-  };
   return (
     <form
       className="flex flex-col gap-2 rounded-lg border p-2"
       onSubmit={(event) => {
         event.preventDefault();
-        submit();
+        if (!comment.isPending) {
+          void form.handleSubmit();
+        }
       }}
     >
       <form.AppField name="message">
@@ -223,12 +220,7 @@ const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string 
             textareaClassName="min-h-14 border-none shadow-none focus-visible:ring-0 dark:bg-transparent"
             placeholder={`Add a note about this ${object.labelSingular.toLowerCase()}…`}
             maxLength={10_000}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                event.preventDefault();
-                submit();
-              }
-            }}
+            submitOnModEnter
           />
         )}
       </form.AppField>

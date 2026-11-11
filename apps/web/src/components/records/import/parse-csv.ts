@@ -1,7 +1,7 @@
 import Papa from "papaparse";
 import { z } from "zod";
 
-import { formatCount, pluralNoun } from "@repo/contract/text";
+import { formatCount } from "@repo/contract/text";
 
 import { MAX_EXPORT_ROWS } from "@/lib/export-rows";
 
@@ -33,7 +33,9 @@ export const parseCsv = (text: string): CsvTable => {
   }
   const count = parsed.data.length - 1;
   if (count > MAX_IMPORT_FILE_ROWS) {
-    throw new Error(`The file has ${count} rows: import at most ${MAX_IMPORT_FILE_ROWS} at once.`);
+    throw new Error(
+      `The file has ${formatCount(count)} rows: import at most ${formatCount(MAX_IMPORT_FILE_ROWS)} at once.`,
+    );
   }
   const [header, ...rows] = parsed.data.map((row) => rowSchema.parse(row));
   if (!header || rows.length === 0) {
@@ -44,7 +46,5 @@ export const parseCsv = (text: string): CsvTable => {
     rows: rows.map((row) => header.map((_, index) => row[index] ?? "")),
   };
 };
-
-export const rowsLabel = (count: number) => `${formatCount(count)} ${pluralNoun(count, "row")}`;
 
 export const readCsvFile = async (file: File): Promise<CsvTable> => parseCsv(await file.text());

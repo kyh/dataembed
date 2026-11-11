@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, use, useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 
@@ -41,36 +41,19 @@ import { useViewCustomization } from "./use-view-customization";
 import { useViewLayer } from "./use-view-layer";
 import type { TableGrid, ViewFrame } from "./view-frame";
 import { useViewFrame, ViewFrameContext } from "./view-frame";
-import type { ViewHeaderProps } from "./view-header";
 import { ViewHeader } from "./view-header";
 import { ViewSwitcher } from "./view-switcher";
-import type { ViewToolbarProps } from "./view-toolbar";
 import { ViewToolbar } from "./view-toolbar";
 
 /** The viewer's IANA zone, which date filters ("is today", "on 2026-10-25") are meant in. */
 const viewerTimeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-interface Chrome {
-  header: Omit<ViewHeaderProps, "add" | "count">;
-  toolbar: Omit<ViewToolbarProps, "children">;
-}
-
-const ChromeContext = createContext<Chrome | null>(null);
-
-const useChrome = (): Chrome => {
-  const chrome = use(ChromeContext);
-  if (!chrome) {
-    throw new Error("A view's Header and Toolbar render only inside its ObjectView.");
-  }
-  return chrome;
-};
-
 const FrameHeader = ({ add, count }: ViewTypeHeaderProps) => (
-  <ViewHeader {...useChrome().header} add={add} count={count} />
+  <ViewHeader {...useViewFrame().header} add={add} count={count} />
 );
 
 const FrameToolbar = ({ children }: { children?: ReactNode }) => (
-  <ViewToolbar {...useChrome().toolbar}>{children}</ViewToolbar>
+  <ViewToolbar {...useViewFrame().toolbar}>{children}</ViewToolbar>
 );
 
 const OriginalTable = ({ notice }: { notice?: ReactNode }) => (
@@ -294,12 +277,9 @@ export const ObjectView = ({
     [actions, columns, object, renderColumnMenuItems, visible],
   );
   const frame = useMemo<ViewFrame>(
-    () => ({ clearSearch, grid, props, runAction }),
-    [clearSearch, grid, props, runAction],
-  );
-
-  const chrome = useMemo<Chrome>(
     () => ({
+      clearSearch,
+      grid,
       header: {
         object,
         objectActions: actions.filter((action) => action.target === "object"),
@@ -321,6 +301,8 @@ export const ObjectView = ({
           />
         ),
       },
+      props,
+      runAction,
       toolbar: {
         customization,
         filter: config.filter,
@@ -342,15 +324,18 @@ export const ObjectView = ({
     }),
     [
       actions,
+      clearSearch,
       config,
       customization,
       discard,
       filterFields,
       flush,
+      grid,
       object,
       onRenamingViewChange,
       onSelectView,
       plugins,
+      props,
       renamingViewId,
       runAction,
       saveStatus,
@@ -366,17 +351,10 @@ export const ObjectView = ({
 
   return (
     <ViewFrameContext value={frame}>
-      <ChromeContext value={chrome}>
-        <ViewBody props={props} viewType={viewType} />
-      </ChromeContext>
+      <ViewBody props={props} viewType={viewType} />
       <FieldEditorSheet
-        open={editing !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setEditing(null);
-          }
-        }}
         attribute={editing}
+        onClose={() => setEditing(null)}
         attributes={schema.attributes}
         object={object}
       />

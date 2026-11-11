@@ -1,29 +1,23 @@
 // `section:<sectionId>` holds a section's item, `order:<slotId>` a slot's pinned order. Resolving
 // still runs on documents (`resolveLayout`, `applyLayoutOps`).
-import type { JsonObject, JsonValue } from "../crm/value-schema";
+import type { JsonValue } from "../crm/value-schema";
 import { isText } from "../crm/value-schema";
 import type { LayerFields, LayerValues } from "../layer/layer-schema";
 import { keyedPath, keyOf } from "../layer/layers";
 import type { SlotId } from "../plugin/slots";
 import { slotIdSchema } from "../plugin/slots";
-import type { LayoutDoc, LayoutItem } from "./layout-schema";
-import { layoutDocSchema } from "./layout-schema";
+import type { LayoutDoc } from "./layout-schema";
+import { compactItem, layoutDocSchema } from "./layout-schema";
 
 export const sectionPath = (sectionId: string) => keyedPath("section", sectionId);
 export const orderPath = (slot: SlotId) => keyedPath("order", slot);
 
 const { items: itemsSchema, order: orderSchema } = layoutDocSchema.shape;
 
-const itemValueOf = ({ hidden, options, slot }: LayoutItem): JsonObject => ({
-  ...(hidden !== undefined && { hidden }),
-  ...(options !== undefined && { options }),
-  ...(slot !== undefined && { slot }),
-});
-
 export const layoutFieldsOf = (doc: LayoutDoc): LayerValues => {
   const fields: [string, JsonValue][] = Object.entries(doc.items).map(([id, item]) => [
     sectionPath(id),
-    itemValueOf(item),
+    compactItem(item),
   ]);
   for (const slot of slotIdSchema.options) {
     const pinned = doc.order[slot];

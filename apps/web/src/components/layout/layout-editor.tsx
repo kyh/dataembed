@@ -14,9 +14,8 @@ import {
 } from "@repo/ui/components/dropdown-menu";
 
 import type { ActivityEntry } from "@repo/contract/activity/activity-schema";
-import type { Audience } from "@repo/contract/layer/layer-schema";
 import type { Layout, LayoutOp, LayoutTarget } from "@repo/contract/layout/layout-schema";
-import { updateLayoutInput } from "@repo/contract/layout/layout-schema";
+import { placesSection, updateLayoutInput } from "@repo/contract/layout/layout-schema";
 import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
 import { SLOTS } from "@repo/contract/plugin/slots";
 import { useMayCall } from "@repo/plugin-sdk/app";
@@ -52,12 +51,11 @@ export interface LayoutEditor {
   moveFocus: MoveFocus;
   /** In-flight changes that no longer apply to the stored layout. */
   previewError: string | null;
-  /** A whole layer, or one section of everyone's. */
-  reset: (audience: Audience, sectionId?: string) => void;
-  saveForEveryone: (sectionId?: string) => void;
+  /** Absent, like saveForEveryone, for whoever may not change everyone's layout. */
+  resetForEveryone?: (sectionId?: string) => void;
+  resetMine: () => void;
+  saveForEveryone?: (sectionId?: string) => void;
   sharing: boolean;
-  stored: Layout;
-  target: LayoutTarget;
 }
 
 const LayoutEditorContext = createContext<LayoutEditor | null>(null);
@@ -96,12 +94,7 @@ const announcementOf = (op: LayoutOp, layout: Layout): string => {
         candidate.sections.some((section) => section.id === op.id),
       );
       const index = slot?.sections.findIndex((section) => section.id === op.id) ?? -1;
-      if (
-        op.op === "show" &&
-        op.slot === undefined &&
-        op.before === undefined &&
-        op.after === undefined
-      ) {
+      if (op.op === "show" && !placesSection(op)) {
         return `${title} shown`;
       }
       return slot && index !== -1
@@ -129,6 +122,7 @@ export const useLayoutEditor = (
 ): LayoutEditor => {
   const stored = useSurfaceLayout(target);
   const workspace = useWorkspaceSlug();
+  const mayShare = useMayCall(["layouts", "saveForEveryone"]);
   const offerUndo = useUndo();
   const scope = { id: `layout:${target.surface}:${target.object ?? ""}` };
   const change = useMutation(orpc.layouts.update.mutationOptions({ scope }));
@@ -170,29 +164,27 @@ export const useLayoutEditor = (
     mode,
     moveFocus,
     previewError: preview.ok ? null : preview.error,
-    reset: (audience, sectionId) => {
-      const ops: LayoutOp[] = [
-        sectionId === undefined ? { op: "reset" } : { id: sectionId, op: "reset" },
-      ];
-      const offer = ({ activityIds }: { activityIds: string[] }) =>
-        offerUndo(
-          sectionId === undefined ? "Layout reset" : `${titleIn(layout)(sectionId)} reset`,
-          activityIds,
-        );
-      if (audience === "me") {
-        change.mutate({ ...target, ops, workspace }, { onSuccess: offer });
-      } else {
-        forEveryone.mutate({ ...target, ops, workspace }, { onSuccess: offer });
-      }
-    },
-    saveForEveryone: (sectionId) =>
-      forEveryone.mutate(
-        { ...target, promote: sectionId === undefined ? true : [sectionId], workspace },
-        { onSuccess: ({ activityIds }) => offerUndo("Saved for everyone", activityIds) },
+    resetMine: () =>
+      change.mutate(
+        { ...target, ops: [{ op: "reset" }], workspace },
+        { onSuccess: ({ activityIds }) => offerUndo("Layout reset", activityIds) },
       ),
+    ...(mayShare && {
+      resetForEveryone: (sectionId?: string) => {
+        const op: LayoutOp =
+          sectionId === undefined ? { op: "reset" } : { id: sectionId, op: "reset" };
+        forEveryone.mutate(
+          { ...target, ops: [op], workspace },
+          { onSuccess: ({ activityIds }) => offerUndo(announcementOf(op, layout), activityIds) },
+        );
+      },
+      saveForEveryone: (sectionId?: string) =>
+        forEveryone.mutate(
+          { ...target, promote: sectionId === undefined ? true : [sectionId], workspace },
+          { onSuccess: ({ activityIds }) => offerUndo("Saved for everyone", activityIds) },
+        ),
+    }),
     sharing: forEveryone.isPending,
-    stored,
-    target,
   };
 };
 
@@ -238,9 +230,8 @@ const useEscapeToLeave = (owned: boolean, leave: () => void) => {
 };
 
 const ResetForEveryoneItem = () => {
-  const { layout, reset } = useLayoutEditorContext();
-  const mayShare = useMayCall(["layouts", "saveForEveryone"]);
-  if (!mayShare) {
+  const { layout, resetForEveryone } = useLayoutEditorContext();
+  if (!resetForEveryone) {
     return null;
   }
   return (
@@ -250,7 +241,7 @@ const ResetForEveryoneItem = () => {
         alertDialog.open(`Reset the ${pageNameOf(layout)} for everyone?`, {
           action: {
             label: "Reset for everyone",
-            onClick: () => reset("everyone"),
+            onClick: () => resetForEveryone(),
             variant: "destructive",
           },
           cancel: { label: "Keep it" },
@@ -265,7 +256,7 @@ const ResetForEveryoneItem = () => {
 };
 
 const ResetMenu = () => {
-  const { layout, reset } = useLayoutEditorContext();
+  const { layout, resetMine } = useLayoutEditorContext();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="sm" />}>
@@ -273,7 +264,7 @@ const ResetMenu = () => {
         <ChevronDownIcon />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
-        <DropdownMenuItem disabled={!layout.layers.me.customized} onClick={() => reset("me")}>
+        <DropdownMenuItem disabled={!layout.layers.me.customized} onClick={resetMine}>
           Reset mine
         </DropdownMenuItem>
         <ResetForEveryoneItem />
@@ -321,8 +312,7 @@ const UndoButton = () => {
 
 const SaveForEveryoneButton = () => {
   const { layout, saveForEveryone, sharing } = useLayoutEditorContext();
-  const mayShare = useMayCall(["layouts", "saveForEveryone"]);
-  if (!mayShare) {
+  if (!saveForEveryone) {
     return null;
   }
   return (

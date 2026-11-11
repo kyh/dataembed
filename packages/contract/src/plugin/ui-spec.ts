@@ -4,6 +4,7 @@
 import { z } from "zod";
 
 import type { Access } from "../access";
+import { currencyCodeSchema } from "../crm/attribute-schema";
 import { attributeRefSchema, recordIdSchema } from "../crm/ref-schema";
 import type { JsonObject, JsonValue } from "../crm/value-schema";
 import { isJsonObject, isText, jsonObjectSchema } from "../crm/value-schema";
@@ -15,6 +16,7 @@ import type { PanelAccessAt } from "./frame-bridge";
 import { panelCallVerdict } from "./frame-bridge";
 import type { SlotId } from "./slots";
 import { isRecordSlot } from "./slots";
+import { utf8Length } from "../text";
 
 export const UI_SPEC_LIMITS = {
   bindings: 20,
@@ -111,11 +113,7 @@ const badgeNodeSchema = z
 
 const statNodeSchema = z
   .strictObject({
-    currency: z
-      .string()
-      .regex(/^[A-Z]{3}$/u, "Expected an ISO 4217 code (USD)")
-      .optional()
-      .describe("For format currency; default USD"),
+    currency: currencyCodeSchema.optional().describe("For format currency; default USD"),
     format: z
       .enum(["number", "currency", "percent"])
       .optional()
@@ -248,8 +246,6 @@ const placedNodes = (root: UiNode): PlacedNode[] => {
   return placed;
 };
 
-const byteLength = (text: string) => new TextEncoder().encode(text).length;
-
 export const uiSpecSchema = z
   .strictObject({
     data: z
@@ -263,7 +259,7 @@ export const uiSpecSchema = z
     root: uiNodeSchema,
   })
   .superRefine((spec, context) => {
-    if (byteLength(JSON.stringify(spec)) > UI_SPEC_LIMITS.bytes) {
+    if (utf8Length(JSON.stringify(spec)) > UI_SPEC_LIMITS.bytes) {
       context.addIssue({
         code: "custom",
         message: `At most ${UI_SPEC_LIMITS.bytes / 1024} KB as JSON`,

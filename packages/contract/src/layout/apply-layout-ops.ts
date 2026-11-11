@@ -1,9 +1,15 @@
 import type { Audience } from "../layer/layer-schema";
-import { isAdditiveSlot, SLOT_IDS, SLOTS, slotsOf } from "../plugin/slots";
+import { SLOT_IDS, SLOTS } from "../plugin/slots";
 import type { LayoutContributionInfo, LayoutDoc, LayoutItem, LayoutOp } from "./layout-schema";
-import { EMPTY_LAYOUT_DOC, layoutDocSchema, MAX_SECTION_OPTIONS_CHARS } from "./layout-schema";
+import {
+  compactItem,
+  EMPTY_LAYOUT_DOC,
+  layoutDocSchema,
+  MAX_SECTION_OPTIONS_CHARS,
+  placesSection,
+} from "./layout-schema";
 import type { ResolveLayoutInput } from "./resolve-layout";
-import { arrangeSections, placementsIn, SURFACE_NAMES } from "./resolve-layout";
+import { arrangeSections, moveRefusal, placementsIn, SURFACE_NAMES } from "./resolve-layout";
 
 export interface ApplyLayoutOpsInput extends Omit<ResolveLayoutInput, "through"> {
   audience: Audience;
@@ -18,25 +24,10 @@ type Step = { doc: LayoutDoc; ok: true } | { message: string; ok: false };
 
 const refused = (message: string): Step => ({ message, ok: false });
 
-/** Unset keys dropped, so documents compare equal whatever wrote them. */
-const cleanItem = ({ hidden, options, slot }: LayoutItem): LayoutItem => {
-  const clean: LayoutItem = {};
-  if (hidden !== undefined) {
-    clean.hidden = hidden;
-  }
-  if (options !== undefined) {
-    clean.options = options;
-  }
-  if (slot !== undefined) {
-    clean.slot = slot;
-  }
-  return clean;
-};
-
 const normalized = (doc: LayoutDoc): LayoutDoc => {
   const items: LayoutDoc["items"] = {};
   for (const [id, item] of Object.entries(doc.items)) {
-    const clean = cleanItem(item);
+    const clean = compactItem(item);
     if (Object.keys(clean).length > 0) {
       items[id] = clean;
     }
@@ -82,18 +73,10 @@ const moveSection = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: Position): 
     return refused(`"${op.id}" isn't a section of ${SURFACE_NAMES[surface]}.`);
   }
   const { title } = placement.contribution;
-  const declared = placement.contribution.default.slot;
   const target = op.slot ?? placement.slot;
-  if (!slotsOf(surface).includes(target)) {
-    return refused(`${SLOTS[target].title} isn't part of ${SURFACE_NAMES[surface]}.`);
-  }
-  if (!isAdditiveSlot(declared)) {
-    return refused(
-      `${title} is the ${SLOTS[declared].title.toLowerCase()}, which holds one section: hide or show it instead.`,
-    );
-  }
-  if (!isAdditiveSlot(target)) {
-    return refused(`${SLOTS[target].title} holds one section: nothing moves into it.`);
+  const refusal = moveRefusal(placement.contribution, target, surface);
+  if (refusal !== null) {
+    return refused(refusal);
   }
   const sequence = placementsIn(arrangement, target)
     .filter((other) => other.placed && other.contribution.id !== op.id)
@@ -198,8 +181,9 @@ const applyOp = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: LayoutOp): Step
     }
     case "show": {
       const shown = withItem(doc, op.id, { hidden: false });
-      const placed = op.slot === undefined && op.before === undefined && op.after === undefined;
-      return placed ? { doc: shown, ok: true } : moveSection(input, shown, { ...op, op: "move" });
+      return placesSection(op)
+        ? moveSection(input, shown, { ...op, op: "move" })
+        : { doc: shown, ok: true };
     }
     default: {
       return op satisfies never;
@@ -210,16 +194,20 @@ const applyOp = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: LayoutOp): Step
 export const applyLayoutOps = (input: ApplyLayoutOpsInput): AppliedOps => {
   let doc = input.layers[input.audience];
   for (const [index, op] of input.ops.entries()) {
+    const fail = (message: string): AppliedOps => ({
+      index,
+      message: `ops[${index}] (${op.op}): ${message}`,
+      ok: false,
+    });
     const step = applyOp(input, doc, op);
-    const next = step.ok ? normalized(step.doc) : null;
-    const limits = next === null ? null : layoutDocSchema.safeParse(next);
-    if (!step.ok || !limits?.success || next === null) {
-      const message = step.ok
-        ? (limits?.error?.issues[0]?.message ?? "The layout is too large.")
-        : step.message;
-      return { index, message: `ops[${index}] (${op.op}): ${message}`, ok: false };
+    if (!step.ok) {
+      return fail(step.message);
     }
-    doc = next;
+    const limits = layoutDocSchema.safeParse(normalized(step.doc));
+    if (!limits.success) {
+      return fail(limits.error.issues[0]?.message ?? "The layout is too large.");
+    }
+    doc = limits.data;
   }
   return { doc, ok: true };
 };

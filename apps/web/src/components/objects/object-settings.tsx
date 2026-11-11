@@ -3,14 +3,7 @@
 import { useId, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  EyeIcon,
-  EyeOffIcon,
-  PencilIcon,
-  Trash2Icon,
-} from "lucide-react";
+import { EyeIcon, EyeOffIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
@@ -22,6 +15,7 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@repo/ui/components/field";
+import { showsError } from "@repo/ui/components/form/bound-field";
 import { Icon } from "@repo/ui/components/icon";
 import { Input } from "@repo/ui/components/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
@@ -31,7 +25,6 @@ import { cn } from "cn";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import { attributeDeleteProblem } from "@repo/contract/crm/attribute-schema";
-import { refusalReasonOf } from "@repo/contract/error-data";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { updateObjectInput } from "@repo/contract/object/object-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
@@ -49,9 +42,9 @@ import { FieldEditorSheet } from "@/components/fields/field-editor-sheet";
 import { useDeleteAttribute } from "@/components/fields/use-attribute-mutations";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { Flag } from "@/components/settings/flag";
+import { inOrder, ReorderArrows, reorderOptions } from "@/components/settings/reorder";
 import { SettingsBackLink, SettingsSection } from "@/components/settings/settings-nav";
 import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
-import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/client";
 import { appRegistry } from "@/plugins/registry";
 
@@ -147,8 +140,7 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
         <div className="grid gap-4 sm:grid-cols-2">
           <form.Field name="plural" validators={{ onChange: pluralName }}>
             {(field) => {
-              const isInvalid =
-                taken !== undefined || (field.state.meta.isTouched && !field.state.meta.isValid);
+              const isInvalid = taken !== undefined || showsError(field.state.meta);
               return (
                 <Field data-invalid={isInvalid}>
                   <FieldLabel htmlFor={`${id}-plural`}>Name (plural)</FieldLabel>
@@ -257,33 +249,15 @@ const FieldsTable = ({ attributes, object }: { attributes: Attribute[]; object: 
   const deleteFor = useDeleteAttribute();
   const workspace = useWorkspaceSlug();
   const [editing, setEditing] = useState<Attribute | null>(null);
-  const ordered = attributes.toSorted((a, b) => a.position - b.position);
-
   const reorder = useMutation(
-    orpc.attributes.reorder.mutationOptions({
-      meta: { errorToast: false },
-      // A move names every field the page shows: refused (`list-changed`) when a field
-      // was added or deleted elsewhere since. The arrows wait for the order the move (or its
-      // refusal) left, read again: the next move starts from it.
-      onError: (error) => {
-        showError(
-          refusalReasonOf(error) === "list-changed"
-            ? "The fields changed in the meantime. Try again."
-            : error,
-        );
-      },
-    }),
+    orpc.attributes.reorder.mutationOptions(
+      reorderOptions("The fields changed in the meantime. Try again."),
+    ),
   );
-  const move = (index: number, delta: number) => {
-    const target = index + delta;
-    const ids = ordered.map((attribute) => attribute.id);
-    const [moved] = ids.splice(index, 1);
-    if (moved === undefined || target < 0 || target > ids.length) {
-      return;
-    }
-    ids.splice(target, 0, moved);
-    reorder.mutate({ attributes: ids, object: object.id, workspace });
-  };
+  const stored = attributes.toSorted((a, b) => a.position - b.position);
+  const ordered =
+    reorder.isPending && reorder.variables ? inOrder(stored, reorder.variables.attributes) : stored;
+  const ids = ordered.map((attribute) => attribute.id);
   const updateAttribute = useMutation(orpc.attributes.update.mutationOptions());
   const setHidden = (attribute: Attribute, isHidden: boolean) =>
     updateAttribute.mutate({ attribute: attribute.id, isHidden, object: object.id, workspace });
@@ -332,26 +306,15 @@ const FieldsTable = ({ attributes, object }: { attributes: Attribute[]; object: 
                   className={cn(attribute.isHidden && "text-muted-foreground")}
                 >
                   <td className="px-3 py-1.5">
-                    <div className="flex">
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        aria-label={`Move ${attribute.label} up`}
-                        disabled={index === 0 || reorder.isPending}
-                        onClick={() => move(index, -1)}
-                      >
-                        <ArrowUpIcon />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        aria-label={`Move ${attribute.label} down`}
-                        disabled={index === ordered.length - 1 || reorder.isPending}
-                        onClick={() => move(index, 1)}
-                      >
-                        <ArrowDownIcon />
-                      </Button>
-                    </div>
+                    <ReorderArrows
+                      ids={ids}
+                      index={index}
+                      label={attribute.label}
+                      onMove={(order) =>
+                        reorder.mutate({ attributes: order, object: object.id, workspace })
+                      }
+                      pending={reorder.isPending}
+                    />
                   </td>
                   <td className="px-3 py-1.5">
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -443,13 +406,8 @@ const FieldsTable = ({ attributes, object }: { attributes: Attribute[]; object: 
         </table>
       </div>
       <FieldEditorSheet
-        open={editing !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setEditing(null);
-          }
-        }}
         attribute={editing}
+        onClose={() => setEditing(null)}
         attributes={attributes}
         object={object}
       />

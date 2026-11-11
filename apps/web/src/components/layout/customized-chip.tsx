@@ -2,8 +2,6 @@
 
 import { Button } from "@repo/ui/components/button";
 
-import { useMayCall } from "@repo/plugin-sdk/app";
-
 import { useLayoutEditorContext } from "./layout-editor";
 
 interface JustMeChipProps {
@@ -45,15 +43,14 @@ export const JustMeChip = ({
 
 /** Hidden while editing. */
 export const CustomizedChip = () => {
-  const { layout, mode, reset, saveForEveryone } = useLayoutEditorContext();
-  const mayShare = useMayCall(["layouts", "saveForEveryone"]);
+  const { layout, mode, resetMine, saveForEveryone } = useLayoutEditorContext();
   if (mode.kind !== "viewing" || !layout.layers.me.customized) {
     return null;
   }
   return (
     <JustMeChip
-      onReset={() => reset("me")}
-      onSaveForEveryone={mayShare ? () => saveForEveryone() : undefined}
+      onReset={resetMine}
+      onSaveForEveryone={saveForEveryone && (() => saveForEveryone())}
     />
   );
 };

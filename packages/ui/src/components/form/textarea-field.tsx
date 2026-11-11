@@ -1,40 +1,27 @@
 "use client";
 
-import { useId } from "react";
-
-import { cn } from "cn";
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "@repo/ui/components/field";
+import type { BoundFieldChrome } from "@repo/ui/components/form/bound-field";
+import { BoundField } from "@repo/ui/components/form/bound-field";
 import { Textarea } from "@repo/ui/components/textarea";
-import { toFieldErrors } from "@repo/ui/lib/field-errors";
 import { useFieldContext } from "@repo/ui/lib/form-context";
 
-type TextareaFieldProps = {
-  label: React.ReactNode;
-  /** e.g. "sr-only", when the placeholder already names the field. */
-  labelClassName?: string;
-  /** Shown under the textarea while it isn't showing an error. */
-  description?: React.ReactNode;
-  className?: string;
+type TextareaFieldProps = BoundFieldChrome & {
+  /** ⌘/Ctrl+Enter submits the form, as the Enter key does in a one-line field. */
+  submitOnModEnter?: boolean;
   /** The textarea's own classes, e.g. its height: "min-h-24 resize-y". */
   textareaClassName?: string;
 } & Omit<
-  React.ComponentProps<typeof Textarea>,
-  | "aria-describedby"
-  | "aria-invalid"
-  | "className"
-  | "defaultValue"
-  | "id"
-  | "name"
-  | "onBlur"
-  | "onChange"
-  | "value"
->;
+    React.ComponentProps<typeof Textarea>,
+    | "aria-describedby"
+    | "aria-invalid"
+    | "className"
+    | "defaultValue"
+    | "id"
+    | "name"
+    | "onBlur"
+    | "onChange"
+    | "value"
+  >;
 
 /** A textarea bound to its `form.AppField`, with its error once it was left invalid. */
 export const TextareaField = ({
@@ -42,38 +29,36 @@ export const TextareaField = ({
   labelClassName,
   description,
   className,
+  submitOnModEnter = false,
   textareaClassName,
+  onKeyDown,
   ...textareaProps
 }: TextareaFieldProps) => {
   const field = useFieldContext<string>();
-  // Not the field's name: two forms on one page may share one.
-  const id = useId();
-  const descriptionId = `${id}-description`;
-  const errorId = `${id}-error`;
-  const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-  const showsDescription = description !== undefined && !isInvalid;
-  const hintId = showsDescription ? descriptionId : undefined;
-
   return (
-    <Field data-invalid={isInvalid} className={cn("gap-1", className)}>
-      <FieldLabel htmlFor={id} className={labelClassName}>
-        {label}
-      </FieldLabel>
-      <FieldContent>
+    <BoundField
+      label={label}
+      labelClassName={labelClassName}
+      description={description}
+      className={className}
+      render={(bound) => (
         <Textarea
-          id={id}
+          {...bound}
           name={field.name}
           value={field.state.value}
           onBlur={field.handleBlur}
           onChange={(event) => field.handleChange(event.target.value)}
+          onKeyDown={(event) => {
+            if (submitOnModEnter && event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }
+            onKeyDown?.(event);
+          }}
           className={textareaClassName}
-          aria-describedby={isInvalid ? errorId : hintId}
-          aria-invalid={isInvalid}
           {...textareaProps}
         />
-      </FieldContent>
-      {showsDescription && <FieldDescription id={descriptionId}>{description}</FieldDescription>}
-      {isInvalid && <FieldError id={errorId} errors={toFieldErrors(field.state.meta.errors)} />}
-    </Field>
+      )}
+    />
   );
 };

@@ -31,7 +31,7 @@ import type {
   ImportFailure,
 } from "@repo/contract/record/import-schema";
 import { importConflictPolicySchema } from "@repo/contract/record/import-schema";
-import { formatCount, pluralNoun } from "@repo/contract/text";
+import { formatCount, pluralize } from "@repo/contract/text";
 import { useUndo } from "@/components/activity/use-undo";
 
 import type { CsvFile } from "./csv-file-input";
@@ -40,7 +40,6 @@ import type { ImportMode, ImportRequest, ImportRun, SettledImportRun } from "./i
 import { lineOf } from "./import-run";
 import type { ColumnMapping } from "./map-columns";
 import { autoMapColumns, importTargets, rowsOf } from "./map-columns";
-import { rowsLabel } from "./parse-csv";
 import { useImportRun } from "./use-import-run";
 
 const SKIP = "skip";
@@ -114,9 +113,7 @@ const MappingRow = ({
 
 const Failures = ({ failures, total }: { failures: readonly ImportFailure[]; total: number }) => (
   <div className="grid gap-2">
-    <p className="font-medium text-destructive">
-      {formatCount(total)} {pluralNoun(total, "row")} can&apos;t be imported
-    </p>
+    <p className="font-medium text-destructive">{pluralize(total, "row")} can&apos;t be imported</p>
     <ul className="max-h-48 overflow-y-auto rounded-md border text-xs">
       {failures.map((failure) => (
         <li key={failure.index} className="flex gap-2 border-b px-3 py-1.5 last:border-b-0">
@@ -140,7 +137,7 @@ const progressText = (run: Extract<ImportRun, { phase: "checking" | "importing" 
     return "Stopping after this batch…";
   }
   const verb = run.phase === "checking" ? "Checking" : "Importing";
-  return `${verb} ${formatCount(run.done)} of ${formatCount(run.total)} ${pluralNoun(run.total, "row")}…`;
+  return `${verb} ${formatCount(run.done)} of ${pluralize(run.total, "row")}…`;
 };
 
 const Progress = ({ run }: { run: Extract<ImportRun, { phase: "checking" | "importing" }> }) => (
@@ -262,7 +259,7 @@ const RunStatus = ({ object, run }: { object: CrmObject; run: ImportRun }) => {
       return (
         <p>
           {summaryOf(object, run.written, "import")} It stopped before the other{" "}
-          {rowsLabel(run.rest.rows.length)}.
+          {pluralize(run.rest.rows.length, "row")}.
         </p>
       );
     }
@@ -311,7 +308,7 @@ const RunActions = ({
         <>
           {leave("Cancel")}
           <Button disabled={!canCheck} onClick={() => onStart(request)}>
-            Check {rowsLabel(request.rows.length)}
+            Check {pluralize(request.rows.length, "row")}
           </Button>
         </>
       );
@@ -338,7 +335,7 @@ const RunActions = ({
           {next ? (
             <Button onClick={() => onStart(next)}>
               {failed === 0
-                ? `Import ${rowsLabel(next.rows.length)}`
+                ? `Import ${pluralize(next.rows.length, "row")}`
                 : `Import ${formatCount(next.rows.length)}, leave out ${formatCount(failed)}`}
             </Button>
           ) : null}
@@ -356,8 +353,8 @@ const RunActions = ({
           {leave("Close")}
           <Button onClick={() => onStart(rest)}>
             {anyLanded(run.written)
-              ? `Check the other ${rowsLabel(rest.rows.length)}`
-              : `Check ${rowsLabel(rest.rows.length)}`}
+              ? `Check the other ${pluralize(rest.rows.length, "row")}`
+              : `Check ${pluralize(rest.rows.length, "row")}`}
           </Button>
         </>
       );
@@ -446,9 +443,9 @@ const ImportFlow = ({
       <DialogHeader>
         <DialogTitle>Import {object.labelPlural.toLowerCase()}</DialogTitle>
         <DialogDescription>
-          {rowsLabel(file.table.rows.length)} from {file.name}. Pick the field each column fills;
-          check the rows, then import them. A record it updates can be undone from its activity; the
-          records it adds stay.
+          {pluralize(file.table.rows.length, "row")} from {file.name}. Pick the field each column
+          fills; check the rows, then import them. A record it updates can be undone from its
+          activity; the records it adds stay.
         </DialogDescription>
       </DialogHeader>
       <FieldGroup className="gap-4">

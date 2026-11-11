@@ -5,7 +5,7 @@ import { objectRefSchema } from "../crm/ref-schema";
 import { jsonObjectSchema } from "../crm/value-schema";
 import { iconNameSchema } from "../icon";
 import { audienceSchema, layerSourceSchema } from "../layer/layer-schema";
-import type { LayoutSurface } from "../plugin/slots";
+import type { LayoutSurface, SlotId } from "../plugin/slots";
 import { layoutSurfaceSchema, slotIdSchema } from "../plugin/slots";
 import { pluginTierSchema, qualifiedIdSchema } from "../plugin/type-id";
 import { contributionStateSchema } from "../plugin/when";
@@ -24,6 +24,13 @@ const layoutItemSchema = z.strictObject({
   slot: slotIdSchema.optional(),
 });
 export type LayoutItem = z.infer<typeof layoutItemSchema>;
+
+/** Unset keys dropped, so documents compare equal whatever wrote them. */
+export const compactItem = ({ hidden, options, slot }: LayoutItem) => ({
+  ...(hidden !== undefined && { hidden }),
+  ...(options !== undefined && { options }),
+  ...(slot !== undefined && { slot }),
+});
 
 /** No version field: a later format reads a missing one as the first. */
 export const layoutDocSchema = z
@@ -45,6 +52,10 @@ const position = {
   before: sectionIdSchema.optional().describe("Place it right before this section"),
   slot: slotIdSchema.optional().describe("Move it to this slot of the page (default: where it is)"),
 };
+/** Whether a show or move says where the section goes; a show that doesn't leaves it in place. */
+export const placesSection = (op: { after?: string; before?: string; slot?: SlotId }) =>
+  op.slot !== undefined || op.before !== undefined || op.after !== undefined;
+
 const notBoth = (op: { after?: string; before?: string }) =>
   op.after === undefined || op.before === undefined;
 const NOT_BOTH_MESSAGE = "Give before or after, not both";

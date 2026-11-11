@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { MAX_IMPORT_FILE_ROWS, parseCsv, rowsLabel } from "./parse-csv";
+import { formatCount } from "@repo/contract/text";
+
+import { MAX_IMPORT_FILE_ROWS, parseCsv } from "./parse-csv";
 
 describe("parseCsv", () => {
   test("reads the header row and the rows under it, every cell as text", () => {
@@ -42,15 +44,8 @@ describe("parseCsv", () => {
     const rows = Array.from({ length: MAX_IMPORT_FILE_ROWS + 1 }, (_, index) => `row ${index}`);
     assert.throws(
       () => parseCsv(["name", ...rows].join("\n")),
-      new RegExp(`has ${MAX_IMPORT_FILE_ROWS + 1} rows`, "u"),
+      new RegExp(`has ${formatCount(MAX_IMPORT_FILE_ROWS + 1)} rows`, "u"),
     );
     assert.equal(parseCsv(["name", ...rows.slice(1)].join("\n")).rows.length, MAX_IMPORT_FILE_ROWS);
-  });
-});
-
-describe("rowsLabel", () => {
-  test("counts rows in words", () => {
-    assert.equal(rowsLabel(1), "1 row");
-    assert.equal(rowsLabel(1200), "1,200 rows");
   });
 });

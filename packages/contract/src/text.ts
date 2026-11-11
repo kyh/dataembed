@@ -28,17 +28,20 @@ export const firstLine = (text: string, max: number) => {
   return truncate(line, max);
 };
 
+export const utf8Length = (text: string) => new TextEncoder().encode(text).length;
+
 export const pluralNoun = (count: number, noun: string) => (count === 1 ? noun : `${noun}s`);
-
-export const pluralize = (count: number, noun: string) => `${count} ${pluralNoun(count, noun)}`;
-
-export const listSome = (items: readonly string[], max: number) =>
-  `${items.slice(0, max).join(", ")}${items.length > max ? `, and ${items.length - max} more` : ""}`;
 
 const countFormatter = new Intl.NumberFormat("en-US");
 
 /** Pinned to en-US so the server and the browser render the same text. */
 export const formatCount = (count: number): string => countFormatter.format(count);
+
+export const pluralize = (count: number, noun: string) =>
+  `${formatCount(count)} ${pluralNoun(count, noun)}`;
+
+export const listSome = (items: readonly string[], max: number) =>
+  `${items.slice(0, max).join(", ")}${items.length > max ? `, and ${items.length - max} more` : ""}`;
 
 export const countLabel = (
   total: { count: number; exact: boolean } | null,
