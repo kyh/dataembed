@@ -1,7 +1,7 @@
 import { findRef } from "@repo/contract/crm/attribute-ref";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import { listSome } from "@repo/contract/text";
+import { countLabel, listSome } from "@repo/contract/text";
 import type { ActionOutcome, PluginContext } from "@repo/plugin-sdk/server";
 import { ActionRefusalError, definePluginServer } from "@repo/plugin-sdk/server";
 
@@ -51,12 +51,12 @@ const startFill = async (
     objectId: object.id,
     task: fillTask({ attribute, object, prompt, scope }),
     title: `Fill ${attribute.label}`,
-    total,
+    total: total.count,
   });
   return {
     job,
     kind: "job",
-    message: `Filling ${attribute.label} for ${total} ${(total === 1 ? object.labelSingular : object.labelPlural).toLowerCase()}.`,
+    message: `Filling ${attribute.label} for ${countLabel(total)} ${(total.count === 1 ? object.labelSingular : object.labelPlural).toLowerCase()}.`,
   };
 };
 
@@ -81,8 +81,8 @@ export default definePluginServer(manifest, (api) => {
           `Couldn't count the ${object.labelPlural.toLowerCase()} to fill. Try again.`,
         );
       }
-      const total = page.total.count;
-      if (total === 0) {
+      const { total } = page;
+      if (total.count === 0) {
         return {
           kind: "result",
           message: input.onlyEmpty

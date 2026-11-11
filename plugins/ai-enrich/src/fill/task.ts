@@ -1,9 +1,11 @@
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { RecordTotal } from "@repo/contract/record/record-schema";
+import { countLabel } from "@repo/contract/text";
 
 export type FillScope =
-  | { kind: "all"; total: number }
-  | { kind: "empty"; total: number }
+  | { kind: "all"; total: RecordTotal }
+  | { kind: "empty"; total: RecordTotal }
   | { kind: "records"; recordIds: readonly string[] };
 
 export interface FillRequest {
@@ -13,17 +15,17 @@ export interface FillRequest {
   scope: FillScope;
 }
 
-export const fillTotal = (scope: FillScope) =>
-  scope.kind === "records" ? scope.recordIds.length : scope.total;
+export const fillTotal = (scope: FillScope): RecordTotal =>
+  scope.kind === "records" ? { count: scope.recordIds.length, kind: "exact" } : scope.total;
 
 const recordsLine = ({ attribute, object, scope }: FillRequest) => {
   const plural = object.labelPlural.toLowerCase();
   switch (scope.kind) {
     case "empty": {
-      return `Every one of the ${plural} whose ${attribute.label} is empty (about ${scope.total}): page through records_list on "${object.slug}" filtered on "${attribute.slug}" with the isEmpty operator.`;
+      return `Every one of the ${plural} whose ${attribute.label} is empty (${countLabel(scope.total)}): page through records_list on "${object.slug}" filtered on "${attribute.slug}" with the isEmpty operator.`;
     }
     case "all": {
-      return `Every one of the ${plural} (about ${scope.total}), replacing what ${attribute.label} holds now: page through records_list on "${object.slug}".`;
+      return `Every one of the ${plural} (${countLabel(scope.total)}), replacing what ${attribute.label} holds now: page through records_list on "${object.slug}".`;
     }
     case "records": {
       return `These ${scope.recordIds.length} ${plural}, by id:\n${scope.recordIds.join("\n")}`;
