@@ -183,6 +183,11 @@ describe("approvals", { skip: dbSuiteSkip }, () => {
       assert.equal(row.inputHash, hashApprovalInput({ name }), kind);
       assert.doesNotMatch(row.input, /Renamed by/u, "the input is sealed");
       assert.equal(row.agentSessionId, kind === "agent" ? copilot.agentSessionId : null);
+      assert.equal(
+        row.requesterScope,
+        kind === "oauth" ? "admin" : null,
+        "an app's scope as it asked",
+      );
     }
     assert.equal(await workspaceName(), "Rae's renamed", "nothing an agent asked for ran");
   });

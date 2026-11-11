@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 
 import type { Scope } from "@repo/contract/access";
-import { highestScope, SCOPES } from "@repo/contract/access";
+import { highestScope, lowerScope, SCOPES } from "@repo/contract/access";
 import type { AppIdentity } from "@repo/contract/oauth/connected-apps-schema";
 import { displayName, hasVisibleText } from "@repo/contract/workspace/display-name";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
@@ -213,10 +213,14 @@ const findGrant = async (consentId: string) => {
   return row;
 };
 
-/** For a call an app made earlier that runs later (approved), with no token at hand. */
+/**
+ * For a call an app made earlier that runs later (approved), with no token at hand: with no more
+ * than `asked`, the scope it called with, though its consent may hold more.
+ */
 export const oauthPrincipalByConsent = async (
   consentId: string,
   organizationId: string,
+  asked: Scope,
 ): Promise<{ grant: OAuthPrincipal; ok: true } | { message: string; ok: false }> => {
   const standing = standingOf(await findGrant(consentId), new Date());
   if (!standing.ok) {
@@ -226,5 +230,5 @@ export const oauthPrincipalByConsent = async (
   if (standing.grant.organizationId !== organizationId || scope === null) {
     return { message: "This app's connection was revoked. Connect it again.", ok: false };
   }
-  return { grant: { ...standing.grant, scope }, ok: true };
+  return { grant: { ...standing.grant, scope: lowerScope(scope, asked) }, ok: true };
 };

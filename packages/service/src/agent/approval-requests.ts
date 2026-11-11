@@ -2,7 +2,7 @@
 // so an approval's replay runs exactly the call that was asked for.
 import { createHash, randomUUID } from "node:crypto";
 
-import type { Access } from "@repo/contract/access";
+import type { Access, Scope } from "@repo/contract/access";
 import { isIrreversible } from "@repo/contract/access";
 import type { AgentToolInfo } from "@repo/contract/agent-catalog";
 import {
@@ -28,7 +28,7 @@ import { ORPCError } from "@orpc/server";
 import { sealSecret } from "../crypto/secret-box";
 import type { CredentialPrincipal, ORPCContext } from "../orpc-context";
 import { isCredential } from "../orpc-context";
-import { AGENT_ACTOR_NAMES } from "../workspace/workspace-context";
+import { AGENT_ACTOR_NAMES, credentialWorkspace } from "../workspace/workspace-context";
 
 let toolsByAccess: ReadonlyMap<Access, AgentToolInfo> | null = null;
 
@@ -63,13 +63,15 @@ interface Requester {
   id: string;
   kind: ApprovalRequesterKind;
   label: string;
+  /** A connected app's: its replay is rebuilt from the consent, which can hold more. */
+  scope: Scope | null;
 }
 
 const requesterOf = async (principal: CredentialPrincipal): Promise<Requester> => {
   switch (principal.kind) {
     case "api_key": {
       const { id, name } = principal.key;
-      return { agentSessionId: null, id, kind: "api_key", label: name };
+      return { agentSessionId: null, id, kind: "api_key", label: name, scope: null };
     }
     case "agent": {
       const { agentSessionId, sessionKind, userId } = principal;
@@ -79,11 +81,17 @@ const requesterOf = async (principal: CredentialPrincipal): Promise<Requester> =
       });
       const name = AGENT_ACTOR_NAMES[sessionKind];
       const label = person ? `${name} via ${person.name}` : name;
-      return { agentSessionId, id: userId, kind: "agent", label };
+      return { agentSessionId, id: userId, kind: "agent", label, scope: null };
     }
     case "oauth": {
       const { consentId, name } = principal.grant;
-      return { agentSessionId: null, id: consentId, kind: "oauth", label: name };
+      return {
+        agentSessionId: null,
+        id: consentId,
+        kind: "oauth",
+        label: name,
+        scope: credentialWorkspace(principal).scope,
+      };
     }
     default: {
       throw principal satisfies never;
@@ -149,6 +157,7 @@ export const holdForApproval = async ({ access, context, input, organizationId }
     requesterId: requester.id,
     requesterKind: requester.kind,
     requesterLabel: requester.label,
+    requesterScope: requester.scope,
     summary,
   });
   throw pendingApprovalError({ expiresAt: expiresAt.toISOString(), id, summary });

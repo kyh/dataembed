@@ -69,6 +69,7 @@ const heldRow = (own: JsonObject = RENAME, procedure = "workspace.rename"): Stor
     requesterId: "key-1",
     requesterKind: "api_key",
     requesterLabel: "Rename script",
+    requesterScope: null,
     result: null,
     status: "pending",
     summary: "Rename the workspace",

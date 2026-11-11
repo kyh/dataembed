@@ -734,6 +734,49 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     assert.equal(refreshed.status, 400);
   });
 
+  test("an app's approved change runs with the scope its token asked with, though its consent holds more", async () => {
+    const owner = await person("Uma");
+    const other = await person("Vic");
+    await joinAs(other, owner.organizationId, "member");
+    const othersTokens = await connectApp(other, {
+      organizationId: owner.organizationId,
+      scope: READ,
+    });
+    const wide = await connectApp(owner, { organizationId: owner.organizationId, scope: ADMIN });
+    const refreshed = await authFetch("/oauth2/token", {
+      body: new URLSearchParams({
+        client_id: wide.clientId,
+        grant_type: "refresh_token",
+        refresh_token: wide.refresh_token ?? "",
+        resource: MCP_RESOURCE,
+        scope: STANDARD,
+      }),
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      method: "POST",
+    });
+    assert.equal(refreshed.status, 200);
+    const { access_token: narrow } = z
+      .object({ access_token: z.string() })
+      .parse(await refreshed.json());
+    const narrowed = await grantOf(narrow);
+    assert.equal(narrowed.scope, "write", "a refresh asked for less");
+    const { apps } = await asPerson(owner).connectedApps.list({ workspace: owner.slug });
+    const theirs = apps.find((app) => !app.isYours);
+    assert.ok(theirs);
+
+    const app = await asApp(narrow);
+    const asked = await approvedRun(
+      asPerson(owner),
+      owner.slug,
+      app.connectedApps.revoke({ app: theirs.id, workspace: owner.slug }),
+    );
+    assert.equal(
+      failureOf(asked),
+      "This connection doesn't have the Admin scope (admin). Reconnect the app and allow it.",
+    );
+    assert.equal(await works(othersTokens.access_token), true, "their app stays connected");
+  });
+
   test("a grant of another workspace is NOT_FOUND, and stays", async () => {
     const a = await person("Avery");
     const b = await person("Blake");
