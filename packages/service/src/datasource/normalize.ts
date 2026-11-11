@@ -6,7 +6,7 @@ import {
   isIsoTimestamp,
   isNumericText,
   MAX_EXACT_DIGITS,
-  significantDigits,
+  parseDecimal,
 } from "@repo/contract/crm/value-text";
 
 import type { ColumnKind } from "./source";
@@ -38,7 +38,7 @@ export const numberFromText = (text: string, cast: string): JsonValue => {
   if (INTEGER_TEXT.test(text)) {
     return Number.isSafeInteger(value) ? value : text;
   }
-  return significantDigits(text) <= MAX_EXACT_DIGITS ? value : text;
+  return (parseDecimal(text)?.digits.length ?? Infinity) <= MAX_EXACT_DIGITS ? value : text;
 };
 
 /** `timestamp` without zone is taken as UTC wall time; `infinity` and BC values pass unchanged. */

@@ -19,7 +19,6 @@ export const connectedAppsContract = {
       }),
       access({
         callers: "agents",
-        idempotent: true,
         kind: "read",
         scope: "write",
       }),

@@ -162,7 +162,6 @@ export const workspaceContract = {
       }),
       access({
         callers: "agents",
-        idempotent: true,
         kind: "read",
         scope: "admin",
       }),

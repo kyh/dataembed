@@ -12,17 +12,23 @@ import { accessAt } from "../index";
 import { mayCall } from "../procedure-access";
 import type { ProcedurePath } from "../procedure-path";
 import { MEMBER_ROLES } from "../workspace/workspace-schema";
-import type { FrameApi, FrameCallAccess, FrameMessage, HostMessage } from "./frame-bridge";
+import type {
+  FrameCallAccess,
+  FrameMessage,
+  FrameNavigateTarget,
+  FrameToastTone,
+  HostMessage,
+} from "./frame-bridge";
 import {
   FRAME_CONNECT,
   FRAME_CSP,
   FRAME_HTML_MAX_BYTES,
   frameBodySchema,
   frameCallAllowed,
-  frameCallProblem,
   frameDocument,
   frameMessageSchema,
   hostMessageSchema,
+  panelCallVerdict,
 } from "./frame-bridge";
 
 const CSP_META = `<meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}">`;
@@ -183,15 +189,17 @@ describe("frameCallAllowed", () => {
       "plugins.runAction",
       "views.create",
       "plugins.create",
+      "activity.undo",
+      "views.saveForEveryone",
     ]) {
-      assert.notEqual(frameCallProblem(name, accessAt), null, name);
+      assert.equal(panelCallVerdict(name, accessAt).allowed, false, name);
     }
-    assert.equal(frameCallProblem("records.update", accessAt), null);
+    assert.ok(panelCallVerdict("records.update", accessAt).allowed);
   });
 
   test("a panel never needs the viewer's role: every role may call what a panel may", () => {
     const panelCallable = agentCatalog().filter(
-      (tool) => frameCallProblem(tool.path.join("."), accessAt) === null,
+      (tool) => panelCallVerdict(tool.path.join("."), accessAt).allowed,
     );
     assert.ok(panelCallable.length > 0);
     for (const { path } of panelCallable) {
@@ -213,6 +221,24 @@ interface WindowMessage {
 }
 
 type WindowListener = (message: WindowMessage) => void;
+
+interface FrameEvents {
+  context: JsonObject;
+  invalidate: null;
+}
+
+/** What the bootstrap puts on `window.dataembed`. */
+interface FrameApi {
+  call: (path: string, input?: JsonValue) => Promise<JsonValue | undefined>;
+  readonly context: JsonObject | null;
+  navigate: (to: FrameNavigateTarget) => void;
+  on: <E extends keyof FrameEvents>(
+    event: E,
+    handler: (value: FrameEvents[E]) => void,
+  ) => () => void;
+  openRecord: (object: string, recordId: string) => void;
+  toast: (message: string, tone?: FrameToastTone) => void;
+}
 
 interface FakeFrame {
   addEventListener: (type: string, listener: WindowListener) => void;

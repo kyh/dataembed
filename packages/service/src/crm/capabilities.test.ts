@@ -310,7 +310,6 @@ describe("sortable and filterVariant", () => {
 describe("what agents are told", () => {
   const object: CrmObject = {
     approxRows: null,
-    color: null,
     dataSourceId: "00000000-0000-4000-8000-000000000003",
     description: null,
     icon: "box",

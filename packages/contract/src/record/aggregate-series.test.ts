@@ -2,33 +2,12 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import type { Attribute } from "../crm/attribute-schema";
+import { makeAttribute } from "../crm/crm.fixture";
 import type { JsonValue } from "../crm/value-schema";
 import type { AggregateResult } from "./aggregate-schema";
 import { aggregateSeries, aggregateTitle, bucketLabel, measureLabel } from "./aggregate-series";
 
-const attribute = (overrides: Partial<Attribute> & Pick<Attribute, "id" | "label">): Attribute => ({
-  columnName: overrides.id,
-  config: {},
-  description: null,
-  drift: "ok",
-  filterVariant: "text",
-  hasDefault: false,
-  isArray: false,
-  isHidden: false,
-  isNullable: true,
-  isPrimaryKey: false,
-  isReadOnly: false,
-  objectId: "object-deals",
-  position: 1,
-  slug: overrides.id,
-  sortable: true,
-  sourceType: "text",
-  type: "text",
-  writable: { create: true, update: true },
-  ...overrides,
-});
-
-const STAGE = attribute({
+const STAGE = makeAttribute({
   config: {
     options: [
       { color: "blue", label: "Lead", value: "lead" },
@@ -38,16 +17,24 @@ const STAGE = attribute({
   filterVariant: "select",
   id: "stage",
   label: "Stage",
+  slug: "stage",
   type: "select",
 });
-const AMOUNT = attribute({
+const AMOUNT = makeAttribute({
   filterVariant: "number",
   id: "amount",
   label: "Amount",
+  slug: "amount",
   type: "number",
 });
-const CLOSED = attribute({ filterVariant: "date", id: "closed", label: "Closed", type: "date" });
-const COMPANY = attribute({
+const CLOSED = makeAttribute({
+  filterVariant: "date",
+  id: "closed",
+  label: "Closed",
+  slug: "closed",
+  type: "date",
+});
+const COMPANY = makeAttribute({
   config: {
     reference: {
       columns: ["company_id"],
@@ -58,6 +45,7 @@ const COMPANY = attribute({
   filterVariant: "select",
   id: "company",
   label: "Company",
+  slug: "company",
   type: "record_reference",
 });
 const ATTRIBUTES = [STAGE, AMOUNT, CLOSED, COMPANY];

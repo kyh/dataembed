@@ -19,7 +19,6 @@ export type ViewRow = typeof view.$inferSelect;
 export const toCrmObject = (row: ObjectRow, source: Pick<DataSourceRow, "accessMode">) => {
   const object: CrmObject = {
     approxRows: row.approxRows,
-    color: row.color,
     dataSourceId: row.dataSourceId,
     description: row.description,
     icon: row.icon,

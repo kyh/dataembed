@@ -340,7 +340,7 @@ export const undoLayerChange = async (
     workspace,
     target,
     [audience],
-    (layers) => ({ ...layers, [audience]: undoPatch({ after, before }, layers[audience]).fields }),
+    (layers) => ({ ...layers, [audience]: undoPatch({ after, before }, layers[audience]) }),
     entryId,
   );
   if (written.activityIds.length === 0) {

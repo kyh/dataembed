@@ -9,7 +9,7 @@ import { iconNameSchema } from "../icon";
 import type { LayerFields, Layers } from "../layer/layer-schema";
 import { liveMine } from "../layer/layers";
 import type { PanelAccessAt } from "./frame-bridge";
-import { frameBodySchema, frameCallProblem } from "./frame-bridge";
+import { frameBodySchema, panelCallVerdict } from "./frame-bridge";
 import { pluginIdentitySchema, recordPanelDeclarationSchema } from "./manifest-schema";
 import type { SlotId } from "./slots";
 import { isRecordSlot, slotIdSchema, WHEN_NEEDS_RECORD_SLOT } from "./slots";
@@ -214,15 +214,17 @@ export const workspacePluginManifestInput = z.object({
 
 export const workspacePluginRefInput = z.object({ pluginId: workspacePluginIdSchema });
 
-interface CheckedPanel<Spec> {
-  body: { kind: "spec"; spec: Spec } | { calls: readonly string[]; html: string; kind: "frame" };
+interface CheckedPanel {
+  body:
+    | { kind: "spec"; spec: JsonValue | UiSpec }
+    | { calls: readonly string[]; html: string; kind: "frame" };
   slot: SlotId;
 }
 
 const frameDiagnostics = (calls: readonly string[], at: string, accessAt: PanelAccessAt) =>
   calls.flatMap((name, index) => {
-    const problem = frameCallProblem(name, accessAt);
-    return problem === null ? [] : [{ message: problem, path: `${at}.calls[${index}]` }];
+    const verdict = panelCallVerdict(name, accessAt);
+    return verdict.allowed ? [] : [{ message: verdict.reason, path: `${at}.calls[${index}]` }];
   });
 
 const pathText = (at: string, path: readonly PropertyKey[]) => {
@@ -233,52 +235,38 @@ const pathText = (at: string, path: readonly PropertyKey[]) => {
 const issueDiagnostics = (error: z.ZodError, at: string): WorkspacePluginDiagnostic[] =>
   error.issues.map((issue) => ({ message: issue.message, path: pathText(at, issue.path) }));
 
-const specDiagnostics = (spec: UiSpec, slot: SlotId, at: string, accessAt: PanelAccessAt) =>
-  validateUiSpec(spec, accessAt, slot).map(({ message, path }) => ({
-    message,
-    path: `${at}.${path}`,
-  }));
-
-const storedSpecDiagnostics = (
-  spec: JsonValue,
+const specDiagnostics = (
+  spec: JsonValue | UiSpec,
   slot: SlotId,
   at: string,
   accessAt: PanelAccessAt,
 ): WorkspacePluginDiagnostic[] => {
   const parsed = uiSpecSchema.safeParse(spec);
   return parsed.success
-    ? specDiagnostics(parsed.data, slot, at, accessAt)
+    ? validateUiSpec(parsed.data, accessAt, slot).map(({ message, path }) => ({
+        message,
+        path: `${at}.${path}`,
+      }))
     : issueDiagnostics(parsed.error, at);
 };
 
-const panelDiagnostics = <Spec>(
-  panels: readonly CheckedPanel<Spec>[],
-  checkSpec: (spec: Spec, slot: SlotId, at: string) => WorkspacePluginDiagnostic[],
+/** Each spec parses again: one stored by an older version may not. */
+export const workspacePluginDiagnostics = (
+  panels: readonly CheckedPanel[],
   accessAt: PanelAccessAt,
 ): WorkspacePluginDiagnostic[] =>
   panels.flatMap(({ body, slot }, index) => {
     const at = `panels[${index}].body`;
     return body.kind === "spec"
-      ? checkSpec(body.spec, slot, `${at}.spec`)
+      ? specDiagnostics(body.spec, slot, `${at}.spec`, accessAt)
       : frameDiagnostics(body.calls, at, accessAt);
   });
-
-/** A stored manifest's: its specs parse again, since one stored by an older version may not. */
-export const workspacePluginDiagnostics = (
-  panels: readonly CheckedPanel<JsonValue>[],
-  accessAt: PanelAccessAt,
-): WorkspacePluginDiagnostic[] =>
-  panelDiagnostics(
-    panels,
-    (spec, slot, at) => storedSpecDiagnostics(spec, slot, at, accessAt),
-    accessAt,
-  );
 
 type CheckedManifest =
   | { diagnostics: WorkspacePluginDiagnostic[]; ok: false }
   | { manifest: WorkspacePluginManifest; ok: true };
 
-/** Whether a manifest as written works: parsed once, then what each panel calls is checked. */
+/** Whether a manifest as written works: it parses, then each panel's spec and calls are checked. */
 export const checkWorkspacePluginManifest = (
   value: JsonValue,
   accessAt: PanelAccessAt,
@@ -291,11 +279,7 @@ export const checkWorkspacePluginManifest = (
     }));
     return { diagnostics, ok: false };
   }
-  const diagnostics = panelDiagnostics(
-    parsed.data.panels,
-    (spec, slot, at) => specDiagnostics(spec, slot, at, accessAt),
-    accessAt,
-  );
+  const diagnostics = workspacePluginDiagnostics(parsed.data.panels, accessAt);
   return diagnostics.length === 0
     ? { manifest: parsed.data, ok: true }
     : { diagnostics, ok: false };

@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 import { iconNameSchema } from "../icon";
-import { recordSlotIdSchema, slotIdSchema } from "./slots";
+import type { RecordSlotId, SlotId } from "./slots";
+import { recordSlotIdSchema } from "./slots";
 import { localIdSchema, pluginIdSchema, workspacePluginIdSchema } from "./type-id";
 import { contributionWhenSchema } from "./when";
 
@@ -14,7 +15,7 @@ export const pluginIdentitySchema = z.strictObject({
 });
 export type PluginIdentity = z.infer<typeof pluginIdentitySchema>;
 
-const panelFields = {
+export const recordPanelDeclarationSchema = z.strictObject({
   default: z
     .strictObject({ order: z.number().int().min(0).max(1000) })
     .optional()
@@ -23,21 +24,16 @@ const panelFields = {
   icon: iconNameSchema,
   /** Local id; the full id follows `contributionId`. */
   id: localIdSchema,
-  title: z.string().trim().min(1).max(60),
-};
-
-export const recordPanelDeclarationSchema = z.strictObject({
-  ...panelFields,
   slot: recordSlotIdSchema,
+  title: z.string().trim().min(1).max(60),
   when: contributionWhenSchema.optional(),
 });
-
-const pagePanelDeclarationSchema = z.strictObject({
-  ...panelFields,
-  slot: slotIdSchema.exclude(recordSlotIdSchema.options),
-});
+type RecordPanelDeclaration = z.infer<typeof recordPanelDeclarationSchema>;
 
 /** `when?: never` keeps a condition off every other slot's panel at compile time too. */
 export type PanelDeclaration =
-  | z.infer<typeof recordPanelDeclarationSchema>
-  | (z.infer<typeof pagePanelDeclarationSchema> & { when?: never });
+  | RecordPanelDeclaration
+  | (Omit<RecordPanelDeclaration, "slot" | "when"> & {
+      slot: Exclude<SlotId, RecordSlotId>;
+      when?: never;
+    });

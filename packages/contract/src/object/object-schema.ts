@@ -49,7 +49,6 @@ export const isKeyColumn = (object: { primaryKey: readonly string[] | null }, co
 
 export const crmObjectSchema = z.object({
   approxRows: z.number().nullable(),
-  color: z.string().nullable(),
   dataSourceId: z.string(),
   description: z.string().nullable(),
   icon: z.string(),

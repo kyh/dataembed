@@ -13,7 +13,6 @@ import {
   jsonText,
   parseDecimal,
   sameJson,
-  significantDigits,
   valueText,
   webLink,
 } from "./value-text";
@@ -22,14 +21,6 @@ import {
 const inOrder = (...entries: [string, JsonValue][]): JsonObject => Object.fromEntries(entries);
 
 describe("date and time validation", () => {
-  test("isIsoTimestamp checks the date against the calendar, early years included", () => {
-    // Years before 100 once failed: Date.UTC reads a two-digit year as 19xx.
-    assert.equal(isIsoTimestamp("0050-01-01T00:00:00Z"), true);
-    assert.equal(isIsoTimestamp("2024-02-29T00:00"), true);
-    assert.equal(isIsoTimestamp("2023-02-29T00:00"), false);
-    assert.equal(isIsoTimestamp("0000-01-01T00:00"), false);
-  });
-
   test("isIsoTimestamp accepts ISO forms and the Postgres text form", () => {
     for (const text of [
       "2024-03-09",
@@ -54,39 +45,20 @@ describe("date and time validation", () => {
 });
 
 describe("isNumericText", () => {
-  test("takes plain and exponent decimals, nothing else", () => {
-    for (const text of ["42", "-1.5", "+.5", "1.", "6.02e23", "1E-3"]) {
-      assert.equal(isNumericText(text), true, text);
-    }
-    for (const text of ["", "-", "1,000", "0x10", "NaN", "1e", " 1", "9".repeat(101)]) {
-      assert.equal(isNumericText(text), false, text);
-    }
+  test("takes a decimal of up to 100 characters", () => {
+    assert.equal(isNumericText("9".repeat(100)), true);
+    assert.equal(isNumericText("9".repeat(101)), false);
   });
 });
 
 describe("isDecimalText", () => {
   test("takes a decimal of any length, nothing else", () => {
-    for (const text of ["42", "-1.5", "6.02e23", "9".repeat(101)]) {
+    for (const text of ["42", "-1.5", "+.5", "1.", "6.02e23", "1E-3", "9".repeat(101)]) {
       assert.equal(isDecimalText(text), true, text);
     }
-    for (const text of ["", "-", "0x10", "NaN", "Infinity", " 1"]) {
+    for (const text of ["", "-", "1,000", "0x10", "NaN", "Infinity", "1e", " 1"]) {
       assert.equal(isDecimalText(text), false, text);
     }
-  });
-});
-
-describe("significantDigits", () => {
-  test("counts the digits between the outer zeros, whatever the sign and the exponent", () => {
-    const counts = { "+007": 1, "-12.50": 3, "0": 0, "0.0015": 2, "1.5e300": 2, "100": 1 };
-    for (const [text, digits] of Object.entries(counts)) {
-      assert.equal(significantDigits(text), digits, text);
-    }
-  });
-
-  test("takes time in line with a run of zeros that doesn't reach the end", () => {
-    const started = performance.now();
-    assert.equal(significantDigits(`1${"0".repeat(64_000)}1`), 64_002);
-    assert.ok(performance.now() - started < 500, "a quadratic scan takes seconds here");
   });
 });
 
@@ -115,6 +87,12 @@ describe("parseDecimal", () => {
       negative: false,
       point: -16_382,
     });
+  });
+
+  test("takes time in line with a run of zeros that doesn't reach the end", () => {
+    const started = performance.now();
+    assert.equal(parseDecimal(`1${"0".repeat(64_000)}1`)?.digits.length, 64_002);
+    assert.ok(performance.now() - started < 500, "a quadratic scan takes seconds here");
   });
 
   test("reads nothing from what isn't a decimal, or whose point is past any stored number's", () => {

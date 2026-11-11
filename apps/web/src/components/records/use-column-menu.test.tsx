@@ -53,7 +53,6 @@ const NAME: Attribute = {
 
 const COMPANIES: CrmObject = {
   approxRows: 3,
-  color: null,
   dataSourceId: "d1",
   description: null,
   icon: "building",

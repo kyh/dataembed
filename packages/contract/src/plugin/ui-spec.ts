@@ -293,7 +293,7 @@ const specCallProblem = (
   if (access !== undefined && access.kind !== kind) {
     return WRONG_KIND[kind](name);
   }
-  const verdict = panelCallVerdict(name, access);
+  const verdict = panelCallVerdict(name, accessAt);
   return verdict.allowed ? null : verdict.reason;
 };
 

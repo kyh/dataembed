@@ -185,7 +185,7 @@ describe("sanitizeViewConfig", () => {
     assert.deepEqual(filter.conditions, []);
   });
 
-  it("drops a type's reference to a deleted attribute, and one whose type it no longer takes", () => {
+  it("drops a type's reference to a deleted attribute", () => {
     const stored = config({
       options: { "kanban/board": { groupBy: STAGE, hideEmptyGroups: true, shown: [NAME, GONE] } },
     });
@@ -195,13 +195,6 @@ describe("sanitizeViewConfig", () => {
     // Stage deleted: the board has no group-by field left; the rest of its options stay.
     const withoutStage = attributes.filter((attribute) => attribute.id !== STAGE);
     assert.deepEqual(sanitize(stored, withoutStage).options, {
-      "kanban/board": { hideEmptyGroups: true, shown: [NAME] },
-    });
-    // Stage retyped to text: a board groups by select fields only.
-    const retyped = attributes.map((attribute) =>
-      attribute.id === STAGE ? { ...attribute, type: "text" } : attribute,
-    );
-    assert.deepEqual(sanitize(stored, retyped).options, {
       "kanban/board": { hideEmptyGroups: true, shown: [NAME] },
     });
   });

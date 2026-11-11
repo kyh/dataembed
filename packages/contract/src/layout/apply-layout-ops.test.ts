@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import type { AppliedOps, ApplyLayoutOpsInput } from "./apply-layout-ops";
-import { applyLayoutOps, withoutSection } from "./apply-layout-ops";
+import { applyLayoutOps } from "./apply-layout-ops";
 import type { LayoutDoc, LayoutOp } from "./layout-schema";
 import { EMPTY_LAYOUT_DOC, MAX_LAYOUT_SECTIONS, MAX_SECTION_OPTIONS_CHARS } from "./layout-schema";
 import {
@@ -35,8 +35,8 @@ const applied = (result: AppliedOps): LayoutDoc => {
 };
 
 const refused = (result: AppliedOps) => {
-  assert.equal(result.ok, false);
-  return result.ok ? { index: -1, message: "" } : result;
+  assert.ok(!result.ok);
+  return result.message;
 };
 
 describe("applyLayoutOps", () => {
@@ -88,7 +88,7 @@ describe("applyLayoutOps", () => {
   test("a reset empties the layer, or forgets one section; later ops apply on top", () => {
     const everyone = doc({
       items: { [FIELDS]: { options: { attributes: ["a1"] } }, [RELATED]: { hidden: true } },
-      order: { "record.aside": [RELATED, FIELDS] },
+      order: { "record.aside": [RELATED, FIELDS], "record.tabs": [RELATED] },
     });
     const layers = { everyone, me: doc() };
     assert.deepEqual(applied(apply([{ op: "reset" }], { layers })), EMPTY_LAYOUT_DOC);
@@ -118,19 +118,17 @@ describe("applyLayoutOps", () => {
     assert.deepEqual(mine.order, { "record.aside": [FIELDS, RELATED] });
   });
 
-  test("an op that can't apply is refused with its index", () => {
+  test("an op that can't apply is refused, named by its index", () => {
     const outside = refused(
       apply([
         { id: RELATED, op: "hide" },
         { after: ACTIVITY, id: FIELDS, op: "move" },
       ]),
     );
-    assert.equal(outside.index, 1);
-    assert.match(outside.message, /^ops\[1\] \(move\): Activity isn't in Record sidebar/u);
+    assert.match(outside, /^ops\[1\] \(move\): Activity isn't in Record sidebar/u);
     const unknown = refused(apply([{ id: "core-record/activty", op: "move" }]));
-    assert.equal(unknown.index, 0);
     assert.equal(
-      unknown.message,
+      unknown,
       `ops[0] (move): "core-record/activty" isn't a section of the record page. Its sections: ${FIELDS}, ${RELATED}, ${ACTIVITY}, ${NOTES}.`,
     );
     const exclusive = refused(
@@ -139,11 +137,11 @@ describe("applyLayoutOps", () => {
         surface: "shell",
       }),
     );
-    assert.match(exclusive.message, /holds one section/u);
+    assert.match(exclusive, /holds one section/u);
     const empty = refused(apply([{ id: FIELDS, op: "hide" }], { contributions: [] }));
-    assert.match(empty.message, /isn't a section of the record page\. Its sections: none\.$/u);
+    assert.match(empty, /isn't a section of the record page\. Its sections: none\.$/u);
     const elsewhere = refused(apply([{ id: FIELDS, op: "move", slot: "home.main" }]));
-    assert.match(elsewhere.message, /Home isn't part of the record page/u);
+    assert.match(elsewhere, /Home isn't part of the record page/u);
   });
 
   test("configure validates the options and their size; they are stored as given", () => {
@@ -153,7 +151,7 @@ describe("applyLayoutOps", () => {
     );
     const invalid = refused(apply([{ id: FIELDS, op: "configure", options: { attributes: 3 } }]));
     assert.match(
-      invalid.message,
+      invalid,
       /^ops\[0\] \(configure\): The options of Fields don't fit: attributes is a list/u,
     );
     const large = refused(
@@ -165,7 +163,7 @@ describe("applyLayoutOps", () => {
         },
       ]),
     );
-    assert.match(large.message, /over 16,000 characters/u);
+    assert.match(large, /over 16,000 characters/u);
   });
 
   test("a workspace plugin's section takes no options, but moves and hides like any", () => {
@@ -177,7 +175,7 @@ describe("applyLayoutOps", () => {
     const configure = refused(
       apply([{ id: chart, op: "configure", options: {} }], { contributions }),
     );
-    assert.match(configure.message, /^ops\[0\] \(configure\): Pipeline is a workspace plugin's/u);
+    assert.match(configure, /^ops\[0\] \(configure\): Pipeline is a workspace plugin's/u);
     assert.deepEqual(
       applied(
         apply(
@@ -205,7 +203,7 @@ describe("applyLayoutOps", () => {
         layers: { everyone: full, me: doc() },
       }),
     );
-    assert.match(over.message, /at most 100 sections/u);
+    assert.match(over, /at most 100 sections/u);
   });
 
   test("the result is normalized: no empty items or order lists", () => {
@@ -213,21 +211,6 @@ describe("applyLayoutOps", () => {
     assert.deepEqual(
       applied(apply([{ id: FIELDS, op: "hide" }], { layers: { everyone, me: doc() } })),
       { items: { [FIELDS]: { hidden: true } }, order: {} },
-    );
-  });
-});
-
-describe("withoutSection", () => {
-  test("withoutSection drops the item and every pinned place", () => {
-    assert.deepEqual(
-      withoutSection(
-        doc({
-          items: { [ACTIVITY]: { slot: "record.aside" }, [RELATED]: { hidden: true } },
-          order: { "record.aside": [ACTIVITY, FIELDS], "record.tabs": [ACTIVITY] },
-        }),
-        ACTIVITY,
-      ),
-      { items: { [RELATED]: { hidden: true } }, order: { "record.aside": [FIELDS] } },
     );
   });
 });
