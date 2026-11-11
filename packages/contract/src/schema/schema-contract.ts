@@ -19,7 +19,14 @@ export const schemaContract = {
       }),
       access({
         callers: "agents",
-        invalidates: ["activity", "dataSources", ...SCHEMA_READS, "workspace.get"],
+        // Its sync can change any object's refusals (`writeAccess`), which decide its actions.
+        invalidates: [
+          "activity",
+          "dataSources",
+          ...SCHEMA_READS,
+          "plugins.listActions",
+          "workspace.get",
+        ],
         irreversible: true,
         kind: "write",
         scope: "admin",

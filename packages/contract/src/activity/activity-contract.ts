@@ -40,13 +40,14 @@ export const activityContract = {
   undo: workspaceBase
     .meta(
       openapi({
-        description: `Undoes 1–${MAX_UNDO_ENTRIES} entries of the activity log, all or none: record edits (one object at a time) get their earlier values back; view, page layout, workspace plugin, field and object changes are put back. Pass the activityIds a write returned, or entries activity_list shows undoable. A value changed since is CONFLICT, naming it, and nothing is undone. Record creates and deletes, imports' added records, view creates, schema changes and plugin deletes are final (a deleted plugin's earlier changes too); a view's delete isn't. Undoing an undo redoes it. Your own entries; owners and admins anyone's.`,
+        description: `Undoes 1–${MAX_UNDO_ENTRIES} entries of the activity log, all or none: record edits (one object at a time) get their earlier values back, and a value changed since is CONFLICT, naming it; view, page layout, workspace plugin, field and object changes are put back except what changed since, which stays (CONFLICT if all of it did). Pass the activityIds a write returned, or entries activity_list shows undoable. Record creates and deletes, imports' added records, view creates, schema changes and plugin deletes are final (a deleted plugin's earlier changes too); a view's delete isn't. Undoing an undo redoes it. Your own entries; owners and admins anyone's.`,
         summary: "Undo activity",
       }),
       access({
         callers: "agents",
         destructive: true,
-        invalidates: ["activity", "layouts", "objects.get", "plugins", "records"],
+        // It writes an undoable write's `before` back, so it refetches what any of them does.
+        invalidates: ["activity", "layouts", "objects", "plugins", "records"],
         kind: "write",
         scope: "write",
       }),

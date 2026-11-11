@@ -123,6 +123,9 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
     );
     assert.deepEqual(unknown.data, { code: "42703", position: 8 });
     assert.match(unknown.message, /nope.*SQLSTATE 42703, at line 1, column 8/u);
+    const unfinished = await sqlRefusal(client.sql.query({ ...input, sql: "SELECT 1 +" }));
+    assert.deepEqual(unfinished.data, { code: "42601", position: 11 });
+    assert.match(unfinished.message, /SQLSTATE 42601, at line 1, column 11/u);
     const write = await sqlRefusal(
       client.sql.query({ ...input, sql: `DELETE FROM ${fixture.S}.deals` }),
     );

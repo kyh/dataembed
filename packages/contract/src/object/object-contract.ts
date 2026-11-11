@@ -80,7 +80,8 @@ export const objectContract = {
       access({
         callers: "agents",
         idempotent: true,
-        invalidates: SCHEMA_READS,
+        // A key ends the no_key refusal of every write (`writeAccess`), which hides its actions.
+        invalidates: [...SCHEMA_READS, "plugins.listActions"],
         irreversible: true,
         kind: "write",
         scope: "admin",

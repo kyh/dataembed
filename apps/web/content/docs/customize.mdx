@@ -61,6 +61,6 @@ Every change made through Dataembed, by a person or an agent, to your data or ho
 - **Recent activity** on home, or a record's **Activity** tab, one entry at a time;
 - **Undo** in a layout's edit mode.
 
-An undo writes the values from before back, all or none. If something changed since, it's refused (`CONFLICT`) rather than overwriting it. Undoing an undo redoes it. You undo your own changes; owners and admins anyone's.
+An undo writes the values from before back, all or none, never over a change made since. A record edit with a value changed since is refused (`CONFLICT`) and nothing is undone. A view, layout, workspace plugin, field or object change gets back only what wasn't changed since, and is refused (`CONFLICT`) only when all of it was. Undoing an undo redoes it. You undo your own changes; owners and admins anyone's.
 
 Some changes are final: creating or deleting records, the records an import added, creating a view, schema changes and deleting a plugin. Deleting a view can be undone. Values in the log are cleared after 90 days, and an entry can't be undone after that. **Just me** changes are listed only to the person who made them.

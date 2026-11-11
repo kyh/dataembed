@@ -50,6 +50,20 @@ const ACCESS_GRANTS = new Set(["waitlist.approve"]);
 /** Approving runs the irreversible change an approval holds. */
 const APPROVALS = new Set(["approvals.approve"]);
 
+/** Writes that can end or start an object's refusals (`writeAccess`), which decide its actions. */
+const WRITE_ACCESS_CHANGES = [
+  "objects.setKey",
+  "dataSources.sync",
+  "dataSources.updateConnection",
+  "schema.change",
+];
+
+/** A namespace target refetches all of its reads. */
+const refetches = (targets: readonly string[], read: string) => {
+  const [namespace] = read.split(".");
+  return targets.some((target) => target === read || target === namespace);
+};
+
 /**
  * README "Undo first, approve what can't be undone": deletes, schema changes, credentials, team,
  * workspace and letting someone in are irreversible; record edits and config changes are not.
@@ -168,6 +182,29 @@ describe("access", () => {
     }
     assert.deepEqual(invalidationsOf(["records", "list"]), []);
     assert.deepEqual(invalidationsOf(["not", "a_procedure"]), []);
+  });
+
+  test("what changes an object's write refusals refetches the actions it offers", () => {
+    for (const path of WRITE_ACCESS_CHANGES) {
+      const targets = invalidationsOf(path.split("."));
+      assert.ok(targets.length > 0, `${path} is gone: update the list`);
+      assert.ok(refetches(targets, "plugins.listActions"), path);
+    }
+  });
+
+  test("an undo refetches every read an undoable write does: it writes their before back", () => {
+    const undo = invalidationsOf(["activity", "undo"]);
+    for (const { access, path } of declared) {
+      if (
+        access.kind === "write" &&
+        access.invalidates.includes("activity") &&
+        !isIrreversible(access)
+      ) {
+        for (const target of access.invalidates) {
+          assert.ok(refetches(undo, target), `activity.undo misses ${path}'s ${target}`);
+        }
+      }
+    }
   });
 
   test("leaving or deleting the workspace takes the person out of it; nothing else does", () => {
