@@ -303,9 +303,6 @@ const syncIdleJob = async (runtime: AgentRuntime, row: AgentSessionRow, session:
   return synced.row;
 };
 
-const cancelledOr = (row: AgentSessionRow, ending: AgentSessionEnding): AgentSessionEnding =>
-  row.cancelRequestedAt === null ? ending : "cancelled";
-
 export interface SyncOptions {
   rotate?: boolean;
 }
@@ -330,17 +327,17 @@ export const syncAgentSession = async (
       await purgeAgentSession(runtime.platform, row);
       return null;
     }
-    return finish(runtime, row, cancelledOr(row, "gone"), null);
+    return finish(runtime, row, phase.cancelling ? "cancelled" : "gone", null);
   }
   if (phase.phase === "retired") {
     return row;
   }
+  if (rotate && !phase.cancelling) {
+    await rotateSessionToken(runtime.platform, row);
+  }
   switch (session.status) {
     case "running":
     case "rescheduling": {
-      if (rotate && !phase.cancelling) {
-        await rotateSessionToken(runtime.platform, row);
-      }
       const synced = await write(row, AT_WORK, {
         costCents: session.costCents ?? row.costCents,
         status: "running",
@@ -358,7 +355,7 @@ export const syncAgentSession = async (
       return synced.row;
     }
     case "terminated": {
-      return finish(runtime, row, cancelledOr(row, "terminated"), session.costCents);
+      return finish(runtime, row, phase.cancelling ? "cancelled" : "terminated", session.costCents);
     }
     default: {
       throw session.status satisfies never;

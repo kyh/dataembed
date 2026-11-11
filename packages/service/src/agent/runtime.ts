@@ -1,5 +1,5 @@
 // A session reaches dataembed only through the MCP token in its own vault. A token lives an hour,
-// so it is rotated before we send a session work and while it runs.
+// so it is rotated before we send a session work and while it works.
 import { agentSessionPrincipalSchema } from "@repo/contract/agent/agent-schema";
 import { and, eq, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";

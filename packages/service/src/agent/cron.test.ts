@@ -107,14 +107,20 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
     assert.equal(summary.synced, 0);
   });
 
-  test("syncs a job at work, rotating its token, and ends one whose turn ended, then releases it", async () => {
+  test("syncs a job at work, rotating its token even at rest on a workflow run, and ends one whose turn ended, then releases it", async () => {
     const working = await startedJob();
+    const waiting = await startedJob();
     const done = await startedJob();
     fake.emit(working.sessionId, [{ kind: "status", status: "running" }]);
+    fake.emit(waiting.sessionId, [
+      { kind: "workflowRunCreated", name: "fill", runId: "wfr_1" },
+      { kind: "idle", stopReason: { kind: "endTurn" } },
+    ]);
     fake.emit(done.sessionId, [{ kind: "idle", stopReason: { kind: "endTurn" } }]);
     const summary = await run();
-    assert.ok(summary.synced >= 2);
+    assert.ok(summary.synced >= 3);
     assert.ok(rotations.includes(working.vaultId), "a working session gets a fresh token");
+    assert.ok(rotations.includes(waiting.vaultId), "so does one waiting on its workflow run");
     const unreleased = await rowOf(done.id);
     assert.equal(unreleased?.status, "ended");
     await run();
