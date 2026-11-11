@@ -1,7 +1,7 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access } from "../access";
+import { access, AGENT_READ } from "../access";
 import { AI_SETTINGS_LOCATION } from "../ai/ai-schema";
 import { workspaceBase } from "../base";
 import {
@@ -42,12 +42,7 @@ export const approvalContract = {
           "One approval: the change it holds and who asked. status: pending (until expiresAt), approved, rejected or expired. Approved, run.state: running (don't ask again), succeeded (with its answer, for the agent that asked), failed (with why) or unknown (check the change before asking again).",
         summary: "Get an approval",
       }),
-      access({
-        callers: "agents",
-        idempotent: true,
-        kind: "read",
-        scope: "read",
-      }),
+      access(AGENT_READ),
     )
     .input(approvalRefInput)
     .output(z.object({ approval: approvalSchema })),
@@ -59,12 +54,7 @@ export const approvalContract = {
           "The workspace's approvals, newest first (the last 100): irreversible changes agents asked for (deletes, schema changes, credentials, the team, the workspace), each waiting for an owner or admin, approved (with how it went: run.state), rejected or expired. A pending one expires after 24 hours.",
         summary: "List approvals",
       }),
-      access({
-        callers: "agents",
-        idempotent: true,
-        kind: "read",
-        scope: "read",
-      }),
+      access(AGENT_READ),
     )
     .input(listApprovalsInput)
     .output(z.object({ approvals: z.array(approvalSchema) })),
