@@ -1,4 +1,11 @@
-import { mount, settled, settledUntil } from "@/testing/client-render";
+import {
+  buttonNamed,
+  dialogTitle,
+  mount,
+  pressEscape,
+  settled,
+  settledUntil,
+} from "@/testing/client-render";
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -43,9 +50,6 @@ const Runner = () => {
   );
 };
 
-const buttonNamed = (name: string) =>
-  [...document.body.querySelectorAll("button")].find((button) => button.textContent === name);
-
 const click = (name: string) =>
   settled(() => {
     const button = buttonNamed(name);
@@ -55,13 +59,6 @@ const click = (name: string) =>
 
 /** A loading button stays focusable, so it says it's disabled rather than being so. */
 const isRunning = (name: string) => buttonNamed(name)?.getAttribute("aria-disabled") === "true";
-
-const dialogTitle = () => document.body.querySelector('[role="dialog"] h2')?.textContent ?? null;
-
-const pressEscape = () =>
-  settled(() =>
-    document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Escape" })),
-  );
 
 /** Every request the runner sends, each answered only when the test says so. */
 const holdRequests = (t: TestContext) => {

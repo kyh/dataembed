@@ -39,6 +39,26 @@ export const click = (element: Element | null | undefined) =>
     element.click();
   });
 
+/** Types `value` as a person would: React reads it through the input's own value setter. */
+export const typeInto = (input: HTMLInputElement, value: string) => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+};
+
+/** The document's button whose text is `name`, portals included. */
+export const buttonNamed = (name: string) =>
+  [...document.body.querySelectorAll("button")].find((button) => button.textContent === name);
+
+/** The open dialog's title, or null with none open. */
+export const dialogTitle = () =>
+  document.body.querySelector('[role="dialog"] h2')?.textContent ?? null;
+
+/** Presses Escape on the document, as a person dismissing what's open would. */
+export const pressEscape = () =>
+  settled(() =>
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Escape" })),
+  );
+
 /** The items of the open menu (it portals into the document's body). */
 export const menuItems = () => [...document.querySelectorAll('[role="menuitem"]')];
 
