@@ -65,8 +65,7 @@ describe("the fake agent platform", () => {
     const platform = createFakeAgentPlatform();
     const { id } = await platform.createSession(NEW_SESSION);
     platform.emit(id, [{ kind: "agentMessage", text: "Before" }]);
-    const live = await platform.streamEvents(id, { previews: true });
-    const plain = await platform.streamEvents(id);
+    const live = await platform.streamEvents(id);
     platform.emit(id, [
       { kind: "status", status: "running" },
       { eventId: "sevt_x", kind: "previewStart" },
@@ -81,7 +80,6 @@ describe("the fake agent platform", () => {
       "agentMessage",
       "idle",
     ]);
-    assert.deepEqual(await take(plain, 3), ["status", "agentMessage", "idle"]);
     assert.deepEqual(await kindsOf(platform.listEvents(id)), [
       "agentMessage",
       "status",

@@ -61,7 +61,6 @@ describe("a thread's events as the panel sees them", () => {
       name,
       permission: "allow",
       runner: { kind: "mcp", server: "dataembed" },
-      threadId: null,
     });
     assert.deepEqual(use, {
       awaitingConfirmation: false,
@@ -82,7 +81,6 @@ describe("a thread's events as the panel sees them", () => {
         name: "bash",
         permission: "ask",
         runner: { kind: "sandbox" },
-        threadId: null,
       }),
       {
         awaitingConfirmation: true,
@@ -113,7 +111,6 @@ describe("a thread's events as the panel sees them", () => {
             name: tool.name,
             permission: "allow",
             runner: { kind: "mcp", server: "dataembed" },
-            threadId: null,
           }),
         );
         assert.ok(use.includes(WRITE_ONLY_MASK), `${tool.name}: ${path}`);
@@ -173,17 +170,19 @@ describe("a thread's events as the panel sees them", () => {
       status: "idle",
       stopReason: "budgetReached",
     });
-    assert.deepEqual(
-      shown({ ...at, error: "overloaded", kind: "error", message: "Overloaded", retrying: true }),
-      { id: "sevt_1", kind: "error", message: "Overloaded", retrying: true },
-    );
+    assert.deepEqual(shown({ ...at, kind: "error", message: "Overloaded", retrying: true }), {
+      id: "sevt_1",
+      kind: "error",
+      message: "Overloaded",
+      retrying: true,
+    });
   });
 
   test("system context, usage, workflow runs and the rest stay out", () => {
     const hidden: AgentEvent[] = [
       { ...at, kind: "systemMessage", text: "Today is…" },
       { ...at, costCents: 12, kind: "usage" },
-      { ...at, kind: "workflowRunCreated", name: "Fill", runId: "wfr_1" },
+      { ...at, kind: "workflowRunCreated", runId: "wfr_1" },
       { ...at, kind: "workflowRunEnded", outcome: "completed", runId: "wfr_1" },
       { ...at, kind: "other", type: "agent.thinking" },
     ];

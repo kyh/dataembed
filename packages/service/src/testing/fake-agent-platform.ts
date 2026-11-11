@@ -177,7 +177,6 @@ const resolve = (fake: FakeSession, event: AgentUserEvent) => {
 
 const subscribe = (
   fake: FakeSession,
-  previews: boolean,
   signal: AbortSignal | undefined,
 ): AsyncIterable<AgentEvent> => {
   const queue: AgentEvent[] = [];
@@ -191,10 +190,8 @@ const subscribe = (
       arrived.resolve(null);
     },
     deliver: (event) => {
-      if (previews || !isPreview(event)) {
-        queue.push(event);
-        arrived.resolve(null);
-      }
+      queue.push(event);
+      arrived.resolve(null);
     },
   };
   if (!closed) {
@@ -420,7 +417,7 @@ export const createFakeAgentPlatform = (): FakeAgentPlatform => {
     },
 
     streamEvents: (sessionId, options) =>
-      answer(() => subscribe(sessionOf(sessionId), options?.previews ?? false, options?.signal)),
+      answer(() => subscribe(sessionOf(sessionId), options?.signal)),
 
     unwrapWebhook: (body, headers, signingKey) => {
       const delivery = deliveries.get(headers.get("webhook-id") ?? "");

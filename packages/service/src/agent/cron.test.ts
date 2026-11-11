@@ -113,7 +113,7 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
     const done = await startedJob();
     fake.emit(working.sessionId, [{ kind: "status", status: "running" }]);
     fake.emit(waiting.sessionId, [
-      { kind: "workflowRunCreated", name: "fill", runId: "wfr_1" },
+      { kind: "workflowRunCreated", runId: "wfr_1" },
       { kind: "idle", stopReason: { kind: "endTurn" } },
     ]);
     fake.emit(done.sessionId, [{ kind: "idle", stopReason: { kind: "endTurn" } }]);

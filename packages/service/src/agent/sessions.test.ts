@@ -273,7 +273,6 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
         name: "bash",
         permission: "ask",
         runner: { kind: "sandbox" },
-        threadId: null,
       },
       { kind: "idle", stopReason: { eventIds: ["sevt_ask"], kind: "requiresAction" } },
     ]);

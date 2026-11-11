@@ -95,7 +95,7 @@ export const openThreadRelay = async (
   const stop = AbortSignal.any(
     signal ? [closing.signal, timeout, signal] : [closing.signal, timeout],
   );
-  const live = await platform.streamEvents(sessionId, { previews: true, signal: stop });
+  const live = await platform.streamEvents(sessionId, { signal: stop });
   let heartbeat: ReturnType<typeof setInterval> | undefined;
   /** The browser cancelled the body: nothing more may be enqueued, closed or errored. */
   let cancelled = false;

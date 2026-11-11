@@ -99,16 +99,14 @@ export type AgentEvent =
       input: JsonObject;
       /** The permission check's outcome; "ask" waits for a toolConfirmation. Null for custom tools. */
       permission: "allow" | "ask" | "deny" | null;
-      /** The multiagent thread that called it; null on the primary thread. */
-      threadId: string | null;
     })
   | (Recorded & { kind: "toolResult"; toolUseId: string; text: string; isError: boolean })
   | (Recorded & { kind: "toolConfirmation"; toolUseId: string; result: "allow" | "deny" })
   | (Recorded & { kind: "status"; status: "rescheduled" | "running" | "terminated" })
   | (Recorded & { kind: "idle"; stopReason: AgentStopReason })
   | (Recorded & { kind: "usage"; costCents: number | null })
-  | (Recorded & { kind: "error"; error: string; message: string; retrying: boolean })
-  | (Recorded & { kind: "workflowRunCreated"; runId: string; name: string })
+  | (Recorded & { kind: "error"; message: string; retrying: boolean })
+  | (Recorded & { kind: "workflowRunCreated"; runId: string })
   | (Recorded & {
       kind: "workflowRunEnded";
       runId: string;
@@ -180,7 +178,7 @@ export interface AgentPlatform {
   /** Carries only what happens after it opens, so open it before sending. */
   streamEvents: (
     sessionId: string,
-    options?: { previews?: boolean; signal?: AbortSignal },
+    options?: { signal?: AbortSignal },
   ) => Promise<AsyncIterable<AgentEvent>>;
   listEvents: (
     sessionId: string,
@@ -384,7 +382,6 @@ const toolEvent = (event: SdkRecordedEvent, recorded: Recorded): AgentEvent | nu
           event.type === "agent.mcp_tool_use"
             ? { kind: "mcp", server: event.mcp_server_name }
             : { kind: event.type === "agent.tool_use" ? "sandbox" : "custom" },
-        threadId: event.session_thread_id ?? null,
       };
     }
     case "agent.mcp_tool_result": {
@@ -430,19 +427,13 @@ const sessionEvent = (event: SdkRecordedEvent, recorded: Recorded): AgentEvent |
     case "session.error": {
       return {
         ...recorded,
-        error: event.error.type,
         kind: "error",
         message: event.error.message,
         retrying: event.error.retry_status.type === "retrying",
       };
     }
     case "workflow_run.created": {
-      return {
-        ...recorded,
-        kind: "workflowRunCreated",
-        name: event.name,
-        runId: event.workflow_run_id,
-      };
+      return { ...recorded, kind: "workflowRunCreated", runId: event.workflow_run_id };
     }
     case "workflow_run.status_ended": {
       return {
@@ -625,7 +616,7 @@ export const createAgentPlatform = ({
         return liveEvents(
           await sessions.events.stream(
             sessionId,
-            options?.previews ? { event_deltas: ["agent.message"] } : {},
+            { event_deltas: ["agent.message"] },
             { signal: options?.signal },
           ),
         );

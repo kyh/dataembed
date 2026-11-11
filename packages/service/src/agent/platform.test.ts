@@ -177,7 +177,6 @@ const MAPPED: readonly [JsonObject, AgentEvent][] = [
       permission: "allow",
       processedAt: at,
       runner: { kind: "mcp", server: "dataembed" },
-      threadId: null,
     },
   ],
   [
@@ -198,7 +197,6 @@ const MAPPED: readonly [JsonObject, AgentEvent][] = [
       permission: "ask",
       processedAt: at,
       runner: { kind: "sandbox" },
-      threadId: "sthr_1",
     },
   ],
   [
@@ -211,7 +209,6 @@ const MAPPED: readonly [JsonObject, AgentEvent][] = [
       permission: null,
       processedAt: at,
       runner: { kind: "custom" },
-      threadId: null,
     },
   ],
   [
@@ -345,7 +342,6 @@ const MAPPED: readonly [JsonObject, AgentEvent][] = [
       type: "session.error",
     },
     {
-      error: "mcp_connection_failed_error",
       id: "sevt_16",
       kind: "error",
       message: "Couldn't reach it",
@@ -363,13 +359,7 @@ const MAPPED: readonly [JsonObject, AgentEvent][] = [
       type: "workflow_run.created",
       workflow_run_id: "wfrn_1",
     },
-    {
-      id: "sevt_17",
-      kind: "workflowRunCreated",
-      name: "Enrich accounts",
-      processedAt: at,
-      runId: "wfrn_1",
-    },
+    { id: "sevt_17", kind: "workflowRunCreated", processedAt: at, runId: "wfrn_1" },
   ],
   [
     {
@@ -600,7 +590,7 @@ describe("the agent platform", () => {
     );
   });
 
-  test("streams what happens next, with the agent's text as it is written when asked", async () => {
+  test("streams what happens next, with the agent's text as it is written", async () => {
     const { platform, requests } = stubbed(() =>
       sse([
         { event: { id: "sevt_3", type: "agent.message" }, type: "event_start" },
@@ -613,7 +603,7 @@ describe("the agent platform", () => {
         { id: "sevt_20", processed_at: at, type: "session.status_running" },
       ]),
     );
-    const events = await collect(await platform.streamEvents("sesn_1", { previews: true }));
+    const events = await collect(await platform.streamEvents("sesn_1"));
     assert.deepEqual(events, [
       { eventId: "sevt_3", kind: "previewStart" },
       { eventId: "sevt_3", index: 0, kind: "previewDelta", text: "Two " },

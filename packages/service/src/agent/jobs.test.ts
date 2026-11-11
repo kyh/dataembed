@@ -359,7 +359,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
     const job = await started();
     const { sessionId, vaultId } = await platformIdsOf(job.id);
     fake.emit(sessionId, [
-      { kind: "workflowRunCreated", name: "fill", runId: "wfr_1" },
+      { kind: "workflowRunCreated", runId: "wfr_1" },
       { costCents: 120, kind: "usage" },
       { kind: "idle", stopReason: { kind: "endTurn" } },
     ]);
@@ -395,7 +395,6 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
         name: "records_delete",
         permission: "ask",
         runner: { kind: "mcp", server: "dataembed" },
-        threadId: null,
       },
       { kind: "idle", stopReason: { eventIds: ["sevt_ask"], kind: "requiresAction" } },
     ]);
