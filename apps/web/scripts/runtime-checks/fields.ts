@@ -585,6 +585,16 @@ export const exactNumbers: Check = {
     assert.deepEqual(writes, [], "an editor closed unchanged writes nothing");
     await pasteOverItself(page, cellOf(units), cellOf(units));
     assert.deepEqual(writes, [], "a value pasted over itself writes nothing");
+    await cellOf(units).click();
+    // The header cell, not the checkbox: the invisible hitbox label covers the checkbox.
+    await page
+      .getByRole("columnheader")
+      .filter({ has: page.getByRole("checkbox", { name: "Select all loaded rows" }) })
+      .click();
+    await page.keyboard.press("Backspace");
+    await setTimeout(LEFT_MS, 0);
+    assert.deepEqual(writes, [], "Backspace on the header clears no cell");
+    await page.keyboard.press("Escape");
 
     await cellOf(shares).click();
     await page.keyboard.press("Enter");

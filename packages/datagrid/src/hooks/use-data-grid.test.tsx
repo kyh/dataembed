@@ -4,6 +4,7 @@ import { functionalUpdate } from "@tanstack/react-table";
 import type { ColumnDef, OnChangeFn } from "@tanstack/react-table";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { moveColumnBy } from "../lib/data-grid-columns";
 import type { DataGridFeatures } from "../lib/data-grid-features";
 import type { GridView } from "../lib/view-layout";
 import { useDataGrid } from "./use-data-grid";
@@ -113,6 +114,20 @@ describe("a grid laid out by a saved view", () => {
       { attributeId: "domain", hidden: false },
       { attributeId: "arr", hidden: true },
     ]);
+  });
+
+  it("leaves pinned columns where they are", () => {
+    const view: GridView = {
+      ...VIEW,
+      columns: [
+        { attributeId: "name", hidden: false, pinned: "left" },
+        { attributeId: "domain", hidden: false, pinned: "left" },
+        { attributeId: "arr", hidden: false },
+      ],
+    };
+    const { changed, table } = gridOf(view);
+    moveColumnBy(table, "name", 1);
+    assert.equal(changed(), view);
   });
 
   it("changes only the sorts on a sort, and only the row height on a density change", () => {

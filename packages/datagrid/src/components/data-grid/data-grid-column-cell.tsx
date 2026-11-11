@@ -3,11 +3,7 @@ import type * as React from "react";
 
 import { cn } from "cn";
 
-import {
-  getColumnBorderVisibility,
-  getColumnPinningStyle,
-  SELECT_COLUMN_ID,
-} from "../../lib/data-grid-columns";
+import { SELECT_COLUMN_ID } from "../../lib/data-grid-columns";
 import type { DataGridFeatures } from "../../lib/data-grid-features";
 
 /** Holds the width of the columns windowed out of a header or body row. */
@@ -36,14 +32,25 @@ export const getColumnCellLayout = <TData extends RowData>({
   nextColumn,
   width,
 }: ColumnCellLayoutParams<TData>): ColumnCellLayout => {
-  const { showEndBorder, showStartBorder } = getColumnBorderVisibility(column, nextColumn);
+  const isPinned = column.getIsPinned();
+  const isPinnedEnd = isPinned === "end";
+  const isBeforeEndPinned =
+    nextColumn?.getIsPinned() === "end" && nextColumn.getIsFirstColumn("end");
   const isSelectColumn = column.id === SELECT_COLUMN_ID;
   return {
     className: cn({
-      "border-e": showEndBorder && !isSelectColumn,
-      "border-s": showStartBorder && !isSelectColumn,
+      "border-e":
+        !isSelectColumn && !isBeforeEndPinned && !(isPinnedEnd && column.getIsLastColumn("end")),
+      "border-s": !isSelectColumn && isPinnedEnd && column.getIsFirstColumn("end"),
     }),
-    style: { ...getColumnPinningStyle(column), width },
+    style: {
+      background: "var(--background)",
+      insetInlineEnd: isPinnedEnd ? `${column.getAfter("end")}px` : undefined,
+      insetInlineStart: isPinned === "start" ? `${column.getStart("start")}px` : undefined,
+      position: isPinned ? "sticky" : "relative",
+      width,
+      zIndex: isPinned ? 20 : undefined,
+    },
   };
 };
 

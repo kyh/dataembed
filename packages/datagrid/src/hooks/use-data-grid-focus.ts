@@ -50,19 +50,18 @@ const useFocusOnEnter = <TData extends RowData>(controller: DataGridController<T
       const wasPointerFocus = isPointerFocus;
       isPointerFocus = false;
       const { relatedTarget } = event;
-      const table = controller.tableRef.current;
+      const table = controller.getTable();
       if (
         wasPointerFocus ||
-        !table ||
         !(relatedTarget instanceof Node) ||
         container.contains(relatedTarget) ||
         table.getEditSession()
       ) {
         return;
       }
-      const focusedCell = controller.getFocusedCell();
-      if (focusedCell) {
-        controller.focusCellElement(focusedCell);
+      const { focus } = table.getSelection();
+      if (focus) {
+        controller.focusCellElement(focus);
         return;
       }
       const [firstColumnId] = getDataColumnIds(table);
@@ -85,31 +84,6 @@ const useFocusOnEnter = <TData extends RowData>(controller: DataGridController<T
   }, [controller]);
 };
 
-/** Tracks which header cell holds focus, so cells don't steal focus back from the header. */
-const useFocusedHeaderTracking = <TData extends RowData>(controller: DataGridController<TData>) => {
-  React.useEffect(() => {
-    const onFocusIn = (event: FocusEvent) => {
-      const { target } = event;
-      const table = controller.tableRef.current;
-      if (
-        !table ||
-        !(target instanceof Element) ||
-        !controller.dataGridRef.current?.contains(target)
-      ) {
-        return;
-      }
-      const columnId =
-        target.closest<HTMLElement>('[data-slot="data-grid-header-cell"]')?.dataset.columnId ??
-        null;
-      if (table.getFocusedHeaderColumnId() !== columnId) {
-        table.setFocusedHeaderColumnId(columnId);
-      }
-    };
-    document.addEventListener("focusin", onFocusIn);
-    return () => document.removeEventListener("focusin", onFocusIn);
-  }, [controller]);
-};
-
 /** When focus falls to `<body>` (e.g. a focused cell unmounted), put it back on the cell. */
 const useFocusRecovery = <TData extends RowData>(controller: DataGridController<TData>) => {
   React.useEffect(() => {
@@ -119,19 +93,15 @@ const useFocusRecovery = <TData extends RowData>(controller: DataGridController<
     }
     let frame = 0;
     const onFocusOut = (event: FocusEvent) => {
-      if (event.relatedTarget || controller.tableRef.current?.getEditSession()) {
+      if (event.relatedTarget || controller.getTable().getEditSession()) {
         return;
       }
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        const focusedCell = controller.getFocusedCell();
+        const { focus } = controller.getTable().getSelection();
         const { activeElement } = document;
-        if (
-          focusedCell &&
-          document.hasFocus() &&
-          (!activeElement || activeElement === document.body)
-        ) {
-          controller.focusCellElement(focusedCell, false);
+        if (focus && document.hasFocus() && (!activeElement || activeElement === document.body)) {
+          controller.focusCellElement(focus, false);
         }
       });
     };
@@ -167,10 +137,7 @@ const subscribeToClose = <TValue>(
 /** Follows state changes: selection moves focus/scroll; closing an editor or dialog refocuses. */
 const useFocusFollowsState = <TData extends RowData>(controller: DataGridController<TData>) => {
   React.useEffect(() => {
-    const table = controller.tableRef.current;
-    if (!table) {
-      return;
-    }
+    const table = controller.getTable();
     let previousFocusKey: string | null = null;
     let previousEdgeKey: string | null = null;
     const selectionSubscription = table.atoms.cellSelection.subscribe(() => {
@@ -185,10 +152,7 @@ const useFocusFollowsState = <TData extends RowData>(controller: DataGridControl
       previousEdgeKey = edgeKey;
 
       if (isFocusChanged && focusedCell) {
-        if (
-          table.getFocusedHeaderColumnId() === null &&
-          controller.dataGridRef.current?.contains(document.activeElement)
-        ) {
+        if (controller.dataGridRef.current?.contains(document.activeElement)) {
           controller.focusCellElement(focusedCell);
         }
         return;
@@ -208,9 +172,9 @@ const useFocusFollowsState = <TData extends RowData>(controller: DataGridControl
       table.atoms.editSession,
       (session) => session !== null,
       () => {
-        const focusedCell = controller.getFocusedCell();
-        if (focusedCell) {
-          controller.focusCellElement(focusedCell, false);
+        const { focus } = table.getSelection();
+        if (focus) {
+          controller.focusCellElement(focus, false);
         }
       },
     );
@@ -222,9 +186,9 @@ const useFocusFollowsState = <TData extends RowData>(controller: DataGridControl
       () => {
         cancelAnimationFrame(frame);
         frame = requestAnimationFrame(() => {
-          const focusedCell = controller.getFocusedCell();
-          if (focusedCell) {
-            controller.focusCellElement(focusedCell);
+          const { focus } = table.getSelection();
+          if (focus) {
+            controller.focusCellElement(focus);
           }
         });
       },
@@ -243,7 +207,6 @@ export const useDataGridFocus = <TData extends RowData>(
   controller: DataGridController<TData>,
 ): void => {
   useFocusOnEnter(controller);
-  useFocusedHeaderTracking(controller);
   useFocusRecovery(controller);
   useFocusFollowsState(controller);
 };

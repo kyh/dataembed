@@ -6,7 +6,6 @@ import type {
   RowData,
   Table,
 } from "@tanstack/react-table";
-import type * as React from "react";
 
 import type { DataGridFeatures } from "./data-grid-features";
 import { swapItems } from "./data-grid-layout";
@@ -94,74 +93,33 @@ export const getDataColumnIds = <TData extends RowData>(
     .filter(getIsDataColumn)
     .map((column) => column.id);
 
-/** Which vertical borders a cell draws, so pinned-end columns get a leading edge. */
-export const getColumnBorderVisibility = <TData extends RowData>(
-  column: GridColumn<TData>,
-  nextColumn: GridColumn<TData> | undefined,
-) => {
-  const isPinnedEnd = column.getIsPinned() === "end";
-  const isBeforeEndPinned =
-    nextColumn?.getIsPinned() === "end" && nextColumn.getIsFirstColumn("end");
-  return {
-    showEndBorder: !isBeforeEndPinned && !(isPinnedEnd && column.getIsLastColumn("end")),
-    showStartBorder: isPinnedEnd && column.getIsFirstColumn("end"),
-  };
-};
-
-export const getColumnPinningStyle = <TData extends RowData>(
-  column: GridColumn<TData>,
-): React.CSSProperties => {
-  const isPinned = column.getIsPinned();
-  return {
-    background: "var(--background)",
-    insetInlineEnd: isPinned === "end" ? `${column.getAfter("end")}px` : undefined,
-    insetInlineStart: isPinned === "start" ? `${column.getStart("start")}px` : undefined,
-    position: isPinned ? "sticky" : "relative",
-    zIndex: isPinned ? 20 : undefined,
-  };
-};
-
 /**
- * The column `step` places away from `columnId` within its pinning region, or null when there
- * is none (the region's edge) or either column can't be reordered (utility columns,
- * `enableOrdering: false`).
+ * The unpinned column `step` places away from `columnId`, or null at an edge, when either column
+ * can't be reordered (utility columns, `enableOrdering: false`) or `columnId` is pinned or hidden:
+ * pinned columns stay put, as a saved view rebuilds pin order from column order.
  */
 export const getColumnMoveTarget = <TData extends RowData>(
   table: Table<DataGridFeatures, TData>,
   columnId: string,
   step: number,
 ): GridColumn<TData> | null => {
-  const column = table.getColumn(columnId);
-  if (!column?.getCanOrder()) {
-    return null;
-  }
-  const regionColumns = table.getPinnedVisibleLeafColumns(column.getIsPinned() || "center");
-  const index = regionColumns.findIndex((item) => item.id === columnId);
-  const target = index === -1 ? undefined : regionColumns[index + step];
+  const columns = table.getCenterVisibleLeafColumns();
+  const index = columns.findIndex((item) => item.id === columnId);
+  const target = columns[index]?.getCanOrder() ? columns[index + step] : undefined;
   return target?.getCanOrder() ? target : null;
 };
 
 /**
- * Swaps a column with its neighbor within its pinning region: Shift+arrows on a header and the
- * column menu's "Move left/right". Unpinned moves go through `setColumnOrder` (so
- * `onColumnOrderChange` sees them), pinned ones through `setColumnPinning`.
+ * Swaps an unpinned column with its neighbor through `setColumnOrder` (so `onColumnOrderChange`
+ * sees it): Shift+arrows on a header and the column menu's "Move left/right".
  */
 export const moveColumnBy = <TData extends RowData>(
   table: Table<DataGridFeatures, TData>,
   columnId: string,
   step: number,
 ): void => {
-  const column = table.getColumn(columnId);
   const target = getColumnMoveTarget(table, columnId, step);
-  if (!column || !target) {
-    return;
-  }
-  const pinnedPosition = column.getIsPinned();
-  if (pinnedPosition) {
-    table.setColumnPinning((previous) => ({
-      ...previous,
-      [pinnedPosition]: swapItems(previous[pinnedPosition], columnId, target.id),
-    }));
+  if (!target) {
     return;
   }
   const leafColumnIds = table.getAllLeafColumns().map((leafColumn) => leafColumn.id);
