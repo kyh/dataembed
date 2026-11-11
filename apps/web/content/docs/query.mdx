@@ -1,7 +1,7 @@
 ---
 title: Query
 description: Ask your data questions — read-only SQL, counts and sums per group, charts, and exports.
-lastModified: 2026-11-08
+lastModified: 2026-11-11
 ---
 
 Four ways to get numbers and rows out, each open to every member, with the `read` scope for agents.
@@ -13,11 +13,12 @@ Four ways to get numbers and rows out, each open to every member, with the `read
 - **One statement that reads**: `SELECT`, `WITH`, `VALUES`, `TABLE`, `EXPLAIN` or `SHOW`. **Run** or **⌘↵**.
 - It runs in a `READ ONLY` transaction that always rolls back, on a connection of its own, as the data source's role: what that role can't read, the console can't either.
 - **Read-only · stops after 30 s.** At most 1,000 rows and 10,000 characters per cell; a bigger result is cut, and says so. Times are in UTC.
-- An error shows Postgres's message and code, with a caret where it went wrong.
+- An error shows Postgres's message and SQLSTATE and, where Postgres says, the line and column, with a caret under the spot, which the editor selects.
+- A result names its source, its rows and its time; while a run goes, the last result stays, dimmed.
 - Your draft stays in this browser, per workspace. **Export** saves the result as CSV or JSON.
 - 60 queries per person per minute.
 
-Agents run the same with `sql_query` (200 rows unless they ask for more).
+Agents run the same with `sql_query` (50 rows unless they ask for more; the API's `sql.query`, 200).
 
 ## Aggregates
 
@@ -46,4 +47,4 @@ Workspace plugins chart the same way, with the `chart` and `aggregateStat` nodes
 
 ## Export
 
-**Export** on a table view saves the view's records (its filters and sorts, its fields) as **CSV** or **JSON**, up to 50,000 rows. It's built in your browser, page by page; **Stop the export** cancels it.
+**Export** on a table view saves the view's records (its filters and sorts, its fields) as **CSV** or **JSON**, up to 50,000 records. It's built in your browser, page by page; **Stop the export** cancels it.

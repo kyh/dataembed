@@ -1,7 +1,7 @@
 ---
 title: Objects and fields
 description: Tables as objects, columns as fields, rows as records. Field types, adding tables and columns, views, import.
-lastModified: 2026-11-08
+lastModified: 2026-11-11
 ---
 
 An **object** is a table of a [data source](./data-sources.mdx), a **field** one of its columns, a **record** one of its rows. Every value lives in your database; Dataembed keeps only each object's and field's settings.
@@ -15,7 +15,7 @@ An **object** is a table of a [data source](./data-sources.mdx), a **field** one
 
 ## Field types
 
-A field's type comes from its column, from the built-in **Field types** plugin:
+A field's type comes from its column, from the core **Field types** plugin:
 
 | Type         | Holds                             | Filter           | New column       |
 | ------------ | --------------------------------- | ---------------- | ---------------- |
@@ -43,13 +43,15 @@ On a source with **Rows and schema** access, owners and admins change the schema
 - **New table**, in **Settings → Objects**: a name and its columns, or **Start from a CSV file**. The table gets an `id uuid` key and `created_at`.
 - **Add field** (**+** at the end of a table's header) → **Add column**: a name (lowercase SQL) and a type.
 
-Both show the SQL first, under "Runs on the database". New columns are nullable with no default; a select gets a `CHECK` list of its options; a reference a foreign key `ON DELETE SET NULL`. Nothing is dropped or renamed. A schema change can't be undone.
+Both show the SQL first, under "Runs on the database". New columns are nullable with no default; a select gets a `CHECK` list of its options; a reference a foreign key `ON DELETE SET NULL`. Nothing is dropped or renamed. A schema change can't be undone; if its SQL ran but setting it up failed, it says so: the change stands and a sync picks it up, so don't make it again.
 
 **Deleting a field** (owners and admins) leaves its column, and the next sync adds it back: hide the field instead to keep it out of the way.
 
 ## Records
 
 A record's **id** is its primary key as text (a JSON array for a composite key). A plain click on a link to a record opens it in a **sheet** over the page; links inside it stack (back, the breadcrumb, Escape). ⌘-, Ctrl-, Shift- or middle-click opens its page.
+
+On a record's page or sheet, a field saves when you leave it or press Enter (⌘↵ / Ctrl+↵ in long text). Text it can't take stays, with the reason, until you fix it, press Escape or choose **Revert**. If someone changes the field while you type, it says so: Enter keeps yours, Escape takes theirs.
 
 Every change made through Dataembed lands in the record's **Activity**, with who made it (a person, the copilot, a plugin, an API key or an app) and the values before and after. Undo it from there; see [Undo](./customize.mdx#undo). Comment from the record's page.
 
@@ -68,7 +70,7 @@ Filters combine conditions with _and_ or _or_; dates can be relative to today. T
 **Import** on an object's toolbar takes a CSV file with a header row (the object must take new records and have a key):
 
 1. Map each column to a field, or **Don't import**.
-2. **Find existing records by**: up to three fields to match rows on, and **When a row matches one**: **Skip the row**, **Update the record** or **Stop the import**.
+2. **Find existing records by**: the key or one field, and **When a row matches one**: **Skip the row**, **Update the record** or **Stop the import**.
 3. **Check** runs it without writing and lists failures by line; then **Import**, or **Import N, leave out M**.
 
 Rows go in batches of 500, each all or none. Updated records can be undone; added ones are final.

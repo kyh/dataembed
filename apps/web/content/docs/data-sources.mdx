@@ -1,7 +1,7 @@
 ---
 title: Data sources
 description: Connect your Postgres or use the sample. What Dataembed does to your database, and what it stores.
-lastModified: 2026-11-09
+lastModified: 2026-11-11
 ---
 
 A data source is a **Postgres** database a workspace works on: your own, or the **sample**. Every table of it is an object, its rows records and its columns fields. Connecting, changing and disconnecting are for owners and admins, in **Settings → Data sources**.
@@ -19,6 +19,7 @@ A data source is a **Postgres** database a workspace works on: your own, or the 
 
 - **A table needs a key to be editable**: its primary key, or a unique index over columns that are never null. Without one it's read-only; an owner or admin can pick key columns in **Settings → Objects**, checked against the rows first.
 - **Only what Postgres would write is writable**: the role's privileges, table by table, and whether a view is updatable. Materialized views and foreign tables are read-only.
+- **An object says which writes it takes, and why not**: `writeAccess` in the API (`writeRefusal` in `objects_get`), each refusal a message and the first reason that holds: `table_missing`, `relation_read_only`, `source_read_only`, `not_permitted` or `no_key`.
 - **Timeouts:** 15 s per statement (30 s for schema changes and the SQL console), 5 s waiting for a lock, 5 s idle in a transaction.
 - **Poolers work**, in transaction mode too: no prepared statements, every setting local to its transaction. Dataembed opens at most 3 connections per source per server instance.
 - If the connection breaks while a change commits, the write fails with "Lost the connection to the database while saving: the change may have been saved. Check before trying again."
@@ -62,13 +63,17 @@ Dataembed re-reads a source's tables in the background: when it's listed more th
 
 With **Rows and schema**, owners and admins add tables and columns from the app ([how](./objects-and-fields.mdx#add-tables-and-columns)).
 
+## Health
+
+A source shows its state, each failure with its fix: **Connected**, **Syncing**, **Sync failed** (**Sync**), **Can't connect** (**Test again** or **Edit**) or **Password unreadable**, when the server's encryption key changed (**Edit** and enter it again; disconnect the sample and use it again). Agents read it from `data_sources_list` as `health.state`: `ok`, `syncing`, `sync_failed`, `connection_failed` (with a `kind`, such as `auth` or `tls`) or `credentials_unreadable`.
+
 ## The sample database
 
-**Use the sample database** gives the workspace companies, people and deals, with a **Pipeline** board, in a schema and role of its own on the deployment's sample server (not on dataembed.com yet), with **Rows and schema** access. Change anything. It stays when you connect your own database; disconnecting it drops it. A server without a sample database says "This server has no sample database."
+**Use the sample database** gives the workspace companies, people and deals, with a **Pipeline** board, in a schema and role of its own on the deployment's sample server (not on dataembed.com yet), with **Rows and schema** access. Change anything. It stays when you connect your own database; disconnecting it drops it. A server without a sample database says it has none.
 
 ## Disconnect
 
-**Disconnect** removes the source's objects, views and activity from Dataembed. Your database isn't touched (the sample's is dropped). It can't be undone, so an agent's request to disconnect waits for an owner or admin to approve it.
+**Disconnect** removes the source's objects, views and activity from Dataembed. Your database isn't touched (the sample's is dropped). It can't be undone, so when an agent disconnects one, it waits for an [approval](./agents.mdx#approvals).
 
 ## What Dataembed stores
 
@@ -79,7 +84,7 @@ Only **configuration and activity**, never your rows:
 - views, page layouts and plugins;
 - the **activity log**: each change made through Dataembed, with the values before and after, cleared after 90 days.
 
-The copilot is the exception: rows it reads are part of its conversation, kept with that thread until it's deleted.
+The copilot is the exception: rows it reads are part of the thread, kept until the thread is deleted.
 
 ## Limits
 
