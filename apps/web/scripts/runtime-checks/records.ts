@@ -27,6 +27,7 @@ const domainsOf = z.object({
 const rowsOf = z.object({
   rows: z.array(z.object({ id: z.string(), values: z.record(z.string(), z.unknown()) })),
 });
+const importWire = z.object({ json: z.object({ match: z.unknown().optional() }) });
 
 /** The CSV the import reads: one company it adds, one it finds by name and updates. */
 const IMPORTED = `name,domain\n${NEWCO},runtime-imports.example\nGlobex,globex-imported.example\n`;
@@ -69,10 +70,29 @@ export const csvImport: Check = {
       name: "companies.csv",
     });
     await shown(dialog.getByText("2 rows from companies.csv", { exact: false }));
-    await dialog.getByRole("combobox").filter({ hasText: /^Key/u }).click();
+    const matchByKey = dialog.getByRole("combobox").filter({ hasText: /^Key/u });
+    const nameColumn = dialog.getByRole("combobox", { name: "Field for name" });
+    await matchByKey.click();
     await page.getByRole("option", { exact: true, name: "Name" }).click();
     await dialog.getByRole("combobox").filter({ hasText: "Skip the row" }).click();
     await page.getByRole("option", { exact: true, name: "Update the record" }).click();
+
+    await nameColumn.click();
+    await page.getByRole("option", { exact: true, name: "Don't import" }).click();
+    await shown(matchByKey);
+    const checking = page.waitForRequest((request) =>
+      request.url().endsWith("/api/orpc/records/import"),
+    );
+    await dialog.getByRole("button", { exact: true, name: "Check 2 rows" }).click();
+    const checked = await checking;
+    const { match } = importWire.parse(checked.postDataJSON()).json;
+    assert.equal(match, undefined, "an unmapped pick matches by the key, as the select shows");
+    await shown(dialog.getByText(/^This import /u));
+    await nameColumn.click();
+    await page.getByRole("option", { exact: true, name: "Name" }).click();
+    // Its column unmapped, the pick fell back to the key for good: it's picked again.
+    await matchByKey.click();
+    await page.getByRole("option", { exact: true, name: "Name" }).click();
 
     await dialog.getByRole("button", { exact: true, name: "Check 2 rows" }).click();
     await shown(dialog.getByText("This import adds 1 company, updates 1."));

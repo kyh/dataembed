@@ -11,13 +11,7 @@ import {
   DialogTitle,
 } from "@repo/ui/components/dialog";
 import { FieldError, FieldGroup, FieldLabel } from "@repo/ui/components/field";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@repo/ui/components/select";
+import { ItemSelect } from "@repo/ui/components/item-select";
 import { toast } from "@repo/ui/components/sonner";
 import { Spinner } from "@repo/ui/components/spinner";
 
@@ -30,7 +24,6 @@ import type {
   ImportCounts,
   ImportFailure,
 } from "@repo/contract/record/import-schema";
-import { importConflictPolicySchema } from "@repo/contract/record/import-schema";
 import { formatCount, pluralize } from "@repo/contract/text";
 import { useUndo } from "@/components/activity/use-undo";
 
@@ -68,6 +61,8 @@ const sampleOf = (file: CsvFile, index: number) =>
 const anyLanded = (written: ImportCounts) =>
   written.inserted + written.updated + written.skipped > 0;
 
+const itemOf = (attribute: Attribute) => ({ label: attribute.label, value: attribute.id });
+
 const MappingRow = ({
   disabled,
   header,
@@ -82,34 +77,22 @@ const MappingRow = ({
   sample: string;
   targets: readonly Attribute[];
   value: string | null;
-}) => {
-  const target = targets.find((candidate) => candidate.id === value);
-  return (
-    <li className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-3">
-      <div className="min-w-0">
-        <p className="truncate font-medium">{header}</p>
-        <p className="truncate text-xs text-muted-foreground">{sample || "—"}</p>
-      </div>
-      <Select
-        disabled={disabled}
-        value={value ?? SKIP}
-        onValueChange={(next) => onChange(next === SKIP ? null : next)}
-      >
-        <SelectTrigger aria-label={`Field for ${header}`} className="w-full">
-          <SelectValue>{target?.label ?? "Don't import"}</SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={SKIP}>Don&apos;t import</SelectItem>
-          {targets.map((candidate) => (
-            <SelectItem key={candidate.id} value={candidate.id}>
-              {candidate.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </li>
-  );
-};
+}) => (
+  <li className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-3">
+    <div className="min-w-0">
+      <p className="truncate font-medium">{header}</p>
+      <p className="truncate text-xs text-muted-foreground">{sample || "—"}</p>
+    </div>
+    <ItemSelect
+      aria-label={`Field for ${header}`}
+      className="w-full"
+      disabled={disabled}
+      items={[{ label: "Don't import", value: SKIP }, ...targets.map(itemOf)]}
+      value={value ?? SKIP}
+      onValueChange={(next) => onChange(next === SKIP ? null : next)}
+    />
+  </li>
+);
 
 const Failures = ({ failures, total }: { failures: readonly ImportFailure[]; total: number }) => (
   <div className="grid gap-2">
@@ -158,7 +141,7 @@ const Progress = ({ run }: { run: Extract<ImportRun, { phase: "checking" | "impo
 const MatchFields = ({
   disabled,
   keyLabel,
-  matchBy,
+  matchAttribute,
   matchable,
   onConflict,
   onMatchByChange,
@@ -167,67 +150,39 @@ const MatchFields = ({
 }: {
   disabled: boolean;
   keyLabel: string;
-  matchBy: string;
+  matchAttribute: Attribute | undefined;
   matchable: readonly Attribute[];
   onConflict: ImportConflictPolicy;
   onConflictChange: (next: ImportConflictPolicy) => void;
   onMatchByChange: (next: string) => void;
   policies: typeof POLICIES;
-}) => {
-  const keyName = keyLabel ? `Key (${keyLabel})` : "Key";
-  return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      <div className="grid gap-1.5">
-        <FieldLabel>Find existing records by</FieldLabel>
-        <Select
-          disabled={disabled}
-          value={matchBy}
-          onValueChange={(next) => onMatchByChange(next ?? KEY)}
-        >
-          <SelectTrigger className="w-full">
-            <SelectValue>
-              {matchable.find((target) => target.id === matchBy)?.label ?? keyName}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={KEY}>{keyName}</SelectItem>
-            {matchable.map((target) => (
-              <SelectItem key={target.id} value={target.id}>
-                {target.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="grid gap-1.5">
-        <FieldLabel>When a row matches one</FieldLabel>
-        <Select
-          disabled={disabled}
-          value={onConflict}
-          onValueChange={(next) => {
-            const parsed = importConflictPolicySchema.safeParse(next);
-            if (parsed.success) {
-              onConflictChange(parsed.data);
-            }
-          }}
-        >
-          <SelectTrigger className="w-full">
-            <SelectValue>
-              {POLICIES.find((policy) => policy.value === onConflict)?.label}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            {policies.map((policy) => (
-              <SelectItem key={policy.value} value={policy.value}>
-                {policy.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+}) => (
+  <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid gap-1.5">
+      <FieldLabel>Find existing records by</FieldLabel>
+      <ItemSelect
+        className="w-full"
+        disabled={disabled}
+        items={[
+          { label: keyLabel ? `Key (${keyLabel})` : "Key", value: KEY },
+          ...matchable.map(itemOf),
+        ]}
+        value={matchAttribute?.id ?? KEY}
+        onValueChange={onMatchByChange}
+      />
     </div>
-  );
-};
+    <div className="grid gap-1.5">
+      <FieldLabel>When a row matches one</FieldLabel>
+      <ItemSelect
+        className="w-full"
+        disabled={disabled}
+        items={policies}
+        value={onConflict}
+        onValueChange={onConflictChange}
+      />
+    </div>
+  </div>
+);
 
 const RunStatus = ({ object, run }: { object: CrmObject; run: ImportRun }) => {
   switch (run.phase) {
@@ -396,10 +351,13 @@ const ImportFlow = ({
     [file],
   );
   const mapped = targets.filter((target) => mapping.includes(target.id));
+  const matchable = mapped.filter((target) => !target.isArray && !target.isPrimaryKey);
+  /** The pick while its column is mapped and it can match; else the key, in the select too. */
+  const matchAttribute = matchable.find((target) => target.id === matchBy);
   const request: ImportRequest<"check"> = {
     mode: "check",
     object: object.id,
-    options: { match: matchBy === KEY ? undefined : [matchBy], onConflict },
+    options: { match: matchAttribute ? [matchAttribute.id] : undefined, onConflict },
     rows,
   };
 
@@ -479,8 +437,8 @@ const ImportFlow = ({
             .filter((target) => target.isPrimaryKey)
             .map((target) => target.label)
             .join(", ")}
-          matchBy={matchBy}
-          matchable={mapped.filter((target) => !target.isArray && !target.isPrimaryKey)}
+          matchAttribute={matchAttribute}
+          matchable={matchable}
           onConflict={onConflict}
           onConflictChange={(next) => change(() => setOnConflict(next))}
           onMatchByChange={(next) => change(() => setMatchBy(next))}
