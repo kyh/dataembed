@@ -1,0 +1,261 @@
+// Must stay the first import: env.ts reads the environment once, when first loaded.
+import "../testing/test-env";
+
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+
+import type { TestConnectionResult } from "@repo/contract/data-source/data-source-schema";
+import { eq } from "@repo/db";
+import { db } from "@repo/db/drizzle-client";
+import { dataSource } from "@repo/db/drizzle-schema";
+import { ORPCError } from "@orpc/server";
+
+import { causesOf } from "../datasource/driver-error";
+import { dbSuiteSkip } from "../testing/db-suite";
+import type { TestWorkspace } from "../testing/workspace-fixture";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import type { DataSourceRow } from "./dto";
+import {
+  healthOf,
+  MISMATCH_RESYNC_MS,
+  recordHealth,
+  STALE_SYNC_MS,
+  startSync,
+} from "./source-health";
+
+const BORN = new Date("2026-01-01T00:00:00.000Z");
+const NOW = new Date("2026-01-01T01:00:00.000Z");
+const minutesBefore = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000);
+
+const rowOf = (overrides: Partial<DataSourceRow> = {}): DataSourceRow => ({
+  accessMode: "read_write",
+  checkedAt: BORN,
+  connection: {},
+  connectionError: null,
+  connectionErrorKind: null,
+  createdAt: BORN,
+  id: "00000000-0000-4000-8000-0000000000d5",
+  introspectedAt: null,
+  name: "Warehouse",
+  nameKey: "warehouse",
+  organizationId: "00000000-0000-4000-8000-0000000000a1",
+  sampleBuiltAt: null,
+  schemas: ["public"],
+  secretVersion: 1,
+  secrets: null,
+  syncClaimedAt: null,
+  syncError: null,
+  syncFailedAt: null,
+  updatedAt: BORN,
+  ...overrides,
+});
+
+const violatesCheck = (error: Error) =>
+  causesOf(error).some((cause) => "code" in cause && cause.code === "23514");
+
+after(async () => {
+  await closeTestPools();
+});
+
+describe("a source's health verdict", () => {
+  test("a source just connected is ok", () => {
+    assert.deepEqual(healthOf(rowOf(), NOW), { state: "ok" });
+  });
+
+  test("a failed check says when, why and what kind", () => {
+    const row = rowOf({ connectionError: "Wrong password.", connectionErrorKind: "auth" });
+    assert.deepEqual(healthOf(row, NOW), {
+      at: BORN.toISOString(),
+      kind: "auth",
+      message: "Wrong password.",
+      state: "connection_failed",
+    });
+  });
+
+  test("a claim is syncing until its lease runs out, then the last outcome shows", () => {
+    const claimed = minutesBefore(1);
+    assert.deepEqual(healthOf(rowOf({ syncClaimedAt: claimed }), NOW), {
+      since: claimed.toISOString(),
+      state: "syncing",
+    });
+    const failedAt = minutesBefore(10);
+    const crashed = rowOf({
+      syncClaimedAt: new Date(NOW.getTime() - STALE_SYNC_MS - 1000),
+      syncError: "Its tables couldn't be read.",
+      syncFailedAt: failedAt,
+    });
+    assert.deepEqual(healthOf(crashed, NOW), {
+      at: failedAt.toISOString(),
+      message: "Its tables couldn't be read.",
+      state: "sync_failed",
+    });
+  });
+
+  test("the worst cause shows first", () => {
+    const causes: Partial<DataSourceRow>[] = [
+      { secrets: "no longer opens" },
+      { connectionError: "Refused.", connectionErrorKind: "unreachable" },
+      { syncClaimedAt: minutesBefore(1) },
+      { syncError: "Its tables couldn't be read.", syncFailedAt: minutesBefore(2) },
+    ];
+    const states = causes.map(
+      (_, index) => healthOf(rowOf(Object.assign({}, ...causes.slice(index))), NOW).state,
+    );
+    assert.deepEqual(states, [
+      "credentials_unreadable",
+      "connection_failed",
+      "syncing",
+      "sync_failed",
+    ]);
+  });
+});
+
+describe("recording a source's health", { skip: dbSuiteSkip }, () => {
+  let owner: TestWorkspace;
+  let id: string;
+
+  const stored = async () => {
+    const row = await db.query.dataSource.findFirst({ where: { id } });
+    assert.ok(row);
+    return row;
+  };
+
+  const stateNow = async () => {
+    const health = healthOf(await stored());
+    return health.state;
+  };
+
+  const refused: TestConnectionResult = { kind: "unreachable", message: "Refused.", ok: false };
+
+  /** Evidence cleared, last synced `readAgo` ms back. */
+  const reset = (readAgo: number) =>
+    db
+      .update(dataSource)
+      .set({
+        connectionError: null,
+        connectionErrorKind: null,
+        introspectedAt: new Date(Date.now() - readAgo),
+        syncClaimedAt: null,
+        syncError: null,
+        syncFailedAt: null,
+      })
+      .where(eq(dataSource.id, id));
+
+  before(async () => {
+    owner = await createTestWorkspace();
+    const [row] = await db
+      .insert(dataSource)
+      .values({
+        connection: {},
+        name: "Warehouse",
+        nameKey: "warehouse",
+        organizationId: owner.organizationId,
+      })
+      .returning();
+    assert.ok(row);
+    ({ id } = row);
+  });
+
+  after(async () => {
+    await owner.remove();
+  });
+
+  test("each cause is recorded and cleared on its own; a committed sync clears both", async () => {
+    await reset(0);
+    const source = await stored();
+    const passed: TestConnectionResult = { ok: true, server: "PostgreSQL 16", warnings: [] };
+
+    await recordHealth(source, { kind: "checked", result: refused });
+    assert.equal(await stateNow(), "connection_failed");
+    await recordHealth(source, { cause: new Error("x"), kind: "syncFailed" });
+    await recordHealth(source, { kind: "checked", result: passed });
+    assert.equal(await stateNow(), "sync_failed", "a passing check leaves the failed sync");
+
+    await recordHealth(source, { kind: "checked", result: refused });
+    await recordHealth(source, { kind: "synced", startedAt: new Date() });
+    assert.equal(await stateNow(), "ok");
+  });
+
+  test("a failed sync keeps a client-safe message", async () => {
+    await reset(0);
+    const source = await stored();
+    const messageOf = async (cause: unknown) => {
+      await recordHealth(source, { cause, kind: "syncFailed" });
+      const { syncError } = await stored();
+      return syncError;
+    };
+    assert.equal(
+      await messageOf(new ORPCError("BAD_REQUEST", { message: "No such schema." })),
+      "No such schema.",
+    );
+    assert.equal(
+      await messageOf(new Error("connect ECONNREFUSED 10.0.0.7:5432")),
+      "Its tables couldn't be read. Sync it to try again.",
+    );
+  });
+
+  test("evidence gathered under a replaced connection is dropped", async () => {
+    await reset(60_000);
+    const earlier = await stored();
+    const replaced = { ...earlier, secretVersion: earlier.secretVersion - 1 };
+    await recordHealth(replaced, { kind: "checked", result: refused });
+    await recordHealth(replaced, { kind: "synced", startedAt: new Date() });
+    await recordHealth(replaced, { cause: new Error("x"), kind: "syncFailed" });
+    const later = await stored();
+    assert.deepEqual(
+      [later.checkedAt, later.connectionError, later.introspectedAt, later.syncError],
+      [earlier.checkedAt, null, earlier.introspectedAt, null],
+    );
+  });
+
+  test("of the requests that find a source due at once, one claims it", async () => {
+    await reset(STALE_SYNC_MS + 60_000);
+    const due = await stored();
+    const attempts = await Promise.all(Array.from({ length: 5 }, () => startSync(due, "listed")));
+    assert.equal(attempts.filter((attempt) => attempt !== null).length, 1);
+    assert.equal(await startSync(await stored(), "listed"), null, "claimed is not due");
+
+    await reset(60_000);
+    assert.equal(await startSync(await stored(), "listed"), null, "read recently is not due");
+  });
+
+  test("a failure backs off like a success; asking always claims", async () => {
+    await reset(STALE_SYNC_MS + 60_000);
+    await recordHealth(await stored(), { cause: new Error("x"), kind: "syncFailed" });
+    assert.equal(await startSync(await stored(), "mismatch"), null);
+
+    await db
+      .update(dataSource)
+      .set({ syncFailedAt: new Date(Date.now() - MISMATCH_RESYNC_MS - 1000) })
+      .where(eq(dataSource.id, id));
+    const claimed = await startSync(await stored(), "mismatch");
+    assert.ok(claimed);
+    const asked = await startSync(claimed.source, "asked");
+    assert.ok(asked, "asking claims even while another sync holds the claim");
+  });
+
+  test("a committed sync is dated from its start and ends the claim", async () => {
+    await reset(STALE_SYNC_MS + 60_000);
+    const attempt = await startSync(await stored(), "asked");
+    assert.ok(attempt);
+    assert.equal(await stateNow(), "syncing");
+    await recordHealth(attempt.source, { kind: "synced", startedAt: attempt.startedAt });
+    const synced = await stored();
+    assert.deepEqual(
+      [synced.introspectedAt?.getTime(), synced.syncClaimedAt],
+      [attempt.startedAt.getTime(), null],
+    );
+  });
+
+  test("a cause can't be stored half written", async () => {
+    await reset(0);
+    await assert.rejects(
+      db.update(dataSource).set({ connectionError: "Refused." }).where(eq(dataSource.id, id)),
+      violatesCheck,
+    );
+    await assert.rejects(
+      db.update(dataSource).set({ syncError: "Failed." }).where(eq(dataSource.id, id)),
+      violatesCheck,
+    );
+  });
+});

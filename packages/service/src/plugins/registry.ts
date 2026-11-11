@@ -1,0 +1,495 @@
+// Nothing is installed at runtime: bundled plugins are compiled in and enabled per workspace. A
+// setup runs once against a collecting API, and what the compiler can't see is validated strictly.
+// Actions are stored with their generics erased behind closures that parse JSON with the plugin's
+// own schemas; `isTargetOf` is the one place an action's target kind is erased and checked back.
+import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
+import { BUNDLED_SERVERS } from "@repo/bundled-plugins/server";
+import type { AttributeRefField } from "@repo/contract/crm/attribute-ref";
+import {
+  ATTRIBUTE_REF_KEY,
+  attributeRefFields,
+  attributeRefFieldsOfJsonSchema,
+} from "@repo/contract/crm/attribute-ref";
+import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
+import { isJsonObject, jsonObjectSchema, jsonValueSchema } from "@repo/contract/crm/value-schema";
+import type { ObjectCapability } from "@repo/contract/object/object-schema";
+import type { ActionTargetKind } from "@repo/contract/plugin/plugin-schema";
+import type { ContributionKind, PluginTier } from "@repo/contract/plugin/type-id";
+import { contributionId } from "@repo/contract/plugin/type-id";
+import type { FieldTypeServerBinding } from "@repo/plugin-sdk/contributions/field-types";
+import type { PanelContribution } from "@repo/plugin-sdk/contributions/panels";
+import type {
+  SampleContribution,
+  SampleServerBinding,
+} from "@repo/plugin-sdk/contributions/samples";
+import type { PluginLoadErrorCode } from "@repo/plugin-sdk/errors";
+import { PluginLoadError } from "@repo/plugin-sdk/errors";
+import type { PluginManifest } from "@repo/plugin-sdk/manifest";
+import type {
+  ActionOutcome,
+  PluginContext,
+  PluginServerApi,
+  PluginServerDefinition,
+  ResolvedTarget,
+  ResolvedTargetOf,
+} from "@repo/plugin-sdk/server";
+import { ORPCError } from "@orpc/server";
+import { z } from "zod";
+
+import { firstIssueText } from "../crm/errors";
+import type { RegisteredFieldType } from "../crm/field-types";
+import { toRegisteredFieldType } from "../crm/field-types";
+import type { RegisteredViewType } from "../crm/view-types";
+import { toRegisteredViewType } from "../crm/view-types";
+import { inputJsonSchema } from "./json-schema";
+
+export interface RegisteredContributionBase {
+  id: string;
+  localId: string;
+  pluginId: string;
+  pluginName: string;
+  rank: number;
+  tier: PluginTier;
+}
+
+export interface RegisteredPanel extends RegisteredContributionBase {
+  attributeRefs: ReadonlyMap<string, AttributeRefField>;
+  declaration: PanelContribution;
+  optionsSchema: JsonObject | null;
+}
+
+export interface RegisteredSample extends RegisteredContributionBase {
+  binding: SampleServerBinding;
+  declaration: SampleContribution;
+}
+
+export interface RegisteredAction {
+  description: string;
+  icon: string;
+  id: string;
+  input: z.ZodObject;
+  pluginId: string;
+  prepare: (
+    input: JsonObject,
+  ) => (args: { ctx: PluginContext; target: ResolvedTarget }) => Promise<ActionOutcome>;
+  requires: readonly ObjectCapability[];
+  target: ActionTargetKind;
+  title: string;
+}
+
+export interface LoadedPlugin {
+  actions: ReadonlyMap<string, RegisteredAction>;
+  instructions: readonly ((args: { ctx: PluginContext }) => Promise<string | null>)[];
+  manifest: PluginManifest;
+  rank: number;
+}
+
+export interface PluginRegistry {
+  fieldTypes: ReadonlyMap<string, RegisteredFieldType>;
+  panels: ReadonlyMap<string, RegisteredPanel>;
+  plugins: ReadonlyMap<string, LoadedPlugin>;
+  samples: readonly RegisteredSample[];
+  viewTypes: ReadonlyMap<string, RegisteredViewType>;
+}
+
+const invalidActionInput = (title: string, error: z.ZodError) =>
+  new ORPCError("BAD_REQUEST", {
+    data: {
+      issues: error.issues.map((issue) => ({
+        message: issue.message,
+        path: issue.path.map(String),
+      })),
+    },
+    message: `Invalid input for "${title}": ${firstIssueText(error)}`,
+  });
+
+const isTargetOf = <K extends ActionTargetKind>(
+  kind: K,
+  target: ResolvedTarget,
+): target is ResolvedTargetOf<K> => target.kind === kind;
+
+const loadError = (code: PluginLoadErrorCode, pluginId: string, detail: string) =>
+  new PluginLoadError(code, pluginId, detail);
+
+const refMarks = (value: JsonValue): number => {
+  if (Array.isArray(value)) {
+    return value.reduce<number>((count, item) => count + refMarks(item), 0);
+  }
+  if (!isJsonObject(value)) {
+    return 0;
+  }
+  return Object.entries(value).reduce<number>(
+    (count, [key, item]) => count + (key === ATTRIBUTE_REF_KEY ? 1 : refMarks(item)),
+    0,
+  );
+};
+
+const propertiesSchema = z.object({ properties: z.record(z.string(), jsonValueSchema) });
+
+/** A reference is a top-level field or a top-level list's items; a single one has no default. */
+const attributeRefProblem = (json: JsonObject): string | null => {
+  const fields = attributeRefFieldsOfJsonSchema(json);
+  if (refMarks(json) !== fields.size) {
+    return "an attributeRef is nested; references go at the top level only";
+  }
+  const properties = propertiesSchema.safeParse(json);
+  for (const [key, field] of fields) {
+    const property = properties.success ? properties.data.properties[key] : undefined;
+    if (!field.many && property !== undefined && isJsonObject(property) && "default" in property) {
+      return `the single reference "${key}" has a default`;
+    }
+  }
+  return null;
+};
+
+const optionsJsonSchema = (pluginId: string, what: string, options: z.ZodObject): JsonObject => {
+  let json: JsonObject;
+  try {
+    json = inputJsonSchema(options);
+  } catch (error) {
+    throw loadError(
+      "bad_options_schema",
+      pluginId,
+      `${what} options have no JSON Schema (${String(error)})`,
+    );
+  }
+  const problem = attributeRefProblem(json);
+  if (problem) {
+    throw loadError("bad_options_schema", pluginId, `${what} options: ${problem}`);
+  }
+  return json;
+};
+
+const checkSettings = (manifest: PluginManifest) => {
+  const fail = (detail: string) => loadError("bad_settings_schema", manifest.id, detail);
+  const defaults = manifest.settings.safeParse({});
+  if (!defaults.success || !jsonObjectSchema.safeParse(defaults.data).success) {
+    throw fail("its settings don't parse {} to JSON: give every key a default or make it optional");
+  }
+  try {
+    inputJsonSchema(manifest.settings);
+  } catch (error) {
+    throw fail(`its settings have no JSON Schema (${String(error)})`);
+  }
+};
+
+interface Collected {
+  fieldTypes: Map<string, FieldTypeServerBinding>;
+  plugin: LoadedPlugin;
+  samples: Map<string, SampleServerBinding>;
+}
+
+const putUnique = <T>(
+  map: Map<string, T>,
+  pluginId: string,
+  id: string,
+  value: T,
+  what: string,
+) => {
+  if (map.has(id)) {
+    throw loadError("duplicate_id", pluginId, `${what} "${id}" is registered twice`);
+  }
+  map.set(id, value);
+};
+
+const loadPlugin = (
+  definition: PluginServerDefinition | null,
+  manifest: PluginManifest,
+  rank: number,
+): Collected => {
+  const pluginId = manifest.id;
+  const actions = new Map<string, RegisteredAction>();
+  const instructions: LoadedPlugin["instructions"][number][] = [];
+  const fieldTypes = new Map<string, FieldTypeServerBinding>();
+  const samples = new Map<string, SampleServerBinding>();
+
+  const bindDeclared =
+    <B>(
+      kind: ContributionKind,
+      declared: readonly { id: string }[] | undefined,
+      bound: Map<string, B>,
+    ) =>
+    (id: string, binding: B) => {
+      if (!(declared ?? []).some((declaration) => declaration.id === id)) {
+        throw loadError(
+          "undeclared_binding",
+          pluginId,
+          `${kind} "${id}" is bound but not declared`,
+        );
+      }
+      putUnique(bound, pluginId, id, binding, `${kind} binding`);
+    };
+
+  const api: PluginServerApi = {
+    actions: {
+      register: (action) => {
+        putUnique(
+          actions,
+          pluginId,
+          action.id,
+          {
+            description: action.description,
+            icon: action.icon,
+            id: action.id,
+            input: action.input,
+            pluginId,
+            prepare: (input) => {
+              const parsed = action.input.safeParse(input);
+              if (!parsed.success) {
+                throw invalidActionInput(action.title, parsed.error);
+              }
+              return ({ ctx, target }) => {
+                if (!isTargetOf(action.target, target)) {
+                  throw new Error(
+                    `"${action.title}" runs on a ${action.target} target, not a ${target.kind} one.`,
+                  );
+                }
+                return action.execute({ ctx, input: parsed.data, target });
+              };
+            },
+            requires: action.requires ?? [],
+            target: action.target,
+            title: action.title,
+          },
+          "action",
+        );
+      },
+    },
+    fieldTypes: { bind: bindDeclared("fieldTypes", manifest.contributes.fieldTypes, fieldTypes) },
+    instructions: {
+      contribute: (contribute) => {
+        instructions.push(contribute);
+      },
+    },
+    samples: { bind: bindDeclared("samples", manifest.contributes.samples, samples) },
+  };
+
+  definition?.setup(api);
+  return {
+    fieldTypes,
+    plugin: {
+      actions,
+      instructions: Object.freeze(instructions),
+      manifest,
+      rank,
+    },
+    samples,
+  };
+};
+
+const baseOf = (
+  plugin: LoadedPlugin,
+  kind: ContributionKind,
+  localId: string,
+): RegisteredContributionBase => ({
+  id: contributionId(plugin.manifest, kind, localId),
+  localId,
+  pluginId: plugin.manifest.id,
+  pluginName: plugin.manifest.name,
+  rank: plugin.rank,
+  tier: plugin.manifest.tier,
+});
+
+const checkListed = (
+  manifests: readonly PluginManifest[],
+  servers: ReadonlyMap<string, PluginServerDefinition | null>,
+) => {
+  const pluginIds = new Set<string>();
+  for (const manifest of manifests) {
+    if (pluginIds.has(manifest.id)) {
+      throw loadError("duplicate_id", manifest.id, "the plugin is listed twice");
+    }
+    pluginIds.add(manifest.id);
+    const server = servers.get(manifest.id);
+    if (server === undefined) {
+      throw loadError("invalid_manifest", manifest.id, "it has no server entry (null for none)");
+    }
+    if (server !== null && server.manifest !== manifest) {
+      throw loadError(
+        "invalid_manifest",
+        manifest.id,
+        "its server entry was defined with another manifest than the one listed",
+      );
+    }
+    checkSettings(manifest);
+  }
+};
+
+/** The registry as it is built: each plugin's contributions resolved into it in bundled order. */
+class RegistryBuilder {
+  readonly fieldTypes = new Map<string, RegisteredFieldType>();
+  readonly panels = new Map<string, RegisteredPanel>();
+  readonly plugins = new Map<string, LoadedPlugin>();
+  readonly samples: RegisteredSample[] = [];
+  readonly viewTypes = new Map<string, RegisteredViewType>();
+  private readonly fullIds = new Map<ContributionKind, Set<string>>();
+
+  claim(kind: ContributionKind, pluginId: string, id: string) {
+    const claimed = this.fullIds.get(kind) ?? new Set<string>();
+    if (claimed.has(id)) {
+      throw loadError("duplicate_id", pluginId, `${kind} "${id}" is declared by another plugin`);
+    }
+    claimed.add(id);
+    this.fullIds.set(kind, claimed);
+  }
+
+  /** Field types are core's alone. */
+  addFieldTypes({ fieldTypes, plugin }: Collected) {
+    const { manifest } = plugin;
+    for (const declaration of manifest.contributes.fieldTypes ?? []) {
+      const { id } = baseOf(plugin, "fieldTypes", declaration.id);
+      this.claim("fieldTypes", manifest.id, id);
+      const fail = (code: PluginLoadErrorCode, detail: string) =>
+        loadError(code, manifest.id, `field type "${declaration.id}" ${detail}`);
+      if (manifest.tier !== "core") {
+        throw fail("core_only", "is declared by a plugin that isn't core: field types are core's");
+      }
+      const binding = fieldTypes.get(declaration.id);
+      if (!binding) {
+        throw fail("unbound_contribution", "is never bound");
+      }
+      this.fieldTypes.set(id, toRegisteredFieldType(manifest, declaration, binding));
+    }
+  }
+
+  addViewTypesAndPanels({ plugin }: Collected) {
+    const { manifest } = plugin;
+    for (const declaration of manifest.contributes.viewTypes ?? []) {
+      const base = baseOf(plugin, "viewTypes", declaration.id);
+      this.claim("viewTypes", manifest.id, base.id);
+      const what = `view type "${declaration.id}"`;
+      const optionsSchema = optionsJsonSchema(manifest.id, what, declaration.options);
+      this.viewTypes.set(base.id, toRegisteredViewType({ ...base, optionsSchema }, declaration));
+    }
+    for (const declaration of manifest.contributes.panels ?? []) {
+      const base = baseOf(plugin, "panels", declaration.id);
+      this.claim("panels", manifest.id, base.id);
+      const { options } = declaration;
+      const what = `panel "${declaration.id}"`;
+      if (options && !options.safeParse({}).success) {
+        throw loadError("bad_options_schema", manifest.id, `${what} options don't parse {}`);
+      }
+      this.panels.set(base.id, {
+        ...base,
+        attributeRefs: options ? attributeRefFields(options) : new Map(),
+        declaration,
+        optionsSchema: options ? optionsJsonSchema(manifest.id, what, options) : null,
+      });
+    }
+  }
+
+  /** Connection forms are checked by id only: the app binds them. */
+  addSamplesAndConnectionForms({ plugin, samples }: Collected) {
+    const { manifest } = plugin;
+    for (const declaration of manifest.contributes.samples ?? []) {
+      const base = baseOf(plugin, "samples", declaration.id);
+      this.claim("samples", manifest.id, base.id);
+      const binding = samples.get(declaration.id);
+      if (!binding) {
+        throw loadError(
+          "unbound_contribution",
+          manifest.id,
+          `sample "${declaration.id}" is never bound`,
+        );
+      }
+      this.samples.push({ ...base, binding, declaration });
+    }
+    for (const declaration of manifest.contributes.connectionForms ?? []) {
+      this.claim(
+        "connectionForms",
+        manifest.id,
+        contributionId(manifest, "connectionForms", declaration.id),
+      );
+    }
+  }
+
+  /** Checked once every plugin's view types are in. A sample's SQL is only checked by running it. */
+  checkSamples() {
+    for (const { binding, declaration, pluginId } of this.samples) {
+      const fail = (detail: string) =>
+        loadError("bad_sample", pluginId, `sample "${declaration.id}" ${detail}`);
+      const tables = new Set(declaration.tables);
+      const named = [
+        ...Object.keys(binding.objects ?? {}),
+        ...Object.keys(binding.fields ?? {}).map((key) => key.split(".")[0] ?? key),
+        ...(binding.views ?? []).map((view) => view.table),
+      ];
+      const unknown = named.find((table) => !tables.has(table));
+      if (unknown !== undefined) {
+        throw fail(`names the table "${unknown}", which it doesn't declare`);
+      }
+      const view = (binding.views ?? []).find(({ type }) => !this.viewTypes.has(type));
+      if (view) {
+        throw fail(
+          `has the view "${view.name}" of the type "${view.type}", which no plugin declares`,
+        );
+      }
+    }
+  }
+
+  checkFieldTypeNames() {
+    const require = (pluginId: string, what: string, types: readonly string[]) => {
+      const unknown = types.filter((type) => !this.fieldTypes.has(type));
+      if (unknown.length > 0) {
+        throw loadError(
+          "unknown_field_type",
+          pluginId,
+          `${what} names unknown field types: ${unknown.join(", ")}`,
+        );
+      }
+    };
+    const named = [...this.panels.values(), ...this.viewTypes.values()];
+    for (const { attributeRefs, declaration, localId, pluginId } of named) {
+      require(pluginId, `"${localId}"`, declaration.when?.attributeTypes ?? []);
+      for (const [key, field] of attributeRefs) {
+        require(pluginId, `"${localId}" option "${key}"`, field.types);
+      }
+    }
+  }
+
+  build(): PluginRegistry {
+    return Object.freeze({
+      fieldTypes: this.fieldTypes,
+      panels: this.panels,
+      plugins: this.plugins,
+      samples: Object.freeze(this.samples),
+      viewTypes: this.viewTypes,
+    });
+  }
+}
+
+export const createPluginRegistry = (
+  manifests: readonly PluginManifest[],
+  servers: Readonly<Record<string, PluginServerDefinition | null>>,
+): PluginRegistry => {
+  const entries = new Map(Object.entries(servers));
+  checkListed(manifests, entries);
+  const builder = new RegistryBuilder();
+  for (const [rank, manifest] of manifests.entries()) {
+    const collected = loadPlugin(entries.get(manifest.id) ?? null, manifest, rank);
+    builder.plugins.set(manifest.id, collected.plugin);
+    builder.addFieldTypes(collected);
+    builder.addViewTypesAndPanels(collected);
+    builder.addSamplesAndConnectionForms(collected);
+  }
+  builder.checkFieldTypeNames();
+  builder.checkSamples();
+  return builder.build();
+};
+
+let registry: PluginRegistry | null = null;
+
+export const getPluginRegistry = (): PluginRegistry => {
+  registry ??= createPluginRegistry(BUNDLED_MANIFESTS, BUNDLED_SERVERS);
+  return registry;
+};
+
+export interface RegistryOptions {
+  registry?: PluginRegistry;
+}
+
+export const registryOf = (options: RegistryOptions) => options.registry ?? getPluginRegistry();
+
+/** Null for a type no bundled plugin declares any more. */
+export const registeredFieldType = (type: string, from: PluginRegistry = getPluginRegistry()) =>
+  from.fieldTypes.get(type) ?? null;

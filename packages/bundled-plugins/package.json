@@ -1,0 +1,40 @@
+{
+  "name": "@repo/bundled-plugins",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./manifests": "./src/manifests.ts",
+    "./server": "./src/server.ts",
+    "./app": "./src/app.ts",
+    "./core/*": "./src/core/*.ts"
+  },
+  "scripts": {
+    "clean": "git clean -xdf .cache .turbo node_modules",
+    "test": "node --import tsx --test 'src/**/*.test.ts'",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@repo/contract": "workspace:^",
+    "@repo/plugin-ai-enrich": "workspace:^",
+    "@repo/plugin-copilot": "workspace:^",
+    "@repo/plugin-copilot-instructions": "workspace:^",
+    "@repo/plugin-core-fields": "workspace:^",
+    "@repo/plugin-core-home": "workspace:^",
+    "@repo/plugin-core-nav": "workspace:^",
+    "@repo/plugin-core-record": "workspace:^",
+    "@repo/plugin-crm-starter": "workspace:^",
+    "@repo/plugin-kanban": "workspace:^",
+    "@repo/plugin-postgres-source": "workspace:^",
+    "@repo/plugin-sdk": "workspace:^",
+    "@repo/plugin-web-search": "workspace:^",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@kyh/tsconfig": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:"
+  }
+}

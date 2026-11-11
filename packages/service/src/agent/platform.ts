@@ -1,0 +1,654 @@
+// The only module that imports the Anthropic SDK: no SDK shape reaches a router, the relay or the
+// browser, and tests swap in `testing/fake-agent-platform.ts`.
+import Anthropic, { APIError, APIUserAbortError } from "@anthropic-ai/sdk";
+import type { BetaMonetaryAmount } from "@anthropic-ai/sdk/resources/beta";
+import type {
+  BetaManagedAgentsEventParams,
+  BetaManagedAgentsSession,
+  BetaManagedAgentsStreamSessionEvents,
+  SessionCreateParams,
+} from "@anthropic-ai/sdk/resources/beta/sessions";
+import type {
+  BetaWebhookEvent,
+  BetaWebhookEventData,
+} from "@anthropic-ai/sdk/resources/beta/webhooks";
+
+import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { ORPCError } from "@orpc/server";
+
+import { agentSettings } from "./availability";
+
+/** The name agents/dataembed/agent.md gives our MCP server; its toolset is keyed on it. */
+export const DATAEMBED_MCP_SERVER = "dataembed";
+
+export type AgentSessionStatus = "idle" | "rescheduling" | "running" | "terminated";
+
+export interface AgentSession {
+  id: string;
+  status: AgentSessionStatus;
+  /** What it has spent so far at list prices, in US cents; null before the platform reports it. */
+  costCents: number | null;
+  archivedAt: string | null;
+}
+
+export interface CreateAgentSession {
+  title: string;
+  vaultIds: readonly string[];
+  /** A hard cap on its spend, in whole US cents. Every session has one: workflow runs fan out. */
+  budgetCents: number;
+  /** agent.md names only a placeholder; the vault's credential must be for this same URL. */
+  mcpServerUrl: string;
+  metadata?: Readonly<Record<string, string>>;
+}
+
+export interface CreateAgentVault {
+  displayName: string;
+  metadata?: Readonly<Record<string, string>>;
+}
+
+/** A bearer token the platform sends an MCP server; it is never read back. */
+export interface PutAgentCredential {
+  mcpServerUrl: string;
+  token: string;
+}
+
+/** A webhook delivery, verified. Thin: fetch the rest. Its id is the same on every retry of it. */
+export type AgentWebhookEvent =
+  | { id: string; kind: "session"; runStarted: boolean; sessionId: string }
+  | { id: string; kind: "other" };
+
+export type AgentUserEvent =
+  | { kind: "message"; text: string }
+  /** Context appended to the system prompt from this turn on (workspace notes, the date). */
+  | { kind: "system"; text: string }
+  | { kind: "interrupt" }
+  | { kind: "toolConfirmation"; toolUseId: string; result: "allow" }
+  | { kind: "toolConfirmation"; toolUseId: string; result: "deny"; denyMessage?: string }
+  | { kind: "customToolResult"; toolUseId: string; text: string; isError: boolean };
+
+export type AgentStopReason =
+  | { kind: "endTurn" }
+  | { kind: "requiresAction"; eventIds: readonly string[] }
+  | { kind: "retriesExhausted" }
+  /** Paused at its budget: only a budget change resumes it. */
+  | { kind: "budgetReached" }
+  | { kind: "refusal" }
+  /** A reason newer than this SDK: the session stopped, and isn't waiting on us. */
+  | { kind: "other"; type: string };
+
+export type AgentToolRunner =
+  | { kind: "mcp"; server: string }
+  | { kind: "sandbox" }
+  | { kind: "custom" };
+
+interface Recorded {
+  id: string;
+  /** When it was processed; null while one we sent is still queued. */
+  processedAt: string | null;
+}
+
+export type AgentEvent =
+  | (Recorded & { kind: "userMessage"; text: string })
+  | (Recorded & { kind: "systemMessage"; text: string })
+  | (Recorded & { kind: "agentMessage"; text: string })
+  | (Recorded & {
+      kind: "toolUse";
+      runner: AgentToolRunner;
+      name: string;
+      input: JsonObject;
+      /** The permission check's outcome; "ask" waits for a toolConfirmation. Null for custom tools. */
+      permission: "allow" | "ask" | "deny" | null;
+    })
+  | (Recorded & { kind: "toolResult"; toolUseId: string; text: string; isError: boolean })
+  | (Recorded & { kind: "toolConfirmation"; toolUseId: string; result: "allow" | "deny" })
+  | (Recorded & { kind: "status"; status: "rescheduled" | "running" | "terminated" })
+  | (Recorded & { kind: "idle"; stopReason: AgentStopReason })
+  | (Recorded & { kind: "usage"; costCents: number | null })
+  | (Recorded & { kind: "error"; message: string; retrying: boolean })
+  | (Recorded & { kind: "workflowRunCreated"; runId: string })
+  | (Recorded & {
+      kind: "workflowRunEnded";
+      runId: string;
+      outcome: "completed" | "error" | "stopped";
+    })
+  /** Anything else (thinking, spans, threads, outcomes): kept so a history stays whole. */
+  | (Recorded & { kind: "other"; type: string })
+  /** A live preview of the agentMessage `eventId` begins; never in the history. */
+  | { kind: "previewStart"; eventId: string }
+  /** More of that message's text, block `index`; the agentMessage itself is the record. */
+  | { kind: "previewDelta"; eventId: string; index: number; text: string };
+
+export type AgentPlatformFailure =
+  | "conflict"
+  | "notFound"
+  | "rejected"
+  | "unauthorized"
+  | "unavailable";
+
+export class AgentPlatformError extends Error {
+  readonly failure: AgentPlatformFailure;
+
+  constructor(failure: AgentPlatformFailure, message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "AgentPlatformError";
+    this.failure = failure;
+  }
+}
+
+/**
+ * A refused key is a misconfiguration, never an outage. Every failure is logged: a caller that can
+ * word one for the person (a thread's paused or ended session) maps it before this.
+ */
+export const agentPlatformClientError = (cause: AgentPlatformError) => {
+  console.error("[agent] the platform failed a call", cause);
+  switch (cause.failure) {
+    case "unauthorized": {
+      return new ORPCError("PRECONDITION_FAILED", {
+        cause,
+        message: "AI isn't set up right on this deployment: its Anthropic key was refused.",
+      });
+    }
+    case "unavailable": {
+      return new ORPCError("SERVICE_UNAVAILABLE", {
+        cause,
+        message: "The agent platform didn't answer. Try again in a moment.",
+      });
+    }
+    case "conflict":
+    case "notFound":
+    case "rejected": {
+      return new ORPCError("CONFLICT", {
+        cause,
+        message: "The agent platform refused that: the session may have ended. Try again.",
+      });
+    }
+    default: {
+      throw cause.failure satisfies never;
+    }
+  }
+};
+
+export interface AgentPlatform {
+  createSession: (input: CreateAgentSession) => Promise<AgentSession>;
+  getSession: (sessionId: string) => Promise<AgentSession | null>;
+  // A session waiting on us or paused at its budget refuses a message as "rejected". Never retried:
+  // the platform takes no idempotency key, so a resend may post twice.
+  sendEvents: (sessionId: string, events: readonly AgentUserEvent[]) => Promise<string[]>;
+  /** Carries only what happens after it opens, so open it before sending. */
+  streamEvents: (
+    sessionId: string,
+    options?: { signal?: AbortSignal },
+  ) => Promise<AsyncIterable<AgentEvent>>;
+  listEvents: (
+    sessionId: string,
+    options?: { order?: "asc" | "desc" },
+  ) => AsyncIterable<AgentEvent>;
+  /** "gone" when it already was. Refused while running. */
+  deleteSession: (sessionId: string) => Promise<"deleted" | "gone">;
+  createVault: (input: CreateAgentVault) => Promise<string>;
+  putCredential: (vaultId: string, input: PutAgentCredential) => Promise<string>;
+  updateCredential: (vaultId: string, credentialId: string, token: string) => Promise<void>;
+  deleteVault: (vaultId: string) => Promise<"deleted" | "gone">;
+  /** `body` is the raw request body, unparsed; null when the delivery doesn't verify. */
+  unwrapWebhook: (body: string, headers: Headers, signingKey: string) => AgentWebhookEvent | null;
+}
+
+const failureOf = (status: number | undefined): AgentPlatformFailure => {
+  switch (status) {
+    case 400:
+    case 413:
+    case 422: {
+      return "rejected";
+    }
+    case 401:
+    case 403: {
+      return "unauthorized";
+    }
+    case 404: {
+      return "notFound";
+    }
+    case 409: {
+      return "conflict";
+    }
+    default: {
+      return "unavailable";
+    }
+  }
+};
+
+const platformError = (cause: unknown) =>
+  cause instanceof APIError
+    ? new AgentPlatformError(failureOf(cause.status), cause.message, { cause })
+    : cause;
+
+const call = async <T>(request: () => Promise<T>): Promise<T> => {
+  try {
+    return await request();
+  } catch (error) {
+    throw platformError(error);
+  }
+};
+
+/** Null when it is gone, which is no failure: a delete is retried until it lands. */
+const unlessGone = async <T>(request: () => Promise<T>): Promise<T | null> => {
+  try {
+    return await request();
+  } catch (error) {
+    if (error instanceof APIError && error.status === 404) {
+      return null;
+    }
+    throw platformError(error);
+  }
+};
+
+const deleted = async (request: () => Promise<{ id: string }>) =>
+  (await unlessGone(request)) === null ? "gone" : "deleted";
+
+const cents = (amount: BetaMonetaryAmount | null | undefined): number | null => {
+  if (!amount || amount.currency !== "USD") {
+    return null;
+  }
+  const value = Number(amount.amount);
+  return Number.isSafeInteger(value) ? value : null;
+};
+
+export const sessionBudgetCents = (budgetCents: number): number => {
+  if (!Number.isSafeInteger(budgetCents) || budgetCents <= 0) {
+    throw new RangeError(
+      `A session budget is a positive whole number of cents, not ${budgetCents}`,
+    );
+  }
+  return budgetCents;
+};
+
+const budgetAmount = (budgetCents: number): BetaMonetaryAmount => ({
+  amount: String(sessionBudgetCents(budgetCents)),
+  currency: "USD",
+});
+
+const textOf = (blocks: readonly { type: string; text?: string }[] | undefined) =>
+  (blocks ?? []).map((block) => (block.type === "text" ? (block.text ?? "") : "")).join("");
+
+const toSession = (session: BetaManagedAgentsSession): AgentSession => ({
+  archivedAt: session.archived_at,
+  costCents: cents(session.usage.list_cost),
+  id: session.id,
+  status: session.status,
+});
+
+/** Null when the delivery isn't about a session. */
+const runStartedOf = (type: BetaWebhookEventData["type"]): boolean | null => {
+  switch (type) {
+    case "session.status_run_started": {
+      return true;
+    }
+    case "session.archived":
+    case "session.budget_reached":
+    case "session.deleted":
+    case "session.status_idled":
+    case "session.status_rescheduled":
+    case "session.status_terminated":
+    case "session.updated": {
+      return false;
+    }
+    default: {
+      return null;
+    }
+  }
+};
+
+export const toAgentWebhookEvent = ({ data, id }: BetaWebhookEvent): AgentWebhookEvent => {
+  const runStarted = runStartedOf(data.type);
+  return runStarted === null
+    ? { id, kind: "other" }
+    : { id, kind: "session", runStarted, sessionId: data.id };
+};
+
+type SdkEvent = BetaManagedAgentsStreamSessionEvents;
+type SdkRecordedEvent = Exclude<SdkEvent, { type: "event_delta" | "event_start" }>;
+type SdkStopReason = Extract<SdkEvent, { type: "session.status_idle" }>["stop_reason"];
+
+const toStopReason = (reason: SdkStopReason): AgentStopReason => {
+  switch (reason.type) {
+    case "end_turn": {
+      return { kind: "endTurn" };
+    }
+    case "requires_action": {
+      return { eventIds: reason.event_ids, kind: "requiresAction" };
+    }
+    case "retries_exhausted": {
+      return { kind: "retriesExhausted" };
+    }
+    case "budget_reached": {
+      return { kind: "budgetReached" };
+    }
+    case "refusal": {
+      return { kind: "refusal" };
+    }
+    default: {
+      const unrecognized: { type: string } = reason;
+      return { kind: "other", type: unrecognized.type };
+    }
+  }
+};
+
+const messageEvent = (event: SdkRecordedEvent, recorded: Recorded): AgentEvent | null => {
+  switch (event.type) {
+    case "user.message": {
+      return { ...recorded, kind: "userMessage", text: textOf(event.content) };
+    }
+    case "system.message": {
+      return { ...recorded, kind: "systemMessage", text: textOf(event.content) };
+    }
+    case "agent.message": {
+      return { ...recorded, kind: "agentMessage", text: textOf(event.content) };
+    }
+    default: {
+      return null;
+    }
+  }
+};
+
+const toolResult = (
+  event: Extract<
+    SdkRecordedEvent,
+    { type: "agent.mcp_tool_result" | "agent.tool_result" | "user.custom_tool_result" }
+  >,
+  recorded: Recorded,
+  toolUseId: string,
+): AgentEvent => ({
+  ...recorded,
+  isError: event.is_error ?? false,
+  kind: "toolResult",
+  text: textOf(event.content),
+  toolUseId,
+});
+
+const toolEvent = (event: SdkRecordedEvent, recorded: Recorded): AgentEvent | null => {
+  switch (event.type) {
+    case "agent.mcp_tool_use":
+    case "agent.tool_use":
+    case "agent.custom_tool_use": {
+      return {
+        ...recorded,
+        input: jsonObjectSchema.parse(event.input),
+        kind: "toolUse",
+        name: event.name,
+        permission:
+          event.type === "agent.custom_tool_use" ? null : (event.evaluated_permission ?? null),
+        runner:
+          event.type === "agent.mcp_tool_use"
+            ? { kind: "mcp", server: event.mcp_server_name }
+            : { kind: event.type === "agent.tool_use" ? "sandbox" : "custom" },
+      };
+    }
+    case "agent.mcp_tool_result": {
+      return toolResult(event, recorded, event.mcp_tool_use_id);
+    }
+    case "agent.tool_result": {
+      return toolResult(event, recorded, event.tool_use_id);
+    }
+    case "user.custom_tool_result": {
+      return toolResult(event, recorded, event.custom_tool_use_id);
+    }
+    case "user.tool_confirmation": {
+      return {
+        ...recorded,
+        kind: "toolConfirmation",
+        result: event.result,
+        toolUseId: event.tool_use_id,
+      };
+    }
+    default: {
+      return null;
+    }
+  }
+};
+
+const sessionEvent = (event: SdkRecordedEvent, recorded: Recorded): AgentEvent | null => {
+  switch (event.type) {
+    case "session.status_running": {
+      return { ...recorded, kind: "status", status: "running" };
+    }
+    case "session.status_rescheduled": {
+      return { ...recorded, kind: "status", status: "rescheduled" };
+    }
+    case "session.status_terminated": {
+      return { ...recorded, kind: "status", status: "terminated" };
+    }
+    case "session.status_idle": {
+      return { ...recorded, kind: "idle", stopReason: toStopReason(event.stop_reason) };
+    }
+    case "session.usage": {
+      return { ...recorded, costCents: cents(event.usage.list_cost), kind: "usage" };
+    }
+    case "session.error": {
+      return {
+        ...recorded,
+        kind: "error",
+        message: event.error.message,
+        retrying: event.error.retry_status.type === "retrying",
+      };
+    }
+    case "workflow_run.created": {
+      return { ...recorded, kind: "workflowRunCreated", runId: event.workflow_run_id };
+    }
+    case "workflow_run.status_ended": {
+      return {
+        ...recorded,
+        kind: "workflowRunEnded",
+        outcome: event.result.type,
+        runId: event.workflow_run_id,
+      };
+    }
+    default: {
+      return null;
+    }
+  }
+};
+
+export const toAgentEvent = (event: SdkEvent): AgentEvent => {
+  if (event.type === "event_start") {
+    return { eventId: event.event.id, kind: "previewStart" };
+  }
+  if (event.type === "event_delta") {
+    return {
+      eventId: event.event_id,
+      index: event.delta.index ?? 0,
+      kind: "previewDelta",
+      text: event.delta.content.text,
+    };
+  }
+  const recorded = { id: event.id, processedAt: event.processed_at ?? null };
+  return (
+    messageEvent(event, recorded) ??
+    toolEvent(event, recorded) ??
+    sessionEvent(event, recorded) ?? { ...recorded, kind: "other", type: event.type }
+  );
+};
+
+// An abort ends it quietly: the caller asked for that, so it is no failure.
+const liveEvents = async function* liveEvents(
+  stream: AsyncIterable<SdkEvent> | Iterable<SdkEvent>,
+): AsyncGenerator<AgentEvent> {
+  try {
+    for await (const event of stream) {
+      yield toAgentEvent(event);
+    }
+  } catch (error) {
+    if (error instanceof APIUserAbortError) {
+      return;
+    }
+    throw platformError(error);
+  }
+};
+
+const text = (value: string) => [{ text: value, type: "text" as const }];
+
+const toEventParams = (event: AgentUserEvent): BetaManagedAgentsEventParams => {
+  switch (event.kind) {
+    case "message": {
+      return { content: text(event.text), type: "user.message" };
+    }
+    case "system": {
+      return { content: text(event.text), type: "system.message" };
+    }
+    case "interrupt": {
+      return { type: "user.interrupt" };
+    }
+    case "toolConfirmation": {
+      return event.result === "allow"
+        ? { result: "allow", tool_use_id: event.toolUseId, type: "user.tool_confirmation" }
+        : {
+            deny_message: event.denyMessage,
+            result: "deny",
+            tool_use_id: event.toolUseId,
+            type: "user.tool_confirmation",
+          };
+    }
+    case "customToolResult": {
+      return {
+        content: text(event.text),
+        custom_tool_use_id: event.toolUseId,
+        is_error: event.isError,
+        type: "user.custom_tool_result",
+      };
+    }
+    default: {
+      const unknownEvent: never = event;
+      return unknownEvent;
+    }
+  }
+};
+
+export interface AgentPlatformOptions {
+  client: Anthropic;
+  agentId: string;
+  environmentId: string;
+}
+
+export const createAgentPlatform = ({
+  agentId,
+  client,
+  environmentId,
+}: AgentPlatformOptions): AgentPlatform => {
+  const { sessions, vaults } = client.beta;
+
+  const agentOf = (input: CreateAgentSession): SessionCreateParams["agent"] => ({
+    id: agentId,
+    mcp_servers: [{ name: DATAEMBED_MCP_SERVER, type: "url", url: input.mcpServerUrl }],
+    type: "agent_with_overrides",
+  });
+
+  return {
+    createSession: async (input) =>
+      toSession(
+        await call(() =>
+          sessions.create({
+            agent: agentOf(input),
+            budget: { max_list_cost: budgetAmount(input.budgetCents), type: "limit" },
+            environment_id: environmentId,
+            metadata: input.metadata,
+            title: input.title,
+            vault_ids: [...input.vaultIds],
+          }),
+        ),
+      ),
+
+    createVault: async (input) => {
+      const vault = await call(() =>
+        vaults.create({ display_name: input.displayName, metadata: input.metadata }),
+      );
+      return vault.id;
+    },
+
+    deleteSession: (sessionId) => deleted(() => sessions.delete(sessionId)),
+
+    deleteVault: (vaultId) => deleted(() => vaults.delete(vaultId)),
+
+    getSession: async (sessionId) => {
+      const session = await unlessGone(() => sessions.retrieve(sessionId));
+      return session && toSession(session);
+    },
+
+    listEvents: (sessionId, options) =>
+      liveEvents(sessions.events.list(sessionId, { order: options?.order })),
+
+    putCredential: async (vaultId, input) => {
+      const credential = await call(() =>
+        vaults.credentials.create(vaultId, {
+          auth: { mcp_server_url: input.mcpServerUrl, token: input.token, type: "static_bearer" },
+        }),
+      );
+      return credential.id;
+    },
+
+    sendEvents: async (sessionId, events) => {
+      const sent = await call(() =>
+        sessions.events.send(
+          sessionId,
+          { events: events.map(toEventParams) },
+          // The SDK would resend one that timed out or hit a 409, 429 or 5xx, with no idempotency
+          // key, so a message could post twice: whether to resend is the caller's call.
+          { maxRetries: 0 },
+        ),
+      );
+      return (sent.data ?? []).map((event) => event.id);
+    },
+
+    streamEvents: async (sessionId, options) => {
+      try {
+        return liveEvents(
+          await sessions.events.stream(
+            sessionId,
+            { event_deltas: ["agent.message"] },
+            { signal: options?.signal },
+          ),
+        );
+      } catch (error) {
+        if (error instanceof APIUserAbortError) {
+          return liveEvents([]);
+        }
+        throw platformError(error);
+      }
+    },
+
+    unwrapWebhook: (body, headers, signingKey) => {
+      let payload: BetaWebhookEvent;
+      try {
+        payload = client.beta.webhooks.unwrap(body, {
+          headers: Object.fromEntries(headers),
+          key: signingKey,
+        });
+      } catch {
+        return null;
+      }
+      return toAgentWebhookEvent(payload);
+    },
+
+    updateCredential: async (vaultId, credentialId, token) => {
+      await call(() =>
+        vaults.credentials.update(credentialId, {
+          auth: { token, type: "static_bearer" },
+          vault_id: vaultId,
+        }),
+      );
+    },
+  };
+};
+
+let deployment: AgentPlatform | null = null;
+
+export const deploymentAgentPlatform = (): AgentPlatform | null => {
+  const settings = agentSettings();
+  if (settings === null) {
+    return null;
+  }
+  deployment ??= createAgentPlatform({
+    agentId: settings.agentId,
+    client: new Anthropic({ apiKey: settings.apiKey }),
+    environmentId: settings.environmentId,
+  });
+  return deployment;
+};

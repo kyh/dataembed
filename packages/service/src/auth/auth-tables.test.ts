@@ -1,29 +1,29 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { after, describe, test } from "node:test";
 
+import { db } from "@repo/db/drizzle-client";
 import * as drizzleSchema from "@repo/db/drizzle-schema-auth";
 import { getAuthTables } from "better-auth/db";
 import { getColumns, is, Table } from "drizzle-orm";
 
-import { auth } from "./auth";
+import { getAuth } from "./auth";
 
-/**
- * better-auth owns the shape of its tables; the Drizzle schema is a hand-written
- * mirror of them. Nothing else in the gate can catch a divergence — typecheck,
- * lint and build never touch a database, so a field the library requires and the
- * schema lacks stays green until the first real query fails in production.
- *
- * The drizzle adapter resolves `relations[modelName].table` and then
- * `table[fieldName]`, so both sides are matched on the *export key* and the
- * *property name* — not on
- * the physical table/column names, which may differ (`accountId` -> "account_id").
- *
- * Importing `auth` pulls in the Drizzle client, which throws when POSTGRES_URL is
- * unset — hence the placeholder DSN on the `test` script. Nothing here queries,
- * and postgres-js connects lazily, so that address is never dialled.
- */
+// better-auth checks its tables against the schema only at startup; this runs that check in the
+// gate, which has no database, and adds what it skips (unknown columns, NOT NULL parity). Both sides
+// match on export key and property name, as the drizzle adapter resolves them. Making the instance
+// seeds the OAuth resource, so the pool is closed afterwards.
 
-const authTables = getAuthTables(auth.options);
+const authTables = getAuthTables(getAuth().options);
+
+after(async () => {
+  await db.$client.end({ timeout: 2 });
+});
+
+test("the Drizzle schema has every table and column better-auth writes", async () => {
+  const { explicitSchemaCheck } = await getAuth().$context;
+  assert.ok(explicitSchemaCheck, "the Drizzle adapter registers a schema check");
+  await explicitSchemaCheck();
+});
 
 const drizzleTables = new Map<string, Table>(
   Object.entries(drizzleSchema).flatMap(([key, value]) =>
@@ -37,26 +37,6 @@ const fieldNamesOf = (authTable: (typeof authTables)[string]) =>
 for (const key of Object.keys(authTables)) {
   describe(key, () => {
     const authTable = authTables[key];
-
-    test("is exported from the Drizzle schema", () => {
-      assert.deepEqual(
-        {
-          found: drizzleTables.has(authTable?.modelName ?? ""),
-          model: authTable?.modelName,
-        },
-        { found: true, model: authTable?.modelName },
-      );
-    });
-
-    test("declares every field better-auth requires", () => {
-      const table = drizzleTables.get(authTable?.modelName ?? "");
-      if (!authTable || !table) {
-        return;
-      }
-      const properties = new Set(Object.keys(getColumns(table)));
-      const missing = fieldNamesOf(authTable).filter((fieldName) => !properties.has(fieldName));
-      assert.deepEqual(missing, []);
-    });
 
     test("does not declare fields better-auth does not know about", () => {
       const table = drizzleTables.get(authTable?.modelName ?? "");

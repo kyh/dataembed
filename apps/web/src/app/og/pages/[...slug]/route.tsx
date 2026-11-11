@@ -1,24 +1,15 @@
 import { notFound } from "next/navigation";
 import { ImageResponse } from "next/og";
 
-import type { ProsePage } from "@/lib/agent/site-pages";
-import { prosePages } from "@/lib/agent/site-pages";
+import { findProsePage, prosePages } from "@/lib/agent/site-pages";
 import { OgCard } from "@/lib/og-card";
-import { OG_IMAGE_SIZE, prosePageCard } from "@/lib/page-metadata";
+import { OG_IMAGE_SIZE } from "@/lib/page-metadata";
 
-const PREFIX = "/og/pages/";
-
-/** The route's own segments of a page's card URL: `[about, image.png]` for `/about`. */
-const segmentsOf = (page: ProsePage) => prosePageCard(page).url.slice(PREFIX.length).split("/");
-
-/** A prose page's 1200×630 social card: its heading and description. */
-export const GET = async (
-  _request: Request,
-  { params }: { params: Promise<{ slug: string[] }> },
-) => {
+/** A prose page's 1200×630 social card (`prosePageCard`): its heading and description. */
+export const GET = async (_request: Request, { params }: RouteContext<"/og/pages/[...slug]">) => {
   const { slug } = await params;
-  const url = `${PREFIX}${slug.join("/")}`;
-  const page = prosePages.find((candidate) => prosePageCard(candidate).url === url);
+  const page =
+    slug.at(-1) === "image.png" ? findProsePage(`/${slug.slice(0, -1).join("/")}`) : undefined;
   if (!page) {
     notFound();
   }
@@ -28,4 +19,5 @@ export const GET = async (
   );
 };
 
-export const generateStaticParams = () => prosePages.map((page) => ({ slug: segmentsOf(page) }));
+export const generateStaticParams = () =>
+  prosePages.map((page) => ({ slug: [...page.path.slice(1).split("/"), "image.png"] }));

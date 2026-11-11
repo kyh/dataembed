@@ -1,0 +1,274 @@
+import assert from "node:assert/strict";
+import { setTimeout } from "node:timers/promises";
+
+import { alterSample } from "@repo/service/testing/sample-schema";
+import type { Browser, BrowserContext, ConsoleMessage, Locator, Page, Request } from "playwright";
+import { z } from "zod";
+
+import type { ViewerPlace } from "../mcp-e2e/browser";
+import { browserFor } from "../mcp-e2e/browser";
+import type { Person } from "../mcp-e2e/people";
+import { browserFetch, giveSample, join, rpcOk } from "../mcp-e2e/people";
+import { membershipOf } from "../mcp-e2e/shapes";
+
+const ACTION_TIMEOUT_MS = 30_000;
+const EVENTUALLY_TIMEOUT_MS = 30_000;
+const STAYS_ABSENT_MS = 500;
+/** A call goes out just after the click that makes it, not with it. */
+const CALL_STARTS_MS = 100;
+
+export const DESKTOP = { height: 800, width: 1280 };
+export const PHONE = { height: 844, width: 390 };
+
+export interface Workspace {
+  id: string;
+  slug: string;
+}
+
+export interface ConsoleProblem {
+  check: string;
+  text: string;
+  url: string;
+}
+
+export interface Run {
+  atEnd: (() => Promise<void>)[];
+  browser: Browser;
+  /** The check running now, which console problems are charged to. */
+  check: string;
+  member: Person;
+  /** What `next dev` and `next start` do differently: production refuses TLS Off. */
+  mode: "development" | "production";
+  /** The server's first operator, while sign-up is invite-only (`OPERATOR_EMAILS`); else null. */
+  operator: Person | null;
+  origin: string;
+  owner: Person;
+  problems: ConsoleProblem[];
+  /** The workspace sign-up made, shared by the checks that leave it as they found it. */
+  shared: Workspace;
+  /** The browsers the running check opened: closed when it ends, whatever happened. */
+  sessions: Session[];
+  /** Paths the checks opened, which the console check requests again. */
+  visited: Set<string>;
+}
+
+export interface Check {
+  id: number;
+  run: (run: Run) => Promise<void>;
+  title: string;
+}
+
+const isProblem = (message: ConsoleMessage) =>
+  message.type() === "error" || (message.type() === "warning" && /hydrat/iu.test(message.text()));
+
+/** Keeps what the context's pages log as errors and hydration warnings, and what they throw. */
+const watch = (run: Run, context: BrowserContext) => {
+  context.on("console", (message) => {
+    if (isProblem(message)) {
+      run.problems.push({
+        check: run.check,
+        text: message.text(),
+        url: message.location().url || (message.page()?.url() ?? ""),
+      });
+    }
+  });
+  context.on("weberror", (error) => {
+    run.problems.push({
+      check: run.check,
+      text: error.error().message,
+      url: error.page()?.url() ?? "",
+    });
+  });
+};
+
+export const problemLine = ({ text, url }: ConsoleProblem) => `${url}: ${text}`;
+
+/** For a check that makes the page log on purpose: removes those problems, returning how many. */
+export const takeExpected = (run: Run, pattern: RegExp) => {
+  const expected = run.problems.filter(
+    (problem) => problem.check === run.check && pattern.test(problemLine(problem)),
+  );
+  run.problems.splice(
+    0,
+    run.problems.length,
+    ...run.problems.filter((problem) => !expected.includes(problem)),
+  );
+  return expected.length;
+};
+
+export const eventually = async (
+  assertion: () => Promise<void>,
+  timeout = EVENTUALLY_TIMEOUT_MS,
+) => {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    try {
+      await assertion();
+      return;
+    } catch (error) {
+      if (Date.now() > deadline) {
+        throw error;
+      }
+      await setTimeout(200, 0);
+    }
+  }
+};
+
+const apiCalls = new WeakMap<Page, Set<Request>>();
+
+const watchApiCalls = (page: Page) => {
+  const calls = new Set<Request>();
+  apiCalls.set(page, calls);
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/orpc/")) {
+      calls.add(request);
+    }
+  });
+  page.on("requestfinished", (request) => calls.delete(request));
+  page.on("requestfailed", (request) => calls.delete(request));
+  // A call its document took with it reports neither.
+  page.on("domcontentloaded", () => calls.clear());
+};
+
+/** Not `networkidle`: it fires once per load, so it says nothing of a call made since. */
+export const settled = async (page: Page) => {
+  await page.waitForLoadState("networkidle");
+  await eventually(async () => {
+    await setTimeout(CALL_STARTS_MS, 0);
+    assert.equal(apiCalls.get(page)?.size, 0, "the page's API calls are done");
+  });
+};
+
+export interface Session {
+  close: () => Promise<void>;
+  context: BrowserContext;
+  page: Page;
+}
+
+export const visit = async (run: Run, page: Page, path: string) => {
+  await page.goto(path);
+  await settled(page);
+  run.visited.add(path);
+};
+
+export const open = async (
+  run: Run,
+  person: Person,
+  path: string,
+  viewport = DESKTOP,
+  place?: ViewerPlace,
+): Promise<Session> => {
+  const context = await browserFor(run.browser, person, place);
+  context.setDefaultTimeout(ACTION_TIMEOUT_MS);
+  watch(run, context);
+  const page = await context.newPage();
+  watchApiCalls(page);
+  await page.setViewportSize(viewport);
+  const session: Session = { close: () => context.close(), context, page };
+  run.sessions.push(session);
+  await visit(run, page, path);
+  return session;
+};
+
+/** Once settled, so it can't cut off a call already made. */
+export const reload = async (page: Page) => {
+  await settled(page);
+  await page.reload();
+  await settled(page);
+};
+
+export const shown = (locator: Locator) => locator.first().waitFor();
+
+/** A menu takes focus just after showing; a key pressed before then lands on what had it. */
+export const focused = async (locator: Locator) => {
+  await eventually(async () => {
+    assert.equal(
+      await locator.evaluate((element) => element === document.activeElement),
+      true,
+      `${locator} has focus`,
+    );
+  });
+};
+
+export const gone = async (locator: Locator) => {
+  await eventually(async () => {
+    assert.equal(await locator.filter({ visible: true }).count(), 0, `${locator} still shows`);
+  });
+};
+
+export const absent = async (locator: Locator) => {
+  assert.equal(await locator.filter({ visible: true }).count(), 0, `${locator} shows`);
+};
+
+export const toast = (page: Page, text: string | RegExp) =>
+  page.locator("[data-sonner-toast]").filter({ hasText: text });
+
+export const assertNoSidewaysScroll = async (page: Page) => {
+  const { client, scroll } = await page.evaluate(() => ({
+    client: document.documentElement.clientWidth,
+    scroll: document.documentElement.scrollWidth,
+  }));
+  assert.ok(scroll <= client, `${page.url()} scrolls sideways: ${scroll}px in ${client}px`);
+};
+
+/** Asserts that what the locator matches doesn't appear: a key press may take a moment to act. */
+export const staysAbsent = async (locator: Locator) => {
+  await setTimeout(STAYS_ABSENT_MS, 0);
+  await absent(locator);
+};
+
+export const drag = async (page: Page, from: Locator, to: Locator) => {
+  const start = await from.boundingBox();
+  const end = await to.boundingBox();
+  assert.ok(start && end, "both ends of the drag show");
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(start.x + start.width / 2 + 10, start.y + start.height / 2, { steps: 4 });
+  await page.mouse.move(end.x + end.width / 2, end.y + Math.min(end.height / 2, 24), { steps: 12 });
+  await page.mouse.move(end.x + end.width / 2, end.y + Math.min(end.height / 2, 24) + 2, {
+    steps: 2,
+  });
+  await page.mouse.up();
+};
+
+export const gridRowId = async (page: Page, row: string) => {
+  const name = page.getByRole("gridcell").filter({ hasText: row }).first();
+  const rowId = await name.getAttribute("data-row-id");
+  assert.ok(rowId, `the grid has a row ${row}`);
+  return rowId;
+};
+
+/** What the server sends for `path`, without the comments React puts between text nodes. */
+export const serverHtml = async (person: Person, path: string) => {
+  const answer = await browserFetch(person, path);
+  assert.equal(answer.status, 200, `${path} answers`);
+  const html = await answer.text();
+  return html.replaceAll("<!-- -->", "");
+};
+
+/** Runs `sql` on the sample and syncs it, as a person changing their database would. */
+export const changeSample = async (person: Person, workspace: Workspace, sql: string) => {
+  await alterSample(workspace.id, sql);
+  await rpcOk(
+    person,
+    "dataSources/sync",
+    { dataSource: "Sales sample" },
+    z.unknown(),
+    workspace.slug,
+  );
+};
+
+/**
+ * For a check that changes what others read. New workspaces are limited to 10 an hour per person,
+ * so a check one person drives makes its own as the member (`owner`), sparing the owner's limit.
+ */
+export const ownWorkspace = async (
+  run: Run,
+  name: string,
+  owner = run.owner,
+): Promise<Workspace> => {
+  const { workspace } = await rpcOk(owner, "workspace/create", { name }, membershipOf);
+  await giveSample(owner, workspace.slug);
+  await join(owner, owner === run.owner ? run.member : run.owner, workspace.slug);
+  return workspace;
+};

@@ -1,0 +1,170 @@
+import { z } from "zod";
+
+import type { AttributeType } from "../crm/attribute-schema";
+import type { KeyColumns } from "../object/object-schema";
+import { connectionInput, identifierSchema, postgresConnection } from "./postgres-connection";
+
+/** Each level includes the ones before it. */
+export const ACCESS_MODES = ["read_only", "read_write", "schema_write"] as const;
+export const accessModeSchema = z.enum(ACCESS_MODES);
+export type AccessMode = z.infer<typeof accessModeSchema>;
+
+export const DEFAULT_ACCESS_MODE = "read_write" satisfies AccessMode;
+
+export const ACCESS_MODE_LABELS: Record<AccessMode, string> = {
+  read_only: "Read-only",
+  read_write: "Read and write",
+  schema_write: "Rows and schema",
+};
+
+export const canWriteRows = (mode: AccessMode) => mode !== "read_only";
+
+/** Raw driver errors never reach the client. */
+export const CONNECTION_ERROR_KINDS = [
+  "auth",
+  "tls",
+  "unreachable",
+  "timeout",
+  "blocked_host",
+  "database_not_found",
+  "permission",
+  "unknown",
+] as const;
+export const connectionErrorKindSchema = z.enum(CONNECTION_ERROR_KINDS);
+export type ConnectionErrorKind = z.infer<typeof connectionErrorKindSchema>;
+
+/** The worst cause first: each failure has its one fix. */
+export const sourceHealthSchema = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("ok") }),
+  z.object({ since: z.string(), state: z.literal("syncing") }),
+  z.object({ at: z.string(), message: z.string(), state: z.literal("sync_failed") }),
+  z.object({
+    at: z.string(),
+    kind: connectionErrorKindSchema,
+    message: z.string(),
+    state: z.literal("connection_failed"),
+  }),
+  z.object({ state: z.literal("credentials_unreadable") }),
+]);
+export type SourceHealth = z.infer<typeof sourceHealthSchema>;
+
+const schemasSchema = z
+  .array(identifierSchema)
+  .min(1)
+  .max(20)
+  .describe("Postgres schemas whose tables the workspace browses");
+
+/** Matched as names compare: case, width and invisible characters aside. */
+const dataSourceRefSchema = z.string().trim().min(1).max(100).describe("Data source id or name");
+
+export const testConnectionInput = z.object({
+  accessMode: accessModeSchema
+    .default(DEFAULT_ACCESS_MODE)
+    .describe(
+      "The access it would have: read_write (the default) also checks what record writes need, schema_write also whether the user may change the schema",
+    ),
+  connection: connectionInput,
+  schemas: schemasSchema.default(["public"]),
+});
+export type TestConnectionInput = z.infer<typeof testConnectionInput>;
+
+export const createDataSourceInput = testConnectionInput.extend({
+  name: z.string().trim().min(1, "Name is required").max(80),
+});
+export type CreateDataSourceInput = z.infer<typeof createDataSourceInput>;
+
+export const updateDataSourceInput = z.object({
+  dataSource: dataSourceRefSchema,
+  name: z.string().trim().min(1).max(80).optional(),
+  schemas: schemasSchema.optional(),
+});
+export type UpdateDataSourceInput = z.infer<typeof updateDataSourceInput>;
+
+/**
+ * Credentials are always required: stored ones are never sent to a host other than the one they
+ * were entered for. The access mode changes only here, with the credentials, since raising it
+ * widens what dataembed may do to the database.
+ */
+export const updateConnectionInput = updateDataSourceInput.extend({
+  accessMode: accessModeSchema
+    .optional()
+    .describe(
+      "read_write lets dataembed create, edit and delete rows in this database; schema_write also lets it change the schema",
+    ),
+  connection: connectionInput,
+});
+export type UpdateConnectionInput = z.infer<typeof updateConnectionInput>;
+
+export const dataSourceRefInput = z.object({ dataSource: dataSourceRefSchema });
+
+/** Never its credentials or their ciphertext. */
+export const dataSourceSchema = z.object({
+  accessMode: accessModeSchema,
+  checkedAt: z.string(),
+  /** For callers whose call may manage credentials, else null. */
+  connection: postgresConnection.nullable(),
+  createdAt: z.string(),
+  health: sourceHealthSchema,
+  id: z.string(),
+  /** When the last sync that committed started. */
+  introspectedAt: z.string().nullable(),
+  name: z.string(),
+  objectCount: z.number(),
+  sample: z.object({ builtAt: z.string() }).nullable(),
+  schemas: z.array(z.string()),
+  secretsSet: z.boolean(),
+});
+export type DataSource = z.infer<typeof dataSourceSchema>;
+
+export const dataSourceSyncSchema = z.object({
+  added: z.number(),
+  missing: z.number(),
+  tables: z.number(),
+});
+export type DataSourceSync = z.infer<typeof dataSourceSyncSchema>;
+
+const connectionWarningSchema = z.object({
+  code: z.enum(["no_schema_privilege", "overprivileged", "read_only_server"]),
+  message: z.string(),
+});
+export type ConnectionWarning = z.infer<typeof connectionWarningSchema>;
+
+export const testConnectionResultSchema = z.discriminatedUnion("ok", [
+  z.object({
+    ok: z.literal(true),
+    server: z.string(),
+    warnings: z.array(connectionWarningSchema),
+  }),
+  z.object({ kind: connectionErrorKindSchema, message: z.string(), ok: z.literal(false) }),
+]);
+export type TestConnectionResult = z.infer<typeof testConnectionResultSchema>;
+
+export interface IntrospectedColumn {
+  attributeType: AttributeType;
+  isArray: boolean;
+  isGenerated: boolean;
+  isNullable: boolean;
+  name: string;
+  references: { schema: string; table: string; column: string } | null;
+  sourceType: string;
+}
+
+/** `pg_class.relkind`. */
+export const RELATION_KINDS = [
+  "table",
+  "partitioned_table",
+  "view",
+  "materialized_view",
+  "foreign_table",
+] as const;
+
+export interface IntrospectedTable {
+  approxRows: number | null;
+  columns: IntrospectedColumn[];
+  comment: string | null;
+  kind: (typeof RELATION_KINDS)[number];
+  name: string;
+  primaryKey: KeyColumns | null;
+  privileges: { delete: boolean; insert: boolean; select: boolean; update: boolean };
+  schema: string;
+}

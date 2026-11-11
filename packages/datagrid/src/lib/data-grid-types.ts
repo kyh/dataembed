@@ -1,183 +1,11 @@
-import type { Cell, RowData, TableFeatures, TableMeta } from "@tanstack/react-table";
+import type { SelectOptionColor } from "@repo/contract/crm/attribute-schema";
+import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { RowHeight } from "@repo/contract/crm/view-schema";
+import type { Cell, RowData } from "@tanstack/react-table";
+import type * as React from "react";
 
+import type { CellFocus } from "./data-grid-edit";
 import type { DataGridFeatures } from "./data-grid-features";
-
-export type Direction = "ltr" | "rtl";
-
-export type RowHeightValue = "short" | "medium" | "tall" | "extra-tall";
-
-export interface CellSelectOption {
-  label: string;
-  value: string;
-  icon?: React.FC<React.SVGProps<SVGSVGElement>>;
-  count?: number;
-}
-
-export type CellOpts =
-  | {
-      variant: "short-text";
-    }
-  | {
-      variant: "long-text";
-    }
-  | {
-      variant: "number";
-      min?: number;
-      max?: number;
-      step?: number;
-    }
-  | {
-      variant: "select";
-      options: CellSelectOption[];
-    }
-  | {
-      variant: "multi-select";
-      options: CellSelectOption[];
-    }
-  | {
-      variant: "checkbox";
-    }
-  | {
-      variant: "date";
-    }
-  | {
-      variant: "url";
-    }
-  | {
-      variant: "verdict";
-    }
-  | {
-      variant: "file";
-      maxFileSize?: number;
-      maxFiles?: number;
-      accept?: string;
-      multiple?: boolean;
-    };
-
-/** A verdict cell as written by the host app: overall or per-criterion match state. */
-export interface VerdictCellValue {
-  verdict: "unknown" | "match" | "partial" | "no_match" | "needs_review";
-  evidence: string | null;
-  description?: string | null;
-}
-
-/**
- * Every value a grid cell can hold across the supported variants: strings
- * (text/url/select/date), numbers, booleans (checkbox), Date (paste parses
- * dates before formatting), string[] (multi-select), FileCellData[] (file),
- * VerdictCellValue (verdict), and null/undefined for empty cells.
- */
-export type CellValue =
-  | string
-  | number
-  | boolean
-  | Date
-  | string[]
-  | FileCellData[]
-  | VerdictCellValue
-  | null
-  | undefined;
-
-export interface CellUpdate {
-  rowIndex: number;
-  columnId: string;
-  value: CellValue;
-}
-
-declare module "@tanstack/react-table" {
-  // biome-ignore lint/correctness/noUnusedVariables: TData and TValue are used in the ColumnMeta interface
-  interface ColumnMeta<TFeatures extends TableFeatures, TData extends RowData, TValue> {
-    label?: string;
-    cell?: CellOpts;
-  }
-
-  // biome-ignore lint/correctness/noUnusedVariables: TData is used in the TableMeta interface
-  interface TableMeta<TFeatures extends TableFeatures, TData extends RowData> {
-    dataGridRef?: React.RefObject<HTMLElement | null>;
-    cellMapRef?: React.RefObject<Map<string, HTMLDivElement>>;
-    focusedCell?: CellPosition | null;
-    editingCell?: CellPosition | null;
-    selectionState?: SelectionState;
-    getVisualRowIndex?: (rowId: string) => number | undefined;
-    searchOpen?: boolean;
-    getIsCellSelected?: (rowIndex: number, columnId: string) => boolean;
-    getIsSearchMatch?: (rowIndex: number, columnId: string) => boolean;
-    getIsActiveSearchMatch?: (rowIndex: number, columnId: string) => boolean;
-    rowHeight?: RowHeightValue;
-    onRowHeightChange?: (value: RowHeightValue) => void;
-    onRowSelect?: (rowIndex: number, checked: boolean, shiftKey: boolean) => void;
-    onDataUpdate?: (params: CellUpdate | CellUpdate[]) => void;
-    onRowsDelete?: (rowIndices: number[]) => void | Promise<void>;
-    onColumnClick?: (columnId: string) => void;
-    onCellClick?: (rowIndex: number, columnId: string, event?: React.MouseEvent) => void;
-    onCellDoubleClick?: (rowIndex: number, columnId: string) => void;
-    onCellMouseDown?: (rowIndex: number, columnId: string, event: React.MouseEvent) => void;
-    onCellMouseEnter?: (rowIndex: number, columnId: string) => void;
-    onCellMouseUp?: () => void;
-    onCellContextMenu?: (rowIndex: number, columnId: string, event: React.MouseEvent) => void;
-    onCellEditingStart?: (rowIndex: number, columnId: string) => void;
-    onCellEditingStop?: (opts?: {
-      direction?: NavigationDirection;
-      moveToNextRow?: boolean;
-    }) => void;
-    onCellsCopy?: () => void;
-    onCellsCut?: () => void;
-    onCellsPaste?: (expand?: boolean) => void;
-    onSelectionClear?: () => void;
-    onFilesUpload?: (params: {
-      files: File[];
-      rowIndex: number;
-      columnId: string;
-    }) => Promise<FileCellData[]>;
-    onFilesDelete?: (params: {
-      fileIds: string[];
-      rowIndex: number;
-      columnId: string;
-    }) => void | Promise<void>;
-    contextMenu?: ContextMenuState;
-    onContextMenuOpenChange?: (open: boolean) => void;
-    pasteDialog?: PasteDialogState;
-    onPasteDialogOpenChange?: (open: boolean) => void;
-    readOnly?: boolean;
-    onColumnUpdate?: (
-      columnId: string,
-      updates: Partial<{
-        label: string;
-        variant: CellOpts["variant"];
-        options: CellSelectOption[];
-      }>,
-    ) => void;
-    onColumnDelete?: (columnId: string) => void;
-  }
-}
-
-export interface CellPosition {
-  rowIndex: number;
-  columnId: string;
-}
-
-export interface CellRange {
-  start: CellPosition;
-  end: CellPosition;
-}
-
-export interface SelectionState {
-  selectedCells: Set<string>;
-  selectionRange: CellRange | null;
-  isSelecting: boolean;
-}
-
-export interface ContextMenuState {
-  open: boolean;
-  x: number;
-  y: number;
-}
-
-export interface PasteDialogState {
-  open: boolean;
-  rowsNeeded: number;
-  clipboardText: string;
-}
 
 export type NavigationDirection =
   | "up"
@@ -193,94 +21,189 @@ export type NavigationDirection =
   | "pageup"
   | "pagedown"
   | "pageleft"
-  | "pageright";
+  | "pageright"
+  | "tab"
+  | "shift+tab";
 
-export interface SearchState {
-  searchMatches: CellPosition[];
-  matchIndex: number;
-  searchOpen: boolean;
-  onSearchOpenChange: (open: boolean) => void;
-  searchQuery: string;
-  onSearchQueryChange: (query: string) => void;
-  onSearch: (query: string) => void;
-  onNavigateToNextMatch: () => void;
-  onNavigateToPrevMatch: () => void;
+/** A cell addressed by stable ids — never by index, so server-side sorting can't misplace it. */
+export interface CellPosition {
+  columnId: string;
+  rowId: string;
+}
+
+/**
+ * A value as the grid reads it off a row. Data columns' accessors must return JSON values
+ * (`RecordRow.values[attributeId]`); `undefined` means the row has no value for the column.
+ */
+export type CellValue = JsonValue | undefined;
+
+/** One cell write, as handed to `onCellsUpdate`. */
+export interface CellUpdate extends CellPosition {
+  value: JsonValue;
+}
+
+export type SvgIcon = React.ComponentType<React.SVGProps<SVGSVGElement>>;
+
+export interface CellSelectOption {
+  color?: SelectOptionColor;
+  label: string;
+  value: string;
+}
+
+/** Core editable cell variants. Anything else renders through `columnDef.cell` (a custom cell). */
+export type CellOpts =
+  | { variant: "short-text" }
+  | { variant: "long-text" }
+  | {
+      variant: "number";
+      /**
+       * What to type instead of text the cell won't take, after its label: "enter a number like
+       * 12000 or 0.5". Default: "enter a number".
+       */
+      expected?: string;
+      /** Display formatting, e.g. `{ style: "currency", currency: "USD" }`. Editing stays raw. */
+      formatOptions?: Intl.NumberFormatOptions;
+      /**
+       * The numbers the cell takes: from `min` to `max`, in multiples of `step` counted from
+       * `min`. A number typed or pasted outside them is refused like text that isn't a number.
+       */
+      max?: number;
+      min?: number;
+      step?: number;
+    }
+  | { variant: "select"; options: CellSelectOption[] }
+  | { variant: "multi-select"; options: CellSelectOption[] }
+  | { variant: "checkbox" }
+  | {
+      variant: "date";
+      /**
+       * A timestamp rather than a calendar date: shows the local date and time, edits with a
+       * time input next to the calendar and writes a full ISO instant (`toISOString()`).
+       */
+      withTime?: boolean;
+    }
+  | { variant: "url" };
+
+export type CellVariant = CellOpts["variant"];
+
+export interface DataGridColumnMeta {
+  /** Core cell variant. Omit it and set `columnDef.cell` to render a custom cell instead. */
+  cell?: CellOpts;
+  /** Header icon; defaults to the variant's icon. */
+  icon?: SvgIcon;
+  /** Header label; defaults to a string `header`, then the column id. */
+  label?: string;
+}
+
+interface ColumnWindowItem {
+  end: number;
+  index: number;
+  start: number;
+}
+
+export interface ColumnWindow {
+  centerCount: number;
+  centerEnd: number;
+  centerStart: number;
+  items: ColumnWindowItem[];
+  startCount: number;
 }
 
 export interface DataGridCellProps<TData extends RowData> {
-  cell: Cell<DataGridFeatures, TData, unknown>;
-  tableMeta: TableMeta<DataGridFeatures, TData>;
-  rowIndex: number;
-  columnId: string;
-  rowHeight: RowHeightValue;
-  isEditing: boolean;
-  isFocused: boolean;
+  cell: Cell<DataGridFeatures, TData>;
+  columnIndex: number;
+  focus: CellFocus;
   isSelected: boolean;
-  isSearchMatch: boolean;
-  isActiveSearchMatch: boolean;
-  isGenerating: boolean;
   readOnly: boolean;
+  rowHeight: RowHeight;
+  width: number;
 }
 
-export interface FileCellData {
-  id: string;
-  name: string;
-  size: number;
-  type: string;
-  url?: string;
+/** A short status message from a grid action (copy, paste, …), shown as a toast by default. */
+export interface DataGridNotice {
+  message: string;
+  variant: "error" | "success";
 }
 
-export type TextFilterOperator =
-  | "contains"
-  | "notContains"
-  | "equals"
-  | "notEquals"
-  | "startsWith"
-  | "endsWith"
-  | "isEmpty"
-  | "isNotEmpty";
+/** How `onRowsDelete` answered. `kept`: nothing was deleted (declined, or a failure it reported). */
+export type RowsDeleteOutcome = "deleted" | "kept";
 
-export type NumberFilterOperator =
-  | "equals"
-  | "notEquals"
-  | "lessThan"
-  | "lessThanOrEqual"
-  | "greaterThan"
-  | "greaterThanOrEqual"
-  | "isBetween"
-  | "isEmpty"
-  | "isNotEmpty";
+/** Where the open context menu sits, in viewport pixels; null while it is closed. */
+export type ContextMenuState = { x: number; y: number } | null;
 
-export type DateFilterOperator =
-  | "equals"
-  | "notEquals"
-  | "before"
-  | "after"
-  | "onOrBefore"
-  | "onOrAfter"
-  | "isBetween"
-  | "isEmpty"
-  | "isNotEmpty";
-
-export type SelectFilterOperator =
-  | "is"
-  | "isNot"
-  | "isAnyOf"
-  | "isNoneOf"
-  | "isEmpty"
-  | "isNotEmpty";
-
-export type BooleanFilterOperator = "isTrue" | "isFalse";
-
-export type FilterOperator =
-  | TextFilterOperator
-  | NumberFilterOperator
-  | DateFilterOperator
-  | SelectFilterOperator
-  | BooleanFilterOperator;
-
-export interface FilterValue {
-  operator: FilterOperator;
-  value?: string | number | string[];
-  endValue?: string | number;
+/** A cut cell and the value it held when cut. */
+export interface CutCell extends CellPosition {
+  value: JsonValue;
 }
+
+/**
+ * A cut waiting for its paste. Pasting its `text` moves it; any other text pastes as a copy. Copy,
+ * a new cut, clear, Escape and every applied paste end it.
+ */
+export interface PendingCut {
+  /** Laid out like `text`; null is a gap between ranges. */
+  cells: readonly (readonly (CutCell | null)[])[];
+  /** Built once with `cells`, so a row's set keeps its identity for the life of the cut. */
+  columnIdsByRow: ReadonlyMap<string, ReadonlySet<string>>;
+  /** The TSV written to the clipboard, with "\n" line endings. */
+  text: string;
+}
+
+export type PasteChoice = "add-rows" | "keep-rows";
+
+/**
+ * The grid's one paste: idle, asking whether to add the rows it needs, or adding them. A paste
+ * that needs no rows applies at once and stays idle.
+ */
+export type PasteState =
+  | { status: "idle" }
+  | {
+      anchor: CellPosition;
+      rowsNeeded: number;
+      /** `rowsNeeded`, capped by `maxRowsAdd`. */
+      rowsToAdd: number;
+      status: "confirming";
+      text: string;
+    }
+  | {
+      anchor: CellPosition;
+      rowsNeeded: number;
+      rowsToAdd: number;
+      /** This run's token: a cancelled or superseded run writes nothing. */
+      run: symbol;
+      status: "adding-rows";
+      text: string;
+    };
+
+export type PasteRefusal = "busy" | "empty-clipboard" | "no-target" | "nothing-waiting";
+
+/** How a paste ended. Counts are cells. */
+export type PasteOutcome =
+  | {
+      kind: "applied";
+      /** The clipboard held the pending cut's text: a move, not a copy. */
+      moved: boolean;
+      pastedCount: number;
+      skippedCount: number;
+      /** Past the last row or column. */
+      unplacedCount: number;
+    }
+  | { kind: "confirming"; rowsNeeded: number; rowsToAdd: number }
+  | { addedRowCount: number; kind: "cancelled" }
+  | { kind: "refused"; reason: PasteRefusal }
+  | { kind: "failed"; message: string; step: "add-rows" | "find-anchor" | "read-clipboard" };
+
+/** The row a handler added, and the column to focus in it when the handler has a preference. */
+export interface RowAddResult {
+  columnId?: string;
+  rowId: string;
+}
+
+/**
+ * The grid's one row add: "Add row", Shift+Enter or an outside button add 1; a paste that needs
+ * rows adds `count`.
+ */
+export type RowAdd = { kind: "idle" } | { count: number; kind: "adding" };
+
+/** What an add control shows. `unavailable`: no `onRowAdd`, or the grid is read-only. */
+export type RowAddStatus = RowAdd | { kind: "unavailable" };

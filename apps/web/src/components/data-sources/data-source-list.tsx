@@ -1,0 +1,108 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { ChevronRightIcon, PlusIcon } from "lucide-react";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { Button } from "@repo/ui/components/button";
+import { Icon } from "@repo/ui/components/icon";
+
+import type { DataSource } from "@repo/contract/data-source/data-source-schema";
+import { formatCount, pluralNoun } from "@repo/contract/text";
+import { dataSourceSettingsHref } from "@repo/contract/workspace/workspace-paths";
+import { useMayCall } from "@repo/plugin-sdk/app";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { SettingsSection } from "@/components/settings/settings-nav";
+import { orpc } from "@/orpc/client";
+import { appRegistry } from "@/plugins/registry";
+
+import { ConnectChoice, UseSampleButton } from "./connect-choice";
+import { ConnectSourceDialog } from "./connect-source-dialog";
+import { AccessPill, SourcePill, StatusPill, SYNC_POLL_MS } from "./data-source-badges";
+
+const SourceSummary = ({ source }: { source: DataSource }) => {
+  const summary =
+    source.connection === null
+      ? null
+      : (appRegistry.connectionForm?.binding.summarize(source) ?? null);
+  return summary === null ? null : (
+    <span className="mt-0.5 block truncate font-mono text-xs text-muted-foreground">{summary}</span>
+  );
+};
+
+export const DataSourceList = () => {
+  const workspace = useWorkspaceSlug();
+  const [connecting, setConnecting] = useState(false);
+  const sources = useSuspenseQuery({
+    ...orpc.dataSources.list.queryOptions({ input: { workspace } }),
+    refetchInterval: (query) =>
+      query.state.data?.dataSources.some((source) => source.health.state === "syncing")
+        ? SYNC_POLL_MS
+        : false,
+  });
+  const mayConnect = useMayCall(["dataSources", "create"]);
+  const mayUseSample = useMayCall(["dataSources", "createSample"]);
+  const form = appRegistry.connectionForm;
+  const empty = sources.data.dataSources.length === 0;
+  const connectsMore = mayConnect && form && !empty;
+  const offersSample =
+    !empty &&
+    mayUseSample &&
+    sources.data.sample.available &&
+    sources.data.dataSources.every((source) => source.sample === null);
+
+  return (
+    <SettingsSection
+      title="Data sources"
+      description="Where your records live: connect your own database to work on its tables in place — rows are read live, never copied."
+      actions={
+        offersSample || connectsMore ? (
+          <>
+            {offersSample ? <UseSampleButton size="sm" /> : null}
+            {connectsMore ? (
+              <Button size="sm" onClick={() => setConnecting(true)}>
+                <PlusIcon />
+                Connect {form.title}
+              </Button>
+            ) : null}
+          </>
+        ) : null
+      }
+    >
+      {empty ? <ConnectChoice /> : null}
+      {empty ? null : (
+        <ul className="divide-y rounded-lg border">
+          {sources.data.dataSources.map((source) => (
+            <li key={source.id}>
+              <Link
+                href={dataSourceSettingsHref(workspace, source.id)}
+                className="flex items-center gap-3 px-4 py-3 outline-none hover:bg-accent/40 focus-visible:bg-accent/40"
+              >
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/40">
+                  <Icon
+                    name={source.sample === null ? "database" : "layout-template"}
+                    className="size-4 text-muted-foreground"
+                  />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="truncate text-sm font-medium">{source.name}</span>
+                    <SourcePill source={source} />
+                    <StatusPill source={source} />
+                    <AccessPill source={source} />
+                  </span>
+                  <SourceSummary source={source} />
+                </span>
+                <span className="hidden shrink-0 text-xs text-muted-foreground sm:block">
+                  {formatCount(source.objectCount)} {pluralNoun(source.objectCount, "object")}
+                </span>
+                <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {connectsMore ? <ConnectSourceDialog open={connecting} onOpenChange={setConnecting} /> : null}
+    </SettingsSection>
+  );
+};

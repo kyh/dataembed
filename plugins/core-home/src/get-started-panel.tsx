@@ -1,0 +1,63 @@
+"use client";
+
+import { ArrowRightIcon, CheckIcon } from "lucide-react";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { Icon } from "@repo/ui/components/icon";
+
+import { isListed } from "@repo/contract/object/object-schema";
+import { Link, useHost, useMayCall, useObjects } from "@repo/plugin-sdk/app";
+
+import type { Step } from "./steps";
+import { memberSteps, SETUP_PROCEDURE, setupSteps } from "./steps";
+
+const StepCard = ({ step }: { step: Step }) => (
+  <Link
+    href={step.href}
+    className="group flex flex-col gap-2 rounded-lg border bg-card p-4 text-left text-card-foreground outline-none transition-colors hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring/50"
+  >
+    <div className="flex w-full items-center justify-between">
+      <span className="flex size-8 items-center justify-center rounded-md bg-muted text-muted-foreground">
+        <Icon name={step.icon} className="size-4" />
+      </span>
+      {step.done ? (
+        <span className="flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+          <CheckIcon className="size-3.5" />
+          Done
+        </span>
+      ) : (
+        <ArrowRightIcon className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+      )}
+    </div>
+    <div>
+      <p className="text-sm font-medium">{step.title}</p>
+      <p className="mt-1 text-xs text-muted-foreground">{step.description}</p>
+    </div>
+  </Link>
+);
+
+const StepCards = ({ steps }: { steps: readonly Step[] }) => (
+  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+    {steps.map((step) => (
+      <StepCard key={step.title} step={step} />
+    ))}
+  </div>
+);
+
+const SetupSteps = () => {
+  const { orpc, slug } = useHost();
+  const summary = useSuspenseQuery(
+    orpc.workspace.get.queryOptions({ input: { workspace: slug } }),
+  ).data;
+  return <StepCards steps={setupSteps(slug, { ownDatabase: summary.ownDataSourceCount > 0 })} />;
+};
+
+const MemberSteps = () => {
+  const { slug } = useHost();
+  const objects = useObjects();
+  return <StepCards steps={memberSteps(slug, objects.find(isListed))} />;
+};
+
+// The role comes from `workspace.get`, which the home page settles on the server, so both renders
+// agree.
+export const GetStartedPanel = () =>
+  useMayCall(SETUP_PROCEDURE) ? <SetupSteps /> : <MemberSteps />;

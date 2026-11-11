@@ -1,49 +1,116 @@
+// The one way email goes out, in the mode the deployment's keys set once at load. `deliverEmail`
+// never throws: it answers what became of the message. Callers deliver after their change commits,
+// so a send never fails or rolls back what it announces. Outside log mode no log line holds an
+// address or a body: reset and verification bodies carry live tokens.
+import type { EmailDelivery } from "@repo/contract/email-delivery";
+
 import { env } from "../env";
 
-interface SendEmailInput {
-  to: string;
+export type EmailMode =
+  | { apiKey: string; from: string; kind: "resend" }
+  | { kind: "log" }
+  | { kind: "off" };
+
+export interface EmailMessage {
+  /** For logs only, never the address: `invitation <id>`, `waitlist approval`, `password reset`. */
+  label: string;
   subject: string;
   text: string;
+  to: string;
 }
 
-/**
- * Minimal transactional email helper. Sends via Resend's HTTP API when
- * RESEND_API_KEY is set. Outside production, an unset key logs the message
- * server-side so local dev flows (e.g. password reset) stay usable without an
- * email provider. In production an unset key throws — the body can contain a
- * live reset token, so it must never be written to logs there.
- */
-export const sendEmail = async ({ to, subject, text }: SendEmailInput): Promise<void> => {
-  const apiKey = env.RESEND_API_KEY;
-
-  if (!apiKey) {
-    if (process.env.NODE_ENV === "production") {
-      throw new Error(
-        "RESEND_API_KEY is not set — cannot send email in production. Configure a Resend key.",
-      );
-    }
-    console.log(`[send-email] dev fallback (RESEND_API_KEY unset) — email not sent`);
-    console.log(`[send-email] to: ${to}`);
-    console.log(`[send-email] subject: ${subject}`);
-    console.log(`[send-email] body: ${text}`);
-    return;
+/** A key sends through Resend; without one production sends nothing, and development logs it. */
+export const emailModeOf = (
+  { EMAIL_FROM, RESEND_API_KEY }: Pick<typeof env, "EMAIL_FROM" | "RESEND_API_KEY">,
+  production: boolean,
+): EmailMode => {
+  if (RESEND_API_KEY !== undefined) {
+    return { apiKey: RESEND_API_KEY, from: EMAIL_FROM, kind: "resend" };
   }
+  return production ? { kind: "off" } : { kind: "log" };
+};
 
-  const response = await fetch("https://api.resend.com/emails", {
-    body: JSON.stringify({
-      from: env.EMAIL_FROM,
-      subject,
-      text,
-      to,
-    }),
-    headers: {
-      authorization: `Bearer ${apiKey}`,
-      "content-type": "application/json",
-    },
-    method: "POST",
-  });
+export const EMAIL_MODE = emailModeOf(env, process.env.NODE_ENV === "production");
 
-  if (!response.ok) {
-    throw new Error(`Failed to send email: ${response.status} ${await response.text()}`);
+const TEST_SENDER_WARNING =
+  "EMAIL_FROM is on resend.dev, which only delivers to the Resend account's own address: password resets and invitations won't reach anyone else. Set it to an address on a domain verified in Resend";
+
+const NO_EMAIL_WARNING =
+  "RESEND_API_KEY is unset: this deployment sends no email. Invitations and let-ins answer with their links, password reset is off, and operators can't verify their address.";
+
+/** For the boot log: what the mode means for whoever runs the deployment, if anything. */
+export const emailModeWarning = (mode: EmailMode): string | null => {
+  switch (mode.kind) {
+    case "resend": {
+      return mode.from.includes("@resend.dev") ? TEST_SENDER_WARNING : null;
+    }
+    case "off": {
+      return NO_EMAIL_WARNING;
+    }
+    case "log": {
+      return null;
+    }
+    default: {
+      return mode satisfies never;
+    }
+  }
+};
+
+// One POST, no retry and no timeout: a timeout could call a send that went out failed, and a
+// retry would then email twice.
+const postToResend = async (
+  message: EmailMessage,
+  mode: Extract<EmailMode, { kind: "resend" }>,
+): Promise<EmailDelivery> => {
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      body: JSON.stringify({
+        from: mode.from,
+        subject: message.subject,
+        text: message.text,
+        to: message.to,
+      }),
+      headers: {
+        authorization: `Bearer ${mode.apiKey}`,
+        "content-type": "application/json",
+      },
+      method: "POST",
+    });
+    if (response.ok) {
+      return "sent";
+    }
+    console.error(
+      `[send-email] ${message.label}: Resend refused it (${response.status})`,
+      await response.text(),
+    );
+    return "failed";
+  } catch (error) {
+    console.error(`[send-email] ${message.label}: Resend couldn't be reached`, error);
+    return "failed";
+  }
+};
+
+export const deliverEmail = async (
+  message: EmailMessage,
+  mode: EmailMode = EMAIL_MODE,
+): Promise<EmailDelivery> => {
+  switch (mode.kind) {
+    case "resend": {
+      return await postToResend(message, mode);
+    }
+    case "log": {
+      console.log(`[send-email] ${message.label}: not sent (RESEND_API_KEY unset), logged here`);
+      console.log(`[send-email] to: ${message.to}`);
+      console.log(`[send-email] subject: ${message.subject}`);
+      console.log(`[send-email] body: ${message.text}`);
+      return "logged";
+    }
+    case "off": {
+      console.warn(`[send-email] ${message.label}: not sent (this deployment sends no email)`);
+      return "off";
+    }
+    default: {
+      return mode satisfies never;
+    }
   }
 };

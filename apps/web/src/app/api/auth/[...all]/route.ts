@@ -1,4 +1,5 @@
-import { auth } from "@repo/service/auth/auth";
+import { getAuth } from "@repo/service/auth/auth";
+import { toNextJsHandler } from "better-auth/next-js";
 
-export const GET = auth.handler;
-export const POST = auth.handler;
+/** better-auth's endpoints; the instance is made on the first request (`getAuth`). */
+export const { GET, POST } = toNextJsHandler((request) => getAuth().handler(request));

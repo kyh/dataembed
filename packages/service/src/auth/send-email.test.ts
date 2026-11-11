@@ -1,0 +1,148 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { describe, test } from "node:test";
+import { promisify } from "node:util";
+
+import { parseEnv } from "../env";
+import type { EmailMessage, EmailMode } from "./send-email";
+import { deliverEmail, emailModeOf, emailModeWarning } from "./send-email";
+
+const run = promisify(execFile);
+
+const VERIFIED = "Acme <crm@mail.acme.example>";
+
+const RESEND: EmailMode = { apiKey: "re_test", from: VERIFIED, kind: "resend" };
+
+const MESSAGE: EmailMessage = {
+  label: "invitation inv_123",
+  subject: "You're invited",
+  text: "Open https://crm.example.com/invite/inv_123",
+  to: "ada@example.com",
+};
+
+const warningOf = (settings: Record<string, string>, production = false) =>
+  emailModeWarning(emailModeOf(parseEnv(settings), production));
+
+const bootLog = async (settings: Record<string, string>) => {
+  const { EMAIL_FROM: _sender, NODE_ENV: _mode, RESEND_API_KEY: _key, ...inherited } = process.env;
+  const { stderr } = await run(
+    process.execPath,
+    [
+      "--import",
+      "tsx",
+      "--input-type=module",
+      "--eval",
+      'await import("./auth.ts"); process.exit();',
+    ],
+    { cwd: import.meta.dirname, env: { ...inherited, ...settings } },
+  );
+  return stderr;
+};
+
+/** Every line `method` logged, as one text. */
+const linesOf = (mock: { mock: { calls: { arguments: unknown[] }[] } }) =>
+  mock.mock.calls.map(({ arguments: parts }) => parts.map(String).join(" ")).join("\n");
+
+describe("the email mode", () => {
+  test("a key sends through Resend from EMAIL_FROM, in development and production alike", () => {
+    for (const production of [false, true]) {
+      assert.deepEqual(
+        emailModeOf(parseEnv({ EMAIL_FROM: VERIFIED, RESEND_API_KEY: "re_test" }), production),
+        RESEND,
+      );
+    }
+  });
+
+  test("without a key, development logs email and production sends none", () => {
+    assert.deepEqual(emailModeOf(parseEnv({}), false), { kind: "log" });
+    assert.deepEqual(emailModeOf(parseEnv({}), true), { kind: "off" });
+    assert.deepEqual(emailModeOf(parseEnv({ RESEND_API_KEY: "  " }), true), { kind: "off" });
+  });
+});
+
+describe("the boot warning", () => {
+  test("Resend's test sender reaches almost nobody, whatever name is on its domain", () => {
+    const warning = warningOf({ RESEND_API_KEY: "re_test" });
+    assert.match(warning ?? "", /resend\.dev/u);
+    const named = { EMAIL_FROM: "Acme <onboarding@resend.dev>", RESEND_API_KEY: "re_test" };
+    assert.equal(warningOf(named), warning);
+  });
+
+  test("a sender of your own and a development log need none; production without a key does", () => {
+    assert.equal(warningOf({ EMAIL_FROM: VERIFIED, RESEND_API_KEY: "re_test" }), null);
+    assert.equal(warningOf({}), null);
+    assert.match(warningOf({}, true) ?? "", /sends no email/u);
+  });
+
+  test("a server sending from the test sender says so when it boots", async () => {
+    const log = await bootLog({ RESEND_API_KEY: "re_test" });
+    assert.ok(log.includes(warningOf({ RESEND_API_KEY: "re_test" }) ?? "?"));
+  });
+
+  test("one sending from its own domain doesn't", async () => {
+    const log = await bootLog({ EMAIL_FROM: VERIFIED, RESEND_API_KEY: "re_test" });
+    assert.ok(!log.includes("resend.dev"));
+  });
+
+  test("production without a key says it sends no email", async () => {
+    const log = await bootLog({ NODE_ENV: "production" });
+    assert.ok(log.includes(warningOf({}, true) ?? "?"));
+  });
+});
+
+describe("delivering an email", () => {
+  test("Resend accepting it is sent, posted with the key and from EMAIL_FROM", async (t) => {
+    const fetched = t.mock.method(globalThis, "fetch", () =>
+      Promise.resolve(new Response("{}", { status: 200 })),
+    );
+    assert.equal(await deliverEmail(MESSAGE, RESEND), "sent");
+    const [url, init] = fetched.mock.calls[0]?.arguments ?? [];
+    assert.equal(String(url), "https://api.resend.com/emails");
+    assert.equal(new Headers(init?.headers).get("authorization"), "Bearer re_test");
+    assert.deepEqual(JSON.parse(String(init?.body)), {
+      from: VERIFIED,
+      subject: MESSAGE.subject,
+      text: MESSAGE.text,
+      to: MESSAGE.to,
+    });
+  });
+
+  test("Resend refusing it is failed, never a throw, and the log names the label, not the address", async (t) => {
+    t.mock.method(globalThis, "fetch", () =>
+      Promise.resolve(new Response('{"message":"Invalid from"}', { status: 422 })),
+    );
+    const errors = t.mock.method(console, "error", () => {});
+    assert.equal(await deliverEmail(MESSAGE, RESEND), "failed");
+    const logged = linesOf(errors);
+    assert.match(logged, /invitation inv_123/u);
+    assert.match(logged, /422/u);
+    assert.ok(!logged.includes(MESSAGE.to));
+  });
+
+  test("Resend out of reach is failed too", async (t) => {
+    t.mock.method(globalThis, "fetch", () => Promise.reject(new TypeError("fetch failed")));
+    t.mock.method(console, "error", () => {});
+    assert.equal(await deliverEmail(MESSAGE, RESEND), "failed");
+  });
+
+  test("a development server logs it, address and body included", async (t) => {
+    const logs = t.mock.method(console, "log", () => {});
+    assert.equal(await deliverEmail(MESSAGE, { kind: "log" }), "logged");
+    const logged = linesOf(logs);
+    assert.ok(logged.includes(MESSAGE.to));
+    assert.ok(logged.includes(MESSAGE.text));
+  });
+
+  test("a deployment that sends none answers off, fetching nothing and logging neither address nor body", async (t) => {
+    const fetched = t.mock.method(globalThis, "fetch", () =>
+      Promise.resolve(new Response("{}", { status: 200 })),
+    );
+    const warnings = t.mock.method(console, "warn", () => {});
+    assert.equal(await deliverEmail(MESSAGE, { kind: "off" }), "off");
+    assert.equal(fetched.mock.callCount(), 0);
+    const logged = linesOf(warnings);
+    assert.match(logged, /invitation inv_123/u);
+    assert.ok(!logged.includes(MESSAGE.to));
+    assert.ok(!logged.includes(MESSAGE.text));
+  });
+});

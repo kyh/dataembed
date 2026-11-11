@@ -1,0 +1,355 @@
+# Architecture
+
+The map of what exists. [README.md](README.md) says what we're building, [AGENTS.md](AGENTS.md) how
+to run and check it, [CLAUDE.md](CLAUDE.md) the conventions; module headers hold the detail. A bare
+path is in `packages/service/src` unless its section names another root; `@repo/contract/…` is
+`packages/contract/src/…`.
+
+## Three layers
+
+1. **A database client.** A workspace connects Postgres databases (or uses the sample). Every
+   table is an object, every column a field, every row a record, read and written live. Our
+   database holds config, credentials, the activity log and agent bookkeeping, never a copy of a
+   row.
+2. **An AI built in.** One Claude Managed Agents agent does every AI job. It reaches dataembed
+   only over `/api/mcp`, with the tools external agents get, built from the contract.
+3. **A view layer people shape.** Views, page layouts and workspace plugins resolve as defaults,
+   then an Everyone layer, then the viewer's Just-me layer. The core UI ships as plugins.
+
+## Packages
+
+```
+apps/web/                  Next.js 16 (cacheComponents): the app, docs, marketing, and route
+                           handlers for oRPC, OpenAPI, MCP, the relay, webhooks and crons
+packages/contract/         the oRPC contract: zod inputs and outputs, access meta, the agent
+                           catalog, CRM schemas, layers, layouts, slots, UI specs
+packages/service/          implements it: routers, auth, OAuth, data sources, the record
+                           service, the plugin runtime, the agent, MCP, API keys
+packages/db/               Drizzle schema (ours and better-auth's) and the client
+packages/plugin-sdk/       the plugin API: manifest, server, app, contributions, read-state, testing
+packages/bundled-plugins/  the composition root: every first-party plugin's entries
+packages/ui/               shadcn base-vega primitives, AI components, the TanStack form kit
+packages/datagrid/         the vendored tablecn data grid
+plugins/*                  the first-party plugins
+agents/dataembed/          the Managed Agents agent and its environment
+```
+
+Dependencies run one way: `contract`, then `db`, `ui`, `datagrid`, `plugin-sdk`, `plugins/*`,
+`bundled-plugins`, `service`, and `web` on top. Plugins import only `plugin-sdk`, `contract`, `ui`
+and `datagrid` of ours (`oxlint.config.ts` enforces it); they reach the app through
+`PluginContext` on the server and `useHost()` in the browser.
+
+## Our database
+
+`packages/db/src/drizzle-schema.ts`, every table `pgTable.withRLS`. Ours, but `waitlist`, are keyed
+by `organization_id`, and reference each other by composite `(organization_id, id)` keys, so a
+row never points into another workspace. PostgreSQL 15+ (`layer`'s key is `NULLS NOT DISTINCT`).
+No migrations: `drizzle-kit push` brings a database to the schema, and `pnpm -F db push:check`
+fails when a second push would change anything.
+
+- `data_source`: `connection` (never a secret), sealed `secrets`, `secret_version`,
+  `access_mode` (`read_only`, `read_write`, `schema_write`), `schemas[]`, health evidence (the
+  last check, sync, claim and failure, written only by `crm/source-health.ts`), and
+  `sample_built_at`, set only on the workspace's sample.
+- `object`, `attribute`: a table and its columns, with keys, capabilities, `drift`, `is_hidden`,
+  a field `type` and `config`.
+- `view` (a name and a place) and `layer` (everything layered).
+- `activity`; `agent_session` and `pending_approval`; `plugin_installation` (on or off, and
+  settings); `api_key` (sha256 only); `waitlist`.
+- better-auth's (`packages/db/src/drizzle-schema-auth.ts`): users, sessions, organizations,
+  members, invitations, `rate_limit`, the `oauth_*` tables.
+
+Credentials we must read back are AES-256-GCM envelopes bound to their row
+(`crypto/secret-box.ts`), keyed by `DATA_ENCRYPTION_KEY`, else derived from the auth secret.
+
+## The contract
+
+`@repo/contract` is the API's single source of truth. `@repo/service` implements it
+(`os = implement(contract)` in `orpc.ts`), and `os.router` (`root-router.ts`) fails to compile if a
+procedure is missing or mistyped. Each feature is a `<feature>-schema.ts` and a
+`<feature>-contract.ts`, registered in `@repo/contract/index.ts`.
+
+- **Bases** (`@repo/contract/base.ts`). `workspaceBase` puts the workspace's slug in the input
+  (`workspace`); a procedure adds its own slug-free input and oRPC merges them. `sessionBase` is
+  for a signed-in person outside any workspace, `publicBase` for anyone.
+- **Access meta** (`@repo/contract/access.ts`), on every procedure. `callers` is `agents` (with a
+  `scope`, read < write < admin, and optional `ownerOnly`), `people` (with the `reason` agents are
+  told) or `anyone`. `kind` is `read` or `write`; a write names what it `invalidates` (a namespace
+  or a read procedure) and may be `irreversible` or `leavesWorkspace`. Hints (`destructive`,
+  `idempotent`, `openWorld`) become MCP annotations.
+- **Outputs are zod**: oRPC validates what a handler returns and strips undeclared keys, a
+  runtime allow-list. Handlers still return explicit projections (`crm/dto.ts`).
+- **Everything reads the meta.** The middleware enforces it; `@repo/contract/agent-catalog.ts`
+  makes every `agents` procedure a tool and every `people` one an excluded operation;
+  `@repo/contract/procedure-access.ts` (`mayCall`) decides what a page offers; OpenAPI carries it
+  as `x-dataembed-access`; the web cache reads `invalidates`.
+
+## Requests and principals
+
+| Route                 | Speaks                    | Credential                            |
+| --------------------- | ------------------------- | ------------------------------------- |
+| `/api/orpc`           | oRPC, for the web app     | the session cookie; a bearer is 401   |
+| `/api/v1`             | OpenAPI (`/openapi.json`) | API key `de_…`, or the cookie         |
+| `/api/mcp`            | MCP, stateless            | API key, OAuth `deo_…`, agent `dea_…` |
+| `/api/agent/…/events` | the relay (SSE)           | the cookie                            |
+| `/api/agent/webhook`  | Anthropic's webhook       | its signature                         |
+| `/api/cron/*`         | Vercel Cron               | the `CRON_SECRET` bearer              |
+
+Those a browser can call refuse another origin (`apps/web/src/orpc/http.ts`). `createORPCContext`
+(`orpc-context.ts`) resolves the credential once into a `RequestPrincipal`: anonymous, session,
+API key, connected app, agent session, or rejected; a bearer never falls back to the cookie.
+
+Routers apply `requireWorkspace`, `requireSession` or `allowAnyone` on the implementer, so they
+run before input validation. `requireWorkspace` refuses a `people` procedure to any credential,
+then resolves the slug into a `WorkspaceContext` (`workspace/resolve-workspace.ts`, once per
+request): a person must be a member; a key, app or agent session acts only in its own workspace.
+The context holds the actor, the acted-for person, their role now, and a scope: the credential's,
+capped by the role's ceiling (members write, owners and admins admin).
+`workspace/procedure-access.ts` checks callers, role, then scope, each refusal saying what fixes
+it. Last, `holdForApproval` holds an irreversible call by anything but a session (see Approvals).
+A credential acts only while its person stands (`workspace/standing.ts`): a suspension pauses it,
+leaving ends it. A key's status is derived on every read, never stored (`api-keys/key-state.ts`),
+through the membership it was made with, so it stays dead after a rejoin. Who may change whose
+role, remove whom and leave is `crm/team-rules.ts`, which the members read and the writes share.
+
+Auth is better-auth (`auth/auth.ts`); a workspace is one of its organizations. Sign-up passes
+`auth/sign-up-gate.ts`: operators (`OPERATOR_EMAILS`), approved waitlist addresses and pending
+invitations get in; it is open while no operator is set, except on Vercel. MCP clients sign in
+through its OAuth provider (`auth/oauth.ts`): one workspace per grant (`pickOf` in
+`oauth/workspace-pick.ts`), scopes up to the person's role. `rate-limit.ts` counts per person,
+credential, agent session and address, in Postgres.
+
+## Data sources
+
+Postgres only. In `packages/service/src/datasource`, an opened source (`handle.ts`) is a `reader`,
+a `writer`, `sql` and `applySchema`:
+
+- **Connecting.** `connect.ts` resolves the host once, checks it against the SSRF blocklist
+  (`ip-address.ts`) and pins it, TLS verifying the name; `pool-cache.ts` keys pools by
+  `<id>:<secret_version>`; `open.ts` opens a stored source or tests unsaved details.
+- **Running.** Each operation is one `READ COMMITTED` transaction that first pins its timeouts
+  (`limits.ts`) and formatting (`transaction.ts`, `operation.ts`); a `read_only` source's writes
+  are refused up front (`assertCan`, `crm/capabilities.ts`) and its transactions run `READ ONLY`.
+  `reader.ts` and `writer.ts` run them; writes lock rows in key order, then batch a statement per
+  run of rows writing the same columns, in the order given, all or none.
+- **Compiling.** `compile.ts`, `compile-filter.ts` and `compile-aggregate.ts` take identifiers only
+  from the object's binding (`binding.ts`) and values only as text parameters (`sql.ts`);
+  `normalize.ts` and `type-map.ts` convert at the boundary. A record id is the key's canonical
+  text (`record-id.ts`); lists page by keyset (`cursor.ts`).
+- **The rest.** `sql-console.ts` runs one statement on its own connection, `READ ONLY`, always
+  rolled back (the source's role is the real limit); `ddl.ts` compiles schema changes from closed
+  type lists; `introspect.ts` reads the catalogs; `errors.ts` and `driver-error.ts` keep every
+  message safe.
+
+`crm/data-sources.ts` connects (test, seal the credentials, sync) and changes a connection, access
+mode included, only through the irreversible `dataSources.updateConnection`.
+`crm/table-sync.ts` makes every table of the source's schemas an object and each column a field
+(keys, enum and `CHECK … IN` options, single-column foreign keys as references), records a key a
+keyless table gained (`designateKey`, `crm/object-key.ts`: never changing one), and flags a
+vanished one `missing`, never deleting it; an admin deletes a field only once its column is gone.
+The record service opens sources with `openSource` (`crm/sources.ts`), which resyncs in the
+background (`syncInBackground`, one claim on `sync_claimed_at`) after a statement hits a vanished
+table; `crm/drift.ts` refuses a table or column already known missing before any statement.
+Listing objects resyncs sources over five minutes stale. Hiding an object only declutters the
+sidebar, home and command menu.
+
+## The record service
+
+`crm/records.ts` is the one path to records for routers, plugins and agents, and a pure view. It
+resolves field ids to columns (`bindingOf`, `crm/metadata.ts`), validates values by field type
+(`crm/capabilities.ts` says what each allows, and an object's `writeAccess`), runs one source
+transaction and reads the result back. After commit it logs activity, best effort
+(`recordActivity` in `crm/activity-log.ts`: an entry may be missing, never a change) and returns
+the entries' ids as `activityIds`. A list's total is exact, an estimate or at least its count
+(`RecordTotal`), shown only through `countLabel` (`@repo/contract/text`).
+
+Beside it: `crm/record-import.ts` (`records.import`: at most 500 rows, all or none, with a dry run;
+a matched row is skipped, updated or failed), `crm/record-aggregate.ts` (`records.aggregate`:
+grouped count, sum, avg, min, max in one read-only statement), `crm/sql.ts` (`sql.query`, read
+scope), `crm/schema-ops.ts` (`schema.preview`, `schema.change`: columns or a table on a
+`schema_write` source, then a sync), and `crm/describe.ts` (`workspace.describe`, where an agent
+starts).
+
+## Activity and undo
+
+An entry is a kind and its payload (`@repo/contract/activity/activity-schema.ts`): record
+created, updated, deleted, comment; `layer_updated`; view created, updated, deleted;
+`schema_changed`; `records_imported`; `plugin_deleted`; `attribute_updated`, `object_updated`
+(the settings fields that changed, `crm/config-changes.ts`). Config writes log in their own
+transaction, record writes after commit. A Just-me change is shown only to its person. Admin
+settings (a plugin's enablement and settings, a data source's name and schemas) and an object's
+key aren't logged.
+
+In `crm/activity.ts`, `verdictOf` alone gives an entry its undo state, for the list and the undo
+alike: `undoable`, `undone` (by whom) or `refused` (with a code). `activity.undo` writes an
+entry's `before` back, guarded by its `after`: a record value changed since is a CONFLICT; a
+config change puts back only what still holds its `after`, a CONFLICT when nothing does
+(`crm/config-changes.ts`, `undoLayerChange`). It covers record updates (an import's too), layer
+changes (a workspace plugin's while it isn't deleted), field and object settings, and a view's
+update or delete. Creates, deletes of records and plugins, schema changes and notes are final.
+Each entry is undone once (`reverts_id`, unique). People undo their own record, field and object
+changes (but hiding a table), owners and admins any shared one. Pages offer it with `useUndo()`'s
+toast (`apps/web/src/components/activity/use-undo.ts`). A daily cron
+(`apps/web/src/app/api/cron/activity-prune/route.ts`) clears values after 90 days.
+
+## Layers
+
+A layer (`@repo/contract/layer`) is a sparse map from field path to value for one target: a view,
+the shell, home, an object's record page or a workspace plugin. `user_id` null is Everyone, a
+member's id their Just-me layer. Resolving (defaults, Everyone, Just-me) is pure code the server,
+browser and agents share (`@repo/contract/layer/layers.ts`). Writes lock the rows they change and
+merge per path (`crm/layers.ts`): no revisions, no compare-and-set; the last write to a path wins,
+and each answers what it changed, for undo.
+
+- **Views.** The `view` row is a name and a place; type, columns, filter, sorts, row height and
+  per-type options are paths (`@repo/contract/crm/view-layer.ts`), sanitized against the object's
+  fields on every read and write (`crm/views.ts`). `views.update` changes Just-me; create, rename,
+  reorder, delete and `views.saveForEveryone` are admin.
+- **Layouts.** Surfaces `shell`, `home`, `record`; a closed slot catalog
+  (`@repo/contract/plugin/slots.ts`); plugins declare the panels. `resolveLayout`
+  (`@repo/contract/layout`) places them, then applies both layers. `layouts.update` applies ops
+  (hide, show, move, configure, reset) to Just-me; `layouts.saveForEveryone` is admin.
+- **In the app** a click saves to Just-me, best effort; a chip
+  (`apps/web/src/components/layout/customized-chip.tsx`) marks where the viewer differs from
+  everyone, with Reset and Save for everyone.
+
+## Plugins
+
+**Bundled.** Twelve, compiled in, listed once in `packages/bundled-plugins/src/manifests.ts`:
+core-fields, core-views, core-record, core-home, core-nav, postgres-source, crm-starter, kanban,
+copilot, ai-enrich, web-search, copilot-instructions. core-views is only a manifest; its table and
+chart bind in `apps/web/src/plugins/core-views.tsx`. A plugin (`plugins/<id>/src`) is a manifest
+and a server entry, an app entry or both, each added beside the others in `bundled-plugins`
+(`manifests.ts`, `server.ts`, `app.ts`):
+
+- `manifest.ts`, client-safe data: id, tier (`core` always on, `default` on until an admin turns
+  it off), settings, `requiresAi`, and `contributes`: field types, view types, panels, connection
+  forms, samples.
+- `server.ts` (`definePluginServer`): bindings for field types and samples, actions and
+  instructions. One rule, `actionOfferProblem` (`@repo/contract/plugin/action-offer`), says
+  where an action is offered and runs. Code gets a `PluginContext`: `records.list`, the service
+  held to its procedure's access (`crm/plugin-apis.ts`), its settings, and `ctx.agent.startJob`.
+- `app.tsx` (`definePluginApp`): a binding for every UI contribution, or it doesn't compile.
+
+The runtime is `packages/service/src/plugins`: `registry.ts` validates them once, `runtime.ts`
+lists, configures and runs them, each call with its own context. In the browser,
+`apps/web/src/plugins/registry.ts` indexes the bindings, `ContributionBoundary` contains a crash,
+and `useHost()` gives plugin UI the oRPC utils, host components, navigation and the slug.
+
+**Workspace plugins** (`@repo/contract/plugin/workspace-plugin-schema.ts`) are built by an agent
+over MCP. One is a manifest stored as a `plugin` layer, so it is written, logged and undone as any
+layer: `plugins.create` and `plugins.update` write the author's Just-me version, `plugins.reset`
+drops it, `plugins.saveForEveryone` and `plugins.delete` are admin. It has no server code: each
+panel, in an additive slot, is a spec or a frame. The runtime's `workspace-plugins.ts` checks a
+manifest when written and again before everyone gets it; agents read the catalog with
+`plugins.manifestSchema`.
+
+- **Spec** (`@repo/contract/plugin/ui-spec.ts`, drawn by `apps/web/src/plugins/ui-spec`): a tree
+  of nodes from a closed catalog, drawn with the app's components. No code: named bindings read
+  procedures and buttons call them, through the viewer's client (`procedureUtilsAt`), only those a
+  frame may call. The catalog only grows (stored specs carry no version); a node this build can't
+  draw is salvaged in place.
+- **Frame** (`@repo/contract/plugin/frame-bridge.ts`, `apps/web/src/plugins/frame`): author HTML
+  in an iframe sandboxed to `allow-scripts` (an opaque origin: no cookies, no storage) under a CSP
+  that refuses fetches, reaching the app only through a `MessagePort`. The host runs a call, as
+  the viewer, only when the panel declared it and `frameCallAllowed` admits it: a reversible agent
+  tool needing at most write that stays in the workspace and changes no plugin. Writes run only
+  while the viewer uses the panel, a destructive one after a confirm; navigation waits for an
+  interaction; a frame that navigates itself is torn down. The residual risk: the HTML is trusted
+  code, and what its calls answer can leave in a URL. So whoever saves one for everyone is shown
+  its calls.
+
+## The agent
+
+`agents/dataembed/agent.md` is the one agent: its model, web search and fetch, and the dataembed
+MCP server with permission policy `always_allow` (dataembed is the gate);
+`agents/dataembed/environment.yaml` gives it unrestricted networking. The owner applies them with
+`ant apply`, never `--force` or `--prune`. AI is on once `ANTHROPIC_API_KEY`,
+`ANTHROPIC_AGENT_ID` and `ANTHROPIC_ENVIRONMENT_ID` are set.
+
+In `packages/service/src/agent`:
+
+- `platform.ts` is the only module importing the Anthropic SDK. Tests swap in
+  `packages/service/src/testing/fake-agent-platform.ts`, as does `next dev` with
+  `AGENT_PLATFORM_FAKE=true` (`dev-agent-platform.ts`).
+- **Sessions.** A copilot thread or a job is an `agent_session` row and a platform session.
+  `launch.ts` starts every one: the row, then (`runtime.ts`) a vault of its own holding a `dea_`
+  token (`agent-token.ts`: an hour, rotated before work is sent and while it works) and the
+  session, pointed at `AGENT_MCP_ORIGIN` (else the app) plus `/api/mcp`, then its first message;
+  a failure retires what was made. Every MCP call reads the row (`session-principal.ts`): a retired
+  session, a removed member or a plugin turned off stops at once.
+- **Threads** (`sessions.ts`): the `agent` namespace, people only. The browser reads a thread only
+  from the relay (`relay.ts`): SSE of the contract's `ThreadEvent`, history then live, resumed by
+  `Last-Event-ID`. The panel folds it in one view machine (`plugins/copilot/src/thread-state.ts`).
+- **Jobs** (`jobs.ts`): AI fill and web-search imports, started by `ctx.agent.startJob`. A job
+  acts as the person who ran the action, with that call's scope, under a budget by kind
+  (`budgets.ts`). Its progress is its session's activity entries; Cancel refuses its token at once.
+- **Keeping rows true.** The webhook (`webhook.ts`) and the agent cron (`cron.ts`, every 15
+  minutes) trust no payload: they read the session back and sync its row through
+  `session-state.ts`, the only writer of its status; `phaseOf` reads a row as starting, working,
+  finished or retired (tombstoned). The cron also rotates tokens, retires stuck starts, purges failed deletes and expires
+  approvals. `retire.ts` tombstones a row, then deletes its session and vault after the response.
+  A finished job is released (session gone, row kept); a deleted workspace's sessions go first.
+- **Approvals.** An irreversible call by an API key, a connected app or an agent session becomes a
+  sealed, hashed `pending_approval` row and a `PENDING_APPROVAL` error (`approval-requests.ts`). An
+  owner or admin approves it in the app (`approvals.ts`), which replays exactly that input as the
+  asker through the feature routers; only the asker reads the result. `approval-state.ts` reads a
+  row as one status: pending, expired, rejected, or approved with its run (running, succeeded,
+  failed or unknown).
+
+**MCP** (`mcp/server.ts`) lists the tools the credential's role and scope allow
+(`agent-tools/registry.ts`), with instructions written for it (`mcp/instructions.ts`). A call runs
+through the app router as the credential (`agent-tools/call.ts`), as on `/api/v1`, and ends ran,
+held or failed; a presenter per namespace (`agent-tools/presenters`) shapes the result for a model.
+`agent-tools/agent-surface.test.ts` holds the tool list to a token budget. When a tool call ends,
+the copilot (`plugins/copilot/src/copilot-writes.ts`) passes it to `useHost().applyAgentCalls`
+(`apps/web/src/orpc/agent-calls.ts`), which invalidates what its procedure declares.
+
+## The web app
+
+Paths here are in `apps/web/src`. Workspace pages sit under the slug, `app/(app)/[workspace]`:
+home (a workspace without sources sends whoever may connect one to `/connect`), `objects/[slug]`
+(a table, board or chart view), `objects/[slug]/[recordId]`, `sql` (the console), and
+`settings/*` (AI holds API keys, connected apps and approvals). Each page gates itself with
+`requireMember`. `app/(auth)` has sign-in, invitations, OAuth consent and the operator's
+waitlist; `lib/agent` serves the site to agents (Markdown, `llms.txt`, JSON-LD).
+
+**The cache.** Server components prefetch through the router in-process (`orpc/server.tsx`,
+`orpc/hydrate-queries.tsx`); the browser reads with TanStack Query and oRPC's utils
+(`orpc/client.ts`), and every write is a mutation. The MutationCache (`orpc/query-client.ts`)
+applies a mutation's declared `invalidates` once it settles, failed or not, and keeps it pending
+until its reads land. A mutation's options hold only its own (navigation, a toast, optimistic
+record values through `optimisticWrites`, `components/records/optimistic-writes.ts`, their read in
+`meta.updated`); a failure is a toast unless `meta.errorToast` is false. A refusal saying a table
+changed, or that a schema change ran, reads objects again.
+
+**The database client.** The grid is `@repo/datagrid` (`components/records`); a reference opens a
+record peek that stacks and another page closes (`components/record/record-peek-stack.ts`);
+export runs in the browser, capped at 50,000 rows (`lib/export-rows.ts`); CSV import maps columns
+in the browser and sends batches, each checked then imported as checked
+(`components/records/import/import-run.ts`); charts read `records.aggregate`
+(`components/charts`); schema changes preview their SQL (`components/schema`). Forms use the kit
+in `packages/ui/src/lib/form.ts`.
+
+## The sample
+
+A sample server is a Postgres the deployment runs (`SAMPLE_DATABASE_URL`, local for now; unset,
+there is none). `dataSources.createSample` (admin) builds the workspace's schema and login role
+there, both `sample_<hash>`, from crm-starter's Sales SQL (20 companies, 40 people, 30 deals), with
+a password derived from the workspace id so racing builds agree (`sample/sample-database.ts`,
+`sample/sample-sql.ts`). It is then an ordinary `schema_write` source with `sample_built_at` set,
+one per workspace, kept after the workspace connects its own; nothing rebuilds it.
+
+## Tests and checks
+
+- `pnpm verify`: typecheck, lint (every rule an error), format, and `node:test` in every package.
+- Suites needing Postgres skip without `TEST_POSTGRES_URL` (`testing/db-suite.ts`); connected
+  sources use `TEST_DATASOURCE_URL`, sample suites `SAMPLE_DATABASE_URL`. Fixtures are in
+  `testing/`: a throwaway workspace with the Sales tables (`testing/workspace-fixture.ts`), the
+  router as a principal (`testing/router-client.ts`), the fake platform.
+- Contract tests pin access meta, invalidation targets, procedure names and outputs
+  (`@repo/contract/access.test.ts`, `@repo/contract/index.test.ts`).
+- `apps/web/scripts/runtime-checks` drives the built app in a browser (`next start`);
+  `apps/web/scripts/mcp-e2e.ts` calls every tool over MCP (`next dev`), OAuth included.
+- CI (`.github/workflows/ci.yml`) runs the gate, a schema push with `push:check`, the build, the
+  runtime checks and the MCP e2e. `pnpm agent:smoke` runs one real thread, for the owner only.

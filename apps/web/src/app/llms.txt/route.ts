@@ -1,11 +1,17 @@
+import { connection } from "next/server";
+
+import { APP_URL } from "@repo/service/auth/app-url";
 import { MARKDOWN_CONTENT_TYPE } from "@/lib/agent/accept";
 import { renderLlmsTxt } from "@/lib/agent/llms-txt";
 import { getDocPages } from "@/lib/source";
 
-export const GET = () =>
-  new Response(renderLlmsTxt(getDocPages()), {
+// At request time, so its MCP and API URLs name the server's APP_URL rather than the build's.
+export const GET = async () => {
+  await connection();
+  return new Response(renderLlmsTxt(getDocPages(), APP_URL), {
     headers: {
-      "Cache-Control": "public, max-age=0, s-maxage=3600, stale-while-revalidate=86400",
+      "Cache-Control": "public, max-age=0, must-revalidate",
       "Content-Type": MARKDOWN_CONTENT_TYPE,
     },
   });
+};

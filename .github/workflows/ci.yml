@@ -9,12 +9,20 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+  # Build/test placeholder (32+ characters): better-auth refuses its default secret.
+  BETTER_AUTH_SECRET: ci-placeholder-secret-not-used-for-anything-0000
+
 jobs:
   ci:
     runs-on: ubuntu-latest
     # The auth suite's sign-up path depends on better-auth's real hook and
     # transaction ordering, which no mock reproduces.
-    services:
+    services: &postgres-service
       postgres:
         image: postgres:17
         env:
@@ -27,13 +35,16 @@ jobs:
         ports:
           - 5432:5432
     env:
-      TURBO_TELEMETRY_DISABLED: 1
-      TEST_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+      TEST_POSTGRES_URL: &postgres-url postgresql://postgres:postgres@127.0.0.1:5432/postgres
       # next build evaluates the Drizzle client while collecting page data, and
       # that module throws on a missing connection string. Nothing connects:
-      # postgres.js dials lazily and no page queries during the build. Same
-      # placeholder the package test scripts use.
+      # postgres.js dials lazily, better-auth (and the OAuth provider's seeding of
+      # its resource row) starts on its first request, and no page queries during
+      # the build. Same placeholder the package test scripts use.
       POSTGRES_URL: postgresql://placeholder@127.0.0.1:5432/placeholder
+      # The sample server: a database of its own on the same Postgres (each sample is a schema
+      # and a role there).
+      SAMPLE_DATABASE_URL: &sample-url postgresql://postgres:postgres@127.0.0.1:5432/samples
     steps:
       - uses: actions/checkout@v6
 
@@ -41,6 +52,11 @@ jobs:
         with:
           runtime: node@24
           cache: true
+
+      # Fails when the lockfile is out of date, or when a patch (patches/) no longer applies to the
+      # version it patches: an upgrade can't ship with a patch silently dropped.
+      - name: Install
+        run: pnpm install --frozen-lockfile
 
       - name: Typecheck
         run: pnpm typecheck
@@ -56,8 +72,157 @@ jobs:
         env:
           POSTGRES_URL: ${{ env.TEST_POSTGRES_URL }}
 
+      # A second push must change nothing. drizzle-kit can misread what it just created (it reads
+      # a `nextval` column default as a serial column) and then fail halfway through the next push
+      # of every database. The check runs push's dry run and fails on any planned statement,
+      # unanswered prompt or failed run (packages/db/scripts/check-push.ts).
+      - name: Push schema again (must change nothing)
+        run: pnpm -F db push:check
+        env:
+          POSTGRES_URL: ${{ env.TEST_POSTGRES_URL }}
+
+      - name: Create the sample database
+        run: psql "$TEST_POSTGRES_URL" -c 'CREATE DATABASE samples'
+
       - name: Test
         run: pnpm test
 
       - name: Build
         run: pnpm build
+
+  # What only a running server shows: `next start`, production's refusals, real timing, and
+  # sign-up invite-only as on Vercel (the build bakes it into the landing page). No check runs a
+  # model, so this job has no key.
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services: *postgres-service
+    env:
+      POSTGRES_URL: *postgres-url
+      DATA_SOURCE_ALLOW_PRIVATE_HOSTS: "true"
+      SAMPLE_DATABASE_URL: *sample-url
+      # Only `next dev` runs on the in-memory agent: the AI check expects AI off here regardless.
+      AGENT_PLATFORM_FAKE: "true"
+      OPERATOR_EMAILS: runtime-operator@dataembed.local
+      # Not the default, which would still answer if it never reached the build.
+      PORT: 3100
+      RUNTIME_ORIGIN: http://localhost:3100
+      RUNTIME_ARTIFACTS: ${{ github.workspace }}/runtime-artifacts
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: pnpm/setup@v2
+        with:
+          runtime: node@24
+          cache: true
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium
+        run: pnpm -F @repo/web exec playwright install --with-deps chromium
+
+      - name: Push schema
+        run: pnpm db:push
+
+      - name: Create the sample database
+        run: psql "$POSTGRES_URL" -c 'CREATE DATABASE samples'
+
+      - name: Build
+        run: pnpm build
+
+      - name: Start the app
+        run: |
+          mkdir -p "$RUNTIME_ARTIFACTS"
+          pnpm -F @repo/web start > "$RUNTIME_ARTIFACTS/app.log" 2>&1 &
+
+      - name: The app answers
+        run: >-
+          curl --fail --silent --show-error --output /dev/null
+          --retry 60 --retry-delay 1 --retry-all-errors --max-time 5
+          "$RUNTIME_ORIGIN/auth/login"
+
+      - name: Runtime checks
+        run: pnpm -F @repo/web runtime:checks
+
+      - name: Upload what failed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: runtime-artifacts
+          path: ${{ env.RUNTIME_ARTIFACTS }}
+
+  # What only `next dev` reaches: production refuses data-source TLS Off and this Postgres has no
+  # TLS, so connecting a database runs here, and so does every agent tool. No key: no tool here
+  # runs a model. Then, restarted, the copilot and a job on the in-memory agent, the waitlist
+  # (invite-only sign-up would refuse the e2e's people), and the main workspace pages and every
+  # settings section once, which is when `next dev` checks that navigating to each can be instant.
+  runtime-dev:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services: *postgres-service
+    env:
+      POSTGRES_URL: *postgres-url
+      DATA_SOURCE_ALLOW_PRIVATE_HOSTS: "true"
+      SAMPLE_DATABASE_URL: *sample-url
+      PORT: 3100
+      MCP_E2E_ORIGIN: &dev-origin http://localhost:3100
+      RUNTIME_ORIGIN: *dev-origin
+      RUNTIME_ARTIFACTS: ${{ github.workspace }}/runtime-artifacts
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: pnpm/setup@v2
+        with:
+          runtime: node@24
+          cache: true
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium
+        run: pnpm -F @repo/web exec playwright install --with-deps chromium
+
+      - name: Push schema
+        run: pnpm db:push
+
+      - name: Create the sample database
+        run: psql "$POSTGRES_URL" -c 'CREATE DATABASE samples'
+
+      - name: Start the dev server
+        run: |
+          mkdir -p "$RUNTIME_ARTIFACTS"
+          pnpm -F @repo/web dev > "$RUNTIME_ARTIFACTS/dev.log" 2>&1 &
+
+      - name: The app answers
+        run: >-
+          curl --fail --silent --show-error --output /dev/null
+          --retry 60 --retry-delay 1 --retry-all-errors --max-time 5
+          "$RUNTIME_ORIGIN/auth/login"
+
+      - name: Every agent tool (MCP e2e)
+        run: pnpm -F @repo/web mcp:e2e
+
+      # A server reads these as it starts, and the e2e above expects neither: AI off, sign-up open.
+      - name: Restart the dev server invite-only, AI on the in-memory agent
+        env: &dev-agent-invite-only
+          AGENT_PLATFORM_FAKE: "true"
+          OPERATOR_EMAILS: runtime-operator@dataembed.local
+        run: |
+          pkill -f "next dev" || true
+          while curl --silent --output /dev/null --max-time 2 "$RUNTIME_ORIGIN"; do sleep 1; done
+          pnpm -F @repo/web dev > "$RUNTIME_ARTIFACTS/dev-invite-only.log" 2>&1 &
+          curl --fail --silent --show-error --output /dev/null \
+            --retry 60 --retry-delay 1 --retry-all-errors --max-time 5 \
+            "$RUNTIME_ORIGIN/auth/login"
+
+      - name: Data sources (connect, edit, sync), AI, the waitlist and the pages once
+        env: *dev-agent-invite-only
+        run: pnpm -F @repo/web runtime:checks --only=12,11,31,13
+
+      - name: Upload what failed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: runtime-dev-artifacts
+          path: ${{ env.RUNTIME_ARTIFACTS }}

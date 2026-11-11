@@ -1,0 +1,184 @@
+"use client";
+
+import { useId, useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+
+import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import { AI_FILL_PROMPT_MAX_CHARS } from "@repo/contract/crm/attribute-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { ActionTarget } from "@repo/contract/plugin/plugin-schema";
+import type { ActionFormProps } from "@repo/plugin-sdk/app";
+import { useHost, useMayCallOnceKnown } from "@repo/plugin-sdk/app";
+import { Button } from "@repo/ui/components/button";
+import { Checkbox } from "@repo/ui/components/checkbox";
+import { Field, FieldLabel } from "@repo/ui/components/field";
+import { ItemSelect } from "@repo/ui/components/item-select";
+import { useAppForm } from "@repo/ui/lib/form";
+
+const fillable = (attribute: Attribute) => attribute.writable.update && !attribute.isHidden;
+
+const useFillField = (object: CrmObject | null, target: ActionTarget) => {
+  const { orpc, slug } = useHost();
+  const objectRef = object?.slug ?? target.object ?? "";
+  const schema = useQuery({
+    ...orpc.objects.get.queryOptions({ input: { object: objectRef, workspace: slug } }),
+    enabled: objectRef !== "",
+  });
+  const [chosenId, setChosenId] = useState<string | null>(target.attributeId ?? null);
+  const attributes = schema.data?.attributes.filter(fillable) ?? [];
+  const attribute = attributes.find((candidate) => candidate.id === chosenId) ?? null;
+  return { attribute, attributes, choose: setChosenId };
+};
+
+interface FieldPickerProps {
+  attributes: readonly Attribute[];
+  chosen: Attribute | null;
+  disabled: boolean;
+  onChoose: (attributeId: string | null) => void;
+}
+
+const FieldPicker = ({ attributes, chosen, disabled, onChoose }: FieldPickerProps) => {
+  const id = useId();
+  return (
+    <Field>
+      <FieldLabel htmlFor={id}>Field</FieldLabel>
+      <ItemSelect
+        id={id}
+        className="w-full"
+        disabled={disabled}
+        items={attributes.map((attribute) => ({ label: attribute.label, value: attribute.id }))}
+        placeholder="Choose a field…"
+        value={chosen?.id ?? null}
+        onValueChange={onChoose}
+      />
+    </Field>
+  );
+};
+
+const PROMPT_HELP =
+  "AI researches each record, on the web when it needs to, and keeps its sources with every value it writes. It leaves a value empty rather than guess.";
+
+interface OnlyEmptyFieldProps {
+  checked: boolean;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+  plural: string;
+}
+
+const OnlyEmptyField = ({ checked, disabled, onChange, plural }: OnlyEmptyFieldProps) => {
+  const id = useId();
+  return (
+    <Field orientation="horizontal">
+      <Checkbox
+        id={id}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={(next) => onChange(next)}
+      />
+      <FieldLabel htmlFor={id}>Only the {plural} where it is empty</FieldLabel>
+    </Field>
+  );
+};
+
+// A changed prompt is saved on the field before the fill starts, when the viewer may change fields,
+// so the next fill reuses it.
+export const FillForm = ({
+  action,
+  object,
+  onCancel,
+  onSubmit,
+  submitting,
+  target,
+}: ActionFormProps) => {
+  const { orpc, slug } = useHost();
+  const { attribute, attributes, choose } = useFillField(object, target);
+  const mayEditFields = useMayCallOnceKnown(["attributes", "update"]);
+  const saving = useMutation(orpc.attributes.update.mutationOptions());
+
+  const forColumn = action.target === "attribute";
+  const saved = attribute?.config.ai?.prompt ?? "";
+  const busy = submitting || saving.isPending;
+  const plural = (object?.labelPlural ?? "records").toLowerCase();
+
+  // The prompt follows the chosen field's saved one until it is edited.
+  const form = useAppForm({
+    defaultValues: { onlyEmpty: true, prompt: saved },
+    onSubmit: ({ value }) => {
+      const prompt = value.prompt.trim();
+      if (attribute === null || prompt === "" || busy) {
+        return;
+      }
+      const start = () =>
+        onSubmit(
+          forColumn ? { onlyEmpty: value.onlyEmpty, prompt } : { attribute: attribute.id, prompt },
+        );
+      if (!mayEditFields || prompt === saved) {
+        start();
+        return;
+      }
+      saving.mutate(
+        {
+          attribute: attribute.id,
+          config: { ai: { prompt } },
+          object: attribute.objectId,
+          workspace: slug,
+        },
+        { onSuccess: start },
+      );
+    },
+  });
+
+  return (
+    <form
+      className="flex flex-col gap-5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
+    >
+      {forColumn ? null : (
+        <FieldPicker attributes={attributes} chosen={attribute} disabled={busy} onChoose={choose} />
+      )}
+      <form.AppField name="prompt">
+        {(field) => (
+          <field.TextareaField
+            label={`What should AI write in ${attribute?.label ?? "it"}?`}
+            description={
+              mayEditFields
+                ? `${PROMPT_HELP} The prompt is saved on the field for the next fill.`
+                : PROMPT_HELP
+            }
+            textareaClassName="min-h-28 resize-y"
+            maxLength={AI_FILL_PROMPT_MAX_CHARS}
+            placeholder="The company's industry, in two or three words"
+            disabled={busy}
+          />
+        )}
+      </form.AppField>
+      {forColumn ? (
+        <form.Field name="onlyEmpty">
+          {(field) => (
+            <OnlyEmptyField
+              checked={field.state.value}
+              disabled={busy}
+              plural={plural}
+              onChange={field.handleChange}
+            />
+          )}
+        </form.Field>
+      ) : null}
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>
+          Cancel
+        </Button>
+        <form.Subscribe selector={(state) => state.values.prompt.trim() !== ""}>
+          {(written) => (
+            <Button type="submit" disabled={attribute === null || !written || busy} loading={busy}>
+              Fill with AI
+            </Button>
+          )}
+        </form.Subscribe>
+      </div>
+    </form>
+  );
+};

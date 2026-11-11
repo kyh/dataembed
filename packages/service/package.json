@@ -5,37 +5,37 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./auth/auth": "./src/auth/auth.ts",
-    "./env": "./src/env.ts",
-    "./search/eve-run": "./src/search/eve-run.ts",
-    "./search/pipeline/concurrency": "./src/search/pipeline/concurrency.ts",
-    "./search/pipeline/page-content": "./src/search/pipeline/page-content.ts",
-    "./search/pipeline/verify": "./src/search/pipeline/verify.ts",
-    "./search/providers/index": "./src/search/providers/index.ts",
-    "./search/search-access": "./src/search/search-access.ts",
-    "./search/search-limits": "./src/search/search-limits.ts",
-    "./search/search-state": "./src/search/search-state.ts"
+    "./*": "./src/*.ts"
   },
   "scripts": {
-    "clean": "git clean -xdf .cache .turbo dist node_modules",
+    "clean": "git clean -xdf .cache .turbo node_modules",
+    "seed": "dotenv -e ../../.env.local -e ../../.env -- tsx src/seed.ts",
     "test": "POSTGRES_URL=${TEST_POSTGRES_URL:-postgresql://placeholder@127.0.0.1:5432/placeholder} node --import tsx --test 'src/**/*.test.ts'",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "catalog:",
+    "@better-auth/cimd": "catalog:",
     "@better-auth/drizzle-adapter": "catalog:",
+    "@better-auth/oauth-provider": "catalog:",
+    "@modelcontextprotocol/server": "catalog:",
     "@orpc/server": "catalog:",
+    "@repo/bundled-plugins": "workspace:^",
     "@repo/contract": "workspace:^",
     "@repo/db": "workspace:^",
-    "ai": "^7.0.152",
+    "@repo/plugin-sdk": "workspace:^",
     "better-auth": "catalog:",
-    "drizzle-orm": "1.0.0-rc.4",
+    "drizzle-orm": "catalog:",
     "next": "catalog:",
+    "postgres": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@kyh/tsconfig": "catalog:",
+    "@modelcontextprotocol/client": "catalog:",
     "@types/node": "catalog:",
-    "tsx": "^4.23.15",
+    "dotenv-cli": "catalog:",
+    "tsx": "catalog:",
     "typescript": "catalog:"
   }
 }

@@ -1,284 +1,518 @@
-/**
- * Application schema
- */
-import { sql } from "drizzle-orm";
+// Workspace tables reference each other by composite `(organization_id, id)` foreign keys, so a row
+// never points into another workspace; the few single-column ones only null their own column.
+import { SCOPES } from "@repo/contract/access";
+import type { ActivityPayload } from "@repo/contract/activity/activity-schema";
+import { ACTIVITY_KINDS, CLEARED_ACTIVITY_KINDS } from "@repo/contract/activity/activity-schema";
 import {
+  AGENT_SESSION_ENDINGS,
+  AGENT_SESSION_KINDS,
+  AGENT_SESSION_STATUSES,
+} from "@repo/contract/agent/agent-schema";
+import {
+  APPROVAL_REQUESTER_KINDS,
+  APPROVAL_STATUSES,
+} from "@repo/contract/approval/approval-schema";
+import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
+import { ATTRIBUTE_DRIFTS } from "@repo/contract/crm/attribute-schema";
+import type { Actor, JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
+import {
+  ACCESS_MODES,
+  CONNECTION_ERROR_KINDS,
+  DEFAULT_ACCESS_MODE,
+  RELATION_KINDS,
+} from "@repo/contract/data-source/data-source-schema";
+import type { LayerFields } from "@repo/contract/layer/layer-schema";
+import { LAYER_TARGET_KINDS } from "@repo/contract/layer/layer-schema";
+import { sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  boolean,
+  check,
+  foreignKey,
   index,
   integer,
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
-import { user } from "./drizzle-schema-auth";
+import { member, oauthConsent, organization, user } from "./drizzle-schema-auth";
 
-export const searchSessionStatusEnum = pgEnum("search_session_status", [
-  "pending",
-  "processing",
-  "completed",
-  "failed",
-]);
+const organizationId = () =>
+  text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" });
 
-export const searchQueryStatusEnum = pgEnum("search_query_status", [
-  "pending",
-  "processing",
-  "completed",
-  "failed",
-]);
+const createdAt = () => timestamp("created_at", { withTimezone: true }).defaultNow().notNull();
 
-export const searchResultStatusEnum = pgEnum("search_result_status", [
-  "pending",
-  "verifying",
-  "completed",
-  "failed",
-]);
+const updatedAt = () =>
+  timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .$onUpdate(() => sql`now()`)
+    .notNull();
 
-export const matchVerdictEnum = pgEnum("match_verdict", [
-  "unknown",
-  "match",
-  "partial",
-  "no_match",
-  "needs_review",
-]);
+export const accessModeEnum = pgEnum("access_mode", ACCESS_MODES);
+export const connectionErrorKindEnum = pgEnum("connection_error_kind", CONNECTION_ERROR_KINDS);
+export const relationKindEnum = pgEnum("relation_kind", RELATION_KINDS);
+export const attributeDriftEnum = pgEnum("attribute_drift", ATTRIBUTE_DRIFTS);
+export const activityKindEnum = pgEnum("activity_kind", ACTIVITY_KINDS);
+export const layerTargetEnum = pgEnum("layer_target", LAYER_TARGET_KINDS);
+export const agentSessionKindEnum = pgEnum("agent_session_kind", AGENT_SESSION_KINDS);
+export const agentSessionStatusEnum = pgEnum("agent_session_status", AGENT_SESSION_STATUSES);
+export const agentSessionEndingEnum = pgEnum("agent_session_ending", AGENT_SESSION_ENDINGS);
+export const approvalStatusEnum = pgEnum("approval_status", APPROVAL_STATUSES);
+export const approvalRequesterKindEnum = pgEnum(
+  "approval_requester_kind",
+  APPROVAL_REQUESTER_KINDS,
+);
+export const accessScopeEnum = pgEnum("access_scope", SCOPES);
 
-export const searchEnrichmentFormatEnum = pgEnum("search_enrichment_format", [
-  "text",
-  "url",
-  "number",
-  "date",
-]);
-
-export type SearchSessionStatus = (typeof searchSessionStatusEnum.enumValues)[number];
-export type SearchQueryStatus = (typeof searchQueryStatusEnum.enumValues)[number];
-export type SearchResultStatus = (typeof searchResultStatusEnum.enumValues)[number];
-export type MatchVerdict = (typeof matchVerdictEnum.enumValues)[number];
-export type SearchEnrichmentFormat = (typeof searchEnrichmentFormatEnum.enumValues)[number];
-
-/** Set only on anonymous sessions; the anon rate-limit index queries it via `->> 'ipHash'`. */
-export interface SearchSessionMetadata {
-  ipHash?: string;
-}
-export type SearchQueryMetadata = Record<string, never>;
-/** UI accent color assigned when the criterion is created. */
-export interface SearchCriterionMetadata {
-  color?: string;
-}
-/** UI accent color assigned when the enrichment is created. */
-export interface SearchEnrichmentMetadata {
-  color?: string;
-}
-/** verifyAttempts caps re-verification of rows that keep failing. */
-export interface SearchResultMetadata {
-  verifyAttempts?: number;
-}
-export type SearchResultEvaluationMetadata = Record<string, never>;
-export type SearchResultEnrichmentValueMetadata = Record<string, never>;
-
-export const searchSessions = pgTable(
-  "search_sessions",
+export const dataSource = pgTable.withRLS(
+  "data_source",
   {
-    category: text("category"),
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-    eveSessionId: text("eve_session_id"),
-    id: uuid("id").defaultRandom().notNull().primaryKey(),
-    lastRunAt: timestamp("last_run_at", { withTimezone: true }),
-    metadata: jsonb("metadata").$type<SearchSessionMetadata>().default({}).notNull(),
-    normalizedQuery: text("normalized_query"),
-    notes: text("notes"),
-    originalQuery: text("original_query").notNull(),
-    status: searchSessionStatusEnum("status").default("pending").notNull(),
-    /** User-provided display name; UI falls back to originalQuery when null. */
-    title: text("title"),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .defaultNow()
-      .$onUpdate(() => new Date())
+    accessMode: accessModeEnum("access_mode").default(DEFAULT_ACCESS_MODE).notNull(),
+    // Health evidence: written only by `crm/source-health.ts`, read through its `healthOf`.
+    checkedAt: timestamp("checked_at", { withTimezone: true }).defaultNow().notNull(),
+    /** Never a secret; parsed on every read (`connectionOfStored`). */
+    connection: jsonb("connection").$type<JsonObject>().notNull(),
+    /** Why the last connection check failed, client-safe; a committed sync clears it. */
+    connectionError: text("connection_error"),
+    connectionErrorKind: connectionErrorKindEnum("connection_error_kind"),
+    createdAt: createdAt(),
+    id: uuid("id").defaultRandom().primaryKey(),
+    /** When the last sync that committed started. */
+    introspectedAt: timestamp("introspected_at", { withTimezone: true }),
+    name: text("name").notNull(),
+    nameKey: text("name_key").notNull(),
+    organizationId: organizationId(),
+    /** When the sample was built; null for a database people connected. */
+    sampleBuiltAt: timestamp("sample_built_at", { withTimezone: true }),
+    schemas: text("schemas")
+      .array()
+      .default(sql`'{public}'::text[]`)
       .notNull(),
+    /** Bumped on every connection change and part of the pool cache key, so no edit reuses a pool. */
+    secretVersion: integer("secret_version").default(1).notNull(),
+    /** AES-256-GCM envelope of its credentials, bound to the row (`dataSourceSecretAad`). */
+    secrets: text("secrets"),
+    /** The sync under way: the background-sync lease, cleared by its outcome. */
+    syncClaimedAt: timestamp("sync_claimed_at", { withTimezone: true }),
+    /** Why the last sync failed, client-safe. */
+    syncError: text("sync_error"),
+    syncFailedAt: timestamp("sync_failed_at", { withTimezone: true }),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex("data_source_org_name_key_idx").on(table.organizationId, table.nameKey),
+    uniqueIndex("data_source_org_id_idx").on(table.organizationId, table.id),
+    uniqueIndex("data_source_org_sample_idx")
+      .on(table.organizationId)
+      .where(sql`${table.sampleBuiltAt} IS NOT NULL`),
+    // A cause is written whole or not at all: health reads one column of a pair and trusts the other.
+    check(
+      "data_source_connection_error_check",
+      sql`(${table.connectionError} is null) = (${table.connectionErrorKind} is null)`,
+    ),
+    check(
+      "data_source_sync_error_check",
+      sql`(${table.syncError} is null) = (${table.syncFailedAt} is null)`,
+    ),
+  ],
+);
+
+export const crmObject = pgTable.withRLS(
+  "object",
+  {
+    approxRows: bigint("approx_rows", { mode: "number" }),
+    canDelete: boolean("can_delete").default(false).notNull(),
+    canInsert: boolean("can_insert").default(false).notNull(),
+    canUpdate: boolean("can_update").default(false).notNull(),
+    createdAt: createdAt(),
+    dataSourceId: uuid("data_source_id").notNull(),
+    description: text("description"),
+    drift: attributeDriftEnum("drift").default("ok").notNull(),
+    icon: text("icon").default("box").notNull(),
+    id: uuid("id").defaultRandom().primaryKey(),
+    /** Left out of the sidebar and lists to declutter them; still readable by anyone. */
+    isHidden: boolean("is_hidden").default(false).notNull(),
+    // oxlint-disable-next-line no-use-before-define -- object ↔ attribute is a deliberate cycle; drizzle calls this lazily
+    labelAttributeId: uuid("label_attribute_id").references((): AnyPgColumn => attribute.id, {
+      onDelete: "set null",
+    }),
+    labelPlural: text("label_plural").notNull(),
+    labelSingular: text("label_singular").notNull(),
+    nameKey: text("name_key").notNull(),
+    organizationId: organizationId(),
+    position: integer("position").default(0).notNull(),
+    /**
+     * Key columns in order, never empty (`object_primary_key_check`): null while keyless. Written
+     * at insert, then only by `designateKey`, keyless to keyed (`objects.setKey`, or a sync that
+     * finds the table keyed); read as `KeyColumns` through `toKeyColumns`.
+     */
+    primaryKey: text("primary_key").array(),
+    relationKind: relationKindEnum("relation_kind").notNull(),
+    slug: text("slug").notNull(),
+    sourceSchema: text("source_schema").notNull(),
+    sourceTable: text("source_table").notNull(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex("object_org_slug_idx").on(table.organizationId, table.slug),
+    uniqueIndex("object_org_name_idx").on(table.organizationId, table.nameKey),
+    uniqueIndex("object_org_id_idx").on(table.organizationId, table.id),
+    index("object_label_attribute_idx").on(table.labelAttributeId),
+    foreignKey({
+      columns: [table.organizationId, table.dataSourceId],
+      foreignColumns: [dataSource.organizationId, dataSource.id],
+      name: "object_data_source_fk",
+    }).onDelete("cascade"),
+    uniqueIndex("object_source_table_idx").on(
+      table.dataSourceId,
+      table.sourceSchema,
+      table.sourceTable,
+    ),
+    // Null is how an object has no key, so an empty one would be a second spelling. No upper
+    // bound: a table's own key can have up to 32 columns. Not array_length, which is null for {}.
+    check(
+      "object_primary_key_check",
+      sql`${table.primaryKey} is null or cardinality(${table.primaryKey}) > 0`,
+    ),
+  ],
+);
+
+export const attribute = pgTable.withRLS(
+  "attribute",
+  {
+    columnName: text("column_name").notNull(),
+    config: jsonb("config").$type<AttributeConfig>().default({}).notNull(),
+    createdAt: createdAt(),
+    description: text("description"),
+    drift: attributeDriftEnum("drift").default("ok").notNull(),
+    hasDefault: boolean("has_default").default(false).notNull(),
+    id: uuid("id").defaultRandom().primaryKey(),
+    isArray: boolean("is_array").default(false).notNull(),
+    isHidden: boolean("is_hidden").default(false).notNull(),
+    isNullable: boolean("is_nullable").default(true).notNull(),
+    isReadOnly: boolean("is_read_only").default(false).notNull(),
+    label: text("label").notNull(),
+    labelKey: text("label_key").notNull(),
+    objectId: uuid("object_id").notNull(),
+    organizationId: organizationId(),
+    position: integer("position").default(0).notNull(),
+    slug: text("slug").notNull(),
+    sourceType: text("source_type").notNull(),
+    /** A core field type (`text`, `select`, …): field types are core's. */
+    type: text("type").notNull(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex("attribute_object_slug_idx").on(table.objectId, table.slug),
+    uniqueIndex("attribute_object_label_idx").on(table.objectId, table.labelKey),
+    uniqueIndex("attribute_object_column_idx").on(table.objectId, table.columnName),
+    foreignKey({
+      columns: [table.organizationId, table.objectId],
+      foreignColumns: [crmObject.organizationId, crmObject.id],
+      name: "attribute_object_fk",
+    }).onDelete("cascade"),
+  ],
+);
+
+/** A Managed Agents session (a thread or a job), tombstoned (`deleted_at`) until Anthropic deletes it. */
+export const agentSession = pgTable.withRLS(
+  "agent_session",
+  {
+    anthropicSessionId: text("anthropic_session_id").unique(),
+    budgetCents: integer("budget_cents").notNull(),
+    /** A job a person cancelled: its token is refused from then on. */
+    cancelRequestedAt: timestamp("cancel_requested_at", { withTimezone: true }),
+    costCents: integer("cost_cents").default(0).notNull(),
+    createdAt: createdAt(),
+    /** The vault credential holding its MCP token, rotated in place; recorded with its session. */
+    credentialId: text("credential_id"),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    id: uuid("id").defaultRandom().primaryKey(),
+    kind: agentSessionKindEnum("kind").notNull(),
+    objectId: uuid("object_id").references(() => crmObject.id, { onDelete: "set null" }),
+    organizationId: organizationId(),
+    /** Parsed on every read: a job an external client started acts as that client. */
+    principal: jsonb("principal").$type<JsonObject>().notNull(),
+    progressTotal: integer("progress_total"),
+    /** Written only by `agent/session-state.ts`, read through its `phaseOf`. */
+    status: agentSessionStatusEnum("status").default("starting").notNull(),
+    stopReason: agentSessionEndingEnum("stop_reason"),
+    title: text("title").notNull(),
+    updatedAt: updatedAt(),
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    vaultId: text("vault_id"),
+  },
+  (table) => [
+    index("agent_session_org_kind_idx").on(table.organizationId, table.kind, table.createdAt),
+    index("agent_session_user_idx").on(table.userId),
+    index("agent_session_object_idx").on(table.objectId),
+    // One row, one phase: the job list, the cron and the token check each read it without
+    // re-checking. Push never alters a check, so a changed one takes a new name.
+    check(
+      "agent_session_finished_check",
+      sql`(${table.status} in ('ended', 'failed')) = (${table.endedAt} is not null and ${table.stopReason} is not null)`,
+    ),
+    check(
+      "agent_session_working_check",
+      sql`${table.status} not in ('running', 'idle') or ${table.anthropicSessionId} is not null`,
+    ),
+    check(
+      "agent_session_kind_check",
+      sql`(${table.kind} = 'thread' or ${table.status} <> 'idle') and (${table.kind} <> 'thread' or ${table.cancelRequestedAt} is null)`,
+    ),
+  ],
+);
+
+/** An `irreversible` call by a key, app or agent, held for a person's approval, replayed as the asker. */
+export const pendingApproval = pgTable.withRLS(
+  "pending_approval",
+  {
+    agentSessionId: uuid("agent_session_id").references(() => agentSession.id, {
+      onDelete: "set null",
+    }),
+    createdAt: createdAt(),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decidedBy: text("decided_by").references(() => user.id, { onDelete: "set null" }),
+    error: text("error"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    id: uuid("id").defaultRandom().primaryKey(),
+    /** Sealed (AES-256-GCM, bound to the row): it may carry customer data. */
+    input: text("input").notNull(),
+    /** sha256 of the input, hex: an approved replay must carry the same input. */
+    inputHash: text("input_hash").notNull(),
+    organizationId: organizationId(),
+    procedure: text("procedure").notNull(),
+    requesterId: text("requester_id").notNull(),
+    requesterKind: approvalRequesterKindEnum("requester_kind").notNull(),
+    requesterLabel: text("requester_label").notNull(),
+    /** A connected app's scope as it asked, which its token can hold below its consent's. */
+    requesterScope: accessScopeEnum("requester_scope"),
+    result: jsonb("result").$type<JsonValue>(),
+    status: approvalStatusEnum("status").default("pending").notNull(),
+    /** What people are shown, secrets masked. */
+    summary: text("summary").notNull(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    index("pending_approval_org_status_idx").on(
+      table.organizationId,
+      table.status,
+      table.createdAt,
+    ),
+    index("pending_approval_session_idx").on(table.agentSessionId),
+    index("pending_approval_decided_by_idx").on(table.decidedBy),
+    // `approval-state.ts` reads one state from these columns and trusts the rest. By decided_at,
+    // since decided_by is nulled when its person is deleted. Push never alters a check's body:
+    // rename one to change it.
+    check(
+      "pending_approval_decided_check",
+      sql`(${table.status} = 'approved' or ${table.status} = 'rejected') = (${table.decidedAt} is not null)`,
+    ),
+    check(
+      "pending_approval_outcome_check",
+      sql`(${table.result} is null or ${table.error} is null) and (${table.status} = 'approved' or (${table.result} is null and ${table.error} is null))`,
+    ),
+  ],
+);
+
+/**
+ * The 90-day prune's predicate, and its partial index's: the two must match for the planner to use
+ * the index. Kinds inlined, since drizzle-kit writes a predicate unbound.
+ */
+export const unclearedActivity = (columns: { kind: AnyPgColumn; payload: AnyPgColumn }) =>
+  sql`${columns.kind} in (${sql.raw(CLEARED_ACTIVITY_KINDS.map((kind) => `'${kind}'`).join(", "))}) and not (${columns.payload} ? 'cleared')`;
+
+/** Written best effort after the source committed: an entry may be missing, never a change. */
+export const activity = pgTable.withRLS(
+  "activity",
+  {
+    actor: jsonb("actor").$type<Actor>().notNull(),
+    /** The agent session that made the change, if one did: a job's progress counts these. */
+    agentSessionId: uuid("agent_session_id").references(() => agentSession.id, {
+      onDelete: "set null",
+    }),
+    createdAt: createdAt(),
+    id: uuid("id").defaultRandom().primaryKey(),
+    kind: activityKindEnum("kind").notNull(),
+    objectId: uuid("object_id"),
+    organizationId: organizationId(),
+    payload: jsonb("payload").$type<ActivityPayload>().notNull(),
+    recordId: text("record_id"),
+    revertsId: uuid("reverts_id"),
+    /** The person the change was made for; the actor may be their agent. */
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
   },
   (table) => [
-    // Anonymous create rate limit: recent sessions by hashed IP.
-    index("search_sessions_anon_ip_idx")
-      .on(sql`(${table.metadata} ->> 'ipHash')`, table.createdAt)
-      .where(sql`${table.userId} is null`),
-    // listSessions: filter by owner, newest first.
-    index("search_sessions_user_created_idx").on(table.userId, table.createdAt),
-  ],
-);
-
-export const searchQueries = pgTable(
-  "search_queries",
-  {
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-    executedAt: timestamp("executed_at", { withTimezone: true }),
-    id: uuid("id").defaultRandom().notNull().primaryKey(),
-    metadata: jsonb("metadata").$type<SearchQueryMetadata>().default({}).notNull(),
-    orderIndex: integer("order_index").default(0).notNull(),
-    query: text("query").notNull(),
-    reasoning: text("reasoning"),
-    sessionId: uuid("session_id")
-      .notNull()
-      .references(() => searchSessions.id, { onDelete: "cascade" }),
-    status: searchQueryStatusEnum("status").default("pending").notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .defaultNow()
-      .$onUpdate(() => new Date())
-      .notNull(),
-  },
-  (table) => [index("search_queries_session_idx").on(table.sessionId)],
-);
-
-export const searchCriteria = pgTable(
-  "search_criteria",
-  {
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-    description: text("description"),
-    id: uuid("id").defaultRandom().notNull().primaryKey(),
-    label: text("label").notNull(),
-    metadata: jsonb("metadata").$type<SearchCriterionMetadata>().default({}).notNull(),
-    orderIndex: integer("order_index").default(0).notNull(),
-    sessionId: uuid("session_id")
-      .notNull()
-      .references(() => searchSessions.id, { onDelete: "cascade" }),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .defaultNow()
-      .$onUpdate(() => new Date())
-      .notNull(),
-  },
-  (table) => [uniqueIndex("search_criteria_session_label_idx").on(table.sessionId, table.label)],
-);
-
-export const searchEnrichments = pgTable(
-  "search_enrichments",
-  {
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-    description: text("description"),
-    format: searchEnrichmentFormatEnum("format").default("text").notNull(),
-    id: uuid("id").defaultRandom().notNull().primaryKey(),
-    label: text("label").notNull(),
-    metadata: jsonb("metadata").$type<SearchEnrichmentMetadata>().default({}).notNull(),
-    orderIndex: integer("order_index").default(0).notNull(),
-    sessionId: uuid("session_id")
-      .notNull()
-      .references(() => searchSessions.id, { onDelete: "cascade" }),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .defaultNow()
-      .$onUpdate(() => new Date())
-      .notNull(),
-  },
-  (table) => [uniqueIndex("search_enrichments_session_label_idx").on(table.sessionId, table.label)],
-);
-
-export const searchResults = pgTable(
-  "search_results",
-  {
-    contentFetchedAt: timestamp("content_fetched_at", { withTimezone: true }),
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-    id: uuid("id").defaultRandom().notNull().primaryKey(),
-    matchVerdict: matchVerdictEnum("match_verdict").default("unknown").notNull(),
-    metadata: jsonb("metadata").$type<SearchResultMetadata>().default({}).notNull(),
-    normalizedUrl: text("normalized_url").notNull(),
-    pageContent: text("page_content"),
-    rank: integer("rank"),
-    rawData: jsonb("raw_data").$type<unknown>(),
-    sessionId: uuid("session_id")
-      .notNull()
-      .references(() => searchSessions.id, { onDelete: "cascade" }),
-    snippet: text("snippet"),
-    status: searchResultStatusEnum("status").default("pending").notNull(),
-    title: text("title"),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .defaultNow()
-      .$onUpdate(() => new Date())
-      .notNull(),
-    url: text("url").notNull(),
-  },
-  (table) => [
-    index("search_results_session_idx").on(table.sessionId),
-    uniqueIndex("search_results_session_url_idx").on(table.sessionId, table.normalizedUrl),
-  ],
-);
-
-export const searchResultSources = pgTable(
-  "search_result_sources",
-  {
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-    id: uuid("id").defaultRandom().notNull().primaryKey(),
-    /** Search provider that surfaced this result (exa, parallel, firecrawl, gateway). */
-    provider: text("provider"),
-    queryId: uuid("query_id")
-      .notNull()
-      .references(() => searchQueries.id, { onDelete: "cascade" }),
-    /** Rank within that provider's result list for the query. */
-    rank: integer("rank"),
-    resultId: uuid("result_id")
-      .notNull()
-      .references(() => searchResults.id, { onDelete: "cascade" }),
-  },
-  (table) => [
-    // Cascade path: deleting a query scans sources by queryId.
-    index("search_result_sources_query_idx").on(table.queryId),
-    uniqueIndex("search_result_sources_unique_idx").on(
-      table.resultId,
-      table.queryId,
-      table.provider,
+    index("activity_org_created_idx").on(table.organizationId, table.createdAt),
+    index("activity_record_idx").on(
+      table.organizationId,
+      table.objectId,
+      table.recordId,
+      table.createdAt,
     ),
+    index("activity_user_idx").on(table.userId),
+    index("activity_agent_session_idx").on(table.agentSessionId),
+    index("activity_uncleared_idx").on(table.createdAt).where(unclearedActivity(table)),
+    uniqueIndex("activity_reverts_idx")
+      .on(table.revertsId)
+      .where(sql`${table.revertsId} is not null`),
+    foreignKey({
+      columns: [table.organizationId, table.objectId],
+      foreignColumns: [crmObject.organizationId, crmObject.id],
+      name: "activity_object_fk",
+    }).onDelete("cascade"),
   ],
 );
 
-export const searchResultEvaluations = pgTable(
-  "search_result_evaluations",
+/** Its type and config live in its layers (`layer`, target `view`). */
+export const view = pgTable.withRLS(
+  "view",
   {
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-    criterionId: uuid("criterion_id")
-      .notNull()
-      .references(() => searchCriteria.id, { onDelete: "cascade" }),
-    evidence: text("evidence"),
-    id: uuid("id").defaultRandom().notNull().primaryKey(),
-    metadata: jsonb("metadata").$type<SearchResultEvaluationMetadata>().default({}).notNull(),
-    resultId: uuid("result_id")
-      .notNull()
-      .references(() => searchResults.id, { onDelete: "cascade" }),
-    status: matchVerdictEnum("status").default("unknown").notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .defaultNow()
-      .$onUpdate(() => new Date())
-      .notNull(),
+    createdAt: createdAt(),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    id: uuid("id").defaultRandom().primaryKey(),
+    name: text("name").notNull(),
+    objectId: uuid("object_id").notNull(),
+    organizationId: organizationId(),
+    position: integer("position").default(0).notNull(),
+    updatedAt: updatedAt(),
   },
   (table) => [
-    // Cascade path: deleting a criterion scans evaluations by criterionId.
-    index("search_result_evaluations_criterion_idx").on(table.criterionId),
-    uniqueIndex("search_result_evaluations_unique_idx").on(table.resultId, table.criterionId),
+    index("view_object_idx").on(table.objectId),
+    index("view_created_by_idx").on(table.createdBy),
+    uniqueIndex("view_org_id_idx").on(table.organizationId, table.id),
+    foreignKey({
+      columns: [table.organizationId, table.objectId],
+      foreignColumns: [crmObject.organizationId, crmObject.id],
+      name: "view_object_fk",
+    }).onDelete("cascade"),
   ],
 );
 
-export const searchResultEnrichmentValues = pgTable(
-  "search_result_enrichment_values",
+export const pluginInstallation = pgTable.withRLS(
+  "plugin_installation",
   {
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-    enrichmentId: uuid("enrichment_id")
-      .notNull()
-      .references(() => searchEnrichments.id, { onDelete: "cascade" }),
-    id: uuid("id").defaultRandom().notNull().primaryKey(),
-    metadata: jsonb("metadata").$type<SearchResultEnrichmentValueMetadata>().default({}).notNull(),
-    resultId: uuid("result_id")
-      .notNull()
-      .references(() => searchResults.id, { onDelete: "cascade" }),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .defaultNow()
-      .$onUpdate(() => new Date())
-      .notNull(),
-    value: text("value"),
+    createdAt: createdAt(),
+    /** Null until an admin sets it: the plugin follows its tier. Core plugins never get a value. */
+    enabled: boolean("enabled"),
+    organizationId: organizationId(),
+    pluginId: text("plugin_id").notNull(),
+    settings: jsonb("settings").$type<JsonObject>().default({}).notNull(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [primaryKey({ columns: [table.organizationId, table.pluginId] })],
+);
+
+export const apiKey = pgTable.withRLS(
+  "api_key",
+  {
+    createdAt: createdAt(),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    /** No FK on purpose: a creator who left and is re-invited gets a new `member.id`; the key stays dead. */
+    creatorMemberId: text("creator_member_id").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    /** sha256 of the token, hex; the token itself is never stored. */
+    hash: text("hash").notNull(),
+    id: uuid("id").defaultRandom().primaryKey(),
+    /** The OAuth grant an agent made this key with: revoking the grant revokes this key. */
+    issuedByConsentId: text("issued_by_consent_id").references(() => oauthConsent.id, {
+      onDelete: "set null",
+    }),
+    /** The key an agent made this one with: revoking it revokes this one, which expires no later. */
+    issuedByKeyId: uuid("issued_by_key_id").references((): AnyPgColumn => apiKey.id, {
+      onDelete: "set null",
+    }),
+    issuedByName: text("issued_by_name"),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    name: text("name").notNull(),
+    organizationId: organizationId(),
+    prefix: text("prefix").notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    scopes: text("scopes").array().notNull(),
   },
   (table) => [
-    // Cascade path: deleting an enrichment scans values by enrichmentId.
-    index("search_result_enrichment_values_enrichment_idx").on(table.enrichmentId),
-    uniqueIndex("search_result_enrichment_values_unique_idx").on(
-      table.resultId,
-      table.enrichmentId,
-    ),
+    uniqueIndex("api_key_hash_idx").on(table.hash),
+    index("api_key_org_idx").on(table.organizationId),
+    index("api_key_created_by_idx").on(table.createdBy),
+    index("api_key_issued_by_key_idx").on(table.issuedByKeyId),
+    index("api_key_issued_by_consent_idx").on(table.issuedByConsentId),
+  ],
+);
+
+export const layer = pgTable.withRLS(
+  "layer",
+  {
+    createdAt: createdAt(),
+    /** Sparse: a path it leaves out inherits the layer below. */
+    fields: jsonb("fields").$type<LayerFields>().notNull(),
+    id: uuid("id").defaultRandom().primaryKey(),
+    objectId: uuid("object_id"),
+    organizationId: organizationId(),
+    pluginId: text("plugin_id"),
+    /** Picks which of `view_id`, `object_id`, `plugin_id` is set: the service enforces it, no CHECK. */
+    target: layerTargetEnum("target").notNull(),
+    updatedAt: updatedAt(),
+    /** The member whose own (Just me) layer it is; null for everyone's. */
+    userId: text("user_id"),
+    viewId: uuid("view_id"),
+  },
+  (table) => [
+    // NULLS NOT DISTINCT (PostgreSQL 15+): one layer per target and audience, nulls included.
+    unique("layer_target_key")
+      .on(
+        table.organizationId,
+        table.target,
+        table.viewId,
+        table.objectId,
+        table.pluginId,
+        table.userId,
+      )
+      .nullsNotDistinct(),
+    index("layer_view_idx").on(table.organizationId, table.viewId),
+    index("layer_object_idx").on(table.organizationId, table.objectId),
+    index("layer_member_idx").on(table.organizationId, table.userId),
+    foreignKey({
+      columns: [table.organizationId, table.viewId],
+      foreignColumns: [view.organizationId, view.id],
+      name: "layer_view_fk",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.organizationId, table.objectId],
+      foreignColumns: [crmObject.organizationId, crmObject.id],
+      name: "layer_object_fk",
+    }).onDelete("cascade"),
+    // References the hand-added `member_org_user_uidx` in drizzle-schema-auth.ts: keep that index.
+    foreignKey({
+      columns: [table.organizationId, table.userId],
+      foreignColumns: [member.organizationId, member.userId],
+      name: "layer_member_fk",
+    }).onDelete("cascade"),
+  ],
+);
+
+export const waitlist = pgTable.withRLS(
+  "waitlist",
+  {
+    /** When an operator let it in; null while it waits. */
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    approvedBy: text("approved_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    email: text("email").notNull(),
+    id: uuid("id").defaultRandom().primaryKey(),
+  },
+  (table) => [
+    uniqueIndex("waitlist_email_idx").on(sql`lower(${table.email})`),
+    index("waitlist_approved_by_idx").on(table.approvedBy),
   ],
 );

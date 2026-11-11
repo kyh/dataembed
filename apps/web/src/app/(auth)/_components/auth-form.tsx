@@ -1,111 +1,184 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Button } from "@repo/ui/components/button";
-import { Field, FieldContent, FieldError, FieldGroup, FieldLabel } from "@repo/ui/components/field";
-import { Input } from "@repo/ui/components/input";
+import { Button, buttonVariants } from "@repo/ui/components/button";
+import { FieldGroup } from "@repo/ui/components/field";
 import { toast } from "@repo/ui/components/sonner";
+import { useAppForm } from "@repo/ui/lib/form";
 import { cn } from "cn";
-import { useForm } from "@tanstack/react-form";
 import { z } from "zod";
 
-import { claimAnonSessions } from "@/auth/anon-sessions";
+import { PASSWORD_MIN_LENGTH } from "@repo/contract/password";
+import { emailLocalPart } from "@repo/contract/workspace/display-name";
+import { safeNextPath } from "@/auth/next-path";
 import { authClient } from "@/auth/auth-client";
+import { WaitlistForm } from "@/components/waitlist/waitlist-form";
+import { showError } from "@/lib/show-error";
 
-// TanStack validators return either a raw string or a `{ message }` issue;
-// FieldError reads `.message`, so normalize both shapes to it.
-const fieldError = z.union([
-  z.string().transform((message) => ({ message })),
-  z.object({ message: z.string() }),
-]);
+import type { AuthAnswer, SettledAttempt, SignInAttempt, SignInEvent } from "./sign-in-attempt";
+import { inFlight, nextAttempt } from "./sign-in-attempt";
+
+const NEW_PASSWORD_HINT = `At least ${PASSWORD_MIN_LENGTH} characters.`;
+
+const newPasswordSchema = z
+  .string()
+  .min(PASSWORD_MIN_LENGTH, `Password must be at least ${PASSWORD_MIN_LENGTH} characters`);
+
+const currentPasswordSchema = z.string().min(1, "Password is required");
+
+const emailSchema = z.email("Invalid email address");
+
+/** Taken as typed: an email or a password isn't prose. */
+const AUTH_INPUT_PROPS = {
+  autoCapitalize: "none",
+  autoCorrect: "off",
+  labelClassName: "sr-only",
+  required: true,
+};
+
+const IDLE: SettledAttempt = { kind: "idle" };
+
+// A page load, not a client navigation: the router may cache a redirect to this login page, and
+// the caches may hold another account's data. Replace, so Back skips the form; narrowed again here.
+const leaveFor = (nextPath: string) => window.location.replace(safeNextPath(nextPath));
+
+const NotApproved = ({ email }: { email: string | null }) => (
+  <div role="alert" className="bg-muted/50 grid gap-3 rounded-md border p-4 text-sm">
+    <p>
+      Dataembed is invite-only for now, and {email ?? "that address"} isn&apos;t let in yet. Join
+      the waitlist and we&apos;ll email you once you&apos;re in. Invited to a workspace? Sign up
+      with the address the invitation went to.
+    </p>
+    <WaitlistForm key={email ?? ""} defaultEmail={email ?? ""} />
+  </div>
+);
+
+const Notice = ({ attempt }: { attempt: SignInAttempt }) => {
+  switch (attempt.kind) {
+    case "failed": {
+      return (
+        <p role="alert" className="text-destructive text-center text-sm">
+          {attempt.message}
+        </p>
+      );
+    }
+    case "notApproved": {
+      return <NotApproved email={attempt.email} />;
+    }
+    case "idle":
+    case "submitting":
+    case "redirecting": {
+      return null;
+    }
+    default: {
+      return attempt satisfies never;
+    }
+  }
+};
 
 type AuthFormProps = {
   type: "login" | "register";
   githubEnabled: boolean;
-  /** Resolved server-side by the page from `?next=` — see next-path.ts. */
   nextPath: string;
+  initial?: SettledAttempt;
 } & React.HTMLAttributes<HTMLDivElement>;
 
-export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }: AuthFormProps) => {
-  const router = useRouter();
-  const [submittingGithub, setSubmittingGithub] = useState(false);
+export const AuthForm = ({
+  className,
+  type,
+  githubEnabled,
+  nextPath,
+  initial = IDLE,
+  ...props
+}: AuthFormProps) => {
+  const [attempt, setAttempt] = useState<SignInAttempt>(initial);
+  // The handlers read this, not `attempt`: a second press, or TanStack's submit after its
+  // validation microtask, must see an attempt React hasn't rendered yet.
+  const latest = useRef<SignInAttempt>(initial);
+  const busy = inFlight(attempt);
+  const passwordSchema = type === "register" ? newPasswordSchema : currentPasswordSchema;
 
-  const handleAuthSuccess = async () => {
-    try {
-      await claimAnonSessions();
-    } catch {
-      // Claiming is best-effort; never block the post-auth redirect.
+  const send = (event: SignInEvent): boolean => {
+    const after = nextAttempt(latest.current, event);
+    if (after === null) {
+      return false;
     }
-    router.replace(nextPath);
+    latest.current = after;
+    setAttempt(after);
+    if (after.kind === "redirecting" && after.by === "page") {
+      leaveFor(nextPath);
+    }
+    return true;
   };
 
-  const form = useForm({
+  const settle = async (answer: Promise<AuthAnswer>) => {
+    send(
+      await answer.then(
+        (result): SignInEvent => ({ answer: result, type: "answered" }),
+        (): SignInEvent => ({ type: "unreachable" }),
+      ),
+    );
+  };
+
+  // Back from GitHub or an app's consent page can restore this page from the back/forward cache
+  // still in flight, with both buttons locked.
+  const onRestored = useEffectEvent(() => send({ type: "restored" }));
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        onRestored();
+      }
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
+
+  const form = useAppForm({
     defaultValues: {
       email: "",
       password: "",
     },
     onSubmit: async ({ value }) => {
-      if (type === "register") {
-        const [emailPrefix] = value.email.split("@");
-        await authClient.signUp.email({
-          email: value.email,
-          fetchOptions: {
-            onError: (ctx) => {
-              toast.error(ctx.error.message);
-            },
-            onSuccess: handleAuthSuccess,
-          },
-          name: emailPrefix ?? "User",
-          password: value.password,
-        });
+      if (!send({ email: value.email.trim(), type: "start", via: "email" })) {
+        return;
       }
-
-      if (type === "login") {
-        await authClient.signIn.email({
-          email: value.email,
-          fetchOptions: {
-            onError: (ctx) => {
-              toast.error(ctx.error.message);
-            },
-            onSuccess: handleAuthSuccess,
-          },
-          password: value.password,
-        });
-      }
+      await settle(
+        type === "register"
+          ? authClient.signUp.email({
+              email: value.email,
+              name: emailLocalPart(value.email),
+              password: value.password,
+            })
+          : authClient.signIn.email({ email: value.email, password: value.password }),
+      );
     },
     validators: {
       onSubmit: z.object({
-        email: z.email("Invalid email address"),
-        password: z.string().min(1, "Password is required"),
+        email: emailSchema,
+        password: passwordSchema,
       }),
     },
   });
 
-  const handleAuthWithGithub = async () => {
-    setSubmittingGithub(true);
-    await authClient.signIn.social({
-      callbackURL: nextPath,
-      fetchOptions: {
-        onError: (ctx) => {
-          toast.error(ctx.error.message);
-          setSubmittingGithub(false);
-        },
-      },
-      provider: "github",
-    });
+  const continueWithGithub = () => {
+    if (send({ type: "start", via: "github" })) {
+      void settle(authClient.signIn.social({ callbackURL: nextPath, provider: "github" }));
+    }
   };
 
   return (
-    <div className={cn("grid gap-6", className)} {...props}>
+    <div className={cn("grid gap-6", className)} aria-busy={busy !== null} {...props}>
+      <Notice attempt={attempt} />
       {githubEnabled && (
         <>
           <Button
             variant="outline"
             type="button"
-            loading={submittingGithub}
-            onClick={handleAuthWithGithub}
+            loading={busy === "github"}
+            disabled={busy === "email"}
+            onClick={continueWithGithub}
           >
             Continue with GitHub
           </Button>
@@ -127,89 +200,58 @@ export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }:
         }}
       >
         <FieldGroup className="gap-2">
-          <form.Field
-            name="email"
-            validators={{
-              onBlur: z.email("Invalid email address"),
-            }}
-          >
-            {(field) => {
-              const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-
-              return (
-                <Field data-invalid={isInvalid} className="gap-1">
-                  <FieldLabel className="sr-only" htmlFor="email">
-                    Email
-                  </FieldLabel>
-                  <FieldContent>
-                    <Input
-                      id="email"
-                      data-test="email-input"
-                      name={field.name}
-                      value={field.state.value}
-                      onBlur={field.handleBlur}
-                      onChange={(event) => field.handleChange(event.target.value)}
-                      aria-invalid={isInvalid}
-                      required
-                      type="email"
-                      placeholder="name@example.com"
-                      autoCapitalize="none"
-                      autoComplete="email"
-                      autoCorrect="off"
-                    />
-                  </FieldContent>
-                  {isInvalid && <FieldError errors={field.state.meta.errors} />}
-                </Field>
-              );
-            }}
-          </form.Field>
-          <form.Field
-            name="password"
-            validators={{
-              onBlur: z.string().min(1, "Password is required"),
-            }}
-          >
-            {(field) => {
-              const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-
-              return (
-                <Field data-invalid={isInvalid} className="gap-1">
-                  <FieldLabel className="sr-only" htmlFor="password">
-                    Password
-                  </FieldLabel>
-                  <FieldContent>
-                    <Input
-                      id="password"
-                      data-test="password-input"
-                      name={field.name}
-                      value={field.state.value}
-                      onBlur={field.handleBlur}
-                      onChange={(event) => field.handleChange(event.target.value)}
-                      aria-invalid={isInvalid}
-                      required
-                      type="password"
-                      placeholder="******"
-                      autoCapitalize="none"
-                      autoComplete="current-password"
-                      autoCorrect="off"
-                    />
-                  </FieldContent>
-                  {isInvalid && <FieldError errors={field.state.meta.errors} />}
-                </Field>
-              );
-            }}
-          </form.Field>
+          <form.AppField name="email" validators={{ onBlur: emailSchema }}>
+            {(field) => (
+              <field.TextField
+                {...AUTH_INPUT_PROPS}
+                label="Email"
+                type="email"
+                placeholder="name@example.com"
+                autoComplete="email"
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="password" validators={{ onBlur: passwordSchema }}>
+            {(field) => (
+              <field.TextField
+                {...AUTH_INPUT_PROPS}
+                label="Password"
+                type="password"
+                placeholder="******"
+                autoComplete={type === "register" ? "new-password" : "current-password"}
+                description={type === "register" ? NEW_PASSWORD_HINT : undefined}
+              />
+            )}
+          </form.AppField>
         </FieldGroup>
-        <Button loading={form.state.isSubmitting}>{type === "login" ? "Login" : "Register"}</Button>
+        <Button type="submit" loading={busy === "email"} disabled={busy === "github"}>
+          {type === "login" ? "Login" : "Register"}
+        </Button>
       </form>
+      {type === "register" && (
+        <p className="text-muted-foreground px-8 text-center text-sm">
+          By creating an account you agree to the{" "}
+          <a href="/terms" target="_blank" rel="noreferrer" className="underline">
+            Terms of Use
+          </a>{" "}
+          and acknowledge the{" "}
+          <a href="/privacy" target="_blank" rel="noreferrer" className="underline">
+            Privacy Policy
+          </a>
+          .
+        </p>
+      )}
     </div>
   );
 };
 
+/** better-auth's refusal when it has no way to send the link: this deployment sends no email. */
+const RESET_PASSWORD_DISABLED = "RESET_PASSWORD_DISABLED";
+
 export const RequestPasswordResetForm = () => {
   const [emailSent, setEmailSent] = useState(false);
 
-  const form = useForm({
+  const form = useAppForm({
     defaultValues: {
       email: "",
     },
@@ -218,7 +260,11 @@ export const RequestPasswordResetForm = () => {
         email: value.email,
         fetchOptions: {
           onError: (ctx) => {
-            toast.error(ctx.error.message);
+            showError(
+              ctx.error.code === RESET_PASSWORD_DISABLED
+                ? "This deployment sends no email, so passwords can't be reset here. Ask whoever runs it."
+                : ctx.error.message,
+            );
           },
           onSuccess: () => {
             setEmailSent(true);
@@ -229,7 +275,7 @@ export const RequestPasswordResetForm = () => {
     },
     validators: {
       onSubmit: z.object({
-        email: z.email("Invalid email address"),
+        email: emailSchema,
       }),
     },
   });
@@ -237,8 +283,8 @@ export const RequestPasswordResetForm = () => {
   if (emailSent) {
     return (
       <div className="space-y-4 text-center">
-        <div className="rounded-md bg-green-900/20 p-4">
-          <p className="text-sm text-green-200">
+        <div className="rounded-md border border-emerald-500/40 bg-emerald-500/10 p-4">
+          <p className="text-sm text-emerald-700 dark:text-emerald-300">
             If an account exists for that email, a password reset link is on its way. Check your
             inbox and follow the instructions.
           </p>
@@ -256,56 +302,33 @@ export const RequestPasswordResetForm = () => {
       }}
     >
       <FieldGroup className="gap-4">
-        <form.Field
-          name="email"
-          validators={{
-            onBlur: z.email("Invalid email address"),
-          }}
-        >
-          {(field) => {
-            const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-
-            return (
-              <Field data-invalid={isInvalid} className="gap-1">
-                <FieldLabel className="sr-only" htmlFor="reset-email">
-                  Email
-                </FieldLabel>
-                <FieldContent>
-                  <Input
-                    id="reset-email"
-                    name={field.name}
-                    value={field.state.value}
-                    onBlur={field.handleBlur}
-                    onChange={(event) => field.handleChange(event.target.value)}
-                    aria-invalid={isInvalid}
-                    required
-                    type="email"
-                    placeholder="name@example.com"
-                    autoCapitalize="none"
-                    autoComplete="email"
-                    autoCorrect="off"
-                  />
-                </FieldContent>
-                {isInvalid && <FieldError errors={field.state.meta.errors} />}
-              </Field>
-            );
-          }}
-        </form.Field>
+        <form.AppField name="email" validators={{ onBlur: emailSchema }}>
+          {(field) => (
+            <field.TextField
+              {...AUTH_INPUT_PROPS}
+              label="Email"
+              type="email"
+              placeholder="name@example.com"
+              autoComplete="email"
+            />
+          )}
+        </form.AppField>
       </FieldGroup>
-      <Button loading={form.state.isSubmitting}>Request Password Reset</Button>
+      <form.AppForm>
+        <form.SubmitButton>Request Password Reset</form.SubmitButton>
+      </form.AppForm>
     </form>
   );
 };
 
 interface UpdatePasswordFormProps {
-  /** Read server-side by the page from `?token=`. */
   token?: string;
 }
 
 export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
   const router = useRouter();
 
-  const form = useForm({
+  const form = useAppForm({
     defaultValues: {
       confirmPassword: "",
       password: "",
@@ -317,7 +340,7 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
       await authClient.resetPassword({
         fetchOptions: {
           onError: (ctx) => {
-            toast.error(ctx.error.message);
+            showError(ctx.error.message);
           },
           onSuccess: () => {
             toast.success("Password updated. Log in with your new password.");
@@ -332,10 +355,10 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
       onSubmit: z
         .object({
           confirmPassword: z.string(),
-          password: z.string().min(8, "Password must be at least 8 characters"),
+          password: newPasswordSchema,
         })
         .refine((data) => data.password === data.confirmPassword, {
-          message: "Passwords don't match",
+          error: "Passwords don't match",
           path: ["confirmPassword"],
         }),
     },
@@ -349,9 +372,9 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
             This password reset link is invalid or has expired. Request a new one to continue.
           </p>
         </div>
-        <Button variant="outline" render={<Link href="/auth/password-reset" />}>
+        <Link href="/auth/password-reset" className={buttonVariants({ variant: "outline" })}>
           Request a new link
-        </Button>
+        </Link>
       </div>
     );
   }
@@ -365,94 +388,47 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
       }}
     >
       <FieldGroup className="gap-4">
-        <form.Field
-          name="password"
-          validators={{
-            onBlur: z.string().min(8, "Password must be at least 8 characters"),
-          }}
-        >
-          {(field) => {
-            const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-
-            return (
-              <Field data-invalid={isInvalid} className="gap-1">
-                <FieldLabel className="sr-only" htmlFor="new-password">
-                  New Password
-                </FieldLabel>
-                <FieldContent>
-                  <Input
-                    id="new-password"
-                    name={field.name}
-                    value={field.state.value}
-                    onBlur={field.handleBlur}
-                    onChange={(event) => field.handleChange(event.target.value)}
-                    aria-invalid={isInvalid}
-                    required
-                    type="password"
-                    placeholder="Enter new password"
-                    autoCapitalize="none"
-                    autoComplete="new-password"
-                    autoCorrect="off"
-                  />
-                </FieldContent>
-                {isInvalid && <FieldError errors={field.state.meta.errors} />}
-              </Field>
-            );
-          }}
-        </form.Field>
-        <form.Field
+        <form.AppField name="password" validators={{ onBlur: newPasswordSchema }}>
+          {(field) => (
+            <field.TextField
+              {...AUTH_INPUT_PROPS}
+              label="New Password"
+              type="password"
+              placeholder="Enter new password"
+              autoComplete="new-password"
+              description={NEW_PASSWORD_HINT}
+            />
+          )}
+        </form.AppField>
+        <form.AppField
           name="confirmPassword"
           validators={{
             onChange: ({ value, fieldApi }) => {
               if (!value) {
-                return "Confirm your new password";
+                return { message: "Confirm your new password" };
               }
-
-              const password = fieldApi.form.getFieldValue("password");
-              if (password !== value) {
-                return "Passwords don't match";
+              if (fieldApi.form.getFieldValue("password") !== value) {
+                return { message: "Passwords don't match" };
               }
             },
+            // Checked again as the password changes too, so the mismatch shown is always current.
+            onChangeListenTo: ["password"],
           }}
         >
-          {(field) => {
-            const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-
-            return (
-              <Field data-invalid={isInvalid} className="gap-1">
-                <FieldLabel className="sr-only" htmlFor="confirm-password">
-                  Confirm New Password
-                </FieldLabel>
-                <FieldContent>
-                  <Input
-                    id="confirm-password"
-                    name={field.name}
-                    value={field.state.value}
-                    onBlur={field.handleBlur}
-                    onChange={(event) => field.handleChange(event.target.value)}
-                    aria-invalid={isInvalid}
-                    required
-                    type="password"
-                    placeholder="Confirm new password"
-                    autoCapitalize="none"
-                    autoComplete="new-password"
-                    autoCorrect="off"
-                  />
-                </FieldContent>
-                {isInvalid && (
-                  <FieldError
-                    errors={field.state.meta.errors.map((error) => {
-                      const parsed = fieldError.safeParse(error);
-                      return parsed.success ? parsed.data : {};
-                    })}
-                  />
-                )}
-              </Field>
-            );
-          }}
-        </form.Field>
+          {(field) => (
+            <field.TextField
+              {...AUTH_INPUT_PROPS}
+              label="Confirm New Password"
+              type="password"
+              placeholder="Confirm new password"
+              autoComplete="new-password"
+            />
+          )}
+        </form.AppField>
       </FieldGroup>
-      <Button loading={form.state.isSubmitting}>Update Password</Button>
+      <form.AppForm>
+        <form.SubmitButton>Update Password</form.SubmitButton>
+      </form.AppForm>
     </form>
   );
 };

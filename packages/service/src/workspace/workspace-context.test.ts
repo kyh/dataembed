@@ -1,0 +1,171 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+
+import type { Scope } from "@repo/contract/access";
+import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+
+import type { CredentialPrincipal } from "../orpc-context";
+import type { CredentialWorkspace } from "./workspace-context";
+import { scopeRefusal } from "./procedure-access";
+import { credentialWorkspace, pluginWorkspace, sessionWorkspace } from "./workspace-context";
+
+const ORG = "org-1";
+
+const keyOf = (scope: Scope, creatorRole: MemberRole): CredentialPrincipal => ({
+  key: {
+    creatorId: "user-1",
+    creatorRole,
+    id: "key-1",
+    name: "Script",
+    organizationId: ORG,
+    scope,
+  },
+  kind: "api_key",
+});
+
+const grantOf = (scope: Scope, role: MemberRole): CredentialPrincipal => ({
+  grant: {
+    consentId: "consent-1",
+    name: "Claude via Max",
+    organizationId: ORG,
+    role,
+    scope,
+    userId: "user-1",
+  },
+  kind: "oauth",
+});
+
+const fillJob = (scope: Scope): CredentialPrincipal => ({
+  agentSessionId: "session-1",
+  kind: "agent",
+  organizationId: ORG,
+  role: "owner",
+  scope,
+  sessionKind: "fill",
+  userId: "user-1",
+});
+
+describe("workspace context", () => {
+  test("a session holds its role's ceiling", () => {
+    const person = { email: "ada@example.com", id: "user-1", name: "Ada" };
+    const asMember = sessionWorkspace(person, ORG, "member");
+    assert.equal(asMember.scope, "write");
+    assert.deepEqual(asMember.actor, { id: "user-1", name: "Ada", type: "user" });
+    assert.equal(sessionWorkspace(person, ORG, "admin").scope, "admin");
+  });
+
+  test("a credential acts for its person, capped by their role now", () => {
+    const cases: [string, CredentialPrincipal, CredentialWorkspace][] = [
+      [
+        "a member's admin key",
+        keyOf("admin", "member"),
+        {
+          actor: { id: "key-1", name: "Script", type: "api_key" },
+          agentSession: null,
+          organizationId: ORG,
+          role: "member",
+          scope: "write",
+          userId: "user-1",
+        },
+      ],
+      [
+        "an owner's read grant",
+        grantOf("read", "owner"),
+        {
+          actor: { id: "consent-1", name: "Claude via Max", type: "oauth" },
+          agentSession: null,
+          organizationId: ORG,
+          role: "owner",
+          scope: "read",
+          userId: "user-1",
+        },
+      ],
+      [
+        "an admin's thread",
+        {
+          agentSessionId: "session-2",
+          kind: "agent",
+          organizationId: ORG,
+          role: "admin",
+          sessionKind: "thread",
+          userId: "user-1",
+        },
+        {
+          actor: { id: "user-1", name: "Copilot", type: "agent" },
+          agentSession: { id: "session-2", kind: "thread" },
+          organizationId: ORG,
+          role: "admin",
+          scope: "admin",
+          userId: "user-1",
+        },
+      ],
+      [
+        "an owner's fill job started with write",
+        fillJob("write"),
+        {
+          actor: { id: "user-1", name: "AI fill", type: "agent" },
+          agentSession: { id: "session-1", kind: "fill" },
+          organizationId: ORG,
+          role: "owner",
+          scope: "write",
+          userId: "user-1",
+        },
+      ],
+    ];
+    for (const [name, principal, expected] of cases) {
+      assert.deepEqual(credentialWorkspace(principal), expected, name);
+    }
+  });
+
+  test("plugin code acts for nobody", () => {
+    const plugin = { id: "enrich", name: "Enrich" };
+    assert.deepEqual(
+      pluginWorkspace(plugin, sessionWorkspace({ id: "u", name: "Oz" }, ORG, "owner")),
+      {
+        actor: { id: "enrich", name: "Enrich", type: "plugin" },
+        agentSession: null,
+        organizationId: ORG,
+        role: null,
+        scope: "write",
+        userId: null,
+      },
+    );
+    assert.equal(
+      pluginWorkspace(plugin, credentialWorkspace(keyOf("read", "owner"))).scope,
+      "read",
+    );
+  });
+
+  test("a scope refusal is worded for whoever lacks it", () => {
+    const fromReadKey = pluginWorkspace(
+      { id: "enrich", name: "Enrich" },
+      credentialWorkspace(keyOf("read", "owner")),
+    );
+    const cases: [string, string][] = [
+      [
+        scopeRefusal(credentialWorkspace(keyOf("read", "owner")), "write"),
+        "This key doesn't have the Write scope (write). Create a key with it.",
+      ],
+      [
+        scopeRefusal(credentialWorkspace(grantOf("read", "owner")), "write"),
+        "This connection doesn't have the Write scope (write). Reconnect the app and allow it.",
+      ],
+      [
+        scopeRefusal(fromReadKey, "write"),
+        "This plugin acts with the scope of the key or connected app that started it, which doesn't have the Write scope (write).",
+      ],
+      [
+        scopeRefusal(credentialWorkspace(fillJob("read")), "write"),
+        "This agent session acts with the scope of the call that started it, which doesn't have the Write scope (write).",
+      ],
+      // Above the role's ceiling, no credential of theirs can get it.
+      [
+        scopeRefusal(credentialWorkspace(keyOf("write", "member")), "admin"),
+        "This key doesn't have the Admin scope (admin). Only owners and admins hold it.",
+      ],
+    ];
+    for (const [refusal, expected] of cases) {
+      assert.equal(refusal, expected);
+    }
+  });
+});

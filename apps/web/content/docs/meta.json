@@ -1,3 +1,14 @@
 {
-  "pages": ["index", "how-it-works", "search-providers", "api"]
+  "pages": [
+    "index",
+    "getting-started",
+    "team-and-workspaces",
+    "data-sources",
+    "objects-and-fields",
+    "query",
+    "customize",
+    "plugins",
+    "agents",
+    "api"
+  ]
 }

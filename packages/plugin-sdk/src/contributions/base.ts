@@ -1,0 +1,21 @@
+import type { ComponentType } from "react";
+
+import type { IconName } from "@repo/contract/icon";
+
+export interface ContributionBase {
+  description: string;
+  icon: IconName;
+  /** Local id; the full id follows `contributionId`. */
+  id: string;
+  title: string;
+}
+
+/** UI rendered with the page. `$$typeof` is what keeps out `lazy`, whose type passes for a component. */
+export interface EagerBinding<P> {
+  readonly Component: ComponentType<P> & { readonly $$typeof?: never };
+}
+
+/** A binding's UI: rendered with the page (core tier), or loaded on first render (heavy optional UI). */
+export type ComponentBinding<P> =
+  | EagerBinding<P>
+  | { readonly load: () => Promise<ComponentType<P>> };

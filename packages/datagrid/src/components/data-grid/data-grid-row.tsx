@@ -1,218 +1,246 @@
 "use client";
+/* oxlint-disable jsx-a11y/prefer-tag-over-role -- virtualized rows are absolutely positioned divs, so the ARIA grid can't use <table> elements */
 
-import type { DataGridFeatures } from "../../lib/data-grid-features";
-import type {
-  ColumnDef,
-  ColumnPinningState,
-  ColumnVisibilityState,
-  Row,
-  RowData,
-  TableMeta,
-} from "@tanstack/react-table";
+import type { RowHeight } from "@repo/contract/crm/view-schema";
+import { flexRender, Subscribe } from "@tanstack/react-table";
+import type { Cell, Column, Row, RowData, Table, TableState } from "@tanstack/react-table";
 import type { VirtualItem } from "@tanstack/react-virtual";
 import * as React from "react";
-import { DataGridCell } from "./data-grid-cell";
-import { useComposedRefs } from "../ui/utils";
-import {
-  flexRender,
-  getCellKey,
-  getColumnBorderVisibility,
-  getColumnPinningStyle,
-  getRowHeightValue,
-  isColumnDefRenderer,
-} from "../../lib/data-grid";
-import { cn } from "cn";
-import type { CellPosition, Direction, RowHeightValue } from "../../lib/data-grid-types";
 
-interface DataGridRowProps<TData extends RowData> extends React.ComponentProps<"div"> {
-  row: Row<DataGridFeatures, TData>;
-  tableMeta: TableMeta<DataGridFeatures, TData>;
-  virtualItem: VirtualItem;
-  measureElement: (node: Element | null) => void;
-  rowMapRef: React.RefObject<Map<number, HTMLDivElement>>;
-  rowHeight: RowHeightValue;
-  columns: readonly ColumnDef<DataGridFeatures, TData>[];
-  columnVisibility: ColumnVisibilityState;
-  columnPinning: ColumnPinningState;
-  focusedCell: CellPosition | null;
-  editingCell: CellPosition | null;
-  cellSelectionKeys: Set<string>;
-  searchMatchColumns: Set<string> | null;
-  activeSearchMatch: CellPosition | null;
-  dir: Direction;
-  readOnly: boolean;
-  stretchColumns: boolean;
+import { cn } from "cn";
+
+import { getHasCustomCell, getIsDataColumn } from "../../lib/data-grid-columns";
+import type { CellFocus, EditSeed } from "../../lib/data-grid-edit";
+import type { DataGridFeatures } from "../../lib/data-grid-features";
+import {
+  getRowCellSelectionKey,
+  getWindowedColumns,
+  ROW_HEIGHTS,
+} from "../../lib/data-grid-layout";
+import type { ColumnWindow, DataGridCellProps } from "../../lib/data-grid-types";
+import { DataGridCell } from "./data-grid-cell";
+import { DataGridCellPreview } from "./data-grid-cell-preview";
+import { ColumnSpacer } from "./data-grid-column-cell";
+import type { ColumnCellLayout } from "./data-grid-column-cell";
+
+const NO_FOCUS: CellFocus = { kind: "none" };
+const FOCUSED: CellFocus = { kind: "focused" };
+
+interface DataGridRowContextValue {
   adjustLayout: boolean;
-  generatingCells: Set<string>;
+  /** By column id: a new map on a resize, reorder or pin, which re-renders every row. */
+  columnLayouts: ReadonlyMap<string, ColumnCellLayout>;
+  readOnlyColumnIds: ReadonlySet<string>;
 }
 
-const REFERENCE_COMPARED_PROPS = [
-  "cellSelectionKeys",
-  "columnVisibility",
-  "rowHeight",
-  "columnPinning",
-  "readOnly",
-  "searchMatchColumns",
-  "adjustLayout",
-  "dir",
-  "stretchColumns",
-  "generatingCells",
-  "columns",
-] as const satisfies readonly (keyof DataGridRowProps<RowData>)[];
+export const DataGridRowContext = React.createContext<DataGridRowContextValue | null>(null);
 
-/**
- * Whether a cell position (focused / editing) moved into, out of, or within
- * this row between renders.
- */
-const hasCellPositionChanged = (
-  prevCell: CellPosition | null,
-  nextCell: CellPosition | null,
-  prevRowIndex: number,
-  nextRowIndex: number,
-): boolean => {
-  const prevInRow = prevCell?.rowIndex === prevRowIndex;
-  const nextInRow = nextCell?.rowIndex === nextRowIndex;
-
-  if (prevInRow !== nextInRow) {
-    return true;
+const useDataGridRowContext = (): DataGridRowContextValue => {
+  const context = React.use(DataGridRowContext);
+  if (!context) {
+    throw new Error("`DataGridRow` must be rendered within `DataGrid`");
   }
-
-  return nextInRow && prevInRow && prevCell?.columnId !== nextCell?.columnId;
+  return context;
 };
 
-/* oxlint-disable jsx-a11y/prefer-tag-over-role -- div-based virtualized ARIA grid: rows are absolutely positioned by the virtualizer, which table elements don't allow */
-const DataGridRowImpl = <TData extends RowData>({
-  row,
-  tableMeta,
-  virtualItem,
-  measureElement,
-  rowMapRef,
-  rowHeight,
-  columns: _columns,
-  columnVisibility: _columnVisibility,
-  columnPinning: _columnPinning,
-  focusedCell,
-  editingCell,
-  cellSelectionKeys,
-  searchMatchColumns,
-  activeSearchMatch,
-  dir,
-  readOnly,
-  stretchColumns,
-  adjustLayout,
-  generatingCells,
-  className,
-  style,
-  ref,
+interface RowState<TData extends RowData> {
+  cellSelectionKey: string;
+  /** The same set for the life of a cut, so a pending cut re-renders only its rows. */
+  cutColumnIds: ReadonlySet<string> | undefined;
+  editingColumnId: string | null;
+  /** The session's seed: stable for the session, so drafts typed into it re-render nothing. */
+  editSeed: EditSeed | null;
+  focusedColumnId: string | null;
+  isRowSelected: boolean;
+  rowHeight: RowHeight;
+  visibleCells: Cell<DataGridFeatures, TData>[];
+}
+
+/** Everything a row renders from table state, so rows re-render only when their slice changes. */
+const selectRowState = <TData extends RowData>(
+  table: Table<DataGridFeatures, TData>,
+  state: TableState<DataGridFeatures>,
+  row: Row<DataGridFeatures, TData>,
+  rowIndex: number,
+): RowState<TData> => {
+  const rowId = row.id;
+  const { focus, kind } = table.getSelection();
+  const currentRow = table.getRowModel().rows[rowIndex];
+  const session = state.editSession?.cell.rowId === rowId ? state.editSession : null;
+
+  return {
+    cellSelectionKey:
+      kind === "cells" ? getRowCellSelectionKey(table.getCellSelectionBounds(), rowIndex) : "",
+    cutColumnIds: table.getCutColumnIds(rowId),
+    editSeed: session?.seed ?? null,
+    editingColumnId: session?.cell.columnId ?? null,
+    focusedColumnId: focus?.rowId === rowId ? focus.columnId : null,
+    isRowSelected: table.getIsSelected(rowId),
+    rowHeight: state.rowHeight,
+    visibleCells: (currentRow?.id === rowId ? currentRow : row).getVisibleCells(),
+  };
+};
+
+type DataGridDataCellProps<TData extends RowData> = DataGridCellProps<TData> & {
+  isScrolling: boolean;
+};
+
+/** Renders the cheap preview while scrolling, the real cell otherwise (and always when active). */
+const DataGridDataCell = <TData extends RowData>({
+  isScrolling,
   ...props
-}: DataGridRowProps<TData>) => {
-  const virtualRowIndex = virtualItem.index;
+}: DataGridDataCellProps<TData>) => {
+  const rowId = props.cell.row.id;
+  // The row the real cell last rendered for: a cell recycled to another row while scrolling
+  // shows the preview until scrolling stops.
+  const [realRowId, setRealRowId] = React.useState(isScrolling ? null : rowId);
+  if (!isScrolling && realRowId !== rowId) {
+    setRealRowId(rowId);
+  }
+  const isPreview = realRowId !== rowId;
 
-  const onRowChange = React.useCallback(
-    (node: HTMLDivElement | null) => {
-      if (node) {
-        measureElement(node);
-        rowMapRef.current?.set(virtualRowIndex, node);
-      } else {
-        rowMapRef.current?.delete(virtualRowIndex);
-      }
-    },
-    [virtualRowIndex, measureElement, rowMapRef],
-  );
+  if (isPreview && props.focus.kind === "none" && !getHasCustomCell(props.cell.column)) {
+    return (
+      <DataGridCellPreview
+        cell={props.cell}
+        columnIndex={props.columnIndex}
+        width={props.width}
+        rowHeight={props.rowHeight}
+        isSelected={props.isSelected}
+      />
+    );
+  }
+  return <DataGridCell key={rowId} {...props} />;
+};
 
-  const rowRef = useComposedRefs(ref, onRowChange);
+interface DataGridUtilityCellProps<TData extends RowData> {
+  cell: Cell<DataGridFeatures, TData>;
+  isFocused: boolean;
+  isRowSelected: boolean;
+}
 
-  const isRowSelected = row.getIsSelected();
-
-  const visibleCells = row.getVisibleCells();
+const DataGridUtilityCellImpl = <TData extends RowData>({
+  cell,
+  isFocused,
+  isRowSelected,
+}: DataGridUtilityCellProps<TData>) => {
+  const onFocus = React.useCallback(() => {
+    cell.table.select({ cell: { columnId: cell.column.id, rowId: cell.row.id }, type: "focus" });
+  }, [cell]);
 
   return (
     <div
-      key={row.id}
-      role="row"
-      aria-rowindex={virtualRowIndex + 2}
-      aria-selected={isRowSelected}
-      data-index={virtualRowIndex}
-      data-slot="grid-row"
+      data-slot="data-grid-utility-cell"
+      data-row-id={cell.row.id}
+      data-column-id={cell.column.id}
+      data-focused={isFocused ? "" : undefined}
       tabIndex={-1}
-      {...props}
-      ref={rowRef}
-      className={cn(
-        "absolute flex w-full border-b",
-        !adjustLayout && "will-change-transform",
-        className,
-      )}
+      onFocus={onFocus}
+      className={cn("size-full px-3 py-1.5 outline-none", {
+        "bg-primary/10": isRowSelected,
+        "ring-1 ring-ring ring-inset": isFocused,
+      })}
+    >
+      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+    </div>
+  );
+};
+
+// SAFETY: React.memo erases the generic parameter; the memoized component renders exactly
+// DataGridUtilityCellImpl, so restoring its generic signature is sound.
+const DataGridUtilityCell = React.memo(DataGridUtilityCellImpl) as typeof DataGridUtilityCellImpl;
+
+interface DataGridRowContentProps<TData extends RowData> {
+  columnWindow: ColumnWindow | null;
+  isScrolling: boolean;
+  rowState: RowState<TData>;
+  virtualItem: VirtualItem;
+}
+
+const DataGridRowContent = <TData extends RowData>({
+  columnWindow,
+  isScrolling,
+  rowState,
+  virtualItem,
+}: DataGridRowContentProps<TData>) => {
+  const { adjustLayout, columnLayouts, readOnlyColumnIds } = useDataGridRowContext();
+  const rowIndex = virtualItem.index;
+  const {
+    cellSelectionKey,
+    cutColumnIds,
+    editingColumnId,
+    editSeed,
+    focusedColumnId,
+    isRowSelected,
+    rowHeight,
+    visibleCells,
+  } = rowState;
+  const getFocus = (columnId: string): CellFocus => {
+    if (editSeed && editingColumnId === columnId) {
+      return { kind: "editing", seed: editSeed };
+    }
+    return focusedColumnId === columnId ? FOCUSED : NO_FOCUS;
+  };
+
+  return (
+    <div
+      role="row"
+      aria-rowindex={rowIndex + 2}
+      aria-selected={isRowSelected}
+      data-index={rowIndex}
+      data-slot="data-grid-row"
+      data-selected={isRowSelected ? "" : undefined}
+      tabIndex={-1}
+      className="absolute flex w-full border-b"
       style={{
-        height: `${getRowHeightValue(rowHeight)}px`,
+        height: `${ROW_HEIGHTS[rowHeight].size}px`,
         ...(adjustLayout
           ? { top: `${virtualItem.start}px` }
           : { transform: `translateY(${virtualItem.start}px)` }),
-        ...style,
       }}
     >
-      {visibleCells.map((cell, colIndex) => {
+      {getWindowedColumns(visibleCells, columnWindow).map((entry) => {
+        if (entry.type === "spacer") {
+          return <ColumnSpacer key={entry.key} size={entry.size} />;
+        }
+        const { colIndex, item: cell } = entry;
         const columnId = cell.column.id;
-
-        const isCellFocused =
-          focusedCell?.rowIndex === virtualRowIndex && focusedCell?.columnId === columnId;
-        const isCellEditing =
-          editingCell?.rowIndex === virtualRowIndex && editingCell?.columnId === columnId;
-        const isCellSelected =
-          cellSelectionKeys?.has(getCellKey(virtualRowIndex, columnId)) ?? false;
-
-        const isSearchMatch = searchMatchColumns?.has(columnId) ?? false;
-        const isActiveSearchMatch = activeSearchMatch?.columnId === columnId;
-        // Pending cells are keyed by row id so they survive sorting/filtering.
-        const isGenerating = generatingCells.has(getCellKey(row.id, columnId));
-
-        const nextCell = visibleCells[colIndex + 1];
-        const isLastColumn = colIndex === visibleCells.length - 1;
-        const { showEndBorder, showStartBorder } = getColumnBorderVisibility({
-          column: cell.column,
-          isLastColumn,
-          nextColumn: nextCell?.column,
-        });
+        const isFocused = focusedColumnId === columnId;
+        const isUtilityCell = !getIsDataColumn(cell.column);
+        const isCut = !isUtilityCell && cutColumnIds?.has(columnId) === true;
+        const layout = columnLayouts.get(columnId);
 
         return (
           <div
-            key={cell.id}
-            role="gridcell"
-            aria-colindex={colIndex + 1}
-            data-highlighted={isCellFocused ? "" : undefined}
-            data-slot="grid-cell"
-            tabIndex={-1}
-            className={cn({
-              "border-e": showEndBorder && columnId !== "select",
-              "border-s": showStartBorder && columnId !== "select",
-              grow: stretchColumns && columnId !== "select",
-            })}
-            style={{
-              ...getColumnPinningStyle({ column: cell.column, dir }),
-              width: `calc(var(--col-${columnId}-size) * 1px)`,
-            }}
+            key={columnId}
+            role={isUtilityCell ? "gridcell" : "none"}
+            aria-colindex={isUtilityCell ? colIndex + 1 : undefined}
+            data-slot="data-grid-cell"
+            data-column-id={columnId}
+            data-cut={isCut ? "" : undefined}
+            tabIndex={isUtilityCell ? -1 : undefined}
+            className={cn(
+              layout?.className,
+              isCut && "outline-1 -outline-offset-2 outline-primary/70 outline-dashed",
+            )}
+            style={layout?.style}
           >
-            {isColumnDefRenderer(cell.column.columnDef.header) ? (
-              <div
-                className={cn("size-full px-3 py-1.5", {
-                  "bg-primary/10": isRowSelected,
-                })}
-              >
-                {flexRender(cell.column.columnDef.cell, cell.getContext())}
-              </div>
-            ) : (
-              <DataGridCell
+            {isUtilityCell ? (
+              <DataGridUtilityCell
                 cell={cell}
-                tableMeta={tableMeta}
-                rowIndex={virtualRowIndex}
-                columnId={columnId}
+                isFocused={isFocused}
+                isRowSelected={isRowSelected}
+              />
+            ) : (
+              <DataGridDataCell
+                cell={cell}
+                columnIndex={colIndex}
+                width={cell.column.getSize()}
                 rowHeight={rowHeight}
-                isFocused={isCellFocused}
-                isEditing={isCellEditing}
-                isSelected={isCellSelected}
-                isSearchMatch={isSearchMatch}
-                isActiveSearchMatch={isActiveSearchMatch}
-                isGenerating={isGenerating}
-                readOnly={readOnly}
+                focus={getFocus(columnId)}
+                isSelected={isRowSelected || (cellSelectionKey !== "" && cell.getIsSelected())}
+                readOnly={readOnlyColumnIds.has(columnId)}
+                isScrolling={isScrolling}
               />
             )}
           </div>
@@ -221,49 +249,53 @@ const DataGridRowImpl = <TData extends RowData>({
     </div>
   );
 };
-/* oxlint-enable jsx-a11y/prefer-tag-over-role */
 
-export const DataGridRow =
-  // SAFETY: React.memo erases the generic signature; the memoized component
-  // renders DataGridRowImpl unchanged, so its call signature is DataGridRowImpl's.
-  React.memo(DataGridRowImpl, (prev, next) => {
-    const prevRowIndex = prev.virtualItem.index;
-    const nextRowIndex = next.virtualItem.index;
+interface DataGridRowProps<TData extends RowData> {
+  columnWindow: ColumnWindow | null;
+  isScrolling: boolean;
+  /** Changes when the leaf columns change, so memoized rows re-render with new columns. */
+  leafColumns: Column<DataGridFeatures, TData>[];
+  row: Row<DataGridFeatures, TData>;
+  virtualItem: VirtualItem;
+}
 
-    // Re-render if row identity changed
-    if (prev.row.id !== next.row.id) {
-      return false;
-    }
+const DataGridRowImpl = <TData extends RowData>({
+  columnWindow,
+  isScrolling,
+  row,
+  virtualItem,
+}: DataGridRowProps<TData>) => {
+  const { table } = row;
+  const rowIndex = virtualItem.index;
+  return (
+    <Subscribe
+      source={table.store}
+      selector={(state) => selectRowState(table, state, row, rowIndex)}
+    >
+      {(rowState) => (
+        <DataGridRowContent
+          columnWindow={columnWindow}
+          isScrolling={isScrolling}
+          rowState={rowState}
+          virtualItem={virtualItem}
+        />
+      )}
+    </Subscribe>
+  );
+};
 
-    // Re-render if row data (original) reference changed
-    if (prev.row.original !== next.row.original) {
-      return false;
-    }
+const getIsSameRow = <TData extends RowData>(
+  previous: DataGridRowProps<TData>,
+  next: DataGridRowProps<TData>,
+) =>
+  previous.row.id === next.row.id &&
+  previous.row.original === next.row.original &&
+  previous.leafColumns === next.leafColumns &&
+  previous.virtualItem.index === next.virtualItem.index &&
+  previous.virtualItem.start === next.virtualItem.start &&
+  previous.columnWindow === next.columnWindow &&
+  previous.isScrolling === next.isScrolling;
 
-    // Re-render if virtual position changed (handles transform updates)
-    if (prev.virtualItem.start !== next.virtualItem.start) {
-      return false;
-    }
-
-    if (hasCellPositionChanged(prev.focusedCell, next.focusedCell, prevRowIndex, nextRowIndex)) {
-      return false;
-    }
-
-    if (hasCellPositionChanged(prev.editingCell, next.editingCell, prevRowIndex, nextRowIndex)) {
-      return false;
-    }
-
-    // Re-render if active search match changed for this row
-    if (prev.activeSearchMatch?.columnId !== next.activeSearchMatch?.columnId) {
-      return false;
-    }
-
-    // cellSelectionKeys / searchMatchColumns are stable per-row Sets, so a
-    // reference change means this row's contents changed.
-    if (REFERENCE_COMPARED_PROPS.some((key) => prev[key] !== next[key])) {
-      return false;
-    }
-
-    // Skip re-render - props are equal
-    return true;
-  }) as typeof DataGridRowImpl;
+// SAFETY: React.memo erases the generic parameter; the memoized component renders exactly
+// DataGridRowImpl, so restoring its generic signature is sound.
+export const DataGridRow = React.memo(DataGridRowImpl, getIsSameRow) as typeof DataGridRowImpl;

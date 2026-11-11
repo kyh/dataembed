@@ -1,0 +1,376 @@
+"use client";
+
+import { createContext, use, useEffect, useEffectEvent, useState } from "react";
+import type { ReactNode } from "react";
+import { ChevronDownIcon, Undo2Icon, UsersIcon } from "lucide-react";
+import { useMutation, useMutationState, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { alertDialog } from "@repo/ui/components/alert-dialog";
+import { Button } from "@repo/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@repo/ui/components/dropdown-menu";
+
+import type { ActivityEntry } from "@repo/contract/activity/activity-schema";
+import type { Layout, LayoutOp, LayoutTarget } from "@repo/contract/layout/layout-schema";
+import { placesSection, updateLayoutInput } from "@repo/contract/layout/layout-schema";
+import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
+import { SLOTS } from "@repo/contract/plugin/slots";
+import { useMayCall } from "@repo/plugin-sdk/app";
+import { useUndo } from "@/components/activity/use-undo";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { orpc } from "@/orpc/client";
+
+import type { EditBlock, EditMode } from "./edit-mode";
+import { ownsEditMode, useEditMode } from "./edit-mode";
+import { previewLayout, titleIn } from "./layout-preview";
+import type { MoveFocus } from "./move-focus";
+import { createMoveFocus } from "./move-focus";
+
+export const useSurfaceLayout = (target: LayoutTarget): Layout => {
+  const workspace = useWorkspaceSlug();
+  return useSuspenseQuery(orpc.layouts.get.queryOptions({ input: { ...target, workspace } })).data
+    .layout;
+};
+
+/** A change is dropped unless this layout is editing (`edit-mode.ts`). */
+export type LayoutEditorAction =
+  | { type: "start" }
+  | { type: "stop" }
+  | { op: LayoutOp; type: "op" };
+
+export interface LayoutEditor {
+  /** Announced to screen readers: what the last change did. */
+  announcement: string;
+  dispatch: (action: LayoutEditorAction) => void;
+  /** The stored layout with the viewer's in-flight changes applied. */
+  layout: Layout;
+  mode: EditMode;
+  moveFocus: MoveFocus;
+  /** In-flight changes that no longer apply to the stored layout. */
+  previewError: string | null;
+  /** Absent, like saveForEveryone, for whoever may not change everyone's layout. */
+  resetForEveryone?: (sectionId?: string) => void;
+  resetMine: () => void;
+  saveForEveryone?: (sectionId?: string) => void;
+  sharing: boolean;
+}
+
+const LayoutEditorContext = createContext<LayoutEditor | null>(null);
+
+export const useLayoutEditorContext = (): LayoutEditor => {
+  const editor = use(LayoutEditorContext);
+  if (!editor) {
+    throw new Error("Layout controls render only inside a LayoutEditorProvider.");
+  }
+  return editor;
+};
+
+export const LayoutEditorProvider = ({
+  children,
+  editor,
+}: {
+  children: ReactNode;
+  editor: LayoutEditor;
+}) => <LayoutEditorContext value={editor}>{children}</LayoutEditorContext>;
+
+const announcementOf = (op: LayoutOp, layout: Layout): string => {
+  if (op.op === "reset") {
+    return op.id === undefined ? "Layout reset" : `${titleIn(layout)(op.id)} reset`;
+  }
+  const title = titleIn(layout)(op.id);
+  switch (op.op) {
+    case "configure": {
+      return `${title} configured`;
+    }
+    case "hide": {
+      return `${title} hidden`;
+    }
+    case "move":
+    case "show": {
+      const slot = layout.slots.find((candidate) =>
+        candidate.sections.some((section) => section.id === op.id),
+      );
+      const index = slot?.sections.findIndex((section) => section.id === op.id) ?? -1;
+      if (op.op === "show" && !placesSection(op)) {
+        return `${title} shown`;
+      }
+      return slot && index !== -1
+        ? `${title} moved to position ${index + 1} of ${slot.sections.length} in ${SLOTS[slot.slot].title}`
+        : `${title} moved`;
+    }
+    default: {
+      return op satisfies never;
+    }
+  }
+};
+
+const isOf = (target: LayoutTarget, input: LayoutTarget) =>
+  input.surface === target.surface && input.object === target.object;
+
+/**
+ * Each change saves to the viewer's own layer as it is made, one at a time (`scope`). The page
+ * shows in-flight changes (`useMutationState`) until the layout is read again, so it goes straight
+ * on to the saved one (an op applied twice meanwhile is harmless: each sets a state). Edit mode,
+ * one layout at a time, is `edit-mode.ts`.
+ */
+export const useLayoutEditor = (
+  target: LayoutTarget,
+  parseOptions: OptionsParser,
+): LayoutEditor => {
+  const stored = useSurfaceLayout(target);
+  const workspace = useWorkspaceSlug();
+  const mayShare = useMayCall(["layouts", "saveForEveryone"]);
+  const offerUndo = useUndo();
+  const scope = { id: `layout:${target.surface}:${target.object ?? ""}` };
+  const change = useMutation(orpc.layouts.update.mutationOptions({ scope }));
+  const forEveryone = useMutation(orpc.layouts.saveForEveryone.mutationOptions({ scope }));
+  const onTheirWay = useMutationState({
+    filters: { mutationKey: orpc.layouts.update.mutationKey(), status: "pending" },
+    select: (mutation) => updateLayoutInput.safeParse(mutation.state.variables),
+  }).flatMap((input) => (input.success && isOf(target, input.data) ? input.data.ops : []));
+  const { mode, send } = useEditMode();
+  const [announcement, setAnnouncement] = useState("");
+
+  // oxlint-disable-next-line react/hook-use-state -- made once for the editor's life: nothing sets it
+  const [moveFocus] = useState(createMoveFocus);
+  // After the frames' own effects: a frame of this commit has had its turn.
+  useEffect(() => {
+    moveFocus.settled();
+  });
+
+  const preview = previewLayout(stored, onTheirWay, parseOptions);
+  const layout = preview.ok ? preview.layout : stored;
+
+  const dispatch = (action: LayoutEditorAction) => {
+    if (action.type !== "op") {
+      send(action.type);
+      return;
+    }
+    if (!send("write").ok) {
+      return;
+    }
+    change.mutate({ ...target, ops: [action.op], workspace });
+    const next = previewLayout(layout, [action.op], parseOptions);
+    setAnnouncement(announcementOf(action.op, next.ok ? next.layout : layout));
+  };
+
+  return {
+    announcement,
+    dispatch,
+    layout,
+    mode,
+    moveFocus,
+    previewError: preview.ok ? null : preview.error,
+    resetMine: () =>
+      change.mutate(
+        { ...target, ops: [{ op: "reset" }], workspace },
+        { onSuccess: ({ activityIds }) => offerUndo("Layout reset", activityIds) },
+      ),
+    ...(mayShare && {
+      resetForEveryone: (sectionId?: string) => {
+        const op: LayoutOp =
+          sectionId === undefined ? { op: "reset" } : { id: sectionId, op: "reset" };
+        forEveryone.mutate(
+          { ...target, ops: [op], workspace },
+          { onSuccess: ({ activityIds }) => offerUndo(announcementOf(op, layout), activityIds) },
+        );
+      },
+      saveForEveryone: (sectionId?: string) =>
+        forEveryone.mutate(
+          { ...target, promote: sectionId === undefined ? true : [sectionId], workspace },
+          { onSuccess: ({ activityIds }) => offerUndo("Saved for everyone", activityIds) },
+        ),
+    }),
+    sharing: forEveryone.isPending,
+  };
+};
+
+const pageNameOf = (layout: Layout) => {
+  switch (layout.surface) {
+    case "home": {
+      return "home page";
+    }
+    case "record": {
+      return `${layout.object?.labelPlural ?? "the"} record page`;
+    }
+    case "shell": {
+      return "sidebar";
+    }
+    default: {
+      return layout.surface satisfies never;
+    }
+  }
+};
+
+/** Not while a dialog, sheet or menu has the key, nor the side panel: it isn't being customized. */
+const useEscapeToLeave = (owned: boolean, leave: () => void) => {
+  const onEscape = useEffectEvent(leave);
+  useEffect(() => {
+    if (!owned) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (
+        event.key === "Escape" &&
+        !event.defaultPrevented &&
+        !target?.closest(
+          '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-side-panel]',
+        )
+      ) {
+        onEscape();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [owned]);
+};
+
+const ResetForEveryoneItem = () => {
+  const { layout, resetForEveryone } = useLayoutEditorContext();
+  if (!resetForEveryone) {
+    return null;
+  }
+  return (
+    <DropdownMenuItem
+      disabled={!layout.layers.everyone.customized}
+      onClick={() =>
+        alertDialog.open(`Reset the ${pageNameOf(layout)} for everyone?`, {
+          action: {
+            label: "Reset for everyone",
+            onClick: () => resetForEveryone(),
+            variant: "destructive",
+          },
+          cancel: { label: "Keep it" },
+          description:
+            "Everyone's layout goes back to the default. Changes people made over everyone's layout go back to it; what they changed elsewhere stays theirs.",
+        })
+      }
+    >
+      Reset for everyone
+    </DropdownMenuItem>
+  );
+};
+
+const ResetMenu = () => {
+  const { layout, resetMine } = useLayoutEditorContext();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="sm" />}>
+        Reset
+        <ChevronDownIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        <DropdownMenuItem disabled={!layout.layers.me.customized} onClick={resetMine}>
+          Reset mine
+        </DropdownMenuItem>
+        <ResetForEveryoneItem />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};
+
+const isMyUndoableChange = (entry: ActivityEntry, layout: Layout) =>
+  entry.kind === "layer_updated" &&
+  entry.audience === "me" &&
+  entry.target.kind === layout.surface &&
+  (entry.target.kind !== "record" || entry.target.objectId === layout.object?.id) &&
+  entry.revertsId === null &&
+  entry.undo.state === "undoable";
+
+/** An undo's own entry is passed over, so pressing it again goes further back. */
+const UndoButton = () => {
+  const { layout } = useLayoutEditorContext();
+  const workspace = useWorkspaceSlug();
+  const { data } = useQuery(
+    orpc.activity.list.queryOptions({
+      input: { kinds: ["layer_updated"], limit: 50, object: layout.object?.id, workspace },
+    }),
+  );
+  const latest = data?.entries.find((entry) => isMyUndoableChange(entry, layout));
+  const undo = useMutation(orpc.activity.undo.mutationOptions());
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      disabled={!latest}
+      loading={undo.isPending}
+      onClick={() => {
+        if (latest) {
+          undo.mutate({ activityIds: [latest.id], workspace });
+        }
+      }}
+    >
+      <Undo2Icon />
+      Undo
+    </Button>
+  );
+};
+
+const SaveForEveryoneButton = () => {
+  const { layout, saveForEveryone, sharing } = useLayoutEditorContext();
+  if (!saveForEveryone) {
+    return null;
+  }
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={!layout.layers.me.customized}
+      loading={sharing}
+      onClick={() => saveForEveryone()}
+    >
+      <UsersIcon />
+      Save for everyone
+    </Button>
+  );
+};
+
+const PAUSED: Record<EditBlock, string> = {
+  elsewhere: "Finish customizing the other layout to carry on here",
+  narrow: "Customize on a wider screen",
+};
+
+/** While another layout holds edit mode, Escape belongs to that one. */
+export const LayoutEditorToolbar = () => {
+  const { announcement, dispatch, layout, mode, previewError } = useLayoutEditorContext();
+  const leave = () => dispatch({ type: "stop" });
+  useEscapeToLeave(ownsEditMode(mode), leave);
+  if (mode.kind === "viewing") {
+    return null;
+  }
+  const editable = mode.kind === "editing";
+  return (
+    <div
+      role="toolbar"
+      aria-label={`Customize ${pageNameOf(layout)}`}
+      className="sticky top-0 z-20 flex flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur"
+    >
+      {editable ? (
+        <>
+          <UndoButton />
+          <ResetMenu />
+          {previewError ? (
+            <output className="block text-sm text-destructive">{previewError}</output>
+          ) : (
+            <p className="text-sm text-muted-foreground">Your changes apply to you only</p>
+          )}
+        </>
+      ) : (
+        <p className="text-sm text-muted-foreground">{PAUSED[mode.reason]}</p>
+      )}
+      <div className="ml-auto flex items-center gap-2">
+        {editable ? <SaveForEveryoneButton /> : null}
+        <Button size="sm" onClick={leave}>
+          Done
+        </Button>
+      </div>
+      <div aria-live="polite" className="sr-only">
+        {announcement}
+      </div>
+    </div>
+  );
+};

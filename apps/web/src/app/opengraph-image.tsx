@@ -9,7 +9,10 @@ export const contentType = "image/png";
 
 const Image = () =>
   new ImageResponse(
-    <OgCard title="Search the web like a database." subtitle="An alternative to Exa Websets." />,
+    <OgCard
+      subtitle="Your Postgres. Your fields. Your agent. Your plugins."
+      title="The CRM you can rebuild."
+    />,
     size,
   );
 

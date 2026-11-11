@@ -3,11 +3,10 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      "dependsOn": ["^build"],
-      "outputs": [".next/**", "!.next/cache/**", "next-env.d.ts"]
+      "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**", "next-env.d.ts"]
     },
-    "dev": {
-      "persistent": true
+    "typecheck": {
+      "outputs": [".cache/tsbuildinfo.json", ".next/types/**", "next-env.d.ts"]
     }
   }
 }

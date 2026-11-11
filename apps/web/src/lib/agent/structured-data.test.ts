@@ -5,24 +5,22 @@ import { aboutPage } from "./site-pages";
 import {
   buildDocBreadcrumbs,
   buildDocPageGraph,
-  buildHomeGraph,
-  buildOrganization,
   buildProsePageGraph,
   buildTechArticle,
+  HOME_GRAPH,
+  ORGANIZATION,
   serializeJsonLd,
 } from "./structured-data";
 
-describe("buildOrganization", () => {
-  const organization = buildOrganization();
-
+describe("ORGANIZATION", () => {
   test("carries the identity fields an agent resolves an entity by", () => {
-    assert.equal(organization.name, "Dataembed");
-    assert.equal(organization.url, "https://www.dataembed.com");
-    assert.deepEqual(organization.sameAs, ["https://github.com/kyh", "https://x.com/kaiyuhsu"]);
+    assert.equal(ORGANIZATION.name, "Dataembed");
+    assert.equal(ORGANIZATION.url, "https://www.dataembed.com");
+    assert.deepEqual(ORGANIZATION.sameAs, ["https://github.com/kyh", "https://x.com/kaiyuhsu"]);
   });
 
   test("every contactPoint has an email, a contactType and a url", () => {
-    for (const point of organization.contactPoint) {
+    for (const point of ORGANIZATION.contactPoint) {
       assert.equal(point.email, "kai@kyh.io");
       assert.ok(point.contactType.length > 0);
       assert.match(point.url, /^https:\/\//u);
@@ -30,8 +28,8 @@ describe("buildOrganization", () => {
   });
 
   test("claims no postal address or phone", () => {
-    assert.ok(!("address" in organization));
-    assert.ok(!("telephone" in organization));
+    assert.ok(!("address" in ORGANIZATION));
+    assert.ok(!("telephone" in ORGANIZATION));
   });
 });
 
@@ -45,7 +43,7 @@ const apiDoc = {
 
 describe("graphs", () => {
   test("the home graph names the organization, the site and the application", () => {
-    const types = buildHomeGraph()["@graph"].map((node) => node["@type"]);
+    const types = HOME_GRAPH["@graph"].map((node) => node["@type"]);
     assert.deepEqual(types, ["Organization", "WebSite", "SoftwareApplication"]);
   });
 

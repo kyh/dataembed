@@ -1,0 +1,682 @@
+// The `workspace.*` procedures are the one way to change a workspace and its team (better-auth's
+// organization endpoints are disabled). Each change locks the workspace's row first (`lockTeam`) and
+// reads the acting person's role again under it, so concurrent changes can't leave a workspace
+// without an owner or act on a role just taken away. Who may change whose role, remove whom and
+// leave is `team-rules.ts`'s, which the members read projects too.
+import { randomBytes, randomUUID } from "node:crypto";
+
+import { ROLE_RANK, roleReaches } from "@repo/contract/access";
+import {
+  collapseDisplayText,
+  confirmsWorkspaceName,
+  displayName,
+  hasVisibleText,
+  WORKSPACE_NAME_MAX_LENGTH,
+  workspaceNameProblem,
+} from "@repo/contract/workspace/display-name";
+import type {
+  InvitationDetails,
+  InvitedRole,
+  InviteInput,
+  MemberRole,
+  PendingInvitations,
+  SentInvitation,
+  UpdateMemberRoleInput,
+  Workspace,
+  WorkspaceList,
+  WorkspaceMember,
+  WorkspaceMembers,
+} from "@repo/contract/workspace/workspace-schema";
+import type { SQL } from "@repo/db";
+import { and, asc, desc, eq, sql } from "@repo/db";
+import { db } from "@repo/db/drizzle-client";
+import { invitation, member, organization, user } from "@repo/db/drizzle-schema-auth";
+
+import type { AgentRuntime } from "../agent/runtime";
+import { deploymentAgentRuntime } from "../agent/runtime";
+import {
+  assertWorkspaceSessionsGone,
+  purgeRetired,
+  purgeWorkspaceSessions,
+  tombstoneSessions,
+} from "../agent/retire";
+import { revokeKeysMadeBy } from "../api-keys/api-keys";
+import { APP_URL } from "../auth/app-url";
+import { INVITATION_EXPIRES_IN_SECONDS, invitationEmail } from "../auth/invitation-email";
+import { deliverEmail } from "../auth/send-email";
+import { revokeMemberGrants } from "../oauth/connected-apps";
+import { membershipIdOf } from "../workspace/membership";
+import type { WorkspaceContext } from "../workspace/workspace-context";
+import { strongestRole } from "../workspace/workspace-context";
+import { ADMINS_ONLY } from "../workspace/procedure-access";
+import { releaseSource } from "./data-sources";
+import type { DbTransaction } from "./db-executor";
+import type { DataSourceRow } from "./dto";
+import { badRequest, forbidden, notFound } from "./errors";
+import {
+  addressedTo,
+  assertOpen,
+  AWAITING_ANSWER,
+  awaitingStatusAt,
+  closeInvitations,
+  invitationStatusAt,
+  openAt,
+} from "./invitations";
+import type { Team } from "./team-rules";
+import { actionsOn, assertTeamChange, credentialRefusals, leavePermission } from "./team-rules";
+import { randomSlugSuffix, workspaceSlug } from "./workspace-slug";
+
+/** The role an invitation grants (owner invitations are refused when created). */
+const invitedRole = (role: string | null): InvitedRole =>
+  strongestRole(role) === "admin" ? "admin" : "member";
+
+export interface SignedInPerson {
+  email: string;
+  id: string;
+  name: string;
+}
+
+export const workspaceDtoOf = (
+  { id, name, slug }: { id: string; name: string; slug: string },
+  role: MemberRole,
+): Workspace => ({ id, name, role, slug });
+
+export const listWorkspaces = async (userId: string): Promise<WorkspaceList> => {
+  const rows = await db
+    .select({
+      id: organization.id,
+      name: organization.name,
+      role: member.role,
+      slug: organization.slug,
+    })
+    .from(member)
+    .innerJoin(organization, eq(organization.id, member.organizationId))
+    .where(eq(member.userId, userId))
+    .orderBy(asc(organization.name), asc(organization.id));
+  return { workspaces: rows.map((row) => workspaceDtoOf(row, strongestRole(row.role))) };
+};
+
+const byRoleThenName = (a: WorkspaceMember, b: WorkspaceMember) =>
+  ROLE_RANK[b.role] - ROLE_RANK[a.role] || a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+
+/** The viewer is the person the call acts for (an API key's creator). */
+export const listMembers = async (workspace: WorkspaceContext): Promise<WorkspaceMembers> => {
+  const viewerId = workspace.userId;
+  const rows = await db
+    .select({
+      email: user.email,
+      id: member.id,
+      joinedAt: member.createdAt,
+      name: user.name,
+      role: member.role,
+      userId: member.userId,
+    })
+    .from(member)
+    .innerJoin(user, eq(user.id, member.userId))
+    .where(eq(member.organizationId, workspace.organizationId));
+  const seats = rows.map((row) => ({ ...row, role: strongestRole(row.role) }));
+  const viewer = seats.find((seat) => seat.userId === viewerId);
+  const viewerRole = viewer?.role ?? workspace.role;
+  const team: Team = {
+    owners: seats.filter((seat) => seat.role === "owner").length,
+    viewer: { role: viewerRole, userId: viewerId },
+  };
+  const refused = credentialRefusals(workspace);
+  const members = seats.map((seat): WorkspaceMember => ({
+    ...actionsOn(team, seat, refused),
+    email: seat.email,
+    id: seat.id,
+    isYou: seat.userId === viewerId,
+    joinedAt: seat.joinedAt.toISOString(),
+    name: seat.name,
+    role: seat.role,
+    userId: seat.userId,
+  }));
+  return {
+    leave: leavePermission(team, refused),
+    members: members.toSorted(byRoleThenName),
+    viewerRole,
+  };
+};
+
+type InvitationRow = typeof invitation.$inferSelect;
+
+const invitationTermOf = (
+  row: InvitationRow,
+  inviterName: string,
+): SentInvitation["invitation"] => ({
+  createdAt: row.createdAt.toISOString(),
+  email: row.email,
+  expiresAt: row.expiresAt.toISOString(),
+  id: row.id,
+  inviterName,
+  role: invitedRole(row.role),
+});
+
+export const listPendingInvitations = async (
+  workspace: WorkspaceContext,
+): Promise<PendingInvitations> => {
+  const rows = await db
+    .select({ invitation, inviterName: user.name })
+    .from(invitation)
+    .innerJoin(user, eq(user.id, invitation.inviterId))
+    .where(and(eq(invitation.organizationId, workspace.organizationId), AWAITING_ANSWER))
+    .orderBy(desc(invitation.createdAt), asc(invitation.id));
+  const now = new Date();
+  return {
+    invitations: rows.map((row) => ({
+      ...invitationTermOf(row.invitation, row.inviterName),
+      status: awaitingStatusAt(row.invitation.expiresAt, now),
+    })),
+  };
+};
+
+/** `ada@example.com` → `a•••@example.com`: enough to recognize, not enough to learn it. */
+const maskEmail = (email: string) => {
+  const at = email.lastIndexOf("@");
+  const first = [...email][0] ?? "";
+  return at === -1 ? `${first}•••` : `${first}•••@${email.slice(at + 1)}`;
+};
+
+// The slug goes only to someone already in the workspace. The inviter's address goes only to the
+// recipient, while open, once the inviter verified it: anyone can sign up as another's address.
+export const getInvitation = async (
+  viewer: Pick<SignedInPerson, "email" | "id">,
+  invitationId: string,
+): Promise<InvitationDetails> => {
+  const [row] = await db
+    .select({
+      email: invitation.email,
+      expiresAt: invitation.expiresAt,
+      id: invitation.id,
+      inviterEmail: user.email,
+      inviterEmailVerified: user.emailVerified,
+      inviterName: user.name,
+      organizationId: invitation.organizationId,
+      role: invitation.role,
+      status: invitation.status,
+      workspaceName: organization.name,
+      workspaceSlug: organization.slug,
+    })
+    .from(invitation)
+    .innerJoin(organization, eq(organization.id, invitation.organizationId))
+    .innerJoin(user, eq(user.id, invitation.inviterId))
+    .where(eq(invitation.id, invitationId))
+    .limit(1);
+  if (!row) {
+    throw notFound("This invitation doesn't exist. Ask for a new link.");
+  }
+  const alreadyMember = (await membershipIdOf(row.organizationId, viewer.id)) !== null;
+  const forYou = row.email.toLowerCase() === viewer.email.toLowerCase();
+  const status = invitationStatusAt(row, new Date());
+  const inviterEmail =
+    forYou && status === "open" && row.inviterEmailVerified ? row.inviterEmail : null;
+  return {
+    alreadyMember,
+    expiresAt: row.expiresAt.toISOString(),
+    forYou,
+    id: row.id,
+    invitedEmailHint: maskEmail(row.email),
+    inviterEmail,
+    inviterName: row.inviterName,
+    role: invitedRole(row.role),
+    status,
+    workspaceName: row.workspaceName,
+    workspaceSlug: alreadyMember ? row.workspaceSlug : null,
+  };
+};
+
+const storableWorkspaceName = (name: string) => {
+  const normalized = collapseDisplayText(name);
+  if (workspaceNameProblem(normalized) !== null) {
+    throw badRequest(`Workspace names must be 1 to ${WORKSPACE_NAME_MAX_LENGTH} characters.`);
+  }
+  return normalized;
+};
+
+/** Attempts at a free slug before giving up: another workspace can take one between two. */
+const SLUG_ATTEMPTS = 3;
+
+/** A rename never changes the slug, so the workspace's links keep working. */
+const insertOrganization = async (
+  tx: DbTransaction,
+  values: { createdAt: Date; id: string; name: string },
+) => {
+  for (let attempt = 1; attempt <= SLUG_ATTEMPTS; attempt += 1) {
+    const [created] = await tx
+      .insert(organization)
+      .values({ ...values, slug: workspaceSlug(values.name, randomSlugSuffix()) })
+      .onConflictDoNothing({ target: organization.slug })
+      .returning({ id: organization.id, name: organization.name, slug: organization.slug });
+    if (created) {
+      return created;
+    }
+  }
+  throw new Error("No free slug was found for the workspace.");
+};
+
+export const createWorkspace = async (
+  creator: Pick<SignedInPerson, "id" | "name">,
+  name: string,
+) => {
+  const stored = storableWorkspaceName(name);
+  const organizationId = randomUUID();
+  return await db.transaction(async (tx) => {
+    const now = new Date();
+    const workspace = await insertOrganization(tx, {
+      createdAt: now,
+      id: organizationId,
+      name: stored,
+    });
+    await tx.insert(member).values({
+      createdAt: now,
+      id: randomUUID(),
+      organizationId,
+      role: "owner",
+      userId: creator.id,
+    });
+    return workspace;
+  });
+};
+
+const PERSONAL_SUFFIX = "'s workspace";
+
+const personalWorkspaceName = (personName: string) => {
+  const name = displayName(personName, WORKSPACE_NAME_MAX_LENGTH - PERSONAL_SUFFIX.length);
+  return hasVisibleText(name) ? `${name}${PERSONAL_SUFFIX}` : "My workspace";
+};
+
+export const createPersonalWorkspace = (person: Pick<SignedInPerson, "id" | "name">) =>
+  createWorkspace(person, personalWorkspaceName(person.name));
+
+export const createOwnWorkspace = async (
+  person: SignedInPerson,
+  name: string,
+): Promise<{ workspace: Workspace }> => ({
+  workspace: workspaceDtoOf(await createWorkspace(person, name), "owner"),
+});
+
+// `FOR NO KEY UPDATE`: rows that only reference the workspace (activity, keys, joining members) are
+// still written meanwhile, unless `strength` is `update`, which waits for those in flight.
+const lockTeam = async (
+  tx: DbTransaction,
+  organizationId: string,
+  strength: "no key update" | "update" = "no key update",
+) => {
+  const [locked] = await tx
+    .select({ id: organization.id, name: organization.name, slug: organization.slug })
+    .from(organization)
+    .where(eq(organization.id, organizationId))
+    .for(strength);
+  if (!locked) {
+    throw notFound("This workspace no longer exists.");
+  }
+  return locked;
+};
+
+interface TeamMember {
+  email: string;
+  memberId: string;
+  role: MemberRole;
+  userId: string;
+}
+
+const findTeamMember = async (
+  tx: DbTransaction,
+  organizationId: string,
+  which: SQL,
+): Promise<TeamMember | null> => {
+  const [row] = await tx
+    .select({ email: user.email, memberId: member.id, role: member.role, userId: member.userId })
+    .from(member)
+    .innerJoin(user, eq(user.id, member.userId))
+    .where(and(eq(member.organizationId, organizationId), which))
+    .limit(1);
+  return row ? { ...row, role: strongestRole(row.role) } : null;
+};
+
+const byEmail = (email: string) => eq(sql`lower(${user.email})`, email.toLowerCase());
+
+/** Read under the team lock: their role now, whatever it was when the call was authorized. */
+const actingMember = async (tx: DbTransaction, workspace: WorkspaceContext) => {
+  const acting = await findTeamMember(
+    tx,
+    workspace.organizationId,
+    eq(member.userId, workspace.userId),
+  );
+  if (!acting) {
+    throw forbidden("You're no longer a member of this workspace.");
+  }
+  return acting;
+};
+
+const managingMember = async (tx: DbTransaction, workspace: WorkspaceContext) => {
+  const acting = await actingMember(tx, workspace);
+  if (!roleReaches(acting.role, "admin")) {
+    throw forbidden(ADMINS_ONLY);
+  }
+  return acting;
+};
+
+const memberByEmail = async (tx: DbTransaction, organizationId: string, email: string) => {
+  const found = await findTeamMember(tx, organizationId, byEmail(email));
+  if (!found) {
+    throw notFound(`${email} isn't a member of this workspace.`);
+  }
+  return found;
+};
+
+const ownerCount = async (tx: DbTransaction, organizationId: string) => {
+  const rows = await tx
+    .select({ role: member.role })
+    .from(member)
+    .where(eq(member.organizationId, organizationId));
+  return rows.filter((row) => strongestRole(row.role) === "owner").length;
+};
+
+/** The team as it stands under its lock, the acting person first: no longer a member wins. */
+const lockedTeam = async (tx: DbTransaction, workspace: WorkspaceContext) => {
+  await lockTeam(tx, workspace.organizationId);
+  const viewer = await actingMember(tx, workspace);
+  return { owners: await ownerCount(tx, workspace.organizationId), viewer };
+};
+
+// Invitations to their address awaiting an answer are revoked too: accepting revokes the others, but
+// one left open would let them rejoin without anyone asking.
+const endMembership = async (tx: DbTransaction, organizationId: string, ending: TeamMember) => {
+  await tx
+    .delete(member)
+    .where(and(eq(member.organizationId, organizationId), eq(member.id, ending.memberId)));
+  await revokeKeysMadeBy(tx, organizationId, ending.userId);
+  await revokeMemberGrants(tx, organizationId, ending.userId);
+  await closeInvitations(tx, { email: ending.email, organizationId }, "revoked");
+  return tombstoneSessions(tx, { organizationId, userId: ending.userId });
+};
+
+export const updateMemberRole = async (
+  workspace: WorkspaceContext,
+  input: UpdateMemberRoleInput,
+): Promise<{ member: WorkspaceMember }> => {
+  await db.transaction(async (tx) => {
+    const team = await lockedTeam(tx, workspace);
+    const target = await memberByEmail(tx, workspace.organizationId, input.email);
+    assertTeamChange(team, { kind: "changeRole", target, to: input.role });
+    await tx
+      .update(member)
+      .set({ role: input.role })
+      .where(
+        and(eq(member.organizationId, workspace.organizationId), eq(member.id, target.memberId)),
+      );
+  });
+  const team = await listMembers(workspace);
+  const updated = team.members.find((row) => row.email.toLowerCase() === input.email.toLowerCase());
+  if (!updated) {
+    throw notFound(`${input.email} isn't a member of this workspace.`);
+  }
+  return { member: updated };
+};
+
+export const removeMember = async (
+  workspace: WorkspaceContext,
+  email: string,
+  agents: AgentRuntime | null = deploymentAgentRuntime(),
+): Promise<{ removed: true }> => {
+  const retired = await db.transaction(async (tx) => {
+    const team = await lockedTeam(tx, workspace);
+    const target = await memberByEmail(tx, workspace.organizationId, email);
+    assertTeamChange(team, { kind: "remove", target });
+    return endMembership(tx, workspace.organizationId, target);
+  });
+  purgeRetired(agents, retired);
+  return { removed: true };
+};
+
+/** The credential making the call goes too: it was authorized already, so it gets this answer. */
+export const leaveWorkspace = async (
+  workspace: WorkspaceContext,
+  agents: AgentRuntime | null = deploymentAgentRuntime(),
+): Promise<{ left: true }> => {
+  const retired = await db.transaction(async (tx) => {
+    const team = await lockedTeam(tx, workspace);
+    assertTeamChange(team, { kind: "leave" });
+    return endMembership(tx, workspace.organizationId, team.viewer);
+  });
+  purgeRetired(agents, retired);
+  return { left: true };
+};
+
+const INVITATION_TTL_MS = INVITATION_EXPIRES_IN_SECONDS * 1000;
+const MAX_OPEN_INVITATIONS = 100;
+const MAX_MEMBERS = 100;
+
+/** An invitation's id accepts it (its link is `/invite/<id>`): 192 random bits. */
+const newInvitationId = () => randomBytes(24).toString("base64url");
+
+const insertInvitation = async (
+  tx: DbTransaction,
+  values: Omit<typeof invitation.$inferInsert, "createdAt" | "id" | "status">,
+  now: Date,
+) => {
+  const open = await tx.$count(
+    invitation,
+    and(eq(invitation.organizationId, values.organizationId), openAt(now)),
+  );
+  if (open >= MAX_OPEN_INVITATIONS) {
+    throw badRequest(
+      `A workspace can have at most ${MAX_OPEN_INVITATIONS} open invitations. Revoke one first.`,
+    );
+  }
+  const [created] = await tx
+    .insert(invitation)
+    .values({ ...values, createdAt: now, id: newInvitationId() })
+    .returning();
+  return created;
+};
+
+/** An open invitation is renewed rather than duplicated, so the workspace keeps one per address. */
+export const inviteMember = async (
+  workspace: WorkspaceContext,
+  input: InviteInput,
+): Promise<SentInvitation> => {
+  const email = input.email.toLowerCase();
+  const sent = await db.transaction(async (tx) => {
+    const team = await lockTeam(tx, workspace.organizationId);
+    const inviter = await managingMember(tx, workspace);
+    if (await findTeamMember(tx, workspace.organizationId, byEmail(email))) {
+      throw badRequest(`${email} is already a member of this workspace.`);
+    }
+    const now = new Date();
+    const awaiting = await tx
+      .select()
+      .from(invitation)
+      .where(and(addressedTo(workspace.organizationId, email), AWAITING_ANSWER));
+    const live = awaiting.find((row) => awaitingStatusAt(row.expiresAt, now) === "open");
+    const lapsed = awaiting.filter((row) => row !== live).map((row) => row.id);
+    await closeInvitations(tx, { ids: lapsed }, "revoked");
+    const term = {
+      expiresAt: new Date(now.getTime() + INVITATION_TTL_MS),
+      inviterId: inviter.userId,
+      role: input.role,
+    };
+    const [saved] = live
+      ? await tx.update(invitation).set(term).where(eq(invitation.id, live.id)).returning()
+      : [
+          await insertInvitation(
+            tx,
+            { ...term, email, organizationId: workspace.organizationId },
+            now,
+          ),
+        ];
+    const [person] = await tx
+      .select({ email: user.email, emailVerified: user.emailVerified, name: user.name })
+      .from(user)
+      .where(eq(user.id, inviter.userId));
+    if (!saved || !person) {
+      throw new Error("The invitation could not be saved.");
+    }
+    return { invitation: saved, inviter: person, workspaceName: team.name };
+  });
+  const emailDelivery = await deliverEmail(
+    invitationEmail(
+      {
+        email,
+        id: sent.invitation.id,
+        inviterEmail: sent.inviter.email,
+        inviterEmailVerified: sent.inviter.emailVerified,
+        inviterName: sent.inviter.name,
+        role: input.role,
+        workspaceName: sent.workspaceName,
+      },
+      APP_URL,
+    ),
+  );
+  return { emailDelivery, invitation: invitationTermOf(sent.invitation, sent.inviter.name) };
+};
+
+export const revokeInvitation = async (
+  workspace: WorkspaceContext,
+  email: string,
+): Promise<{ revoked: true }> => {
+  const revoked = await db.transaction(async (tx) => {
+    await lockTeam(tx, workspace.organizationId);
+    await managingMember(tx, workspace);
+    return await closeInvitations(
+      tx,
+      { email, organizationId: workspace.organizationId },
+      "revoked",
+    );
+  });
+  if (revoked.length === 0) {
+    throw notFound(`No invitation to ${email} is waiting for an answer.`);
+  }
+  return { revoked: true };
+};
+
+export const renameWorkspace = async (
+  workspace: WorkspaceContext,
+  name: string,
+): Promise<{ workspace: Workspace }> => {
+  const stored = storableWorkspaceName(name);
+  return await db.transaction(async (tx) => {
+    const team = await lockTeam(tx, workspace.organizationId);
+    const acting = await managingMember(tx, workspace);
+    await tx
+      .update(organization)
+      .set({ name: stored })
+      .where(eq(organization.id, workspace.organizationId));
+    return { workspace: workspaceDtoOf({ ...team, name: stored }, acting.role) };
+  });
+};
+
+const tearDownSources = (sources: readonly DataSourceRow[]) => {
+  for (const source of sources) {
+    releaseSource(source);
+  }
+};
+
+const assertMayDelete = async (
+  tx: DbTransaction,
+  workspace: WorkspaceContext,
+  confirmName: string,
+) => {
+  // `update`: an agent session row being inserted key-share locks the workspace's row, which `no key
+  // update` lets through. Under this lock that insert committed (and is retired) or waits and fails.
+  const team = await lockTeam(tx, workspace.organizationId, "update");
+  const acting = await actingMember(tx, workspace);
+  if (acting.role !== "owner") {
+    throw forbidden("Only a workspace owner can delete it.");
+  }
+  if (!confirmsWorkspaceName(confirmName, team.name)) {
+    throw badRequest(
+      `confirmName must be the workspace's name, "${collapseDisplayText(team.name)}". Nothing was deleted.`,
+    );
+  }
+};
+
+// Its agent sessions are purged while the delete waits, refused while any is left: their rows go
+// with the workspace. Customer databases are untouched.
+export const deleteWorkspace = async (
+  workspace: WorkspaceContext,
+  confirmName: string,
+  agents: AgentRuntime | null = deploymentAgentRuntime(),
+): Promise<{ deleted: true }> => {
+  const { organizationId } = workspace;
+  await db.transaction(async (tx) => {
+    await assertMayDelete(tx, workspace, confirmName);
+    await tombstoneSessions(tx, { organizationId });
+  });
+  await purgeWorkspaceSessions(agents, organizationId);
+  const sources = await db.transaction(async (tx) => {
+    await assertMayDelete(tx, workspace, confirmName);
+    await assertWorkspaceSessionsGone(tx, agents, organizationId);
+    const rows = await tx.query.dataSource.findMany({ where: { organizationId } });
+    await tx.delete(organization).where(eq(organization.id, organizationId));
+    return rows;
+  });
+  tearDownSources(sources);
+  return { deleted: true };
+};
+
+const openInvitationFor = async (
+  tx: DbTransaction,
+  person: SignedInPerson,
+  invitationId: string,
+) => {
+  const [found] = await tx
+    .select({ organizationId: invitation.organizationId })
+    .from(invitation)
+    .where(eq(invitation.id, invitationId));
+  if (!found) {
+    throw notFound("This invitation doesn't exist. Ask for a new link.");
+  }
+  const team = await lockTeam(tx, found.organizationId);
+  const [row] = await tx.select().from(invitation).where(eq(invitation.id, invitationId));
+  if (!row) {
+    throw notFound("This invitation doesn't exist. Ask for a new link.");
+  }
+  if (row.email.toLowerCase() !== person.email.toLowerCase()) {
+    throw forbidden(
+      "This invitation was sent to another address. Sign in with that account to answer it.",
+    );
+  }
+  assertOpen(row, new Date());
+  return { invitation: row, team };
+};
+
+export const acceptInvitation = async (
+  person: SignedInPerson,
+  invitationId: string,
+): Promise<{ workspace: Workspace }> =>
+  await db.transaction(async (tx) => {
+    const { invitation: accepted, team } = await openInvitationFor(tx, person, invitationId);
+    const { organizationId } = accepted;
+    if (await findTeamMember(tx, organizationId, eq(member.userId, person.id))) {
+      throw badRequest("You're already a member of this workspace.");
+    }
+    const members = await tx.$count(member, eq(member.organizationId, organizationId));
+    if (members >= MAX_MEMBERS) {
+      throw badRequest(`A workspace can have at most ${MAX_MEMBERS} members.`);
+    }
+    const role = invitedRole(accepted.role);
+    await tx.insert(member).values({
+      createdAt: new Date(),
+      id: randomUUID(),
+      organizationId,
+      role,
+      userId: person.id,
+    });
+    await closeInvitations(tx, { ids: [accepted.id] }, "accepted");
+    await closeInvitations(tx, { email: accepted.email, organizationId }, "revoked");
+    return { workspace: workspaceDtoOf(team, role) };
+  });
+
+export const declineInvitation = async (
+  person: SignedInPerson,
+  invitationId: string,
+): Promise<{ declined: true }> => {
+  await db.transaction(async (tx) => {
+    const { invitation: declined } = await openInvitationFor(tx, person, invitationId);
+    await closeInvitations(tx, { ids: [declined.id] }, "declined");
+  });
+  return { declined: true };
+};

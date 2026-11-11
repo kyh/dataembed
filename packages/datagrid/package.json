@@ -4,37 +4,34 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./styles.css": "./src/styles.css",
     "./lib/*": "./src/lib/*.ts",
     "./components/*": "./src/components/*.tsx",
-    "./hooks/*": "./src/hooks/*.ts",
-    "./stores/*": "./src/stores/*.ts"
+    "./hooks/*": "./src/hooks/*.ts"
   },
   "scripts": {
-    "clean": "git clean -xdf .cache .turbo dist node_modules",
+    "clean": "git clean -xdf .cache .turbo node_modules",
+    "test": "node --import tsx --test 'src/**/*.test.{ts,tsx}'",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@base-ui/react": "^1.9.0",
+    "@base-ui/utils": "catalog:",
+    "@repo/contract": "workspace:*",
     "@repo/ui": "workspace:*",
-    "@tanstack/react-table": "^9.3.1",
+    "@tanstack/react-store": "^0.11.2",
+    "@tanstack/react-table": "catalog:",
     "@tanstack/react-virtual": "^3.14.22",
-    "class-variance-authority": "^0.7.1",
-    "cmdk": "^1.1.1",
     "cn": "catalog:",
-    "lucide-react": "^1.61.0",
-    "react-day-picker": "^10.0.2",
-    "react-hook-form": "^7.91.0",
-    "sonner": "^2.0.8",
-    "zod": "catalog:",
-    "zustand": "^5.0.16"
+    "lucide-react": "catalog:",
+    "react-day-picker": "catalog:"
   },
   "devDependencies": {
     "@kyh/tsconfig": "catalog:",
-    "@tailwindcss/postcss": "catalog:",
+    "@tanstack/table-core": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "tailwindcss": "catalog:",
+    "tsx": "catalog:",
     "typescript": "catalog:"
   },
   "peerDependencies": {

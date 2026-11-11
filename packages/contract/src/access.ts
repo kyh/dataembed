@@ -1,0 +1,158 @@
+/**
+ * Read < write < admin. A principal holds its credential's scope capped by the acted-for person's
+ * role now (`roleCeiling`); people signed in and the copilot hold the ceiling itself.
+ */
+import { defineMeta } from "@orpc/contract";
+import { z } from "zod";
+
+import type { MemberRole } from "./workspace/workspace-schema";
+
+export const SCOPES = ["read", "write", "admin"] as const;
+
+export const scopeSchema = z.enum(SCOPES);
+export type Scope = z.infer<typeof scopeSchema>;
+
+const SCOPE_RANK: Record<Scope, number> = { admin: 2, read: 0, write: 1 };
+
+export const scopeReaches = (held: Scope, needed: Scope) => SCOPE_RANK[held] >= SCOPE_RANK[needed];
+
+export const lowerScope = (a: Scope, b: Scope): Scope => (scopeReaches(a, b) ? b : a);
+
+/** Stored grants list every level up to theirs, so the last one known is the grant. */
+export const highestScope = (granted: readonly string[]): Scope | null =>
+  SCOPES.findLast((scope) => granted.includes(scope)) ?? null;
+
+export const scopesUpTo = (scope: Scope): Scope[] =>
+  SCOPES.filter((known) => scopeReaches(scope, known));
+
+export const ROLE_RANK: Record<MemberRole, number> = { admin: 1, member: 0, owner: 2 };
+
+export const roleReaches = (role: MemberRole, needed: MemberRole) =>
+  ROLE_RANK[role] >= ROLE_RANK[needed];
+
+/** `null` is plugin and system work, which acts for nobody: it gets what any member gets. */
+export const roleCeiling = (role: MemberRole | null): Scope =>
+  role !== null && roleReaches(role, "admin") ? "admin" : "write";
+
+export interface ScopeInfo {
+  description: string;
+  id: Scope;
+  label: string;
+}
+
+const SCOPE_INFO: Record<Scope, Omit<ScopeInfo, "id">> = {
+  admin: {
+    description:
+      "Everything Write allows, plus what owners and admins do: connect and disconnect databases and change their connections and access, add tables and columns to a database that allows schema changes, delete objects and fields and change an object's record key, make, reorder and delete views and save views and page layouts for everyone, manage plugins, API keys, everyone's connected apps and the team, and rename the workspace (an owner's key or app may also delete it). Owners and admins only.",
+    label: "Admin",
+  },
+  read: {
+    description:
+      "Read records, their activity and related records, and the schema: objects, fields, views, page layouts, data sources and plugins; run read-only SQL against the workspace's databases, on any table their connections can read.",
+    label: "Read",
+  },
+  write: {
+    description:
+      "Everything Read allows, plus create, change and delete records and comment on them; change objects and fields; change views and page layouts for yourself; run plugin actions; see and disconnect your own connected apps; leave the workspace.",
+    label: "Write",
+  },
+};
+
+export const scopeInfo = (scope: Scope): ScopeInfo => ({ id: scope, ...SCOPE_INFO[scope] });
+
+export const SCOPE_INFOS: readonly ScopeInfo[] = SCOPES.map(scopeInfo);
+
+export const DEFAULT_KEY_SCOPE: Scope = "write";
+
+/** MCP tool annotations. */
+interface AccessHints {
+  destructive?: true;
+  idempotent?: true;
+  /** Reaches outside the workspace: another host, a model or search provider, an email. */
+  openWorld?: true;
+}
+
+/** Exactly the keys of `contract` in `./index`. */
+export type Namespace =
+  | "activity"
+  | "agent"
+  | "apiKeys"
+  | "approvals"
+  | "attributes"
+  | "connectedApps"
+  | "dataSources"
+  | "jobs"
+  | "layouts"
+  | "objects"
+  | "plugins"
+  | "records"
+  | "schema"
+  | "sql"
+  | "views"
+  | "waitlist"
+  | "workspace";
+
+export type ReadTarget = Namespace | `${Namespace}.${string}`;
+
+/**
+ * Clients read a write's `invalidates` again once it settles, failed or not: a refusal says their
+ * reads are out of date. `irreversible` marks what nothing undoes, held for a person's approval
+ * when an agent asks; not `destructive`, since a deleted view's undo brings it back.
+ */
+type AccessKind =
+  | { kind: "read" }
+  | {
+      invalidates: readonly [ReadTarget, ...ReadTarget[]];
+      irreversible?: true;
+      kind: "write";
+      leavesWorkspace?: true;
+    };
+
+/** `ownerOnly` holds it to the workspace's owners whatever the scope. */
+export type AgentAccess = AccessHints &
+  AccessKind & {
+    callers: "agents";
+    ownerOnly?: true;
+    scope: Scope;
+  };
+
+/** A plain read: any agent tool with read scope. */
+export const AGENT_READ: AgentAccess = { callers: "agents", kind: "read", scope: "read" };
+
+/** Meaningless or self-escalating for agents; `reason` says why, and where in the app. */
+export type PeopleAccess = AccessHints &
+  AccessKind & {
+    callers: "people";
+    reason: string;
+  };
+
+/** Outside any workspace (`publicBase`), so never an agent tool. */
+export type PublicAccess = AccessHints &
+  AccessKind & {
+    callers: "anyone";
+  };
+
+export type Access = AgentAccess | PeopleAccess | PublicAccess;
+
+export const isIrreversible = (access: Access) =>
+  access.kind === "write" && access.irreversible === true;
+
+/** Who alone may make a call the caller's role falls short of. Only agent tools ask for a role. */
+export type RoleRefusal = "admins" | "owners";
+
+/**
+ * The role half of the server's access check, shared so a page offers a control only to those
+ * whose call it would take.
+ */
+export const roleRefusal = (access: Access, role: MemberRole | null): RoleRefusal | null => {
+  if (access.callers !== "agents") {
+    return null;
+  }
+  if (access.ownerOnly === true && role !== "owner") {
+    return "owners";
+  }
+  return scopeReaches(roleCeiling(role), access.scope) ? null : "admins";
+};
+
+/** `getAccess` is undefined for a procedure that declares none, which the middleware refuses. */
+export const [access, getAccess] = defineMeta("access", (incoming: Access) => incoming);

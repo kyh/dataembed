@@ -1,0 +1,120 @@
+"use client";
+
+import type { ComponentProps, ReactNode } from "react";
+import { Collapsible } from "@base-ui/react/collapsible";
+import { BanIcon, ChevronRightIcon, CircleAlertIcon, CircleDashedIcon } from "lucide-react";
+import { cn } from "cn";
+
+import { Spinner } from "@repo/ui/components/spinner";
+import { ShimmerText } from "@repo/ui/components/ai/shimmer-text";
+
+/**
+ * The status of one step an agent took (a tool call, a reasoning block, a plan step). It comes
+ * from data, never from a timer; `denied` is a step a person refused.
+ */
+export type TraceStatus = "pending" | "running" | "done" | "error" | "denied";
+
+export const Trace = ({ className, ...props }: ComponentProps<"div">) => (
+  <div
+    data-slot="trace"
+    className={cn("flex w-full min-w-0 flex-col gap-1.5", className)}
+    {...props}
+  />
+);
+
+const StatusIcon = ({ icon, status }: { icon: ReactNode; status: TraceStatus }) => {
+  switch (status) {
+    case "running": {
+      return <Spinner className="size-3.5" />;
+    }
+    case "error": {
+      return <CircleAlertIcon />;
+    }
+    case "denied": {
+      return <BanIcon />;
+    }
+    case "pending": {
+      return <CircleDashedIcon />;
+    }
+    case "done": {
+      return icon;
+    }
+    default: {
+      throw status satisfies never;
+    }
+  }
+};
+
+interface TraceLineProps {
+  icon?: ReactNode;
+  label: ReactNode;
+  status: TraceStatus;
+}
+
+const TraceLine = ({ icon, label, status }: TraceLineProps) => (
+  <span
+    data-slot="trace-line"
+    data-status={status}
+    className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground data-[status=error]:text-destructive data-[status=pending]:opacity-60"
+  >
+    <span
+      aria-hidden="true"
+      className="flex size-4 shrink-0 items-center justify-center [&_svg:not([class*='size-'])]:size-3.5"
+    >
+      <StatusIcon icon={icon} status={status} />
+    </span>
+    {status === "running" ? (
+      <ShimmerText className="min-w-0 truncate">{label}</ShimmerText>
+    ) : (
+      <span className={cn("min-w-0 truncate", status === "denied" && "line-through decoration-1")}>
+        {label}
+      </span>
+    )}
+  </span>
+);
+
+interface TraceItemProps extends TraceLineProps {
+  /** Expandable detail (inputs, outputs, the error). Without it the row is static. */
+  children?: ReactNode;
+  className?: string;
+}
+
+/** One step. With `children`, the row is a toggle that reveals them. */
+export const TraceItem = ({ children, className, icon, label, status }: TraceItemProps) => {
+  const line = <TraceLine icon={icon} label={label} status={status} />;
+  if (children === undefined || children === null || children === false) {
+    return (
+      <div data-slot="trace-item" className={cn("min-w-0", className)}>
+        {line}
+      </div>
+    );
+  }
+  return (
+    <Collapsible.Root data-slot="trace-item" className={cn("flex min-w-0 flex-col", className)}>
+      <Collapsible.Trigger className="group/trace-trigger flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-md text-left outline-none hover:[&_[data-slot=trace-line]]:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+        {line}
+        <ChevronRightIcon
+          aria-hidden="true"
+          className="size-3.5 shrink-0 text-muted-foreground transition-transform group-aria-expanded/trace-trigger:rotate-90"
+        />
+      </Collapsible.Trigger>
+      <Collapsible.Panel className="h-(--collapsible-panel-height) min-w-0 overflow-hidden transition-[height] duration-200 data-ending-style:h-0 data-starting-style:h-0">
+        <div className="mt-1.5 mb-1 ml-[7px] min-w-0 border-l pr-1 pl-4 text-xs leading-relaxed wrap-break-word text-muted-foreground">
+          {children}
+        </div>
+      </Collapsible.Panel>
+    </Collapsible.Root>
+  );
+};
+
+/** Preformatted detail for a trace row: tool input or output as indented JSON. */
+export const TraceCode = ({ className, ...props }: ComponentProps<"pre">) => (
+  <pre
+    data-slot="trace-code"
+    className={cn(
+      "max-h-48 overflow-auto rounded-md bg-muted/60 p-2 font-mono text-[11px] leading-snug whitespace-pre-wrap",
+      className,
+    )}
+    {...props}
+  />
+);

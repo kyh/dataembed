@@ -1,0 +1,55 @@
+"use client";
+
+import { Suspense } from "react";
+import type { ReactNode } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+import { isAtOrBelow } from "@/lib/paths";
+
+interface NavLinkProps {
+  children: ReactNode;
+  /** Replaces the sidebar's look; the active link has `aria-current="page"`. */
+  className?: string;
+  /** Also active on pages below `href` (`/acme-k3x9q0/objects/deals/42` for its deals). */
+  matchPrefix?: boolean;
+  href: string;
+  /** Runs as the link navigates in this tab (not for one opened in a new tab). */
+  onNavigate?: () => void;
+}
+
+const navLinkClassName =
+  "flex h-7 items-center gap-2 rounded-md px-2 text-sm text-sidebar-foreground/80 outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground";
+
+const NavLinkView = ({
+  active,
+  children,
+  className,
+  href,
+  onNavigate,
+}: Omit<NavLinkProps, "matchPrefix"> & { active: boolean }) => (
+  <Link
+    href={href}
+    onNavigate={onNavigate}
+    aria-current={active ? "page" : undefined}
+    className={className ?? navLinkClassName}
+  >
+    {children}
+  </Link>
+);
+
+const ActiveNavLink = ({ matchPrefix, ...props }: NavLinkProps) => {
+  const pathname = usePathname();
+  const active = matchPrefix === true ? isAtOrBelow(pathname, props.href) : pathname === props.href;
+  return <NavLinkView active={active} {...props} />;
+};
+
+/**
+ * A navigation link that highlights itself on its page. The pathname is request data, so the
+ * highlighted version streams in behind Suspense; the shell prerenders the plain link.
+ */
+export const NavLink = (props: NavLinkProps) => (
+  <Suspense fallback={<NavLinkView active={false} {...props} />}>
+    <ActiveNavLink {...props} />
+  </Suspense>
+);

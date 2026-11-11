@@ -1,0 +1,161 @@
+"use client";
+
+import type { ReactNode } from "react";
+import Link from "next/link";
+import { KeyRoundIcon, LockIcon, PlusIcon, UploadIcon } from "lucide-react";
+import { Button, buttonVariants } from "@repo/ui/components/button";
+import { Icon } from "@repo/ui/components/icon";
+import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
+
+import type { CrmObject, WriteRefusal } from "@repo/contract/object/object-schema";
+import { objectCapabilitySchema, writeRefusalOf } from "@repo/contract/object/object-schema";
+import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
+import {
+  dataSourceSettingsHref,
+  objectSettingsHref,
+} from "@repo/contract/workspace/workspace-paths";
+import { useMayCall } from "@repo/plugin-sdk/app";
+import type { ViewHeaderProps as ViewTypeHeaderProps } from "@repo/plugin-sdk/contributions/view-types";
+import { PageHeader } from "@/components/app/page-header";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+
+interface FixLink {
+  href: `/${string}`;
+  label: string;
+}
+
+/** Shown when the object takes no write at all: why, and the one way back the viewer may take. */
+const ReadOnlyBadge = ({ object }: { object: CrmObject }) => {
+  const workspace = useWorkspaceSlug();
+  const mayChangeAccess = useMayCall(["dataSources", "updateConnection"]);
+  const maySync = useMayCall(["dataSources", "sync"]);
+  const refusal = writeRefusalOf(object.writeAccess);
+  if (
+    refusal === null ||
+    objectCapabilitySchema.options.some((write) => object.writeAccess[write].allowed)
+  ) {
+    return null;
+  }
+  const sourceSettings = dataSourceSettingsHref(workspace, object.dataSourceId);
+  const fixOf = ({ reason }: WriteRefusal): FixLink | null => {
+    switch (reason) {
+      case "source_read_only": {
+        return mayChangeAccess ? { href: sourceSettings, label: "Change access" } : null;
+      }
+      case "not_permitted":
+      case "table_missing": {
+        return maySync ? { href: sourceSettings, label: "Data source settings" } : null;
+      }
+      // The header's Set key offers it whenever the object is keyless, whatever else refuses.
+      case "no_key":
+      case "relation_read_only": {
+        return null;
+      }
+      default: {
+        return reason satisfies never;
+      }
+    }
+  };
+  const fix = fixOf(refusal);
+  return (
+    <Popover>
+      <PopoverTrigger className="flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-normal text-muted-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
+        <LockIcon className="size-3" aria-hidden="true" />
+        Read-only
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-80 gap-2 text-sm">
+        <p>{refusal.message}</p>
+        {fix ? (
+          <Link href={fix.href} className="font-medium hover:underline">
+            {fix.label}
+          </Link>
+        ) : null}
+      </PopoverContent>
+    </Popover>
+  );
+};
+
+/** A key opens a keyless object's records even where nothing may write them, so it is offered apart. */
+const SetKeyLink = ({ object }: { object: CrmObject }) => {
+  const workspace = useWorkspaceSlug();
+  const maySetKey = useMayCall(["objects", "setKey"]);
+  return object.primaryKey === null && maySetKey ? (
+    <Link
+      href={objectSettingsHref(workspace, object.slug)}
+      className={buttonVariants({ size: "sm", variant: "outline" })}
+    >
+      <KeyRoundIcon />
+      <span className="hidden sm:inline">Set key</span>
+    </Link>
+  ) : null;
+};
+
+export interface ViewHeaderProps extends ViewTypeHeaderProps {
+  object: CrmObject;
+  objectActions: PluginActionInfo[];
+  /** Opens the CSV import; null when records can't be added to the object's table. */
+  onImport: (() => void) | null;
+  onRunAction: (action: PluginActionInfo) => void;
+  /** The row of the object's views under the header. */
+  switcher: ReactNode;
+}
+
+/**
+ * A records page's header: the object, the count its view type gives, plugin actions, Import and
+ * the view type's "Add"; under it, the object's views.
+ */
+export const ViewHeader = ({
+  add,
+  count,
+  object,
+  objectActions,
+  onImport,
+  onRunAction,
+  switcher,
+}: ViewHeaderProps) => (
+  <>
+    <PageHeader
+      icon={<Icon name={object.icon} />}
+      title={
+        <span className="flex items-center gap-2">
+          {object.labelPlural}
+          {count ? (
+            <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
+              {count}
+            </span>
+          ) : null}
+          <ReadOnlyBadge object={object} />
+        </span>
+      }
+      actions={
+        <>
+          <SetKeyLink object={object} />
+          {objectActions.map((action) => (
+            <Button
+              key={`${action.pluginId}:${action.id}`}
+              variant="outline"
+              size="sm"
+              onClick={() => onRunAction(action)}
+            >
+              <Icon name={action.icon} />
+              <span className="hidden sm:inline">{action.title}</span>
+            </Button>
+          ))}
+          {onImport ? (
+            <Button variant="outline" size="sm" onClick={onImport}>
+              <UploadIcon />
+              <span className="hidden sm:inline">Import</span>
+            </Button>
+          ) : null}
+          {add ? (
+            <Button size="sm" loading={add.pending} onClick={() => add.onClick()}>
+              <PlusIcon />
+              <span className="hidden sm:inline">Add {object.labelSingular.toLowerCase()}</span>
+            </Button>
+          ) : null}
+        </>
+      }
+    />
+    <div className="flex shrink-0 items-center border-b px-4 py-1.5">{switcher}</div>
+  </>
+);

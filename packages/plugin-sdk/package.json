@@ -1,0 +1,38 @@
+{
+  "name": "@repo/plugin-sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./manifest": "./src/manifest.ts",
+    "./server": "./src/server.ts",
+    "./app": "./src/app.ts",
+    "./errors": "./src/errors.ts",
+    "./contributions/*": "./src/contributions/*.ts",
+    "./read-state": "./src/read-state.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "scripts": {
+    "clean": "git clean -xdf .cache .turbo node_modules",
+    "test": "node --import tsx --test 'src/**/*.test.ts'",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@orpc/tanstack-query": "catalog:",
+    "@repo/contract": "workspace:^",
+    "@repo/datagrid": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@kyh/tsconfig": "catalog:",
+    "@orpc/client": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:"
+  },
+  "peerDependencies": {
+    "@tanstack/react-query": "catalog:",
+    "react": "catalog:"
+  }
+}

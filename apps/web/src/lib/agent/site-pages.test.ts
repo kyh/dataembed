@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { hasMarkdownVersion, PROSE_PAGE_PATHS } from "./prose-paths";
 import type { ProseBlock, ProsePage } from "./site-pages";
 import {
   blockKey,
   findProsePage,
   headingAnchors,
-  headingSlug,
   parseInline,
   privacyPage,
   prosePages,
@@ -56,6 +56,34 @@ const sections = (page: ProsePage): string[] =>
     block.kind === "heading" && block.level === undefined ? [block.text] : [],
   );
 
+describe("hasMarkdownVersion", () => {
+  test("knows every prose page's path, and only those", () => {
+    assert.deepEqual(
+      prosePages.map((page) => page.path),
+      [...PROSE_PAGE_PATHS],
+    );
+  });
+
+  test("covers the home page, the prose pages and the docs", () => {
+    for (const path of ["/", "/about", "/contact", "/privacy", "/terms", "/docs", "/docs/api"]) {
+      assert.equal(hasMarkdownVersion(path), true, path);
+    }
+  });
+
+  test("leaves the app and sign-in pages to HTML", () => {
+    for (const path of [
+      "/auth/login",
+      "/workspaces",
+      "/acme-k3x9q0",
+      "/acme-k3x9q0/objects/companies",
+      "/acme-k3x9q0/settings/ai",
+      "/docsx",
+    ]) {
+      assert.equal(hasMarkdownVersion(path), false, path);
+    }
+  });
+});
+
 describe("parseInline", () => {
   test("splits text into plain, strong and link spans at their offsets", () => {
     assert.deepEqual(parseInline("A **b** [c](/d) e"), [
@@ -73,13 +101,16 @@ describe("parseInline", () => {
   });
 });
 
-describe("headingSlug", () => {
+describe("headingAnchors", () => {
   test("matches the anchor GitHub gives the same heading", () => {
-    assert.equal(headingSlug("Tracking & Other Technologies"), "tracking--other-technologies");
-    assert.equal(headingSlug("1. Accounts"), "1-accounts");
-    assert.equal(
-      headingSlug("5. Third-Party Services & Other Users"),
-      "5-third-party-services--other-users",
+    const headings = [
+      "Tracking & Other Technologies",
+      "1. Accounts",
+      "5. Third-Party Services & Other Users",
+    ].map((text): ProseBlock => ({ kind: "heading", text }));
+    assert.deepEqual(
+      [...headingAnchors(headings).values()],
+      ["tracking--other-technologies", "1-accounts", "5-third-party-services--other-users"],
     );
   });
 
@@ -115,9 +146,9 @@ describe("prose pages", () => {
 });
 
 describe("legal pages", () => {
-  test("carry the October 3, 2026 revision", () => {
-    assert.equal(privacyPage.dateline, "Effective as of October 3, 2026.");
-    assert.equal(termsPage.dateline, "**Version 2.0 Last revised:** October 3, 2026");
+  test("carry the November 8, 2026 revision", () => {
+    assert.equal(privacyPage.dateline, "Effective as of November 8, 2026.");
+    assert.equal(termsPage.dateline, "**Version 4.0 Last revised:** November 8, 2026");
   });
 
   test("leave no template placeholder or drafting note behind", () => {
@@ -181,9 +212,12 @@ describe("privacyPage", () => {
     );
     const index = privacyPage.blocks[at + 1];
     assert.ok(index?.kind === "list");
+    const anchored = [...headingAnchors(privacyPage.blocks)].flatMap(([block, anchor]) =>
+      block.kind === "heading" && block.level === undefined ? [[block.text, `#${anchor}`]] : [],
+    );
     assert.deepEqual(
       index.items.map((item) => [item.label, item.href]),
-      sections(privacyPage).map((section) => [section, `#${headingSlug(section)}`]),
+      anchored,
     );
   });
 
@@ -198,6 +232,13 @@ describe("privacyPage", () => {
 });
 
 describe("termsPage", () => {
+  test("opens with the version's material-change notice, linking the privacy policy", () => {
+    const [notice] = termsPage.blocks;
+    assert.ok(notice?.kind === "paragraph");
+    assert.match(notice.text, /^\*\*Version 4\.0 changes these Terms materially\.\*\* /u);
+    assert.ok(notice.text.includes("](/privacy)"));
+  });
+
   test("numbers sections 1 to 11 and their subsections in order", () => {
     let section = 0;
     let subsection = 0;
@@ -216,9 +257,5 @@ describe("termsPage", () => {
       }
     }
     assert.equal(section, 11);
-  });
-
-  test("links the privacy policy", () => {
-    assert.ok(linkTargets(termsPage).includes("/privacy"));
   });
 });

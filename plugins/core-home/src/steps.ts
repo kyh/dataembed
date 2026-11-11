@@ -1,0 +1,80 @@
+// No copilot step: the page header's side-panel toggle is the copilot's way in.
+import type { ContractPath } from "@repo/contract";
+import type { IconName } from "@repo/contract/icon";
+import { objectHref, settingsHref, workspacePath } from "@repo/contract/workspace/workspace-paths";
+
+/** Who gets the setup steps: those who may call this (connect a database, the first step). */
+export const SETUP_PROCEDURE = ["dataSources", "create"] as const satisfies ContractPath;
+
+export interface Step {
+  description: string;
+  /** What it asks for is there; never set for a step nothing tells is done. */
+  done?: boolean;
+  href: string;
+  icon: IconName;
+  title: string;
+}
+
+/** What the setup steps read to say they're done; false while it isn't known. */
+export interface SetupFacts {
+  /** A database people connected (not the sample) is a source of the workspace. */
+  ownDatabase: boolean;
+}
+
+export const setupSteps = (slug: string, facts: SetupFacts): Step[] => [
+  {
+    description: "Work on records that live in your own Postgres, right where they are.",
+    done: facts.ownDatabase,
+    href: workspacePath(slug, "/connect"),
+    icon: "database",
+    title: "Connect your database",
+  },
+  // Bundled plugins start on, so nothing tells this one is done.
+  {
+    description: "Turn features on or off for this workspace.",
+    href: settingsHref(slug, "plugins"),
+    icon: "plug",
+    title: "Choose your plugins",
+  },
+  {
+    description: "Let Claude Code, Cursor or your own agent work on the CRM.",
+    href: settingsHref(slug, "ai"),
+    icon: "bot",
+    title: "Connect your agent (MCP)",
+  },
+  {
+    description: "Add teammates to this workspace and choose what they can do.",
+    href: settingsHref(slug, "members"),
+    icon: "users",
+    title: "Invite your team",
+  },
+];
+
+export const memberSteps = (
+  slug: string,
+  firstObject?: { labelPlural: string; slug: string },
+): Step[] => [
+  ...(firstObject === undefined
+    ? []
+    : [
+        {
+          description: `Filter, sort and open records, starting with ${firstObject.labelPlural}.`,
+          href: objectHref(slug, firstObject.slug),
+          icon: "table" as const,
+          title: "Explore your records",
+        },
+      ]),
+  {
+    description:
+      "Claude Code, Cursor or your own agent can work on the CRM over MCP: add its URL and sign in.",
+    href: settingsHref(slug, "ai"),
+    icon: "bot",
+    title: "Use your own agent",
+  },
+  {
+    description: "The people in this workspace and their roles.",
+    href: settingsHref(slug, "members"),
+    icon: "users",
+    title: "See who's here",
+  },
+];

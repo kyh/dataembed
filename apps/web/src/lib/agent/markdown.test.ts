@@ -9,37 +9,47 @@ import {
   renderProsePageMarkdown,
 } from "./markdown";
 import type { ProsePage } from "./site-pages";
-import { findProsePage, headingSlug, privacyPage, prosePages, termsPage } from "./site-pages";
+import { findProsePage, privacyPage, prosePages, termsPage } from "./site-pages";
+
+const ORIGIN = "http://127.0.0.1:3000";
 
 describe("renderHomeMarkdown", () => {
-  const body = renderHomeMarkdown([{ title: "API", url: "/docs/api" }]);
+  const body = renderHomeMarkdown([{ title: "API", url: "/docs/api" }], ORIGIN);
 
   test("leads with the product name and a when-to-use section", () => {
     assert.match(body, /^# Dataembed — /u);
     assert.match(body, /\n## When to use this\n/u);
   });
 
-  test("links every prose page and doc", () => {
+  test("links every prose page and doc on the serving deployment", () => {
     for (const page of prosePages) {
-      assert.ok(body.includes(`(https://www.dataembed.com${page.path})`), page.path);
+      assert.ok(body.includes(`(${ORIGIN}${page.path})`), page.path);
     }
-    assert.ok(body.includes("(https://www.dataembed.com/docs/api)"));
+    assert.ok(body.includes(`(${ORIGIN}/docs/api)`));
+  });
+
+  test("points agents at this deployment's MCP server", () => {
+    assert.ok(body.includes(`${ORIGIN}/api/mcp`));
+    assert.doesNotMatch(body, /www\.dataembed\.com/u);
   });
 });
 
 describe("renderInline", () => {
   test("keeps strong text and anchors, and makes on-site links absolute", () => {
     assert.equal(
-      renderInline("See **this**, [the terms](/terms), [below](#index) and [mail](mailto:a@b.co)."),
-      "See **this**, [the terms](https://www.dataembed.com/terms), [below](#index) and [mail](mailto:a@b.co).",
+      renderInline(
+        "See **this**, [the terms](/terms), [below](#index) and [mail](mailto:a@b.co).",
+        ORIGIN,
+      ),
+      `See **this**, [the terms](${ORIGIN}/terms), [below](#index) and [mail](mailto:a@b.co).`,
     );
   });
 });
 
 describe("renderProsePageMarkdown", () => {
   test("renders the heading, summary, date and every section", () => {
-    const body = renderProsePageMarkdown(privacyPage);
-    assert.match(body, /^# Privacy Policy\n\n> [^\n]+\n\nEffective as of October 3, 2026\.\n/u);
+    const body = renderProsePageMarkdown(privacyPage, ORIGIN);
+    assert.match(body, /^# Privacy Policy\n\n> [^\n]+\n\nEffective as of November 8, 2026\.\n/u);
     for (const block of privacyPage.blocks) {
       if (block.kind === "heading") {
         const marker = block.level === 3 ? "###" : "##";
@@ -48,36 +58,21 @@ describe("renderProsePageMarkdown", () => {
     }
   });
 
-  test("the privacy index links each top-level section by its GitHub heading anchor", () => {
-    const body = renderProsePageMarkdown(privacyPage);
-    const links = [...body.matchAll(/^- \[(?<label>[^\]]+)\]\(#(?<anchor>[^)]+)\)$/gmu)];
-    const sections = privacyPage.blocks.flatMap((block) =>
-      block.kind === "heading" && block.level === undefined ? [block.text] : [],
-    );
-    assert.deepEqual(
-      links.map((link) => link.groups?.label),
-      sections,
-    );
-    for (const link of links) {
-      assert.equal(link.groups?.anchor, headingSlug(link.groups?.label ?? ""));
-    }
-  });
-
   test("renders the terms' version line and numbered sections", () => {
-    const body = renderProsePageMarkdown(termsPage);
+    const body = renderProsePageMarkdown(termsPage, ORIGIN);
     assert.match(
       body,
-      /^# Terms of Use\n\n> [^\n]+\n\n\*\*Version 2\.0 Last revised:\*\* October 3, 2026\n/u,
+      /^# Terms of Use\n\n> [^\n]+\n\n\*\*Version 4\.0 Last revised:\*\* November 8, 2026\n/u,
     );
     assert.ok(body.includes("\n## 1. Accounts\n"));
     assert.ok(body.includes("\n## 11. Dispute Resolution\n"));
-    assert.ok(body.includes("[dataembed.com/privacy](https://www.dataembed.com/privacy)"));
+    assert.ok(body.includes(`[dataembed.com/privacy](${ORIGIN}/privacy)`));
   });
 
   test("legal pages end with the General Legal credit, after a divider", () => {
     for (const page of [privacyPage, termsPage]) {
       assert.match(
-        renderProsePageMarkdown(page),
+        renderProsePageMarkdown(page, ORIGIN),
         /\n---\n\nThis template was prepared and made publicly available by General Legal, PC \("General Legal"\)\.[^\n]+ it is used to document\.\n\n---\n\n\[Dataembed\]/u,
         page.path,
       );
@@ -97,18 +92,16 @@ describe("renderProsePageMarkdown", () => {
       ],
       description: "d",
       heading: "H",
-      path: "/fixture",
+      path: "/about",
       schemaType: "WebPage",
       title: "T",
     };
-    const body = renderProsePageMarkdown(page);
+    const body = renderProsePageMarkdown(page, ORIGIN);
     assert.ok(body.includes("\n### Sub\n"));
-    assert.ok(
-      body.includes("\n- plain **bold** item\n- [About](https://www.dataembed.com/about)\n"),
-    );
+    assert.ok(body.includes(`\n- plain **bold** item\n- [About](${ORIGIN}/about)\n`));
     assert.ok(
       body.includes(
-        "\n| A | B\\|C |\n| --- | --- |\n| 1 | [two](https://www.dataembed.com/terms) |\n\n---\n\n---\n",
+        `\n| A | B\\|C |\n| --- | --- |\n| 1 | [two](${ORIGIN}/terms) |\n\n---\n\n---\n`,
       ),
     );
   });
@@ -117,24 +110,28 @@ describe("renderProsePageMarkdown", () => {
     for (const path of ["/about", "/contact", "/privacy", "/terms"]) {
       const page = findProsePage(path);
       assert.ok(page, path);
-      assert.ok(renderProsePageMarkdown(page).length >= 500, path);
+      assert.ok(renderProsePageMarkdown(page, ORIGIN).length >= 500, path);
     }
   });
 });
 
 describe("renderDocMarkdown", () => {
   test("wraps a doc body with its title and description", () => {
-    const body = renderDocMarkdown({ description: "d", title: "T", url: "/docs/t" }, "\nbody\n");
+    const body = renderDocMarkdown(
+      { description: "d", title: "T", url: "/docs/t" },
+      "\nbody\n",
+      ORIGIN,
+    );
     assert.match(body, /^# T\n\n> d\n\nbody\n/u);
   });
 });
 
 describe("renderNotFoundMarkdown", () => {
   test("names the path and points at recovery surfaces", () => {
-    const body = renderNotFoundMarkdown("/nope");
-    assert.match(body, /`\/nope` does not exist/u);
+    const body = renderNotFoundMarkdown("/nope", ORIGIN);
+    assert.ok(body.includes(`\`/nope\` does not exist on ${ORIGIN}.`));
     for (const path of ["/sitemap.xml", "/llms.txt", "/docs"]) {
-      assert.ok(body.includes(`(https://www.dataembed.com${path})`), path);
+      assert.ok(body.includes(`(${ORIGIN}${path})`), path);
     }
   });
 });

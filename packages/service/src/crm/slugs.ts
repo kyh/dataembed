@@ -1,0 +1,56 @@
+// The shape of an unquoted Postgres identifier.
+import { asciiSlug } from "@repo/contract/text";
+
+const MAX_SLUG_LENGTH = 63;
+/** Room left for a `_<n>` suffix when de-duplicating. */
+const MAX_BASE_LENGTH = 56;
+
+export const toSlug = (label: string, fallback: string) => {
+  const slug = asciiSlug(label, "_").slice(0, MAX_BASE_LENGTH).replace(/_+$/u, "");
+  if (slug === "") {
+    return fallback;
+  }
+  return /^[a-z]/u.test(slug) ? slug : `${fallback}_${slug}`.slice(0, MAX_BASE_LENGTH);
+};
+
+export const uniqueSlug = (base: string, taken: ReadonlySet<string>) => {
+  if (!taken.has(base)) {
+    return base;
+  }
+  for (let suffix = 2; ; suffix += 1) {
+    const candidate = `${base.slice(0, MAX_SLUG_LENGTH - String(suffix).length - 1)}_${suffix}`;
+    if (!taken.has(candidate)) {
+      return candidate;
+    }
+  }
+};
+
+const IRREGULAR_PLURALS = new Map([
+  ["children", "child"],
+  ["men", "man"],
+  ["people", "person"],
+  ["women", "woman"],
+]);
+
+/** A naive English singular for table-derived labels ("Companies" → "Company", "People" → "Person"). */
+export const singularize = (plural: string) => {
+  const irregular = IRREGULAR_PLURALS.get(plural.toLowerCase());
+  if (irregular !== undefined) {
+    return plural.charAt(0) === plural.charAt(0).toUpperCase()
+      ? `${irregular.charAt(0).toUpperCase()}${irregular.slice(1)}`
+      : irregular;
+  }
+  if (/ies$/iu.test(plural)) {
+    return `${plural.slice(0, -3)}y`;
+  }
+  if (/(?:ss|us|is)$/iu.test(plural)) {
+    return plural;
+  }
+  if (/(?:ches|shes|sses|xes|zes)$/iu.test(plural)) {
+    return plural.slice(0, -2);
+  }
+  if (/s$/iu.test(plural)) {
+    return plural.slice(0, -1);
+  }
+  return plural;
+};

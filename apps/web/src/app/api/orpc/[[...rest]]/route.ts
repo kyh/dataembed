@@ -1,21 +1,30 @@
 import type { NextRequest } from "next/server";
 import { appRouter, createORPCContext } from "@repo/service";
+import { ERROR_STATUS_MAP, orpcErrorResponse } from "@repo/service/error-status";
+import { bearerToken } from "@repo/service/api-keys/api-key-auth";
 import { onError } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
 
-import { crossOriginBlocked, isCrossOrigin, jsonError, reportUnexpectedError } from "@/orpc/http";
+import { crossOriginBlocked, isCrossOrigin, reportUnexpectedError } from "@/orpc/http";
 
-// No CORS headers, and none belong here: the web app is the only client and it
-// reaches this route same-origin. Credentialed CORS headers would hand a
-// cross-origin page authenticated access. GET, the one method a cookie-bearing
-// navigation can reach, is refused by the handler's default `allowMethods`.
+// No CORS headers: the web app reaches this same-origin with its cookie, and credentialed CORS
+// would hand a cross-origin page authenticated access. GET, the one method a cookie-bearing
+// navigation can reach, is refused by the default `allowMethods`. A bearer is refused: API keys
+// work on `/api/v1` and `/api/mcp`, where each is held to its request limit.
 const handler = new RPCHandler(appRouter, {
   clientInterceptors: [onError(reportUnexpectedError)],
+  errorStatusMap: ERROR_STATUS_MAP,
 });
+
+const WEB_APP_ONLY =
+  "This endpoint serves the web app's session only. With an API key, call /api/v1 (OpenAPI) or /api/mcp.";
 
 const handleRequest = async (req: NextRequest) => {
   if (isCrossOrigin(req)) {
     return crossOriginBlocked();
+  }
+  if (bearerToken(req.headers) !== null) {
+    return orpcErrorResponse("UNAUTHORIZED", WEB_APP_ONLY);
   }
 
   const { response } = await handler.handle(req, {
@@ -23,7 +32,13 @@ const handleRequest = async (req: NextRequest) => {
     prefix: "/api/orpc",
   });
 
-  return response ?? jsonError(404, "NOT_FOUND", "No procedure at this path.");
+  return response ?? orpcErrorResponse("NOT_FOUND", "No procedure at this path.");
 };
 
 export { handleRequest as GET, handleRequest as POST };
+
+/**
+ * A record write can run about 35 s at worst (its source transaction at the default statement
+ * timeout, logging its activity, the read-back): leave room for it.
+ */
+export const maxDuration = 90;

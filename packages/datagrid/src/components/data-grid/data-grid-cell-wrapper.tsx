@@ -1,191 +1,90 @@
 "use client";
+/* oxlint-disable jsx-a11y/prefer-tag-over-role -- virtualized rows are absolutely positioned divs, so the ARIA grid can't use <table> elements */
+/* oxlint-disable jsx-a11y/role-supports-aria-props -- ARIA 1.2 lists aria-readonly as a gridcell property */
 
 import type { RowData } from "@tanstack/react-table";
-import * as React from "react";
-import { useComposedRefs } from "../ui/utils";
-import { getCellKey } from "../../lib/data-grid";
+import type * as React from "react";
+
 import { cn } from "cn";
+
+import { VALUE_SEED } from "../../lib/data-grid-edit";
+import type { EditSeed } from "../../lib/data-grid-edit";
+import { CELL_CONTENT_CLAMP } from "../../lib/data-grid-layout";
 import type { DataGridCellProps } from "../../lib/data-grid-types";
 
-const NAVIGATION_KEYS = new Set([
-  "ArrowUp",
-  "ArrowDown",
-  "ArrowLeft",
-  "ArrowRight",
-  "Home",
-  "End",
-  "PageUp",
-  "PageDown",
-  "Tab",
-]);
+type DataGridCellWrapperProps<TData extends RowData> = DataGridCellProps<TData> &
+  React.ComponentProps<"div">;
 
-interface DataGridCellWrapperProps<TData extends RowData>
-  extends Omit<DataGridCellProps<TData>, "isGenerating">, React.ComponentProps<"div"> {}
+/** Whether a key press types a character (not a Ctrl/Cmd shortcut). */
+const getIsPrintableKey = (event: React.KeyboardEvent): boolean =>
+  event.key.length === 1 && !event.ctrlKey && !event.metaKey;
 
-/* oxlint-disable jsx-a11y/prefer-tag-over-role -- the cell wrapper hosts block content and nested interactive editors, which a native button can't contain */
+const getIsEditKey = (event: React.KeyboardEvent): boolean =>
+  event.key === "F2" || event.key === "Enter" || event.key === " " || getIsPrintableKey(event);
+
+/**
+ * The focusable `gridcell` every data cell renders in: focus ring, selection highlight, line
+ * clamping per row height, and "start editing" on Enter/F2/typing. While the cell edits, its
+ * editor handles its own keys.
+ */
 export const DataGridCellWrapper = <TData extends RowData>({
-  tableMeta,
-  rowIndex,
-  columnId,
-  isEditing,
-  isFocused,
+  cell,
+  columnIndex,
+  focus,
   isSelected,
-  isSearchMatch,
-  isActiveSearchMatch,
   readOnly,
   rowHeight,
-  className,
-  onClick: onClickProp,
+  // Pulled out so it doesn't render as an attribute.
+  width: _width,
   onKeyDown: onKeyDownProp,
+  className,
   ref,
   ...props
 }: DataGridCellWrapperProps<TData>) => {
-  const cellMapRef = tableMeta?.cellMapRef;
+  const isEditing = focus.kind === "editing";
+  const isFocused = focus.kind === "focused";
 
-  const onCellChange = React.useCallback(
-    (node: HTMLDivElement | null) => {
-      if (!cellMapRef) {
-        return;
-      }
-
-      const cellKey = getCellKey(rowIndex, columnId);
-
-      if (node) {
-        cellMapRef.current.set(cellKey, node);
-      } else {
-        cellMapRef.current.delete(cellKey);
-      }
-    },
-    [rowIndex, columnId, cellMapRef],
-  );
-
-  const composedRef = useComposedRefs(ref, onCellChange);
-
-  const onClick = React.useCallback(
-    (event: React.MouseEvent<HTMLDivElement>) => {
-      if (!isEditing) {
-        event.preventDefault();
-        onClickProp?.(event);
-        if (isFocused && !readOnly) {
-          tableMeta?.onCellEditingStart?.(rowIndex, columnId);
-        } else {
-          tableMeta?.onCellClick?.(rowIndex, columnId, event);
-        }
-      }
-    },
-    [tableMeta, rowIndex, columnId, isEditing, isFocused, readOnly, onClickProp],
-  );
-
-  const onContextMenu = React.useCallback(
-    (event: React.MouseEvent) => {
-      if (!isEditing) {
-        tableMeta?.onCellContextMenu?.(rowIndex, columnId, event);
-      }
-    },
-    [tableMeta, rowIndex, columnId, isEditing],
-  );
-
-  const onDoubleClick = React.useCallback(
-    (event: React.MouseEvent) => {
-      if (!isEditing) {
-        event.preventDefault();
-        tableMeta?.onCellDoubleClick?.(rowIndex, columnId);
-      }
-    },
-    [tableMeta, rowIndex, columnId, isEditing],
-  );
-
-  const onKeyDown = React.useCallback(
-    (event: React.KeyboardEvent<HTMLDivElement>) => {
-      onKeyDownProp?.(event);
-
-      if (event.defaultPrevented) {
-        return;
-      }
-
-      if (NAVIGATION_KEYS.has(event.key)) {
-        return;
-      }
-
-      if (isFocused && !isEditing && !readOnly) {
-        if (event.key === "F2" || event.key === "Enter") {
-          event.preventDefault();
-          event.stopPropagation();
-          tableMeta?.onCellEditingStart?.(rowIndex, columnId);
-          return;
-        }
-
-        if (event.key === " ") {
-          event.preventDefault();
-          event.stopPropagation();
-          tableMeta?.onCellEditingStart?.(rowIndex, columnId);
-          return;
-        }
-
-        if (event.key.length === 1 && !event.ctrlKey && !event.metaKey) {
-          event.preventDefault();
-          event.stopPropagation();
-          tableMeta?.onCellEditingStart?.(rowIndex, columnId);
-        }
-      }
-    },
-    [onKeyDownProp, isFocused, isEditing, readOnly, tableMeta, rowIndex, columnId],
-  );
-
-  const onMouseDown = React.useCallback(
-    (event: React.MouseEvent) => {
-      if (!isEditing) {
-        tableMeta?.onCellMouseDown?.(rowIndex, columnId, event);
-      }
-    },
-    [tableMeta, rowIndex, columnId, isEditing],
-  );
-
-  const onMouseEnter = React.useCallback(() => {
-    if (!isEditing) {
-      tableMeta?.onCellMouseEnter?.(rowIndex, columnId);
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    onKeyDownProp?.(event);
+    if (event.defaultPrevented || !isFocused || !getIsEditKey(event)) {
+      return;
     }
-  }, [tableMeta, rowIndex, columnId, isEditing]);
-
-  const onMouseUp = React.useCallback(() => {
-    if (!isEditing) {
-      tableMeta?.onCellMouseUp?.();
+    const seed: EditSeed = getIsPrintableKey(event)
+      ? { char: event.key, kind: "typed" }
+      : VALUE_SEED;
+    // A read-only cell, or one without an editor, refuses and leaves the key to the grid.
+    if (cell.startEdit(seed).kind === "started") {
+      event.preventDefault();
+      event.stopPropagation();
     }
-  }, [tableMeta, isEditing]);
+  };
 
   return (
     <div
-      role="button"
-      data-slot="grid-cell-wrapper"
-      data-editing={isEditing ? "" : undefined}
-      data-focused={isFocused ? "" : undefined}
-      data-selected={isSelected ? "" : undefined}
-      tabIndex={isFocused && !isEditing ? 0 : -1}
+      role="gridcell"
+      aria-colindex={columnIndex + 1}
+      aria-selected={isSelected}
+      aria-readonly={readOnly || undefined}
       {...props}
-      ref={composedRef}
+      ref={ref}
+      data-slot="data-grid-cell-wrapper"
+      data-row-id={cell.row.id}
+      data-column-id={cell.column.id}
+      data-editing={isEditing ? "" : undefined}
+      data-focused={focus.kind === "none" ? undefined : ""}
+      data-selected={isSelected ? "" : undefined}
+      tabIndex={isFocused ? 0 : -1}
       className={cn(
         "size-full px-2 py-1.5 text-start text-sm outline-none has-data-[slot=checkbox]:pt-2.5",
+        !isEditing && CELL_CONTENT_CLAMP[rowHeight],
         {
-          "**:data-[slot=grid-cell-content]:line-clamp-1": !isEditing && rowHeight === "short",
-          "**:data-[slot=grid-cell-content]:line-clamp-2": !isEditing && rowHeight === "medium",
-          "**:data-[slot=grid-cell-content]:line-clamp-3": !isEditing && rowHeight === "tall",
-          "**:data-[slot=grid-cell-content]:line-clamp-4": !isEditing && rowHeight === "extra-tall",
-          "bg-orange-200 dark:bg-orange-900/50": isActiveSearchMatch,
           "bg-primary/10": isSelected && !isEditing,
-          "bg-yellow-100 dark:bg-yellow-900/30": isSearchMatch && !isActiveSearchMatch,
           "cursor-default": !isEditing,
-          "ring-1 ring-ring ring-inset": isFocused,
+          "ring-1 ring-ring ring-inset": focus.kind !== "none",
         },
         className,
       )}
-      onClick={onClick}
-      onContextMenu={onContextMenu}
-      onDoubleClick={onDoubleClick}
-      onMouseDown={onMouseDown}
-      onMouseEnter={onMouseEnter}
-      onMouseUp={onMouseUp}
       onKeyDown={onKeyDown}
     />
   );
 };
-/* oxlint-enable jsx-a11y/prefer-tag-over-role */

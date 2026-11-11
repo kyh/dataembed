@@ -1,42 +1,37 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
 import Link from "next/link";
+import { SIGN_UP_GATE } from "@repo/service/auth/sign-up-gate";
 
-import { AuthForm } from "@/app/(auth)/_components/auth-form";
-import type { SearchParamValue } from "@/app/(auth)/_components/next-path";
-import { safeNextPath } from "@/app/(auth)/_components/next-path";
+import { AuthFormSlot, SwitchFormLink } from "@/app/(auth)/_components/auth-page";
+import { AtRequestTime } from "@/lib/at-request-time";
 
 export const metadata: Metadata = {
   title: "Register",
 };
 
-interface PageProps {
-  searchParams: Promise<{ next?: SearchParamValue }>;
-}
-
-// `?next=` is read on the server rather than with useSearchParams in the form,
-// so the whole form, "Continue with GitHub" included, arrives in one piece. It
-// is URL data, so the form streams in behind Suspense while the heading and
-// links stay in the prerendered shell.
-const Form = async ({ searchParams }: PageProps) => {
-  const { next } = await searchParams;
-  const githubEnabled = Boolean(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET);
-  return <AuthForm type="register" githubEnabled={githubEnabled} nextPath={safeNextPath(next)} />;
-};
-
-const Page = ({ searchParams }: PageProps) => (
+const Page = ({ searchParams }: PageProps<"/auth/register">) => (
   <div className="mx-auto flex w-full flex-col justify-center space-y-6 sm:w-[350px]">
-    <div className="flex flex-col text-center">
+    <div className="flex flex-col gap-2 text-center">
       <h1 className="text-lg font-light">Create an account</h1>
+      <AtRequestTime>
+        {() =>
+          SIGN_UP_GATE.kind === "invite-only" ? (
+            <p className="text-muted-foreground text-sm">
+              Invite-only for now: sign up with the address you were invited or let in with. Not in
+              yet?{" "}
+              <Link href="/" className="underline">
+                Join the waitlist
+              </Link>
+              .
+            </p>
+          ) : null
+        }
+      </AtRequestTime>
     </div>
-    <Suspense fallback={<div className="min-h-64" />}>
-      <Form searchParams={searchParams} />
-    </Suspense>
+    <AuthFormSlot type="register" searchParams={searchParams} />
     <p className="text-muted-foreground px-8 text-center text-sm">
       Already have an account?{" "}
-      <Link href="/auth/login" className="underline">
-        Login
-      </Link>
+      <SwitchFormLink page="/auth/login" label="Login" searchParams={searchParams} />
     </p>
   </div>
 );

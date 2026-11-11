@@ -1,0 +1,321 @@
+"use client";
+
+import {
+  activeFilterGroup,
+  CONDITION_NEEDS,
+  conditionStatus,
+  FILTER_OPERATOR_LABELS,
+  filterJoinSchema,
+  MAX_FILTER_CONDITIONS,
+  OPERATORS_BY_VARIANT,
+} from "@repo/contract/crm/filter-schema";
+import type { FilterCondition, FilterGroup, FilterJoin } from "@repo/contract/crm/filter-schema";
+import { ListFilterIcon } from "lucide-react";
+import * as React from "react";
+
+import { Badge } from "@repo/ui/components/badge";
+import { Button } from "@repo/ui/components/button";
+import { ItemSelect } from "@repo/ui/components/item-select";
+import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
+import { Sortable, SortableContent, SortableOverlay } from "@repo/ui/components/sortable";
+import { useShortcut } from "@repo/ui/hooks/use-shortcut";
+import { cn } from "cn";
+
+import { useBufferedValue } from "../../hooks/use-buffered-value";
+import { useListKeys } from "../../hooks/use-list-keys";
+import { coerceFilterValue, getDefaultFilterCondition } from "../../lib/filter-utils";
+import type { FilterField } from "../../lib/filter-utils";
+import { DataGridFilterValue } from "./data-grid-filter-value";
+import { FieldPicker, getIsRemoveKey, MenuRow } from "./data-grid-menu-parts";
+
+const JOIN_ITEMS = filterJoinSchema.options.map((join) => ({ label: join, value: join }));
+const GRID_COLUMNS = "grid-cols-[4.5rem_9rem_10rem_minmax(11rem,1fr)_2rem_2rem]";
+/** Typing reaches `onChange` once it pauses this long, so each keystroke isn't a query. */
+const TYPING_PAUSE_MS = 300;
+
+interface KeyedCondition {
+  condition: FilterCondition;
+  key: string;
+}
+
+const getItemKey = (item: KeyedCondition) => item.key;
+
+interface JoinCellProps {
+  index: number;
+  join: FilterJoin;
+  onJoinChange: (join: FilterJoin) => void;
+}
+
+/** "Where" for the first condition, the and/or picker for the second, plain text after. */
+const JoinCell = ({ index, join, onJoinChange }: JoinCellProps) => {
+  if (index === 0) {
+    return <span className="text-sm text-muted-foreground">Where</span>;
+  }
+  if (index > 1) {
+    return <span className="text-sm text-muted-foreground">{join}</span>;
+  }
+  return (
+    <ItemSelect
+      size="sm"
+      alignItemWithTrigger={false}
+      aria-label="Match all or any conditions"
+      className="w-full"
+      items={JOIN_ITEMS}
+      value={join}
+      onValueChange={onJoinChange}
+    />
+  );
+};
+
+interface OperatorPickerProps {
+  condition: FilterCondition;
+  field: FilterField;
+  onConditionChange: (condition: FilterCondition) => void;
+}
+
+const OperatorPicker = ({ condition, field, onConditionChange }: OperatorPickerProps) => (
+  <ItemSelect
+    size="sm"
+    alignItemWithTrigger={false}
+    aria-label={`${field.label} operator`}
+    className="w-full"
+    items={OPERATORS_BY_VARIANT[field.variant].map((operator) => ({
+      label: FILTER_OPERATOR_LABELS[operator],
+      value: operator,
+    }))}
+    value={condition.operator}
+    onValueChange={(operator) =>
+      onConditionChange({
+        ...condition,
+        operator,
+        value: coerceFilterValue(operator, condition.value),
+      })
+    }
+  />
+);
+
+interface ConditionRowProps {
+  fields: FilterField[];
+  index: number;
+  item: KeyedCondition;
+  join: FilterJoin;
+  menuId: string;
+  onConditionChange: (index: number, condition: FilterCondition) => void;
+  onConditionInput: (index: number, condition: FilterCondition) => void;
+  onJoinChange: (join: FilterJoin) => void;
+  onRemove: (index: number) => void;
+}
+
+const ConditionRow = ({
+  fields,
+  index,
+  item,
+  join,
+  menuId,
+  onConditionChange,
+  onConditionInput,
+  onJoinChange,
+  onRemove,
+}: ConditionRowProps) => {
+  const { condition, key } = item;
+  const field = fields.find((candidate) => candidate.id === condition.attributeId);
+  const rowId = `${menuId}-${key}`;
+  const status = conditionStatus(condition);
+
+  return (
+    <MenuRow
+      value={key}
+      id={rowId}
+      label={`${field?.label ?? "field"} filter`}
+      className="col-span-full grid grid-cols-subgrid items-center"
+      onRemove={() => onRemove(index)}
+    >
+      <JoinCell index={index} join={join} onJoinChange={onJoinChange} />
+      <FieldPicker
+        className="w-full"
+        fields={fields}
+        selectedId={condition.attributeId}
+        onSelect={(next) => onConditionChange(index, getDefaultFilterCondition(next))}
+      />
+      {field ? (
+        <OperatorPicker
+          condition={condition}
+          field={field}
+          onConditionChange={(next) => onConditionChange(index, next)}
+        />
+      ) : (
+        <span />
+      )}
+      <div className="min-w-0">
+        {field ? (
+          <DataGridFilterValue
+            key={`${condition.attributeId}:${condition.operator}`}
+            condition={condition}
+            field={field}
+            inputId={`${rowId}-value`}
+            onValueChange={(value) => onConditionChange(index, { ...condition, value })}
+            onValueInput={(value) => onConditionInput(index, { ...condition, value })}
+          />
+        ) : null}
+      </div>
+      {field && status.kind === "incomplete" ? (
+        <p className="col-start-2 col-end-5 row-start-2 text-xs text-muted-foreground">
+          Not applied: needs {CONDITION_NEEDS[status.needs]}
+        </p>
+      ) : null}
+    </MenuRow>
+  );
+};
+
+export interface DataGridFilterMenuProps {
+  /** The fields that can be filtered (the object's fields). */
+  fields: FilterField[];
+  onChange: (value: FilterGroup) => void;
+  value: FilterGroup;
+}
+
+/**
+ * A Notion-style filter list over the contract's `FilterGroup`: conditions joined by and/or,
+ * each a field, an operator (per the field's filter variant) and a value; drag to reorder;
+ * Ctrl/Cmd+Shift+F toggles it. Controlled — `onChange` gets every edit, incomplete conditions
+ * included, and never drops one: picks at once, typing once it pauses, when the menu closes or
+ * when it unmounts. Query `activeFilterGroup(value)` from `@repo/contract/crm/filter-schema`; a
+ * row still missing its value says it isn't applied.
+ */
+export const DataGridFilterMenu = ({ fields, onChange, value }: DataGridFilterMenuProps) => {
+  const menuId = React.useId();
+  const [open, setOpen] = React.useState(false);
+  const addButtonRef = React.useRef<HTMLButtonElement>(null);
+  const filter = useBufferedValue(value, onChange, TYPING_PAUSE_MS);
+  const { conditions, join } = filter.value;
+  const listKeys = useListKeys(conditions.length);
+  const items = conditions.map((condition, index) => ({
+    condition,
+    key: listKeys.keys[index] ?? String(index),
+  }));
+  const activeCount = activeFilterGroup(filter.value).conditions.length;
+
+  useShortcut("mod+shift+f", true, () => {
+    filter.flush();
+    setOpen((previous) => !previous);
+  });
+
+  const withConditions = (next: FilterCondition[]): FilterGroup => ({ conditions: next, join });
+
+  const withCondition = (index: number, condition: FilterCondition) =>
+    withConditions(conditions.map((item, itemIndex) => (itemIndex === index ? condition : item)));
+
+  const onAdd = () => {
+    const [field] = fields;
+    if (field && conditions.length < MAX_FILTER_CONDITIONS) {
+      filter.commit(withConditions([...conditions, getDefaultFilterCondition(field)]));
+    }
+  };
+
+  const onRemove = (index: number) => {
+    listKeys.remove(index);
+    filter.commit(withConditions(conditions.filter((_, itemIndex) => itemIndex !== index)));
+    addButtonRef.current?.focus();
+  };
+
+  const onConditionChange = (index: number, condition: FilterCondition) =>
+    filter.commit(withCondition(index, condition));
+
+  const onConditionInput = (index: number, condition: FilterCondition) =>
+    filter.input(withCondition(index, condition));
+
+  const onReorder = (next: KeyedCondition[]) => {
+    listKeys.reorder(next.map(getItemKey));
+    filter.commit(withConditions(next.map((item) => item.condition)));
+  };
+
+  const onReset = () => filter.commit({ conditions: [], join: "and" });
+
+  const onOpenChange = (next: boolean) => {
+    filter.flush();
+    setOpen(next);
+  };
+
+  const onTriggerKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (getIsRemoveKey(event) && conditions.length > 0) {
+      event.preventDefault();
+      onRemove(conditions.length - 1);
+    }
+  };
+
+  const hasConditions = conditions.length > 0;
+
+  return (
+    <Sortable value={items} getItemValue={getItemKey} onValueChange={onReorder}>
+      <Popover open={open} onOpenChange={onOpenChange}>
+        <PopoverTrigger render={<Button variant="outline" onKeyDown={onTriggerKeyDown} />}>
+          <ListFilterIcon className="text-muted-foreground" />
+          Filter
+          {activeCount > 0 && (
+            <Badge variant="secondary" className="h-4.5 px-1.5 font-mono text-[10px]">
+              {activeCount}
+            </Badge>
+          )}
+        </PopoverTrigger>
+        <PopoverContent
+          align="start"
+          aria-labelledby={`${menuId}-title`}
+          className="w-auto max-w-(--available-width) gap-3.5 p-4 sm:min-w-95"
+        >
+          <div className="flex flex-col gap-1">
+            <h4 id={`${menuId}-title`} className="leading-none font-medium">
+              {hasConditions ? "Filters" : "No filters applied"}
+            </h4>
+            {hasConditions ? null : (
+              <p className="text-sm text-muted-foreground">Add filters to narrow down the rows.</p>
+            )}
+          </div>
+          {hasConditions && (
+            <SortableContent
+              render={
+                <ul className={cn("grid max-h-80 gap-2 overflow-y-auto p-1", GRID_COLUMNS)} />
+              }
+            >
+              {items.map((item, index) => (
+                <ConditionRow
+                  key={item.key}
+                  fields={fields}
+                  index={index}
+                  item={item}
+                  join={join}
+                  menuId={menuId}
+                  onConditionChange={onConditionChange}
+                  onConditionInput={onConditionInput}
+                  onJoinChange={(nextJoin) => filter.commit({ conditions, join: nextJoin })}
+                  onRemove={onRemove}
+                />
+              ))}
+            </SortableContent>
+          )}
+          <div className="flex items-center gap-2">
+            <Button
+              ref={addButtonRef}
+              size="sm"
+              onClick={onAdd}
+              disabled={fields.length === 0 || conditions.length >= MAX_FILTER_CONDITIONS}
+            >
+              Add filter
+            </Button>
+            {hasConditions && (
+              <Button variant="outline" size="sm" onClick={onReset}>
+                Reset filters
+              </Button>
+            )}
+          </div>
+        </PopoverContent>
+      </Popover>
+      <SortableOverlay>
+        <div className={cn("grid items-center gap-2", GRID_COLUMNS)}>
+          {Array.from({ length: 6 }, (_, index) => (
+            <div key={index} className="h-8 rounded-md bg-primary/10" />
+          ))}
+        </div>
+      </SortableOverlay>
+    </Sortable>
+  );
+};

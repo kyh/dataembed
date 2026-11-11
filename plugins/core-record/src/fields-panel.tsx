@@ -1,0 +1,61 @@
+"use client";
+
+import { useMemo } from "react";
+import { Icon } from "@repo/ui/components/icon";
+
+import { referenceLabelOf } from "@repo/contract/record/record-schema";
+import { objectSettingsHref } from "@repo/contract/workspace/workspace-paths";
+import { FieldInput, Link, useHost, useObjects } from "@repo/plugin-sdk/app";
+import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
+import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
+
+import { fieldsToShow } from "./fields";
+import type { FieldsOptions } from "./manifest";
+
+export const FieldsPanel = ({
+  context,
+  options,
+}: PanelProps<"record.aside" | "record.tabs", FieldsOptions>) => {
+  const { attributes, object, record, recordId, referenceLabels, save } = context;
+  const host = useHost();
+  const objects = useObjects();
+  const fieldContext = useMemo<FieldValueContext>(
+    () => ({
+      labelOf: (targetObjectId, id) => referenceLabelOf(referenceLabels, targetObjectId, id),
+      object,
+      objects: new Map(objects.map((candidate) => [candidate.id, candidate])),
+    }),
+    [object, objects, referenceLabels],
+  );
+  return (
+    <div className="flex flex-col gap-4">
+      <dl className="flex flex-col gap-0.5">
+        {fieldsToShow(attributes, options.attributes).map((attribute) => (
+          <div key={attribute.id} className="grid grid-cols-[8.5rem_1fr] items-start gap-2">
+            <dt
+              className="flex h-8 items-center gap-1.5 truncate text-xs text-muted-foreground"
+              title={attribute.description ?? attribute.label}
+            >
+              <Icon name={host.fields.type(attribute.type)?.icon} className="size-3.5 shrink-0" />
+              <span className="truncate">{attribute.label}</span>
+            </dt>
+            <dd className="min-w-0">
+              <FieldInput
+                attribute={attribute}
+                context={fieldContext}
+                recordId={recordId}
+                value={record.values[attribute.id]}
+                onCommit={(value, label) => save(attribute, value, label)}
+              />
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="px-1 text-xs text-muted-foreground">
+        <Link href={objectSettingsHref(host.slug, object.slug)} className="hover:underline">
+          Manage fields
+        </Link>
+      </p>
+    </div>
+  );
+};

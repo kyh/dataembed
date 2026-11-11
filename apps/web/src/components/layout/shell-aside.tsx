@@ -1,0 +1,72 @@
+"use client";
+
+import { Suspense } from "react";
+import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
+
+import type { Layout } from "@repo/contract/layout/layout-schema";
+import { useModShortcut } from "@/hooks/use-mod-shortcut";
+import { ContributionBoundary, UnknownContribution } from "@/plugins/contribution-boundary";
+import { appRegistry } from "@/plugins/registry";
+
+import { useSurfaceLayout } from "./layout-editor";
+import { setAsideOpen, toggleAside, useAsideOpen, useIsDesktop } from "./shell-aside-store";
+
+export const asideOccupantOf = (layout: Layout) => {
+  const slot = layout.slots.find((candidate) => candidate.slot === "shell.aside");
+  return slot?.sections.find((section) => section.id === slot.occupant) ?? null;
+};
+
+const close = () => setAsideOpen(false);
+
+/** Docked, it's marked `data-side-panel`, whose keys edit mode's Escape leaves alone. */
+const AsideOccupant = () => {
+  const layout = useSurfaceLayout({ surface: "shell" });
+  const open = useAsideOpen();
+  const isDesktop = useIsDesktop();
+  const occupant = asideOccupantOf(layout);
+  useModShortcut("sidePanel", occupant !== null, toggleAside);
+  if (!occupant) {
+    return null;
+  }
+  const panel = appRegistry.panel(occupant.id);
+  const content = panel ? (
+    <ContributionBoundary id={occupant.id} title={occupant.title}>
+      <panel.Component context={{ close }} options={occupant.options} />
+    </ContributionBoundary>
+  ) : (
+    <UnknownContribution title={occupant.title} />
+  );
+  if (isDesktop) {
+    return open ? (
+      <aside
+        aria-label={occupant.title}
+        data-side-panel=""
+        className="flex w-[22rem] shrink-0 flex-col border-l border-sidebar-border lg:w-[26rem]"
+      >
+        {content}
+      </aside>
+    ) : null;
+  }
+  return (
+    <Sheet open={open} onOpenChange={setAsideOpen}>
+      <SheetContent
+        side="right"
+        showCloseButton={false}
+        className="w-full gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md"
+      >
+        <SheetTitle className="sr-only">{occupant.title}</SheetTitle>
+        {content}
+      </SheetContent>
+    </Sheet>
+  );
+};
+
+/**
+ * Suspends within its own boundary, so a layout the server couldn't prefetch leaves only the panel
+ * to the client. The fallback is nothing: server and first client render show it closed anyway.
+ */
+export const ShellAside = () => (
+  <Suspense fallback={null}>
+    <AsideOccupant />
+  </Suspense>
+);

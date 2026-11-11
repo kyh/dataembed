@@ -1,15 +1,11 @@
 /**
- * Pages that need a signed-in user. Each still gates itself with requireUser;
- * the proxy only redirects early when no session cookie is present at all.
- * `proxy.ts`'s matcher names the same paths as literals, since Next reads it
- * statically.
+ * Each page still gates itself (`requireUser`, `requireMember`); the proxy only redirects early
+ * when no session cookie is present at all. `proxy.ts`'s matcher names the same paths as literals,
+ * since Next reads it statically.
  */
-export const PROTECTED_PATHS = ["/websets", "/new"] as const;
+import { APP_ENTRY_PATH, workspaceOfPath } from "@repo/contract/workspace/workspace-paths";
 
-export type ProtectedPath = (typeof PROTECTED_PATHS)[number];
+import { isAtOrBelow } from "@/lib/paths";
 
-export const isProtectedPath = (pathname: string): pathname is ProtectedPath =>
-  PROTECTED_PATHS.some((path) => path === pathname);
-
-/** Where a signed-out visitor goes, carrying the page to return to. */
-export const loginPathFor = (next: `/${string}`) => `/auth/login?next=${encodeURIComponent(next)}`;
+export const isProtectedPath = (pathname: string): pathname is `/${string}` =>
+  isAtOrBelow(pathname, APP_ENTRY_PATH) || workspaceOfPath(pathname) !== null;

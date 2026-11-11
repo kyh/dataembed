@@ -1,43 +1,37 @@
 import type { NextConfig } from "next";
 import { createMDX } from "fumadocs-mdx/next";
-import { withEve } from "eve/next";
 
-type ImageConfig = NonNullable<NextConfig["images"]>;
-type RemotePatterns = NonNullable<ImageConfig["remotePatterns"]>;
-
-const IS_PRODUCTION = process.env.NODE_ENV === "production";
-
-const getRemotePatterns = (): RemotePatterns => {
-  if (IS_PRODUCTION) {
-    return [];
-  }
-  return [
-    { hostname: "127.0.0.1", protocol: "http" },
-    { hostname: "localhost", protocol: "http" },
-  ];
-};
-
-const transpilePackages = [
-  "@repo/contract",
-  "@repo/service",
-  "@repo/db",
-  "@repo/ui",
-  "@repo/datagrid",
-];
+import { WORKSPACE_SLUG_SOURCE } from "@repo/contract/workspace/workspace-paths";
 
 const withMDX = createMDX();
 
+/**
+ * On every response. No page may be framed (clickjacking: the app has one-click writes and
+ * deletes); `frame-ancestors` is the only CSP directive, so Next's inline scripts keep working.
+ */
+const SECURITY_HEADERS = [
+  { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
+];
+
 const config: NextConfig = {
-  /** next dev rewrites AGENTS.md/CLAUDE.md when it detects an agent; we own those files */
+  // Else `next dev` writes its own `apps/web/AGENTS.md`; the guidance is the root's.
   agentRules: false,
   cacheComponents: true,
-  images: {
-    localPatterns: [{ pathname: "/assets/**" }],
-    remotePatterns: getRemotePatterns(),
-  },
-  pageExtensions: ["js", "jsx", "md", "mdx", "ts", "tsx"],
+  headers: () => Promise.resolve([{ headers: SECURITY_HEADERS, source: "/:path*" }]),
   partialPrefetching: true,
-  transpilePackages,
+  // A workspace's settings open on their first section, General: answered before anything
+  // renders (the destination gates itself).
+  redirects: () =>
+    Promise.resolve([
+      {
+        destination: "/:workspace/settings/workspace",
+        permanent: false,
+        source: `/:workspace(${WORKSPACE_SLUG_SOURCE})/settings`,
+      },
+    ]),
 };
 
-export default withEve(withMDX(config));
+export default withMDX(config);

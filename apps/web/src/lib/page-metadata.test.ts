@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { prosePages } from "./agent/site-pages";
-import { noIndex, pageMetadata, prosePageCard } from "./page-metadata";
+import { docPageCard, pageMetadata, prosePageCard } from "./page-metadata";
 
 describe("pageMetadata", () => {
   const metadata = pageMetadata({ description: "About us.", path: "/about", title: "About" });
@@ -17,7 +17,7 @@ describe("pageMetadata", () => {
     assert.equal(metadata.openGraph?.locale, "en_US");
     assert.deepEqual(metadata.openGraph?.images, [
       {
-        alt: "Dataembed — Search the web like a database",
+        alt: "Dataembed — The CRM you can rebuild",
         height: 630,
         url: "/opengraph-image",
         width: 1200,
@@ -26,23 +26,29 @@ describe("pageMetadata", () => {
     assert.equal(metadata.twitter?.creator, "@kaiyuhsu");
   });
 
-  test("a page's own card replaces the site card on both", () => {
-    const card = { alt: "API", url: "/og/docs/api/image.png" };
-    const doc = pageMetadata({ card, description: "API.", path: "/docs/api", title: "API" });
-    const images = [{ ...card, height: 630, width: 1200 }];
-    assert.deepEqual(doc.openGraph?.images, images);
-    assert.deepEqual(doc.twitter?.images, images);
+  test("leaves the Twitter card's title, description and image for Next to copy from Open Graph", () => {
+    assert.deepEqual(metadata.twitter, { card: "summary_large_image", creator: "@kaiyuhsu" });
   });
 
-  test("every prose page gets its own card under /og/, which the proxy skips", () => {
-    for (const page of prosePages) {
-      const { url } = prosePageCard(page);
-      assert.equal(url, `/og/pages${page.path}/image.png`);
-      assert.ok(url.startsWith("/og/"));
-    }
+  test("a page's own card replaces the site card", () => {
+    const card = { alt: "API", url: "/og/docs/api/image.png" };
+    const doc = pageMetadata({ card, description: "API.", path: "/docs/api", title: "API" });
+    assert.deepEqual(doc.openGraph?.images, [{ ...card, height: 630, width: 1200 }]);
   });
 });
 
-test("noIndex keeps a page out of the index and its links unfollowed", () => {
-  assert.deepEqual(noIndex, { follow: false, index: false });
+describe("cards", () => {
+  test("every prose page gets its own card under /og/, which the proxy skips", () => {
+    for (const page of prosePages) {
+      assert.equal(prosePageCard(page).url, `/og/pages${page.path}/image.png`);
+    }
+  });
+
+  test("a docs page's card ends in image.png, so the docs index has one too", () => {
+    assert.equal(
+      docPageCard({ data: { title: "API" }, slugs: ["api"] }).url,
+      "/og/docs/api/image.png",
+    );
+    assert.equal(docPageCard({ data: { title: "Docs" }, slugs: [] }).url, "/og/docs/image.png");
+  });
 });

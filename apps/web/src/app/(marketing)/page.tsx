@@ -1,28 +1,28 @@
-import { buildHomeGraph } from "@/lib/agent/structured-data";
+import { JsonLd } from "@/lib/agent/json-ld";
+import { HOME_GRAPH } from "@/lib/agent/structured-data";
 import { pageMetadata } from "@/lib/page-metadata";
 
-import { Feature1 } from "./_components/feature-1";
-import { Feature2 } from "./_components/feature-2";
+import { AgentsSection } from "./_components/agents-section";
+import { Features } from "./_components/features";
+import { GetStarted } from "./_components/get-started";
 import { Hero } from "./_components/hero";
-import { JsonLd } from "./_components/json-ld";
-import { Pricing } from "./_components/pricing";
-import { SearchProviders } from "./_components/search-providers";
+import { HowItWorks } from "./_components/how-it-works";
 
 export const metadata = pageMetadata({
   description:
-    "Describe a webset in plain English and get a verified, structured dataset back. Multi-provider search, cited evidence, CSV/JSON export. An alternative to Exa Websets.",
+    "A CRM that is a view on your Postgres: every table browsable and editable in place, an agent that can do anything you can (or yours over MCP), and views and plugins you change by asking.",
   path: "/",
-  title: "Search the web like a database",
+  title: "The CRM you can rebuild",
 });
 
 const Page = () => (
   <>
-    <JsonLd node={buildHomeGraph()} />
+    <JsonLd node={HOME_GRAPH} />
     <Hero />
-    <Feature1 />
-    <Feature2 />
-    <SearchProviders />
-    <Pricing />
+    <Features />
+    <HowItWorks />
+    <AgentsSection />
+    <GetStarted />
   </>
 );
 

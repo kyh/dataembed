@@ -1,0 +1,135 @@
+"use client";
+
+import { Maximize2Icon, PlusIcon } from "lucide-react";
+import type { ColumnDef } from "@tanstack/react-table";
+import { Button } from "@repo/ui/components/button";
+import { iconComponent } from "@repo/ui/components/icon";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
+
+import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
+import { valueText } from "@repo/contract/crm/value-text";
+import type { CrmObject } from "@repo/contract/object/object-schema";
+import { getDataGridSelectColumn } from "@repo/datagrid/components/data-grid/data-grid-select-column";
+import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
+import { RecordPeekLink } from "@/components/record/record-peek";
+import { appRegistry } from "@/plugins/registry";
+
+import { GridFieldCell } from "./grid-field-cell";
+
+type RecordColumn = ColumnDef<DataGridFeatures, RecordRow>;
+
+const OPEN_COLUMN_ID = "open";
+const ADD_FIELD_COLUMN_ID = "add-field";
+
+/** For a type this build lacks. */
+const UNKNOWN_TYPE_WIDTH = 180;
+
+const openColumn = (object: CrmObject): RecordColumn => ({
+  cell: ({ row }) =>
+    object.primaryKey === null ? null : (
+      <RecordPeekLink
+        object={object.slug}
+        recordId={row.id}
+        aria-label={`Open ${object.labelSingular.toLowerCase()}`}
+        className="-mx-2 flex size-6 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none hover:bg-accent [[data-slot=data-grid-row]:hover_&]:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50"
+      >
+        <Maximize2Icon className="size-3.5" />
+      </RecordPeekLink>
+    ),
+  enableCellSelection: false,
+  enableHiding: false,
+  enableOrdering: false,
+  enableResizing: false,
+  enableSorting: false,
+  header: () => <span className="sr-only">Open</span>,
+  id: OPEN_COLUMN_ID,
+  minSize: 32,
+  size: 32,
+});
+
+const addFieldColumn = (onAddField: () => void): RecordColumn => ({
+  cell: () => null,
+  enableCellSelection: false,
+  enableHiding: false,
+  enableOrdering: false,
+  enableResizing: false,
+  enableSorting: false,
+  header: () => (
+    <div className="flex h-full items-center justify-center">
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button variant="ghost" size="icon-xs" aria-label="Add field" onClick={onAddField} />
+          }
+        >
+          <PlusIcon />
+        </TooltipTrigger>
+        <TooltipContent>Add field</TooltipContent>
+      </Tooltip>
+    </div>
+  ),
+  id: ADD_FIELD_COLUMN_ID,
+  minSize: 44,
+  size: 44,
+});
+
+/** Values pass through the type's codec (JSON as text). */
+const attributeColumn = (attribute: Attribute): RecordColumn => {
+  const fieldType = appRegistry.fieldType(attribute.type);
+  const grid = fieldType?.binding.grid;
+  const codec = grid?.codec;
+  const base: RecordColumn = {
+    accessorFn: (row) => {
+      const value: JsonValue | undefined = row.values[attribute.id];
+      return codec ? codec.toCell(value) : value;
+    },
+    enableCellEditing: false,
+    enableSorting: attribute.sortable,
+    id: attribute.id,
+    meta: { icon: iconComponent(fieldType?.declaration.icon), label: attribute.label },
+    size: grid?.defaultWidth ?? UNKNOWN_TYPE_WIDTH,
+  };
+  if (grid?.builtin) {
+    return {
+      ...base,
+      enableCellEditing: attribute.writable.update,
+      meta: { ...base.meta, cell: grid.builtin(attribute) },
+    };
+  }
+  const Cell = fieldType?.binding.Cell;
+  if (Cell) {
+    const editable = attribute.writable.update && grid?.editsInCell === true;
+    return {
+      ...base,
+      cell: (context) => <GridFieldCell attribute={attribute} Cell={Cell} cell={context} />,
+      enableCellEditing: editable,
+    };
+  }
+  return {
+    ...base,
+    cell: (context) => (
+      <span className="flex h-full min-w-0 items-center">
+        <span className="truncate">{valueText(context.getValue<JsonValue | undefined>())}</span>
+      </span>
+    ),
+  };
+};
+
+interface RecordColumnsOptions {
+  attributes: readonly Attribute[];
+  object: CrmObject;
+  /** Null when the viewer may not add columns (`schema.change`). */
+  onAddField: (() => void) | null;
+}
+
+export const buildRecordColumns = ({
+  attributes,
+  object,
+  onAddField,
+}: RecordColumnsOptions): RecordColumn[] => [
+  getDataGridSelectColumn<RecordRow>(),
+  openColumn(object),
+  ...attributes.map((attribute) => attributeColumn(attribute)),
+  ...(onAddField ? [addFieldColumn(onAddField)] : []),
+];

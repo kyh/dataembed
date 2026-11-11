@@ -1,10 +1,6 @@
+import { featureRouters } from "./feature-routers";
 import { os } from "./orpc";
-import { searchRouter } from "./search/search-router";
+import { approvalsRouter } from "./routers/approvals-router";
 
 /** `os.router` fails to compile if any contract procedure is missing or mistyped. */
-export const appRouter = os.router({
-  search: searchRouter,
-});
-
-// export type definition of API
-export type AppRouter = typeof appRouter;
+export const appRouter = os.router({ ...featureRouters, approvals: approvalsRouter });

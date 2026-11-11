@@ -1,0 +1,3 @@
+/* The grid's own components. Tailwind cannot auto-detect them through the node_modules
+   symlink, so an app that renders the grid imports this file after `@repo/ui/globals.css`. */
+@source "./**/*.{ts,tsx}";

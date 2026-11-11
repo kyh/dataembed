@@ -1,196 +1,185 @@
 # AGENTS.md
 
-**dataembed** turns a plain-English query into a verified, structured dataset: multi-provider
-web search, criteria the pipeline checks with cited evidence, enrichment columns, CSV/JSON
-export. One Next.js app, one typed backend (oRPC · better-auth · Drizzle · Postgres), and a
-durable [eve](https://www.npmjs.com/package/eve) agent that runs the build. This is the
-tool-agnostic guide for coding agents — meant to be run, not just read. Claude also reads
-`CLAUDE.md`; both point back here.
+**dataembed** is an AI-native CRM on your Postgres: every table browsable and editable, one agent
+that can do anything you can (the copilot, or yours over MCP), and views and plugins you reshape
+live. One Next.js app on one typed backend (oRPC · better-auth · Drizzle · Postgres). This guide
+for coding agents is meant to be run. `CLAUDE.md` holds the conventions and the decisions behind
+them, `ARCHITECTURE.md` the design, `.env.example` every env key.
 
 ## Quickstart (headless)
 
-There is no bootstrap script: you bring your own Postgres.
-
 ```sh
 pnpm install
-cp .env.example .env
-# then edit .env:
-#   POSTGRES_URL      → a Postgres you are already running
-#   BETTER_AUTH_SECRET → openssl rand -base64 32
-pnpm db:push          # push the Drizzle schema into that database
+pnpm bootstrap        # .env, a local Postgres (no Docker), the schema, the seeded dev user
 pnpm dev:web          # → http://localhost:3000
 ```
 
-Liveness (no database needed — the auth pages don't touch it):
+`pnpm bootstrap` is safe to re-run. It writes `.env` (a fresh `BETTER_AUTH_SECRET`) when there is
+none. `pnpm db:start` runs local Supabase as a native process, Postgres alone
+(`packages/db/supabase/config.toml`), and writes `POSTGRES_URL` and `SAMPLE_DATABASE_URL` (a
+`sample` database on the same server) into the gitignored `.env.local`, which wins over `.env`.
+Then `pnpm db:push` and `pnpm db:seed`. `pnpm db:stop` keeps the data; `pnpm db:reset` rebuilds it
+empty, pushes and seeds. The native runtime needs macOS 14+ on Apple silicon or Linux with glibc
+2.35+. Elsewhere, set `POSTGRES_URL` to a Postgres 15+ of your own and run
+`pnpm db:push && pnpm db:seed` (no sample without `SAMPLE_DATABASE_URL`).
 
-```sh
-curl -s -o /dev/null -w '%{http_code}\n' http://localhost:3000/auth/login   # 200
-```
-
-Requires Node 24 and pnpm 12. There is no `pnpm db:start`, no `db:seed` and no `db:reset`
-in this repo — `pnpm db:push` against a running Postgres is the whole data-layer setup.
-`packages/db` talks to a plain Postgres via the `postgres` driver; there is no Supabase.
+Liveness: `curl -s -o /dev/null -w '%{http_code}\n' localhost:3000/auth/login` → `200`.
 
 ## Fresh clone & remote sessions
 
-Everything but `node_modules` and `.env` is committed. `.codex/environments/environment.toml`
-is the only cloud-runner descriptor and it runs `pnpm i` on clone — it does **not** provision a
-database, so a sandbox without Postgres can run `pnpm verify` and `pnpm build` but not any
-authed or data flow.
+A clone has everything but `node_modules`, `.env` and `.env.local`.
+`.codex/environments/environment.toml` runs `pnpm i` only: until `pnpm bootstrap` (or a
+`POSTGRES_URL`), a sandbox runs `pnpm verify` and `pnpm build` but no authed or data flow. If
+`turbo` fails with `Exec format error` in a small container, run
+`npx turbo run <task> --concurrency=1`.
 
-## Login
-
-**There is no seeded user.** Nothing in this repo creates one. Register through the UI at
-`/auth/register` (email + password, min 8 chars), or straight over HTTP:
+Headless auth: trade the seeded login for a session cookie for Playwright, agent-browser or curl.
 
 ```sh
-curl -s -i -X POST localhost:3000/api/auth/sign-up/email \
-  -H 'content-type: application/json' \
-  -d '{"email":"dev@dataembed.local","password":"password123","name":"Dev"}' | grep -i set-cookie
+curl -s -i -X POST localhost:3000/api/auth/sign-in/email \
+  -H 'content-type: application/json' -H 'origin: http://localhost:3000' \
+  -d '{"email":"dev@dataembed.local","password":"password123"}' | grep -i set-cookie
 ```
 
-Sign-up creates a personal organization through better-auth's `user.create.after` hook, so it
-needs a reachable `POSTGRES_URL`. Hand the returned cookie to `agent-browser` or `curl` for
-headless authenticated checks. "Continue with GitHub" only renders when both
-`GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` are set; there is no offline OAuth emulator here.
+## Seeded login
 
-## Environment
+```
+dev@dataembed.local / password123
+```
 
-`.env` at the repo root; every app loads it via `dotenv -e ../../.env`. See `.env.example` for
-the annotated list.
+`pnpm db:seed` (`packages/service/src/seed.ts`) lets the address in from the waitlist and signs it
+up, so the sign-up hook makes its workspace as it makes anyone's, then gives that workspace the
+sample (companies, people and deals). Locally, sign-up is open while `OPERATOR_EMAILS` is unset.
+With it set, sign up as an operator, verify the address (development logs the link) and approve
+people on `/operator`, or invite them from Settings → Members.
 
-| Key                                                      | Needed for                                                      |
-| -------------------------------------------------------- | --------------------------------------------------------------- |
-| `POSTGRES_URL`                                           | **Required.** Everything persistent.                            |
-| `BETTER_AUTH_SECRET`                                     | **Required.** Sessions, and the hashed-IP anonymous rate limit. |
-| `AI_GATEWAY_API_KEY`                                     | Any actual webset run — planning, search, verification.         |
-| `EXA_API_KEY` · `PARALLEL_API_KEY` · `FIRECRAWL_API_KEY` | Optional extra search providers; results are rank-fused.        |
-| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`              | Shows and wires the GitHub sign-in button.                      |
-| `RESEND_API_KEY` / `EMAIL_FROM`                          | Real password-reset email; unset, links are logged server-side. |
-| `SEARCH_*`                                               | Model ids and per-run caps. All have defaults.                  |
-
-Missing keys disable a feature rather than crashing boot — `packages/service/src/env.ts` parses the
-package's whole environment once, with a default or `optional()` for every key. Anything added
-there must also go in `turbo.json`'s `globalEnv`, or turbo's cache hash ignores it and you get
-stale builds after changing a value.
-
-**Without `AI_GATEWAY_API_KEY` a webset stalls at "processing" forever.** A browser-driving
-agent with no key can still exercise create → redirect → results shell, but no rows appear.
+A workspace's pages sit below its slug (`/<slug>/objects/companies`); `/workspaces` opens the
+last one used. An oRPC call is `POST /api/orpc/<namespace>/<procedure>` with the cookie, an
+`origin` header and a `{"json": …}` body whose input names the workspace (`"workspace":"<slug>"`).
+External agents use `/api/mcp` over OAuth or with a workspace API key
+(`Authorization: Bearer de_…`, made at `/<slug>/settings/ai`): scopes are `read`, `write` (a new
+key's default) and `admin`, each including the one before.
 
 ## Verify a change end-to-end
 
-Static gate:
+Static gate (CI runs it too):
 
 ```sh
 pnpm verify           # typecheck · lint · format · test
 ```
 
-Two things to know about it:
+- **Tests** are `node:test` + tsx. Database suites run when `TEST_POSTGRES_URL` points at a
+  Postgres with the schema pushed and skip otherwise; `TEST_DATASOURCE_URL` optionally points the
+  data-source suites at a separate "customer" database. Never module-mock; never skip a test to get
+  past a failure.
+- **Counting.** `pnpm test` stops at the first failing package: use
+  `pnpm exec turbo run test --continue`.
+- **Route types.** `apps/web`'s typecheck runs `next typegen` first. A bare `tsc` there caches
+  `PageProps` errors in `apps/web/.cache/tsbuildinfo.json` that outlive typegen: delete the file.
+- **CI** (`.github/workflows/ci.yml`) adds a frozen-lockfile install, a schema push that a second
+  must leave unchanged (`pnpm -F db push:check`) and `pnpm build`, which type-checks
+  `apps/web/scripts/**`.
 
-- **CI runs the same gate.** `.github/workflows/ci.yml` runs typecheck, lint, format, test and
-  build on every PR; `pnpm verify` locally is the same minus the build.
-- **`pnpm build` is not a typecheck.** `apps/web/next.config.ts` sets
-  `typescript.ignoreBuildErrors: true`, so type errors reach Vercel unless `pnpm typecheck` ran.
-- `pnpm test` is `node:test` files under `packages/service/src/auth/` and `apps/web/src/` — slug
-  helpers, the better-auth/Drizzle schema-agreement guard, where the session check runs, cookie
-  and RPC-origin checks. Only the active-organization suite needs a database: it runs against a
-  real Postgres when `TEST_POSTGRES_URL` points at one with the schema pushed (CI sets it) and
-  skips otherwise. The search pipeline has no coverage. Treat a green `test` as "nothing obvious
-  broke", not a net.
-- **Lint is a clean gate.** `oxlint.config.ts` extends the ultracite presets
-  (`ultracite/oxlint/core`, `react`, `next`, `anti-slop`); every rule is an error and `lint`
-  fails on the first one. `no-await-in-loop` is the one deliberate override (sequential awaits
-  are intentional); `apps/web/agent/tools/**` keeps snake_case filenames because eve derives
-  tool names from them. Prefer fixing code over `oxlint-disable` comments; when a rule is
-  genuinely wrong for a line, disable that line with a `-- reason`.
+Runtime: `apps/web` is the only runtime surface; drive it with Playwright's Chromium or
+`agent-browser`. Don't stop at typecheck: open the flow and look at it.
 
-Runtime — drive the real UI with [agent-browser](https://github.com/vercel-labs/agent-browser).
-`apps/web` on :3000 is the only runtime surface:
+**The runtime suite.** `apps/web/scripts/runtime-checks.ts` runs 28 Playwright checks: plugins and
+workspace plugins, the command menu, views, layers and boards, layouts, fields, CSV import, the
+record peek, charts, the SQL console, data sources, the copilot, the waitlist, open pages taking
+outside changes and mobile. A console error or hydration warning fails a check. Start `next dev`,
+or `pnpm build` then `pnpm -F @repo/web start`, with `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true` and
+`SAMPLE_DATABASE_URL`, then:
 
 ```sh
-agent-browser open http://localhost:3000
-agent-browser snapshot            # accessibility tree; the hero form is
-                                  #   textbox "Describe your search"
-                                  #   button  "Generate webset"
-agent-browser fill @e57 "AI startups in San Francisco that raised a Series A"
-agent-browser click @e51          # → creates an anonymous webset
-agent-browser get url             # expect /results/<uuid>
-agent-browser screenshot /tmp/results.png
+RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web runtime:checks   # --only=4,24 for a subset
 ```
 
-Refs (`@eN`) are assigned per snapshot — always snapshot first, never reuse the ones above.
-If dev picked a different port because 3000 was busy, read it from the `pnpm dev:web` output.
+The suite reads the server's `POSTGRES_URL`, `SAMPLE_DATABASE_URL` and `OPERATOR_EMAILS`: with
+operators set, it signs up the first, verifies it in the database and lets its people in. On
+`next dev` with `AGENT_PLATFORM_FAKE=true`, AI runs on an in-memory agent: a thread echoes, a job
+runs until Cancel. Production refuses data-source TLS off: CI's `runtime` job runs the suite on
+`next start` invite-only, its `runtime-dev` job runs the MCP e2e on `next dev`, then restarts it
+invite-only on the in-memory agent for checks 12, 11, 31 and 13 (data sources, AI, the waitlist,
+the main workspace pages and every settings section once).
+`RUNTIME_ARTIFACTS` names a folder for a failed check's screenshots and aria snapshots.
 
-Anonymous sessions are capped (`SEARCH_ANON_SESSIONS_PER_HOUR`, default 3 per IP-hash per
-hour) — a loop of runs will start returning `TOO_MANY_REQUESTS`. Sign in to lift it; ids
-created while signed out are claimed automatically on first authenticated page load.
+**Every agent tool.** `apps/web/scripts/mcp-e2e.ts` calls every MCP tool against a dev server the
+way agents reach it: keys at each scope (the owner's and an admin's with admin, the default write,
+read) and an app over OAuth that signs in three times (write as a 2025 client; read as a
+2026-07-28 client, its writes refused; admin with a DPoP-bound token that mints a key). It needs
+no model key. It fails when a tool goes uncalled, so a new procedure needs a step in
+`scripts/mcp-e2e/mcp-leg.ts`. Use `pnpm -F web dev`, not `pnpm dev:web`: turbo passes a task only
+the env `turbo.json` declares.
 
-Routes worth exercising: `/` (hero) · `/auth/login` · `/auth/register` · `/websets` (list,
-rename, delete) · `/new` (create form) · `/results/:id` (grid, add-column, run controls) ·
-`/docs`. Don't stop at typecheck — open the flow and look at it.
+```sh
+DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true pnpm -F web dev
+MCP_E2E_ORIGIN=http://localhost:3000 pnpm -F web mcp:e2e
+```
 
-### Social cards
+Each run signs up from a client address of its own, connects a scratch schema of the dev
+database (`mcp_e2e`, dropped at the end) and deletes the workspace it built.
 
-`src/lib/page-metadata.ts` builds the marketing and docs pages' title, canonical, Open Graph and Twitter tags
-(a page's `openGraph` replaces the root's whole object, site card included, so the builder
-restates it). Docs pages get their own card from `app/og/docs/[...slug]/route.tsx`, plus
-TechArticle + BreadcrumbList JSON-LD. Each doc's `lastModified` is hand-set in its frontmatter
-(`lastModified: 2026-10-27`) and feeds the sitemap's lastmod, `og:modifiedTime` and the
-TechArticle's `dateModified`; the schema in `source.config.ts` requires it, so a page without
-one fails the build. Bump it when you change the page. Auth, dashboard and results pages are
-`noindex`.
+**What a real model covers.** Nothing in CI calls Anthropic. Tests use the fake platform
+(`packages/service/src/testing/fake-agent-platform.ts`); the e2e and the runtime suite hold the
+app's side (which tools a caller gets, what waits for approval, what a write stores), never which
+tool a model picks or what it writes. After a change to the agent, its tools or its sessions, the
+owner runs `pnpm agent:smoke` (below). An agent session never does: it spends real tokens.
+
+## The agent
+
+Every AI job (a copilot thread, an AI fill, a web-search import, building a plugin) is a session
+of one agent on Claude Managed Agents, defined in `agents/dataembed/` and reached only through
+`packages/service/src/agent/platform.ts`. To run it for real, the owner:
+
+1. **Applies it.** `pnpm agents:plan` shows what `ant apply` would change; `pnpm agents:apply`
+   applies it. Never add `--force` or `--prune`: they replace or delete what the platform holds.
+   Its ids go in `ANTHROPIC_AGENT_ID` and `ANTHROPIC_ENVIRONMENT_ID`, beside `ANTHROPIC_API_KEY`.
+2. **Gives MCP a public address.** Sessions call `<AGENT_MCP_ORIGIN>/api/mcp` from Anthropic's
+   side, so in development `AGENT_MCP_ORIGIN` is a tunnel to the dev server
+   (`cloudflared tunnel --url http://localhost:3000`). The browser stays on localhost.
+3. **Registers the webhook** at `<origin>/api/agent/webhook`, its signing key in
+   `ANTHROPIC_WEBHOOK_SIGNING_KEY`. Without it, sessions move on when read and by the cron.
+4. **Runs the cron.** `GET /api/cron/agent` with `Authorization: Bearer $CRON_SECRET`, every 15
+   minutes on Vercel (`apps/web/vercel.json`); locally, `curl` it.
+
+Then `pnpm agent:smoke` runs one thread: a read over MCP, a rename held as an approval, the
+owner's approve, the rename stored.
 
 ## Platform matrix
 
-| Surface                      | Dev command                | Agent-verifiable at runtime?                                        |
-| ---------------------------- | -------------------------- | ------------------------------------------------------------------- |
-| Web (Next.js, :3000)         | `pnpm dev:web`             | **Yes** — headless via agent-browser                                |
-| eve agent (`apps/web/agent`) | runs inside `pnpm dev:web` | Indirectly — via `/results/:id`, and only with `AI_GATEWAY_API_KEY` |
-
-There is no mobile, desktop or extension app here. The agent is driven through
-`/api/sessions/:id/stream`; the results page consumes that stream and refetches on activity.
-
-## Rules that matter
-
-- **Mutations go through oRPC or the better-auth client — never Next Server Actions.** Each
-  mutation invalidates the specific query keys it affects in its own `onSuccess`; there is no
-  global invalidate-everything cache (see `apps/web/src/orpc/query-client.ts`).
-- **Auth gating is per-page, on purpose.** Every page under `(dashboard)` calls
-  `requireUser("/literal-path")` itself (behind `<Suspense>`) and the layout renders defensively;
-  that is the gate. `apps/web/src/proxy.ts` only adds an optimistic 307 to login when no session
-  cookie is present (`getSessionCookie`), for the paths in `src/auth/protected-routes.ts` and its
-  matcher. A new protected page goes in both. Don't move the real check into the proxy: an
-  earlier middleware gate didn't deploy alongside eve's services config, so the page must hold.
-- **Cache Components and Partial Prefetching are on** (`cacheComponents`, `partialPrefetching` in
-  `apps/web/next.config.ts`). Request data (`headers()`, the session, `params`, `searchParams`,
-  `usePathname`) sits inside `<Suspense>` so each route's shell prerenders; the build fails
-  otherwise, and route segment `dynamic`/`revalidate` exports are not allowed. Docs pages export `ensureStatic = "navigation"` so an unknown slug still 404s.
-- **No `any`, no non-null `!`, no `as` casts.** Kebab-case filenames. Model state so illegal
-  states can't be represented.
-- **`pnpm db:push` is destructive on a dirty database** — the schema has five enums and eight
-  tables with cascading FKs. `pnpm db:push-remote` targets production; never run it from an
-  agent session.
-- Dates rendered in `apps/web` go through `apps/web/src/lib/format.ts`, which pins locale and
-  zone so server and client renders can't disagree. The vendored `packages/datagrid` keeps its
-  own formatters, pinned to a locale but not a zone — its dates are built from local calendar
-  parts, so forcing UTC there would shift the displayed day.
+| Surface                               | Dev command                | Agent-verifiable at runtime?                                 |
+| ------------------------------------- | -------------------------- | ------------------------------------------------------------ |
+| Web (Next.js, :3000)                  | `pnpm dev:web`             | **Yes** — Playwright / agent-browser                         |
+| MCP + OpenAPI (`/api/mcp`, `/api/v1`) | runs inside `pnpm dev:web` | **Yes** — any MCP client, or `curl` with an API key          |
+| AI (Claude Managed Agents)            | runs inside `pnpm dev:web` | On the in-memory agent only; for real, the owner's smoke run |
 
 ## Map
 
 ```
 apps/web/src/app/
-  (marketing)/     landing, privacy, terms
-  (auth)/auth/     login · register · password-reset · password-update
-  (dashboard)/     websets (list) · new (create)
-  results/[id]/    the grid, run controls, eve stream consumer
-  (docs)/docs/     fumadocs, content in apps/web/content/docs
-  api/             auth · orpc · sessions/:id/{stream,export} · search (docs index)
-apps/web/agent/    the eve agent: instructions, tools, channels
-packages/contract/ the oRPC contract (inputs, outputs, OpenAPI meta) clients type against
-packages/service/  implements it: oRPC routers, better-auth, env, the search pipeline (src/search)
-packages/db/       Drizzle schema + client (src/drizzle-schema.ts is the app's tables)
-packages/ui/       shadcn base-vega components (Base UI)
-packages/datagrid/ vendored TanStack-table grid
+  (marketing)/         landing, about, contact, privacy, terms
+  (auth)/              auth/* (login, register, password reset) · invite/[id] · oauth/ (an MCP
+                       client's workspace picker and consent) · workspaces · operator (waitlist)
+  (app)/[workspace]/   a workspace by slug: home · connect · objects/[slug] · sql · settings/*
+  (docs)/docs/         fumadocs; content in apps/web/content/docs
+  api/                 auth · orpc · v1 (OpenAPI) · mcp · agent (thread relay, webhook) · cron ·
+                       search · markdown · [...path] (JSON 404)
+  og/                  social cards for docs and prose pages
+apps/web/src/plugins/  the plugin host, the in-app views, workspace plugins (ui-spec, frame)
+apps/web/scripts/      runtime-checks · mcp-e2e · agent-smoke
+agents/dataembed/      the Managed Agents agent and environment (`ant apply`)
+packages/contract/     the oRPC contract: CRM schemas, layouts, layers, plugin manifests, UI spec
+packages/service/      routers, auth, OAuth, data sources, records, activity, plugin runtime, the
+                       agent seam, agent tools, MCP server, the sample, the waitlist
+packages/plugin-sdk/   the plugin API (manifest · server · app · errors · contributions/* ·
+                       read-state)
+packages/bundled-plugins/ the composition root: each bundled plugin's manifest, server and app
+packages/db/           Drizzle schema + client, local Supabase config
+packages/ui/           shadcn base-vega components, the form kit, charts, AI components
+packages/datagrid/     tablecn data grid (TanStack Table v9)
+plugins/               core-fields · core-record · core-home · core-nav · postgres-source ·
+                       crm-starter · kanban · copilot · ai-enrich · web-search ·
+                       copilot-instructions
 ```
 
-`CLAUDE.md` carries the Claude-specific conventions and the short command list.
+Adding a bundled plugin: ARCHITECTURE.md, Plugins.

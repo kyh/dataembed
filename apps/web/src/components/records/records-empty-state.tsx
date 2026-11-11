@@ -1,0 +1,26 @@
+"use client";
+
+import { Button } from "@repo/ui/components/button";
+
+import type { CrmObject } from "@repo/contract/object/object-schema";
+
+interface RecordsEmptyStateProps {
+  filtered: boolean;
+  object: CrmObject;
+  onClearFilters: () => void;
+}
+
+/** What the table shows once every row is loaded and none came back: "no matches" or "nothing yet". */
+export const RecordsEmptyState = ({ filtered, object, onClearFilters }: RecordsEmptyStateProps) => {
+  const plural = object.labelPlural.toLowerCase();
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <span>{filtered ? `No ${plural} match this view.` : `No ${plural} yet.`}</span>
+      {filtered ? (
+        <Button variant="outline" size="xs" onClick={onClearFilters}>
+          Clear filters
+        </Button>
+      ) : null}
+    </div>
+  );
+};

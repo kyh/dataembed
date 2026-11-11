@@ -1,0 +1,105 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { toast } from "@repo/ui/components/sonner";
+
+import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import type { JsonValue } from "@repo/contract/crm/value-schema";
+import { formatCount } from "@repo/contract/text";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import type { ExportFormat } from "@/lib/export-rows";
+import { downloadTable, MAX_EXPORT_ROWS } from "@/lib/export-rows";
+import { showError } from "@/lib/show-error";
+import { orpc } from "@/orpc/client";
+
+import type { ObjectViewQuery } from "./use-record-list";
+
+/** The largest page `records.list` answers. */
+const EXPORT_PAGE_SIZE = 200;
+
+interface ReadOptions {
+  attributes: readonly Attribute[];
+  onPage: (loaded: number) => void;
+  query: ObjectViewQuery;
+  signal: AbortSignal;
+  workspace: string;
+}
+
+/** Through the client, not the query cache, which would keep every page. */
+const readRows = async ({ attributes, onPage, query, signal, workspace }: ReadOptions) => {
+  const rows: JsonValue[][] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await orpc.records.list.call(
+      {
+        attributeIds: attributes.map((attribute) => attribute.id),
+        cursor,
+        filter: query.filter,
+        limit: Math.min(EXPORT_PAGE_SIZE, MAX_EXPORT_ROWS - rows.length),
+        object: query.object,
+        search: query.search,
+        sorts: [...query.sorts],
+        timeZone: query.timeZone,
+        workspace,
+      },
+      { signal },
+    );
+    for (const row of page.rows) {
+      rows.push(attributes.map((attribute) => row.values[attribute.id] ?? null));
+    }
+    cursor = page.nextCursor ?? undefined;
+    onPage(rows.length);
+  } while (cursor !== undefined && rows.length < MAX_EXPORT_ROWS);
+  return { more: cursor !== undefined, rows };
+};
+
+/** Leaving the page or `cancel` stops it. `progress` is the rows read so far, while one runs. */
+export const useExportRecords = (query: ObjectViewQuery, name: string) => {
+  const workspace = useWorkspaceSlug();
+  const [progress, setProgress] = useState<number | null>(null);
+  // Set before the first await: the synchronous guard against a second start.
+  const running = useRef<AbortController | null>(null);
+  useEffect(() => () => running.current?.abort(), []);
+
+  const cancel = () => running.current?.abort();
+
+  const start = async (format: ExportFormat, attributes: readonly Attribute[]) => {
+    if (running.current) {
+      return;
+    }
+    const controller = new AbortController();
+    running.current = controller;
+    setProgress(0);
+    let read: Awaited<ReturnType<typeof readRows>>;
+    try {
+      read = await readRows({
+        attributes,
+        onPage: setProgress,
+        query,
+        signal: controller.signal,
+        workspace,
+      });
+    } catch (error) {
+      running.current = null;
+      setProgress(null);
+      if (!controller.signal.aborted) {
+        showError(error instanceof Error ? error : "The export failed.");
+      }
+      return;
+    }
+    running.current = null;
+    setProgress(null);
+    downloadTable(
+      { columns: attributes.map((attribute) => attribute.label), rows: read.rows },
+      format,
+      name,
+    );
+    if (read.more) {
+      toast.warning(`Exported the first ${formatCount(MAX_EXPORT_ROWS)} rows`, {
+        description: "Filter the view to export the rest.",
+      });
+    }
+  };
+
+  return { cancel, progress, start };
+};

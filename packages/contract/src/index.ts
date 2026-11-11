@@ -1,32 +1,54 @@
-import type {
-  InferContractRouterInputs,
-  InferContractRouterOutputs,
-  RouterContractClient,
-} from "@orpc/contract";
+import type { RouterContract, RouterContractClient } from "@orpc/contract";
+import { getRouterContract, ProcedureContract } from "@orpc/contract";
 
-import { searchContract } from "./search/search-contract";
+import type { Access, Namespace } from "./access";
+import { getAccess } from "./access";
+import { activityContract } from "./activity/activity-contract";
+import { agentContract } from "./agent/agent-contract";
+import { apiKeyContract } from "./ai/ai-contract";
+import { approvalContract } from "./approval/approval-contract";
+import { dataSourceContract } from "./data-source/data-source-contract";
+import { jobContract } from "./job/job-contract";
+import { layoutContract } from "./layout/layout-contract";
+import { connectedAppsContract } from "./oauth/connected-apps-contract";
+import { attributeContract, objectContract } from "./object/object-contract";
+import { pluginContract } from "./plugin/plugin-contract";
+import { recordContract } from "./record/record-contract";
+import { schemaContract } from "./schema/schema-contract";
+import { sqlContract } from "./sql/sql-contract";
+import { viewContract } from "./view/view-contract";
+import { waitlistContract } from "./waitlist/waitlist-contract";
+import { workspaceContract } from "./workspace/workspace-contract";
 
-/** The API's single source of truth: @repo/service implements it, clients type against it. */
 export const contract = {
-  search: searchContract,
+  activity: activityContract,
+  agent: agentContract,
+  apiKeys: apiKeyContract,
+  approvals: approvalContract,
+  attributes: attributeContract,
+  connectedApps: connectedAppsContract,
+  dataSources: dataSourceContract,
+  jobs: jobContract,
+  layouts: layoutContract,
+  objects: objectContract,
+  plugins: pluginContract,
+  records: recordContract,
+  schema: schemaContract,
+  sql: sqlContract,
+  views: viewContract,
+  waitlist: waitlistContract,
+  workspace: workspaceContract,
+} satisfies Record<Namespace, RouterContract>;
+
+type Contract = typeof contract;
+
+export type ContractPath = {
+  [Name in keyof Contract]: readonly [Name, keyof Contract[Name] & string];
+}[keyof Contract];
+
+export const accessAt = (path: readonly string[]): Access | undefined => {
+  const procedure = getRouterContract(contract, path);
+  return procedure instanceof ProcedureContract ? getAccess(procedure) : undefined;
 };
 
-export type Contract = typeof contract;
-
 export type ContractClient = RouterContractClient<Contract>;
-
-/**
- * Inference helpers for input types
- * @example
- * type GetSessionInput = RouterInputs['search']['getSession']
- *      ^? { sessionId: string }
- **/
-export type RouterInputs = InferContractRouterInputs<Contract>;
-
-/**
- * Inference helpers for output types
- * @example
- * type ListSessionsOutput = RouterOutputs['search']['listSessions']
- *      ^? { sessions: (SearchSession & { resultCount: number })[] }
- **/
-export type RouterOutputs = InferContractRouterOutputs<Contract>;

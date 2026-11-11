@@ -1,0 +1,166 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { Trash2Icon } from "lucide-react";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { Button } from "@repo/ui/components/button";
+import { Icon } from "@repo/ui/components/icon";
+import { Skeleton } from "@repo/ui/components/skeleton";
+
+import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
+import { recordTitle } from "@repo/contract/record/record-title";
+import { objectHref } from "@repo/contract/workspace/workspace-paths";
+import { NO_PAGE } from "@repo/plugin-sdk/app";
+import type { RecordSlotContext } from "@repo/plugin-sdk/contributions/panels";
+import { ErrorState } from "@/components/app/error-state";
+import { PageHeader } from "@/components/app/page-header";
+import { useSetPageContext } from "@/components/app/page-context";
+import { PageFailure } from "@/components/app/route-error";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { formatFieldValue } from "@/components/fields/format-field-value";
+import { CustomizeButton } from "@/components/layout/customize-button";
+import { CustomizedChip } from "@/components/layout/customized-chip";
+import {
+  LayoutEditorProvider,
+  LayoutEditorToolbar,
+  useLayoutEditor,
+} from "@/components/layout/layout-editor";
+import { panelOptionsParser } from "@/components/layout/panel-options";
+import { Slot, shownSectionIds } from "@/components/layout/slot";
+import { orpc } from "@/orpc/client";
+
+import { RecordTitleCard } from "./record-title-card";
+import { useRecordEditor } from "./use-record-editor";
+
+export const RecordViewSkeleton = () => (
+  <>
+    <PageHeader title={<Skeleton className="h-4 w-40" />} />
+    <div className="flex flex-col gap-3 p-6">
+      <Skeleton className="h-6 w-64" />
+      <Skeleton className="h-8 w-full max-w-md" />
+      <Skeleton className="h-8 w-full max-w-md" />
+      <Skeleton className="h-8 w-full max-w-md" />
+    </div>
+  </>
+);
+
+interface RecordPageProps {
+  attributes: Attribute[];
+  object: CrmObject;
+  recordId: string;
+  /** The object as the URL names it: the record layout is read (and retired) by it. */
+  slug: string;
+}
+
+const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => {
+  const workspace = useWorkspaceSlug();
+  const router = useRouter();
+  const { confirmDelete, deleted, deleting, record, referenceLabels, save } = useRecordEditor({
+    object,
+    // Replace: the deleted record's page leaves the history, so Back can't return to it.
+    onDeleted: () => router.replace(objectHref(workspace, object.slug)),
+    recordId,
+  });
+  const editor = useLayoutEditor(
+    { object: slug, surface: "record" },
+    panelOptionsParser(attributes),
+  );
+  // The page's own branches: a deleted or unreadable record isn't "this" one to the copilot, but a
+  // loading one is, since the URL names it.
+  const gone = deleted || record.kind === "failed" || record.kind === "unavailable";
+  useSetPageContext(
+    gone
+      ? NO_PAGE
+      : {
+          objectSlug: object.slug,
+          page: "record",
+          recordId,
+          sections: shownSectionIds(editor.layout),
+        },
+  );
+
+  const allRecords = {
+    href: objectHref(workspace, object.slug),
+    label: `All ${object.labelPlural.toLowerCase()}`,
+  };
+  if (deleted) {
+    // Shown until the list opens, and if this page is ever shown again (Next keeps page state).
+    return (
+      <ErrorState
+        title={`${object.labelSingular} deleted`}
+        message={`This ${object.labelSingular.toLowerCase()} was deleted.`}
+        back={allRecords}
+        withHeader
+      />
+    );
+  }
+  if (record.kind === "loading") {
+    return <RecordViewSkeleton />;
+  }
+  if (record.kind !== "ready") {
+    return <PageFailure read={record} back={allRecords} withHeader />;
+  }
+
+  const { record: row } = record.data;
+  const title = recordTitle(object, attributes, row.values, formatFieldValue);
+  const context: RecordSlotContext = {
+    attributes,
+    object,
+    record: row,
+    recordId,
+    referenceLabels,
+    save,
+  };
+
+  return (
+    <LayoutEditorProvider editor={editor}>
+      <PageHeader
+        breadcrumbs={[
+          {
+            href: objectHref(workspace, object.slug),
+            label: (
+              <span className="flex items-center gap-1.5">
+                <Icon name={object.icon} className="size-3.5" />
+                {object.labelPlural}
+              </span>
+            ),
+          },
+        ]}
+        title={title}
+        actions={
+          <>
+            {object.writeAccess.delete.allowed ? (
+              <Button variant="ghost" size="sm" onClick={confirmDelete} loading={deleting}>
+                <Trash2Icon />
+                <span className="hidden sm:inline">Delete</span>
+              </Button>
+            ) : null}
+            <CustomizedChip />
+            <CustomizeButton />
+          </>
+        }
+      />
+      <LayoutEditorToolbar />
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <aside className="shrink-0 border-b p-4 lg:w-[400px] lg:overflow-y-auto lg:border-r lg:border-b-0">
+          <RecordTitleCard object={object} title={title} />
+          <Slot slot="record.aside" context={context} />
+        </aside>
+        <div className="flex min-w-0 flex-1 flex-col p-4 md:p-6 lg:overflow-y-auto">
+          <Slot slot="record.tabs" context={context} />
+        </div>
+      </div>
+    </LayoutEditorProvider>
+  );
+};
+
+export const RecordView = ({ recordId, slug }: { recordId: string; slug: string }) => {
+  const workspace = useWorkspaceSlug();
+  const { data } = useSuspenseQuery(
+    orpc.objects.get.queryOptions({ input: { object: slug, workspace } }),
+  );
+  return (
+    <RecordPage object={data.object} attributes={data.attributes} recordId={recordId} slug={slug} />
+  );
+};

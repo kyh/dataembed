@@ -1,63 +1,68 @@
+import { SCOPES } from "@repo/contract/access";
+import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
+
 import { siteConfig } from "@/lib/site-config";
 
 import type { ProseListItem } from "./site-pages";
 
-/**
- * The single description of what the product is and when an agent should
- * reach for it. `/llms.txt`, the Markdown home page and the JSON-LD graph all
- * read from here, so none of them drift from the others.
- */
+/** `/llms.txt`, the Markdown home page and the JSON-LD graph all read this, so none drift. */
 
-export const siteSummary = `${siteConfig.name} turns a plain-English description into a verified, structured dataset — a "webset" — by searching the web across several providers, checking every row against your criteria with cited evidence, and extracting the columns you ask for.`;
+export const siteSummary = `${siteConfig.name} is an AI-native CRM that is a view on your Postgres: every table is browsable, editable and queryable in place, one agent can do anything a person can (the side-panel copilot, AI fill, web-search imports, building plugins), and views, layouts and plugins are config that people, or the agent when asked, change for themselves or for everyone. External agents get the same tools over MCP.`;
 
 export const siteIntroParagraphs: string[] = [
-  `${siteConfig.name} is an alternative to Exa Websets, built and maintained by Kaiyu Hsu. Describe what you want ("seed-stage climate startups in Europe"), and an agent plans search queries, yes/no criteria and enrichment columns, fans the queries out across Exa, Parallel, Firecrawl and search-grounded models, then visits every candidate page to verify it.`,
-  "Each row carries a verdict per criterion (match, partial, no_match, needs_review) with a verbatim quote from the source page, plus extracted values for every enrichment column. Finished websets export as CSV or JSON.",
+  `Connect a PostgreSQL database over verified TLS and every table is an object at once: rows are read and written in place, never copied, read-write by default, and schema changes (adding a column, creating a table) need their own grant. ${siteConfig.name}'s own database keeps only config (views, layouts, plugins, settings) and an activity log of the writes made through it, whose before and after values, kept for 90 days, power one-click undo.`,
+  `One agent, on Claude Managed Agents, does every AI job: the copilot, AI fill over a column, importing records found on the web, and building plugins and views. It reaches ${siteConfig.name} only through the MCP tools external agents use, so it can do what its person can and no more. Writes that can be undone run at once; a delete, a schema change, a credential or a team change that an agent or app asks for waits for a person's approval. The activity log names who made each write: a person, the agent, a plugin, an API key or a connected app.`,
+  "The core ships as plugins on the same API, and plugins built inside the app are a UI spec rendered with the app's own components, with a sandboxed frame as the escape hatch. Every view and page layout has an Everyone layer and a Just-me layer: a person's tweaks, and the agent's changes when asked, save to Just me until an owner or admin saves them for everyone.",
 ];
 
-/**
- * Concrete jobs this is right for — and the ones it is not, so an agent can
- * rule it out fast.
- */
-export const whenToUse: ProseListItem[] = [
+/** The jobs it's not right for too, so an agent can rule it out fast. */
+export const whenToUse = (origin: string): ProseListItem[] => [
   {
-    label: "Building a list of real-world entities from the open web",
-    text: 'companies, people, research papers, articles or posts that match several conditions at once — e.g. "AI startups in San Francisco that raised a Series A"',
+    label: "Running customer data an agent can work on",
+    text: "people, companies, deals or any other table in your database, with filters, saved views, charts, record pages and an activity log you can undo from",
   },
   {
-    label: "You need evidence, not just links",
-    text: "every row is checked against each criterion, and each verdict cites a verbatim quote from the page, so a human can audit the list",
+    label: "Keeping the data in your own database",
+    text: "connect a Postgres you run and work on its tables in place, without syncing or exporting them",
   },
   {
-    label: "You need structured columns",
-    text: "ask for enrichment columns (text, url, number or date) and the agent extracts them per row; export as CSV or JSON",
+    label: "Filling and finding records with AI",
+    text: "AI fill computes a column's values from a prompt, with web search, and keeps the sources it used; web-search imports create records from what they find",
   },
   {
-    label: "Doing it programmatically",
-    text: `create a webset, start a run and poll it over the JSON API at ${siteConfig.url}/api/v1 — no API key needed for anonymous websets (rate limited per IP). The OpenAPI spec is at ${siteConfig.url}/openapi.json`,
+    label: "Letting your own agent operate the CRM",
+    text: `point an MCP client at ${origin}/api/mcp and sign in (or give it a workspace API key from ${AI_SETTINGS_LOCATION}), or call the JSON API at ${origin}/api/v1 described by ${origin}/openapi.json with a key`,
   },
   {
     label: "Not a fit",
-    text: "single factual questions (use a search engine), real-time data feeds, or scraping one known site. A run takes minutes, not milliseconds, and anonymous websets are capped at 10 results",
+    text: "high-volume event analytics, a data warehouse, marketing email automation, or databases other than Postgres; sign-up is invite-only and there are no anonymous workspaces, so every call needs an account or an API key",
   },
 ];
 
-/** Machine-readable surfaces, with what each one returns. */
 export const agentEndpoints: ProseListItem[] = [
+  {
+    label: "/api/mcp",
+    text: "MCP server (Streamable HTTP, stateless) with a tool for each operation of the app an agent can do (`workspace_describe`, `records_list`, `records_update`, …), the same tools the app's own agent uses, limited to the credential's scope and its person's role — authenticated by signing in (OAuth 2.1, discovered from `/.well-known/oauth-protected-resource/api/mcp`) or with an API key (`Authorization: Bearer de_…`)",
+  },
   {
     href: "/openapi.json",
     label: "/openapi.json",
-    text: "OpenAPI 3 spec for the JSON API — create, run, poll and edit websets",
+    text: "OpenAPI 3 spec for the JSON API: objects, fields, records, views, layouts, data sources, SQL, schema changes, plugins, activity, jobs, approvals, API keys and the team",
   },
   {
-    label: "/api/v1/search/<operation>",
-    text: "the JSON API itself; every operation is a POST with a JSON body, and errors are JSON",
+    label: "/api/v1/<namespace>/<operation>",
+    text: `the JSON API itself; every operation is a POST with a JSON body, and one in a workspace names it by slug (\`workspace\`; an API key names its own); errors are JSON with \`code\` and \`message\`, and API keys have one scope, each including the one before (${SCOPES.map((scope) => `\`${scope}\``).join(", ")})`,
   },
   {
-    label: "/api/sessions/<id>/export?format=csv|json",
-    text: "download a finished webset",
+    href: "/docs/agents",
+    label: "Agents guide",
+    text: "connecting Claude, ChatGPT, Claude Code, Cursor and others; every scope and tool",
   },
-  { href: "/docs/api", label: "API guide", text: "worked curl examples and access rules" },
+  {
+    href: "/docs/api",
+    label: "API guide",
+    text: "authentication, scopes and worked curl examples",
+  },
   { href: "/sitemap.xml", label: "/sitemap.xml", text: "every indexable URL" },
   {
     label: "Markdown for any page",

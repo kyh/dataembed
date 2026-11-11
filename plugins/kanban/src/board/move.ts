@@ -1,0 +1,217 @@
+import type { InfiniteData } from "@tanstack/react-query";
+
+import type { SortItem } from "@repo/contract/crm/filter-schema";
+import type { JsonValue, RecordRow, recordValuesInput } from "@repo/contract/crm/value-schema";
+import type { RecordPage } from "@repo/contract/record/record-schema";
+import { withTotal } from "@repo/contract/record/record-schema";
+import { z } from "zod";
+
+export type ColumnPages = InfiniteData<RecordPage, string | undefined>;
+
+interface CardPlace {
+  page: number;
+  row: number;
+}
+
+interface PlacedCard extends CardPlace {
+  card: RecordRow;
+}
+
+export const hasCard = (data: ColumnPages | undefined, recordId: string) =>
+  data?.pages.some((page) => page.rows.some((row) => row.id === recordId)) ?? false;
+
+const withoutCard = (data: ColumnPages | undefined, recordId: string): ColumnPages | undefined => {
+  if (!data || !hasCard(data, recordId)) {
+    return data;
+  }
+  return {
+    ...data,
+    pages: data.pages.map((page, index) => {
+      const next = { ...page, rows: page.rows.filter((row) => row.id !== recordId) };
+      return index === 0 ? withTotal(next, -1) : next;
+    }),
+  };
+};
+
+// Postgres sorts false before true.
+const numericSchema = z.union([z.number(), z.boolean().transform(Number)]);
+const textSchema = z.string();
+
+const textOf = (value: JsonValue) => {
+  const text = textSchema.safeParse(value);
+  return text.success ? text.data : JSON.stringify(value);
+};
+
+/** Postgres ascending order: empty last. */
+const compareValues = (a: JsonValue | undefined, b: JsonValue | undefined): number => {
+  if (a === undefined || a === null || a === "" || b === undefined || b === null || b === "") {
+    const aEmpty = a === undefined || a === null || a === "";
+    const bEmpty = b === undefined || b === null || b === "";
+    return Number(aEmpty) - Number(bEmpty);
+  }
+  const aNumber = numericSchema.safeParse(a);
+  const bNumber = numericSchema.safeParse(b);
+  if (aNumber.success && bNumber.success) {
+    return aNumber.data - bNumber.data;
+  }
+  return textOf(a).localeCompare(textOf(b));
+};
+
+export const compareRows = (sorts: readonly SortItem[]) => (a: RecordRow, b: RecordRow) => {
+  for (const { attributeId, direction } of sorts) {
+    const order = compareValues(a.values[attributeId], b.values[attributeId]);
+    if (order !== 0) {
+      return direction === "asc" ? order : -order;
+    }
+  }
+  return 0;
+};
+
+const hasMore = (data: ColumnPages) => (data.pages.at(-1)?.nextCursor ?? null) !== null;
+
+const firstCard = (data: ColumnPages, test: (card: RecordRow) => boolean): PlacedCard | null => {
+  for (const [page, { rows }] of data.pages.entries()) {
+    for (const [row, card] of rows.entries()) {
+      if (test(card)) {
+        return { card, page, row };
+      }
+    }
+  }
+  return null;
+};
+
+/**
+ * Null when the card sorts past every loaded card of a column with more: the page that holds it
+ * brings it. A tie with the last loaded card stays, since the server breaks ties by key and may
+ * have paged past it already.
+ */
+const placeOf = (
+  data: ColumnPages,
+  row: RecordRow,
+  compare: ((a: RecordRow, b: RecordRow) => number) | null,
+): CardPlace | null => {
+  if (compare === null) {
+    return { page: 0, row: 0 };
+  }
+  const next = firstCard(data, (existing) => compare(row, existing) < 0);
+  if (next) {
+    return next;
+  }
+  const lastLoaded = data.pages.flatMap((page) => page.rows).at(-1);
+  if (hasMore(data) && (lastLoaded === undefined || compare(row, lastLoaded) > 0)) {
+    return null;
+  }
+  const last = data.pages.length - 1;
+  return { page: last, row: data.pages[last]?.rows.length ?? 0 };
+};
+
+/** `at` null: the card is only counted. */
+const withCardAt = (data: ColumnPages, row: RecordRow, at: CardPlace | null): ColumnPages => ({
+  ...data,
+  pages: data.pages.map((page, index) => {
+    const rows =
+      index === at?.page
+        ? [...page.rows.slice(0, at.row), row, ...page.rows.slice(at.row)]
+        : page.rows;
+    const next = { ...page, rows };
+    return index === 0 ? withTotal(next, 1) : next;
+  }),
+});
+
+export const withCard = (
+  data: ColumnPages | undefined,
+  row: RecordRow,
+  compare: ((a: RecordRow, b: RecordRow) => number) | null,
+): ColumnPages | undefined =>
+  !data || data.pages.length === 0 ? data : withCardAt(data, row, placeOf(data, row, compare));
+
+/**
+ * The server cursor knows nothing of a card the board put into the loaded pages, so the next page
+ * may bring it again: it keeps its first place, with the values read last.
+ */
+export const cardsOf = (data: ColumnPages | undefined): RecordRow[] => {
+  const byId = new Map<string, RecordRow>();
+  for (const row of data?.pages.flatMap((page) => page.rows) ?? []) {
+    byId.set(row.id, row);
+  }
+  return [...byId.values()];
+};
+
+export interface CardMove {
+  /** The sorts the columns' cards follow; null when their fields aren't loaded (lands first). */
+  compare: ((a: RecordRow, b: RecordRow) => number) | null;
+  from: ColumnPages | undefined;
+  row: RecordRow;
+  to: ColumnPages | undefined;
+}
+
+export interface CardMoved {
+  from: PlacedCard;
+  /** What `to` gained: the card, only its count (it sorts past the loaded cards), or nothing. */
+  to: "card" | "count" | "nothing";
+}
+
+const gainOf = (to: ColumnPages | undefined, recordId: string): CardMoved["to"] => {
+  if (!to || to.pages.length === 0) {
+    return "nothing";
+  }
+  return hasCard(to, recordId) ? "card" : "count";
+};
+
+export const moveCardInPages = ({ compare, from, row, to }: CardMove) => {
+  const placed = from ? firstCard(from, (card) => card.id === row.id) : null;
+  const moved = withCard(withoutCard(to, row.id), row, compare);
+  return {
+    from: withoutCard(from, row.id),
+    to: moved,
+    undo: placed && { from: placed, to: gainOf(moved, row.id) },
+  };
+};
+
+const withoutCount = (data: ColumnPages): ColumnPages => ({
+  ...data,
+  pages: data.pages.map((page, index) => (index === 0 ? withTotal(page, -1) : page)),
+});
+
+/**
+ * Undoes one failed move only, whatever other moves in flight did since: a card that left the place
+ * this move put it in stays where a later move took it.
+ */
+export const undoCardMove = (
+  { from, to }: Pick<CardMove, "from" | "to">,
+  { from: place, to: gained }: CardMoved,
+) => {
+  const { card } = place;
+  const shown = hasCard(to, card.id);
+  if (gained === "card" && !shown) {
+    return { from, to };
+  }
+  const back = withoutCard(from, card.id);
+  return {
+    from: back && withCardAt(back, card, place),
+    to: to && gained === "count" && !shown ? withoutCount(to) : withoutCard(to, card.id),
+  };
+};
+
+export const withStoredCard = (
+  data: ColumnPages | undefined,
+  row: RecordRow,
+): ColumnPages | undefined =>
+  data
+    ? {
+        ...data,
+        pages: data.pages.map((page) => ({
+          ...page,
+          rows: page.rows.map((existing) => (existing.id === row.id ? row : existing)),
+        })),
+      }
+    : data;
+
+const groupValueSchema = z.string().nullable();
+
+export type WrittenValues = z.input<typeof recordValuesInput>;
+
+export const groupValueOf = (values: WrittenValues, groupById: string) => {
+  const value = groupValueSchema.safeParse(values[groupById] ?? null);
+  return value.success ? value.data : null;
+};

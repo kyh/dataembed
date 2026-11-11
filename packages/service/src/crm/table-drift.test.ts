@@ -1,0 +1,396 @@
+// Must stay the first import: env.ts reads the environment once, when first loaded.
+import "../testing/test-env";
+
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+
+import { aggregateRecordsInput } from "@repo/contract/record/aggregate-schema";
+import { importRecordsInput } from "@repo/contract/record/import-schema";
+import { ORPCError } from "@orpc/server";
+import { z } from "zod";
+import { eq } from "@repo/db";
+import { db } from "@repo/db/drizzle-client";
+import { dataSource } from "@repo/db/drizzle-schema";
+
+import { resolveActionTarget } from "../plugins/action-target";
+import type { RegisteredAction } from "../plugins/registry";
+import type { ConnectedFixture } from "../testing/connected-source";
+import { createConnectedFixture } from "../testing/connected-source";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { hasCode, tableChanged } from "../testing/errors";
+import { until } from "../testing/timing";
+import { closeTestPools } from "../testing/workspace-fixture";
+import { deleteAttribute, updateAttribute } from "./attributes";
+import { getObject, listObjects } from "./objects";
+import { aggregateRecords } from "./record-aggregate";
+import { importRecords } from "./record-import";
+import {
+  canonicalRecordIds,
+  commentOnRecord,
+  createRecords,
+  deleteRecords,
+  getRecord,
+  listRecords,
+  relatedRecords,
+  searchRecords,
+  updateRecord,
+  updateRecords,
+} from "./records";
+import { getDataSource, syncDataSourceRef } from "./data-sources";
+import { MISMATCH_RESYNC_MS, STALE_SYNC_MS } from "./source-health";
+
+const FIXTURE = (S: string) => `
+CREATE TABLE ${S}.customers (id int PRIMARY KEY, name text NOT NULL);
+INSERT INTO ${S}.customers VALUES (1, 'Ann');
+CREATE TABLE ${S}.invoices (id int PRIMARY KEY, total numeric);
+CREATE TABLE ${S}.leads (id int PRIMARY KEY, name text, score int);
+INSERT INTO ${S}.leads VALUES (1, 'Lee', 7);
+CREATE TABLE ${S}.notes (id int PRIMARY KEY, lead_id int REFERENCES ${S}.leads (id));
+INSERT INTO ${S}.notes VALUES (1, 1);
+`;
+
+type Refused = Parameters<typeof assert.rejects>[0];
+
+describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
+  let fixture: ConnectedFixture;
+
+  const readAgo = (msAgo: number) =>
+    db
+      .update(dataSource)
+      .set({
+        introspectedAt: new Date(Date.now() - msAgo),
+        syncClaimedAt: null,
+        syncError: null,
+        syncFailedAt: null,
+      })
+      .where(eq(dataSource.id, fixture.dataSourceId));
+
+  const objectNamed = async (slug: string) => {
+    const { objects } = await listObjects(fixture.owner.workspace);
+    return objects.find((object) => object.slug === slug);
+  };
+
+  const missingNow = async (slug: string) => {
+    const object = await objectNamed(slug);
+    return object?.missing;
+  };
+
+  before(async () => {
+    fixture = await createConnectedFixture(FIXTURE);
+  });
+
+  after(async () => {
+    await fixture.remove();
+    await closeTestPools();
+  });
+
+  test("a sync flags a dropped table's object missing, and a table back makes it whole again", async () => {
+    await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.invoices RENAME TO old_invoices`);
+    const dropped = await syncDataSourceRef(fixture.owner.workspace, fixture.dataSourceId);
+    assert.equal(dropped.missing, 2, "both of its columns are gone with it");
+    const missing = await getObject(fixture.owner.workspace, "invoices");
+    assert.equal(missing.object.missing, true);
+    assert.equal(
+      missing.object.writeAccess.insert.allowed ? null : missing.object.writeAccess.insert.reason,
+      "table_missing",
+    );
+    await assert.rejects(
+      createRecords(fixture.owner.workspace, { object: "invoices", records: [{ values: {} }] }),
+      tableChanged(/is gone from its database/u),
+    );
+    assert.deepEqual(
+      missing.attributes.map((attribute) => attribute.drift),
+      ["missing", "missing"],
+    );
+    // The old table's other name is a table of its own now.
+    assert.equal(await missingNow("old_invoices"), false);
+
+    await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.old_invoices RENAME TO invoices`);
+    await syncDataSourceRef(fixture.owner.workspace, fixture.dataSourceId);
+    const back = await getObject(fixture.owner.workspace, "invoices");
+    assert.equal(back.object.missing, false);
+    assert.deepEqual(
+      back.attributes.map((attribute) => attribute.drift),
+      ["ok", "ok"],
+    );
+    assert.equal(await missingNow("old_invoices"), true);
+  });
+
+  test("an action on a missing table starts a sync, so it runs again once the table is back", async () => {
+    await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.invoices RENAME TO gone_invoices`);
+    await syncDataSourceRef(fixture.owner.workspace, fixture.dataSourceId);
+    await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.gone_invoices RENAME TO invoices`);
+    await readAgo(MISMATCH_RESYNC_MS + 10_000);
+    const fill: RegisteredAction = {
+      description: "Fills invoices.",
+      icon: "sparkles",
+      id: "fill",
+      input: z.object({}),
+      pluginId: "test",
+      prepare: () => () => Promise.resolve({ kind: "result" }),
+      requires: ["update"],
+      target: "object",
+      title: "Fill",
+    };
+    const target = { object: "invoices" };
+    await assert.rejects(
+      resolveActionTarget(fixture.owner.workspace, fill, target),
+      tableChanged(/is gone from its database/u),
+    );
+    await until(async () => (await missingNow("invoices")) === false, "invoices is back");
+    const resolved = await resolveActionTarget(fixture.owner.workspace, fill, target);
+    assert.equal(resolved.kind, "object");
+  });
+
+  test("listing objects syncs a source read long ago: new tables and columns appear", async () => {
+    await fixture.customer.unsafe(
+      `CREATE TABLE ${fixture.S}.orders (id int PRIMARY KEY, placed date);
+ALTER TABLE ${fixture.S}.customers ADD COLUMN email text;`,
+    );
+    await readAgo(STALE_SYNC_MS + 60_000);
+    // This listing finds the source stale: it answers with what was known and syncs after.
+    assert.equal(await objectNamed("orders"), undefined);
+    await until(async () => (await objectNamed("orders")) !== undefined, "orders appears");
+    await until(async () => {
+      const { attributes } = await getObject(fixture.owner.workspace, "customers");
+      return attributes.some((attribute) => attribute.columnName === "email");
+    }, "the email column appears");
+  });
+
+  test("a source read recently isn't synced again by listing it", async () => {
+    await fixture.customer.unsafe(`CREATE TABLE ${fixture.S}.refunds (id int PRIMARY KEY)`);
+    await readAgo(60_000);
+    await listObjects(fixture.owner.workspace);
+    const [row] = await db
+      .select({ at: dataSource.introspectedAt })
+      .from(dataSource)
+      .where(eq(dataSource.id, fixture.dataSourceId));
+    assert.ok(row?.at && row.at.getTime() < Date.now() - 30_000, "the stamp is left as it was");
+    assert.equal(await objectNamed("refunds"), undefined);
+    await syncDataSourceRef(fixture.owner.workspace, fixture.dataSourceId);
+  });
+
+  test("a search that names no object answers without a table gone since the last sync, and names it", async () => {
+    await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.invoices RENAME TO away_invoices`);
+    // Read just now: the failed statement starts no sync, so invoices is still listed.
+    await readAgo(0);
+    const found = await searchRecords(fixture.owner.workspace, { limit: 5, query: "Ann" });
+    assert.deepEqual(found.skipped, ["invoices"]);
+    assert.deepEqual(
+      found.results.filter((result) => result.object === "customers"),
+      [{ id: "1", label: "Ann", object: "customers" }],
+    );
+    await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.away_invoices RENAME TO invoices`);
+  });
+
+  test("a query on a dropped table syncs the source: its object is flagged missing", async () => {
+    await fixture.customer.unsafe(`DROP TABLE ${fixture.S}.customers`);
+    // Read longer ago than a mismatch waits for, not long enough to be stale for a listing.
+    await readAgo(MISMATCH_RESYNC_MS + 10_000);
+    await assert.rejects(
+      listRecords(fixture.owner.workspace, { object: "customers" }),
+      tableChanged(),
+    );
+    await until(
+      async () => (await missingNow("customers")) === true,
+      "customers is flagged missing",
+    );
+  });
+
+  test("every record operation refuses a table flagged missing before the source is asked", async () => {
+    const { workspace } = fixture.owner;
+    const object = "customers";
+    const importing = (dryRun: boolean) =>
+      importRecords(
+        workspace,
+        importRecordsInput.parse({ dryRun, object, rows: [{ name: "Bo" }] }),
+      );
+    const operations: [string, Refused][] = [
+      ["list", () => listRecords(workspace, { object })],
+      ["get", () => getRecord(workspace, { object, recordId: "1" })],
+      ["search", () => searchRecords(workspace, { limit: 5, object, query: "Ann" })],
+      ["related", () => relatedRecords(workspace, { object, recordId: "1" })],
+      ["aggregate", () => aggregateRecords(workspace, aggregateRecordsInput.parse({ object }))],
+      ["create", () => createRecords(workspace, { object, records: [{ values: {} }] })],
+      ["update", () => updateRecord(workspace, { object, recordId: "1", values: {} })],
+      [
+        "updateMany",
+        () => updateRecords(workspace, { object, updates: [{ recordId: "1", values: {} }] }),
+      ],
+      ["delete", () => deleteRecords(workspace, { object, recordIds: ["1"] })],
+      ["import (dry run)", () => importing(true)],
+      ["import", () => importing(false)],
+      ["comment", () => commentOnRecord(workspace, { message: "Hi", object, recordId: "1" })],
+      ["canonical ids", () => canonicalRecordIds(workspace, object, ["1"])],
+    ];
+    for (const [name, operation] of operations) {
+      await assert.rejects(operation, tableChanged(/is gone from its database/u), name);
+    }
+  });
+
+  test("a column flagged missing is refused wherever a statement names it", async () => {
+    const { workspace } = fixture.owner;
+    const object = "leads";
+    await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.leads DROP COLUMN score`);
+    await syncDataSourceRef(workspace, fixture.dataSourceId);
+    const { attributes } = await getObject(workspace, object);
+    const score = attributes.find((attribute) => attribute.columnName === "score");
+    assert.equal(score?.drift, "missing");
+    const attributeId = score.id;
+    const refusesScore = (error: Error) =>
+      tableChanged(/^Score no longer exists in .+\.leads: it can't be filtered/u)(error) &&
+      error instanceof ORPCError &&
+      error.data?.attributeId === attributeId;
+    const statements: [string, Refused][] = [
+      [
+        "filter",
+        () =>
+          listRecords(workspace, {
+            filter: { conditions: [{ attributeId, operator: "eq", value: "7" }], join: "and" },
+            object,
+          }),
+      ],
+      [
+        "sort",
+        () => listRecords(workspace, { object, sorts: [{ attributeId, direction: "asc" }] }),
+      ],
+      [
+        "group",
+        () =>
+          aggregateRecords(
+            workspace,
+            aggregateRecordsInput.parse({ groupBy: [{ attributeId }], object }),
+          ),
+      ],
+      [
+        "measure",
+        () =>
+          aggregateRecords(
+            workspace,
+            aggregateRecordsInput.parse({ measures: [{ attributeId, fn: "sum" }], object }),
+          ),
+      ],
+      ["update", () => updateRecord(workspace, { object, recordId: "1", values: { score: 8 } })],
+      ["create", () => createRecords(workspace, { object, records: [{ values: { score: 8 } }] })],
+      [
+        "import match",
+        () =>
+          importRecords(
+            workspace,
+            importRecordsInput.parse({ match: ["score"], object, rows: [{ name: "Kim" }] }),
+          ),
+      ],
+      [
+        "import rows",
+        () =>
+          importRecords(
+            workspace,
+            importRecordsInput.parse({ dryRun: true, object, rows: [{ id: 2, score: 8 }] }),
+          ),
+      ],
+    ];
+    for (const [name, statement] of statements) {
+      await assert.rejects(statement, refusesScore, name);
+    }
+    const page = await listRecords(workspace, { object });
+    assert.deepEqual(
+      page.rows.map((row) => [row.id, attributeId in row.values]),
+      [["1", false]],
+    );
+    await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.leads ADD COLUMN score int`);
+    await syncDataSourceRef(workspace, fixture.dataSourceId);
+  });
+
+  test("a gone table reached through a reference is left out, not refused", async () => {
+    const { workspace } = fixture.owner;
+    const groupsOf = async () => {
+      const { related } = await relatedRecords(workspace, { object: "leads", recordId: "1" });
+      return related.map((group) => group.object.slug);
+    };
+    assert.deepEqual(await groupsOf(), ["notes"]);
+    await fixture.customer.unsafe(`DROP TABLE ${fixture.S}.notes`);
+    await syncDataSourceRef(workspace, fixture.dataSourceId);
+    assert.equal(await missingNow("notes"), true);
+    assert.deepEqual(await groupsOf(), []);
+  });
+
+  test("a background sync that fails is recorded in the source's health; one that works clears it", async () => {
+    const sourceRow = async () => {
+      const row = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });
+      assert.ok(row);
+      return row;
+    };
+    const stateNow = async () => {
+      const { dataSource: source } = await getDataSource(
+        fixture.owner.workspace,
+        fixture.dataSourceId,
+      );
+      return source.health.state;
+    };
+    const original = await sourceRow();
+    // A new secret version, so the next statement opens a pool on the changed connection.
+    const connectTo = (connection: typeof original.connection, versionsAhead: number) =>
+      db
+        .update(dataSource)
+        .set({ connection, secretVersion: original.secretVersion + versionsAhead })
+        .where(eq(dataSource.id, fixture.dataSourceId));
+    await connectTo({ ...original.connection, port: 1 }, 1);
+    await readAgo(STALE_SYNC_MS + 60_000);
+    await listObjects(fixture.owner.workspace);
+    await until(async () => (await stateNow()) === "sync_failed", "the failure is recorded");
+
+    await connectTo(original.connection, 2);
+    const failed = await sourceRow();
+    await syncDataSourceRef(fixture.owner.workspace, fixture.dataSourceId);
+    assert.equal(await stateNow(), "ok");
+    const recovered = await sourceRow();
+    assert.ok(
+      failed.introspectedAt &&
+        recovered.introspectedAt &&
+        recovered.introspectedAt > failed.introspectedAt,
+      "the sync moved introspectedAt",
+    );
+  });
+
+  test("a field is deleted only once its column is gone; a sync keeps it deleted, and a column back is a new field", async () => {
+    const { workspace } = fixture.owner;
+    const sync = () => syncDataSourceRef(workspace, fixture.dataSourceId);
+    const nicknameOf = async () => {
+      const { attributes } = await getObject(workspace, "contacts");
+      return attributes.find((attribute) => attribute.columnName === "nickname");
+    };
+    await fixture.customer.unsafe(
+      `CREATE TABLE ${fixture.S}.contacts (id int PRIMARY KEY, nickname text)`,
+    );
+    await sync();
+    const first = await nicknameOf();
+    assert.ok(first);
+    await updateAttribute(workspace, { attribute: first.id, label: "Alias", object: "contacts" });
+    await assert.rejects(
+      deleteAttribute(workspace, { attribute: first.id, object: "contacts" }),
+      hasCode("BAD_REQUEST", /still in its table/u),
+    );
+    await assert.rejects(
+      deleteAttribute(workspace, { attribute: "id", object: "contacts" }),
+      hasCode("BAD_REQUEST", /key column/u),
+    );
+
+    await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.contacts DROP COLUMN nickname`);
+    await sync();
+    const gone = await nicknameOf();
+    assert.equal(gone?.drift, "missing");
+    assert.deepEqual(
+      await deleteAttribute(workspace, { attribute: first.id, object: "contacts" }),
+      { deleted: true },
+    );
+    await sync();
+    assert.equal(await nicknameOf(), undefined, "a sync doesn't bring back a gone column's field");
+
+    await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.contacts ADD COLUMN nickname text`);
+    await sync();
+    const back = await nicknameOf();
+    assert.ok(back);
+    assert.notEqual(back.id, first.id);
+    assert.deepEqual([back.label, back.drift], [first.label, "ok"], "its settings were forgotten");
+  });
+});

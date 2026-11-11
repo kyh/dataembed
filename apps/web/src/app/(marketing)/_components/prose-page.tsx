@@ -1,19 +1,12 @@
 import type { Metadata } from "next";
-import type { ReactNode } from "react";
-import Link from "next/link";
 import { Fragment } from "react";
 
+import { JsonLd } from "@/lib/agent/json-ld";
 import type { ProseBlock, ProseListItem, ProsePage } from "@/lib/agent/site-pages";
-import {
-  blockKey,
-  headingAnchors,
-  listItemKey,
-  parseInline,
-  rendersOutsideRouter,
-} from "@/lib/agent/site-pages";
+import { blockKey, headingAnchors, listItemKey, parseInline } from "@/lib/agent/site-pages";
 import { buildProsePageGraph } from "@/lib/agent/structured-data";
 import { pageMetadata, prosePageCard } from "@/lib/page-metadata";
-import { JsonLd } from "./json-ld";
+import { SiteLink } from "@/lib/site-link";
 import { Text } from "./text";
 import { Wrapper } from "./wrapper";
 
@@ -24,29 +17,6 @@ export const prosePageMetadata = (page: ProsePage): Metadata =>
     path: page.path,
     title: page.title,
   });
-
-const ProseLink = ({
-  href,
-  className,
-  children,
-}: {
-  href: string;
-  className: string;
-  children: ReactNode;
-}) =>
-  rendersOutsideRouter(href) ? (
-    <a
-      href={href}
-      className={className}
-      {...(href.startsWith("http") ? { rel: "noreferrer", target: "_blank" } : {})}
-    >
-      {children}
-    </a>
-  ) : (
-    <Link href={href} className={className}>
-      {children}
-    </Link>
-  );
 
 /** Prose text with its `**strong**` and `[label](href)` markup rendered as elements. */
 const InlineText = ({ text }: { text: string }) =>
@@ -60,13 +30,13 @@ const InlineText = ({ text }: { text: string }) =>
     }
     if (span.kind === "link") {
       return (
-        <ProseLink
+        <SiteLink
           key={span.start}
           href={span.href}
           className="decoration-base-600 text-white underline underline-offset-2 hover:decoration-white"
         >
           {span.text}
-        </ProseLink>
+        </SiteLink>
       );
     }
     return <Fragment key={span.start}>{span.text}</Fragment>;
@@ -83,9 +53,9 @@ const ListItem = ({ item }: { item: ProseListItem }) => {
   return (
     <li>
       {item.href ? (
-        <ProseLink href={item.href} className="text-white hover:underline">
+        <SiteLink href={item.href} className="text-white hover:underline">
           {item.label}
-        </ProseLink>
+        </SiteLink>
       ) : (
         <span className="text-white">{item.label}</span>
       )}

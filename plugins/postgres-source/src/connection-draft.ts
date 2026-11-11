@@ -1,0 +1,220 @@
+import type { z } from "zod";
+
+import type {
+  AccessMode,
+  CreateDataSourceInput,
+  DataSource,
+  TestConnectionInput,
+  UpdateConnectionInput,
+  UpdateDataSourceInput,
+} from "@repo/contract/data-source/data-source-schema";
+import {
+  createDataSourceInput,
+  DEFAULT_ACCESS_MODE,
+  testConnectionInput,
+} from "@repo/contract/data-source/data-source-schema";
+import type {
+  PostgresConnection,
+  PostgresSslMode,
+} from "@repo/contract/data-source/postgres-connection";
+
+export interface ConnectionDraft {
+  accessMode: AccessMode;
+  /** The CA certificate(s) as pasted; blank trusts the system's CAs. */
+  ca: string;
+  database: string;
+  host: string;
+  name: string;
+  password: string;
+  port: string;
+  schemas: string;
+  sslMode: PostgresSslMode;
+  username: string;
+}
+
+export const EMPTY_CONNECTION: ConnectionDraft = {
+  accessMode: DEFAULT_ACCESS_MODE,
+  ca: "",
+  database: "",
+  host: "",
+  name: "",
+  password: "",
+  port: "5432",
+  schemas: "public",
+  sslMode: "verify-full",
+  username: "",
+};
+
+/** A stored source as an editable draft; the password is write-only, so it starts blank. */
+export const draftOfSource = (source: DataSource): ConnectionDraft => {
+  const settings = source.connection;
+  return {
+    accessMode: source.accessMode,
+    ca: settings?.ca ?? "",
+    database: settings?.database ?? "",
+    host: settings?.host ?? "",
+    name: source.name,
+    password: "",
+    port: String(settings?.port ?? 5432),
+    schemas: source.schemas.join(", "),
+    sslMode: settings?.sslMode ?? EMPTY_CONNECTION.sslMode,
+    username: settings?.username ?? "",
+  };
+};
+
+export type ConnectionErrors = Partial<Record<keyof ConnectionDraft, string>>;
+
+const isDraftField = (key: PropertyKey | undefined): key is keyof ConnectionDraft =>
+  typeof key === "string" && Object.hasOwn(EMPTY_CONNECTION, key);
+
+export const DRAFT_FIELDS = Object.keys(EMPTY_CONNECTION).filter(isDraftField);
+
+/**
+ * What a field takes, said when the contract refuses what it holds. The host's own messages
+ * (`hostSchema`) already say what is wrong with it, so they are shown as they are.
+ */
+const FIELD_RULES: Partial<Record<keyof ConnectionDraft, string>> = {
+  ca: "Paste the CA as PEM: one or more -----BEGIN CERTIFICATE----- blocks.",
+  database: "Enter the database name, at most 63 characters.",
+  name: "Give the data source a name, at most 80 characters.",
+  password: "The password is at most 1000 characters.",
+  port: "The port is a number from 1 to 65535.",
+  schemas: "List 1 to 20 schemas, separated by commas, each at most 63 characters.",
+  username: "Enter the user, at most 63 characters.",
+};
+
+const inputOf = (draft: ConnectionDraft) => ({
+  accessMode: draft.accessMode,
+  connection: {
+    // A CA only means something when the certificate is verified.
+    ca: draft.sslMode === "verify-full" && draft.ca.trim() !== "" ? draft.ca : null,
+    database: draft.database,
+    host: draft.host,
+    password: draft.password,
+    port: Number(draft.port),
+    sslMode: draft.sslMode,
+    username: draft.username,
+  },
+  name: draft.name,
+  schemas: draft.schemas
+    .split(",")
+    .map((schema) => schema.trim())
+    .filter((schema) => schema !== ""),
+});
+
+const fieldOf = (path: readonly PropertyKey[]) => {
+  const key = path[0] === "connection" ? path[1] : path[0];
+  return isDraftField(key) ? key : undefined;
+};
+
+const errorsOf = (issues: readonly z.core.$ZodIssue[]): ConnectionErrors => {
+  const errors: ConnectionErrors = {};
+  for (const issue of issues) {
+    const field = fieldOf(issue.path);
+    if (field !== undefined && errors[field] === undefined) {
+      errors[field] = FIELD_RULES[field] ?? issue.message;
+    }
+  }
+  return errors;
+};
+
+type Refusal =
+  | { errors: ConnectionErrors; kind: "invalid" }
+  | { kind: "needsPassword"; message: string };
+
+/** Each call is named after the contract procedure it runs: data_sources_<name> over MCP. */
+export type TestPlan =
+  | Refusal
+  | { input: { dataSource: string }; kind: "test" }
+  | { input: TestConnectionInput; kind: "testConnection" };
+
+export type SavePlan =
+  | Refusal
+  | { input: CreateDataSourceInput; kind: "create" }
+  | { input: UpdateDataSourceInput; kind: "update" }
+  | { input: UpdateConnectionInput; kind: "updateConnection" };
+
+const invalid = (error: z.ZodError): Refusal => ({
+  errors: errorsOf(error.issues),
+  kind: "invalid",
+});
+
+const needsPassword = (message: string): Refusal => ({ kind: "needsPassword", message });
+
+const UNREADABLE = "The saved password can't be read anymore: enter it again.";
+
+const sameEndpoint = (input: PostgresConnection, stored: PostgresConnection) =>
+  Object.values({
+    // A CA only counts when the certificate is verified, and sslMode is compared too.
+    ca: input.sslMode === "disable" || input.ca === stored.ca,
+    database: input.database === stored.database,
+    host: input.host === stored.host,
+    port: input.port === stored.port,
+    sslMode: input.sslMode === stored.sslMode,
+    username: input.username === stored.username,
+  } satisfies Record<keyof PostgresConnection, boolean>).every(Boolean);
+
+const sameSchemas = (a: readonly string[], b: readonly string[]) =>
+  a.join("\u0000") === b.join("\u0000");
+
+/** The stored password only goes to the endpoint, with the access, it was entered for. */
+const storedPasswordFor = (
+  input: TestConnectionInput,
+  source: DataSource,
+): "changed" | "reusable" | "unreadable" => {
+  if (source.health.state === "credentials_unreadable") {
+    return "unreadable";
+  }
+  return source.connection !== null &&
+    input.accessMode === source.accessMode &&
+    sameEndpoint(input.connection, source.connection)
+    ? "reusable"
+    : "changed";
+};
+
+/** A test needs no name; a stored source is tested as stored, or with the password typed. */
+export const testPlan = (draft: ConnectionDraft, source: DataSource | null): TestPlan => {
+  const parsed = testConnectionInput.safeParse(inputOf(draft));
+  if (!parsed.success) {
+    return invalid(parsed.error);
+  }
+  if (source === null || draft.password !== "") {
+    return { input: parsed.data, kind: "testConnection" };
+  }
+  const stored = storedPasswordFor(parsed.data, source);
+  if (stored === "unreadable") {
+    return needsPassword(UNREADABLE);
+  }
+  return stored === "reusable" && sameSchemas(parsed.data.schemas, source.schemas)
+    ? { input: { dataSource: source.id }, kind: "test" }
+    : needsPassword("Enter the password to test the changed details.");
+};
+
+/**
+ * An edited source saves in one call, all of it or nothing: with a typed password, a changed
+ * endpoint or access through `updateConnection` (it tests them first), which saves the name and
+ * schemas with them; else through `update`.
+ */
+export const savePlan = (draft: ConnectionDraft, source: DataSource | null): SavePlan => {
+  const parsed = createDataSourceInput.safeParse(inputOf(draft));
+  if (!parsed.success) {
+    return invalid(parsed.error);
+  }
+  if (source === null) {
+    return { input: parsed.data, kind: "create" };
+  }
+  const { accessMode, connection, name, schemas } = parsed.data;
+  if (draft.password !== "") {
+    return {
+      input: { accessMode, connection, dataSource: source.id, name, schemas },
+      kind: "updateConnection",
+    };
+  }
+  const stored = storedPasswordFor(parsed.data, source);
+  if (stored === "unreadable") {
+    return needsPassword(UNREADABLE);
+  }
+  return stored === "reusable"
+    ? { input: { dataSource: source.id, name, schemas }, kind: "update" }
+    : needsPassword("Enter the password to save the changed connection details or access.");
+};

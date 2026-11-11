@@ -1,72 +1,93 @@
 import { z } from "zod";
 
-/**
- * The service package's server environment, parsed once at load. Every key is
- * optional or defaulted, so the app still boots with an empty `.env` — a
- * missing key disables its feature (GitHub OAuth, transactional email, a search
- * provider) rather than crashing boot. Parsing routes every read through one
- * typed boundary instead of scattering `process.env.X ?? "…"` across the
- * package.
- *
- * Platform-provided runtime vars (`NODE_ENV`, `PORT`, `VERCEL_*`) are
- * deliberately absent — they aren't app configuration, so they stay raw at
- * their read sites.
- */
+// Every key is optional or defaulted, so a missing one disables its feature instead of crashing
+// boot; `.env.example` documents each. Platform vars (`NODE_ENV`, `PORT`, `VERCEL_*`) aren't app
+// configuration, so they stay raw at their read sites.
 
-/**
- * A numeric cap. `.catch` keeps a typo'd value from taking the server down:
- * anything non-positive or unparseable falls back, matching how these were read
- * before. The parsed value is a positive integer, so callers can't be handed
- * `NaN` or a negative cap.
- */
-// oxlint-disable-next-line promise/prefer-await-to-then -- zod's .catch, not a promise
-const cap = (fallback: number) => z.coerce.number().int().positive().catch(fallback);
+/** Blank reads as unset: it disables, never crashes. */
+const optionalText = z
+  .string()
+  .optional()
+  .transform((value) => value?.trim() || undefined);
+
+/** Comma-separated; blank entries drop out. */
+const commaList = (entryOf: (entry: string) => string = (entry) => entry) =>
+  z
+    .string()
+    .optional()
+    .transform((value) =>
+      (value ?? "")
+        .split(",")
+        .map((entry) => entryOf(entry.trim()))
+        .filter(Boolean),
+    );
+
+/** Only the exact words: a typo fails boot rather than reading as off. */
+const flag = z.stringbool({ case: "sensitive", falsy: ["false"], truthy: ["true"] }).default(false);
+
+const trustedProxies = commaList().pipe(
+  z.array(z.union([z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6()])),
+);
+
+const clientIpHeader = optionalText
+  .transform((name) => name?.toLowerCase())
+  .pipe(
+    z
+      .string()
+      .regex(/^[\w-]+$/u, "AUTH_CLIENT_IP_HEADER must be one header name")
+      .optional(),
+  );
+
+/** Anything after the host (a trailing slash, a path) is dropped, so URLs built on it come out right. */
+const origin = optionalText.pipe(
+  z
+    .url({ protocol: /^https?$/u })
+    .transform((url) => new URL(url).origin)
+    .optional(),
+);
+
+const emailSet = commaList((entry) => entry.toLowerCase())
+  .pipe(z.array(z.email()))
+  .transform((emails): ReadonlySet<string> => new Set(emails));
+
+const postgresUrl = optionalText.pipe(z.url({ protocol: /^postgres(?:ql)?$/u }).optional());
 
 const envSchema = z.object({
-  // Secret behind the hashed-IP anonymous rate limit; also better-auth's own
-  // signing key. Unset, anonymous session creation refuses to run.
-  BETTER_AUTH_SECRET: z.string().optional(),
-  // Explicit auth origin. Unset, it's derived from the Vercel/localhost URL.
-  BETTER_AUTH_URL: z.string().optional(),
+  AGENT_MCP_ORIGIN: origin,
+  AGENT_PLATFORM_FAKE: flag,
 
-  // Transactional email (Resend). Absent outside production, emails log to the
-  // console instead. RESEND_API_KEY is the other half.
+  ANTHROPIC_AGENT_ID: z.string().optional(),
+  ANTHROPIC_API_KEY: z.string().optional(),
+  ANTHROPIC_ENVIRONMENT_ID: z.string().optional(),
+  ANTHROPIC_WEBHOOK_SIGNING_KEY: optionalText,
+
+  // Behind a proxy, set one, or a client sends its own X-Forwarded-For and dodges the rate limits.
+  AUTH_CLIENT_IP_HEADER: clientIpHeader,
+  AUTH_TRUSTED_PROXIES: trustedProxies,
+
+  BETTER_AUTH_SECRET: z.string().optional(),
+  BETTER_AUTH_URL: origin,
+
+  CRON_SECRET: optionalText,
+
+  DATA_ENCRYPTION_KEY: z.string().optional(),
+  DATA_SOURCE_ALLOW_PRIVATE_HOSTS: flag,
+
   EMAIL_FROM: z.string().default("Dataembed <onboarding@resend.dev>"),
 
-  // eve. The app proxies /eve/* to the service, so the origin is only needed
-  // for split deployments; the secret only for self-hosted server→eve auth.
-  EVE_CHANNEL_SECRET: z.string().optional(),
-  EVE_ORIGIN: z.string().optional(),
-
-  // Search providers (EXA, FIRECRAWL, PARALLEL). Each key that is set joins the
-  // fusion; none are required.
-  EXA_API_KEY: z.string().optional(),
-  FIRECRAWL_API_KEY: z.string().optional(),
-
-  // "Continue with GitHub". Either half empty leaves the provider unregistered
-  // and the button hidden.
   GITHUB_CLIENT_ID: z.string().default(""),
   GITHUB_CLIENT_SECRET: z.string().default(""),
 
-  PARALLEL_API_KEY: z.string().optional(),
+  OPERATOR_EMAILS: emailSet,
 
-  RESEND_API_KEY: z.string().optional(),
+  RESEND_API_KEY: optionalText,
 
-  // Per-run caps, lower for anonymous callers.
-  SEARCH_ANON_MAX_QUERIES: cap(3),
-  SEARCH_ANON_MAX_RESULTS: cap(10),
-  SEARCH_ANON_SESSIONS_PER_HOUR: cap(3),
-  SEARCH_MAX_QUERIES: cap(6),
-  SEARCH_MAX_RESULTS: cap(25),
-
-  // Gateway model ids for the pipeline. `SEARCH_AGENT_MODEL` is deliberately
-  // not here: it is read in `defineAgent()`'s config object
-  // (apps/web/agent/agent.ts), which eve evaluates when it builds the bundle,
-  // and that module is kept free of workspace imports so agent discovery never
-  // depends on this package parsing. The tools inside the bundle *do* import
-  // @repo/service, so folding it in later is a mechanical change, not a blocked one.
-  SEARCH_QUERY_MODEL: z.string().default("perplexity/sonar"),
-  SEARCH_VERIFICATION_MODEL: z.string().default("openai/gpt-5.4-mini"),
+  SAMPLE_DATABASE_CA: optionalText,
+  SAMPLE_DATABASE_URL: postgresUrl,
 });
 
-export const env = envSchema.parse(process.env);
+export const ENV_KEYS = envSchema.keyof().options;
+
+export const parseEnv = (source: NodeJS.ProcessEnv) => envSchema.parse(source);
+
+export const env = parseEnv(process.env);

@@ -1,21 +1,27 @@
 ---
 title: Introduction
-description: Search the web like a database.
-lastModified: 2026-09-29
+description: A CRM over your own Postgres, shaped by asking — views, pages and plugins you change with a prompt, and an agent that works on your records.
+lastModified: 2026-11-11
 ---
 
-Dataembed is an alternative to [Exa Websets](https://exa.ai/websets), built by Kaiyu Hsu. You describe what you're looking for in plain English — "YC companies building dev tools for Postgres" — and a durable agent turns it into a **webset**: a structured table of real web entities, each row verified against your criteria (with verbatim evidence quotes) and enriched with extracted data columns.
+Dataembed is a CRM on top of a **Postgres database**: yours, or a sample one to try things on where the deployment runs it. Every table is an **object**, every row a **record**, every column a **field**. Rows are read and written in place, never copied. On top, the **views, pages and plugins** are yours to change, by hand or by asking the **copilot**, and every change shows up in an activity log you can **undo** from.
 
-Under the hood, one run means: plan search queries + criteria + columns, fan each query out across every configured search provider, merge the ranked lists, then fetch and verify every candidate page with an LLM. Rows stream into your table live as they complete. See [How it works](./how-it-works.mdx) for the full pipeline.
+## How it fits together
 
-## Try it in 2 minutes
+- **A workspace** is a team's: its members, data sources, views, page layouts and plugins. A new one starts empty, until an owner or admin connects a database or, where there is one, picks the sample.
+- **Dataembed stores only configuration and activity**: the connection, the objects and fields it read from your tables, views, layouts, plugins and the log of changes. The rows stay in your database.
+- **Layers.** A view or a page layout is its defaults, then **Everyone**'s changes, then yours (**Just me**). You change your own; an owner or admin saves a change for everyone. A workspace plugin is its maker's own the same way until saved for everyone.
+- **One API** sits under the app, the copilot, the MCP server and the JSON API: the same permissions, validation and activity log for people and agents.
+- **Agents.** The copilot runs on Claude Managed Agents (Claude Opus 5.5) and reaches the workspace only over MCP, like any agent you bring. A change that can't be undone waits for an owner or admin to approve it.
 
-No account needed. Go to the homepage, type a query, and watch the webset build. Anonymous sessions are capped at 3 websets per hour (per IP), 3 search queries, and 10 results per webset — sign up to raise the caps to 6 queries and 25 results.
+## Where to go next
 
-Export any webset as CSV or JSON from the results page, or via the [REST endpoints](./api.mdx).
-
-## Pages
-
-- [How it works](./how-it-works.mdx) — the run lifecycle: plan, search, verify, stream, resume.
-- [Search providers](./search-providers.mdx) — the provider fan-out, rank fusion, and model overrides.
-- [API](./api.mdx) — the export and stream REST endpoints.
+- [Getting started](./getting-started.mdx): sign up, connect a database or the sample, look around.
+- [Team and workspaces](./team-and-workspaces.mdx): roles, invitations, leaving and deleting.
+- [Data sources](./data-sources.mdx): connect your Postgres, what Dataembed does to it.
+- [Objects and fields](./objects-and-fields.mdx): tables, columns, records, views, import.
+- [Query](./query.mdx): the SQL console, aggregates, charts and export.
+- [Customize](./customize.mdx): views, page layouts and plugins, for you or for everyone; undo.
+- [Plugins](./plugins.mdx): what ships, and building a plugin by asking.
+- [Agents](./agents.mdx): the copilot, connecting your own agent over MCP, scopes and approvals.
+- [API](./api.mdx): the JSON API.

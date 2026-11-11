@@ -7,12 +7,19 @@ if (!url) {
   throw new Error("Missing POSTGRES_URL");
 }
 
+// DDL blocked by a long or orphaned statement fails after 5 s instead of queueing every write.
+const withLockTimeout = (connectionUrl: string) => {
+  const parsed = new URL(connectionUrl);
+  const options = parsed.searchParams.get("options");
+  parsed.searchParams.set("options", `${options ? `${options} ` : ""}-c lock_timeout=5s`);
+  return parsed.toString();
+};
+
 export default {
   dbCredentials: {
-    url,
+    url: withLockTimeout(url),
   },
   dialect: "postgresql",
-  out: "./migrations",
   schema: ["./src/drizzle-schema-auth.ts", "./src/drizzle-schema.ts"],
   schemaFilter: ["public"],
 } satisfies Config;

@@ -1,8 +1,10 @@
 "use client";
 
-import type { DataGridFeatures } from "../../lib/data-grid-features";
-import type { TableMeta, RowData } from "@tanstack/react-table";
+import { pluralize } from "@repo/contract/text";
+import { Subscribe } from "@tanstack/react-table";
+import type { RowData, Table } from "@tanstack/react-table";
 import * as React from "react";
+
 import { Button } from "@repo/ui/components/button";
 import {
   Dialog,
@@ -11,141 +13,121 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "../ui/dialog";
-import { useAsRef } from "../../hooks/use-as-ref";
-import { cn } from "cn";
-import type { PasteDialogState } from "../../lib/data-grid-types";
+} from "@repo/ui/components/dialog";
+import { RadioGroup, RadioGroupItem } from "@repo/ui/components/radio-group";
 
-interface DataGridPasteDialogProps<TData extends RowData> {
-  tableMeta: TableMeta<DataGridFeatures, TData>;
-  pasteDialog: PasteDialogState;
+import type { DataGridFeatures } from "../../lib/data-grid-features";
+import type { PasteChoice, PasteState } from "../../lib/data-grid-types";
+
+type GridTable<TData extends RowData> = Table<DataGridFeatures, TData>;
+
+interface PasteDialogProps<TData extends RowData> {
+  paste: Exclude<PasteState, { status: "idle" }>;
+  table: GridTable<TData>;
 }
 
-interface PasteDialogProps
-  extends
-    Pick<TableMeta<DataGridFeatures, RowData>, "onPasteDialogOpenChange" | "onCellsPaste">,
-    Required<Pick<TableMeta<DataGridFeatures, RowData>, "pasteDialog">> {}
+const getAddRowsDescription = ({ rowsNeeded, rowsToAdd }: PasteDialogProps<RowData>["paste"]) =>
+  rowsToAdd < rowsNeeded
+    ? `Add ${pluralize(rowsToAdd, "row")}, the most one paste adds; ${pluralize(rowsNeeded - rowsToAdd, "row")} won't fit`
+    : `Add ${pluralize(rowsToAdd, "row")} and paste all data`;
 
-const RadioItem = ({ className, ...props }: React.ComponentProps<"input">) => (
-  <input
-    type="radio"
-    className={cn(
-      "relative size-4 shrink-0 appearance-none rounded-full border border-input bg-background shadow-xs outline-none transition-[color,box-shadow]",
-      "text-primary focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
-      "disabled:cursor-not-allowed disabled:opacity-50",
-      "checked:before:absolute checked:before:start-1/2 checked:before:top-1/2 checked:before:size-2 checked:before:-translate-x-1/2 checked:before:-translate-y-1/2 checked:before:rounded-full checked:before:bg-primary checked:before:content-['']",
-      "dark:bg-input/30",
-      className,
-    )}
-    {...props}
-  />
-);
-
-const PasteDialogImpl = ({
-  pasteDialog,
-  onPasteDialogOpenChange,
-  onCellsPaste,
-}: PasteDialogProps) => {
-  const propsRef = useAsRef({
-    onCellsPaste,
-    onPasteDialogOpenChange,
-  });
-
-  const expandRadioRef = React.useRef<HTMLInputElement | null>(null);
+/**
+ * Stays mounted while it adds the rows: Continue spins and the choice locks until they load. The
+ * grid runs one row add at a time, so adding rows also spins while another add runs.
+ */
+const PasteDialog = <TData extends RowData>({ paste, table }: PasteDialogProps<TData>) => {
+  const id = React.useId();
+  const [choice, setChoice] = React.useState<PasteChoice>("add-rows");
+  const isAdding = paste.status === "adding-rows";
 
   const onOpenChange = React.useCallback(
     (open: boolean) => {
-      propsRef.current.onPasteDialogOpenChange?.(open);
+      if (!open) {
+        table.cancelPaste();
+      }
     },
-    [propsRef],
+    [table],
   );
 
-  const onCancel = React.useCallback(() => {
-    propsRef.current.onPasteDialogOpenChange?.(false);
-  }, [propsRef]);
-
-  const onContinue = React.useCallback(() => {
-    propsRef.current.onCellsPaste?.(expandRadioRef.current?.checked ?? false);
-  }, [propsRef]);
+  const options = [
+    { description: getAddRowsDescription(paste), label: "Create new rows", value: "add-rows" },
+    {
+      description: "Paste only what fits in the existing rows",
+      label: "Keep current rows",
+      value: "keep-rows",
+    },
+  ] satisfies { description: string; label: string; value: PasteChoice }[];
 
   return (
-    <Dialog open={pasteDialog.open} onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={onOpenChange}>
       <DialogContent data-grid-popover="">
         <DialogHeader>
-          <DialogTitle>Do you want to add more rows?</DialogTitle>
+          <DialogTitle>Add more rows?</DialogTitle>
           <DialogDescription>
-            We need <strong>{pasteDialog.rowsNeeded}</strong> additional row
-            {pasteDialog.rowsNeeded === 1 ? "" : "s"} to paste everything from your clipboard.
+            Pasting everything from your clipboard needs{" "}
+            <strong>{pluralize(paste.rowsNeeded, "row")}</strong> more.
           </DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-3 py-1">
-          <label htmlFor="paste-expand" className="flex cursor-pointer items-start gap-3">
-            <RadioItem
-              ref={expandRadioRef}
-              id="paste-expand"
-              name="expand-option"
-              value="expand"
-              defaultChecked
-            />
-            <div className="flex flex-col gap-1">
-              <span className="font-medium text-sm leading-none">Create new rows</span>
-              <span className="text-muted-foreground text-sm">
-                Add {pasteDialog.rowsNeeded} new row
-                {pasteDialog.rowsNeeded === 1 ? "" : "s"} to the table and paste all data
-              </span>
+        <RadioGroup<PasteChoice>
+          value={choice}
+          onValueChange={setChoice}
+          disabled={isAdding}
+          className="gap-3 py-1"
+        >
+          {options.map((option) => (
+            <div key={option.value} className="flex items-start gap-3">
+              <RadioGroupItem
+                id={`${id}-${option.value}`}
+                value={option.value}
+                aria-describedby={`${id}-${option.value}-description`}
+                className="mt-0.5"
+              />
+              <div className="flex flex-col gap-1">
+                <label
+                  htmlFor={`${id}-${option.value}`}
+                  className="text-sm leading-none font-medium"
+                >
+                  {option.label}
+                </label>
+                <p
+                  id={`${id}-${option.value}-description`}
+                  className="text-sm text-muted-foreground"
+                >
+                  {option.description}
+                </p>
+              </div>
             </div>
-          </label>
-          <label htmlFor="paste-no-expand" className="flex cursor-pointer items-start gap-3">
-            <RadioItem id="paste-no-expand" name="expand-option" value="no-expand" />
-            <div className="flex flex-col gap-1">
-              <span className="font-medium text-sm leading-none">Keep current rows</span>
-              <span className="text-muted-foreground text-sm">
-                Paste only what fits in the existing rows
-              </span>
-            </div>
-          </label>
-        </div>
+          ))}
+        </RadioGroup>
         <DialogFooter>
-          <Button variant="outline" onClick={onCancel}>
+          <Button variant="outline" onClick={() => table.cancelPaste()}>
             Cancel
           </Button>
-          <Button onClick={onContinue}>Continue</Button>
+          <Subscribe source={table.atoms.rowAdd}>
+            {(rowAdd) => (
+              <Button
+                loading={isAdding || (choice === "add-rows" && rowAdd.kind === "adding")}
+                onClick={() => {
+                  void table.confirmPaste(choice);
+                }}
+              >
+                Continue
+              </Button>
+            )}
+          </Subscribe>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
 };
 
-const PasteDialog = React.memo(PasteDialogImpl, (prev, next) => {
-  if (prev.pasteDialog.open !== next.pasteDialog.open) {
-    return false;
-  }
-  if (!next.pasteDialog.open) {
-    return true;
-  }
-  if (prev.pasteDialog.rowsNeeded !== next.pasteDialog.rowsNeeded) {
-    return false;
-  }
-
-  return true;
-});
-
+/** Asks whether to add rows when a paste is taller than the rows below the focused cell. */
 export const DataGridPasteDialog = <TData extends RowData>({
-  tableMeta,
-  pasteDialog,
-}: DataGridPasteDialogProps<TData>) => {
-  const onPasteDialogOpenChange = tableMeta?.onPasteDialogOpenChange;
-  const onCellsPaste = tableMeta?.onCellsPaste;
-
-  if (!pasteDialog.open) {
-    return null;
-  }
-
-  return (
-    <PasteDialog
-      pasteDialog={pasteDialog}
-      onPasteDialogOpenChange={onPasteDialogOpenChange}
-      onCellsPaste={onCellsPaste}
-    />
-  );
-};
+  table,
+}: {
+  table: GridTable<TData>;
+}) => (
+  <Subscribe source={table.atoms.paste}>
+    {(paste) => (paste.status === "idle" ? null : <PasteDialog paste={paste} table={table} />)}
+  </Subscribe>
+);

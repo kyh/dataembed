@@ -7,22 +7,19 @@
       "dependsOn": ["^topo"]
     },
     "build": {
-      "dependsOn": ["^topo"],
-      "outputs": [".next/**", "!.next/cache/**"]
+      "dependsOn": ["^topo"]
     },
     "dev": {
-      "dependsOn": ["^dev"],
       "cache": false,
-      "persistent": false
+      "persistent": true
     },
     "typecheck": {
       "dependsOn": ["^topo"],
       "outputs": [".cache/tsbuildinfo.json"]
     },
     "test": {
-      "dependsOn": ["^topo"],
       "cache": false,
-      "passThroughEnv": ["TEST_POSTGRES_URL"]
+      "passThroughEnv": ["TEST_POSTGRES_URL", "TEST_DATASOURCE_URL"]
     },
     "clean": {
       "cache": false
@@ -31,29 +28,30 @@
       "cache": false
     }
   },
+  "globalDependencies": [".env", ".env.local"],
   "globalEnv": [
     "POSTGRES_URL",
     "BETTER_AUTH_SECRET",
     "BETTER_AUTH_URL",
+    "AUTH_TRUSTED_PROXIES",
+    "AUTH_CLIENT_IP_HEADER",
     "PORT",
     "GITHUB_CLIENT_ID",
     "GITHUB_CLIENT_SECRET",
     "RESEND_API_KEY",
     "EMAIL_FROM",
-    "AI_GATEWAY_API_KEY",
-    "EXA_API_KEY",
-    "PARALLEL_API_KEY",
-    "FIRECRAWL_API_KEY",
-    "EVE_ORIGIN",
-    "EVE_CHANNEL_SECRET",
-    "SEARCH_AGENT_MODEL",
-    "SEARCH_VERIFICATION_MODEL",
-    "SEARCH_QUERY_MODEL",
-    "SEARCH_MAX_QUERIES",
-    "SEARCH_MAX_RESULTS",
-    "SEARCH_ANON_MAX_QUERIES",
-    "SEARCH_ANON_MAX_RESULTS",
-    "SEARCH_ANON_SESSIONS_PER_HOUR"
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AGENT_ID",
+    "ANTHROPIC_ENVIRONMENT_ID",
+    "ANTHROPIC_WEBHOOK_SIGNING_KEY",
+    "AGENT_MCP_ORIGIN",
+    "AGENT_PLATFORM_FAKE",
+    "CRON_SECRET",
+    "OPERATOR_EMAILS",
+    "DATA_ENCRYPTION_KEY",
+    "DATA_SOURCE_ALLOW_PRIVATE_HOSTS",
+    "SAMPLE_DATABASE_URL",
+    "SAMPLE_DATABASE_CA"
   ],
   "globalPassThroughEnv": [
     "NODE_ENV",
@@ -61,7 +59,6 @@
     "VERCEL",
     "VERCEL_ENV",
     "VERCEL_URL",
-    "VERCEL_PROJECT_PRODUCTION_URL",
-    "npm_lifecycle_event"
+    "VERCEL_PROJECT_PRODUCTION_URL"
   ]
 }

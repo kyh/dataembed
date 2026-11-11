@@ -1,0 +1,305 @@
+"use client";
+
+import { createContext, createElement, use } from "react";
+import type { ComponentType, Context, ReactNode } from "react";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import type { QueryKey } from "@tanstack/react-query";
+import type { RouterUtils } from "@orpc/tanstack-query";
+
+import type { ContractClient, ContractPath } from "@repo/contract";
+import type { ActivityEntry } from "@repo/contract/activity/activity-schema";
+import type { AgentCall } from "@repo/contract/agent-catalog";
+import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
+import type { IconName } from "@repo/contract/icon";
+import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { ActionTarget, PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
+import type { SlotId } from "@repo/contract/plugin/slots";
+import { mayCall } from "@repo/contract/procedure-access";
+import type { MemberRole, WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
+
+import type { ConnectionFormAppBinding } from "./contributions/connection-forms";
+import type { FieldTypeAppBinding, FieldValueContext } from "./contributions/field-type-app";
+import type {
+  FieldSaveResult,
+  HostPanelOptionsFormProps,
+  HostPanelProps,
+  PanelAppBinding,
+} from "./contributions/panels";
+import type { ComponentBinding, EagerBinding } from "./contributions/base";
+import type { HostViewTypeProps, ViewTypeAppBinding } from "./contributions/view-types";
+import type {
+  ContributionOf,
+  LocalIdsOf,
+  OptionsOf,
+  OptionsSchemaOf,
+  PluginManifest,
+} from "./manifest";
+import type { NotReady } from "./read-state";
+
+export interface ActionFormProps {
+  action: PluginActionInfo;
+  object: CrmObject | null;
+  onCancel: () => void;
+  onSubmit: (input: JsonObject) => void;
+  submitting: boolean;
+  target: ActionTarget;
+}
+
+type FieldTypeBindings<M> = [LocalIdsOf<M, "fieldTypes">] extends [never]
+  ? { readonly fieldTypes?: never }
+  : { readonly fieldTypes: { readonly [I in LocalIdsOf<M, "fieldTypes">]: FieldTypeAppBinding } };
+
+type ViewTypeBindings<M> = [LocalIdsOf<M, "viewTypes">] extends [never]
+  ? { readonly viewTypes?: never }
+  : {
+      readonly viewTypes: {
+        readonly [I in LocalIdsOf<M, "viewTypes">]: ViewTypeAppBinding<
+          OptionsSchemaOf<ContributionOf<M, "viewTypes", I>>
+        >;
+      };
+    };
+
+type PanelBindingOf<D> = D extends { slot: infer S extends SlotId }
+  ? PanelAppBinding<S, OptionsOf<D>>
+  : never;
+
+type PanelBindings<M> = [LocalIdsOf<M, "panels">] extends [never]
+  ? { readonly panels?: never }
+  : {
+      readonly panels: {
+        readonly [I in LocalIdsOf<M, "panels">]: PanelBindingOf<ContributionOf<M, "panels", I>>;
+      };
+    };
+
+type ConnectionFormBindings<M> = [LocalIdsOf<M, "connectionForms">] extends [never]
+  ? { readonly connectionForms?: never }
+  : {
+      readonly connectionForms: {
+        readonly [I in LocalIdsOf<M, "connectionForms">]: ConnectionFormAppBinding;
+      };
+    };
+
+/** Declaring some of a kind requires every id; declaring none forbids the key; an extra id is an error. */
+export type AppBindings<M extends PluginManifest> = FieldTypeBindings<M> &
+  ViewTypeBindings<M> &
+  PanelBindings<M> &
+  ConnectionFormBindings<M> & {
+    /** By action id; actions without one get a form from their input schema. */
+    readonly actionForms?: Readonly<Record<string, ComponentType<ActionFormProps>>>;
+  };
+
+/** The erased form the app's registry stores, typed by what the host passes so render sites need no cast. */
+export interface PluginAppDefinition {
+  readonly bindings: {
+    readonly actionForms?: Readonly<Record<string, ComponentType<ActionFormProps>>>;
+    readonly connectionForms?: Readonly<Record<string, ConnectionFormAppBinding>>;
+    readonly fieldTypes?: Readonly<Record<string, FieldTypeAppBinding>>;
+    readonly panels?: Readonly<
+      Record<
+        string,
+        ComponentBinding<HostPanelProps> & {
+          readonly OptionsForm?: ComponentType<HostPanelOptionsFormProps>;
+        }
+      >
+    >;
+    readonly viewTypes?: Readonly<Record<string, EagerBinding<HostViewTypeProps>>>;
+  };
+  readonly manifest: PluginManifest;
+}
+
+export const definePluginApp = <const M extends PluginManifest>(
+  manifest: M,
+  bindings: AppBindings<M>,
+): PluginAppDefinition => ({
+  // SAFETY: the host renders a panel only in its own slot (or one sharing that slot's context
+  // type), with options its own schema parsed, and a view type with options its schema parsed —
+  // exactly the props each binding was typed with.
+  bindings: bindings as PluginAppDefinition["bindings"],
+  manifest,
+});
+
+// oxlint-disable-next-line typescript/consistent-type-definitions -- TanStack's `Register` takes a meta type assignable to Record<string, unknown>, which an interface isn't
+export type MutationMeta = {
+  /** The caller shows the failure itself (next to a form's button, in a dialog): no error toast. */
+  errorToast?: false;
+  /** Queries the caller already wrote into (a grid's rows): marked stale, not refetched, so rows stay put. */
+  updated?: readonly QueryKey[];
+  /** A dry run: what its procedure invalidates isn't read again on success, nor waited for. */
+  writesNothing?: true;
+};
+
+declare module "@tanstack/react-query" {
+  interface Register {
+    mutationMeta: MutationMeta;
+  }
+}
+
+/**
+ * What the viewer is looking at, one page at a time or none: the app's pages publish it, the
+ * copilot reads it.
+ */
+export type PageContext =
+  | { page: null }
+  | { page: "home"; sections: readonly string[] }
+  | { objectSlug: string; page: "object"; selectedRecordIds: readonly string[]; viewId: string }
+  | { objectSlug: string; page: "record"; recordId: string; sections: readonly string[] };
+
+export const NO_PAGE: PageContext = { page: null };
+
+// The type argument: inferred from NO_PAGE (narrowed to `{ page: null }`), every other variant
+// would be a type error.
+export const PageContextValue: Context<PageContext> = createContext<PageContext>(NO_PAGE);
+
+/** The page the viewer is on, or NO_PAGE outside one that publishes. */
+export const usePageContext = (): PageContext => use(PageContextValue);
+
+export interface FieldValueProps {
+  attribute: Attribute;
+  /** One line, clamped (cards, related rows). */
+  compact?: boolean;
+  context: FieldValueContext;
+  recordId: string;
+  value: JsonValue | undefined;
+}
+
+export interface FieldInputProps extends FieldValueProps {
+  onCommit: (value: JsonValue, label?: string) => Promise<FieldSaveResult>;
+}
+
+export interface RecordLinkProps {
+  children: ReactNode;
+  className?: string;
+  object: Pick<CrmObject, "primaryKey" | "slug">;
+  recordId: string;
+}
+
+export interface LinkProps {
+  children: ReactNode;
+  className?: string;
+  href: string;
+}
+
+export interface NavLinkProps {
+  children: ReactNode;
+  href: string;
+  matchPrefix?: boolean;
+}
+
+export interface TimeAgoProps {
+  className?: string;
+  value: string;
+}
+
+export interface ActivityUndoProps {
+  className?: string;
+  entry: Pick<ActivityEntry, "id" | "undo">;
+}
+
+export interface ReadFallbackProps {
+  /** Of the reason shown when the read failed. */
+  className?: string;
+  /** While loading; a skeleton when omitted. */
+  loading?: ReactNode;
+  read: NotReady;
+}
+
+export interface HostComponents {
+  /** An activity entry's Undo button, "Undone by …", or nothing when it can't be undone. */
+  ActivityUndo: ComponentType<ActivityUndoProps>;
+  /** The record page's editable field: writable → the type's Editor; else FieldValue (locked). */
+  FieldInput: ComponentType<FieldInputProps>;
+  FieldValue: ComponentType<FieldValueProps>;
+  /** Closes the mobile sidebar sheet when it navigates from inside it. */
+  Link: ComponentType<LinkProps>;
+  /** The sidebar's link: shows its active state and closes the mobile sheet. */
+  NavLink: ComponentType<NavLinkProps>;
+  /**
+   * What a read shows until it's ready (`readStateOf`): loading, or why not, with Try again only
+   * where retrying can help. Inline, so it fits a heading or a stat.
+   */
+  ReadFallback: ComponentType<ReadFallbackProps>;
+  /** Peeks at the record; plain text where its object has no key, since no such record opens. */
+  RecordLink: ComponentType<RecordLinkProps>;
+  TimeAgo: ComponentType<TimeAgoProps>;
+}
+
+/**
+ * Plugin UI's only way into the app. Every member is fixed for the workspace, so the value never
+ * changes while its pages are open and no consumer re-renders because of it.
+ */
+export interface PluginHost {
+  /** Applies an agent's finished calls' `invalidates`, failed or not; leaves the workspace if one did. */
+  applyAgentCalls: (calls: readonly AgentCall[]) => Promise<void>;
+  components: HostComponents;
+  fields: {
+    format: (
+      attribute: Attribute,
+      value: JsonValue | undefined,
+      options?: { viewer?: boolean },
+    ) => string;
+    /** A field type's label, icon and line behaviour; null for a type this build lacks. */
+    type: (type: string) => { icon: IconName; label: string; multiline: boolean } | null;
+  };
+  navigate: (href: `/${string}`, options?: { replace?: boolean }) => void;
+  /** Writes go through `mutationOptions()`, never a raw `.call`, so their invalidations apply. */
+  orpc: RouterUtils<ContractClient>;
+  showError: (problem: Error | string) => void;
+  /** The workspace's slug (the URL's), for hrefs and what every call names (`workspace`). */
+  slug: string;
+}
+
+export const PluginHostContext = createContext<PluginHost | null>(null);
+
+export const useHost = (): PluginHost => {
+  const host = use(PluginHostContext);
+  if (!host) {
+    throw new Error("useHost() renders only inside the app's PluginHostProvider.");
+  }
+  return host;
+};
+
+const selectRole = (summary: WorkspaceSummary) => summary.workspace.role;
+
+/** The viewer's role, from workspace.get (suspends: the page prefetches it settled, so server and hydration agree). */
+export const useWorkspaceRole = (): MemberRole => {
+  const { orpc, slug } = useHost();
+  return useSuspenseQuery({
+    ...orpc.workspace.get.queryOptions({ input: { workspace: slug } }),
+    select: selectRole,
+  }).data;
+};
+
+/** The workspace's objects, from objects.list (suspends like useWorkspaceRole). */
+export const useObjects = () => {
+  const { orpc, slug } = useHost();
+  return useSuspenseQuery(orpc.objects.list.queryOptions({ input: { workspace: slug } })).data
+    .objects;
+};
+
+/** Suspends like useWorkspaceRole. */
+export const useMayCall = (path: ContractPath): boolean => mayCall(path, useWorkspaceRole());
+
+/** For what renders outside a page's prefetch (the copilot) or only after a click: false until the role is known. */
+export const useMayCallOnceKnown = (path: ContractPath): boolean => {
+  const { orpc, slug } = useHost();
+  const role = useQuery({
+    ...orpc.workspace.get.queryOptions({ input: { workspace: slug } }),
+    select: selectRole,
+  }).data;
+  return role !== undefined && mayCall(path, role);
+};
+
+export const ActivityUndo = (props: ActivityUndoProps) =>
+  createElement(useHost().components.ActivityUndo, props);
+export const FieldInput = (props: FieldInputProps) =>
+  createElement(useHost().components.FieldInput, props);
+export const FieldValue = (props: FieldValueProps) =>
+  createElement(useHost().components.FieldValue, props);
+export const Link = (props: LinkProps) => createElement(useHost().components.Link, props);
+export const NavLink = (props: NavLinkProps) => createElement(useHost().components.NavLink, props);
+export const ReadFallback = (props: ReadFallbackProps) =>
+  createElement(useHost().components.ReadFallback, props);
+export const RecordLink = (props: RecordLinkProps) =>
+  createElement(useHost().components.RecordLink, props);
+export const TimeAgo = (props: TimeAgoProps) => createElement(useHost().components.TimeAgo, props);
