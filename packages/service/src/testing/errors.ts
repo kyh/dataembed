@@ -12,3 +12,6 @@ export const tableChanged = (message?: RegExp | string) => (error: Error) =>
 
 export const listChanged = (message?: RegExp | string) => (error: Error) =>
   hasCode("BAD_REQUEST", message)(error) && refusalReasonOf(error) === "list-changed";
+
+export const mayHaveSaved = (message?: RegExp | string) => (error: Error) =>
+  hasCode("BAD_GATEWAY", message)(error) && refusalReasonOf(error) === "may-have-saved";

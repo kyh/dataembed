@@ -226,7 +226,8 @@ const RunStatus = ({ object, run }: { object: CrmObject; run: ImportRun }) => {
           {run.message}{" "}
           {wrote
             ? `Before it stopped, ${summaryOf(object, run.written, "import").toLowerCase()}`
-            : "Nothing was imported."}
+            : null}
+          {wrote || run.mayHaveSaved ? null : "Nothing was imported."}
         </FieldError>
       );
     }

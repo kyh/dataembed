@@ -12,7 +12,7 @@ import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { customerDatabaseUrl } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
-import { hasCode } from "../testing/errors";
+import { hasCode, mayHaveSaved } from "../testing/errors";
 import type { PgProxy } from "../testing/pg-proxy";
 import { COMMIT, startPgProxy, targetOf } from "../testing/pg-proxy";
 import { timed } from "../testing/timing";
@@ -49,8 +49,6 @@ const WRITES = /INSERT INTO|UPDATE "|DELETE FROM/u;
 
 const codeOf = (outcome: { error: Error | null }) =>
   outcome.error && "code" in outcome.error ? String(outcome.error.code) : "ok";
-
-const mayHaveSaved = hasCode("BAD_GATEWAY", /may have been saved/u);
 
 describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => {
   let proxy: PgProxy;
@@ -177,7 +175,7 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
     commitThenLose();
     await assert.rejects(
       createRecord(write(), { object: "people", values: valuesOf("people", { name: "Cut" }) }),
-      mayHaveSaved,
+      mayHaveSaved(/may have been saved/u),
     );
     assert.equal(await namedCount("people", "Cut"), 1, "it was saved");
     commitThenLose();
@@ -187,13 +185,13 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
         recordId: "5",
         values: valuesOf("people", { name: "Cut again" }),
       }),
-      mayHaveSaved,
+      mayHaveSaved(/may have been saved/u),
     );
     assert.equal(await nameOf("people", 5), "Cut again");
     commitThenLose();
     await assert.rejects(
       deleteRecords(write(), { object: "people", recordIds: ["6"] }),
-      mayHaveSaved,
+      mayHaveSaved(/may have been saved/u),
     );
     assert.equal(await countOf("people", 6), 0);
     assert.equal(await activityCount("people"), events, "a write that failed logs nothing");

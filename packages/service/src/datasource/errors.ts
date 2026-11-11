@@ -5,8 +5,9 @@ import type { ConnectionErrorKind } from "@repo/contract/data-source/data-source
 export type DataSourceErrorCode =
   /** A deadlock or serialization failure: the transaction rolled back whole, so it can run again. */
   | "busy"
+  /** A write whose COMMIT got no answer: it may have been saved (`lostCommitError`). */
+  | "commit_lost"
   | "conflict"
-  /** A write whose COMMIT got no answer may have been saved (`lostCommitError`). */
   | "connection"
   | "constraint"
   /** Or it matched more than one row and was rolled back. */
@@ -54,7 +55,7 @@ export const connectionError = (kind: ConnectionErrorKind, message: string, caus
 
 export const lostCommitError = (kind: ConnectionErrorKind, cause?: Error) =>
   new DataSourceError(
-    "connection",
+    "commit_lost",
     "Lost the connection to the database while saving: the change may have been saved. Check before trying again.",
     { cause, connectionKind: kind },
   );

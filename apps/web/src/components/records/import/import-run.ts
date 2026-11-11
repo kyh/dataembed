@@ -3,6 +3,7 @@
 import { ORPCError } from "@orpc/client";
 
 import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { failureOf } from "@repo/contract/failure";
 import type {
   ImportConflictPolicy,
   ImportCounts,
@@ -58,9 +59,13 @@ export type ImportRun =
   | { phase: "imported"; written: ImportWritten }
   /** `rest`: never empty, a check of the rows the import didn't reach. */
   | { phase: "importStopped"; rest: ImportRequest<"check">; written: ImportWritten }
-  /** `written`: the batches before the refused one; `rest` starts at the refused one. */
+  /**
+   * `written`: the batches before the refused one; `rest` starts at the refused one, which
+   * `mayHaveSaved` when its COMMIT got no answer.
+   */
   | {
       index: number | null;
+      mayHaveSaved: boolean;
       message: string;
       phase: "importFailed";
       rest: ImportRequest<"check">;
@@ -157,6 +162,7 @@ const refusalOf = (cause: unknown, batch: Batch) => {
   const refused = cause instanceof ORPCError ? importRefusedData.safeParse(cause.data) : null;
   return {
     index: refused?.success ? fileIndexOf(batch, refused.data.index) : null,
+    mayHaveSaved: failureOf(cause).kind === "unconfirmed",
     message: cause instanceof Error ? cause.message : "The import failed.",
   };
 };

@@ -99,6 +99,7 @@ type ClientErrorCode =
 
 const CODE_BY_DATA_SOURCE_ERROR: Record<DataSourceErrorCode, ClientErrorCode> = {
   busy: "BAD_GATEWAY",
+  commit_lost: "BAD_GATEWAY",
   conflict: "CONFLICT",
   connection: "BAD_GATEWAY",
   constraint: "BAD_REQUEST",
@@ -161,6 +162,13 @@ export const toClientError = (cause: unknown, attributeOf?: ColumnAttribute) => 
     const message = attribute ? `${attribute.label}: ${cause.message}` : cause.message;
     if (cause.code === "schema_mismatch") {
       return tableChanged(message, cause, attribute ?? undefined);
+    }
+    if (cause.code === "commit_lost") {
+      return new ORPCError(CODE_BY_DATA_SOURCE_ERROR[cause.code], {
+        cause,
+        data: { reason: "may-have-saved" } satisfies RefusalData,
+        message,
+      });
     }
     return new ORPCError(CODE_BY_DATA_SOURCE_ERROR[cause.code], {
       cause,
