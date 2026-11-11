@@ -80,7 +80,7 @@ export const RecordsGrid = ({ savedView }: { savedView: GridView }) => {
 
   const columns = React.useMemo<ColumnDef<DataGridFeatures, RecordRow>[]>(
     () => [
-      getDataGridSelectColumn({ showRowNumbers: true }),
+      getDataGridSelectColumn<RecordRow>(),
       {
         accessorFn: (row) => row.values.name,
         id: "name",

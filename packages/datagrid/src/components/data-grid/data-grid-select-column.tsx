@@ -86,12 +86,9 @@ type CheckboxClick = NonNullable<SelectCheckboxProps["onClick"]>;
 const SelectRowCell = <TData extends RowData>({
   column,
   row,
-  showRowNumbers,
   table,
-}: Pick<CellContext<DataGridFeatures, TData>, "column" | "row" | "table"> & {
-  showRowNumbers: boolean;
-}) => {
-  const rowNumber = showRowNumbers ? row.getDisplayIndex() + 1 : undefined;
+}: Pick<CellContext<DataGridFeatures, TData>, "column" | "row" | "table">) => {
+  const rowNumber = row.getDisplayIndex() + 1;
 
   const toggle = (extend: boolean) =>
     table.select({ cell: { columnId: column.id, rowId: row.id }, extend, type: "toggle-row" });
@@ -108,7 +105,7 @@ const SelectRowCell = <TData extends RowData>({
 
   return (
     <SelectCheckbox
-      aria-label={rowNumber === undefined ? "Select row" : `Select row ${rowNumber}`}
+      aria-label={`Select row ${rowNumber}`}
       checked={table.getIsSelected(row.id)}
       rowNumber={rowNumber}
       onCheckedChange={onCheckedChange}
@@ -117,39 +114,23 @@ const SelectRowCell = <TData extends RowData>({
   );
 };
 
-export interface DataGridSelectColumnOptions<TData extends RowData> extends Omit<
-  Partial<ColumnDef<DataGridFeatures, TData>>,
-  "cell" | "header" | "id"
-> {
-  /** Show row numbers that turn into checkboxes on hover. */
-  showRowNumbers?: boolean;
-}
-
 /**
- * The row-selection column (`id: "select"`): a select-all header and per-row checkboxes with
- * Shift-click runs. Only loaded rows count; read them with `useSelectedRowIds(table)` (or
- * `table.getSelection()`). A utility column: out of cell selection and keyboard reordering.
+ * The row-selection column (`id: "select"`): a select-all header and per-row checkboxes, each
+ * showing its row number until hovered or checked, with Shift-click runs. Only loaded rows count;
+ * read them with `useSelectedRowIds(table)` (or `table.getSelection()`). A utility column: out of
+ * cell selection and keyboard reordering.
  */
-export const getDataGridSelectColumn = <TData extends RowData>({
-  enableCellSelection = false,
-  enableHiding = false,
-  enableOrdering = false,
-  enableResizing = false,
-  enableSorting = false,
-  showRowNumbers = false,
-  size = 40,
-  ...props
-}: DataGridSelectColumnOptions<TData> = {}): ColumnDef<DataGridFeatures, TData> => ({
-  cell: ({ column, row, table }) => (
-    <SelectRowCell table={table} column={column} row={row} showRowNumbers={showRowNumbers} />
-  ),
-  enableCellSelection,
-  enableHiding,
-  enableOrdering,
-  enableResizing,
-  enableSorting,
+export const getDataGridSelectColumn = <TData extends RowData>(): ColumnDef<
+  DataGridFeatures,
+  TData
+> => ({
+  cell: ({ column, row, table }) => <SelectRowCell table={table} column={column} row={row} />,
+  enableCellSelection: false,
+  enableHiding: false,
+  enableOrdering: false,
+  enableResizing: false,
+  enableSorting: false,
   header: ({ table }) => <SelectAllHeader table={table} />,
   id: SELECT_COLUMN_ID,
-  size,
-  ...props,
+  size: 40,
 });
