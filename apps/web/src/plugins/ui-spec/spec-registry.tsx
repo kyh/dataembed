@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { findRef } from "@repo/contract/crm/attribute-ref";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import { DEFAULT_CURRENCY } from "@repo/contract/crm/select-options";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { isText, jsonValueSchema } from "@repo/contract/crm/value-schema";
 import type { CrmObject, ObjectWithSchema } from "@repo/contract/object/object-schema";
@@ -152,7 +153,7 @@ const SpecBadge = ({ node }: { node: UiNodeOf<"badge"> }) => (
 const numberFormatOf = (node: UiNodeOf<"stat">): Intl.NumberFormatOptions => {
   switch (node.format) {
     case "currency": {
-      return { currency: node.currency ?? "USD", style: "currency" };
+      return { currency: node.currency ?? DEFAULT_CURRENCY, style: "currency" };
     }
     case "percent": {
       return { style: "percent" };

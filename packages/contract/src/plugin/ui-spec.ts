@@ -4,6 +4,7 @@
 import { z } from "zod";
 
 import type { Access } from "../access";
+import { currencyCodeSchema } from "../crm/attribute-schema";
 import { attributeRefSchema, recordIdSchema } from "../crm/ref-schema";
 import type { JsonObject, JsonValue } from "../crm/value-schema";
 import { isJsonObject, isText, jsonObjectSchema } from "../crm/value-schema";
@@ -112,11 +113,7 @@ const badgeNodeSchema = z
 
 const statNodeSchema = z
   .strictObject({
-    currency: z
-      .string()
-      .regex(/^[A-Z]{3}$/u, "Expected an ISO 4217 code (USD)")
-      .optional()
-      .describe("For format currency; default USD"),
+    currency: currencyCodeSchema.optional().describe("For format currency; default USD"),
     format: z
       .enum(["number", "currency", "percent"])
       .optional()
