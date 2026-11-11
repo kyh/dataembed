@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { Button } from "@repo/ui/components/button";
 import {
   Dialog,
@@ -153,33 +153,39 @@ const MatchFields = ({
   onConflictChange: (next: ImportConflictPolicy) => void;
   onMatchByChange: (next: string) => void;
   policies: typeof POLICIES;
-}) => (
-  <div className="grid gap-3 sm:grid-cols-2">
-    <div className="grid gap-1.5">
-      <FieldLabel>Find existing records by</FieldLabel>
-      <ItemSelect
-        className="w-full"
-        disabled={disabled}
-        items={[
-          { label: keyLabel ? `Key (${keyLabel})` : "Key", value: KEY },
-          ...matchable.map(itemOf),
-        ]}
-        value={matchAttribute?.id ?? KEY}
-        onValueChange={onMatchByChange}
-      />
+}) => {
+  const matchById = useId();
+  const onConflictId = useId();
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-1.5">
+        <FieldLabel htmlFor={matchById}>Find existing records by</FieldLabel>
+        <ItemSelect
+          id={matchById}
+          className="w-full"
+          disabled={disabled}
+          items={[
+            { label: keyLabel ? `Key (${keyLabel})` : "Key", value: KEY },
+            ...matchable.map(itemOf),
+          ]}
+          value={matchAttribute?.id ?? KEY}
+          onValueChange={onMatchByChange}
+        />
+      </div>
+      <div className="grid gap-1.5">
+        <FieldLabel htmlFor={onConflictId}>When a row matches one</FieldLabel>
+        <ItemSelect
+          id={onConflictId}
+          className="w-full"
+          disabled={disabled}
+          items={policies}
+          value={onConflict}
+          onValueChange={onConflictChange}
+        />
+      </div>
     </div>
-    <div className="grid gap-1.5">
-      <FieldLabel>When a row matches one</FieldLabel>
-      <ItemSelect
-        className="w-full"
-        disabled={disabled}
-        items={policies}
-        value={onConflict}
-        onValueChange={onConflictChange}
-      />
-    </div>
-  </div>
-);
+  );
+};
 
 const RunStatus = ({ object, run }: { object: CrmObject; run: ImportRun }) => {
   switch (run.phase) {
