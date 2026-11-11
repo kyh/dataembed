@@ -5,6 +5,7 @@ import { filterGroupSchema } from "@repo/contract/crm/filter-schema";
 import type { ViewConfig } from "@repo/contract/crm/view-schema";
 import { makeAttribute } from "@repo/plugin-sdk/testing";
 
+import type { ViewTypeOf } from "./view-config";
 import { changesOptions, newViewConfigOf, sanitizeDraft, sharedConfigChanges } from "./view-config";
 
 const KEEP = "00000000-0000-4000-8000-000000000001";
@@ -112,7 +113,7 @@ describe("changesOptions", () => {
   });
 });
 
-const noViewTypes = () => {};
+const noViewTypes: ViewTypeOf = () => {};
 
 describe("sanitizeDraft", () => {
   test("drops what names a field deleted elsewhere, so the grid's query stays valid", () => {
