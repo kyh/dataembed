@@ -9,8 +9,13 @@ import {
 
 import { openSecret, SecretBoxError } from "../crypto/secret-box";
 import type { SourceHandle } from "../datasource/handle";
-import type { StoredSource } from "../datasource/open";
-import { enteredHostTrust, MAX_CONNECTIONS, openStoredSource } from "../datasource/open";
+import {
+  createExternalSource,
+  enteredHostTrust,
+  externalConnectionOf,
+  MAX_CONNECTIONS,
+} from "../datasource/open";
+import type { ExternalConnection } from "../datasource/pool-cache";
 import type { DataSourceRow } from "./dto";
 import { toClientError } from "./errors";
 
@@ -18,7 +23,7 @@ import { toClientError } from "./errors";
 const SAMPLE_MAX_CONNECTIONS = 2;
 
 /** The sample's host is the deployment's own, which its operator set; any other, people entered. */
-const poolOf = (row: DataSourceRow): Pick<StoredSource, "maxConnections" | "trust"> =>
+const poolOf = (row: DataSourceRow): Pick<ExternalConnection, "maxConnections" | "trust"> =>
   row.sampleBuiltAt === null
     ? { maxConnections: MAX_CONNECTIONS, trust: enteredHostTrust() }
     : { maxConnections: SAMPLE_MAX_CONNECTIONS, trust: "deployment" };
@@ -46,14 +51,14 @@ export const openSourceHandle = (
     throw toClientError(error);
   }
   const { password = "" } = postgresCredentials.partial().parse(credentials);
-  return openStoredSource({
-    ...poolOf(row),
-    accessMode: row.accessMode,
-    cacheKey: cacheKeyOf(row),
-    connection: connectionOfStored(row.connection),
+  return createExternalSource(
+    externalConnectionOf(connectionOfStored(row.connection), password, {
+      ...poolOf(row),
+      accessMode: row.accessMode,
+      cacheKey: cacheKeyOf(row),
+    }),
     onSchemaMismatch,
-    password,
-  });
+  );
 };
 
 export const canOpenSecrets = (row: DataSourceRow) => {

@@ -85,7 +85,7 @@ const assertReadableCa = (ca: string | null) => {
   }
 };
 
-const externalConnectionOf = (
+export const externalConnectionOf = (
   settings: PostgresConnection,
   password: string,
   rest: Pick<ExternalConnection, "accessMode" | "cacheKey" | "maxConnections" | "trust">,
@@ -100,27 +100,6 @@ const externalConnectionOf = (
   statementTimeoutMs: STATEMENT_TIMEOUT_MS,
   username: settings.username,
 });
-
-export interface StoredSource {
-  accessMode: AccessMode;
-  cacheKey: string;
-  connection: PostgresConnection;
-  maxConnections: number;
-  onSchemaMismatch?: () => void;
-  password: string;
-  trust: HostTrust;
-}
-
-export const openStoredSource = (source: StoredSource): SourceHandle =>
-  createExternalSource(
-    externalConnectionOf(source.connection, source.password, {
-      accessMode: source.accessMode,
-      cacheKey: source.cacheKey,
-      maxConnections: source.maxConnections,
-      trust: source.trust,
-    }),
-    source.onSchemaMismatch,
-  );
 
 export const testConnectionDetails = async (input: {
   accessMode: AccessMode;
