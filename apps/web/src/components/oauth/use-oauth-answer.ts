@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { z } from "zod";
 
 import { authClient } from "@/auth/auth-client";
+import { usePageRestored } from "@/hooks/use-page-restored";
 
 /** A refused OAuth step, as better-auth's client hands it over (its body's fields included). */
 interface OAuthStepError {
@@ -52,11 +53,12 @@ const send = (answer: OAuthAnswer): Promise<void> => {
 
 /**
  * `sending` is the answer pressed, from the press until the browser leaves: it stays set once the
- * answer succeeds, and clears only when it's refused (the refusal toasts). No mutation key: an
- * answer changes no read.
+ * answer succeeds, and clears when it's refused (the refusal toasts) or when Back brings the page
+ * back from the back/forward cache. No mutation key: an answer changes no read.
  */
 export const useOAuthAnswer = () => {
   const answer = useMutation({ mutationFn: send });
+  usePageRestored(answer.reset);
   const sending = answer.isPending || answer.isSuccess ? (answer.variables?.kind ?? null) : null;
   return { send: answer.mutate, sending };
 };
