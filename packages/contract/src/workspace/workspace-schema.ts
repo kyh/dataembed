@@ -54,7 +54,6 @@ export const roleChangeSchema = z.discriminatedUnion("allowed", [
   }),
   refusedSchema,
 ]);
-export type RoleChange = z.infer<typeof roleChangeSchema>;
 
 /** What the person the call acts for may do now: by their role, not the credential's scope. */
 export const workspaceMemberSchema = z.object({
@@ -163,13 +162,9 @@ const workspaceNameSchema = z
 export const workspaceNameInput = z.object({ name: workspaceNameSchema });
 
 export const deleteWorkspaceInput = z.object({
-  confirmName: z
-    .string()
-    .min(1)
-    .max(TYPED_NAME_MAX_LENGTH)
-    .describe(
-      "The workspace's name exactly as workspace_get shows it, to confirm the deletion (nothing is deleted when it doesn't match)",
-    ),
+  confirmName: workspaceNameSchema.describe(
+    "The workspace's name exactly as workspace_get shows it, to confirm the deletion (nothing is deleted when it doesn't match)",
+  ),
 });
 
 export const inviteInput = z.object({

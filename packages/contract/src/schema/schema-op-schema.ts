@@ -8,7 +8,8 @@ import {
 } from "../crm/attribute-schema";
 import { objectRefSchema } from "../crm/ref-schema";
 import { dataSourceRefInput } from "../data-source/data-source-schema";
-import { crmObjectSchema, MAX_LABEL_LENGTH } from "../object/object-schema";
+import { identifierSchema } from "../data-source/postgres-connection";
+import { crmObjectSchema, updateAttributeInput, updateObjectInput } from "../object/object-schema";
 import { asciiSlug } from "../text";
 
 /** Postgres's `NAMEDATALEN` - 1: it cuts longer names. */
@@ -46,13 +47,7 @@ export const newColumnSchema = z.object({
     .pick({ currency: true, max: true, options: true, reference: true })
     .default({})
     .describe("A select needs options (its CHECK list); a record_reference reference"),
-  label: z
-    .string()
-    .trim()
-    .min(1)
-    .max(MAX_LABEL_LENGTH)
-    .optional()
-    .describe("Field name (default: from name)"),
+  label: updateAttributeInput.shape.label.describe("Field name (default: from name)"),
   name: columnNameSchema.describe("Column name"),
   type: attributeTypeSchema.describe("Field type (not json)"),
 });
@@ -66,19 +61,8 @@ export const schemaTargetSchema = z.discriminatedUnion("kind", [
   z.object({
     dataSource: dataSourceRefInput.shape.dataSource,
     kind: z.literal("newTable"),
-    label: z
-      .string()
-      .trim()
-      .min(1)
-      .max(MAX_LABEL_LENGTH)
-      .optional()
-      .describe("Object name (default: from table)"),
-    schema: z
-      .string()
-      .min(1)
-      .max(MAX_SQL_NAME_LENGTH)
-      .default("public")
-      .describe("One of the data source's schemas"),
+    label: updateObjectInput.shape.labelPlural.describe("Object name (default: from table)"),
+    schema: identifierSchema.default("public").describe("One of the data source's schemas"),
     table: sqlNameSchema.describe("Table name"),
   }),
 ]);
