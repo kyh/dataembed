@@ -14,8 +14,8 @@ import type { CellFocus, EditSeed } from "../../lib/data-grid-edit";
 import type { DataGridFeatures } from "../../lib/data-grid-features";
 import {
   getRowCellSelectionKey,
-  getRowHeightValue,
   getWindowedColumns,
+  ROW_HEIGHTS,
 } from "../../lib/data-grid-layout";
 import type { ColumnWindow, DataGridCellProps } from "../../lib/data-grid-types";
 import { DataGridCell } from "./data-grid-cell";
@@ -191,7 +191,7 @@ const DataGridRowContent = <TData extends RowData>({
       tabIndex={-1}
       className="absolute flex w-full border-b"
       style={{
-        height: `${getRowHeightValue(rowHeight)}px`,
+        height: `${ROW_HEIGHTS[rowHeight].size}px`,
         ...(adjustLayout
           ? { top: `${virtualItem.start}px` }
           : { transform: `translateY(${virtualItem.start}px)` }),

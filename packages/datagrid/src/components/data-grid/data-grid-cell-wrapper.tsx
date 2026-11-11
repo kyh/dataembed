@@ -9,6 +9,7 @@ import { cn } from "cn";
 
 import { VALUE_SEED } from "../../lib/data-grid-edit";
 import type { EditSeed } from "../../lib/data-grid-edit";
+import { CELL_CONTENT_CLAMP } from "../../lib/data-grid-layout";
 import type { DataGridCellProps } from "../../lib/data-grid-types";
 
 type DataGridCellWrapperProps<TData extends RowData> = DataGridCellProps<TData> &
@@ -78,13 +79,8 @@ export const DataGridCellWrapper = <TData extends RowData>({
       tabIndex={isFocused ? 0 : -1}
       className={cn(
         "size-full px-2 py-1.5 text-start text-sm outline-none has-data-[slot=checkbox]:pt-2.5",
+        !isEditing && CELL_CONTENT_CLAMP[rowHeight],
         {
-          "**:data-[slot=data-grid-cell-content]:line-clamp-1": !isEditing && rowHeight === "short",
-          "**:data-[slot=data-grid-cell-content]:line-clamp-2":
-            !isEditing && rowHeight === "medium",
-          "**:data-[slot=data-grid-cell-content]:line-clamp-3": !isEditing && rowHeight === "tall",
-          "**:data-[slot=data-grid-cell-content]:line-clamp-4":
-            !isEditing && rowHeight === "extra-tall",
           "bg-primary/10": isSelected && !isEditing,
           "cursor-default": !isEditing,
           "ring-1 ring-ring ring-inset": focus.kind !== "none",

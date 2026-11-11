@@ -55,9 +55,9 @@ import type {
 import {
   getCellKey,
   getIsSameCell,
-  getRowHeightValue,
   getSelectionEdgePosition,
   getTabTargetCell,
+  ROW_HEIGHTS,
 } from "./data-grid-layout";
 import {
   getSelectionContext,
@@ -448,7 +448,7 @@ const dataGridRowHeightFeature: TableFeature = {
     const instance = asDataGrid(table);
     assignTableAPIs("dataGridRowHeightFeature", table, {
       table_getRowHeight: { fn: () => instance.atoms.rowHeight.get() },
-      table_getRowSize: { fn: () => getRowHeightValue(instance.atoms.rowHeight.get()) },
+      table_getRowSize: { fn: () => ROW_HEIGHTS[instance.atoms.rowHeight.get()].size },
       table_setRowHeight: {
         fn: (updater: Updater<RowHeight>) => setStateSlice(instance, "rowHeight", updater),
       },
