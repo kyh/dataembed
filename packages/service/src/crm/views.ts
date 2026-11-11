@@ -86,7 +86,7 @@ import {
   writeLayersIn,
 } from "./layers";
 import {
-  loadAttributeRows,
+  loadObjectSchema,
   nameList,
   requireObjectRow,
   resolveAttribute,
@@ -383,11 +383,8 @@ const requireViewIn = (
 
 /** A view to change, with the attributes its change resolves against. */
 const resolveViewRow = async (workspace: WorkspaceContext, ref: ViewRefInput) => {
-  const object = await requireObjectRow(db, workspace.organizationId, ref.object);
-  const [rows, attributes] = await Promise.all([
-    loadViewRows(db, workspace.organizationId, [object.id]),
-    loadAttributeRows(db, workspace.organizationId, object.id),
-  ]);
+  const { attributes, object } = await loadObjectSchema(db, workspace.organizationId, ref.object);
+  const rows = await loadViewRows(db, workspace.organizationId, [object.id]);
   return { attributes, object, row: requireViewIn(object, rows, ref.view) };
 };
 
@@ -418,9 +415,8 @@ const logViewActivity = (
 ) => insertActivity(tx, workspace, [{ body, objectId, recordId: null, revertsId }]);
 
 export const createView = async (workspace: WorkspaceContext, input: CreateViewInput) => {
-  const object = await requireObjectRow(db, workspace.organizationId, input.object);
+  const { attributes, object } = await loadObjectSchema(db, workspace.organizationId, input.object);
   requireViewTypeOn(await loadPluginAvailability(workspace.organizationId), input.type);
-  const attributes = await loadAttributeRows(db, workspace.organizationId, object.id);
   const { activityIds, config, row, type } = await db.transaction(async (tx) => {
     const inserted = await insertViewFromInput(
       tx,

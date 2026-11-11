@@ -30,12 +30,7 @@ import { toAttribute, toCrmObject } from "./dto";
 import { badRequest, conflict, forbidden, postgresErrorOf, schemaRan } from "./errors";
 import type { RegisteredFieldType } from "./field-types";
 import { parseAttributeConfig } from "./field-types";
-import {
-  loadAttributeRows,
-  loadObjectSchema,
-  requireDataSourceRef,
-  requireObjectRow,
-} from "./metadata";
+import { loadAttributeRows, loadObjectSchema, requireDataSourceRef } from "./metadata";
 import { attributeLabelColumns, objectNameColumns } from "./metadata-store";
 import { fieldLabelTaken, objectNameTaken, storableLabel } from "./names";
 import { singularize } from "./slugs";
@@ -77,7 +72,8 @@ const referenceColumn = async (
   name: string,
   targetRef: string,
 ): Promise<DdlColumn> => {
-  const target = await requireObjectRow(db, workspace.organizationId, targetRef);
+  const schema = await loadObjectSchema(db, workspace.organizationId, targetRef);
+  const target = schema.object;
   if (target.dataSourceId !== source.id) {
     throw badRequest(
       `${target.labelPlural} is in another data source: a reference points at an object of its own data source.`,
@@ -89,8 +85,7 @@ const referenceColumn = async (
       `${target.labelPlural} needs a key of one column for a reference to point at it.`,
     );
   }
-  const attributes = await loadAttributeRows(db, workspace.organizationId, target.id);
-  const key = attributes.find((row) => row.columnName === keyColumn);
+  const key = schema.attributes.find((row) => row.columnName === keyColumn);
   if (!key || key.isArray || !isKeySourceType(key.sourceType)) {
     throw badRequest(`A reference can't point at ${target.labelPlural}'s key (${keyColumn}).`);
   }
