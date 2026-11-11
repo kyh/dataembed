@@ -6,7 +6,6 @@ import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { CellOpts } from "./data-grid-types";
 import type { NumberCellValue } from "./data-grid-values";
 import {
-  combineDateAndTime,
   formatDateForDisplay,
   formatDateToString,
   formatNumberCellValue,
@@ -541,43 +540,6 @@ describe("date-time cells", () => {
     );
   });
 
-  it("keeps the local time of day when only the day changes", () => {
-    // 14:30:15.250 EST; the new day is after the switch to EDT.
-    const current = new Date(2026, 2, 5, 14, 30, 15, 250);
-    const day = new Date(2026, 2, 20);
-    const moved = combineDateAndTime({ current, day, time: "14:30" });
-    assert.equal(moved.getTime(), new Date(2026, 2, 20, 14, 30, 15, 250).getTime());
-    assert.equal(moved.toISOString(), "2026-03-20T18:30:15.250Z");
-    // A cleared time input keeps the time too.
-    assert.equal(combineDateAndTime({ current, day, time: "" }).getTime(), moved.getTime());
-  });
-
-  it("uses a typed time, and midnight when there is none", () => {
-    const current = new Date(2026, 2, 5, 14, 30, 15);
-    const day = new Date(2026, 2, 20);
-    assert.equal(
-      combineDateAndTime({ current, day, time: "09:05" }).toISOString(),
-      "2026-03-20T13:05:00.000Z",
-    );
-    assert.equal(
-      combineDateAndTime({ current: null, day, time: "" }).toISOString(),
-      "2026-03-20T04:00:00.000Z",
-    );
-    assert.equal(
-      combineDateAndTime({ current: null, day, time: "25:00" }).toISOString(),
-      "2026-03-20T04:00:00.000Z",
-    );
-  });
-
-  it("keeps a day before year 100 as it is", () => {
-    const day = parseLocalDate("0050-01-01");
-    assert.ok(day);
-    const combined = combineDateAndTime({ current: null, day, time: "09:05" });
-    assert.equal(combined.getFullYear(), 50);
-    assert.equal(combined.getHours(), 9);
-    assert.equal(combined.getMinutes(), 5);
-  });
-
   it("pastes ISO instants and calendar dates (local midnight) as instants", () => {
     assert.deepEqual(parsePastedCellValue("2026-03-10T18:30:00.000Z", TIMESTAMP), {
       value: "2026-03-10T18:30:00.000Z",
@@ -604,17 +566,49 @@ describe("getTimestampDraft", () => {
   const current = new Date("2026-03-05T19:30:00.000Z");
   const now = new Date("2026-03-12T15:00:00.000Z");
 
-  it("moves the stored instant to a picked day, keeping its time of day", () => {
-    assert.equal(
-      getTimestampDraft({
-        current,
-        day: new Date(2026, 2, 20),
-        initialTime: "14:30",
-        now,
-        time: "14:30",
-      }),
-      "2026-03-20T18:30:00.000Z",
-    );
+  it("moves the stored instant to a picked day, keeping its time of day to the millisecond", () => {
+    // 14:30:15.250 EST; the new day is after the switch to EDT. A cleared time input keeps it too.
+    const stored = new Date(2026, 2, 5, 14, 30, 15, 250);
+    for (const time of ["14:30", ""]) {
+      assert.equal(
+        getTimestampDraft({
+          current: stored,
+          day: new Date(2026, 2, 20),
+          initialTime: "14:30",
+          now,
+          time,
+        }),
+        "2026-03-20T18:30:15.250Z",
+        time,
+      );
+    }
+  });
+
+  it("puts a picked day at local midnight when no time is typed", () => {
+    for (const time of ["", "25:00"]) {
+      assert.equal(
+        getTimestampDraft({
+          current: null,
+          day: new Date(2026, 2, 20),
+          initialTime: "",
+          now,
+          time,
+        }),
+        "2026-03-20T04:00:00.000Z",
+        time,
+      );
+    }
+  });
+
+  it("keeps a day before year 100 as it is", () => {
+    const day = parseLocalDate("0050-01-01");
+    assert.ok(day);
+    const draft = getTimestampDraft({ current: null, day, initialTime: "", now, time: "09:05" });
+    assert.ok(draft);
+    const written = new Date(draft);
+    assert.equal(written.getFullYear(), 50);
+    assert.equal(written.getHours(), 9);
+    assert.equal(written.getMinutes(), 5);
   });
 
   it("writes a changed time alone on the stored day", () => {
