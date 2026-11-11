@@ -389,6 +389,28 @@ describe("workspace plugins", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(await deletesFor(member()), ["ws-shared: Pipeline (everyone)"]);
   });
 
+  test("deleting one only its deleter had leaves another member's own plugin of that id", async () => {
+    await member().plugins.create({ ...ws(), manifest: manifestOf("Mia's", "ws-twin") });
+    const edited = await member().plugins.update({
+      ...ws(),
+      manifest: manifestOf("Mia's, edited", "ws-twin"),
+    });
+    const created = await owner().plugins.create({
+      ...ws(),
+      manifest: manifestOf("Owner's", "ws-twin"),
+    });
+    assert.equal(created.plugin.version, "mine");
+    assert.deepEqual(await owner().plugins.delete({ ...ws(), pluginId: "ws-twin" }), {
+      deleted: true,
+    });
+    const ownersLeft = await workspaceIdsFor(owner());
+    assert.ok(!ownersLeft.includes("ws-twin"));
+    assert.equal(await titleFor(member(), "ws-twin"), "Mia's, edited");
+    await member().activity.undo({ ...ws(), activityIds: edited.activityIds });
+    assert.equal(await titleFor(member(), "ws-twin"), "Mia's");
+    await member().plugins.reset({ ...ws(), pluginId: "ws-twin" });
+  });
+
   test("a delete takes every member's version with it", async () => {
     await member().plugins.update({ ...ws(), manifest: manifestOf("Mine") });
     assert.deepEqual(await owner().plugins.delete({ ...ws(), pluginId: "ws-pipeline" }), {

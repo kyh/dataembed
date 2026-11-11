@@ -146,10 +146,12 @@ export const readPluginLayers = async (
   );
 };
 
+/** Every member's layers of the plugin, or one person's own alone. */
 export const deletePluginLayers = async (
   executor: DbExecutor,
   organizationId: string,
   pluginId: string,
+  whose: "all" | { userId: string },
 ) => {
   const deleted = await executor
     .delete(layer)
@@ -158,6 +160,7 @@ export const deletePluginLayers = async (
         eq(layer.organizationId, organizationId),
         eq(layer.target, "plugin"),
         eq(layer.pluginId, pluginId),
+        whose === "all" ? undefined : eq(layer.userId, whose.userId),
       ),
     )
     .returning({ id: layer.id });
