@@ -11,8 +11,8 @@ import { cn } from "cn";
 
 /**
  * A floating toolbar for bulk actions on a selection, pinned to the bottom center of the
- * viewport. Renders nothing while closed; Escape and `ActionBarClose` ask to close it via
- * `onOpenChange(false)`, which is where callers clear their selection.
+ * viewport. Render it only while there is a selection; Escape and `ActionBarClose` ask to close
+ * it via `onOpenChange(false)`, which is where callers clear their selection.
  */
 interface ActionBarContextValue {
   onOpenChange?: (open: boolean) => void;
@@ -21,18 +21,14 @@ interface ActionBarContextValue {
 const ActionBarContext = React.createContext<ActionBarContextValue>({});
 
 type ActionBarProps = ToolbarPrimitive.Root.Props & {
-  open: boolean;
-  onOpenChange?: (open: boolean) => void;
+  onOpenChange: (open: boolean) => void;
 };
 
-const ActionBar = ({ open, onOpenChange, className, ...props }: ActionBarProps) => {
+const ActionBar = ({ onOpenChange, className, ...props }: ActionBarProps) => {
   const isHydrated = useIsHydrated();
   const context = React.useMemo(() => ({ onOpenChange }), [onOpenChange]);
 
   React.useEffect(() => {
-    if (!open || !onOpenChange) {
-      return;
-    }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.defaultPrevented) {
         onOpenChange(false);
@@ -40,9 +36,9 @@ const ActionBar = ({ open, onOpenChange, className, ...props }: ActionBarProps) 
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [open, onOpenChange]);
+  }, [onOpenChange]);
 
-  if (!open || !isHydrated) {
+  if (!isHydrated) {
     return null;
   }
 

@@ -19,7 +19,7 @@ import type { NonEmpty } from "../../lib/data-grid-selection";
 
 interface DataGridActionBarProps<TData extends RowData> extends Omit<
   ActionBarProps,
-  "children" | "onOpenChange" | "open"
+  "children" | "onOpenChange"
 > {
   /** Your `ActionBarItem`s (from `@repo/ui/components/action-bar`), for the checked rows. */
   children: (rowIds: NonEmpty<string>) => React.ReactNode;
@@ -51,7 +51,7 @@ export const DataGridActionBar = <TData extends RowData>({
     return null;
   }
   return (
-    <ActionBar data-grid-popover="" open onOpenChange={onOpenChange} {...props}>
+    <ActionBar data-grid-popover="" onOpenChange={onOpenChange} {...props}>
       <ActionBarSelection>
         {rowIds.length} selected
         <ActionBarClose />
