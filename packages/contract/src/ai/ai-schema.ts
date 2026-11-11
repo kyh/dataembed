@@ -72,7 +72,7 @@ export const createApiKeyInput = z.object({
   scope: scopeSchema
     .default(DEFAULT_KEY_SCOPE)
     .describe(
-      "What the key may do: read, write (read and change records, objects, fields, views and layouts) or admin (owners and admins only); never more than you (or this credential) may",
+      "What the key may do: read, write (read and change records, objects, fields, views and layouts) or admin",
     ),
 });
 export type CreateApiKeyInput = z.infer<typeof createApiKeyInput>;
