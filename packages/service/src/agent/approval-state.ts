@@ -18,6 +18,7 @@ import { and, eq, lte, not, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { pendingApproval } from "@repo/db/drizzle-schema";
 
+import type { Refusal } from "../crm/errors";
 import { openSecret } from "../crypto/secret-box";
 import { accessRefusal, adminRefusal, procedureAccess } from "../workspace/procedure-access";
 import type { WorkspaceContext } from "../workspace/workspace-context";
@@ -106,11 +107,6 @@ export const approvalStateAt = (row: StoredApproval, now: Date): ApprovalState =
     }
   }
 };
-
-export interface Refusal {
-  code: "CONFLICT" | "FORBIDDEN";
-  reason: string;
-}
 
 const conflict = (reason: string): Refusal => ({ code: "CONFLICT", reason });
 const forbidden = (reason: string): Refusal => ({ code: "FORBIDDEN", reason });

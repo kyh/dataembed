@@ -10,14 +10,14 @@ import { user } from "@repo/db/drizzle-schema-auth";
 import { call, ORPCError } from "@orpc/server";
 
 import { apiKeyPrincipalById } from "../api-keys/api-key-auth";
-import { conflict, forbidden, notFound } from "../crm/errors";
+import { notFound, refusalError } from "../crm/errors";
 import { sealSecret } from "../crypto/secret-box";
 import { featureRouters, procedureAtPath } from "../feature-routers";
 import { oauthPrincipalByConsent } from "../oauth/oauth-auth";
 import type { CredentialPrincipal, ORPCContext } from "../orpc-context";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { approvalResultAad } from "./approval-requests";
-import type { Ran, Refusal, StoredApproval } from "./approval-state";
+import type { Ran, StoredApproval } from "./approval-state";
 import {
   approvability,
   approvalStateAt,
@@ -59,9 +59,6 @@ const selectApprovals = () =>
     .select(approvalColumns)
     .from(pendingApproval)
     .leftJoin(user, eq(user.id, pendingApproval.decidedBy));
-
-const refusalError = ({ code, reason }: Refusal) =>
-  code === "CONFLICT" ? conflict(reason) : forbidden(reason);
 
 const inWorkspace = (organizationId: string, approvalId: string) =>
   and(eq(pendingApproval.organizationId, organizationId), eq(pendingApproval.id, approvalId));
