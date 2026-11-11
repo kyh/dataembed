@@ -293,7 +293,8 @@ Shift+Left/Right reorders the column, Alt+Left/Right resizes it, ArrowDown retur
   mapping (`view-layout`) and select option colors (`select-option-colors`). Tested with
   `node:test` (`pnpm -F @repo/datagrid test`).
 - `src/hooks/` — `useDataGrid` and the focus, keyboard and pointer controllers, plus small
-  shared hooks (row counts, debounced callbacks, menu shortcuts, list keys, badge overflow).
+  shared hooks (buffered values, list keys, badge overflow). Shortcuts, the grid's and its
+  menus', are matched by `getShortcut` and `useShortcut` from `@repo/ui`.
 - `src/components/data-grid/` — the grid, its cells (`cells/`), header menu, context menu,
   paste dialog, the select column, and the toolbar pieces (filter, sort, row height, view, row
   count, action bar).
