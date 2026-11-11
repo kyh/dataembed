@@ -10,7 +10,7 @@ import {
 
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { Approval } from "@repo/contract/approval/approval-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonObject } from "@repo/contract/crm/value-schema";
 
 import { approvalGroups, describeToolCall, heldOutcome } from "./tool-display";
 import type { ApprovalValue } from "./tool-display";
@@ -19,7 +19,7 @@ const shownAs = (text: string) => ({ kind: "text", text });
 const shownNone = (text: string) => ({ kind: "none", text });
 
 /** The rows of a call that writes no record; a tool the catalog doesn't know by default. */
-const rowsOf = (input: JsonValue, toolName = "some_tool") => {
+const rowsOf = (input: JsonObject, toolName = "some_tool") => {
   const [group] = approvalGroups(toolName, input);
   assert.ok(group, "the input has rows");
   return group.fields;
@@ -36,7 +36,7 @@ const shownFields = (value: ApprovalValue | undefined) => {
 };
 
 /** The rows of each group, as label and value, under each group's heading. */
-const groupsOf = (toolName: string, input: JsonValue) =>
+const groupsOf = (toolName: string, input: JsonObject) =>
   approvalGroups(toolName, input).map((group) => [
     group.heading,
     group.fields.map((field) => [field.label, field.value]),
@@ -170,14 +170,12 @@ describe("describeToolCall", () => {
     }
   });
 
-  test("survives input that is still streaming or malformed", () => {
-    assert.equal(describeToolCall("records_list").running, "List records…");
-    assert.equal(describeToolCall("records_list", '{"obj').running, "List records…");
+  test("survives malformed input", () => {
     assert.equal(describeToolCall("records_list", { object: 42 }).running, "List records…");
   });
 
   test("falls back to the humanized tool name for tools it doesn't know", () => {
-    const display = describeToolCall("load_skill", null);
+    const display = describeToolCall("load_skill", {});
     assert.equal(display.running, "Running Load skill");
     assert.equal(display.approval, "Allow Load skill?");
     assert.equal(display.icon, "tool");
@@ -593,12 +591,8 @@ describe("approvalGroups", () => {
     }
   });
 
-  test("input that isn't an object still shows; no input shows nothing", () => {
-    assert.deepEqual(approvalGroups("some_tool", "go"), [
-      { fields: [{ key: "input", label: "Input", value: shownAs("go") }], heading: null },
-    ]);
+  test("an empty input shows nothing", () => {
     assert.deepEqual(approvalGroups("some_tool", {}), []);
-    assert.deepEqual(approvalGroups("some_tool"), []);
   });
 });
 
