@@ -1521,7 +1521,7 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
   });
 
   describe("safety", () => {
-    test("read-only sources refuse writes, in the writer and in the database", async () => {
+    test("read-only sources refuse writes in the database", async () => {
       const readOnly = sourceFor({ accessMode: "read_only" });
       const deals = bindingOf("deals");
       const page = await readOnly.reader.list({
