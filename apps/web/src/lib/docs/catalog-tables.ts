@@ -13,6 +13,8 @@ import type { PlaceholderData } from "fumadocs-core/mdx-plugins/remark-llms.runt
 import { renderPlaceholder } from "fumadocs-core/mdx-plugins/remark-llms.runtime";
 import { z } from "zod";
 
+import { gfmTable } from "@/lib/agent/markdown";
+
 import type { CatalogComponent } from "./catalog-components";
 
 export interface DocCell {
@@ -102,19 +104,11 @@ export const uiSpecTable = (): DocTable => ({
   ]),
 });
 
-const markdownCell = (cell: DocCell) => {
-  const text = cell.text.replaceAll(/\s+/gu, " ").replaceAll("|", String.raw`\|`);
-  return cell.code ? `\`${text}\`` : text;
-};
-
-const markdownRow = (cells: readonly string[]) => `| ${cells.join(" | ")} |`;
-
 export const tableMarkdown = (table: DocTable): string =>
-  [
-    markdownRow(table.columns),
-    markdownRow(table.columns.map(() => "---")),
-    ...table.rows.map((row) => markdownRow(row.map(markdownCell))),
-  ].join("\n");
+  gfmTable(
+    table.columns,
+    table.rows.map((row) => row.map((cell) => (cell.code ? `\`${cell.text}\`` : cell.text))),
+  );
 
 /** Strict, so a typo in a page fails the docs test rather than quietly rendering the default. */
 const toolsAttributes = z.strictObject({ naming: namingSchema.default("tools") });

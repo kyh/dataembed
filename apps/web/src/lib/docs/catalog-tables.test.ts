@@ -6,6 +6,7 @@ import { SCOPE_INFOS, SCOPES, scopeSchema } from "@repo/contract/access";
 import { agentCatalog, excludedOperations } from "@repo/contract/agent-catalog";
 import { SLOT_IDS, SLOTS } from "@repo/contract/plugin/slots";
 import { uiNodeSchema } from "@repo/contract/plugin/ui-spec";
+import { procedureNameOf } from "@repo/contract/procedure-path";
 
 import { CATALOG_COMPONENTS } from "./catalog-components";
 import {
@@ -84,7 +85,7 @@ describe("docs tables from the contract", () => {
     assert.deepEqual(
       texts(agentToolTable("operations").rows, 0).toSorted(),
       agentCatalog()
-        .map((tool) => tool.path.join("."))
+        .map((tool) => procedureNameOf(tool.path))
         .toSorted(),
     );
   });
@@ -93,7 +94,10 @@ describe("docs tables from the contract", () => {
     const table = excludedTable();
     assert.deepEqual(
       table.rows.map((row) => [row[0]?.text, row[2]?.text]),
-      excludedOperations().map((operation) => [operation.path.join("."), operation.access.reason]),
+      excludedOperations().map((operation) => [
+        procedureNameOf(operation.path),
+        operation.access.reason,
+      ]),
     );
   });
 

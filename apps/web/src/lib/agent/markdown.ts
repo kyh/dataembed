@@ -40,18 +40,12 @@ const renderListItem = (item: ProseListItem, origin: string): string => {
 export const renderList = (items: ProseListItem[], origin: string): string =>
   items.map((item) => renderListItem(item, origin)).join("\n");
 
-const tableRow = (cells: string[], origin: string): string =>
-  `| ${cells.map((cell) => renderInline(cell, origin).replaceAll("|", "\\|")).join(" | ")} |`;
+const gfmRow = (cells: readonly string[]) =>
+  `| ${cells.map((cell) => cell.replaceAll(/\s+/gu, " ").replaceAll("|", String.raw`\|`)).join(" | ")} |`;
 
-const renderTable = (columns: string[], rows: string[][], origin: string): string =>
-  [
-    tableRow(columns, origin),
-    tableRow(
-      columns.map(() => "---"),
-      origin,
-    ),
-    ...rows.map((row) => tableRow(row, origin)),
-  ].join("\n");
+/** Pipes escaped and whitespace runs made one space, so no cell breaks its table. */
+export const gfmTable = (columns: readonly string[], rows: readonly (readonly string[])[]) =>
+  [gfmRow(columns), gfmRow(columns.map(() => "---")), ...rows.map(gfmRow)].join("\n");
 
 const renderBlock = (block: ProseBlock, origin: string): string => {
   if (block.kind === "heading") {
@@ -61,7 +55,8 @@ const renderBlock = (block: ProseBlock, origin: string): string => {
     return renderList(block.items, origin);
   }
   if (block.kind === "table") {
-    return renderTable(block.columns, block.rows, origin);
+    const inline = (cells: string[]) => cells.map((cell) => renderInline(cell, origin));
+    return gfmTable(inline(block.columns), block.rows.map(inline));
   }
   if (block.kind === "divider") {
     return "---";
