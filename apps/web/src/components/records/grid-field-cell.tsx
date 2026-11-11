@@ -1,18 +1,16 @@
 "use client";
 
-import { createElement, useMemo } from "react";
+import { createElement } from "react";
 import type { ComponentType } from "react";
 import type { CellContext } from "@tanstack/react-table";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
-import { referenceLabelOf } from "@repo/contract/record/record-schema";
 import { CANCEL } from "@repo/datagrid/lib/data-grid-edit";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import type {
   FieldCellEditing,
   FieldCellProps,
-  FieldValueContext,
 } from "@repo/plugin-sdk/contributions/field-type-app";
 
 import { useRecordsGrid } from "./records-context";
@@ -33,17 +31,8 @@ export const GridFieldCell = ({
   Cell: ComponentType<FieldCellProps>;
   cell: CellContext<DataGridFeatures, RecordRow>;
 }) => {
-  const { object, objectsById, referenceLabels, rememberLabel } = useRecordsGrid();
+  const { fieldContext, rememberLabel } = useRecordsGrid();
   const { cell, row } = context;
-  const fieldContext = useMemo<FieldValueContext>(
-    () => ({
-      labelOf: (targetObjectId, recordId) =>
-        referenceLabelOf(referenceLabels, targetObjectId, recordId),
-      object,
-      objects: objectsById,
-    }),
-    [object, objectsById, referenceLabels],
-  );
 
   const getEditing = (): FieldCellEditing | null => {
     if (!cell.getCanEdit()) {

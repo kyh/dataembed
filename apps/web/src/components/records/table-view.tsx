@@ -12,6 +12,7 @@ import { toast } from "@repo/ui/components/sonner";
 import { isVisibleAttribute } from "@repo/contract/crm/attribute-schema";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
 import { recordCount } from "@repo/contract/object/object-schema";
+import { referenceLabelOf } from "@repo/contract/record/record-schema";
 import { countLabel } from "@repo/contract/text";
 import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";
 import { DataGridActionBar } from "@repo/datagrid/components/data-grid/data-grid-action-bar";
@@ -79,9 +80,12 @@ export const TableView = ({
 
   const gridContext = useMemo<RecordsGridContextValue>(
     () => ({
-      object,
-      objectsById: objects,
-      referenceLabels: references.labels,
+      fieldContext: {
+        labelOf: (targetObjectId, recordId) =>
+          referenceLabelOf(references.labels, targetObjectId, recordId),
+        object,
+        objects,
+      },
       rememberLabel: references.remember,
     }),
     [object, objects, references.labels, references.remember],

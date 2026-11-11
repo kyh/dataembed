@@ -2,14 +2,13 @@
 
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 
-import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
+import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
 
 /** In context so the column definitions don't change whenever data does. */
 export interface RecordsGridContextValue {
-  object: CrmObject;
-  objectsById: ReadonlyMap<string, CrmObject>;
-  referenceLabels: ReferenceLabels;
+  /** One for every cell: it changes only with the object, the objects or the labels. */
+  fieldContext: FieldValueContext;
   /** Records a label picked in a reference picker, so the chip shows it before a refetch. */
   rememberLabel: (targetObjectId: string, recordId: string, label: string) => void;
 }
