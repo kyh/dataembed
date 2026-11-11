@@ -186,7 +186,7 @@ export const TableView = ({
                 pending: rowAdd.kind === "adding",
               }
         }
-        count={countLabel(list.total, filtered)}
+        count={list.total ? countLabel(list.total) : null}
       />
       <Toolbar>
         <DataGridRowHeightMenu table={grid.table} />

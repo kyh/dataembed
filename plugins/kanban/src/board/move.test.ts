@@ -18,7 +18,7 @@ const column = (pages: RecordRow[][], total: number | null, more = false): Colum
     nextCursor: index === pages.length - 1 && !more ? null : `cursor-${index + 1}`,
     referenceLabels: {},
     rows,
-    total: index === 0 && total !== null ? { count: total, exact: true } : null,
+    total: index === 0 && total !== null ? { count: total, kind: "exact" } : null,
   })),
 });
 

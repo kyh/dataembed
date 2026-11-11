@@ -7,7 +7,7 @@ import { columnPhaseOf } from "./use-board-column";
 
 const pages = (count: number): ColumnPages => ({
   pageParams: [undefined],
-  pages: [{ nextCursor: null, referenceLabels: {}, rows: [], total: { count, exact: true } }],
+  pages: [{ nextCursor: null, referenceLabels: {}, rows: [], total: { count, kind: "exact" } }],
 });
 
 /** A column's query as TanStack hands it over, counting what the phase asks of it. */
@@ -43,7 +43,7 @@ describe("a column's phase", () => {
   test("once read is loaded, with the first page's total, near or not", () => {
     for (const near of [true, false]) {
       const phase = columnPhaseOf(queryOf({ data: pages(3) }).query, near);
-      assert.deepEqual(phase, { kind: "loaded", more: null, total: { count: 3, exact: true } });
+      assert.deepEqual(phase, { kind: "loaded", more: null, total: { count: 3, kind: "exact" } });
     }
   });
 

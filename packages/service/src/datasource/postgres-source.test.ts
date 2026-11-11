@@ -646,7 +646,17 @@ describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
           { filter: null, now: NOW, object: bindingOf("deals"), search: null, timeZone: "UTC" },
           10,
         ),
-        { count: 30, exact: false },
+        { count: 30, kind: "estimate" },
+      );
+    });
+
+    test("stops counting at the cap where the planner has no estimate, as a view", async () => {
+      assert.deepEqual(
+        await counted(
+          { filter: null, now: NOW, object: bindingOf("big_deals"), search: null, timeZone: "UTC" },
+          5,
+        ),
+        { count: 5, kind: "at_least" },
       );
     });
 

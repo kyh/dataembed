@@ -53,7 +53,7 @@ const pageSchema = z.object({
   object: z.string(),
   records: z.array(recordSchema),
   /** Null on the pages a cursor continues: the first page's total stands. */
-  total: z.object({ count: z.number(), exact: z.boolean() }).nullable(),
+  total: z.object({ count: z.number(), kind: z.string() }).nullable(),
 });
 const labels = (page: z.infer<typeof pageSchema>) => page.records.map((record) => record.label);
 

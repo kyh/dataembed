@@ -22,7 +22,7 @@ import type { Attribute, SelectOptionColor } from "@repo/contract/crm/attribute-
 import type { RecordRow } from "@repo/contract/crm/value-schema";
 import { mergeReferenceLabels, referenceLabelOf } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
-import { countLabel, pluralize } from "@repo/contract/text";
+import { countLabel, pluralNoun, pluralize } from "@repo/contract/text";
 import { ReadFallback, useHost } from "@repo/plugin-sdk/app";
 import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
 import type { ViewTypeProps } from "@repo/plugin-sdk/contributions/view-types";
@@ -141,7 +141,7 @@ const listLabelOf = (label: string, phase: ColumnPhase, shown: number) => {
     }
     case "loaded": {
       return phase.total
-        ? `${label}, ${pluralize(phase.total.count, "card")}`
+        ? `${label}, ${countLabel(phase.total)} ${pluralNoun(phase.total.count, "card")}`
         : `${label}, ${pluralize(shown, "card")} shown`;
     }
     default: {
@@ -206,7 +206,7 @@ const Column = ({
   const phase = useBoardColumn(orpc, params, column, near);
   // A refusal (gone, or out of reach) outranks the cards the cache still holds.
   const listed = phase.kind === "unavailable" ? NO_CARDS : cards;
-  const count = countLabel(phase.kind === "loaded" ? phase.total : null, true);
+  const count = phase.kind === "loaded" && phase.total ? countLabel(phase.total) : null;
   const more = phase.kind === "loaded" ? phase.more : null;
   let footer: ReactNode = null;
   if (newCard && adding) {

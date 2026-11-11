@@ -92,11 +92,11 @@ export const createPostgresReader = (operations: Operations): SourceReader => {
           const estimate = await firstNumber(scope, compileRowEstimate(query.object), "n", -1);
           // Small or never-analyzed tables are cheap to count exactly (at most cap + 1 rows).
           if (estimate > cap) {
-            return { count: Math.round(estimate), exact: false };
+            return { count: Math.round(estimate), kind: "estimate" };
           }
         }
         const counted = await firstNumber(scope, capped, "n", 0);
-        return counted > cap ? { count: cap, exact: false } : { count: counted, exact: true };
+        return counted > cap ? { count: cap, kind: "at_least" } : { count: counted, kind: "exact" };
       },
       Math.min(timeoutMs, options.statementTimeoutMs),
     );

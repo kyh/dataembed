@@ -5,12 +5,12 @@ import type * as React from "react";
 
 import { cn } from "cn";
 
+import { countLabel, formatCount } from "@repo/contract/text";
+
 import { useSelectedRowIds } from "../../hooks/use-data-grid-selection";
 import type { DataGridFeatures } from "../../lib/data-grid-features";
 import type { GridRowsStatus } from "../../lib/data-grid-rows-status";
 
-/** Pinned, so the server's render and the viewer's hydration agree (any locale's digits differ). */
-const numberFormat = new Intl.NumberFormat("en-US");
 const ROW_NOUN = { one: "row", other: "rows" };
 
 interface DataGridRowCountProps<TData extends RowData> extends React.ComponentProps<"p"> {
@@ -33,12 +33,10 @@ const getCountText = (
   const label = count === 1 ? noun.one : noun.other;
   if (total === null) {
     const hasMore = status.kind === "ready" && status.more.kind !== "none";
-    return `${numberFormat.format(count)}${hasMore ? "+" : ""} ${label}`;
+    return `${formatCount(count)}${hasMore ? "+" : ""} ${label}`;
   }
-  const totalText = `${total.exact ? "" : "~"}${numberFormat.format(count)} ${label}`;
-  return loadedRowCount < count
-    ? `${numberFormat.format(loadedRowCount)} of ${totalText}`
-    : totalText;
+  const totalText = `${countLabel(total)} ${label}`;
+  return loadedRowCount < count ? `${formatCount(loadedRowCount)} of ${totalText}` : totalText;
 };
 
 /**
@@ -65,7 +63,7 @@ export const DataGridRowCount = <TData extends RowData>({
       {countText === null ? null : (
         <>
           {countText}
-          {selectedRowCount > 0 ? ` · ${numberFormat.format(selectedRowCount)} selected` : null}
+          {selectedRowCount > 0 ? ` · ${formatCount(selectedRowCount)} selected` : null}
         </>
       )}
     </p>

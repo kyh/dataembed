@@ -1,3 +1,5 @@
+import type { RecordTotal } from "./record/record-schema";
+
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /**
@@ -45,18 +47,13 @@ export const pluralize = (count: number, noun: string) =>
 export const listSome = (items: readonly string[], max: number) =>
   `${items.slice(0, max).join(", ")}${items.length > max ? `, and ${items.length - max} more` : ""}`;
 
-export const countLabel = (
-  total: { count: number; exact: boolean } | null,
-  filtered: boolean,
-): string | null => {
-  if (!total) {
-    return null;
-  }
-  if (total.exact) {
-    return formatCount(total.count);
-  }
-  return filtered ? `${formatCount(total.count)}+` : `~${formatCount(total.count)}`;
+const COUNT_MARKS: Record<RecordTotal["kind"], (digits: string) => string> = {
+  at_least: (digits) => `${digits}+`,
+  estimate: (digits) => `~${digits}`,
+  exact: (digits) => digits,
 };
+
+export const countLabel = ({ count, kind }: RecordTotal) => COUNT_MARKS[kind](formatCount(count));
 
 export const humanize = (name: string) => {
   const words = name

@@ -51,7 +51,7 @@ const OPEN_DEALS: RecordPage = {
     { id: "42", values: { "attr-amount": 12_000, "attr-name": "Acme renewal" } },
     { id: "43", values: { "attr-amount": 3000, "attr-name": "Globex pilot" } },
   ],
-  total: { count: 3, exact: true },
+  total: { count: 3, kind: "exact" },
 };
 
 /** What the fixture's records.aggregate bindings answer, by key. */

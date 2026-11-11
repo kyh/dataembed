@@ -85,7 +85,7 @@ const openBoard = async (
     nextCursor: more.includes(value) ? "next" : null,
     referenceLabels: {},
     rows: ids.map((id) => cardIn(id, value, { amount: Number(id.replaceAll(/\D/gu, "")) })),
-    total: { count: ids.length + (more.includes(value) ? 25 : 0), exact: true },
+    total: { count: ids.length + (more.includes(value) ? 25 : 0), kind: "exact" },
   });
 
   const read = (value: string): Promise<RecordPage> => {
