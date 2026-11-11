@@ -1,7 +1,8 @@
 import { agentToolNamed, maskWriteOnly } from "@repo/contract/agent-catalog";
 import type { ThreadEvent, ThreadToolRunner } from "@repo/contract/agent/thread-event-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { isJsonObject, jsonObjectSchema } from "@repo/contract/crm/value-schema";
+import { isJsonObject } from "@repo/contract/crm/value-schema";
+import { jsonFromText } from "@repo/contract/crm/value-text";
 import { truncate } from "@repo/contract/text";
 
 import { pendingApprovalIdIn } from "../agent-tools/call-outcome";
@@ -20,22 +21,14 @@ export const withPageContext = (text: string, context: JsonObject | undefined) =
     ? text
     : `${text}${PAGE_CONTEXT_OPEN}${JSON.stringify(context)}${PAGE_CONTEXT_CLOSE}`;
 
-const parsedObject = (text: string) => {
-  try {
-    return jsonObjectSchema.safeParse(JSON.parse(text)).data ?? null;
-  } catch {
-    // Not a block we wrote: the person typed it.
-    return null;
-  }
-};
-
 export const withoutPageContext = (text: string) => {
   const at = text.lastIndexOf(PAGE_CONTEXT_OPEN);
   if (at === -1 || !text.endsWith(PAGE_CONTEXT_CLOSE)) {
     return text;
   }
-  const block = text.slice(at + PAGE_CONTEXT_OPEN.length, -PAGE_CONTEXT_CLOSE.length);
-  return parsedObject(block) === null ? text : text.slice(0, at);
+  const block = jsonFromText(text.slice(at + PAGE_CONTEXT_OPEN.length, -PAGE_CONTEXT_CLOSE.length));
+  // Anything but a JSON object is no block we wrote: the person typed it.
+  return block !== undefined && isJsonObject(block) ? text.slice(0, at) : text;
 };
 
 const runnerOf = (runner: AgentToolRunner): ThreadToolRunner => {
