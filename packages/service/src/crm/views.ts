@@ -49,7 +49,7 @@ import {
   withEveryone,
   withMine,
 } from "@repo/contract/layer/layers";
-import { and, asc, eq, inArray, max, sql } from "@repo/db";
+import { and, asc, eq, inArray, max } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { crmObject, view } from "@repo/db/drizzle-schema";
 import { organization, user } from "@repo/db/drizzle-schema-auth";
@@ -71,7 +71,6 @@ import {
   badRequest,
   conflict,
   firstIssueText,
-  listChanged,
   notFound,
   parseOrBadRequest,
   preconditionFailed,
@@ -93,6 +92,7 @@ import {
   slugList,
 } from "./metadata";
 import { pickByIdOrName } from "./names";
+import { planReorder, positionCase } from "./reorder";
 import type { RegisteredViewType } from "./view-types";
 
 type Viewer = Pick<ActingContext, "organizationId" | "userId">;
@@ -768,52 +768,33 @@ export const deleteView = async (workspace: WorkspaceContext, ref: ViewRefInput)
   return { activityIds, deleted: true };
 };
 
-// A duplicate is the list's own mistake; an unknown or missing view means the list changed since the
-// caller read it (`listChanged`).
 export const reorderViews = async (workspace: WorkspaceContext, input: ReorderViewsInput) => {
   const object = await requireObjectRow(db, workspace.organizationId, input.object);
   const activityIds = await db.transaction(async (tx) => {
     const rows = await lockObjectViews(tx, workspace.organizationId, object.id);
-    const ordered = input.views.map((ref) => {
-      const row = findViewRow(object, rows, ref);
-      if (!row) {
-        throw listChanged(noSuchView(object, rows, ref).message);
-      }
-      return row;
+    const { ids, moved, ordered } = planReorder(rows, input.views, {
+      find: (ref) => findViewRow(object, rows, ref),
+      label: (row) => row.name,
+      noun: `view of ${object.labelPlural}`,
+      unknown: (ref) => noSuchView(object, rows, ref).message,
     });
-    const ids = new Set(ordered.map((row) => row.id));
-    if (ids.size !== ordered.length) {
-      throw badRequest("Name each view once.");
-    }
-    if (ids.size !== rows.length) {
-      throw listChanged(
-        `Name every view of ${object.labelPlural} in its new order: ${rows.length} of them, not ${ids.size}.`,
-      );
-    }
-    const positions = ordered.map((row, position) => sql`WHEN ${row.id}::uuid THEN ${position}`);
     await tx
       .update(view)
-      .set({ position: sql`(CASE ${view.id} ${sql.join(positions, sql` `)} END)::integer` })
-      .where(and(eq(view.organizationId, workspace.organizationId), inArray(view.id, [...ids])));
+      .set({ position: positionCase(view.id, ordered) })
+      .where(and(eq(view.organizationId, workspace.organizationId), inArray(view.id, ids)));
     return await insertActivity(
       tx,
       workspace,
-      ordered.flatMap((row, position) =>
-        row.position === position
-          ? []
-          : [
-              {
-                body: {
-                  after: { position },
-                  before: { position: row.position },
-                  kind: "view_updated",
-                  viewId: row.id,
-                },
-                objectId: object.id,
-                recordId: null,
-              },
-            ],
-      ),
+      moved.map(({ position, row }) => ({
+        body: {
+          after: { position },
+          before: { position: row.position },
+          kind: "view_updated",
+          viewId: row.id,
+        },
+        objectId: object.id,
+        recordId: null,
+      })),
     );
   });
   return { activityIds, ok: true };

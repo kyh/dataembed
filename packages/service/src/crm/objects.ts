@@ -9,7 +9,7 @@ import type {
   UpdateObjectInput,
 } from "@repo/contract/object/object-schema";
 import { toKeyColumns } from "@repo/contract/object/object-schema";
-import { and, asc, count, eq, inArray, sql } from "@repo/db";
+import { and, asc, count, eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject, dataSource } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
@@ -25,7 +25,7 @@ import { changedFields, undoneFields } from "./config-changes";
 import type { DbExecutor, DbTransaction } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toCrmObject, toObjectSchema } from "./dto";
-import { badRequest, conflict, listChanged, notFound } from "./errors";
+import { badRequest, conflict, notFound } from "./errors";
 import { objectNameColumns } from "./metadata-store";
 import { NAME_INDEXES, objectNameTaken, storableLabel, withNameIndex } from "./names";
 import {
@@ -37,6 +37,7 @@ import {
   resolveAttribute,
 } from "./metadata";
 import { designateKey } from "./object-key";
+import { planReorder, positionCase } from "./reorder";
 import { openSource } from "./sources";
 import { syncInBackground } from "./table-sync";
 import { loadViewRows, toViews } from "./views";
@@ -327,8 +328,6 @@ export const undoObjectChange = async (
   return logObjectChanges(tx, workspace, [{ changes: undone, row: updated ?? row }], entryId);
 };
 
-// A duplicate is the list's own mistake; an unknown or missing object means the list changed since
-// the caller read it (`listChanged`).
 export const reorderObjects = async (workspace: WorkspaceContext, input: ReorderObjectsInput) => {
   const activityIds = await db.transaction(async (tx) => {
     const rows = await tx
@@ -342,52 +341,32 @@ export const reorderObjects = async (workspace: WorkspaceContext, input: Reorder
       .where(eq(crmObject.organizationId, workspace.organizationId))
       .orderBy(asc(crmObject.position), asc(crmObject.createdAt))
       .for("update");
-    const seen = new Set<string>();
-    const ordered = input.objects.map((ref) => {
-      const name = ref.trim();
-      const row = rows.find(
-        (candidate) => candidate.id === name || candidate.slug === name.toLowerCase(),
-      );
-      if (!row) {
-        throw listChanged(
-          noObjectNamed(
-            name,
-            rows.map((candidate) => candidate.slug),
-          ),
-        );
-      }
-      if (seen.has(row.id)) {
-        throw badRequest(`${row.labelPlural} is given more than once.`);
-      }
-      seen.add(row.id);
-      return row;
+    const { ids, moved, ordered } = planReorder(rows, input.objects, {
+      find: (ref) => {
+        const name = ref.trim();
+        return rows.find((row) => row.id === name || row.slug === name.toLowerCase()) ?? null;
+      },
+      label: (row) => row.labelPlural,
+      noun: "object of the workspace",
+      unknown: (ref) =>
+        noObjectNamed(
+          ref.trim(),
+          rows.map((row) => row.slug),
+        ),
     });
-    if (ordered.length !== rows.length) {
-      throw listChanged(
-        `Name every object of the workspace in its new order: ${pluralize(rows.length, "object")}, not ${ordered.length}.`,
-      );
-    }
-    const positions = ordered.map((row, position) => sql`WHEN ${row.id}::uuid THEN ${position}`);
     await tx
       .update(crmObject)
-      .set({ position: sql`(CASE ${crmObject.id} ${sql.join(positions, sql` `)} END)::integer` })
+      .set({ position: positionCase(crmObject.id, ordered) })
       .where(
-        and(
-          eq(crmObject.organizationId, workspace.organizationId),
-          inArray(
-            crmObject.id,
-            ordered.map((row) => row.id),
-          ),
-        ),
+        and(eq(crmObject.organizationId, workspace.organizationId), inArray(crmObject.id, ids)),
       );
     return await logObjectChanges(
       tx,
       workspace,
-      ordered.flatMap((row, position) =>
-        row.position === position
-          ? []
-          : [{ changes: { after: { position }, before: { position: row.position } }, row }],
-      ),
+      moved.map(({ position, row }) => ({
+        changes: { after: { position }, before: { position: row.position } },
+        row,
+      })),
     );
   });
   return { activityIds, ok: true };
