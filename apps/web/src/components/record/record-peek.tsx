@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useReducer } from "react";
+import { Suspense, useCallback, useReducer, useRef } from "react";
 import type { ActionDispatch, MouseEvent, ReactNode } from "react";
 import NextLink from "next/link";
 import { usePathname } from "next/navigation";
@@ -181,16 +181,30 @@ const PeekedRecordView = ({ dispatch, entry }: { dispatch: PeekDispatch; entry: 
 
 const RecordPeekSheet = ({ dispatch, peek }: { dispatch: PeekDispatch; peek: PeekState }) => {
   const { reset } = useQueryErrorResetBoundary();
-  const fromPeek = useCallback(
-    (record: PeekedRecord) => dispatch({ from: "peek", kind: "open", record }),
+  const popup = useRef<HTMLDivElement>(null);
+  // A stack change unmounts the link or button that made it. Focus moves to the sheet first:
+  // Base UI would restore it a frame later, over whatever the person focused since.
+  const restack = useCallback(
+    (action: PeekAction) => {
+      popup.current?.focus();
+      dispatch(action);
+    },
     [dispatch],
+  );
+  const fromPeek = useCallback(
+    (record: PeekedRecord) => restack({ from: "peek", kind: "open", record }),
+    [restack],
   );
   return (
     <Sheet
       open={peek.kind === "open"}
       onOpenChange={(next, details) => {
         if (!next) {
-          dispatch(details.reason === "escape-key" ? { kind: "back" } : { kind: "close" });
+          if (details.reason === "escape-key") {
+            restack({ kind: "back" });
+          } else {
+            dispatch({ kind: "close" });
+          }
         }
       }}
       onOpenChangeComplete={(next) => {
@@ -200,6 +214,7 @@ const RecordPeekSheet = ({ dispatch, peek }: { dispatch: PeekDispatch; peek: Pee
       }}
     >
       <SheetContent
+        ref={popup}
         side="right"
         className="w-full gap-3 p-0 pt-4 data-[side=right]:w-full data-[side=right]:sm:max-w-md"
       >
@@ -214,7 +229,7 @@ const RecordPeekSheet = ({ dispatch, peek }: { dispatch: PeekDispatch; peek: Pee
                   variant="ghost"
                   size="icon-sm"
                   aria-label="Back"
-                  onClick={() => dispatch({ kind: "back" })}
+                  onClick={() => restack({ kind: "back" })}
                 >
                   <ArrowLeftIcon />
                 </Button>
@@ -236,7 +251,7 @@ const RecordPeekSheet = ({ dispatch, peek }: { dispatch: PeekDispatch; peek: Pee
                 <Suspense fallback={<PeekSkeleton />}>
                   <PeekedRecordView
                     key={`${peek.top.object}/${peek.top.recordId}`}
-                    dispatch={dispatch}
+                    dispatch={restack}
                     entry={peek.top}
                   />
                 </Suspense>
