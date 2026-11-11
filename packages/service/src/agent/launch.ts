@@ -8,7 +8,7 @@ import { workspaceNotes } from "../agent-tools/workspace-notes";
 import { preconditionFailed } from "../crm/errors";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { AgentPlatformError, agentPlatformClientError } from "./platform";
-import { retireSession } from "./retire";
+import { retireSessions } from "./retire";
 import type { AgentRuntime } from "./runtime";
 import { provisionSession } from "./runtime";
 import { sessionPluginOff } from "./session-principal";
@@ -60,7 +60,7 @@ export const launchSession = async (
       { kind: "message", text: message },
     ]);
   } catch (error) {
-    await retireSession(runtime, row.id);
+    await retireSessions(runtime, { agentSessionId: row.id });
     throw error instanceof AgentPlatformError ? agentPlatformClientError(error) : error;
   }
   return markStarted(runtime, row);

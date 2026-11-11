@@ -28,7 +28,7 @@ import { AGENT_UNAVAILABLE_MESSAGE } from "./availability";
 import { THREAD_BUDGET_CENTS } from "./budgets";
 import { AgentPlatformError } from "./platform";
 import type { AgentPlatform } from "./platform";
-import { retireSession } from "./retire";
+import { retireSessions } from "./retire";
 import { authenticateAgentToken } from "./session-principal";
 import type { AgentRuntime } from "./runtime";
 import { agentMcpServerUrl } from "./runtime";
@@ -226,7 +226,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
           });
           assert.ok(row?.vaultId);
           made = { sessionId, vaultId: row.vaultId };
-          await retireSession(runtime, row.id);
+          await retireSessions(runtime, { agentSessionId: row.id });
           return sent;
         },
       },

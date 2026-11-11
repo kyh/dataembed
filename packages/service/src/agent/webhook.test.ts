@@ -12,7 +12,7 @@ import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { startJob } from "./jobs";
 import type { AgentWebhookEvent } from "./platform";
-import { retireSession } from "./retire";
+import { retireSessions } from "./retire";
 import type { AgentRuntime } from "./runtime";
 import { serveAgentWebhook } from "./webhook";
 
@@ -134,7 +134,7 @@ describe("agent webhook", { skip: dbSuiteSkip }, () => {
 
   test("a deleted session's retired row goes; a live job's ends as gone", async () => {
     const retired = await startedJob();
-    await retireSession(null, retired.id);
+    await retireSessions(null, { agentSessionId: retired.id });
     await fake.deleteSession(retired.sessionId);
     assert.equal(await statusOf(sessionEvent(retired.sessionId)), 204);
     assert.equal(await agentSessionRow(retired.id), null);

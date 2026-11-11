@@ -67,12 +67,18 @@ export const purgeAgentSession = async (platform: AgentPlatform, row: RetiredRow
     .where(and(eq(agentSession.id, row.id), isNotNull(agentSession.deletedAt)));
 };
 
-export type RetiredSessions = { organizationId: string; userId?: string } | { userId: string };
+export type RetiredSessions =
+  | { agentSessionId: string }
+  | { organizationId: string; userId?: string }
+  | { userId: string };
 
 const matching = (filter: RetiredSessions): SQL | undefined =>
   and(
+    "agentSessionId" in filter ? eq(agentSession.id, filter.agentSessionId) : undefined,
     "organizationId" in filter ? eq(agentSession.organizationId, filter.organizationId) : undefined,
-    filter.userId === undefined ? undefined : eq(agentSession.userId, filter.userId),
+    "userId" in filter && filter.userId !== undefined
+      ? eq(agentSession.userId, filter.userId)
+      : undefined,
     isNull(agentSession.deletedAt),
   );
 
@@ -104,18 +110,6 @@ export const retireSessions = async (runtime: AgentRuntime | null, filter: Retir
   const rows = await tombstoneSessions(db, filter);
   purgeRetired(runtime, rows);
   return rows;
-};
-
-export const retireSession = async (runtime: AgentRuntime | null, agentSessionId: string) => {
-  const [retired] = await db
-    .update(agentSession)
-    .set({ deletedAt: new Date() })
-    .where(and(eq(agentSession.id, agentSessionId), isNull(agentSession.deletedAt)))
-    .returning();
-  if (retired) {
-    purgeRetired(runtime, [retired]);
-  }
-  return retired;
 };
 
 const WORKSPACE_PURGE_CONCURRENCY = 8;

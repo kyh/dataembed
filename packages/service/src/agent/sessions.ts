@@ -16,7 +16,7 @@ import { THREAD_BUDGET_CENTS } from "./budgets";
 import { launchSession } from "./launch";
 import type { AgentPlatform, AgentUserEvent } from "./platform";
 import { AgentPlatformError, agentPlatformClientError } from "./platform";
-import { retireSession } from "./retire";
+import { retireSessions } from "./retire";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
 import { requireRuntime, rotateSessionToken } from "./runtime";
 import { markResumed } from "./session-state";
@@ -186,11 +186,11 @@ export const deleteThread = async (
   threadId: string,
 ) => {
   const row = await ownThread(workspace, threadId);
-  const retired = await retireSession(runtime, row.id);
+  const [retired] = await retireSessions(runtime, { agentSessionId: row.id });
   if (!retired) {
     throw notFound("No such conversation.");
   }
-  return toThread(retired);
+  return toThread(row);
 };
 
 export const getThread = async (workspace: WorkspaceContext, threadId: string) =>
