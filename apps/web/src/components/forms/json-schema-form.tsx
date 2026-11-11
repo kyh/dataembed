@@ -14,6 +14,7 @@ import {
   FieldSet,
 } from "@repo/ui/components/field";
 import { Input } from "@repo/ui/components/input";
+import { ItemSelect } from "@repo/ui/components/item-select";
 import {
   Select,
   SelectContent,
@@ -161,7 +162,13 @@ const EnumSelect = ({
   return (
     <Field data-invalid={error !== null}>
       <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
-      <Select
+      <ItemSelect
+        id={id}
+        className="w-full"
+        aria-describedby={describedBy}
+        disabled={disabled}
+        items={field.options.map((option) => ({ label: String(option), value: String(option) }))}
+        placeholder={field.placeholder ?? "Choose…"}
         value={selected === undefined ? null : String(selected)}
         onValueChange={(next) => {
           const option = field.options.find((candidate) => String(candidate) === next);
@@ -169,19 +176,7 @@ const EnumSelect = ({
             onChange(option);
           }
         }}
-        disabled={disabled}
-      >
-        <SelectTrigger id={id} className="w-full" aria-describedby={describedBy}>
-          <SelectValue placeholder={field.placeholder ?? "Choose…"} />
-        </SelectTrigger>
-        <SelectContent>
-          {field.options.map((option) => (
-            <SelectItem key={String(option)} value={String(option)}>
-              {String(option)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      />
       <FieldNotes describedBy={describedBy} error={error} field={field} />
     </Field>
   );
