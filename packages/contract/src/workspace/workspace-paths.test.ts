@@ -119,6 +119,7 @@ describe("sameOriginPath", () => {
     for (const path of [
       "//evil.com",
       "/\\evil.com",
+      "/\t/evil.com",
       "/.//evil.com",
       "https://evil.com",
       "deals",
