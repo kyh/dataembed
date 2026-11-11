@@ -1,6 +1,8 @@
 import type { RowData, Table } from "@tanstack/react-table";
 import * as React from "react";
 
+import { getShortcut } from "@repo/ui/lib/shortcut";
+
 import { getColumnSizeBounds, moveColumnBy } from "../lib/data-grid-columns";
 import { getCellElement } from "../lib/data-grid-dom";
 import type { DataGridFeatures } from "../lib/data-grid-features";
@@ -33,22 +35,6 @@ const NAVIGATION_KEYS = new Set([
 type GridTable<TData extends RowData> = Table<DataGridFeatures, TData>;
 
 const getIsModifierPressed = (event: KeyboardEvent) => event.ctrlKey || event.metaKey;
-
-/** A key with its modifiers, e.g. `mod+shift+z`, `shift+Enter`, `Delete`. */
-const getShortcut = (event: KeyboardEvent): string => {
-  const parts: string[] = [];
-  if (getIsModifierPressed(event)) {
-    parts.push("mod");
-  }
-  if (event.altKey) {
-    parts.push("alt");
-  }
-  if (event.shiftKey) {
-    parts.push("shift");
-  }
-  parts.push(event.key.length === 1 ? event.key.toLowerCase() : event.key);
-  return parts.join("+");
-};
 
 const HEADER_CELL_SELECTOR = '[data-slot="data-grid-header-cell"]';
 const HEADER_TRIGGER_SELECTOR = ':is(button, [role="checkbox"])';

@@ -238,11 +238,3 @@ export const replaceEditableText = (element: HTMLElement, text: string): void =>
   moveCaretToEnd(element);
   dispatchInsertTextInput(element, text);
 };
-
-/** Whether a key event comes from a text field (where app shortcuts must not fire). */
-export const getIsEditableTarget = (target: EventTarget | null): boolean =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable ||
-    target instanceof HTMLInputElement ||
-    target instanceof HTMLTextAreaElement ||
-    target instanceof HTMLSelectElement);

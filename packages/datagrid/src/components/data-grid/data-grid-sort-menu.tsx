@@ -10,9 +10,9 @@ import { Button } from "@repo/ui/components/button";
 import { ItemSelect } from "@repo/ui/components/item-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { Sortable, SortableContent, SortableOverlay } from "@repo/ui/components/sortable";
+import { useShortcut } from "@repo/ui/lib/shortcut";
 import { cn } from "cn";
 
-import { useMenuShortcut } from "../../hooks/use-menu-shortcut";
 import type { SvgIcon } from "../../lib/data-grid-types";
 import { FieldPicker, getIsRemoveKey, MenuRow } from "./data-grid-menu-parts";
 
@@ -101,7 +101,7 @@ export const DataGridSortMenu = ({
   const sortedIds = new Set(value.map(getSortKey));
   const unsortedFields = fields.filter((field) => !sortedIds.has(field.id));
 
-  useMenuShortcut("s", enableShortcut && !disabled, () => setOpen((previous) => !previous));
+  useShortcut("mod+shift+s", enableShortcut && !disabled, () => setOpen((previous) => !previous));
 
   const onAdd = () => {
     const [field] = unsortedFields;
@@ -119,7 +119,7 @@ export const DataGridSortMenu = ({
   const onTriggerKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
     if (getIsRemoveKey(event) && value.length > 0) {
       event.preventDefault();
-      onChange([]);
+      onChange(value.slice(0, -1));
     }
   };
 
