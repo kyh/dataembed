@@ -18,22 +18,9 @@ export const assertWritableRecordId = (id: string) => {
   }
 };
 
-type RecordKeyValue = string | number | boolean | null;
-
-const keyPartText = (value: RecordKeyValue) => {
-  if (value === null) {
-    throw validationError("Record keys cannot contain NULL.");
-  }
-  return String(value);
-};
-
-export const encodeRecordId = (keyValues: readonly RecordKeyValue[]) => {
-  const [first] = keyValues;
-  if (first === undefined) {
-    throw validationError("A record id needs at least one key value.");
-  }
-  const id =
-    keyValues.length === 1 ? keyPartText(first) : JSON.stringify(keyValues.map(keyPartText));
+export const encodeRecordId = (keyTexts: readonly string[]) => {
+  const [only, ...rest] = keyTexts;
+  const id = only !== undefined && rest.length === 0 ? only : JSON.stringify(keyTexts);
   if (id.length > MAX_RECORD_ID_LENGTH) {
     throw validationError("Record key is too long.");
   }

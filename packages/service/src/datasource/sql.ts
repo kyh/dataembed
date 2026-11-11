@@ -39,6 +39,14 @@ const quoteArrayElement = (element: string) =>
 export const arrayLiteral = (elements: readonly SqlParam[]) =>
   `{${elements.map((element) => (element === null ? "NULL" : quoteArrayElement(element))).join(",")}}`;
 
+/** A text read as `cast`: `text` needs no cast, and a list reads as an array of it. */
+export const textAs = (text: string, cast: string, isArray: boolean) => {
+  if (isArray) {
+    return `${text}::${cast}[]`;
+  }
+  return cast === "text" ? text : `${text}::${cast}`;
+};
+
 export interface ParamList {
   bind: (value: SqlParam, cast: string, isArray?: boolean) => string;
   bindList: (values: readonly SqlParam[], cast: string) => string;
@@ -49,11 +57,7 @@ export const createParamList = (): ParamList => {
   const values: SqlParam[] = [];
   const bind = (value: SqlParam, cast: string, isArray = false) => {
     values.push(value);
-    const placeholder = `$${values.length}::text`;
-    if (isArray) {
-      return `${placeholder}::${cast}[]`;
-    }
-    return cast === "text" ? placeholder : `${placeholder}::${cast}`;
+    return textAs(`$${values.length}::text`, cast, isArray);
   };
   const bindList = (list: readonly SqlParam[], cast: string) =>
     bind(arrayLiteral(list), cast, true);
