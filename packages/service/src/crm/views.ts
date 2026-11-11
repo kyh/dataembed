@@ -52,7 +52,7 @@ import {
 import { and, asc, eq, inArray, max } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { crmObject, view } from "@repo/db/drizzle-schema";
-import { organization, user } from "@repo/db/drizzle-schema-auth";
+import { user } from "@repo/db/drizzle-schema-auth";
 
 import type { PluginAvailability } from "../plugins/availability";
 import { loadPluginAvailability } from "../plugins/availability";
@@ -77,6 +77,7 @@ import {
 } from "./errors";
 import {
   insertEveryoneLayer,
+  lockWorkspaceRow,
   readLayers,
   readViewLayers,
   restoreViewLayers,
@@ -416,14 +417,9 @@ const resolveViewRow = async (workspace: WorkspaceContext, ref: ViewRefInput) =>
   return { attributes, object, row: requireViewIn(object, rows, ref.view) };
 };
 
-// Parents only, and first. The workspace's row `FOR KEY SHARE`, so its delete waits here before its
-// cascade holds a child; the object's row `FOR NO KEY UPDATE`, as `deleteObject` orders writers.
+// Parents only: the workspace's row, then the object's `FOR NO KEY UPDATE` as `deleteObject` locks.
 const lockObjectViews = async (tx: DbExecutor, organizationId: string, objectId: string) => {
-  await tx
-    .select({ id: organization.id })
-    .from(organization)
-    .where(eq(organization.id, organizationId))
-    .for("key share");
+  await lockWorkspaceRow(tx, organizationId);
   await tx
     .select({ id: crmObject.id })
     .from(crmObject)

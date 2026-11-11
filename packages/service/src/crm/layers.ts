@@ -180,16 +180,19 @@ export const insertEveryoneLayer = async (
 
 // Deleting the workspace, view or object takes its row before its cascade reaches the layers, so it
 // and a layer write wait for each other in one order. `FOR KEY SHARE`: only a delete conflicts.
+export const lockWorkspaceRow = (tx: DbExecutor, organizationId: string) =>
+  tx
+    .select({ id: organization.id })
+    .from(organization)
+    .where(eq(organization.id, organizationId))
+    .for("key share");
+
 const lockParents = async (
   tx: DbExecutor,
   organizationId: string,
   target: LayerTarget,
 ): Promise<string | null> => {
-  await tx
-    .select({ id: organization.id })
-    .from(organization)
-    .where(eq(organization.id, organizationId))
-    .for("key share");
+  await lockWorkspaceRow(tx, organizationId);
   if (target.kind === "view") {
     const [row] = await tx
       .select({ objectId: view.objectId })
