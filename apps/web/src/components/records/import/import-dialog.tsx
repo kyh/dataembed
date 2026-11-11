@@ -125,14 +125,12 @@ const progressText = (run: Extract<ImportRun, { phase: "checking" | "importing" 
 };
 
 const RunProgress = ({ run }: { run: Extract<ImportRun, { phase: "checking" | "importing" }> }) => (
-  <output>
-    <Progress className="gap-2" max={run.total} value={run.done}>
-      <span className="flex items-center gap-2 text-muted-foreground">
-        <Spinner className="size-4" />
-        <ProgressLabel className="font-normal">{progressText(run)}</ProgressLabel>
-      </span>
-    </Progress>
-  </output>
+  <Progress className="gap-2" max={run.total} value={run.done}>
+    <output className="flex items-center gap-2 text-muted-foreground">
+      <Spinner className="size-4" />
+      <ProgressLabel className="font-normal">{progressText(run)}</ProgressLabel>
+    </output>
+  </Progress>
 );
 
 const MatchFields = ({
