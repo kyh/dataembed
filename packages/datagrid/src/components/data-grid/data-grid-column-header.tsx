@@ -213,12 +213,7 @@ export const DataGridColumnHeader = <TData extends RowData>({
   const { column } = header;
   const label = getColumnLabel(column);
   const icon = getColumnIcon(column);
-  const pinned = column.getIsPinned();
   const extraItems = renderMenuItems?.(column);
-
-  // Pinned columns stay put (unpin to move them).
-  const canMoveLeft = !pinned && getColumnMoveTarget(table, column.id, -1) !== null;
-  const canMoveRight = !pinned && getColumnMoveTarget(table, column.id, 1) !== null;
 
   const onTriggerPointerDown = React.useCallback(
     (event: React.PointerEvent<HTMLButtonElement>) => {
@@ -263,14 +258,14 @@ export const DataGridColumnHeader = <TData extends RowData>({
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem
-                disabled={!canMoveLeft}
+                disabled={getColumnMoveTarget(table, column.id, -1) === null}
                 onClick={() => moveColumnBy(table, column.id, -1)}
               >
                 <ArrowLeftIcon className="text-muted-foreground" />
                 Move left
               </DropdownMenuItem>
               <DropdownMenuItem
-                disabled={!canMoveRight}
+                disabled={getColumnMoveTarget(table, column.id, 1) === null}
                 onClick={() => moveColumnBy(table, column.id, 1)}
               >
                 <ArrowRightIcon className="text-muted-foreground" />

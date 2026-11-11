@@ -950,10 +950,16 @@ describe("column moves", () => {
     assert.deepEqual(getCenterIds(table), ["name", "stage", "tags", "custom"]);
   });
 
-  it("keeps pinned columns within their own region", () => {
+  it("leaves pinned columns where they are and moves the rest around them", () => {
     const { table } = createGrid();
+    table.getColumn("name")?.pin("start");
     table.getColumn("tags")?.pin("start");
-    assert.equal(getColumnMoveTarget(table, "tags", 1), null);
+    assert.equal(getColumnMoveTarget(table, "name", 1), null);
+    moveColumnBy(table, "name", 1);
+    assert.deepEqual(
+      table.getPinnedVisibleLeafColumns("start").map((column) => column.id),
+      ["name", "tags"],
+    );
     assert.equal(getColumnMoveTarget(table, "stage", 1)?.id, "custom");
   });
 });
