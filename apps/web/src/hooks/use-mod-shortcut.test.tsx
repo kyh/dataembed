@@ -3,13 +3,17 @@ import { mount, settled } from "@/testing/client-render";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
+import { renderToString } from "react-dom/server";
 
-import { shortcutHint, useModShortcut } from "./use-mod-shortcut";
+import type { Shortcut } from "./use-mod-shortcut";
+import { useModShortcut, useShortcutHint } from "./use-mod-shortcut";
 
 const SidePanel = ({ enabled, onPress }: { enabled: boolean; onPress: () => void }) => {
   useModShortcut("sidePanel", enabled, onPress);
   return null;
 };
+
+const Hint = ({ shortcut }: { shortcut: Shortcut }) => useShortcutHint(shortcut);
 
 /** How many times the side panel's shortcut fired for each key press, while `enabled`. */
 const pressesOf = async (t: TestContext, enabled: boolean, presses: KeyboardEventInit[]) => {
@@ -38,8 +42,15 @@ describe("a ⌘ shortcut", () => {
     assert.equal(await pressesOf(t, false, [{ key: "j", metaKey: true }]), 0);
   });
 
-  test("is hinted with the key it binds", () => {
-    assert.equal(shortcutHint("commandMenu"), "⌘K");
-    assert.equal(shortcutHint("sidePanel"), "⌘J");
+  test("is hinted with the key it binds, as the device spells the modifier", async (t) => {
+    const hintOf = async (shortcut: Shortcut) => {
+      const { container, unmount } = await mount(<Hint shortcut={shortcut} />);
+      t.after(unmount);
+      return container.textContent;
+    };
+    assert.equal(await hintOf("commandMenu"), "Ctrl+K");
+    t.mock.getter(navigator, "userAgent", () => "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)");
+    assert.equal(await hintOf("sidePanel"), "⌘J");
+    assert.equal(renderToString(<Hint shortcut="sidePanel" />), "Ctrl+J", "the server can't tell");
   });
 });

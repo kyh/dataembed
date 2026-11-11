@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent } from "react";
+import { useIsHydrated } from "@base-ui/utils/hydration";
 
 import { getShortcut } from "../lib/shortcut";
 
@@ -35,4 +36,13 @@ export const useShortcut = (
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [enabled, inTextFields, shortcut]);
+};
+
+/**
+ * How `mod+key` reads on this device: ⌘K on Apple's, Ctrl+K elsewhere. The server can't tell, so it
+ * renders Ctrl+K, and a Mac shows ⌘K once hydrated.
+ */
+export const useModKeyHint = (key: string): string => {
+  const apple = useIsHydrated() && /Mac|iPhone|iPad/u.test(navigator.userAgent);
+  return `${apple ? "⌘" : "Ctrl+"}${key.toUpperCase()}`;
 };

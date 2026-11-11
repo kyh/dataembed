@@ -8,7 +8,7 @@ import { Kbd } from "@repo/ui/components/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { shortcutHint } from "@/hooks/use-mod-shortcut";
+import { useShortcutHint } from "@/hooks/use-mod-shortcut";
 import { orpc } from "@/orpc/client";
 
 import { asideOccupantOf } from "./shell-aside";
@@ -25,6 +25,7 @@ export const AsideToggle = () => {
   const workspace = useWorkspaceSlug();
   const open = useAsideOpen();
   const hydrated = useIsHydrated();
+  const hint = useShortcutHint("sidePanel");
   const layout = useQuery(orpc.layouts.get.queryOptions({ input: { surface: "shell", workspace } }))
     .data?.layout;
   const occupant = hydrated && layout ? asideOccupantOf(layout) : undefined;
@@ -50,7 +51,7 @@ export const AsideToggle = () => {
       </TooltipTrigger>
       <TooltipContent side="bottom">
         {occupant ? occupant.title : "Side panel"}
-        <Kbd>{shortcutHint("sidePanel")}</Kbd>
+        <Kbd>{hint}</Kbd>
       </TooltipContent>
     </Tooltip>
   );
