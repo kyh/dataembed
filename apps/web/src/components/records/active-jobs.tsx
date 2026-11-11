@@ -5,6 +5,7 @@ import { BanIcon, CheckIcon, CircleAlertIcon, LoaderCircleIcon } from "lucide-re
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
+import { Progress } from "@repo/ui/components/progress";
 
 import type { Job } from "@repo/contract/job/job-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
@@ -58,21 +59,14 @@ const OutcomeIcon = ({ jobs }: { jobs: readonly Job[] }) => {
   return <CheckIcon />;
 };
 
-const ProgressBar = ({ job }: { job: Job }) => {
-  const { done, total } = job.progress;
-  const percent =
-    total !== null && total > 0 ? Math.min(100, Math.round((done / total) * 100)) : null;
-  return (
-    <div className="h-1 overflow-hidden rounded-full bg-muted">
-      <div
-        className={
-          percent === null ? "h-full w-1/3 animate-pulse bg-primary/60" : "h-full bg-primary"
-        }
-        style={percent === null ? undefined : { width: `${percent}%` }}
-      />
-    </div>
-  );
-};
+/** Indeterminate until the job knows its total. */
+const ProgressBar = ({ job: { progress, title } }: { job: Job }) => (
+  <Progress
+    aria-label={title}
+    max={progress.total ?? undefined}
+    value={progress.total !== null && progress.total > 0 ? progress.done : null}
+  />
+);
 
 const JobRow = ({ job, onDismiss }: { job: Job; onDismiss: () => void }) => {
   const workspace = useWorkspaceSlug();

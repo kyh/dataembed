@@ -12,6 +12,7 @@ import {
 } from "@repo/ui/components/dialog";
 import { FieldError, FieldGroup, FieldLabel } from "@repo/ui/components/field";
 import { ItemSelect } from "@repo/ui/components/item-select";
+import { Progress, ProgressLabel } from "@repo/ui/components/progress";
 import { toast } from "@repo/ui/components/sonner";
 import { Spinner } from "@repo/ui/components/spinner";
 
@@ -123,18 +124,14 @@ const progressText = (run: Extract<ImportRun, { phase: "checking" | "importing" 
   return `${verb} ${formatCount(run.done)} of ${pluralize(run.total, "row")}…`;
 };
 
-const Progress = ({ run }: { run: Extract<ImportRun, { phase: "checking" | "importing" }> }) => (
-  <output className="grid gap-2">
-    <span className="flex items-center gap-2 text-muted-foreground">
-      <Spinner className="size-4" />
-      {progressText(run)}
-    </span>
-    <span className="h-1.5 overflow-hidden rounded-full bg-muted">
-      <span
-        className="block h-full bg-primary transition-[width]"
-        style={{ width: `${run.total === 0 ? 0 : (run.done / run.total) * 100}%` }}
-      />
-    </span>
+const RunProgress = ({ run }: { run: Extract<ImportRun, { phase: "checking" | "importing" }> }) => (
+  <output>
+    <Progress className="gap-2" max={run.total} value={run.done}>
+      <span className="flex items-center gap-2 text-muted-foreground">
+        <Spinner className="size-4" />
+        <ProgressLabel className="font-normal">{progressText(run)}</ProgressLabel>
+      </span>
+    </Progress>
   </output>
 );
 
@@ -191,7 +188,7 @@ const RunStatus = ({ object, run }: { object: CrmObject; run: ImportRun }) => {
     }
     case "checking":
     case "importing": {
-      return <Progress run={run} />;
+      return <RunProgress run={run} />;
     }
     case "checked": {
       return (
