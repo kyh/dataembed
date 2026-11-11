@@ -16,6 +16,7 @@ import { randomSlugSuffix, workspaceSlug } from "../crm/workspace-slug";
 import { closeExternalPools } from "../datasource/pool-cache";
 import { quoteIdent } from "../datasource/sql";
 import { getPluginRegistry } from "../plugins/registry";
+import type { CredentialPrincipal } from "../orpc-context";
 import { membershipIdOf } from "../workspace/membership";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import {
@@ -168,22 +169,27 @@ export const dropSalesColumn = async (organizationId: string, table: string, col
 };
 
 /** A key `creator` made, acting with `role` (capped by it): no stored row. */
+export const testKeyPrincipal = (
+  creator: Pick<TestWorkspace, "organizationId" | "userId">,
+  scope: Scope,
+  role: MemberRole = "owner",
+): CredentialPrincipal => ({
+  key: {
+    creatorId: creator.userId,
+    creatorRole: role,
+    id: "00000000-0000-4000-8000-00000000a11c",
+    name: "Test key",
+    organizationId: creator.organizationId,
+    scope,
+  },
+  kind: "api_key",
+});
+
 export const testKeyWorkspace = (
   creator: Pick<TestWorkspace, "organizationId" | "userId">,
   scope: Scope,
   role: MemberRole = "owner",
-) =>
-  credentialWorkspace({
-    key: {
-      creatorId: creator.userId,
-      creatorRole: role,
-      id: "00000000-0000-4000-8000-00000000a11c",
-      name: "Test key",
-      organizationId: creator.organizationId,
-      scope,
-    },
-    kind: "api_key",
-  });
+) => credentialWorkspace(testKeyPrincipal(creator, scope, role));
 
 export const addMember = async (organizationId: string, role: MemberRole, name: string = role) => {
   const userId = randomUUID();

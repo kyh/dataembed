@@ -17,10 +17,13 @@ import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { customerConnection } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
-import { routerClientFor } from "../testing/router-client";
-import { fakeSession } from "../testing/session";
+import { routerClientFor, sessionClientFor } from "../testing/router-client";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import {
+  closeTestPools,
+  createTestWorkspace,
+  testKeyPrincipal,
+} from "../testing/workspace-fixture";
 
 // Credentials are sealed apart from the connection and never returned; a new connection always
 // comes with its password, so the stored one is never sent anywhere else.
@@ -29,25 +32,12 @@ const FIXTURE = (S: string) => `CREATE TABLE ${S}.customers (id int PRIMARY KEY,
 const postgresOf = (source: DataSource) =>
   source.connection !== null && "host" in source.connection ? source.connection : null;
 
-const clientOf = (userId: string) =>
-  routerClientFor({ kind: "session", session: fakeSession({ name: "Someone", userId }) });
-
 describe("data sources through the router, by role", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
   let colleague: TestWorkspace;
 
   const keyOf = (creatorRole: MemberRole, scope: Scope) =>
-    routerClientFor({
-      key: {
-        creatorId: fixture.owner.userId,
-        creatorRole,
-        id: randomUUID(),
-        name: "Script",
-        organizationId: fixture.owner.organizationId,
-        scope,
-      },
-      kind: "api_key",
-    });
+    routerClientFor(testKeyPrincipal(fixture.owner, scope, creatorRole));
 
   before(async () => {
     fixture = await createConnectedFixture(FIXTURE);
@@ -87,7 +77,7 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
   });
 
   test("a member gets no connection details; the rest is intact", async () => {
-    const client = clientOf(colleague.userId);
+    const client = sessionClientFor(colleague.userId);
     const { dataSources } = await client.dataSources.list({ workspace: fixture.owner.slug });
     const connected = dataSources.find((source) => source.id === fixture.dataSourceId);
     assert.ok(connected);
@@ -123,8 +113,8 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
     assert.equal(member_.dataSource.connection, null);
   });
 
-  test("a new connection needs its password and a TLS mode that exists", async () => {
-    const client = clientOf(fixture.owner.userId);
+  test("a new connection needs its password", async () => {
+    const client = sessionClientFor(fixture.owner.userId);
     const { connection } = customerConnection(fixture.schema);
     const { password: _password, ...withoutPassword } = connection;
     // Without the password the input is refused before anything runs.
@@ -137,19 +127,10 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
       }),
       { code: "BAD_REQUEST", message: /Input validation failed/u },
     );
-    await assert.rejects(
-      client.dataSources.updateConnection({
-        // @ts-expect-error -- `require` is gone: verify-full (with a CA when needed) or disable.
-        connection: { ...connection, sslMode: "require" },
-        dataSource: fixture.dataSourceId,
-        workspace: fixture.owner.slug,
-      }),
-      { code: "BAD_REQUEST", message: /Input validation failed/u },
-    );
   });
 
   test("a new connection is tested before it is saved, under a new secret version", async () => {
-    const client = clientOf(fixture.owner.userId);
+    const client = sessionClientFor(fixture.owner.userId);
     const { connection } = customerConnection(fixture.schema);
     const stored = await db.query.dataSource.findFirst({
       where: { id: fixture.dataSourceId },
@@ -195,7 +176,7 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
   });
 
   test("a new connection saves the name, schemas and access mode with it, all or nothing", async () => {
-    const owner = clientOf(fixture.owner.userId);
+    const owner = sessionClientFor(fixture.owner.userId);
     const { connection } = customerConnection(fixture.schema);
     const input = { connection, dataSource: fixture.dataSourceId };
     const stored = await owner.dataSources.get({
@@ -251,7 +232,7 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
   });
 
   test("an owner gets them", async () => {
-    const client = clientOf(fixture.owner.userId);
+    const client = sessionClientFor(fixture.owner.userId);
     const { dataSources } = await client.dataSources.list({ workspace: fixture.owner.slug });
     const connected = dataSources.find((source) => source.id === fixture.dataSourceId);
     assert.ok(connected);

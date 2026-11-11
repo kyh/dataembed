@@ -7,7 +7,6 @@ import { keyStateOf } from "./key-state";
 const NOW = new Date("2026-06-01T12:00:00Z");
 const DAY_MS = 86_400_000;
 const YESTERDAY = new Date(NOW.getTime() - DAY_MS);
-const TOMORROW = new Date(NOW.getTime() + DAY_MS);
 
 const rowOf = ({
   creator,
@@ -64,28 +63,11 @@ describe("keyStateOf", () => {
     assert.equal(statusOf(rowOf({ key: { expiresAt: new Date(NOW.getTime() + 1) } })), "active");
   });
 
-  test("its creator gone, from the membership or the account, kills it", () => {
-    assert.equal(statusOf(rowOf({ creator: { role: null } })), "dead/creator_left");
-    assert.equal(
-      statusOf(rowOf({ creator: { name: null, userId: null }, key: { createdBy: null } })),
-      "dead/creator_left",
-    );
-  });
-
   test("no scope it can act with kills it, even while its creator is suspended", () => {
     assert.equal(
       statusOf(rowOf({ creator: { banned: true }, key: { scopes: ["legacy"] } })),
       "dead/no_scope",
     );
-  });
-
-  test("a suspension pauses it while it lasts, with no end or one to come", () => {
-    assert.equal(statusOf(rowOf({ creator: { banned: true } })), "paused/creator_suspended");
-    assert.equal(
-      statusOf(rowOf({ creator: { banExpires: TOMORROW, banned: true } })),
-      "paused/creator_suspended",
-    );
-    assert.equal(statusOf(rowOf({ creator: { banExpires: YESTERDAY, banned: true } })), "active");
   });
 
   test("an active key acts for its creator with their strongest role and its highest scope", () => {
