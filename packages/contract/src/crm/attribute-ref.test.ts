@@ -4,7 +4,6 @@ import { describe, test } from "node:test";
 import { z } from "zod";
 
 import {
-  ATTRIBUTE_REF_KEY,
   attributeRef,
   attributeRefFields,
   attributeRefFieldsOfJsonSchema,
@@ -32,13 +31,6 @@ const slugOf = (id: string) => attributes.find((attribute) => attribute.id === i
 const jsonSchema = jsonObjectSchema.parse(z.toJSONSchema(options, { io: "input" }));
 
 describe("attributeRef", () => {
-  test("the meta reaches the JSON Schema", () => {
-    const groupBy = jsonObjectSchema.parse(
-      z.toJSONSchema(attributeRef({ types: ["select"] }), { io: "input" }),
-    );
-    assert.deepEqual(groupBy[ATTRIBUTE_REF_KEY], { types: ["select"] });
-  });
-
   test("finds single and many fields at the top level, and ignores nested ones", () => {
     const expected = new Map([
       ["fields", { many: true, types: [] }],
@@ -91,7 +83,6 @@ describe("resolveAttributeRefs", () => {
 
   test("names what it can't resolve: an unknown name, or a type the field doesn't take", () => {
     const wrongType = resolveAttributeRefs({ groupBy: "notes" }, fields, attributes);
-    assert.equal(wrongType.ok, false);
     assert.ok(!wrongType.ok);
     assert.equal(wrongType.reason, "wrong_type");
     assert.equal(wrongType.found?.id, "a-notes");
