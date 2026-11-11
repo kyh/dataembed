@@ -9,6 +9,7 @@ import { Message, MessageContent } from "@repo/ui/components/ai/message";
 import type { PromptInputStatus } from "@repo/ui/components/ai/prompt-input";
 import { Button } from "@repo/ui/components/button";
 import { Kbd } from "@repo/ui/components/kbd";
+import { readStored, writeStored } from "@repo/ui/lib/stored";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 import { cn } from "cn";
 
@@ -26,26 +27,6 @@ import { ThreadList } from "./thread-list";
 
 /** Where the conversation last open in `workspace` is remembered: each has its own threads. */
 const threadKeyOf = (workspace: string) => `dataembed:copilot-thread:${workspace}`;
-
-const readStoredThreadId = (workspace: string) => {
-  try {
-    return window.localStorage.getItem(threadKeyOf(workspace));
-  } catch {
-    return null;
-  }
-};
-
-const storeThreadId = (workspace: string, threadId: string | null) => {
-  try {
-    if (threadId) {
-      window.localStorage.setItem(threadKeyOf(workspace), threadId);
-    } else {
-      window.localStorage.removeItem(threadKeyOf(workspace));
-    }
-  } catch {
-    // Without storage the panel just opens on a new conversation next time.
-  }
-};
 
 const HeaderButton = ({
   children,
@@ -146,7 +127,7 @@ const NewConversation = ({
 export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
   const { orpc, slug } = useHost();
   const [view, setView] = useState<"chat" | "history">("chat");
-  const [activeId, setActiveId] = useState<string | null>(() => readStoredThreadId(slug));
+  const [activeId, setActiveId] = useState<string | null>(() => readStored(threadKeyOf(slug)));
   const [started, setStarted] = useState<AgentThread | null>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const threads = readStateOf(
@@ -160,7 +141,7 @@ export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
 
   const openThread = (threadId: string | null) => {
     setActiveId(threadId);
-    storeThreadId(slug, threadId);
+    writeStored(threadKeyOf(slug), threadId);
     setView("chat");
   };
 

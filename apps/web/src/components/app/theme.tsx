@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
+import { readStored, writeStored } from "@repo/ui/lib/stored";
 import { z } from "zod";
 
 import { DARK_MEDIA_QUERY, THEME_STORAGE_KEY } from "./theme-script";
@@ -11,12 +12,8 @@ export const themeSchema = z.enum(["light", "dark", "system"]);
 export type Theme = z.infer<typeof themeSchema>;
 
 const readStoredTheme = (): Theme => {
-  try {
-    const parsed = themeSchema.safeParse(window.localStorage.getItem(THEME_STORAGE_KEY));
-    return parsed.success ? parsed.data : "system";
-  } catch {
-    return "system";
-  }
+  const parsed = themeSchema.safeParse(readStored(THEME_STORAGE_KEY));
+  return parsed.success ? parsed.data : "system";
 };
 
 const prefersDark = () => window.matchMedia(DARK_MEDIA_QUERY).matches;
@@ -71,11 +68,7 @@ export const useTheme = () => {
   );
 
   const setTheme = useCallback((next: Theme) => {
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, next);
-    } catch {
-      // Storage can be unavailable (private mode); the choice then lasts for this page only.
-    }
+    writeStored(THEME_STORAGE_KEY, next);
     applyTheme(next);
     window.dispatchEvent(new Event(CHANGE_EVENT));
   }, []);
