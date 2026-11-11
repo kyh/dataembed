@@ -1,5 +1,6 @@
 "use client";
 
+import { useMutation } from "@tanstack/react-query";
 import {
   Select,
   SelectContent,
@@ -12,10 +13,11 @@ import { toast } from "@repo/ui/components/sonner";
 import type { MemberRole, WorkspaceMember } from "@repo/contract/workspace/workspace-schema";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { memberRoleSchema, roleInSentence } from "@repo/contract/workspace/workspace-schema";
+import { orpc } from "@/orpc/client";
 
 import { ROLE_LABELS } from "./team-labels";
+import { focusHeadingOnRefusal } from "./use-focus-heading-when-controls-go";
 import type { HeadingRef } from "./use-focus-heading-when-controls-go";
-import { useUpdateMemberRole } from "./use-team-mutations";
 
 /**
  * A member's role as a picker, shown only where the server would take a change. It offers the
@@ -33,7 +35,11 @@ export const RoleSelect = ({
   roles: readonly MemberRole[];
 }) => {
   const workspace = useWorkspaceSlug();
-  const update = useUpdateMemberRole(headingRef);
+  const update = useMutation(
+    orpc.workspace.updateMemberRole.mutationOptions({
+      onSettled: (_answer, error) => focusHeadingOnRefusal(headingRef, error),
+    }),
+  );
   const shown = update.isPending ? (update.variables?.role ?? member.role) : member.role;
 
   const change = (role: MemberRole) => {

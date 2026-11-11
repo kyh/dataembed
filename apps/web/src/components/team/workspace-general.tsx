@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import { FieldGroup } from "@repo/ui/components/field";
 import { toast } from "@repo/ui/components/sonner";
@@ -16,14 +16,16 @@ import { SettingsSection } from "@/components/settings/settings-nav";
 import { orpc } from "@/orpc/client";
 
 import { DeleteWorkspaceDialog } from "./delete-workspace-dialog";
-import { useFocusHeadingWhenControlsGo } from "./use-focus-heading-when-controls-go";
+import {
+  focusHeadingOnRefusal,
+  useFocusHeadingWhenControlsGo,
+} from "./use-focus-heading-when-controls-go";
 import type { HeadingRef } from "./use-focus-heading-when-controls-go";
-import { useRenameWorkspace } from "./use-workspace-mutations";
 import { typedWorkspaceName } from "./workspace-name";
 
 /**
  * The field holds the saved name until edited, so a rename from elsewhere shows without
- * remounting the form, which would drop focus.
+ * remounting the form, which would drop focus. The slug, and so every link, stays as it was.
  */
 const RenameForm = ({
   headingRef,
@@ -34,7 +36,11 @@ const RenameForm = ({
 }) => {
   const slug = useWorkspaceSlug();
   const inputRef = useRef<HTMLInputElement>(null);
-  const rename = useRenameWorkspace(headingRef);
+  const rename = useMutation(
+    orpc.workspace.rename.mutationOptions({
+      onSettled: (_answer, error) => focusHeadingOnRefusal(headingRef, error),
+    }),
+  );
   const form = useAppForm({
     defaultValues: { name: workspace.name },
     onSubmit: ({ value }) => {

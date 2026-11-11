@@ -1,6 +1,8 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useStore } from "@tanstack/react-form";
+import { useMutation } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import {
   Dialog,
@@ -16,10 +18,13 @@ import { useAppForm } from "@repo/ui/lib/form";
 import { confirmsWorkspaceName } from "@repo/contract/workspace/display-name";
 import type { Workspace } from "@repo/contract/workspace/workspace-schema";
 import { deleteWorkspaceInput } from "@repo/contract/workspace/workspace-schema";
+import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { isRefusal, showError } from "@/lib/show-error";
+import { orpc } from "@/orpc/client";
 
+import { focusHeadingOnRefusal } from "./use-focus-heading-when-controls-go";
 import type { HeadingRef } from "./use-focus-heading-when-controls-go";
-import { useDeleteWorkspace } from "./use-workspace-mutations";
 
 interface DeleteWorkspaceDialogProps {
   /**
@@ -45,7 +50,23 @@ export const DeleteWorkspaceDialog = ({
   workspace,
 }: DeleteWorkspaceDialogProps) => {
   const slug = useWorkspaceSlug();
-  const remove = useDeleteWorkspace(headingRef);
+  const router = useRouter();
+  const remove = useMutation(
+    orpc.workspace.delete.mutationOptions({
+      // The dialog shows a failure itself, but a refusal of the viewer's standing is a toast: the
+      // page re-reads their role and stops offering the dialog.
+      meta: { errorToast: false },
+      onError: (error) => {
+        if (isRefusal(error)) {
+          showError(error);
+        }
+      },
+      onSettled: (_answer, error) => focusHeadingOnRefusal(headingRef, error),
+      onSuccess: () => {
+        router.replace(APP_ENTRY_PATH);
+      },
+    }),
+  );
   // Stays busy after success: another workspace is opening.
   const busy = remove.isPending || remove.isSuccess;
   const form = useAppForm({
