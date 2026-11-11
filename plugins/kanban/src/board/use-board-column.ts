@@ -14,7 +14,6 @@ import type { NotReady, QueryRead } from "@repo/plugin-sdk/read-state";
 import { readStateOf } from "@repo/plugin-sdk/read-state";
 
 import type { BoardColumn } from "./columns";
-import { groupOf } from "./columns";
 import type { ColumnPages } from "./move";
 
 const PAGE_SIZE = 25;
@@ -39,7 +38,7 @@ export const columnListOptions = (
       attributeIds: [...attributeIds],
       cursor,
       filter: query.filter,
-      group: groupOf(groupBy, column),
+      group: { attributeId: groupBy.id, value: column.value },
       limit: PAGE_SIZE,
       object: object.id,
       search: query.search,
@@ -56,11 +55,10 @@ export interface ColumnMore {
 }
 
 /**
- * What a column's own read shows beside the cards the board passes it. `idle`: not near the
- * viewport yet, so not read. A failed refresh keeps what was read (`readStateOf`).
+ * What a column's own read shows beside the cards the board passes it. A failed refresh keeps what
+ * was read (`readStateOf`); a column the board hasn't scrolled near yet reads as loading.
  */
 export type ColumnPhase =
-  | { kind: "idle" }
   | NotReady
   | { kind: "loaded"; more: ColumnMore | null; total: RecordPage["total"] };
 
@@ -70,37 +68,23 @@ export interface ColumnQuery extends QueryRead<ColumnPages> {
   isFetchingNextPage: boolean;
 }
 
-const IDLE: ColumnPhase = { kind: "idle" };
-
-export const columnPhaseOf = (query: ColumnQuery, near: boolean): ColumnPhase => {
+export const columnPhaseOf = (query: ColumnQuery): ColumnPhase => {
   const read = readStateOf(query);
-  switch (read.kind) {
-    case "loading": {
-      // A column not near has its query disabled: it would stay loading forever.
-      return near ? read : IDLE;
-    }
-    case "ready": {
-      return {
-        kind: "loaded",
-        more: query.hasNextPage
-          ? {
-              load: () => {
-                query.fetchNextPage();
-              },
-              loading: query.isFetchingNextPage,
-            }
-          : null,
-        total: read.data.pages[0]?.total ?? null,
-      };
-    }
-    case "failed":
-    case "unavailable": {
-      return read;
-    }
-    default: {
-      return read satisfies never;
-    }
+  if (read.kind !== "ready") {
+    return read;
   }
+  return {
+    kind: "loaded",
+    more: query.hasNextPage
+      ? {
+          load: () => {
+            query.fetchNextPage();
+          },
+          loading: query.isFetchingNextPage,
+        }
+      : null,
+    total: read.data.pages[0]?.total ?? null,
+  };
 };
 
 export const useBoardColumn = (
@@ -110,11 +94,15 @@ export const useBoardColumn = (
   near: boolean,
 ): ColumnPhase => {
   const query = useInfiniteQuery({ ...columnListOptions(orpc, params, column), enabled: near });
-  return columnPhaseOf(query, near);
+  return columnPhaseOf(query);
 };
 
-// Latches: a column reads its records once it is within a screen's width of the viewport.
-export const useNearViewport = (ref: RefObject<HTMLElement | null>) => {
+// Latches: a column reads its records once it is within one `root` width of what `root` shows.
+// `root` is the scroller: a margin on the page's viewport never reaches past the scroller's clip.
+export const useNearViewport = (
+  ref: RefObject<HTMLElement | null>,
+  root: RefObject<HTMLElement | null>,
+) => {
   const [near, setNear] = useState(false);
   useEffect(() => {
     const element = ref.current;
@@ -127,11 +115,11 @@ export const useNearViewport = (ref: RefObject<HTMLElement | null>) => {
           setNear(true);
         }
       },
-      { rootMargin: "0px 100% 0px 100%" },
+      { root: root.current, rootMargin: "0px 100% 0px 100%" },
     );
     observer.observe(element);
     return () => observer.disconnect();
-  }, [near, ref]);
+  }, [near, ref, root]);
   return near;
 };
 

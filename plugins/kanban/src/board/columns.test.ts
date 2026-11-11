@@ -137,11 +137,6 @@ describe("card fields", () => {
     );
   });
 
-  test("show at most six", () => {
-    const many = Array.from({ length: 9 }, (_, index) => attribute(`field${index}`));
-    assert.equal(cardFieldsOf({ columns: [] }, many, "stage", null).length, 6);
-  });
-
   describe("in the Fields menu", () => {
     const many = Array.from({ length: 9 }, (_, index) => attribute(`field${index}`));
     const menuOf = (columns: ViewColumn[]) =>

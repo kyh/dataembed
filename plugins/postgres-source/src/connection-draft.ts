@@ -1,4 +1,4 @@
-import { z } from "zod";
+import type { z } from "zod";
 
 import type {
   AccessMode,
@@ -64,20 +64,10 @@ export const draftOfSource = (source: DataSource): ConnectionDraft => {
 
 export type ConnectionErrors = Partial<Record<keyof ConnectionDraft, string>>;
 
-const draftFieldSchema = z.enum([
-  "accessMode",
-  "ca",
-  "database",
-  "host",
-  "name",
-  "password",
-  "port",
-  "schemas",
-  "sslMode",
-  "username",
-]);
+const isDraftField = (key: PropertyKey | undefined): key is keyof ConnectionDraft =>
+  typeof key === "string" && Object.hasOwn(EMPTY_CONNECTION, key);
 
-export const DRAFT_FIELDS = draftFieldSchema.options;
+export const DRAFT_FIELDS = Object.keys(EMPTY_CONNECTION).filter(isDraftField);
 
 /**
  * What a field takes, said when the contract refuses what it holds. The host's own messages
@@ -112,8 +102,10 @@ const inputOf = (draft: ConnectionDraft) => ({
     .filter((schema) => schema !== ""),
 });
 
-const fieldOf = (path: readonly PropertyKey[]) =>
-  draftFieldSchema.safeParse(path[0] === "connection" ? path[1] : path[0]).data;
+const fieldOf = (path: readonly PropertyKey[]) => {
+  const key = path[0] === "connection" ? path[1] : path[0];
+  return isDraftField(key) ? key : undefined;
+};
 
 const errorsOf = (issues: readonly z.core.$ZodIssue[]): ConnectionErrors => {
   const errors: ConnectionErrors = {};

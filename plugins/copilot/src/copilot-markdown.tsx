@@ -9,9 +9,6 @@ import { cn } from "cn";
 import { sameOriginPath } from "@repo/contract/workspace/workspace-paths";
 import { Link } from "@repo/plugin-sdk/app";
 
-export const isAppPath = (href: string | undefined): href is string =>
-  href !== undefined && sameOriginPath(href) !== null;
-
 const LINK_CLASSES =
   "font-medium text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground";
 
@@ -27,7 +24,7 @@ const InsideLink = createContext(false);
 const MarkdownLink = ({ children, className, href }: MarkdownLinkProps) => {
   const classes = cn(LINK_CLASSES, className);
   const content = <InsideLink value>{children}</InsideLink>;
-  if (isAppPath(href)) {
+  if (href !== undefined && sameOriginPath(href) !== null) {
     return (
       <Link href={href} className={classes}>
         {content}

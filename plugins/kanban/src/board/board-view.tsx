@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useId, useMemo, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { EllipsisIcon, EyeOffIcon, LockIcon, PlusIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import {
@@ -83,12 +83,10 @@ const cardId = (card: RecordRow) => card.id;
 
 const GroupBySelect = ({
   attributes,
-  label = "Group by",
   onPick,
   value,
 }: {
   attributes: readonly Attribute[];
-  label?: string;
   onPick: (attributeId: string) => void;
   value: string | null;
 }) => {
@@ -99,14 +97,14 @@ const GroupBySelect = ({
   return (
     <ItemSelect
       size="sm"
-      aria-label={label}
+      aria-label="Group by"
       className="min-w-32"
       items={choices}
-      placeholder={label}
+      placeholder="Group by"
       value={value}
       onValueChange={onPick}
     >
-      {chosen ? `${label}: ${chosen.label}` : null}
+      {chosen ? `Group by: ${chosen.label}` : null}
     </ItemSelect>
   );
 };
@@ -121,7 +119,7 @@ const MissingGroupBy = ({
   <span className="flex flex-wrap items-center gap-2">
     This board&apos;s group-by field is gone.
     {attributes.some(canGroupBy) ? (
-      <GroupBySelect attributes={attributes} label="Group by" onPick={onPick} value={null} />
+      <GroupBySelect attributes={attributes} onPick={onPick} value={null} />
     ) : (
       <span>Add a select field to group by.</span>
     )}
@@ -131,7 +129,6 @@ const MissingGroupBy = ({
 /** What the column's list is called: its known total, or why it has none yet. */
 const listLabelOf = (label: string, phase: ColumnPhase, shown: number) => {
   switch (phase.kind) {
-    case "idle":
     case "loading": {
       return `${label}, loading`;
     }
@@ -143,23 +140,6 @@ const listLabelOf = (label: string, phase: ColumnPhase, shown: number) => {
       return phase.total
         ? `${label}, ${countLabel(phase.total)} ${pluralNoun(phase.total.count, "card")}`
         : `${label}, ${pluralize(shown, "card")} shown`;
-    }
-    default: {
-      return phase satisfies never;
-    }
-  }
-};
-
-/** In place of cards not read yet: a skeleton, or why they couldn't be (Try again if it helps). */
-const ColumnUnread = ({ phase }: { phase: Exclude<ColumnPhase, { kind: "loaded" }> }) => {
-  switch (phase.kind) {
-    case "idle":
-    case "loading": {
-      return <Skeleton className="h-16 w-full shrink-0 rounded-lg" />;
-    }
-    case "failed":
-    case "unavailable": {
-      return <ReadFallback className="px-0.5" read={phase} />;
     }
     default: {
       return phase satisfies never;
@@ -181,6 +161,7 @@ interface ColumnProps {
   onHide: () => void;
   onMove: (recordId: string, column: BoardColumn) => void;
   params: ColumnListParams;
+  scroller: RefObject<HTMLDivElement | null>;
   titleOf: (card: RecordRow) => string;
 }
 
@@ -198,11 +179,12 @@ const Column = ({
   onHide,
   onMove,
   params,
+  scroller,
   titleOf,
 }: ColumnProps) => {
   const { orpc } = useHost();
   const ref = useRef<HTMLDivElement>(null);
-  const near = useNearViewport(ref);
+  const near = useNearViewport(ref, scroller);
   const phase = useBoardColumn(orpc, params, column, near);
   // A refusal (gone, or out of reach) outranks the cards the cache still holds.
   const listed = phase.kind === "unavailable" ? NO_CARDS : cards;
@@ -264,7 +246,13 @@ const Column = ({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {phase.kind === "loaded" ? null : <ColumnUnread phase={phase} />}
+      {phase.kind === "loaded" ? null : (
+        <ReadFallback
+          className="px-0.5"
+          loading={<Skeleton className="h-16 w-full shrink-0 rounded-lg" />}
+          read={phase}
+        />
+      )}
       <ul
         aria-label={listLabelOf(column.label, phase, listed.length)}
         className="flex min-h-12 flex-1 flex-col gap-2 overflow-y-auto"
@@ -319,6 +307,7 @@ const Board = ({
 }: BoardViewProps & { groupBy: Attribute; options: BoardOptions }) => {
   const host = useHost();
   const hideEmptyId = useId();
+  const scroller = useRef<HTMLDivElement>(null);
   const label = useMemo(
     () => attributes.find((attribute) => attribute.id === object.labelAttributeId) ?? null,
     [attributes, object.labelAttributeId],
@@ -541,7 +530,7 @@ const Board = ({
       >
         {(cards) => (
           <>
-            <div className="min-h-0 flex-1 snap-x overflow-x-auto px-4 pb-4">
+            <div ref={scroller} className="min-h-0 flex-1 snap-x overflow-x-auto px-4 pb-4">
               <KanbanBoard className="h-full w-max min-w-full gap-3">
                 {shown.map((column) => {
                   const key = columnKeyOf(column);
@@ -568,6 +557,7 @@ const Board = ({
                       onHide={() => onOptionsChange(withGroupHidden(options, column.value, true))}
                       onMove={moveTo}
                       params={params}
+                      scroller={scroller}
                       titleOf={titleOf}
                     />
                   );

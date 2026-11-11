@@ -19,7 +19,7 @@ interface ToolDisplay {
 
 export type ToolIcon = "read" | "add" | "change" | "outside" | "tool";
 
-export const describeToolCall = (toolName: string, input?: JsonValue): ToolDisplay => {
+export const describeToolCall = (toolName: string, input: JsonObject): ToolDisplay => {
   const tool = agentToolNamed(toolName);
   if (!tool) {
     const name = humanize(toolName) || "Tool";
@@ -65,7 +65,7 @@ const proposedInput = z.union([
   valuesOf,
 ]);
 
-const proposedRecords = (input?: JsonValue): ProposedRecord[] | null => {
+const proposedRecords = (input: JsonObject): ProposedRecord[] | null => {
   const parsed = proposedInput.safeParse(input);
   if (!parsed.success) {
     return null;
@@ -156,18 +156,9 @@ const approvalValue = (
   return { kind: "text", text: String(value) };
 };
 
-const fieldsOf = (
-  input: JsonValue | undefined,
-  freeForm: readonly string[],
-): readonly ApprovalField[] => {
-  if (input === undefined) {
-    return [];
-  }
+const fieldsOf = (input: JsonObject, freeForm: readonly string[]): readonly ApprovalField[] => {
   const value = approvalValue(input, "", freeForm);
-  if (value.kind === "fields") {
-    return value.fields;
-  }
-  return isJsonObject(input) ? [] : [{ key: "input", label: "Input", value }];
+  return value.kind === "fields" ? value.fields : [];
 };
 
 /** A record's fields: an attribute is one, so a null clears it; its value can be any JSON. */
@@ -185,13 +176,12 @@ const recordFields = ({ recordId, values }: ProposedRecord): readonly ApprovalFi
 const RECORD_FIELDS: ReadonlySet<string> = new Set(["records", "updates", "values"]);
 
 /** Every value whole, since the person approves exactly these. */
-export const approvalGroups = (toolName: string, input?: JsonValue): ApprovalGroup[] => {
+export const approvalGroups = (toolName: string, input: JsonObject): ApprovalGroup[] => {
   const freeForm = agentToolNamed(toolName)?.freeForm ?? [];
   const records = proposedRecords(input);
-  const around =
-    records && input !== undefined && isJsonObject(input)
-      ? Object.fromEntries(Object.entries(input).filter(([key]) => !RECORD_FIELDS.has(key)))
-      : input;
+  const around = records
+    ? Object.fromEntries(Object.entries(input).filter(([key]) => !RECORD_FIELDS.has(key)))
+    : input;
   return [
     { fields: fieldsOf(around, freeForm), heading: null },
     ...(records ?? []).map((record) => ({

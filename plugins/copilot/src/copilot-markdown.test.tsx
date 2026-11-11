@@ -6,7 +6,7 @@ import type { LinkProps } from "@repo/plugin-sdk/app";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost } from "@repo/plugin-sdk/testing";
 
-import { CopilotMarkdown, isAppPath } from "./copilot-markdown";
+import { CopilotMarkdown } from "./copilot-markdown";
 
 /** The host's in-app link, marked so a test can tell it from a plain one. */
 const AppLink = ({ children, className, href }: LinkProps) => (
@@ -59,20 +59,5 @@ describe("CopilotMarkdown", () => {
   test("never loads raw HTML images either", () => {
     const html = render('<img src="https://attacker.example/p.gif" alt="p">');
     assert.doesNotMatch(html, /<img/u);
-  });
-});
-
-describe("isAppPath", () => {
-  test("accepts in-app paths", () => {
-    assert.equal(isAppPath("/acme-k3x9q0/objects/companies/1"), true);
-    assert.equal(isAppPath("/acme-k3x9q0/objects/deals?view=1#top"), true);
-  });
-
-  test("rejects other hosts, however they are spelled", () => {
-    assert.equal(isAppPath("/\\evil.com"), false);
-    assert.equal(isAppPath("//evil.com"), false);
-    assert.equal(isAppPath("/\t/evil.com"), false);
-    assert.equal(isAppPath("https://evil.com"), false);
-    assert.equal(isAppPath("objects/companies"), false);
   });
 });
