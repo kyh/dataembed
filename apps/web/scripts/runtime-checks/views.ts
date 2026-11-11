@@ -337,12 +337,12 @@ export const groupByAndPlugin: Check = {
 
 const rowHeightOf = (page: Page) => page.getByRole("combobox", { name: "Row height" });
 
-const chooseRowHeight = async (page: Page, height: string) => {
+export const chooseRowHeight = async (page: Page, height: string) => {
   await rowHeightOf(page).click();
   await page.getByRole("option", { exact: true, name: height }).click();
 };
 
-const pickRowHeight = (page: Page, height: string) =>
+export const pickRowHeight = (page: Page, height: string) =>
   viewSaved(page, () => chooseRowHeight(page, height));
 
 const VIEW_SAVES = "**/api/orpc/views/update";

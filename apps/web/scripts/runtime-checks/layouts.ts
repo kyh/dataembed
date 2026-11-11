@@ -1,6 +1,7 @@
 /** Customizing pages: the record page, home and the sidebar, for oneself and for everyone. */
 import assert from "node:assert/strict";
 
+import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import type { Page } from "playwright";
 
 import type { Check } from "./harness";
@@ -215,7 +216,7 @@ export const homeAndSidebar: Check = {
     await reload(member.page);
     await assertHomeSections(member.page, ["Recent activity", "Objects", "Get started"]);
 
-    await visit(run, page, `/${slug}/settings/objects`);
+    await visit(run, page, settingsHref(slug, "objects"));
     await page.getByRole("button", { exact: true, name: "Move Deals up" }).click();
     await eventually(async () => {
       assert.deepEqual(await sidebarObjects(page), ["Companies", "Deals", "People"]);
