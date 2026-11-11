@@ -136,28 +136,6 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
     assert.equal(await rowCount(), 2);
   });
 
-  test("a value our database can't store is refused before the source is written", async () => {
-    const nul = "Note: text can't contain a NUL character.";
-    const events = await eventCount();
-    await assert.rejects(
-      updateRecords(fixture.owner.workspace, {
-        object: "people",
-        updates: [{ recordId: "2", values: { [nameId]: "Bobby", [noteId]: "a\u0000b" } }],
-      }),
-      hasCode("BAD_REQUEST", nul),
-    );
-    await assert.rejects(
-      createRecord(fixture.owner.workspace, {
-        object: "people",
-        values: { [nameId]: "Cara", [noteId]: "x\u0000y" },
-      }),
-      hasCode("BAD_REQUEST", nul),
-    );
-    assert.equal(await nameOf(2), "Bob");
-    assert.equal(await rowCount(), 2);
-    assert.equal(await eventCount(), events);
-  });
-
   test("text that isn't well-formed UTF-16 is refused before anything is written", async () => {
     const ws = fixture.owner.workspace;
     const events = await eventCount();

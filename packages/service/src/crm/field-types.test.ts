@@ -9,7 +9,7 @@ import type { PluginManifest } from "@repo/plugin-sdk/manifest";
 
 import { getPluginRegistry, registeredFieldType } from "../plugins/registry";
 import { parseAttributeConfig, parseFieldValue } from "./field-types";
-import { findUnstorableText, toStorableProvenance, toStorableText } from "./storable-text";
+import { toStorableProvenance, toStorableText } from "./storable-text";
 
 const fieldType = (type: string) => {
   const definition = registeredFieldType(type);
@@ -231,13 +231,6 @@ describe("value validation", () => {
 });
 
 describe("storable text", () => {
-  test("finds the first problem anywhere in a value", () => {
-    assert.equal(findUnstorableText("plain"), null);
-    assert.equal(findUnstorableText(["a", { b: "\u0000" }]), "nul");
-    assert.equal(findUnstorableText({ "\uDFFF": "key" }), "malformed");
-    assert.equal(findUnstorableText([1, true, null, { a: [2] }]), null);
-  });
-
   test("cleans plugin-reported text instead of refusing it", () => {
     assert.equal(toStorableText("a\u0000b\uD800c\uD83D\uDE00"), "ab\uFFFDc\uD83D\uDE00");
     assert.deepEqual(

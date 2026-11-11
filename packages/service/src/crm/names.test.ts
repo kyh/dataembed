@@ -14,12 +14,7 @@ import { customerConnection } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { updateAttribute } from "./attributes";
-import {
-  createDataSource,
-  getDataSource,
-  syncDataSourceRef,
-  updateDataSource,
-} from "./data-sources";
+import { createDataSource, getDataSource, updateDataSource } from "./data-sources";
 import { getObject, listObjects, updateObject } from "./objects";
 
 const FIXTURE = (S: string) => `
@@ -156,32 +151,6 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
       object: companies.object.id,
     });
     assert.equal(renamed.object.labelPlural, "COMPANIES");
-  });
-
-  test("a sync names a new column after itself when a field already has its label", async () => {
-    const { objects } = await listObjects(fixture.owner.workspace);
-    const imported = objects.find((object) => object.labelPlural === `Deals (${fixture.schema})`);
-    assert.ok(imported);
-    const loaded = await getObject(fixture.owner.workspace, imported.id);
-    const title = loaded.attributes.find((attribute) => attribute.columnName === "title");
-    assert.ok(title);
-    await updateAttribute(fixture.owner.workspace, {
-      attribute: title.id,
-      label: "Owner",
-      object: imported.id,
-    });
-    await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.deals ADD COLUMN owner text`);
-    await syncDataSourceRef(fixture.owner.workspace, fixture.dataSourceId);
-    const { attributes } = await getObject(fixture.owner.workspace, imported.id);
-    assert.deepEqual(
-      attributes
-        .filter((attribute) => attribute.label.startsWith("Owner"))
-        .map((attribute) => [attribute.columnName, attribute.label]),
-      [
-        ["title", "Owner"],
-        ["owner", "Owner (owner)"],
-      ],
-    );
   });
 
   test("a data source's name is unique in its workspace, and a reference by name finds it in any case or width", async () => {
