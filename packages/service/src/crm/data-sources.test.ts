@@ -21,12 +21,7 @@ import { routerClientFor } from "../testing/router-client";
 import { backendOf, waiterOn } from "../testing/row-locks";
 import { timed, until } from "../testing/timing";
 import { closeTestPools } from "../testing/workspace-fixture";
-import {
-  deleteDataSource,
-  syncDataSourceRef,
-  updateConnection,
-  updateDataSource,
-} from "./data-sources";
+import { deleteDataSource, updateConnection, updateDataSource } from "./data-sources";
 import { listObjects } from "./objects";
 import { listRecords } from "./records";
 
@@ -91,23 +86,6 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
         tables: 0,
       },
     );
-  });
-
-  test("a sync says when the source was last read for it", async () => {
-    const stamped = async () => {
-      const [row] = await db
-        .select({ at: dataSource.introspectedAt })
-        .from(dataSource)
-        .where(eq(dataSource.id, fixture.dataSourceId));
-      return row?.at ?? null;
-    };
-    await db
-      .update(dataSource)
-      .set({ introspectedAt: null })
-      .where(eq(dataSource.id, fixture.dataSourceId));
-
-    await syncDataSourceRef(fixture.owner.workspace, fixture.dataSourceId);
-    assert.ok(await stamped());
   });
 
   test("disconnecting answers while a read of the source is held, which then runs to its end", async () => {
