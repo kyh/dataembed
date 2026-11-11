@@ -96,7 +96,7 @@ const presentRecordList = async (
         textLimit: LIST_TEXT_LIMIT,
       }),
     ),
-    total: page.total === null ? null : { ...page.total },
+    total: page.total,
   };
 };
 
