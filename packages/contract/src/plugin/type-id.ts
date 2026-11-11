@@ -45,19 +45,6 @@ export const qualifiedIdSchema = z
 
 export const typeIdSchema = z.union([localIdSchema, qualifiedIdSchema]);
 
-export interface ParsedContributionId {
-  localId: string;
-  pluginId: string | null;
-}
-
-/** The only parser of contribution and type ids. */
-export const parseContributionId = (id: string): ParsedContributionId => {
-  const slash = id.indexOf("/");
-  return slash === -1
-    ? { localId: id, pluginId: null }
-    : { localId: id.slice(slash + 1), pluginId: id.slice(0, slash) };
-};
-
 const isTypeKind = (kind: ContributionKind): kind is TypeKind =>
   TYPE_KINDS.some((typeKind) => typeKind === kind);
 

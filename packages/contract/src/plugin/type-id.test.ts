@@ -4,7 +4,6 @@ import { describe, test } from "node:test";
 import {
   contributionId,
   localIdSchema,
-  parseContributionId,
   pluginIdSchema,
   qualifiedIdSchema,
   typeIdSchema,
@@ -13,8 +12,6 @@ import {
 
 describe("contribution ids", () => {
   test("bare and qualified ids parse", () => {
-    assert.deepEqual(parseContributionId("text"), { localId: "text", pluginId: null });
-    assert.deepEqual(parseContributionId("ai-enrich/ai"), { localId: "ai", pluginId: "ai-enrich" });
     assert.equal(typeIdSchema.safeParse("long_text").success, true);
     assert.equal(typeIdSchema.safeParse("kanban/board").success, true);
   });
@@ -49,10 +46,6 @@ describe("contribution ids", () => {
     }
     assert.equal(pluginIdSchema.safeParse("ws-pipeline").success, false);
     assert.equal(pluginIdSchema.safeParse("wsx").success, true);
-    assert.deepEqual(parseContributionId("ws-pipeline/chart"), {
-      localId: "chart",
-      pluginId: "ws-pipeline",
-    });
     assert.equal(qualifiedIdSchema.safeParse("ws-pipeline/chart").success, true);
   });
 });
