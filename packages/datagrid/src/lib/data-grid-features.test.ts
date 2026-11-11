@@ -1137,6 +1137,29 @@ describe("edit sessions", () => {
     cell.endEdit(COMMIT);
     assert.deepEqual(writes, [[{ columnId: "amount", rowId: "r1", value: null }]]);
   });
+
+  it("says why it kept the stored value when the text read as none, however the edit closed", () => {
+    const grid = createEditGrid();
+    const { table, writes } = grid;
+    const cell = cellAt(table, "r1", "amount");
+    const problem = "Amount: enter a number like 12000 or 0.5";
+    cell.startEdit();
+    cell.setUnreadableDraft(problem);
+    assert.deepEqual(cell.endEdit(COMMIT), { kind: "committed", written: null });
+    assert.deepEqual(grid.notices.at(-1), { message: problem, variant: "error" });
+
+    cell.startEdit();
+    cell.setUnreadableDraft(problem);
+    table.setFocusedCell("r2", "amount");
+    assert.equal(table.getEditSession(), null);
+    assert.equal(grid.notices.length, 2, "a click on another cell says it too");
+
+    cell.startEdit();
+    cell.setUnreadableDraft(problem);
+    cell.endEdit(CANCEL);
+    assert.equal(grid.notices.length, 2, "Escape is the person's own choice");
+    assert.deepEqual(writes, []);
+  });
 });
 
 describe("adding a row", () => {

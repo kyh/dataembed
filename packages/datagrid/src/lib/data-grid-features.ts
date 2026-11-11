@@ -170,6 +170,11 @@ interface Cell_DataGridCellEditing {
   resetDraft: () => EditOutcome;
   /** The value the editor would write; only a draft is ever written by a commit. */
   setDraft: (value: JsonValue) => EditOutcome;
+  /**
+   * The editor's text reads as no value the cell takes: a commit keeps the stored one and says
+   * `problem` (what to type instead) as an error notice.
+   */
+  setUnreadableDraft: (problem: string) => EditOutcome;
   /** Focuses the cell alone (no range, no checked rows) and opens its editor. */
   startEdit: (seed?: EditSeed) => EditOutcome;
 }
@@ -498,6 +503,14 @@ const applyEditStep = (table: DataGridTable, step: EditStep): EditOutcome => {
       }
       return { kind: "committed", written };
     }
+    case "drop": {
+      setStateSlice(table, "editSession", null);
+      table.notify({ message: step.problem, variant: "error" });
+      if (step.move) {
+        table.navigate(step.move);
+      }
+      return { kind: "committed", written: null };
+    }
     default: {
       return step satisfies never;
     }
@@ -540,6 +553,14 @@ const dataGridCellEditingFeature: TableFeature = {
           runEdit(cell.table, {
             cell: getCellPosition(cell),
             draft: { kind: "value", value },
+            kind: "draft",
+          }),
+      },
+      cell_setUnreadableDraft: {
+        fn: (cell: DataGridCell, problem: string) =>
+          runEdit(cell.table, {
+            cell: getCellPosition(cell),
+            draft: { kind: "unreadable", problem },
             kind: "draft",
           }),
       },
