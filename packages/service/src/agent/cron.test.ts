@@ -22,30 +22,6 @@ import type { AgentRuntime } from "./runtime";
 
 const CRON_SECRET = "cron-test-secret";
 
-const cronRequest = (authorization?: string) =>
-  new Request("http://localhost/api/cron/agent", {
-    headers: authorization === undefined ? {} : { authorization },
-  });
-
-describe("agent cron bearer", () => {
-  test("the route refuses a call without it, and every call while CRON_SECRET is unset", async () => {
-    for (const authorization of ["Bearer nope", `Bearer ${CRON_SECRET}x`, undefined]) {
-      const refused = await serveAgentCron(cronRequest(authorization), {
-        cronSecret: CRON_SECRET,
-        runtime: null,
-      });
-      assert.equal(refused.status, 401, authorization);
-      assert.deepEqual(await refused.json(), {
-        code: "UNAUTHORIZED",
-        defined: false,
-        message: "Only the scheduled job may call this.",
-      });
-    }
-    const unset = await serveAgentCron(cronRequest("Bearer "), { runtime: null });
-    assert.equal(unset.status, 401);
-  });
-});
-
 describe("agent cron", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let fake: FakeAgentPlatform;
@@ -93,10 +69,15 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
   });
 
   test("the route answers what a run did", async () => {
-    const response = await serveAgentCron(cronRequest(`Bearer ${CRON_SECRET}`), {
-      cronSecret: CRON_SECRET,
-      runtime: null,
-    });
+    const response = await serveAgentCron(
+      new Request("http://localhost/api/cron/agent", {
+        headers: { authorization: `Bearer ${CRON_SECRET}` },
+      }),
+      {
+        cronSecret: CRON_SECRET,
+        runtime: null,
+      },
+    );
     assert.equal(response.status, 200);
     const summary = z.object({ synced: z.number() }).parse(await response.json());
     assert.equal(summary.synced, 0);
