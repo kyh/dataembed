@@ -63,7 +63,6 @@ export const SelectCell = <TData extends RowData>(props: DataGridCellProps<TData
           </SelectTrigger>
           <SelectContent
             aria-label={getColumnLabel(cell.column)}
-            data-grid-cell-editor=""
             alignItemWithTrigger={false}
             align="start"
             alignOffset={-CELL_PADDING}

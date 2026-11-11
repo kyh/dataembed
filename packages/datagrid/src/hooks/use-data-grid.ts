@@ -15,15 +15,7 @@ import * as React from "react";
 
 import { toast } from "@repo/ui/components/sonner";
 
-import {
-  getDataColumnIds,
-  getDisplayColumns,
-  getIsDataColumn,
-  getRowIndexById,
-  renderDefaultCell,
-  renderDefaultHeader,
-  SELECT_COLUMN_ID,
-} from "../lib/data-grid-columns";
+import { getRowIndexById, renderDefaultCell, renderDefaultHeader } from "../lib/data-grid-columns";
 import { getCellElement, getCellFocusTarget, scrollCellIntoView } from "../lib/data-grid-dom";
 import { CANCEL } from "../lib/data-grid-edit";
 import { dataGridFeatures } from "../lib/data-grid-features";
@@ -111,7 +103,6 @@ export type DataGridTable<TData extends RowData> = ReactTable<
 
 export interface UseDataGridReturn<TData extends RowData> {
   adjustLayout: boolean;
-  columnSizeVars: Record<string, number>;
   columnVirtualizerRef: React.RefObject<Virtualizer<HTMLDivElement, Element> | null>;
   /** Focuses a cell focus was sent to before it mounted, once it has (`DataGrid` runs it). */
   completePendingFocus: () => void;
@@ -169,21 +160,6 @@ export const useDataGrid = <TData extends RowData>({
 
   const getFocusedCell = React.useCallback(
     () => getFocusedCellPosition(tableRef.current?.atoms.cellSelection.get() ?? []),
-    [],
-  );
-
-  const getColumnIds = React.useCallback(
-    () => (tableRef.current ? getDisplayColumns(tableRef.current).map((column) => column.id) : []),
-    [],
-  );
-
-  const getIsDataColumnId = React.useCallback(
-    (columnId: string) => getIsDataColumn(tableRef.current?.getAllFlatColumnsById()[columnId]),
-    [],
-  );
-
-  const getNavigableColumnIds = React.useCallback(
-    () => (tableRef.current ? getDataColumnIds(tableRef.current) : []),
     [],
   );
 
@@ -283,18 +259,10 @@ export const useDataGrid = <TData extends RowData>({
       focusCell,
       focusCellElement,
       footerRef,
-      getColumnIds,
       getFocusedCell,
-      getIsDataColumnId,
-      getNavigableColumnIds,
-      getRowIdAt: (rowIndex) => tableRef.current?.getRowModel().rows[rowIndex]?.id,
-      getRowIndex: (rowId) => (tableRef.current ? getRowIndexById(tableRef.current, rowId) : -1),
       headerRef,
       revealCell,
       rowVirtualizerRef,
-      selectRange: (anchor, focus) => {
-        tableRef.current?.select({ anchor, focus, type: "range" });
-      },
       skipDataGridTabStop: () => {
         const container = dataGridRef.current;
         if (container) {
@@ -306,30 +274,7 @@ export const useDataGrid = <TData extends RowData>({
       },
       tableRef,
     }),
-    [
-      focusCell,
-      focusCellElement,
-      getColumnIds,
-      getFocusedCell,
-      getIsDataColumnId,
-      getNavigableColumnIds,
-      revealCell,
-    ],
-  );
-
-  // The select column is a utility column: out of cell selection and keyboard reordering.
-  const tableColumns = React.useMemo(
-    () =>
-      columns.map((column): ColumnDef<DataGridFeatures, TData> =>
-        column.id === SELECT_COLUMN_ID
-          ? {
-              ...column,
-              enableCellSelection: column.enableCellSelection ?? false,
-              enableOrdering: column.enableOrdering ?? false,
-            }
-          : column,
-      ),
-    [columns],
+    [focusCell, focusCellElement, getFocusedCell, revealCell],
   );
 
   const defaultColumn = React.useMemo<Partial<ColumnDef<DataGridFeatures, TData>>>(
@@ -342,7 +287,7 @@ export const useDataGrid = <TData extends RowData>({
     [],
   );
 
-  const viewColumnIds = React.useMemo(() => getViewColumnIds(tableColumns), [tableColumns]);
+  const viewColumnIds = React.useMemo(() => getViewColumnIds(columns), [columns]);
   const viewColumns = view?.columns;
   const viewRowHeight = view?.rowHeight;
   const viewSorts = view?.sorts;
@@ -367,7 +312,7 @@ export const useDataGrid = <TData extends RowData>({
       ...viewHandlers,
       autoResetCellSelection: false,
       columnResizeMode: "onChange",
-      columns: tableColumns,
+      columns,
       data,
       defaultColumn,
       features: dataGridFeatures,
@@ -423,15 +368,8 @@ export const useDataGrid = <TData extends RowData>({
     [adjustLayout, bodyHandlers],
   );
 
-  const columnSizeVars: Record<string, number> = {};
-  for (const header of table.getFlatHeaders()) {
-    columnSizeVars[`--header-${header.id}-size`] = header.getSize();
-    columnSizeVars[`--col-${header.column.id}-size`] = header.column.getSize();
-  }
-
   return {
     adjustLayout,
-    columnSizeVars,
     columnVirtualizerRef,
     completePendingFocus,
     dataGridBodyProps,

@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import type { ReadFailure } from "@repo/contract/failure";
+
 import { useDataGrid } from "../../hooks/use-data-grid";
 import { ALL_ROWS_LOADED } from "../../lib/data-grid-rows-status";
-import type { GridRowsStatus, RowsFailure } from "../../lib/data-grid-rows-status";
+import type { GridRowsStatus } from "../../lib/data-grid-rows-status";
 import { DataGrid } from "./data-grid";
 
 interface Row {
@@ -29,12 +31,12 @@ const Grid = ({ rows, status }: { rows: Row[]; status: GridRowsStatus }) => {
 const grid = (rows: Row[], status: GridRowsStatus) =>
   renderToStaticMarkup(<Grid rows={rows} status={status} />);
 
-const OFFLINE: RowsFailure = {
+const OFFLINE: ReadFailure = {
   failure: { kind: "transient", message: "This couldn't load." },
   kind: "failed",
   retry: () => {},
 };
-const GONE: RowsFailure = {
+const GONE: ReadFailure = {
   failure: { kind: "missing", message: "Not found" },
   kind: "unavailable",
 };

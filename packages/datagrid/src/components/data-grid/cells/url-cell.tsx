@@ -24,9 +24,9 @@ const getIsApplePlatform = () => /Mac|iPhone|iPad/u.test(navigator.userAgent);
 const TAP_POINTER_TYPES = new Set(["pen", "touch"]);
 
 /**
- * A URL shown as a link. A plain click focuses the cell like any other cell (so typing edits
- * this cell); Ctrl/Cmd-click, middle-click or Ctrl/Cmd+Enter on the focused cell opens it. On a
- * touch screen (or with a pen), tapping the link opens it.
+ * A URL shown as a link, or as plain text when it isn't one. A plain click focuses the cell like
+ * any other cell (so typing edits this cell); Ctrl/Cmd-click, middle-click or Ctrl/Cmd+Enter on
+ * the focused cell opens it. On a touch screen (or with a pen), tapping the link opens it.
  */
 export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) => {
   const { cell, focus } = props;
@@ -132,7 +132,9 @@ export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) 
             {value}
           </a>
         </div>
-      ) : null}
+      ) : (
+        <span data-slot="data-grid-cell-content">{value}</span>
+      )}
     </DataGridCellWrapper>
   );
 };

@@ -26,7 +26,7 @@ const ContextMenu = <TData extends RowData>({
   contextMenu,
   dataGridRef,
   table,
-}: DataGridContextMenuProps<TData> & { contextMenu: ContextMenuState }) => {
+}: DataGridContextMenuProps<TData> & { contextMenu: NonNullable<ContextMenuState> }) => {
   const readOnly = table.getIsReadOnly();
 
   const triggerStyle = React.useMemo<React.CSSProperties>(
@@ -79,14 +79,9 @@ const ContextMenu = <TData extends RowData>({
   }, [table]);
 
   return (
-    <DropdownMenu open={contextMenu.open} onOpenChange={onOpenChange}>
+    <DropdownMenu open onOpenChange={onOpenChange}>
       <DropdownMenuTrigger style={triggerStyle} />
-      <DropdownMenuContent
-        data-grid-popover=""
-        align="start"
-        className="w-48"
-        finalFocus={onFinalFocus}
-      >
+      <DropdownMenuContent align="start" className="w-48" finalFocus={onFinalFocus}>
         <DropdownMenuItem onClick={onCopy}>
           <CopyIcon />
           Copy
@@ -118,8 +113,6 @@ export const DataGridContextMenu = <TData extends RowData>(
   props: DataGridContextMenuProps<TData>,
 ) => (
   <Subscribe source={props.table.atoms.contextMenu}>
-    {(contextMenu) =>
-      contextMenu.open ? <ContextMenu {...props} contextMenu={contextMenu} /> : null
-    }
+    {(contextMenu) => (contextMenu ? <ContextMenu {...props} contextMenu={contextMenu} /> : null)}
   </Subscribe>
 );

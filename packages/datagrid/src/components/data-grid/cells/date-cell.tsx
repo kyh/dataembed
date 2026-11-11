@@ -166,7 +166,6 @@ export const DateCell = <TData extends RowData>(props: DataGridCellProps<TData>)
       <Popover open={focus.kind === "editing"} onOpenChange={onOpenChange}>
         <PopoverContent
           aria-label={getColumnLabel(cell.column)}
-          data-grid-cell-editor=""
           anchor={wrapperRef}
           align="start"
           alignOffset={-CELL_PADDING}

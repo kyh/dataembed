@@ -150,12 +150,7 @@ export const ReferenceCell = (props: FieldCellProps) => {
             }
           }}
         >
-          <PopoverContent
-            data-grid-cell-editor=""
-            anchor={anchorRef}
-            align="start"
-            className="w-auto p-0"
-          >
+          <PopoverContent anchor={anchorRef} align="start" className="w-auto p-0">
             {target ? (
               <RecordPicker
                 target={target}

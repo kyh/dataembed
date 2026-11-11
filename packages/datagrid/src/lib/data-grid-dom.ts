@@ -5,9 +5,11 @@ import type { DataGridFeatures } from "./data-grid-features";
 
 const SCROLLBAR_HITBOX_SIZE = 16;
 
-/** Popovers/menus that belong to the grid; clicks inside them don't count as "outside". */
+/**
+ * Popovers/menus that belong to the grid; clicks inside them don't count as "outside". A popup
+ * without one of these slots (a dialog, the action bar) carries `data-grid-popover`.
+ */
 const GRID_POPOVER_SELECTOR = [
-  "[data-grid-cell-editor]",
   "[data-grid-popover]",
   "[data-slot='dropdown-menu-content']",
   "[data-slot='popover-content']",
@@ -238,11 +240,3 @@ export const replaceEditableText = (element: HTMLElement, text: string): void =>
   moveCaretToEnd(element);
   dispatchInsertTextInput(element, text);
 };
-
-/** Whether a key event comes from a text field (where app shortcuts must not fire). */
-export const getIsEditableTarget = (target: EventTarget | null): boolean =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable ||
-    target instanceof HTMLInputElement ||
-    target instanceof HTMLTextAreaElement ||
-    target instanceof HTMLSelectElement);

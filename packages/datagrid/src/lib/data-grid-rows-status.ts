@@ -1,18 +1,10 @@
-import type { FinalFailure, RetryableFailure } from "@repo/contract/failure";
+import type { ReadFailure } from "@repo/contract/failure";
 import type { RecordTotal } from "@repo/contract/record/record-schema";
 
 /**
  * The grid's rows as a load status: the only load input of `DataGrid` and `DataGridRowCount`, so
  * a grid can't page past its last row, hide a failure, or offer a retry that can't help.
  */
-
-/**
- * A read that failed: `retry` only where another try may answer differently. The plugin SDK's
- * `ReadFailure` in shape, so a host passes `readStateOf`'s failures as they are.
- */
-export type RowsFailure =
-  | { failure: FinalFailure; kind: "unavailable" }
-  | { failure: RetryableFailure; kind: "failed"; retry: () => void };
 
 /** Pages past the loaded rows. */
 export type MoreRows =
@@ -21,13 +13,13 @@ export type MoreRows =
   | { kind: "available"; load: () => void }
   | { kind: "loading" }
   /** Never retried on scroll: only by its Try again. */
-  | { kind: "failed"; read: RowsFailure };
+  | { kind: "failed"; read: ReadFailure };
 
 export type GridRowsStatus =
   /** No answer yet; pass no rows. */
   | { kind: "loading" }
   /** The first page failed; pass no rows. */
-  | { kind: "failed"; read: RowsFailure }
+  | { kind: "failed"; read: ReadFailure }
   /** The rows shown answer the previous query while a changed one loads: they never page. */
   | { kind: "replacing"; total: RecordTotal | null }
   | { kind: "ready"; more: MoreRows; total: RecordTotal | null };

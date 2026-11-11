@@ -250,7 +250,7 @@ export const DataGridColumnHeader = <TData extends RowData>({
           </span>
           <ChevronDownIcon className="shrink-0 text-muted-foreground" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent data-grid-popover="" align="start" sideOffset={0} className="w-60">
+        <DropdownMenuContent align="start" sideOffset={0} className="w-60">
           {column.getCanSort() && <ColumnSortItems column={column} />}
           {column.getCanPin() && (
             <>

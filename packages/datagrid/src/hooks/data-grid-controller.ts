@@ -27,16 +27,10 @@ export interface DataGridController<TData extends RowData> {
   focusCell: (rowId: string, columnId: string) => void;
   focusCellElement: (cell: CellPosition, shouldScroll?: boolean) => void;
   footerRef: React.RefObject<HTMLDivElement | null>;
-  getColumnIds: () => string[];
   getFocusedCell: () => CellPosition | null;
-  getIsDataColumnId: (columnId: string) => boolean;
-  getNavigableColumnIds: () => string[];
-  getRowIdAt: (rowIndex: number) => string | undefined;
-  getRowIndex: (rowId: string) => number;
   headerRef: React.RefObject<HTMLDivElement | null>;
   revealCell: (cell: CellPosition, options: RevealCellOptions) => boolean;
   rowVirtualizerRef: React.RefObject<Virtualizer<HTMLDivElement, Element> | null>;
-  selectRange: (start: CellPosition, end: CellPosition) => void;
   /** Lets one Tab press leave the grid instead of landing on its container. */
   skipDataGridTabStop: () => void;
   tableRef: React.RefObject<Table<DataGridFeatures, TData> | null>;

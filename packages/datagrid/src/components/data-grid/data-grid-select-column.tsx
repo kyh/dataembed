@@ -137,10 +137,12 @@ export interface DataGridSelectColumnOptions<TData extends RowData> extends Omit
 /**
  * The row-selection column (`id: "select"`): a select-all header and per-row checkboxes with
  * Shift-click runs. Only loaded rows count; read them with `useSelectedRowIds(table)` (or
- * `table.getSelection()`).
+ * `table.getSelection()`). A utility column: out of cell selection and keyboard reordering.
  */
 export const getDataGridSelectColumn = <TData extends RowData>({
+  enableCellSelection = false,
   enableHiding = false,
+  enableOrdering = false,
   enableResizing = false,
   enableSorting = false,
   showRowNumbers = false,
@@ -150,7 +152,9 @@ export const getDataGridSelectColumn = <TData extends RowData>({
   cell: ({ column, row, table }) => (
     <SelectRowCell table={table} column={column} row={row} showRowNumbers={showRowNumbers} />
   ),
+  enableCellSelection,
   enableHiding,
+  enableOrdering,
   enableResizing,
   enableSorting,
   header: ({ table }) => <SelectAllHeader table={table} />,

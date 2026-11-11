@@ -1,5 +1,6 @@
 "use client";
 
+import { rowHeightSchema } from "@repo/contract/crm/view-schema";
 import type { RowHeight } from "@repo/contract/crm/view-schema";
 import { Subscribe } from "@tanstack/react-table";
 import type { RowData, Table } from "@tanstack/react-table";
@@ -21,14 +22,15 @@ import {
 } from "@repo/ui/components/select";
 
 import type { DataGridFeatures } from "../../lib/data-grid-features";
+import { ROW_HEIGHTS } from "../../lib/data-grid-layout";
 import type { SvgIcon } from "../../lib/data-grid-types";
 
-const ROW_HEIGHTS: { icon: SvgIcon; label: string; value: RowHeight }[] = [
-  { icon: MinusIcon, label: "Short", value: "short" },
-  { icon: EqualIcon, label: "Medium", value: "medium" },
-  { icon: AlignVerticalSpaceAroundIcon, label: "Tall", value: "tall" },
-  { icon: ChevronsDownUpIcon, label: "Extra tall", value: "extra-tall" },
-];
+const ROW_HEIGHT_ICONS: Record<RowHeight, SvgIcon> = {
+  "extra-tall": ChevronsDownUpIcon,
+  medium: EqualIcon,
+  short: MinusIcon,
+  tall: AlignVerticalSpaceAroundIcon,
+};
 
 interface DataGridRowHeightMenuProps<TData extends RowData> extends React.ComponentProps<
   typeof SelectContent
@@ -44,36 +46,33 @@ export const DataGridRowHeightMenu = <TData extends RowData>({
   ...props
 }: DataGridRowHeightMenuProps<TData>) => (
   <Subscribe source={table.atoms.rowHeight}>
-    {(rowHeight) => {
-      const selected = ROW_HEIGHTS.find((option) => option.value === rowHeight) ?? ROW_HEIGHTS[0];
-      return (
-        <Select<RowHeight>
-          value={rowHeight}
-          onValueChange={(next) => {
-            if (next !== null) {
-              table.setRowHeight(next);
-            }
-          }}
-          disabled={disabled}
-        >
-          <SelectTrigger aria-label="Row height" className="[&>svg:last-child]:hidden">
-            <SelectValue placeholder="Row height">
-              {selected ? React.createElement(selected.icon) : null}
-              {selected?.label}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent {...props}>
-            <SelectGroup>
-              {ROW_HEIGHTS.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {React.createElement(option.icon)}
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      );
-    }}
+    {(rowHeight) => (
+      <Select<RowHeight>
+        value={rowHeight}
+        onValueChange={(next) => {
+          if (next !== null) {
+            table.setRowHeight(next);
+          }
+        }}
+        disabled={disabled}
+      >
+        <SelectTrigger aria-label="Row height" className="[&>svg:last-child]:hidden">
+          <SelectValue placeholder="Row height">
+            {React.createElement(ROW_HEIGHT_ICONS[rowHeight])}
+            {ROW_HEIGHTS[rowHeight].label}
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent {...props}>
+          <SelectGroup>
+            {rowHeightSchema.options.map((option) => (
+              <SelectItem key={option} value={option}>
+                {React.createElement(ROW_HEIGHT_ICONS[option])}
+                {ROW_HEIGHTS[option].label}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+    )}
   </Subscribe>
 );

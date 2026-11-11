@@ -123,11 +123,8 @@ export interface DataGridNotice {
 /** How `onRowsDelete` answered. `kept`: nothing was deleted (declined, or a failure it reported). */
 export type RowsDeleteOutcome = "deleted" | "kept";
 
-export interface ContextMenuState {
-  open: boolean;
-  x: number;
-  y: number;
-}
+/** Where the open context menu sits, in viewport pixels; null while it is closed. */
+export type ContextMenuState = { x: number; y: number } | null;
 
 /** A cut cell and the value it held when cut. */
 export interface CutCell extends CellPosition {

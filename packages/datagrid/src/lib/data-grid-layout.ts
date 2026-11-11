@@ -5,17 +5,21 @@ import type { CellPosition, ColumnWindow } from "./data-grid-types";
 
 const CELL_KEY_SEPARATOR = "\u001F";
 
-/** Each row height preset's pixel size and how many text lines its cells show. */
-const ROW_HEIGHTS: Record<RowHeight, { lineCount: number; size: number }> = {
-  "extra-tall": { lineCount: 4, size: 96 },
-  medium: { lineCount: 2, size: 56 },
-  short: { lineCount: 1, size: 36 },
-  tall: { lineCount: 3, size: 76 },
+/** Each row height preset's label, pixel size and how many text lines its cells show. */
+export const ROW_HEIGHTS: Record<RowHeight, { label: string; lineCount: number; size: number }> = {
+  "extra-tall": { label: "Extra tall", lineCount: 4, size: 96 },
+  medium: { label: "Medium", lineCount: 2, size: 56 },
+  short: { label: "Short", lineCount: 1, size: 36 },
+  tall: { label: "Tall", lineCount: 3, size: 76 },
 };
 
-export const getRowHeightValue = (rowHeight: RowHeight): number => ROW_HEIGHTS[rowHeight].size;
-
-export const getLineCount = (rowHeight: RowHeight): number => ROW_HEIGHTS[rowHeight].lineCount;
+/** Clamps a cell's `data-grid-cell-content` to its row's lines (static, so Tailwind sees it). */
+export const CELL_CONTENT_CLAMP: Record<RowHeight, string> = {
+  "extra-tall": "**:data-[slot=data-grid-cell-content]:line-clamp-4",
+  medium: "**:data-[slot=data-grid-cell-content]:line-clamp-2",
+  short: "**:data-[slot=data-grid-cell-content]:line-clamp-1",
+  tall: "**:data-[slot=data-grid-cell-content]:line-clamp-3",
+};
 
 export const getCellKey = (rowId: string, columnId: string): string =>
   `${rowId}${CELL_KEY_SEPARATOR}${columnId}`;
@@ -233,7 +237,7 @@ export const getRowKeys = (rows: readonly { index: number }[]): RowKey[] => {
   });
 };
 
-/** Serializes the column virtualizer's window so rows re-render only when it really changes. */
+/** The column virtualizer's window as a key, so rows re-render only when it really changes. */
 export const getColumnWindowKey = ({
   centerCount,
   centerEnd,
@@ -246,24 +250,4 @@ export const getColumnWindowKey = ({
     key += `${item.index}:${item.start}:${item.end},`;
   }
   return key;
-};
-
-export const parseColumnWindowKey = (key: string): ColumnWindow | null => {
-  if (!key) {
-    return null;
-  }
-  const [startCount, centerCount, centerStart, centerEnd, items = ""] = key.split("|");
-  return {
-    centerCount: Number(centerCount),
-    centerEnd: Number(centerEnd),
-    centerStart: Number(centerStart),
-    items: items
-      .split(",")
-      .filter(Boolean)
-      .map((item) => {
-        const [index = 0, start = 0, end = 0] = item.split(":").map(Number);
-        return { end, index, start };
-      }),
-    startCount: Number(startCount),
-  };
 };

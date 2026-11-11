@@ -23,6 +23,11 @@ export type Failure =
 export type RetryableFailure = Extract<Failure, { kind: "stale" | "transient" }>;
 export type FinalFailure = Exclude<Failure, RetryableFailure>;
 
+/** Why a read shows nothing: `retry` only where another try may answer differently. */
+export type ReadFailure =
+  | { failure: FinalFailure; kind: "unavailable" }
+  | { failure: RetryableFailure; kind: "failed"; retry: () => void };
+
 /** What ORPCError carries; `defined` keeps Node's `{ code: "ECONNREFUSED" }` errors out. */
 const orpcError = z.object({
   code: z.string(),

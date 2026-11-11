@@ -226,16 +226,26 @@ describe("webLink", () => {
     });
   });
 
-  test("blocks other schemes and text that isn't a URL; blank text is no link", () => {
+  test("blocks other schemes; text that isn't link-shaped, blank or not, is no link", () => {
     for (const text of [
       ["javascript", "alert(1)"].join(":"),
       "mailto:a@b.co",
       "data:text/html,hi",
       "ftp://acme.com",
-      "not a url",
     ]) {
       assert.deepEqual(webLink(text), { kind: "blocked" }, text);
     }
-    assert.equal(webLink("  "), null);
+    for (const text of [
+      "  ",
+      "not a url",
+      "Acme website",
+      "TBD: ask Sam",
+      "Website: acme.com",
+      "N/A",
+      "acme",
+      "localhost:3000",
+    ]) {
+      assert.equal(webLink(text), null, text);
+    }
   });
 });

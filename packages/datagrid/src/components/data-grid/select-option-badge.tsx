@@ -8,7 +8,7 @@ import { badgeVariants } from "@repo/ui/components/badge";
 import { cn } from "cn";
 
 import { useBadgeOverflow } from "../../hooks/use-badge-overflow";
-import { getLineCount } from "../../lib/data-grid-layout";
+import { ROW_HEIGHTS } from "../../lib/data-grid-layout";
 import type { CellSelectOption } from "../../lib/data-grid-types";
 import { getOptionIndex } from "../../lib/data-grid-values";
 import { getSelectOptionColorClassName } from "../../lib/select-option-colors";
@@ -66,7 +66,7 @@ export const SelectOptionBadgeList = ({
   const { hiddenCount, visibleLabels } = useBadgeOverflow({
     containerWidth: width,
     labels,
-    lineCount: getLineCount(rowHeight),
+    lineCount: ROW_HEIGHTS[rowHeight].lineCount,
   });
 
   if (values.length === 0) {

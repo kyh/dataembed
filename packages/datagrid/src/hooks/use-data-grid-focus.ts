@@ -1,6 +1,7 @@
 import type { RowData } from "@tanstack/react-table";
 import * as React from "react";
 
+import { getDataColumnIds } from "../lib/data-grid-columns";
 import {
   getCellKey,
   getFocusedCellPosition,
@@ -64,7 +65,7 @@ const useFocusOnEnter = <TData extends RowData>(controller: DataGridController<T
         controller.focusCellElement(focusedCell);
         return;
       }
-      const [firstColumnId] = controller.getNavigableColumnIds();
+      const [firstColumnId] = getDataColumnIds(table);
       const { rows } = table.getRowModel();
       const firstVisibleRowId =
         rows[getFirstVisibleRowIndex(controller, rows.length, table.getRowSize())]?.id;
