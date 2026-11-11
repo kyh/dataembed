@@ -45,15 +45,6 @@ export interface WriteInFlight {
   readonly rows: ReadonlyMap<string, RowWrite>;
 }
 
-/** What one save settling does to a row of its read. */
-type Settled =
-  /** Stored, no other save to the record in flight here: the row shows what was stored. */
-  | { kind: "confirmed"; stored: RecordRow }
-  /** Stored while another save to it runs: the stored row would put back that save's old value. */
-  | { kind: "superseded" }
-  /** Refused: its fields go back, only where they still show its value. */
-  | { kind: "reverted"; write: RowWrite };
-
 /** Field by field: restoring `before` whole would wipe edits other saves made since. */
 const revertWrite = (current: Values, { before, written }: RowWrite): Record<string, JsonValue> =>
   Object.fromEntries(
@@ -66,23 +57,6 @@ const revertWrite = (current: Values, { before, written }: RowWrite): Record<str
       return previous === undefined ? [] : [[key, previous]];
     }),
   );
-
-const rowAfter = (row: RecordRow, settled: Settled): RecordRow => {
-  switch (settled.kind) {
-    case "confirmed": {
-      return settled.stored;
-    }
-    case "superseded": {
-      return row;
-    }
-    case "reverted": {
-      return { ...row, values: revertWrite(row.values, settled.write) };
-    }
-    default: {
-      return settled satisfies never;
-    }
-  }
-};
 
 /** Per query client, so tests and clients never share saves; per read by its key's hash. */
 const inFlight = new WeakMap<QueryClient, Map<string, Set<WriteInFlight>>>();
@@ -148,7 +122,7 @@ export const optimisticWrites = <TData, TError>(
       }
       rewrite(write.queryKey, (row) => {
         const mark = write.rows.get(row.id);
-        return mark ? rowAfter(row, { kind: "reverted", write: mark }) : row;
+        return mark ? { ...row, values: revertWrite(row.values, mark) } : row;
       });
     },
     start: async (updates: readonly SavedValues[]): Promise<WriteInFlight> => {
@@ -188,11 +162,7 @@ export const optimisticWrites = <TData, TError>(
           if (stored === undefined) {
             return row;
           }
-          const othersWriting = saves.some((other) => other.rows.has(row.id));
-          return rowAfter(
-            row,
-            othersWriting ? { kind: "superseded" } : { kind: "confirmed", stored },
-          );
+          return saves.some((other) => other.rows.has(row.id)) ? row : stored;
         });
       };
       confirm(write.queryKey);

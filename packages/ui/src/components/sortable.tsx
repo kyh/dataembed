@@ -244,4 +244,5 @@ const SortableOverlay = ({ children }: { children: React.ReactNode }) => {
   );
 };
 
+export { arrayMove } from "@dnd-kit/sortable";
 export { Sortable, SortableContent, SortableItem, SortableItemHandle, SortableOverlay };

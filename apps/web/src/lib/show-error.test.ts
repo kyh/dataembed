@@ -21,6 +21,16 @@ describe("showError", () => {
     assert.equal(shown.duration, undefined);
   });
 
+  test("a reorder refused because the list changed asks a person to try again", () => {
+    showError(
+      new ORPCError("BAD_REQUEST", {
+        data: { reason: "list-changed" },
+        message: "Name every view of Deals in its new order: 4 of them, not 3.",
+      }),
+    );
+    assert.equal(lastToast().title, "This list changed in the meantime. Try again.");
+  });
+
   test("the text given for a throw that wasn't an Error", () => {
     showError("Couldn't remove them.");
     assert.equal(lastToast().title, "Couldn't remove them.");

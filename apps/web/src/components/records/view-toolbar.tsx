@@ -1,6 +1,5 @@
 "use client";
 
-import { createContext, use } from "react";
 import type { ReactNode } from "react";
 import { RotateCcwIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
@@ -130,17 +129,6 @@ export const YoursMarker = ({ onReset, part }: { onReset: () => void; part: stri
   </Tooltip>
 );
 
-const CustomizationContext = createContext<ViewCustomization | null>(null);
-
-/** For a control a view type adds; `path` is a layer path, e.g. `rowHeight`. */
-export const YoursPart = ({ part, path }: { part: string; path: string }) => {
-  const customization = use(CustomizationContext);
-  if (!customization?.mine.includes(path)) {
-    return null;
-  }
-  return <YoursMarker part={part} onReset={() => customization.reset([path])} />;
-};
-
 const ObjectJobs = () => <ActiveJobs object={useViewFrame().props.object} />;
 
 export const ViewToolbar = ({
@@ -170,7 +158,7 @@ export const ViewToolbar = ({
       ) : null}
       <DataGridSortMenu fields={sortFields} value={sorts} onChange={onSortsChange} />
       {mine.includes("sorts") ? <YoursMarker part="sort" onReset={() => reset(["sorts"])} /> : null}
-      <CustomizationContext value={customization}>{children}</CustomizationContext>
+      {children}
       <div className="ms-auto flex items-center gap-2">
         <ObjectJobs />
         <PluginSetupNotice plugins={setupPlugins} />

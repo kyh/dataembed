@@ -31,6 +31,7 @@ import {
 } from "@repo/ui/components/dropdown-menu";
 import { Icon } from "@repo/ui/components/icon";
 import {
+  arrayMove,
   Sortable,
   SortableContent,
   SortableItem,
@@ -49,7 +50,7 @@ import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { inOrder, moved } from "@/components/settings/reorder";
+import { inOrder } from "@/components/settings/reorder";
 import { orpc } from "@/orpc/client";
 import type { ClientViewType } from "@/plugins/registry";
 import { appRegistry } from "@/plugins/registry";
@@ -72,7 +73,7 @@ interface ViewSwitcherProps {
   object: CrmObject;
   onRenamingChange: (viewId: string | null) => void;
   onSelect: (viewId: string) => void;
-  /** Empty until read: a view type whose plugin is off isn't offered. */
+  /** Empty until read: no view type is offered until then, nor one whose plugin is off. */
   plugins: readonly BundledPluginInfo[];
   /** Held above the view that remounts, so a new view opens with its name ready to type. */
   renamingId: string | null;
@@ -155,8 +156,8 @@ export const ViewSwitcher = ({
   const update = useMutation(orpc.views.update.mutationOptions());
   const saveForEveryone = useMutation(orpc.views.saveForEveryone.mutationOptions());
   const remove = useMutation(orpc.views.delete.mutationOptions());
-  // Shown in its new order until the views are read again.
-  const reorder = useMutation(orpc.views.reorder.mutationOptions());
+  // Shown in its new order until read again; queued, as racing whole lists commit in lock order.
+  const reorder = useMutation(orpc.views.reorder.mutationOptions({ scope: { id: object.id } }));
   const shown =
     reorder.isPending && reorder.variables ? inOrder(views, reorder.variables.views) : views;
   const ids = shown.map((view) => view.id);
@@ -169,10 +170,14 @@ export const ViewSwitcher = ({
   );
   const stateOf = (viewType: ClientViewType) =>
     contributionStateOf(
-      { on: !offIds.has(viewType.pluginId), when: viewType.declaration.when },
+      { on: plugins.length > 0 && !offIds.has(viewType.pluginId), when: viewType.declaration.when },
       facts,
     );
   const lastView = views.length <= 1;
+  const openCreated = ({ view }: { view: View }) => {
+    onSelect(view.id);
+    setRenamingId(view.id);
+  };
 
   /** A table at once (named, then renamed); a type that needs options through the dialog. */
   const newView = (viewType: ClientViewType) => {
@@ -188,12 +193,7 @@ export const ViewSwitcher = ({
         type: viewType.type,
         workspace: slug,
       },
-      {
-        onSuccess: ({ view }) => {
-          onSelect(view.id);
-          setRenamingId(view.id);
-        },
-      },
+      { onSuccess: openCreated },
     );
   };
 
@@ -225,12 +225,7 @@ export const ViewSwitcher = ({
         type: view.type,
         workspace: slug,
       },
-      {
-        onSuccess: ({ view: copy }) => {
-          onSelect(copy.id);
-          setRenamingId(copy.id);
-        },
-      },
+      { onSuccess: openCreated },
     );
 
   const confirmDelete = (view: View) => {
@@ -340,7 +335,7 @@ export const ViewSwitcher = ({
                   Rename
                 </DropdownMenuItem>
               ) : null}
-              {mayMake ? (
+              {mayMake && view.typeState === "available" ? (
                 <DropdownMenuItem onClick={() => duplicate(view)}>
                   <CopyIcon />
                   Duplicate
@@ -350,14 +345,14 @@ export const ViewSwitcher = ({
                 <>
                   <DropdownMenuItem
                     disabled={index === 0}
-                    onClick={() => sendOrder(moved(ids, index, index - 1))}
+                    onClick={() => sendOrder(arrayMove(ids, index, index - 1))}
                   >
                     <ArrowLeftIcon />
                     Move left
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     disabled={index === shown.length - 1}
-                    onClick={() => sendOrder(moved(ids, index, index + 1))}
+                    onClick={() => sendOrder(arrayMove(ids, index, index + 1))}
                   >
                     <ArrowRightIcon />
                     Move right
@@ -425,7 +420,7 @@ export const ViewSwitcher = ({
           ))}
         </SortableContent>
       </Sortable>
-      {mayMake ? (
+      {mayMake && plugins.length > 0 ? (
         <DropdownMenu>
           <DropdownMenuTrigger
             render={

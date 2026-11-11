@@ -1,10 +1,17 @@
 import { toast } from "@repo/ui/components/sonner";
 
+import { refusalReasonOf } from "@repo/contract/error-data";
 import { failureOf } from "@repo/contract/failure";
+
+/** A reorder's `list-changed` refusal tells an agent what to send; a person just tries again. */
+const messageOf = (error: Error) =>
+  refusalReasonOf(error) === "list-changed"
+    ? "This list changed in the meantime. Try again."
+    : error.message;
 
 /** Every mutation's failure shows this way unless `meta.errorToast` is false. */
 export const showError = (problem: Error | string) => {
-  toast.error(problem instanceof Error ? problem.message : problem);
+  toast.error(problem instanceof Error ? messageOf(problem) : problem);
 };
 
 /** Refused because what the caller read changed under it: won't change on another try. */

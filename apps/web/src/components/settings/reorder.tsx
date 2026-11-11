@@ -2,9 +2,7 @@
 
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
-
-import { refusalReasonOf } from "@repo/contract/error-data";
-import { showError } from "@/lib/show-error";
+import { arrayMove } from "@repo/ui/components/sortable";
 
 /** Items `ids` doesn't name go after, as they were. */
 export const inOrder = <Item extends { id: string }>(
@@ -14,27 +12,6 @@ export const inOrder = <Item extends { id: string }>(
   const rank = new Map(ids.map((id, index) => [id, index]));
   return items.toSorted((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity));
 };
-
-export const moved = (ids: readonly string[], from: number, to: number) => {
-  const next = [...ids];
-  const [id] = next.splice(from, 1);
-  if (id !== undefined) {
-    next.splice(to, 0, id);
-  }
-  return next;
-};
-
-/**
- * A reorder names the whole list, so it's refused (`list-changed`) when the list changed elsewhere
- * since; either way the list is read again, and the next move starts from it.
- */
-export const reorderOptions = (changedMessage: string) =>
-  ({
-    meta: { errorToast: false },
-    onError: (error: Error) => {
-      showError(refusalReasonOf(error) === "list-changed" ? changedMessage : error);
-    },
-  }) as const;
 
 /**
  * Moves `ids[index]` one place up or down. Off while a move saves (the list shows its new order
@@ -47,7 +24,7 @@ export const ReorderArrows = ({
   onMove,
   pending,
 }: {
-  ids: readonly string[];
+  ids: string[];
   index: number;
   label: string;
   onMove: (order: string[]) => void;
@@ -59,7 +36,7 @@ export const ReorderArrows = ({
       size="icon-xs"
       aria-label={`Move ${label} up`}
       disabled={pending || index === 0}
-      onClick={() => onMove(moved(ids, index, index - 1))}
+      onClick={() => onMove(arrayMove(ids, index, index - 1))}
     >
       <ArrowUpIcon />
     </Button>
@@ -68,7 +45,7 @@ export const ReorderArrows = ({
       size="icon-xs"
       aria-label={`Move ${label} down`}
       disabled={pending || index === ids.length - 1}
-      onClick={() => onMove(moved(ids, index, index + 1))}
+      onClick={() => onMove(arrayMove(ids, index, index + 1))}
     >
       <ArrowDownIcon />
     </Button>

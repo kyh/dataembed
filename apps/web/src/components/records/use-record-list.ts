@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useMemo, useState } from "react";
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -15,14 +15,14 @@ import type { RecordPage } from "@repo/contract/record/record-schema";
 import { mergeReferenceLabels, withTotal } from "@repo/contract/record/record-schema";
 import { pluralize } from "@repo/contract/text";
 import type { ViewQuery } from "@repo/plugin-sdk/contributions/view-types";
-import { undoToast } from "@/components/activity/use-undo";
+import { toastUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
 import type { WriteInFlight } from "./optimistic-writes";
 import { listRows, optimisticWrites } from "./optimistic-writes";
 import { rowsStatusOf } from "./rows-status";
-import type { ActivityIds, UndoDirection, UndoStep, UndoSteps } from "./undo-steps";
+import type { ActivityIds, UndoDirection, UndoStep } from "./undo-steps";
 import { undoSteps } from "./undo-steps";
 import type { NewRowsAt } from "./written-records";
 import { withCreatedRows } from "./written-records";
@@ -67,11 +67,8 @@ const loggedBy = async (saving: Promise<Saved>): Promise<ActivityIds> => {
  * since (CONFLICT, the mutation's own error toast).
  */
 const useUndoSteps = (workspace: string) => {
-  const stepsRef = useRef<UndoSteps | null>(null);
-  if (stepsRef.current === null) {
-    stepsRef.current = undoSteps();
-  }
-  const steps = stepsRef.current;
+  // oxlint-disable-next-line react/hook-use-state -- made once for the list's life: nothing sets it
+  const [steps] = useState(undoSteps);
   const { mutateAsync } = useMutation(orpc.activity.undo.mutationOptions());
   const takeBack = async (activityIds: ActivityIds) => {
     const answer = await mutateAsync({ activityIds: [...activityIds], workspace });
@@ -108,12 +105,9 @@ const useUndoSteps = (workspace: string) => {
       const step = steps.wrote(loggedBy(saving));
       try {
         const { activityIds, message } = await saving;
-        const offer = undoToast(message, activityIds, () => {
+        toastUndo(message, activityIds, () => {
           void take("undo", step);
         });
-        if (offer) {
-          toast.success(offer.message, { action: offer.action });
-        }
       } catch {
         // The mutation cache's error toast says why the write failed.
       }

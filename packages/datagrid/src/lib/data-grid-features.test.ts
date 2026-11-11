@@ -901,8 +901,8 @@ describe("data grid state", () => {
     const first = createGrid().table;
     const second = createGrid().table;
     first.setRowHeight("tall");
-    assert.equal(first.getRowHeight(), "tall");
-    assert.equal(second.getRowHeight(), "short");
+    assert.equal(first.atoms.rowHeight.get(), "tall");
+    assert.equal(second.atoms.rowHeight.get(), "short");
   });
 });
 

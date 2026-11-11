@@ -23,8 +23,8 @@ import type { DataGridController } from "./data-grid-controller";
  * clears the selection, Delete clears
  * cells, Ctrl+C/X/V/Z/Y/A, Ctrl+Delete deletes rows, Shift+Enter adds a row, Shift+F10 / the
  * context-menu key opens the cell menu. Header cells: arrows move between headers, Shift+arrows
- * reorder columns, Alt+arrows resize them, ArrowDown enters the body. Starting an edit (Enter,
- * F2, typing) is the cell wrapper's job.
+ * reorder unpinned columns, Alt+arrows resize them, ArrowDown enters the body. Starting an edit
+ * (Enter, F2, typing) is the cell wrapper's job.
  */
 
 const COLUMN_RESIZE_STEP = 10;
@@ -287,7 +287,7 @@ const handleCommandKeyDown = <TData extends RowData>(
     ["mod+shift+z", redo],
     [
       "mod+v",
-      canEdit && table.options.enablePaste && !isUtilityCellFocused
+      canEdit && !isUtilityCellFocused
         ? () => {
             void table.pasteCells();
           }
