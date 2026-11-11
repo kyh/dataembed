@@ -44,11 +44,6 @@ const withoutTrailingZeros = (digits: string) => {
   return digits.slice(0, end);
 };
 
-export const significantDigits = (text: string) => {
-  const [mantissa = ""] = text.replace(/^[+-]/u, "").split(/[eE]/u);
-  return withoutTrailingZeros(mantissa.replace(".", "")).replace(/^0+/u, "").length;
-};
-
 /** A decimal's exact value, `0.digits × 10^point`: its digits have no outer zeros, zero none. */
 export interface Decimal {
   digits: string;
