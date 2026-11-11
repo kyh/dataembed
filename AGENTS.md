@@ -100,7 +100,7 @@ operators set, it signs up the first, verifies it in the database and lets its p
 runs until Cancel. Production refuses data-source TLS off: CI's `runtime` job runs the suite on
 `next start` invite-only, its `runtime-dev` job runs the MCP e2e on `next dev`, then restarts it
 invite-only on the in-memory agent for checks 12, 11, 31 and 13 (data sources, AI, the waitlist,
-every page once).
+the main workspace pages and every settings section once).
 `RUNTIME_ARTIFACTS` names a folder for a failed check's screenshots and aria snapshots.
 
 **Every agent tool.** `apps/web/scripts/mcp-e2e.ts` calls every MCP tool against a dev server the
