@@ -90,8 +90,9 @@ jobs:
       - name: Build
         run: pnpm build
 
-  # What only a running server shows: `next start`, production's refusals, real timing. No check
-  # runs a model, so this job has no key.
+  # What only a running server shows: `next start`, production's refusals, real timing, and
+  # sign-up invite-only as on Vercel (the build bakes it into the landing page). No check runs a
+  # model, so this job has no key.
   runtime:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -102,6 +103,7 @@ jobs:
       SAMPLE_DATABASE_URL: *sample-url
       # Only `next dev` runs on the in-memory agent: the AI check expects AI off here regardless.
       AGENT_PLATFORM_FAKE: "true"
+      OPERATOR_EMAILS: runtime-operator@dataembed.local
       # Not the default, which would still answer if it never reached the build.
       PORT: 3100
       RUNTIME_ORIGIN: http://localhost:3100
@@ -152,8 +154,9 @@ jobs:
 
   # What only `next dev` reaches: production refuses data-source TLS Off and this Postgres has no
   # TLS, so connecting a database runs here, and so does every agent tool. No key: no tool here
-  # runs a model. Then, restarted, the copilot and a job on the in-memory agent, and the waitlist
-  # (invite-only sign-up would refuse the e2e's people).
+  # runs a model. Then, restarted, the copilot and a job on the in-memory agent, the waitlist
+  # (invite-only sign-up would refuse the e2e's people), and every page once, which is when
+  # `next dev` checks that navigating to it can be instant.
   runtime-dev:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -213,9 +216,9 @@ jobs:
             --retry 60 --retry-delay 1 --retry-all-errors --max-time 5 \
             "$RUNTIME_ORIGIN/auth/login"
 
-      - name: Data sources (connect, edit, sync), AI and the waitlist
+      - name: Data sources (connect, edit, sync), AI, the waitlist and every page
         env: *dev-agent-invite-only
-        run: pnpm -F @repo/web runtime:checks --only=12,11,31
+        run: pnpm -F @repo/web runtime:checks --only=12,11,31,13
 
       - name: Upload what failed
         if: failure()
