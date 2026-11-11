@@ -65,7 +65,10 @@ export type SchemaChangeOutcome =
   | { kind: "applied"; result: SchemaChangeResult }
   /** Its SQL ran but its fields weren't set up: the form is done, the change stands. */
   | { kind: "ran"; message: string }
-  /** Nothing ran: the refusal shows on the form. */
+  /**
+   * The refusal shows on the form. Nothing ran, or with a lost COMMIT (`may-have-saved`) it may
+   * have: trying again is safe, since a table or column made already refuses it.
+   */
   | { kind: "refused" };
 
 /**

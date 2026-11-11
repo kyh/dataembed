@@ -89,4 +89,12 @@ describe("failedOutcomeOf", () => {
       assert.deepEqual(failedOutcomeOf(error), { kind: "refused" }, error.message);
     }
   });
+
+  test("a lost COMMIT keeps the form, since trying again can't make it twice", () => {
+    const lost = new ORPCError("BAD_GATEWAY", {
+      data: { reason: "may-have-saved" },
+      message: "Lost the connection to the database while saving.",
+    });
+    assert.deepEqual(failedOutcomeOf(lost), { kind: "refused" });
+  });
 });
