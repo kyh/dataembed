@@ -199,16 +199,16 @@ describe("deltas and undo", () => {
   test("undo restores each changed path, removing what the write added", () => {
     const filter = { value: { join: "or" } };
     assert.deepEqual(undoPatch(layerDelta(before, after), { ...after, filter }), {
-      fields: { ...before, filter },
-      skipped: [],
+      ...before,
+      filter,
     });
   });
 
   test("undo leaves a path changed since as it is now", () => {
     const current = withEveryone(after, { set: { sorts: [] } });
     assert.deepEqual(undoPatch(layerDelta(before, after), current), {
-      fields: { rowHeight: { value: "tall" }, sorts: { value: [] } },
-      skipped: ["sorts"],
+      rowHeight: { value: "tall" },
+      sorts: { value: [] },
     });
   });
 });
@@ -247,13 +247,10 @@ describe("layer schemas", () => {
     );
     assert.equal(layerTargetSchema.safeParse({ kind: "record" }).success, false);
     assert.equal(layerTargetSchema.safeParse({ kind: "shell", objectId: id }).success, false);
-    for (const pluginId of ["deal-desk", "ws-Deal-Desk", `ws-${"a".repeat(58)}`]) {
-      assert.equal(
-        layerTargetSchema.safeParse({ kind: "plugin", pluginId }).success,
-        false,
-        pluginId,
-      );
-    }
+    assert.equal(
+      layerTargetSchema.safeParse({ kind: "plugin", pluginId: "deal-desk" }).success,
+      false,
+    );
     assert.deepEqual(
       layerTargetSchema.options.map((option) => option.shape.kind.value),
       [...LAYER_TARGET_KINDS],

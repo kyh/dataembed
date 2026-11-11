@@ -106,22 +106,13 @@ export const layerDelta = (before: LayerFields, after: LayerFields): LayerDelta 
   return { after: pick(after, paths), before: pick(before, paths) };
 };
 
-export interface UndonePatch {
-  fields: LayerFields;
-  skipped: string[];
-}
-
-/** A path changed again since is left as it is (`skipped`). */
-export const undoPatch = (delta: LayerDelta, current: LayerFields): UndonePatch => {
-  const paths = changedPaths(delta.before, delta.after);
-  const unchanged = paths.filter((path) =>
+/** A path changed again since is left as it is. */
+export const undoPatch = (delta: LayerDelta, current: LayerFields): LayerFields => {
+  const unchanged = changedPaths(delta.before, delta.after).filter((path) =>
     sameEntry(entryAt(current, path), entryAt(delta.after, path)),
   );
-  return {
-    fields: Object.fromEntries([
-      ...Object.entries(current).filter(([path]) => !unchanged.includes(path)),
-      ...Object.entries(pick(delta.before, unchanged)),
-    ]),
-    skipped: paths.filter((path) => !unchanged.includes(path)),
-  };
+  return Object.fromEntries([
+    ...Object.entries(current).filter(([path]) => !unchanged.includes(path)),
+    ...Object.entries(pick(delta.before, unchanged)),
+  ]);
 };
