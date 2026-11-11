@@ -59,7 +59,7 @@ const STAGES = [
   { color: "green" as const, label: "Won", value: "won" },
 ];
 
-// The same attributes drive the filter and sort menus (ids are attribute ids).
+// The same fields drive the filter and sort menus (ids are field ids).
 const FIELDS: FilterField[] = [
   { id: "name", label: "Name", variant: "text" },
   { id: "arr", label: "ARR", variant: "number" },
@@ -292,11 +292,11 @@ rows.
   session's states, transitions and editor keys (`data-grid-edit`), column helpers
   (`data-grid-columns`), selection and layout helpers (`data-grid-layout`), DOM focus, scroll and
   measuring helpers (`data-grid-dom`), filter AST helpers (`filter-utils`), view ⇄ grid state
-  mapping (`view-layout`) and select option colors (`select-option-colors`). Tested with
-  `node:test` (`pnpm -F @repo/datagrid test`).
+  mapping (`view-layout`), select option colors (`select-option-colors`) and badge overflow
+  (`badge-overflow`). Tested with `node:test` (`pnpm -F @repo/datagrid test`).
 - `src/hooks/` — `useDataGrid` and the focus, keyboard and pointer controllers, plus small
-  shared hooks (buffered values, list keys, badge overflow). Shortcuts, the grid's and its
-  menus', are matched by `getShortcut` and `useShortcut` from `@repo/ui`.
+  shared hooks (buffered values, list keys). Shortcuts, the grid's and its menus', are matched by
+  `getShortcut` and `useShortcut` from `@repo/ui`.
 - `src/components/data-grid/` — the grid, its cells (`cells/`), header menu, context menu,
   paste dialog, the select column, and the toolbar pieces (filter, sort, row height, view, row
   count, action bar).
