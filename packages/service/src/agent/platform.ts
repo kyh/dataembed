@@ -230,21 +230,20 @@ const call = async <T>(request: () => Promise<T>): Promise<T> => {
   }
 };
 
-const isNotFound = (cause: unknown): cause is APIError =>
-  cause instanceof APIError && cause.status === 404;
-
-/** A delete, where one already gone is no failure: a delete is retried until it lands. */
-const deleted = async (request: () => Promise<{ id: string }>): Promise<"deleted" | "gone"> => {
+/** Null when it is gone, which is no failure: a delete is retried until it lands. */
+const unlessGone = async <T>(request: () => Promise<T>): Promise<T | null> => {
   try {
-    await request();
-    return "deleted";
+    return await request();
   } catch (error) {
-    if (isNotFound(error)) {
-      return "gone";
+    if (error instanceof APIError && error.status === 404) {
+      return null;
     }
     throw platformError(error);
   }
 };
+
+const deleted = async (request: () => Promise<{ id: string }>) =>
+  (await unlessGone(request)) === null ? "gone" : "deleted";
 
 const cents = (amount: BetaMonetaryAmount | null | undefined): number | null => {
   if (!amount || amount.currency !== "USD") {
@@ -569,14 +568,8 @@ export const createAgentPlatform = ({
     deleteVault: (vaultId) => deleted(() => vaults.delete(vaultId)),
 
     getSession: async (sessionId) => {
-      try {
-        return toSession(await sessions.retrieve(sessionId));
-      } catch (error) {
-        if (isNotFound(error)) {
-          return null;
-        }
-        throw platformError(error);
-      }
+      const session = await unlessGone(() => sessions.retrieve(sessionId));
+      return session && toSession(session);
     },
 
     listEvents: (sessionId, options) =>
