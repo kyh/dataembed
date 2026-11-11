@@ -1,19 +1,19 @@
 ---
 title: Agents
 description: The copilot on Claude Managed Agents, approvals for what can't be undone, and connecting your own agent over MCP.
-lastModified: 2026-11-08
+lastModified: 2026-11-11
 ---
 
 Every agent works on a workspace the same way: through Dataembed's **MCP server**, with the tools its scope and its person's role allow, logged under its name, undoable where the change is. That includes the copilot.
 
 ## The copilot
 
-**⌘J** / **Ctrl+J** opens it in the side panel. It sees what's on the page (the object, the view, the selected rows, the open record), and answers from tool results only.
+**⌘J** / **Ctrl+J** opens it in the side panel. It sees what's on the page (the object, the view, the selected records, the open record), and answers from tool results only.
 
 - It runs on **Claude Managed Agents**, as **Claude Opus 5.5**, with web search, web fetch and a sandbox for code. It reaches Dataembed only over MCP, as you: your role, now.
 - **Undo first.** It makes the change you asked for at once rather than asking first; every change to records, views, layouts, plugins, objects and fields is in the activity, ready to [undo](./customize.mdx#undo).
 - What can't be undone **waits for an approval** (below). Some web or sandbox steps ask you first: **Allow** or deny.
-- **Conversations** lists your threads; **New conversation** starts one, **Delete** removes it. Threads are yours alone: nobody else, owner or agent, reads them.
+- It lists your threads, where you start a new one or delete one. Threads are yours alone: nobody else, owner or agent, reads them.
 - A thread has a budget ($5). Past it, the thread stops; start a new one.
 - It needs AI set up on the deployment: until then it says so, and the plugin shows **Needs configuration**.
 
@@ -72,6 +72,8 @@ claude mcp add --transport http dataembed https://<your-dataembed>/api/mcp \
 
 The same key calls the [JSON API](./api.mdx). A good first prompt: _"Describe my dataembed workspace."_ On connecting, the server tells the agent what it can't do and where a person does it, which tools its scope or its person's role holds back, and the workspace's instructions.
 
+**Settings → AI & agents** lists each key with its state (`status` in `api_keys_list`): `active`, `paused` while its creator is suspended, `dead` once they leave or it has no scope, `expired` or `revoked`. A key made by a key, an app or an agent (the copilot, AI fill, web search) names who issued it. Revoking stops an active or paused key at once, with every key issued through it; any other is left as it is.
+
 ## Scopes
 
 A key or an app has one scope, and can do only what it allows **and** its person's role allows now. Each includes the one before. `admin` is opt-in, and only owners and admins grant it.
@@ -83,7 +85,7 @@ A key or an app has one scope, and can do only what it allows **and** its person
 One tool per operation of the API, named after it (`records_update_many` is `records.updateMany`), listed only when the credential's scope reaches it and its person's role allows it: **75** for an owner with `admin`, **74** for an admin, **45** with `write`, **24** with `read`.
 
 - Tools name objects and fields by **slug**, and return each record with its label and a link. Start with `workspace_describe`.
-- `records_list` pages with filters; `records_aggregate` counts and sums per group; `sql_query` runs one read-only statement ([Query](./query.mdx)).
+- `records_list` pages with filters (`total.kind` says whether its count is `exact`, an `estimate` or `at_least`); `records_aggregate` counts and sums per group; `sql_query` runs one read-only statement ([Query](./query.mdx)).
 - `records_import` takes up to 500 rows a call; run it with `dryRun: true` first.
 - `schema_preview` shows the SQL `schema_change` would run.
 - `views_update` and `layouts_update` change things for the person only; `views_save_for_everyone` and `layouts_save_for_everyone` for everyone.
