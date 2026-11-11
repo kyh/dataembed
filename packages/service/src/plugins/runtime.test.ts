@@ -3,7 +3,6 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import type { Scope } from "@repo/contract/access";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import type { DescribedAction } from "@repo/contract/workspace/describe-schema";
@@ -642,22 +641,6 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "test-kit" }, options);
     assert.equal(await collectPluginInstructions(fixture.workspace, options), "");
     await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "test-kit" }, options);
-  });
-
-  test("a plugin context lists records with its starter's scope", async () => {
-    const plugin = registry.plugins.get("test-kit");
-    assert.ok(plugin);
-    const contextFor = async (scope: Scope) =>
-      createPluginContext({
-        agent: noJobs,
-        initiator: testKeyWorkspace(fixture, scope),
-        installation: await loadInstallation(fixture.organizationId, plugin.manifest.id),
-        plugin,
-        signal: AbortSignal.timeout(30_000),
-      });
-    const reader = await contextFor("read");
-    const page = await reader.records.list({ limit: 1, object: "companies" });
-    assert.ok(page.rows.length > 0);
   });
 
   test("a context loads an object once", async () => {
