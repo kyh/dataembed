@@ -12,11 +12,8 @@ export type OperatorStanding = "operator" | "unlisted" | "unverified";
 export const isOperatorAddress = (email: string, operators = env.OPERATOR_EMAILS) =>
   operators.has(email.trim().toLowerCase());
 
-export const operatorStanding = (
-  person: Person,
-  operators = env.OPERATOR_EMAILS,
-): OperatorStanding => {
-  if (!isOperatorAddress(person.email, operators)) {
+export const operatorStanding = (person: Person): OperatorStanding => {
+  if (!isOperatorAddress(person.email)) {
     return "unlisted";
   }
   return person.emailVerified ? "operator" : "unverified";
