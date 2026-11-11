@@ -95,11 +95,10 @@ type ClientErrorCode =
   | "FORBIDDEN"
   | "GATEWAY_TIMEOUT"
   | "NOT_FOUND"
-  | "PRECONDITION_FAILED"
-  | "SERVICE_UNAVAILABLE";
+  | "PRECONDITION_FAILED";
 
 const CODE_BY_DATA_SOURCE_ERROR: Record<DataSourceErrorCode, ClientErrorCode> = {
-  busy: "SERVICE_UNAVAILABLE",
+  busy: "BAD_GATEWAY",
   conflict: "CONFLICT",
   connection: "BAD_GATEWAY",
   constraint: "BAD_REQUEST",

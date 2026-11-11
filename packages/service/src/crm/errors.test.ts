@@ -61,6 +61,17 @@ describe("an unavailable database", { skip: dbSuiteSkip }, () => {
     }
   });
 
+  test("a data source that deadlocks or fails serialization is busy: the source's BAD_GATEWAY, not our outage", async () => {
+    for (const sqlstate of ["40001", "40P01"]) {
+      const failure = await raised(sqlstate);
+      const error = toDataSourceError(failure.cause);
+      assert.equal(error.code, "busy", sqlstate);
+      const client = toClientError(error);
+      assert.ok(client instanceof Error && "code" in client);
+      assert.equal(client.code, "BAD_GATEWAY", sqlstate);
+    }
+  });
+
   test("isn't a query the server rejected, nor anything else", async () => {
     for (const sqlstate of ["22P05", "23505", "40001", "57014"]) {
       assert.equal(isDatabaseUnavailable(await raised(sqlstate)), false, sqlstate);
