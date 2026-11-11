@@ -216,7 +216,7 @@ and a server entry, an app entry or both, each added beside the others in `bundl
 - `app.tsx` (`definePluginApp`): a binding for every UI contribution, or it doesn't compile.
 
 The runtime is `packages/service/src/plugins`: `registry.ts` validates them once, `runtime.ts`
-lists, configures and runs them, `context.ts` builds the context. In the browser,
+lists, configures and runs them, each call with its own context. In the browser,
 `apps/web/src/plugins/registry.ts` indexes the bindings, `ContributionBoundary` contains a crash,
 and `useHost()` gives plugin UI the oRPC utils, host components, navigation and the slug.
 

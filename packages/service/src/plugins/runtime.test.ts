@@ -16,6 +16,7 @@ import { z } from "zod";
 
 import { AGENT_UNAVAILABLE_MESSAGE } from "../agent/availability";
 import { describeWorkspace } from "../crm/describe";
+import { createPluginApis } from "../crm/plugin-apis";
 import { getObject } from "../crm/objects";
 import { listRecords } from "../crm/records";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -28,7 +29,6 @@ import {
   connectSalesSample,
   createTestWorkspace,
 } from "../testing/workspace-fixture";
-import { createPluginContext } from "./context";
 import { loadInstallation } from "./installation-store";
 import { createPluginRegistry } from "./registry";
 import {
@@ -41,6 +41,7 @@ import {
   updatePluginSettings,
 } from "./runtime";
 import { createRecord } from "../testing/records";
+import { pluginWorkspace } from "../workspace/workspace-context";
 
 const refusedAs = (title: string) => (error: Error) =>
   hasCode("BAD_REQUEST")(error) && error.message.startsWith(`${title}: `);
@@ -609,13 +610,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
   test("a context loads an object once", async () => {
     const plugin = registry.plugins.get("test-kit");
     assert.ok(plugin);
-    const ctx = createPluginContext({
-      agent: noJobs,
-      initiator: fixture.workspace,
-      installation: await loadInstallation(fixture.organizationId, plugin.manifest.id),
-      plugin,
-      signal: AbortSignal.timeout(30_000),
-    });
+    const ctx = createPluginApis(pluginWorkspace(plugin.manifest, fixture.workspace));
     const fields = async () => {
       const { rows } = await ctx.records.list({ limit: 1, object: "people" });
       return Object.keys(rows[0]?.values ?? {});
