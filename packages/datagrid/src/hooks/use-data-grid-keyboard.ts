@@ -3,7 +3,14 @@ import * as React from "react";
 
 import { getShortcut } from "@repo/ui/lib/shortcut";
 
-import { getColumnSizeBounds, moveColumnBy } from "../lib/data-grid-columns";
+import {
+  getColumnSizeBounds,
+  getDataColumnIds,
+  getDisplayColumns,
+  getIsDataColumn,
+  getRowIndexById,
+  moveColumnBy,
+} from "../lib/data-grid-columns";
 import { getCellElement } from "../lib/data-grid-dom";
 import type { DataGridFeatures } from "../lib/data-grid-features";
 import { getSelectionTargetRows } from "../lib/data-grid-selection";
@@ -64,7 +71,10 @@ const getFocusableHeaderColumnIds = <TData extends RowData>(
       focusable.add(cell.dataset.columnId);
     }
   }
-  return controller.getColumnIds().filter((id) => focusable.has(id));
+  const table = controller.tableRef.current;
+  return table
+    ? getDisplayColumns(table).flatMap((column) => (focusable.has(column.id) ? [column.id] : []))
+    : [];
 };
 
 const focusColumnHeader = <TData extends RowData>(
@@ -120,7 +130,7 @@ const enterBodyFromHeader = <TData extends RowData>(
   controller: DataGridController<TData>,
   columnId: string | undefined,
 ) => {
-  const firstRowId = controller.getRowIdAt(0);
+  const firstRowId = controller.tableRef.current?.getRowModel().rows[0]?.id;
   if (!firstRowId || !columnId) {
     return;
   }
@@ -138,7 +148,8 @@ const tabFromHeader = <TData extends RowData>(
     focusHeaderAt(isBackward ? -1 : 1);
     return;
   }
-  enterBodyFromHeader(controller, controller.getNavigableColumnIds()[0]);
+  const table = controller.tableRef.current;
+  enterBodyFromHeader(controller, table ? getDataColumnIds(table)[0] : undefined);
 };
 
 /** Header-row keys. Returns whether the event was handled. */
@@ -404,7 +415,7 @@ const handleNavigationKeyDown = <TData extends RowData>(
   if (
     direction === "up" &&
     !event.shiftKey &&
-    controller.getRowIndex(focusedCell.rowId) === 0 &&
+    getRowIndexById(table, focusedCell.rowId) === 0 &&
     focusColumnHeader(controller, focusedCell.columnId)
   ) {
     event.preventDefault();
@@ -447,7 +458,9 @@ const onDataGridKeyDown = <TData extends RowData>(
   if (!headerColumnId && handleContextMenuKeyDown(controller, table, event, focusedCell)) {
     return;
   }
-  const isUtilityCellFocused = !controller.getIsDataColumnId(focusedCell.columnId);
+  const isUtilityCellFocused = !getIsDataColumn(
+    table.getAllFlatColumnsById()[focusedCell.columnId],
+  );
   if (isUtilityCellFocused && event.shiftKey && NAVIGATION_KEYS.has(event.key)) {
     // Range selection starts from data cells only.
     event.preventDefault();

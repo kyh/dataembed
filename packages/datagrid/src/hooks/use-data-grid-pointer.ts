@@ -99,14 +99,15 @@ const onCellMouseEnter = <TData extends RowData>(
   controller: DataGridController<TData>,
   cell: CellPosition,
 ) => {
-  const dragStartCell = controller.tableRef.current?.getCellDragAnchor();
-  if (!dragStartCell) {
+  const table = controller.tableRef.current;
+  const dragStartCell = table?.getCellDragAnchor();
+  if (!table || !dragStartCell) {
     return;
   }
   if (!getIsSameCell(controller.getFocusedCell(), dragStartCell)) {
     controller.focusCellElement(dragStartCell, false);
   }
-  controller.selectRange(dragStartCell, cell);
+  table.select({ anchor: dragStartCell, focus: cell, type: "range" });
 };
 
 const onCellContextMenu = <TData extends RowData>(
@@ -296,7 +297,7 @@ export const useDataGridDragSelection = <TData extends RowData>(
       const edge = getSelectionEdgePosition(table.atoms.cellSelection.get());
       const columnId = getColumnIdAtPointer(table, container, current, x) ?? edge?.columnId;
       if (rowId && columnId && !getIsSameCell(edge, { columnId, rowId })) {
-        controller.selectRange(anchor, { columnId, rowId });
+        table.select({ anchor, focus: { columnId, rowId }, type: "range" });
         lastSelectionTime = now;
       }
     };
