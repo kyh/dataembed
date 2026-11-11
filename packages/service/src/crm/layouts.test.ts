@@ -2,7 +2,6 @@
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
@@ -35,6 +34,7 @@ import {
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
+  testKeyPrincipal,
 } from "../testing/workspace-fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
 import type { WorkspaceContext } from "../workspace/workspace-context";
@@ -430,17 +430,7 @@ describe("layouts", { skip: dbSuiteSkip }, () => {
 
   test("a read key can't change layouts, a write key not everyone's", async () => {
     const keyClient = (scope: "read" | "write") =>
-      routerClientFor({
-        key: {
-          creatorId: fixture.userId,
-          creatorRole: "owner",
-          id: randomUUID(),
-          name: `${scope} key`,
-          organizationId: fixture.organizationId,
-          scope,
-        },
-        kind: "api_key",
-      });
+      routerClientFor(testKeyPrincipal(fixture, scope));
     await assert.rejects(
       keyClient("read").layouts.update({
         ops: [{ op: "reset" }],

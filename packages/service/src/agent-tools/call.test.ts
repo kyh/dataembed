@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
-import type { Scope } from "@repo/contract/access";
 import type { SelectOption } from "@repo/contract/crm/attribute-schema";
 import { selectOptionColorSchema } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
@@ -29,6 +28,7 @@ import {
   connectSalesSample,
   createTestWorkspace,
   dropSalesColumn,
+  testKeyPrincipal,
 } from "../testing/workspace-fixture";
 import type { CredentialPrincipal } from "../orpc-context";
 import { callAgentTool } from "./call";
@@ -115,18 +115,6 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     const read = approvalAnswer.parse(await ok(principal, "approvals_get", { approval }));
     return read.approval.run.result;
   };
-
-  const keyWith = (name: string, scope: Scope): CredentialPrincipal => ({
-    key: {
-      creatorId: fixture.userId,
-      creatorRole: "owner",
-      id: randomUUID(),
-      name,
-      organizationId: fixture.organizationId,
-      scope,
-    },
-    kind: "api_key",
-  });
 
   const idOf = async (object: string, name: string) => {
     const page = pageSchema.parse(
@@ -227,7 +215,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     // A key that can't run plugins isn't told about actions at all.
     const schemaReader = z
       .object({ actions: z.unknown().optional() })
-      .parse(await ok(keyWith("Reader", "read"), "workspace_describe"));
+      .parse(await ok(testKeyPrincipal(fixture, "read"), "workspace_describe"));
     assert.equal(schemaReader.actions, undefined);
   });
 
@@ -440,7 +428,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
       /no attribute "nickname"/u,
     );
     assert.match(
-      await refused(keyWith("Reader", "read"), "records_create", {
+      await refused(testKeyPrincipal(fixture, "read"), "records_create", {
         object: "deals",
         records: [{ values: { name: "Nope" } }],
       }),
@@ -448,7 +436,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     );
     // Customizing a page, even only for oneself, is a write.
     assert.match(
-      await refused(keyWith("Reader", "read"), "layouts_update", {
+      await refused(testKeyPrincipal(fixture, "read"), "layouts_update", {
         audience: "me",
         ops: [{ op: "reset" }],
         revision: 0,
@@ -548,7 +536,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
         records: z.array(z.object({ id: z.string(), label: z.string(), url: z.string() })),
       })
       .parse(
-        await ok(keyWith("Importer", "write"), "records_create", {
+        await ok(testKeyPrincipal(fixture, "write"), "records_create", {
           object: "deals",
           records: [{ values: { name: "One" } }, { values: { name: "Two" } }],
         }),
@@ -566,7 +554,7 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
     );
     assert.deepEqual(
       keyEvents.entries.map((event) => event.actor),
-      ["Importer (api_key)"],
+      ["Test key (api_key)"],
     );
 
     const deleted = z

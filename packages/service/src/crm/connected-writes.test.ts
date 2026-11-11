@@ -2,7 +2,6 @@
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import { desc, eq } from "@repo/db";
@@ -15,7 +14,7 @@ import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
-import { closeTestPools } from "../testing/workspace-fixture";
+import { closeTestPools, testKeyPrincipal } from "../testing/workspace-fixture";
 import { getObject } from "./objects";
 import { canonicalRecordIds, updateRecord, updateRecords } from "./records";
 import { createRecord } from "../testing/records";
@@ -81,17 +80,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
   });
 
   test("a duplicate in a unique column is a CONFLICT with the field's message, through the API", async () => {
-    const client = routerClientFor({
-      key: {
-        creatorId: fixture.owner.userId,
-        creatorRole: "member",
-        id: randomUUID(),
-        name: "Script",
-        organizationId: fixture.owner.organizationId,
-        scope: "write",
-      },
-      kind: "api_key",
-    });
+    const client = routerClientFor(testKeyPrincipal(fixture.owner, "write", "member"));
     const duplicate = { [emailId]: "ann@x.io" };
     let precise = "";
     await assert.rejects(
