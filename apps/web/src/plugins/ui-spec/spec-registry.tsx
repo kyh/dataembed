@@ -309,23 +309,13 @@ const useBoundAggregate = (key: string): Aggregate => {
   });
 };
 
-const SpecChart = ({ node }: { node: UiNodeOf<"chart"> }) => {
-  const aggregate = useBoundAggregate(node.data);
-  if (aggregate.kind !== "ready") {
-    return <ReadFallback read={aggregate} loading={<Skeleton className="aspect-video w-full" />} />;
-  }
-  const { attributes, input, result } = aggregate.data;
-  return (
-    <AggregateResultChart
-      attributes={attributes}
-      empty={node.empty}
-      groupBy={input.groupBy}
-      kind={node.kind ?? "bar"}
-      measures={input.measures}
-      result={result}
-    />
-  );
-};
+const SpecChart = ({ node }: { node: UiNodeOf<"chart"> }) => (
+  <AggregateResultChart
+    aggregate={useBoundAggregate(node.data)}
+    empty={node.empty}
+    kind={node.kind ?? "bar"}
+  />
+);
 
 const SpecAggregateStat = ({ node }: { node: UiNodeOf<"aggregateStat"> }) => {
   const aggregate = useBoundAggregate(node.data);

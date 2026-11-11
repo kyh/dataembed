@@ -3,13 +3,7 @@
 import { cn } from "cn";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type {
-  AggregateGrouping,
-  AggregateMeasure,
-  AggregateRecordsQuery,
-  AggregateResult,
-} from "@repo/contract/record/aggregate-schema";
+import type { AggregateRecordsQuery } from "@repo/contract/record/aggregate-schema";
 import type { ChartKind } from "@repo/contract/record/aggregate-series";
 import { aggregateSeries, aggregateTitle } from "@repo/contract/record/aggregate-series";
 import { formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
@@ -18,6 +12,7 @@ import { ReadFallback } from "@/components/app/read-fallback";
 
 import { measureText } from "./measure-text";
 import { SeriesChart } from "./series-chart";
+import type { Aggregate } from "./use-aggregate";
 import { useAggregate } from "./use-aggregate";
 
 interface AggregateChartProps {
@@ -31,29 +26,36 @@ interface AggregateChartProps {
 }
 
 interface AggregateResultChartProps {
-  attributes: readonly Attribute[];
+  aggregate: Aggregate;
   className?: string;
   empty?: string;
-  groupBy: readonly AggregateGrouping[];
   kind: ChartKind;
-  measures: readonly AggregateMeasure[];
-  result: AggregateResult;
 }
 
 /**
- * What `records.aggregate` answered for `groupBy` and `measures`, as a chart: `empty` when no
- * group matched, and a note when more groups matched than it read.
+ * What `records.aggregate` answered, as a chart: a skeleton or the reason until it's ready, `empty`
+ * when no group matched, and a note when more groups matched than it read.
  */
 export const AggregateResultChart = ({
-  attributes,
+  aggregate,
   className,
   empty,
-  groupBy,
   kind,
-  measures,
-  result,
 }: AggregateResultChartProps) => {
   const { format } = useHost().fields;
+  if (aggregate.kind !== "ready") {
+    return (
+      <ReadFallback
+        read={aggregate}
+        loading={<Skeleton className={cn("aspect-video w-full", className)} />}
+      />
+    );
+  }
+  const {
+    attributes,
+    input: { groupBy, measures },
+    result,
+  } = aggregate.data;
   const { rows, series, truncated } = aggregateSeries(result, {
     attributes,
     format,
@@ -91,26 +93,6 @@ export const AggregateResultChart = ({
 };
 
 /** Reads the aggregate as the viewer and charts it. */
-export const AggregateChart = ({ className, empty, input, kind = "bar" }: AggregateChartProps) => {
-  const aggregate = useAggregate(input);
-  if (aggregate.kind !== "ready") {
-    return (
-      <ReadFallback
-        read={aggregate}
-        loading={<Skeleton className={cn("aspect-video w-full", className)} />}
-      />
-    );
-  }
-  const { attributes, input: parsed, result } = aggregate.data;
-  return (
-    <AggregateResultChart
-      attributes={attributes}
-      className={className}
-      empty={empty}
-      groupBy={parsed.groupBy}
-      kind={kind}
-      measures={parsed.measures}
-      result={result}
-    />
-  );
-};
+export const AggregateChart = ({ input, kind = "bar", ...props }: AggregateChartProps) => (
+  <AggregateResultChart aggregate={useAggregate(input)} kind={kind} {...props} />
+);
