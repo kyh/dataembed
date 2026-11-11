@@ -20,7 +20,7 @@ import { cn } from "cn";
 
 import type { Attribute, SelectOptionColor } from "@repo/contract/crm/attribute-schema";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
-import type { ReferenceLabels } from "@repo/contract/record/record-schema";
+import { mergeReferenceLabels, referenceLabelOf } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { countLabel, pluralize } from "@repo/contract/text";
 import { ReadFallback, useHost } from "@repo/plugin-sdk/app";
@@ -42,7 +42,6 @@ import {
   withFieldHidden,
   withGroupHidden,
 } from "./columns";
-import type { ColumnPages } from "./move";
 import { cardsOf, compareRows } from "./move";
 import type { MoveFocus } from "./move-focus";
 import { createMoveFocus } from "./move-focus";
@@ -81,16 +80,6 @@ const isSelect = (attribute: Attribute) => attribute.filterVariant === "select";
 const canGroupBy = (attribute: Attribute) => isSelect(attribute) && !attribute.isHidden;
 
 const cardId = (card: RecordRow) => card.id;
-
-const mergedLabels = (data: readonly (ColumnPages | undefined)[]): ReferenceLabels => {
-  const merged: ReferenceLabels = {};
-  for (const page of data.flatMap((pages) => pages?.pages ?? [])) {
-    for (const [objectId, labels] of Object.entries(page.referenceLabels)) {
-      merged[objectId] = { ...merged[objectId], ...labels };
-    }
-  }
-  return merged;
-};
 
 const GroupBySelect = ({
   attributes,
@@ -390,10 +379,13 @@ const Board = ({
     (card: RecordRow) => recordTitle(object, attributes, card.values, host.fields.format),
     [object, attributes, host.fields.format],
   );
-  const labels = useMemo(() => mergedLabels(data), [data]);
+  const labels = useMemo(
+    () => mergeReferenceLabels(data.flatMap((pages) => pages?.pages ?? [])),
+    [data],
+  );
   const context = useMemo<FieldValueContext>(
     () => ({
-      labelOf: (targetObjectId, recordId) => labels[targetObjectId]?.[recordId] ?? recordId,
+      labelOf: (targetObjectId, recordId) => referenceLabelOf(labels, targetObjectId, recordId),
       object,
       objects,
     }),

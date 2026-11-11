@@ -181,5 +181,18 @@ export const referenceLabelOf = (
   recordId: string,
 ): string => labels[targetObjectId]?.[recordId] ?? recordId;
 
+/** Every page's labels in one map: a later page's label for a record wins. */
+export const mergeReferenceLabels = (
+  pages: readonly Pick<RecordPage, "referenceLabels">[],
+): ReferenceLabels => {
+  const merged: ReferenceLabels = {};
+  for (const page of pages) {
+    for (const [objectId, labels] of Object.entries(page.referenceLabels)) {
+      merged[objectId] = { ...merged[objectId], ...labels };
+    }
+  }
+  return merged;
+};
+
 /** Record ids starting with `~` are display-only ids of keyless tables: no page, no writes. */
 export const isAddressableRecordId = (recordId: string): boolean => !recordId.startsWith("~");

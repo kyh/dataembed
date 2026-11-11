@@ -11,8 +11,8 @@ import type { InfiniteData } from "@tanstack/react-query";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
-import type { RecordPage, ReferenceLabels } from "@repo/contract/record/record-schema";
-import { withTotal } from "@repo/contract/record/record-schema";
+import type { RecordPage } from "@repo/contract/record/record-schema";
+import { mergeReferenceLabels, withTotal } from "@repo/contract/record/record-schema";
 import { pluralize } from "@repo/contract/text";
 import type { ViewQuery } from "@repo/plugin-sdk/contributions/view-types";
 import { undoToast } from "@/components/activity/use-undo";
@@ -49,16 +49,6 @@ const mapPages = (
   data: ListData | undefined,
   mapPage: (page: RecordPage, index: number) => RecordPage,
 ): ListData | undefined => (data ? { ...data, pages: data.pages.map(mapPage) } : data);
-
-const mergeLabels = (pages: RecordPage[]): ReferenceLabels => {
-  const merged: ReferenceLabels = {};
-  for (const page of pages) {
-    for (const [objectId, labels] of Object.entries(page.referenceLabels)) {
-      merged[objectId] = { ...merged[objectId], ...labels };
-    }
-  }
-  return merged;
-};
 
 /** A write as it answered: the toast it shows, and what undoing it takes back. */
 interface Saved {
@@ -159,7 +149,7 @@ export const useRecordList = (params: ObjectViewQuery) => {
 
   const pages = useMemo(() => query.data?.pages ?? [], [query.data]);
   const loadedRows = useMemo(() => pages.flatMap((page) => page.rows), [pages]);
-  const referenceLabels = useMemo(() => mergeLabels(pages), [pages]);
+  const referenceLabels = useMemo(() => mergeReferenceLabels(pages), [pages]);
   const total = pages[0]?.total ?? null;
   const status = rowsStatusOf(query, total);
   // A refresh that finds the rows gone or out of reach fails the list: the grid shows why instead.
