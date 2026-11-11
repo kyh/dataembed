@@ -131,7 +131,6 @@ const MissingGroupBy = ({
 /** What the column's list is called: its known total, or why it has none yet. */
 const listLabelOf = (label: string, phase: ColumnPhase, shown: number) => {
   switch (phase.kind) {
-    case "idle":
     case "loading": {
       return `${label}, loading`;
     }
@@ -143,23 +142,6 @@ const listLabelOf = (label: string, phase: ColumnPhase, shown: number) => {
       return phase.total
         ? `${label}, ${countLabel(phase.total)} ${pluralNoun(phase.total.count, "card")}`
         : `${label}, ${pluralize(shown, "card")} shown`;
-    }
-    default: {
-      return phase satisfies never;
-    }
-  }
-};
-
-/** In place of cards not read yet: a skeleton, or why they couldn't be (Try again if it helps). */
-const ColumnUnread = ({ phase }: { phase: Exclude<ColumnPhase, { kind: "loaded" }> }) => {
-  switch (phase.kind) {
-    case "idle":
-    case "loading": {
-      return <Skeleton className="h-16 w-full shrink-0 rounded-lg" />;
-    }
-    case "failed":
-    case "unavailable": {
-      return <ReadFallback className="px-0.5" read={phase} />;
     }
     default: {
       return phase satisfies never;
@@ -264,7 +246,13 @@ const Column = ({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {phase.kind === "loaded" ? null : <ColumnUnread phase={phase} />}
+      {phase.kind === "loaded" ? null : (
+        <ReadFallback
+          className="px-0.5"
+          loading={<Skeleton className="h-16 w-full shrink-0 rounded-lg" />}
+          read={phase}
+        />
+      )}
       <ul
         aria-label={listLabelOf(column.label, phase, listed.length)}
         className="flex min-h-12 flex-1 flex-col gap-2 overflow-y-auto"

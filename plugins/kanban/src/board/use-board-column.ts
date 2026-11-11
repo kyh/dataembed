@@ -56,11 +56,10 @@ export interface ColumnMore {
 }
 
 /**
- * What a column's own read shows beside the cards the board passes it. `idle`: not near the
- * viewport yet, so not read. A failed refresh keeps what was read (`readStateOf`).
+ * What a column's own read shows beside the cards the board passes it. A failed refresh keeps what
+ * was read (`readStateOf`); a column not near the viewport yet reads as loading.
  */
 export type ColumnPhase =
-  | { kind: "idle" }
   | NotReady
   | { kind: "loaded"; more: ColumnMore | null; total: RecordPage["total"] };
 
@@ -70,37 +69,23 @@ export interface ColumnQuery extends QueryRead<ColumnPages> {
   isFetchingNextPage: boolean;
 }
 
-const IDLE: ColumnPhase = { kind: "idle" };
-
-export const columnPhaseOf = (query: ColumnQuery, near: boolean): ColumnPhase => {
+export const columnPhaseOf = (query: ColumnQuery): ColumnPhase => {
   const read = readStateOf(query);
-  switch (read.kind) {
-    case "loading": {
-      // A column not near has its query disabled: it would stay loading forever.
-      return near ? read : IDLE;
-    }
-    case "ready": {
-      return {
-        kind: "loaded",
-        more: query.hasNextPage
-          ? {
-              load: () => {
-                query.fetchNextPage();
-              },
-              loading: query.isFetchingNextPage,
-            }
-          : null,
-        total: read.data.pages[0]?.total ?? null,
-      };
-    }
-    case "failed":
-    case "unavailable": {
-      return read;
-    }
-    default: {
-      return read satisfies never;
-    }
+  if (read.kind !== "ready") {
+    return read;
   }
+  return {
+    kind: "loaded",
+    more: query.hasNextPage
+      ? {
+          load: () => {
+            query.fetchNextPage();
+          },
+          loading: query.isFetchingNextPage,
+        }
+      : null,
+    total: read.data.pages[0]?.total ?? null,
+  };
 };
 
 export const useBoardColumn = (
@@ -110,7 +95,7 @@ export const useBoardColumn = (
   near: boolean,
 ): ColumnPhase => {
   const query = useInfiniteQuery({ ...columnListOptions(orpc, params, column), enabled: near });
-  return columnPhaseOf(query, near);
+  return columnPhaseOf(query);
 };
 
 // Latches: a column reads its records once it is within a screen's width of the viewport.

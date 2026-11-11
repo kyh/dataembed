@@ -125,6 +125,7 @@ describe("a board's group-by field", () => {
     assert.doesNotMatch(html, new RegExp(GONE, "u"));
     assert.doesNotMatch(html, /data-table/u);
     assert.match(html, /aria-label="Lead, loading"/u);
+    assert.match(html, /data-slot="skeleton"/u);
     assert.match(html, /Group by: Stage/u);
   });
 
