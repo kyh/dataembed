@@ -1,8 +1,10 @@
 import { toolNameOf } from "@repo/contract/agent-catalog";
 import type { PendingApprovalData } from "@repo/contract/approval/approval-schema";
 import { PENDING_APPROVAL, pendingApprovalData } from "@repo/contract/approval/approval-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { ORPCError, ValidationError } from "@orpc/server";
+
+import { databaseUnavailable } from "../crm/errors";
+import { isDatabaseUnavailable } from "../datasource/driver-error";
 
 interface Issue {
   message: string;
@@ -37,7 +39,7 @@ export const pendingApprovalIdIn = (message: string) =>
 
 /** What became of one agent tool call. `text` is what the agent reads, whatever happened. */
 export type AgentCallOutcome =
-  | { kind: "ran"; text: string; value: JsonValue }
+  | { kind: "ran"; text: string }
   /** Can't be undone: it waits for an owner or admin. Nothing ran. */
   | { approval: PendingApprovalData["approval"]; kind: "held"; text: string }
   /** Refused (input, access, read limit) or broke (logged). A write that broke may have been saved. */
@@ -63,6 +65,8 @@ export const outcomeOfError = (
   console.error(`[agent-tools] ${toolName} failed`, cause);
   return {
     kind: "failed",
-    text: `${toolName} failed unexpectedly. Try again, or tell the person it isn't working.`,
+    text: isDatabaseUnavailable(cause)
+      ? databaseUnavailable(cause).message
+      : `${toolName} failed unexpectedly. Try again, or tell the person it isn't working.`,
   };
 };

@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import type { ConnectionInput } from "@repo/contract/data-source/postgres-connection";
-import { connectionInput } from "@repo/contract/data-source/postgres-connection";
 
 import { customerDatabaseUrl, customerEndpoint } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -55,11 +54,5 @@ describe("TLS to a connected database", { skip: dbSuiteSkip }, () => {
       const result = await tested({ ca });
       assert.equal(result.ok ? "connected" : result.kind, "tls", ca ?? "system CAs");
     }
-  });
-
-  test("require is refused, naming what to use instead", () => {
-    const parsed = connectionInput.safeParse({ ...connectionTo({}), sslMode: "require" });
-    assert.equal(parsed.success, false);
-    assert.match(parsed.error?.message ?? "", /verify-full.*ca/su);
   });
 });

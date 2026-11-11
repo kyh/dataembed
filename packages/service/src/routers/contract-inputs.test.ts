@@ -2,7 +2,6 @@
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import type { RecordRow } from "@repo/contract/crm/value-schema";
@@ -16,6 +15,7 @@ import {
   closeTestPools,
   connectSalesSample,
   createTestWorkspace,
+  testKeyPrincipal,
 } from "../testing/workspace-fixture";
 
 const idOf = (ids: Map<string, string>, slug: string) => {
@@ -49,17 +49,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
   before(async () => {
     fixture = await createTestWorkspace("Owner");
     await connectSalesSample(fixture.organizationId);
-    client = routerClientFor({
-      key: {
-        creatorId: fixture.userId,
-        creatorRole: "owner",
-        id: randomUUID(),
-        name: "Agent",
-        organizationId: fixture.organizationId,
-        scope: "admin",
-      },
-      kind: "api_key",
-    });
+    client = routerClientFor(testKeyPrincipal(fixture, "admin"));
   });
 
   after(async () => {

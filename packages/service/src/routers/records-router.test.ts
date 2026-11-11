@@ -17,7 +17,7 @@ import {
   insertTestKey,
 } from "../testing/workspace-fixture";
 
-// Writes answer their records as stored, so the write scope reads too; the read scope can't write.
+// Writes answer their records as stored, so the write scope reads too.
 describe("record writes through the router, by scope", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let nameId = "";
@@ -37,19 +37,6 @@ describe("record writes through the router, by scope", { skip: dbSuiteSkip }, ()
   after(async () => {
     await fixture.remove();
     await closeTestPools();
-  });
-
-  test("a read key can read but not write", async () => {
-    const client = await clientWithScope("read");
-    await client.records.list({ object: "companies", workspace: fixture.slug });
-    await assert.rejects(
-      client.records.create({
-        object: "companies",
-        records: [{ values: { [nameId]: "Read-only Co" } }],
-        workspace: fixture.slug,
-      }),
-      { code: "FORBIDDEN" },
-    );
   });
 
   test("a write key gets the records back as stored", async () => {

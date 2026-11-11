@@ -14,7 +14,6 @@ import { member, rateLimit } from "@repo/db/drizzle-schema-auth";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
-import type { CredentialPrincipal } from "../orpc-context";
 import { callAgentTool } from "../agent-tools/call";
 import { LIST_TEXT_LIMIT, MAX_READ_RESULT_CHARS } from "../agent-tools/compact";
 import { findAgentTool } from "../agent-tools/registry";
@@ -22,10 +21,13 @@ import { RATE_LIMITS } from "../rate-limit";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
-import { routerClientFor } from "../testing/router-client";
-import { fakeSession } from "../testing/session";
+import { routerClientFor, sessionClientFor } from "../testing/router-client";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import {
+  closeTestPools,
+  createTestWorkspace,
+  testKeyPrincipal,
+} from "../testing/workspace-fixture";
 
 // The boundary itself is `datasource/sql-console.test.ts`'s.
 const ROWS = 300;
@@ -33,9 +35,6 @@ const FIXTURE = (S: string) => `
   CREATE TABLE ${S}.deals (id int PRIMARY KEY, name text, notes text);
   INSERT INTO ${S}.deals SELECT g, 'Deal ' || g, repeat('x', 400) FROM generate_series(1, ${ROWS}) g;
 `;
-
-const clientOf = (userId: string) =>
-  routerClientFor({ kind: "session", session: fakeSession({ name: "Someone", userId }) });
 
 const sqlRefusal = async (call: Promise<unknown>) => {
   try {
@@ -55,17 +54,12 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
   let colleague: TestWorkspace;
 
-  const keyWith = (scope: Scope): CredentialPrincipal => ({
-    key: {
-      creatorId: colleague.userId,
-      creatorRole: "member",
-      id: randomUUID(),
-      name: "Analyst",
-      organizationId: fixture.owner.organizationId,
+  const keyWith = (scope: Scope) =>
+    testKeyPrincipal(
+      { organizationId: fixture.owner.organizationId, userId: colleague.userId },
       scope,
-    },
-    kind: "api_key",
-  });
+      "member",
+    );
 
   const asTool = (args: JsonObject) => {
     const tool = findAgentTool("sql_query");
@@ -97,7 +91,7 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
   });
 
   test("a member runs a read and gets its columns and rows as text", async () => {
-    const result = await clientOf(colleague.userId).sql.query({
+    const result = await sessionClientFor(colleague.userId).sql.query({
       dataSource: fixture.dataSourceId,
       sql: `SELECT count(*) AS n, max(name) AS last FROM ${fixture.S}.deals`,
       workspace: fixture.owner.slug,
@@ -122,7 +116,7 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
   });
 
   test("what the database refuses is SQL_ERROR, with its SQLSTATE, line and column", async () => {
-    const client = clientOf(colleague.userId);
+    const client = sessionClientFor(colleague.userId);
     const input = { dataSource: fixture.dataSourceId, workspace: fixture.owner.slug };
     const unknown = await sqlRefusal(
       client.sql.query({ ...input, sql: `SELECT nope FROM ${fixture.S}.deals` }),
@@ -143,7 +137,7 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
     const elsewhere = await createTestWorkspace("Elsewhere");
     try {
       await assert.rejects(
-        clientOf(elsewhere.userId).sql.query({
+        sessionClientFor(elsewhere.userId).sql.query({
           dataSource: fixture.dataSourceId,
           sql: "SELECT 1",
           workspace: elsewhere.slug,
@@ -162,7 +156,7 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
     });
     assert.ok(outcome.kind === "ran", outcome.text);
     assert.ok(outcome.text.length <= MAX_READ_RESULT_CHARS);
-    const presented = presentedSchema.parse(outcome.value);
+    const presented = presentedSchema.parse(JSON.parse(outcome.text));
     assert.ok(presented.rows.length > 0 && presented.rows.length < ROWS);
     assert.equal(presented.rows[0]?.[1]?.length, LIST_TEXT_LIMIT);
     assert.equal(presented.truncated, true);
@@ -179,7 +173,7 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
     });
     try {
       await assert.rejects(
-        clientOf(fixture.owner.userId).sql.query({
+        sessionClientFor(fixture.owner.userId).sql.query({
           dataSource: fixture.dataSourceId,
           sql: "SELECT 1",
           workspace: fixture.owner.slug,

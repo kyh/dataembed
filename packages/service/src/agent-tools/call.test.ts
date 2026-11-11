@@ -14,7 +14,6 @@ import { activity as activityTable, attribute as attributeTable } from "@repo/db
 import { invitation as invitationTable } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
-import { hashApprovalInput } from "../agent/approval-requests";
 import { clearOldActivityValues } from "../crm/activity";
 import { updateAttribute } from "../crm/attributes";
 import { agentPrincipal } from "../testing/agent-sessions";
@@ -75,9 +74,15 @@ const outcomeOf = (principal: CredentialPrincipal, name: string, args: JsonObjec
   return callAgentTool(principal, tool, args, ORIGIN);
 };
 
-const ok = async (principal: CredentialPrincipal, name: string, args: JsonObject = {}) => {
+const ok = async (
+  principal: CredentialPrincipal,
+  name: string,
+  args: JsonObject = {},
+): Promise<JsonValue> => {
   const outcome = await outcomeOf(principal, name, args);
-  return outcome.kind === "ran" ? outcome.value : assert.fail(`${name}: ${outcome.text}`);
+  return outcome.kind === "ran"
+    ? JSON.parse(outcome.text)
+    : assert.fail(`${name}: ${outcome.text}`);
 };
 
 const refused = async (principal: CredentialPrincipal, name: string, args: JsonObject = {}) => {
@@ -725,9 +730,10 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
   test("invitations and new keys wait for approval; the agent that asked reads what they answered", async () => {
     const email = `${randomUUID()}@example.com`;
     const invited = z
-      .object({ invitation: z.object({ email: z.string(), id: z.string() }) })
+      .object({ invitation: z.object({ email: z.string(), id: z.string(), url: z.string() }) })
       .parse(await approvedAnswer(copilot, "workspace_invite", { email, role: "member" }));
     assert.equal(invited.invitation.email, email);
+    assert.equal(invited.invitation.url, `${ORIGIN}/invite/${invited.invitation.id}`);
     const listedOf = async () =>
       z
         .object({
@@ -752,48 +758,16 @@ ALTER TABLE companies ADD CONSTRAINT companies_industry_check
 
     const minted = z
       .object({
-        apiKey: z.object({ id: z.string(), scope: z.literal("read") }),
+        apiKey: z.object({ issuedByName: z.string().nullable(), scope: z.literal("read") }),
+        note: z.string(),
         token: z.string().startsWith("de_"),
       })
       .parse(
         await approvedAnswer(copilot, "api_keys_create", { name: "Agent's key", scope: "read" }),
       );
-    assert.equal(minted.apiKey.scope, "read");
-    await approvedAnswer(copilot, "api_keys_revoke", { key: "Agent's key" });
-  });
-
-  test("an approved call presents its answer: an invitation with its link, a key with a note", async () => {
-    const presentApproved = async (name: string, procedure: string, args: JsonObject) => {
-      const tool = findAgentTool(name);
-      assert.ok(tool, name);
-      const approval = { id: randomUUID(), inputHash: hashApprovalInput(args), procedure };
-      const presented = await tool.present(args, {
-        context: { approval, headers: new Headers(), principal: copilot },
-        view: { organizationId: fixture.organizationId, origin: ORIGIN, workspace: fixture.slug },
-      });
-      assert.ok(presented.ok, name);
-      return presented.value;
-    };
-    const email = `${randomUUID()}@example.com`;
-    const invited = z
-      .object({
-        emailDelivery: z.literal("logged"),
-        invitation: z.object({ id: z.string(), url: z.string() }),
-      })
-      .parse(
-        await presentApproved("workspace_invite", "workspace.invite", { email, role: "member" }),
-      );
-    assert.equal(invited.invitation.url, `${ORIGIN}/invite/${invited.invitation.id}`);
-    await approvedAnswer(copilot, "workspace_revoke_invitation", { email });
-
-    const minted = z.object({ note: z.string(), token: z.string().startsWith("de_") }).parse(
-      await presentApproved("api_keys_create", "apiKeys.create", {
-        name: "Presented key",
-        scope: "read",
-      }),
-    );
+    assert.equal(minted.apiKey.issuedByName, "Copilot");
     assert.match(minted.note, /shown once/u);
-    await approvedAnswer(copilot, "api_keys_revoke", { key: "Presented key" });
+    await approvedAnswer(copilot, "api_keys_revoke", { key: "Agent's key" });
   });
 
   test("objects_get names attributes like workspace_describe and view configs by slug", async () => {

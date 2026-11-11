@@ -71,7 +71,7 @@ export const unauthenticated = (
         : "You must be logged in to access this resource",
   });
 
-const slugOf = async (organizationId: string) => {
+export const slugOf = async (organizationId: string) => {
   const row = await db.query.organization.findFirst({
     columns: { slug: true },
     where: { id: organizationId },
@@ -105,17 +105,8 @@ export const resolveWorkspace = async (
       message: "Name the workspace this call is for: its slug, as the input's workspace.",
     });
   }
-  switch (principal.kind) {
-    case "agent":
-    case "api_key":
-    case "oauth": {
-      return await boundTo(credentialWorkspace(principal), requested);
-    }
-    case "session": {
-      return await fromSession(principal.session, requested);
-    }
-    default: {
-      throw principal satisfies never;
-    }
+  if (principal.kind === "session") {
+    return await fromSession(principal.session, requested);
   }
+  return await boundTo(credentialWorkspace(principal), requested);
 };

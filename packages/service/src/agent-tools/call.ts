@@ -1,11 +1,8 @@
 // One agent tool call, for MCP and the copilot alike: through the app router as the caller, so
 // auth, scopes and DTO projections are the router's own. It ends ran, held (an irreversible call
 // waits for approval) or failed.
-import { db } from "@repo/db/drizzle-client";
-
-import { databaseUnavailable, notFound } from "../crm/errors";
-import { isDatabaseUnavailable } from "../datasource/driver-error";
 import type { CredentialPrincipal, ORPCContext } from "../orpc-context";
+import { slugOf } from "../workspace/resolve-workspace";
 import { credentialWorkspace } from "../workspace/workspace-context";
 import { MAX_READ_RESULT_CHARS } from "./compact";
 import type { PresentView } from "./presenters/presenter";
@@ -13,29 +10,9 @@ import type { AgentCallOutcome } from "./call-outcome";
 import { invalidInputMessage, outcomeOfError } from "./call-outcome";
 import type { AgentTool, AgentToolInput } from "./registry";
 
-// This runs before the router, so an outage is mapped here as the router's backstop maps it.
-const workspaceRowOf = async (organizationId: string) => {
-  try {
-    return await db.query.organization.findFirst({
-      columns: { slug: true },
-      where: { id: organizationId },
-    });
-  } catch (error) {
-    if (!isDatabaseUnavailable(error)) {
-      throw error;
-    }
-    console.error("[agent-tools] database unavailable", error);
-    throw databaseUnavailable(error);
-  }
-};
-
 const viewOf = async (principal: CredentialPrincipal, origin: string): Promise<PresentView> => {
   const { organizationId } = credentialWorkspace(principal);
-  const workspace = await workspaceRowOf(organizationId);
-  if (!workspace) {
-    throw notFound("This workspace no longer exists.");
-  }
-  return { organizationId, origin, workspace: workspace.slug };
+  return { organizationId, origin, workspace: await slugOf(organizationId) };
 };
 
 const NARROWING_INPUTS = new Map([
@@ -72,11 +49,11 @@ export const callAgentTool = async (
     if (!presented.ok) {
       return { kind: "failed", text: invalidInputMessage(tool.name, presented.issues) };
     }
-    const { text, value } = presented;
+    const { text } = presented;
     if (tool.access.kind === "read" && text.length > MAX_READ_RESULT_CHARS) {
       return { kind: "failed", text: tooLarge(tool, text.length) };
     }
-    return { kind: "ran", text, value };
+    return { kind: "ran", text };
   } catch (error) {
     return outcomeOfError(tool.name, error);
   }

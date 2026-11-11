@@ -21,7 +21,7 @@ export interface SessionLaunch {
   principal: AgentSessionPrincipal;
   values: Pick<
     typeof agentSession.$inferInsert,
-    "budgetCents" | "kind" | "objectId" | "progressTotal" | "spec" | "title"
+    "budgetCents" | "kind" | "objectId" | "progressTotal" | "title"
   >;
 }
 

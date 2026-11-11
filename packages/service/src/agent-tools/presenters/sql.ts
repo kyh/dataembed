@@ -3,25 +3,20 @@ import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { MAX_SQL_ROWS, sqlQueryInput } from "@repo/contract/sql/sql-schema";
 import { truncate } from "@repo/contract/text";
 import { call } from "@orpc/server";
-import { z } from "zod";
 
 import { appRouter } from "../../root-router";
 import { LIST_TEXT_LIMIT, MAX_READ_RESULT_CHARS } from "../compact";
 import type { Presenters } from "./presenter";
-import { presenter, toJson } from "./presenter";
+import { agentLimit, presenter, toJson } from "./presenter";
 
 const AGENT_SQL_ROWS = 50;
 /** Room the columns and the rest of the result keep under the read limit. */
 const RESULT_FRAME_CHARS = 10_000;
 
 const agentSqlInput = sqlQueryInput.extend({
-  limit: z
-    .number()
-    .int()
-    .min(1)
-    .max(MAX_SQL_ROWS)
-    .default(AGENT_SQL_ROWS)
-    .describe(`Rows to return at most (at most ${MAX_SQL_ROWS})`),
+  limit: agentLimit(AGENT_SQL_ROWS, MAX_SQL_ROWS).describe(
+    `Rows to return at most (at most ${MAX_SQL_ROWS})`,
+  ),
 });
 
 const fitRows = (rows: readonly (readonly (string | null)[])[]) => {

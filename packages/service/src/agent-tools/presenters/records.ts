@@ -20,14 +20,7 @@ import { call, ORPCError } from "@orpc/server";
 import { resolveAttribute, resolveAttributes } from "../../crm/metadata";
 import type { ORPCContext } from "../../orpc-context";
 import { appRouter } from "../../root-router";
-import {
-  compactRecord,
-  compactWritten,
-  LIST_TEXT_LIMIT,
-  recordLabel,
-  recordUrl,
-  referenceValue,
-} from "../compact";
+import { compactRecord, LIST_TEXT_LIMIT, recordLabel, recordUrl, referenceValue } from "../compact";
 import type { ObjectIndex } from "../object-index";
 import { objectSlugs, openObjectIndex } from "../object-index";
 import type { CheckedInput, PresenterCall, Presenters, PresentView } from "./presenter";
@@ -42,7 +35,14 @@ const writtenRecords = (
 ): JsonObject => {
   const [only] = records;
   if (only && records.length === 1) {
-    return { object: index.object.slug, record: compactWritten(index, only, view) };
+    return {
+      object: index.object.slug,
+      record: compactRecord(index, only, {
+        links: view,
+        referenceLabels: {},
+        textLimit: LIST_TEXT_LIMIT,
+      }),
+    };
   }
   const listed = records.slice(0, MAX_WRITE_ENTRIES);
   const presented: JsonObject = {

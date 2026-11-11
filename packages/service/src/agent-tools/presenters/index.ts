@@ -13,7 +13,7 @@ import { layoutPresenters } from "./layouts";
 import { objectPresenters } from "./objects";
 import { pluginPresenters } from "./plugins";
 import type { Presenter } from "./presenter";
-import { checked, jsonOf } from "./presenter";
+import { checked } from "./presenter";
 import { recordPresenters } from "./records";
 import { sqlPresenters } from "./sql";
 import { viewPresenters } from "./views";
@@ -21,8 +21,10 @@ import { workspacePresenters } from "./workspace";
 
 const passThrough = (path: ProcedurePath): Presenter => {
   const procedure = procedureAtPath(appRouter, path);
-  return checked(ownInputOf(procedureAt(path)), async (input, { context }) =>
-    jsonOf(await call(procedure, input, { context })),
+  return checked(
+    ownInputOf(procedureAt(path)),
+    async (input, { context }) =>
+      JSON.stringify(await call(procedure, input, { context })) ?? "null",
   );
 };
 

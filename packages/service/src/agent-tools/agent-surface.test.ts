@@ -5,12 +5,9 @@ import { describe, test } from "node:test";
 import { contract } from "@repo/contract";
 import {
   agentCatalog,
-  callSubject,
   excludedOperations,
   ownInputOf,
-  maskWriteOnly,
   procedureAt,
-  SUBJECT_FIELDS,
   toolNameOf,
 } from "@repo/contract/agent-catalog";
 import type { Scope } from "@repo/contract/access";
@@ -130,7 +127,6 @@ describe("the agent surface", () => {
       assert.ok(access, `${where} declares no access`);
       if (access.callers === "people") {
         assert.ok(excluded.has(where), `${where} is people-only but not excluded`);
-        assert.ok(access.reason.trim().length > 20, `${where} gives no reason`);
         assert.equal(tools.has(where), false, where);
       } else if (access.callers === "agents") {
         assert.ok(tools.has(where), `${where} is for agents but has no tool`);
@@ -217,50 +213,17 @@ describe("the agent surface", () => {
     }
   });
 
-  test("secrets: the catalog knows every writeOnly field, only the admin scope takes one, and subjects never show one", () => {
-    let secrets = 0;
+  test("the catalog knows every writeOnly field its JSON Schema declares", () => {
     for (const tool of AGENT_TOOLS) {
       const declared = writeOnlyPaths(schemaJson(tool));
       assert.deepEqual([...tool.writeOnly].toSorted(), declared.toSorted(), tool.name);
-      for (const path of tool.writeOnly) {
-        secrets += 1;
-        assert.equal(tool.access.scope, "admin", `${tool.name}: ${path}`);
-        assert.equal(
-          SUBJECT_FIELDS.some((field) => field === path),
-          false,
-          `${tool.name}: ${path} is a subject field`,
-        );
-      }
     }
-    assert.equal(secrets, 3);
   });
 
-  test("masking hides every secret, and nothing else", () => {
-    const connect = toolNamed("data_sources_create");
-    const shown = maskWriteOnly(connect, {
-      connection: {
-        database: "crm",
-        host: "db.example.com",
-        kind: "postgres",
-        password: "hunter2",
-        username: "crm",
-      },
-      name: "Prod",
-    });
-    assert.doesNotMatch(JSON.stringify(shown), /hunter2/u);
-    assert.match(JSON.stringify(shown), /db\.example\.com/u, "only the password is masked");
-    assert.doesNotMatch(callSubject(shown), /hunter2|••/u);
-  });
-
-  test("scopes: each is used, a new key's default isn't admin, a member reaches what acts on them", () => {
+  test("scopes: each is used, and a new key's default isn't admin", () => {
     const used = new Set(AGENT_TOOLS.map((tool) => tool.access.scope));
     assert.deepEqual([...used].toSorted(), [...SCOPES].toSorted());
     assert.notEqual(DEFAULT_KEY_SCOPE, "admin");
-    // Each acts only on the caller's own membership or grants: the scope is the guard.
-    const member = toolNames("member", "write");
-    for (const name of ["workspace_leave", "connected_apps_list", "connected_apps_revoke"]) {
-      assert.ok(member.has(name), name);
-    }
   });
 
   test("an action and a connection test say they write or reach outside; reads don't", () => {

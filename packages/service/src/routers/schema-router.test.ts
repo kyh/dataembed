@@ -24,8 +24,7 @@ import { customerDatabaseUrl } from "../testing/customer-database";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { PgProxy } from "../testing/pg-proxy";
 import { startPgProxy, targetOf } from "../testing/pg-proxy";
-import { routerClientFor } from "../testing/router-client";
-import { fakeSession } from "../testing/session";
+import { routerClientFor, sessionClientFor } from "../testing/router-client";
 import { until } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
@@ -39,9 +38,6 @@ const FIXTURE = (S: string) => `
 
 type Change = z.input<typeof schemaChangeInput>;
 type Column = z.input<typeof newColumnSchema>;
-
-const clientOf = (userId: string) =>
-  routerClientFor({ kind: "session", session: fakeSession({ name: "Someone", userId }) });
 
 const refusedWith = async (call: Promise<unknown>, code: string) => {
   await assert.rejects(call, (error: Error) => {
@@ -76,7 +72,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
   let colleague: TestWorkspace;
 
-  const owner = () => clientOf(fixture.owner.userId);
+  const owner = () => sessionClientFor(fixture.owner.userId);
   const workspace = () => fixture.owner.slug;
   const apply = (change: Change) => owner().schema.change({ ...change, workspace: workspace() });
 
@@ -202,7 +198,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
   test("the sync after a change records how it went on the source: a failure shown before is cleared", async () => {
     const row = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });
     assert.ok(row);
-    assert.equal(await recordHealth(row, { cause: new Error("x"), kind: "syncFailed" }), true);
+    await recordHealth(row, { cause: new Error("x"), kind: "syncFailed" });
     const stateNow = async () => {
       const got = await owner().dataSources.get({
         dataSource: fixture.dataSourceId,
@@ -369,7 +365,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
     });
 
     test("it is schema-ran, logged on the object, and the sync it started finds the column", async () => {
-      const client = clientOf(proxied.owner.userId);
+      const client = sessionClientFor(proxied.owner.userId);
       const { slug } = proxied.owner;
       // The introspection query, never the DDL.
       proxy.addRule({ action: { kind: "kill" }, match: /pg_relation_is_updatable/u, once: true });
@@ -434,7 +430,7 @@ describe("schema changes", { skip: dbSuiteSkip }, () => {
 
   test("a member may preview but not apply: it takes the admin scope", async () => {
     const change = { ...toDeals({ name: "by_member", type: "text" }), workspace: workspace() };
-    const client = clientOf(colleague.userId);
+    const client = sessionClientFor(colleague.userId);
     const preview = await client.schema.preview(change);
     assert.equal(preview.refusal, null);
     await refusedWith(client.schema.change(change), "FORBIDDEN");

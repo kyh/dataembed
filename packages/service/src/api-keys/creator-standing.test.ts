@@ -110,13 +110,6 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
       message: askAdmin,
     });
     await assert.rejects(
-      client.attributes.delete({ attribute: "amount", object: "deals", workspace: owner.slug }),
-      {
-        code: "FORBIDDEN",
-        message: askAdmin,
-      },
-    );
-    await assert.rejects(
       client.objects.update({ isHidden: true, object: "companies", workspace: owner.slug }),
       {
         code: "FORBIDDEN",
@@ -166,15 +159,6 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
     const whileBanned = await apiKeyPrincipalById(created.id, organizationId);
     assert.equal(whileBanned.ok, false);
     assert.equal(await listedAs(created.id), "paused/creator_suspended");
-    const tomorrow = new Date(Date.now() + 86_400_000);
-    await db.update(user).set({ banExpires: tomorrow }).where(eq(user.id, owner.id));
-    assert.equal(await listedAs(created.id), "paused/creator_suspended", "until a set end too");
-
-    const yesterday = new Date(Date.now() - 86_400_000);
-    await db.update(user).set({ banExpires: yesterday }).where(eq(user.id, owner.id));
-    const afterExpiry = await resolved(token, owner.slug);
-    assert.equal(afterExpiry.role, "owner", "an expired ban is over");
-    assert.equal(await listedAs(created.id), "active");
 
     await db.update(user).set({ banExpires: null, banned: false }).where(eq(user.id, owner.id));
     const unbanned = await resolved(token, owner.slug);

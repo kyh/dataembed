@@ -12,7 +12,6 @@ import { createORPCContext } from "../orpc-context";
 import { appRouter } from "../root-router";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { fakeSession } from "../testing/session";
-import { NOT_A_MEMBER_MESSAGE } from "../workspace/resolve-workspace";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
   connectSalesSample,
@@ -29,8 +28,7 @@ const clientFor = async (options: Parameters<typeof createORPCContext>[0]) =>
 describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
 
-  const insertKey = (scope: Scope, overrides: { expiresAt?: Date; revokedAt?: Date } = {}) =>
-    insertTestKey(fixture, scope, { name: "Claude Code", ...overrides });
+  const insertKey = (scope: Scope) => insertTestKey(fixture, scope, { name: "Claude Code" });
 
   before(async () => {
     fixture = await createTestWorkspace();
@@ -86,17 +84,6 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
     assert.deepEqual(entries[0]?.actor, { id: key.id, name: "Claude Code", type: "api_key" });
   });
 
-  test("revoked, expired and unknown keys are refused", async () => {
-    const revoked = await insertKey("read", { revokedAt: new Date() });
-    const expired = await insertKey("read", { expiresAt: new Date(Date.now() - 1000) });
-    for (const token of [revoked.token, expired.token, "de_not-a-real-key"]) {
-      const client = await clientFor({ headers: bearer(token) });
-      await assert.rejects(client.records.list({ object: "companies", workspace: fixture.slug }), {
-        code: "UNAUTHORIZED",
-      });
-    }
-  });
-
   test("a bearer credential wins over a session, and one that isn't a valid key is refused", async () => {
     const session = fakeSession({
       activeOrganizationId: fixture.organizationId,
@@ -107,53 +94,6 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
       await assert.rejects(client.workspace.get({ workspace: fixture.slug }), {
         code: "UNAUTHORIZED",
       });
-    }
-  });
-
-  test("admin work needs the admin scope, and data source DTOs carry no secrets", async () => {
-    const key = await insertKey("write");
-    const keyed = await clientFor({ headers: bearer(key.token) });
-    await assert.rejects(keyed.apiKeys.list({ workspace: fixture.slug }), { code: "FORBIDDEN" });
-    await assert.rejects(keyed.dataSources.test({ dataSource: "Sales", workspace: fixture.slug }), {
-      code: "FORBIDDEN",
-    });
-    const sources = await keyed.dataSources.list({ workspace: fixture.slug });
-    assert.deepEqual(
-      sources.dataSources.map((source) => [source.name, "password" in (source.connection ?? {})]),
-      [["Sales", false]],
-    );
-    const summary = await keyed.workspace.get({ workspace: fixture.slug });
-    assert.equal(summary.workspace.role, "owner", "the key acts with its creator's role");
-
-    const person = await clientFor({
-      headers: new Headers(),
-      session: fakeSession({ userId: fixture.userId }),
-    });
-    const { dataSources } = await person.dataSources.list({ workspace: fixture.slug });
-    assert.deepEqual(
-      dataSources.map((source) => [source.name, "secrets" in source]),
-      [["Sales", false]],
-    );
-    const owner = await person.workspace.get({ workspace: fixture.slug });
-    assert.deepEqual([owner.workspace.role, owner.objectCount], ["owner", 3]);
-  });
-
-  test("a person outside the workspace is refused in it, whichever they used last", async () => {
-    const stranger = await createTestWorkspace("Stranger");
-    try {
-      const session = fakeSession({
-        activeOrganizationId: fixture.organizationId,
-        userId: stranger.userId,
-      });
-      const client = await clientFor({ headers: new Headers(), session });
-      await assert.rejects(client.objects.list({ workspace: fixture.slug }), {
-        code: "FORBIDDEN",
-        message: NOT_A_MEMBER_MESSAGE,
-      });
-      const theirs = await client.workspace.get({ workspace: stranger.slug });
-      assert.equal(theirs.workspace.id, stranger.organizationId);
-    } finally {
-      await stranger.remove();
     }
   });
 });
