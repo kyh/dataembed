@@ -130,10 +130,7 @@ export const listPluginActions = async (
   const schema = input.object
     ? await loadObjectSchema(db, workspace.organizationId, input.object)
     : null;
-  const on = schema && {
-    attributes: schema.attributes,
-    object: toCrmObject(schema.object, schema.dataSource),
-  };
+  const on = schema && { object: toCrmObject(schema.object, schema.dataSource) };
   const [actions = []] = await listPluginActionsByTarget(workspace, [on], options);
   return actions;
 };

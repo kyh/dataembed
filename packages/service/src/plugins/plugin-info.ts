@@ -12,7 +12,6 @@ import { effectiveSettings } from "./plugin-settings";
 import type { LoadedPlugin, PluginRegistry, RegisteredAction } from "./registry";
 
 export const toActionInfo = (action: RegisteredAction): PluginActionInfo => ({
-  attributeTypes: action.attributeTypes,
   description: action.description,
   icon: action.icon,
   id: action.id,

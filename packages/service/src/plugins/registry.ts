@@ -65,7 +65,6 @@ export interface RegisteredSample extends RegisteredContributionBase {
 
 export interface RegisteredAction {
   agent: boolean;
-  attributeTypes: string[];
   description: string;
   icon: string;
   id: string;
@@ -231,7 +230,6 @@ const loadPlugin = (
           action.id,
           {
             agent: action.agent ?? true,
-            attributeTypes: action.attributeTypes ?? [],
             description: action.description,
             icon: action.icon,
             id: action.id,

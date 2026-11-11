@@ -15,7 +15,6 @@ const WORKSPACE = "workspace";
 
 /** No form is bound to it and it takes no input: its dialog is a confirm. */
 const actionInfo = (id: string, title: string): PluginActionInfo => ({
-  attributeTypes: [],
   description: `${title} the workspace.`,
   icon: "box",
   id,

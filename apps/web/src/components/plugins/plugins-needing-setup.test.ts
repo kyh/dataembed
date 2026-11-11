@@ -13,9 +13,7 @@ const action = (
   pluginId: string,
   target: PluginActionInfo["target"],
   requires: PluginActionInfo["requires"],
-  attributeTypes: string[] = [],
 ): PluginActionInfo => ({
-  attributeTypes,
   description: "",
   icon: "search",
   id: `${pluginId}-${target}`,
@@ -64,21 +62,21 @@ const ids = (plugins: PluginNeedingSetup[]) => plugins.map((entry) => entry.id);
 describe("pluginsNeedingSetup", () => {
   test("an object action counts where the object is offered it (actionOfferProblem)", () => {
     const search = plugin("web-search", [action("web-search", "object", ["insert"])]);
-    assert.deepEqual(ids(pluginsNeedingSetup([search], [], readOnly)), []);
-    assert.deepEqual(pluginsNeedingSetup([search], [], allowing("insert")), [
+    assert.deepEqual(ids(pluginsNeedingSetup([search], readOnly)), []);
+    assert.deepEqual(pluginsNeedingSetup([search], allowing("insert")), [
       { icon: "search", id: "web-search", name: "web-search", reason: NO_AI },
     ]);
   });
 
   test("actions on records or attributes alone don't count", () => {
     const columns = plugin("columns", [action("columns", "attribute", [])]);
-    assert.deepEqual(ids(pluginsNeedingSetup([columns], [], writable)), []);
+    assert.deepEqual(ids(pluginsNeedingSetup([columns], writable)), []);
   });
 
   test("plugins that are ready or turned off don't need setup, reading their state", () => {
     const actions = [action("web-search", "object", ["insert"])];
     const ready = plugin("ready", actions, { status: { byDefault: true, state: "enabled" } });
     const off = plugin("off", actions, { status: { state: "disabled" } });
-    assert.deepEqual(ids(pluginsNeedingSetup([ready, off], [], writable)), []);
+    assert.deepEqual(ids(pluginsNeedingSetup([ready, off], writable)), []);
   });
 });

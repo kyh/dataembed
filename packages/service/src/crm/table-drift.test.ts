@@ -127,7 +127,6 @@ describe("tables that change after connecting", { skip: dbSuiteSkip }, () => {
     await readAgo(MISMATCH_RESYNC_MS + 10_000);
     const fill: RegisteredAction = {
       agent: false,
-      attributeTypes: [],
       description: "Fills invoices.",
       icon: "sparkles",
       id: "fill",

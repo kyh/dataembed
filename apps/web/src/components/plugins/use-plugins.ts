@@ -39,6 +39,5 @@ export const attributeActionsFor = (
 ) =>
   actions.filter(
     (action) =>
-      action.target === "attribute" &&
-      actionOfferProblem(action, { attribute, attributes: [attribute], object }) === null,
+      action.target === "attribute" && actionOfferProblem(action, { attribute, object }) === null,
   );

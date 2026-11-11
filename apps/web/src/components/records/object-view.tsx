@@ -268,9 +268,7 @@ export const ObjectView = ({
       columns,
       groupCellUpdates,
       recordActions: actions.filter(
-        (action) =>
-          action.target === "records" &&
-          actionOfferProblem(action, { attributes: visible, object }) === null,
+        (action) => action.target === "records" && actionOfferProblem(action, { object }) === null,
       ),
       renderColumnMenuItems,
     }),
@@ -317,7 +315,7 @@ export const ObjectView = ({
         saveStatus,
         search: searchText,
         searchPlaceholder: `Search ${object.labelPlural.toLowerCase()}`,
-        setupPlugins: pluginsNeedingSetup(plugins, visible, object),
+        setupPlugins: pluginsNeedingSetup(plugins, object),
         sortFields,
         sorts: config.sorts,
       },

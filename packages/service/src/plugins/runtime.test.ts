@@ -45,9 +45,6 @@ import { createRecord } from "../testing/records";
 const refusedAs = (title: string) => (error: Error) =>
   hasCode("BAD_REQUEST")(error) && error.message.startsWith(`${title}: `);
 
-/** Of the starter objects only companies has a long text field, so typed actions show there alone. */
-const SCORED_TYPE = "long_text";
-
 const manifest = definePluginManifest({
   category: "data",
   description: "Exercises the plugin runtime.",
@@ -95,7 +92,6 @@ const testKit = definePluginServer(manifest, (api) => {
     title: "First",
   });
   api.actions.register({
-    attributeTypes: [SCORED_TYPE],
     description: "Counts the target records.",
     execute: ({ target: { object, recordIds } }) => {
       scoredOn.push(object.slug);
@@ -108,12 +104,12 @@ const testKit = definePluginServer(manifest, (api) => {
     title: "Score",
   });
   api.actions.register({
-    attributeTypes: [SCORED_TYPE],
-    description: "Applies to long text attributes only.",
+    description: "Changes its column.",
     execute: () => Promise.resolve({ kind: "result" }),
     icon: "columns",
     id: "column-tool",
     input: z.object({}),
+    requires: ["update"],
     target: "attribute",
     title: "Column tool",
   });
@@ -242,7 +238,6 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     fixture = await createTestWorkspace();
     await connectSalesSample(fixture.organizationId);
     companies = await getObject(fixture.workspace, "companies");
-    await addSalesColumn(fixture.organizationId, "companies", "score text", { type: SCORED_TYPE });
   });
 
   after(async () => {
@@ -420,9 +415,9 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
         actionId: "column-tool",
         input: {},
         pluginId: "test-kit",
-        target: { attributeId: nameAttribute, object: "companies" },
+        target: { attributeId: "id", object: "companies" },
       }),
-      /doesn't apply to Name/u,
+      hasCode("BAD_REQUEST", /can't be changed, so "Column tool" can't run on it\.$/u),
     );
     const people = await getObject(fixture.workspace, "people");
     await assert.rejects(
@@ -467,15 +462,6 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
         target: { object: "companies" },
       }),
       hasCode("BAD_REQUEST", /^"Echo" runs on the workspace and takes no target\.object\.$/u),
-    );
-    await assert.rejects(
-      run({
-        actionId: "score",
-        input: {},
-        pluginId: "test-kit",
-        target: { object: "people", recordIds: ["1"] },
-      }),
-      hasCode("BAD_REQUEST", '"Score" doesn\'t apply to People.'),
     );
   });
 
@@ -534,7 +520,6 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     const key = testKeyWorkspace(fixture, "write");
     assert.deepEqual(await ids(undefined, key), ["echo"]);
     assert.deepEqual(await ids("companies"), ["first", "score", "column-tool"]);
-    assert.deepEqual(await ids("people"), ["first"]);
     await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "test-kit" }, options);
     assert.deepEqual(await ids("companies"), []);
     await assert.rejects(
@@ -571,9 +556,6 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       }
     }
     assert.deepEqual(offeredOn(described.actions), expected);
-    // Typed actions only where an attribute of their type is: on companies.
-    assert.deepEqual(expected.get("score"), ["companies"]);
-    assert.deepEqual(expected.get("column-tool"), ["companies"]);
     assert.ok(expected.get("first")?.includes("people"));
     // One object described is offered its own actions.
     const one = await describeWorkspace(fixture.workspace, { object: "companies" }, options);

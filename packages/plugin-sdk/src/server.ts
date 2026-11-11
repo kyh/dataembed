@@ -74,7 +74,7 @@ export type ResolvedTarget =
       recordIds: readonly [string, ...string[]];
     })
   | (ObjectSchema & {
-      /** Of `object`, of a type in `attributeTypes`. */
+      /** Of `object`. */
       attribute: Attribute;
       kind: "attribute";
     });
@@ -103,11 +103,6 @@ export interface ActionDefinition<
 > {
   /** Copilot and MCP can call it (default true). */
   agent?: boolean;
-  /**
-   * Full field type ids (empty = any): for an attribute action, its attribute's type; for an object
-   * or records action, a type the object must have a field of.
-   */
-  attributeTypes?: string[];
   description: string;
   execute: (args: {
     ctx: PluginContext<TSettings>;

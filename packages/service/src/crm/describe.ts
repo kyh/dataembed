@@ -241,9 +241,6 @@ const describeActions = (
     if (objects.length > 0) {
       described.objects = objects;
     }
-    if (action.attributeTypes.length > 0) {
-      described.attributeTypes = action.attributeTypes;
-    }
     return described;
   });
 };
