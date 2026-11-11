@@ -6,6 +6,7 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { pendingApprovalData } from "@repo/contract/approval/approval-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
+import { jsonFromText } from "@repo/contract/crm/value-text";
 import { z } from "zod";
 
 import { e2eFetch } from "./client-address";
@@ -38,14 +39,6 @@ const textContentSchema = z.object({
   content: z.array(z.object({ text: z.string(), type: z.literal("text") })).min(1),
   isError: z.boolean().optional(),
 });
-
-const parseJson = (text: string) => {
-  try {
-    return jsonValueSchema.parse(JSON.parse(text));
-  } catch {
-    return null;
-  }
-};
 
 const mcpUrl = (origin: string) => new URL(`${origin}/api/mcp`);
 
@@ -86,7 +79,7 @@ export const connectAgent = async (
       return {
         approval: pendingApprovalData.safeParse(result.structuredContent).data?.approval.id ?? null,
         isError: parsed.isError === true,
-        json: parseJson(text),
+        json: jsonFromText(text) ?? null,
         text,
       };
     },
