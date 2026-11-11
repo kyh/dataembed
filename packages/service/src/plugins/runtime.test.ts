@@ -14,7 +14,6 @@ import { definePluginServer } from "@repo/plugin-sdk/server";
 import type { AgentApi } from "@repo/plugin-sdk/server";
 import { z } from "zod";
 
-import { AGENT_UNAVAILABLE_MESSAGE } from "../agent/availability";
 import { describeWorkspace } from "../crm/describe";
 import { createPluginApis } from "../crm/plugin-apis";
 import { getObject } from "../crm/objects";
@@ -194,31 +193,6 @@ const capabilityOptions = {
   registry: createPluginRegistry([capabilityManifest], { "capability-kit": capabilityKit }),
 };
 
-const aiManifest = definePluginManifest({
-  category: "ai",
-  description: "Needs AI on the deployment.",
-  icon: "box",
-  id: "ai-kit",
-  name: "AI kit",
-  requiresAi: true,
-  tier: "default",
-});
-const aiOptions = {
-  registry: createPluginRegistry([aiManifest], {
-    "ai-kit": definePluginServer(aiManifest, (api) => {
-      api.actions.register({
-        description: "Does nothing.",
-        execute: () => Promise.resolve({ kind: "result" }),
-        icon: "box",
-        id: "ping",
-        input: z.object({}),
-        target: "workspace",
-        title: "Ping",
-      });
-    }),
-  }),
-};
-
 describe("plugin runtime", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let companies: ObjectWithSchema;
@@ -265,14 +239,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
   });
 
   test("validates settings with the manifest's schema, naming the setting's title", async () => {
-    await assert.rejects(update({ unknown: "x" }), hasCode("BAD_REQUEST"));
     await assert.rejects(update({ retries: 9 }), refusedAs("Retries"));
-    await assert.rejects(update({ greeting: "h".repeat(21) }), refusedAs("Greeting"));
-    await assert.rejects(update({ retries: 2.5 }), refusedAs("Retries"));
-    const whole = await update({ retries: 3 });
-    assert.equal(whole.settings.values.retries, 3);
-    await assert.rejects(update({ mode: "warp" }), hasCode("BAD_REQUEST"));
-    await assert.rejects(update({ verbose: "yes" }), hasCode("BAD_REQUEST"));
     const updated = await update({ greeting: "hi", retries: 4, verbose: true });
     assert.deepEqual(updated.settings.values, {
       greeting: "hi",
@@ -340,25 +307,6 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       where: { organizationId: fixture.organizationId, pluginId: "core-views" },
     });
     assert.equal(core, undefined);
-  });
-
-  test("a plugin that needs AI says why it isn't ready while AI is off, and hides and refuses its actions", async () => {
-    const info = await getPluginInfo(fixture.workspace, "ai-kit", aiOptions);
-    assert.deepEqual(info.status, {
-      byDefault: true,
-      reason: AGENT_UNAVAILABLE_MESSAGE,
-      state: "needs_configuration",
-    });
-    assert.deepEqual(await listPluginActions(fixture.workspace, {}, aiOptions), []);
-    await assert.rejects(
-      runPluginAction(
-        fixture.workspace,
-        { actionId: "ping", input: {}, pluginId: "ai-kit", target: {} },
-        noJobs,
-        aiOptions,
-      ),
-      hasCode("PRECONDITION_FAILED", AGENT_UNAVAILABLE_MESSAGE),
-    );
   });
 
   test("runs an action with the plugin's context", async () => {

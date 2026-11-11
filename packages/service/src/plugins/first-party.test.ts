@@ -5,6 +5,7 @@ import { after, before, describe, test } from "node:test";
 
 import { AGENT_UNAVAILABLE_MESSAGE } from "../agent/availability";
 import { dbSuiteSkip } from "../testing/db-suite";
+import { hasCode } from "../testing/errors";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
   connectSalesSample,
@@ -15,6 +16,7 @@ import {
   collectPluginInstructions,
   listPluginActions,
   listPlugins,
+  runPluginAction,
   updatePluginSettings,
 } from "./runtime";
 
@@ -57,6 +59,19 @@ describe("first-party plugins without the deployment's agent", { skip: dbSuiteSk
       ],
     );
     assert.deepEqual(await listPluginActions(fixture.workspace, { object: "companies" }), []);
+    await assert.rejects(
+      runPluginAction(
+        fixture.workspace,
+        {
+          actionId: "find-records",
+          input: {},
+          pluginId: "web-search",
+          target: { object: "companies" },
+        },
+        { startJob: () => Promise.reject(new Error("unused")) },
+      ),
+      hasCode("PRECONDITION_FAILED", AGENT_UNAVAILABLE_MESSAGE),
+    );
   });
 
   test("contributes copilot instructions from enabled plugins", async () => {
