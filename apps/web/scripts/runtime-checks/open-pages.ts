@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 
 import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { viewHref } from "@repo/contract/workspace/workspace-paths";
 import type { Page } from "playwright";
 import { z } from "zod";
 
@@ -10,7 +11,7 @@ import type { Person } from "../mcp-e2e/people";
 import { rpcOk } from "../mcp-e2e/people";
 import type { Check } from "./harness";
 import { eventually, gone, open, ownWorkspace, shown } from "./harness";
-import { card, viewSaved } from "./views";
+import { card, chooseRowHeight, pickRowHeight, viewSaved } from "./views";
 
 const ACME = "Acme annual plan";
 const GLOBEX = "Globex pilot";
@@ -99,11 +100,6 @@ const rowsAre = (page: Page, expected: readonly string[], what: string) =>
     assert.deepEqual(await rowNames(page), expected, what);
   });
 
-const pickRowHeight = async (page: Page, height: string) => {
-  await page.getByRole("combobox", { name: "Row height" }).click();
-  await page.getByRole("option", { exact: true, name: height }).click();
-};
-
 export const openViewTakesChanges: Check = {
   id: 17,
   run: async (run) => {
@@ -126,7 +122,7 @@ export const openViewTakesChanges: Check = {
       workspace: slug,
     });
 
-    const { page } = await open(run, person, `/${slug}/objects/deals?view=${view.id}`);
+    const { page } = await open(run, person, viewHref(slug, "deals", view.id));
     const saves = savesOf(page);
     await rowsAre(page, [ACME, GLOBEX, INITECH], "the view starts with every deal");
 
@@ -136,7 +132,7 @@ export const openViewTakesChanges: Check = {
     await rowsAre(page, [GLOBEX], "the open view takes the outside filter");
     assert.deepEqual(saves, [], "taking it saves nothing");
 
-    await viewSaved(page, () => pickRowHeight(page, "Tall"));
+    await pickRowHeight(page, "Tall");
     assert.deepEqual(saves, [saveOf("tall")], "a local tweak names only what it changed");
     const tweaked = await stored();
     assert.deepEqual(tweaked.filter, filterFor("Globex"), "the outside filter stays stored");
@@ -144,7 +140,7 @@ export const openViewTakesChanges: Check = {
     await rowsAre(page, [GLOBEX], "and stays shown");
 
     await outside("Acme");
-    await viewSaved(page, () => pickRowHeight(page, "Medium"));
+    await pickRowHeight(page, "Medium");
     assert.deepEqual(saves.at(-1), saveOf("medium"));
     const unread = await stored();
     assert.deepEqual(
@@ -158,7 +154,7 @@ export const openViewTakesChanges: Check = {
     await outside("Initech");
     await setTimeout(STALE_MS, 0);
     await viewSaved(page, async () => {
-      await pickRowHeight(page, "Tall");
+      await chooseRowHeight(page, "Tall");
       await windowRefocused(page);
     });
     assert.deepEqual(saves.at(-1), saveOf("tall"));
@@ -185,7 +181,7 @@ export const openBoardTakesChanges: Check = {
     const won = stage?.config.options?.find((option) => option.label === "Won");
     assert.ok(won, "deals have a Won stage");
 
-    const { page } = await open(run, person, `/${slug}/objects/deals?view=${view.id}`);
+    const { page } = await open(run, person, viewHref(slug, "deals", view.id));
     const saves = savesOf(page);
     await shown(card(page, INITECH));
 

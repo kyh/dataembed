@@ -10,22 +10,11 @@ import {
   scratchConnection,
 } from "../mcp-e2e/scratch-database";
 import type { Person } from "../mcp-e2e/people";
-import { rpcOk } from "../mcp-e2e/people";
+import { join, rpcOk } from "../mcp-e2e/people";
 import { membershipOf } from "../mcp-e2e/shapes";
 import { openCommandMenu } from "./command-menu";
 import type { Check, Run } from "./harness";
-import {
-  absent,
-  eventually,
-  gone,
-  join,
-  open,
-  reload,
-  settled,
-  shown,
-  toast,
-  visit,
-} from "./harness";
+import { absent, eventually, gone, open, reload, settled, shown, toast, visit } from "./harness";
 import { homeObjects, sidebarObjects } from "./layouts";
 
 const SOURCE = "Scratch";

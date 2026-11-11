@@ -5,8 +5,9 @@ export const customerDatabaseUrl = () =>
   process.env.TEST_POSTGRES_URL ??
   "postgresql://placeholder@127.0.0.1:5432/placeholder";
 
-export const customerEndpoint = () => {
-  const url = new URL(customerDatabaseUrl());
+/** A Postgres URL as a data source's connection fields. */
+export const endpointOf = (postgresUrl: string) => {
+  const url = new URL(postgresUrl);
   return {
     database: decodeURIComponent(url.pathname.slice(1)),
     host: url.hostname,
@@ -15,6 +16,8 @@ export const customerEndpoint = () => {
     username: decodeURIComponent(url.username),
   };
 };
+
+export const customerEndpoint = () => endpointOf(customerDatabaseUrl());
 
 export const customerConnection = (schema: string, via?: { host: string; port: number }) => ({
   accessMode: "read_write" as const,

@@ -8,7 +8,7 @@ import { z } from "zod";
 import type { ViewerPlace } from "../mcp-e2e/browser";
 import { browserFor } from "../mcp-e2e/browser";
 import type { Person } from "../mcp-e2e/people";
-import { browserFetch, rpcOk } from "../mcp-e2e/people";
+import { browserFetch, giveSample, join, rpcOk } from "../mcp-e2e/people";
 import { membershipOf } from "../mcp-e2e/shapes";
 
 const ACTION_TIMEOUT_MS = 30_000;
@@ -57,8 +57,6 @@ export interface Check {
   run: (run: Run) => Promise<void>;
   title: string;
 }
-
-const invitationOf = z.object({ invitation: z.object({ id: z.string() }) });
 
 const isProblem = (message: ConsoleMessage) =>
   message.type() === "error" || (message.type() === "warning" && /hydrat/iu.test(message.text()));
@@ -248,24 +246,6 @@ export const serverHtml = async (person: Person, path: string) => {
   return html.replaceAll("<!-- -->", "");
 };
 
-export const join = async (
-  inviter: Person,
-  person: Person,
-  slug: string,
-  role: "admin" | "member" = "member",
-) => {
-  const { invitation } = await rpcOk(
-    inviter,
-    "workspace/invite",
-    { email: person.email, role },
-    invitationOf,
-    slug,
-  );
-  await rpcOk(person, "workspace/acceptInvitation", { id: invitation.id }, membershipOf);
-};
-
-const sampleOf = z.object({ dataSource: z.object({ sample: z.object({}).loose() }) });
-
 /** Runs `sql` on the sample and syncs it, as a person changing their database would. */
 export const changeSample = async (person: Person, workspace: Workspace, sql: string) => {
   await alterSample(workspace.id, sql);
@@ -277,9 +257,6 @@ export const changeSample = async (person: Person, workspace: Workspace, sql: st
     workspace.slug,
   );
 };
-
-export const giveSample = (person: Person, slug: string) =>
-  rpcOk(person, "dataSources/createSample", {}, sampleOf, slug);
 
 /**
  * For a check that changes what others read. New workspaces are limited to 10 an hour per person,

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 
 import { jobSchema } from "@repo/contract/job/job-schema";
+import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { DEV_AGENT_REPLY } from "@repo/service/agent/dev-agent-platform";
 import type { Locator, Page } from "playwright";
 import { z } from "zod";
@@ -68,7 +69,7 @@ export const ai: Check = {
   id: 11,
   run: async (run) => {
     const { slug } = await ownWorkspace(run, "Copilot");
-    const plugins = `/${slug}/settings/plugins`;
+    const plugins = settingsHref(slug, "plugins");
     const { page } = await open(run, run.owner, plugins);
     const dock = page.locator("[data-side-panel]");
     const toggle = page.getByRole("button", { name: /^(?:Open|Close) Copilot/u });
