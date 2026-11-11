@@ -6,7 +6,6 @@ import { useIsHydrated } from "@base-ui/utils/hydration";
 import {
   closestCenter,
   closestCorners,
-  defaultDropAnimationSideEffects,
   DndContext,
   DragOverlay,
   getFirstCollision,
@@ -29,7 +28,6 @@ import type {
   DraggableSyntheticListeners,
   DragOverEvent,
   DragStartEvent,
-  DropAnimation,
   KeyboardCoordinateGetter,
   MeasuringConfiguration,
 } from "@dnd-kit/core";
@@ -46,7 +44,7 @@ import { cn } from "cn";
 import * as React from "react";
 import { createPortal } from "react-dom";
 
-import { IDLE, showKanban, stepKanban } from "./kanban-drag";
+import { IDLE, itself, showKanban, stepKanban } from "./kanban-drag";
 import type {
   KanbanCardMove,
   KanbanColumns,
@@ -55,6 +53,7 @@ import type {
   KanbanOutcome,
   KanbanSession,
 } from "./kanban-drag";
+import { DROP_ANIMATION } from "./sortable";
 
 /**
  * A board of columns of cards that drag between columns (Dice UI's kanban on dnd-kit, adapted to
@@ -135,12 +134,6 @@ const SCREEN_READER_INSTRUCTIONS = {
   draggable:
     "To pick up a card, press Space or Enter. While dragging, use the arrow keys to move it. Press Space or Enter again to drop it in its new place, or Escape to cancel.",
 };
-
-const DROP_ANIMATION: DropAnimation = {
-  sideEffects: defaultDropAnimationSideEffects({ styles: { active: { opacity: "0.4" } } }),
-};
-
-const itself = (id: string) => id;
 
 interface Labels {
   cardLabel: (card: string) => string;

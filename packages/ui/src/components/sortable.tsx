@@ -57,7 +57,7 @@ const STRATEGIES = {
   vertical: verticalListSortingStrategy,
 } as const;
 
-const DROP_ANIMATION: DropAnimation = {
+export const DROP_ANIMATION: DropAnimation = {
   sideEffects: defaultDropAnimationSideEffects({ styles: { active: { opacity: "0.4" } } }),
 };
 

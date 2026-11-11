@@ -55,7 +55,7 @@ interface KanbanStep {
   readonly session: KanbanSession;
 }
 
-const itself = (id: string) => id;
+export const itself = (id: string) => id;
 
 /** The column `id` names, or the one holding the item it names. */
 const columnOf = <T>(
