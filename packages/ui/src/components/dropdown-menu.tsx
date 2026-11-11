@@ -9,10 +9,6 @@ const DropdownMenu = ({ ...props }: MenuPrimitive.Root.Props) => (
   <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />
 );
 
-const DropdownMenuPortal = ({ ...props }: MenuPrimitive.Portal.Props) => (
-  <MenuPrimitive.Portal data-slot="dropdown-menu-portal" {...props} />
-);
-
 const DropdownMenuTrigger = ({ ...props }: MenuPrimitive.Trigger.Props) => (
   <MenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />
 );
@@ -225,20 +221,8 @@ const DropdownMenuSeparator = ({ className, ...props }: MenuPrimitive.Separator.
   />
 );
 
-const DropdownMenuShortcut = ({ className, ...props }: React.ComponentProps<"span">) => (
-  <span
-    data-slot="dropdown-menu-shortcut"
-    className={cn(
-      "ml-auto text-xs tracking-widest text-muted-foreground group-focus/dropdown-menu-item:text-accent-foreground",
-      className,
-    )}
-    {...props}
-  />
-);
-
 export {
   DropdownMenu,
-  DropdownMenuPortal,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuGroup,
@@ -249,7 +233,6 @@ export {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuShortcut,
   DropdownMenuSub,
   DropdownMenuSubTrigger,
   DropdownMenuSubContent,
