@@ -7,6 +7,7 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 
 import { toClientError } from "../crm/errors";
+import { causesOf } from "../datasource/driver-error";
 import { DeadlineError } from "../deadline";
 
 const MAX_MESSAGE_CHARS = 500;
@@ -14,26 +15,16 @@ const MAX_MESSAGE_CHARS = 500;
 export const DATABASE_ERROR_MESSAGE = "A database error occurred. Try again.";
 
 const DATABASE_ERROR_NAMES: ReadonlySet<string> = new Set(["DrizzleQueryError", "PostgresError"]);
-const MAX_CAUSE_DEPTH = 8;
 
 const failure = z.object({ message: z.string().default(""), name: z.string().default("Error") });
 
 const isTimeout = (name: string) => name === "AbortError" || name === "TimeoutError";
 
 /** Data-source errors never get here: they are translated into client errors first. */
-const isDatabaseError = (cause: unknown, depth = 0): boolean => {
-  if (depth > MAX_CAUSE_DEPTH) {
-    return false;
-  }
-  const parsed = failure.safeParse(cause);
-  if (
-    parsed.success &&
-    (DATABASE_ERROR_NAMES.has(parsed.data.name) || parsed.data.message.startsWith("Failed query:"))
-  ) {
-    return true;
-  }
-  return cause instanceof Error && cause.cause !== cause && isDatabaseError(cause.cause, depth + 1);
-};
+const isDatabaseError = (cause: unknown) =>
+  causesOf(cause).some(
+    ({ message, name }) => DATABASE_ERROR_NAMES.has(name) || message.startsWith("Failed query:"),
+  );
 
 export const pluginFailureMessage = (cause: unknown): string => {
   const client = toClientError(cause);
