@@ -16,7 +16,7 @@ import {
 import type { ActivityEntry } from "@repo/contract/activity/activity-schema";
 import type { Audience } from "@repo/contract/layer/layer-schema";
 import type { Layout, LayoutOp, LayoutTarget } from "@repo/contract/layout/layout-schema";
-import { updateLayoutInput } from "@repo/contract/layout/layout-schema";
+import { placesSection, updateLayoutInput } from "@repo/contract/layout/layout-schema";
 import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
 import { SLOTS } from "@repo/contract/plugin/slots";
 import { useMayCall } from "@repo/plugin-sdk/app";
@@ -96,12 +96,7 @@ const announcementOf = (op: LayoutOp, layout: Layout): string => {
         candidate.sections.some((section) => section.id === op.id),
       );
       const index = slot?.sections.findIndex((section) => section.id === op.id) ?? -1;
-      if (
-        op.op === "show" &&
-        op.slot === undefined &&
-        op.before === undefined &&
-        op.after === undefined
-      ) {
+      if (op.op === "show" && !placesSection(op)) {
         return `${title} shown`;
       }
       return slot && index !== -1
