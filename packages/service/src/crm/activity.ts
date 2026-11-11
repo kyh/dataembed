@@ -26,6 +26,7 @@ import { and, desc, eq, inArray, lt, lte, not, notExists, or, sql } from "@repo/
 import type { SQL } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity, crmObject, layer, unclearedActivity, view } from "@repo/db/drizzle-schema";
+import { getColumns } from "drizzle-orm";
 
 import { undoWorkspacePluginChange } from "../plugins/workspace-plugins";
 
@@ -104,25 +105,11 @@ export const listedPayload = sql<ActivityRow["payload"]>`case
   else ${activity.payload}
 end`;
 
-const activityColumns = (payload: SQL<ActivityRow["payload"]> | typeof activity.payload) => ({
-  actor: activity.actor,
-  agentSessionId: activity.agentSessionId,
-  createdAt: activity.createdAt,
-  id: activity.id,
-  kind: activity.kind,
-  objectId: activity.objectId,
-  organizationId: activity.organizationId,
-  payload,
-  recordId: activity.recordId,
-  revertsId: activity.revertsId,
-  userId: activity.userId,
-});
-
 const selectListed = (read: "list" | "whole") =>
   db
     .select({
       objectLabel: crmObject.labelSingular,
-      row: activityColumns(read === "list" ? listedPayload : activity.payload),
+      row: { ...getColumns(activity), payload: read === "list" ? listedPayload : activity.payload },
     })
     .from(activity)
     .leftJoin(
