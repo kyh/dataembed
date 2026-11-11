@@ -3,6 +3,8 @@ import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { db } from "@repo/db/drizzle-client";
 import { agentSession } from "@repo/db/drizzle-schema";
 
+import type { AgentPlatform } from "../agent/platform";
+import type { AgentRuntime } from "../agent/runtime";
 import type { AgentRequestPrincipal } from "../orpc-context";
 
 /** Starts an agent session of `kind` acting for `userId`, as its row; returns its id. */
@@ -20,6 +22,26 @@ export const createAgentSession = async (
     throw new Error("The agent session wasn't created.");
   }
   return row.id;
+};
+
+export const agentSessionRow = async (id: string) => {
+  const row = await db.query.agentSession.findFirst({ where: { id } });
+  return row ?? null;
+};
+
+/** Holds what a call leaves for after its response until the test runs it with `afterResponse`. */
+export const deferredRuntime = (platform: AgentPlatform) => {
+  const queued: (() => Promise<void>)[] = [];
+  const runtime: AgentRuntime = {
+    background: (task) => {
+      queued.push(task);
+    },
+    platform,
+  };
+  const afterResponse = async () => {
+    await Promise.all(queued.splice(0).map((task) => task()));
+  };
+  return { afterResponse, runtime };
 };
 
 /** The copilot as a request carries it: a live session for `userId`, checked with `role`. */

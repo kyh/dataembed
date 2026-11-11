@@ -4,8 +4,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, test } from "node:test";
 
-import { db } from "@repo/db/drizzle-client";
-
+import { agentSessionRow, deferredRuntime } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { createFakeAgentPlatform } from "../testing/fake-agent-platform";
 import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
@@ -26,22 +25,11 @@ const sessionEvent = (sessionId: string, runStarted = false): AgentWebhookEvent 
   sessionId,
 });
 
-const rowOf = async (id: string) => {
-  const row = await db.query.agentSession.findFirst({ where: { id } });
-  return row ?? null;
-};
-
 describe("agent webhook", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let fake: FakeAgentPlatform;
-  let background: (() => Promise<void>)[] = [];
   let runtime: AgentRuntime;
-
-  const afterResponse = async () => {
-    const tasks = background;
-    background = [];
-    await Promise.all(tasks.map((task) => task()));
-  };
+  let afterResponse: () => Promise<void>;
 
   const deliver = (event: AgentWebhookEvent, key = SIGNING_KEY) => {
     const { body, headers } = fake.signWebhook(event, key);
@@ -62,7 +50,7 @@ describe("agent webhook", { skip: dbSuiteSkip }, () => {
       task: "Find companies",
       title: "Import",
     });
-    const row = await rowOf(job.id);
+    const row = await agentSessionRow(job.id);
     assert.ok(row?.anthropicSessionId && row.vaultId);
     return { id: job.id, sessionId: row.anthropicSessionId, vaultId: row.vaultId };
   };
@@ -74,13 +62,7 @@ describe("agent webhook", { skip: dbSuiteSkip }, () => {
 
   beforeEach(() => {
     fake.respond(() => []);
-    background = [];
-    runtime = {
-      background: (task) => {
-        background.push(task);
-      },
-      platform: fake,
-    };
+    ({ afterResponse, runtime } = deferredRuntime(fake));
   });
 
   after(async () => {
@@ -116,13 +98,13 @@ describe("agent webhook", { skip: dbSuiteSkip }, () => {
     ]);
     const event = sessionEvent(job.sessionId);
     assert.equal(await statusOf(event), 204);
-    const ended = await rowOf(job.id);
+    const ended = await agentSessionRow(job.id);
     assert.deepEqual(
       [ended?.status, ended?.stopReason, ended?.costCents],
       ["ended", "endTurn", 42],
     );
     assert.equal(await statusOf(event), 204);
-    const again = await rowOf(job.id);
+    const again = await agentSessionRow(job.id);
     assert.deepEqual(again?.endedAt, ended?.endedAt, "a repeat changes nothing");
     await afterResponse();
     assert.equal(await fake.getSession(job.sessionId), null, "its session is released");
@@ -146,7 +128,7 @@ describe("agent webhook", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(rotated, []);
     assert.equal(await statusOf(sessionEvent(job.sessionId, true)), 204);
     assert.deepEqual(rotated, [job.vaultId]);
-    const row = await rowOf(job.id);
+    const row = await agentSessionRow(job.id);
     assert.equal(row?.status, "running");
   });
 
@@ -155,13 +137,13 @@ describe("agent webhook", { skip: dbSuiteSkip }, () => {
     await retireSession(null, retired.id);
     await fake.deleteSession(retired.sessionId);
     assert.equal(await statusOf(sessionEvent(retired.sessionId)), 204);
-    assert.equal(await rowOf(retired.id), null);
+    assert.equal(await agentSessionRow(retired.id), null);
     assert.throws(() => fake.credentials(retired.vaultId), { name: "AgentPlatformError" });
 
     const live = await startedJob();
     await fake.deleteSession(live.sessionId);
     assert.equal(await statusOf(sessionEvent(live.sessionId)), 204);
-    const gone = await rowOf(live.id);
+    const gone = await agentSessionRow(live.id);
     assert.deepEqual([gone?.status, gone?.stopReason], ["failed", "gone"]);
   });
 

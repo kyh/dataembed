@@ -9,7 +9,7 @@ import { db } from "@repo/db/drizzle-client";
 import { agentSession, pendingApproval } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
-import { createAgentSession } from "../testing/agent-sessions";
+import { agentSessionRow, createAgentSession } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { createFakeAgentPlatform } from "../testing/fake-agent-platform";
 import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
@@ -26,11 +26,6 @@ const cronRequest = (authorization?: string) =>
   new Request("http://localhost/api/cron/agent", {
     headers: authorization === undefined ? {} : { authorization },
   });
-
-const rowOf = async (id: string) => {
-  const row = await db.query.agentSession.findFirst({ where: { id } });
-  return row ?? null;
-};
 
 describe("agent cron bearer", () => {
   test("the route refuses a call without it, and every call while CRON_SECRET is unset", async () => {
@@ -63,7 +58,7 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
       task: "Find companies",
       title: "Import",
     });
-    const row = await rowOf(job.id);
+    const row = await agentSessionRow(job.id);
     assert.ok(row?.anthropicSessionId && row.vaultId);
     return { id: job.id, sessionId: row.anthropicSessionId, vaultId: row.vaultId };
   };
@@ -121,10 +116,10 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
     assert.ok(summary.synced >= 3);
     assert.ok(rotations.includes(working.vaultId), "a working session gets a fresh token");
     assert.ok(rotations.includes(waiting.vaultId), "so does one waiting on its workflow run");
-    const unreleased = await rowOf(done.id);
+    const unreleased = await agentSessionRow(done.id);
     assert.equal(unreleased?.status, "ended");
     await run();
-    const ended = await rowOf(done.id);
+    const ended = await agentSessionRow(done.id);
     assert.deepEqual(
       [ended?.status, ended?.anthropicSessionId, ended?.vaultId],
       ["ended", null, null],
@@ -141,18 +136,18 @@ describe("agent cron", { skip: dbSuiteSkip }, () => {
     const fresh = await createAgentSession(fixture.organizationId, fixture.userId, "fill");
     const summary = await run();
     assert.ok(summary.retired >= 1);
-    assert.equal(await rowOf(id), null);
-    const kept = await rowOf(fresh);
+    assert.equal(await agentSessionRow(id), null);
+    const kept = await agentSessionRow(fresh);
     assert.equal(kept?.deletedAt, null, "a start still in time is left to its call");
   });
 
   test("retries a retired session's delete that didn't happen", async () => {
     const job = await startedJob();
     await retireSession(null, job.id);
-    assert.ok(await rowOf(job.id), "with AI off, the tombstone waits");
+    assert.ok(await agentSessionRow(job.id), "with AI off, the tombstone waits");
     const summary = await run();
     assert.ok(summary.purged >= 1);
-    assert.equal(await rowOf(job.id), null);
+    assert.equal(await agentSessionRow(job.id), null);
     assert.equal(await fake.getSession(job.sessionId), null);
     assert.throws(() => fake.credentials(job.vaultId), { name: "AgentPlatformError" });
   });

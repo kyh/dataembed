@@ -16,6 +16,7 @@ import { z } from "zod";
 import { getObject } from "../crm/objects";
 import { createPluginRegistry } from "../plugins/registry";
 import { runPluginAction, setPluginEnabled } from "../plugins/runtime";
+import { deferredRuntime } from "../testing/agent-sessions";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { createFakeAgentPlatform } from "../testing/fake-agent-platform";
@@ -99,14 +100,8 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
   let memberId = "";
   let companies = "";
   let fake: FakeAgentPlatform;
-  let background: (() => Promise<void>)[] = [];
   let runtime: AgentRuntime;
-
-  const afterResponse = async () => {
-    const tasks = background;
-    background = [];
-    await Promise.all(tasks.map((task) => task()));
-  };
+  let afterResponse: () => Promise<void>;
 
   const memberWorkspace = () =>
     sessionWorkspace({ id: memberId, name: "Mo" }, fixture.organizationId, "member");
@@ -141,13 +136,7 @@ describe("jobs", { skip: dbSuiteSkip }, () => {
 
   beforeEach(() => {
     fake.respond(() => []);
-    background = [];
-    runtime = {
-      background: (task) => {
-        background.push(task);
-      },
-      platform: fake,
-    };
+    ({ afterResponse, runtime } = deferredRuntime(fake));
   });
 
   after(async () => {
