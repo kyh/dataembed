@@ -4,7 +4,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
 import type { LayoutTarget } from "@repo/contract/layout/layout-schema";
-import { formatCount, pluralNoun } from "@repo/contract/text";
+import { pluralize } from "@repo/contract/text";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { PageHeader } from "@/components/app/page-header";
 import { useSetPageContext } from "@/components/app/page-context";
@@ -74,8 +74,7 @@ export const HomeView = () => {
         <div>
           <h2 className="text-xl font-semibold tracking-tight">{workspace.name}</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            {formatCount(objectCount)} {pluralNoun(objectCount, "object")} across{" "}
-            {formatCount(dataSourceCount)} {pluralNoun(dataSourceCount, "data source")}
+            {pluralize(objectCount, "object")} across {pluralize(dataSourceCount, "data source")}
           </p>
           {dataSourceCount === 0 && !mayConnect ? (
             <AdminOnlyNote className="mt-3">
