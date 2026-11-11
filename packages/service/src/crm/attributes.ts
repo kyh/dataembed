@@ -194,7 +194,7 @@ export const undoAttributeChange = async (
 export const deleteAttribute = async (workspace: WorkspaceContext, input: AttributeRefInput) => {
   const { object, row } = await requireAttributeOf(workspace.organizationId, input);
   await db.transaction(async (tx) => {
-    // The object before the attribute, as a sync locks them: a sync that finds the column back
+    // The object before the field, as a sync locks them: a sync that finds the column back
     // runs wholly before or after this check.
     const [lockedObject] = await tx
       .select({ primaryKey: crmObject.primaryKey })
