@@ -9,7 +9,7 @@ import { isKeyColumn } from "@repo/contract/object/object-schema";
 import { humanize } from "@repo/contract/text";
 import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute, crmObject } from "@repo/db/drizzle-schema";
+import { attribute, crmObject, view } from "@repo/db/drizzle-schema";
 
 import { scheduleBackground } from "../background";
 import { attributeTypeOf } from "../datasource/type-map";
@@ -32,7 +32,6 @@ import { singularize, toSlug, uniqueSlug } from "./slugs";
 import type { SyncAttempt, SyncCandidate, SyncTrigger } from "./source-health";
 import { recordHealth, startSync } from "./source-health";
 import { openSourceHandle } from "./source-handles";
-import { insertDefaultView } from "./views";
 
 const LABEL_COLUMNS = [
   "name",
@@ -218,9 +217,9 @@ const insertTableObject = async (
       .set({ labelAttributeId: label.id })
       .where(eq(crmObject.id, object.id));
   }
-  await insertDefaultView(tx, {
+  await tx.insert(view).values({
     createdBy: null,
-    labelPlural,
+    name: `All ${labelPlural.toLowerCase()}`,
     objectId: object.id,
     organizationId: source.organizationId,
   });

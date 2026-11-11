@@ -314,31 +314,6 @@ export const insertViewFromInput = async (
   return { config, row, type: viewType.id };
 };
 
-export const insertDefaultView = async (
-  executor: DbExecutor,
-  options: {
-    createdBy: string | null;
-    labelPlural: string;
-    objectId: string;
-    organizationId: string;
-  },
-) => {
-  const [row] = await executor
-    .insert(view)
-    .values({
-      createdBy: options.createdBy,
-      name: `All ${options.labelPlural.toLowerCase()}`,
-      objectId: options.objectId,
-      organizationId: options.organizationId,
-      position: await nextPosition(executor, options.organizationId, options.objectId),
-    })
-    .returning();
-  if (!row) {
-    throw new Error("Inserting the view returned no row.");
-  }
-  return row;
-};
-
 const requireViewRow = async (organizationId: string, id: string) => {
   const [row] = await db
     .select()
