@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useMemo, useState } from "react";
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -22,7 +22,7 @@ import { orpc } from "@/orpc/client";
 import type { WriteInFlight } from "./optimistic-writes";
 import { listRows, optimisticWrites } from "./optimistic-writes";
 import { rowsStatusOf } from "./rows-status";
-import type { ActivityIds, UndoDirection, UndoStep, UndoSteps } from "./undo-steps";
+import type { ActivityIds, UndoDirection, UndoStep } from "./undo-steps";
 import { undoSteps } from "./undo-steps";
 import type { NewRowsAt } from "./written-records";
 import { withCreatedRows } from "./written-records";
@@ -67,11 +67,8 @@ const loggedBy = async (saving: Promise<Saved>): Promise<ActivityIds> => {
  * since (CONFLICT, the mutation's own error toast).
  */
 const useUndoSteps = (workspace: string) => {
-  const stepsRef = useRef<UndoSteps | null>(null);
-  if (stepsRef.current === null) {
-    stepsRef.current = undoSteps();
-  }
-  const steps = stepsRef.current;
+  // oxlint-disable-next-line react/hook-use-state -- made once for the list's life: nothing sets it
+  const [steps] = useState(undoSteps);
   const { mutateAsync } = useMutation(orpc.activity.undo.mutationOptions());
   const takeBack = async (activityIds: ActivityIds) => {
     const answer = await mutateAsync({ activityIds: [...activityIds], workspace });
