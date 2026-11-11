@@ -1,7 +1,7 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access } from "../access";
+import { access, AGENT_READ } from "../access";
 import { workspaceBase } from "../base";
 import {
   activityEntrySchema,
@@ -32,7 +32,7 @@ export const activityContract = {
           "The workspace's activity, newest first: records created, changed (values before and after, with the evidence given) and deleted, imports, notes, changes to views, page layouts, workspace plugins, fields and objects, plugin deletes and schema changes, each with who made it and its undo.state (undoable, undone or refused). Narrow it to an object, one record (object and recordId), some kinds, or one agent session. A change made only for oneself is listed to its maker alone.",
         summary: "List activity",
       }),
-      access({ callers: "agents", idempotent: true, kind: "read", scope: "read" }),
+      access(AGENT_READ),
     )
     .input(listActivityInput)
     .output(activityPageSchema),

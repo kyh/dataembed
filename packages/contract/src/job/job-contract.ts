@@ -1,7 +1,7 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import { access } from "../access";
+import { access, AGENT_READ } from "../access";
 import { workspaceBase } from "../base";
 import { getJobInput, jobRefInput, jobSchema, listJobsInput } from "./job-schema";
 
@@ -33,7 +33,7 @@ export const jobContract = {
           "One job: what it does, whether it is running, stopping, done, cancelled, out of budget or failed, its progress (records changed of those it set out to) and its spend. With waitSeconds it answers once the job ends, or when the wait is up.",
         summary: "Get a job",
       }),
-      access({ callers: "agents", idempotent: true, kind: "read", scope: "read" }),
+      access(AGENT_READ),
     )
     .input(getJobInput)
     .output(jobOutput),
@@ -45,7 +45,7 @@ export const jobContract = {
           "The workspace's jobs, newest first (the last 50): AI fills and imports from the web, with status and progress. Pass object for one object's jobs.",
         summary: "List jobs",
       }),
-      access({ callers: "agents", idempotent: true, kind: "read", scope: "read" }),
+      access(AGENT_READ),
     )
     .input(listJobsInput)
     .output(z.object({ jobs: z.array(jobSchema) })),

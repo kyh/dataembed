@@ -1,6 +1,6 @@
 import { openapi } from "@orpc/openapi";
 
-import { access } from "../access";
+import { access, AGENT_READ } from "../access";
 import { workspaceBase } from "../base";
 import { SCHEMA_READS } from "../object/object-contract";
 import {
@@ -35,7 +35,7 @@ export const schemaContract = {
           "The SQL schema_change would run for the same input, without running it; refusal says why it would be refused now (the data source doesn't allow schema changes), else null.",
         summary: "Preview a schema change",
       }),
-      access({ callers: "agents", idempotent: true, kind: "read", scope: "read" }),
+      access(AGENT_READ),
     )
     .input(schemaChangeInput)
     .output(schemaPreviewSchema),

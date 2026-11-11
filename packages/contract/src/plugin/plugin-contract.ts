@@ -1,8 +1,7 @@
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
-import type { AgentAccess } from "../access";
-import { access } from "../access";
+import { access, AGENT_READ } from "../access";
 import { workspaceBase } from "../base";
 import { jsonObjectSchema } from "../crm/value-schema";
 import {
@@ -23,9 +22,6 @@ import {
   workspacePluginResetSchema,
   writtenPluginSchema,
 } from "./workspace-plugin-schema";
-
-/** What every member sees of plugins: no record data and no credentials. */
-const browse: AgentAccess = { callers: "agents", idempotent: true, kind: "read", scope: "read" };
 
 /** A workspace plugin's sections come and go from layouts with it, and each write is logged. */
 const WORKSPACE_PLUGIN_READS = ["plugins", "layouts", "activity"] as const;
@@ -77,7 +73,7 @@ export const pluginContract = {
           "One plugin. A bundled one (origin bundled): its tier (core: always on; default: on until an admin turns it off), its status (state enabled, disabled or needs_configuration: on but lacking setup, reason says why; byDefault: following its tier), settings (JSON Schema and values), actions, and contributions (field types, view types, page sections, connection forms, sample databases) with their option schemas. A workspace plugin (origin workspace, id ws-…): its panels' bodies, which version the person sees (version: mine, only theirs; mine_over_everyone, theirs over everyone's; or everyone), and diagnostics: what of it doesn't work now.",
         summary: "Get a plugin",
       }),
-      access(browse),
+      access(AGENT_READ),
     )
     .input(pluginRefInput)
     .output(z.object({ plugin: pluginDetailSchema })),
@@ -89,7 +85,7 @@ export const pluginContract = {
           "Every plugin: the bundled ones (origin bundled) with tier, status (enabled, disabled or needs_configuration; reason says why), settings, actions and contributions, as plugins_get gives them; then the workspace's own (origin workspace) the person sees, with their version and panels.",
         summary: "List plugins",
       }),
-      access(browse),
+      access(AGENT_READ),
     )
     .output(z.object({ plugins: z.array(pluginInfoSchema) })),
 
@@ -100,7 +96,7 @@ export const pluginContract = {
           "The plugin actions you can run with plugins_run_action: for an object (on it, its records or an attribute), or without one the workspace-wide ones. Each has its target kind and its input's JSON Schema. Only on, ready plugins' actions offered to agents are listed.",
         summary: "List plugin actions",
       }),
-      access(browse),
+      access(AGENT_READ),
     )
     .input(listActionsInput)
     .output(z.object({ actions: z.array(pluginActionInfoSchema) })),
@@ -112,7 +108,7 @@ export const pluginContract = {
           "The JSON Schema of a workspace plugin's manifest, which plugins_create and plugins_update take: its identity, panels and their slots, and bodies, a spec's catalog of nodes with their props, bindings and actions included.",
         summary: "Get the plugin manifest schema",
       }),
-      access(browse),
+      access(AGENT_READ),
     )
     .output(z.object({ schema: jsonObjectSchema })),
 
