@@ -21,12 +21,7 @@ import { pluginWorkspace } from "../workspace/workspace-context";
 import { resolveActionTarget } from "./action-target";
 import { pluginRefusal, pluginStatusOf } from "./availability";
 import type { InstallationState } from "./installation-store";
-import {
-  loadInstallation,
-  loadInstallations,
-  lockInstallation,
-  saveInstallation,
-} from "./installation-store";
+import { loadInstallation, loadInstallations, updateInstallation } from "./installation-store";
 import { toActionInfo, toPluginInfo } from "./plugin-info";
 import { pluginFailureMessage, toPluginClientError } from "./plugin-errors";
 import { applySettingsUpdate, effectiveSettings } from "./plugin-settings";
@@ -174,12 +169,11 @@ export const setPluginEnabled = async (
   if (plugin.manifest.tier === "core") {
     throw badRequest(`${plugin.manifest.name} is built in and always on.`);
   }
-  const installation = await db.transaction(async (tx) => {
-    const state = await lockInstallation(tx, workspace.organizationId, input.pluginId);
-    const next = { ...state, enabled: input.enabled };
-    await saveInstallation(tx, workspace.organizationId, plugin.manifest.id, next);
-    return next;
-  });
+  const installation = await updateInstallation(
+    workspace.organizationId,
+    plugin.manifest.id,
+    (state) => ({ ...state, enabled: input.enabled }),
+  );
   return toPluginInfo({ installation, plugin, registry });
 };
 
@@ -188,19 +182,13 @@ export const updatePluginSettings = async (
   input: UpdatePluginSettingsInput,
   options: RegistryOptions = {},
 ): Promise<BundledPluginInfo> => {
-  const { organizationId } = workspace;
   const registry = registryOf(options);
   const plugin = requirePlugin(registry, input.pluginId);
   const { manifest } = plugin;
-  const installation = await db.transaction(async (tx) => {
-    const state = await lockInstallation(tx, organizationId, manifest.id);
-    const next = {
-      ...state,
-      settings: applySettingsUpdate(manifest, state.settings, input.settings),
-    };
-    await saveInstallation(tx, organizationId, manifest.id, next);
-    return next;
-  });
+  const installation = await updateInstallation(workspace.organizationId, manifest.id, (state) => ({
+    ...state,
+    settings: applySettingsUpdate(manifest, state.settings, input.settings),
+  }));
   return toPluginInfo({ installation, plugin, registry });
 };
 

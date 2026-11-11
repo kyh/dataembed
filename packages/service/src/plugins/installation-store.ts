@@ -35,44 +35,31 @@ export const loadInstallations = async (
   return (pluginId) => stateOf(byPlugin.get(pluginId));
 };
 
-/** Created with nothing stored, so a plugin nobody turned on or off still follows its tier. */
-export const lockInstallation = async (
-  tx: DbExecutor,
+/**
+ * Locked while `change` runs, so concurrent writes apply in turn; a throw inside it rolls back. The
+ * row is created with nothing stored, so a plugin nobody turned on or off still follows its tier.
+ */
+export const updateInstallation = (
   organizationId: string,
   pluginId: string,
-): Promise<InstallationState> => {
-  await tx
-    .insert(pluginInstallation)
-    .values({ organizationId, pluginId })
-    .onConflictDoNothing({
-      target: [pluginInstallation.organizationId, pluginInstallation.pluginId],
-    });
-  const [row] = await tx
-    .select()
-    .from(pluginInstallation)
-    .where(
-      and(
-        eq(pluginInstallation.organizationId, organizationId),
-        eq(pluginInstallation.pluginId, pluginId),
-      ),
-    )
-    .for("update");
-  return stateOf(row);
-};
-
-export const saveInstallation = async (
-  tx: DbExecutor,
-  organizationId: string,
-  pluginId: string,
-  state: InstallationState,
-) => {
-  await tx
-    .update(pluginInstallation)
-    .set({ enabled: state.enabled, settings: state.settings })
-    .where(
-      and(
-        eq(pluginInstallation.organizationId, organizationId),
-        eq(pluginInstallation.pluginId, pluginId),
-      ),
+  change: (state: InstallationState) => InstallationState,
+): Promise<InstallationState> =>
+  db.transaction(async (tx) => {
+    const own = and(
+      eq(pluginInstallation.organizationId, organizationId),
+      eq(pluginInstallation.pluginId, pluginId),
     );
-};
+    await tx
+      .insert(pluginInstallation)
+      .values({ organizationId, pluginId })
+      .onConflictDoNothing({
+        target: [pluginInstallation.organizationId, pluginInstallation.pluginId],
+      });
+    const [row] = await tx.select().from(pluginInstallation).where(own).for("update");
+    const next = change(stateOf(row));
+    await tx
+      .update(pluginInstallation)
+      .set({ enabled: next.enabled, settings: next.settings })
+      .where(own);
+    return next;
+  });
