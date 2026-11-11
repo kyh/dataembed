@@ -101,10 +101,11 @@ describe("the relay", () => {
       { kind: "agentMessage", text: "Hello" },
     ]);
     const body = await openThreadRelay(platform, id);
-    const reading = readFrames(body, (frames) => eventsOf(frames).length === 4);
+    const reading = readFrames(body, (frames) => eventsOf(frames).length === 5);
     await nextTurn();
     platform.emit(id, [
       { kind: "status", status: "running" },
+      { eventId: "sevt_next", kind: "previewStart" },
       { eventId: "sevt_next", index: 0, kind: "previewDelta", text: "Wor" },
     ]);
     const frames = await reading;
@@ -113,7 +114,7 @@ describe("the relay", () => {
     const live = eventsOf(frames.slice(ready + 1));
     assert.deepEqual(
       live.map((event) => event.kind),
-      ["status", "textDelta"],
+      ["status", "textStart", "textDelta"],
     );
     for (const frame of frames.filter(
       (candidate) => candidate.data !== null && !isReady(candidate),

@@ -8,7 +8,9 @@ import type { JsonObject } from "@repo/contract/crm/value-schema";
 // The copilot panel's one view machine: the relay's events, its connection and the person's own
 // send fold into one state, and `threadPhase` alone decides what that state means for the panel
 // (which of ended, lost, opening and the turn wins). Folding an event again changes nothing, since
-// a reconnect may resend some, and the agent's message replaces the text its deltas built.
+// a reconnect may resend some, and the agent's message replaces the text its deltas built. A reply
+// streams only from a start seen on this connection: a reconnect replays no delta, so a reply begun
+// before it would show from its middle, and waits for its message instead.
 
 /** Where a call stands. Denied, done, failed and held are final: no later event moves them. */
 export type ToolCallStep =
@@ -111,27 +113,39 @@ const withCall = (
   ),
 });
 
+/** A message already shown, streaming or settled, isn't started again. */
+const withStart = (state: ThreadState, messageId: string): ThreadState => {
+  if (state.items.some((item) => item.id === messageId)) {
+    return state;
+  }
+  const message: ThreadItem = {
+    id: messageId,
+    kind: "message",
+    role: "agent",
+    streaming: [],
+    text: "",
+  };
+  return { ...state, items: [...state.items, message] };
+};
+
 const withDelta = (
   state: ThreadState,
   { index, messageId, text }: Extract<ThreadEvent, { kind: "textDelta" }>,
 ): ThreadState => {
   const current = state.items.find((item) => item.id === messageId);
-  if (current && (current.kind !== "message" || current.streaming === null)) {
+  if (current?.kind !== "message" || current.streaming === null) {
     return state;
   }
-  const blocks = [...(current?.streaming ?? [])];
+  const blocks = [...current.streaming];
   blocks[index] = `${blocks[index] ?? ""}${text}`;
   const streaming = Array.from(blocks, (block) => block ?? "");
-  const message: ThreadItem = {
-    id: messageId,
-    kind: "message",
-    role: "agent",
-    streaming,
-    text: streaming.join(""),
-  };
   return {
     ...state,
-    items: current ? replaced(state.items, messageId, () => message) : [...state.items, message],
+    items: replaced(state.items, messageId, () => ({
+      ...current,
+      streaming,
+      text: streaming.join(""),
+    })),
   };
 };
 
@@ -165,8 +179,7 @@ const stepAfter = (step: ToolCallStep, event: StepEvent): ToolCallStep => {
 
 /**
  * A reply still streaming when the stream drops or the turn stops waits, blank, for its message.
- * A reconnect replays no delta, so the live ones after the drop would start the reply mid-text:
- * a stub that no longer streams takes none of them.
+ * The stub takes no later start or delta, so it never shows the reply from its middle.
  */
 const settled = (items: readonly ThreadItem[]) =>
   items.map((item) =>
@@ -225,26 +238,36 @@ const withMessage = (
   };
 };
 
+const withToolUse = (
+  state: ThreadState,
+  event: Extract<ThreadEvent, { kind: "toolUse" }>,
+): ThreadState => {
+  if (state.items.some((item) => item.id === event.id)) {
+    return state;
+  }
+  const call: ToolCall = {
+    id: event.id,
+    input: event.input,
+    name: event.name,
+    runner: event.runner,
+    step: { kind: event.awaitingConfirmation ? "asking" : "running" },
+  };
+  return { ...state, items: [...state.items, { call, id: event.id, kind: "tool" }] };
+};
+
 export const threadReducer = (state: ThreadState, action: ThreadAction): ThreadState => {
   switch (action.kind) {
     case "message": {
       return withMessage(state, action);
     }
+    case "textStart": {
+      return withStart(state, action.messageId);
+    }
     case "textDelta": {
       return withDelta(state, action);
     }
     case "toolUse": {
-      if (state.items.some((item) => item.id === action.id)) {
-        return state;
-      }
-      const call: ToolCall = {
-        id: action.id,
-        input: action.input,
-        name: action.name,
-        runner: action.runner,
-        step: { kind: action.awaitingConfirmation ? "asking" : "running" },
-      };
-      return { ...state, items: [...state.items, { call, id: action.id, kind: "tool" }] };
+      return withToolUse(state, action);
     }
     case "toolResult":
     case "approvalPending":
@@ -290,9 +313,13 @@ const STOPPED = {
   retriesExhausted: "The copilot gave up after several tries. Send a message to try again.",
 } as const;
 
+/** A message with nothing to read yet (just started, or a stub) shows nothing. */
+export const hasText = (item: Extract<ThreadItem, { kind: "message" }>) =>
+  item.text.trim().length > 0;
+
 const showingWhileWorking = ({ items, stream }: ThreadState) => {
   const last = items.at(-1);
-  if (last?.kind === "message" && last.streaming !== null) {
+  if (last?.kind === "message" && last.streaming !== null && hasText(last)) {
     return "reply";
   }
   return stream === "reconnecting" ? "reconnecting" : "thinking";

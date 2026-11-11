@@ -1,6 +1,6 @@
 // A projection, so the browser never sees the platform's own types. A reconnect (`Last-Event-ID`)
 // resumes after the last recorded event and may race it: the same event can arrive twice, so
-// handle each by its id. A text delta has no id.
+// handle each by its id. A text start or delta has no id.
 import { z } from "zod";
 
 import { jsonObjectSchema } from "../crm/value-schema";
@@ -25,6 +25,11 @@ export const threadEventSchema = z.discriminatedUnion("kind", [
     role: z.enum(["person", "agent"]),
     text: z.string(),
   }),
+  /**
+   * Never recorded: an agent message begins live. Only a message seen starting takes deltas: one
+   * begun before the stream opened would show from its middle.
+   */
+  z.object({ kind: z.literal("textStart"), messageId: z.string() }),
   /** Never recorded: the message itself replaces what its deltas built. */
   z.object({
     index: z.number().int().nonnegative(),

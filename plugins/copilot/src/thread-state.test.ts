@@ -14,6 +14,7 @@ const fold = (actions: readonly ThreadAction[]) => {
   return state;
 };
 
+const start: ThreadEvent = { kind: "textStart", messageId: "m1" };
 const delta = (index: number, text: string): ThreadEvent => ({
   index,
   kind: "textDelta",
@@ -84,13 +85,15 @@ const isStreaming = (state: ThreadState) =>
 
 describe("a thread as the panel shows it", () => {
   test("deltas build the agent's message block by block; the message replaces them", () => {
-    const streaming = fold([delta(0, "Ber"), delta(1, "!"), delta(0, "lin")]);
+    const streaming = fold([start, delta(0, "Ber"), delta(1, "!"), delta(0, "lin")]);
     assert.deepEqual(streaming.items, [
       { id: "m1", kind: "message", role: "agent", streaming: ["Berlin", "!"], text: "Berlin!" },
     ]);
     const final = fold([
+      start,
       delta(0, "Ber"),
       { id: "m1", kind: "message", role: "agent", text: "Berlin." },
+      start,
       delta(0, "lin"),
     ]);
     assert.deepEqual(final.items, [
@@ -155,7 +158,7 @@ describe("a thread as the panel shows it", () => {
   });
 
   test("a stream lost mid-reply shows lost, with nothing left streaming", () => {
-    const state = fold([caughtUp, running, said("m0", "Hi"), delta(0, "Hel"), lost]);
+    const state = fold([caughtUp, running, said("m0", "Hi"), start, delta(0, "Hel"), lost]);
     assert.deepEqual(threadPhase(state), { kind: "lost" });
     assert.equal(isStreaming(state), false);
     assert.deepEqual(state.items.at(-1), {
@@ -171,9 +174,11 @@ describe("a thread as the panel shows it", () => {
     const resumed = fold([
       caughtUp,
       running,
+      start,
       delta(0, "Berlin has 3 "),
       dropped,
       caughtUp,
+      start,
       delta(0, "open deals."),
     ]);
     assert.deepEqual(threadPhase(resumed), { kind: "working", showing: "thinking" });
@@ -197,6 +202,25 @@ describe("a thread as the panel shows it", () => {
     ]);
   });
 
+  test("a reply begun before this connection shows none of it until its message comes", () => {
+    const message: ThreadEvent = { id: "m1", kind: "message", role: "agent", text: "All of it." };
+    const begunUnseen = {
+      "before the thread opened": [running, caughtUp],
+      "between a drop and its reconnect": [caughtUp, running, dropped, caughtUp],
+      "while the stream was lost": [caughtUp, running, lost, { kind: "reopen" }, caughtUp],
+    } satisfies Record<string, ThreadAction[]>;
+    for (const [when, actions] of Object.entries(begunUnseen)) {
+      const midReply = fold([...actions, delta(0, "the middle of it")]);
+      assert.deepEqual(midReply.items, [], when);
+      assert.deepEqual(threadPhase(midReply), { kind: "working", showing: "thinking" }, when);
+      assert.deepEqual(
+        threadReducer(midReply, message).items,
+        [{ id: "m1", kind: "message", role: "agent", streaming: null, text: "All of it." }],
+        when,
+      );
+    }
+  });
+
   test("an ended thread stays ended, with the error that ended it", () => {
     assert.deepEqual(phaseOf([caughtUp, ended, lost]), { error: null, kind: "ended" });
     assert.deepEqual(phaseOf([caughtUp, ended, running]), { error: null, kind: "ended" });
@@ -212,7 +236,8 @@ describe("a thread as the panel shows it", () => {
       showing: "reconnecting",
     });
     assert.deepEqual(phaseOf([caughtUp, idle("endTurn"), dropped]), { kind: "ready" });
-    assert.deepEqual(phaseOf([caughtUp, running, delta(0, "Hel")]), {
+    assert.deepEqual(phaseOf([caughtUp, running, start]), { kind: "working", showing: "thinking" });
+    assert.deepEqual(phaseOf([caughtUp, running, start, delta(0, "Hel")]), {
       kind: "working",
       showing: "reply",
     });
@@ -252,7 +277,10 @@ describe("a thread as the panel shows it", () => {
   });
 
   test("a turn that stops drops what was still streaming", () => {
-    assert.equal(isStreaming(fold([caughtUp, running, delta(0, "Hel"), idle("endTurn")])), false);
+    assert.equal(
+      isStreaming(fold([caughtUp, running, start, delta(0, "Hel"), idle("endTurn")])),
+      false,
+    );
   });
 
   test("the outbox keeps a message until the stream echoes it", () => {
