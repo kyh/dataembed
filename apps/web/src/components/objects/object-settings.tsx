@@ -22,6 +22,7 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@repo/ui/components/field";
+import { showsError } from "@repo/ui/components/form/bound-field";
 import { Icon } from "@repo/ui/components/icon";
 import { Input } from "@repo/ui/components/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
@@ -147,8 +148,7 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
         <div className="grid gap-4 sm:grid-cols-2">
           <form.Field name="plural" validators={{ onChange: pluralName }}>
             {(field) => {
-              const isInvalid =
-                taken !== undefined || (field.state.meta.isTouched && !field.state.meta.isValid);
+              const isInvalid = taken !== undefined || showsError(field.state.meta);
               return (
                 <Field data-invalid={isInvalid}>
                   <FieldLabel htmlFor={`${id}-plural`}>Name (plural)</FieldLabel>

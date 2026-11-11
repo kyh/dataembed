@@ -31,16 +31,12 @@ export const FindRecordsForm = ({ object, onCancel, onSubmit, submitting }: Acti
       onSubmit(limit === undefined ? { query } : { limit, query });
     },
   });
-  const submit = () => {
-    void form.handleSubmit();
-  };
-
   return (
     <form
       className="flex flex-col gap-5"
       onSubmit={(event) => {
         event.preventDefault();
-        submit();
+        void form.handleSubmit();
       }}
     >
       <form.AppField name="query">
@@ -52,12 +48,7 @@ export const FindRecordsForm = ({ object, onCancel, onSubmit, submitting }: Acti
             maxLength={MAX_QUERY_CHARS}
             placeholder="Series A fintech startups in Berlin with a public API"
             disabled={submitting}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                event.preventDefault();
-                submit();
-              }
-            }}
+            submitOnModEnter
           />
         )}
       </form.AppField>
