@@ -1,3 +1,4 @@
+import { APP_URL } from "@repo/service/auth/app-url";
 import { MARKDOWN_CONTENT_TYPE } from "@/lib/agent/accept";
 import {
   renderDocMarkdown,
@@ -5,7 +6,6 @@ import {
   renderNotFoundMarkdown,
   renderProsePageMarkdown,
 } from "@/lib/agent/markdown";
-import { requestOrigin } from "@/lib/agent/request-origin";
 import { findProsePage } from "@/lib/agent/site-pages";
 import { renderCatalogPlaceholders } from "@/lib/docs/catalog-tables";
 import { getDocPages, source } from "@/lib/source";
@@ -46,16 +46,14 @@ const buildBody = async (
 };
 
 export const GET = async (
-  request: Request,
+  _request: Request,
   { params }: RouteContext<"/api/markdown/[[...slug]]">,
 ) => {
   const { slug = [] } = await params;
-  // Links point at the deployment serving the page (see `absoluteUrl`).
-  const { body, status } = await buildBody(slug, requestOrigin(request));
+  const { body, status } = await buildBody(slug, APP_URL);
 
   return new Response(body, {
     headers: {
-      // Its links name the requesting host, so no shared caching (as for /llms.txt).
       "Cache-Control": status === 200 ? "public, max-age=0, must-revalidate" : "no-store",
       "Content-Type": MARKDOWN_CONTENT_TYPE,
       Vary: "Accept",
