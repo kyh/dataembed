@@ -126,7 +126,6 @@ const NewConversation = ({
             {starting.error ? (
               <CopilotError
                 message={starting.error.message}
-                retryLabel="Try again"
                 onRetry={() => starting.mutate(sent)}
               />
             ) : null}

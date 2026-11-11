@@ -4,14 +4,15 @@ import type { ReactNode } from "react";
 import { RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 
-type Retry = { onRetry: () => void; retryLabel: string } | { onRetry?: never; retryLabel?: never };
-
 export const CopilotError = ({
   children,
   message,
   onRetry,
-  retryLabel,
-}: Retry & { children?: ReactNode; message: string }) => (
+}: {
+  children?: ReactNode;
+  message: string;
+  onRetry?: () => void;
+}) => (
   <div
     role="alert"
     className="flex flex-col gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm"
@@ -26,7 +27,7 @@ export const CopilotError = ({
         {onRetry ? (
           <Button type="button" variant="outline" size="xs" onClick={onRetry}>
             <RotateCcwIcon />
-            {retryLabel}
+            Try again
           </Button>
         ) : null}
       </div>
