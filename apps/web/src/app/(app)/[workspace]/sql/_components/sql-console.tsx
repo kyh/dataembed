@@ -6,15 +6,9 @@ import Link from "next/link";
 import { PlayIcon, SquareTerminalIcon } from "lucide-react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Button, buttonVariants } from "@repo/ui/components/button";
+import { ItemSelect } from "@repo/ui/components/item-select";
 import { Kbd } from "@repo/ui/components/kbd";
 import { Skeleton } from "@repo/ui/components/skeleton";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@repo/ui/components/select";
 import { Textarea } from "@repo/ui/components/textarea";
 
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
@@ -149,18 +143,13 @@ const ConsoleBody = ({ sources }: { sources: readonly [DataSource, ...DataSource
     <>
       <div className="flex shrink-0 flex-col gap-2 px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Select value={source.id} onValueChange={setPicked}>
-            <SelectTrigger aria-label="Data source" className="min-w-40">
-              <SelectValue>{source.name}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {sources.map((candidate) => (
-                <SelectItem key={candidate.id} value={candidate.id}>
-                  {candidate.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <ItemSelect
+            aria-label="Data source"
+            className="min-w-40"
+            items={sources.map(({ id, name }) => ({ label: name, value: id }))}
+            value={source.id}
+            onValueChange={setPicked}
+          />
           <span className="text-xs text-muted-foreground">Read-only · stops after 30 s</span>
           <div className="ms-auto flex items-center gap-2">
             <ExportMenu
