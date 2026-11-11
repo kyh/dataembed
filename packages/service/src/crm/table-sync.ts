@@ -63,12 +63,7 @@ const tableSnapshot = async (source: DataSourceRow): Promise<ImportTable[]> => {
       ...column,
       plainType:
         column.attributeType === "record_reference"
-          ? attributeTypeOf({
-              isArray: column.isArray,
-              kind: column.kind,
-              name: column.name,
-              sourceType: column.sourceType,
-            })
+          ? attributeTypeOf(column)
           : column.attributeType,
     })),
   }));
@@ -147,14 +142,10 @@ const insertColumnAttributes = (
     }),
   );
 
-/** The database's grants as introspected; `writeAccessOf` decides what they allow. */
-const writeFlagsOf = (table: ImportTable) => ({
-  canDelete: table.privileges.delete,
-  canInsert: table.privileges.insert,
-  canUpdate: table.privileges.update,
-});
-
-/** What a sync records of a present table on its object; `TableFacts` holds the two to one list. */
+/**
+ * What a sync records of a present table on its object (`TableFacts` holds the two to one list),
+ * its `can*` flags the database's grants as introspected: `writeAccessOf` decides what they allow.
+ */
 const TABLE_FACTS = [
   "approxRows",
   "canDelete",
@@ -168,7 +159,9 @@ type TableFacts = Pick<ObjectRow, (typeof TABLE_FACTS)[number]>;
 
 const tableFactsOf = (table: ImportTable): TableFacts => ({
   approxRows: table.approxRows,
-  ...writeFlagsOf(table),
+  canDelete: table.privileges.delete,
+  canInsert: table.privileges.insert,
+  canUpdate: table.privileges.update,
   drift: "ok",
   relationKind: table.kind,
 });
@@ -187,8 +180,7 @@ const insertTableObject = async (
   const slug = uniqueSlug(toSlug(table.name, "object"), taken.slugs);
   taken.slugs.add(slug);
   const object = await insertObjectRow(tx, {
-    approxRows: table.approxRows,
-    ...writeFlagsOf(table),
+    ...tableFactsOf(table),
     dataSourceId: source.id,
     description: table.comment,
     icon: table.kind === "table" || table.kind === "partitioned_table" ? "table" : "eye",
@@ -197,7 +189,6 @@ const insertTableObject = async (
     organizationId: source.organizationId,
     position: taken.position,
     primaryKey: table.primaryKey,
-    relationKind: table.kind,
     slug,
     sourceSchema: table.schema,
     sourceTable: table.name,
@@ -259,9 +250,6 @@ const linkReferences = async (
     const references = (table?.columns ?? []).filter(
       (column) => column.attributeType === "record_reference" && column.references,
     );
-    if (references.length === 0) {
-      continue;
-    }
     const attributes = attributesByObject.get(object.id) ?? [];
     for (const column of references) {
       const target = column.references
@@ -302,8 +290,7 @@ const stillReferences = (
   column.references !== null &&
   column.references.schema === target.sourceSchema &&
   column.references.table === target.sourceTable &&
-  targetColumns.length === 1 &&
-  column.references.column === targetColumns[0];
+  sameColumns(targetColumns, [column.references.column]);
 
 /** Columns missing from the table are left to drift handling. */
 const unlinkReferences = async (
