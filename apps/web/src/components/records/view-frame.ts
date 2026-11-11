@@ -3,6 +3,7 @@
 import { createContext, use } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 
+import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
 import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import type { ColumnMenuItemsRenderer } from "@repo/datagrid/components/data-grid/data-grid-column-header";
@@ -20,6 +21,8 @@ import type { ViewToolbarProps } from "./view-toolbar";
  * reads field types reaches the table through here.
  */
 export interface TableGrid {
+  /** The visible ones, in order. */
+  attributesById: ReadonlyMap<string, Attribute>;
   columns: ColumnDef<DataGridFeatures, RecordRow>[];
   groupCellUpdates: typeof groupCellUpdates;
   recordActions: PluginActionInfo[];

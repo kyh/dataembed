@@ -9,7 +9,6 @@ import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Icon } from "@repo/ui/components/icon";
 import { toast } from "@repo/ui/components/sonner";
 
-import { isVisibleAttribute } from "@repo/contract/crm/attribute-schema";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
 import { recordCount } from "@repo/contract/object/object-schema";
 import { referenceLabelOf } from "@repo/contract/record/record-schema";
@@ -47,7 +46,6 @@ type TableViewProps = Omit<HostViewTypeProps, "onOptionsChange" | "options"> & {
  * board shows as a table"). Columns, column menus and record actions come from the page.
  */
 export const TableView = ({
-  attributes: allAttributes,
   config,
   Header,
   notice,
@@ -60,12 +58,7 @@ export const TableView = ({
 }: TableViewProps) => {
   const workspace = useWorkspaceSlug();
   const { clearSearch, grid: frameGrid, runAction, toolbar } = useViewFrame();
-  const { columns, groupCellUpdates, recordActions } = frameGrid;
-  const attributes = useMemo(() => allAttributes.filter(isVisibleAttribute), [allAttributes]);
-  const attributesById = useMemo(
-    () => new Map(attributes.map((attribute) => [attribute.id, attribute])),
-    [attributes],
-  );
+  const { attributesById, columns, groupCellUpdates, recordActions } = frameGrid;
   const { height, ref: gridAreaRef } = useElementHeight();
 
   const filtered = query.filter.conditions.length > 0 || query.search !== "";
@@ -95,7 +88,8 @@ export const TableView = ({
   // The grid adds a blank row, then edits it.
   const canAdd = object.writeAccess.insert.allowed && object.writeAccess.update.allowed;
   const focusColumnId =
-    object.labelAttributeId ?? attributes.find((attribute) => attribute.writable.update)?.id;
+    object.labelAttributeId ??
+    [...attributesById.values()].find((attribute) => attribute.writable.update)?.id;
   const addRecord = async () => {
     const {
       records: [record],

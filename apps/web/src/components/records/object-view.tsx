@@ -265,6 +265,7 @@ export const ObjectView = ({
   });
   const grid = useMemo<TableGrid>(
     () => ({
+      attributesById,
       columns,
       groupCellUpdates,
       recordActions: actions.filter(
@@ -272,7 +273,7 @@ export const ObjectView = ({
       ),
       renderColumnMenuItems,
     }),
-    [actions, columns, object, renderColumnMenuItems],
+    [actions, attributesById, columns, object, renderColumnMenuItems],
   );
   const frame = useMemo<ViewFrame>(
     () => ({
