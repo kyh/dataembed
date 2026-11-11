@@ -243,7 +243,6 @@ export const agentSession = pgTable.withRLS(
     /** Parsed on every read: a job an external client started acts as that client. */
     principal: jsonb("principal").$type<JsonObject>().notNull(),
     progressTotal: integer("progress_total"),
-    spec: jsonb("spec").$type<JsonObject>(),
     /** Written only by `agent/session-state.ts`, read through its `phaseOf`. */
     status: agentSessionStatusEnum("status").default("starting").notNull(),
     stopReason: agentSessionEndingEnum("stop_reason"),

@@ -18,6 +18,7 @@ import type { AgentApi, JobRequest } from "@repo/plugin-sdk/server";
 import { forbidden, notFound } from "../crm/errors";
 import { requireObjectRow } from "../crm/metadata";
 import { env } from "../env";
+import { slugOf } from "../workspace/resolve-workspace";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { FAN_OUT_AFTER, jobBudgetCents } from "./budgets";
 import { launchSession } from "./launch";
@@ -256,18 +257,15 @@ export const startJob = async (
       : await requireObjectRow(db, initiator.organizationId, request.objectId);
   const title = displayName(request.title, MAX_TITLE_CHARS);
   const total = request.total ?? null;
-  const [person, team] = await Promise.all([
+  const [person, slug] = await Promise.all([
     db.query.user.findFirst({ columns: { name: true }, where: { id: userId } }),
-    db.query.organization.findFirst({
-      columns: { slug: true },
-      where: { id: initiator.organizationId },
-    }),
+    slugOf(initiator.organizationId),
   ]);
   const startedBy = person?.name ?? null;
   const row = await launchSession(live, initiator, {
     context: [
       `This session is a job, not a conversation: "${title}". Nobody reads along or answers questions, so work from the task alone. When it is done, end your turn with a last message saying what you did and what you couldn't, with no workflow run left open.`,
-      `It runs for ${startedBy ?? "a member"} (${role} of the workspace "${team?.slug ?? initiator.organizationId}"), with what their role allows.`,
+      `It runs for ${startedBy ?? "a member"} (${role} of the workspace "${slug}"), with what their role allows.`,
       ...(total !== null && total > FAN_OUT_AFTER
         ? [
             `It works through up to ${total} records, more than ${FAN_OUT_AFTER}: start a workflow run that works through them in batches, and wait for it to end.`,
@@ -281,7 +279,6 @@ export const startJob = async (
       kind: request.kind,
       objectId: object?.id ?? null,
       progressTotal: total,
-      spec: { task: request.task },
       title,
     },
   });
