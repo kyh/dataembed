@@ -155,8 +155,8 @@ export const ViewSwitcher = ({
   const update = useMutation(orpc.views.update.mutationOptions());
   const saveForEveryone = useMutation(orpc.views.saveForEveryone.mutationOptions());
   const remove = useMutation(orpc.views.delete.mutationOptions());
-  // Shown in its new order until the views are read again.
-  const reorder = useMutation(orpc.views.reorder.mutationOptions());
+  // Shown in its new order until read again; queued, as racing whole lists commit in lock order.
+  const reorder = useMutation(orpc.views.reorder.mutationOptions({ scope: { id: object.id } }));
   const shown =
     reorder.isPending && reorder.variables ? inOrder(views, reorder.variables.views) : views;
   const ids = shown.map((view) => view.id);
