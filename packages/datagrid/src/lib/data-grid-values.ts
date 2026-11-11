@@ -58,12 +58,6 @@ export const getNumberCellValue = (value: CellValue): NumberCellValue | null => 
   return isSameDecimal(text, String(parsed)) ? parsed : text;
 };
 
-/** Whether two number cell values are one number, written as a double or as text. */
-export const getIsSameNumberCellValue = (
-  a: NumberCellValue | null,
-  b: NumberCellValue | null,
-): boolean => (a === null || b === null ? a === b : isSameDecimal(String(a), String(b)));
-
 /** Whether `next` leaves a cell as it is: in a number cell, a number however it reads back. */
 export const getIsSameCellValue = (
   current: CellValue,
@@ -77,7 +71,7 @@ export const getIsSameCellValue = (
     return false;
   }
   const [a, b] = [getNumberCellValue(current), getNumberCellValue(next)];
-  return a !== null && b !== null && getIsSameNumberCellValue(a, b);
+  return a !== null && b !== null && isSameDecimal(String(a), String(b));
 };
 
 /** Steps this close to a whole number count as whole (`0.3 / 0.1` is `2.9999999999999996`). */

@@ -14,7 +14,6 @@ import {
   formatPinnedDateTime,
   getEmptyCellValue,
   getIsSameCellValue,
-  getIsSameNumberCellValue,
   getNumberCellValue,
   getOptionIndex,
   getOptionsCellValue,
@@ -184,13 +183,11 @@ describe("cell value coercion", () => {
       "9007199254740993",
     ];
     for (const value of stored) {
-      const reopened = parseNumberCellText(String(value));
-      assert.equal(getIsSameNumberCellValue(reopened, value), true, String(value));
+      assert.ok(
+        getIsSameCellValue(value, parseNumberCellText(String(value)), "number"),
+        `${value}`,
+      );
     }
-    assert.equal(getIsSameNumberCellValue(null, null), true);
-    assert.equal(getIsSameNumberCellValue(null, 0), false);
-    assert.equal(getIsSameNumberCellValue("9007199254740993", "9007199254740992"), false);
-    assert.equal(getIsSameNumberCellValue("9007199254740993", 9_007_199_254_740_992), false);
   });
 
   it("sees a number cell's value as the same number, whichever way each reads", () => {
