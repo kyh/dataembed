@@ -158,10 +158,43 @@ describe("a thread as the panel shows it", () => {
     const state = fold([caughtUp, running, said("m0", "Hi"), delta(0, "Hel"), lost]);
     assert.deepEqual(threadPhase(state), { kind: "lost" });
     assert.equal(isStreaming(state), false);
-    assert.deepEqual(
-      state.items.map((item) => item.id),
-      ["m0"],
-    );
+    assert.deepEqual(state.items.at(-1), {
+      id: "m1",
+      kind: "message",
+      role: "agent",
+      streaming: null,
+      text: "",
+    });
+  });
+
+  test("a reply cut by a dropped stream shows none of it until its message comes", () => {
+    const resumed = fold([
+      caughtUp,
+      running,
+      delta(0, "Berlin has 3 "),
+      dropped,
+      caughtUp,
+      delta(0, "open deals."),
+    ]);
+    assert.deepEqual(threadPhase(resumed), { kind: "working", showing: "thinking" });
+    assert.deepEqual(resumed.items, [
+      { id: "m1", kind: "message", role: "agent", streaming: null, text: "" },
+    ]);
+    const final = threadReducer(resumed, {
+      id: "m1",
+      kind: "message",
+      role: "agent",
+      text: "Berlin has 3 open deals.",
+    });
+    assert.deepEqual(final.items, [
+      {
+        id: "m1",
+        kind: "message",
+        role: "agent",
+        streaming: null,
+        text: "Berlin has 3 open deals.",
+      },
+    ]);
   });
 
   test("an ended thread stays ended, with the error that ended it", () => {
