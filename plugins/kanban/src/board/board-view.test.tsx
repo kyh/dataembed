@@ -43,7 +43,7 @@ const columnPages = (rows: RecordRow[]): ColumnPages => ({
       nextCursor: null,
       referenceLabels: {},
       rows,
-      total: { count: rows.length, exact: true },
+      total: { count: rows.length, kind: "exact" },
     },
   ],
 });

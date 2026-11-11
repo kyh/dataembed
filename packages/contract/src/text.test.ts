@@ -93,19 +93,10 @@ describe("formatCount", () => {
 });
 
 describe("countLabel", () => {
-  test("an exact total is the count", () => {
-    assert.equal(countLabel({ count: 1204, exact: true }, false), "1,204");
-    assert.equal(countLabel({ count: 3, exact: true }, true), "3");
-  });
-
-  test("an estimate reads as about, a capped filtered count as at least", () => {
-    assert.equal(countLabel({ count: 1204, exact: false }, false), "~1,204");
-    assert.equal(countLabel({ count: 10_000, exact: false }, true), "10,000+");
-  });
-
-  test("no total shows nothing", () => {
-    assert.equal(countLabel(null, false), null);
-    assert.equal(countLabel(null, true), null);
+  test("marks an estimate as about and a capped count as at least", () => {
+    assert.equal(countLabel({ count: 1204, kind: "exact" }), "1,204");
+    assert.equal(countLabel({ count: 1204, kind: "estimate" }), "~1,204");
+    assert.equal(countLabel({ count: 10_000, kind: "at_least" }), "10,000+");
   });
 });
 

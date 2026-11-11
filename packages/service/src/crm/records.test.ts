@@ -142,7 +142,7 @@ describe("record service on the Sales sample", { skip: dbSuiteSkip }, () => {
       object: "companies",
       sorts,
     });
-    assert.deepEqual(first.total, { count: 3, exact: true });
+    assert.deepEqual(first.total, { count: 3, kind: "exact" });
     assert.ok(first.nextCursor);
     const second = await listRecords(fixture.workspace, {
       cursor: first.nextCursor,

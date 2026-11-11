@@ -9,12 +9,12 @@ describe("withTotal", () => {
     nextCursor: null,
     referenceLabels: {},
     rows: [],
-    total: { count: 1, exact: false },
+    total: { count: 1, kind: "at_least" },
   };
 
   test("moves the count, never below 0, and keeps how it was counted", () => {
-    assert.deepEqual(withTotal(page, 2).total, { count: 3, exact: false });
-    assert.deepEqual(withTotal(page, -5).total, { count: 0, exact: false });
+    assert.deepEqual(withTotal(page, 2).total, { count: 3, kind: "at_least" });
+    assert.deepEqual(withTotal(page, -5).total, { count: 0, kind: "at_least" });
   });
 
   test("leaves a page that has no total without one", () => {

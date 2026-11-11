@@ -46,7 +46,7 @@ describe("the row count", () => {
 
   it("calls a loaded list with no rows empty", () => {
     assert.equal(text(rowCount([], ALL_ROWS_LOADED)), "0 deals");
-    assert.equal(text(rowCount([], ready({ count: 0, exact: true }))), "0 deals");
+    assert.equal(text(rowCount([], ready({ count: 0, kind: "exact" }))), "0 deals");
   });
 
   it("counts the rows in hand when there is no total", () => {
@@ -62,12 +62,15 @@ describe("the row count", () => {
   });
 
   it("sets the loaded rows against the total", () => {
-    assert.equal(text(rowCount(TWO, ready({ count: 1200, exact: true }))), "2 of 1,200 deals");
-    assert.equal(text(rowCount(TWO, ready({ count: 1200, exact: false }))), "2 of ~1,200 deals");
+    assert.equal(text(rowCount(TWO, ready({ count: 1200, kind: "exact" }))), "2 of 1,200 deals");
+    assert.equal(
+      text(rowCount(TWO, ready({ count: 10_000, kind: "at_least" }))),
+      "2 of 10,000+ deals",
+    );
   });
 
   it("keeps the previous query's count while a changed one loads", () => {
-    const replacing: GridRowsStatus = { kind: "replacing", total: { count: 2, exact: true } };
+    const replacing: GridRowsStatus = { kind: "replacing", total: { count: 2, kind: "exact" } };
     assert.equal(text(rowCount(TWO, replacing)), "2 deals");
   });
 });

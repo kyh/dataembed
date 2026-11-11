@@ -37,7 +37,7 @@ const createList = () => {
           nextCursor: next ?? null,
           referenceLabels: {},
           rows: [{ id: pageParam ?? "first", values: {} }],
-          total: pageParam === undefined ? { count: 3, exact: true } : null,
+          total: pageParam === undefined ? { count: 3, kind: "exact" } : null,
         }),
     });
     return answer.promise;
@@ -110,7 +110,7 @@ describe("a paged list as the grid's status", () => {
     await list.answer((ask) => ask.page("2"));
     const first = list.status();
     assert.equal(kindsOf(first), "ready, more available");
-    assert.deepEqual(first.kind === "ready" ? first.total : null, { count: 3, exact: true });
+    assert.deepEqual(first.kind === "ready" ? first.total : null, { count: 3, kind: "exact" });
 
     actOn(first);
     await ticks();
@@ -207,7 +207,7 @@ describe("a paged list as the grid's status", () => {
     const list = createList();
     await list.answer((ask) => ask.page("2"));
     list.search("acme");
-    assert.deepEqual(list.status(), { kind: "replacing", total: { count: 3, exact: true } });
+    assert.deepEqual(list.status(), { kind: "replacing", total: { count: 3, kind: "exact" } });
 
     await list.answer((ask) => ask.page());
     assert.equal(kindsOf(list.status()), "ready, more none");

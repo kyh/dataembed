@@ -9,6 +9,7 @@ import { QueryClient } from "@tanstack/react-query";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import type { FrameNavigateTarget, FrameToastTone } from "@repo/contract/plugin/frame-bridge";
 import { FRAME_CONNECT, hostMessageSchema } from "@repo/contract/plugin/frame-bridge";
+import type { RecordPage } from "@repo/contract/record/record-schema";
 import { orpc } from "@/orpc/client";
 
 import type { FrameBridgeOptions, FrameContextMessage, FrameWindow } from "./frame-bridge-host";
@@ -16,7 +17,12 @@ import { frameConnection, openFrameBridge } from "./frame-bridge-host";
 
 const WORKSPACE = "acme-k3x9q0";
 const OTHER_WORKSPACE = "other-q1w2e3";
-const PAGE = { nextCursor: null, referenceLabels: {}, rows: [], total: { count: 0, exact: true } };
+const PAGE: RecordPage = {
+  nextCursor: null,
+  referenceLabels: {},
+  rows: [],
+  total: { count: 0, kind: "exact" },
+};
 const CONTEXT: FrameContextMessage = {
   context: { object: "companies", recordId: "7" },
   themeTokens: { primary: "oklch(0.2 0 0)" },

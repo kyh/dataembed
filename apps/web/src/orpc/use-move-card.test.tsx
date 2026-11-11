@@ -45,7 +45,7 @@ const createServer = (stored: Record<string, string[]>) => {
       nextCursor: null,
       referenceLabels: {},
       rows: ids.map((id) => cardIn(id, group.value)),
-      total: { count: ids.length, exact: true },
+      total: { count: ids.length, kind: "exact" },
     };
   };
 

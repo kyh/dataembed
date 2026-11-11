@@ -131,8 +131,11 @@ export const searchRecordsInput = z.object({
 export const referenceLabelsSchema = z.record(z.string(), z.record(z.string(), z.string()));
 export type ReferenceLabels = z.infer<typeof referenceLabelsSchema>;
 
-/** `exact: false` is an estimate (no filter) or a capped count (`count` is the cap). */
-const recordTotalSchema = z.object({ count: z.number(), exact: z.boolean() });
+/** `estimate`: unfiltered, from table statistics; `at_least`: counting stopped at `count`. */
+const recordTotalSchema = z.object({
+  count: z.number(),
+  kind: z.enum(["exact", "estimate", "at_least"]),
+});
 export type RecordTotal = z.infer<typeof recordTotalSchema>;
 
 export const recordPageSchema = z.object({

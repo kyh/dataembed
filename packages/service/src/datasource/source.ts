@@ -15,6 +15,7 @@ import type {
   TestConnectionResult,
 } from "@repo/contract/data-source/data-source-schema";
 import type { KeyColumns } from "@repo/contract/object/object-schema";
+import type { RecordTotal } from "@repo/contract/record/record-schema";
 
 export type ColumnKind =
   | "text"
@@ -107,12 +108,6 @@ export interface SourceRow {
   values: Record<string, JsonValue>;
 }
 
-export interface CountResult {
-  count: number;
-  /** False for estimates (no filter) and capped counts (`count` is then the cap). */
-  exact: boolean;
-}
-
 export interface KeyCheck {
   duplicates: number;
   nulls: number;
@@ -149,7 +144,7 @@ export interface SourceReader {
   aggregate: (query: AggregateQuery) => Promise<AggregateResult>;
   checkKey: (object: ObjectBinding, columns: string[]) => Promise<KeyCheck>;
   /** An estimate without a filter; past `timeoutMs` (or the source's own, if shorter), a `timeout`. */
-  count: (query: CountQuery, options: { cap: number; timeoutMs: number }) => Promise<CountResult>;
+  count: (query: CountQuery, options: { cap: number; timeoutMs: number }) => Promise<RecordTotal>;
   getMany: (object: ObjectBinding, recordIds: string[], select: string[]) => Promise<SourceRow[]>;
   introspect: (schemas: string[]) => Promise<IntrospectedTableDetail[]>;
   list: (query: ListQuery) => Promise<{ nextCursor: string | null; rows: SourceRow[] }>;
