@@ -26,7 +26,6 @@ import { slotsOf } from "@repo/contract/plugin/slots";
 import type { WhenFacts } from "@repo/contract/plugin/when";
 import { contributionStateOf, whenFactsOf } from "@repo/contract/plugin/when";
 import { db } from "@repo/db/drizzle-client";
-import { z } from "zod";
 
 import type { PluginAvailability } from "../plugins/availability";
 import { loadPluginAvailability } from "../plugins/availability";
@@ -37,7 +36,7 @@ import { resolveWorkspacePlugins } from "../plugins/workspace-plugins";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { attributeRefRefusal } from "./attribute-refs";
 import type { AttributeRow, ObjectRow } from "./dto";
-import { badRequest } from "./errors";
+import { badRequest, firstIssueText } from "./errors";
 import { readLayers, writeLayers } from "./layers";
 import { loadAttributeRows, requireObjectRow } from "./metadata";
 import { requireKey } from "./object-key";
@@ -67,7 +66,7 @@ const panelOptionsParser =
       sanitizeAttributeRefs(options ?? {}, panel.attributeRefs, attributes),
     );
     if (!parsed.success) {
-      return { message: z.prettifyError(parsed.error), ok: false };
+      return { message: firstIssueText(parsed.error), ok: false };
     }
     // Options schemas convert to JSON Schema (the registry checks it), so their output is JSON.
     return { ok: true, options: jsonObjectSchema.parse(parsed.data) };
