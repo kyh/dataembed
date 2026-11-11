@@ -26,6 +26,7 @@ import { and, desc, eq, inArray, lt, lte, not, notExists, or, sql } from "@repo/
 import type { SQL } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { activity, crmObject, layer, unclearedActivity, view } from "@repo/db/drizzle-schema";
+import { getColumns } from "drizzle-orm";
 
 import { undoWorkspacePluginChange } from "../plugins/workspace-plugins";
 
@@ -47,7 +48,7 @@ import { undoLayerChange } from "./layers";
 import { requireObjectRow } from "./metadata";
 import { undoObjectChange } from "./objects";
 import { commentOnRecord, revertRecordUpdates } from "./records";
-import { undoViewChange } from "./views";
+import { undoViewDelete, undoViewUpdate } from "./views";
 
 interface ListedRow {
   objectLabel: string | null;
@@ -104,25 +105,11 @@ export const listedPayload = sql<ActivityRow["payload"]>`case
   else ${activity.payload}
 end`;
 
-const activityColumns = (payload: SQL<ActivityRow["payload"]> | typeof activity.payload) => ({
-  actor: activity.actor,
-  agentSessionId: activity.agentSessionId,
-  createdAt: activity.createdAt,
-  id: activity.id,
-  kind: activity.kind,
-  objectId: activity.objectId,
-  organizationId: activity.organizationId,
-  payload,
-  recordId: activity.recordId,
-  revertsId: activity.revertsId,
-  userId: activity.userId,
-});
-
 const selectListed = (read: "list" | "whole") =>
   db
     .select({
       objectLabel: crmObject.labelSingular,
-      row: activityColumns(read === "list" ? listedPayload : activity.payload),
+      row: { ...getColumns(activity), payload: read === "list" ? listedPayload : activity.payload },
     })
     .from(activity)
     .leftJoin(
@@ -633,7 +620,9 @@ const undoConfig = async (
       if (row.objectId === null) {
         throw notFound("That view's object is gone.");
       }
-      return undoViewChange(tx, workspace, { body, id: row.id, objectId: row.objectId });
+      return body.kind === "view_updated"
+        ? undoViewUpdate(tx, workspace, row.id, row.objectId, body)
+        : undoViewDelete(tx, workspace, row.id, row.objectId, body);
     }
     case "attribute_updated": {
       return undoAttributeChange(tx, workspace, row.id, body);

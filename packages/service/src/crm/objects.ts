@@ -9,7 +9,7 @@ import type {
   UpdateObjectInput,
 } from "@repo/contract/object/object-schema";
 import { toKeyColumns } from "@repo/contract/object/object-schema";
-import { and, asc, count, eq, inArray } from "@repo/db";
+import { and, asc, count, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject, dataSource } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
@@ -28,19 +28,12 @@ import { toCrmObject, toObjectSchema } from "./dto";
 import { badRequest, conflict, notFound } from "./errors";
 import { objectNameColumns } from "./metadata-store";
 import { NAME_INDEXES, objectNameTaken, storableLabel, withNameIndex } from "./names";
-import {
-  bindingOf,
-  loadObjectSchema,
-  loadSchemaOf,
-  noObjectNamed,
-  requireObjectRow,
-  resolveAttribute,
-} from "./metadata";
-import { designateKey } from "./object-key";
+import { bindingOf, loadObjectSchema, noObjectNamed, resolveAttribute } from "./metadata";
+import { designateKey, keyText } from "./object-key";
 import { planReorder, positionCase } from "./reorder";
 import { openSource } from "./sources";
 import { syncInBackground } from "./table-sync";
-import { loadViewRows, toViews } from "./views";
+import { listViewsByObject } from "./views";
 
 export const listObjects = async (workspace: WorkspaceContext) => {
   const [rows, sources, fieldCounts] = await Promise.all([
@@ -93,16 +86,13 @@ export const getObject = async (
   workspace: WorkspaceContext,
   ref: string,
 ): Promise<ObjectWithSchema> => {
-  const object = await requireObjectRow(db, workspace.organizationId, ref);
-  // Its views' rows need only its id: they are read with its attributes and data source.
-  const [schema, viewRows] = await Promise.all([
-    loadSchemaOf(db, object),
-    loadViewRows(db, workspace.organizationId, [object.id]),
-  ]);
-  return {
-    ...toObjectSchema(schema),
-    views: await toViews(db, workspace, viewRows, schema.attributes),
-  };
+  const schema = await loadObjectSchema(db, workspace.organizationId, ref);
+  const views = await listViewsByObject(
+    db,
+    workspace,
+    new Map([[schema.object.id, schema.attributes]]),
+  );
+  return { ...toObjectSchema(schema), views: views.get(schema.object.id) ?? [] };
 };
 
 const keyAttributes = (attributes: readonly AttributeRow[], primaryKey: KeyColumns) => {
@@ -142,9 +132,8 @@ const verifyKey = async (
   key: readonly AttributeRow[],
 ) => {
   const columns = key.map((row) => row.columnName);
-  const names = columns.map((column) => `"${column}"`);
-  const single = names.length === 1;
-  const subject = single ? names.join("") : names.join(" + ");
+  const single = columns.length === 1;
+  const subject = keyText(columns);
   const check = await scanKey(source, bindingOf(object, attributes), columns, () => {
     const verb = single ? "is" : "are";
     return `Checking that ${subject} ${verb} unique took too long: the table may be too large to scan. Try again, or choose columns with a unique index.`;
@@ -220,17 +209,17 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
     dataSource: source,
     object,
   } = await loadObjectSchema(db, workspace.organizationId, input.object);
-  const labelAttribute =
+  const labelAttributeId =
     input.labelAttribute === undefined || input.labelAttribute === null
       ? input.labelAttribute
-      : resolveAttribute(object.labelPlural, attributes, input.labelAttribute);
+      : resolveAttribute(object.labelPlural, attributes, input.labelAttribute).id;
   const labelPlural =
     input.labelPlural === undefined
-      ? object.labelPlural
+      ? undefined
       : storableLabel(input.labelPlural, "An object's name");
   const labelSingular =
     input.labelSingular === undefined
-      ? object.labelSingular
+      ? undefined
       : storableLabel(input.labelSingular, "An object's singular name");
 
   const renamed = async (tx: DbTransaction) => {
@@ -238,13 +227,14 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
     const [row] = await tx
       .update(crmObject)
       .set({
-        description: input.description === undefined ? object.description : input.description,
-        icon: input.icon ?? object.icon,
-        isHidden: input.isHidden ?? object.isHidden,
-        labelAttributeId:
-          labelAttribute === undefined ? object.labelAttributeId : (labelAttribute?.id ?? null),
+        description: input.description,
+        icon: input.icon,
+        isHidden: input.isHidden,
+        labelAttributeId,
         labelSingular,
-        ...objectNameColumns(labelPlural),
+        // The input may name nothing, and drizzle refuses an empty SET.
+        updatedAt: sql`now()`,
+        ...(labelPlural !== undefined && objectNameColumns(labelPlural)),
       })
       .where(
         and(eq(crmObject.organizationId, workspace.organizationId), eq(crmObject.id, object.id)),
@@ -260,7 +250,7 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
   };
   const written = await withNameIndex(
     NAME_INDEXES.object,
-    () => objectNameTaken(labelPlural),
+    () => objectNameTaken(labelPlural ?? object.labelPlural),
     () => db.transaction(renamed),
   );
   if (!written) {

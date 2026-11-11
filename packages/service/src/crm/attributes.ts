@@ -10,7 +10,7 @@ import type {
   UpdateAttributeInput,
 } from "@repo/contract/object/object-schema";
 import { isKeyColumn } from "@repo/contract/object/object-schema";
-import { and, asc, eq, inArray } from "@repo/db";
+import { and, asc, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
 
@@ -119,20 +119,22 @@ const logAttributeChanges = (
 export const updateAttribute = async (workspace: WorkspaceContext, input: UpdateAttributeInput) => {
   const { dataSource, object, row } = await requireAttributeOf(workspace.organizationId, input);
   const label =
-    input.label === undefined ? row.label : storableLabel(input.label, "A field's name");
+    input.label === undefined ? undefined : storableLabel(input.label, "A field's name");
   const written = await withNameIndex(
     NAME_INDEXES.field,
-    () => fieldLabelTaken(object.labelPlural, label),
+    () => fieldLabelTaken(object.labelPlural, label ?? row.label),
     () =>
       db.transaction(async (tx) => {
         const locked = await lockAttribute(tx, workspace.organizationId, row.id);
         const [updated] = await tx
           .update(attribute)
           .set({
-            config: input.config ? nextConfig(row, input.config) : row.config,
-            description: input.description === undefined ? row.description : input.description,
-            isHidden: input.isHidden ?? row.isHidden,
-            ...attributeLabelColumns(label),
+            config: locked && input.config && nextConfig(locked, input.config),
+            description: input.description,
+            isHidden: input.isHidden,
+            // The input may name nothing, and drizzle refuses an empty SET.
+            updatedAt: sql`now()`,
+            ...(label !== undefined && attributeLabelColumns(label)),
           })
           .where(
             and(eq(attribute.organizationId, workspace.organizationId), eq(attribute.id, row.id)),

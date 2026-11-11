@@ -134,15 +134,7 @@ const findToken = async (stored: string) => {
 type GrantRow = Omit<NonNullable<Awaited<ReturnType<typeof findToken>>>, "token">;
 
 type GrantStanding =
-  | {
-      consentId: string;
-      name: string;
-      ok: true;
-      organizationId: string;
-      role: MemberRole;
-      scopes: readonly string[];
-      userId: string;
-    }
+  | { grant: Omit<OAuthPrincipal, "scope">; ok: true; scopes: readonly string[] }
   | { message: string; ok: false };
 
 const refuse = (message: string): GrantStanding => ({ message, ok: false });
@@ -165,13 +157,15 @@ const standingOf = (row: GrantRow | undefined, now: Date): GrantStanding => {
     name: row.clientName,
   });
   return {
-    consentId: consent.id,
-    name: grantActorName(app, grantor.name),
+    grant: {
+      consentId: consent.id,
+      name: grantActorName(app, grantor.name),
+      organizationId: consent.organizationId,
+      role: grantor.role,
+      userId: grantor.userId,
+    },
     ok: true,
-    organizationId: consent.organizationId,
-    role: grantor.role,
     scopes: consent.scopes,
-    userId: grantor.userId,
   };
 };
 
@@ -189,11 +183,11 @@ export const authenticateOAuthToken = async (token: string): Promise<OAuthAuthRe
   if (!presented.resources?.includes(MCP_RESOURCE)) {
     return { message: "This access token isn't for this MCP server.", ok: false };
   }
-  const grant = standingOf(found, now);
-  if (!grant.ok) {
-    return grant;
+  const standing = standingOf(found, now);
+  if (!standing.ok) {
+    return standing;
   }
-  const scope = highestScope(presented.scopes.filter((granted) => grant.scopes.includes(granted)));
+  const scope = highestScope(presented.scopes.filter((asked) => standing.scopes.includes(asked)));
   if (scope === null) {
     return {
       message: "This app's connection has no scope it can act with. Connect it again.",
@@ -202,14 +196,7 @@ export const authenticateOAuthToken = async (token: string): Promise<OAuthAuthRe
   }
   return {
     dpopKey: getConfirmationJkt(presented.confirmation) ?? null,
-    grant: {
-      consentId: grant.consentId,
-      name: grant.name,
-      organizationId: grant.organizationId,
-      role: grant.role,
-      scope,
-      userId: grant.userId,
-    },
+    grant: { ...standing.grant, scope },
     ok: true,
   };
 };
@@ -231,23 +218,13 @@ export const oauthPrincipalByConsent = async (
   consentId: string,
   organizationId: string,
 ): Promise<{ grant: OAuthPrincipal; ok: true } | { message: string; ok: false }> => {
-  const grant = standingOf(await findGrant(consentId), new Date());
-  if (!grant.ok) {
-    return grant;
+  const standing = standingOf(await findGrant(consentId), new Date());
+  if (!standing.ok) {
+    return standing;
   }
-  const scope = highestScope(grant.scopes);
-  if (grant.organizationId !== organizationId || scope === null) {
+  const scope = highestScope(standing.scopes);
+  if (standing.grant.organizationId !== organizationId || scope === null) {
     return { message: "This app's connection was revoked. Connect it again.", ok: false };
   }
-  return {
-    grant: {
-      consentId: grant.consentId,
-      name: grant.name,
-      organizationId: grant.organizationId,
-      role: grant.role,
-      scope,
-      userId: grant.userId,
-    },
-    ok: true,
-  };
+  return { grant: { ...standing.grant, scope }, ok: true };
 };

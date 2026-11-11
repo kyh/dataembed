@@ -30,12 +30,7 @@ import { toAttribute, toCrmObject } from "./dto";
 import { badRequest, conflict, forbidden, postgresErrorOf, schemaRan } from "./errors";
 import type { RegisteredFieldType } from "./field-types";
 import { parseAttributeConfig } from "./field-types";
-import {
-  loadAttributeRows,
-  loadObjectSchema,
-  requireDataSourceRef,
-  requireObjectRow,
-} from "./metadata";
+import { loadAttributeRows, loadObjectSchema, requireDataSourceRef } from "./metadata";
 import { attributeLabelColumns, objectNameColumns } from "./metadata-store";
 import { fieldLabelTaken, objectNameTaken, storableLabel } from "./names";
 import { singularize } from "./slugs";
@@ -77,7 +72,8 @@ const referenceColumn = async (
   name: string,
   targetRef: string,
 ): Promise<DdlColumn> => {
-  const target = await requireObjectRow(db, workspace.organizationId, targetRef);
+  const schema = await loadObjectSchema(db, workspace.organizationId, targetRef);
+  const target = schema.object;
   if (target.dataSourceId !== source.id) {
     throw badRequest(
       `${target.labelPlural} is in another data source: a reference points at an object of its own data source.`,
@@ -89,8 +85,7 @@ const referenceColumn = async (
       `${target.labelPlural} needs a key of one column for a reference to point at it.`,
     );
   }
-  const attributes = await loadAttributeRows(db, workspace.organizationId, target.id);
-  const key = attributes.find((row) => row.columnName === keyColumn);
+  const key = schema.attributes.find((row) => row.columnName === keyColumn);
   if (!key || key.isArray || !isKeySourceType(key.sourceType)) {
     throw badRequest(`A reference can't point at ${target.labelPlural}'s key (${keyColumn}).`);
   }
@@ -219,6 +214,16 @@ const planAddColumns = async (
   };
 };
 
+const syncedObject = (workspace: WorkspaceContext, plan: Pick<PlanBase, "source" | "table">) =>
+  db.query.crmObject.findFirst({
+    where: {
+      dataSourceId: plan.source.id,
+      organizationId: workspace.organizationId,
+      sourceSchema: plan.table.schema,
+      sourceTable: plan.table.table,
+    },
+  });
+
 const planCreateTable = async (
   workspace: WorkspaceContext,
   target: Extract<SchemaTarget, { kind: "newTable" }>,
@@ -231,14 +236,7 @@ const planCreateTable = async (
     );
   }
   const table = { schema: target.schema, table: target.table };
-  const existing = await db.query.crmObject.findFirst({
-    where: {
-      dataSourceId: source.id,
-      organizationId: workspace.organizationId,
-      sourceSchema: table.schema,
-      sourceTable: table.table,
-    },
-  });
+  const existing = await syncedObject(workspace, { source, table });
   if (existing) {
     throw conflict(`${table.schema}.${table.table} is already ${existing.labelPlural}.`);
   }
@@ -348,16 +346,6 @@ const nameObject = async (
     .where(and(eq(view.organizationId, workspace.organizationId), eq(view.objectId, object.id)));
   return named ?? object;
 };
-
-const syncedObject = (workspace: WorkspaceContext, plan: Plan) =>
-  db.query.crmObject.findFirst({
-    where: {
-      dataSourceId: plan.source.id,
-      organizationId: workspace.organizationId,
-      sourceSchema: plan.table.schema,
-      sourceTable: plan.table.table,
-    },
-  });
 
 /** All or none: a planned column the sync made no field of fails the whole setup. */
 const finish = (workspace: WorkspaceContext, plan: Plan, object: ObjectRow) =>

@@ -121,25 +121,14 @@ export const requireSession = base.middleware(({ context, next, procedure }) => 
   if (serving?.by !== "requireSession") {
     throw misserved(serving);
   }
-  const declared = serving.access;
   const { principal } = context;
-  switch (principal.kind) {
-    case "session": {
-      return next({ context: { session: principal.session } });
-    }
-    case "api_key":
-    case "agent":
-    case "oauth": {
-      throw new ORPCError("FORBIDDEN", { message: declared.reason });
-    }
-    case "anonymous":
-    case "rejected": {
-      throw unauthenticated(principal);
-    }
-    default: {
-      throw principal satisfies never;
-    }
+  if (principal.kind === "session") {
+    return next({ context: { session: principal.session } });
   }
+  if (isCredential(principal)) {
+    throw new ORPCError("FORBIDDEN", { message: serving.access.reason });
+  }
+  throw unauthenticated(principal);
 });
 
 /** A context keeps its principal object for the request, so a render resolves membership once. */

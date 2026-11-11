@@ -4,20 +4,21 @@
 import { cimd } from "@better-auth/cimd";
 import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import { oauthProvider, verifyOAuthQueryParams } from "@better-auth/oauth-provider";
+import { highestScope } from "@repo/contract/access";
 import { db } from "@repo/db/drizzle-client";
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { z } from "zod";
 
 import { revokeKeysBeyondGrants } from "../api-keys/api-keys";
-import { consentRefusal } from "../oauth/consent-guard";
 import {
   hashOAuthToken,
   MCP_RESOURCE,
   OAUTH_SCOPES,
   OAUTH_TOKEN_PREFIX,
 } from "../oauth/oauth-auth";
-import { pickOfCurrentRequest, pickRefusal } from "../oauth/workspace-pick";
+import { pickOf, pickOfCurrentRequest, pickRefusal } from "../oauth/workspace-pick";
+import { grantRefusal } from "../workspace/procedure-access";
 
 const OAUTH_PAGES = {
   consent: "/oauth/consent",
@@ -80,6 +81,20 @@ const consentBodySchema = z.object({
   scope: z.string().optional(),
 });
 
+// The provider would grant everything the app asked for when a consent names no scope, and the app
+// asks for every scope the MCP challenge lists. The workspace comes from the signed query, which
+// nothing can change without breaking its signature.
+const consentRefusal = async (personId: string, query: string, scope: string | undefined) => {
+  const allowed = highestScope(scope?.split(" ") ?? []);
+  if (allowed === null) {
+    return "The consent must name the scope the person allowed.";
+  }
+  const pick = await pickOf(personId, query);
+  return pick.kind === "picked"
+    ? grantRefusal(pick.workspace.role, allowed, "allow")
+    : pickRefusal(pick);
+};
+
 // After the consent step, revokes keys made through the person's grants whose scope is now above
 // the grant: a consent may narrow one.
 const consentGuard = {
@@ -109,11 +124,7 @@ const consentGuard = {
             // The endpoint's own checks answer it: no session, or no query it can verify.
             return;
           }
-          const refusal = await consentRefusal({
-            personId: session.user.id,
-            query,
-            scope: body.data.scope,
-          });
+          const refusal = await consentRefusal(session.user.id, query, body.data.scope);
           if (refusal !== null) {
             throw new APIError("FORBIDDEN", { error: "access_denied", error_description: refusal });
           }

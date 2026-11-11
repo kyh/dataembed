@@ -4,12 +4,18 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
+import { eq } from "@repo/db";
+import { db } from "@repo/db/drizzle-client";
+import { crmObject } from "@repo/db/drizzle-schema";
+
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
+import { backendOf, waiterOn } from "../testing/row-locks";
 import { closeTestPools, testKeyWorkspace } from "../testing/workspace-fixture";
 import { sessionWorkspace } from "../workspace/workspace-context";
+import { undoActivity } from "./activity";
 import { describeWorkspace } from "./describe";
 import { getObject, listObjects, updateObject } from "./objects";
 import { listRecords } from "./records";
@@ -22,6 +28,13 @@ CREATE TABLE ${S}.payroll (id int PRIMARY KEY, salary numeric NOT NULL);
 
 describe("hidden tables", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
+
+  const asMember = () =>
+    sessionWorkspace(
+      { id: fixture.owner.userId, name: "Member" },
+      fixture.owner.organizationId,
+      "member",
+    );
 
   const hiddenNow = async (slug: string) => {
     const { objects } = await listObjects(fixture.owner.workspace);
@@ -38,13 +51,8 @@ describe("hidden tables", { skip: dbSuiteSkip }, () => {
   });
 
   test("only owners and admins hide a table, and with the admin scope", async () => {
-    const asMember = sessionWorkspace(
-      { id: fixture.owner.userId, name: "Member" },
-      fixture.owner.organizationId,
-      "member",
-    );
     await assert.rejects(
-      updateObject(asMember, { isHidden: true, object: "payroll" }),
+      updateObject(asMember(), { isHidden: true, object: "payroll" }),
       hasCode("FORBIDDEN", /owners and admins can hide or show a table/u),
     );
     const adminWithWrite = testKeyWorkspace(fixture.owner, "write", "admin");
@@ -53,7 +61,7 @@ describe("hidden tables", { skip: dbSuiteSkip }, () => {
       hasCode("FORBIDDEN"),
     );
     // A member still renames it: only hiding is an admin's.
-    await updateObject(asMember, { labelSingular: "Salary", object: "payroll" });
+    await updateObject(asMember(), { labelSingular: "Salary", object: "payroll" });
     assert.equal(await hiddenNow("payroll"), false);
   });
 
@@ -89,5 +97,21 @@ describe("hidden tables", { skip: dbSuiteSkip }, () => {
   test("an admin shows it again", async () => {
     await updateObject(fixture.owner.workspace, { isHidden: false, object: "payroll" });
     assert.equal(await hiddenNow("payroll"), false);
+  });
+
+  test("a member's rename leaves hidden a table an admin hid meanwhile, and is theirs to undo", async () => {
+    const { object } = await getObject(fixture.owner.workspace, "customers");
+    const { renaming } = await db.transaction(async (tx) => {
+      await tx.update(crmObject).set({ isHidden: true }).where(eq(crmObject.id, object.id));
+      const rename = updateObject(asMember(), { labelSingular: "Client", object: "customers" });
+      await waiterOn(await backendOf(tx));
+      return { renaming: rename };
+    });
+    const { activityIds } = await renaming;
+    assert.equal(await hiddenNow("customers"), true);
+    await undoActivity(asMember(), { activityIds });
+    assert.equal(await hiddenNow("customers"), true);
+    const unchanged = await updateObject(asMember(), { object: "customers" });
+    assert.deepEqual(unchanged.activityIds, []);
   });
 });

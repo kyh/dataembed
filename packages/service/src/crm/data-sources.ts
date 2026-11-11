@@ -16,7 +16,7 @@ import type {
 import type { ConnectionInput } from "@repo/contract/data-source/postgres-connection";
 import { storedPartsOf } from "@repo/contract/data-source/postgres-connection";
 import { nameKey } from "@repo/contract/workspace/display-name";
-import { and, count, eq } from "@repo/db";
+import { and, count, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { crmObject, dataSource } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
@@ -219,16 +219,11 @@ const settingsAfter = async (
   row: DataSourceRow,
   input: UpdateDataSourceInput & Pick<UpdateConnectionInput, "accessMode">,
 ) => {
-  const name = input.name ?? row.name;
-  if (name !== row.name) {
+  const { accessMode, name, schemas } = input;
+  if (name !== undefined && name !== row.name) {
     await assertNameFree(row.organizationId, name, row.id);
   }
-  return {
-    accessMode: input.accessMode ?? row.accessMode,
-    name,
-    nameKey: nameKey(name),
-    schemas: input.schemas ?? row.schemas,
-  };
+  return { accessMode, name, nameKey: name === undefined ? undefined : nameKey(name), schemas };
 };
 
 // A connection saved since `row` was read is CONFLICT too: writing its version would keep alive the
@@ -236,12 +231,13 @@ const settingsAfter = async (
 const saveSource = async (
   workspace: WorkspaceContext,
   row: DataSourceRow,
-  changes: Partial<typeof dataSource.$inferInsert> & { name: string },
+  changes: Partial<typeof dataSource.$inferInsert>,
 ) => {
-  const [updated] = await storingName(changes.name, () =>
+  const [updated] = await storingName(changes.name ?? row.name, () =>
     db
       .update(dataSource)
-      .set(changes)
+      // The input may name nothing, and drizzle refuses an empty SET.
+      .set({ ...changes, updatedAt: sql`now()` })
       .where(
         and(
           eq(dataSource.organizationId, workspace.organizationId),
@@ -284,9 +280,9 @@ export const updateConnection = async (
   const row = await requireConnected(workspace, input.dataSource);
   const settings = await settingsAfter(row, input);
   const checked = await testConnectionDetails({
-    accessMode: settings.accessMode,
+    accessMode: settings.accessMode ?? row.accessMode,
     connection: input.connection,
-    schemas: settings.schemas,
+    schemas: settings.schemas ?? row.schemas,
   });
   assertConnects(checked);
   const { connection, credentials } = storedPartsOf(input.connection);

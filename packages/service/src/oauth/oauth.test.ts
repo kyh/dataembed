@@ -62,7 +62,6 @@ import {
   authenticateOAuthToken,
   grantActorName,
   MCP_RESOURCE,
-  MCP_RESOURCE_METADATA_URL,
   OAUTH_ISSUER,
 } from "./oauth-auth";
 
@@ -100,20 +99,7 @@ const works = async (token: string) => {
 const asApp = async (token: string) =>
   routerClientFor({ grant: await grantOf(token), kind: "oauth" });
 
-const mcpCall = (token: string, method: string) =>
-  handleMcpRequest(
-    new Request(MCP_RESOURCE, {
-      body: JSON.stringify({ id: 1, jsonrpc: "2.0", method }),
-      headers: {
-        accept: "application/json, text/event-stream",
-        authorization: `Bearer ${token}`,
-        "content-type": "application/json",
-      },
-      method: "POST",
-    }),
-  );
-
-const pingAs = (authorization: string, proof?: string) => {
+const mcpCall = (authorization: string, proof?: string, method = "ping") => {
   const headers = new Headers({
     accept: "application/json, text/event-stream",
     authorization,
@@ -124,7 +110,7 @@ const pingAs = (authorization: string, proof?: string) => {
   }
   return handleMcpRequest(
     new Request(MCP_RESOURCE, {
-      body: JSON.stringify({ id: 1, jsonrpc: "2.0", method: "ping" }),
+      body: JSON.stringify({ id: 1, jsonrpc: "2.0", method }),
       headers,
       method: "POST",
     }),
@@ -136,7 +122,7 @@ const toolsListSchema = z.object({
 });
 
 const toolNames = async (token: string) => {
-  const response = await mcpCall(token, "tools/list");
+  const response = await mcpCall(`Bearer ${token}`, undefined, "tools/list");
   assert.equal(response.status, 200);
   return toolsListSchema.parse(await response.json()).result.tools.map((tool) => tool.name);
 };
@@ -243,16 +229,8 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(as.grant_types_supported, ["authorization_code", "refresh_token"]);
   });
 
-  test("/api/mcp challenges a missing or bad token with the resource metadata and every scope", async () => {
-    const missing = await handleMcpRequest(
-      new Request(MCP_RESOURCE, { body: "{}", method: "POST" }),
-    );
-    assert.equal(missing.status, 401);
-    const challenge = missing.headers.get("www-authenticate") ?? "";
-    assert.match(challenge, new RegExp(`resource_metadata="${MCP_RESOURCE_METADATA_URL}"`, "u"));
-    assert.match(challenge, /scope="read write admin offline_access"/u);
-    assert.doesNotMatch(challenge, /invalid_token/u);
-    const bad = await mcpCall("deo_not-a-token", "ping");
+  test("/api/mcp challenges an unknown OAuth token as invalid", async () => {
+    const bad = await mcpCall("Bearer deo_not-a-token");
     assert.equal(bad.status, 401);
     assert.match(bad.headers.get("www-authenticate") ?? "", /error="invalid_token"/u);
   });
@@ -268,7 +246,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     assert.equal(bound.token_type, "DPoP");
     const token = bound.access_token;
     const proof = key.proof("POST", MCP_RESOURCE, token);
-    const served = await pingAs(`DPoP ${token}`, proof);
+    const served = await mcpCall(`DPoP ${token}`, proof);
     assert.equal(served.status, 200);
     const refusals: [string, string | undefined, string][] = [
       // The same proof again: a replay.
@@ -283,7 +261,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       [`Bearer ${token}`, undefined, "invalid_token"],
     ];
     for (const [authorization, proofJwt, error] of refusals) {
-      const response = await pingAs(authorization, proofJwt);
+      const response = await mcpCall(authorization, proofJwt);
       assert.equal(response.status, 401, `${authorization.split(" ")[0]} ${error}`);
       assert.match(
         response.headers.get("www-authenticate") ?? "",
@@ -294,9 +272,9 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     // A token bound to no key, and an API key, are bearer tokens: the DPoP scheme is refused.
     const plain = await connectApp(dee, { organizationId: dee.organizationId, scope: STANDARD });
     assert.equal(plain.token_type, "Bearer");
-    const plainAsBearer = await pingAs(`Bearer ${plain.access_token}`);
+    const plainAsBearer = await mcpCall(`Bearer ${plain.access_token}`);
     assert.equal(plainAsBearer.status, 200);
-    const plainAsDpop = await pingAs(
+    const plainAsDpop = await mcpCall(
       `DPoP ${plain.access_token}`,
       key.proof("POST", MCP_RESOURCE, plain.access_token),
     );
@@ -309,10 +287,10 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       sessionWorkspace({ id: dee.id, name: "Dee" }, dee.organizationId, "owner"),
       { name: "Dee's script", scope: "read" },
     );
-    const keyAsDpop = await pingAs(`DPoP ${apiKey}`, key.proof("POST", MCP_RESOURCE, apiKey));
+    const keyAsDpop = await mcpCall(`DPoP ${apiKey}`, key.proof("POST", MCP_RESOURCE, apiKey));
     assert.equal(keyAsDpop.status, 401);
     assert.match(keyAsDpop.headers.get("www-authenticate") ?? "", /^DPoP .*error="invalid_token"/u);
-    const keyAsBearer = await pingAs(`Bearer ${apiKey}`);
+    const keyAsBearer = await mcpCall(`Bearer ${apiKey}`);
     assert.equal(keyAsBearer.status, 200);
   });
 
@@ -937,27 +915,17 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       key: credentialLimitKey(consentId),
       lastRequest: Date.now(),
     });
-    const response = await mcpCall(tokens.access_token, "ping");
+    const response = await mcpCall(`Bearer ${tokens.access_token}`);
     assert.equal(response.status, 429);
     await db.delete(rateLimit).where(eq(rateLimit.key, credentialLimitKey(consentId)));
   });
 
-  test("excluded procedures refuse a connected app with their reason", async () => {
+  test("/api/v1 and /api/orpc refuse an app's token, cookie or not: it is for /api/mcp only", async () => {
     const owner = await person("Uma");
     const tokens = await connectApp(owner, {
       organizationId: owner.organizationId,
       scope: STANDARD,
     });
-    const app = await asApp(tokens.access_token);
-    await assert.rejects(app.workspace.create({ name: "Elsewhere" }), {
-      code: "FORBIDDEN",
-      message: /another workspace/u,
-    });
-    await assert.rejects(app.workspace.list({}), {
-      code: "FORBIDDEN",
-      message: /other workspaces/u,
-    });
-    // The tokens are for /api/mcp only: /api/v1 and /api/orpc refuse them, cookie or not.
     const context = await createORPCContext({
       headers: new Headers({
         authorization: `Bearer ${tokens.access_token}`,

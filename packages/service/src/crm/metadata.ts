@@ -93,18 +93,6 @@ export const loadAttributeRows = async (
   return byObject.get(objectId) ?? [];
 };
 
-const requireDataSourceRow = async (
-  executor: DbExecutor,
-  organizationId: string,
-  id: string,
-): Promise<DataSourceRow> => {
-  const row = await executor.query.dataSource.findFirst({ where: { id, organizationId } });
-  if (!row) {
-    throw notFound("No such data source in this workspace.");
-  }
-  return row;
-};
-
 export const requireDataSourceRef = async (
   executor: DbExecutor,
   organizationId: string,
@@ -191,17 +179,6 @@ export interface ObjectSchemaRows {
 
 /** A plugin context keeps its own memo of them (`plugin-apis.ts`). */
 export type LoadObjectRows = (ref: string) => Promise<ObjectSchemaRows>;
-
-export const loadSchemaOf = async (
-  executor: DbExecutor,
-  object: ObjectRow,
-): Promise<ObjectSchemaRows> => {
-  const [attributes, source] = await Promise.all([
-    loadAttributeRows(executor, object.organizationId, object.id),
-    requireDataSourceRow(executor, object.organizationId, object.dataSourceId),
-  ]);
-  return { attributes, dataSource: source, object };
-};
 
 /** One round trip: the object with its source, beside its attributes found by the same name. */
 export const loadObjectSchema = async (

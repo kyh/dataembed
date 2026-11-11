@@ -31,7 +31,7 @@ type ObjectFacts = ObjectTable &
     "canDelete" | "canInsert" | "canUpdate" | "drift" | "primaryKey" | "relationKind"
   >;
 
-const tableName = (object: ObjectTable) => `${object.sourceSchema}.${object.sourceTable}`;
+export const tableName = (object: ObjectTable) => `${object.sourceSchema}.${object.sourceTable}`;
 
 export const tableGoneMessage = (object: ObjectTable) =>
   `The table ${tableName(object)} is gone from its database: ${object.labelPlural.toLowerCase()} show again once a sync finds it.`;

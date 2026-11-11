@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import type { Scope } from "@repo/contract/access";
+import { nameKey } from "@repo/contract/workspace/display-name";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -17,9 +18,10 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { startPgProxy, targetOf } from "../testing/pg-proxy";
 import { routerClientFor } from "../testing/router-client";
+import { backendOf, waiterOn } from "../testing/row-locks";
 import { timed, until } from "../testing/timing";
 import { closeTestPools } from "../testing/workspace-fixture";
-import { deleteDataSource, syncDataSourceRef, updateConnection } from "./data-sources";
+import { deleteDataSource, updateConnection, updateDataSource } from "./data-sources";
 import { listObjects } from "./objects";
 import { listRecords } from "./records";
 
@@ -86,23 +88,6 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
     );
   });
 
-  test("a sync says when the source was last read for it", async () => {
-    const stamped = async () => {
-      const [row] = await db
-        .select({ at: dataSource.introspectedAt })
-        .from(dataSource)
-        .where(eq(dataSource.id, fixture.dataSourceId));
-      return row?.at ?? null;
-    };
-    await db
-      .update(dataSource)
-      .set({ introspectedAt: null })
-      .where(eq(dataSource.id, fixture.dataSourceId));
-
-    await syncDataSourceRef(fixture.owner.workspace, fixture.dataSourceId);
-    assert.ok(await stamped());
-  });
-
   test("disconnecting answers while a read of the source is held, which then runs to its end", async () => {
     const other = await createConnectedFixture(HELD);
     try {
@@ -151,5 +136,22 @@ describe("data source tables", { skip: dbSuiteSkip }, () => {
       await proxy.close();
       await other.remove();
     }
+  });
+
+  test("a settings save writes only what it names, keeping a rename made meanwhile", async () => {
+    const { saving } = await db.transaction(async (tx) => {
+      await tx
+        .update(dataSource)
+        .set({ name: "Renamed meanwhile", nameKey: nameKey("Renamed meanwhile") })
+        .where(eq(dataSource.id, fixture.dataSourceId));
+      const save = updateDataSource(fixture.owner.workspace, {
+        dataSource: fixture.dataSourceId,
+        schemas: [fixture.schema],
+      });
+      await waiterOn(await backendOf(tx));
+      return { saving: save };
+    });
+    const { dataSource: saved } = await saving;
+    assert.equal(saved.name, "Renamed meanwhile");
   });
 });

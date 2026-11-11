@@ -9,7 +9,7 @@ import { isKeyColumn } from "@repo/contract/object/object-schema";
 import { humanize } from "@repo/contract/text";
 import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute, crmObject } from "@repo/db/drizzle-schema";
+import { attribute, crmObject, view } from "@repo/db/drizzle-schema";
 
 import { scheduleBackground } from "../background";
 import { attributeTypeOf } from "../datasource/type-map";
@@ -32,7 +32,6 @@ import { singularize, toSlug, uniqueSlug } from "./slugs";
 import type { SyncAttempt, SyncCandidate, SyncTrigger } from "./source-health";
 import { recordHealth, startSync } from "./source-health";
 import { openSourceHandle } from "./source-handles";
-import { insertDefaultView } from "./views";
 
 const LABEL_COLUMNS = [
   "name",
@@ -64,12 +63,7 @@ const tableSnapshot = async (source: DataSourceRow): Promise<ImportTable[]> => {
       ...column,
       plainType:
         column.attributeType === "record_reference"
-          ? attributeTypeOf({
-              isArray: column.isArray,
-              kind: column.kind,
-              name: column.name,
-              sourceType: column.sourceType,
-            })
+          ? attributeTypeOf(column)
           : column.attributeType,
     })),
   }));
@@ -148,14 +142,10 @@ const insertColumnAttributes = (
     }),
   );
 
-/** The database's grants as introspected; `writeAccessOf` decides what they allow. */
-const writeFlagsOf = (table: ImportTable) => ({
-  canDelete: table.privileges.delete,
-  canInsert: table.privileges.insert,
-  canUpdate: table.privileges.update,
-});
-
-/** What a sync records of a present table on its object; `TableFacts` holds the two to one list. */
+/**
+ * What a sync records of a present table on its object (`TableFacts` holds the two to one list),
+ * its `can*` flags the database's grants as introspected: `writeAccessOf` decides what they allow.
+ */
 const TABLE_FACTS = [
   "approxRows",
   "canDelete",
@@ -169,7 +159,9 @@ type TableFacts = Pick<ObjectRow, (typeof TABLE_FACTS)[number]>;
 
 const tableFactsOf = (table: ImportTable): TableFacts => ({
   approxRows: table.approxRows,
-  ...writeFlagsOf(table),
+  canDelete: table.privileges.delete,
+  canInsert: table.privileges.insert,
+  canUpdate: table.privileges.update,
   drift: "ok",
   relationKind: table.kind,
 });
@@ -188,8 +180,7 @@ const insertTableObject = async (
   const slug = uniqueSlug(toSlug(table.name, "object"), taken.slugs);
   taken.slugs.add(slug);
   const object = await insertObjectRow(tx, {
-    approxRows: table.approxRows,
-    ...writeFlagsOf(table),
+    ...tableFactsOf(table),
     dataSourceId: source.id,
     description: table.comment,
     icon: table.kind === "table" || table.kind === "partitioned_table" ? "table" : "eye",
@@ -198,7 +189,6 @@ const insertTableObject = async (
     organizationId: source.organizationId,
     position: taken.position,
     primaryKey: table.primaryKey,
-    relationKind: table.kind,
     slug,
     sourceSchema: table.schema,
     sourceTable: table.name,
@@ -218,9 +208,9 @@ const insertTableObject = async (
       .set({ labelAttributeId: label.id })
       .where(eq(crmObject.id, object.id));
   }
-  await insertDefaultView(tx, {
+  await tx.insert(view).values({
     createdBy: null,
-    labelPlural,
+    name: `All ${labelPlural.toLowerCase()}`,
     objectId: object.id,
     organizationId: source.organizationId,
   });
@@ -260,9 +250,6 @@ const linkReferences = async (
     const references = (table?.columns ?? []).filter(
       (column) => column.attributeType === "record_reference" && column.references,
     );
-    if (references.length === 0) {
-      continue;
-    }
     const attributes = attributesByObject.get(object.id) ?? [];
     for (const column of references) {
       const target = column.references
@@ -303,8 +290,7 @@ const stillReferences = (
   column.references !== null &&
   column.references.schema === target.sourceSchema &&
   column.references.table === target.sourceTable &&
-  targetColumns.length === 1 &&
-  column.references.column === targetColumns[0];
+  sameColumns(targetColumns, [column.references.column]);
 
 /** Columns missing from the table are left to drift handling. */
 const unlinkReferences = async (

@@ -86,7 +86,7 @@ import {
   writeLayersIn,
 } from "./layers";
 import {
-  loadAttributeRows,
+  loadObjectSchema,
   nameList,
   requireObjectRow,
   resolveAttribute,
@@ -163,34 +163,7 @@ const viewTypeStateOf = (availability: PluginAvailability, type: string): ViewTy
   return availability.isOn(viewType.pluginId) ? "available" : "plugin_off";
 };
 
-const toViewsOf = async (
-  executor: DbExecutor,
-  viewer: Viewer,
-  rows: readonly ViewRow[],
-  attributesOf: (row: ViewRow) => readonly AttributeRow[],
-): Promise<View[]> => {
-  const [layers, availability] = await Promise.all([
-    readViewLayers(
-      executor,
-      viewer,
-      rows.map((row) => row.id),
-    ),
-    loadPluginAvailability(viewer.organizationId),
-  ]);
-  return rows.map((row) => {
-    const resolved = resolvedView(
-      layers.get(row.id) ?? { everyone: {}, me: {} },
-      attributesOf(row),
-    );
-    return toView(row, resolved, viewTypeStateOf(availability, resolved.type));
-  });
-};
-
-export const loadViewRows = (
-  executor: DbExecutor,
-  organizationId: string,
-  objectIds: readonly string[],
-) =>
+const loadViewRows = (executor: DbExecutor, organizationId: string, objectIds: readonly string[]) =>
   executor
     .select()
     .from(view)
@@ -207,24 +180,25 @@ export const listViewsByObject = async (
     return byObject;
   }
   const rows = await loadViewRows(executor, viewer.organizationId, [...byObject.keys()]);
-  const views = await toViewsOf(
-    executor,
-    viewer,
-    rows,
-    (row) => attributesByObject.get(row.objectId) ?? [],
-  );
-  for (const listed of views) {
-    byObject.get(listed.objectId)?.push(listed);
+  const [layers, availability] = await Promise.all([
+    readViewLayers(
+      executor,
+      viewer,
+      rows.map((row) => row.id),
+    ),
+    loadPluginAvailability(viewer.organizationId),
+  ]);
+  for (const row of rows) {
+    const resolved = resolvedView(
+      layers.get(row.id) ?? { everyone: {}, me: {} },
+      attributesByObject.get(row.objectId) ?? [],
+    );
+    byObject
+      .get(row.objectId)
+      ?.push(toView(row, resolved, viewTypeStateOf(availability, resolved.type)));
   }
   return byObject;
 };
-
-export const toViews = (
-  executor: DbExecutor,
-  viewer: Viewer,
-  rows: readonly ViewRow[],
-  attributes: readonly AttributeRow[],
-) => toViewsOf(executor, viewer, rows, () => attributes);
 
 const nextPosition = async (executor: DbExecutor, organizationId: string, objectId: string) => {
   const [row] = await executor
@@ -340,31 +314,6 @@ export const insertViewFromInput = async (
   return { config, row, type: viewType.id };
 };
 
-export const insertDefaultView = async (
-  executor: DbExecutor,
-  options: {
-    createdBy: string | null;
-    labelPlural: string;
-    objectId: string;
-    organizationId: string;
-  },
-) => {
-  const [row] = await executor
-    .insert(view)
-    .values({
-      createdBy: options.createdBy,
-      name: `All ${options.labelPlural.toLowerCase()}`,
-      objectId: options.objectId,
-      organizationId: options.organizationId,
-      position: await nextPosition(executor, options.organizationId, options.objectId),
-    })
-    .returning();
-  if (!row) {
-    throw new Error("Inserting the view returned no row.");
-  }
-  return row;
-};
-
 const requireViewRow = async (organizationId: string, id: string) => {
   const [row] = await db
     .select()
@@ -409,11 +358,8 @@ const requireViewIn = (
 
 /** A view to change, with the attributes its change resolves against. */
 const resolveViewRow = async (workspace: WorkspaceContext, ref: ViewRefInput) => {
-  const object = await requireObjectRow(db, workspace.organizationId, ref.object);
-  const [rows, attributes] = await Promise.all([
-    loadViewRows(db, workspace.organizationId, [object.id]),
-    loadAttributeRows(db, workspace.organizationId, object.id),
-  ]);
+  const { attributes, object } = await loadObjectSchema(db, workspace.organizationId, ref.object);
+  const rows = await loadViewRows(db, workspace.organizationId, [object.id]);
   return { attributes, object, row: requireViewIn(object, rows, ref.view) };
 };
 
@@ -444,9 +390,8 @@ const logViewActivity = (
 ) => insertActivity(tx, workspace, [{ body, objectId, recordId: null, revertsId }]);
 
 export const createView = async (workspace: WorkspaceContext, input: CreateViewInput) => {
-  const object = await requireObjectRow(db, workspace.organizationId, input.object);
+  const { attributes, object } = await loadObjectSchema(db, workspace.organizationId, input.object);
   requireViewTypeOn(await loadPluginAvailability(workspace.organizationId), input.type);
-  const attributes = await loadAttributeRows(db, workspace.organizationId, object.id);
   const { activityIds, config, row, type } = await db.transaction(async (tx) => {
     const inserted = await insertViewFromInput(
       tx,
@@ -803,7 +748,7 @@ const viewFieldsOfRow = (row: ViewRow): Required<ViewFields> => ({
   position: row.position,
 });
 
-const undoViewUpdate = async (
+export const undoViewUpdate = async (
   tx: DbExecutor,
   workspace: WorkspaceContext,
   entryId: string,
@@ -830,7 +775,7 @@ const undoViewUpdate = async (
 };
 
 /** Only the layers of people still in the workspace come back. */
-const undoViewDelete = async (
+export const undoViewDelete = async (
   tx: DbExecutor,
   workspace: WorkspaceContext,
   entryId: string,
@@ -862,21 +807,6 @@ const undoViewDelete = async (
     entryId,
   );
 };
-
-export interface ViewChangeEntry {
-  body: Extract<ConfigActivityBody, { kind: "view_deleted" | "view_updated" }>;
-  id: string;
-  objectId: string;
-}
-
-export const undoViewChange = (
-  tx: DbExecutor,
-  workspace: WorkspaceContext,
-  { body, id, objectId }: ViewChangeEntry,
-) =>
-  body.kind === "view_updated"
-    ? undoViewUpdate(tx, workspace, id, objectId, body)
-    : undoViewDelete(tx, workspace, id, objectId, body);
 
 export const viewConfigFor = async (
   workspace: ActingContext,
