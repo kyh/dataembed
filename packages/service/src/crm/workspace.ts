@@ -7,15 +7,12 @@ import { pluginStatusOf } from "../plugins/availability";
 import { loadInstallations } from "../plugins/installation-store";
 import { getPluginRegistry } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { forbidden, notFound } from "./errors";
+import { notFound } from "./errors";
 
 export const getWorkspaceSummary = async (
   workspace: WorkspaceContext,
 ): Promise<WorkspaceSummary> => {
   const { organizationId, role } = workspace;
-  if (role === null) {
-    throw forbidden("The workspace summary is for its members.");
-  }
   const ofWorkspace = eq(dataSource.organizationId, organizationId);
   const [organization, objectCount, dataSourceCount, ownDataSourceCount, installationOf] =
     await Promise.all([

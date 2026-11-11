@@ -8,8 +8,8 @@ import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
-import { closeTestPools } from "../testing/workspace-fixture";
-import { createWorkspaceContext } from "../workspace/workspace-context";
+import { closeTestPools, testKeyWorkspace } from "../testing/workspace-fixture";
+import { sessionWorkspace } from "../workspace/workspace-context";
 import { describeWorkspace } from "./describe";
 import { getObject, listObjects, updateObject } from "./objects";
 import { listRecords } from "./records";
@@ -38,21 +38,16 @@ describe("hidden tables", { skip: dbSuiteSkip }, () => {
   });
 
   test("only owners and admins hide a table, and with the admin scope", async () => {
-    const asMember = createWorkspaceContext({
-      actor: { id: fixture.owner.userId, name: "Member", type: "user" },
-      organizationId: fixture.owner.organizationId,
-      role: "member",
-    });
+    const asMember = sessionWorkspace(
+      { id: fixture.owner.userId, name: "Member" },
+      fixture.owner.organizationId,
+      "member",
+    );
     await assert.rejects(
       updateObject(asMember, { isHidden: true, object: "payroll" }),
       hasCode("FORBIDDEN", /owners and admins can hide or show a table/u),
     );
-    const adminWithWrite = createWorkspaceContext({
-      actor: { id: fixture.owner.userId, name: "Script", type: "user" },
-      organizationId: fixture.owner.organizationId,
-      role: "admin",
-      scope: "write",
-    });
+    const adminWithWrite = testKeyWorkspace(fixture.owner, "write", "admin");
     await assert.rejects(
       updateObject(adminWithWrite, { isHidden: true, object: "payroll" }),
       hasCode("FORBIDDEN"),

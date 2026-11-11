@@ -16,7 +16,7 @@ import { asPerson, removePeople, signUp } from "../testing/people";
 import { routerClientFor } from "../testing/router-client";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { resolveWorkspace } from "../workspace/resolve-workspace";
-import { createWorkspaceContext } from "../workspace/workspace-context";
+import { sessionWorkspace } from "../workspace/workspace-context";
 import { apiKeyPrincipalById } from "./api-key-auth";
 import { createApiKey, listApiKeys } from "./api-keys";
 
@@ -53,23 +53,13 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
   };
 
   const bobsKey = async (name: string, scope: Scope = "admin") => {
-    const bobAdmin = createWorkspaceContext({
-      actor: { id: bob.id, name: "Bob", type: "user" },
-      organizationId,
-      role: "admin",
-      userId: bob.id,
-    });
+    const bobAdmin = sessionWorkspace({ id: bob.id, name: "Bob" }, organizationId, "admin");
     return await createApiKey(bobAdmin, { name, scope });
   };
 
   /** As the workspace's owner lists it. */
   const listedAs = async (id: string) => {
-    const owners = createWorkspaceContext({
-      actor: { id: owner.id, name: "Owner", type: "user" },
-      organizationId,
-      role: "owner",
-      userId: owner.id,
-    });
+    const owners = sessionWorkspace({ id: owner.id, name: "Owner" }, organizationId, "owner");
     const listed = await listApiKeys(owners);
     const found = listed.find((key) => key.id === id);
     return found?.status === "dead" || found?.status === "paused"
@@ -164,12 +154,7 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
   });
 
   test("a ban pauses the creator's keys until it is lifted", async () => {
-    const owners = createWorkspaceContext({
-      actor: { id: owner.id, name: "Owner", type: "user" },
-      organizationId,
-      role: "owner",
-      userId: owner.id,
-    });
+    const owners = sessionWorkspace({ id: owner.id, name: "Owner" }, organizationId, "owner");
     const { apiKey: created, token } = await createApiKey(owners, {
       name: "Owner's reader",
       scope: "read",
@@ -200,12 +185,7 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
   });
 
   test("a key whose stored scope names no level can't act, whoever made it", async () => {
-    const owners = createWorkspaceContext({
-      actor: { id: owner.id, name: "Owner", type: "user" },
-      organizationId,
-      role: "owner",
-      userId: owner.id,
-    });
+    const owners = sessionWorkspace({ id: owner.id, name: "Owner" }, organizationId, "owner");
     const { apiKey: created, token } = await createApiKey(owners, {
       name: "Owner's legacy key",
       scope: "read",

@@ -31,7 +31,7 @@ import type { RegistryOptions } from "../plugins/registry";
 import { getPluginRegistry } from "../plugins/registry";
 import { listPluginActionsByTarget } from "../plugins/runtime";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { hasScope } from "../workspace/workspace-context";
+import { hasScope } from "../workspace/procedure-access";
 import { isRequiredOnCreate } from "./capabilities";
 import { listDataSources } from "./data-sources";
 import { toAttribute } from "./dto";

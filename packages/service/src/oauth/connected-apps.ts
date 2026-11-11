@@ -16,9 +16,10 @@ import {
 
 import { revokeKeysIssuedThroughGrants } from "../api-keys/api-keys";
 import type { DbExecutor } from "../crm/db-executor";
-import { badRequest, notFound } from "../crm/errors";
+import { notFound } from "../crm/errors";
+import { pickByIdOrName } from "../crm/names";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { actingPersonId, assertAdmin, hasScope } from "../workspace/workspace-context";
+import { assertAdmin, hasScope } from "../workspace/procedure-access";
 import { appIdentity } from "./oauth-auth";
 
 const lastTokenAt = sql<Date | null>`(
@@ -29,7 +30,7 @@ const lastTokenAt = sql<Date | null>`(
 )`.mapWith(oauthAccessToken.createdAt);
 
 const listGrants = async (workspace: WorkspaceContext, where: SQL | undefined) => {
-  const viewer = actingPersonId(workspace);
+  const viewer = workspace.userId;
   const rows = await db
     .select({
       clientDiscoveryId: oauthClient.clientDiscoveryId,
@@ -71,7 +72,7 @@ const listGrants = async (workspace: WorkspaceContext, where: SQL | undefined) =
 export const listConnectedApps = async (workspace: WorkspaceContext): Promise<ConnectedApps> => ({
   apps: await listGrants(
     workspace,
-    hasScope(workspace, "admin") ? undefined : eq(oauthConsent.userId, actingPersonId(workspace)),
+    hasScope(workspace, "admin") ? undefined : eq(oauthConsent.userId, workspace.userId),
   ),
 });
 
@@ -104,20 +105,14 @@ const grantIds = async (executor: DbExecutor, where: SQL | undefined) => {
   return rows.map((row) => row.id);
 };
 
-/** A grant id, or an app name (any case); an ambiguous name is BAD_REQUEST listing the ids. */
 const grantIdOf = async (workspace: WorkspaceContext, ref: string) => {
   const { apps } = await listConnectedApps(workspace);
-  if (apps.some((app) => app.id === ref)) {
-    return ref;
-  }
-  const name = ref.toLowerCase();
-  const named = apps.filter((app) => app.appName.toLowerCase() === name);
-  if (named.length > 1) {
-    throw badRequest(
-      `${named.length} connected apps are named "${ref}": name it by id (${named.map((app) => `${app.id} for ${app.personEmail}`).join(", ")}).`,
-    );
-  }
-  return named[0]?.id ?? ref;
+  const app = pickByIdOrName(apps, ref, {
+    describe: ({ id, personEmail }) => `${id} for ${personEmail}`,
+    name: ({ appName }) => appName,
+    noun: "connected apps",
+  });
+  return app?.id ?? ref;
 };
 
 /** Revoking the grant the call comes through ends it too: this call still gets its answer. */
@@ -135,7 +130,7 @@ export const revokeConnectedApp = async (
     if (!grant) {
       throw notFound("No such connected app in this workspace.");
     }
-    if (grant.userId !== actingPersonId(workspace)) {
+    if (grant.userId !== workspace.userId) {
       assertAdmin(workspace, "disconnect another person's app");
     }
     await revokeGrants(tx, [grant.id]);

@@ -4,11 +4,12 @@ import type { ScopeInfo } from "@repo/contract/access";
 import { SCOPE_INFOS, scopeInfo } from "@repo/contract/access";
 import { RELATIVE_DATE_HELP } from "@repo/contract/crm/filter-schema";
 import { MAX_IMPORT_ROWS } from "@repo/contract/record/import-schema";
+import { roleInSentence } from "@repo/contract/workspace/workspace-schema";
 
 import { AGENT_TOOLS } from "../agent-tools/registry";
 import { workspaceNotes } from "../agent-tools/workspace-notes";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { hasScope, missingScopeHint } from "../workspace/workspace-context";
+import type { CredentialWorkspace } from "../workspace/workspace-context";
+import { hasScope, missingScopeHint } from "../workspace/procedure-access";
 
 export const MCP_INSTRUCTIONS = [
   "dataembed is a CRM over Postgres: each table of a connected database is an object, its rows records. A workspace without one can take the sample database (data_sources_create_sample): companies, people and deals in a schema of its own, safe to change.",
@@ -39,21 +40,18 @@ const excludedSection = () => {
 
 const described = (scope: ScopeInfo) => `${scope.label} (${scope.id}): ${scope.description}`;
 
-const credentialOf = ({ actor }: WorkspaceContext) => {
-  switch (actor.type) {
-    case "agent": {
-      return { credential: "agent session", person: "the person it acts for" };
-    }
-    case "oauth": {
-      return { credential: "connection", person: "the person who connected it" };
-    }
-    default: {
-      return { credential: "API key", person: "its creator" };
-    }
-  }
+const CREDENTIALS: Record<
+  CredentialWorkspace["actor"]["type"],
+  { credential: string; person: string }
+> = {
+  agent: { credential: "agent session", person: "the person it acts for" },
+  api_key: { credential: "API key", person: "its creator" },
+  oauth: { credential: "connection", person: "the person who connected it" },
 };
 
-const lackedSection = (workspace: WorkspaceContext) => {
+const credentialOf = ({ actor }: CredentialWorkspace) => CREDENTIALS[actor.type];
+
+const lackedSection = (workspace: CredentialWorkspace) => {
   const above = SCOPE_INFOS.filter((scope) => !hasScope(workspace, scope.id));
   if (above.length === 0) {
     return null;
@@ -65,12 +63,10 @@ const lackedSection = (workspace: WorkspaceContext) => {
   ].join("\n");
 };
 
-const ROLE_NAME = { admin: "an admin", member: "a member", owner: "an owner" } as const;
-
 /** Held back by the role, not the credential: a new credential wouldn't list them either. */
-const ownerOnlySection = (workspace: WorkspaceContext) => {
+const ownerOnlySection = (workspace: CredentialWorkspace) => {
   const { role } = workspace;
-  if (role === null || role === "owner") {
+  if (role === "owner") {
     return null;
   }
   const held = AGENT_TOOLS.filter(
@@ -81,12 +77,12 @@ const ownerOnlySection = (workspace: WorkspaceContext) => {
   }
   const { credential, person } = credentialOf(workspace);
   return [
-    `This ${credential}'s scope covers these tools, but they are for owners only and ${person} is ${ROLE_NAME[role]} of this workspace, so they aren't listed. A new ${credential} won't add them; only a change of that person's role would:`,
+    `This ${credential}'s scope covers these tools, but they are for owners only and ${person} is ${roleInSentence(role)} of this workspace, so they aren't listed. A new ${credential} won't add them; only a change of that person's role would:`,
     ...held.map(({ name }) => `- ${name}`),
   ].join("\n");
 };
 
-export const mcpInstructions = async (workspace: WorkspaceContext) => {
+export const mcpInstructions = async (workspace: CredentialWorkspace) => {
   const notes = await workspaceNotes(workspace);
   return [
     MCP_INSTRUCTIONS,

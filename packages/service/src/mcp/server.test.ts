@@ -43,7 +43,7 @@ import {
   createTestWorkspace,
   setMemberRole,
 } from "../testing/workspace-fixture";
-import { createWorkspaceContext } from "../workspace/workspace-context";
+import { sessionWorkspace } from "../workspace/workspace-context";
 import { handleMcpRequest, MCP_SERVER_NAME } from "./server";
 
 // Through the SDK's own client over in-process Streamable HTTP, in both protocol eras.
@@ -150,12 +150,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
   const clients: Client[] = [];
 
   const actingAs = (userId: string, role: MemberRole) =>
-    createWorkspaceContext({
-      actor: { id: userId, name: role, type: "user" },
-      organizationId: fixture.organizationId,
-      role,
-      userId,
-    });
+    sessionWorkspace({ id: userId, name: role }, fixture.organizationId, role);
 
   const keyWith = (name: string, scope: Scope, by = fixture.workspace) =>
     createApiKey(by, { name, scope });

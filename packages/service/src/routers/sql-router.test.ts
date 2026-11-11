@@ -14,7 +14,7 @@ import { member, rateLimit } from "@repo/db/drizzle-schema-auth";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
-import type { AgentPrincipal } from "../agent-tools/call";
+import type { CredentialPrincipal } from "../orpc-context";
 import { callAgentTool } from "../agent-tools/call";
 import { LIST_TEXT_LIMIT, MAX_READ_RESULT_CHARS } from "../agent-tools/compact";
 import { findAgentTool } from "../agent-tools/registry";
@@ -55,7 +55,7 @@ describe("sql.query", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
   let colleague: TestWorkspace;
 
-  const keyWith = (scope: Scope): AgentPrincipal => ({
+  const keyWith = (scope: Scope): CredentialPrincipal => ({
     key: {
       creatorId: colleague.userId,
       creatorRole: "member",

@@ -22,7 +22,7 @@ import type { TestWorkspace } from "../testing/workspace-fixture";
 import { timed, until } from "../testing/timing";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { createWorkspaceContext } from "../workspace/workspace-context";
+import { sessionWorkspace } from "../workspace/workspace-context";
 import { createDataSource } from "./data-sources";
 import { listRecords } from "./records";
 import type { Team } from "./team-rules";
@@ -78,12 +78,11 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
     person: { userId: string; name?: string },
     role: MemberRole,
   ): WorkspaceContext =>
-    createWorkspaceContext({
-      actor: { id: person.userId, name: person.name ?? "Someone", type: "user" },
-      organizationId: owner.organizationId,
+    sessionWorkspace(
+      { id: person.userId, name: person.name ?? "Someone" },
+      owner.organizationId,
       role,
-      userId: person.userId,
-    });
+    );
 
   const invite = async (values: {
     email: string;

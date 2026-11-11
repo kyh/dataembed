@@ -12,11 +12,11 @@ import { db } from "@repo/db/drizzle-client";
 import { activity } from "@repo/db/drizzle-schema";
 
 import { withDeadline } from "../deadline";
-import type { WorkspaceContext } from "../workspace/workspace-context";
+import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
 import type { DbExecutor } from "./db-executor";
 import { causeOf, objectLogName } from "./write-failures";
 
-const RECORD_ACTIVITY_DEADLINE_MS = 3000;
+const BEST_EFFORT_DEADLINE_MS = 3000;
 
 export interface NewActivity<TBody extends LoggedActivityBody = LoggedActivityBody> {
   body: TBody;
@@ -36,7 +36,7 @@ export type NewObjectActivity =
 export type ActivityRow = typeof activity.$inferSelect;
 
 const rowOf = (
-  workspace: WorkspaceContext,
+  workspace: ActingContext,
   { body, objectId, recordId, revertsId }: NewActivity,
 ): typeof activity.$inferInsert & { id: string } => {
   const { kind, ...payload } = body;
@@ -61,7 +61,7 @@ const rowOf = (
  */
 export const insertActivity = async (
   executor: DbExecutor,
-  workspace: WorkspaceContext,
+  workspace: ActingContext,
   entries: readonly NewActivity[],
 ): Promise<string[]> => {
   if (entries.length === 0) {
@@ -85,28 +85,30 @@ export const insertActivityRow = async (
   return row;
 };
 
-/** Never rejects: the write stands. */
-export const recordActivity = async (
-  workspace: WorkspaceContext,
-  object: { id: string; labelPlural: string },
-  entries: readonly NewObjectActivity[],
+/** Never rejects: the change stands. `what` names it in the warning. */
+export const logBestEffort = async (
+  workspace: ActingContext,
+  entries: readonly NewActivity[],
+  what: string,
 ): Promise<string[]> => {
   try {
-    return await withDeadline(
-      insertActivity(
-        db,
-        workspace,
-        entries.map((entry) => ({ ...entry, objectId: object.id })),
-      ),
-      RECORD_ACTIVITY_DEADLINE_MS,
-      { message: "Logging the activity took too long." },
-    );
+    return await withDeadline(insertActivity(db, workspace, entries), BEST_EFFORT_DEADLINE_MS, {
+      message: "Logging the activity took too long.",
+    });
   } catch (error) {
     // `causeOf` names no values: the entries hold customer data.
-    console.warn(
-      `[activity] ${objectLogName(object)}: couldn't log ${entries.length} entries of a write`,
-      causeOf(error),
-    );
+    console.warn(`[activity] couldn't log ${entries.length} entries of ${what}`, causeOf(error));
     return [];
   }
 };
+
+export const recordActivity = (
+  workspace: ActingContext,
+  object: { id: string; labelPlural: string },
+  entries: readonly NewObjectActivity[],
+) =>
+  logBestEffort(
+    workspace,
+    entries.map((entry) => ({ ...entry, objectId: object.id })),
+    `a write to ${objectLogName(object)}`,
+  );

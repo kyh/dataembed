@@ -10,12 +10,11 @@ import type {
   UpdateAttributeInput,
 } from "@repo/contract/object/object-schema";
 import { isKeyColumn } from "@repo/contract/object/object-schema";
-import { and, eq, inArray, sql } from "@repo/db";
+import { and, asc, eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
 
 import { bindColumn } from "../datasource/type-map";
-import { registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { insertActivity } from "./activity-log";
 import type { FieldChanges } from "./config-changes";
@@ -24,19 +23,13 @@ import { mergeConfigPatch } from "./config-patch";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow } from "./dto";
 import { toAttribute, toCrmObject } from "./dto";
-import { badRequest, conflict, listChanged, notFound } from "./errors";
+import { badRequest, conflict, notFound } from "./errors";
 import { parseAttributeConfig } from "./field-types";
-import { loadObjectSchema, noSuchAttribute, resolveAttribute, resolveAttributes } from "./metadata";
+import { loadObjectSchema, noSuchAttribute, requireObjectRow, resolveAttribute } from "./metadata";
 import { attributeLabelColumns } from "./metadata-store";
 import { fieldLabelTaken, NAME_INDEXES, storableLabel, withNameIndex } from "./names";
-
-const requireFieldType = (type: string) => {
-  const definition = registeredFieldType(type);
-  if (!definition) {
-    throw badRequest(`Unknown attribute type "${type}".`);
-  }
-  return definition;
-};
+import { definitionOf } from "./records";
+import { planReorder, positionCase } from "./reorder";
 
 const requireAttributeOf = async (organizationId: string, input: AttributeRefInput) => {
   const { attributes, dataSource, object } = await loadObjectSchema(
@@ -69,7 +62,7 @@ const optionsFromDatabase = (row: AttributeRow) =>
 // A column's database options can be relabelled and recoloured, not added or removed, and are kept
 // as the sync read them, however many (a country enum's 250 is past what an input may list).
 const nextConfig = (row: AttributeRow, patch: UpdateAttributeInput["config"] = {}) => {
-  const definition = requireFieldType(row.type);
+  const definition = definitionOf(row);
   // The patch can't name a reference (its schema has none), so a reference keeps its target.
   if (!optionsFromDatabase(row)) {
     return parseAttributeConfig(definition, mergeConfigPatch(row.config, patch));
@@ -229,27 +222,14 @@ export const deleteAttribute = async (workspace: WorkspaceContext, input: Attrib
   return { deleted: true };
 };
 
-// A duplicate is the list's own mistake; an unknown or missing attribute means the list changed
-// since the caller read it (`list-changed`).
 export const reorderAttributes = async (
   workspace: WorkspaceContext,
   input: ReorderAttributesInput,
 ) => {
-  const { attributes, object } = await loadObjectSchema(db, workspace.organizationId, input.object);
-  const unknown = input.attributes.find((ref) => findRef(attributes, ref) === null);
-  if (unknown !== undefined) {
-    throw listChanged(noSuchAttribute(object.labelPlural, attributes, unknown));
-  }
-  const ordered = resolveAttributes(object.labelPlural, attributes, input.attributes);
-  if (ordered.length !== attributes.length) {
-    throw listChanged(
-      `Name every attribute of ${object.labelPlural} in its new order: ${attributes.length} of them, not ${ordered.length}.`,
-    );
-  }
-  const positions = ordered.map((row, position) => sql`WHEN ${row.id}::uuid THEN ${position}`);
+  const object = await requireObjectRow(db, workspace.organizationId, input.object);
   const activityIds = await db.transaction(async (tx) => {
     const locked = await tx
-      .select({ id: attribute.id, position: attribute.position })
+      .select()
       .from(attribute)
       .where(
         and(
@@ -257,29 +237,27 @@ export const reorderAttributes = async (
           eq(attribute.objectId, object.id),
         ),
       )
+      .orderBy(asc(attribute.position), asc(attribute.createdAt))
       .for("update");
-    const before = new Map(locked.map((row) => [row.id, row.position]));
+    const { ids, moved, ordered } = planReorder(locked, input.attributes, {
+      find: (ref) => findRef(locked, ref),
+      label: (row) => row.label,
+      noun: `field of ${object.labelPlural}`,
+      unknown: (ref) => noSuchAttribute(object.labelPlural, locked, ref),
+    });
     await tx
       .update(attribute)
-      .set({ position: sql`(CASE ${attribute.id} ${sql.join(positions, sql` `)} END)::integer` })
+      .set({ position: positionCase(attribute.id, ordered) })
       .where(
-        and(
-          eq(attribute.organizationId, workspace.organizationId),
-          inArray(
-            attribute.id,
-            ordered.map((row) => row.id),
-          ),
-        ),
+        and(eq(attribute.organizationId, workspace.organizationId), inArray(attribute.id, ids)),
       );
     return await logAttributeChanges(
       tx,
       workspace,
-      ordered.flatMap((row, position) => {
-        const was = before.get(row.id);
-        return was === undefined || was === position
-          ? []
-          : [{ changes: { after: { position }, before: { position: was } }, row }];
-      }),
+      moved.map(({ position, row }) => ({
+        changes: { after: { position }, before: { position: row.position } },
+        row,
+      })),
     );
   });
   return { activityIds, ok: true };

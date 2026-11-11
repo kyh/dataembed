@@ -15,7 +15,7 @@ import { createFakeAgentPlatform } from "../testing/fake-agent-platform";
 import type { FakeAgentPlatform } from "../testing/fake-agent-platform";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { addMember, closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
-import { createWorkspaceContext } from "../workspace/workspace-context";
+import { sessionWorkspace } from "../workspace/workspace-context";
 import { startJob } from "./jobs";
 import { AgentPlatformError } from "./platform";
 import type { AgentRuntime } from "./runtime";
@@ -43,12 +43,7 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
   };
 
   const jobOf = async (organizationId: string, userId: string, role: "member" | "owner") => {
-    const workspace = createWorkspaceContext({
-      actor: { id: userId, name: "Someone", type: "user" },
-      organizationId,
-      role,
-      userId,
-    });
+    const workspace = sessionWorkspace({ id: userId, name: "Someone" }, organizationId, role);
     const job = await startJob(runtime, workspace, {
       kind: "import",
       task: "Find companies",
@@ -126,12 +121,11 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
   test("leaving retires the leaver's sessions", async () => {
     const leaverId = await memberNamed("Lee");
     const leaving = await jobOf(fixture.organizationId, leaverId, "member");
-    const leaver = createWorkspaceContext({
-      actor: { id: leaverId, name: "Lee", type: "user" },
-      organizationId: fixture.organizationId,
-      role: "member",
-      userId: leaverId,
-    });
+    const leaver = sessionWorkspace(
+      { id: leaverId, name: "Lee" },
+      fixture.organizationId,
+      "member",
+    );
     await leaveWorkspace(leaver, runtime);
     await afterResponse();
     assert.ok(await isGone(leaving));
@@ -218,12 +212,11 @@ describe("retiring agent sessions", { skip: dbSuiteSkip }, () => {
           },
         },
       };
-      const owner = createWorkspaceContext({
-        actor: { id: doomed.userId, name: "Vic", type: "user" },
-        organizationId: doomed.organizationId,
-        role: "owner",
-        userId: doomed.userId,
-      });
+      const owner = sessionWorkspace(
+        { id: doomed.userId, name: "Vic" },
+        doomed.organizationId,
+        "owner",
+      );
       await assert.rejects(
         startJob(racing, owner, { kind: "import", task: "Find companies", title: "Import" }),
         hasCode("CONFLICT"),

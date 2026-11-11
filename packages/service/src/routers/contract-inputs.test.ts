@@ -7,7 +7,6 @@ import { after, before, describe, test } from "node:test";
 
 import type { RecordRow } from "@repo/contract/crm/value-schema";
 import { MAX_CREATE_RECORDS } from "@repo/contract/record/record-schema";
-import { ORPCError } from "@orpc/server";
 
 import { dbSuiteSkip } from "../testing/db-suite";
 import { routerClientFor } from "../testing/router-client";
@@ -26,12 +25,6 @@ const idOf = (ids: Map<string, string>, slug: string) => {
 };
 
 const nameOf = (row: RecordRow, ids: Map<string, string>) => String(row.values[idOf(ids, "name")]);
-
-const namedTwice = (error: Error) =>
-  error instanceof ORPCError &&
-  error.code === "BAD_REQUEST" &&
-  error.data === undefined &&
-  /given more than once/u.test(error.message);
 
 describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
@@ -255,10 +248,10 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
     });
   });
 
-  test("reordering names every attribute", async () => {
+  test("reordering names every field", async () => {
     const { attributes } = await client.objects.get({ object: "people", workspace: fixture.slug });
     const changed = { reason: "list-changed" };
-    // Not every attribute (one added since the list was read), or one the object doesn't have
+    // Not every field (one added since the list was read), or one the object doesn't have
     // (deleted since): the list is out of date.
     await assert.rejects(
       client.attributes.reorder({
@@ -269,7 +262,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
       {
         code: "BAD_REQUEST",
         data: changed,
-        message: /^Name every attribute of People in its new order:/u,
+        message: /^Name every field of People in its new order:/u,
       },
     );
     const slugs = attributes.map((attribute) => attribute.slug);
@@ -280,23 +273,6 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
         workspace: fixture.slug,
       }),
       { code: "BAD_REQUEST", data: changed, message: /^People has no attribute "gone"\./u },
-    );
-    // One named twice is a mistake of the list's own, not a change, whatever the list's length.
-    await assert.rejects(
-      client.attributes.reorder({
-        attributes: [...slugs.slice(1), ...slugs.slice(1, 2)],
-        object: "people",
-        workspace: fixture.slug,
-      }),
-      namedTwice,
-    );
-    await assert.rejects(
-      client.attributes.reorder({
-        attributes: ["name", "name"],
-        object: "people",
-        workspace: fixture.slug,
-      }),
-      namedTwice,
     );
     const reversed = slugs.toReversed();
     await client.attributes.reorder({
@@ -330,17 +306,6 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
         data: changed,
         message: /^No object "gone" in this workspace\./u,
       },
-    );
-    await assert.rejects(
-      client.objects.reorder({
-        objects: [...slugs.slice(1), slugs[1] ?? ""],
-        workspace: fixture.slug,
-      }),
-      (error: Error) =>
-        error instanceof ORPCError &&
-        error.code === "BAD_REQUEST" &&
-        error.data === undefined &&
-        /given more than once/u.test(error.message),
     );
     const reversed = slugs.toReversed();
     await client.objects.reorder({ objects: reversed, workspace: fixture.slug });

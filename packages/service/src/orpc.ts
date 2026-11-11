@@ -11,6 +11,7 @@ import { databaseUnavailable, isUniqueViolation, nameTaken, toClientError } from
 import { DataSourceError } from "./datasource/errors";
 import { isDatabaseUnavailable } from "./datasource/driver-error";
 import type { ORPCContext, RequestPrincipal } from "./orpc-context";
+import { isCredential } from "./orpc-context";
 import { assertProcedureAccess } from "./workspace/procedure-access";
 import { resolveWorkspace, unauthenticated } from "./workspace/resolve-workspace";
 import type { WorkspaceContext } from "./workspace/workspace-context";
@@ -113,9 +114,6 @@ export const allowAnyone = base.middleware(({ context, next, procedure }) => {
   }
   return next();
 });
-
-const isCredential = (principal: RequestPrincipal) =>
-  principal.kind === "api_key" || principal.kind === "agent" || principal.kind === "oauth";
 
 /** On the implementer, so it runs before input validation. */
 export const requireSession = base.middleware(({ context, next, procedure }) => {

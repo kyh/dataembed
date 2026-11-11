@@ -49,17 +49,15 @@ import {
   withEveryone,
   withMine,
 } from "@repo/contract/layer/layers";
-import { nameKey } from "@repo/contract/workspace/display-name";
-import { and, asc, eq, inArray, max, sql } from "@repo/db";
+import { and, asc, eq, inArray, max } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { crmObject, view } from "@repo/db/drizzle-schema";
-import { organization, user } from "@repo/db/drizzle-schema-auth";
+import { user } from "@repo/db/drizzle-schema-auth";
 
 import type { PluginAvailability } from "../plugins/availability";
 import { loadPluginAvailability } from "../plugins/availability";
 import { getPluginRegistry, registeredFieldType } from "../plugins/registry";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { actingPersonId } from "../workspace/workspace-context";
+import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
 import type { NewActivity } from "./activity-log";
 import { insertActivity } from "./activity-log";
 import { attributeRefRefusal, fieldKind } from "./attribute-refs";
@@ -73,13 +71,13 @@ import {
   badRequest,
   conflict,
   firstIssueText,
-  listChanged,
   notFound,
   parseOrBadRequest,
   preconditionFailed,
 } from "./errors";
 import {
   insertEveryoneLayer,
+  lockWorkspaceRow,
   readLayers,
   readViewLayers,
   restoreViewLayers,
@@ -94,9 +92,11 @@ import {
   resolveAttribute,
   slugList,
 } from "./metadata";
+import { pickByIdOrName } from "./names";
+import { planReorder, positionCase } from "./reorder";
 import type { RegisteredViewType } from "./view-types";
 
-type Viewer = Pick<WorkspaceContext, "organizationId" | "userId">;
+type Viewer = Pick<ActingContext, "organizationId" | "userId">;
 
 const viewTarget = (viewId: string): LayerTarget => ({ kind: "view", viewId });
 
@@ -380,24 +380,11 @@ const findViewRow = (
   object: Pick<ObjectRow, "labelPlural">,
   rows: readonly ViewRow[],
   ref: string,
-) => {
-  const byId = rows.find((row) => row.id === ref);
-  if (byId) {
-    return byId;
-  }
-  const key = nameKey(ref);
-  const named = rows.filter((row) => nameKey(row.name) === key);
-  const [only] = named;
-  if (only && named.length === 1) {
-    return only;
-  }
-  if (named.length > 1) {
-    throw badRequest(
-      `${named.length} views of ${object.labelPlural} are named "${ref}": name it by id (${named.map((row) => row.id).join(", ")}).`,
-    );
-  }
-  return null;
-};
+) =>
+  pickByIdOrName(rows, ref, {
+    name: (row) => row.name,
+    noun: `views of ${object.labelPlural}`,
+  });
 
 const noSuchView = (
   object: Pick<ObjectRow, "labelPlural">,
@@ -430,14 +417,9 @@ const resolveViewRow = async (workspace: WorkspaceContext, ref: ViewRefInput) =>
   return { attributes, object, row: requireViewIn(object, rows, ref.view) };
 };
 
-// Parents only, and first. The workspace's row `FOR KEY SHARE`, so its delete waits here before its
-// cascade holds a child; the object's row `FOR NO KEY UPDATE`, as `deleteObject` orders writers.
+// Parents only: the workspace's row, then the object's `FOR NO KEY UPDATE` as `deleteObject` locks.
 const lockObjectViews = async (tx: DbExecutor, organizationId: string, objectId: string) => {
-  await tx
-    .select({ id: organization.id })
-    .from(organization)
-    .where(eq(organization.id, organizationId))
-    .for("key share");
+  await lockWorkspaceRow(tx, organizationId);
   await tx
     .select({ id: crmObject.id })
     .from(crmObject)
@@ -664,7 +646,6 @@ const assertTypeWritten = async (
 // Options are read again only when given or the type changes, so a board whose field was deleted
 // can still be changed otherwise.
 export const updateView = async (workspace: WorkspaceContext, input: UpdateViewInput) => {
-  actingPersonId(workspace);
   const { attributes, object, row } = await resolveViewRow(workspace, input);
   const target = viewTarget(row.id);
   await assertSwitchable(
@@ -700,8 +681,7 @@ export const saveViewForEveryone = async (
     const { everyone } = await readLayers(db, workspace, target);
     return everyonesView(everyone, attributes).type;
   });
-  const writes: Audience[] =
-    input.promote !== undefined && workspace.userId !== null ? ["everyone", "me"] : ["everyone"];
+  const writes: Audience[] = input.promote === undefined ? ["everyone"] : ["everyone", "me"];
   const { activityIds, after, renamed } = await db.transaction(async (tx) => {
     const written = await writeLayersIn(tx, workspace, target, writes, (layers) => {
       const promoted =
@@ -784,52 +764,33 @@ export const deleteView = async (workspace: WorkspaceContext, ref: ViewRefInput)
   return { activityIds, deleted: true };
 };
 
-// A duplicate is the list's own mistake; an unknown or missing view means the list changed since the
-// caller read it (`listChanged`).
 export const reorderViews = async (workspace: WorkspaceContext, input: ReorderViewsInput) => {
   const object = await requireObjectRow(db, workspace.organizationId, input.object);
   const activityIds = await db.transaction(async (tx) => {
     const rows = await lockObjectViews(tx, workspace.organizationId, object.id);
-    const ordered = input.views.map((ref) => {
-      const row = findViewRow(object, rows, ref);
-      if (!row) {
-        throw listChanged(noSuchView(object, rows, ref).message);
-      }
-      return row;
+    const { ids, moved, ordered } = planReorder(rows, input.views, {
+      find: (ref) => findViewRow(object, rows, ref),
+      label: (row) => row.name,
+      noun: `view of ${object.labelPlural}`,
+      unknown: (ref) => noSuchView(object, rows, ref).message,
     });
-    const ids = new Set(ordered.map((row) => row.id));
-    if (ids.size !== ordered.length) {
-      throw badRequest("Name each view once.");
-    }
-    if (ids.size !== rows.length) {
-      throw listChanged(
-        `Name every view of ${object.labelPlural} in its new order: ${rows.length} of them, not ${ids.size}.`,
-      );
-    }
-    const positions = ordered.map((row, position) => sql`WHEN ${row.id}::uuid THEN ${position}`);
     await tx
       .update(view)
-      .set({ position: sql`(CASE ${view.id} ${sql.join(positions, sql` `)} END)::integer` })
-      .where(and(eq(view.organizationId, workspace.organizationId), inArray(view.id, [...ids])));
+      .set({ position: positionCase(view.id, ordered) })
+      .where(and(eq(view.organizationId, workspace.organizationId), inArray(view.id, ids)));
     return await insertActivity(
       tx,
       workspace,
-      ordered.flatMap((row, position) =>
-        row.position === position
-          ? []
-          : [
-              {
-                body: {
-                  after: { position },
-                  before: { position: row.position },
-                  kind: "view_updated",
-                  viewId: row.id,
-                },
-                objectId: object.id,
-                recordId: null,
-              },
-            ],
-      ),
+      moved.map(({ position, row }) => ({
+        body: {
+          after: { position },
+          before: { position: row.position },
+          kind: "view_updated",
+          viewId: row.id,
+        },
+        objectId: object.id,
+        recordId: null,
+      })),
     );
   });
   return { activityIds, ok: true };
@@ -918,7 +879,7 @@ export const undoViewChange = (
     : undoViewDelete(tx, workspace, id, objectId, body);
 
 export const viewConfigFor = async (
-  workspace: WorkspaceContext,
+  workspace: ActingContext,
   viewId: string,
   objectId: string,
   attributes: readonly AttributeRow[],

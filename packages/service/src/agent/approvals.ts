@@ -14,10 +14,8 @@ import { conflict, forbidden, notFound } from "../crm/errors";
 import { sealSecret } from "../crypto/secret-box";
 import { featureRouters, procedureAtPath } from "../feature-routers";
 import { oauthPrincipalByConsent } from "../oauth/oauth-auth";
-import type { ORPCContext } from "../orpc-context";
+import type { CredentialPrincipal, ORPCContext } from "../orpc-context";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { actingPersonId } from "../workspace/workspace-context";
-import type { GatedPrincipal } from "./approval-requests";
 import { approvalResultAad } from "./approval-requests";
 import type { Ran, Refusal, StoredApproval } from "./approval-state";
 import {
@@ -138,7 +136,7 @@ const claimOrRefuse = async (
 
 const requesterNow = async (
   row: StoredApproval,
-): Promise<{ ok: true; principal: GatedPrincipal } | { message: string; ok: false }> => {
+): Promise<{ ok: true; principal: CredentialPrincipal } | { message: string; ok: false }> => {
   switch (row.requesterKind) {
     case "api_key": {
       const found = await apiKeyPrincipalById(row.requesterId, row.organizationId);
@@ -173,7 +171,7 @@ const runApproved = async (
   row: StoredApproval,
   procedure: ReturnType<typeof procedureAtPath>,
   own: JsonObject,
-  principal: GatedPrincipal,
+  principal: CredentialPrincipal,
   workspaceSlug: string,
 ): Promise<Ran> => {
   const context: ORPCContext = {
@@ -216,7 +214,7 @@ export const approveApproval = async (
     throw refusalError(requesterRefusal(row, requester.message));
   }
   const procedure = procedureAtPath(featureRouters, approvable.tool.path);
-  const decidedBy = actingPersonId(workspace);
+  const decidedBy = workspace.userId;
   await claimOrRefuse(row, "approved", decidedBy, now);
   const ran = await runApproved(
     row,
@@ -244,7 +242,7 @@ export const rejectApproval = async (workspace: WorkspaceContext, approvalId: st
   if (!rejectable.ok) {
     throw refusalError(rejectable);
   }
-  const decidedBy = actingPersonId(workspace);
+  const decidedBy = workspace.userId;
   await claimOrRefuse(row, "rejected", decidedBy, now);
   return { approval: rejectedView(row, { at: now, byName: await personName(decidedBy) }) };
 };

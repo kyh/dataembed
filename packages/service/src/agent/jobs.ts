@@ -19,7 +19,6 @@ import { forbidden, notFound } from "../crm/errors";
 import { requireObjectRow } from "../crm/metadata";
 import { env } from "../env";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { actingPersonId } from "../workspace/workspace-context";
 import { FAN_OUT_AFTER, jobBudgetCents } from "./budgets";
 import { launchSession } from "./launch";
 import type { AgentRuntime, AgentSessionRow } from "./runtime";
@@ -56,8 +55,7 @@ const ENDED_AS: Record<AgentSessionEnding, EndedJobStatus> = {
 };
 
 const mayCancel = (workspace: WorkspaceContext, row: AgentSessionRow) =>
-  (workspace.userId !== null && workspace.userId === row.userId) ||
-  (workspace.role !== null && roleReaches(workspace.role, "admin"));
+  workspace.userId === row.userId || roleReaches(workspace.role, "admin");
 
 const kindOf = (row: AgentSessionRow): JobKind => jobKindSchema.parse(row.kind);
 
@@ -251,11 +249,7 @@ export const startJob = async (
   if (initiator.agentSession !== null && initiator.agentSession.kind !== "thread") {
     throw forbidden("A job can't start another job: do the work in this one.");
   }
-  const { role } = initiator;
-  if (role === null) {
-    throw forbidden("A job starts from an action a member runs.");
-  }
-  const userId = actingPersonId(initiator);
+  const { role, userId } = initiator;
   const object =
     request.objectId === undefined
       ? null

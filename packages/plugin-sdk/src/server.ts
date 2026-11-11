@@ -2,7 +2,7 @@ import type { z } from "zod";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
-import type { Actor, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
+import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { Job, JobKind } from "@repo/contract/job/job-schema";
 import type { CrmObject, ObjectCapability } from "@repo/contract/object/object-schema";
 import type { ActionTargetKind } from "@repo/contract/plugin/plugin-schema";
@@ -11,10 +11,6 @@ import type { RecordPage } from "@repo/contract/record/record-schema";
 import type { FieldTypeServerBinding } from "./contributions/field-types";
 import type { SampleServerBinding } from "./contributions/samples";
 import type { LocalIdsOf, PluginManifest, SettingsOf } from "./manifest";
-
-interface PluginWorkspace {
-  id: string;
-}
 
 interface ListRecordsOptions {
   attributeIds?: string[];
@@ -27,28 +23,14 @@ interface ListRecordsOptions {
   sorts?: SortItem[];
 }
 
-/** The API's record service, scoped to the caller's workspace and actor; writes return the record as stored. */
+/** The API's record service, scoped to the caller's workspace. */
 export interface RecordsApi {
-  create: (options: { object: string; values: Record<string, JsonValue> }) => Promise<RecordRow>;
-  get: (options: { object: string; recordId: string }) => Promise<RecordRow | null>;
-  getMany: (options: { object: string; recordIds: string[] }) => Promise<RecordRow[]>;
   list: (options: ListRecordsOptions) => Promise<RecordPage>;
-  update: (options: {
-    object: string;
-    recordId: string;
-    values: Record<string, JsonValue>;
-  }) => Promise<RecordRow>;
 }
 
 export interface ObjectSchema {
   attributes: Attribute[];
   object: CrmObject;
-}
-
-export interface ObjectsApi {
-  /** Object id or slug. */
-  get: (object: string) => Promise<ObjectSchema | null>;
-  list: () => Promise<CrmObject[]>;
 }
 
 /** A job a plugin asks our agent to do, unattended, for the person who ran its action. */
@@ -66,8 +48,8 @@ export interface JobRequest {
 export interface AgentApi {
   /**
    * Starts a job as the person whose call runs this code, with that call's rights; the host sets its
-   * budget. Refused while AI is off, for work no person started, from inside another job, and
-   * from instructions: only an action starts one.
+   * budget. Refused while AI is off, from inside another job, and from instructions: only an
+   * action starts one.
    * Answers the job as it started: running, or cancelled when a cancel came first.
    */
   startJob: (request: JobRequest) => Promise<Job>;
@@ -75,20 +57,11 @@ export interface AgentApi {
 
 /** Plugin code's only capabilities, in one workspace: the same services core routers use. */
 export interface PluginContext<TSettings extends object = Readonly<Record<string, JsonValue>>> {
-  actor: Actor;
   agent: AgentApi;
-  log: {
-    error: (message: string) => void;
-    info: (message: string) => void;
-    warn: (message: string) => void;
-  };
-  objects: ObjectsApi;
-  pluginId: string;
   records: RecordsApi;
   /** The workspace's settings parsed with the manifest's schema (defaults applied; bad keys fall back). */
   settings: Readonly<TSettings>;
   signal: AbortSignal;
-  workspace: PluginWorkspace;
 }
 
 /** What the host resolved and checked before `execute`: exactly the action's target kind. */

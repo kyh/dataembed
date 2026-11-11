@@ -3,6 +3,8 @@
 import type { ConnectionErrorKind } from "@repo/contract/data-source/data-source-schema";
 
 export type DataSourceErrorCode =
+  /** A deadlock or serialization failure: the transaction rolled back whole, so it can run again. */
+  | "busy"
   | "conflict"
   /** A write whose COMMIT got no answer may have been saved (`lostCommitError`). */
   | "connection"
@@ -16,6 +18,7 @@ export type DataSourceErrorCode =
   | "schema_mismatch"
   | "stale"
   | "timeout"
+  | "unique_violation"
   | "validation";
 
 interface IdConflict {
@@ -28,8 +31,6 @@ interface DataSourceErrorDetails {
   column?: string | null;
   conflict?: IdConflict | null;
   connectionKind?: ConnectionErrorKind | null;
-  constraint?: string | null;
-  mayHaveSaved?: boolean;
 }
 
 export class DataSourceError extends Error {
@@ -37,8 +38,6 @@ export class DataSourceError extends Error {
   readonly column: string | null;
   readonly conflict: IdConflict | null;
   readonly connectionKind: ConnectionErrorKind | null;
-  readonly constraint: string | null;
-  readonly mayHaveSaved: boolean;
 
   constructor(code: DataSourceErrorCode, message: string, details: DataSourceErrorDetails = {}) {
     super(message, details.cause ? { cause: details.cause } : undefined);
@@ -47,8 +46,6 @@ export class DataSourceError extends Error {
     this.column = details.column ?? null;
     this.conflict = details.conflict ?? null;
     this.connectionKind = details.connectionKind ?? null;
-    this.constraint = details.constraint ?? null;
-    this.mayHaveSaved = details.mayHaveSaved ?? false;
   }
 }
 
@@ -59,7 +56,7 @@ export const lostCommitError = (kind: ConnectionErrorKind, cause?: Error) =>
   new DataSourceError(
     "connection",
     "Lost the connection to the database while saving: the change may have been saved. Check before trying again.",
-    { cause, connectionKind: kind, mayHaveSaved: true },
+    { cause, connectionKind: kind },
   );
 
 export const validationError = (message: string, column: string | null = null, cause?: Error) =>

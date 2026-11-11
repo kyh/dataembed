@@ -20,7 +20,6 @@ import { describeWorkspace } from "../crm/describe";
 import { getWorkspaceSummary } from "../crm/workspace";
 import { os, requireSession, requireWorkspace } from "../orpc";
 import { RATE_LIMITS, takeRateLimit } from "../rate-limit";
-import { actingPersonId } from "../workspace/workspace-context";
 
 const inWorkspace = os.workspace.use(requireWorkspace);
 /** Whichever workspace they are in: an invitation is from another one. */
@@ -57,7 +56,7 @@ export const workspaceRouter = {
     listPendingInvitations(context.workspace),
   ),
   invite: inWorkspace.invite.handler(async ({ context, input }) => {
-    await takeRateLimit(RATE_LIMITS.invite, actingPersonId(context.workspace));
+    await takeRateLimit(RATE_LIMITS.invite, context.workspace.userId);
     return await inviteMember(context.workspace, input);
   }),
   leave: inWorkspace.leave.handler(({ context }) => leaveWorkspace(context.workspace)),

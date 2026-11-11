@@ -42,7 +42,7 @@ import type {
   SourceSort,
 } from "../datasource/source";
 import { registeredFieldType } from "../plugins/registry";
-import type { WorkspaceContext } from "../workspace/workspace-context";
+import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
 import type { NewRecordActivity } from "./activity-log";
 import { insertActivityRow, recordActivity } from "./activity-log";
 import type { WriteMode } from "./capabilities";
@@ -92,11 +92,11 @@ export interface RecordScope {
   label: AttributeRow | null;
   object: ObjectRow;
   source: DataSourceRow;
-  workspace: WorkspaceContext;
+  workspace: ActingContext;
 }
 
 const scopeOf = (
-  workspace: WorkspaceContext,
+  workspace: ActingContext,
   { attributes, dataSource: source, object }: ObjectSchemaRows,
 ): RecordScope => {
   const byColumn = new Map(attributes.map((row) => [row.columnName, row]));
@@ -115,12 +115,12 @@ const scopeOf = (
   };
 };
 
-const objectRows = (workspace: WorkspaceContext, ref: string, load?: LoadObjectRows) =>
+const objectRows = (workspace: ActingContext, ref: string, load?: LoadObjectRows) =>
   load ? load(ref) : loadObjectSchema(db, workspace.organizationId, ref);
 
 /** Every record operation opens its object here: a gone table is refused before its source opens. */
 export const openScope = async (
-  workspace: WorkspaceContext,
+  workspace: ActingContext,
   ref: string,
   load?: LoadObjectRows,
 ): Promise<RecordScope> => {
@@ -129,7 +129,7 @@ export const openScope = async (
   return scopeOf(workspace, rows);
 };
 
-const loadScope = async (workspace: WorkspaceContext, ref: string, load?: LoadObjectRows) =>
+const loadScope = async (workspace: ActingContext, ref: string, load?: LoadObjectRows) =>
   scopeOf(workspace, await objectRows(workspace, ref, load));
 
 type OpenReached = (objectId: string) => Promise<RecordScope>;
@@ -420,7 +420,7 @@ const bothFilters = (first: SourceFilter | null, second: SourceFilter | null) =>
 // The first page carries the query's capped total; the pages a cursor continues don't count again.
 // Dates mean calendar days in `input.timeZone`, relative ones counted from one moment of the call.
 export const listRecords = async (
-  workspace: WorkspaceContext,
+  workspace: ActingContext,
   input: ListRecordsOptions,
   load?: LoadObjectRows,
 ): Promise<RecordPage> => {
@@ -521,43 +521,19 @@ const requireRows = async (
   };
 };
 
-const fetchRecords = async (
-  scope: RecordScope,
-  recordIds: readonly string[],
-  requested: readonly AttributeRow[] = liveAttributes(scope.attributes),
-) => {
-  const rows = await lookUpRows(scope, recordIds, selectColumns(scope, requested));
-  const unique = new Map([...rows.values()].map((row) => [row.id, row]));
-  const records = toRecordRows(scope, [...unique.values()], requested);
-  const byId = new Map(records.map((record) => [record.id, record]));
-  return recordIds.flatMap((id) => {
-    const record = byId.get(rows.get(id)?.id ?? "");
-    return record ? [record] : [];
-  });
-};
-
 export const getRecord = async (
   workspace: WorkspaceContext,
   input: { attributeIds?: readonly string[]; object: string; recordId: string },
-  load?: LoadObjectRows,
 ) => {
-  const scope = await openScope(workspace, input.object, load);
+  const scope = await openScope(workspace, input.object);
   const requested = requestedAttributes(scope, input.attributeIds);
-  const targets = openReferenceTargets(scope, requested, load);
-  const [record] = await fetchRecords(scope, [input.recordId], requested);
+  const targets = openReferenceTargets(scope, requested);
+  const rows = await lookUpRows(scope, [input.recordId], selectColumns(scope, requested));
+  const [record] = toRecordRows(scope, [...rows.values()], requested);
   if (!record) {
     throw missingRecord(scope, input.recordId);
   }
   return { record, referenceLabels: await referenceLabelsOf(scope, [record], requested, targets) };
-};
-
-export const getRecords = async (
-  workspace: WorkspaceContext,
-  input: { object: string; recordIds: readonly string[] },
-  load?: LoadObjectRows,
-) => {
-  const scope = await openScope(workspace, input.object, load);
-  return await fetchRecords(scope, input.recordIds);
 };
 
 export interface ValueWrite {
@@ -673,13 +649,12 @@ export const createConflictOf = (scope: RecordScope, cause: unknown) => {
 export const createRecords = (
   workspace: WorkspaceContext,
   input: { object: string; records: readonly { values: Readonly<Record<string, JsonValue>> }[] },
-  load?: LoadObjectRows,
 ) =>
   loggedWrite("create", input.object, async (write) => {
     if (input.records.length === 0 || input.records.length > MAX_CREATE_RECORDS) {
       throw badRequest(`Create between 1 and ${MAX_CREATE_RECORDS} records at once.`);
     }
-    const scope = await openWrite(workspace, write, load);
+    const scope = await openWrite(workspace, write);
     assertCan(scope.dto, "insert");
     const writes = input.records.map((record) => parseValues(scope, record.values, "create"));
     const inserted = await run(scope, async () => {
@@ -857,10 +832,9 @@ const updateAll = async (
 export const updateRecord = (
   workspace: WorkspaceContext,
   input: RecordUpdate & { object: string },
-  load?: LoadObjectRows,
 ) =>
   loggedWrite("update", input.object, async (write) => {
-    const scope = await openWrite(workspace, write, load);
+    const scope = await openWrite(workspace, write);
     const {
       activityIds,
       records: [record],
@@ -1110,10 +1084,12 @@ export const commentOnRecord = (
     const scope = await openWrite(workspace, write);
     checkRecordId(scope, input.recordId);
     const rowOf = await requireRows(scope, [input.recordId], []);
-    const row = rowOf(input.recordId);
-    return await insertActivityRow(db, workspace, {
-      body: { kind: "comment", message: input.message },
-      objectId: scope.object.id,
-      recordId: row.id,
-    });
+    return {
+      objectLabel: scope.object.labelSingular,
+      row: await insertActivityRow(db, workspace, {
+        body: { kind: "comment", message: input.message },
+        objectId: scope.object.id,
+        recordId: rowOf(input.recordId).id,
+      }),
+    };
   });

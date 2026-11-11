@@ -22,7 +22,7 @@ import {
   createTestWorkspace,
   insertTestKey,
 } from "../testing/workspace-fixture";
-import { createWorkspaceContext } from "../workspace/workspace-context";
+import { sessionWorkspace } from "../workspace/workspace-context";
 import { AGENT_UNAVAILABLE_MESSAGE } from "./availability";
 import { THREAD_BUDGET_CENTS } from "./budgets";
 import { AgentPlatformError } from "./platform";
@@ -334,12 +334,7 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
 
   test("a thread is its person's own: another member neither sees nor touches it", async () => {
     const row = await startedRow();
-    const other = createWorkspaceContext({
-      actor: { id: otherId, name: "Otto", type: "user" },
-      organizationId: fixture.organizationId,
-      role: "member",
-      userId: otherId,
-    });
+    const other = sessionWorkspace({ id: otherId, name: "Otto" }, fixture.organizationId, "member");
     const othersList = await listThreads(other);
     assert.ok(!othersList.some((thread) => thread.id === row.id));
     assert.equal(await codeOf(getThread(other, row.id)), "NOT_FOUND");

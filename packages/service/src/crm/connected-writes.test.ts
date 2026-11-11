@@ -17,7 +17,7 @@ import { hasCode } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { getObject } from "./objects";
-import { getRecords, updateRecord, updateRecords } from "./records";
+import { canonicalRecordIds, updateRecord, updateRecords } from "./records";
 import { createRecord } from "../testing/records";
 
 const FIXTURE = (S: string) => `
@@ -285,13 +285,9 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
       ["1", "1"],
     );
     assert.equal(await nameOf(1), "Ann B");
-    const read = await getRecords(fixture.owner.workspace, {
-      object: "people",
-      recordIds: ["1", "01", "001", "2", "999"],
-    });
     assert.deepEqual(
-      read.map((record) => record.id),
-      ["1", "1", "1", "2"],
+      await canonicalRecordIds(fixture.owner.workspace, "people", ["1", "01", "001", "2"]),
+      ["1", "2"],
     );
     await assert.rejects(
       updateRecords(fixture.owner.workspace, {

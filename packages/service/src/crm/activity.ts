@@ -2,7 +2,6 @@
 // is undone at most once (its undo names it, under a unique index); undoing an undo redoes the
 // change. People undo their own entries; owners and admins anyone's but what someone changed only
 // for themselves.
-import { roleCeiling, scopeReaches } from "@repo/contract/access";
 import type {
   ActivityBody,
   ActivityEntry,
@@ -16,7 +15,6 @@ import type {
 import {
   ACTIVITY_VALUES_KEPT_DAYS,
   activityBodySchema,
-  CLEARED_ACTIVITY_KINDS,
 } from "@repo/contract/activity/activity-schema";
 import type { LayerFields } from "@repo/contract/layer/layer-schema";
 import { sameJson } from "@repo/contract/crm/value-text";
@@ -27,12 +25,12 @@ import {
 import { and, desc, eq, inArray, lt, lte, not, notExists, or, sql } from "@repo/db";
 import type { SQL } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { activity, crmObject, layer, view } from "@repo/db/drizzle-schema";
+import { activity, crmObject, layer, unclearedActivity, view } from "@repo/db/drizzle-schema";
 
 import { undoWorkspacePluginChange } from "../plugins/workspace-plugins";
 
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { hasScope, scopeRefusal } from "../workspace/workspace-context";
+import { adminRefusal, hasScope, scopeRefusal } from "../workspace/procedure-access";
 import type { ActivityRow } from "./activity-log";
 import { undoAttributeChange } from "./attributes";
 import type { DbExecutor } from "./db-executor";
@@ -77,9 +75,7 @@ const visibleTo = (workspace: Pick<WorkspaceContext, "userId">): SQL => {
     sql`${activity.payload}->>'audience' = 'me'`,
   );
   const hidden = not(someonesOwn ?? sql`false`);
-  return workspace.userId === null
-    ? hidden
-    : (or(hidden, eq(activity.userId, workspace.userId)) ?? hidden);
+  return or(hidden, eq(activity.userId, workspace.userId)) ?? hidden;
 };
 
 const MANIFEST_PATHS = ["after", "before"].flatMap((side) =>
@@ -341,9 +337,6 @@ const byKind = (body: ActivityBody): Verdict => {
   }
 };
 
-const actsAsAdmin = (workspace: WorkspaceContext) =>
-  scopeReaches(roleCeiling(workspace.role), "admin") && hasScope(workspace, "admin");
-
 /** What the write scope may change, its maker may undo; only admins hide a table. */
 const undoableByMaker = (body: ActivityBody) =>
   body.kind === "record_updated" ||
@@ -359,12 +352,12 @@ const permissionRefusal = (
   if (!hasScope(workspace, "write")) {
     return refused("forbidden", scopeRefusal(workspace, "write"));
   }
-  const own = row.userId !== null && row.userId === workspace.userId;
+  const own = row.userId === workspace.userId;
   if (body.kind === "layer_updated" && body.audience === "me") {
     return own ? null : refused("forbidden", "Only the person who made it can undo it.");
   }
   const makers = undoableByMaker(body);
-  if (actsAsAdmin(workspace) || (own && makers)) {
+  if (adminRefusal(workspace, "undo it") === null || (own && makers)) {
     return null;
   }
   return refused(
@@ -544,12 +537,7 @@ export const commentOn = async (
   workspace: WorkspaceContext,
   input: { message: string; object: string; recordId: string },
 ) => {
-  const row = await commentOnRecord(workspace, input);
-  const object = await requireObjectRow(db, workspace.organizationId, row.objectId ?? input.object);
-  const [entry] = await toEntries(
-    workspace,
-    parsedRows([{ objectLabel: object.labelSingular, row }]),
-  );
+  const [entry] = await toEntries(workspace, parsedRows([await commentOnRecord(workspace, input)]));
   if (!entry) {
     throw new Error("The comment's entry didn't parse.");
   }
@@ -728,11 +716,6 @@ const PRUNE_BATCH = 1000;
 /** How long a run keeps clearing: inside its route's `maxDuration`, with room to answer. */
 const PRUNE_BUDGET_MS = 240_000;
 
-/** Kinds inlined, not bound, so the planner can match the partial index `activity_uncleared_idx`. */
-const uncleared = sql`${activity.kind} in (${sql.raw(
-  CLEARED_ACTIVITY_KINDS.map((kind) => `'${kind}'`).join(", "),
-)}) and not (${activity.payload} ? 'cleared')`;
-
 const clearedPayload = sql`(case ${activity.kind}
   when 'layer_updated' then ${activity.payload} || '{"after": {}, "before": {}}'::jsonb
   when 'view_deleted' then ${activity.payload} || '{"layers": []}'::jsonb
@@ -755,7 +738,7 @@ export const clearOldActivityValues = async (
     const due = db
       .select({ id: activity.id })
       .from(activity)
-      .where(and(uncleared, lt(activity.createdAt, cutoff)))
+      .where(and(unclearedActivity(activity), lt(activity.createdAt, cutoff)))
       .limit(PRUNE_BATCH);
     const rows = await db
       .update(activity)

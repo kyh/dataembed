@@ -17,19 +17,17 @@ import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject, view } from "@repo/db/drizzle-schema";
-import postgres from "postgres";
 
 import type { DdlColumn, DdlTable } from "../datasource/ddl";
 import { addColumnsStatements, createTableStatements, isKeySourceType } from "../datasource/ddl";
-import { causesOf } from "../datasource/driver-error";
 import type { SqlQuery } from "../datasource/sql";
 import { registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { insertActivity } from "./activity-log";
+import { logBestEffort } from "./activity-log";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject } from "./dto";
-import { badRequest, conflict, forbidden, schemaRan } from "./errors";
+import { badRequest, conflict, forbidden, postgresErrorOf, schemaRan } from "./errors";
 import type { RegisteredFieldType } from "./field-types";
 import { parseAttributeConfig } from "./field-types";
 import {
@@ -290,22 +288,15 @@ export const previewSchemaChange = async (
 
 const DUPLICATES: ReadonlySet<string> = new Set(["42701", "42P07"]);
 
-const isDuplicate = (causes: readonly Error[]) =>
-  causes.some((cause) => cause instanceof postgres.PostgresError && DUPLICATES.has(cause.code));
-
 const alreadyThere = (plan: Plan) =>
   conflict(
     `${plan.table.schema}.${plan.table.table} has a column or table of that name already, so nothing ran: sync ${plan.source.name} to see it.`,
   );
 
-/** Best effort: the change stands whether or not its entry is written. */
-const logSchemaChange = async (
-  workspace: WorkspaceContext,
-  plan: Plan,
-  objectId: string | null,
-) => {
-  try {
-    await insertActivity(db, workspace, [
+const logSchemaChange = (workspace: WorkspaceContext, plan: Plan, objectId: string | null) =>
+  logBestEffort(
+    workspace,
+    [
       {
         body: {
           kind: "schema_changed",
@@ -315,11 +306,9 @@ const logSchemaChange = async (
         objectId,
         recordId: null,
       },
-    ]);
-  } catch (error) {
-    console.warn(`[schema] couldn't log "${plan.summary}"`, error);
-  }
-};
+    ],
+    `the schema change "${plan.summary}"`,
+  );
 
 /** A reference keeps what the sync linked: its foreign key is the reference. */
 const finishColumn = async (
@@ -429,7 +418,7 @@ export const applySchemaChange = async (
   try {
     await openSource(plan.source).applySchema(plan.statements);
   } catch (error) {
-    throw isDuplicate(causesOf(error)) ? alreadyThere(plan) : error;
+    throw postgresErrorOf(error, DUPLICATES) === null ? error : alreadyThere(plan);
   }
   try {
     return await setUp(workspace, plan);

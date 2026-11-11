@@ -13,12 +13,11 @@ import { testConnectionDetails } from "../datasource/open";
 import { os, requireWorkspace } from "../orpc";
 import { RATE_LIMITS, takeRateLimit } from "../rate-limit";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { actingPersonId } from "../workspace/workspace-context";
 
 const dataSources = os.dataSources.use(requireWorkspace);
 
 const takeConnectionAttempt = (workspace: WorkspaceContext) =>
-  takeRateLimit(RATE_LIMITS.connection, actingPersonId(workspace));
+  takeRateLimit(RATE_LIMITS.connection, workspace.userId);
 
 export const dataSourcesRouter = {
   create: dataSources.create.handler(async ({ context, input }) => {
@@ -26,7 +25,7 @@ export const dataSourcesRouter = {
     return await createDataSource(context.workspace, input);
   }),
   createSample: dataSources.createSample.handler(async ({ context }) => {
-    await takeRateLimit(RATE_LIMITS.sample, actingPersonId(context.workspace));
+    await takeRateLimit(RATE_LIMITS.sample, context.workspace.userId);
     return await createSample(context.workspace);
   }),
   delete: dataSources.delete.handler(({ context, input }) =>

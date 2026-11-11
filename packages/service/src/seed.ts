@@ -5,7 +5,7 @@ import { getAuth } from "./auth/auth";
 import { createSample } from "./crm/data-sources";
 import { sampleAvailable } from "./sample/sample-database";
 import { approveAddress } from "./waitlist/waitlist";
-import { createWorkspaceContext } from "./workspace/workspace-context";
+import { sessionWorkspace } from "./workspace/workspace-context";
 
 const DEV_EMAIL = "dev@dataembed.local";
 const DEV_PASSWORD = "password123";
@@ -39,12 +39,7 @@ const seed = async () => {
   console.log(`  ✓ workspace /${workspace.slug}`);
   if (sampleAvailable()) {
     const { dataSource } = await createSample(
-      createWorkspaceContext({
-        actor: { id: userId, name: DEV_NAME, type: "user" },
-        organizationId: workspace.id,
-        role: "owner",
-        userId,
-      }),
+      sessionWorkspace({ id: userId, name: DEV_NAME }, workspace.id, "owner"),
     );
     console.log(`  ✓ sample database "${dataSource.name}"`);
   }

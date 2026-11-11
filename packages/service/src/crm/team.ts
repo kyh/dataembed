@@ -47,7 +47,7 @@ import { deliverEmail } from "../auth/send-email";
 import { revokeMemberGrants } from "../oauth/connected-apps";
 import { isWorkspaceMember } from "../workspace/membership";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { actingPersonId, strongestRole } from "../workspace/workspace-context";
+import { strongestRole } from "../workspace/workspace-context";
 import { ADMINS_ONLY } from "../workspace/procedure-access";
 import { releaseSource } from "./data-sources";
 import type { DbTransaction } from "./db-executor";
@@ -112,7 +112,7 @@ export const listMembers = async (workspace: WorkspaceContext): Promise<Workspac
     .where(eq(member.organizationId, workspace.organizationId));
   const seats = rows.map((row) => ({ ...row, role: strongestRole(row.role) }));
   const viewer = seats.find((seat) => seat.userId === viewerId);
-  const viewerRole = viewer?.role ?? strongestRole(workspace.role);
+  const viewerRole = viewer?.role ?? workspace.role;
   const team: Team = {
     owners: seats.filter((seat) => seat.role === "owner").length,
     viewer: { role: viewerRole, userId: viewerId },
@@ -356,7 +356,7 @@ const actingMember = async (tx: DbTransaction, workspace: WorkspaceContext) => {
   const acting = await findTeamMember(
     tx,
     workspace.organizationId,
-    eq(member.userId, actingPersonId(workspace)),
+    eq(member.userId, workspace.userId),
   );
   if (!acting) {
     throw forbidden("You're no longer a member of this workspace.");

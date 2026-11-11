@@ -1,6 +1,6 @@
 // Services throw `ORPCError`s directly, so in-process callers get the API's code and message.
 // Data-source failures are translated by `toClientError`: in the oRPC middleware, and wherever
-// plugins reach a service directly (`ctx.records`, `ctx.objects`).
+// plugins reach a service directly (`ctx.records`).
 import type { RefusalData } from "@repo/contract/error-data";
 import { ORPCError } from "@orpc/server";
 import postgres from "postgres";
@@ -12,7 +12,7 @@ import { DataSourceError } from "../datasource/errors";
 import { causesOf } from "../datasource/driver-error";
 import type { ConfigValue } from "./config-patch";
 
-const UNIQUE_VIOLATION = "23505";
+const UNIQUE_VIOLATION: ReadonlySet<string> = new Set(["23505"]);
 
 export const badRequest = (message: string) => new ORPCError("BAD_REQUEST", { message });
 
@@ -95,10 +95,10 @@ type ClientErrorCode =
   | "FORBIDDEN"
   | "GATEWAY_TIMEOUT"
   | "NOT_FOUND"
-  | "PRECONDITION_FAILED"
-  | "SERVICE_UNAVAILABLE";
+  | "PRECONDITION_FAILED";
 
 const CODE_BY_DATA_SOURCE_ERROR: Record<DataSourceErrorCode, ClientErrorCode> = {
+  busy: "BAD_GATEWAY",
   conflict: "CONFLICT",
   connection: "BAD_GATEWAY",
   constraint: "BAD_REQUEST",
@@ -109,15 +109,21 @@ const CODE_BY_DATA_SOURCE_ERROR: Record<DataSourceErrorCode, ClientErrorCode> = 
   schema_mismatch: "PRECONDITION_FAILED",
   stale: "CONFLICT",
   timeout: "GATEWAY_TIMEOUT",
+  unique_violation: "CONFLICT",
   validation: "BAD_REQUEST",
 };
 
-/** Raw, or wrapped as the `cause` of another (drizzle's query error, a `DataSourceError`). */
-export const uniqueViolationOf = (cause: unknown) =>
+/**
+ * The first Postgres error with one of `codes` in `cause`'s chain (raw, or wrapped as the `cause` of
+ * another: drizzle's query error, a `DataSourceError`), or null.
+ */
+export const postgresErrorOf = (cause: unknown, codes: ReadonlySet<string>) =>
   causesOf(cause).find(
     (error): error is postgres.PostgresError =>
-      error instanceof postgres.PostgresError && error.code === UNIQUE_VIOLATION,
+      error instanceof postgres.PostgresError && codes.has(error.code),
   ) ?? null;
+
+export const uniqueViolationOf = (cause: unknown) => postgresErrorOf(cause, UNIQUE_VIOLATION);
 
 export const isUniqueViolation = (cause: unknown) => uniqueViolationOf(cause) !== null;
 
@@ -133,9 +139,7 @@ export type ColumnAttribute = (column: string) => RefusedAttribute | null;
 export const tableChanged = (message: string, cause?: unknown, attribute?: RefusedAttribute) =>
   new ORPCError("PRECONDITION_FAILED", {
     cause,
-    data: (attribute
-      ? { attributeId: attribute.id, reason: "table-changed" }
-      : { reason: "table-changed" }) satisfies RefusalData,
+    data: { attributeId: attribute?.id, reason: "table-changed" } satisfies RefusalData,
     message,
   });
 
@@ -158,11 +162,7 @@ export const toClientError = (cause: unknown, attributeOf?: ColumnAttribute) => 
     if (cause.code === "schema_mismatch") {
       return tableChanged(message, cause, attribute ?? undefined);
     }
-    const code =
-      cause.code === "constraint" && isUniqueViolation(cause.cause)
-        ? "CONFLICT"
-        : CODE_BY_DATA_SOURCE_ERROR[cause.code];
-    return new ORPCError(code, {
+    return new ORPCError(CODE_BY_DATA_SOURCE_ERROR[cause.code], {
       cause,
       data: attribute ? { attributeId: attribute.id } : undefined,
       message,

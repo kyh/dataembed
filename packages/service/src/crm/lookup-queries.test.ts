@@ -15,7 +15,7 @@ import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { createDataSource } from "./data-sources";
 import { getObject } from "./objects";
-import { getRecords, updateRecords } from "./records";
+import { canonicalRecordIds, updateRecords } from "./records";
 
 // Counted on a database of its own, so no other test lands on its `pg_stat_database` counters.
 describe("record lookups by id", { skip: dbSuiteSkip }, () => {
@@ -88,20 +88,21 @@ describe("record lookups by id", { skip: dbSuiteSkip }, () => {
     const ws = owner.workspace;
     const missing = Array.from({ length: 500 }, (_, index) => String(100_000 + index));
     const canonical = await countTransactions(async () => {
-      await getRecords(ws, { object: "people", recordIds: ["1"] });
+      await canonicalRecordIds(ws, "people", ["1"]);
     });
     // One query, plus the transaction a new connection runs at startup.
     assert.ok(canonical >= 1 && canonical <= 2, `a canonical id cost ${canonical}`);
     assert.equal(
       await countTransactions(async () => {
-        const records = await getRecords(ws, { object: "people", recordIds: missing });
-        assert.deepEqual(records, []);
+        await assert.rejects(canonicalRecordIds(ws, "people", missing), { code: "NOT_FOUND" });
       }),
       canonical + 1,
     );
     assert.equal(
       await countTransactions(async () => {
-        await getRecords(ws, { object: "people", recordIds: ["01", "002", ...missing] });
+        await assert.rejects(canonicalRecordIds(ws, "people", ["01", "002", ...missing]), {
+          code: "NOT_FOUND",
+        });
       }),
       canonical + 1,
     );
@@ -117,10 +118,6 @@ describe("record lookups by id", { skip: dbSuiteSkip }, () => {
       }),
       canonical + 1,
     );
-    const records = await getRecords(ws, { object: "people", recordIds: ["01", "002", "3"] });
-    assert.deepEqual(
-      records.map((record) => record.id),
-      ["1", "2", "3"],
-    );
+    assert.deepEqual(await canonicalRecordIds(ws, "people", ["01", "002", "3"]), ["1", "2", "3"]);
   });
 });

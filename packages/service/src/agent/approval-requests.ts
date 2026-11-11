@@ -26,10 +26,9 @@ import { pendingApproval } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 
 import { sealSecret } from "../crypto/secret-box";
-import type { ORPCContext, RequestPrincipal } from "../orpc-context";
-import { AGENT_ACTOR_NAMES } from "../workspace/resolve-workspace";
-
-export type GatedPrincipal = Extract<RequestPrincipal, { kind: "agent" | "api_key" | "oauth" }>;
+import type { CredentialPrincipal, ORPCContext } from "../orpc-context";
+import { isCredential } from "../orpc-context";
+import { AGENT_ACTOR_NAMES } from "../workspace/workspace-context";
 
 let toolsByAccess: ReadonlyMap<Access, AgentToolInfo> | null = null;
 
@@ -66,7 +65,7 @@ interface Requester {
   label: string;
 }
 
-const requesterOf = async (principal: GatedPrincipal): Promise<Requester> => {
+const requesterOf = async (principal: CredentialPrincipal): Promise<Requester> => {
   switch (principal.kind) {
     case "api_key": {
       const { id, name } = principal.key;
@@ -92,25 +91,6 @@ const requesterOf = async (principal: GatedPrincipal): Promise<Requester> => {
   }
 };
 
-/** Null for a person signed in, who approves their own changes by making them. */
-const gatedPrincipal = (principal: RequestPrincipal): GatedPrincipal | null => {
-  switch (principal.kind) {
-    case "api_key":
-    case "agent":
-    case "oauth": {
-      return principal;
-    }
-    case "anonymous":
-    case "rejected":
-    case "session": {
-      return null;
-    }
-    default: {
-      throw principal satisfies never;
-    }
-  }
-};
-
 const pendingApprovalError = (approval: PendingApprovalData["approval"]) =>
   new ORPCError(PENDING_APPROVAL, {
     data: { approval } satisfies PendingApprovalData,
@@ -127,8 +107,9 @@ interface Call {
 
 /** Input the procedure refuses passes: the router's validation answers it, as for anyone. */
 export const holdForApproval = async ({ access, context, input, organizationId }: Call) => {
-  const principal = gatedPrincipal(context.principal);
-  if (principal === null || !isIrreversible(access)) {
+  const { principal } = context;
+  // A person signed in approves their own changes by making them.
+  if (!isCredential(principal) || !isIrreversible(access)) {
     return;
   }
   const tool = toolDeclaring(access);

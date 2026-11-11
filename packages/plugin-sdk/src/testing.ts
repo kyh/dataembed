@@ -6,10 +6,6 @@ import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 
 import type { HostComponents, PluginHost } from "./app";
-import type { PluginContext } from "./server";
-
-const unavailable = () => Promise.reject(new Error("Not available in this test"));
-const ignore = () => null;
 
 /** A writable, visible text attribute of `object-1`; override what the test is about. */
 export const makeAttribute = (overrides: Partial<Attribute> & { slug: string }): Attribute => ({
@@ -54,30 +50,6 @@ export const makeObject = (overrides: Partial<CrmObject> = {}): CrmObject => ({
   sourceSchema: "ws_test",
   sourceTable: "companies",
   writeAccess: { delete: { allowed: true }, insert: { allowed: true }, update: { allowed: true } },
-  ...overrides,
-});
-
-/** A fixed actor and workspace, every other service rejecting; override what the test uses. */
-export const makePluginContext = <S extends object = Record<never, never>>(
-  overrides: Partial<PluginContext<S>> & (keyof S extends never ? object : { settings: S }),
-): PluginContext<S> => ({
-  actor: { id: "user-1", name: "Ada", type: "user" },
-  agent: { startJob: unavailable },
-  log: { error: ignore, info: ignore, warn: ignore },
-  objects: { get: unavailable, list: unavailable },
-  pluginId: "test-plugin",
-  records: {
-    create: unavailable,
-    get: unavailable,
-    getMany: unavailable,
-    list: unavailable,
-    update: unavailable,
-  },
-  // SAFETY: a plugin without settings (S has no keys) gets none; one with settings passes its
-  // own in `overrides`, which the parameter type requires and which replaces this.
-  settings: {} as S,
-  signal: new AbortController().signal,
-  workspace: { id: "workspace-1" },
   ...overrides,
 });
 

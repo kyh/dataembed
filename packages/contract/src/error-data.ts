@@ -14,20 +14,12 @@ export const attributeErrorData = z.object({ attributeId: z.string() });
  * - schema-ran: PRECONDITION_FAILED. A schema change's SQL ran but its fields weren't set up: it
  *   stands, don't make it again; a sync has started.
  */
-export const REFUSAL_REASONS = [
-  "name-taken",
-  "list-changed",
-  "not-a-member",
-  "table-changed",
-  "schema-ran",
-] as const;
-export type RefusalReason = (typeof REFUSAL_REASONS)[number];
-
-export const refusalDataSchema = z.object({
-  attributeId: z.string().optional(),
-  reason: z.enum(REFUSAL_REASONS),
-});
+export const refusalDataSchema = z.discriminatedUnion("reason", [
+  z.object({ attributeId: z.string().optional(), reason: z.literal("table-changed") }),
+  z.object({ reason: z.enum(["name-taken", "list-changed", "not-a-member", "schema-ran"]) }),
+]);
 export type RefusalData = z.infer<typeof refusalDataSchema>;
+export type RefusalReason = RefusalData["reason"];
 
 const refusal = z.object({ data: refusalDataSchema });
 

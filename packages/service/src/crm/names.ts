@@ -56,6 +56,32 @@ export const dataSourceNameTaken = (name: string) =>
     `A data source named "${name}" already exists (data source names can't repeat, whatever their case). Pick another name.`,
   );
 
+interface Naming<T> {
+  describe?: (row: T) => string;
+  name: (row: T) => string;
+  noun: string;
+}
+
+/** The row `ref` names: by id, else the one of that name; several of it are BAD_REQUEST listing them. */
+export const pickByIdOrName = <T extends { id: string }>(
+  rows: readonly T[],
+  ref: string,
+  { describe = (row) => row.id, name, noun }: Naming<T>,
+): T | null => {
+  const byId = rows.find((row) => row.id === ref);
+  if (byId) {
+    return byId;
+  }
+  const key = nameKey(ref);
+  const named = rows.filter((row) => nameKey(name(row)) === key);
+  if (named.length > 1) {
+    throw badRequest(
+      `${named.length} ${noun} are named "${ref}": name it by id (${named.map(describe).join("; ")}).`,
+    );
+  }
+  return named[0] ?? null;
+};
+
 export const withSuffix = (text: string, suffix: string) =>
   `${cutText(text, MAX_LABEL_LENGTH - suffix.length)}${suffix}`;
 

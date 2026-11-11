@@ -5,31 +5,13 @@ import { db } from "@repo/db/drizzle-client";
 
 import { databaseUnavailable, notFound } from "../crm/errors";
 import { isDatabaseUnavailable } from "../datasource/driver-error";
-import type { ORPCContext, RequestPrincipal } from "../orpc-context";
+import type { CredentialPrincipal, ORPCContext } from "../orpc-context";
+import { credentialWorkspace } from "../workspace/workspace-context";
 import { MAX_READ_RESULT_CHARS } from "./compact";
 import type { PresentView } from "./presenters/presenter";
 import type { AgentCallOutcome } from "./call-outcome";
 import { invalidInputMessage, outcomeOfError } from "./call-outcome";
 import type { AgentTool, AgentToolInput } from "./registry";
-
-export type AgentPrincipal = Extract<RequestPrincipal, { kind: "agent" | "api_key" | "oauth" }>;
-
-const organizationOf = (principal: AgentPrincipal) => {
-  switch (principal.kind) {
-    case "api_key": {
-      return principal.key.organizationId;
-    }
-    case "agent": {
-      return principal.organizationId;
-    }
-    case "oauth": {
-      return principal.grant.organizationId;
-    }
-    default: {
-      throw principal satisfies never;
-    }
-  }
-};
 
 // This runs before the router, so an outage is mapped here as the router's backstop maps it.
 const workspaceRowOf = async (organizationId: string) => {
@@ -47,8 +29,8 @@ const workspaceRowOf = async (organizationId: string) => {
   }
 };
 
-const viewOf = async (principal: AgentPrincipal, origin: string): Promise<PresentView> => {
-  const organizationId = organizationOf(principal);
+const viewOf = async (principal: CredentialPrincipal, origin: string): Promise<PresentView> => {
+  const { organizationId } = credentialWorkspace(principal);
   const workspace = await workspaceRowOf(organizationId);
   if (!workspace) {
     throw notFound("This workspace no longer exists.");
@@ -79,7 +61,7 @@ const tooLarge = (tool: AgentTool, length: number) => {
 };
 
 export const callAgentTool = async (
-  principal: AgentPrincipal,
+  principal: CredentialPrincipal,
   tool: AgentTool,
   args: AgentToolInput,
   origin: string,

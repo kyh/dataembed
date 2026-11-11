@@ -138,17 +138,12 @@ const steppingDown = async <T>(
   }
 };
 
-/** A deadlock (40P01) rolled back whole and its peer went on, so one retry meets it no more. */
-const onceMoreAfterDeadlock = async <T>(work: () => Promise<T>) => {
+/** A deadlock's peer went on, so one retry meets it no more. */
+const onceMoreWhenBusy = async <T>(work: () => Promise<T>) => {
   try {
     return await work();
   } catch (error) {
-    if (
-      error instanceof DataSourceError &&
-      error.cause instanceof Error &&
-      hasErrorCode(error.cause) &&
-      error.cause.code === "40P01"
-    ) {
+    if (error instanceof DataSourceError && error.code === "busy") {
       return await work();
     }
     throw error;
@@ -481,7 +476,7 @@ export const createPostgresWriter = (operations: Operations): PostgresWriter => 
         throw error;
       }
     };
-    return await onceMoreAfterDeadlock(async () => await attempt("batched"));
+    return await onceMoreWhenBusy(async () => await attempt("batched"));
   };
 
   const updateMany: PostgresWriter["updateMany"] = async (object, updates) =>
@@ -556,7 +551,7 @@ export const createPostgresWriter = (operations: Operations): PostgresWriter => 
         return removed;
       });
     };
-    return await onceMoreAfterDeadlock(async () => (await rowsFirst()) ?? (await unlocked()));
+    return await onceMoreWhenBusy(async () => (await rowsFirst()) ?? (await unlocked()));
   };
 
   const insert: PostgresWriter["insert"] = async (object, rows) =>

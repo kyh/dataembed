@@ -26,7 +26,6 @@ import { slotsOf } from "@repo/contract/plugin/slots";
 import type { WhenFacts } from "@repo/contract/plugin/when";
 import { contributionStateOf, whenFactsOf } from "@repo/contract/plugin/when";
 import { db } from "@repo/db/drizzle-client";
-import { z } from "zod";
 
 import type { PluginAvailability } from "../plugins/availability";
 import { loadPluginAvailability } from "../plugins/availability";
@@ -35,10 +34,9 @@ import { registryOf } from "../plugins/registry";
 import type { ResolvedWorkspacePlugin } from "../plugins/workspace-plugins";
 import { resolveWorkspacePlugins } from "../plugins/workspace-plugins";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { actingPersonId } from "../workspace/workspace-context";
 import { attributeRefRefusal } from "./attribute-refs";
 import type { AttributeRow, ObjectRow } from "./dto";
-import { badRequest } from "./errors";
+import { badRequest, firstIssueText } from "./errors";
 import { readLayers, writeLayers } from "./layers";
 import { loadAttributeRows, requireObjectRow } from "./metadata";
 import { requireKey } from "./object-key";
@@ -68,7 +66,7 @@ const panelOptionsParser =
       sanitizeAttributeRefs(options ?? {}, panel.attributeRefs, attributes),
     );
     if (!parsed.success) {
-      return { message: z.prettifyError(parsed.error), ok: false };
+      return { message: firstIssueText(parsed.error), ok: false };
     }
     // Options schemas convert to JSON Schema (the registry checks it), so their output is JSON.
     return { ok: true, options: jsonObjectSchema.parse(parsed.data) };
@@ -298,7 +296,6 @@ export const updateLayout = async (
   input: UpdateLayoutInput,
   options: LayoutOptions = {},
 ): Promise<{ activityIds: string[]; layout: Layout }> => {
-  actingPersonId(workspace);
   const opened = await openTarget(workspace, input, options);
   const ops = withAttributeIds(input.ops, opened.target, opened.registry);
   const { activityIds, after } = await writeLayers(
@@ -323,8 +320,7 @@ export const saveLayoutForEveryone = async (
 ): Promise<{ activityIds: string[]; layout: Layout }> => {
   const opened = await openTarget(workspace, input, options);
   const ops = withAttributeIds(input.ops ?? [], opened.target, opened.registry);
-  const writes: Audience[] =
-    input.promote === undefined || workspace.userId === null ? ["everyone"] : ["everyone", "me"];
+  const writes: Audience[] = input.promote === undefined ? ["everyone"] : ["everyone", "me"];
   const { activityIds, after } = await writeLayers(
     workspace,
     layerTargetOf(opened.target),

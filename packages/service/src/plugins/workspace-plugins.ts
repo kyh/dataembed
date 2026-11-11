@@ -33,7 +33,7 @@ import { badRequest, conflict, notFound, warnUnreadableOnce } from "../crm/error
 import type { DbExecutor } from "../crm/db-executor";
 import type { LayerChangeEntry, PluginLayers } from "../crm/layers";
 import { deletePluginLayers, readPluginLayers, undoLayerChange, writeLayers } from "../crm/layers";
-import type { WorkspaceContext } from "../workspace/workspace-context";
+import type { ActingContext, WorkspaceContext } from "../workspace/workspace-context";
 import { inputJsonSchema } from "./json-schema";
 
 const targetOf = (pluginId: string): LayerTarget => ({ kind: "plugin", pluginId });
@@ -122,7 +122,7 @@ export const resolveWorkspacePlugins = async (
 };
 
 const resolveOne = async (
-  reader: Pick<WorkspaceContext, "organizationId" | "userId">,
+  reader: Pick<ActingContext, "organizationId" | "userId">,
   pluginId: string,
 ) => {
   const read = await readPluginLayers(db, reader, pluginId);

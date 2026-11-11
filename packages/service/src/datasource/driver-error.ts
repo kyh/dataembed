@@ -18,14 +18,14 @@ type ServerErrorRule = (error: postgres.PostgresError) => DataSourceError;
 
 const quoted = (name: string | undefined) => (name ? `"${name}"` : null);
 
-const constraintError = (message: string, error: postgres.PostgresError) =>
-  new DataSourceError("constraint", message, {
-    cause: error,
-    column: error.column_name ?? null,
-    constraint: error.constraint_name ?? null,
-  });
+const constraintError = (
+  message: string,
+  error: postgres.PostgresError,
+  code: "constraint" | "unique_violation" = "constraint",
+) => new DataSourceError(code, message, { cause: error, column: error.column_name ?? null });
 
-const busy: ServerErrorRule = (error) => queryError("The database was busy. Try again.", error);
+const busy: ServerErrorRule = (error) =>
+  new DataSourceError("busy", "The database was busy. Try again.", { cause: error });
 
 const unsupportedChange: ServerErrorRule = (error) =>
   queryError("This table or view does not support this change.", error);
@@ -56,6 +56,7 @@ const SERVER_ERROR_RULES: ReadonlyMap<string, ServerErrorRule> = new Map<string,
       constraintError(
         `Another record already has this value (${quoted(error.constraint_name) ?? "unique constraint"}).`,
         error,
+        "unique_violation",
       ),
   ],
   ["23514", constraintViolation],

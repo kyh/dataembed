@@ -6,7 +6,7 @@ import { highestScope } from "@repo/contract/access";
 import type { ApiKey } from "@repo/contract/ai/ai-schema";
 import { isUuid } from "@repo/contract/crm/ref-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
-import { and, desc, eq, sql } from "@repo/db";
+import { and, desc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { apiKey } from "@repo/db/drizzle-schema";
 import { member, user } from "@repo/db/drizzle-schema-auth";
@@ -25,7 +25,6 @@ export type KeyState =
 export type KeyLookup =
   | { by: "hash"; hash: string }
   | { by: "id"; id: string; organizationId: string }
-  | { by: "name"; name: string; organizationId: string }
   | { by: "workspace"; organizationId: string };
 
 export interface KeyRow {
@@ -113,12 +112,6 @@ const whereOf = (lookup: KeyLookup) => {
       return isUuid(lookup.id)
         ? and(eq(apiKey.organizationId, lookup.organizationId), eq(apiKey.id, lookup.id))
         : null;
-    }
-    case "name": {
-      return and(
-        eq(apiKey.organizationId, lookup.organizationId),
-        sql`lower(${apiKey.name}) = lower(${lookup.name})`,
-      );
     }
     case "workspace": {
       return eq(apiKey.organizationId, lookup.organizationId);
