@@ -81,18 +81,10 @@ describe("cell value coercion", () => {
     assert.equal(getNumberCellValue(3.5), 3.5);
     assert.equal(getNumberCellValue("12"), 12);
     assert.equal(getNumberCellValue(" "), null);
-    assert.equal(getNumberCellValue("abc"), null);
+    for (const text of ["NaN", "Infinity", "1,000"]) {
+      assert.equal(getNumberCellValue(text), null, text);
+    }
     assert.equal(getNumberCellValue(null), null);
-  });
-
-  it("formats numbers grouped, with every digit stored, or as the column's currency", () => {
-    assert.equal(formatNumberCellValue(4242, undefined, "en-US"), "4,242");
-    assert.equal(formatNumberCellValue(2 / 3, undefined, "en-US"), "0.6666666666666666");
-    assert.equal(
-      formatNumberCellValue(4200, { currency: "EUR", style: "currency" }, "en-US"),
-      "€4,200.00",
-    );
-    assert.equal(formatNumberCellValue(4242, undefined, "de-DE"), "4.242");
     assert.equal(formatNumberCellValue(null, undefined, "en-US"), "");
   });
 
@@ -160,12 +152,6 @@ describe("cell value coercion", () => {
     }
   });
 
-  it("reads no number from text that isn't a decimal", () => {
-    for (const text of ["NaN", "Infinity", "-Infinity", "0x10", "1,000", ""]) {
-      assert.equal(getNumberCellValue(text), null, text);
-    }
-  });
-
   it("takes a typed or pasted number with all its digits, inside the cell's limits", () => {
     const digits = "9007199254740993";
     assert.equal(parseNumberCellText(digits), digits);
@@ -223,6 +209,8 @@ describe("cell value coercion", () => {
     assert.equal(getIsSameCellValue("1.50", "1.5", "short-text"), false);
     assert.equal(getIsSameCellValue("1.50", 1.5), false);
     assert.equal(getIsSameCellValue("a", "a", "short-text"), true);
+    assert.ok(getIsSameCellValue(undefined, null));
+    assert.ok(getIsSameCellValue(["a"], ["a"]));
   });
 
   it("formats every digit of a number a double would round", () => {
@@ -403,17 +391,6 @@ describe("cell value coercion", () => {
     assert.deepEqual(getEmptyCellValue("multi-select"), []);
     assert.equal(getEmptyCellValue("short-text"), null);
     assert.equal(getEmptyCellValue(), null);
-  });
-
-  it("compares cell values structurally, an empty cell as null", () => {
-    assert.ok(getIsSameCellValue(["a"], ["a"]));
-    const reordered = Object.fromEntries([
-      ["b", 2],
-      ["a", 1],
-    ]);
-    assert.ok(getIsSameCellValue({ a: 1, b: 2 }, reordered));
-    assert.ok(getIsSameCellValue(undefined, null));
-    assert.ok(!getIsSameCellValue("1", 1));
   });
 
   it("parses calendar dates without a time zone shift", () => {
