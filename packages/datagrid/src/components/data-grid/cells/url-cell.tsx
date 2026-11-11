@@ -24,6 +24,17 @@ const getIsApplePlatform = () => /Mac|iPhone|iPad/u.test(navigator.userAgent);
 const TAP_POINTER_TYPES = new Set(["pen", "touch"]);
 
 /**
+ * Middle-click opens the link (the browser's default on release); it neither starts a cell drag
+ * nor moves focus to this cell.
+ */
+const onLinkMouseDown = (event: React.MouseEvent<HTMLAnchorElement>) => {
+  if (event.button === 1) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+};
+
+/**
  * A URL shown as a link, or as plain text when it isn't one. A plain click focuses the cell like
  * any other cell (so typing edits this cell); Ctrl/Cmd-click, middle-click or Ctrl/Cmd+Enter on
  * the focused cell opens it. On a touch screen (or with a pen), tapping the link opens it.
@@ -38,71 +49,53 @@ export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) 
   const isHydrated = useIsHydrated();
   const openHint = isHydrated && getIsApplePlatform() ? "⌘-click to open" : "Ctrl-click to open";
 
-  const notifyBlocked = React.useCallback(() => {
+  const notifyBlocked = () => {
     cell.table.notify({ message: BLOCKED_LINK_MESSAGE, variant: "error" });
-  }, [cell]);
+  };
 
-  const onKeyDown = React.useCallback(
-    (event: React.KeyboardEvent<HTMLDivElement>) => {
-      const isOpenShortcut = event.key === "Enter" && (event.ctrlKey || event.metaKey);
-      if (!isFocused || !isOpenShortcut) {
-        return;
-      }
-      event.preventDefault();
-      if (href) {
-        window.open(href, "_blank", "noopener,noreferrer");
-      } else if (isBlocked) {
-        notifyBlocked();
-      }
-    },
-    [href, isBlocked, isFocused, notifyBlocked],
-  );
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const isOpenShortcut = event.key === "Enter" && (event.ctrlKey || event.metaKey);
+    if (!isFocused || !isOpenShortcut) {
+      return;
+    }
+    event.preventDefault();
+    if (href) {
+      window.open(href, "_blank", "noopener,noreferrer");
+    } else if (isBlocked) {
+      notifyBlocked();
+    }
+  };
 
   // The pointer that pressed the link last; its click opens the link when it was a tap.
   const pointerTypeRef = React.useRef<string | null>(null);
 
-  const onLinkPointerDown = React.useCallback((event: React.PointerEvent<HTMLAnchorElement>) => {
+  const onLinkPointerDown = (event: React.PointerEvent<HTMLAnchorElement>) => {
     pointerTypeRef.current = event.pointerType;
-  }, []);
+  };
 
-  const onLinkClick = React.useCallback(
-    (event: React.MouseEvent<HTMLAnchorElement>) => {
-      const pointerType = pointerTypeRef.current;
-      pointerTypeRef.current = null;
-      const isTap = pointerType !== null && TAP_POINTER_TYPES.has(pointerType);
-      if (!(isTap || event.ctrlKey || event.metaKey)) {
-        // A plain click selects the cell (the grid's click handler); it doesn't navigate.
-        event.preventDefault();
-        return;
-      }
-      // A tap or Ctrl/Cmd-click opens the link, without toggling the cell in the grid's selection.
-      event.stopPropagation();
-      if (isBlocked) {
-        event.preventDefault();
-        notifyBlocked();
-      }
-    },
-    [isBlocked, notifyBlocked],
-  );
-
-  const onLinkMouseDown = React.useCallback((event: React.MouseEvent<HTMLAnchorElement>) => {
-    // Middle-click opens the link (the browser's default on release); it neither starts a cell
-    // drag nor moves focus to this cell.
-    if (event.button === 1) {
+  const onLinkClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    const pointerType = pointerTypeRef.current;
+    pointerTypeRef.current = null;
+    const isTap = pointerType !== null && TAP_POINTER_TYPES.has(pointerType);
+    if (!(isTap || event.ctrlKey || event.metaKey)) {
+      // A plain click selects the cell (the grid's click handler); it doesn't navigate.
       event.preventDefault();
-      event.stopPropagation();
+      return;
     }
-  }, []);
+    // A tap or Ctrl/Cmd-click opens the link, without toggling the cell in the grid's selection.
+    event.stopPropagation();
+    if (isBlocked) {
+      event.preventDefault();
+      notifyBlocked();
+    }
+  };
 
-  const onLinkAuxClick = React.useCallback(
-    (event: React.MouseEvent<HTMLAnchorElement>) => {
-      if (event.button === 1 && isBlocked) {
-        event.preventDefault();
-        notifyBlocked();
-      }
-    },
-    [isBlocked, notifyBlocked],
-  );
+  const onLinkAuxClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (event.button === 1 && isBlocked) {
+      event.preventDefault();
+      notifyBlocked();
+    }
+  };
 
   if (focus.kind === "editing") {
     return (

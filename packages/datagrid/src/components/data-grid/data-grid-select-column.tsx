@@ -58,10 +58,7 @@ const SelectCheckbox = ({ checked, className, rowNumber, ...props }: SelectCheck
 const SelectAllHeader = <TData extends RowData>({
   table,
 }: Pick<HeaderContext<DataGridFeatures, TData>, "table">) => {
-  const onCheckedChange = React.useCallback(
-    (checked: boolean) => table.select({ checked, type: "all-rows" }),
-    [table],
-  );
+  const onCheckedChange = (checked: boolean) => table.select({ checked, type: "all-rows" });
   return (
     <Subscribe
       source={table.store}
@@ -96,24 +93,18 @@ const SelectRowCell = <TData extends RowData>({
 }) => {
   const rowNumber = showRowNumbers ? row.getDisplayIndex() + 1 : undefined;
 
-  const toggle = React.useCallback(
-    (extend: boolean) =>
-      table.select({ cell: { columnId: column.id, rowId: row.id }, extend, type: "toggle-row" }),
-    [column.id, row.id, table],
-  );
+  const toggle = (extend: boolean) =>
+    table.select({ cell: { columnId: column.id, rowId: row.id }, extend, type: "toggle-row" });
 
-  const onCheckedChange = React.useCallback(() => toggle(false), [toggle]);
+  const onCheckedChange = () => toggle(false);
 
   // Shift-click toggles the run from the last toggled row, in place of the checkbox's own toggle.
-  const onClick = React.useCallback<CheckboxClick>(
-    (event) => {
-      if (event.shiftKey) {
-        event.preventBaseUIHandler();
-        toggle(true);
-      }
-    },
-    [toggle],
-  );
+  const onClick: CheckboxClick = (event) => {
+    if (event.shiftKey) {
+      event.preventBaseUIHandler();
+      toggle(true);
+    }
+  };
 
   return (
     <SelectCheckbox

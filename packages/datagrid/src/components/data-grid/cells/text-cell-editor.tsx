@@ -35,10 +35,7 @@ export const TextCellEditor = <TData extends RowData>({
 }: TextCellEditorProps<TData>) => {
   const contentRef = React.useRef<HTMLDivElement>(null);
 
-  const reportDraft = React.useCallback(
-    (element: HTMLElement) => cell.setDraft(parse(element.textContent ?? "")),
-    [cell, parse],
-  );
+  const reportDraft = (element: HTMLElement) => cell.setDraft(parse(element.textContent ?? ""));
 
   const open = React.useEffectEvent((element: HTMLDivElement, openSeed: EditSeed) => {
     const draft = cell.getEditSession()?.draft;
@@ -59,27 +56,21 @@ export const TextCellEditor = <TData extends RowData>({
     }
   }, [seed]);
 
-  const onInput = React.useCallback(
-    (event: React.FormEvent<HTMLDivElement>) => {
-      reportDraft(event.currentTarget);
-    },
-    [reportDraft],
-  );
+  const onInput = (event: React.FormEvent<HTMLDivElement>) => {
+    reportDraft(event.currentTarget);
+  };
 
-  const onBlur = React.useCallback(() => {
+  const onBlur = () => {
     cell.endEdit(COMMIT);
-  }, [cell]);
+  };
 
-  const onKeyDown = React.useCallback(
-    (event: React.KeyboardEvent<HTMLDivElement>) => {
-      const end = getEditEndForKey(event.nativeEvent, "commit-down");
-      if (end) {
-        event.preventDefault();
-        cell.endEdit(end);
-      }
-    },
-    [cell],
-  );
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const end = getEditEndForKey(event.nativeEvent, "commit-down");
+    if (end) {
+      event.preventDefault();
+      cell.endEdit(end);
+    }
+  };
 
   return (
     <div

@@ -20,7 +20,7 @@ import {
 } from "../../../lib/data-grid-values";
 import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
 import { CELL_PADDING } from "./editor-layout";
-import { usePopoverEditEnds } from "./use-popover-edit-ends";
+import { getPopoverEditEnds } from "./popover-edit-ends";
 
 interface DateEditorProps {
   /** The stored value's instant (its day, for a calendar date). */
@@ -45,35 +45,26 @@ const DateEditor = ({ current, onDraft, onPick, onTimeKeyDown, withTime }: DateE
   const timeInputRef = React.useRef<HTMLInputElement>(null);
   const timeInputId = React.useId();
 
-  const reportDraft = React.useCallback(
-    (day: Date | null, nextTime: string) =>
-      onDraft(getTimestampDraft({ current, day, initialTime, now: new Date(), time: nextTime })),
-    [current, initialTime, onDraft],
-  );
+  const reportDraft = (day: Date | null, nextTime: string) =>
+    onDraft(getTimestampDraft({ current, day, initialTime, now: new Date(), time: nextTime }));
 
-  const onSelect = React.useCallback(
-    (date: Date | undefined) => {
-      if (!withTime) {
-        onPick(date);
-        return;
-      }
-      // Clicking the selected day again (which deselects it) keeps it.
-      const day = date ?? pickedDay ?? current;
-      setPickedDay(day);
-      reportDraft(day, time);
-      timeInputRef.current?.focus();
-    },
-    [current, onPick, pickedDay, reportDraft, time, withTime],
-  );
+  const onSelect = (date: Date | undefined) => {
+    if (!withTime) {
+      onPick(date);
+      return;
+    }
+    // Clicking the selected day again (which deselects it) keeps it.
+    const day = date ?? pickedDay ?? current;
+    setPickedDay(day);
+    reportDraft(day, time);
+    timeInputRef.current?.focus();
+  };
 
-  const onTimeChange = React.useCallback(
-    (event: React.ChangeEvent<HTMLInputElement>) => {
-      const nextTime = event.currentTarget.value;
-      setTime(nextTime);
-      reportDraft(pickedDay, nextTime);
-    },
-    [pickedDay, reportDraft],
-  );
+  const onTimeChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const nextTime = event.currentTarget.value;
+    setTime(nextTime);
+    reportDraft(pickedDay, nextTime);
+  };
 
   return (
     <>
@@ -121,42 +112,33 @@ export const DateCell = <TData extends RowData>(props: DataGridCellProps<TData>)
   const current = React.useMemo(() => parseLocalDate(value), [value]);
   const wrapperRef = React.useRef<HTMLDivElement>(null);
 
-  const onPick = React.useCallback(
-    (day: Date | undefined) => {
-      cell.endEdit(day ? { kind: "pick", value: formatDateToString(day) } : COMMIT);
-    },
-    [cell],
-  );
+  const onPick = (day: Date | undefined) => {
+    cell.endEdit(day ? { kind: "pick", value: formatDateToString(day) } : COMMIT);
+  };
 
-  const onDraft = React.useCallback(
-    (next: string | null) => {
-      if (next === null) {
-        cell.resetDraft();
-      } else {
-        cell.setDraft(next);
-      }
-    },
-    [cell],
-  );
+  const onDraft = (next: string | null) => {
+    if (next === null) {
+      cell.resetDraft();
+    } else {
+      cell.setDraft(next);
+    }
+  };
 
-  const { onOpenChange, onTabKeyDown } = usePopoverEditEnds(cell);
+  const { onOpenChange, onTabKeyDown } = getPopoverEditEnds(cell);
 
-  const onTimeKeyDown = React.useCallback(
-    (event: React.KeyboardEvent<HTMLInputElement>) => {
-      // Keep the grid's keyboard handling (and the popover's own Escape) out of the input.
-      event.stopPropagation();
-      // Shift+Tab goes back to the calendar.
-      if (event.key === "Tab" && event.shiftKey) {
-        return;
-      }
-      const end = getEditEndForKey(event.nativeEvent, "commit");
-      if (end) {
-        event.preventDefault();
-        cell.endEdit(end);
-      }
-    },
-    [cell],
-  );
+  const onTimeKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    // Keep the grid's keyboard handling (and the popover's own Escape) out of the input.
+    event.stopPropagation();
+    // Shift+Tab goes back to the calendar.
+    if (event.key === "Tab" && event.shiftKey) {
+      return;
+    }
+    const end = getEditEndForKey(event.nativeEvent, "commit");
+    if (end) {
+      event.preventDefault();
+      cell.endEdit(end);
+    }
+  };
 
   return (
     <>

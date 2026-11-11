@@ -97,26 +97,23 @@ const DataGridColumnResizer = <TData extends RowData>({
   const { max: maxSize, min: minSize } = getColumnSizeBounds(column);
 
   // Double-click fits the column to its widest loaded cell.
-  const onDoubleClick = React.useCallback(
-    (event: React.MouseEvent<HTMLDivElement>) => {
-      const gridElement = event.currentTarget.closest<HTMLElement>('[role="grid"]');
-      const fitSize = gridElement
-        ? getColumnFitSize({
-            columnId: column.id,
-            gridElement,
-            maxSize,
-            minSize,
-            wrapperContentSize: getBadgeContentSize(column, table),
-          })
-        : null;
-      if (fitSize === null) {
-        column.resetSize();
-        return;
-      }
-      table.setColumnSizing((previous) => ({ ...previous, [column.id]: fitSize }));
-    },
-    [column, maxSize, minSize, table],
-  );
+  const onDoubleClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    const gridElement = event.currentTarget.closest<HTMLElement>('[role="grid"]');
+    const fitSize = gridElement
+      ? getColumnFitSize({
+          columnId: column.id,
+          gridElement,
+          maxSize,
+          minSize,
+          wrapperContentSize: getBadgeContentSize(column, table),
+        })
+      : null;
+    if (fitSize === null) {
+      column.resetSize();
+      return;
+    }
+    table.setColumnSizing((previous) => ({ ...previous, [column.id]: fitSize }));
+  };
 
   return (
     <div
@@ -215,14 +212,11 @@ export const DataGridColumnHeader = <TData extends RowData>({
   const icon = getColumnIcon(column);
   const extraItems = renderMenuItems?.(column);
 
-  const onTriggerPointerDown = React.useCallback(
-    (event: React.PointerEvent<HTMLButtonElement>) => {
-      if (!getIsEventOnScrollbar(event) && event.button === 0) {
-        table.select({ cell: null, type: "focus" });
-      }
-    },
-    [table],
-  );
+  const onTriggerPointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (!getIsEventOnScrollbar(event) && event.button === 0) {
+      table.select({ cell: null, type: "focus" });
+    }
+  };
 
   return (
     <>

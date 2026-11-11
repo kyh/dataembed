@@ -13,7 +13,7 @@ import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types"
 import { getTextCellValue } from "../../../lib/data-grid-values";
 import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
 import { coverAnchor } from "./editor-layout";
-import { usePopoverEditEnds } from "./use-popover-edit-ends";
+import { getPopoverEditEnds } from "./popover-edit-ends";
 
 const parseText = (text: string) => (text === "" ? null : text);
 
@@ -30,7 +30,7 @@ export const LongTextCell = <TData extends RowData>(props: DataGridCellProps<TDa
   const isEditing = focus.kind === "editing";
   const draft = isEditing ? cell.getEditSession()?.draft : undefined;
 
-  const { onOpenChange } = usePopoverEditEnds(cell);
+  const { onOpenChange } = getPopoverEditEnds(cell);
 
   const onInitialFocus = React.useCallback(() => {
     const textarea = textareaRef.current;
@@ -49,24 +49,18 @@ export const LongTextCell = <TData extends RowData>(props: DataGridCellProps<TDa
     return false;
   }, [cell]);
 
-  const onTextareaKeyDown = React.useCallback(
-    (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
-      event.stopPropagation();
-      const end = getEditEndForKey(event.nativeEvent, "mod-commit");
-      if (end) {
-        event.preventDefault();
-        cell.endEdit(end);
-      }
-    },
-    [cell],
-  );
+  const onTextareaKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    event.stopPropagation();
+    const end = getEditEndForKey(event.nativeEvent, "mod-commit");
+    if (end) {
+      event.preventDefault();
+      cell.endEdit(end);
+    }
+  };
 
-  const onTextareaChange = React.useCallback(
-    (event: React.ChangeEvent<HTMLTextAreaElement>) => {
-      cell.setDraft(parseText(event.currentTarget.value));
-    },
-    [cell],
-  );
+  const onTextareaChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
+    cell.setDraft(parseText(event.currentTarget.value));
+  };
 
   return (
     <>

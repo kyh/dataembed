@@ -406,17 +406,14 @@ const getAddingLabel = (count: number) =>
 
 /** Stays focusable while adding: the grid's one row add refuses presses meanwhile. */
 const AddRowFooter = ({ footerRef, onAdd, rowAdd, rowIndex, width }: AddRowFooterProps) => {
-  const onKeyDown = React.useCallback(
-    (event: React.KeyboardEvent<HTMLDivElement>) => {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        if (!event.repeat) {
-          onAdd();
-        }
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      if (!event.repeat) {
+        onAdd();
       }
-    },
-    [onAdd],
-  );
+    }
+  };
   const isAdding = rowAdd.kind === "adding";
 
   return (
@@ -577,9 +574,9 @@ const DataGridViewport = <TData extends RowData>({
   const rowAdd = table.getRowAddStatus();
   const hasFooter = rowAdd.kind !== "unavailable";
   const insets = useViewportInsets(dataGridRef, headerRef, footerRef, hasFooter);
-  const onAdd = React.useCallback(() => {
+  const onAdd = () => {
     void table.addRow();
-  }, [table]);
+  };
   const getPinnedRowIndex = React.useCallback(() => {
     const rowId = table.getEditSession()?.cell.rowId;
     return rowId === undefined ? -1 : getRowIndexById(table, rowId);
