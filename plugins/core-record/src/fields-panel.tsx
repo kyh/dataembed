@@ -1,12 +1,11 @@
 "use client";
 
 import { useMemo } from "react";
-import { useSuspenseQuery } from "@tanstack/react-query";
 import { Icon } from "@repo/ui/components/icon";
 
 import { referenceLabelOf } from "@repo/contract/record/record-schema";
 import { objectSettingsHref } from "@repo/contract/workspace/workspace-paths";
-import { FieldInput, Link, useHost } from "@repo/plugin-sdk/app";
+import { FieldInput, Link, useHost, useObjects } from "@repo/plugin-sdk/app";
 import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
 
@@ -19,14 +18,12 @@ export const FieldsPanel = ({
 }: PanelProps<"record.aside" | "record.tabs", FieldsOptions>) => {
   const { attributes, object, record, recordId, referenceLabels, save } = context;
   const host = useHost();
-  const objects = useSuspenseQuery(
-    host.orpc.objects.list.queryOptions({ input: { workspace: host.slug } }),
-  ).data;
+  const objects = useObjects();
   const fieldContext = useMemo<FieldValueContext>(
     () => ({
       labelOf: (targetObjectId, id) => referenceLabelOf(referenceLabels, targetObjectId, id),
       object,
-      objects: new Map(objects.objects.map((candidate) => [candidate.id, candidate])),
+      objects: new Map(objects.map((candidate) => [candidate.id, candidate])),
     }),
     [object, objects, referenceLabels],
   );

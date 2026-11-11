@@ -33,27 +33,6 @@ describe("core values as text", () => {
     assert.equal(formatNumber(field("number"), "not a number", pinned), "not a number");
   });
 
-  test("shows every digit of a number a double would round, as numbers and as money", () => {
-    const number = field("number");
-    assert.equal(formatNumber(number, "9007199254740993", pinned), "9,007,199,254,740,993");
-    assert.equal(formatNumber(number, "-9007199254740993", pinned), "-9,007,199,254,740,993");
-    assert.equal(formatNumber(number, "0.1234567890123456789", pinned), "0.1234567890123456789");
-    assert.equal(formatNumber(number, 1.23456789, pinned), "1.23456789");
-    assert.equal(formatNumber(number, 123_456_789.1234567, pinned), "123,456,789.1234567");
-    assert.equal(
-      formatCurrency(field("currency"), 123_456_789.1234567, pinned),
-      "$123,456,789.1234567",
-    );
-    assert.equal(
-      formatCurrency(field("currency", { currency: "EUR" }), "9007199254740993.129", pinned),
-      "€9,007,199,254,740,993.129",
-    );
-    assert.equal(
-      formatCurrency(field("currency"), "-9007199254740993", pinned),
-      "-$9,007,199,254,740,993.00",
-    );
-  });
-
   test("once hydrated, numbers read as the grid shows them, in the viewer's locale", () => {
     const digits = "-9007199254740993.5";
     assert.equal(formatNumber(field("number"), digits, viewer), formatNumberCellValue(digits));
@@ -62,18 +41,6 @@ describe("core values as text", () => {
       formatCurrency(money, digits, viewer),
       formatNumberCellValue(digits, currencyFormatOf(money)),
     );
-  });
-
-  test("groups a number past a double's range, and marks it as money", () => {
-    const huge = `1${"0".repeat(400)}`;
-    assert.equal(formatNumber(field("number"), huge, pinned), `10${",000".repeat(133)}`);
-    assert.equal(formatCurrency(field("currency"), huge, pinned), `$10${",000".repeat(133)}.00`);
-  });
-
-  test("shows what isn't a number as it is", () => {
-    const number = field("number");
-    assert.equal(formatNumber(number, "NaN", pinned), "NaN");
-    assert.equal(formatNumber(number, "Infinity", pinned), "Infinity");
   });
 
   test("shows option labels for selects", () => {

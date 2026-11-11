@@ -14,8 +14,6 @@ const plainText = (value: JsonValue | undefined) => {
 
 const FAKE_COMPONENTS: HostComponents = {
   ActivityUndo: ({ entry }) => createElement(Fragment, null, entry.undo.state),
-  AggregateChart: ({ input }) => createElement(Fragment, null, `Chart of ${input.object}`),
-  AggregateStat: ({ label }) => createElement(Fragment, null, label),
   FieldInput: ({ value }) => createElement(Fragment, null, plainText(value)),
   FieldValue: ({ value }) => createElement(Fragment, null, plainText(value)),
   Link: ({ children }) => createElement(Fragment, null, children),

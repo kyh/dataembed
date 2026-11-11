@@ -15,20 +15,15 @@ export interface FieldValueContext {
   objects: ReadonlyMap<string, CrmObject>;
 }
 
-/**
- * A grid cell's in-place edit. `commit` and `cancel` exist only while the cell edits, and each
- * ends that edit: a call once it has ended (a stale closure) is refused and writes nothing.
- * `commit`'s `label` names a newly linked record, so it shows before the row refetches.
- */
-export type FieldCellEditing =
-  | { kind: "editing"; cancel: () => void; commit: (value: JsonValue, label?: string) => void }
-  | { kind: "idle" };
-
 export interface FieldCellProps {
   attribute: Attribute;
   context: FieldValueContext;
-  /** Null where the cell has no in-place editor: outside a grid, or a field the viewer can't write. */
-  editing: FieldCellEditing | null;
+  /**
+   * The cell's in-place edit while one is open; null outside a grid, on a field the viewer can't
+   * write, and whenever no edit is open. Each call ends it, and a call after it ended (a stale
+   * closure) writes nothing. `label` names a newly linked record, so it shows before the refetch.
+   */
+  editing: { cancel: () => void; commit: (value: JsonValue, label?: string) => void } | null;
   recordId: string;
   value: JsonValue;
 }

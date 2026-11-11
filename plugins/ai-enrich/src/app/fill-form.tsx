@@ -12,13 +12,7 @@ import { useHost, useMayCallOnceKnown } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
 import { Field, FieldLabel } from "@repo/ui/components/field";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@repo/ui/components/select";
+import { ItemSelect } from "@repo/ui/components/item-select";
 import { useAppForm } from "@repo/ui/lib/form";
 
 const fillable = (attribute: Attribute) => attribute.writable.update && !attribute.isHidden;
@@ -48,18 +42,15 @@ const FieldPicker = ({ attributes, chosen, disabled, onChoose }: FieldPickerProp
   return (
     <Field>
       <FieldLabel htmlFor={id}>Field</FieldLabel>
-      <Select value={chosen?.id ?? null} onValueChange={onChoose} disabled={disabled}>
-        <SelectTrigger id={id} className="w-full">
-          <SelectValue placeholder="Choose a field…">{chosen?.label}</SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          {attributes.map((attribute) => (
-            <SelectItem key={attribute.id} value={attribute.id}>
-              {attribute.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <ItemSelect
+        id={id}
+        className="w-full"
+        disabled={disabled}
+        items={attributes.map((attribute) => ({ label: attribute.label, value: attribute.id }))}
+        placeholder="Choose a field…"
+        value={chosen?.id ?? null}
+        onValueChange={onChoose}
+      />
     </Field>
   );
 };

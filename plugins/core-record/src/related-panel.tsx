@@ -66,13 +66,9 @@ const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
             {group.rows.map((row) => (
               <tr key={row.id} className="hover:bg-muted/30">
                 <td className="max-w-56 truncate px-3 py-1.5 font-medium">
-                  {object.primaryKey === null ? (
-                    titleOf(row.values)
-                  ) : (
-                    <RecordLink object={object} recordId={row.id} className="hover:underline">
-                      {titleOf(row.values)}
-                    </RecordLink>
-                  )}
+                  <RecordLink object={object} recordId={row.id} className="hover:underline">
+                    {titleOf(row.values)}
+                  </RecordLink>
                 </td>
                 {details.map((attribute) => (
                   <td

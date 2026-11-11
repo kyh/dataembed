@@ -61,21 +61,12 @@ const VersionControl = ({
     case "everyone": {
       return <WorkspacePluginVersionBadge version={version} />;
     }
-    case "mine": {
-      return (
-        <JustMeChip
-          label={workspacePluginVersionLabel(version)}
-          onReset={onRemove}
-          onSaveForEveryone={share}
-          pending={pending}
-        />
-      );
-    }
+    case "mine":
     case "mine_over_everyone": {
       return (
         <JustMeChip
           label={workspacePluginVersionLabel(version)}
-          onReset={onRevert}
+          onReset={version === "mine" ? onRemove : onRevert}
           onSaveForEveryone={share}
           pending={pending}
         />

@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
+import { cn } from "cn";
 
 import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 import type {
@@ -21,10 +22,8 @@ import { SidebarNavigate } from "@/components/app/sidebar-navigate";
 import { ActivityUndo } from "@/components/activity/activity-undo";
 import { TimeAgo } from "@/components/app/time-ago";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { AggregateChart } from "@/components/charts/aggregate-chart";
-import { AggregateStat } from "@/components/charts/aggregate-stat";
 import { FieldInput } from "@/components/fields/field-input";
-import { FieldValue } from "@/components/fields/field-value";
+import { FieldValueView } from "@/components/fields/field-value";
 import { formatFieldValue } from "@/components/fields/format-field-value";
 import { RecordPeekLink } from "@/components/record/record-peek";
 import { showError } from "@/lib/show-error";
@@ -46,18 +45,21 @@ const NavLink = ({ children, href, matchPrefix }: NavLinkProps) => (
   </SidebarNavLink>
 );
 
-const RecordLink = ({ children, className, object, recordId }: RecordLinkProps) => (
-  <RecordPeekLink object={object.slug} recordId={recordId} className={className}>
-    {children}
-  </RecordPeekLink>
-);
+// A keyless table's record ids are display-only; the hover cue a call site gives its link would
+// promise a click that goes nowhere.
+const RecordLink = ({ children, className, object, recordId }: RecordLinkProps) =>
+  object.primaryKey === null ? (
+    <span className={cn(className, "hover:no-underline")}>{children}</span>
+  ) : (
+    <RecordPeekLink object={object.slug} recordId={recordId} className={className}>
+      {children}
+    </RecordPeekLink>
+  );
 
 const COMPONENTS: HostComponents = {
   ActivityUndo,
-  AggregateChart,
-  AggregateStat,
   FieldInput,
-  FieldValue,
+  FieldValue: FieldValueView,
   Link,
   NavLink,
   ReadFallback,

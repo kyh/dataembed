@@ -31,6 +31,7 @@ import { measureShown } from "@/components/charts/aggregate-stat";
 import { NO_VALUE } from "@/components/charts/measure-text";
 import { StatCard } from "@/components/charts/stat-card";
 import type { Aggregate } from "@/components/charts/use-aggregate";
+import { RecordPeekLink } from "@/components/record/record-peek";
 import { orpc } from "@/orpc/client";
 
 import { SpecButton } from "./spec-button";
@@ -193,9 +194,6 @@ const useBoundObject = (key: string, binding: BindingState): ReadState<ObjectWit
       }),
     ),
   );
-  if (binding.status === "unavailable") {
-    return unreadable(binding.reason);
-  }
   return object === null
     ? unreadable(`${key} names its object (a slug, or { "$context": "object" })`)
     : read;
@@ -308,23 +306,13 @@ const useBoundAggregate = (key: string): Aggregate => {
   });
 };
 
-const SpecChart = ({ node }: { node: UiNodeOf<"chart"> }) => {
-  const aggregate = useBoundAggregate(node.data);
-  if (aggregate.kind !== "ready") {
-    return <ReadFallback read={aggregate} loading={<Skeleton className="aspect-video w-full" />} />;
-  }
-  const { attributes, input, result } = aggregate.data;
-  return (
-    <AggregateResultChart
-      attributes={attributes}
-      empty={node.empty}
-      groupBy={input.groupBy}
-      kind={node.kind ?? "bar"}
-      measures={input.measures}
-      result={result}
-    />
-  );
-};
+const SpecChart = ({ node }: { node: UiNodeOf<"chart"> }) => (
+  <AggregateResultChart
+    aggregate={useBoundAggregate(node.data)}
+    empty={node.empty}
+    kind={node.kind ?? "bar"}
+  />
+);
 
 const SpecAggregateStat = ({ node }: { node: UiNodeOf<"aggregateStat"> }) => {
   const aggregate = useBoundAggregate(node.data);
@@ -351,9 +339,9 @@ const SpecLink = ({ node }: { node: UiNodeOf<"link"> }) => {
   }
   if ("recordId" in to) {
     return (
-      <RecordLink object={{ slug: to.object }} recordId={to.recordId} className={className}>
+      <RecordPeekLink object={to.object} recordId={to.recordId} className={className}>
         {node.label}
-      </RecordLink>
+      </RecordPeekLink>
     );
   }
   return (

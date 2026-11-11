@@ -7,7 +7,7 @@ import type { ActivityEntry } from "@repo/contract/activity/activity-schema";
 import { HOME_FEED_SIZE } from "@repo/contract/activity/activity-schema";
 import { changedPluginName } from "@repo/contract/plugin/workspace-plugin-schema";
 import { formatCount, pluralNoun } from "@repo/contract/text";
-import { ActivityUndo, RecordLink, TimeAgo, useHost } from "@repo/plugin-sdk/app";
+import { ActivityUndo, RecordLink, TimeAgo, useHost, useObjects } from "@repo/plugin-sdk/app";
 
 type LayerEntry = Extract<ActivityEntry, { kind: "layer_updated" }>;
 
@@ -111,9 +111,7 @@ export const ActivityPanel = () => {
   const { entries } = useSuspenseQuery(
     orpc.activity.list.queryOptions({ input: { limit: HOME_FEED_SIZE, workspace: slug } }),
   ).data;
-  const { objects } = useSuspenseQuery(
-    orpc.objects.list.queryOptions({ input: { workspace: slug } }),
-  ).data;
+  const objects = useObjects();
   const objectsById = new Map(objects.map((object) => [object.id, object]));
   if (entries.length === 0) {
     return (
@@ -141,7 +139,7 @@ export const ActivityPanel = () => {
               <Icon name={object?.icon} className="size-3.5" />
             </span>
             <span className="min-w-0 flex-1 truncate">
-              {object !== undefined && object.primaryKey !== null && recordId !== null ? (
+              {object !== undefined && recordId !== null ? (
                 <RecordLink
                   object={object}
                   recordId={recordId}

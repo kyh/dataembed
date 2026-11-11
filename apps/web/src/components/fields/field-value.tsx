@@ -47,6 +47,3 @@ export const FieldValueView = ({
     <span className={compact ? "block truncate" : "break-words whitespace-pre-wrap"}>{text}</span>
   );
 };
-
-/** A field's value as plugin UI shows it (`useHost().components.FieldValue`). */
-export const FieldValue = FieldValueView;

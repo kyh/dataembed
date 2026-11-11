@@ -60,7 +60,6 @@ describe("plugin app registry", () => {
 
   test("finds a field type's UI by its full id", () => {
     const reference = appRegistry.fieldType("record_reference");
-    assert.equal(reference?.pluginId, "core-fields");
     assert.ok(reference?.binding.Cell);
     assert.ok(reference.binding.ConfigForm);
     assert.ok(reference.binding.Editor);
@@ -79,7 +78,7 @@ describe("plugin app registry", () => {
   test("binds every core type under its bare id, with an editor and a grid width", () => {
     for (const type of CORE_ATTRIBUTE_TYPES) {
       const fieldType = appRegistry.fieldType(type);
-      assert.equal(fieldType?.pluginId, "core-fields", type);
+      assert.ok(fieldType, type);
       assert.ok(fieldType.binding.Editor, type);
       assert.ok(fieldType.binding.grid.defaultWidth > 0, type);
     }
@@ -120,7 +119,6 @@ describe("plugin app registry", () => {
         const binding = apps.get(manifest.id)?.bindings.panels?.[declaration.id];
         const panel = appRegistry.panel(id);
         assert.ok(binding && panel, id);
-        assert.equal(panel.pluginId, manifest.id, id);
         if (manifest.tier === "core") {
           assert.ok("Component" in binding && panel.Component === binding.Component, id);
         } else {

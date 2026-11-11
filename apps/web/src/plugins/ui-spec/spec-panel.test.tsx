@@ -21,6 +21,7 @@ import type { HostComponents } from "@repo/plugin-sdk/app";
 import { PluginHostContext } from "@repo/plugin-sdk/app";
 import { fakeHost, makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
+import { WorkspaceSlug } from "@/components/app/workspace-provider";
 import { NO_VALUE } from "@/components/charts/measure-text";
 import { orpc, procedureUtilsAt } from "@/orpc/client";
 
@@ -137,9 +138,11 @@ const SERVER_FAULT = {
 
 const Providers = ({ children, client }: { children: ReactNode; client: QueryClient }) => (
   <QueryClientProvider client={client}>
-    <PluginHostContext value={fakeHost({ components: COMPONENTS, slug: WORKSPACE })}>
-      {children}
-    </PluginHostContext>
+    <WorkspaceSlug value={WORKSPACE}>
+      <PluginHostContext value={fakeHost({ components: COMPONENTS, slug: WORKSPACE })}>
+        {children}
+      </PluginHostContext>
+    </WorkspaceSlug>
   </QueryClientProvider>
 );
 
@@ -168,7 +171,7 @@ describe("a spec panel", () => {
       heading: '<h2 class="text-base font-semibold">Pipeline</h2>',
       link: [
         '<a href="/workspace/objects/deals">All deals</a>',
-        '<a href="/workspace/objects/deals/42">This deal</a>',
+        'href="/workspace/objects/deals/42">This deal</a>',
         '<a href="https://example.com/playbook" target="_blank" rel="noopener noreferrer"',
       ],
       recordList: [

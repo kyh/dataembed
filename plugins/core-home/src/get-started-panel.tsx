@@ -5,7 +5,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { Icon } from "@repo/ui/components/icon";
 
 import { isListed } from "@repo/contract/object/object-schema";
-import { Link, useHost, useMayCall } from "@repo/plugin-sdk/app";
+import { Link, useHost, useMayCall, useObjects } from "@repo/plugin-sdk/app";
 
 import type { Step } from "./steps";
 import { memberSteps, SETUP_PROCEDURE, setupSteps } from "./steps";
@@ -59,10 +59,8 @@ const SetupSteps = () => {
 };
 
 const MemberSteps = () => {
-  const { orpc, slug } = useHost();
-  const { objects } = useSuspenseQuery(
-    orpc.objects.list.queryOptions({ input: { workspace: slug } }),
-  ).data;
+  const { slug } = useHost();
+  const objects = useObjects();
   return <StepCards steps={memberSteps(slug, objects.find(isListed))} />;
 };
 

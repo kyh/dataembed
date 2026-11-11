@@ -3,10 +3,10 @@
 import { useState } from "react";
 import { ChevronDownIcon } from "lucide-react";
 import { cn } from "cn";
-import { z } from "zod";
 
 import { valueText } from "@repo/contract/crm/value-text";
 import { SelectOptionBadge } from "@repo/datagrid/components/data-grid/select-option-badge";
+import { getOptionsCellValue } from "@repo/datagrid/lib/data-grid-values";
 import type { FieldEditorProps } from "@repo/plugin-sdk/contributions/field-type-app";
 import { Checkbox } from "@repo/ui/components/checkbox";
 import {
@@ -24,8 +24,6 @@ import { EDITOR_SURFACE } from "./inline-input";
 import { draftToCommit, unlistedValues } from "./multi-select-draft";
 
 const Empty = () => <span className="text-muted-foreground/60">Empty</span>;
-
-const stringListSchema = z.array(z.string());
 
 export const CheckboxEditor = ({ attribute, onCommit, value }: FieldEditorProps) => (
   <div className="flex h-8 items-center px-2">
@@ -76,8 +74,7 @@ export const SelectEditor = ({ attribute, onCommit, value }: FieldEditorProps) =
 // clicks never race each other's saves. Saved values since removed from the list show, to untick.
 export const MultiSelectEditor = ({ attribute, onCommit, value }: FieldEditorProps) => {
   const options = attribute.config.options ?? [];
-  const parsed = stringListSchema.safeParse(value);
-  const saved = parsed.success ? parsed.data : [];
+  const saved = getOptionsCellValue(value);
   // The open menu's selection; null while closed, so the saved value shows (and follows saves).
   const [draft, setDraft] = useState<string[] | null>(null);
   const selected = draft ?? saved;
