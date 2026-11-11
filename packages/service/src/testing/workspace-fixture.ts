@@ -217,7 +217,7 @@ export const membershipOf = async (organizationId: string, userId: string) => {
 export const insertTestKey = async (
   creator: Pick<TestWorkspace, "memberId" | "organizationId" | "userId">,
   scope: Scope,
-  overrides: { expiresAt?: Date; name?: string; revokedAt?: Date } = {},
+  { name = "Script" }: { name?: string } = {},
 ) => {
   const generated = generateApiKey();
   const [row] = await db
@@ -226,11 +226,10 @@ export const insertTestKey = async (
       createdBy: creator.userId,
       creatorMemberId: creator.memberId,
       hash: generated.hash,
-      name: "Script",
+      name,
       organizationId: creator.organizationId,
       prefix: generated.prefix,
       scopes: [scope],
-      ...overrides,
     })
     .returning({ id: apiKey.id });
   if (!row) {
