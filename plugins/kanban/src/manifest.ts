@@ -22,8 +22,7 @@ export const manifest = definePluginManifest({
   contributes: {
     viewTypes: [
       {
-        description:
-          "Cards in columns by a select field (options.groupBy); moving a card sets that field.",
+        description: "Cards in columns by a select field; moving a card sets that field.",
         icon: "square-kanban",
         id: "board",
         options: boardOptions,

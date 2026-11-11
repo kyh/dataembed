@@ -43,7 +43,11 @@ const PluginContributions = ({ plugin }: { plugin: BundledPluginInfo }) => {
   return (
     <SettingsPanel
       title="What it adds"
-      description="Actions appear in the grid, in the copilot and to external agents over MCP and the API."
+      description={
+        plugin.actions.length > 0
+          ? "Actions appear in the grid, in the copilot and to external agents over MCP and the API."
+          : undefined
+      }
     >
       <ul className="flex flex-col divide-y">
         {plugin.actions.map((action) => (
