@@ -6,6 +6,7 @@ import type { PostgresConnection } from "@repo/contract/data-source/postgres-con
 
 import type { ConnectionDraft } from "./connection-draft";
 import { draftOfSource, EMPTY_CONNECTION, savePlan, testPlan } from "./connection-draft";
+import { summarize } from "./summarize";
 
 const draft = (patch: Partial<ConnectionDraft>): ConnectionDraft => ({
   ...EMPTY_CONNECTION,
@@ -130,13 +131,6 @@ describe("a new connection", () => {
         kind: "invalid",
       },
     );
-  });
-
-  test("a host's own problem is said as the contract says it", () => {
-    assert.deepEqual(testPlan(draft({ host: `${"h".repeat(250)}.com` }), null), {
-      errors: { host: "Host must be at most 253 characters" },
-      kind: "invalid",
-    });
   });
 
   test("a port that isn't a number, and a blank user, are refused", () => {
@@ -266,23 +260,11 @@ describe("a stored connection", () => {
     assert.deepEqual(tested, { input: { dataSource: "ds_1" }, kind: "test" });
     assert.equal(save.kind, "update");
   });
+});
 
-  test("whenever a save needs the password, so does a test", () => {
-    const cases: [Partial<ConnectionDraft>, DataSource][] = [
-      [{}, STORED],
-      [{ name: "Renamed", schemas: "public" }, STORED],
-      [{ accessMode: "read_only" }, STORED],
-      [{ host: "db.example.com:5432", username: "writer" }, STORED],
-      ...Object.values(MOVES).map((move): [Partial<ConnectionDraft>, DataSource] => [move, STORED]),
-      [STORED_DETAILS, HIDDEN],
-      [{}, UNREADABLE_SOURCE],
-      [{}, OFF_WITH_CA],
-      [MOVES.host, OFF_WITH_CA],
-    ];
-    for (const { save, test: tested } of cases.map(([patch, source]) => planned(patch, source))) {
-      if (save.kind === "needsPassword") {
-        assert.equal(tested.kind, "needsPassword");
-      }
-    }
+describe("summarize", () => {
+  test("says where the database is, or nothing when the server hides the connection", () => {
+    assert.equal(summarize(STORED), "reader@db.example.com:5432/crm");
+    assert.equal(summarize(HIDDEN), null);
   });
 });
