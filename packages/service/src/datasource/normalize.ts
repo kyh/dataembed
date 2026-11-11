@@ -101,20 +101,24 @@ export const valueFromText = (column: PgColumn, text: string | null): JsonValue 
   return scalarFromText(column, text);
 };
 
-const describeKind: Record<ColumnKind, string> = {
-  boolean: "true or false",
-  date: "a date (YYYY-MM-DD)",
-  enum: "one of its options",
-  json: "JSON",
-  number: "a number",
-  other: "text",
-  text: "text",
-  timestamp: "an ISO 8601 date-time",
-  uuid: "a UUID",
+/** What a column of each kind takes as text, in a filter or a write, and how a refusal says so. */
+export const KIND_TEXT: Record<
+  ColumnKind,
+  { accepts?: (text: string) => boolean; expected: string }
+> = {
+  boolean: { accepts: (text) => text === "true" || text === "false", expected: "true or false" },
+  date: { accepts: isCalendarDate, expected: "a date (YYYY-MM-DD)" },
+  enum: { accepts: (text) => text.length > 0, expected: "one of its options" },
+  json: { expected: "JSON" },
+  number: { accepts: isNumericText, expected: "a number" },
+  other: { expected: "text" },
+  text: { expected: "text" },
+  timestamp: { accepts: isIsoTimestamp, expected: "an ISO 8601 date-time" },
+  uuid: { accepts: isUuidText, expected: "a UUID" },
 };
 
 const invalid = (column: PgColumn) =>
-  validationError(`"${column.column}" expects ${describeKind[column.kind]}.`, column.column);
+  validationError(`"${column.column}" expects ${KIND_TEXT[column.kind].expected}.`, column.column);
 
 const numberText = (value: number) =>
   Number.isInteger(value) ? BigInt(value).toString() : String(value);
@@ -139,8 +143,8 @@ const textForBoolean = (column: PgColumn, value: JsonValue) => {
   throw invalid(column);
 };
 
-const textForString = (column: PgColumn, value: JsonValue, accepts: (text: string) => boolean) => {
-  if (isText(value) && accepts(value)) {
+const textForString = (column: PgColumn, value: JsonValue) => {
+  if (isText(value) && KIND_TEXT[column.kind].accepts?.(value) !== false) {
     return value;
   }
   throw invalid(column);
@@ -168,17 +172,11 @@ const scalarToText = (column: PgColumn, value: JsonValue): string => {
     case "boolean": {
       return textForBoolean(column, value);
     }
-    case "date": {
-      return textForString(column, value, isCalendarDate);
-    }
-    case "timestamp": {
-      return textForString(column, value, isIsoTimestamp);
-    }
-    case "uuid": {
-      return textForString(column, value, isUuidText);
-    }
+    case "date":
+    case "timestamp":
+    case "uuid":
     case "enum": {
-      return textForString(column, value, (text) => text.length > 0);
+      return textForString(column, value);
     }
     case "json": {
       return JSON.stringify(value);

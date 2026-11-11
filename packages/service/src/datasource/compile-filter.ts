@@ -11,10 +11,10 @@ import { isKnownTimeZone } from "@repo/contract/record/record-schema";
 
 import { validationError } from "./errors";
 import { decodeRecordId } from "./record-id";
-import type { ColumnKind, ListQuery, ObjectBinding, SourceCondition, SourceFilter } from "./source";
+import type { ListQuery, ObjectBinding, SourceCondition, SourceFilter } from "./source";
 import type { Comparable, PgColumn } from "./binding";
 import { columnOf, keyColumnsOf, keyComparableOf } from "./binding";
-import { isUuidText } from "./normalize";
+import { isUuidText, KIND_TEXT } from "./normalize";
 import type { ParamList } from "./sql";
 import { escapeLike, LIKE_ESCAPE, quoteIdent } from "./sql";
 
@@ -88,7 +88,11 @@ export const assertTimeZone = (timeZone: string) => {
 const unsupported = (operator: FilterOperator, column: PgColumn) =>
   validationError(`The "${operator}" filter does not apply to "${column.column}".`, column.column);
 
-const requireValid = (column: PgColumn, valid: boolean, expected: string) => {
+const requireValid = (
+  column: PgColumn,
+  valid: boolean,
+  expected = KIND_TEXT[column.kind].expected,
+) => {
   if (!valid) {
     throw validationError(`"${column.column}" expects ${expected}.`, column.column);
   }
@@ -205,7 +209,7 @@ const textCondition = (context: FilterContext, column: PgColumn, condition: Sour
   }
   const { cast, expression } = textComparable(column);
   const checkUuids = (texts: readonly string[]) =>
-    requireValid(column, cast !== "uuid" || texts.every(isUuidText), "a UUID");
+    requireValid(column, cast !== "uuid" || texts.every(isUuidText));
   if (operator === "eq" || operator === "ne") {
     const text = scalarValue(condition.value, column);
     if (text === null) {
@@ -248,7 +252,7 @@ const numberCast = (column: PgColumn, values: readonly string[]) => {
 
 const checkedNumber = (column: PgColumn, text: string) => {
   const trimmed = text.trim();
-  requireValid(column, isNumericText(trimmed), "a number");
+  requireValid(column, isNumericText(trimmed));
   return trimmed;
 };
 
@@ -294,7 +298,7 @@ const booleanCondition = (context: FilterContext, column: PgColumn, condition: S
   if (text === null) {
     return null;
   }
-  requireValid(column, text === "true" || text === "false", '"true" or "false"');
+  requireValid(column, text === "true" || text === "false");
   // An empty checkbox reads as unchecked: "is false" (and "is not true") include NULL.
   const checked = (operator === "eq") === (text === "true");
   return `${quoteIdent(column.column)} ${checked ? "IS TRUE" : "IS NOT TRUE"}`;
@@ -432,21 +436,6 @@ const dateCondition = (context: FilterContext, column: PgColumn, condition: Sour
   throw unsupported(operator, column);
 };
 
-interface TextCheck {
-  check: (text: string) => boolean;
-  expected: string;
-}
-
-const isBooleanText = (text: string) => text === "true" || text === "false";
-
-const TEXT_CHECKS: Partial<Record<ColumnKind, TextCheck>> = {
-  boolean: { check: isBooleanText, expected: "true or false" },
-  date: { check: isCalendarDate, expected: "a date (YYYY-MM-DD)" },
-  number: { check: isNumericText, expected: "a number" },
-  timestamp: { check: isIsoTimestamp, expected: "an ISO date-time" },
-  uuid: { check: isUuidText, expected: "a UUID" },
-};
-
 const arrayCondition = (context: FilterContext, column: PgColumn, condition: SourceCondition) => {
   const { operator } = condition;
   if (operator !== "inArray" && operator !== "notInArray") {
@@ -456,9 +445,9 @@ const arrayCondition = (context: FilterContext, column: PgColumn, condition: Sou
   if (values.length === 0) {
     return null;
   }
-  const rule = TEXT_CHECKS[column.kind];
-  if (rule) {
-    requireValid(column, values.every(rule.check), `values that are ${rule.expected}`);
+  const { accepts, expected } = KIND_TEXT[column.kind];
+  if (accepts) {
+    requireValid(column, values.every(accepts), `values that are ${expected}`);
   }
   const identifier = quoteIdent(column.column);
   // Enum labels may be stale and unknown types have no allowlisted cast: compare those by text.
@@ -491,10 +480,10 @@ export const keyPartsOf = (object: ObjectBinding, recordIds: readonly string[]):
   const tuples = recordIds.map((id) => decodeRecordId(id, keyColumns.length));
   return keyColumns.map((column, index) => {
     const texts = tuples.map((tuple) => tuple[index] ?? "");
-    const rule = column.isArray ? undefined : TEXT_CHECKS[column.kind];
-    if (rule && !texts.every(rule.check)) {
+    const { accepts, expected } = KIND_TEXT[column.kind];
+    if (!column.isArray && accepts && !texts.every(accepts)) {
       throw validationError(
-        `Invalid record id: "${column.column}" expects ${rule.expected}.`,
+        `Invalid record id: "${column.column}" expects ${expected}.`,
         column.column,
       );
     }
