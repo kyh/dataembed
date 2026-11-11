@@ -7,14 +7,15 @@ import { toast } from "@repo/ui/components/sonner";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
-export const undoToast = (
+export const toastUndo = (
   message: string,
   activityIds: readonly string[],
   undo: (ids: string[]) => void,
-) =>
-  activityIds.length === 0
-    ? null
-    : { action: { label: "Undo", onClick: () => undo([...activityIds]) }, message };
+): void => {
+  if (activityIds.length > 0) {
+    toast.success(message, { action: { label: "Undo", onClick: () => undo([...activityIds]) } });
+  }
+};
 
 /**
  * `offerUndo(message, activityIds)`: toasts a write's success with Undo, which undoes every entry
@@ -27,14 +28,8 @@ export const useUndo = () => {
     orpc.activity.undo.mutationOptions({ onSuccess: () => toast.success("Undone") }),
   );
   return useCallback(
-    (message: string, activityIds: readonly string[]) => {
-      const offer = undoToast(message, activityIds, (ids) =>
-        mutate({ activityIds: ids, workspace }),
-      );
-      if (offer) {
-        toast.success(offer.message, { action: offer.action });
-      }
-    },
+    (message: string, activityIds: readonly string[]) =>
+      toastUndo(message, activityIds, (ids) => mutate({ activityIds: ids, workspace })),
     [mutate, workspace],
   );
 };

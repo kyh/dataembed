@@ -15,7 +15,7 @@ import type { RecordPage } from "@repo/contract/record/record-schema";
 import { mergeReferenceLabels, withTotal } from "@repo/contract/record/record-schema";
 import { pluralize } from "@repo/contract/text";
 import type { ViewQuery } from "@repo/plugin-sdk/contributions/view-types";
-import { undoToast } from "@/components/activity/use-undo";
+import { toastUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
@@ -108,12 +108,9 @@ const useUndoSteps = (workspace: string) => {
       const step = steps.wrote(loggedBy(saving));
       try {
         const { activityIds, message } = await saving;
-        const offer = undoToast(message, activityIds, () => {
+        toastUndo(message, activityIds, () => {
           void take("undo", step);
         });
-        if (offer) {
-          toast.success(offer.message, { action: offer.action });
-        }
       } catch {
         // The mutation cache's error toast says why the write failed.
       }
