@@ -1,6 +1,5 @@
 "use client";
 
-import { useMemo } from "react";
 import {
   Area,
   AreaChart,
@@ -58,24 +57,13 @@ export const SeriesChart = ({
   series,
   stacked = false,
 }: SeriesChartProps) => {
-  const config = useMemo(
-    (): ChartConfig =>
-      Object.fromEntries(
-        series.map((entry, index) => [
-          dataKeyOf(index),
-          { color: colorOf(index), label: entry.label },
-        ]),
-      ),
-    [series],
+  const config: ChartConfig = Object.fromEntries(
+    series.map((entry, index) => [dataKeyOf(index), { color: colorOf(index), label: entry.label }]),
   );
-  const data = useMemo(
-    () =>
-      rows.map((row) => ({
-        ...Object.fromEntries(row.values.map((value, at) => [dataKeyOf(at), value])),
-        label: row.label,
-      })),
-    [rows],
-  );
+  const data = rows.map((row) => ({
+    ...Object.fromEntries(row.values.map((value, at) => [dataKeyOf(at), value])),
+    label: row.label,
+  }));
   if (kind === "pie") {
     return (
       <ChartContainer config={config} className={className}>
