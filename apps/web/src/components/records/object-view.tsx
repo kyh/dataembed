@@ -133,9 +133,6 @@ const ViewBody = ({
   );
 };
 
-/** One at a time: a field's settings, a new field, or an import. */
-type Overlay = { attribute: Attribute; kind: "edit" } | { kind: "add" } | { kind: "import" } | null;
-
 interface ObjectViewProps {
   objectsById: ReadonlyMap<string, CrmObject>;
   onRenamingViewChange: (viewId: string | null) => void;
@@ -178,7 +175,7 @@ export const ObjectView = ({
   const { plugins } = usePluginCatalog();
   const actions = useObjectActions(object.id);
   const { dialog: actionDialog, run: runAction } = useActionRunner(object);
-  const [overlay, setOverlay] = useState<Overlay>(null);
+  const [editing, setEditing] = useState<Attribute | null>(null);
   const [selected, setSelected] = useState<readonly string[]>([]);
   const { filterFields, sortFields } = useGridFields(visible);
 
@@ -200,17 +197,14 @@ export const ObjectView = ({
     [config.filter, config.sorts, searchText],
   );
 
-  const onEditField = useCallback(
-    (attribute: Attribute) => setOverlay({ attribute, kind: "edit" }),
-    [],
-  );
+  const onEditField = useCallback((attribute: Attribute) => setEditing(attribute), []);
+  const [addingField, setAddingField] = useState(false);
+  const [importing, setImporting] = useState(false);
   const mayAddField = useMayCall(["schema", "change"]);
   const onAddField = useMemo(
-    () => (mayAddField ? () => setOverlay({ kind: "add" }) : null),
+    () => (mayAddField ? () => setAddingField(true) : null),
     [mayAddField],
   );
-  const openChangeOf = (kind: "add" | "import") => (open: boolean) =>
-    setOverlay(open ? { kind } : null);
   const clearSearch = useCallback(() => setSearchText(""), []);
   const onOptionsChange = useCallback(
     (options: JsonObject) => setOptions(view.type, options),
@@ -289,7 +283,7 @@ export const ObjectView = ({
       header: {
         object,
         objectActions: actions.filter((action) => action.target === "object"),
-        onImport: object.writeAccess.insert.allowed ? () => setOverlay({ kind: "import" }) : null,
+        onImport: object.writeAccess.insert.allowed ? () => setImporting(true) : null,
         onRunAction: (action) => runAction(action, { object: object.id }),
         switcher: (
           <ViewSwitcher
@@ -359,20 +353,20 @@ export const ObjectView = ({
     <ViewFrameContext value={frame}>
       <ViewBody props={props} viewType={viewType} />
       <FieldEditorSheet
-        attribute={overlay?.kind === "edit" ? overlay.attribute : null}
-        onClose={() => setOverlay(null)}
+        attribute={editing}
+        onClose={() => setEditing(null)}
         attributes={schema.attributes}
         object={object}
       />
       <AddFieldSheet
-        open={overlay?.kind === "add"}
-        onOpenChange={openChangeOf("add")}
+        open={addingField}
+        onOpenChange={setAddingField}
         attributes={schema.attributes}
         object={object}
       />
       <ImportDialog
-        open={overlay?.kind === "import"}
-        onOpenChange={openChangeOf("import")}
+        open={importing}
+        onOpenChange={setImporting}
         attributes={schema.attributes}
         object={object}
       />

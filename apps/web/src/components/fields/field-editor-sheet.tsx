@@ -223,7 +223,6 @@ const FieldSettingsForm = ({ attribute, attributes, object, onDone }: FieldSetti
 };
 
 interface FieldEditorSheetProps {
-  /** Open while it names a field. */
   attribute: Attribute | null;
   attributes: Attribute[];
   object: CrmObject;
