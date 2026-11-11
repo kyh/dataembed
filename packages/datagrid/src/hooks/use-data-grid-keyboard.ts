@@ -71,10 +71,9 @@ const getFocusableHeaderColumnIds = <TData extends RowData>(
       focusable.add(cell.dataset.columnId);
     }
   }
-  const table = controller.tableRef.current;
-  return table
-    ? getDisplayColumns(table).flatMap((column) => (focusable.has(column.id) ? [column.id] : []))
-    : [];
+  return getDisplayColumns(controller.getTable()).flatMap((column) =>
+    focusable.has(column.id) ? [column.id] : [],
+  );
 };
 
 const focusColumnHeader = <TData extends RowData>(
@@ -82,12 +81,11 @@ const focusColumnHeader = <TData extends RowData>(
   columnId: string,
 ): boolean => {
   const trigger = getColumnHeaderTrigger(controller, columnId);
-  const table = controller.tableRef.current;
-  if (!trigger || !table) {
+  if (!trigger) {
     return false;
   }
   // Checked rows stay; an edit still open commits (the selection guard).
-  table.select({ cell: null, type: "focus" });
+  controller.getTable().select({ cell: null, type: "focus" });
   trigger.focus();
   return true;
 };
@@ -112,11 +110,8 @@ const handleHeaderArrow = <TData extends RowData>(
   columnId: string,
   focusHeaderAt: (offset: number) => void,
 ) => {
-  const table = controller.tableRef.current;
+  const table = controller.getTable();
   const isNext = event.key === "ArrowRight";
-  if (!table) {
-    return;
-  }
   if (event.altKey) {
     resizeColumnBy(table, columnId, isNext ? COLUMN_RESIZE_STEP : -COLUMN_RESIZE_STEP);
   } else if (event.shiftKey) {
@@ -130,7 +125,7 @@ const enterBodyFromHeader = <TData extends RowData>(
   controller: DataGridController<TData>,
   columnId: string | undefined,
 ) => {
-  const firstRowId = controller.tableRef.current?.getRowModel().rows[0]?.id;
+  const firstRowId = controller.getTable().getRowModel().rows[0]?.id;
   if (!firstRowId || !columnId) {
     return;
   }
@@ -148,8 +143,7 @@ const tabFromHeader = <TData extends RowData>(
     focusHeaderAt(isBackward ? -1 : 1);
     return;
   }
-  const table = controller.tableRef.current;
-  enterBodyFromHeader(controller, table ? getDataColumnIds(table)[0] : undefined);
+  enterBodyFromHeader(controller, getDataColumnIds(controller.getTable())[0]);
 };
 
 /** Header-row keys. Returns whether the event was handled. */
@@ -440,8 +434,8 @@ const onDataGridKeyDown = <TData extends RowData>(
   controller: DataGridController<TData>,
   event: KeyboardEvent,
 ) => {
-  const table = controller.tableRef.current;
-  if (!table || table.getEditSession()) {
+  const table = controller.getTable();
+  if (table.getEditSession()) {
     return;
   }
   const headerColumnId = getHeaderColumnId(event.target);
@@ -481,11 +475,9 @@ const onGlobalKeyDown = <TData extends RowData>(
   event: KeyboardEvent,
 ) => {
   const container = controller.dataGridRef.current;
-  const table = controller.tableRef.current;
   const { target } = event;
   if (
     !container ||
-    !table ||
     !(target instanceof HTMLElement) ||
     !container.contains(target) ||
     event.key !== "Escape"
@@ -493,6 +485,7 @@ const onGlobalKeyDown = <TData extends RowData>(
     return;
   }
 
+  const table = controller.getTable();
   if (!table.getEditSession() && table.cancelCut()) {
     event.preventDefault();
     event.stopPropagation();

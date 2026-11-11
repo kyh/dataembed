@@ -20,7 +20,7 @@ import { getCellElement, getCellFocusTarget, scrollCellIntoView } from "../lib/d
 import { CANCEL } from "../lib/data-grid-edit";
 import { dataGridFeatures } from "../lib/data-grid-features";
 import type { DataGridFeatures } from "../lib/data-grid-features";
-import { getFocusedCellPosition, getIsSameCell } from "../lib/data-grid-layout";
+import { getIsSameCell } from "../lib/data-grid-layout";
 import type { CellPosition, DataGridNotice } from "../lib/data-grid-types";
 import { getViewHandlers, getViewState } from "../lib/view-layout";
 import type { GridView, ViewColumnIds, ViewHandlers, ViewState } from "../lib/view-layout";
@@ -158,17 +158,19 @@ export const useDataGrid = <TData extends RowData>({
   const columnVirtualizerRef = React.useRef<Virtualizer<HTMLDivElement, Element>>(null);
   const pendingFocusRef = React.useRef<PendingFocus | null>(null);
 
-  const getFocusedCell = React.useCallback(
-    () => getFocusedCellPosition(tableRef.current?.atoms.cellSelection.get() ?? []),
-    [],
-  );
+  const getTable = React.useCallback(() => {
+    if (!tableRef.current) {
+      throw new Error("useDataGrid: the table was read before the grid's first commit");
+    }
+    return tableRef.current;
+  }, []);
 
   const revealCell = React.useCallback(
     (cell: CellPosition, { shouldFocus, shouldScroll }: RevealCellOptions) => {
-      const table = tableRef.current;
+      const table = getTable();
       const container = dataGridRef.current;
-      const rowIndex = table ? getRowIndexById(table, cell.rowId) : -1;
-      if (!table || !container || rowIndex === -1) {
+      const rowIndex = getRowIndexById(table, cell.rowId);
+      if (!container || rowIndex === -1) {
         return false;
       }
       if (shouldScroll) {
@@ -198,7 +200,7 @@ export const useDataGrid = <TData extends RowData>({
       }
       return true;
     },
-    [],
+    [getTable],
   );
 
   const focusCellElement = React.useCallback(
@@ -225,9 +227,10 @@ export const useDataGrid = <TData extends RowData>({
     if (!pending) {
       return;
     }
+    const table = getTable();
     const isStale =
-      !getIsSameCell(getFocusedCell(), pending.cell) ||
-      Boolean(tableRef.current?.getEditSession()) ||
+      !getIsSameCell(table.getSelection().focus, pending.cell) ||
+      Boolean(table.getEditSession()) ||
       !dataGridRef.current?.contains(document.activeElement);
     if (
       isStale ||
@@ -235,31 +238,31 @@ export const useDataGrid = <TData extends RowData>({
     ) {
       pendingFocusRef.current = null;
     }
-  }, [getFocusedCell, revealCell]);
+  }, [getTable, revealCell]);
 
   const focusCell = React.useCallback(
     (rowId: string, columnId: string) => {
-      tableRef.current?.select({ cell: { columnId, rowId }, type: "focus" });
+      getTable().select({ cell: { columnId, rowId }, type: "focus" });
       focusCellElement({ columnId, rowId });
     },
-    [focusCellElement],
+    [focusCellElement, getTable],
   );
 
   const controller = React.useMemo<DataGridController<TData>>(
     () => ({
       blurCell: () => {
-        const table = tableRef.current;
-        if (table?.getEditSession() && document.activeElement instanceof HTMLElement) {
+        const table = getTable();
+        if (table.getEditSession() && document.activeElement instanceof HTMLElement) {
           document.activeElement.blur();
         }
         // Commits an edit still open (the selection guard); checked rows stay.
-        table?.select({ cell: null, type: "focus" });
+        table.select({ cell: null, type: "focus" });
       },
       dataGridRef,
       focusCell,
       focusCellElement,
       footerRef,
-      getFocusedCell,
+      getTable,
       headerRef,
       revealCell,
       rowVirtualizerRef,
@@ -272,9 +275,8 @@ export const useDataGrid = <TData extends RowData>({
           });
         }
       },
-      tableRef,
     }),
-    [focusCell, focusCellElement, getFocusedCell, revealCell],
+    [focusCell, focusCellElement, getTable, revealCell],
   );
 
   const defaultColumn = React.useMemo<Partial<ColumnDef<DataGridFeatures, TData>>>(

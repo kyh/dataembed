@@ -17,7 +17,7 @@ export interface RevealCellOptions {
 
 /**
  * Focus operations shared by the grid's keyboard, pointer and focus hooks, plus the
- * DOM refs the grid component attaches. All of them read the table through `tableRef`, so they
+ * DOM refs the grid component attaches. All of them read the table through `getTable`, so they
  * are stable for the grid's lifetime.
  */
 export interface DataGridController<TData extends RowData> {
@@ -27,11 +27,11 @@ export interface DataGridController<TData extends RowData> {
   focusCell: (rowId: string, columnId: string) => void;
   focusCellElement: (cell: CellPosition, shouldScroll?: boolean) => void;
   footerRef: React.RefObject<HTMLDivElement | null>;
-  getFocusedCell: () => CellPosition | null;
+  /** The grid's table, set at the grid's first commit (before any handler or effect runs). */
+  getTable: () => Table<DataGridFeatures, TData>;
   headerRef: React.RefObject<HTMLDivElement | null>;
   revealCell: (cell: CellPosition, options: RevealCellOptions) => boolean;
   rowVirtualizerRef: React.RefObject<Virtualizer<HTMLDivElement, Element> | null>;
   /** Lets one Tab press leave the grid instead of landing on its container. */
   skipDataGridTabStop: () => void;
-  tableRef: React.RefObject<Table<DataGridFeatures, TData> | null>;
 }

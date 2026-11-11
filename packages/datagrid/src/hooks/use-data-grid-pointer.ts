@@ -45,14 +45,14 @@ const getEventCell = <TData extends RowData>(
     rowId =
       rowIndex === undefined
         ? undefined
-        : controller.tableRef.current?.getRowModel().rows[Number(rowIndex)]?.id;
+        : controller.getTable().getRowModel().rows[Number(rowIndex)]?.id;
     columnId = cellElement.parentElement?.dataset.columnId;
   }
   if (!rowId || !columnId) {
     return null;
   }
   const cell = { columnId, rowId };
-  return getIsSameCell(controller.tableRef.current?.getEditSession()?.cell, cell) ? null : cell;
+  return getIsSameCell(controller.getTable().getEditSession()?.cell, cell) ? null : cell;
 };
 
 const startEditAt = <TData extends RowData>(table: GridTable<TData>, position: CellPosition) => {
@@ -70,10 +70,10 @@ const onCellClick = <TData extends RowData>(
   cell: CellPosition,
   event: React.MouseEvent,
 ) => {
-  const table = controller.tableRef.current;
-  if (event.button === 2 || !table) {
+  if (event.button === 2) {
     return;
   }
+  const table = controller.getTable();
   const before = table.getSelection();
 
   if (event.ctrlKey || event.metaKey) {
@@ -99,12 +99,12 @@ const onCellMouseEnter = <TData extends RowData>(
   controller: DataGridController<TData>,
   cell: CellPosition,
 ) => {
-  const table = controller.tableRef.current;
-  const dragStartCell = table?.getCellDragAnchor();
-  if (!table || !dragStartCell) {
+  const table = controller.getTable();
+  const dragStartCell = table.getCellDragAnchor();
+  if (!dragStartCell) {
     return;
   }
-  if (!getIsSameCell(controller.getFocusedCell(), dragStartCell)) {
+  if (!getIsSameCell(table.getSelection().focus, dragStartCell)) {
     controller.focusCellElement(dragStartCell, false);
   }
   table.select({ anchor: dragStartCell, focus: cell, type: "range" });
@@ -117,10 +117,7 @@ const onCellContextMenu = <TData extends RowData>(
 ) => {
   event.preventDefault();
   event.stopPropagation();
-  const table = controller.tableRef.current;
-  if (!table) {
-    return;
-  }
+  const table = controller.getTable();
   table.select({ cell, type: "target" });
   table.openContextMenu({ x: event.clientX, y: event.clientY });
 };
@@ -148,10 +145,9 @@ export const useDataGridBodyHandlers = <TData extends RowData>(
       },
       onDoubleClick: (event) => {
         const cell = getPressedCell(controller, event);
-        const table = controller.tableRef.current;
-        if (cell && table && !event.defaultPrevented) {
+        if (cell && !event.defaultPrevented) {
           event.preventDefault();
-          startEditAt(table, cell);
+          startEditAt(controller.getTable(), cell);
         }
       },
       onMouseDown: (event) => {
@@ -161,7 +157,7 @@ export const useDataGridBodyHandlers = <TData extends RowData>(
         }
         event.preventDefault();
         if (!event.ctrlKey && !event.metaKey && !event.shiftKey) {
-          controller.tableRef.current?.startCellDrag(cell);
+          controller.getTable().startCellDrag(cell);
         }
       },
       onMouseLeave: () => {
@@ -250,10 +246,7 @@ export const useDataGridDragSelection = <TData extends RowData>(
   controller: DataGridController<TData>,
 ): void => {
   React.useEffect(() => {
-    const table = controller.tableRef.current;
-    if (!table) {
-      return;
-    }
+    const table = controller.getTable();
     let frame = 0;
     let pointer: { x: number; y: number } | null = null;
     let layout: AutoScrollLayout | null = null;
@@ -398,11 +391,10 @@ export const useDataGridOutsideClick = <TData extends RowData>(
   React.useEffect(() => {
     const onMouseDown = (event: MouseEvent) => {
       const container = controller.dataGridRef.current;
-      const table = controller.tableRef.current;
       const { target } = event;
       // Idle (no focused cell, so no range or edit either): there is nothing to blur.
       if (
-        !table?.getSelection().focus ||
+        !controller.getTable().getSelection().focus ||
         event.button === 2 ||
         !container ||
         !(target instanceof Node) ||
