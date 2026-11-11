@@ -1,6 +1,4 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
-import { Skeleton } from "@repo/ui/components/skeleton";
 import { dataSourceSettingsHref } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
@@ -12,9 +10,7 @@ export const metadata: Metadata = {
   title: "Data source",
 };
 
-const Gated = async ({
-  params,
-}: Pick<PageProps<"/[workspace]/settings/data-sources/[id]">, "params">) => {
+const Page = async ({ params }: PageProps<"/[workspace]/settings/data-sources/[id]">) => {
   const { id, workspace } = await params;
   await requireMember(workspace, dataSourceSettingsHref(workspace, id));
   prefetch(orpc.objects.list.queryOptions({ input: { workspace } }));
@@ -30,11 +26,5 @@ const Gated = async ({
     </HydrateClient>
   );
 };
-
-const Page = ({ params }: PageProps<"/[workspace]/settings/data-sources/[id]">) => (
-  <Suspense fallback={<Skeleton className="m-8 h-40" />}>
-    <Gated params={params} />
-  </Suspense>
-);
 
 export default Page;

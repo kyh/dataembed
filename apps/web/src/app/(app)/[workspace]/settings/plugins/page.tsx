@@ -1,6 +1,4 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
-import { Skeleton } from "@repo/ui/components/skeleton";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
@@ -12,7 +10,7 @@ export const metadata: Metadata = {
   title: "Plugins",
 };
 
-const Gated = async ({ params }: Pick<PageProps<"/[workspace]/settings/plugins">, "params">) => {
+const Page = async ({ params }: PageProps<"/[workspace]/settings/plugins">) => {
   const { workspace } = await params;
   await requireMember(workspace, settingsHref(workspace, "plugins"));
   prefetch(orpc.plugins.list.queryOptions({ input: { workspace } }));
@@ -22,11 +20,5 @@ const Gated = async ({ params }: Pick<PageProps<"/[workspace]/settings/plugins">
     </HydrateClient>
   );
 };
-
-const Page = ({ params }: PageProps<"/[workspace]/settings/plugins">) => (
-  <Suspense fallback={<Skeleton className="m-8 h-40" />}>
-    <Gated params={params} />
-  </Suspense>
-);
 
 export default Page;

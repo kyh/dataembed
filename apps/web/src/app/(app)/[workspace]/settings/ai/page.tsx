@@ -1,6 +1,4 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
-import { Skeleton } from "@repo/ui/components/skeleton";
 import { mayCall } from "@repo/contract/procedure-access";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { APP_URL } from "@repo/service/auth/app-url";
@@ -16,7 +14,7 @@ export const metadata: Metadata = {
 
 // Members see their connected apps and the MCP setup; only admins get the API keys, which only
 // they may list (and everyone's connected apps).
-const Gated = async ({ params }: Pick<PageProps<"/[workspace]/settings/ai">, "params">) => {
+const Page = async ({ params }: PageProps<"/[workspace]/settings/ai">) => {
   const { workspace: slug } = await params;
   const { workspace } = await requireMember(slug, settingsHref(slug, "ai"));
   prefetch(orpc.connectedApps.list.queryOptions({ input: { workspace: slug } }));
@@ -30,11 +28,5 @@ const Gated = async ({ params }: Pick<PageProps<"/[workspace]/settings/ai">, "pa
     </HydrateClient>
   );
 };
-
-const Page = ({ params }: PageProps<"/[workspace]/settings/ai">) => (
-  <Suspense fallback={<Skeleton className="m-8 h-40" />}>
-    <Gated params={params} />
-  </Suspense>
-);
 
 export default Page;

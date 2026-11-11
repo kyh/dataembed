@@ -1,6 +1,4 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
-import { Skeleton } from "@repo/ui/components/skeleton";
 import { objectSettingsHref } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
@@ -12,9 +10,7 @@ export const metadata: Metadata = {
   title: "Object settings",
 };
 
-const Gated = async ({
-  params,
-}: Pick<PageProps<"/[workspace]/settings/objects/[slug]">, "params">) => {
+const Page = async ({ params }: PageProps<"/[workspace]/settings/objects/[slug]">) => {
   const { slug, workspace } = await params;
   await requireMember(workspace, objectSettingsHref(workspace, slug));
   const schema = await fetchRead(
@@ -29,11 +25,5 @@ const Gated = async ({
     </HydrateClient>
   );
 };
-
-const Page = ({ params }: PageProps<"/[workspace]/settings/objects/[slug]">) => (
-  <Suspense fallback={<Skeleton className="m-8 h-40" />}>
-    <Gated params={params} />
-  </Suspense>
-);
 
 export default Page;
