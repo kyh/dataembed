@@ -187,6 +187,21 @@ describe("access", () => {
     }
   });
 
+  test("an undo refetches every read an undoable write does: it writes their before back", () => {
+    const undo = invalidationsOf(["activity", "undo"]);
+    for (const { access, path } of declared) {
+      if (
+        access.kind === "write" &&
+        access.invalidates.includes("activity") &&
+        !isIrreversible(access)
+      ) {
+        for (const target of access.invalidates) {
+          assert.ok(refetches(undo, target), `activity.undo misses ${path}'s ${target}`);
+        }
+      }
+    }
+  });
+
   test("leaving or deleting the workspace takes the person out of it; nothing else does", () => {
     const leaving = declared.filter(({ path }) => leavesWorkspace(path.split(".")));
     assert.deepEqual(leaving.map(({ path }) => path).toSorted(), [
