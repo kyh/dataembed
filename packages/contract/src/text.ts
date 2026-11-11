@@ -28,6 +28,8 @@ export const firstLine = (text: string, max: number) => {
   return truncate(line, max);
 };
 
+export const utf8Length = (text: string) => new TextEncoder().encode(text).length;
+
 export const pluralNoun = (count: number, noun: string) => (count === 1 ? noun : `${noun}s`);
 
 export const pluralize = (count: number, noun: string) => `${count} ${pluralNoun(count, noun)}`;

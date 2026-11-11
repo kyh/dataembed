@@ -10,11 +10,10 @@ import type { JsonObject, JsonValue } from "../crm/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "../crm/value-schema";
 import type { ProcedurePath } from "../procedure-path";
 import { procedureNameSchema, procedurePathOf } from "../procedure-path";
+import { utf8Length } from "../text";
 
 export const FRAME_HTML_MAX_BYTES = 256 * 1024;
 const MAX_FRAME_CALLS = 20;
-
-const byteLength = (text: string) => new TextEncoder().encode(text).length;
 
 export const frameBodySchema = z.strictObject({
   calls: z
@@ -27,7 +26,7 @@ export const frameBodySchema = z.strictObject({
   html: z
     .string()
     .min(1)
-    .refine((html) => byteLength(html) <= FRAME_HTML_MAX_BYTES, {
+    .refine((html) => utf8Length(html) <= FRAME_HTML_MAX_BYTES, {
       message: `At most ${FRAME_HTML_MAX_BYTES / 1024} KB of HTML`,
     })
     .describe("The frame's HTML, scripts and styles inline; window.dataembed reaches the app"),
