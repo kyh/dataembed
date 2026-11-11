@@ -33,7 +33,6 @@ export const apiKeyContract = {
       }),
       access({
         callers: "agents",
-        idempotent: true,
         kind: "read",
         scope: "admin",
       }),

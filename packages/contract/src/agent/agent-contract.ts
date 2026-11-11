@@ -17,7 +17,7 @@ const REASON =
 
 const threads = (kind: "read" | "write"): PeopleAccess =>
   kind === "read"
-    ? { callers: "people", idempotent: true, kind, reason: REASON }
+    ? { callers: "people", kind, reason: REASON }
     : { callers: "people", invalidates: ["agent"], kind, reason: REASON };
 
 const threadOutput = z.object({ thread: agentThreadSchema });
@@ -45,7 +45,6 @@ export const agentContract = {
       }),
       access({
         callers: "people",
-        destructive: true,
         invalidates: ["agent"],
         irreversible: true,
         kind: "write",

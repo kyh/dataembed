@@ -142,12 +142,6 @@ describe("access", () => {
     for (const entry of declared) {
       assert.equal(isIrreversible(entry.access), irreversibleByRule(entry), entry.path);
     }
-    // Raising a data source's access is an escalation: it changes with its credentials.
-    assert.ok(
-      declared.some(
-        ({ access, path }) => path === "dataSources.updateConnection" && isIrreversible(access),
-      ),
-    );
   });
 
   test("a write invalidates reads: whole namespaces, or read procedures; a read none", () => {

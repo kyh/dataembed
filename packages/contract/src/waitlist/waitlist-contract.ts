@@ -27,11 +27,9 @@ export const waitlistContract = {
       }),
       access({
         callers: "people",
-        idempotent: true,
         invalidates: ["waitlist.list"],
         irreversible: true,
         kind: "write",
-        openWorld: true,
         reason: OPERATORS_ONLY,
       }),
     )
@@ -47,7 +45,6 @@ export const waitlistContract = {
       }),
       access({
         callers: "anyone",
-        idempotent: true,
         invalidates: ["waitlist.list"],
         kind: "write",
       }),
