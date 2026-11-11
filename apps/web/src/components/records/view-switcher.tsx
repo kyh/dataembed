@@ -49,6 +49,7 @@ import { pluginSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useUndo } from "@/components/activity/use-undo";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { inOrder, moved } from "@/components/settings/reorder";
 import { orpc } from "@/orpc/client";
 import type { ClientViewType } from "@/plugins/registry";
 import { appRegistry } from "@/plugins/registry";
@@ -117,21 +118,6 @@ const RenameInput = ({
       onKeyDown={onKeyDown}
     />
   );
-};
-
-/** Views `ids` doesn't name go after, as they were. */
-const inOrder = (views: readonly View[], ids: readonly string[]) => {
-  const rank = new Map(ids.map((id, index) => [id, index]));
-  return views.toSorted((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity));
-};
-
-const moved = (ids: readonly string[], from: number, to: number) => {
-  const next = [...ids];
-  const [id] = next.splice(from, 1);
-  if (id !== undefined) {
-    next.splice(to, 0, id);
-  }
-  return next;
 };
 
 /** A view type's options as stored on a view parse (it can switch to it without asking). */

@@ -2,20 +2,19 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, PlusIcon } from "lucide-react";
+import { ChevronRightIcon, PlusIcon } from "lucide-react";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
 
 import { CreateTableDialog } from "@/components/schema/create-table-dialog";
+import { inOrder, ReorderArrows, reorderOptions } from "@/components/settings/reorder";
 import { SettingsSection } from "@/components/settings/settings-nav";
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
-import { refusalReasonOf } from "@repo/contract/error-data";
 import { formatCount } from "@repo/contract/text";
 import { objectSettingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/client";
 
 import { ObjectFlags } from "./object-flags";
@@ -26,36 +25,21 @@ export const ObjectList = () => {
   const workspace = useWorkspaceSlug();
   const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: { workspace } }));
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: { workspace } }));
-  const list = objects.data.objects;
   const sourceNames = new Map(sources.data.dataSources.map((source) => [source.id, source.name]));
   const mayCreateTable = useMayCall(["schema", "change"]);
   const [creatingTable, setCreatingTable] = useState(false);
 
+  // A sync or a disconnect elsewhere changes the objects too.
   const reorder = useMutation(
-    orpc.objects.reorder.mutationOptions({
-      meta: { errorToast: false },
-      // A move names every object the page shows: refused (`list-changed`) when a sync or a
-      // disconnect elsewhere changed them since. The arrows wait for the order the move (or its
-      // refusal) left, read again: the next move starts from it.
-      onError: (error) => {
-        showError(
-          refusalReasonOf(error) === "list-changed"
-            ? "The objects changed in the meantime. Try again."
-            : error,
-        );
-      },
-    }),
+    orpc.objects.reorder.mutationOptions(
+      reorderOptions("The objects changed in the meantime. Try again."),
+    ),
   );
-  const move = (index: number, delta: number) => {
-    const target = index + delta;
-    const ids = list.map((object) => object.id);
-    const [moved] = ids.splice(index, 1);
-    if (moved === undefined || target < 0 || target > ids.length) {
-      return;
-    }
-    ids.splice(target, 0, moved);
-    reorder.mutate({ objects: ids, workspace });
-  };
+  const list =
+    reorder.isPending && reorder.variables
+      ? inOrder(objects.data.objects, reorder.variables.objects)
+      : objects.data.objects;
+  const ids = list.map((object) => object.id);
 
   return (
     <SettingsSection
@@ -91,26 +75,13 @@ export const ObjectList = () => {
               {list.map((object, index) => (
                 <tr key={object.id} className="group hover:bg-accent/30">
                   <td className="px-3 py-1.5">
-                    <div className="flex">
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        aria-label={`Move ${object.labelPlural} up`}
-                        disabled={index === 0 || reorder.isPending}
-                        onClick={() => move(index, -1)}
-                      >
-                        <ArrowUpIcon />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        aria-label={`Move ${object.labelPlural} down`}
-                        disabled={index === list.length - 1 || reorder.isPending}
-                        onClick={() => move(index, 1)}
-                      >
-                        <ArrowDownIcon />
-                      </Button>
-                    </div>
+                    <ReorderArrows
+                      ids={ids}
+                      index={index}
+                      label={object.labelPlural}
+                      onMove={(order) => reorder.mutate({ objects: order, workspace })}
+                      pending={reorder.isPending}
+                    />
                   </td>
                   <td className="px-4 py-2">
                     <Link
